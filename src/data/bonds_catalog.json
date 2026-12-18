@@ -1,0 +1,116 @@
+[
+  {
+    "ticker": "S31G7",
+    "name": "LECAP 31 Ago 2027",
+    "type": "FIXED",
+    "issuer": "Tesoro Nacional",
+    "currency": "ARS",
+    "issueDate": "2026-08-31",
+    "maturityDate": "2027-08-31",
+    "quoteUnit": 100,
+    "cashFlows": [
+      {
+        "date": "2027-08-31",
+        "label": "Pago único capitalizable al vencimiento",
+        "principal": 100,
+        "coupon": 24.49
+      }
+    ]
+  },
+  {
+    "ticker": "T30J7",
+    "name": "BONCAP 30 Jun 2027",
+    "type": "FIXED",
+    "issuer": "Tesoro Nacional",
+    "currency": "ARS",
+    "issueDate": "2026-01-16",
+    "maturityDate": "2027-06-30",
+    "quoteUnit": 100,
+    "cashFlows": [
+      {
+        "date": "2027-06-30",
+        "label": "Pago único capitalizable al vencimiento",
+        "principal": 100,
+        "coupon": 56.04
+      }
+    ]
+  },
+  {
+    "ticker": "TZX27",
+    "name": "BONCER Cero Cupón 30 Jun 2027",
+    "type": "CER",
+    "issuer": "Tesoro Nacional",
+    "currency": "ARS",
+    "issueDate": "2024-01-31",
+    "maturityDate": "2027-06-30",
+    "quoteUnit": 100,
+    "cerBase": 198.1879,
+    "cashFlows": [
+      {
+        "date": "2027-06-30",
+        "label": "Amortización íntegra ajustada por CER",
+        "principal": 100,
+        "coupon": 0
+      }
+    ]
+  },
+  {
+    "ticker": "TX28",
+    "name": "BONCER 2,25% 09 Nov 2028",
+    "type": "CER",
+    "issuer": "Tesoro Nacional",
+    "currency": "ARS",
+    "issueDate": "2020-09-04",
+    "maturityDate": "2028-11-09",
+    "quoteUnit": 100,
+    "cerBase": 22.7905,
+    "cashFlows": [
+      {
+        "date": "2027-05-10",
+        "label": "Cuota 7 + Renta semestral",
+        "principal": 10,
+        "coupon": 0.45
+      },
+      {
+        "date": "2027-11-09",
+        "label": "Cuota 8 + Renta semestral",
+        "principal": 10,
+        "coupon": 0.3375
+      },
+      {
+        "date": "2028-05-09",
+        "label": "Cuota 9 + Renta semestral",
+        "principal": 10,
+        "coupon": 0.225
+      },
+      {
+        "date": "2028-11-09",
+        "label": "Cuota 10 final + Renta semestral",
+        "principal": 10,
+        "coupon": 0.1125
+      }
+    ]
+  },
+  {
+    "ticker": "TMG27",
+    "name": "BONTAM Tasa TAMAR 31 Ago 2027",
+    "type": "TAMAR",
+    "issuer": "Tesoro Nacional",
+    "currency": "ARS",
+    "issueDate": "2026-02-27",
+    "maturityDate": "2027-08-31",
+    "quoteUnit": 100,
+    "spreadTNA": 3.75,
+    "accruedValueAtAsOf": 123.85,
+    "capitalizes": true,
+    "cashFlows": [
+      {
+        "date": "2027-08-31",
+        "label": "Capital + Intereses capitalizados TAMAR + spread",
+        "principal": 100,
+        "coupon": 0,
+        "paysFloatingInterest": true
+      }
+    ]
+  }
+]

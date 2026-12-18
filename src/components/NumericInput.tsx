@@ -1,0 +1,139 @@
+"use client";
+
+import { useState } from "react";
+
+interface NumericInputProps {
+  id?: string;
+  value: number | undefined;
+  placeholder?: string;
+  onChange: (nextValue: number | undefined) => void;
+  allowEmpty?: boolean;
+  decimals?: number;
+  suffix?: string;
+  min?: number;
+  max?: number;
+  highlighted?: boolean;
+  highlightTone?: "global" | "custom";
+  className?: string;
+  ariaLabel?: string;
+  title?: string;
+}
+
+function formatNumericValue(
+  v: number | undefined,
+  decimals?: number
+): string {
+  if (v === undefined || !Number.isFinite(v)) return "";
+  if (decimals !== undefined) {
+    return Number(v.toFixed(decimals)).toString();
+  }
+  return String(v);
+}
+
+/**
+ * Input numérico financiero ergonómico (React 19, sin efectos de sincronización):
+ * - Acepta punto o coma decimal durante la edición
+ * - Recalcula en tiempo real al escribir números válidos
+ * - Nunca bloquea estados intermedios como "2." o ""
+ */
+export function NumericInput({
+  id,
+  value,
+  placeholder,
+  onChange,
+  allowEmpty = false,
+  decimals,
+  suffix,
+  min,
+  max,
+  highlighted = false,
+  highlightTone = "global",
+  className = "",
+  ariaLabel,
+  title,
+}: NumericInputProps) {
+  const [focused, setFocused] = useState(false);
+  const [draftText, setDraftText] = useState<string>("");
+
+  const displayValue = focused
+    ? draftText
+    : formatNumericValue(value, decimals);
+
+  const handleFocus = () => {
+    setDraftText(formatNumericValue(value, decimals));
+    setFocused(true);
+  };
+
+  const handleChange = (raw: string) => {
+    const sanitized = raw.replace(",", ".");
+    if (!/^-?\d*\.?\d*$/.test(sanitized)) return;
+
+    setDraftText(raw);
+
+    if (sanitized === "" || sanitized === "-" || sanitized === ".") {
+      if (allowEmpty && sanitized === "") {
+        onChange(undefined);
+      }
+      return;
+    }
+
+    const parsed = Number(sanitized);
+    if (!Number.isFinite(parsed)) return;
+    if (min !== undefined && parsed < min) return;
+    if (max !== undefined && parsed > max) return;
+
+    onChange(parsed);
+  };
+
+  const handleBlur = () => {
+    const sanitized = draftText.replace(",", ".").trim();
+    setFocused(false);
+
+    if (sanitized === "") {
+      if (allowEmpty) {
+        onChange(undefined);
+      }
+      return;
+    }
+
+    const parsed = Number(sanitized);
+    if (!Number.isFinite(parsed)) return;
+
+    let clamped = parsed;
+    if (min !== undefined && clamped < min) clamped = min;
+    if (max !== undefined && clamped > max) clamped = max;
+
+    onChange(clamped);
+  };
+
+  const toneClass = highlighted
+    ? highlightTone === "custom"
+      ? "border-amber-400/90 bg-amber-50/70 text-amber-950 focus:border-amber-500 focus:ring-amber-500/20"
+      : "border-sky-300 bg-sky-50/60 text-[#0F4C81] focus:border-[#0F4C81] focus:ring-[#0F4C81]/20"
+    : "border-slate-200 bg-white text-slate-900 hover:border-slate-300 focus:border-[#0F4C81] focus:ring-[#0F4C81]/20";
+
+  return (
+    <div className="relative flex items-center">
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        value={displayValue}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        title={title}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        onChange={(e) => handleChange(e.target.value)}
+        className={`w-full rounded-md border font-mono tabular-nums transition-colors focus:outline-none focus:ring-2 placeholder:text-slate-400 ${toneClass} ${
+          suffix ? "pr-6" : "pr-2"
+        } ${className}`}
+      />
+      {suffix && (
+        <span className="pointer-events-none absolute right-2 font-mono text-[11px] text-slate-400">
+          {suffix}
+        </span>
+      )}
+    </div>
+  );
+}
