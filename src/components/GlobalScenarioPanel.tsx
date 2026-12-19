@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -76,7 +76,7 @@ const EMPTY_FX: LiveFxSnapshot = {
   sourceTicker: null,
 };
 
-export function GlobalScenarioPanel({
+function GlobalScenarioPanelImpl({
   rem,
   rawRem,
   globalScenario,
@@ -1227,3 +1227,6 @@ export function GlobalScenarioPanel({
     </section>
   );
 }
+
+/** Memoizado: no se re-renderiza cuando cambian partes de la app que no le llegan por props. */
+export const GlobalScenarioPanel = memo(GlobalScenarioPanelImpl);

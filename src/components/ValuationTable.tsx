@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -101,6 +101,386 @@ function matchesCategory(v: BondValuation, filter: CategoryFilter): boolean {
   if (filter === "USD") return v.bond.type === "HARD_DOLLAR";
   return v.bond.type === filter;
 }
+
+
+interface ValuationRowProps {
+  row: BondValuation;
+  isSelected: boolean;
+  isFav: boolean;
+  netExec: ReturnType<typeof computeNetExecutionMetrics> | null;
+  useNetCosts: boolean;
+  usdYieldConvention: UsdYieldConvention;
+  isLoadingQuotes: boolean;
+  executionCosts: ExecutionCostConfig;
+  onSelectBond: (ticker: string) => void;
+  onToggleFavorite?: (ticker: string) => void;
+}
+
+/**
+ * Fila de la tabla memoizada: ordenar, filtrar, seleccionar o marcar favoritos
+ * solo re-renderiza las filas cuyas props cambiaron (antes se re-renderizaban
+ * todas las filas en cada interacción).
+ */
+const ValuationRow = memo(function ValuationRow({
+  row,
+  isSelected,
+  isFav,
+  netExec,
+  useNetCosts,
+  usdYieldConvention,
+  isLoadingQuotes,
+  executionCosts,
+  onSelectBond,
+  onToggleFavorite,
+}: ValuationRowProps) {
+  const isLong = useNetCosts
+    ? (netExec?.isNetLongExecutable ?? false)
+    : row.isExecutableArbitrage;
+  const isShort = useNetCosts
+    ? (netExec?.isNetRotateExecutable ?? false)
+    : row.isExecutableShort;
+  const isWideSpread =
+    row.bidAskSpreadPct !== null && row.bidAskSpreadPct >= 1;
+  const hasBid = row.quote?.bid !== null && row.quote?.bid !== undefined;
+  const hasAsk = row.quote?.ask !== null && row.quote?.ask !== undefined;
+  const nativeYield = getNativeYield(row, usdYieldConvention);
+
+  const accentClass = isLong
+    ? "shadow-[inset_3px_0_0_#059669]"
+    : isShort
+      ? "shadow-[inset_3px_0_0_#E11D48]"
+      : "";
+
+  return (
+    <tr
+      key={row.bond.ticker}
+      id={`bond-row-${row.bond.ticker}`}
+      tabIndex={0}
+      onClick={() => onSelectBond(row.bond.ticker)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelectBond(row.bond.ticker);
+        }
+      }}
+      className={`group transition-colors cursor-pointer focus:outline-none focus:bg-sky-50/70 ${accentClass} ${
+        isSelected
+          ? "bg-sky-50/70"
+          : isLong
+            ? "bg-emerald-50/15 hover:bg-emerald-50/40"
+            : isShort
+              ? "bg-rose-50/15 hover:bg-rose-50/40"
+              : "bg-white hover:bg-slate-50/90"
+      }`}
+    >
+      {/* Favorito */}
+      <td className="py-3 pl-3 pr-1 text-center sm:pl-4">
+        <button
+          type="button"
+          aria-label={
+            isFav
+              ? `Quitar ${row.bond.ticker} de favoritos`
+              : `Marcar ${row.bond.ticker} como favorito`
+          }
+          aria-pressed={isFav}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite?.(row.bond.ticker);
+          }}
+          className="rounded p-1 transition-colors hover:bg-amber-50 cursor-pointer disabled:cursor-default"
+          disabled={!onToggleFavorite}
+        >
+          <Star
+            className={`h-3.5 w-3.5 ${
+              isFav
+                ? "fill-amber-400 text-amber-500"
+                : "text-slate-300 group-hover:text-slate-400"
+            }`}
+          />
+        </button>
+      </td>
+
+      {/* Ticker + Nombre */}
+      <td className="py-3 pl-2 pr-2">
+        <div className="flex items-center gap-1.5">
+          <span className="font-mono text-sm font-bold tracking-tight text-slate-900 group-hover:text-[#0F4C81]">
+            {row.quoteTicker}
+          </span>
+          {row.quoteTicker !== row.bond.ticker && (
+            <span className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] text-slate-500">
+              {row.bond.ticker}
+            </span>
+          )}
+          {row.bond.embeddedPut && (
+            <span
+              title={`Opción PUT ${formatDateAR(row.bond.embeddedPut.date)} @ ${row.bond.embeddedPut.strikePrice}`}
+              className="rounded border border-indigo-200 bg-indigo-50 px-1 py-0.5 font-mono text-[9px] font-bold text-indigo-700"
+            >
+              PUT
+            </span>
+          )}
+          {row.isAnomalousQuote && (
+            <span
+              title="Posible error de escala en la cotización recibida del feed respecto al Valor Presente"
+              className="rounded border border-amber-300 bg-amber-50 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-800"
+            >
+              Escala
+            </span>
+          )}
+        </div>
+        <div className="max-w-[195px] truncate text-[11px] text-slate-500" title={row.bond.name}>
+          {row.bond.name}
+        </div>
+      </td>
+
+      {/* Tipo */}
+      <td className="px-2 py-3">
+        <div className="flex flex-col items-start gap-1">
+          <BondTypeBadge type={row.bond.type} />
+          {row.dualPayoff && (
+            <span
+              id={`dual-winner-${row.bond.ticker}`}
+              title={`${row.dualPayoff.legA.title}: ${formatMoney(row.dualPayoff.legA.nominalAmount, row.displayCurrency)} (VP ${formatMoney(row.dualPayoff.legA.presentValue, row.displayCurrency)}) vs ${row.dualPayoff.legB.title}: ${formatMoney(row.dualPayoff.legB.nominalAmount, row.displayCurrency)} (VP ${formatMoney(row.dualPayoff.legB.presentValue, row.displayCurrency)})`}
+              className={`inline-flex items-center whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                row.dualPayoff.winnerShortLabel === "CER"
+                  ? "border border-teal-200 bg-teal-50 text-teal-800"
+                  : row.dualPayoff.winnerShortLabel === "DL A3500"
+                    ? "border border-amber-200 bg-amber-50 text-amber-800"
+                    : "border border-sky-200 bg-sky-50 text-[#0F4C81]"
+              }`}
+            >
+              →{" "}
+              {row.dualPayoff.winnerShortLabel === "DL A3500"
+                ? "DL"
+                : row.dualPayoff.winnerShortLabel}{" "}
+              ({formatPct(row.dualPayoff.advantagePct, 1, true)})
+            </span>
+          )}
+        </div>
+      </td>
+
+      {/* Vencimiento + Plazo */}
+      <td className="px-2 py-3 text-right">
+        <div className="font-mono text-xs font-medium tabular-nums text-slate-700">
+          {formatDateAR(row.bond.maturityDate)}
+        </div>
+        <div className="font-mono text-[10px] tabular-nums text-slate-400">
+          {row.daysToMaturity} d
+        </div>
+      </td>
+
+      {/* Bid (Short) + profundidad q_bid */}
+      <td className="px-2.5 py-3 text-right">
+        {isLoadingQuotes && !row.quote ? (
+          <div className="ml-auto h-5 w-16 animate-pulse rounded bg-slate-100" />
+        ) : hasBid ? (
+          <div>
+            <div className="font-mono text-xs font-semibold tabular-nums text-slate-900">
+              {formatMoney(row.quote?.bid ?? null, row.displayCurrency)}
+            </div>
+            <div className="font-mono text-[10px] tabular-nums text-slate-400">
+              Vol {formatCompactVolume(row.quote?.bidSize)}
+            </div>
+          </div>
+        ) : (
+          <span className="font-mono text-[11px] text-slate-400">—</span>
+        )}
+      </td>
+
+      {/* Ask (Long) + profundidad q_ask */}
+      <td className="px-2.5 py-3 text-right">
+        {isLoadingQuotes && !row.quote ? (
+          <div className="ml-auto h-5 w-16 animate-pulse rounded bg-slate-100" />
+        ) : hasAsk ? (
+          <div>
+            <div className="font-mono text-xs font-semibold tabular-nums text-slate-900">
+              {formatMoney(row.quote?.ask ?? null, row.displayCurrency)}
+            </div>
+            <div className="font-mono text-[10px] tabular-nums text-slate-400">
+              Vol {formatCompactVolume(row.quote?.askSize)}
+            </div>
+          </div>
+        ) : (
+          <span className="font-mono text-[11px] text-slate-400">—</span>
+        )}
+      </td>
+
+      {/* Bid-Ask Spread (%) */}
+      <td className="px-2 py-3 text-right">
+        {row.bidAskSpreadPct !== null ? (
+          <span
+            title={
+              isWideSpread
+                ? "Spread amplio (≥ 1%): mayor costo al cruzar la punta"
+                : "Spread porcentual entre punta vendedora (Ask) y compradora (Bid)"
+            }
+            className={`font-mono text-xs tabular-nums ${
+              isWideSpread
+                ? "rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800"
+                : "font-medium text-slate-600"
+            }`}
+          >
+            {formatPct(row.bidAskSpreadPct, 2)}
+          </span>
+        ) : (
+          <span className="font-mono text-xs text-slate-400">—</span>
+        )}
+      </td>
+
+      {/* Modified Duration */}
+      <td className="px-2 py-3 text-right">
+        {row.modifiedDuration !== null ? (
+          <span className="font-mono text-xs font-medium tabular-nums text-slate-700">
+            {formatNumberAR(row.modifiedDuration, 2)}
+          </span>
+        ) : (
+          <span className="font-mono text-xs text-slate-400">—</span>
+        )}
+      </td>
+
+      {/* TIR Nativa */}
+      <td className="px-2 py-3 text-right">
+        {nativeYield.value !== null ? (
+          <div>
+            <div className="font-mono text-xs font-semibold tabular-nums text-slate-900">
+              {formatPct(nativeYield.value, 2)}
+            </div>
+            <div className="font-mono text-[10px] text-slate-400">
+              {nativeYield.label}
+            </div>
+          </div>
+        ) : (
+          <span className="font-mono text-xs text-slate-400">—</span>
+        )}
+      </td>
+
+      {/* Valor Presente */}
+      <td className="px-2.5 py-3 text-right">
+        <div className="font-mono text-xs font-bold tabular-nums text-slate-900">
+          {formatMoney(row.presentValue, row.displayCurrency)}
+        </div>
+        <div className="font-mono text-[10px] tabular-nums text-slate-400">
+          {row.displayCurrency === "USD"
+            ? `${formatPct(row.effectiveDiscountRateTEA, 1)} TEA`
+            : `${formatPct(row.effectiveDiscountRateTNA, 1)} TNA`}
+        </div>
+      </td>
+
+      {/* Long (vs Ask): verde fuerte solo si VP - Ask (neto si está activo) > 0 */}
+      <td className="px-2.5 py-3 text-right">
+        {(() => {
+          const edgePct = useNetCosts
+            ? (netExec?.netLongEdgePct ?? null)
+            : row.longEdgePct;
+          const edgeVal = useNetCosts
+            ? (netExec?.netLongEdge ?? null)
+            : row.longEdge;
+          if (edgePct === null) {
+            return <span className="font-mono text-xs text-slate-400">—</span>;
+          }
+          const title = useNetCosts && netExec
+            ? `Long neto @ Ask (${netExec.totalOneWayBps} pb): VP - ${formatMoney(netExec.effectiveAsk, row.displayCurrency)} · Bruto: ${formatPct(row.longEdgePct, 2, true)}`
+            : `Long @ Ask: VP - Ask = ${formatMoney(row.longEdge, row.displayCurrency, true)}`;
+          return (
+            <div className="flex flex-col items-end gap-0.5">
+              <span
+                title={title}
+                className={`inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                  isLong
+                    ? "bg-emerald-600 text-white shadow-xs"
+                    : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                {formatPct(edgePct, 2, true)}
+              </span>
+              <span
+                className={`font-mono text-[10px] tabular-nums ${
+                  isLong ? "font-semibold text-emerald-700" : "text-slate-400"
+                }`}
+              >
+                {formatMoney(edgeVal, row.displayCurrency, true)}
+              </span>
+            </div>
+          );
+        })()}
+      </td>
+
+      {/* Short / Rotar (vs Bid): rojo fuerte solo si Bid - VP (neto si está activo) > 0 */}
+      <td className="px-2.5 py-3 text-right">
+        {(() => {
+          const edgePct = useNetCosts
+            ? (netExec?.netRotateEdgePct ?? null)
+            : row.shortEdgePct;
+          const edgeVal = useNetCosts
+            ? (netExec?.netRotateEdge ?? null)
+            : row.shortEdge;
+          if (edgePct === null) {
+            return <span className="font-mono text-xs text-slate-400">—</span>;
+          }
+          const title = useNetCosts && netExec
+            ? `Rotar neto @ Bid (${netExec.totalOneWayBps} pb): ${formatMoney(netExec.effectiveBidRotate, row.displayCurrency)} - VP · Short c/ borrow (${executionCosts.shortBorrowTnaPct}% TNA/${executionCosts.shortHorizonDays}d): ${formatPct(netExec.netShortWithBorrowPct, 2, true)}`
+            : `Short @ Bid: Bid - VP = ${formatMoney(row.shortEdge, row.displayCurrency, true)}`;
+          return (
+            <div className="flex flex-col items-end gap-0.5">
+              <span
+                title={title}
+                className={`inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                  isShort
+                    ? "bg-rose-600 text-white shadow-xs"
+                    : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                {formatPct(edgePct, 2, true)}
+              </span>
+              <span
+                className={`font-mono text-[10px] tabular-nums ${
+                  isShort ? "font-semibold text-rose-700" : "text-slate-400"
+                }`}
+              >
+                {formatMoney(edgeVal, row.displayCurrency, true)}
+              </span>
+            </div>
+          );
+        })()}
+      </td>
+
+      {/* Edge (pb) */}
+      <td className="px-2 py-3 text-right">
+        {row.edgeBps !== null ? (
+          <span
+            title={
+              row.edgePerDuration !== null
+                ? `Edge / MD: ${row.edgePerDuration > 0 ? "+" : ""}${formatNumberAR(row.edgePerDuration, 1)} pb`
+                : "Edge en puntos básicos respecto a la tasa de descuento DCF"
+            }
+            className={`font-mono text-xs font-semibold tabular-nums ${
+              row.edgeBps > 10
+                ? "text-emerald-700"
+                : row.edgeBps < -10
+                  ? "text-rose-700"
+                  : "text-slate-500"
+            }`}
+          >
+            {row.edgeBps > 0 ? "+" : ""}
+            {Math.round(row.edgeBps)} pb
+          </span>
+        ) : (
+          <span className="font-mono text-xs text-slate-400">—</span>
+        )}
+      </td>
+
+      {/* Badge Capa (REM / Global / Custom) */}
+      <td className="px-2 py-3 text-center">
+        <SourceBadge source={row.source} />
+      </td>
+
+      {/* Chevron */}
+      <td className="py-3 pr-3 text-right sm:pr-4">
+        <ChevronRight className="ml-auto h-4 w-4 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-600" />
+      </td>
+    </tr>
+  );
+});
 
 export function ValuationTable({
   valuations,
@@ -641,360 +1021,23 @@ export function ValuationTable({
           </thead>
 
           <tbody className="divide-y divide-slate-200/75 text-sm">
-            {filteredAndSorted.map((row) => {
-              const isSelected = selectedTicker === row.bond.ticker;
-              const isFav = favorites?.has(row.bond.ticker) ?? false;
-              const netExec = useNetCosts
-                ? (netByTicker.get(row.bond.ticker) ?? null)
-                : null;
-              const isLong = useNetCosts
-                ? (netExec?.isNetLongExecutable ?? false)
-                : row.isExecutableArbitrage;
-              const isShort = useNetCosts
-                ? (netExec?.isNetRotateExecutable ?? false)
-                : row.isExecutableShort;
-              const isWideSpread =
-                row.bidAskSpreadPct !== null && row.bidAskSpreadPct >= 1;
-              const hasBid = row.quote?.bid !== null && row.quote?.bid !== undefined;
-              const hasAsk = row.quote?.ask !== null && row.quote?.ask !== undefined;
-              const nativeYield = getNativeYield(row, usdYieldConvention);
-
-              const accentClass = isLong
-                ? "shadow-[inset_3px_0_0_#059669]"
-                : isShort
-                  ? "shadow-[inset_3px_0_0_#E11D48]"
-                  : "";
-
-              return (
-                <tr
-                  key={row.bond.ticker}
-                  id={`bond-row-${row.bond.ticker}`}
-                  tabIndex={0}
-                  onClick={() => onSelectBond(row.bond.ticker)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onSelectBond(row.bond.ticker);
-                    }
-                  }}
-                  className={`group transition-colors cursor-pointer focus:outline-none focus:bg-sky-50/70 ${accentClass} ${
-                    isSelected
-                      ? "bg-sky-50/70"
-                      : isLong
-                        ? "bg-emerald-50/15 hover:bg-emerald-50/40"
-                        : isShort
-                          ? "bg-rose-50/15 hover:bg-rose-50/40"
-                          : "bg-white hover:bg-slate-50/90"
-                  }`}
-                >
-                  {/* Favorito */}
-                  <td className="py-3 pl-3 pr-1 text-center sm:pl-4">
-                    <button
-                      type="button"
-                      aria-label={
-                        isFav
-                          ? `Quitar ${row.bond.ticker} de favoritos`
-                          : `Marcar ${row.bond.ticker} como favorito`
-                      }
-                      aria-pressed={isFav}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onToggleFavorite?.(row.bond.ticker);
-                      }}
-                      className="rounded p-1 transition-colors hover:bg-amber-50 cursor-pointer disabled:cursor-default"
-                      disabled={!onToggleFavorite}
-                    >
-                      <Star
-                        className={`h-3.5 w-3.5 ${
-                          isFav
-                            ? "fill-amber-400 text-amber-500"
-                            : "text-slate-300 group-hover:text-slate-400"
-                        }`}
-                      />
-                    </button>
-                  </td>
-
-                  {/* Ticker + Nombre */}
-                  <td className="py-3 pl-2 pr-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-sm font-bold tracking-tight text-slate-900 group-hover:text-[#0F4C81]">
-                        {row.quoteTicker}
-                      </span>
-                      {row.quoteTicker !== row.bond.ticker && (
-                        <span className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] text-slate-500">
-                          {row.bond.ticker}
-                        </span>
-                      )}
-                      {row.bond.embeddedPut && (
-                        <span
-                          title={`Opción PUT ${formatDateAR(row.bond.embeddedPut.date)} @ ${row.bond.embeddedPut.strikePrice}`}
-                          className="rounded border border-indigo-200 bg-indigo-50 px-1 py-0.5 font-mono text-[9px] font-bold text-indigo-700"
-                        >
-                          PUT
-                        </span>
-                      )}
-                      {row.isAnomalousQuote && (
-                        <span
-                          title="Posible error de escala en la cotización recibida del feed respecto al Valor Presente"
-                          className="rounded border border-amber-300 bg-amber-50 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-800"
-                        >
-                          Escala
-                        </span>
-                      )}
-                    </div>
-                    <div className="max-w-[195px] truncate text-[11px] text-slate-500" title={row.bond.name}>
-                      {row.bond.name}
-                    </div>
-                  </td>
-
-                  {/* Tipo */}
-                  <td className="px-2 py-3">
-                    <div className="flex flex-col items-start gap-1">
-                      <BondTypeBadge type={row.bond.type} />
-                      {row.dualPayoff && (
-                        <span
-                          id={`dual-winner-${row.bond.ticker}`}
-                          title={`${row.dualPayoff.legA.title}: ${formatMoney(row.dualPayoff.legA.nominalAmount, row.displayCurrency)} (VP ${formatMoney(row.dualPayoff.legA.presentValue, row.displayCurrency)}) vs ${row.dualPayoff.legB.title}: ${formatMoney(row.dualPayoff.legB.nominalAmount, row.displayCurrency)} (VP ${formatMoney(row.dualPayoff.legB.presentValue, row.displayCurrency)})`}
-                          className={`inline-flex items-center whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
-                            row.dualPayoff.winnerShortLabel === "CER"
-                              ? "border border-teal-200 bg-teal-50 text-teal-800"
-                              : row.dualPayoff.winnerShortLabel === "DL A3500"
-                                ? "border border-amber-200 bg-amber-50 text-amber-800"
-                                : "border border-sky-200 bg-sky-50 text-[#0F4C81]"
-                          }`}
-                        >
-                          →{" "}
-                          {row.dualPayoff.winnerShortLabel === "DL A3500"
-                            ? "DL"
-                            : row.dualPayoff.winnerShortLabel}{" "}
-                          ({formatPct(row.dualPayoff.advantagePct, 1, true)})
-                        </span>
-                      )}
-                    </div>
-                  </td>
-
-                  {/* Vencimiento + Plazo */}
-                  <td className="px-2 py-3 text-right">
-                    <div className="font-mono text-xs font-medium tabular-nums text-slate-700">
-                      {formatDateAR(row.bond.maturityDate)}
-                    </div>
-                    <div className="font-mono text-[10px] tabular-nums text-slate-400">
-                      {row.daysToMaturity} d
-                    </div>
-                  </td>
-
-                  {/* Bid (Short) + profundidad q_bid */}
-                  <td className="px-2.5 py-3 text-right">
-                    {isLoadingQuotes && !row.quote ? (
-                      <div className="ml-auto h-5 w-16 animate-pulse rounded bg-slate-100" />
-                    ) : hasBid ? (
-                      <div>
-                        <div className="font-mono text-xs font-semibold tabular-nums text-slate-900">
-                          {formatMoney(row.quote?.bid ?? null, row.displayCurrency)}
-                        </div>
-                        <div className="font-mono text-[10px] tabular-nums text-slate-400">
-                          Vol {formatCompactVolume(row.quote?.bidSize)}
-                        </div>
-                      </div>
-                    ) : (
-                      <span className="font-mono text-[11px] text-slate-400">—</span>
-                    )}
-                  </td>
-
-                  {/* Ask (Long) + profundidad q_ask */}
-                  <td className="px-2.5 py-3 text-right">
-                    {isLoadingQuotes && !row.quote ? (
-                      <div className="ml-auto h-5 w-16 animate-pulse rounded bg-slate-100" />
-                    ) : hasAsk ? (
-                      <div>
-                        <div className="font-mono text-xs font-semibold tabular-nums text-slate-900">
-                          {formatMoney(row.quote?.ask ?? null, row.displayCurrency)}
-                        </div>
-                        <div className="font-mono text-[10px] tabular-nums text-slate-400">
-                          Vol {formatCompactVolume(row.quote?.askSize)}
-                        </div>
-                      </div>
-                    ) : (
-                      <span className="font-mono text-[11px] text-slate-400">—</span>
-                    )}
-                  </td>
-
-                  {/* Bid-Ask Spread (%) */}
-                  <td className="px-2 py-3 text-right">
-                    {row.bidAskSpreadPct !== null ? (
-                      <span
-                        title={
-                          isWideSpread
-                            ? "Spread amplio (≥ 1%): mayor costo al cruzar la punta"
-                            : "Spread porcentual entre punta vendedora (Ask) y compradora (Bid)"
-                        }
-                        className={`font-mono text-xs tabular-nums ${
-                          isWideSpread
-                            ? "rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800"
-                            : "font-medium text-slate-600"
-                        }`}
-                      >
-                        {formatPct(row.bidAskSpreadPct, 2)}
-                      </span>
-                    ) : (
-                      <span className="font-mono text-xs text-slate-400">—</span>
-                    )}
-                  </td>
-
-                  {/* Modified Duration */}
-                  <td className="px-2 py-3 text-right">
-                    {row.modifiedDuration !== null ? (
-                      <span className="font-mono text-xs font-medium tabular-nums text-slate-700">
-                        {formatNumberAR(row.modifiedDuration, 2)}
-                      </span>
-                    ) : (
-                      <span className="font-mono text-xs text-slate-400">—</span>
-                    )}
-                  </td>
-
-                  {/* TIR Nativa */}
-                  <td className="px-2 py-3 text-right">
-                    {nativeYield.value !== null ? (
-                      <div>
-                        <div className="font-mono text-xs font-semibold tabular-nums text-slate-900">
-                          {formatPct(nativeYield.value, 2)}
-                        </div>
-                        <div className="font-mono text-[10px] text-slate-400">
-                          {nativeYield.label}
-                        </div>
-                      </div>
-                    ) : (
-                      <span className="font-mono text-xs text-slate-400">—</span>
-                    )}
-                  </td>
-
-                  {/* Valor Presente */}
-                  <td className="px-2.5 py-3 text-right">
-                    <div className="font-mono text-xs font-bold tabular-nums text-slate-900">
-                      {formatMoney(row.presentValue, row.displayCurrency)}
-                    </div>
-                    <div className="font-mono text-[10px] tabular-nums text-slate-400">
-                      {row.displayCurrency === "USD"
-                        ? `${formatPct(row.effectiveDiscountRateTEA, 1)} TEA`
-                        : `${formatPct(row.effectiveDiscountRateTNA, 1)} TNA`}
-                    </div>
-                  </td>
-
-                  {/* Long (vs Ask): verde fuerte solo si VP - Ask (neto si está activo) > 0 */}
-                  <td className="px-2.5 py-3 text-right">
-                    {(() => {
-                      const edgePct = useNetCosts
-                        ? (netExec?.netLongEdgePct ?? null)
-                        : row.longEdgePct;
-                      const edgeVal = useNetCosts
-                        ? (netExec?.netLongEdge ?? null)
-                        : row.longEdge;
-                      if (edgePct === null) {
-                        return <span className="font-mono text-xs text-slate-400">—</span>;
-                      }
-                      const title = useNetCosts && netExec
-                        ? `Long neto @ Ask (${netExec.totalOneWayBps} pb): VP - ${formatMoney(netExec.effectiveAsk, row.displayCurrency)} · Bruto: ${formatPct(row.longEdgePct, 2, true)}`
-                        : `Long @ Ask: VP - Ask = ${formatMoney(row.longEdge, row.displayCurrency, true)}`;
-                      return (
-                        <div className="flex flex-col items-end gap-0.5">
-                          <span
-                            title={title}
-                            className={`inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
-                              isLong
-                                ? "bg-emerald-600 text-white shadow-xs"
-                                : "bg-slate-100 text-slate-500"
-                            }`}
-                          >
-                            {formatPct(edgePct, 2, true)}
-                          </span>
-                          <span
-                            className={`font-mono text-[10px] tabular-nums ${
-                              isLong ? "font-semibold text-emerald-700" : "text-slate-400"
-                            }`}
-                          >
-                            {formatMoney(edgeVal, row.displayCurrency, true)}
-                          </span>
-                        </div>
-                      );
-                    })()}
-                  </td>
-
-                  {/* Short / Rotar (vs Bid): rojo fuerte solo si Bid - VP (neto si está activo) > 0 */}
-                  <td className="px-2.5 py-3 text-right">
-                    {(() => {
-                      const edgePct = useNetCosts
-                        ? (netExec?.netRotateEdgePct ?? null)
-                        : row.shortEdgePct;
-                      const edgeVal = useNetCosts
-                        ? (netExec?.netRotateEdge ?? null)
-                        : row.shortEdge;
-                      if (edgePct === null) {
-                        return <span className="font-mono text-xs text-slate-400">—</span>;
-                      }
-                      const title = useNetCosts && netExec
-                        ? `Rotar neto @ Bid (${netExec.totalOneWayBps} pb): ${formatMoney(netExec.effectiveBidRotate, row.displayCurrency)} - VP · Short c/ borrow (${executionCosts.shortBorrowTnaPct}% TNA/${executionCosts.shortHorizonDays}d): ${formatPct(netExec.netShortWithBorrowPct, 2, true)}`
-                        : `Short @ Bid: Bid - VP = ${formatMoney(row.shortEdge, row.displayCurrency, true)}`;
-                      return (
-                        <div className="flex flex-col items-end gap-0.5">
-                          <span
-                            title={title}
-                            className={`inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
-                              isShort
-                                ? "bg-rose-600 text-white shadow-xs"
-                                : "bg-slate-100 text-slate-500"
-                            }`}
-                          >
-                            {formatPct(edgePct, 2, true)}
-                          </span>
-                          <span
-                            className={`font-mono text-[10px] tabular-nums ${
-                              isShort ? "font-semibold text-rose-700" : "text-slate-400"
-                            }`}
-                          >
-                            {formatMoney(edgeVal, row.displayCurrency, true)}
-                          </span>
-                        </div>
-                      );
-                    })()}
-                  </td>
-
-                  {/* Edge (pb) */}
-                  <td className="px-2 py-3 text-right">
-                    {row.edgeBps !== null ? (
-                      <span
-                        title={
-                          row.edgePerDuration !== null
-                            ? `Edge / MD: ${row.edgePerDuration > 0 ? "+" : ""}${formatNumberAR(row.edgePerDuration, 1)} pb`
-                            : "Edge en puntos básicos respecto a la tasa de descuento DCF"
-                        }
-                        className={`font-mono text-xs font-semibold tabular-nums ${
-                          row.edgeBps > 10
-                            ? "text-emerald-700"
-                            : row.edgeBps < -10
-                              ? "text-rose-700"
-                              : "text-slate-500"
-                        }`}
-                      >
-                        {row.edgeBps > 0 ? "+" : ""}
-                        {Math.round(row.edgeBps)} pb
-                      </span>
-                    ) : (
-                      <span className="font-mono text-xs text-slate-400">—</span>
-                    )}
-                  </td>
-
-                  {/* Badge Capa (REM / Global / Custom) */}
-                  <td className="px-2 py-3 text-center">
-                    <SourceBadge source={row.source} />
-                  </td>
-
-                  {/* Chevron */}
-                  <td className="py-3 pr-3 text-right sm:pr-4">
-                    <ChevronRight className="ml-auto h-4 w-4 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-600" />
-                  </td>
-                </tr>
-              );
-            })}
+            {filteredAndSorted.map((row) => (
+              <ValuationRow
+                key={row.bond.ticker}
+                row={row}
+                isSelected={selectedTicker === row.bond.ticker}
+                isFav={favorites?.has(row.bond.ticker) ?? false}
+                netExec={
+                  useNetCosts ? (netByTicker.get(row.bond.ticker) ?? null) : null
+                }
+                useNetCosts={useNetCosts}
+                usdYieldConvention={usdYieldConvention}
+                isLoadingQuotes={isLoadingQuotes}
+                executionCosts={executionCosts}
+                onSelectBond={onSelectBond}
+                onToggleFavorite={onToggleFavorite}
+              />
+            ))}
 
             {filteredAndSorted.length === 0 && (
               <tr>

@@ -225,7 +225,15 @@ async function measureInteraction(page, name, action) {
 }
 
 /** Teclea un valor en un input y mide la peor latencia por tecla. */
-async function measureTyping(page, selector, text) {
+async function measureTyping(page, selectors, text) {
+  // El input visible depende del modo de curva (flat muestra la TNA ARS).
+  let selector = selectors[0];
+  for (const sel of selectors) {
+    if (await page.locator(sel).isVisible().catch(() => false)) {
+      selector = sel;
+      break;
+    }
+  }
   const t0 = await now(page);
   await page.click(selector);
   await page.keyboard.press("Control+A");
@@ -253,7 +261,7 @@ async function measureTyping(page, selector, text) {
     };
   }, t0);
   const lt = await longTasksSince(page, t0);
-  return { name: "Recálculo: tipear tasa descuento ARS", clickToPaintMs: null, ...res, longTasks: lt };
+  return { name: "Recálculo: tipear tasa de descuento", clickToPaintMs: null, ...res, longTasks: lt };
 }
 
 // ---------------------------------------------------------- una corrida
@@ -368,7 +376,11 @@ async function runOnce(browser, cpuRate, runIdx) {
   );
   await page.click("#toggle-global-scenario");
   await sleep(800);
-  interactions.push(await measureTyping(page, "#global-discount-tna", "35.5"));
+  interactions.push(await measureTyping(
+      page,
+      ["#global-discount-tna", "#global-discount-usd", "#global-cer-current"],
+      "35.5"
+    ));
   // 4) Abrir vista Estrategias (cálculo de carry / estrategias)
   interactions.push(
     await measureInteraction(page, "Vista Estrategias", () =>

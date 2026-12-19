@@ -1,0 +1,829 @@
+{
+  "label": "post-merge-main",
+  "url": "http://localhost:3000",
+  "date": "2026-12-19T21:38:18.923Z",
+  "browser": "158.0.8127.18",
+  "runs": 2,
+  "byCpu": {
+    "x1": {
+      "summary": {
+        "dataReadyMs": 737,
+        "pricesPayloadKB": 34.7,
+        "loadLongTasks": 7,
+        "loadLongTaskTotalMs": 997.5,
+        "loadTbtMs": 647.5,
+        "liveTicks": 1,
+        "liveFpsAvg": 177.6,
+        "liveFpsMin": 157.5,
+        "liveWorstFrameMs": 75.1,
+        "liveLongTasks": 1.5,
+        "liveLongTaskMaxMs": 63,
+        "liveLongTaskTotalMs": 88,
+        "heapAfterLoadMB": 14.6,
+        "heapAfterInteractionsMB": 16.7,
+        "domElementsMonitor": 4351,
+        "domNodesCDPMonitor": 6734,
+        "domElementsStrategies": 981,
+        "interactions": [
+          {
+            "name": "Filtro: pestaña Soberanos",
+            "inpMs": 172,
+            "clickToPaintMs": 147.8,
+            "processingMs": 0.5,
+            "longTasks": 1,
+            "longTaskMaxMs": 138
+          },
+          {
+            "name": "Filtro: volver a Todos (DCF)",
+            "inpMs": 128,
+            "clickToPaintMs": 114.8,
+            "processingMs": 0.3,
+            "longTasks": 1,
+            "longTaskMaxMs": 98
+          },
+          {
+            "name": "Ordenar tabla: TIR Nativa",
+            "inpMs": 72,
+            "clickToPaintMs": 119.2,
+            "processingMs": 0.2,
+            "longTasks": 0,
+            "longTaskMaxMs": 0
+          },
+          {
+            "name": "Ordenar tabla: MD",
+            "inpMs": 80,
+            "clickToPaintMs": 117.8,
+            "processingMs": 0.2,
+            "longTasks": 1,
+            "longTaskMaxMs": 57
+          },
+          {
+            "name": "Recálculo: precio ASK→MID",
+            "inpMs": 48,
+            "clickToPaintMs": 122.4,
+            "processingMs": 0.3,
+            "longTasks": 1.5,
+            "longTaskMaxMs": 59
+          },
+          {
+            "name": "Recálculo: tipear tasa de descuento",
+            "inpMs": 68,
+            "clickToPaintMs": null,
+            "processingMs": 0.4,
+            "longTasks": 2.5,
+            "longTaskMaxMs": 54
+          },
+          {
+            "name": "Vista Estrategias",
+            "inpMs": 44,
+            "clickToPaintMs": 39.1,
+            "processingMs": 0.3,
+            "longTasks": 0,
+            "longTaskMaxMs": 0
+          }
+        ],
+        "inpOverallMs": 172
+      },
+      "runs": [
+        {
+          "cpuRate": 1,
+          "run": 1,
+          "dataReadyMs": 776,
+          "pricesPayloadKB": 34.7,
+          "load": {
+            "longTasks": {
+              "count": 7,
+              "totalMs": 1014,
+              "maxMs": 326,
+              "tbtMs": 664
+            },
+            "metrics": {
+              "jsHeapUsedMB": 14.6,
+              "jsHeapTotalMB": 16.1,
+              "domNodesCDP": 6734,
+              "domElements": 4351,
+              "scriptDurationS": 0.817873,
+              "taskDurationS": 1.576074,
+              "layoutCount": 83,
+              "recalcStyleCount": 85
+            }
+          },
+          "live": {
+            "windowMs": 10000,
+            "ticksInWindow": 1,
+            "fpsAvg": 177.5,
+            "fpsMin": 156,
+            "worstFrameMs": 77.8,
+            "droppedFrames": 6,
+            "longTasks": {
+              "count": 2,
+              "totalMs": 115,
+              "maxMs": 65,
+              "tbtMs": 15
+            },
+            "metrics": {
+              "jsHeapUsedMB": 15.4,
+              "jsHeapTotalMB": 26.6,
+              "domNodesCDP": 6734,
+              "domElements": 4351,
+              "scriptDurationS": 1.001741,
+              "taskDurationS": 2.055952,
+              "layoutCount": 85,
+              "recalcStyleCount": 87
+            }
+          },
+          "interactions": [
+            {
+              "name": "Filtro: pestaña Soberanos",
+              "clickToPaintMs": 147.89999999850988,
+              "inpMs": 176,
+              "inputDelayMs": 1.8999999985098839,
+              "processingMs": 0.3999999985098839,
+              "presentationMs": 173.70000000298023,
+              "interactions": 1,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 138,
+                "maxMs": 138,
+                "tbtMs": 88
+              }
+            },
+            {
+              "name": "Filtro: volver a Todos (DCF)",
+              "clickToPaintMs": 115.69999999925494,
+              "inpMs": 128,
+              "inputDelayMs": 1.0999999977648258,
+              "processingMs": 0.30000000074505806,
+              "presentationMs": 126.60000000149012,
+              "interactions": 1,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 99,
+                "maxMs": 99,
+                "tbtMs": 49
+              }
+            },
+            {
+              "name": "Ordenar tabla: TIR Nativa",
+              "clickToPaintMs": 118.5,
+              "inpMs": 72,
+              "inputDelayMs": 0.8000000007450581,
+              "processingMs": 0.19999999925494194,
+              "presentationMs": 71,
+              "interactions": 1,
+              "longTasks": {
+                "count": 0,
+                "totalMs": 0,
+                "maxMs": 0,
+                "tbtMs": 0
+              }
+            },
+            {
+              "name": "Ordenar tabla: MD",
+              "clickToPaintMs": 118.19999999925494,
+              "inpMs": 80,
+              "inputDelayMs": 0.8000000007450581,
+              "processingMs": 0.19999999925494194,
+              "presentationMs": 79,
+              "interactions": 1,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 57,
+                "maxMs": 57,
+                "tbtMs": 7
+              }
+            },
+            {
+              "name": "Recálculo: precio ASK→MID",
+              "clickToPaintMs": 118.69999999925494,
+              "inpMs": 48,
+              "inputDelayMs": 1,
+              "processingMs": 0.19999999925494194,
+              "presentationMs": 46.80000000074506,
+              "interactions": 1,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 60,
+                "maxMs": 60,
+                "tbtMs": 10
+              }
+            },
+            {
+              "name": "Recálculo: tipear tasa de descuento",
+              "clickToPaintMs": null,
+              "inpMs": 72,
+              "avgKeyMs": 41.333333333333336,
+              "processingMs": 0.4000000022351742,
+              "interactions": 6,
+              "longTasks": {
+                "count": 2,
+                "totalMs": 102,
+                "maxMs": 51,
+                "tbtMs": 2
+              }
+            },
+            {
+              "name": "Vista Estrategias",
+              "clickToPaintMs": 39.19999999925494,
+              "inpMs": 40,
+              "inputDelayMs": 1,
+              "processingMs": 0.30000000074505806,
+              "presentationMs": 38.69999999925494,
+              "interactions": 1,
+              "longTasks": {
+                "count": 0,
+                "totalMs": 0,
+                "maxMs": 0,
+                "tbtMs": 0
+              }
+            }
+          ],
+          "afterInteractions": {
+            "jsHeapUsedMB": 16.7,
+            "jsHeapTotalMB": 18.1,
+            "domNodesCDP": 1637,
+            "domElements": 981,
+            "scriptDurationS": 1.871751,
+            "taskDurationS": 4.589231,
+            "layoutCount": 432,
+            "recalcStyleCount": 576
+          }
+        },
+        {
+          "cpuRate": 1,
+          "run": 2,
+          "dataReadyMs": 698,
+          "pricesPayloadKB": 34.7,
+          "load": {
+            "longTasks": {
+              "count": 7,
+              "totalMs": 981,
+              "maxMs": 309,
+              "tbtMs": 631
+            },
+            "metrics": {
+              "jsHeapUsedMB": 14.6,
+              "jsHeapTotalMB": 15.6,
+              "domNodesCDP": 6734,
+              "domElements": 4351,
+              "scriptDurationS": 0.774859,
+              "taskDurationS": 1.52852,
+              "layoutCount": 82,
+              "recalcStyleCount": 116
+            }
+          },
+          "live": {
+            "windowMs": 10000,
+            "ticksInWindow": 1,
+            "fpsAvg": 177.6,
+            "fpsMin": 159,
+            "worstFrameMs": 72.3,
+            "droppedFrames": 5,
+            "longTasks": {
+              "count": 1,
+              "totalMs": 61,
+              "maxMs": 61,
+              "tbtMs": 11
+            },
+            "metrics": {
+              "jsHeapUsedMB": 15.4,
+              "jsHeapTotalMB": 25.6,
+              "domNodesCDP": 6734,
+              "domElements": 4351,
+              "scriptDurationS": 0.954509,
+              "taskDurationS": 1.971835,
+              "layoutCount": 84,
+              "recalcStyleCount": 118
+            }
+          },
+          "interactions": [
+            {
+              "name": "Filtro: pestaña Soberanos",
+              "clickToPaintMs": 147.60000000149012,
+              "inpMs": 168,
+              "inputDelayMs": 1.9000000022351742,
+              "processingMs": 0.5999999977648258,
+              "presentationMs": 165.5,
+              "interactions": 1,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 138,
+                "maxMs": 138,
+                "tbtMs": 88
+              }
+            },
+            {
+              "name": "Filtro: volver a Todos (DCF)",
+              "clickToPaintMs": 114,
+              "inpMs": 128,
+              "inputDelayMs": 1,
+              "processingMs": 0.30000000074505806,
+              "presentationMs": 126.69999999925494,
+              "interactions": 1,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 97,
+                "maxMs": 97,
+                "tbtMs": 47
+              }
+            },
+            {
+              "name": "Ordenar tabla: TIR Nativa",
+              "clickToPaintMs": 119.90000000223517,
+              "inpMs": 72,
+              "inputDelayMs": 0.9000000022351742,
+              "processingMs": 0.19999999925494194,
+              "presentationMs": 70.89999999850988,
+              "interactions": 1,
+              "longTasks": {
+                "count": 0,
+                "totalMs": 0,
+                "maxMs": 0,
+                "tbtMs": 0
+              }
+            },
+            {
+              "name": "Ordenar tabla: MD",
+              "clickToPaintMs": 117.5,
+              "inpMs": 80,
+              "inputDelayMs": 0.8000000007450581,
+              "processingMs": 0.19999999925494194,
+              "presentationMs": 79,
+              "interactions": 1,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 57,
+                "maxMs": 57,
+                "tbtMs": 7
+              }
+            },
+            {
+              "name": "Recálculo: precio ASK→MID",
+              "clickToPaintMs": 126.19999999925494,
+              "inpMs": 48,
+              "inputDelayMs": 1.0999999977648258,
+              "processingMs": 0.30000000074505806,
+              "presentationMs": 46.600000001490116,
+              "interactions": 1,
+              "longTasks": {
+                "count": 2,
+                "totalMs": 116,
+                "maxMs": 58,
+                "tbtMs": 16
+              }
+            },
+            {
+              "name": "Recálculo: tipear tasa de descuento",
+              "clickToPaintMs": null,
+              "inpMs": 64,
+              "avgKeyMs": 40,
+              "processingMs": 0.30000000074505806,
+              "interactions": 6,
+              "longTasks": {
+                "count": 3,
+                "totalMs": 159,
+                "maxMs": 57,
+                "tbtMs": 9
+              }
+            },
+            {
+              "name": "Vista Estrategias",
+              "clickToPaintMs": 38.900000002235174,
+              "inpMs": 48,
+              "inputDelayMs": 1.300000000745058,
+              "processingMs": 0.30000000074505806,
+              "presentationMs": 46.399999998509884,
+              "interactions": 1,
+              "longTasks": {
+                "count": 0,
+                "totalMs": 0,
+                "maxMs": 0,
+                "tbtMs": 0
+              }
+            }
+          ],
+          "afterInteractions": {
+            "jsHeapUsedMB": 16.7,
+            "jsHeapTotalMB": 18.1,
+            "domNodesCDP": 1637,
+            "domElements": 981,
+            "scriptDurationS": 1.834545,
+            "taskDurationS": 4.51601,
+            "layoutCount": 432,
+            "recalcStyleCount": 603
+          }
+        }
+      ]
+    },
+    "x4": {
+      "summary": {
+        "dataReadyMs": 4798.5,
+        "pricesPayloadKB": 34.7,
+        "loadLongTasks": 15.5,
+        "loadLongTaskTotalMs": 4858.5,
+        "loadTbtMs": 4083.5,
+        "liveTicks": 1,
+        "liveFpsAvg": 167.5,
+        "liveFpsMin": 68.5,
+        "liveWorstFrameMs": 375,
+        "liveLongTasks": 4,
+        "liveLongTaskMaxMs": 293.5,
+        "liveLongTaskTotalMs": 680.5,
+        "heapAfterLoadMB": 14.9,
+        "heapAfterInteractionsMB": 16.6,
+        "domElementsMonitor": 4351,
+        "domNodesCDPMonitor": 6742.5,
+        "domElementsStrategies": 981,
+        "interactions": [
+          {
+            "name": "Filtro: pestaña Soberanos",
+            "inpMs": 756,
+            "clickToPaintMs": 744.4,
+            "processingMs": 3.4,
+            "longTasks": 1,
+            "longTaskMaxMs": 712.5
+          },
+          {
+            "name": "Filtro: volver a Todos (DCF)",
+            "inpMs": 576,
+            "clickToPaintMs": 570.2,
+            "processingMs": 1.8,
+            "longTasks": 2,
+            "longTaskMaxMs": 492.5
+          },
+          {
+            "name": "Ordenar tabla: TIR Nativa",
+            "inpMs": 328,
+            "clickToPaintMs": 373.1,
+            "processingMs": 1.2,
+            "longTasks": 3,
+            "longTaskMaxMs": 245
+          },
+          {
+            "name": "Ordenar tabla: MD",
+            "inpMs": 368,
+            "clickToPaintMs": 414.6,
+            "processingMs": 0.9,
+            "longTasks": 3,
+            "longTaskMaxMs": 284
+          },
+          {
+            "name": "Recálculo: precio ASK→MID",
+            "inpMs": 152,
+            "clickToPaintMs": 476,
+            "processingMs": 1.2,
+            "longTasks": 5,
+            "longTaskMaxMs": 528.5
+          },
+          {
+            "name": "Recálculo: tipear tasa de descuento",
+            "inpMs": 332,
+            "clickToPaintMs": null,
+            "processingMs": 0.7,
+            "longTasks": 10.5,
+            "longTaskMaxMs": 257.5
+          },
+          {
+            "name": "Vista Estrategias",
+            "inpMs": 168,
+            "clickToPaintMs": 161.7,
+            "processingMs": 1.8,
+            "longTasks": 1,
+            "longTaskMaxMs": 140
+          }
+        ],
+        "inpOverallMs": 756
+      },
+      "runs": [
+        {
+          "cpuRate": 4,
+          "run": 1,
+          "dataReadyMs": 3768,
+          "pricesPayloadKB": 34.7,
+          "load": {
+            "longTasks": {
+              "count": 13,
+              "totalMs": 4198,
+              "maxMs": 1512,
+              "tbtMs": 3548
+            },
+            "metrics": {
+              "jsHeapUsedMB": 15.2,
+              "jsHeapTotalMB": 20.3,
+              "domNodesCDP": 6751,
+              "domElements": 4351,
+              "scriptDurationS": 3.423207,
+              "taskDurationS": 6.328271,
+              "layoutCount": 70,
+              "recalcStyleCount": 111
+            }
+          },
+          "live": {
+            "windowMs": 10000,
+            "ticksInWindow": 1,
+            "fpsAvg": 167.4,
+            "fpsMin": 69,
+            "worstFrameMs": 372.2,
+            "droppedFrames": 38,
+            "longTasks": {
+              "count": 4,
+              "totalMs": 678,
+              "maxMs": 294,
+              "tbtMs": 478
+            },
+            "metrics": {
+              "jsHeapUsedMB": 15.2,
+              "jsHeapTotalMB": 25.1,
+              "domNodesCDP": 6734,
+              "domElements": 4351,
+              "scriptDurationS": 4.258361,
+              "taskDurationS": 8.290219,
+              "layoutCount": 85,
+              "recalcStyleCount": 126
+            }
+          },
+          "interactions": [
+            {
+              "name": "Filtro: pestaña Soberanos",
+              "clickToPaintMs": 711.5,
+              "inpMs": 720,
+              "inputDelayMs": 8.400000002235174,
+              "processingMs": 2.699999999254942,
+              "presentationMs": 708.8999999985099,
+              "interactions": 1,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 665,
+                "maxMs": 665,
+                "tbtMs": 615
+              }
+            },
+            {
+              "name": "Filtro: volver a Todos (DCF)",
+              "clickToPaintMs": 569.1999999992549,
+              "inpMs": 576,
+              "inputDelayMs": 4.5,
+              "processingMs": 1.300000000745058,
+              "presentationMs": 570.1999999992549,
+              "interactions": 1,
+              "longTasks": {
+                "count": 2,
+                "totalMs": 563,
+                "maxMs": 491,
+                "tbtMs": 463
+              }
+            },
+            {
+              "name": "Ordenar tabla: TIR Nativa",
+              "clickToPaintMs": 377.69999999925494,
+              "inpMs": 336,
+              "inputDelayMs": 4.400000002235174,
+              "processingMs": 1.3999999985098839,
+              "presentationMs": 330.19999999925494,
+              "interactions": 1,
+              "longTasks": {
+                "count": 3,
+                "totalMs": 374,
+                "maxMs": 252,
+                "tbtMs": 224
+              }
+            },
+            {
+              "name": "Ordenar tabla: MD",
+              "clickToPaintMs": 428.19999999925494,
+              "inpMs": 376,
+              "inputDelayMs": 3.899999998509884,
+              "processingMs": 1,
+              "presentationMs": 371.1000000014901,
+              "interactions": 1,
+              "longTasks": {
+                "count": 3,
+                "totalMs": 422,
+                "maxMs": 295,
+                "tbtMs": 272
+              }
+            },
+            {
+              "name": "Recálculo: precio ASK→MID",
+              "clickToPaintMs": 490.0999999977648,
+              "inpMs": 152,
+              "inputDelayMs": 4.300000000745058,
+              "processingMs": 1.199999999254942,
+              "presentationMs": 146.5,
+              "interactions": 1,
+              "longTasks": {
+                "count": 5,
+                "totalMs": 1183,
+                "maxMs": 500,
+                "tbtMs": 933
+              }
+            },
+            {
+              "name": "Recálculo: tipear tasa de descuento",
+              "clickToPaintMs": null,
+              "inpMs": 320,
+              "avgKeyMs": 168,
+              "processingMs": 0.5999999977648258,
+              "interactions": 6,
+              "longTasks": {
+                "count": 10,
+                "totalMs": 1500,
+                "maxMs": 253,
+                "tbtMs": 1000
+              }
+            },
+            {
+              "name": "Vista Estrategias",
+              "clickToPaintMs": 163.19999999925494,
+              "inpMs": 168,
+              "inputDelayMs": 5.5,
+              "processingMs": 1.5999999977648258,
+              "presentationMs": 160.90000000223517,
+              "interactions": 1,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 141,
+                "maxMs": 141,
+                "tbtMs": 91
+              }
+            }
+          ],
+          "afterInteractions": {
+            "jsHeapUsedMB": 16.6,
+            "jsHeapTotalMB": 19.4,
+            "domNodesCDP": 1637,
+            "domElements": 981,
+            "scriptDurationS": 7.837696,
+            "taskDurationS": 15.928558,
+            "layoutCount": 412,
+            "recalcStyleCount": 515
+          }
+        },
+        {
+          "cpuRate": 4,
+          "run": 2,
+          "dataReadyMs": 5829,
+          "pricesPayloadKB": 34.7,
+          "load": {
+            "longTasks": {
+              "count": 18,
+              "totalMs": 5519,
+              "maxMs": 1725,
+              "tbtMs": 4619
+            },
+            "metrics": {
+              "jsHeapUsedMB": 14.6,
+              "jsHeapTotalMB": 15.6,
+              "domNodesCDP": 6734,
+              "domElements": 4351,
+              "scriptDurationS": 3.983816,
+              "taskDurationS": 7.252442,
+              "layoutCount": 83,
+              "recalcStyleCount": 122
+            }
+          },
+          "live": {
+            "windowMs": 10000,
+            "ticksInWindow": 1,
+            "fpsAvg": 167.6,
+            "fpsMin": 68,
+            "worstFrameMs": 377.8,
+            "droppedFrames": 40,
+            "longTasks": {
+              "count": 4,
+              "totalMs": 683,
+              "maxMs": 293,
+              "tbtMs": 483
+            },
+            "metrics": {
+              "jsHeapUsedMB": 15.3,
+              "jsHeapTotalMB": 24.1,
+              "domNodesCDP": 6734,
+              "domElements": 4351,
+              "scriptDurationS": 4.73285,
+              "taskDurationS": 8.862697,
+              "layoutCount": 85,
+              "recalcStyleCount": 124
+            }
+          },
+          "interactions": [
+            {
+              "name": "Filtro: pestaña Soberanos",
+              "clickToPaintMs": 777.3000000007451,
+              "inpMs": 792,
+              "inputDelayMs": 11.100000001490116,
+              "processingMs": 4.199999999254942,
+              "presentationMs": 776.6999999992549,
+              "interactions": 1,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 760,
+                "maxMs": 760,
+                "tbtMs": 710
+              }
+            },
+            {
+              "name": "Filtro: volver a Todos (DCF)",
+              "clickToPaintMs": 571.1999999992549,
+              "inpMs": 576,
+              "inputDelayMs": 5.5,
+              "processingMs": 2.399999998509884,
+              "presentationMs": 568.1000000014901,
+              "interactions": 1,
+              "longTasks": {
+                "count": 2,
+                "totalMs": 564,
+                "maxMs": 494,
+                "tbtMs": 464
+              }
+            },
+            {
+              "name": "Ordenar tabla: TIR Nativa",
+              "clickToPaintMs": 368.5,
+              "inpMs": 320,
+              "inputDelayMs": 3.800000000745058,
+              "processingMs": 1,
+              "presentationMs": 315.19999999925494,
+              "interactions": 1,
+              "longTasks": {
+                "count": 3,
+                "totalMs": 365,
+                "maxMs": 238,
+                "tbtMs": 215
+              }
+            },
+            {
+              "name": "Ordenar tabla: MD",
+              "clickToPaintMs": 401,
+              "inpMs": 360,
+              "inputDelayMs": 3.600000001490116,
+              "processingMs": 0.8000000007450581,
+              "presentationMs": 355.5999999977648,
+              "interactions": 1,
+              "longTasks": {
+                "count": 3,
+                "totalMs": 396,
+                "maxMs": 273,
+                "tbtMs": 246
+              }
+            },
+            {
+              "name": "Recálculo: precio ASK→MID",
+              "clickToPaintMs": 461.8999999985099,
+              "inpMs": 152,
+              "inputDelayMs": 4,
+              "processingMs": 1.199999999254942,
+              "presentationMs": 146.80000000074506,
+              "interactions": 1,
+              "longTasks": {
+                "count": 5,
+                "totalMs": 1246,
+                "maxMs": 557,
+                "tbtMs": 996
+              }
+            },
+            {
+              "name": "Recálculo: tipear tasa de descuento",
+              "clickToPaintMs": null,
+              "inpMs": 344,
+              "avgKeyMs": 185.33333333333334,
+              "processingMs": 0.8000000007450581,
+              "interactions": 6,
+              "longTasks": {
+                "count": 11,
+                "totalMs": 1617,
+                "maxMs": 262,
+                "tbtMs": 1067
+              }
+            },
+            {
+              "name": "Vista Estrategias",
+              "clickToPaintMs": 160.10000000149012,
+              "inpMs": 168,
+              "inputDelayMs": 6.199999999254942,
+              "processingMs": 2,
+              "presentationMs": 159.80000000074506,
+              "interactions": 1,
+              "longTasks": {
+                "count": 1,
+                "totalMs": 139,
+                "maxMs": 139,
+                "tbtMs": 89
+              }
+            }
+          ],
+          "afterInteractions": {
+            "jsHeapUsedMB": 16.6,
+            "jsHeapTotalMB": 19.4,
+            "domNodesCDP": 1637,
+            "domElements": 981,
+            "scriptDurationS": 8.431501,
+            "taskDurationS": 16.646719,
+            "layoutCount": 412,
+            "recalcStyleCount": 510
+          }
+        }
+      ]
+    }
+  }
+}

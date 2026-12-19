@@ -1,6 +1,32 @@
 import { format, isValid, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 
+// Construir un Intl.NumberFormat cuesta ~60 µs; la tabla y los paneles formatean
+// miles de números por render, así que se reusan por cantidad de decimales.
+const numberFormatCache = new Map<string, Intl.NumberFormat>();
+function getNumberFormat(minDecimals: number, maxDecimals: number): Intl.NumberFormat {
+  const key = `${minDecimals}|${maxDecimals}`;
+  let fmt = numberFormatCache.get(key);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat("es-AR", {
+      minimumFractionDigits: minDecimals,
+      maximumFractionDigits: maxDecimals,
+    });
+    numberFormatCache.set(key, fmt);
+  }
+  return fmt;
+}
+
+const timeFormatAR = new Intl.DateTimeFormat("es-AR", {
+  timeZone: "America/Argentina/Buenos_Aires",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
+
+const ISO_DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
 function capitalize(str: string): string {
   if (!str) return str;
   return str.charAt(0).toUpperCase() + str.slice(1);
@@ -20,6 +46,17 @@ export function formatMonthLabel(monthKey: string): string {
  * Formatea YYYY-MM-DD a DD/MM/YYYY usando date-fns.
  */
 export function formatDateAR(isoDate: string): string {
+  // Camino rápido para YYYY-MM-DD válido (el caso de todas las celdas de la tabla).
+  const m = ISO_DATE_ONLY_RE.exec(isoDate);
+  if (m) {
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    if (dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d) {
+      return `${m[3]}/${m[2]}/${m[1]}`;
+    }
+  }
   const parsed = parseISO(isoDate);
   if (!isValid(parsed)) return isoDate;
   return format(parsed, "dd/MM/yyyy");
@@ -40,10 +77,7 @@ export function formatShortDateAR(isoDate: string): string {
  */
 export function formatNumberAR(value: number | null, decimals = 2): string {
   if (value === null || !Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat("es-AR", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  }).format(value);
+  return getNumberFormat(decimals, decimals).format(value);
 }
 
 /**
@@ -86,9 +120,7 @@ export function formatCompactVolume(value: number | null | undefined): string {
   if (value >= 1_000) {
     return `${formatNumberAR(value / 1_000, 1)}k`;
   }
-  return new Intl.NumberFormat("es-AR", {
-    maximumFractionDigits: 0,
-  }).format(value);
+  return getNumberFormat(0, 0).format(value);
 }
 
 /**
@@ -111,11 +143,5 @@ export function formatTimeAR(isoTimestamp: string | null): string {
   if (!isoTimestamp) return "—";
   const date = parseISO(isoTimestamp);
   if (!isValid(date)) return "—";
-  return new Intl.DateTimeFormat("es-AR", {
-    timeZone: "America/Argentina/Buenos_Aires",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).format(date);
+  return timeFormatAR.format(date);
 }

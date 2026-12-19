@@ -82,14 +82,18 @@ function parseNoon(isoDate: string): Date {
 /**
  * Devuelve la fecha actual en horario de Buenos Aires (YYYY-MM-DD).
  */
+// Se reusa: TurbonosApp llama a getTodayBuenosAiresISO en cada render
+// (getSnapshot de useSyncExternalStore) y construir el formatter es caro.
+let todayFormatterBA: Intl.DateTimeFormat | null = null;
+
 export function getTodayBuenosAiresISO(now: Date = new Date()): string {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
+  todayFormatterBA ??= new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Argentina/Buenos_Aires",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   });
-  return formatter.format(now);
+  return todayFormatterBA.format(now);
 }
 
 /**

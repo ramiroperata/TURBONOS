@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { ChevronDown, ChevronUp, ArrowRight } from "lucide-react";
 import type {
   BondValuation,
@@ -59,7 +59,7 @@ function tileTone(pct: number | null | undefined): string {
   return "border-rose-200 bg-rose-50/80 text-rose-900";
 }
 
-export function MarketPulseBar({
+function MarketPulseBarImpl({
   fx,
   cerValue,
   cerDate,
@@ -433,3 +433,6 @@ export function MarketPulseBar({
     </section>
   );
 }
+
+/** Memoizado: no se re-renderiza cuando cambian partes de la app que no le llegan por props. */
+export const MarketPulseBar = memo(MarketPulseBarImpl);
