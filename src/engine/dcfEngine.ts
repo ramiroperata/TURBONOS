@@ -276,11 +276,12 @@ export function createGlobalFromRem(rem: RemDefaults): ScenarioAssumptions {
 }
 
 /**
- * Cuenta cuántos campos del Escenario Global difieren del REM por defecto.
+ * Cuenta cuántos campos del Escenario Global difieren de la referencia base.
  */
 export function countGlobalDifferences(
   globalScenario: ScenarioAssumptions,
-  rem: RemDefaults
+  rem: RemDefaults,
+  defaultMode: DiscountCurveMode = "flat"
 ): number {
   let diffs = 0;
   if (Math.abs(globalScenario.discountRateTNA - rem.defaultDiscountRateTNA) > EPSILON) {
@@ -295,10 +296,7 @@ export function countGlobalDifferences(
   if (Math.abs(globalScenario.fxA3500Current - rem.fxA3500Current) > EPSILON) {
     diffs += 1;
   }
-  if (
-    globalScenario.discountCurveMode &&
-    globalScenario.discountCurveMode !== "flat"
-  ) {
+  if ((globalScenario.discountCurveMode ?? defaultMode) !== defaultMode) {
     diffs += 1;
   }
   if (
@@ -357,9 +355,10 @@ export function countGlobalDifferences(
 
 export function isGlobalModified(
   globalScenario: ScenarioAssumptions,
-  rem: RemDefaults
+  rem: RemDefaults,
+  defaultMode: DiscountCurveMode = "flat"
 ): boolean {
-  return countGlobalDifferences(globalScenario, rem) > 0;
+  return countGlobalDifferences(globalScenario, rem, defaultMode) > 0;
 }
 
 /**

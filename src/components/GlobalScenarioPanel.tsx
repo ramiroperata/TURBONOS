@@ -16,6 +16,8 @@ import type {
   DiscountCurveMode,
   DiscountTermStructureSummary,
   LiveFxSnapshot,
+  MarketDevalSource,
+  MarketImpliedCurvesMeta,
   OverridesByTicker,
   RemDefaults,
   ScenarioAssumptions,
@@ -40,13 +42,20 @@ import { NumericInput } from "./NumericInput";
 import { MacroCurveChart } from "./Charts";
 
 interface GlobalScenarioPanelProps {
+  /** Referencia activa: curva de mercado en vivo cuando `market_curve`, o REM BCRA en `flat`/`fisher_real`. */
   rem: RemDefaults;
+  /** Referencia REM BCRA original (usada para Presets de Mesa y tooltips comparativos). */
+  rawRem?: RemDefaults;
   globalScenario: ScenarioAssumptions;
+  defaultDiscountMode?: DiscountCurveMode;
+  marketImpliedMeta?: MarketImpliedCurvesMeta;
   liveFx?: LiveFxSnapshot;
   overridesByTicker?: OverridesByTicker;
   discountCurveSummary?: DiscountTermStructureSummary;
   catalogCount?: number;
   onUpdateGlobal: (next: ScenarioAssumptions) => void;
+  onSwitchDiscountMode?: (mode: DiscountCurveMode) => void;
+  onSwitchMarketDevalSource?: (source: MarketDevalSource) => void;
   onRestoreRem: () => void;
   onImportScenario?: (
     nextGlobal: ScenarioAssumptions,
@@ -69,12 +78,17 @@ const EMPTY_FX: LiveFxSnapshot = {
 
 export function GlobalScenarioPanel({
   rem,
+  rawRem,
   globalScenario,
+  defaultDiscountMode = "flat",
+  marketImpliedMeta,
   liveFx = EMPTY_FX,
   overridesByTicker = {},
   discountCurveSummary,
   catalogCount = 74,
   onUpdateGlobal,
+  onSwitchDiscountMode,
+  onSwitchMarketDevalSource,
   onRestoreRem,
   onImportScenario,
 }: GlobalScenarioPanelProps) {
@@ -86,13 +100,21 @@ export function GlobalScenarioPanel({
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const diffCount = countGlobalDifferences(globalScenario, rem);
+  const remForPresets = rawRem ?? rem;
+  const activeMode: DiscountCurveMode =
+    globalScenario.discountCurveMode ?? defaultDiscountMode;
+  const activeDevalSource: MarketDevalSource =
+    globalScenario.marketDevalSource ?? "dl";
+  const diffCount = countGlobalDifferences(
+    globalScenario,
+    rem,
+    defaultDiscountMode
+  );
   const isModified = diffCount > 0;
   const inf12m = computeCumulative12mInflation(globalScenario.monthly);
   const deval12m = computeCumulative12mDeval(globalScenario.monthly);
   const avgTamar = computeAverageTamar(globalScenario.monthly);
   const discountTEA = tnaToTea(globalScenario.discountRateTNA);
-  const activeMode: DiscountCurveMode = globalScenario.discountCurveMode ?? "flat";
   const targetRealRate =
     globalScenario.targetRealRatePct ?? DEFAULT_TARGET_REAL_RATE_PCT;
   const longTamarSpread =
@@ -107,6 +129,7 @@ export function GlobalScenarioPanel({
     ((1 + inf12m / 100) * (1 + targetRealRate / 100) - 1) * 100;
 
   const remMonthlyMap = new Map(rem.monthly.map((m) => [m.month, m]));
+  const rawRemMonthlyMap = new Map(remForPresets.monthly.map((m) => [m.month, m]));
 
   const updateMonthField = (
     month: string,
@@ -148,7 +171,8 @@ export function GlobalScenarioPanel({
       const encoded = encodeScenarioToUrlParam(
         globalScenario,
         rem,
-        overridesByTicker
+        overridesByTicker,
+        defaultDiscountMode
       );
       const url = new URL(window.location.href);
       url.searchParams.set("sc", encoded);
@@ -165,7 +189,12 @@ export function GlobalScenarioPanel({
   };
 
   const handleExportJson = () => {
-    const json = exportScenarioJson(globalScenario, rem, overridesByTicker);
+    const json = exportScenarioJson(
+      globalScenario,
+      rem,
+      overridesByTicker,
+      defaultDiscountMode
+    );
     const blob = new Blob([json], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -182,7 +211,7 @@ export function GlobalScenarioPanel({
     if (!file) return;
     try {
       const text = await file.text();
-      const res = importScenarioJson(text, rem);
+      const res = importScenarioJson(text, remForPresets, defaultDiscountMode);
       if (!res.ok) {
         setShareFeedback({ tone: "error", text: res.error });
         return;
@@ -229,7 +258,7 @@ export function GlobalScenarioPanel({
               </h2>
               {activeMode === "market_curve" && (
                 <span className="inline-flex items-center rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-800">
-                  Curva de Mercado
+                  Curva de Mercado (en vivo)
                 </span>
               )}
               {activeMode === "fisher_real" && (
@@ -240,6 +269,16 @@ export function GlobalScenarioPanel({
               {isModified ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-[#0F4C81]">
                   Global · {diffCount} {diffCount === 1 ? "cambio" : "cambios"}
+                </span>
+              ) : activeMode === "market_curve" &&
+                marketImpliedMeta?.hasLiveMarketData ? (
+                <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100/80 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                  IPC · TAMAR ·{" "}
+                  {marketImpliedMeta.devalSourceUsed === "rofex"
+                    ? "ROFEX"
+                    : marketImpliedMeta.devalSourceUsed === "dl"
+                      ? "DL"
+                      : "REM"}
                 </span>
               ) : (
                 <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100/80 px-2 py-0.5 text-[11px] font-medium text-slate-600">
@@ -326,7 +365,7 @@ export function GlobalScenarioPanel({
             }`}
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Restaurar REM
+            {activeMode === "market_curve" ? "Restaurar Mercado" : "Restaurar REM"}
           </button>
 
           <button
@@ -365,7 +404,9 @@ export function GlobalScenarioPanel({
                   type="button"
                   title={preset.shortDescription}
                   onClick={() => {
-                    onUpdateGlobal(applyScenarioPreset(preset.id, rem, liveFx));
+                    onUpdateGlobal(
+                      applyScenarioPreset(preset.id, remForPresets, liveFx)
+                    );
                     setShareFeedback({
                       tone: "ok",
                       text: `Preset "${preset.label}" aplicado.`,
@@ -450,8 +491,8 @@ export function GlobalScenarioPanel({
               >
                 {(
                   [
-                    { key: "flat" as const, label: "Tasa Flat" },
                     { key: "market_curve" as const, label: "Curva de Mercado" },
+                    { key: "flat" as const, label: "Tasa Flat" },
                     { key: "fisher_real" as const, label: "Real Fisher" },
                   ] as const
                 ).map((m) => (
@@ -459,12 +500,16 @@ export function GlobalScenarioPanel({
                     key={m.key}
                     id={`discount-mode-${m.key}`}
                     type="button"
-                    onClick={() =>
-                      onUpdateGlobal({
-                        ...globalScenario,
-                        discountCurveMode: m.key,
-                      })
-                    }
+                    onClick={() => {
+                      if (onSwitchDiscountMode) {
+                        onSwitchDiscountMode(m.key);
+                      } else {
+                        onUpdateGlobal({
+                          ...globalScenario,
+                          discountCurveMode: m.key,
+                        });
+                      }
+                    }}
                     className={`rounded px-2.5 py-1 font-semibold transition-colors cursor-pointer ${
                       activeMode === m.key
                         ? "bg-[#0F4C81] text-white"
@@ -480,9 +525,9 @@ export function GlobalScenarioPanel({
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
               <span>
                 {activeMode === "flat" &&
-                  "Descuenta todos los flujos ARS y USD con una tasa única editable."}
+                  "Descuenta todos los flujos ARS y USD con una tasa única editable sobre sendero REM."}
                 {activeMode === "market_curve" &&
-                  "Valor Relativo: ajusta LECAP/BONCAP + empalme forward TAMAR; en USD usa Ley NY + spread Ley ARG."}
+                  "Deriva IPC (CER vs Fija), TAMAR (bonos TAMAR) y Devaluación para los 12 meses + largo plazo; descuenta con LECAP/BONCAP + TAMAR y USD Ley NY."}
                 {activeMode === "fisher_real" &&
                   "Valor Absoluto: construye r_nom(t) desde tu IPC mensual y una tasa real objetivo (Ecuación de Fisher)."}
               </span>
@@ -492,6 +537,78 @@ export function GlobalScenarioPanel({
                 </span>
               )}
             </div>
+
+            {activeMode === "market_curve" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="font-semibold text-slate-600">
+                    Deval. implícita:
+                  </span>
+                  <div
+                    className="inline-flex items-center rounded-md border border-slate-200 bg-white p-0.5"
+                    role="group"
+                    aria-label="Fuente de devaluación implícita"
+                  >
+                    {(
+                      [
+                        { key: "dl" as const, label: "Bonos DL" },
+                        { key: "rofex" as const, label: "Futuros ROFEX" },
+                      ] as const
+                    ).map((src) => (
+                      <button
+                        key={src.key}
+                        id={`market-deval-${src.key}`}
+                        type="button"
+                        onClick={() => {
+                          if (onSwitchMarketDevalSource) {
+                            onSwitchMarketDevalSource(src.key);
+                          } else {
+                            onUpdateGlobal({
+                              ...globalScenario,
+                              marketDevalSource: src.key,
+                            });
+                          }
+                        }}
+                        className={`rounded px-2 py-0.5 font-semibold transition-colors cursor-pointer ${
+                          activeDevalSource === src.key
+                            ? "bg-amber-600 text-white"
+                            : "text-slate-600 hover:bg-slate-100"
+                        }`}
+                      >
+                        {src.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {marketImpliedMeta && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                    <span className="rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 text-teal-800">
+                      IPC:{" "}
+                      {marketImpliedMeta.inflationSourceUsed === "cer_vs_fixed"
+                        ? `${marketImpliedMeta.cerCount} CER vs ${marketImpliedMeta.fixedCount} Fija`
+                        : "REM fallback"}
+                    </span>
+                    <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[#0F4C81]">
+                      TAMAR:{" "}
+                      {marketImpliedMeta.tamarSourceUsed === "tamar_bonds"
+                        ? `${marketImpliedMeta.tamarCount} bonos TAMAR`
+                        : marketImpliedMeta.tamarSourceUsed === "fixed_proxy"
+                          ? "Proxy Fija"
+                          : "REM fallback"}
+                    </span>
+                    <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-amber-800">
+                      Deval:{" "}
+                      {marketImpliedMeta.devalSourceUsed === "dl"
+                        ? `${marketImpliedMeta.dlCount} bonos DL`
+                        : marketImpliedMeta.devalSourceUsed === "rofex"
+                          ? `${marketImpliedMeta.rofexCount} futuros DLR`
+                          : "REM fallback"}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Parámetros generales */}
@@ -999,6 +1116,7 @@ export function GlobalScenarioPanel({
                     </td>
                     {globalScenario.monthly.map((pt) => {
                       const remPt = remMonthlyMap.get(pt.month);
+                      const rawPt = rawRemMonthlyMap.get(pt.month);
                       const isDiff =
                         remPt !== undefined &&
                         Math.abs(pt.inflationMonthlyPct - remPt.inflationMonthlyPct) >
@@ -1016,9 +1134,11 @@ export function GlobalScenarioPanel({
                             highlighted={isDiff}
                             ariaLabel={`Inflación ${formatMonthLabel(pt.month)}`}
                             title={
-                              remPt
-                                ? `REM base: ${remPt.inflationMonthlyPct.toFixed(1)}%`
-                                : undefined
+                              activeMode === "market_curve" && remPt
+                                ? `Mercado implícito: ${remPt.inflationMonthlyPct.toFixed(2)}%${rawPt ? ` (REM: ${rawPt.inflationMonthlyPct.toFixed(1)}%)` : ""}`
+                                : remPt
+                                  ? `REM base: ${remPt.inflationMonthlyPct.toFixed(1)}%`
+                                  : undefined
                             }
                             className="px-1.5 py-1 text-center text-xs"
                           />
@@ -1033,6 +1153,7 @@ export function GlobalScenarioPanel({
                     </td>
                     {globalScenario.monthly.map((pt) => {
                       const remPt = remMonthlyMap.get(pt.month);
+                      const rawPt = rawRemMonthlyMap.get(pt.month);
                       const isDiff =
                         remPt !== undefined &&
                         Math.abs(pt.tamarTNA - remPt.tamarTNA) > EPS;
@@ -1049,9 +1170,11 @@ export function GlobalScenarioPanel({
                             highlighted={isDiff}
                             ariaLabel={`TAMAR ${formatMonthLabel(pt.month)}`}
                             title={
-                              remPt
-                                ? `REM base: ${remPt.tamarTNA.toFixed(2)}% TNA`
-                                : undefined
+                              activeMode === "market_curve" && remPt
+                                ? `Mercado implícito: ${remPt.tamarTNA.toFixed(1)}% TNA${rawPt ? ` (REM: ${rawPt.tamarTNA.toFixed(1)}%)` : ""}`
+                                : remPt
+                                  ? `REM base: ${remPt.tamarTNA.toFixed(2)}% TNA`
+                                  : undefined
                             }
                             className="px-1.5 py-1 text-center text-xs"
                           />
@@ -1066,6 +1189,7 @@ export function GlobalScenarioPanel({
                     </td>
                     {globalScenario.monthly.map((pt) => {
                       const remPt = remMonthlyMap.get(pt.month);
+                      const rawPt = rawRemMonthlyMap.get(pt.month);
                       const isDiff =
                         remPt !== undefined &&
                         Math.abs(pt.devalMonthlyPct - remPt.devalMonthlyPct) > EPS;
@@ -1082,9 +1206,11 @@ export function GlobalScenarioPanel({
                             highlighted={isDiff}
                             ariaLabel={`Devaluación A3500 ${formatMonthLabel(pt.month)}`}
                             title={
-                              remPt
-                                ? `REM base: ${remPt.devalMonthlyPct.toFixed(1)}%`
-                                : undefined
+                              activeMode === "market_curve" && remPt
+                                ? `Mercado implícito (${activeDevalSource === "rofex" ? "ROFEX" : "DL"}): ${remPt.devalMonthlyPct.toFixed(2)}%${rawPt ? ` (REM: ${rawPt.devalMonthlyPct.toFixed(1)}%)` : ""}`
+                                : remPt
+                                  ? `REM base: ${remPt.devalMonthlyPct.toFixed(1)}%`
+                                  : undefined
                             }
                             className="px-1.5 py-1 text-center text-xs"
                           />

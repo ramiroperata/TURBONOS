@@ -402,7 +402,7 @@ function resolveFutureForBond(params: {
     return {
       symbol: nearest.symbol,
       label: `Interp. ${lowShort}–${highShort}`,
-      maturityDate: bondMaturityISO,
+      maturityDate: nearest.maturityDate,
       mismatchDays,
       isInterpolated: true,
       price: fInterp,
@@ -418,7 +418,7 @@ function resolveFutureForBond(params: {
   return {
     symbol: edge.symbol,
     label: `Extrap. ${edge.symbol.replace(/^DLR\//, "")}`,
-    maturityDate: bondMaturityISO,
+    maturityDate: edge.maturityDate,
     mismatchDays,
     isInterpolated: true,
     price: fExtrap,

@@ -4,6 +4,7 @@ import {
   parseOverridesByTicker,
 } from "@/lib/storage";
 import type {
+  DiscountCurveMode,
   GlobalScenarioOverrides,
   OverridesByTicker,
   RemDefaults,
@@ -47,9 +48,14 @@ function base64UrlToBytes(input: string): Uint8Array {
 function buildPayload(
   globalScenario: ScenarioAssumptions,
   rem: RemDefaults,
-  overridesByTicker: OverridesByTicker
+  overridesByTicker: OverridesByTicker,
+  defaultMode: DiscountCurveMode = "flat"
 ): ScenarioSharePayload {
-  const globalDelta = diffGlobalScenarioToOverrides(globalScenario, rem);
+  const globalDelta = diffGlobalScenarioToOverrides(
+    globalScenario,
+    rem,
+    defaultMode
+  );
   const cleanOverrides = parseOverridesByTicker(
     JSON.stringify(overridesByTicker)
   );
@@ -57,14 +63,22 @@ function buildPayload(
     v: 1,
     exportedAt: new Date().toISOString(),
   };
-  if (globalDelta) payload.global = globalDelta;
+  const explicitGlobal: GlobalScenarioOverrides = {
+    ...(globalDelta ?? {}),
+    discountCurveMode: globalScenario.discountCurveMode ?? defaultMode,
+    ...(globalScenario.marketDevalSource
+      ? { marketDevalSource: globalScenario.marketDevalSource }
+      : {}),
+  };
+  payload.global = explicitGlobal;
   if (Object.keys(cleanOverrides).length > 0) payload.overrides = cleanOverrides;
   return payload;
 }
 
 function parsePayloadObject(
   parsed: unknown,
-  rem: RemDefaults
+  rem: RemDefaults,
+  defaultMode: DiscountCurveMode = "flat"
 ):
   | {
       ok: true;
@@ -84,7 +98,8 @@ function parsePayloadObject(
   }
   const globalScenario = parseGlobalScenario(
     obj.global ? JSON.stringify(obj.global) : null,
-    rem
+    rem,
+    defaultMode
   );
   const overridesByTicker = parseOverridesByTicker(
     obj.overrides ? JSON.stringify(obj.overrides) : null
@@ -95,10 +110,11 @@ function parsePayloadObject(
 export function exportScenarioJson(
   globalScenario: ScenarioAssumptions,
   rem: RemDefaults,
-  overridesByTicker: OverridesByTicker
+  overridesByTicker: OverridesByTicker,
+  defaultMode: DiscountCurveMode = "flat"
 ): string {
   return JSON.stringify(
-    buildPayload(globalScenario, rem, overridesByTicker),
+    buildPayload(globalScenario, rem, overridesByTicker, defaultMode),
     null,
     2
   );
@@ -106,7 +122,8 @@ export function exportScenarioJson(
 
 export function importScenarioJson(
   rawJson: string,
-  rem: RemDefaults
+  rem: RemDefaults,
+  defaultMode: DiscountCurveMode = "flat"
 ):
   | {
       ok: true;
@@ -116,7 +133,7 @@ export function importScenarioJson(
   | { ok: false; error: string } {
   try {
     const parsed = JSON.parse(rawJson) as unknown;
-    return parsePayloadObject(parsed, rem);
+    return parsePayloadObject(parsed, rem, defaultMode);
   } catch {
     return {
       ok: false,
@@ -128,9 +145,10 @@ export function importScenarioJson(
 export function encodeScenarioToUrlParam(
   globalScenario: ScenarioAssumptions,
   rem: RemDefaults,
-  overridesByTicker: OverridesByTicker
+  overridesByTicker: OverridesByTicker,
+  defaultMode: DiscountCurveMode = "flat"
 ): string {
-  const payload = buildPayload(globalScenario, rem, overridesByTicker);
+  const payload = buildPayload(globalScenario, rem, overridesByTicker, defaultMode);
   const json = JSON.stringify(payload);
   const bytes = new TextEncoder().encode(json);
   return bytesToBase64Url(bytes);
@@ -138,7 +156,8 @@ export function encodeScenarioToUrlParam(
 
 export function decodeScenarioFromUrlParam(
   param: string,
-  rem: RemDefaults
+  rem: RemDefaults,
+  defaultMode: DiscountCurveMode = "flat"
 ):
   | {
       ok: true;
@@ -153,7 +172,7 @@ export function decodeScenarioFromUrlParam(
     const bytes = base64UrlToBytes(param.trim());
     const json = new TextDecoder().decode(bytes);
     const parsed = JSON.parse(json) as unknown;
-    return parsePayloadObject(parsed, rem);
+    return parsePayloadObject(parsed, rem, defaultMode);
   } catch {
     return {
       ok: false,
