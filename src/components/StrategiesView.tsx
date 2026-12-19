@@ -1,0 +1,1339 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  Compass,
+  DollarSign,
+  Percent,
+  TrendingUp,
+} from "lucide-react";
+import {
+  Bar,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import type {
+  BondValuation,
+  ExecutionCostConfig,
+  LiveFxSnapshot,
+  StrategiesAnalytics,
+  StrategyFxBasis,
+  SwitchSizingMode,
+} from "@/types/turbonos";
+import {
+  findTopIntraFamilySwitches,
+  simulateBondSwitch,
+} from "@/engine/executionEngine";
+import {
+  formatCompactVolume,
+  formatDateAR,
+  formatMoney,
+  formatNumberAR,
+  formatPct,
+} from "@/lib/format";
+import { NumericInput } from "./NumericInput";
+
+interface StrategiesViewProps {
+  analytics: StrategiesAnalytics;
+  valuations: BondValuation[];
+  executionCosts: ExecutionCostConfig;
+  onChangeExecutionCosts: (next: ExecutionCostConfig) => void;
+  liveFx: LiveFxSnapshot;
+  fxBasis: StrategyFxBasis;
+  includeAllArs: boolean;
+  customTargetFx12m: number | null;
+  onChangeFxBasis: (basis: StrategyFxBasis) => void;
+  onChangeIncludeAllArs: (val: boolean) => void;
+  onChangeCustomTargetFx12m: (val: number | null) => void;
+  onSelectBond: (ticker: string) => void;
+}
+
+type StrategyTab = "bei" | "deval" | "carry" | "switch";
+
+const QUICK_SWITCH_PAIRS: Array<{ sell: string; buy: string; label: string }> = [
+  { sell: "AL30", buy: "GD30", label: "AL30→GD30" },
+  { sell: "AL35", buy: "GD35", label: "AL35→GD35" },
+  { sell: "TZX27", buy: "TX28", label: "TZX27→TX28" },
+  { sell: "M10Y7", buy: "TMF27", label: "M10Y7→TMF27" },
+];
+
+function signalBadge(signal: "CER" | "DL" | "FIXED" | "NEUTRAL") {
+  if (signal === "CER") {
+    return (
+      <span className="rounded bg-teal-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+        CER
+      </span>
+    );
+  }
+  if (signal === "DL") {
+    return (
+      <span className="rounded bg-amber-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+        DL
+      </span>
+    );
+  }
+  if (signal === "FIXED") {
+    return (
+      <span className="rounded bg-[#0F4C81] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+        FIJA
+      </span>
+    );
+  }
+  return (
+    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">
+      NEUTRO
+    </span>
+  );
+}
+
+export function StrategiesView({
+  analytics,
+  valuations,
+  executionCosts,
+  onChangeExecutionCosts,
+  liveFx,
+  fxBasis,
+  includeAllArs,
+  customTargetFx12m,
+  onChangeFxBasis,
+  onChangeIncludeAllArs,
+  onChangeCustomTargetFx12m,
+  onSelectBond,
+}: StrategiesViewProps) {
+  const [subTab, setSubTab] = useState<StrategyTab>("bei");
+  const [sellTicker, setSellTicker] = useState("AL30");
+  const [buyTicker, setBuyTicker] = useState("GD30");
+  const [nominalSellVN, setNominalSellVN] = useState(100_000);
+  const [sizingMode, setSizingMode] = useState<SwitchSizingMode>("cash_neutral");
+
+  const sortedTickers = useMemo(
+    () =>
+      [...valuations]
+        .sort((a, b) => a.bond.ticker.localeCompare(b.bond.ticker))
+        .map((v) => ({
+          ticker: v.bond.ticker,
+          label: `${v.bond.ticker} (${v.displayCurrency})`,
+        })),
+    [valuations]
+  );
+
+  const sim = useMemo(() => {
+    const sellVal = valuations.find((v) => v.bond.ticker === sellTicker);
+    const buyVal = valuations.find((v) => v.bond.ticker === buyTicker);
+    if (!sellVal || !buyVal || sellVal.bond.ticker === buyVal.bond.ticker) {
+      return null;
+    }
+    return simulateBondSwitch({
+      sellVal,
+      buyVal,
+      nominalSellVN,
+      costs: executionCosts,
+      liveFx,
+      sizingMode,
+    });
+  }, [valuations, sellTicker, buyTicker, nominalSellVN, executionCosts, liveFx, sizingMode]);
+
+  const topSwitches = useMemo(
+    () => findTopIntraFamilySwitches(valuations, executionCosts, liveFx, 8),
+    [valuations, executionCosts, liveFx]
+  );
+
+  const fxBasisLabel =
+    fxBasis === "a3500"
+      ? "Mayorista A3500"
+      : fxBasis === "mep"
+        ? "Dólar MEP"
+        : "Dólar CCL";
+
+  return (
+    <section
+      aria-label="Estrategias Cross-Curva"
+      className="space-y-4"
+    >
+      {/* Selector de estrategia */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white p-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <div className="flex flex-wrap items-center gap-1">
+          <button
+            id="strat-tab-bei"
+            type="button"
+            onClick={() => setSubTab("bei")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              subTab === "bei"
+                ? "bg-[#0F4C81] text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            <Percent className="h-3.5 w-3.5" />
+            Inflación Breakeven (BEI)
+          </button>
+          <button
+            id="strat-tab-deval"
+            type="button"
+            onClick={() => setSubTab("deval")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              subTab === "deval"
+                ? "bg-[#0F4C81] text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            <TrendingUp className="h-3.5 w-3.5" />
+            Devaluación Implícita
+          </button>
+          <button
+            id="strat-tab-carry"
+            type="button"
+            onClick={() => setSubTab("carry")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              subTab === "carry"
+                ? "bg-[#0F4C81] text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            <DollarSign className="h-3.5 w-3.5" />
+            Carry Trade (USD)
+          </button>
+          <button
+            id="strat-tab-switch"
+            type="button"
+            onClick={() => setSubTab("switch")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              subTab === "switch"
+                ? "bg-[#0F4C81] text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" />
+            Simulador de Switch
+          </button>
+        </div>
+
+        <span className="hidden items-center gap-1.5 pr-2 font-mono text-[11px] text-slate-400 lg:inline-flex">
+          <Compass className="h-3.5 w-3.5" />
+          Brecha actual {formatPct(analytics.currentBrechaPct, 1)} · Obj. 12m{" "}
+          {formatPct(analytics.targetBrecha12mPct, 1)}
+        </span>
+      </div>
+
+      {/* INFLACIÓN BREAKEVEN (BEI) */}
+      {subTab === "bei" && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-slate-200/90 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-700">
+              CER vs Curva Tasa Fija / Forward TAMAR
+            </div>
+            <p className="mt-0.5 text-sm font-semibold text-slate-900">
+              {analytics.headlineBei}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span className="font-semibold uppercase tracking-wider text-slate-700">
+                Inflación implícita vs Escenario (%/mes promedio al vencimiento)
+              </span>
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-teal-600/80" />
+                  BEI implícita
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-3.5 border-t-2 border-dashed border-[#0F4C81]" />
+                  IPC escenario
+                </span>
+              </div>
+            </div>
+
+            {analytics.beiRows.length > 0 ? (
+              <div className="h-[240px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    data={analytics.beiRows.slice(0, 16)}
+                    margin={{ top: 10, right: 16, left: -10, bottom: 4 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="#E2E8F0"
+                    />
+                    <XAxis
+                      dataKey="ticker"
+                      tick={{
+                        fontSize: 10,
+                        fill: "#475569",
+                        fontFamily: "var(--font-mono)",
+                      }}
+                      tickLine={false}
+                      axisLine={{ stroke: "#CBD5E1" }}
+                    />
+                    <YAxis
+                      tick={{
+                        fontSize: 10,
+                        fill: "#64748B",
+                        fontFamily: "var(--font-mono)",
+                      }}
+                      tickLine={false}
+                      axisLine={false}
+                      tickFormatter={(v: number) => `${formatNumberAR(v, 1)}%`}
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload || payload.length === 0) return null;
+                        const row = payload[0].payload as (typeof analytics.beiRows)[number];
+                        return (
+                          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md font-mono tabular-nums">
+                            <div className="font-bold text-slate-900">
+                              {row.ticker} · {row.daysToMaturity}d
+                            </div>
+                            <div className="mt-1 space-y-0.5">
+                              <div className="flex justify-between gap-4 text-teal-700">
+                                <span>BEI implícita</span>
+                                <span className="font-bold">
+                                  {formatPct(row.beiMonthlyPct, 2)}/m
+                                </span>
+                              </div>
+                              <div className="flex justify-between gap-4 text-[#0F4C81]">
+                                <span>IPC escenario</span>
+                                <span className="font-bold">
+                                  {formatPct(row.scenarioAvgIpcMonthlyPct, 2)}/m
+                                </span>
+                              </div>
+                              <div className="flex justify-between gap-4 border-t border-slate-100 pt-1 text-slate-600">
+                                <span>Ref. ARS ({row.fixedRefSource === "fixed_curve" ? "LECAP" : "TAMAR+"})</span>
+                                <span>{formatPct(row.fixedRefTeaPct, 1)} TEA</span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }}
+                    />
+                    <Bar
+                      dataKey="beiMonthlyPct"
+                      fill="#0D9488"
+                      fillOpacity={0.78}
+                      radius={[3, 3, 0, 0]}
+                      maxBarSize={32}
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="scenarioAvgIpcMonthlyPct"
+                      stroke="#0F4C81"
+                      strokeWidth={2}
+                      strokeDasharray="4 3"
+                      dot={{ r: 3, fill: "#FFFFFF", stroke: "#0F4C81", strokeWidth: 2 }}
+                      isAnimationActive={false}
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="flex h-[180px] items-center justify-center text-xs text-slate-400">
+                Sin cotizaciones suficientes para graficar BEI.
+              </div>
+            )}
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="px-4 py-2.5">Ticker</th>
+                  <th className="px-2 py-2.5 text-right">Vto.</th>
+                  <th className="px-2 py-2.5 text-right">Días</th>
+                  <th className="px-2 py-2.5 text-right">TIR Real</th>
+                  <th className="px-2 py-2.5 text-right">Ref. ARS TEA</th>
+                  <th className="px-2 py-2.5 text-right">BEI (%/m)</th>
+                  <th className="px-2 py-2.5 text-right">IPC Esc. (%/m)</th>
+                  <th className="px-2 py-2.5 text-right">Dif. (%/m)</th>
+                  <th className="px-4 py-2.5 text-center">Señal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                {analytics.beiRows.map((row) => (
+                  <tr
+                    key={row.ticker}
+                    onClick={() => onSelectBond(row.ticker)}
+                    className="cursor-pointer transition-colors hover:bg-slate-50"
+                  >
+                    <td className="px-4 py-2.5 font-bold text-slate-900">
+                      {row.ticker}
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-slate-600">
+                      {formatDateAR(row.maturityDate)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-slate-500">
+                      {row.daysToMaturity}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-semibold text-teal-800">
+                      {formatPct(row.realTirPct, 2)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-slate-700">
+                      {formatPct(row.fixedRefTeaPct, 1)}
+                      <span className="ml-1 rounded bg-slate-100 px-1 py-0.5 text-[9px] text-slate-500">
+                        {row.fixedRefSource === "fixed_curve" ? "Fija" : "TAMAR"}
+                      </span>
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-bold text-slate-900">
+                      {formatPct(row.beiMonthlyPct, 2)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-[#0F4C81]">
+                      {formatPct(row.scenarioAvgIpcMonthlyPct, 2)}
+                    </td>
+                    <td
+                      className={`px-2 py-2.5 text-right font-semibold ${
+                        row.gapMonthlyPct > 0.12
+                          ? "text-teal-700"
+                          : row.gapMonthlyPct < -0.12
+                            ? "text-[#0F4C81]"
+                            : "text-slate-500"
+                      }`}
+                    >
+                      {formatPct(row.gapMonthlyPct, 2, true)}
+                    </td>
+                    <td className="px-4 py-2.5 text-center">
+                      {signalBadge(row.signal)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* DEVALUACIÓN IMPLÍCITA */}
+      {subTab === "deval" && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-slate-200/90 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">
+              Dólar Linked vs Curva Tasa Fija / Forward TAMAR
+            </div>
+            <p className="mt-0.5 text-sm font-semibold text-slate-900">
+              {analytics.headlineDeval}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span className="font-semibold uppercase tracking-wider text-slate-700">
+                Devaluación A3500 implícita vs Escenario (%/mes)
+              </span>
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-amber-500/80" />
+                  Deval. implícita
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-3.5 border-t-2 border-dashed border-[#0F4C81]" />
+                  A3500 escenario
+                </span>
+              </div>
+            </div>
+
+            {analytics.devalRows.length > 0 ? (
+              <div className="h-[240px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    data={analytics.devalRows}
+                    margin={{ top: 10, right: 16, left: -10, bottom: 4 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="#E2E8F0"
+                    />
+                    <XAxis
+                      dataKey="ticker"
+                      tick={{
+                        fontSize: 10,
+                        fill: "#475569",
+                        fontFamily: "var(--font-mono)",
+                      }}
+                      tickLine={false}
+                      axisLine={{ stroke: "#CBD5E1" }}
+                    />
+                    <YAxis
+                      tick={{
+                        fontSize: 10,
+                        fill: "#64748B",
+                        fontFamily: "var(--font-mono)",
+                      }}
+                      tickLine={false}
+                      axisLine={false}
+                      tickFormatter={(v: number) => `${formatNumberAR(v, 1)}%`}
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload || payload.length === 0) return null;
+                        const row = payload[0].payload as (typeof analytics.devalRows)[number];
+                        return (
+                          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md font-mono tabular-nums">
+                            <div className="font-bold text-slate-900">
+                              {row.ticker} · {row.daysToMaturity}d
+                            </div>
+                            <div className="mt-1 space-y-0.5">
+                              <div className="flex justify-between gap-4 text-amber-700">
+                                <span>Deval. implícita</span>
+                                <span className="font-bold">
+                                  {formatPct(row.impliedDevalMonthlyPct, 2)}/m
+                                </span>
+                              </div>
+                              <div className="flex justify-between gap-4 text-[#0F4C81]">
+                                <span>A3500 escenario</span>
+                                <span className="font-bold">
+                                  {formatPct(row.scenarioAvgDevalMonthlyPct, 2)}/m
+                                </span>
+                              </div>
+                              <div className="flex justify-between gap-4 border-t border-slate-100 pt-1 text-slate-600">
+                                <span>TC Implícito vto.</span>
+                                <span>${formatNumberAR(row.impliedFxAtMaturity, 0)}</span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }}
+                    />
+                    <Bar
+                      dataKey="impliedDevalMonthlyPct"
+                      fill="#D97706"
+                      fillOpacity={0.78}
+                      radius={[3, 3, 0, 0]}
+                      maxBarSize={36}
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="scenarioAvgDevalMonthlyPct"
+                      stroke="#0F4C81"
+                      strokeWidth={2}
+                      strokeDasharray="4 3"
+                      dot={{ r: 3, fill: "#FFFFFF", stroke: "#0F4C81", strokeWidth: 2 }}
+                      isAnimationActive={false}
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="flex h-[180px] items-center justify-center text-xs text-slate-400">
+                Sin cotizaciones Dollar Linked suficientes.
+              </div>
+            )}
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="px-4 py-2.5">Ticker</th>
+                  <th className="px-2 py-2.5 text-right">Vto.</th>
+                  <th className="px-2 py-2.5 text-right">TIR A3500</th>
+                  <th className="px-2 py-2.5 text-right">Ref. ARS TEA</th>
+                  <th className="px-2 py-2.5 text-right">Deval. Impl. (%/m)</th>
+                  <th className="px-2 py-2.5 text-right">TC Implícito</th>
+                  <th className="px-2 py-2.5 text-right">TC Escenario</th>
+                  <th className="px-4 py-2.5 text-center">Señal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                {analytics.devalRows.map((row) => (
+                  <tr
+                    key={row.ticker}
+                    onClick={() => onSelectBond(row.ticker)}
+                    className="cursor-pointer transition-colors hover:bg-slate-50"
+                  >
+                    <td className="px-4 py-2.5 font-bold text-slate-900">
+                      {row.ticker}
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-slate-600">
+                      {formatDateAR(row.maturityDate)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-semibold text-amber-800">
+                      {formatPct(row.usdOfficialTirPct, 2)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-slate-700">
+                      {formatPct(row.arsRefTeaPct, 1)}
+                      <span className="ml-1 rounded bg-slate-100 px-1 py-0.5 text-[9px] text-slate-500">
+                        {row.arsRefSource === "fixed_curve" ? "Fija" : "TAMAR"}
+                      </span>
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-bold text-slate-900">
+                      {formatPct(row.impliedDevalMonthlyPct, 2)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-slate-700">
+                      ${formatNumberAR(row.impliedFxAtMaturity, 0)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-[#0F4C81]">
+                      ${formatNumberAR(row.scenarioFxAtMaturity, 0)}
+                    </td>
+                    <td className="px-4 py-2.5 text-center">
+                      {signalBadge(row.signal)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* CARRY TRADE (USD) */}
+      {subTab === "carry" && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-slate-200/90 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-2.5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
+                  Carry Trade · Dólar de equilibrio ({fxBasisLabel})
+                </div>
+                <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                  {analytics.headlineCarry}
+                </p>
+              </div>
+              <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-xs font-semibold text-slate-700">
+                Spot {fxBasisLabel}: ${formatNumberAR(analytics.spotFxUsed, 0)}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Toggle base FX */}
+                <div
+                  className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5"
+                  role="group"
+                  aria-label="Base cambiaria de carry trade"
+                >
+                  {(
+                    [
+                      { key: "a3500" as const, label: "Mayorista A3500" },
+                      { key: "mep" as const, label: "MEP" },
+                      { key: "ccl" as const, label: "CCL" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.key}
+                      id={`carry-fx-${opt.key}`}
+                      type="button"
+                      onClick={() => {
+                        onChangeFxBasis(opt.key);
+                        onChangeCustomTargetFx12m(null);
+                      }}
+                      className={`rounded px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                        fxBasis === opt.key
+                          ? "bg-[#0F4C81] text-white"
+                          : "text-slate-500 hover:text-slate-800"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Toggle universo */}
+                <button
+                  id="carry-toggle-all-ars"
+                  type="button"
+                  onClick={() => onChangeIncludeAllArs(!includeAllArs)}
+                  className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    includeAllArs
+                      ? "border-slate-800 bg-slate-800 text-white"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {includeAllArs ? "Todos en ARS" : "Solo Tasa Fija"}
+                </button>
+              </div>
+
+              {/* Stress FX 12m */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-slate-500">Stress 12m:</span>
+                <button
+                  type="button"
+                  onClick={() => onChangeCustomTargetFx12m(null)}
+                  className={`rounded px-2 py-0.5 font-mono text-[10px] cursor-pointer ${
+                    customTargetFx12m === null
+                      ? "bg-[#0F4C81] text-white font-semibold"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  Escenario
+                </button>
+                {[
+                  { pct: 0, label: "Quieto (0%)" },
+                  { pct: 10, label: "+10%" },
+                  { pct: 25, label: "+25%" },
+                ].map((st) => {
+                  const target = Math.round(analytics.spotFxUsed * (1 + st.pct / 100));
+                  const isActive =
+                    customTargetFx12m !== null &&
+                    Math.abs(customTargetFx12m - target) < 2;
+                  return (
+                    <button
+                      key={st.pct}
+                      type="button"
+                      onClick={() => onChangeCustomTargetFx12m(target)}
+                      className={`rounded px-2 py-0.5 font-mono text-[10px] cursor-pointer ${
+                        isActive
+                          ? "bg-amber-600 text-white font-semibold"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  );
+                })}
+                <div className="w-20">
+                  <NumericInput
+                    id="carry-custom-fx-12m"
+                    value={customTargetFx12m ?? undefined}
+                    placeholder={`${Math.round(analytics.spotFxUsed)}`}
+                    allowEmpty
+                    decimals={0}
+                    min={100}
+                    highlighted={customTargetFx12m !== null}
+                    highlightTone="custom"
+                    onChange={(val) =>
+                      onChangeCustomTargetFx12m(val !== undefined ? val : null)
+                    }
+                    className="px-1.5 py-0.5 text-center text-[11px] font-semibold"
+                    ariaLabel="Dólar objetivo 12 meses"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span className="font-semibold uppercase tracking-wider text-slate-700">
+                Dólar de equilibrio vs FX proyectado ({fxBasisLabel})
+              </span>
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600/80" />
+                  Dólar equilibrio
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-3.5 border-t-2 border-dashed border-[#0F4C81]" />
+                  FX proyectado
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-3.5 border-t border-dotted border-slate-500" />
+                  Spot hoy
+                </span>
+              </div>
+            </div>
+
+            {analytics.carryRows.length > 0 ? (
+              <div className="h-[245px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    data={analytics.carryRows.slice(0, 16)}
+                    margin={{ top: 10, right: 16, left: 4, bottom: 4 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="#E2E8F0"
+                    />
+                    <XAxis
+                      dataKey="ticker"
+                      tick={{
+                        fontSize: 10,
+                        fill: "#475569",
+                        fontFamily: "var(--font-mono)",
+                      }}
+                      tickLine={false}
+                      axisLine={{ stroke: "#CBD5E1" }}
+                    />
+                    <YAxis
+                      tick={{
+                        fontSize: 10,
+                        fill: "#64748B",
+                        fontFamily: "var(--font-mono)",
+                      }}
+                      tickLine={false}
+                      axisLine={false}
+                      domain={["auto", "auto"]}
+                      tickFormatter={(v: number) => `$${Math.round(v)}`}
+                    />
+                    <ReferenceLine
+                      y={analytics.spotFxUsed}
+                      stroke="#64748B"
+                      strokeDasharray="3 3"
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload || payload.length === 0) return null;
+                        const row = payload[0].payload as (typeof analytics.carryRows)[number];
+                        return (
+                          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md font-mono tabular-nums">
+                            <div className="font-bold text-slate-900">
+                              {row.ticker} · {row.daysToMaturity}d
+                            </div>
+                            <div className="mt-1 space-y-0.5">
+                              <div className="flex justify-between gap-4 text-emerald-700">
+                                <span>FX equilibrio</span>
+                                <span className="font-bold">
+                                  ${formatNumberAR(row.breakevenFx, 0)} ({formatPct(row.cushionVsSpotPct, 1, true)})
+                                </span>
+                              </div>
+                              <div className="flex justify-between gap-4 text-[#0F4C81]">
+                                <span>FX proy.</span>
+                                <span>${formatNumberAR(row.projectedFxAtMaturity, 0)}</span>
+                              </div>
+                              <div className="flex justify-between gap-4 border-t border-slate-100 pt-1 font-bold text-slate-900">
+                                <span>TIR USD proy.</span>
+                                <span
+                                  className={
+                                    row.projectedUsdTeaPct >= 0
+                                      ? "text-emerald-700"
+                                      : "text-rose-700"
+                                  }
+                                >
+                                  {formatPct(row.projectedUsdTeaPct, 1, true)}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }}
+                    />
+                    <Bar
+                      dataKey="breakevenFx"
+                      fill="#059669"
+                      fillOpacity={0.78}
+                      radius={[3, 3, 0, 0]}
+                      maxBarSize={32}
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="projectedFxAtMaturity"
+                      stroke="#0F4C81"
+                      strokeWidth={2}
+                      strokeDasharray="4 3"
+                      dot={{ r: 3, fill: "#FFFFFF", stroke: "#0F4C81", strokeWidth: 2 }}
+                      isAnimationActive={false}
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="flex h-[180px] items-center justify-center text-xs text-slate-400">
+                Sin cotizaciones suficientes para calcular carry trade.
+              </div>
+            )}
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <table className="w-full min-w-[900px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="px-4 py-2.5">Ticker</th>
+                  <th className="px-2 py-2.5 text-right">Vto.</th>
+                  <th className="px-2 py-2.5 text-right">Días</th>
+                  <th className="px-2 py-2.5 text-right">Precio</th>
+                  <th className="px-2 py-2.5 text-right">TIR ARS</th>
+                  <th className="px-2 py-2.5 text-right">TEM</th>
+                  <th className="px-2 py-2.5 text-right">FX Equilibrio</th>
+                  <th className="px-2 py-2.5 text-right">Colchón Spot</th>
+                  <th className="px-2 py-2.5 text-right">FX Proy.</th>
+                  <th className="px-2 py-2.5 text-right">Ret. USD dir.</th>
+                  <th className="px-4 py-2.5 text-right">TIR USD Proy.</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                {analytics.carryRows.map((row) => (
+                  <tr
+                    key={row.ticker}
+                    onClick={() => onSelectBond(row.ticker)}
+                    className="cursor-pointer transition-colors hover:bg-slate-50"
+                  >
+                    <td className="px-4 py-2.5">
+                      <span className="font-bold text-slate-900">
+                        {row.ticker}
+                      </span>
+                      <span className="ml-1.5 rounded bg-slate-100 px-1 py-0.5 text-[9px] text-slate-500">
+                        {row.bondType === "FIXED" ? "FIJA" : row.bondType.replace("DUAL_", "D.")}
+                      </span>
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-slate-600">
+                      {formatDateAR(row.maturityDate)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-slate-500">
+                      {row.daysToMaturity}
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-slate-700">
+                      {formatMoney(row.marketPrice, "ARS")}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-semibold text-slate-800">
+                      {formatPct(row.impliedArsTeaPct, 1)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-slate-600">
+                      {formatPct(row.impliedArsTemPct, 2)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-bold text-slate-900">
+                      ${formatNumberAR(row.breakevenFx, 0)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-emerald-700 font-semibold">
+                      {formatPct(row.cushionVsSpotPct, 1, true)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-[#0F4C81]">
+                      ${formatNumberAR(row.projectedFxAtMaturity, 0)}
+                    </td>
+                    <td
+                      className={`px-2 py-2.5 text-right font-semibold ${
+                        row.projectedUsdDirectPct >= 0
+                          ? "text-emerald-700"
+                          : "text-rose-700"
+                      }`}
+                    >
+                      {formatPct(row.projectedUsdDirectPct, 2, true)}
+                    </td>
+                    <td
+                      className={`px-4 py-2.5 text-right font-bold ${
+                        row.projectedUsdTeaPct >= 0
+                          ? "text-emerald-700"
+                          : "text-rose-700"
+                      }`}
+                    >
+                      {formatPct(row.projectedUsdTeaPct, 1, true)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* SIMULADOR DE SWITCH */}
+      {subTab === "switch" && (
+        <div className="space-y-4">
+          {/* Controles */}
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-700">
+                  Arbitraje y Rotación · Ejecución Real BYMA (Bid → Ask)
+                </div>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Simula venta en punta compradora (Bid) y compra en punta vendedora (Ask) descontando comisión broker ({executionCosts.brokerFeeBps} pb) + derechos BYMA ({executionCosts.bymaFeeBps} pb) por punta.
+                </p>
+              </div>
+
+              {/* Pares rápidos */}
+              <div className="flex flex-wrap items-center gap-1">
+                {QUICK_SWITCH_PAIRS.map((pair) => {
+                  const active =
+                    sellTicker === pair.sell && buyTicker === pair.buy;
+                  return (
+                    <button
+                      key={pair.label}
+                      id={`switch-pair-${pair.sell.toLowerCase()}-${pair.buy.toLowerCase()}`}
+                      type="button"
+                      onClick={() => {
+                        setSellTicker(pair.sell);
+                        setBuyTicker(pair.buy);
+                      }}
+                      className={`rounded-md border px-2 py-1 font-mono text-[10px] font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? "border-[#0F4C81] bg-[#0F4C81] text-white"
+                          : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      {pair.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2 lg:grid-cols-5">
+              <div>
+                <label
+                  htmlFor="switch-sell-ticker"
+                  className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-rose-700"
+                >
+                  Vender (@ Bid)
+                </label>
+                <select
+                  id="switch-sell-ticker"
+                  value={sellTicker}
+                  onChange={(e) => setSellTicker(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs font-semibold text-slate-900 focus:border-[#0F4C81] focus:outline-none"
+                >
+                  {sortedTickers.map((t) => (
+                    <option key={t.ticker} value={t.ticker}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="switch-buy-ticker"
+                  className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-emerald-700"
+                >
+                  Comprar (@ Ask)
+                </label>
+                <select
+                  id="switch-buy-ticker"
+                  value={buyTicker}
+                  onChange={(e) => setBuyTicker(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs font-semibold text-slate-900 focus:border-[#0F4C81] focus:outline-none"
+                >
+                  {sortedTickers.map((t) => (
+                    <option key={t.ticker} value={t.ticker}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="switch-nominal-vn"
+                  className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500"
+                >
+                  Nominales a vender (VN)
+                </label>
+                <NumericInput
+                  id="switch-nominal-vn"
+                  value={nominalSellVN}
+                  decimals={0}
+                  min={100}
+                  onChange={(val) => {
+                    if (val !== undefined && val >= 100) {
+                      setNominalSellVN(Math.round(val));
+                    }
+                  }}
+                  className="w-full px-2.5 py-1.5 text-xs font-semibold"
+                  ariaLabel="Nominales a vender"
+                />
+              </div>
+
+              <div>
+                <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  Criterio de sizing
+                </span>
+                <div className="inline-flex w-full rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                  <button
+                    id="switch-sizing-cash"
+                    type="button"
+                    onClick={() => setSizingMode("cash_neutral")}
+                    className={`flex-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      sizingMode === "cash_neutral"
+                        ? "bg-white text-[#0F4C81] shadow-xs"
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    Cash Neutral
+                  </button>
+                  <button
+                    id="switch-sizing-dv01"
+                    type="button"
+                    onClick={() => setSizingMode("dv01_neutral")}
+                    className={`flex-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      sizingMode === "dv01_neutral"
+                        ? "bg-white text-[#0F4C81] shadow-xs"
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    DV01 Neutral
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  Broker (+{executionCosts.bymaFeeBps} pb BYMA)
+                </span>
+                <div className="inline-flex w-full rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                  {([2, 10, 25] as const).map((bps) => (
+                    <button
+                      key={bps}
+                      id={`switch-broker-${bps}`}
+                      type="button"
+                      onClick={() =>
+                        onChangeExecutionCosts({
+                          ...executionCosts,
+                          brokerFeeBps: bps,
+                        })
+                      }
+                      className={`flex-1 rounded-md px-1.5 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                        executionCosts.brokerFeeBps === bps
+                          ? "bg-white text-indigo-700 shadow-xs"
+                          : "text-slate-500 hover:text-slate-800"
+                      }`}
+                    >
+                      {bps} pb
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Resultado de la simulación */}
+          {sim ? (
+            <div className="space-y-3">
+              {sim.exceedsTopOfBook && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <span>
+                    El ticket solicitado ({formatCompactVolume(sim.nominalSellVN)} VN) supera la liquidez en primera punta ({formatCompactVolume(sim.maxExecutableSellVN)} VN max. en{" "}
+                    <strong>
+                      {sim.limitingLeg === "sell_bid"
+                        ? `Bid de ${sim.sellTicker}`
+                        : `Ask de ${sim.buyTicker}`}
+                    </strong>
+                    ). Podés tener slippage al barrer el libro.
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Ratio de Canje
+                  </div>
+                  <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900">
+                    {formatNumberAR(sim.switchRatio, 4)}x
+                  </div>
+                  <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                    Comprás {formatNumberAR(sim.nominalBuyVN, 0)} VN de {sim.buyTicker}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Pickup {sim.yieldMetricLabel} (Neto / Bruto)
+                  </div>
+                  <div
+                    className={`mt-1 font-mono text-xl font-bold tabular-nums ${
+                      sim.yieldPickupNetBps === null
+                        ? "text-slate-400"
+                        : sim.yieldPickupNetBps >= 0
+                          ? "text-emerald-700"
+                          : "text-rose-700"
+                    }`}
+                  >
+                    {sim.yieldPickupNetBps !== null
+                      ? `${sim.yieldPickupNetBps >= 0 ? "+" : ""}${Math.round(sim.yieldPickupNetBps)} pb`
+                      : "Cross-FX"}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                    {sim.yieldPickupGrossBps !== null
+                      ? `Bruto: ${sim.yieldPickupGrossBps >= 0 ? "+" : ""}${Math.round(sim.yieldPickupGrossBps)} pb`
+                      : sim.fxConversionUsed
+                        ? `MEP impl. $${formatNumberAR(sim.fxConversionUsed, 0)}`
+                        : "Sin TIR comparable"}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Ganancia VP DCF Neta
+                  </div>
+                  <div
+                    className={`mt-1 font-mono text-xl font-bold tabular-nums ${
+                      sim.netPvGainPct >= 0
+                        ? "text-emerald-700"
+                        : "text-rose-700"
+                    }`}
+                  >
+                    {formatPct(sim.netPvGainPct, 2, true)}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                    {formatMoney(sim.netPvGainInBuyCurrency, sim.buyCurrency, true)}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Ticket Máx. en Punta
+                  </div>
+                  <div
+                    className={`mt-1 font-mono text-xl font-bold tabular-nums ${
+                      sim.exceedsTopOfBook ? "text-amber-700" : "text-slate-900"
+                    }`}
+                  >
+                    {sim.maxExecutableSellVN !== null
+                      ? `${formatCompactVolume(sim.maxExecutableSellVN)} VN`
+                      : "Sin punta"}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                    {sim.limitingLeg === "sell_bid"
+                      ? `Limita Bid ${sim.sellTicker}`
+                      : sim.limitingLeg === "buy_ask"
+                        ? `Limita Ask ${sim.buyTicker}`
+                        : "Profundidad no disponible"}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200/90 bg-white px-4 py-3 text-xs font-mono tabular-nums shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:grid-cols-3 lg:grid-cols-6">
+                <div>
+                  <span className="block text-[10px] font-sans uppercase text-slate-400">
+                    Bid Neto ({sim.sellTicker})
+                  </span>
+                  <strong className="text-slate-900">
+                    {formatMoney(sim.sellBidNet, sim.sellCurrency)}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-sans uppercase text-slate-400">
+                    Ask Neto ({sim.buyTicker})
+                  </span>
+                  <strong className="text-slate-900">
+                    {formatMoney(sim.buyAskNet, sim.buyCurrency)}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-sans uppercase text-slate-400">
+                    Costos totales
+                  </span>
+                  <strong className="text-indigo-700">
+                    {formatMoney(sim.totalFeesInBuyCurrency, sim.buyCurrency)} (
+                    {formatNumberAR(sim.totalFrictionBps, 1)} pb)
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-sans uppercase text-slate-400">
+                    Cash Residual
+                  </span>
+                  <strong className="text-slate-800">
+                    {formatMoney(sim.cashDeltaInBuyCurrency, sim.buyCurrency, true)}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-sans uppercase text-slate-400">
+                    Δ Mod. Duration
+                  </span>
+                  <strong className="text-slate-800">
+                    {sim.deltaModDuration !== null
+                      ? `${sim.deltaModDuration >= 0 ? "+" : ""}${formatNumberAR(sim.deltaModDuration, 2)}`
+                      : "—"}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-sans uppercase text-slate-400">
+                    Δ Paridad
+                  </span>
+                  <strong className="text-slate-800">
+                    {sim.deltaParityPct !== null
+                      ? formatPct(sim.deltaParityPct, 2, true)
+                      : "—"}
+                  </strong>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-slate-200 bg-white px-4 py-8 text-center text-xs text-slate-500">
+              Seleccioná dos instrumentos distintos con cotización válida para simular el switch.
+            </div>
+          )}
+
+          {/* Top Switches Intra-Familia */}
+          <div className="overflow-x-auto rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-4 py-2.5">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-700">
+                Top Switches Intra-Familia (neto de comisiones · base 100k VN)
+              </h3>
+              <span className="text-[10px] text-slate-400">
+                Clic en una fila para cargarlo en el simulador
+              </span>
+            </div>
+            <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/40 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="px-4 py-2">Par (Vender → Comprar)</th>
+                  <th className="px-2 py-2 text-right">Ratio</th>
+                  <th className="px-2 py-2 text-right">Pickup Neto</th>
+                  <th className="px-2 py-2 text-right">Ganancia VP Neta</th>
+                  <th className="px-2 py-2 text-right">Δ MD</th>
+                  <th className="px-2 py-2 text-right">Ticket Máx.</th>
+                  <th className="px-4 py-2 text-right">Fricción</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                {topSwitches.length > 0 ? (
+                  topSwitches.map((sw) => (
+                    <tr
+                      key={`${sw.sellTicker}-${sw.buyTicker}`}
+                      onClick={() => {
+                        setSellTicker(sw.sellTicker);
+                        setBuyTicker(sw.buyTicker);
+                      }}
+                      className="cursor-pointer transition-colors hover:bg-indigo-50/40"
+                    >
+                      <td className="px-4 py-2.5 font-bold text-slate-900">
+                        <span className="text-rose-700">{sw.sellTicker}</span>
+                        <span className="mx-1.5 text-slate-400">→</span>
+                        <span className="text-emerald-700">{sw.buyTicker}</span>
+                      </td>
+                      <td className="px-2 py-2.5 text-right text-slate-700">
+                        {formatNumberAR(sw.switchRatio, 4)}x
+                      </td>
+                      <td
+                        className={`px-2 py-2.5 text-right font-semibold ${
+                          sw.yieldPickupNetBps === null
+                            ? "text-slate-400"
+                            : sw.yieldPickupNetBps >= 0
+                              ? "text-emerald-700"
+                              : "text-rose-700"
+                        }`}
+                      >
+                        {sw.yieldPickupNetBps !== null
+                          ? `${sw.yieldPickupNetBps >= 0 ? "+" : ""}${Math.round(sw.yieldPickupNetBps)} pb`
+                          : "—"}
+                      </td>
+                      <td className="px-2 py-2.5 text-right font-bold text-emerald-700">
+                        {formatPct(sw.netPvGainPct, 2, true)}
+                      </td>
+                      <td className="px-2 py-2.5 text-right text-slate-600">
+                        {sw.deltaModDuration !== null
+                          ? `${sw.deltaModDuration >= 0 ? "+" : ""}${formatNumberAR(sw.deltaModDuration, 2)}`
+                          : "—"}
+                      </td>
+                      <td className="px-2 py-2.5 text-right text-slate-600">
+                        {sw.maxExecutableSellVN !== null
+                          ? `${formatCompactVolume(sw.maxExecutableSellVN)} VN`
+                          : "—"}
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-slate-500">
+                        {formatNumberAR(sw.totalFrictionBps, 1)} pb
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="px-4 py-6 text-center font-sans text-slate-400"
+                    >
+                      Sin switches intra-familia con ganancia VP neta &gt; +0,15% con las cotizaciones actuales.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

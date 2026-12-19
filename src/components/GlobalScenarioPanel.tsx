@@ -1,21 +1,40 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
+  Check,
   ChevronDown,
   ChevronUp,
+  Download,
   RotateCcw,
+  Share2,
   SlidersHorizontal,
   TrendingUp,
+  Upload,
 } from "lucide-react";
-import type { RemDefaults, ScenarioAssumptions } from "@/types/turbonos";
+import type {
+  DiscountCurveMode,
+  DiscountTermStructureSummary,
+  LiveFxSnapshot,
+  OverridesByTicker,
+  RemDefaults,
+  ScenarioAssumptions,
+} from "@/types/turbonos";
 import {
+  DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS,
+  DEFAULT_TARGET_REAL_RATE_PCT,
   computeAverageTamar,
   computeCumulative12mDeval,
   computeCumulative12mInflation,
   countGlobalDifferences,
   tnaToTea,
 } from "@/engine/dcfEngine";
+import { SCENARIO_PRESETS, applyScenarioPreset } from "@/engine/scenarioPresets";
+import {
+  encodeScenarioToUrlParam,
+  exportScenarioJson,
+  importScenarioJson,
+} from "@/lib/scenarioShare";
 import { formatMonthLabel, formatNumberAR, formatPct } from "@/lib/format";
 import { NumericInput } from "./NumericInput";
 import { MacroCurveChart } from "./Charts";
@@ -23,19 +42,49 @@ import { MacroCurveChart } from "./Charts";
 interface GlobalScenarioPanelProps {
   rem: RemDefaults;
   globalScenario: ScenarioAssumptions;
+  liveFx?: LiveFxSnapshot;
+  overridesByTicker?: OverridesByTicker;
+  discountCurveSummary?: DiscountTermStructureSummary;
+  catalogCount?: number;
   onUpdateGlobal: (next: ScenarioAssumptions) => void;
   onRestoreRem: () => void;
+  onImportScenario?: (
+    nextGlobal: ScenarioAssumptions,
+    nextOverrides: OverridesByTicker
+  ) => void;
 }
 
 const EPS = 1e-6;
 
+const EMPTY_FX: LiveFxSnapshot = {
+  mep: null,
+  ccl: null,
+  canjePct: null,
+  brechaMepPct: null,
+  brechaCclPct: null,
+  mepPctChange: null,
+  cclPctChange: null,
+  sourceTicker: null,
+};
+
 export function GlobalScenarioPanel({
   rem,
   globalScenario,
+  liveFx = EMPTY_FX,
+  overridesByTicker = {},
+  discountCurveSummary,
+  catalogCount = 74,
   onUpdateGlobal,
   onRestoreRem,
+  onImportScenario,
 }: GlobalScenarioPanelProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState<{
+    tone: "ok" | "error";
+    text: string;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const diffCount = countGlobalDifferences(globalScenario, rem);
   const isModified = diffCount > 0;
@@ -43,6 +92,19 @@ export function GlobalScenarioPanel({
   const deval12m = computeCumulative12mDeval(globalScenario.monthly);
   const avgTamar = computeAverageTamar(globalScenario.monthly);
   const discountTEA = tnaToTea(globalScenario.discountRateTNA);
+  const activeMode: DiscountCurveMode = globalScenario.discountCurveMode ?? "flat";
+  const targetRealRate =
+    globalScenario.targetRealRatePct ?? DEFAULT_TARGET_REAL_RATE_PCT;
+  const longTamarSpread =
+    globalScenario.longTermTamarSpreadBps ?? DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS;
+
+  const liveBrechaPct =
+    liveFx.brechaMepPct !== null && Number.isFinite(liveFx.brechaMepPct)
+      ? liveFx.brechaMepPct
+      : 5.0;
+
+  const impliedFisher12mTea =
+    ((1 + inf12m / 100) * (1 + targetRealRate / 100) - 1) * 100;
 
   const remMonthlyMap = new Map(rem.monthly.map((m) => [m.month, m]));
 
@@ -81,6 +143,67 @@ export function GlobalScenarioPanel({
     });
   };
 
+  const handleShareUrl = async () => {
+    try {
+      const encoded = encodeScenarioToUrlParam(
+        globalScenario,
+        rem,
+        overridesByTicker
+      );
+      const url = new URL(window.location.href);
+      url.searchParams.set("sc", encoded);
+      await navigator.clipboard.writeText(url.toString());
+      setCopiedUrl(true);
+      setShareFeedback({ tone: "ok", text: "Enlace copiado al portapapeles." });
+      window.setTimeout(() => setCopiedUrl(false), 2500);
+    } catch {
+      setShareFeedback({
+        tone: "error",
+        text: "No se pudo copiar el enlace automáticamente.",
+      });
+    }
+  };
+
+  const handleExportJson = () => {
+    const json = exportScenarioJson(globalScenario, rem, overridesByTicker);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `turbonos-escenario-${rem.asOfDate}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setShareFeedback({ tone: "ok", text: "Escenario exportado como JSON." });
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const res = importScenarioJson(text, rem);
+      if (!res.ok) {
+        setShareFeedback({ tone: "error", text: res.error });
+        return;
+      }
+      if (onImportScenario) {
+        onImportScenario(res.globalScenario, res.overridesByTicker);
+      } else {
+        onUpdateGlobal(res.globalScenario);
+      }
+      setShareFeedback({
+        tone: "ok",
+        text: `Escenario "${file.name}" importado correctamente.`,
+      });
+    } catch {
+      setShareFeedback({
+        tone: "error",
+        text: "Error leyendo el archivo JSON seleccionado.",
+      });
+    }
+  };
+
   return (
     <section
       aria-label="Editor del Escenario Global"
@@ -93,7 +216,7 @@ export function GlobalScenarioPanel({
           type="button"
           onClick={() => setIsOpen((prev) => !prev)}
           aria-expanded={isOpen}
-          className="group flex flex-1 items-center gap-3 text-left focus:outline-none"
+          className="group flex flex-1 items-center gap-3 text-left focus:outline-none cursor-pointer"
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition-colors group-hover:border-slate-300 group-hover:text-[#0F4C81]">
             <SlidersHorizontal className="h-4 w-4" />
@@ -104,6 +227,16 @@ export function GlobalScenarioPanel({
               <h2 className="text-sm font-semibold tracking-tight text-slate-900">
                 Escenario Global
               </h2>
+              {activeMode === "market_curve" && (
+                <span className="inline-flex items-center rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-800">
+                  Curva de Mercado
+                </span>
+              )}
+              {activeMode === "fisher_real" && (
+                <span className="inline-flex items-center rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                  Real Fisher {formatPct(targetRealRate, 1)}
+                </span>
+              )}
               {isModified ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-[#0F4C81]">
                   Global · {diffCount} {diffCount === 1 ? "cambio" : "cambios"}
@@ -118,20 +251,31 @@ export function GlobalScenarioPanel({
             {/* Resumen compacto visible incluso colapsado */}
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
               <span>
-                Desc. ARS{" "}
-                <strong className="font-mono font-semibold tabular-nums text-slate-800">
-                  {formatPct(globalScenario.discountRateTNA, 1)} TNA
-                </strong>{" "}
-                <span className="font-mono text-[11px] text-slate-400">
-                  ({formatPct(discountTEA, 1)} TEA)
-                </span>
-              </span>
-              <span className="text-slate-300">|</span>
-              <span>
-                Desc. USD{" "}
-                <strong className="font-mono font-semibold tabular-nums text-slate-800">
-                  {formatPct(globalScenario.discountRateUSD, 1)} TEA
-                </strong>
+                {activeMode === "market_curve" ? (
+                  <>
+                    Desc.{" "}
+                    <strong className="font-mono font-semibold text-slate-800">
+                      LECAPs + TAMAR
+                    </strong>
+                  </>
+                ) : activeMode === "fisher_real" ? (
+                  <>
+                    Nominal 12m{" "}
+                    <strong className="font-mono font-semibold tabular-nums text-slate-800">
+                      {formatPct(impliedFisher12mTea, 1)} TEA
+                    </strong>
+                  </>
+                ) : (
+                  <>
+                    Desc. ARS{" "}
+                    <strong className="font-mono font-semibold tabular-nums text-slate-800">
+                      {formatPct(globalScenario.discountRateTNA, 1)} TNA
+                    </strong>{" "}
+                    <span className="font-mono text-[11px] text-slate-400">
+                      ({formatPct(discountTEA, 1)} TEA)
+                    </span>
+                  </>
+                )}
               </span>
               <span className="text-slate-300">|</span>
               <span>
@@ -154,6 +298,17 @@ export function GlobalScenarioPanel({
                   {formatPct(deval12m, 1)}
                 </strong>
               </span>
+              {globalScenario.mepBrechaTarget12mPct !== undefined && (
+                <>
+                  <span className="text-slate-300">|</span>
+                  <span>
+                    Brecha 12m{" "}
+                    <strong className="font-mono font-semibold tabular-nums text-slate-800">
+                      {formatPct(globalScenario.mepBrechaTarget12mPct, 1)}
+                    </strong>
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </button>
@@ -197,44 +352,270 @@ export function GlobalScenarioPanel({
       {/* Cuerpo expandible */}
       {isOpen && (
         <div className="border-t border-slate-200/80 px-4 py-4 sm:px-5 space-y-4">
-          {/* Parámetros generales */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
-              <div className="flex items-center justify-between gap-1">
-                <label
-                  htmlFor="global-discount-tna"
-                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
-                >
-                  Desc. ARS (TNA)
-                </label>
-                <span className="font-mono text-[10px] text-slate-400">
-                  REM {formatNumberAR(rem.defaultDiscountRateTNA, 1)}%
-                </span>
-              </div>
-              <div className="mt-1.5">
-                <NumericInput
-                  id="global-discount-tna"
-                  value={globalScenario.discountRateTNA}
-                  onChange={(val) => {
-                    if (val !== undefined) {
-                      onUpdateGlobal({ ...globalScenario, discountRateTNA: val });
-                    }
+          {/* Presets de mesa + Compartir / Exportar / Importar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                Presets de Mesa:
+              </span>
+              {SCENARIO_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  id={`preset-${preset.id}`}
+                  type="button"
+                  title={preset.shortDescription}
+                  onClick={() => {
+                    onUpdateGlobal(applyScenarioPreset(preset.id, rem, liveFx));
+                    setShareFeedback({
+                      tone: "ok",
+                      text: `Preset "${preset.label}" aplicado.`,
+                    });
                   }}
-                  min={0}
-                  max={300}
-                  suffix="%"
-                  highlighted={
-                    Math.abs(
-                      globalScenario.discountRateTNA - rem.defaultDiscountRateTNA
-                    ) > EPS
-                  }
-                  className="px-2.5 py-1.5 text-sm font-semibold"
-                />
-              </div>
-              <p className="mt-1 font-mono text-[11px] text-slate-500">
-                TEA: {formatPct(discountTEA)}
-              </p>
+                  className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:border-[#0F4C81]/40 hover:bg-sky-50 hover:text-[#0F4C81] cursor-pointer"
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                id="btn-share-scenario-url"
+                type="button"
+                onClick={() => void handleShareUrl()}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                {copiedUrl ? (
+                  <>
+                    <Check className="h-3 w-3 text-emerald-600" />
+                    Copiado
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="h-3 w-3" />
+                    Compartir URL
+                  </>
+                )}
+              </button>
+              <button
+                id="btn-export-scenario-json"
+                type="button"
+                onClick={handleExportJson}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <Download className="h-3 w-3" />
+                Exportar JSON
+              </button>
+              <button
+                id="btn-import-scenario-json"
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <Upload className="h-3 w-3" />
+                Importar JSON
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(e) => void handleImportFile(e)}
+              />
+            </div>
+          </div>
+
+          {shareFeedback && (
+            <div
+              className={`rounded-md px-3 py-1.5 text-xs ${
+                shareFeedback.tone === "ok"
+                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                  : "bg-rose-50 text-rose-800 border border-rose-200"
+              }`}
+            >
+              {shareFeedback.text}
+            </div>
+          )}
+
+          {/* Selector de Estructura de Descuento */}
+          <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                Estructura Temporal de Tasas de Descuento
+              </div>
+              <div
+                className="inline-flex items-center rounded-md border border-slate-200 bg-white p-0.5 text-[11px]"
+                role="group"
+                aria-label="Modo de curva de descuento"
+              >
+                {(
+                  [
+                    { key: "flat" as const, label: "Tasa Flat" },
+                    { key: "market_curve" as const, label: "Curva de Mercado" },
+                    { key: "fisher_real" as const, label: "Real Fisher" },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.key}
+                    id={`discount-mode-${m.key}`}
+                    type="button"
+                    onClick={() =>
+                      onUpdateGlobal({
+                        ...globalScenario,
+                        discountCurveMode: m.key,
+                      })
+                    }
+                    className={`rounded px-2.5 py-1 font-semibold transition-colors cursor-pointer ${
+                      activeMode === m.key
+                        ? "bg-[#0F4C81] text-white"
+                        : "text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+              <span>
+                {activeMode === "flat" &&
+                  "Descuenta todos los flujos ARS y USD con una tasa única editable."}
+                {activeMode === "market_curve" &&
+                  "Valor Relativo: ajusta LECAP/BONCAP + empalme forward TAMAR; en USD usa Ley NY + spread Ley ARG."}
+                {activeMode === "fisher_real" &&
+                  "Valor Absoluto: construye r_nom(t) desde tu IPC mensual y una tasa real objetivo (Ecuación de Fisher)."}
+              </span>
+              {discountCurveSummary && (
+                <span className="rounded bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700 ring-1 ring-slate-200">
+                  {discountCurveSummary.summaryLabel}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Parámetros generales */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            {activeMode === "flat" && (
+              <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
+                <div className="flex items-center justify-between gap-1">
+                  <label
+                    htmlFor="global-discount-tna"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                  >
+                    Desc. ARS (TNA)
+                  </label>
+                  <span className="font-mono text-[10px] text-slate-400">
+                    REM {formatNumberAR(rem.defaultDiscountRateTNA, 1)}%
+                  </span>
+                </div>
+                <div className="mt-1.5">
+                  <NumericInput
+                    id="global-discount-tna"
+                    value={globalScenario.discountRateTNA}
+                    onChange={(val) => {
+                      if (val !== undefined) {
+                        onUpdateGlobal({ ...globalScenario, discountRateTNA: val });
+                      }
+                    }}
+                    min={0}
+                    max={300}
+                    suffix="%"
+                    highlighted={
+                      Math.abs(
+                        globalScenario.discountRateTNA - rem.defaultDiscountRateTNA
+                      ) > EPS
+                    }
+                    className="px-2.5 py-1.5 text-sm font-semibold"
+                  />
+                </div>
+                <p className="mt-1 font-mono text-[11px] text-slate-500">
+                  TEA: {formatPct(discountTEA)}
+                </p>
+              </div>
+            )}
+
+            {activeMode === "market_curve" && (
+              <div className="rounded-lg border border-violet-200/80 bg-violet-50/40 p-3">
+                <div className="flex items-center justify-between gap-1">
+                  <label
+                    htmlFor="global-tamar-spread-bps"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-violet-700"
+                  >
+                    Prima s/ TAMAR
+                  </label>
+                  <span className="font-mono text-[10px] text-slate-400">
+                    {DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS} pb
+                  </span>
+                </div>
+                <div className="mt-1.5">
+                  <NumericInput
+                    id="global-tamar-spread-bps"
+                    value={longTamarSpread}
+                    decimals={0}
+                    onChange={(val) => {
+                      if (val !== undefined) {
+                        onUpdateGlobal({
+                          ...globalScenario,
+                          longTermTamarSpreadBps: Math.round(val),
+                        });
+                      }
+                    }}
+                    min={-500}
+                    max={2000}
+                    highlighted={
+                      Math.abs(longTamarSpread - DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS) >
+                      EPS
+                    }
+                    className="px-2.5 py-1.5 text-sm font-semibold"
+                  />
+                </div>
+                <p className="mt-1 text-[10px] text-slate-500">
+                  pb p/ empalme largo
+                </p>
+              </div>
+            )}
+
+            {activeMode === "fisher_real" && (
+              <div className="rounded-lg border border-teal-200/80 bg-teal-50/40 p-3">
+                <div className="flex items-center justify-between gap-1">
+                  <label
+                    htmlFor="global-target-real-rate"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-teal-800"
+                  >
+                    Tasa Real Obj.
+                  </label>
+                  <span className="font-mono text-[10px] text-slate-400">
+                    {DEFAULT_TARGET_REAL_RATE_PCT.toFixed(1)}%
+                  </span>
+                </div>
+                <div className="mt-1.5">
+                  <NumericInput
+                    id="global-target-real-rate"
+                    value={targetRealRate}
+                    decimals={2}
+                    onChange={(val) => {
+                      if (val !== undefined) {
+                        onUpdateGlobal({
+                          ...globalScenario,
+                          targetRealRatePct: val,
+                        });
+                      }
+                    }}
+                    min={-10}
+                    max={40}
+                    suffix="%"
+                    highlighted={
+                      Math.abs(targetRealRate - DEFAULT_TARGET_REAL_RATE_PCT) > EPS
+                    }
+                    className="px-2.5 py-1.5 text-sm font-semibold"
+                  />
+                </div>
+                <p className="mt-1 font-mono text-[10px] text-teal-700">
+                  12m: {formatPct(impliedFisher12mTea, 1)} TEA
+                </p>
+              </div>
+            )}
 
             <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
               <div className="flex items-center justify-between gap-1">
@@ -268,8 +649,10 @@ export function GlobalScenarioPanel({
                   className="px-2.5 py-1.5 text-sm font-semibold"
                 />
               </div>
-              <p className="mt-1 text-[11px] text-slate-500">
-                Bonos Hard Dollar
+              <p className="mt-1 text-[10px] text-slate-500">
+                {activeMode === "market_curve"
+                  ? "Fallback USD si falta data"
+                  : "Bonos Hard Dollar"}
               </p>
             </div>
 
@@ -282,7 +665,7 @@ export function GlobalScenarioPanel({
                   CER Vigente
                 </label>
                 <span className="font-mono text-[10px] text-slate-400">
-                  BCRA {formatNumberAR(rem.cerCurrent, 2)}
+                  {formatNumberAR(rem.cerCurrent, 2)}
                 </span>
               </div>
               <div className="mt-1.5">
@@ -301,7 +684,7 @@ export function GlobalScenarioPanel({
                   className="px-2.5 py-1.5 text-sm font-semibold"
                 />
               </div>
-              <p className="mt-1 text-[11px] text-slate-500">
+              <p className="mt-1 text-[10px] text-slate-500">
                 CER y Dual CER/TAMAR
               </p>
             </div>
@@ -312,10 +695,10 @@ export function GlobalScenarioPanel({
                   htmlFor="global-fx-a3500"
                   className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
                 >
-                  TC A3500 Vigente
+                  TC A3500
                 </label>
                 <span className="font-mono text-[10px] text-slate-400">
-                  ${formatNumberAR(rem.fxA3500Current, 2)}
+                  ${formatNumberAR(rem.fxA3500Current, 0)}
                 </span>
               </div>
               <div className="mt-1.5">
@@ -335,8 +718,45 @@ export function GlobalScenarioPanel({
                   className="px-2.5 py-1.5 text-sm font-semibold"
                 />
               </div>
-              <p className="mt-1 text-[11px] text-slate-500">
+              <p className="mt-1 text-[10px] text-slate-500">
                 DL y Dual TAMAR/DL
+              </p>
+            </div>
+
+            {/* Brecha MEP 12m */}
+            <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
+              <div className="flex items-center justify-between gap-1">
+                <label
+                  htmlFor="global-brecha-12m"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                >
+                  Brecha 12m
+                </label>
+                <span className="font-mono text-[10px] text-slate-400">
+                  Hoy {formatPct(liveBrechaPct, 1)}
+                </span>
+              </div>
+              <div className="mt-1.5">
+                <NumericInput
+                  id="global-brecha-12m"
+                  value={globalScenario.mepBrechaTarget12mPct}
+                  placeholder={liveBrechaPct.toFixed(1)}
+                  allowEmpty
+                  min={-10}
+                  max={200}
+                  suffix="%"
+                  highlighted={globalScenario.mepBrechaTarget12mPct !== undefined}
+                  onChange={(val) =>
+                    onUpdateGlobal({
+                      ...globalScenario,
+                      mepBrechaTarget12mPct: val,
+                    })
+                  }
+                  className="px-2.5 py-1.5 text-sm font-semibold"
+                />
+              </div>
+              <p className="mt-1 text-[10px] text-slate-500">
+                Carry MEP / CCL
               </p>
             </div>
 
@@ -551,7 +971,7 @@ export function GlobalScenarioPanel({
                 Sendero Mensual Proyectado (12 meses)
               </h3>
               <span className="text-[11px] text-slate-400">
-                Cualquier edición recalcula los 55 bonos en tiempo real y se guarda en este navegador
+                Cualquier edición recalcula los {catalogCount} bonos en tiempo real y se guarda en este navegador
               </span>
             </div>
 

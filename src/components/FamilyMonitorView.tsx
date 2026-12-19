@@ -1,0 +1,899 @@
+"use client";
+
+import { useState } from "react";
+import { Star } from "lucide-react";
+import type {
+  BondValuation,
+  CrossCurveAnalytics,
+  FamilyKey,
+  MarketQuote,
+  ProvincialBondItem,
+  UsdPriceBasis,
+  UsdYieldConvention,
+} from "@/types/turbonos";
+import {
+  formatCompactVolume,
+  formatDateAR,
+  formatMoney,
+  formatNumberAR,
+  formatPct,
+} from "@/lib/format";
+import { YieldCurveChart } from "./YieldCurveChart";
+
+interface FamilyMonitorViewProps {
+  family: FamilyKey;
+  valuations: BondValuation[];
+  analytics: CrossCurveAnalytics;
+  quotes: Record<string, MarketQuote>;
+  provinciales: ProvincialBondItem[];
+  usdPriceBasis: UsdPriceBasis;
+  usdYieldConvention: UsdYieldConvention;
+  onChangeUsdPriceBasis: (basis: UsdPriceBasis) => void;
+  onChangeUsdYieldConvention: (conv: UsdYieldConvention) => void;
+  favorites: Set<string>;
+  onToggleFavorite: (ticker: string) => void;
+  tamarSpotTNA: number;
+  onSelectBond: (ticker: string) => void;
+}
+
+function inlineBarWidth(value: number | null, maxVal: number): number {
+  if (value === null || !Number.isFinite(value) || maxVal <= 0) return 0;
+  return Math.min(100, Math.max(4, (Math.max(0, value) / maxVal) * 100));
+}
+
+function shockTone(val: number): string {
+  if (val > 0.05) return "text-emerald-700";
+  if (val < -0.05) return "text-rose-700";
+  return "text-slate-600";
+}
+
+function forwardHeatClass(val: number, avg: number): string {
+  const diff = val - avg;
+  if (diff >= 0.35) return "bg-emerald-200/90 text-emerald-950 font-semibold";
+  if (diff >= 0.1) return "bg-emerald-100/80 text-emerald-900";
+  if (diff <= -0.35) return "bg-rose-200/80 text-rose-950 font-semibold";
+  if (diff <= -0.1) return "bg-rose-100/75 text-rose-900";
+  return "bg-slate-50 text-slate-700";
+}
+
+export function FamilyMonitorView({
+  family,
+  valuations,
+  analytics,
+  quotes,
+  provinciales,
+  usdPriceBasis,
+  usdYieldConvention,
+  onChangeUsdPriceBasis,
+  onChangeUsdYieldConvention,
+  favorites,
+  onToggleFavorite,
+  tamarSpotTNA,
+  onSelectBond,
+}: FamilyMonitorViewProps) {
+  const [cerMode, setCerMode] = useState<"curve" | "vs_fixed">("curve");
+  const [dlMode, setDlMode] = useState<"curve" | "vs_fixed">("curve");
+  const [provMode, setProvMode] = useState<"ars" | "mep">("ars");
+
+  const headline = analytics.headlinesByFamily[family];
+
+  if (family === "PROVINCIALES") {
+    const provRows = provinciales
+      .map((item) => {
+        const displayTicker =
+          provMode === "mep" && item.tickerMEP ? item.tickerMEP : item.ticker;
+        const currency: "ARS" | "USD" =
+          provMode === "mep" && item.tickerMEP ? "USD" : item.currency;
+        const quote = quotes[displayTicker] ?? null;
+        const price = quote?.last ?? quote?.mid ?? null;
+        const volMoney =
+          quote?.volume && price ? (quote.volume * price) / 100 : null;
+        const spreadPct =
+          quote?.bid && quote?.ask && quote.ask > 0
+            ? ((quote.ask - quote.bid) / quote.ask) * 100
+            : null;
+        return { item, displayTicker, currency, quote, price, volMoney, spreadPct };
+      })
+      .sort((a, b) => (b.volMoney ?? 0) - (a.volMoney ?? 0));
+
+    return (
+      <section className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Bonos Provinciales</h2>
+            <p className="mt-0.5 text-xs text-slate-500">{headline}</p>
+          </div>
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setProvMode("ars")}
+              className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
+                provMode === "ars" ? "bg-[#0F4C81] text-white" : "text-slate-600"
+              }`}
+            >
+              ARS
+            </button>
+            <button
+              type="button"
+              onClick={() => setProvMode("mep")}
+              className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
+                provMode === "mep" ? "bg-[#0F4C81] text-white" : "text-slate-600"
+              }`}
+            >
+              USD MEP
+            </button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th className="py-2.5 pl-5 pr-2">Ticker</th>
+                <th className="px-2 py-2.5">Provincia</th>
+                <th className="px-2 py-2.5 text-right">Precio</th>
+                <th className="px-2 py-2.5 text-right">Var. %</th>
+                <th className="px-2 py-2.5 text-right">Bid</th>
+                <th className="px-2 py-2.5 text-right">Ask</th>
+                <th className="px-2 py-2.5 text-right">Spread</th>
+                <th className="py-2.5 pl-2 pr-5 text-right">Operado</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/70">
+              {provRows.map((row) => (
+                <tr key={row.item.ticker} className="hover:bg-slate-50/80">
+                  <td className="py-2.5 pl-5 pr-2">
+                    <div className="font-mono font-bold text-slate-900">
+                      {row.displayTicker}
+                    </div>
+                    <div className="text-[11px] text-slate-500">{row.item.name}</div>
+                  </td>
+                  <td className="px-2 py-2.5 text-slate-600">{row.item.province}</td>
+                  <td className="px-2 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900">
+                    {formatMoney(row.price, row.currency)}
+                  </td>
+                  <td
+                    className={`px-2 py-2.5 text-right font-mono font-semibold tabular-nums ${
+                      (row.quote?.pctChange ?? 0) > 0
+                        ? "text-emerald-700"
+                        : (row.quote?.pctChange ?? 0) < 0
+                          ? "text-rose-700"
+                          : "text-slate-500"
+                    }`}
+                  >
+                    {row.quote?.pctChange != null
+                      ? formatPct(row.quote.pctChange, 2, true)
+                      : "—"}
+                  </td>
+                  <td className="px-2 py-2.5 text-right font-mono tabular-nums text-slate-700">
+                    {formatMoney(row.quote?.bid ?? null, row.currency)}
+                  </td>
+                  <td className="px-2 py-2.5 text-right font-mono tabular-nums text-slate-700">
+                    {formatMoney(row.quote?.ask ?? null, row.currency)}
+                  </td>
+                  <td className="px-2 py-2.5 text-right font-mono tabular-nums text-slate-600">
+                    {row.spreadPct !== null ? formatPct(row.spreadPct, 2) : "—"}
+                  </td>
+                  <td className="py-2.5 pl-2 pr-5 text-right font-mono tabular-nums text-slate-700">
+                    {row.volMoney !== null
+                      ? `${row.currency === "USD" ? "US$" : "$"}${formatCompactVolume(row.volMoney)}`
+                      : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    );
+  }
+
+  // Familias valuadas por el motor DCF
+  const familyRows = valuations
+    .filter((v) => {
+      if (family === "SOBERANOS") return v.bond.type === "HARD_DOLLAR";
+      if (family === "BOPREAL") return v.bond.type === "BOPREAL";
+      if (family === "FIXED") return v.bond.type === "FIXED";
+      if (family === "TAMAR") return v.bond.type === "TAMAR";
+      if (family === "DUAL") {
+        return v.bond.type === "DUAL_CER_TAMAR" || v.bond.type === "DUAL_TAMAR_DL";
+      }
+      if (family === "CER") return v.bond.type === "CER";
+      return v.bond.type === "DOLLAR_LINKED";
+    })
+    .sort((a, b) => a.daysToMaturity - b.daysToMaturity);
+
+  const primaryYield = (v: BondValuation): number | null => {
+    if (family === "SOBERANOS" || family === "BOPREAL") {
+      return usdYieldConvention === "sa" ? v.impliedTirSA : v.impliedTEA;
+    }
+    if (family === "FIXED") return v.impliedTEM;
+    if (family === "CER") return v.realTIR;
+    if (family === "DL") return v.usdOfficialTIR;
+    return v.impliedTEA;
+  };
+
+  const maxPrimaryYield = Math.max(
+    0.01,
+    ...familyRows
+      .map((v) => primaryYield(v) ?? 0)
+      .filter((x) => Number.isFinite(x) && x > 0)
+  );
+
+  // Matriz forward para FIXED
+  const forwardTickers = analytics.lecapForwards.orderedTickers;
+  const allForwardValues: number[] = [];
+  for (const fromTk of forwardTickers) {
+    for (const toTk of forwardTickers) {
+      const cell = analytics.lecapForwards.matrix[fromTk]?.[toTk];
+      if (cell) allForwardValues.push(cell.forwardTemPct);
+    }
+  }
+  const avgForwardTem =
+    allForwardValues.length > 0
+      ? allForwardValues.reduce((s, x) => s + x, 0) / allForwardValues.length
+      : 2;
+
+  // Movers soberanos
+  const sovMovers =
+    family === "SOBERANOS"
+      ? [...familyRows]
+          .filter((v) => v.quote?.pctChange != null)
+          .sort(
+            (a, b) =>
+              Math.abs(b.quote?.pctChange ?? 0) - Math.abs(a.quote?.pctChange ?? 0)
+          )
+          .slice(0, 5)
+      : [];
+
+  const titleByFamily: Record<Exclude<FamilyKey, "PROVINCIALES">, string> = {
+    SOBERANOS: "Curva Soberana Hard Dollar",
+    BOPREAL: "Curva BOPREAL (BCRA) vs Tesoro Ley ARG",
+    FIXED: "Tasa Fija en Pesos (LECAP y BONCAP)",
+    TAMAR: "Curva TAMAR vs Tasa Fija",
+    DUAL: "Bonos Duales (CER / TAMAR y TAMAR / DL)",
+    CER: "Curva CER (LECER y BONCER)",
+    DL: "Curva Dólar Linked (A3500)",
+  };
+
+  return (
+    <div className="space-y-4">
+      <section className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+        {/* Encabezado con titular editorial y controles nativos */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">{titleByFamily[family]}</h2>
+            <p className="mt-0.5 text-xs text-slate-600">{headline}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {(family === "SOBERANOS" || family === "BOPREAL") && (
+              <>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => onChangeUsdPriceBasis("mep")}
+                    className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
+                      usdPriceBasis === "mep" ? "bg-[#0F4C81] text-white" : "text-slate-600"
+                    }`}
+                  >
+                    MEP
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeUsdPriceBasis("ccl")}
+                    className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
+                      usdPriceBasis === "ccl" ? "bg-[#0F4C81] text-white" : "text-slate-600"
+                    }`}
+                  >
+                    Cable
+                  </button>
+                </div>
+
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => onChangeUsdYieldConvention("tea")}
+                    title="Convención IAMC / BYMA (TEA ACT/365)"
+                    className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
+                      usdYieldConvention === "tea" ? "bg-slate-800 text-white" : "text-slate-600"
+                    }`}
+                  >
+                    TEA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeUsdYieldConvention("sa")}
+                    title="Convención Bloomberg / NY (Semestral)"
+                    className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
+                      usdYieldConvention === "sa" ? "bg-slate-800 text-white" : "text-slate-600"
+                    }`}
+                  >
+                    S.A.
+                  </button>
+                </div>
+              </>
+            )}
+
+            {family === "CER" && (
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setCerMode("curve")}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                    cerMode === "curve" ? "bg-teal-700 text-white" : "text-slate-600"
+                  }`}
+                >
+                  Curva
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCerMode("vs_fixed")}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                    cerMode === "vs_fixed" ? "bg-teal-700 text-white" : "text-slate-600"
+                  }`}
+                >
+                  Contra la fija
+                </button>
+              </div>
+            )}
+
+            {family === "DL" && (
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setDlMode("curve")}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                    dlMode === "curve" ? "bg-amber-600 text-white" : "text-slate-600"
+                  }`}
+                >
+                  En dólares
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDlMode("vs_fixed")}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                    dlMode === "vs_fixed" ? "bg-amber-600 text-white" : "text-slate-600"
+                  }`}
+                >
+                  Contra la fija
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Doble panel: Curva izquierda (5) + Tabla nativa derecha (7) */}
+        <div className="grid grid-cols-1 gap-4 p-4 xl:grid-cols-12 xl:p-5">
+          <div className="rounded-xl border border-slate-200/70 bg-slate-50/40 p-3 xl:col-span-5">
+            <YieldCurveChart
+              family={family}
+              valuations={valuations}
+              analytics={analytics}
+              usdYieldConvention={usdYieldConvention}
+              cerMode={cerMode}
+              dlMode={dlMode}
+              tamarSpotTNA={tamarSpotTNA}
+              onSelectBond={onSelectBond}
+            />
+          </div>
+
+          <div className="overflow-x-auto xl:col-span-7">
+            <table className="w-full min-w-[660px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="w-7 py-2 pl-2" />
+                  <th className="py-2 pr-2">Bono</th>
+                  <th className="px-1.5 py-2 text-right">
+                    {family === "SOBERANOS" || family === "BOPREAL" ? "MD" : "Días"}
+                  </th>
+                  <th className="px-1.5 py-2 text-right">Precio</th>
+                  <th className="px-1.5 py-2 text-right">Var.</th>
+                  <th className="px-2 py-2 text-right">
+                    {family === "FIXED"
+                      ? "TEM"
+                      : family === "CER"
+                        ? "TIR Real"
+                        : family === "DL"
+                          ? "En USD"
+                          : family === "SOBERANOS" || family === "BOPREAL"
+                            ? usdYieldConvention === "sa"
+                              ? "TIR S.A."
+                              : "TIR TEA"
+                            : "TEA proy."}
+                  </th>
+
+                  {family === "FIXED" && (
+                    <>
+                      <th className="px-1.5 py-2 text-right">TNA</th>
+                      <th className="px-1.5 py-2 text-right">TEA</th>
+                      <th className="px-1.5 py-2 text-right">Entre vtos</th>
+                    </>
+                  )}
+                  {family === "CER" && (
+                    <>
+                      <th className="px-1.5 py-2 text-right">Empate</th>
+                      <th className="px-1.5 py-2 text-right">Entre vtos</th>
+                      <th className="px-1.5 py-2 text-right">Par.</th>
+                    </>
+                  )}
+                  {family === "TAMAR" && (
+                    <>
+                      <th className="px-1.5 py-2 text-right">Empate</th>
+                      <th className="px-1.5 py-2 text-right">Margen</th>
+                      <th className="px-1.5 py-2 text-right">Vence</th>
+                    </>
+                  )}
+                  {family === "DUAL" && (
+                    <>
+                      <th className="px-2 py-2">Paga por TAMAR salvo que…</th>
+                      <th className="px-1.5 py-2 text-right">Vence</th>
+                    </>
+                  )}
+                  {family === "DL" && (
+                    <>
+                      <th className="px-1.5 py-2 text-right">Empate</th>
+                      <th className="px-1.5 py-2 text-right">vs Fija</th>
+                      <th className="px-1.5 py-2 text-right">Par.</th>
+                    </>
+                  )}
+                  {(family === "SOBERANOS" || family === "BOPREAL") && (
+                    <>
+                      <th className="px-1.5 py-2 text-right">Par.</th>
+                      <th className="px-1.5 py-2 text-right">vs Curva</th>
+                    </>
+                  )}
+
+                  <th className="px-1.5 py-2 text-right">Long</th>
+                  <th className="py-2 pl-1.5 pr-2 text-right">Operado</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/70">
+                {familyRows.map((v) => {
+                  const m = analytics.metricsByTicker[v.bond.ticker];
+                  const py = primaryYield(v);
+                  const isFav = favorites.has(v.bond.ticker);
+                  const barW = inlineBarWidth(py, maxPrimaryYield);
+
+                  return (
+                    <tr
+                      key={v.bond.ticker}
+                      onClick={() => onSelectBond(v.bond.ticker)}
+                      className="hover:bg-sky-50/50 cursor-pointer transition-colors"
+                    >
+                      <td
+                        className="py-2 pl-2"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleFavorite(v.bond.ticker);
+                        }}
+                      >
+                        <button
+                          type="button"
+                          aria-label={`Marcar ${v.bond.ticker} como favorito`}
+                          className="text-slate-300 hover:text-amber-500 cursor-pointer"
+                        >
+                          <Star
+                            className={`h-3.5 w-3.5 ${
+                              isFav ? "fill-amber-400 text-amber-500" : ""
+                            }`}
+                          />
+                        </button>
+                      </td>
+                      <td className="py-2 pr-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-bold text-slate-900">
+                            {v.quoteTicker}
+                          </span>
+                          {v.bond.law && (family === "SOBERANOS" || family === "BOPREAL") && (
+                            <span
+                              className={`rounded px-1 py-0.5 font-mono text-[9px] font-semibold ${
+                                v.bond.law === "NY"
+                                  ? "bg-amber-50 text-amber-800 border border-amber-200"
+                                  : "bg-sky-50 text-[#0F4C81] border border-sky-200"
+                              }`}
+                            >
+                              {v.bond.law}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                        {family === "SOBERANOS" || family === "BOPREAL"
+                          ? v.modifiedDuration !== null
+                            ? `${formatNumberAR(v.modifiedDuration, 2)}a`
+                            : "—"
+                          : v.daysToMaturity}
+                      </td>
+                      <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-900">
+                        {formatMoney(v.marketPrice, v.displayCurrency)}
+                      </td>
+                      <td
+                        className={`px-1.5 py-2 text-right font-mono tabular-nums ${
+                          (v.quote?.pctChange ?? 0) > 0
+                            ? "text-emerald-700"
+                            : (v.quote?.pctChange ?? 0) < 0
+                              ? "text-rose-700"
+                              : "text-slate-400"
+                        }`}
+                      >
+                        {v.quote?.pctChange != null
+                          ? formatPct(v.quote.pctChange, 2, true)
+                          : "—"}
+                      </td>
+                      <td className="px-2 py-2 text-right">
+                        <div className="relative ml-auto w-20 overflow-hidden rounded bg-slate-100 px-1.5 py-0.5">
+                          <div
+                            className="absolute inset-y-0 left-0 bg-sky-200/75"
+                            style={{ width: `${barW}%` }}
+                          />
+                          <span className="relative font-mono font-bold tabular-nums text-slate-900">
+                            {py !== null ? formatPct(py, 2) : "—"}
+                          </span>
+                        </div>
+                      </td>
+
+                      {family === "FIXED" && (
+                        <>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                            {v.impliedTNA !== null ? formatPct(v.impliedTNA, 1) : "—"}
+                          </td>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                            {v.impliedTEA !== null ? formatPct(v.impliedTEA, 1) : "—"}
+                          </td>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-700">
+                            {m?.forwardToNextPct != null
+                              ? formatPct(m.forwardToNextPct, 2)
+                              : "—"}
+                          </td>
+                        </>
+                      )}
+
+                      {family === "CER" && (
+                        <>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-700">
+                            {m?.breakevenPct != null ? formatPct(m.breakevenPct, 2) : "—"}
+                          </td>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                            {m?.forwardToNextPct != null
+                              ? formatPct(m.forwardToNextPct, 2)
+                              : "—"}
+                          </td>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                            {v.parityPct !== null ? formatPct(v.parityPct, 1) : "—"}
+                          </td>
+                        </>
+                      )}
+
+                      {family === "TAMAR" && (
+                        <>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums font-semibold text-slate-800">
+                            {m?.breakevenPct != null ? formatPct(m.breakevenPct, 1) : "—"}
+                          </td>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                            {formatPct((v.bond.spreadTNA ?? 0) * 100, 2)}
+                          </td>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-500">
+                            {formatDateAR(v.bond.maturityDate).slice(0, 5)}/
+                            {v.bond.maturityDate.slice(2, 4)}
+                          </td>
+                        </>
+                      )}
+
+                      {family === "DUAL" && (
+                        <>
+                          <td className="px-2 py-2 text-[11px] text-slate-700">
+                            {m?.dualSwitchCondition ?? "—"}
+                          </td>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-500">
+                            {formatDateAR(v.bond.maturityDate)}
+                          </td>
+                        </>
+                      )}
+
+                      {family === "DL" && (
+                        <>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-700">
+                            {m?.breakevenPct != null ? formatPct(m.breakevenPct, 2) : "—"}
+                          </td>
+                          <td
+                            className={`px-1.5 py-2 text-right font-mono font-semibold tabular-nums ${
+                              (m?.spreadVsFixedPct ?? 0) > 0
+                                ? "text-emerald-700"
+                                : (m?.spreadVsFixedPct ?? 0) < 0
+                                  ? "text-rose-700"
+                                  : "text-slate-400"
+                            }`}
+                          >
+                            {m?.spreadVsFixedPct != null
+                              ? `${m.spreadVsFixedPct > 0 ? "+" : ""}${formatNumberAR(m.spreadVsFixedPct, 2)} pp`
+                              : "—"}
+                          </td>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                            {v.parityPct !== null ? formatPct(v.parityPct, 1) : "—"}
+                          </td>
+                        </>
+                      )}
+
+                      {(family === "SOBERANOS" || family === "BOPREAL") && (
+                        <>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                            {v.parityPct !== null ? formatPct(v.parityPct, 1) : "—"}
+                          </td>
+                          <td
+                            className={`px-1.5 py-2 text-right font-mono tabular-nums ${
+                              (m?.spreadVsCurveBps ?? 0) > 25
+                                ? "font-semibold text-emerald-700"
+                                : (m?.spreadVsCurveBps ?? 0) < -25
+                                  ? "font-semibold text-rose-700"
+                                  : "text-slate-600"
+                            }`}
+                          >
+                            {m?.spreadVsCurveBps != null
+                              ? `${m.spreadVsCurveBps > 0 ? "+" : ""}${Math.round(m.spreadVsCurveBps)} pb`
+                              : "—"}
+                          </td>
+                        </>
+                      )}
+
+                      <td
+                        className={`px-1.5 py-2 text-right font-mono font-semibold tabular-nums ${
+                          v.isExecutableArbitrage ? "text-emerald-700" : "text-slate-500"
+                        }`}
+                      >
+                        {formatPct(v.longEdgePct, 2, true)}
+                      </td>
+                      <td className="py-2 pl-1.5 pr-2 text-right font-mono tabular-nums text-slate-600">
+                        {v.tradedVolumeMoney !== null
+                          ? formatCompactVolume(v.tradedVolumeMoney)
+                          : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      {/* Bloques específicos inferiores */}
+      {family === "SOBERANOS" && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:col-span-5">
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Estadísticas Curva Soberana
+            </h3>
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
+                <div className="text-[10px] uppercase text-slate-400">TIR Mediana</div>
+                <div className="mt-0.5 font-mono text-base font-bold text-slate-900">
+                  {formatPct(analytics.sovereignStats.medianTirPct, 2)}
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
+                <div className="text-[10px] uppercase text-slate-400">Duration Mediana</div>
+                <div className="mt-0.5 font-mono text-base font-bold text-slate-900">
+                  {analytics.sovereignStats.medianDuration !== null
+                    ? `${formatNumberAR(analytics.sovereignStats.medianDuration, 2)} a`
+                    : "—"}
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
+                <div className="text-[10px] uppercase text-slate-400">Paridad Mediana</div>
+                <div className="mt-0.5 font-mono text-base font-bold text-slate-900">
+                  {formatPct(analytics.sovereignStats.medianParityPct, 1)}
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
+                <div className="text-[10px] uppercase text-slate-400">Operado Hoy</div>
+                <div className="mt-0.5 font-mono text-base font-bold text-slate-900">
+                  ${formatCompactVolume(analytics.sovereignStats.totalVolumeARS)}
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
+                <div className="text-[10px] uppercase text-slate-400">Tramo Corto (&lt;2,5a)</div>
+                <div className="mt-0.5 font-mono text-base font-bold text-slate-900">
+                  {formatPct(analytics.sovereignStats.shortLegTirPct, 2)}
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
+                <div className="text-[10px] uppercase text-slate-400">Tramo Largo (≥2,5a)</div>
+                <div className="mt-0.5 font-mono text-base font-bold text-slate-900">
+                  {formatPct(analytics.sovereignStats.longLegTirPct, 2)}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:col-span-7">
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Más se movieron hoy
+            </h3>
+            <div className="divide-y divide-slate-100 text-xs">
+              {sovMovers.length === 0 ? (
+                <div className="py-4 text-center text-slate-400">
+                  Sin datos de variación diaria aún.
+                </div>
+              ) : (
+                sovMovers.map((v) => (
+                  <button
+                    key={v.bond.ticker}
+                    type="button"
+                    onClick={() => onSelectBond(v.bond.ticker)}
+                    className="flex w-full items-center justify-between py-2 text-left hover:bg-slate-50 px-2 rounded cursor-pointer"
+                  >
+                    <span className="font-mono font-bold text-slate-900">
+                      {v.quoteTicker}
+                    </span>
+                    <span className="font-mono tabular-nums text-slate-600">
+                      {formatPct(
+                        usdYieldConvention === "sa" ? v.impliedTirSA : v.impliedTEA,
+                        2
+                      )}
+                    </span>
+                    <span
+                      className={`font-mono font-bold tabular-nums ${
+                        (v.quote?.pctChange ?? 0) >= 0
+                          ? "text-emerald-700"
+                          : "text-rose-700"
+                      }`}
+                    >
+                      {formatPct(v.quote?.pctChange ?? null, 2, true)}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {family === "FIXED" && forwardTickers.length >= 2 && (
+        <section className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+              Tasa entre vencimientos (Matriz Forward TEM %)
+            </h3>
+            <span className="text-[11px] text-slate-400">
+              Tasa mensual implícita de extender desde la fila hasta la columna
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-[10px] font-semibold text-slate-500">
+                  <th className="py-2 pr-2 text-left">Desde \ Hasta</th>
+                  {forwardTickers.slice(1).map((tk) => (
+                    <th key={tk} className="px-1.5 py-2 text-center font-mono">
+                      {tk}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {forwardTickers.slice(0, -1).map((fromTk) => (
+                  <tr key={fromTk}>
+                    <td className="py-1.5 pr-2 font-mono font-bold text-slate-800">
+                      {fromTk}
+                    </td>
+                    {forwardTickers.slice(1).map((toTk) => {
+                      const cell = analytics.lecapForwards.matrix[fromTk]?.[toTk];
+                      if (!cell) {
+                        return <td key={toTk} className="px-1 py-1.5" />;
+                      }
+                      return (
+                        <td
+                          key={toTk}
+                          title={`${fromTk} → ${toTk} (${cell.daysDiff} días): ${formatPct(cell.forwardTemPct, 2)} TEM`}
+                          className={`px-1.5 py-1.5 text-center font-mono text-[11px] tabular-nums ${forwardHeatClass(
+                            cell.forwardTemPct,
+                            avgForwardTem
+                          )}`}
+                        >
+                          {formatPct(cell.forwardTemPct, 2)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {(family === "CER" || family === "SOBERANOS") && (
+        <section className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+              Si se mueve la tasa (Sensibilidad exacta de precio)
+            </h3>
+            <span className="text-[11px] text-slate-400">
+              Variación porcentual DCF incluyendo convexidad
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="py-2 pl-3 pr-2 text-left">Bono</th>
+                  <th className="px-2 py-2 text-right">Precio</th>
+                  <th className="px-2 py-2 text-right">
+                    {family === "CER" ? "TIR Real" : "TIR"}
+                  </th>
+                  <th className="px-2 py-2 text-right">Duration</th>
+                  <th className="px-2 py-2 text-right">−100 pb</th>
+                  <th className="px-2 py-2 text-right">−50 pb</th>
+                  <th className="px-2 py-2 text-right">+50 pb</th>
+                  <th className="py-2 pl-2 pr-3 text-right">+100 pb</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {familyRows
+                  .filter((v) => v.rateShocks !== undefined)
+                  .map((v) => (
+                    <tr
+                      key={v.bond.ticker}
+                      onClick={() => onSelectBond(v.bond.ticker)}
+                      className="hover:bg-slate-50 cursor-pointer"
+                    >
+                      <td className="py-2 pl-3 pr-2 font-mono font-bold text-slate-900">
+                        {v.quoteTicker}
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-700">
+                        {formatMoney(v.marketPrice, v.displayCurrency)}
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-700">
+                        {formatPct(
+                          family === "CER"
+                            ? v.realTIR
+                            : usdYieldConvention === "sa"
+                              ? v.impliedTirSA
+                              : v.impliedTEA,
+                          2
+                        )}
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-600">
+                        {v.modifiedDuration !== null
+                          ? formatNumberAR(v.modifiedDuration, 2)
+                          : "—"}
+                      </td>
+                      <td
+                        className={`px-2 py-2 text-right font-mono font-semibold tabular-nums ${shockTone(
+                          v.rateShocks!.minus100
+                        )}`}
+                      >
+                        {formatPct(v.rateShocks!.minus100, 1, true)}
+                      </td>
+                      <td
+                        className={`px-2 py-2 text-right font-mono font-semibold tabular-nums ${shockTone(
+                          v.rateShocks!.minus50
+                        )}`}
+                      >
+                        {formatPct(v.rateShocks!.minus50, 1, true)}
+                      </td>
+                      <td
+                        className={`px-2 py-2 text-right font-mono font-semibold tabular-nums ${shockTone(
+                          v.rateShocks!.plus50
+                        )}`}
+                      >
+                        {formatPct(v.rateShocks!.plus50, 1, true)}
+                      </td>
+                      <td
+                        className={`py-2 pl-2 pr-3 text-right font-mono font-semibold tabular-nums ${shockTone(
+                          v.rateShocks!.plus100
+                        )}`}
+                      >
+                        {formatPct(v.rateShocks!.plus100, 1, true)}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

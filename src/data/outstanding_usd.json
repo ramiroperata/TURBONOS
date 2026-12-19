@@ -1,0 +1,30 @@
+{
+  "_metadata": {
+    "description": "Stock público de referencia (VNO en millones de USD) de bonos Hard Dollar soberanos y BOPREAL del catálogo para el perfil de vencimientos 2026–2046.",
+    "source": "Secretaría de Finanzas / BCRA (valores de referencia pública redondeados, sin DB)",
+    "unit": "USD millones de Valor Nominal Original (VNO)"
+  },
+  "vnoUsdM": {
+    "AL29": 2860,
+    "GD29": 2580,
+    "AL30": 15700,
+    "GD30": 15600,
+    "AL35": 20300,
+    "GD35": 20500,
+    "AE38": 7800,
+    "GD38": 11200,
+    "AL41": 1550,
+    "GD41": 10300,
+    "GD46": 2100,
+    "AO27": 1200,
+    "AO28": 1000,
+    "AO29": 800,
+    "AN29": 1000,
+    "BPOA7": 2100,
+    "BPOB7": 1900,
+    "BPOC7": 1100,
+    "BPOD7": 1100,
+    "BPOA8": 1400,
+    "BPOB8": 900
+  }
+}

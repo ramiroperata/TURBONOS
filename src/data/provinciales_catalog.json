@@ -1,0 +1,134 @@
+[
+  {
+    "ticker": "BA37D",
+    "tickerMEP": "BA7DD",
+    "tickerCCL": "BA7DC",
+    "name": "Buenos Aires 2037 Clase A (Ley NY)",
+    "province": "Buenos Aires",
+    "currency": "ARS",
+    "maturityDate": "2037-09-01"
+  },
+  {
+    "ticker": "BB37D",
+    "tickerMEP": "BB7DD",
+    "tickerCCL": "BB7DC",
+    "name": "Buenos Aires 2037 Clase B (Ley NY)",
+    "province": "Buenos Aires",
+    "currency": "ARS",
+    "maturityDate": "2037-09-01"
+  },
+  {
+    "ticker": "PBA28",
+    "name": "Buenos Aires BADLAR/TAMAR 2028",
+    "province": "Buenos Aires",
+    "currency": "ARS",
+    "maturityDate": "2028-04-12"
+  },
+  {
+    "ticker": "CO35",
+    "tickerMEP": "CO35D",
+    "tickerCCL": "CO35C",
+    "name": "Córdoba 2035 USD",
+    "province": "Córdoba",
+    "currency": "ARS",
+    "maturityDate": "2035-07-01"
+  },
+  {
+    "ticker": "PBA27",
+    "name": "Buenos Aires BADLAR/TAMAR 2027",
+    "province": "Buenos Aires",
+    "currency": "ARS",
+    "maturityDate": "2027-04-12"
+  },
+  {
+    "ticker": "SJO35",
+    "tickerMEP": "SJO5D",
+    "tickerCCL": "SJO5C",
+    "name": "San Juan 2035 USD",
+    "province": "San Juan",
+    "currency": "ARS",
+    "maturityDate": "2035-09-15"
+  },
+  {
+    "ticker": "PMM29",
+    "name": "Mendoza 2029 USD",
+    "province": "Mendoza",
+    "currency": "ARS",
+    "maturityDate": "2029-03-19"
+  },
+  {
+    "ticker": "SA24D",
+    "name": "Salta 2027 USD",
+    "province": "Salta",
+    "currency": "ARS",
+    "maturityDate": "2027-12-01"
+  },
+  {
+    "ticker": "BC33D",
+    "name": "Chaco 2028/2033 USD",
+    "province": "Chaco",
+    "currency": "ARS",
+    "maturityDate": "2033-02-18"
+  },
+  {
+    "ticker": "PR17",
+    "name": "Bono Consolidación Río Negro / Nacional",
+    "province": "Río Negro",
+    "currency": "ARS"
+  },
+  {
+    "ticker": "NDG34",
+    "tickerMEP": "NDG4D",
+    "tickerCCL": "NDG4C",
+    "name": "Neuquén 2034 USD",
+    "province": "Neuquén",
+    "currency": "ARS",
+    "maturityDate": "2034-04-27"
+  },
+  {
+    "ticker": "SFD34",
+    "tickerMEP": "SFD4D",
+    "tickerCCL": "SFD4C",
+    "name": "Santa Fe 2034 USD",
+    "province": "Santa Fe",
+    "currency": "ARS",
+    "maturityDate": "2034-11-01"
+  },
+  {
+    "ticker": "BDC28",
+    "name": "CABA Tango 2028 (BADLAR/TAMAR)",
+    "province": "CABA",
+    "currency": "ARS",
+    "maturityDate": "2028-02-22"
+  },
+  {
+    "ticker": "BDC33",
+    "name": "CABA Tango 2033 USD",
+    "province": "CABA",
+    "currency": "ARS",
+    "maturityDate": "2033-06-01"
+  },
+  {
+    "ticker": "BDC36",
+    "name": "CABA Tango 2036 USD",
+    "province": "CABA",
+    "currency": "ARS",
+    "maturityDate": "2036-06-01"
+  },
+  {
+    "ticker": "CO32",
+    "tickerMEP": "CO32D",
+    "tickerCCL": "CO32C",
+    "name": "Córdoba 2032 USD",
+    "province": "Córdoba",
+    "currency": "ARS",
+    "maturityDate": "2032-02-01"
+  },
+  {
+    "ticker": "CO2D7",
+    "name": "Córdoba Dollar-Linked 2027",
+    "province": "Córdoba",
+    "currency": "ARS",
+    "maturityDate": "2027-07-01"
+  }
+]

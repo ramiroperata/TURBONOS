@@ -14,14 +14,23 @@ interface RawData912Quote {
   px_ask?: number | string | null;
   q_bid?: number | string | null;
   q_ask?: number | string | null;
+  q_op?: number | string | null;
   v?: number | string | null;
   c?: number | string | null;
+  pct_change?: number | string | null;
 }
 
 function toPositiveNumberOrNull(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
   const num = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(num) || num <= 0) return null;
+  return num;
+}
+
+function toFiniteNumberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num)) return null;
   return num;
 }
 
@@ -36,9 +45,15 @@ function normalizeQuote(raw: RawData912Quote): MarketQuote | null {
   const bidSize = toPositiveNumberOrNull(raw.q_bid);
   const askSize = toPositiveNumberOrNull(raw.q_ask);
   const volume = toPositiveNumberOrNull(raw.v);
+  const operationsCount = toPositiveNumberOrNull(raw.q_op);
+  const pctChange = toFiniteNumberOrNull(raw.pct_change);
+
+  const isCrossedBook = bid !== null && ask !== null && bid > ask * 1.05;
 
   let mid: number | null = null;
-  if (bid !== null && ask !== null) {
+  if (isCrossedBook) {
+    mid = last ?? null;
+  } else if (bid !== null && ask !== null) {
     mid = Number(((bid + ask) / 2).toFixed(4));
   } else if (last !== null) {
     mid = last;
@@ -57,6 +72,8 @@ function normalizeQuote(raw: RawData912Quote): MarketQuote | null {
     bidSize,
     askSize,
     volume,
+    pctChange,
+    operationsCount,
   };
 }
 

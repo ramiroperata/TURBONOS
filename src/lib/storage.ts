@@ -1,14 +1,32 @@
 import type {
+  ExecutionCostConfig,
+  GlobalScenarioOverrides,
+  MonthlyMacroOverride,
   OverridesByTicker,
   PriceMode,
   RemDefaults,
   ScenarioAssumptions,
 } from "@/types/turbonos";
-import { createGlobalFromRem, pruneTickerOverride } from "@/engine/dcfEngine";
+import {
+  DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS,
+  DEFAULT_TARGET_REAL_RATE_PCT,
+  createGlobalFromRem,
+  pruneTickerOverride,
+} from "@/engine/dcfEngine";
 
-const GLOBAL_SCENARIO_KEY = "turbonos:v1:global_scenario";
+const GLOBAL_OVERRIDES_KEY = "turbonos:v2:global_overrides";
 const OVERRIDES_BY_TICKER_KEY = "turbonos:v1:overrides_by_ticker";
 const PRICE_MODE_KEY = "turbonos:v1:price_mode";
+const FAVORITES_KEY = "turbonos:v1:favorites";
+const EXECUTION_COSTS_KEY = "turbonos:v1:execution_costs";
+const EPSILON = 1e-6;
+
+export const DEFAULT_EXECUTION_COSTS: ExecutionCostConfig = {
+  brokerFeeBps: 10,
+  bymaFeeBps: 1,
+  shortBorrowTnaPct: 12,
+  shortHorizonDays: 30,
+};
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -24,9 +42,11 @@ export function subscribeStorage(listener: Listener): () => void {
   if (typeof window !== "undefined") {
     const onStorage = (e: StorageEvent) => {
       if (
-        e.key === GLOBAL_SCENARIO_KEY ||
+        e.key === GLOBAL_OVERRIDES_KEY ||
         e.key === OVERRIDES_BY_TICKER_KEY ||
         e.key === PRICE_MODE_KEY ||
+        e.key === FAVORITES_KEY ||
+        e.key === EXECUTION_COSTS_KEY ||
         e.key === null
       ) {
         listener();
@@ -47,10 +67,102 @@ function isBrowser(): boolean {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
 }
 
+function isFiniteNum(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
+/**
+ * Calcula únicamente los campos que difieren entre el escenario editado y la referencia REM viva.
+ * Así nunca se congelan datos spot (CER, A3500, TAMAR spot) de sesiones anteriores en localStorage.
+ */
+export function diffGlobalScenarioToOverrides(
+  next: ScenarioAssumptions,
+  rem: RemDefaults
+): GlobalScenarioOverrides | undefined {
+  const overrides: GlobalScenarioOverrides = {};
+
+  if (Math.abs(next.discountRateTNA - rem.defaultDiscountRateTNA) > EPSILON) {
+    overrides.discountRateTNA = next.discountRateTNA;
+  }
+  if (Math.abs(next.discountRateUSD - rem.defaultDiscountRateUSD) > EPSILON) {
+    overrides.discountRateUSD = next.discountRateUSD;
+  }
+  if (Math.abs(next.cerCurrent - rem.cerCurrent) > EPSILON) {
+    overrides.cerCurrent = next.cerCurrent;
+  }
+  if (Math.abs(next.fxA3500Current - rem.fxA3500Current) > EPSILON) {
+    overrides.fxA3500Current = next.fxA3500Current;
+  }
+  if (next.discountCurveMode && next.discountCurveMode !== "flat") {
+    overrides.discountCurveMode = next.discountCurveMode;
+  }
+  if (
+    isFiniteNum(next.targetRealRatePct) &&
+    Math.abs(next.targetRealRatePct - DEFAULT_TARGET_REAL_RATE_PCT) > EPSILON
+  ) {
+    overrides.targetRealRatePct = next.targetRealRatePct;
+  }
+  if (
+    isFiniteNum(next.longTermTamarSpreadBps) &&
+    Math.abs(next.longTermTamarSpreadBps - DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS) > EPSILON
+  ) {
+    overrides.longTermTamarSpreadBps = next.longTermTamarSpreadBps;
+  }
+  if (isFiniteNum(next.mepBrechaTarget12mPct)) {
+    overrides.mepBrechaTarget12mPct = next.mepBrechaTarget12mPct;
+  }
+
+  const ltDiff: NonNullable<GlobalScenarioOverrides["longTerm"]> = {};
+  if (
+    Math.abs(next.longTerm.inflationMonthlyPct - rem.longTerm.inflationMonthlyPct) >
+    EPSILON
+  ) {
+    ltDiff.inflationMonthlyPct = next.longTerm.inflationMonthlyPct;
+  }
+  if (Math.abs(next.longTerm.tamarTNA - rem.longTerm.tamarTNA) > EPSILON) {
+    ltDiff.tamarTNA = next.longTerm.tamarTNA;
+  }
+  if (
+    Math.abs(next.longTerm.devalMonthlyPct - rem.longTerm.devalMonthlyPct) > EPSILON
+  ) {
+    ltDiff.devalMonthlyPct = next.longTerm.devalMonthlyPct;
+  }
+  if (Object.keys(ltDiff).length > 0) {
+    overrides.longTerm = ltDiff;
+  }
+
+  const remMap = new Map(rem.monthly.map((m) => [m.month, m]));
+  const monthlyDiff: Record<string, MonthlyMacroOverride> = {};
+
+  for (const pt of next.monthly) {
+    const base = remMap.get(pt.month);
+    if (!base) continue;
+    const entry: MonthlyMacroOverride = {};
+    if (Math.abs(pt.inflationMonthlyPct - base.inflationMonthlyPct) > EPSILON) {
+      entry.inflationMonthlyPct = pt.inflationMonthlyPct;
+    }
+    if (Math.abs(pt.tamarTNA - base.tamarTNA) > EPSILON) {
+      entry.tamarTNA = pt.tamarTNA;
+    }
+    if (Math.abs(pt.devalMonthlyPct - base.devalMonthlyPct) > EPSILON) {
+      entry.devalMonthlyPct = pt.devalMonthlyPct;
+    }
+    if (Object.keys(entry).length > 0) {
+      monthlyDiff[pt.month] = entry;
+    }
+  }
+
+  if (Object.keys(monthlyDiff).length > 0) {
+    overrides.monthly = monthlyDiff;
+  }
+
+  return Object.keys(overrides).length > 0 ? overrides : undefined;
+}
+
 export function readRawGlobalScenario(): string | null {
   if (!isBrowser()) return null;
   try {
-    return window.localStorage.getItem(GLOBAL_SCENARIO_KEY);
+    return window.localStorage.getItem(GLOBAL_OVERRIDES_KEY);
   } catch {
     return null;
   }
@@ -60,86 +172,91 @@ export function parseGlobalScenario(
   raw: string | null,
   rem: RemDefaults
 ): ScenarioAssumptions {
-  const fallback = createGlobalFromRem(rem);
-  if (!raw) return fallback;
+  const base = createGlobalFromRem(rem);
+  if (!raw) return base;
 
   try {
-    const parsed = JSON.parse(raw) as Partial<ScenarioAssumptions>;
-    const savedMonthlyMap = new Map(
-      Array.isArray(parsed.monthly)
-        ? parsed.monthly.map((m) => [m.month, m])
-        : []
-    );
+    const parsed = JSON.parse(raw) as Partial<GlobalScenarioOverrides>;
+    if (!parsed || typeof parsed !== "object") return base;
 
-    const monthly = rem.monthly.map((base) => {
-      const saved = savedMonthlyMap.get(base.month);
+    const monthlyOverrides =
+      parsed.monthly && typeof parsed.monthly === "object"
+        ? parsed.monthly
+        : undefined;
+
+    const monthly = base.monthly.map((pt) => {
+      const ov = monthlyOverrides?.[pt.month];
+      if (!ov || typeof ov !== "object") return pt;
       return {
-        month: base.month,
-        inflationMonthlyPct:
-          typeof saved?.inflationMonthlyPct === "number" &&
-          Number.isFinite(saved.inflationMonthlyPct)
-            ? saved.inflationMonthlyPct
-            : base.inflationMonthlyPct,
-        tamarTNA:
-          typeof saved?.tamarTNA === "number" && Number.isFinite(saved.tamarTNA)
-            ? saved.tamarTNA
-            : base.tamarTNA,
-        devalMonthlyPct:
-          typeof saved?.devalMonthlyPct === "number" &&
-          Number.isFinite(saved.devalMonthlyPct)
-            ? saved.devalMonthlyPct
-            : base.devalMonthlyPct,
+        month: pt.month,
+        inflationMonthlyPct: isFiniteNum(ov.inflationMonthlyPct)
+          ? ov.inflationMonthlyPct
+          : pt.inflationMonthlyPct,
+        tamarTNA: isFiniteNum(ov.tamarTNA) ? ov.tamarTNA : pt.tamarTNA,
+        devalMonthlyPct: isFiniteNum(ov.devalMonthlyPct)
+          ? ov.devalMonthlyPct
+          : pt.devalMonthlyPct,
       };
     });
 
+    const discountCurveMode =
+      parsed.discountCurveMode === "market_curve" ||
+      parsed.discountCurveMode === "fisher_real" ||
+      parsed.discountCurveMode === "flat"
+        ? parsed.discountCurveMode
+        : base.discountCurveMode;
+
     return {
-      cerCurrent:
-        typeof parsed.cerCurrent === "number" && Number.isFinite(parsed.cerCurrent)
-          ? parsed.cerCurrent
-          : fallback.cerCurrent,
-      fxA3500Current:
-        typeof parsed.fxA3500Current === "number" &&
-        Number.isFinite(parsed.fxA3500Current)
-          ? parsed.fxA3500Current
-          : fallback.fxA3500Current,
-      discountRateTNA:
-        typeof parsed.discountRateTNA === "number" &&
-        Number.isFinite(parsed.discountRateTNA)
-          ? parsed.discountRateTNA
-          : fallback.discountRateTNA,
-      discountRateUSD:
-        typeof parsed.discountRateUSD === "number" &&
-        Number.isFinite(parsed.discountRateUSD)
-          ? parsed.discountRateUSD
-          : fallback.discountRateUSD,
+      cerCurrent: isFiniteNum(parsed.cerCurrent) ? parsed.cerCurrent : base.cerCurrent,
+      fxA3500Current: isFiniteNum(parsed.fxA3500Current)
+        ? parsed.fxA3500Current
+        : base.fxA3500Current,
+      discountRateTNA: isFiniteNum(parsed.discountRateTNA)
+        ? parsed.discountRateTNA
+        : base.discountRateTNA,
+      discountRateUSD: isFiniteNum(parsed.discountRateUSD)
+        ? parsed.discountRateUSD
+        : base.discountRateUSD,
+      discountCurveMode,
+      targetRealRatePct: isFiniteNum(parsed.targetRealRatePct)
+        ? parsed.targetRealRatePct
+        : base.targetRealRatePct,
+      longTermTamarSpreadBps: isFiniteNum(parsed.longTermTamarSpreadBps)
+        ? parsed.longTermTamarSpreadBps
+        : base.longTermTamarSpreadBps,
+      mepBrechaTarget12mPct: isFiniteNum(parsed.mepBrechaTarget12mPct)
+        ? parsed.mepBrechaTarget12mPct
+        : undefined,
       monthly,
       longTerm: {
-        inflationMonthlyPct:
-          typeof parsed.longTerm?.inflationMonthlyPct === "number" &&
-          Number.isFinite(parsed.longTerm.inflationMonthlyPct)
-            ? parsed.longTerm.inflationMonthlyPct
-            : fallback.longTerm.inflationMonthlyPct,
-        tamarTNA:
-          typeof parsed.longTerm?.tamarTNA === "number" &&
-          Number.isFinite(parsed.longTerm.tamarTNA)
-            ? parsed.longTerm.tamarTNA
-            : fallback.longTerm.tamarTNA,
-        devalMonthlyPct:
-          typeof parsed.longTerm?.devalMonthlyPct === "number" &&
-          Number.isFinite(parsed.longTerm.devalMonthlyPct)
-            ? parsed.longTerm.devalMonthlyPct
-            : fallback.longTerm.devalMonthlyPct,
+        inflationMonthlyPct: isFiniteNum(parsed.longTerm?.inflationMonthlyPct)
+          ? parsed.longTerm.inflationMonthlyPct
+          : base.longTerm.inflationMonthlyPct,
+        tamarTNA: isFiniteNum(parsed.longTerm?.tamarTNA)
+          ? parsed.longTerm.tamarTNA
+          : base.longTerm.tamarTNA,
+        devalMonthlyPct: isFiniteNum(parsed.longTerm?.devalMonthlyPct)
+          ? parsed.longTerm.devalMonthlyPct
+          : base.longTerm.devalMonthlyPct,
       },
     };
   } catch {
-    return fallback;
+    return base;
   }
 }
 
-export function saveGlobalScenario(scenario: ScenarioAssumptions): void {
+export function saveGlobalScenario(
+  scenario: ScenarioAssumptions,
+  rem: RemDefaults
+): void {
   if (!isBrowser()) return;
   try {
-    window.localStorage.setItem(GLOBAL_SCENARIO_KEY, JSON.stringify(scenario));
+    const delta = diffGlobalScenarioToOverrides(scenario, rem);
+    if (!delta) {
+      window.localStorage.removeItem(GLOBAL_OVERRIDES_KEY);
+    } else {
+      window.localStorage.setItem(GLOBAL_OVERRIDES_KEY, JSON.stringify(delta));
+    }
     emitChange();
   } catch {
     // Ignorar errores de cuota o modo privado
@@ -149,7 +266,7 @@ export function saveGlobalScenario(scenario: ScenarioAssumptions): void {
 export function clearGlobalScenario(): void {
   if (!isBrowser()) return;
   try {
-    window.localStorage.removeItem(GLOBAL_SCENARIO_KEY);
+    window.localStorage.removeItem(GLOBAL_OVERRIDES_KEY);
     emitChange();
   } catch {
     // Ignorar
@@ -217,3 +334,106 @@ export function savePriceMode(mode: PriceMode): void {
     // Ignorar
   }
 }
+
+export function readRawFavorites(): string | null {
+  if (!isBrowser()) return null;
+  try {
+    return window.localStorage.getItem(FAVORITES_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function parseFavorites(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(
+      new Set(
+        parsed
+          .filter((x): x is string => typeof x === "string")
+          .map((x) => x.trim().toUpperCase())
+          .filter(Boolean)
+      )
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function readFavorites(): string[] {
+  return parseFavorites(readRawFavorites());
+}
+
+export function saveFavorites(tickers: string[]): void {
+  if (!isBrowser()) return;
+  try {
+    const clean = Array.from(
+      new Set(tickers.map((t) => t.trim().toUpperCase()).filter(Boolean))
+    );
+    window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(clean));
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}
+
+export function toggleFavorite(ticker: string): void {
+  const normalized = ticker.trim().toUpperCase();
+  if (!normalized) return;
+  const current = readFavorites();
+  const next = current.includes(normalized)
+    ? current.filter((t) => t !== normalized)
+    : [...current, normalized];
+  saveFavorites(next);
+}
+
+export function readRawExecutionCosts(): string | null {
+  if (!isBrowser()) return null;
+  try {
+    return window.localStorage.getItem(EXECUTION_COSTS_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function parseExecutionCosts(raw: string | null): ExecutionCostConfig {
+  if (!raw) return DEFAULT_EXECUTION_COSTS;
+  try {
+    const parsed = JSON.parse(raw) as Partial<ExecutionCostConfig>;
+    if (!parsed || typeof parsed !== "object") return DEFAULT_EXECUTION_COSTS;
+    return {
+      brokerFeeBps:
+        isFiniteNum(parsed.brokerFeeBps) && parsed.brokerFeeBps >= 0
+          ? Math.min(200, parsed.brokerFeeBps)
+          : DEFAULT_EXECUTION_COSTS.brokerFeeBps,
+      bymaFeeBps:
+        isFiniteNum(parsed.bymaFeeBps) && parsed.bymaFeeBps >= 0
+          ? Math.min(50, parsed.bymaFeeBps)
+          : DEFAULT_EXECUTION_COSTS.bymaFeeBps,
+      shortBorrowTnaPct:
+        isFiniteNum(parsed.shortBorrowTnaPct) && parsed.shortBorrowTnaPct >= 0
+          ? Math.min(200, parsed.shortBorrowTnaPct)
+          : DEFAULT_EXECUTION_COSTS.shortBorrowTnaPct,
+      shortHorizonDays:
+        isFiniteNum(parsed.shortHorizonDays) && parsed.shortHorizonDays >= 1
+          ? Math.min(365, Math.round(parsed.shortHorizonDays))
+          : DEFAULT_EXECUTION_COSTS.shortHorizonDays,
+    };
+  } catch {
+    return DEFAULT_EXECUTION_COSTS;
+  }
+}
+
+export function saveExecutionCosts(cfg: ExecutionCostConfig): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(EXECUTION_COSTS_KEY, JSON.stringify(cfg));
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}
+
+

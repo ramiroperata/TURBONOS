@@ -61,12 +61,13 @@ export function formatARS(value: number | null, showSign = false): string {
 export function formatMoney(
   value: number | null,
   currency: "ARS" | "USD",
-  showSign = false
+  showSign = false,
+  decimals = 2
 ): string {
   if (value === null || !Number.isFinite(value)) return "—";
   const sign = showSign && value > 0 ? "+" : value < 0 ? "-" : "";
   const prefix = currency === "USD" ? "US$" : "$";
-  return `${sign}${prefix}${formatNumberAR(Math.abs(value), 2)}`;
+  return `${sign}${prefix}${formatNumberAR(Math.abs(value), decimals)}`;
 }
 
 /**

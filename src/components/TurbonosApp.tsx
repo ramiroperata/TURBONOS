@@ -10,14 +10,23 @@ import {
 import { BarChart3, Calendar, RefreshCw } from "lucide-react";
 import type {
   BondCatalogItem,
+  ExecutionCostConfig,
+  FamilyKey,
   MacroApiResponse,
   MarketQuote,
+  OverridesByTicker,
   PriceMode,
   PricesApiResponse,
+  ProvincialBondItem,
   RemDefaults,
   ScenarioAssumptions,
+  StrategyFxBasis,
   TickerOverride,
+  UsdPriceBasis,
+  UsdYieldConvention,
 } from "@/types/turbonos";
+import provincialesCatalogData from "@/data/provinciales_catalog.json";
+import outstandingUsdData from "@/data/outstanding_usd.json";
 import {
   applyLiveMacroAnchor,
   getSettlementDateTPlus1,
@@ -25,28 +34,65 @@ import {
   valuateCatalog,
 } from "@/engine/dcfEngine";
 import {
+  computeCrossCurveAnalytics,
+  computeLiveFxSnapshot,
+} from "@/engine/analyticsEngine";
+import { buildDiscountTermStructure } from "@/engine/curveEngine";
+import { computeStrategiesAnalytics } from "@/engine/strategyEngine";
+import { computeMaturitiesAnalytics } from "@/engine/maturityEngine";
+import { computeVolumeAnalytics } from "@/engine/volumeEngine";
+import { decodeScenarioFromUrlParam } from "@/lib/scenarioShare";
+import {
   clearGlobalScenario,
+  parseExecutionCosts,
+  parseFavorites,
   parseGlobalScenario,
   parseOverridesByTicker,
   readPriceMode,
+  readRawExecutionCosts,
+  readRawFavorites,
   readRawGlobalScenario,
   readRawOverridesByTicker,
+  saveExecutionCosts,
   saveGlobalScenario,
   saveOverridesByTicker,
   savePriceMode,
   subscribeStorage,
+  toggleFavorite,
 } from "@/lib/storage";
-import { formatDateAR, formatNumberAR, formatPct, formatTimeAR } from "@/lib/format";
+import { formatDateAR, formatTimeAR } from "@/lib/format";
 import { GlobalScenarioPanel } from "./GlobalScenarioPanel";
 import { ValuationTable } from "./ValuationTable";
 import { BondDetailDrawer } from "./BondDetailDrawer";
 import { UpsideComparisonChart } from "./Charts";
+import { MarketPulseBar } from "./MarketPulseBar";
+import { FamilyMonitorView } from "./FamilyMonitorView";
+import { StrategiesView } from "./StrategiesView";
+import { MaturitiesView } from "./MaturitiesView";
+import { VolumeView } from "./VolumeView";
 
 interface TurbonosAppProps {
   remDefaults: RemDefaults;
   catalog: BondCatalogItem[];
   initialValuationDateISO: string;
 }
+
+type WorkspaceView = "MONITOR" | "STRATEGIES" | "MATURITIES" | "VOLUME";
+type AppTab = "ALL" | FamilyKey;
+
+const PROVINCIALES_CATALOG = provincialesCatalogData as ProvincialBondItem[];
+
+const NAV_TABS: Array<{ key: AppTab; label: string }> = [
+  { key: "ALL", label: "Todos (DCF)" },
+  { key: "SOBERANOS", label: "Soberanos" },
+  { key: "BOPREAL", label: "BOPREAL" },
+  { key: "PROVINCIALES", label: "Provinciales" },
+  { key: "FIXED", label: "LECAP y BONCAP" },
+  { key: "TAMAR", label: "TAMAR" },
+  { key: "DUAL", label: "Duales" },
+  { key: "CER", label: "CER" },
+  { key: "DL", label: "Dólar Linked" },
+];
 
 const POLL_INTERVAL_MS = 15_000;
 const getServerNull = () => null;
@@ -68,6 +114,16 @@ export function TurbonosApp({
     readRawOverridesByTicker,
     getServerNull
   );
+  const rawFavorites = useSyncExternalStore(
+    subscribeStorage,
+    readRawFavorites,
+    getServerNull
+  );
+  const rawExecutionCosts = useSyncExternalStore(
+    subscribeStorage,
+    readRawExecutionCosts,
+    getServerNull
+  );
   const priceMode = useSyncExternalStore(
     subscribeStorage,
     readPriceMode,
@@ -80,6 +136,19 @@ export function TurbonosApp({
   );
 
   const [macroData, setMacroData] = useState<MacroApiResponse | null>(null);
+  const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("MONITOR");
+  const [activeTab, setActiveTab] = useState<AppTab>("ALL");
+  const [lawFilter, setLawFilter] = useState<"ALL" | "ARG" | "NY" | "BOPREAL">(
+    "ALL"
+  );
+  const [usdPriceBasis, setUsdPriceBasis] = useState<UsdPriceBasis>("mep");
+  const [usdYieldConvention, setUsdYieldConvention] =
+    useState<UsdYieldConvention>("tea");
+  const [carryFxBasis, setCarryFxBasis] = useState<StrategyFxBasis>("mep");
+  const [carryIncludeAllArs, setCarryIncludeAllArs] = useState(false);
+  const [carryCustomTargetFx12m, setCarryCustomTargetFx12m] = useState<
+    number | null
+  >(null);
 
   const effectiveRem = useMemo(
     () => applyLiveMacroAnchor(remDefaults, macroData, valuationDateISO),
@@ -93,6 +162,14 @@ export function TurbonosApp({
   const overridesByTicker = useMemo(
     () => parseOverridesByTicker(rawOverrides),
     [rawOverrides]
+  );
+  const favorites = useMemo(
+    () => new Set(parseFavorites(rawFavorites)),
+    [rawFavorites]
+  );
+  const executionCosts = useMemo(
+    () => parseExecutionCosts(rawExecutionCosts),
+    [rawExecutionCosts]
   );
 
   const [quotes, setQuotes] = useState<Record<string, MarketQuote>>({});
@@ -187,14 +264,43 @@ export function TurbonosApp({
     };
   }, []);
 
+  // Carga única de escenario compartido por URL (?sc=...) sin setState dentro de useEffect
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      const encoded = url.searchParams.get("sc");
+      if (!encoded) return;
+      const decoded = decodeScenarioFromUrlParam(encoded, remDefaults);
+      if (decoded.ok) {
+        saveGlobalScenario(decoded.globalScenario, remDefaults);
+        saveOverridesByTicker(decoded.overridesByTicker);
+      }
+      url.searchParams.delete("sc");
+      window.history.replaceState({}, "", url.toString());
+    } catch {
+      // Ignorar URL inválida
+    }
+  }, [remDefaults]);
+
   const handleManualRefresh = useCallback(() => {
     setIsLoadingQuotes(true);
     void loadPricesFromApi();
   }, [loadPricesFromApi]);
 
-  const handleUpdateGlobal = useCallback((next: ScenarioAssumptions) => {
-    saveGlobalScenario(next);
-  }, []);
+  const handleUpdateGlobal = useCallback(
+    (next: ScenarioAssumptions) => {
+      saveGlobalScenario(next, effectiveRem);
+    },
+    [effectiveRem]
+  );
+
+  const handleImportScenario = useCallback(
+    (nextGlobal: ScenarioAssumptions, nextOverrides: OverridesByTicker) => {
+      saveGlobalScenario(nextGlobal, effectiveRem);
+      saveOverridesByTicker(nextOverrides);
+    },
+    [effectiveRem]
+  );
 
   const handleRestoreRem = useCallback(() => {
     clearGlobalScenario();
@@ -225,6 +331,37 @@ export function TurbonosApp({
     savePriceMode(mode);
   }, []);
 
+  const handleToggleFavorite = useCallback((ticker: string) => {
+    toggleFavorite(ticker);
+  }, []);
+
+  const handleChangeExecutionCosts = useCallback((next: ExecutionCostConfig) => {
+    saveExecutionCosts(next);
+  }, []);
+
+  // Estructura temporal de tasas de descuento (flat / market_curve / fisher_real)
+  const discountTermStructure = useMemo(
+    () =>
+      buildDiscountTermStructure({
+        catalog,
+        quotes,
+        rem: effectiveRem,
+        scenario: globalScenario,
+        valuationDateISO,
+        usdPriceBasis,
+        priceMode,
+      }),
+    [
+      catalog,
+      quotes,
+      effectiveRem,
+      globalScenario,
+      valuationDateISO,
+      usdPriceBasis,
+      priceMode,
+    ]
+  );
+
   // Recálculo DCF Nominal 100% en cliente (0 ms)
   const valuations = useMemo(
     () =>
@@ -236,6 +373,8 @@ export function TurbonosApp({
         quotes,
         priceMode,
         valuationDateISO,
+        usdPriceBasis,
+        discountCurve: discountTermStructure,
       }),
     [
       catalog,
@@ -245,7 +384,80 @@ export function TurbonosApp({
       quotes,
       priceMode,
       valuationDateISO,
+      usdPriceBasis,
+      discountTermStructure,
     ]
+  );
+
+  const liveFx = useMemo(
+    () => computeLiveFxSnapshot(quotes, effectiveRem.fxA3500Current),
+    [quotes, effectiveRem.fxA3500Current]
+  );
+
+  const analytics = useMemo(
+    () =>
+      computeCrossCurveAnalytics(
+        valuations,
+        effectiveRem,
+        globalScenario,
+        valuationDateISO,
+        quotes
+      ),
+    [valuations, effectiveRem, globalScenario, valuationDateISO, quotes]
+  );
+
+  const strategiesAnalytics = useMemo(
+    () =>
+      computeStrategiesAnalytics({
+        valuations,
+        catalog,
+        quotes,
+        rem: effectiveRem,
+        globalScenario,
+        liveFx,
+        valuationDateISO,
+        fxBasis: carryFxBasis,
+        includeAllArs: carryIncludeAllArs,
+        customTargetFx12m: carryCustomTargetFx12m,
+        usdPriceBasis,
+        priceMode,
+      }),
+    [
+      valuations,
+      catalog,
+      quotes,
+      effectiveRem,
+      globalScenario,
+      liveFx,
+      valuationDateISO,
+      carryFxBasis,
+      carryIncludeAllArs,
+      carryCustomTargetFx12m,
+      usdPriceBasis,
+      priceMode,
+    ]
+  );
+
+  const maturitiesAnalytics = useMemo(
+    () =>
+      computeMaturitiesAnalytics({
+        catalog,
+        valuations,
+        outstandingVnoUsdM: outstandingUsdData.vnoUsdM,
+        valuationDateISO,
+        lawFilter,
+      }),
+    [catalog, valuations, valuationDateISO, lawFilter]
+  );
+
+  const volumeAnalytics = useMemo(
+    () =>
+      computeVolumeAnalytics({
+        catalog,
+        quotes,
+        liveFx,
+      }),
+    [catalog, quotes, liveFx]
   );
 
   const selectedValuation = useMemo(
@@ -257,15 +469,19 @@ export function TurbonosApp({
   );
 
   const headerCerValue = macroData?.cer.value ?? effectiveRem.cerCurrent;
-  const headerCerDate = macroData?.cer.date ?? effectiveRem.asOfDate;
+  const headerCerDate =
+    macroData?.cer.date ?? effectiveRem.cerAsOfDate ?? effectiveRem.asOfDate;
   const headerTamarValue =
     macroData?.tamarTNA.value ?? effectiveRem.monthly[0]?.tamarTNA ?? 0;
-  const headerTamarDate = macroData?.tamarTNA.date ?? effectiveRem.asOfDate;
+  const headerTamarDate =
+    macroData?.tamarTNA.date ?? effectiveRem.tamarAsOfDate ?? effectiveRem.asOfDate;
   const headerFxValue =
     macroData?.fxA3500?.value ?? effectiveRem.fxA3500Current;
-  const headerFxDate = macroData?.fxA3500?.date ?? effectiveRem.asOfDate;
-  const macroSourceLabel =
-    macroData?.source === "bcra" ? "BCRA" : macroData?.source === "fallback" ? "REM ref" : "REM";
+  const headerFxDate =
+    macroData?.fxA3500?.date ?? effectiveRem.fxA3500AsOfDate ?? effectiveRem.asOfDate;
+  const isCerStale = headerCerDate < valuationDateISO;
+  const isTamarStale = headerTamarDate < valuationDateISO;
+  const isFxStale = headerFxDate < valuationDateISO;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -276,46 +492,12 @@ export function TurbonosApp({
             <h1 className="text-lg font-bold tracking-[0.12em] text-slate-900">
               TURBONOS
             </h1>
-            <span className="hidden text-xs font-medium text-slate-500 xl:inline">
-              DCF Nominal · {catalog.length} Bonos (ARS / DL / USD)
+            <span className="hidden text-xs font-medium text-slate-500 sm:inline">
+              Mesa de Renta Fija · {catalog.length} bonos + {PROVINCIALES_CATALOG.length} prov.
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Indicadores macro en vivo (BCRA) */}
-            <div
-              id="header-macro-cer"
-              title={`CER vigente (${macroSourceLabel}) · Fecha: ${formatDateAR(headerCerDate)}`}
-              className="hidden items-center gap-1.5 rounded-lg border border-teal-200/80 bg-teal-50/50 px-2 py-1 text-xs text-teal-900 sm:flex"
-            >
-              <span className="text-[11px] font-medium text-teal-700">CER</span>
-              <span className="font-mono font-semibold tabular-nums">
-                {formatNumberAR(headerCerValue, 2)}
-              </span>
-            </div>
-
-            <div
-              id="header-macro-tamar"
-              title={`TAMAR TNA bancos privados (${macroSourceLabel}) · Fecha: ${formatDateAR(headerTamarDate)}`}
-              className="hidden items-center gap-1.5 rounded-lg border border-sky-200/80 bg-sky-50/50 px-2 py-1 text-xs text-[#0F4C81] sm:flex"
-            >
-              <span className="text-[11px] font-medium text-sky-700">TAMAR</span>
-              <span className="font-mono font-semibold tabular-nums">
-                {formatPct(headerTamarValue, 2)}
-              </span>
-            </div>
-
-            <div
-              id="header-macro-a3500"
-              title={`TC Mayorista A3500 (${macroSourceLabel}) · Fecha: ${formatDateAR(headerFxDate)}`}
-              className="hidden items-center gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/50 px-2 py-1 text-xs text-amber-900 md:flex"
-            >
-              <span className="text-[11px] font-medium text-amber-700">A3500</span>
-              <span className="font-mono font-semibold tabular-nums">
-                ${formatNumberAR(headerFxValue, 2)}
-              </span>
-            </div>
-
             {/* Selector Precio de Referencia: Ask (Long) / Mid / Bid (Short) */}
             <div
               className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
@@ -364,7 +546,7 @@ export function TurbonosApp({
             </div>
 
             {/* Liquidación T+1 */}
-            <div className="hidden items-center gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2 py-1 text-xs text-slate-600 lg:flex">
+            <div className="hidden items-center gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2 py-1 text-xs text-slate-600 md:flex">
               <Calendar className="h-3.5 w-3.5 text-slate-400" />
               <span className="text-slate-400">T+1</span>
               <span className="font-mono font-semibold tabular-nums text-slate-800">
@@ -427,65 +609,262 @@ export function TurbonosApp({
           </div>
         )}
 
-        {/* Panel superior colapsable — Capa 2 (Escenario Global) */}
-        <GlobalScenarioPanel
-          rem={effectiveRem}
-          globalScenario={globalScenario}
-          onUpdateGlobal={handleUpdateGlobal}
-          onRestoreRem={handleRestoreRem}
-        />
-
-        {/* Tabla principal con 55 bonos, Bid/Ask + volúmenes + Long/Short Edge */}
-        <ValuationTable
+        {/* Barra de pulso de mercado (6 KPIs + Mapa táctico diario colapsable) */}
+        <MarketPulseBar
+          fx={liveFx}
+          cerValue={headerCerValue}
+          cerDate={headerCerDate}
+          isCerStale={isCerStale}
+          tamarValue={headerTamarValue}
+          tamarDate={headerTamarDate}
+          isTamarStale={isTamarStale}
+          fxA3500Value={headerFxValue}
+          fxA3500Date={headerFxDate}
+          isFxStale={isFxStale}
+          medianLegislationSpreadBps={
+            analytics.sovereignStats.medianLegislationSpreadBps
+          }
           valuations={valuations}
-          selectedTicker={selectedTicker}
-          priceMode={priceMode}
-          isLoadingQuotes={isLoadingQuotes}
-          onSelectBond={(ticker) => setSelectedTicker(ticker)}
+          usdYieldConvention={usdYieldConvention}
+          onOpenDetail={(ticker) => setSelectedTicker(ticker)}
         />
 
-        {/* Gráfico comparativo Top Longs vs Top Shorts (Recharts) */}
-        <section
-          aria-label="Top oportunidades Long y Short por edge porcentual"
-          className="rounded-xl border border-slate-200/90 bg-white px-4 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-5"
-        >
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <BarChart3 className="h-4 w-4 text-[#0F4C81]" />
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-                Top Oportunidades Long (vs Ask) &amp; Short (vs Bid)
-              </h2>
+        {/* Navegación principal: Monitoreo | Estrategias | Vencimientos | Operado + sub-tabs por familia */}
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              className="inline-flex flex-wrap items-center rounded-xl border border-slate-200/90 bg-white p-1 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+              role="tablist"
+              aria-label="Sección principal"
+            >
+              <button
+                id="workspace-tab-monitor"
+                type="button"
+                role="tab"
+                aria-selected={workspaceView === "MONITOR"}
+                onClick={() => setWorkspaceView("MONITOR")}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                  workspaceView === "MONITOR"
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                Monitoreo
+              </button>
+              <button
+                id="workspace-tab-strategies"
+                type="button"
+                role="tab"
+                aria-selected={workspaceView === "STRATEGIES"}
+                onClick={() => setWorkspaceView("STRATEGIES")}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                  workspaceView === "STRATEGIES"
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                Estrategias
+              </button>
+              <button
+                id="workspace-tab-maturities"
+                type="button"
+                role="tab"
+                aria-selected={workspaceView === "MATURITIES"}
+                onClick={() => setWorkspaceView("MATURITIES")}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                  workspaceView === "MATURITIES"
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                Vencimientos
+              </button>
+              <button
+                id="workspace-tab-volume"
+                type="button"
+                role="tab"
+                aria-selected={workspaceView === "VOLUME"}
+                onClick={() => setWorkspaceView("VOLUME")}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                  workspaceView === "VOLUME"
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                Operado
+              </button>
             </div>
-            <div className="flex items-center gap-3 text-[11px] text-slate-500">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />
-                Long (VP &gt; Ask)
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-rose-600" />
-                Short (Bid &gt; VP)
-              </span>
-              <span className="hidden text-slate-400 sm:inline">
-                · Clic en una barra para abrir el Drawer
-              </span>
-            </div>
+
+            {(workspaceView === "MONITOR" || workspaceView === "STRATEGIES") &&
+              globalScenario.discountCurveMode &&
+              globalScenario.discountCurveMode !== "flat" && (
+                <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-[11px] text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+                  {discountTermStructure.summary.summaryLabel}
+                </span>
+              )}
           </div>
-          <UpsideComparisonChart
-            valuations={valuations}
+
+          {workspaceView === "MONITOR" && (
+            <nav
+              aria-label="Vistas de monitoreo por familia"
+              className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200/90 bg-white p-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+            >
+              {NAV_TABS.map((tab) => {
+                const isActive = activeTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    id={`nav-tab-${tab.key.toLowerCase()}`}
+                    type="button"
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => setActiveTab(tab.key)}
+                    className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      isActive
+                        ? "bg-[#0F4C81] text-white shadow-xs"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+        </div>
+
+        {/* Panel superior colapsable — Capa 2 (Escenario Global, Curvas, Presets y Share) */}
+        {(workspaceView === "MONITOR" || workspaceView === "STRATEGIES") && (
+          <GlobalScenarioPanel
+            rem={effectiveRem}
+            globalScenario={globalScenario}
+            liveFx={liveFx}
+            overridesByTicker={overridesByTicker}
+            discountCurveSummary={discountTermStructure.summary}
+            catalogCount={catalog.length}
+            onUpdateGlobal={handleUpdateGlobal}
+            onRestoreRem={handleRestoreRem}
+            onImportScenario={handleImportScenario}
+          />
+        )}
+
+        {workspaceView === "MATURITIES" ? (
+          <MaturitiesView
+            analytics={maturitiesAnalytics}
+            lawFilter={lawFilter}
+            onChangeLawFilter={setLawFilter}
             onSelectBond={(ticker) => setSelectedTicker(ticker)}
           />
-        </section>
+        ) : workspaceView === "VOLUME" ? (
+          <VolumeView
+            analytics={volumeAnalytics}
+            onSelectBond={(ticker) => setSelectedTicker(ticker)}
+          />
+        ) : workspaceView === "STRATEGIES" ? (
+          <StrategiesView
+            analytics={strategiesAnalytics}
+            valuations={valuations}
+            executionCosts={executionCosts}
+            onChangeExecutionCosts={handleChangeExecutionCosts}
+            liveFx={liveFx}
+            fxBasis={carryFxBasis}
+            includeAllArs={carryIncludeAllArs}
+            customTargetFx12m={carryCustomTargetFx12m}
+            onChangeFxBasis={setCarryFxBasis}
+            onChangeIncludeAllArs={setCarryIncludeAllArs}
+            onChangeCustomTargetFx12m={setCarryCustomTargetFx12m}
+            onSelectBond={(ticker) => setSelectedTicker(ticker)}
+          />
+        ) : activeTab === "ALL" ? (
+          <>
+            {/* Tabla principal DCF con favoritos, MD, TIR nativa, Edge en pb y costos BYMA */}
+            <ValuationTable
+              valuations={valuations}
+              selectedTicker={selectedTicker}
+              priceMode={priceMode}
+              isLoadingQuotes={isLoadingQuotes}
+              onSelectBond={(ticker) => setSelectedTicker(ticker)}
+              favorites={favorites}
+              onToggleFavorite={handleToggleFavorite}
+              usdYieldConvention={usdYieldConvention}
+              executionCosts={executionCosts}
+              onChangeExecutionCosts={handleChangeExecutionCosts}
+            />
+
+            {/* Gráfico comparativo Top Longs vs Top Shorts (Recharts) */}
+            <section
+              aria-label="Top oportunidades Long y Short por edge porcentual"
+              className="rounded-xl border border-slate-200/90 bg-white px-4 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-5"
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="h-4 w-4 text-[#0F4C81]" />
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                    Top Oportunidades Long (vs Ask) &amp; Short (vs Bid)
+                  </h2>
+                </div>
+                <div className="flex items-center gap-3 text-[11px] text-slate-500">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />
+                    Long (VP &gt; Ask)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-rose-600" />
+                    Short (Bid &gt; VP)
+                  </span>
+                  <span className="hidden text-slate-400 sm:inline">
+                    · Clic en una barra para abrir el Drawer
+                  </span>
+                </div>
+              </div>
+              <UpsideComparisonChart
+                valuations={valuations}
+                onSelectBond={(ticker) => setSelectedTicker(ticker)}
+              />
+            </section>
+          </>
+        ) : (
+          <FamilyMonitorView
+            family={activeTab}
+            valuations={valuations}
+            analytics={analytics}
+            quotes={quotes}
+            provinciales={PROVINCIALES_CATALOG}
+            usdPriceBasis={usdPriceBasis}
+            usdYieldConvention={usdYieldConvention}
+            onChangeUsdPriceBasis={setUsdPriceBasis}
+            onChangeUsdYieldConvention={setUsdYieldConvention}
+            favorites={favorites}
+            onToggleFavorite={handleToggleFavorite}
+            tamarSpotTNA={headerTamarValue}
+            onSelectBond={(ticker) => setSelectedTicker(ticker)}
+          />
+        )}
       </main>
 
-      {/* Panel lateral (Drawer) — Capa 3 (Override por Ticker) + Puntas Long/Short + Flujos Proyectados */}
+      {/* Panel lateral (Drawer) — Calculadora + Sensibilidad + Reinversión + Capa 3 */}
       <BondDetailDrawer
         valuation={selectedValuation}
+        catalog={catalog}
+        rem={effectiveRem}
         globalScenario={globalScenario}
         tickerOverride={
           selectedValuation
             ? overridesByTicker[selectedValuation.bond.ticker]
             : undefined
         }
+        quotes={quotes}
+        liveFx={liveFx}
+        executionCosts={executionCosts}
+        spreadVsCurveBps={
+          selectedValuation
+            ? (analytics.metricsByTicker[selectedValuation.bond.ticker]
+                ?.spreadVsCurveBps ?? null)
+            : null
+        }
+        usdPriceBasis={usdPriceBasis}
+        usdYieldConvention={usdYieldConvention}
+        onChangeUsdYieldConvention={setUsdYieldConvention}
+        onSelectBond={(ticker) => setSelectedTicker(ticker)}
         onUpdateOverride={handleUpdateOverride}
         onClearOverride={handleClearOverride}
         onClose={() => setSelectedTicker(null)}

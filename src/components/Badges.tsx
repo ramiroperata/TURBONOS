@@ -56,6 +56,10 @@ const BOND_TYPE_META: Record<BondType, { label: string; className: string }> = {
     label: "USD",
     className: "border-emerald-200/90 bg-emerald-50/70 text-emerald-800",
   },
+  BOPREAL: {
+    label: "BOPREAL",
+    className: "border-violet-200/90 bg-violet-50/70 text-violet-800",
+  },
 };
 
 export function BondTypeBadge({ type }: { type: BondType }) {

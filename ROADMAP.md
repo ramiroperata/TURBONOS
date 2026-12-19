@@ -1,0 +1,145 @@
+# TURBONOS — Roadmap Maestro Definitivo
+
+**Visión del producto:** Construir una plataforma de renta fija argentina **nivel mesa institucional**, combinando dos mundos que hoy están separados en el mercado:
+1. **Claridad editorial y visual de un monitor de primer nivel** (curvas limpias, breakevens instantáneos, tasas forward entre vencimientos, narrativa automática en lenguaje humano, sensibilidad y calculadora bidireccional por bono).
+2. **Potencia analítica y de ejecución propia de TURBONOS** (motor DCF nominal auditable flujo por flujo en 0 ms, sendero macro mes a mes con herencia en 3 capas `REM → Global → Custom`, ejecutabilidad real contra puntas `Bid / Ask` + profundidad + costos, y valuación de opcionalidades embebidas).
+
+---
+
+## Arquitectura de información y principios UX
+
+Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se organiza en 4 niveles de lectura progresiva:
+
+1. **Barra de Pulso Macro y Cambiario (Header + Strip superior):**
+   - KPIs vivos con fecha de corte explícita: `MEP`, `CCL`, `Canje %`, `Mayorista A3500`, `Brecha %`, `Caución`, `TAMAR`, `CER`, `T+1` y estado del feed.
+   - **Heatmap táctico diario en `pb`** (Soberanos USD + LECAP/BONCAP) con tarjeta lateral contextual al seleccionar cualquier ticker.
+2. **Navegación por Vistas (Tabs superiores):**
+   - **`Monitoreo`** (sub-tabs por familia: `Todos | Soberanos | BOPREAL | Provinciales | LECAP y BONCAP | TAMAR | Duales | CER | Dólar Linked`) — layout limpio de doble panel: **Curva a la izquierda + Tabla nativa a la derecha** + titular automático de 1 línea (*Editorial Analytics*) arriba de cada módulo.
+   - **`Estrategias`** — Arbitrajes cross-curva (*Inflación Breakeven*, *Devaluación Implícita*, *Carry Trade en USD MEP*, *Simulador de Switch*).
+   - **`Vencimientos`** — Perfil macro-fiscal de pagos (Capital vs Renta) y calendario filtrable.
+   - **`Operado`** — Volumen por familia (`Dónde estuvo la plata`), separando explícitamente `AL30` como vehículo cambiario.
+3. **Panel Macro Colapsable (Capa 2 Global):** modo rápido (`Manual / REM` + presets de mesa) y modo expandido (grilla 12m + LP + selector de curva de descuento).
+4. **Vista / Drawer de Detalle de Bono (Capa 3 + Calculadora):** profundidad completa por especie sin ensuciar la tabla principal.
+
+> **Nota de arquitectura de datos:** Las **Fases 1 a 5** operan **100% serverless sin base de datos** usando Data912 + API BCRA v4.0 (incluyendo sus series históricas de CER, TAMAR y A3500). La **Fase 6** incorpora persistencia liviana diaria (Cron + DB/KV) para desbloquear series históricas de precios/volúmenes BYMA (`Contra su curva`, percentil 1A, VaR 95%, volumen `× normal` y licitaciones).
+
+---
+
+## Fase 1 — Cimientos de Precisión Matemática, Catálogo Real y Datos Vivos BCRA (*Zero-Bug Core*)
+
+**Objetivo:** Eliminar todos los desvíos numéricos, rezagos mal modelados y bugs de datos/caché, y blindar el motor con tests verificados al centavo contra IAMC/BYMA.
+
+- **1.1. Corrección y ampliación del catálogo (`src/data/bonds_catalog.json`):**
+  - Corregir `M10Y7`: margen oficial `+4,00%` (`spreadTNA: 0.04`).
+  - Sumar especies soberanas/BCRA líquidas faltantes (55 → 74 bonos en Fase 1):
+    - TAMAR: `TMF27` (+6,50%), `M30A7` (+2,50%), `TML27` (+5,40%), `TMF28` (+6,50%), `TMG28` (+6,90%).
+    - Duales: `TXMD9`, `TXMJ0`.
+    - CER: `TX31`, `CUAP`, `DIP0`, `PAP0`.
+    - Dólar Linked: `D30N7`, `TZV28`.
+    - BOPREAL: `BPOA7`, `BPOB7`, `BPOC7`, `BPOD7`, `BPOA8`, `BPOB8`.
+  - Soportar `usdInterest` + `usdAmortization` en Dollar-Linked y `embeddedPut` para `TY30P` (30/05/2027) y `BPOA8` (30/04/2028).
+- **1.2. Calendario bursátil argentino (`src/lib/calendarAR.ts`):**
+  - Tabla oficial de feriados nacionales y bancarios/BYMA (2022–2030, extensible).
+  - `addArgBusinessDays`, `subArgBusinessDays`, `countArgBusinessDays` y ajuste *Following Business Day* para pagos en fin de semana/feriado.
+  - Aplicación exacta en T+1, lag 10d hábiles (CER/TAMAR), lag 3d hábiles (A3500) y cálculo de `futureBdays`.
+- **1.3. Integración histórica y forward con BCRA v4.0 (`src/app/api/macro/route.ts`):**
+  - Serie diaria de CER (`/monetarias/30?desde=...&hasta=...`): mapa `cerByDate` con últimos ~45 días + forward oficial publicado hasta el día 15 del mes siguiente (corrige doble conteo).
+  - Lag real del CER (~45 días): regla oficial BCRA (del 16 del mes `t` al 15 del mes `t+1` corre el IPC del mes `t-1`).
+  - TAMAR histórica viva (`/monetarias/44?desde=2026-01-01&hasta=...`): recálculo dinámico del promedio aritmético real para todos los TAMAR y Duales.
+  - Fechas ancla independientes: `cerAsOfDate`, `tamarAsOfDate`, `fxA3500AsOfDate`.
+- **1.4. Higiene de estado y feeds:**
+  - `src/lib/storage.ts` persiste **solo deltas/overrides** del Escenario Global sin congelar datos spot (`t=0`).
+  - Ventana móvil automática de 12 meses para el sendero REM (sin strings hardcodeados como `"dic-27"`).
+  - Ordenamiento correcto en modo `MID` y *sanity check* de escala (`isAnomalousQuote`) y libro cruzado en `/api/prices`.
+- **1.5. Suite de tests de regresión financiera (`vitest`):**
+  - Benchmarks calibrados IAMC/BYMA (`AL30D`, `BPOA7/B7/A8/B8`, `X29E7`, `DICP`, `TZXM7`, `M10Y7`, `TMF27`, `TML27`, `TMG27`, `TXMD9`, `TXMJ0`), storage por deltas e integridad de los 74 bonos.
+
+**Definición de terminado:** 0 desvíos > 2 bps contra IAMC/BYMA en flujos conocidos y 100% de tests en verde.
+
+---
+
+## Fase 2 — Métricas Institucionales, Curvas de Rendimiento y Monitoreo por Familia (*El idioma de la mesa*)
+
+**Objetivo:** Transformar la interfaz en un monitor profesional por curva con métricas nativas, titulares editoriales automáticos y lectura inmediata de valor relativo.
+
+- **2.1. Métricas nativas de riesgo y rendimiento (`src/engine/dcfEngine.ts`):**
+  - Riesgo: *Macaulay Duration*, **Modified Duration (MD)**, **Convexidad** y **DV01**.
+  - Rendimientos nativos por familia (`Ask`, `Mid`, `Bid` y `Last`):
+    - `FIXED`: **TEM**, TNA (`ACT/365`), TEA y **tasa forward `entre vtos`**.
+    - `CER`: **TIR Real (`CER + X%`)**, **tasa real forward `entre vtos`**, **Valor Técnico (VT)** y **Paridad %**.
+    - `DOLLAR_LINKED`: **TIR sobre A3500 (`en dólares`)** y **Paridad %**.
+    - `HARD_DOLLAR` & `BOPREAL`: **TIR TEA `ACT/365`** (estándar IAMC/BYMA) + **TIR S.A. 30/360** (estándar Bloomberg/NY), **Paridad %**, **Interés Corrido**, **Precio Clean**, **Current Yield** y **Spread de Legislación (`AL vs GD`)**.
+  - Ranking normalizado por riesgo: **Edge en `pb` de TIR**, **Edge / MD** y spread **`Contra su curva` (pb)**.
+- **2.2. Header Macro + Puente Cambiario en Vivo:**
+  - Calcular en vivo desde Data912 (`AL30`/`AL30D`/`AL30C` y `GD30`/`GD30D`/`GD30C`): **MEP**, **CCL**, **Canje (%)** y **Brecha vs A3500 (%)**.
+  - Heatmap táctico superior de variación diaria (`pb` / `%`) para Soberanos y LECAP/BONCAP con tarjeta resumen al clic.
+- **2.3. Vistas de Monitoreo por Familia (`Curva izquierda | Tabla nativa derecha` + Titular automático):**
+  - **Soberanos:** toggle `MEP | Cable`, scatter de burbujas ponderadas por volumen (`Ley ARG | Ley NY | Bopreal`), 6 KPIs (`TIR Mediana`, `Duration Mediana`, `Paridad Mediana`, `Operado Hoy`, `TIR Tramo Corto` vs `TIR Tramo Largo`) y `Más se movieron hoy`.
+  - **BOPREAL:** curva comparada contra Tesoro Ley Argentina.
+  - **Provinciales:** suma de provinciales líquidos (`BA37D`, `BB37D`, `PBA28`, `CO35`, `PBA27`, `BDC28/33/36`, `CO32`, etc.) ordenados por volumen operado.
+  - **LECAP y BONCAP:** curva `TEM vs días` + marcadores `TAMAR`/`Caución` + **Matriz triangular heatmap `Tasa entre vencimientos`**.
+  - **CER:** toggle `curva | contra la fija`, selector `Manual | REM`, curva `TIR real vs días` + tabla **`Si se mueve la tasa`** (`duration | −100 pb | −50 pb | +50 pb | +100 pb`).
+  - **TAMAR y Duales:** gráfico con flechas verticales `vs Tasa Fija`, columna `empate` y en Duales **`paga por TAMAR salvo que...`**.
+  - **Dólar Linked:** gráfico `DL vs Tasa Fija`, columna `empate`, `en dólares` y `paridad`.
+  - **Favoritos (watchlist)** + filtros de liquidez mínima y spread máximo.
+
+---
+
+## Fase 3 — Vista y Calculadora Profesional por Bono (*Profundidad Analítica + Pedagogía Operativa*)
+
+**Objetivo:** Elevar `BondDetailDrawer.tsx` (con modo expandible `/bono/[ticker]`) a una calculadora completa sobre posición real.
+
+- **3.1. Franja de Diagnóstico Inmediato:** Payback inmediato, mini-gráfico visual de Payback de flujos (recupero vs ganancia neta post-payback) y puntas ejecutables Bid/Ask.
+- **3.2. Calculadora Bidireccional sobre Nominales:** `Bono | Especie (ARS/MEP/CCL) | Precio ⇄ TIR % | Nominal`, más tira técnica (`Paridad | Dur. Mac. | Dur. Mod. | DV01 | IC`, toggle IAMC TEA / Bloomberg S.A.).
+- **3.3. Módulo de Sensibilidad y Convexidad:** toggle `si cambia la tasa | si cambia el precio` (paso editable `pb`), gráfico dual precio DCF vs recta lineal de duration y tabla de P&L real sobre nominales.
+- **3.4. Riesgo de Reinversión y Simulador de Salida (*Horizon Return*):** tabla `Según lo que hagas con lo cobrado` (*Realized Compound Yield*) y simulador `Si llega a un precio en N días` desglosando precio + cobros del plazo.
+- **3.5. Overrides Capa 3 + Flujos Proyectados** auditables fecha por fecha.
+
+---
+
+## Fase 4 — Curva de Descuento No Plana, Consistencia Macro y Estrategias Cross-Curva
+
+**Objetivo:** Reemplazar la tasa flat y unificar en **`Estrategias`** los arbitrajes centrales de Argentina.
+
+- **4.1. Motor de Estructura Temporal de Tasas (`src/engine/curveEngine.ts`):**
+  - **Modo Curva de Mercado (*Relative Value*):** deriva `r_ARS(t)` desde LECAP/BONCAP + empalme forward (`TAMAR_forward + prima`); en USD curva **Ley NY + Spread Ley ARG**.
+  - **Modo Tasa Objetivo (*Absolute Value*):** tasa nominal o **tasa real objetivo** vinculada por **Ecuación de Fisher**.
+- **4.2. Sendero de Brecha / MEP proyectado + Presets de Mesa:** *REM Base*, *Desinflación Rápida*, *Rebrote Inflacionario*, *Salto Cambiario*, *Compresión Riesgo País (EMBI 400 pb)* + exportar/importar JSON y compartir por URL.
+- **4.3. Pestaña `Estrategias`:** Inflación Breakeven (BEI) por plazo, Devaluación Implícita vs A3500 y **Carry Trade (`Dólar de equilibrio`)** con toggle `Mayorista | MEP | CCL` y TIR proyectada en USD MEP.
+
+---
+
+## Fase 5 — Opcionalidad Real, Realismo de Ejecución BYMA, Vencimientos y Flujo
+
+**Objetivo:** Valuar correctamente opcionalidades embebidas, incorporar costos/fricciones reales y sumar vistas macro-fiscales y de flujo.
+
+- **5.1. Pricing de Opciones Embebidas:**
+  - Duales (`TXMJ8`, `TXMD8`, `TXMJ9`, `TXMD9`, `TXMJ0`, `TMVE8`): Valor Intrínseco + Valor Tiempo (Margrabe / *quasi-Monte Carlo* con volatilidades/correlaciones editables) + Delta por pata.
+  - `TY30P` y `BPOA8`: análisis **YTM vs YTP (*Yield to Put*) vs YTW (*Yield to Worst*)**.
+- **5.2. Realismo Operativo BYMA y Simulador de *Switch*:** costos transaccionales configurables (2 / 10 / 25 pb + derechos BYMA), distinción **Vender/Rotar (@ Bid)** vs **Short/Préstamo** (con costo de *borrow*) y simulador `Vendo A al Bid → Compro B al Ask` con pickup neto y ticket máximo ejecutable.
+- **5.3. Vista `Vencimientos`:** barras apiladas `Pagos por año` (2026–2046) Capital vs Renta filtrable por Ley ARG/NY, 4 KPIs y calendario filtrable.
+- **5.4. Vista `Operado`:** volumen por familia separando explícitamente `AL30`.
+
+---
+
+## Fase 6 — Ecosistema Pro: Series Históricas, Licitaciones, Cartera, ONs/ROFEX y `pyRofex`
+
+**Objetivo:** Incorporar persistencia diaria liviana (Vercel Cron + DB/KV) para inteligencia histórica y cobertura integral del mercado argentino.
+
+- **6.1. Ingesta diaria y analítica histórica:** sparklines reales, histórico `1M | 3M | 6M | 1A` (`TIR/TEM` y `Contra su curva`), percentil 1A, VaR 95% vs `GGAL` y volumen relativo `× normal` (vs 20 ruedas).
+- **6.2. Módulo `Última licitación` del Tesoro:** adjudicado, *rollover %*, *bid-to-cover*, mix por ajuste y corte `contra el mercado` en `pb`.
+- **6.3. Expansión de universo:** Caución bursátil (1d/7d/30d), Riesgo País (EMBI) + curva UST (Spread sobre UST), ONs corporativas (`/live/arg_corp`) y futuros A3 / Matba-ROFEX (sintético vs Dollar-Linked).
+- **6.4. Cartera, Exportación y Conector `pyRofex` / Primary:** tenencias por nominales, duration ponderada, calendario personal, exportación CSV/Excel y conector WebSocket con plazos `CI` / `24hs` y profundidad de 5 puntas.
+
+---
+
+## Resumen ejecutivo
+
+| Fase | Foco | Qué entrega al usuario | Infraestructura |
+| :--- | :--- | :--- | :--- |
+| **Fase 1** | Precisión matemática + BCRA vivo + Catálogo + Tests | Motor sin bugs (CER lag 45d, BCRA histórico/forward, feriados AR, `M10Y7` 4%, 74 bonos + BOPREAL) | Sin DB |
+| **Fase 2** | Métricas nativas + Curvas + Monitoreo por familia | Header MEP/CCL/Brecha, Heatmap `pb`, Curvas `Yield vs MD`, Matriz Forward, Breakevens, Sensibilidad ±50/±100 pb | Sin DB |
+| **Fase 3** | Detalle y Calculadora profesional por bono | Calculadora bidireccional `Precio ⇄ TIR` sobre nominales, Convexidad visual, Reinversión y *Horizon Return* | Sin DB |
+| **Fase 4** | Curva Spot no plana + Estrategias Cross-Curva | Fin de tasa flat, Fisher consistente, BEI, Devaluación implícita, Carry Trade y Presets | Sin DB |
+| **Fase 5** | Opcionalidad + Ejecución BYMA + Vencimientos + Operado | Valor tiempo Duales + PUT `TY30P`/`BPOA8`, costos, Simulador de *Switch*, Vencimientos y Operado sin AL30 | Sin DB |
+| **Fase 6** | Históricos + Licitaciones + Cartera + ONs/ROFEX | `Contra su curva` 1M–1A, Percentil 1A, VaR 95%, `× normal`, Licitaciones, Caución/EMBI/UST, ONs, ROFEX y `pyRofex` | Cron + DB/KV |

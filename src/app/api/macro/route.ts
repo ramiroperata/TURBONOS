@@ -1,21 +1,30 @@
+import { addDays, format, parseISO, subDays } from "date-fns";
 import { NextResponse } from "next/server";
 import remDefaultsData from "@/data/rem_defaults.json";
-import type { MacroApiResponse, RemDefaults } from "@/types/turbonos";
+import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
+import type {
+  DailySeriesPoint,
+  MacroApiResponse,
+  MacroIndicator,
+  RemDefaults,
+} from "@/types/turbonos";
 
 export const revalidate = 43200; // 12 horas
 
-const BCRA_MONETARIAS_URL = "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias";
+const BCRA_BASE_URL = "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias";
 
-interface BcraVariable {
-  idVariable?: number;
-  descripcion?: string;
-  unidadExpresion?: string;
-  ultFechaInformada?: string;
-  ultValorInformado?: number | string | null;
+interface BcraDetailRow {
+  fecha?: string;
+  valor?: number | string | null;
 }
 
-interface BcraResponse {
-  results?: BcraVariable[];
+interface BcraSeriesResult {
+  idVariable?: number;
+  detalle?: BcraDetailRow[];
+}
+
+interface BcraSeriesResponse {
+  results?: BcraSeriesResult[];
 }
 
 function round4(val: number): number {
@@ -27,6 +36,72 @@ function parsePositiveNumber(raw: unknown): number | null {
   const num = typeof raw === "number" ? raw : Number(raw);
   if (!Number.isFinite(num) || num <= 0) return null;
   return round4(num);
+}
+
+function shiftIsoDate(isoDate: string, days: number): string {
+  const base = parseISO(`${isoDate}T12:00:00`);
+  return format(days >= 0 ? addDays(base, days) : subDays(base, -days), "yyyy-MM-dd");
+}
+
+function parseSeries(json: BcraSeriesResponse): DailySeriesPoint[] {
+  const detalle = json.results?.[0]?.detalle;
+  if (!Array.isArray(detalle)) return [];
+
+  const byDate = new Map<string, number>();
+  for (const row of detalle) {
+    if (!row || typeof row.fecha !== "string") continue;
+    const date = row.fecha.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const value = parsePositiveNumber(row.valor);
+    if (value === null) continue;
+    byDate.set(date, value);
+  }
+
+  return Array.from(byDate.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, value]) => ({ date, value }));
+}
+
+async function fetchBcraSeries(
+  idVariable: number,
+  desde: string,
+  hasta: string
+): Promise<DailySeriesPoint[]> {
+  const url = `${BCRA_BASE_URL}/${idVariable}?desde=${desde}&hasta=${hasta}&limit=1000`;
+  const response = await fetch(url, {
+    headers: {
+      Accept: "application/json",
+      "User-Agent": "TURBONOS/1.0 (+https://turbonos.vercel.app)",
+    },
+    next: { revalidate: 43200 },
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`BCRA /monetarias/${idVariable} respondió HTTP ${response.status}`);
+  }
+
+  const json = (await response.json()) as BcraSeriesResponse;
+  return parseSeries(json);
+}
+
+function pickSpotAtOrBefore(
+  series: DailySeriesPoint[],
+  todayBA: string,
+  fallback: MacroIndicator
+): MacroIndicator {
+  if (series.length === 0) return fallback;
+  const exact = series.find((p) => p.date === todayBA);
+  if (exact) return { value: exact.value, date: exact.date };
+
+  for (let i = series.length - 1; i >= 0; i--) {
+    if (series[i].date <= todayBA) {
+      return { value: series[i].value, date: series[i].date };
+    }
+  }
+
+  // Solo si no existe ningún registro <= hoy, usar el más antiguo disponible.
+  return { value: series[0].value, date: series[0].date };
 }
 
 function buildFallbackPayload(): MacroApiResponse {
@@ -51,111 +126,68 @@ function buildFallbackPayload(): MacroApiResponse {
 
 export async function GET() {
   const fallback = buildFallbackPayload();
+  const todayBA = getTodayBuenosAiresISO();
 
-  try {
-    const response = await fetch(BCRA_MONETARIAS_URL, {
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "TURBONOS/1.0 (+https://turbonos.vercel.app)",
-      },
-      next: { revalidate: 43200 },
-      signal: AbortSignal.timeout(8000),
-    });
+  const cerFrom = shiftIsoDate(todayBA, -45);
+  const cerTo = shiftIsoDate(todayBA, 45);
+  const fxFrom = shiftIsoDate(todayBA, -20);
 
-    if (!response.ok) {
-      throw new Error(`BCRA API respondió HTTP ${response.status}`);
-    }
+  const [cerResult, tamarResult, fxResult] = await Promise.allSettled([
+    fetchBcraSeries(30, cerFrom, cerTo),
+    fetchBcraSeries(44, "2026-01-01", todayBA),
+    fetchBcraSeries(5, fxFrom, todayBA),
+  ]);
 
-    const json = (await response.json()) as BcraResponse;
-    const results = Array.isArray(json.results) ? json.results : [];
+  const cerSeries = cerResult.status === "fulfilled" ? cerResult.value : [];
+  const tamarSeries = tamarResult.status === "fulfilled" ? tamarResult.value : [];
+  const fxSeries = fxResult.status === "fulfilled" ? fxResult.value : [];
 
-    // CER vigente (idVariable 30)
-    const cerVar =
-      results.find((v) => v.idVariable === 30) ??
-      results.find(
-        (v) =>
-          typeof v.descripcion === "string" &&
-          /coeficiente de estabilizaci/i.test(v.descripcion)
-      );
-
-    // TAMAR TNA bancos privados (idVariable 44; fallback idVariable 136 o regex)
-    const tamarVar =
-      results.find((v) => v.idVariable === 44) ??
-      results.find((v) => v.idVariable === 136) ??
-      results.find(
-        (v) =>
-          typeof v.descripcion === "string" &&
-          typeof v.unidadExpresion === "string" &&
-          /tamar.*bancos privados/i.test(v.descripcion) &&
-          /nominal anual/i.test(v.unidadExpresion)
-      );
-
-    // TC Mayorista de Referencia A3500 (idVariable 5)
-    const fxVar =
-      results.find((v) => v.idVariable === 5) ??
-      results.find(
-        (v) =>
-          typeof v.descripcion === "string" &&
-          /mayorista de referencia|a 3500/i.test(v.descripcion)
-      );
-
-    const cerValue = parsePositiveNumber(cerVar?.ultValorInformado);
-    const cerDate =
-      typeof cerVar?.ultFechaInformada === "string" &&
-      cerVar.ultFechaInformada.trim().length > 0
-        ? cerVar.ultFechaInformada.trim()
-        : fallback.cer.date;
-
-    const tamarValue = parsePositiveNumber(tamarVar?.ultValorInformado);
-    const tamarDate =
-      typeof tamarVar?.ultFechaInformada === "string" &&
-      tamarVar.ultFechaInformada.trim().length > 0
-        ? tamarVar.ultFechaInformada.trim()
-        : fallback.tamarTNA.date;
-
-    const fxValue = parsePositiveNumber(fxVar?.ultValorInformado);
-    const fxDate =
-      typeof fxVar?.ultFechaInformada === "string" &&
-      fxVar.ultFechaInformada.trim().length > 0
-        ? fxVar.ultFechaInformada.trim()
-        : fallback.fxA3500?.date ?? fallback.cer.date;
-
-    const hasLiveData = cerValue !== null && tamarValue !== null;
-
-    const payload: MacroApiResponse = {
-      cer: {
-        value: cerValue ?? fallback.cer.value,
-        date: cerValue !== null ? cerDate : fallback.cer.date,
-      },
-      tamarTNA: {
-        value: tamarValue ?? fallback.tamarTNA.value,
-        date: tamarValue !== null ? tamarDate : fallback.tamarTNA.date,
-      },
-      fxA3500: {
-        value: fxValue ?? fallback.fxA3500?.value ?? 1622.943,
-        date: fxValue !== null ? fxDate : fallback.fxA3500?.date ?? fallback.cer.date,
-      },
-      updatedAt: new Date().toISOString(),
-      source: hasLiveData ? "bcra" : "fallback",
-    };
-
-    return NextResponse.json(payload, {
-      status: 200,
-      headers: {
-        "Cache-Control": "public, s-maxage=43200, stale-while-revalidate=3600",
-      },
-    });
-  } catch (err) {
-    console.warn(
-      "[/api/macro] Fallback a rem_defaults.json:",
-      err instanceof Error ? err.message : String(err)
-    );
-
-    return NextResponse.json(fallback, {
-      status: 200,
-      headers: {
-        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
-      },
-    });
+  if (cerResult.status === "rejected") {
+    console.warn("[/api/macro] CER fallback:", String(cerResult.reason));
   }
+  if (tamarResult.status === "rejected") {
+    console.warn("[/api/macro] TAMAR fallback:", String(tamarResult.reason));
+  }
+  if (fxResult.status === "rejected") {
+    console.warn("[/api/macro] A3500 fallback:", String(fxResult.reason));
+  }
+
+  let cerByDate: Record<string, number> | undefined;
+  let cerLastPublishedDate: string | undefined;
+  if (cerSeries.length > 0) {
+    cerByDate = {};
+    for (const point of cerSeries) {
+      cerByDate[point.date] = point.value;
+    }
+    cerLastPublishedDate = cerSeries[cerSeries.length - 1].date;
+  }
+
+  const cerSpot = pickSpotAtOrBefore(cerSeries, todayBA, fallback.cer);
+  const tamarSpot = pickSpotAtOrBefore(tamarSeries, todayBA, fallback.tamarTNA);
+  const fxSpot = pickSpotAtOrBefore(
+    fxSeries,
+    todayBA,
+    fallback.fxA3500 ?? { value: 1622.943, date: fallback.cer.date }
+  );
+
+  const hasLiveData = cerSeries.length > 0 && tamarSeries.length > 0;
+
+  const payload: MacroApiResponse = {
+    cer: cerSpot,
+    tamarTNA: tamarSpot,
+    fxA3500: fxSpot,
+    ...(cerByDate ? { cerByDate, cerLastPublishedDate } : {}),
+    ...(tamarSeries.length > 0 ? { tamarHistory: tamarSeries } : {}),
+    updatedAt: new Date().toISOString(),
+    source: hasLiveData ? "bcra" : "fallback",
+  };
+
+  return NextResponse.json(payload, {
+    status: 200,
+    headers: {
+      "Cache-Control": hasLiveData
+        ? "public, s-maxage=43200, stale-while-revalidate=3600"
+        : "public, s-maxage=300, stale-while-revalidate=3600",
+    },
+  });
 }

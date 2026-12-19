@@ -1,0 +1,284 @@
+import { addDays, format, parseISO } from "date-fns";
+
+/**
+ * Feriados nacionales, trasladables, puentes turísticos y asuetos bancarios/BYMA
+ * de la República Argentina (2022–2030).
+ * Formato ISO: YYYY-MM-DD.
+ */
+export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
+  // 2022 (incluye Censo Nacional 18/05/2022)
+  "2022-01-01",
+  "2022-02-28",
+  "2022-03-01",
+  "2022-03-24",
+  "2022-04-02",
+  "2022-04-15",
+  "2022-05-01",
+  "2022-05-18",
+  "2022-05-25",
+  "2022-06-17",
+  "2022-06-20",
+  "2022-07-09",
+  "2022-08-15",
+  "2022-10-07",
+  "2022-10-10",
+  "2022-11-21",
+  "2022-12-08",
+  "2022-12-09",
+  "2022-12-24",
+  "2022-12-25",
+  "2022-12-31",
+
+  // 2023
+  "2023-01-01",
+  "2023-02-20",
+  "2023-02-21",
+  "2023-03-24",
+  "2023-04-02",
+  "2023-04-07",
+  "2023-05-01",
+  "2023-05-25",
+  "2023-05-26",
+  "2023-06-19",
+  "2023-06-20",
+  "2023-07-09",
+  "2023-08-21",
+  "2023-10-13",
+  "2023-10-16",
+  "2023-11-20",
+  "2023-12-08",
+  "2023-12-24",
+  "2023-12-25",
+  "2023-12-31",
+
+  // 2024
+  "2024-01-01",
+  "2024-02-12",
+  "2024-02-13",
+  "2024-03-24",
+  "2024-03-29",
+  "2024-04-01",
+  "2024-04-02",
+  "2024-05-01",
+  "2024-05-25",
+  "2024-06-17",
+  "2024-06-20",
+  "2024-06-21",
+  "2024-07-09",
+  "2024-08-17",
+  "2024-10-11",
+  "2024-11-18",
+  "2024-12-08",
+  "2024-12-24",
+  "2024-12-25",
+  "2024-12-31",
+
+  // 2025
+  "2025-01-01",
+  "2025-03-03",
+  "2025-03-04",
+  "2025-03-24",
+  "2025-04-02",
+  "2025-04-18",
+  "2025-05-01",
+  "2025-05-02",
+  "2025-05-25",
+  "2025-06-16",
+  "2025-06-20",
+  "2025-07-09",
+  "2025-08-15",
+  "2025-10-10",
+  "2025-11-21",
+  "2025-11-24",
+  "2025-12-08",
+  "2025-12-24",
+  "2025-12-25",
+  "2025-12-31",
+
+  // 2026
+  "2026-01-01",
+  "2026-02-16",
+  "2026-02-17",
+  "2026-03-23",
+  "2026-03-24",
+  "2026-04-02",
+  "2026-04-03",
+  "2026-05-01",
+  "2026-05-25",
+  "2026-06-15",
+  "2026-06-20",
+  "2026-07-09",
+  "2026-07-10",
+  "2026-08-17",
+  "2026-10-12",
+  "2026-11-23",
+  "2026-12-07",
+  "2026-12-08",
+  "2026-12-24",
+  "2026-12-25",
+  "2026-12-31",
+
+  // 2027
+  "2027-01-01",
+  "2027-02-08",
+  "2027-02-09",
+  "2027-03-24",
+  "2027-03-26",
+  "2027-04-02",
+  "2027-05-01",
+  "2027-05-25",
+  "2027-06-17",
+  "2027-06-20",
+  "2027-07-09",
+  "2027-08-16",
+  "2027-10-11",
+  "2027-11-22",
+  "2027-12-08",
+  "2027-12-24",
+  "2027-12-25",
+  "2027-12-31",
+
+  // 2028
+  "2028-01-01",
+  "2028-02-28",
+  "2028-02-29",
+  "2028-03-24",
+  "2028-04-02",
+  "2028-04-14",
+  "2028-05-01",
+  "2028-05-25",
+  "2028-06-17",
+  "2028-06-20",
+  "2028-07-09",
+  "2028-08-21",
+  "2028-10-12",
+  "2028-11-20",
+  "2028-12-08",
+  "2028-12-24",
+  "2028-12-25",
+  "2028-12-31",
+
+  // 2029
+  "2029-01-01",
+  "2029-02-12",
+  "2029-02-13",
+  "2029-03-24",
+  "2029-03-30",
+  "2029-04-02",
+  "2029-05-01",
+  "2029-05-25",
+  "2029-06-17",
+  "2029-06-20",
+  "2029-07-09",
+  "2029-08-17",
+  "2029-10-12",
+  "2029-11-19",
+  "2029-12-08",
+  "2029-12-24",
+  "2029-12-25",
+  "2029-12-31",
+
+  // 2030
+  "2030-01-01",
+  "2030-03-04",
+  "2030-03-05",
+  "2030-03-24",
+  "2030-04-02",
+  "2030-04-19",
+  "2030-05-01",
+  "2030-05-25",
+  "2030-06-17",
+  "2030-06-20",
+  "2030-07-09",
+  "2030-08-17",
+  "2030-10-14",
+  "2030-11-18",
+  "2030-12-08",
+  "2030-12-24",
+  "2030-12-25",
+  "2030-12-31",
+]);
+
+function toLocalNoonDate(isoDate: string): Date {
+  // Parsear al mediodía local evita corrimientos por DST / timezone.
+  return parseISO(`${isoDate}T12:00:00`);
+}
+
+function toIsoDate(date: Date): string {
+  return format(date, "yyyy-MM-dd");
+}
+
+/**
+ * Indica si la fecha ISO corresponde a un feriado o asueto bancario/BYMA en Argentina.
+ */
+export function isArgHoliday(isoDate: string): boolean {
+  return ARG_HOLIDAYS_SET.has(isoDate);
+}
+
+/**
+ * Indica si la fecha ISO es día hábil bursátil en Argentina (lunes a viernes y no feriado).
+ */
+export function isArgBusinessDay(isoDate: string): boolean {
+  const dow = toLocalNoonDate(isoDate).getDay();
+  if (dow === 0 || dow === 6) return false;
+  return !isArgHoliday(isoDate);
+}
+
+/**
+ * Suma (o resta si n < 0) `n` días hábiles argentinos a una fecha ISO.
+ */
+export function addArgBusinessDays(isoDate: string, n: number): string {
+  if (n === 0) return isoDate;
+  const step = n > 0 ? 1 : -1;
+  let remaining = Math.abs(Math.trunc(n));
+  let cursor = toLocalNoonDate(isoDate);
+
+  while (remaining > 0) {
+    cursor = addDays(cursor, step);
+    const iso = toIsoDate(cursor);
+    if (isArgBusinessDay(iso)) {
+      remaining -= 1;
+    }
+  }
+
+  return toIsoDate(cursor);
+}
+
+/**
+ * Resta `n` días hábiles argentinos a una fecha ISO.
+ */
+export function subArgBusinessDays(isoDate: string, n: number): string {
+  return addArgBusinessDays(isoDate, -n);
+}
+
+/**
+ * Convención Following Business Day: si `isoDate` no es día hábil AR,
+ * avanza día a día hasta el primer día hábil inmediato posterior.
+ */
+export function adjustFollowingBusinessDay(isoDate: string): string {
+  let cursor = toLocalNoonDate(isoDate);
+  while (!isArgBusinessDay(toIsoDate(cursor))) {
+    cursor = addDays(cursor, 1);
+  }
+  return toIsoDate(cursor);
+}
+
+/**
+ * Cuenta la cantidad de días hábiles argentinos en el intervalo (startISO, endISO].
+ * Devuelve 0 si endISO <= startISO.
+ */
+export function countArgBusinessDays(startISO: string, endISO: string): number {
+  if (endISO <= startISO) return 0;
+  let cursor = addDays(toLocalNoonDate(startISO), 1);
+  const end = toLocalNoonDate(endISO);
+  let count = 0;
+
+  while (cursor <= end) {
+    if (isArgBusinessDay(toIsoDate(cursor))) {
+      count += 1;
+    }
+    cursor = addDays(cursor, 1);
+  }
+
+  return count;
+}

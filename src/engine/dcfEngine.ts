@@ -1,7 +1,5 @@
 import {
-  addBusinessDays,
   addMonths,
-  differenceInBusinessDays,
   differenceInCalendarDays,
   format,
   getDaysInMonth,
@@ -9,12 +7,19 @@ import {
   min as minDate,
   parseISO,
   startOfMonth,
-  subBusinessDays,
+  subMonths,
 } from "date-fns";
+import {
+  addArgBusinessDays,
+  adjustFollowingBusinessDay,
+  countArgBusinessDays,
+  subArgBusinessDays,
+} from "@/lib/calendarAR";
 import type {
   BaseCashFlow,
   BondCatalogItem,
   BondValuation,
+  DiscountCurveMode,
   DualPayoffBreakdown,
   MacroApiResponse,
   MarketQuote,
@@ -22,13 +27,35 @@ import type {
   OverridesByTicker,
   PriceMode,
   ProjectedCashFlow,
+  RateShockResult,
   RemDefaults,
   ScenarioAssumptions,
   ScenarioSource,
   TickerOverride,
+  UsdPriceBasis,
 } from "@/types/turbonos";
 
+export const DEFAULT_TARGET_REAL_RATE_PCT = 6.0;
+export const DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS = 200;
+
+export interface DiscountCurveResolver {
+  mode: DiscountCurveMode;
+  getArsDiscountFactor: (
+    daysFromSettlement: number,
+    paymentDateISO: string
+  ) => { discountFactor: number; spotTeaPct: number };
+  getUsdDiscountFactor: (
+    daysFromSettlement: number,
+    law?: string,
+    isBopreal?: boolean
+  ) => { discountFactor: number; spotTeaPct: number };
+}
+
 const EPSILON = 1e-6;
+
+function parseNoon(isoDate: string): Date {
+  return parseISO(`${isoDate}T12:00:00`);
+}
 
 /**
  * Devuelve la fecha actual en horario de Buenos Aires (YYYY-MM-DD).
@@ -44,15 +71,14 @@ export function getTodayBuenosAiresISO(now: Date = new Date()): string {
 }
 
 /**
- * Calcula la fecha de liquidación T+1 (siguiente día hábil lunes–viernes) usando date-fns.
+ * Calcula la fecha de liquidación T+1 (siguiente día hábil bursátil argentino).
  */
 export function getSettlementDateTPlus1(valuationDateISO: string): string {
-  const base = parseISO(valuationDateISO);
-  return format(addBusinessDays(base, 1), "yyyy-MM-dd");
+  return addArgBusinessDays(valuationDateISO, 1);
 }
 
 export function diffCalendarDays(startISO: string, endISO: string): number {
-  return differenceInCalendarDays(parseISO(endISO), parseISO(startISO));
+  return differenceInCalendarDays(parseNoon(endISO), parseNoon(startISO));
 }
 
 /**
@@ -81,22 +107,77 @@ export function tamarTnaToOfficialTem(
   return Math.pow(Math.pow(1 + annual / k, k), 1 / 12) - 1;
 }
 
-interface MonthlySegment {
+export interface MonthlySegment {
   month: string; // YYYY-MM
   days: number;
   businessDays: number;
   daysInMonth: number;
 }
 
+export interface CerPeriodSegment {
+  /** Mes calendario (YYYY-MM) cuyo IPC oficial alimenta este tramo CER */
+  ipcMonth: string;
+  /** Cantidad de días calendario en el sub-tramo */
+  days: number;
+  /** Total de días del período oficial (15 a 15) */
+  periodDays: number;
+}
+
 /**
- * Divide un intervalo (startISO, endISO] en segmentos exactos por mes calendario usando date-fns.
+ * Divide un intervalo (startISO, endISO] según la regla oficial del CER (Com. "A" 3507 BCRA):
+ * cada tramo va del día 15 (exclusivo) al día 15 (inclusivo) del mes siguiente y capitaliza
+ * el IPC del mes anterior al inicio del tramo (lag efectivo ~45 días).
+ * Ejemplo: (2027-01-15, 2027-02-15] capitaliza el IPC de 2026-12.
+ */
+export function iterateCerPeriods(
+  startISO: string,
+  endISO: string
+): CerPeriodSegment[] {
+  if (endISO <= startISO) return [];
+
+  let cursor = parseNoon(startISO);
+  const end = parseNoon(endISO);
+  const segments: CerPeriodSegment[] = [];
+
+  while (isBefore(cursor, end)) {
+    const year = cursor.getFullYear();
+    const month = cursor.getMonth();
+    const day = cursor.getDate();
+
+    const periodStart =
+      day < 15
+        ? new Date(year, month - 1, 15, 12, 0, 0)
+        : new Date(year, month, 15, 12, 0, 0);
+    const periodEnd =
+      day < 15
+        ? new Date(year, month, 15, 12, 0, 0)
+        : new Date(year, month + 1, 15, 12, 0, 0);
+
+    const segmentEnd = isBefore(periodEnd, end) ? periodEnd : end;
+    const days = differenceInCalendarDays(segmentEnd, cursor);
+    const periodDays = differenceInCalendarDays(periodEnd, periodStart);
+    const ipcMonth = format(subMonths(periodStart, 1), "yyyy-MM");
+
+    if (days > 0 && periodDays > 0) {
+      segments.push({ ipcMonth, days, periodDays });
+    }
+
+    cursor = segmentEnd;
+  }
+
+  return segments;
+}
+
+/**
+ * Divide un intervalo (startISO, endISO] en segmentos exactos por mes calendario
+ * usando días hábiles bursátiles argentinos.
  */
 export function iterateMonthlySegments(
   startISO: string,
   endISO: string
 ): MonthlySegment[] {
-  let cursor = parseISO(startISO);
-  const end = parseISO(endISO);
+  let cursor = parseNoon(startISO);
+  const end = parseNoon(endISO);
   if (!isBefore(cursor, end)) return [];
 
   const segments: MonthlySegment[] = [];
@@ -110,7 +191,10 @@ export function iterateMonthlySegments(
       segments.push({
         month: format(cursor, "yyyy-MM"),
         days,
-        businessDays: Math.max(0, differenceInBusinessDays(segmentEnd, cursor)),
+        businessDays: countArgBusinessDays(
+          format(cursor, "yyyy-MM-dd"),
+          format(segmentEnd, "yyyy-MM-dd")
+        ),
         daysInMonth: getDaysInMonth(cursor),
       });
     }
@@ -122,33 +206,53 @@ export function iterateMonthlySegments(
 }
 
 /**
- * Ancla Capa 1 (REM) con el último CER, TAMAR TNA y TC A3500 reales publicados por el BCRA (/api/macro).
+ * Construye una ventana móvil de 12 meses desde `valuationDateISO` y ancla Capa 1 (REM)
+ * con CER, TAMAR TNA, A3500 e históricos reales publicados por el BCRA (/api/macro).
  */
 export function applyLiveMacroAnchor(
   rem: RemDefaults,
   macro: MacroApiResponse | null,
   valuationDateISO: string
 ): RemDefaults {
-  if (!macro) return rem;
+  const currentMonth = valuationDateISO.slice(0, 7);
+  const existingMap = new Map(rem.monthly.map((m) => [m.month, m]));
+  const startMonthDate = parseISO(`${currentMonth}-01T12:00:00`);
 
-  const currentMonth = format(parseISO(valuationDateISO), "yyyy-MM");
-  const hasCurrentMonth = rem.monthly.some((m) => m.month === currentMonth);
+  const monthly: MonthlyMacroPoint[] = [];
+  for (let i = 0; i < 12; i++) {
+    const month = format(addMonths(startMonthDate, i), "yyyy-MM");
+    const base = existingMap.get(month);
+    monthly.push(
+      base
+        ? { ...base }
+        : {
+            month,
+            inflationMonthlyPct: rem.longTerm.inflationMonthlyPct,
+            tamarTNA: rem.longTerm.tamarTNA,
+            devalMonthlyPct: rem.longTerm.devalMonthlyPct,
+          }
+    );
+  }
 
-  const monthly = rem.monthly.map((pt, index) => {
-    const isAnchorMonth = hasCurrentMonth
-      ? pt.month === currentMonth
-      : index === 0;
-    if (isAnchorMonth) {
-      return { ...pt, tamarTNA: macro.tamarTNA.value };
-    }
-    return { ...pt };
-  });
+  if (!macro) {
+    return { ...rem, monthly };
+  }
+
+  if (monthly.length > 0) {
+    monthly[0] = { ...monthly[0], tamarTNA: macro.tamarTNA.value };
+  }
 
   return {
     ...rem,
     cerCurrent: macro.cer.value,
     fxA3500Current: macro.fxA3500?.value ?? rem.fxA3500Current,
+    cerAsOfDate: macro.cer.date,
+    tamarAsOfDate: macro.tamarTNA.date,
+    fxA3500AsOfDate: macro.fxA3500?.date ?? rem.fxA3500AsOfDate ?? rem.asOfDate,
     asOfDate: macro.cer.date,
+    cerByDate: macro.cerByDate ?? rem.cerByDate,
+    cerLastPublishedDate: macro.cerLastPublishedDate ?? rem.cerLastPublishedDate,
+    tamarHistory: macro.tamarHistory ?? rem.tamarHistory,
     monthly,
   };
 }
@@ -162,6 +266,10 @@ export function createGlobalFromRem(rem: RemDefaults): ScenarioAssumptions {
     fxA3500Current: rem.fxA3500Current,
     discountRateTNA: rem.defaultDiscountRateTNA,
     discountRateUSD: rem.defaultDiscountRateUSD,
+    discountCurveMode: "flat",
+    targetRealRatePct: DEFAULT_TARGET_REAL_RATE_PCT,
+    longTermTamarSpreadBps: DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS,
+    mepBrechaTarget12mPct: undefined,
     monthly: rem.monthly.map((m) => ({ ...m })),
     longTerm: { ...rem.longTerm },
   };
@@ -185,6 +293,32 @@ export function countGlobalDifferences(
     diffs += 1;
   }
   if (Math.abs(globalScenario.fxA3500Current - rem.fxA3500Current) > EPSILON) {
+    diffs += 1;
+  }
+  if (
+    globalScenario.discountCurveMode &&
+    globalScenario.discountCurveMode !== "flat"
+  ) {
+    diffs += 1;
+  }
+  if (
+    globalScenario.targetRealRatePct !== undefined &&
+    Math.abs(globalScenario.targetRealRatePct - DEFAULT_TARGET_REAL_RATE_PCT) > EPSILON
+  ) {
+    diffs += 1;
+  }
+  if (
+    globalScenario.longTermTamarSpreadBps !== undefined &&
+    Math.abs(
+      globalScenario.longTermTamarSpreadBps - DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS
+    ) > EPSILON
+  ) {
+    diffs += 1;
+  }
+  if (
+    globalScenario.mepBrechaTarget12mPct !== undefined &&
+    Number.isFinite(globalScenario.mepBrechaTarget12mPct)
+  ) {
     diffs += 1;
   }
   if (
@@ -378,6 +512,10 @@ export function resolveEffectiveScenario(
       cleanOverride?.discountRateTNA ?? globalScenario.discountRateTNA,
     discountRateUSD:
       cleanOverride?.discountRateUSD ?? globalScenario.discountRateUSD,
+    discountCurveMode: globalScenario.discountCurveMode,
+    targetRealRatePct: globalScenario.targetRealRatePct,
+    longTermTamarSpreadBps: globalScenario.longTermTamarSpreadBps,
+    mepBrechaTarget12mPct: globalScenario.mepBrechaTarget12mPct,
     monthly,
     longTerm: {
       inflationMonthlyPct:
@@ -402,7 +540,7 @@ export function tnaToTea(tnaPct: number): number {
   return (Math.pow(1 + r / 12, 12) - 1) * 100;
 }
 
-function getMacroForMonth(
+export function getMacroForMonth(
   month: string,
   scenario: ScenarioAssumptions
 ): { inflationMonthlyPct: number; tamarTNA: number; devalMonthlyPct: number } {
@@ -507,6 +645,174 @@ export function computeImpliedTEA(
   return ((low + high) / 2) * 100;
 }
 
+/**
+ * Convierte TEA (%) a TEM base 30/365 (%).
+ */
+export function teaToTem(teaPct: number): number {
+  const r = teaPct / 100;
+  if (r <= -0.99) return -99;
+  return (Math.pow(1 + r, 30 / 365) - 1) * 100;
+}
+
+/**
+ * Convierte TEA (%) a TIR semestral estilo Bloomberg/NY (bond equivalent yield, %).
+ */
+export function teaToSemiannualYield(teaPct: number): number {
+  const r = teaPct / 100;
+  if (r <= -0.99) return -99;
+  return 2 * (Math.sqrt(1 + r) - 1) * 100;
+}
+
+/**
+ * Convierte TIR semestral estilo Bloomberg/NY (bond equivalent yield, %) a TEA (%).
+ */
+export function semiannualYieldToTea(saPct: number): number {
+  const y = Math.max(-1.98, saPct / 100);
+  return (Math.pow(1 + y / 2, 2) - 1) * 100;
+}
+
+/**
+ * Obtiene el CER de referencia al T+1 rezagado según el lag hábil del bono,
+ * escalado por el ratio entre el CER spot del escenario y el CER spot del ancla REM/BCRA.
+ */
+export function computeCerRefAtSettlement(
+  bond: BondCatalogItem,
+  rem: RemDefaults,
+  scenario: ScenarioAssumptions,
+  settlementDate: string
+): number {
+  const cerScale = rem.cerCurrent > 0 ? scenario.cerCurrent / rem.cerCurrent : 1;
+  const cerRefDate = subArgBusinessDays(
+    settlementDate,
+    bond.cerLagBusinessDays ?? 10
+  );
+  const cerDatesSorted = rem.cerByDate ? Object.keys(rem.cerByDate).sort() : [];
+  let cerRefAtSettlement = scenario.cerCurrent;
+  if (rem.cerByDate && cerDatesSorted.length > 0) {
+    const exact = rem.cerByDate[cerRefDate];
+    if (exact !== undefined && Number.isFinite(exact) && exact > 0) {
+      cerRefAtSettlement = exact * cerScale;
+    } else if (cerRefDate < cerDatesSorted[0]) {
+      cerRefAtSettlement = rem.cerByDate[cerDatesSorted[0]] * cerScale;
+    } else {
+      for (let i = cerDatesSorted.length - 1; i >= 0; i--) {
+        if (cerDatesSorted[i] <= cerRefDate) {
+          cerRefAtSettlement = rem.cerByDate[cerDatesSorted[i]] * cerScale;
+          break;
+        }
+      }
+    }
+  }
+  return cerRefAtSettlement;
+}
+
+export interface BondRiskMetrics {
+  macaulayDuration: number | null;
+  modifiedDuration: number | null;
+  convexity: number | null;
+  dv01: number | null;
+}
+
+/**
+ * Calcula Macaulay Duration, Modified Duration, Convexidad y DV01 sobre base ACT/365.
+ */
+export function computeBondRiskMetrics(
+  flows: Array<{ daysFromSettlement: number; nominalAmount: number }>,
+  price: number,
+  irrTeaPct: number
+): BondRiskMetrics {
+  const r = irrTeaPct / 100;
+  if (
+    price <= 0 ||
+    flows.length === 0 ||
+    !Number.isFinite(r) ||
+    r <= -0.99
+  ) {
+    return {
+      macaulayDuration: null,
+      modifiedDuration: null,
+      convexity: null,
+      dv01: null,
+    };
+  }
+
+  let pvSum = 0;
+  let weightedSum = 0;
+  let convSum = 0;
+  const onePlusR = 1 + r;
+
+  for (const f of flows) {
+    if (f.daysFromSettlement <= 0 || f.nominalAmount <= 0) continue;
+    const t = f.daysFromSettlement / 365;
+    const pv = f.nominalAmount / Math.pow(onePlusR, t);
+    pvSum += pv;
+    weightedSum += t * pv;
+    convSum += t * (t + 1) * pv;
+  }
+
+  if (pvSum <= 0) {
+    return {
+      macaulayDuration: null,
+      modifiedDuration: null,
+      convexity: null,
+      dv01: null,
+    };
+  }
+
+  const macaulayDuration = weightedSum / pvSum;
+  const modifiedDuration = macaulayDuration / onePlusR;
+  const convexity = convSum / (pvSum * Math.pow(onePlusR, 2));
+  const dv01 = price * modifiedDuration * 0.0001;
+
+  return {
+    macaulayDuration,
+    modifiedDuration,
+    convexity,
+    dv01,
+  };
+}
+
+/**
+ * Calcula variación porcentual exacta de precio ante shocks paralelos de tasa (−100, −50, +50, +100 pb).
+ */
+export function computeRateShocks(
+  flows: Array<{ daysFromSettlement: number; nominalAmount: number }>,
+  basePrice: number,
+  baseRateTeaPct: number
+): RateShockResult | undefined {
+  if (basePrice <= 0 || flows.length === 0 || !Number.isFinite(baseRateTeaPct)) {
+    return undefined;
+  }
+
+  const pvAt = (ratePct: number): number => {
+    const r = Math.max(-0.95, ratePct / 100);
+    let sum = 0;
+    for (const f of flows) {
+      if (f.daysFromSettlement <= 0) continue;
+      sum += f.nominalAmount / Math.pow(1 + r, f.daysFromSettlement / 365);
+    }
+    return sum;
+  };
+
+  const shockPct = (deltaPctPts: number) =>
+    (pvAt(baseRateTeaPct + deltaPctPts) / basePrice - 1) * 100;
+
+  return {
+    minus100: shockPct(-1),
+    minus50: shockPct(-0.5),
+    plus50: shockPct(0.5),
+    plus100: shockPct(1),
+  };
+}
+
+function inferCouponPeriodMonths(cashflows: BaseCashFlow[]): number {
+  if (cashflows.length < 2) return 6;
+  const gapDays = diffCalendarDays(cashflows[0].date, cashflows[1].date);
+  if (gapDays <= 45) return 1;
+  if (gapDays <= 120) return 3;
+  return 6;
+}
+
 function getAutoFlowLabel(
   bond: BondCatalogItem,
   flow: BaseCashFlow,
@@ -535,6 +841,8 @@ export function valuateBond(params: {
   quote: MarketQuote | null;
   priceMode: PriceMode;
   valuationDateISO?: string;
+  usdPriceBasis?: UsdPriceBasis;
+  discountCurve?: DiscountCurveResolver;
 }): BondValuation {
   const {
     bond,
@@ -544,14 +852,20 @@ export function valuateBond(params: {
     quote,
     priceMode,
     valuationDateISO,
+    usdPriceBasis = "mep",
+    discountCurve,
   } = params;
 
   const baseDateISO = valuationDateISO ?? getTodayBuenosAiresISO();
   const settlementDate = getSettlementDateTPlus1(baseDateISO);
 
-  const isHardDollar = bond.type === "HARD_DOLLAR";
-  const displayCurrency: "ARS" | "USD" = isHardDollar ? "USD" : "ARS";
-  const quoteTicker = isHardDollar ? (bond.tickerMEP ?? bond.ticker) : bond.ticker;
+  const isUsdBond = bond.type === "HARD_DOLLAR" || bond.type === "BOPREAL";
+  const displayCurrency: "ARS" | "USD" = isUsdBond ? "USD" : "ARS";
+  const quoteTicker = isUsdBond
+    ? usdPriceBasis === "ccl"
+      ? (bond.tickerCCL ?? bond.tickerMEP ?? bond.ticker)
+      : (bond.tickerMEP ?? bond.ticker)
+    : bond.ticker;
 
   const { scenario, source, cleanOverride } = resolveEffectiveScenario(
     rem,
@@ -559,14 +873,21 @@ export function valuateBond(params: {
     tickerOverride
   );
 
-  // Tasa de descuento: HARD_DOLLAR usa TEA USD; resto usa TNA ARS convertida a TEA
-  const effectiveDiscountRateTNA = isHardDollar
+  // Tasa de descuento: HARD_DOLLAR / BOPREAL usan TEA USD; resto usa TNA ARS convertida a TEA
+  let effectiveDiscountRateTNA = isUsdBond
     ? scenario.discountRateUSD
     : scenario.discountRateTNA;
-  const effectiveDiscountRateTEA = isHardDollar
+  let effectiveDiscountRateTEA = isUsdBond
     ? scenario.discountRateUSD
     : tnaToTea(effectiveDiscountRateTNA);
   const discountRateEffective = effectiveDiscountRateTEA / 100;
+  const hasExplicitTickerDiscount = isUsdBond
+    ? cleanOverride?.discountRateUSD !== undefined
+    : cleanOverride?.discountRateTNA !== undefined;
+  const useNonFlatCurve =
+    discountCurve !== undefined &&
+    discountCurve.mode !== "flat" &&
+    !hasExplicitTickerDiscount;
 
   // spreadTNA en bonds_catalog.json está en decimal (ej. 0.06 = 6.00% TNA).
   // El override del usuario está en puntos porcentuales (ej. 6.0 = 6.00% TNA).
@@ -579,26 +900,88 @@ export function valuateBond(params: {
     : undefined;
 
   const relevantMonthsSet = new Set<string>();
-  const macroAnchorDate =
-    rem.asOfDate && rem.asOfDate <= baseDateISO ? rem.asOfDate : baseDateISO;
+  const cerAnchorFallback =
+    rem.cerAsOfDate && rem.cerAsOfDate <= baseDateISO
+      ? rem.cerAsOfDate
+      : rem.asOfDate && rem.asOfDate <= baseDateISO
+        ? rem.asOfDate
+        : baseDateISO;
+  const fxAnchorDate =
+    rem.fxA3500AsOfDate && rem.fxA3500AsOfDate <= baseDateISO
+      ? rem.fxA3500AsOfDate
+      : rem.asOfDate && rem.asOfDate <= baseDateISO
+        ? rem.asOfDate
+        : baseDateISO;
+
+  const cerDatesSorted = rem.cerByDate ? Object.keys(rem.cerByDate).sort() : [];
 
   const projectCerToDate = (
-    targetISO: string
+    paymentDateISO: string
   ): { projectedCer: number; lagDays: number; cerFixDate: string } => {
     const lagDays = bond.cerLagBusinessDays ?? 10;
-    const cerFixDate = format(
-      subBusinessDays(parseISO(targetISO), lagDays),
-      "yyyy-MM-dd"
-    );
-    let cerFactor = 1;
-    if (cerFixDate > macroAnchorDate) {
-      const segments = iterateMonthlySegments(macroAnchorDate, cerFixDate);
-      for (const seg of segments) {
-        relevantMonthsSet.add(seg.month);
-        const macro = getMacroForMonth(seg.month, scenario);
+    const cerFixDate = subArgBusinessDays(paymentDateISO, lagDays);
+    const cerScale = rem.cerCurrent > 0 ? scenario.cerCurrent / rem.cerCurrent : 1;
+
+    if (rem.cerByDate && cerDatesSorted.length > 0) {
+      const exact = rem.cerByDate[cerFixDate];
+      if (exact !== undefined && Number.isFinite(exact) && exact > 0) {
+        return { projectedCer: exact * cerScale, lagDays, cerFixDate };
+      }
+
+      const firstPublished = cerDatesSorted[0];
+      if (cerFixDate < firstPublished) {
+        return {
+          projectedCer: rem.cerByDate[firstPublished] * cerScale,
+          lagDays,
+          cerFixDate,
+        };
+      }
+
+      const lastPublished =
+        rem.cerLastPublishedDate &&
+        rem.cerByDate[rem.cerLastPublishedDate] !== undefined
+          ? rem.cerLastPublishedDate
+          : cerDatesSorted[cerDatesSorted.length - 1];
+
+      if (cerFixDate <= lastPublished) {
+        for (let i = cerDatesSorted.length - 1; i >= 0; i--) {
+          if (cerDatesSorted[i] <= cerFixDate) {
+            return {
+              projectedCer: rem.cerByDate[cerDatesSorted[i]] * cerScale,
+              lagDays,
+              cerFixDate,
+            };
+          }
+        }
+      }
+
+      let cerFactor = 1;
+      const periods = iterateCerPeriods(lastPublished, cerFixDate);
+      for (const seg of periods) {
+        relevantMonthsSet.add(seg.ipcMonth);
+        const macro = getMacroForMonth(seg.ipcMonth, scenario);
         cerFactor *= Math.pow(
           1 + macro.inflationMonthlyPct / 100,
-          seg.days / seg.daysInMonth
+          seg.days / seg.periodDays
+        );
+      }
+
+      return {
+        projectedCer: rem.cerByDate[lastPublished] * cerScale * cerFactor,
+        lagDays,
+        cerFixDate,
+      };
+    }
+
+    let cerFactor = 1;
+    if (cerFixDate > cerAnchorFallback) {
+      const periods = iterateCerPeriods(cerAnchorFallback, cerFixDate);
+      for (const seg of periods) {
+        relevantMonthsSet.add(seg.ipcMonth);
+        const macro = getMacroForMonth(seg.ipcMonth, scenario);
+        cerFactor *= Math.pow(
+          1 + macro.inflationMonthlyPct / 100,
+          seg.days / seg.periodDays
         );
       }
     }
@@ -606,16 +989,13 @@ export function valuateBond(params: {
   };
 
   const projectA3500ToDate = (
-    targetISO: string
+    paymentDateISO: string
   ): { projectedFx: number; lagDays: number; fxFixDate: string } => {
     const lagDays = 3;
-    const fxFixDate = format(
-      subBusinessDays(parseISO(targetISO), lagDays),
-      "yyyy-MM-dd"
-    );
+    const fxFixDate = subArgBusinessDays(paymentDateISO, lagDays);
     let fxFactor = 1;
-    if (fxFixDate > macroAnchorDate) {
-      const segments = iterateMonthlySegments(macroAnchorDate, fxFixDate);
+    if (fxFixDate > fxAnchorDate) {
+      const segments = iterateMonthlySegments(fxAnchorDate, fxFixDate);
       for (const seg of segments) {
         relevantMonthsSet.add(seg.month);
         const macro = getMacroForMonth(seg.month, scenario);
@@ -659,7 +1039,8 @@ export function valuateBond(params: {
   };
 
   const projectOfficialTamarFactor = (
-    flowDate: string,
+    contractualDate: string,
+    paymentDate: string,
     spreadPct: number
   ): {
     factor: number;
@@ -670,26 +1051,38 @@ export function valuateBond(params: {
     days30_360: number;
     usedOfficialFormula: boolean;
   } => {
+    const lagDays = bond.tamarLagBusinessDays ?? 10;
+    const tamarFixEnd = subArgBusinessDays(paymentDate, lagDays);
+
+    let histAvgTna = bond.historicalTamarAvgTNA;
+    let histObsDays = bond.historicalTamarObsDays;
+    let histAsOf = bond.historicalTamarAsOf;
+
+    if (bond.issueDate && rem.tamarHistory && rem.tamarHistory.length > 0) {
+      const tamarStart = subArgBusinessDays(bond.issueDate, lagDays);
+      if (rem.tamarHistory[0].date <= tamarStart) {
+        const obs = rem.tamarHistory.filter(
+          (pt) => pt.date >= tamarStart && pt.date <= tamarFixEnd
+        );
+        if (obs.length > 0) {
+          histAvgTna = obs.reduce((s, p) => s + p.value, 0) / obs.length;
+          histObsDays = obs.length;
+          histAsOf = obs[obs.length - 1].date;
+        }
+      }
+    }
+
     if (
       bond.issueDate &&
-      bond.historicalTamarAvgTNA !== undefined &&
-      bond.historicalTamarObsDays !== undefined &&
-      bond.historicalTamarAsOf
+      histAvgTna !== undefined &&
+      histObsDays !== undefined &&
+      histAsOf
     ) {
-      const lagDays = bond.tamarLagBusinessDays ?? 10;
-      const tamarFixEnd = format(
-        subBusinessDays(parseISO(flowDate), lagDays),
-        "yyyy-MM-dd"
-      );
-
       let futureWeightedSum = 0;
       let futureBdays = 0;
 
-      if (tamarFixEnd > bond.historicalTamarAsOf) {
-        const segments = iterateMonthlySegments(
-          bond.historicalTamarAsOf,
-          tamarFixEnd
-        );
+      if (tamarFixEnd > histAsOf) {
+        const segments = iterateMonthlySegments(histAsOf, tamarFixEnd);
         for (const seg of segments) {
           relevantMonthsSet.add(seg.month);
           const macro = getMacroForMonth(seg.month, scenario);
@@ -698,23 +1091,22 @@ export function valuateBond(params: {
         }
       }
 
-      const totalBdays = bond.historicalTamarObsDays + futureBdays;
+      const totalBdays = histObsDays + futureBdays;
       const wholeLifeAvgTna =
         totalBdays > 0
-          ? (bond.historicalTamarAvgTNA * bond.historicalTamarObsDays +
-              futureWeightedSum) /
-            totalBdays
-          : bond.historicalTamarAvgTNA;
+          ? (histAvgTna * histObsDays + futureWeightedSum) / totalBdays
+          : histAvgTna;
       const futureAvgTna =
         futureBdays > 0 ? futureWeightedSum / futureBdays : scenario.longTerm.tamarTNA;
       const tem = tamarTnaToOfficialTem(wholeLifeAvgTna, spreadPct);
-      const days30_360 = diffDays30_360(bond.issueDate, flowDate);
+      // La Secretaría de Finanzas calcula días 30E/360 entre fechas contractuales.
+      const days30_360 = diffDays30_360(bond.issueDate, contractualDate);
       const factor = Math.pow(1 + tem, days30_360 / 30);
 
       return {
         factor,
         wholeLifeAvgTna,
-        histAvgTna: bond.historicalTamarAvgTNA,
+        histAvgTna,
         futureAvgTna,
         temPct: tem * 100,
         days30_360,
@@ -724,7 +1116,7 @@ export function valuateBond(params: {
 
     const { factor: futFactor, avgTnaPct } = projectTamarAccrual(
       settlementDate,
-      flowDate,
+      paymentDate,
       spreadPct
     );
     const accruedFactor = (bond.accruedValueAtAsOf ?? 100) / 100;
@@ -735,7 +1127,7 @@ export function valuateBond(params: {
       histAvgTna: baseTna,
       futureAvgTna: baseTna,
       temPct: tamarTnaToOfficialTem(baseTna, spreadPct) * 100,
-      days30_360: Math.max(0, diffCalendarDays(settlementDate, flowDate)),
+      days30_360: Math.max(0, diffCalendarDays(settlementDate, paymentDate)),
       usedOfficialFormula: false,
     };
   };
@@ -744,11 +1136,20 @@ export function valuateBond(params: {
   let dualPayoff: DualPayoffBreakdown | undefined;
 
   for (const flow of bond.cashflows) {
-    const daysFromSettlement = diffCalendarDays(settlementDate, flow.date);
+    const paymentDate = adjustFollowingBusinessDay(flow.date);
+    const daysFromSettlement = diffCalendarDays(settlementDate, paymentDate);
     if (daysFromSettlement <= 0) continue;
 
-    const discountFactor =
-      1 / Math.pow(1 + discountRateEffective, daysFromSettlement / 365);
+    const discountFactor = useNonFlatCurve
+      ? isUsdBond
+        ? discountCurve.getUsdDiscountFactor(
+            daysFromSettlement,
+            bond.law,
+            bond.type === "BOPREAL"
+          ).discountFactor
+        : discountCurve.getArsDiscountFactor(daysFromSettlement, paymentDate)
+            .discountFactor
+      : 1 / Math.pow(1 + discountRateEffective, daysFromSettlement / 365);
 
     let nominalPrincipal = 0;
     let nominalCoupon = 0;
@@ -760,13 +1161,14 @@ export function valuateBond(params: {
       nominalCoupon = flow.interest ?? 0;
       nominalAmount = flow.amount ?? nominalPrincipal + nominalCoupon;
       projectionDetail = "Flujo nominal fijo ARS";
-    } else if (bond.type === "HARD_DOLLAR") {
+    } else if (bond.type === "HARD_DOLLAR" || bond.type === "BOPREAL") {
       nominalPrincipal = flow.amortization ?? 0;
       nominalCoupon = flow.interest ?? 0;
       nominalAmount = flow.amount ?? nominalPrincipal + nominalCoupon;
-      projectionDetail = "Flujo fijo USD";
+      projectionDetail =
+        bond.type === "BOPREAL" ? "Flujo fijo USD (BOPREAL)" : "Flujo fijo USD";
     } else if (bond.type === "CER") {
-      const { projectedCer, lagDays } = projectCerToDate(flow.date);
+      const { projectedCer, lagDays } = projectCerToDate(paymentDate);
       const cerBase =
         bond.cerBase && bond.cerBase > 0 ? bond.cerBase : scenario.cerCurrent;
       const indexRatio = projectedCer / cerBase;
@@ -776,7 +1178,7 @@ export function valuateBond(params: {
       projectionDetail = `CER proy. ${projectedCer.toFixed(2)} (×${indexRatio.toFixed(2)} · lag ${lagDays}d)`;
     } else if (bond.type === "TAMAR") {
       const spreadPct = effectiveSpreadTNA ?? 0;
-      const tamarRes = projectOfficialTamarFactor(flow.date, spreadPct);
+      const tamarRes = projectOfficialTamarFactor(flow.date, paymentDate, spreadPct);
       const amortBase = flow.amortization ?? 100;
       nominalAmount = amortBase * tamarRes.factor;
       nominalPrincipal = amortBase;
@@ -787,13 +1189,13 @@ export function valuateBond(params: {
     } else if (bond.type === "DUAL_CER_TAMAR") {
       const spreadPct = effectiveSpreadTNA ?? 0;
       const amortBase = flow.amortization ?? 100;
-      const { projectedCer, lagDays } = projectCerToDate(flow.date);
+      const { projectedCer, lagDays } = projectCerToDate(paymentDate);
       const cerBase =
         bond.cerBase && bond.cerBase > 0 ? bond.cerBase : scenario.cerCurrent;
       const cerRatio = projectedCer / cerBase;
       const cerLeg = amortBase * cerRatio;
 
-      const tamarRes = projectOfficialTamarFactor(flow.date, spreadPct);
+      const tamarRes = projectOfficialTamarFactor(flow.date, paymentDate, spreadPct);
       const tamarLeg = amortBase * tamarRes.factor;
 
       nominalAmount = Math.max(cerLeg, tamarLeg);
@@ -834,10 +1236,10 @@ export function valuateBond(params: {
       const spreadPct = effectiveSpreadTNA ?? 0;
       const amortBase = flow.amortization ?? 100;
       const fxBase = bond.fxBase ?? scenario.fxA3500Current;
-      const { projectedFx, lagDays } = projectA3500ToDate(flow.date);
+      const { projectedFx, lagDays } = projectA3500ToDate(paymentDate);
       const dlLeg = amortBase * projectedFx;
 
-      const tamarRes = projectOfficialTamarFactor(flow.date, spreadPct);
+      const tamarRes = projectOfficialTamarFactor(flow.date, paymentDate, spreadPct);
       const tamarLeg = amortBase * fxBase * tamarRes.factor;
 
       nominalAmount = Math.max(dlLeg, tamarLeg);
@@ -875,18 +1277,20 @@ export function valuateBond(params: {
       nominalCoupon = Math.max(0, nominalAmount - nominalPrincipal);
       projectionDetail = `Dual max(DL $${Math.round(dlLeg).toLocaleString("es-AR")}, TAMAR $${Math.round(tamarLeg).toLocaleString("es-AR")}) → ${winnerShortLabel}`;
     } else if (bond.type === "DOLLAR_LINKED") {
-      const { projectedFx, lagDays } = projectA3500ToDate(flow.date);
-      const usdAmt = flow.usdAmount ?? 0;
-      nominalPrincipal = usdAmt * projectedFx;
-      nominalCoupon = 0;
-      nominalAmount = nominalPrincipal;
-      projectionDetail = `A3500 proy. $${projectedFx.toFixed(2)} (USD ${usdAmt} · lag ${lagDays}d)`;
+      const { projectedFx, lagDays } = projectA3500ToDate(paymentDate);
+      const usdPrincipal = flow.usdAmortization ?? flow.usdAmount ?? 0;
+      const usdCoupon = flow.usdInterest ?? 0;
+      nominalPrincipal = usdPrincipal * projectedFx;
+      nominalCoupon = usdCoupon * projectedFx;
+      nominalAmount = nominalPrincipal + nominalCoupon;
+      projectionDetail = `A3500 proy. $${projectedFx.toFixed(2)} (USD ${(usdPrincipal + usdCoupon).toFixed(2).replace(/\.00$/, "")} · lag ${lagDays}d)`;
     }
 
     const presentValue = nominalAmount * discountFactor;
 
     projectedFlows.push({
       date: flow.date,
+      paymentDate,
       label: getAutoFlowLabel(bond, flow, nominalPrincipal, nominalCoupon),
       daysFromSettlement,
       nominalPrincipal,
@@ -899,19 +1303,36 @@ export function valuateBond(params: {
   }
 
   const presentValue = projectedFlows.reduce((sum, f) => sum + f.presentValue, 0);
+  if (useNonFlatCurve && presentValue > 0 && projectedFlows.length > 0) {
+    const impliedEffTea = computeImpliedTEA(projectedFlows, presentValue);
+    if (impliedEffTea !== null && Number.isFinite(impliedEffTea)) {
+      effectiveDiscountRateTEA = impliedEffTea;
+      effectiveDiscountRateTNA = isUsdBond
+        ? impliedEffTea
+        : (Math.pow(1 + Math.max(-0.99, impliedEffTea / 100), 1 / 12) - 1) *
+          12 *
+          100;
+    }
+  }
   const totalNominalFlow = projectedFlows.reduce(
     (sum, f) => sum + f.nominalAmount,
     0
   );
+  const effectiveMaturityDate = adjustFollowingBusinessDay(bond.maturityDate);
   const daysToMaturity = Math.max(
     0,
-    diffCalendarDays(settlementDate, bond.maturityDate)
+    diffCalendarDays(settlementDate, effectiveMaturityDate)
   );
 
   const { price: marketPrice, field: marketPriceField } = selectMarketPrice(
     quote,
     priceMode
   );
+
+  const isAnomalousQuote =
+    marketPrice !== null &&
+    presentValue > 0 &&
+    (marketPrice / presentValue < 0.05 || marketPrice / presentValue > 20);
 
   const diffARS = marketPrice !== null ? presentValue - marketPrice : null;
   const upsidePct =
@@ -947,8 +1368,10 @@ export function valuateBond(params: {
       : null;
 
   const netEdgeARS = longEdge;
-  const isExecutableArbitrage = longEdge !== null && longEdge > 0;
-  const isExecutableShort = shortEdge !== null && shortEdge > 0;
+  const isExecutableArbitrage =
+    !isAnomalousQuote && longEdge !== null && longEdge > 0;
+  const isExecutableShort =
+    !isAnomalousQuote && shortEdge !== null && shortEdge > 0;
 
   const impliedTEA =
     marketPrice !== null
@@ -963,6 +1386,226 @@ export function valuateBond(params: {
       ? computeImpliedTEA(projectedFlows, quote.bid)
       : null;
 
+  const impliedTEM = impliedTEA !== null ? teaToTem(impliedTEA) : null;
+  const impliedTNA = impliedTEM !== null ? impliedTEM * 12 : null;
+  const impliedTirSA =
+    impliedTEA !== null ? teaToSemiannualYield(impliedTEA) : null;
+
+  // Flujos contractuales futuros (para interés corrido, valor técnico, TIR real y TIR A3500)
+  const futureContractualIndices: number[] = [];
+  for (let i = 0; i < bond.cashflows.length; i++) {
+    const payDate = adjustFollowingBusinessDay(bond.cashflows[i].date);
+    if (diffCalendarDays(settlementDate, payDate) > 0) {
+      futureContractualIndices.push(i);
+    }
+  }
+  const firstFutureIdx = futureContractualIndices[0];
+  const nextContractualFlow =
+    firstFutureIdx !== undefined ? bond.cashflows[firstFutureIdx] : undefined;
+  const periodMonths = inferCouponPeriodMonths(bond.cashflows);
+
+  let couponFrac = 0;
+  if (bond.cashflows.length > 1 && nextContractualFlow) {
+    const prevCouponDate =
+      firstFutureIdx !== undefined && firstFutureIdx > 0
+        ? bond.cashflows[firstFutureIdx - 1].date
+        : format(
+            subMonths(parseNoon(nextContractualFlow.date), periodMonths),
+            "yyyy-MM-dd"
+          );
+    const totalCouponDays = diffCalendarDays(
+      prevCouponDate,
+      nextContractualFlow.date
+    );
+    const elapsedDays = diffCalendarDays(prevCouponDate, settlementDate);
+    if (totalCouponDays > 0) {
+      couponFrac = Math.min(1, Math.max(0, elapsedDays / totalCouponDays));
+    }
+  }
+
+  let accruedInterest: number | null = 0;
+  let technicalValue: number | null = null;
+  let currentYieldPct: number | null = null;
+  let realTIR: number | null = null;
+  let usdOfficialTIR: number | null = null;
+  let realFlowsForRisk: Array<{ daysFromSettlement: number; nominalAmount: number }> | null =
+    null;
+  let usdFlowsForRisk: Array<{ daysFromSettlement: number; nominalAmount: number }> | null =
+    null;
+
+  if (isUsdBond || (bond.type === "FIXED" && bond.cashflows.length > 1)) {
+    const remPrincipal = futureContractualIndices.reduce(
+      (sum, idx) => sum + (bond.cashflows[idx].amortization ?? 0),
+      0
+    );
+    const nextCoupon = nextContractualFlow?.interest ?? 0;
+    const accrued =
+      bond.cashflows.length > 1 && nextCoupon > 0 ? nextCoupon * couponFrac : 0;
+    accruedInterest = accrued;
+    technicalValue = remPrincipal + accrued;
+    if (
+      bond.cashflows.length > 1 &&
+      nextCoupon > 0 &&
+      marketPrice !== null &&
+      marketPrice > 0
+    ) {
+      currentYieldPct = ((nextCoupon * (12 / periodMonths)) / marketPrice) * 100;
+    }
+  } else if (bond.type === "CER") {
+    const cerRefAtSettlement = computeCerRefAtSettlement(
+      bond,
+      rem,
+      scenario,
+      settlementDate
+    );
+    const cerBase =
+      bond.cerBase && bond.cerBase > 0 ? bond.cerBase : scenario.cerCurrent;
+    const cerRatioRef = cerRefAtSettlement / cerBase;
+
+    const remRealPrincipal = futureContractualIndices.reduce(
+      (sum, idx) => sum + (bond.cashflows[idx].realAmortization ?? 0),
+      0
+    );
+    const nextRealCoupon = nextContractualFlow?.realInterest ?? 0;
+    const accruedReal =
+      bond.cashflows.length > 1 && nextRealCoupon > 0
+        ? nextRealCoupon * couponFrac
+        : 0;
+    accruedInterest = accruedReal * cerRatioRef;
+    technicalValue = (remRealPrincipal + accruedReal) * cerRatioRef;
+
+    realFlowsForRisk = futureContractualIndices.map((idx) => {
+      const f = bond.cashflows[idx];
+      const payDate = adjustFollowingBusinessDay(f.date);
+      const realAmt =
+        f.realAmount ?? (f.realAmortization ?? 0) + (f.realInterest ?? 0);
+      return {
+        daysFromSettlement: diffCalendarDays(settlementDate, payDate),
+        nominalAmount: realAmt * cerRatioRef,
+      };
+    });
+
+    if (marketPrice !== null && marketPrice > 0) {
+      realTIR = computeImpliedTEA(realFlowsForRisk, marketPrice);
+      if (bond.cashflows.length > 1 && nextRealCoupon > 0) {
+        currentYieldPct =
+          ((nextRealCoupon * cerRatioRef * (12 / periodMonths)) / marketPrice) * 100;
+      }
+    }
+  } else if (bond.type === "DOLLAR_LINKED") {
+    usdFlowsForRisk = futureContractualIndices.map((idx) => {
+      const f = bond.cashflows[idx];
+      const payDate = adjustFollowingBusinessDay(f.date);
+      const usdAmt =
+        (f.usdAmortization ?? f.usdAmount ?? 0) + (f.usdInterest ?? 0);
+      return {
+        daysFromSettlement: diffCalendarDays(settlementDate, payDate),
+        nominalAmount: usdAmt,
+      };
+    });
+    const remUsd = futureContractualIndices.reduce(
+      (sum, idx) =>
+        sum + (bond.cashflows[idx].usdAmortization ?? bond.cashflows[idx].usdAmount ?? 0),
+      0
+    );
+    accruedInterest = 0;
+    technicalValue = remUsd * scenario.fxA3500Current;
+    if (marketPrice !== null && marketPrice > 0 && scenario.fxA3500Current > 0) {
+      usdOfficialTIR = computeImpliedTEA(
+        usdFlowsForRisk,
+        marketPrice / scenario.fxA3500Current
+      );
+    }
+  } else {
+    accruedInterest = 0;
+    technicalValue = null;
+  }
+
+  const cleanPrice =
+    marketPrice !== null && accruedInterest !== null
+      ? Math.max(0, marketPrice - accruedInterest)
+      : marketPrice;
+  const parityPct =
+    technicalValue !== null && technicalValue > 0 && marketPrice !== null
+      ? (marketPrice / technicalValue) * 100
+      : null;
+
+  let riskMetrics: BondRiskMetrics = {
+    macaulayDuration: null,
+    modifiedDuration: null,
+    convexity: null,
+    dv01: null,
+  };
+  let rateShocks: RateShockResult | undefined;
+
+  if (
+    bond.type === "CER" &&
+    realFlowsForRisk &&
+    realTIR !== null &&
+    marketPrice !== null &&
+    marketPrice > 0
+  ) {
+    riskMetrics = computeBondRiskMetrics(realFlowsForRisk, marketPrice, realTIR);
+    rateShocks = computeRateShocks(realFlowsForRisk, marketPrice, realTIR);
+  } else if (
+    bond.type === "DOLLAR_LINKED" &&
+    usdFlowsForRisk &&
+    usdOfficialTIR !== null &&
+    marketPrice !== null &&
+    marketPrice > 0 &&
+    scenario.fxA3500Current > 0
+  ) {
+    const usdPx = marketPrice / scenario.fxA3500Current;
+    const rawUsdRisk = computeBondRiskMetrics(
+      usdFlowsForRisk,
+      usdPx,
+      usdOfficialTIR
+    );
+    riskMetrics = {
+      ...rawUsdRisk,
+      dv01:
+        rawUsdRisk.dv01 !== null
+          ? rawUsdRisk.dv01 * scenario.fxA3500Current
+          : null,
+    };
+    rateShocks = computeRateShocks(usdFlowsForRisk, usdPx, usdOfficialTIR);
+  } else if (marketPrice !== null && marketPrice > 0 && impliedTEA !== null) {
+    riskMetrics = computeBondRiskMetrics(projectedFlows, marketPrice, impliedTEA);
+    rateShocks = computeRateShocks(projectedFlows, marketPrice, impliedTEA);
+  } else if (presentValue > 0) {
+    riskMetrics = computeBondRiskMetrics(
+      projectedFlows,
+      presentValue,
+      effectiveDiscountRateTEA
+    );
+    rateShocks = computeRateShocks(
+      projectedFlows,
+      presentValue,
+      effectiveDiscountRateTEA
+    );
+  }
+
+  const edgeBps =
+    impliedTeaAsk !== null
+      ? (impliedTeaAsk - effectiveDiscountRateTEA) * 100
+      : impliedTEA !== null
+        ? (impliedTEA - effectiveDiscountRateTEA) * 100
+        : null;
+  const edgePerDuration =
+    longEdgePct !== null &&
+    riskMetrics.modifiedDuration !== null &&
+    riskMetrics.modifiedDuration > 0.05
+      ? longEdgePct / riskMetrics.modifiedDuration
+      : null;
+
+  const bidDepthMoney =
+    quote?.bidSize && quote?.bid ? (quote.bidSize * quote.bid) / 100 : null;
+  const askDepthMoney =
+    quote?.askSize && quote?.ask ? (quote.askSize * quote.ask) / 100 : null;
+  const refPxForVol = quote?.last ?? quote?.mid ?? null;
+  const tradedVolumeMoney =
+    quote?.volume && refPxForVol ? (quote.volume * refPxForVol) / 100 : null;
+
   const relevantMonths = Array.from(relevantMonthsSet).sort();
 
   const usesCer = bond.type === "CER" || bond.type === "DUAL_CER_TAMAR";
@@ -976,6 +1619,7 @@ export function valuateBond(params: {
     source,
     effectiveDiscountRateTNA,
     effectiveDiscountRateTEA,
+    discountCurveModeUsed: useNonFlatCurve ? discountCurve.mode : "flat",
     effectiveCerCurrent: usesCer ? scenario.cerCurrent : undefined,
     effectiveFxA3500Current: usesFx ? scenario.fxA3500Current : undefined,
     effectiveSpreadTNA,
@@ -993,11 +1637,32 @@ export function valuateBond(params: {
     shortEdgePct,
     isExecutableArbitrage,
     isExecutableShort,
+    isAnomalousQuote,
     totalNominalFlow,
     daysToMaturity,
     impliedTEA,
     impliedTeaAsk,
     impliedTeaBid,
+    macaulayDuration: riskMetrics.macaulayDuration,
+    modifiedDuration: riskMetrics.modifiedDuration,
+    convexity: riskMetrics.convexity,
+    dv01: riskMetrics.dv01,
+    impliedTEM,
+    impliedTNA,
+    impliedTirSA,
+    realTIR,
+    usdOfficialTIR,
+    accruedInterest,
+    technicalValue,
+    cleanPrice,
+    parityPct,
+    currentYieldPct,
+    edgeBps,
+    edgePerDuration,
+    bidDepthMoney,
+    askDepthMoney,
+    tradedVolumeMoney,
+    rateShocks,
     dualPayoff,
     projectedFlows,
     relevantMonths,
@@ -1015,6 +1680,8 @@ export function valuateCatalog(params: {
   quotes: Record<string, MarketQuote>;
   priceMode: PriceMode;
   valuationDateISO?: string;
+  usdPriceBasis?: UsdPriceBasis;
+  discountCurve?: DiscountCurveResolver;
 }): BondValuation[] {
   const {
     catalog,
@@ -1024,11 +1691,17 @@ export function valuateCatalog(params: {
     quotes,
     priceMode,
     valuationDateISO,
+    usdPriceBasis = "mep",
+    discountCurve,
   } = params;
 
   const valuations = catalog.map((bond) => {
-    const quoteTicker =
-      bond.type === "HARD_DOLLAR" ? (bond.tickerMEP ?? bond.ticker) : bond.ticker;
+    const isUsd = bond.type === "HARD_DOLLAR" || bond.type === "BOPREAL";
+    const quoteTicker = isUsd
+      ? usdPriceBasis === "ccl"
+        ? (bond.tickerCCL ?? bond.tickerMEP ?? bond.ticker)
+        : (bond.tickerMEP ?? bond.ticker)
+      : bond.ticker;
     return valuateBond({
       bond,
       rem,
@@ -1037,6 +1710,8 @@ export function valuateCatalog(params: {
       quote: quotes[quoteTicker] ?? null,
       priceMode,
       valuationDateISO,
+      usdPriceBasis,
+      discountCurve,
     });
   });
 

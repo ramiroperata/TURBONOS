@@ -1,0 +1,651 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArrowDownRight,
+  ArrowLeft,
+  ArrowUpRight,
+  Calendar,
+  RefreshCw,
+  Star,
+} from "lucide-react";
+import type {
+  BondCatalogItem,
+  CalculatorSpecies,
+  MacroApiResponse,
+  MarketQuote,
+  PriceMode,
+  PricesApiResponse,
+  RemDefaults,
+  TickerOverride,
+  UsdPriceBasis,
+  UsdYieldConvention,
+} from "@/types/turbonos";
+import {
+  applyLiveMacroAnchor,
+  getSettlementDateTPlus1,
+  getTodayBuenosAiresISO,
+  valuateCatalog,
+} from "@/engine/dcfEngine";
+import {
+  computeCrossCurveAnalytics,
+  computeLiveFxSnapshot,
+} from "@/engine/analyticsEngine";
+import { buildDiscountTermStructure } from "@/engine/curveEngine";
+import {
+  parseFavorites,
+  parseGlobalScenario,
+  parseOverridesByTicker,
+  readPriceMode,
+  readRawFavorites,
+  readRawGlobalScenario,
+  readRawOverridesByTicker,
+  saveOverridesByTicker,
+  savePriceMode,
+  subscribeStorage,
+  toggleFavorite,
+} from "@/lib/storage";
+import {
+  formatCompactVolume,
+  formatDateAR,
+  formatMoney,
+  formatNumberAR,
+  formatPct,
+  formatTimeAR,
+} from "@/lib/format";
+import { BondTypeBadge, SourceBadge } from "./Badges";
+import { BondCalculatorPanel } from "./BondCalculatorPanel";
+import { BondOverridesAndFlows } from "./BondOverridesAndFlows";
+
+interface BondDetailPageClientProps {
+  initialTicker: string;
+  initialSpecies?: CalculatorSpecies;
+  remDefaults: RemDefaults;
+  catalog: BondCatalogItem[];
+  initialValuationDateISO: string;
+}
+
+const POLL_INTERVAL_MS = 15_000;
+const getServerNull = () => null;
+const getServerPriceMode = (): PriceMode => "ask";
+const subscribeNoop = () => () => {};
+
+export function BondDetailPageClient({
+  initialTicker,
+  initialSpecies,
+  remDefaults,
+  catalog,
+  initialValuationDateISO,
+}: BondDetailPageClientProps) {
+  const router = useRouter();
+
+  const rawGlobal = useSyncExternalStore(
+    subscribeStorage,
+    readRawGlobalScenario,
+    getServerNull
+  );
+  const rawOverrides = useSyncExternalStore(
+    subscribeStorage,
+    readRawOverridesByTicker,
+    getServerNull
+  );
+  const rawFavorites = useSyncExternalStore(
+    subscribeStorage,
+    readRawFavorites,
+    getServerNull
+  );
+  const priceMode = useSyncExternalStore(
+    subscribeStorage,
+    readPriceMode,
+    getServerPriceMode
+  );
+  const valuationDateISO = useSyncExternalStore(
+    subscribeNoop,
+    () => getTodayBuenosAiresISO(),
+    () => initialValuationDateISO
+  );
+
+  const [macroData, setMacroData] = useState<MacroApiResponse | null>(null);
+  const [usdYieldConvention, setUsdYieldConvention] =
+    useState<UsdYieldConvention>("tea");
+  const [quotes, setQuotes] = useState<Record<string, MarketQuote>>({});
+  const [feedSource, setFeedSource] = useState<string>("data912");
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [isLoadingQuotes, setIsLoadingQuotes] = useState<boolean>(true);
+  const [feedError, setFeedError] = useState<string | null>(null);
+
+  const usdPriceBasis: UsdPriceBasis =
+    initialSpecies === "ccl" ? "ccl" : "mep";
+
+  const effectiveRem = useMemo(
+    () => applyLiveMacroAnchor(remDefaults, macroData, valuationDateISO),
+    [remDefaults, macroData, valuationDateISO]
+  );
+
+  const globalScenario = useMemo(
+    () => parseGlobalScenario(rawGlobal, effectiveRem),
+    [rawGlobal, effectiveRem]
+  );
+
+  const overridesByTicker = useMemo(
+    () => parseOverridesByTicker(rawOverrides),
+    [rawOverrides]
+  );
+
+  const favorites = useMemo(
+    () => new Set(parseFavorites(rawFavorites)),
+    [rawFavorites]
+  );
+
+  const settlementDateISO = useMemo(
+    () => getSettlementDateTPlus1(valuationDateISO),
+    [valuationDateISO]
+  );
+
+  const loadPricesFromApi = useCallback(async () => {
+    try {
+      const res = await fetch("/api/prices", { cache: "no-store" });
+      if (!res.ok) {
+        throw new Error(`Error HTTP ${res.status} al consultar /api/prices`);
+      }
+      const data = (await res.json()) as PricesApiResponse;
+      setQuotes(data.quotes ?? {});
+      setFeedSource(data.source ?? "data912");
+      setUpdatedAt(data.updatedAt ?? new Date().toISOString());
+      setFeedError(null);
+    } catch (err) {
+      setFeedError(
+        err instanceof Error ? err.message : "No se pudieron actualizar precios"
+      );
+    } finally {
+      setIsLoadingQuotes(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const runFetch = async () => {
+      try {
+        const res = await fetch("/api/prices", { cache: "no-store" });
+        if (!res.ok) {
+          throw new Error(`Error HTTP ${res.status} al consultar /api/prices`);
+        }
+        const data = (await res.json()) as PricesApiResponse;
+        if (cancelled) return;
+        setQuotes(data.quotes ?? {});
+        setFeedSource(data.source ?? "data912");
+        setUpdatedAt(data.updatedAt ?? new Date().toISOString());
+        setFeedError(null);
+      } catch (err) {
+        if (cancelled) return;
+        setFeedError(
+          err instanceof Error
+            ? err.message
+            : "No se pudieron actualizar precios"
+        );
+      } finally {
+        if (!cancelled) {
+          setIsLoadingQuotes(false);
+        }
+      }
+    };
+
+    void runFetch();
+    const id = window.setInterval(() => {
+      void runFetch();
+    }, POLL_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const runFetchMacro = async () => {
+      try {
+        const res = await fetch("/api/macro");
+        if (!res.ok) return;
+        const data = (await res.json()) as MacroApiResponse;
+        if (!cancelled && data?.cer?.value && data?.tamarTNA?.value) {
+          setMacroData(data);
+        }
+      } catch {
+        // Fallback a rem_defaults.json
+      }
+    };
+    void runFetchMacro();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const discountTermStructure = useMemo(
+    () =>
+      buildDiscountTermStructure({
+        catalog,
+        quotes,
+        rem: effectiveRem,
+        scenario: globalScenario,
+        valuationDateISO,
+        usdPriceBasis,
+        priceMode,
+      }),
+    [
+      catalog,
+      quotes,
+      effectiveRem,
+      globalScenario,
+      valuationDateISO,
+      usdPriceBasis,
+      priceMode,
+    ]
+  );
+
+  const valuations = useMemo(
+    () =>
+      valuateCatalog({
+        catalog,
+        rem: effectiveRem,
+        globalScenario,
+        overridesByTicker,
+        quotes,
+        priceMode,
+        valuationDateISO,
+        usdPriceBasis,
+        discountCurve: discountTermStructure,
+      }),
+    [
+      catalog,
+      effectiveRem,
+      globalScenario,
+      overridesByTicker,
+      quotes,
+      priceMode,
+      valuationDateISO,
+      usdPriceBasis,
+      discountTermStructure,
+    ]
+  );
+
+  const liveFx = useMemo(
+    () => computeLiveFxSnapshot(quotes, effectiveRem.fxA3500Current),
+    [quotes, effectiveRem.fxA3500Current]
+  );
+
+  const analytics = useMemo(
+    () =>
+      computeCrossCurveAnalytics(
+        valuations,
+        effectiveRem,
+        globalScenario,
+        valuationDateISO,
+        quotes
+      ),
+    [valuations, effectiveRem, globalScenario, valuationDateISO, quotes]
+  );
+
+  const valuation = useMemo(
+    () => valuations.find((v) => v.bond.ticker === initialTicker) ?? null,
+    [valuations, initialTicker]
+  );
+
+  const handleUpdateOverride = useCallback(
+    (ticker: string, nextOverride: TickerOverride | undefined) => {
+      const current = parseOverridesByTicker(readRawOverridesByTicker());
+      const next = { ...current };
+      if (nextOverride === undefined) {
+        delete next[ticker];
+      } else {
+        next[ticker] = nextOverride;
+      }
+      saveOverridesByTicker(next);
+    },
+    []
+  );
+
+  const handleClearOverride = useCallback(
+    (ticker: string) => {
+      handleUpdateOverride(ticker, undefined);
+    },
+    [handleUpdateOverride]
+  );
+
+  const handleSelectBond = useCallback(
+    (ticker: string) => {
+      router.push(`/bono/${ticker}`);
+    },
+    [router]
+  );
+
+  if (!valuation) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-12 text-center">
+        <p className="text-sm text-slate-600">
+          No se encontró el bono <span className="font-mono font-bold">{initialTicker}</span>.
+        </p>
+        <Link
+          href="/"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C81] px-4 py-2 text-xs font-semibold text-white"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Volver al Monitor
+        </Link>
+      </div>
+    );
+  }
+
+  const { bond, displayCurrency, quote } = valuation;
+  const isFav = favorites.has(bond.ticker);
+  const spreadVsCurveBps =
+    analytics.metricsByTicker[bond.ticker]?.spreadVsCurveBps ?? null;
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Header sticky limpio */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-sm">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-6">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Monitor
+            </Link>
+
+            <div className="flex items-center gap-2">
+              <h1 className="font-mono text-lg font-bold tracking-tight text-slate-900">
+                {valuation.quoteTicker}
+              </h1>
+              <button
+                type="button"
+                aria-label={
+                  isFav
+                    ? `Quitar ${bond.ticker} de favoritos`
+                    : `Marcar ${bond.ticker} como favorito`
+                }
+                onClick={() => toggleFavorite(bond.ticker)}
+                className="rounded p-1 hover:bg-amber-50 cursor-pointer"
+              >
+                <Star
+                  className={`h-4 w-4 ${
+                    isFav ? "fill-amber-400 text-amber-500" : "text-slate-300"
+                  }`}
+                />
+              </button>
+              <BondTypeBadge type={bond.type} />
+              <SourceBadge source={valuation.source} />
+            </div>
+
+            <span className="hidden max-w-[260px] truncate text-xs text-slate-500 lg:inline">
+              {bond.name}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {liveFx.mep !== null && (
+              <div className="hidden items-center gap-1 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2 py-1 font-mono text-[11px] text-slate-600 xl:flex">
+                <span className="text-slate-400">MEP</span>
+                <span className="font-semibold text-slate-800">
+                  ${formatNumberAR(liveFx.mep, 0)}
+                </span>
+              </div>
+            )}
+
+            <div
+              className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
+              role="group"
+              aria-label="Precio de mercado de referencia"
+            >
+              {(
+                [
+                  { key: "ask" as const, label: "ASK", active: "bg-emerald-600 text-white" },
+                  { key: "mid" as const, label: "MID", active: "bg-white text-slate-900 shadow-xs" },
+                  { key: "bid" as const, label: "BID", active: "bg-rose-600 text-white" },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  onClick={() => savePriceMode(m.key)}
+                  className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                    priceMode === m.key
+                      ? m.active
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="hidden items-center gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2 py-1 text-xs text-slate-600 md:flex">
+              <Calendar className="h-3.5 w-3.5 text-slate-400" />
+              <span className="text-slate-400">T+1</span>
+              <span className="font-mono font-semibold tabular-nums text-slate-800">
+                {formatDateAR(settlementDateISO)}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2 py-1 text-xs">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  feedError
+                    ? "bg-rose-500"
+                    : isLoadingQuotes
+                      ? "bg-amber-400"
+                      : "bg-emerald-500"
+                }`}
+              />
+              <span className="font-mono text-[11px] uppercase text-slate-600">
+                {feedSource}
+              </span>
+              <span className="font-mono text-[11px] tabular-nums text-slate-400">
+                {updatedAt ? formatTimeAR(updatedAt) : "cargando…"}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLoadingQuotes(true);
+                  void loadPricesFromApi();
+                }}
+                disabled={isLoadingQuotes}
+                aria-label="Actualizar cotizaciones ahora"
+                className="ml-0.5 rounded p-0.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-800 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${isLoadingQuotes ? "animate-spin" : ""}`}
+                />
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-5 sm:px-6">
+        {feedError && (
+          <div
+            role="alert"
+            className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800"
+          >
+            <span>
+              No se pudo actualizar el feed de precios ({feedError}). Mostrando última valuación disponible.
+            </span>
+          </div>
+        )}
+
+        {/* Sub-header con identidad y puntas ejecutables */}
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+          <div className="flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:col-span-6">
+            <div>
+              <div className="text-[11px] font-medium text-slate-500">
+                {bond.name}
+                {bond.law ? ` · Ley ${bond.law}` : ""}
+              </div>
+              <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
+                <span className="font-mono text-2xl font-bold tabular-nums text-slate-900">
+                  {formatMoney(
+                    quote?.last ?? quote?.mid ?? null,
+                    displayCurrency
+                  )}
+                </span>
+                {quote?.pctChange !== undefined && quote.pctChange !== null && (
+                  <span
+                    className={`rounded px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums ${
+                      quote.pctChange > 0
+                        ? "bg-emerald-50 text-emerald-700"
+                        : quote.pctChange < 0
+                          ? "bg-rose-50 text-rose-700"
+                          : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {formatPct(quote.pctChange, 2, true)}
+                  </span>
+                )}
+                <span className="font-mono text-xs text-slate-400">
+                  Vto. {formatDateAR(bond.maturityDate)} ({valuation.daysToMaturity}d)
+                </span>
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-slate-100 pt-2.5 font-mono text-[11px] text-slate-500">
+              <span>
+                Spread{" "}
+                <strong className="text-slate-800">
+                  {formatPct(valuation.bidAskSpreadPct, 2)}
+                </strong>
+              </span>
+              <span>
+                Vol.{" "}
+                <strong className="text-slate-800">
+                  {formatCompactVolume(quote?.volume)}
+                </strong>
+              </span>
+              <span>
+                Mid{" "}
+                <strong className="text-slate-800">
+                  {formatMoney(quote?.mid ?? null, displayCurrency)}
+                </strong>
+              </span>
+            </div>
+          </div>
+
+          <div
+            className={`rounded-xl border p-4 lg:col-span-3 ${
+              valuation.isExecutableShort
+                ? "border-rose-300 bg-rose-50/75"
+                : "border-slate-200/90 bg-white"
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-rose-700">
+                <ArrowDownRight className="h-3.5 w-3.5" />
+                Shortear (@ Bid)
+              </span>
+              {valuation.isExecutableShort && (
+                <span className="rounded bg-rose-600 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
+                  EJECUTABLE
+                </span>
+              )}
+            </div>
+            <div className="mt-1.5 flex items-baseline justify-between">
+              <span className="font-mono text-lg font-bold tabular-nums text-slate-900">
+                {formatMoney(quote?.bid ?? null, displayCurrency)}
+              </span>
+              <span
+                className={`font-mono text-sm font-bold tabular-nums ${
+                  valuation.isExecutableShort
+                    ? "text-rose-700"
+                    : "text-slate-500"
+                }`}
+              >
+                {formatPct(valuation.shortEdgePct, 2, true)}
+              </span>
+            </div>
+            <div className="mt-1.5 font-mono text-[10px] text-slate-500">
+              Prof. {formatCompactVolume(quote?.bidSize)} VN · TIR{" "}
+              {formatPct(valuation.impliedTeaBid, 2)}
+            </div>
+          </div>
+
+          <div
+            className={`rounded-xl border p-4 lg:col-span-3 ${
+              valuation.isExecutableArbitrage
+                ? "border-emerald-300 bg-emerald-50/75"
+                : "border-slate-200/90 bg-white"
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                <ArrowUpRight className="h-3.5 w-3.5" />
+                Comprar (@ Ask)
+              </span>
+              {valuation.isExecutableArbitrage && (
+                <span className="rounded bg-emerald-600 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
+                  EJECUTABLE
+                </span>
+              )}
+            </div>
+            <div className="mt-1.5 flex items-baseline justify-between">
+              <span className="font-mono text-lg font-bold tabular-nums text-slate-900">
+                {formatMoney(quote?.ask ?? null, displayCurrency)}
+              </span>
+              <span
+                className={`font-mono text-sm font-bold tabular-nums ${
+                  valuation.isExecutableArbitrage
+                    ? "text-emerald-700"
+                    : "text-slate-500"
+                }`}
+              >
+                {formatPct(valuation.longEdgePct, 2, true)}
+              </span>
+            </div>
+            <div className="mt-1.5 font-mono text-[10px] text-slate-500">
+              Prof. {formatCompactVolume(quote?.askSize)} VN · TIR{" "}
+              {formatPct(valuation.impliedTeaAsk, 2)}
+            </div>
+          </div>
+        </div>
+
+        {/* Calculadora, Sensibilidad, Reinversión y Horizon Return */}
+        <BondCalculatorPanel
+          valuation={valuation}
+          catalog={catalog}
+          rem={effectiveRem}
+          globalScenario={globalScenario}
+          tickerOverride={overridesByTicker[bond.ticker]}
+          quotes={quotes}
+          liveFx={liveFx}
+          usdPriceBasis={usdPriceBasis}
+          usdYieldConvention={usdYieldConvention}
+          onChangeUsdYieldConvention={setUsdYieldConvention}
+          spreadVsCurveBps={spreadVsCurveBps}
+          initialSpecies={initialSpecies}
+          layout="page"
+          onSelectBond={handleSelectBond}
+        />
+
+        {/* Overrides Capa 3 + Payoff Dual + Flujos Proyectados auditables */}
+        <section className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5">
+          <BondOverridesAndFlows
+            valuation={valuation}
+            globalScenario={globalScenario}
+            tickerOverride={overridesByTicker[bond.ticker]}
+            onUpdateOverride={handleUpdateOverride}
+            onClearOverride={handleClearOverride}
+            showClearButton
+          />
+        </section>
+      </main>
+    </div>
+  );
+}

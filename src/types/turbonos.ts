@@ -5,7 +5,8 @@ export type BondType =
   | "DUAL_CER_TAMAR"
   | "DUAL_TAMAR_DL"
   | "DOLLAR_LINKED"
-  | "HARD_DOLLAR";
+  | "HARD_DOLLAR"
+  | "BOPREAL";
 
 export type PriceMode = "ask" | "mid" | "bid";
 
@@ -24,12 +25,19 @@ export interface MarketQuote {
   bidSize?: number | null;
   askSize?: number | null;
   volume?: number | null;
+  pctChange?: number | null;
+  operationsCount?: number | null;
 }
 
 export interface PricesApiResponse {
   source: "data912" | "pyrofex";
   updatedAt: string;
   quotes: Record<string, MarketQuote>;
+}
+
+export interface DailySeriesPoint {
+  date: string;
+  value: number;
 }
 
 /**
@@ -44,6 +52,9 @@ export interface MacroApiResponse {
   cer: MacroIndicator;
   tamarTNA: MacroIndicator;
   fxA3500?: MacroIndicator;
+  cerByDate?: Record<string, number>;
+  cerLastPublishedDate?: string;
+  tamarHistory?: DailySeriesPoint[];
   updatedAt: string;
   source?: "bcra" | "fallback";
 }
@@ -79,11 +90,28 @@ export interface RemDefaults {
   referenceLabel: string;
   cerCurrent: number;
   fxA3500Current: number;
+  cerAsOfDate?: string;
+  tamarAsOfDate?: string;
+  fxA3500AsOfDate?: string;
+  cerByDate?: Record<string, number>;
+  cerLastPublishedDate?: string;
+  tamarHistory?: DailySeriesPoint[];
   defaultDiscountRateTNA: number;
   defaultDiscountRateUSD: number;
   monthly: MonthlyMacroPoint[];
   longTerm: LongTermAssumptions;
 }
+
+export type DiscountCurveMode = "flat" | "market_curve" | "fisher_real";
+
+export type StrategyFxBasis = "a3500" | "mep" | "ccl";
+
+export type ScenarioPresetId =
+  | "rem_base"
+  | "desinflacion"
+  | "rebrote_inflacion"
+  | "salto_cambiario"
+  | "compresion_embi";
 
 /**
  * Capa 2 (Global Editable): copia editable que aplica a todos los bonos sin override.
@@ -93,8 +121,25 @@ export interface ScenarioAssumptions {
   fxA3500Current: number;
   discountRateTNA: number;
   discountRateUSD: number;
+  discountCurveMode?: DiscountCurveMode;
+  targetRealRatePct?: number;
+  longTermTamarSpreadBps?: number;
+  mepBrechaTarget12mPct?: number;
   monthly: MonthlyMacroPoint[];
   longTerm: LongTermAssumptions;
+}
+
+export interface GlobalScenarioOverrides {
+  discountRateTNA?: number;
+  discountRateUSD?: number;
+  cerCurrent?: number;
+  fxA3500Current?: number;
+  discountCurveMode?: DiscountCurveMode;
+  targetRealRatePct?: number;
+  longTermTamarSpreadBps?: number;
+  mepBrechaTarget12mPct?: number;
+  monthly?: Record<string, MonthlyMacroOverride>;
+  longTerm?: Partial<LongTermAssumptions>;
 }
 
 export interface MonthlyMacroOverride {
@@ -131,9 +176,17 @@ export interface BaseCashFlow {
   realAmortization?: number;
   realAmount?: number;
   usdAmount?: number;
+  usdInterest?: number;
+  usdAmortization?: number;
   isVariableCoupon?: boolean;
   isDualOption?: boolean;
   residualBefore?: number;
+}
+
+export interface EmbeddedPutOption {
+  date: string;
+  strikePrice: number;
+  description?: string;
 }
 
 export interface BondCatalogItem {
@@ -168,6 +221,7 @@ export interface BondCatalogItem {
   fxReference?: string;
   fxBase?: number;
   accruedValueAtAsOf?: number;
+  embeddedPut?: EmbeddedPutOption;
   notes?: string;
   cashflows: BaseCashFlow[];
 }
@@ -197,6 +251,7 @@ export interface DualPayoffBreakdown {
 
 export interface ProjectedCashFlow {
   date: string;
+  paymentDate?: string;
   label: string;
   daysFromSettlement: number;
   nominalPrincipal: number;
@@ -207,6 +262,17 @@ export interface ProjectedCashFlow {
   presentValue: number;
 }
 
+export type UsdPriceBasis = "mep" | "ccl";
+
+export type UsdYieldConvention = "tea" | "sa";
+
+export interface RateShockResult {
+  minus100: number;
+  minus50: number;
+  plus50: number;
+  plus100: number;
+}
+
 export interface BondValuation {
   bond: BondCatalogItem;
   quoteTicker: string;
@@ -215,6 +281,7 @@ export interface BondValuation {
   source: ScenarioSource;
   effectiveDiscountRateTNA: number;
   effectiveDiscountRateTEA: number;
+  discountCurveModeUsed?: DiscountCurveMode;
   effectiveCerCurrent?: number;
   effectiveFxA3500Current?: number;
   effectiveSpreadTNA?: number;
@@ -232,13 +299,503 @@ export interface BondValuation {
   shortEdgePct: number | null;
   isExecutableArbitrage: boolean;
   isExecutableShort: boolean;
+  isAnomalousQuote?: boolean;
   totalNominalFlow: number;
   daysToMaturity: number;
   impliedTEA: number | null;
   impliedTeaAsk: number | null;
   impliedTeaBid: number | null;
+  macaulayDuration: number | null;
+  modifiedDuration: number | null;
+  convexity: number | null;
+  dv01: number | null;
+  impliedTEM: number | null;
+  impliedTNA: number | null;
+  impliedTirSA: number | null;
+  realTIR: number | null;
+  usdOfficialTIR: number | null;
+  accruedInterest: number | null;
+  technicalValue: number | null;
+  cleanPrice: number | null;
+  parityPct: number | null;
+  currentYieldPct: number | null;
+  edgeBps: number | null;
+  edgePerDuration: number | null;
+  bidDepthMoney: number | null;
+  askDepthMoney: number | null;
+  tradedVolumeMoney: number | null;
+  rateShocks?: RateShockResult;
   dualPayoff?: DualPayoffBreakdown;
   projectedFlows: ProjectedCashFlow[];
   /** Meses (YYYY-MM) relevantes para proyectar los flujos de este bono */
   relevantMonths: string[];
 }
+
+export interface LiveFxSnapshot {
+  mep: number | null;
+  ccl: number | null;
+  canjePct: number | null;
+  brechaMepPct: number | null;
+  brechaCclPct: number | null;
+  mepPctChange: number | null;
+  cclPctChange: number | null;
+  sourceTicker: string | null;
+}
+
+export interface CurvePoint {
+  x: number;
+  y: number;
+}
+
+export interface CurveFitResult {
+  points: CurvePoint[];
+  predict: (x: number) => number | null;
+  spreadBpsByTicker: Record<string, number>;
+}
+
+export interface ForwardMatrixCell {
+  fromTicker: string;
+  toTicker: string;
+  daysDiff: number;
+  forwardTemPct: number;
+}
+
+export interface LecapForwardMatrix {
+  orderedTickers: string[];
+  consecutiveForwardByTicker: Record<string, number | null>;
+  matrix: Record<string, Record<string, ForwardMatrixCell>>;
+}
+
+export interface ProvincialBondItem {
+  ticker: string;
+  tickerMEP?: string;
+  tickerCCL?: string;
+  name: string;
+  province: string;
+  currency: "ARS" | "USD";
+  maturityDate?: string;
+}
+
+export interface CrossCurveBondMetrics {
+  ticker: string;
+  spreadVsCurveBps: number | null;
+  forwardToNextPct: number | null;
+  breakevenPct: number | null;
+  spreadVsFixedPct: number | null;
+  dualSwitchCondition?: string;
+  dualSwitchThresholdPct?: number | null;
+  legislationSpreadBps?: number | null;
+}
+
+export interface SovereignCurveStats {
+  medianTirPct: number | null;
+  medianDuration: number | null;
+  medianParityPct: number | null;
+  totalVolumeARS: number;
+  shortLegTirPct: number | null;
+  longLegTirPct: number | null;
+  medianLegislationSpreadBps: number | null;
+}
+
+export type FamilyKey =
+  | "SOBERANOS"
+  | "BOPREAL"
+  | "PROVINCIALES"
+  | "FIXED"
+  | "TAMAR"
+  | "DUAL"
+  | "CER"
+  | "DL";
+
+export interface CrossCurveAnalytics {
+  metricsByTicker: Record<string, CrossCurveBondMetrics>;
+  fixedTemCurve: CurveFitResult;
+  fixedTeaCurve: CurveFitResult;
+  cerRealCurve: CurveFitResult;
+  sovereignArgCurve: CurveFitResult;
+  sovereignNyCurve: CurveFitResult;
+  boprealCurve: CurveFitResult;
+  tamarCurve: CurveFitResult;
+  dualCurve: CurveFitResult;
+  dlCurve: CurveFitResult;
+  lecapForwards: LecapForwardMatrix;
+  cerConsecutiveForwards: Record<string, number | null>;
+  sovereignStats: SovereignCurveStats;
+  headlinesByFamily: Record<FamilyKey, string>;
+}
+
+export type CalculatorSpecies = "mep" | "ccl" | "ars";
+
+export type SensitivityMode = "yield" | "price";
+
+export interface CalculatorPricingFlow {
+  date: string;
+  paymentDate: string;
+  daysFromSettlement: number;
+  amount: number;
+  principal: number;
+  coupon: number;
+  label: string;
+}
+
+export interface PaybackBarItem {
+  date: string;
+  paymentDate: string;
+  label: string;
+  daysFromSettlement: number;
+  amount: number;
+  recoveryAmount: number;
+  profitAmount: number;
+  cumulativeBefore: number;
+  cumulativeAfter: number;
+  isFirst: boolean;
+  isPaybackFlow: boolean;
+}
+
+export interface BondPaybackSummary {
+  nextPaymentDays: number | null;
+  nextPaymentDate: string | null;
+  nextPaymentAmountPer100: number | null;
+  nextPaymentRecoveryPer100: number | null;
+  nextPaymentForPosition: number | null;
+  paybackDate: string | null;
+  paybackDays: number | null;
+  paybackYears: number | null;
+  totalNominalPer100: number;
+  totalReturnPer100Invested: number | null;
+  bars: PaybackBarItem[];
+}
+
+export interface BondCalculatorSnapshot {
+  species: CalculatorSpecies;
+  quoteTicker: string;
+  currency: "ARS" | "USD";
+  fxApplied: number | null;
+  yieldMode: "tea" | "real_cer" | "usd_a3500";
+  yieldConvention: UsdYieldConvention;
+  yieldLabel: string;
+  pricePer100: number;
+  yieldTeaPct: number;
+  yieldSaPct: number;
+  displayYieldPct: number;
+  temPct: number;
+  tnaPct: number;
+  accruedInterest: number;
+  technicalValue: number | null;
+  cleanPrice: number;
+  parityPct: number | null;
+  currentYieldPct: number | null;
+  macaulayDuration: number | null;
+  modifiedDuration: number | null;
+  convexity: number | null;
+  dv01: number | null;
+  nominalVN: number;
+  investmentAmount: number;
+  totalNominalForPosition: number;
+  payback: BondPaybackSummary;
+}
+
+export interface SensitivityRow {
+  isBase: boolean;
+  deltaBps: number;
+  deltaPricePct: number;
+  yieldPct: number;
+  yieldTeaPct: number;
+  exactPrice: number;
+  approxPrice: number;
+  convexityDiff: number;
+  pnlPosition: number;
+  pnlPct: number;
+}
+
+export interface ReinvestmentRow {
+  label: string;
+  reinvestRatePct: number;
+  terminalValuePer100: number;
+  realizedYieldPct: number;
+  isBaseTir: boolean;
+}
+
+export interface HorizonReturnResult {
+  horizonDays: number;
+  exitDateISO: string;
+  targetPrice: number;
+  defaultConstantYieldPrice: number;
+  exitImpliedYieldPct: number | null;
+  pricePnl: number;
+  couponsCollected: number;
+  couponsCount: number;
+  totalPnl: number;
+  simpleReturnPct: number;
+  annualizedTeaPct: number | null;
+  isPastMaturity: boolean;
+}
+
+export interface DiscountCurveNode {
+  days: number;
+  years: number;
+  spotTeaPct: number;
+  source: "lecap" | "tamar_splice" | "fisher" | "flat" | "usd_ny" | "usd_arg";
+}
+
+export interface DiscountTermStructureSummary {
+  mode: DiscountCurveMode;
+  argLawSpreadBps: number;
+  maxLecapDays: number;
+  arsPoints: DiscountCurveNode[];
+  usdNyPoints: DiscountCurveNode[];
+  usdArgPoints: DiscountCurveNode[];
+  summaryLabel: string;
+}
+
+export interface ScenarioPresetDefinition {
+  id: ScenarioPresetId;
+  label: string;
+  shortDescription: string;
+  build: (rem: RemDefaults, liveFx: LiveFxSnapshot) => ScenarioAssumptions;
+}
+
+export interface BreakevenInflationRow {
+  ticker: string;
+  maturityDate: string;
+  daysToMaturity: number;
+  realTirPct: number;
+  fixedRefTeaPct: number;
+  fixedRefSource: "fixed_curve" | "tamar_splice";
+  beiTeaPct: number;
+  beiMonthlyPct: number;
+  scenarioAvgIpcMonthlyPct: number;
+  gapMonthlyPct: number;
+  signal: "CER" | "FIXED" | "NEUTRAL";
+}
+
+export interface ImpliedDevalRow {
+  ticker: string;
+  maturityDate: string;
+  daysToMaturity: number;
+  usdOfficialTirPct: number;
+  arsRefTeaPct: number;
+  arsRefSource: "fixed_curve" | "tamar_splice";
+  impliedDevalTeaPct: number;
+  impliedDevalMonthlyPct: number;
+  impliedFxAtMaturity: number;
+  scenarioAvgDevalMonthlyPct: number;
+  scenarioFxAtMaturity: number;
+  gapMonthlyPct: number;
+  signal: "DL" | "FIXED" | "NEUTRAL";
+}
+
+export interface CarryTradeRow {
+  ticker: string;
+  quoteTicker: string;
+  bondType: BondType;
+  maturityDate: string;
+  daysToMaturity: number;
+  marketPrice: number;
+  impliedArsTeaPct: number;
+  impliedArsTemPct: number;
+  spotFx: number;
+  breakevenFx: number;
+  cushionVsSpotPct: number;
+  projectedFxAtMaturity: number;
+  marginVsScenarioPct: number;
+  projectedUsdDirectPct: number;
+  projectedUsdTeaPct: number;
+}
+
+export interface StrategiesAnalytics {
+  beiRows: BreakevenInflationRow[];
+  devalRows: ImpliedDevalRow[];
+  carryRows: CarryTradeRow[];
+  fxBasis: StrategyFxBasis;
+  spotFxUsed: number;
+  currentBrechaPct: number;
+  targetBrecha12mPct: number;
+  headlineBei: string;
+  headlineDeval: string;
+  headlineCarry: string;
+}
+
+export interface DualOptionVolConfig {
+  volCerPct: number;
+  volTamarPct: number;
+  volDlPct: number;
+  corrCerTamar: number;
+  corrDlTamar: number;
+}
+
+export interface DualOptionPricing {
+  legALabel: string;
+  legBLabel: string;
+  legAPV: number;
+  legBPV: number;
+  intrinsicPV: number;
+  timeValuePV: number;
+  totalOptionPV: number;
+  timeValuePctOfIntrinsic: number;
+  timeValuePctOfMarket: number | null;
+  deltaLegA: number;
+  deltaLegB: number;
+  probLegAWins: number;
+  spreadVolPct: number;
+  volAPct: number;
+  volBPct: number;
+  correlation: number;
+  yearsToMaturity: number;
+}
+
+export interface EmbeddedPutAnalysis {
+  putDate: string;
+  putPaymentDate: string;
+  daysToPut: number;
+  strikePrice: number;
+  ytmPct: number | null;
+  ytpPct: number | null;
+  ytwPct: number | null;
+  ytbPct: number | null;
+  mdToMaturity: number | null;
+  mdToPut: number | null;
+  isPutInTheMoney: boolean;
+  recommendedExercise: "PUT" | "HOLD_TO_MATURITY";
+  putFloorValuePV: number;
+  pvToMaturity: number;
+  pvToPut: number;
+  description?: string;
+}
+
+export interface ExecutionCostConfig {
+  brokerFeeBps: number;
+  bymaFeeBps: number;
+  shortBorrowTnaPct: number;
+  shortHorizonDays: number;
+}
+
+export interface NetExecutionMetrics {
+  totalOneWayBps: number;
+  effectiveAsk: number | null;
+  effectiveBidRotate: number | null;
+  netLongEdge: number | null;
+  netLongEdgePct: number | null;
+  isNetLongExecutable: boolean;
+  netRotateEdge: number | null;
+  netRotateEdgePct: number | null;
+  isNetRotateExecutable: boolean;
+  borrowCostPct: number;
+  netShortWithBorrowPct: number | null;
+  isNetShortExecutable: boolean;
+}
+
+export type SwitchSizingMode = "cash_neutral" | "dv01_neutral";
+
+export interface SwitchSimulationResult {
+  sellTicker: string;
+  buyTicker: string;
+  sellQuoteTicker: string;
+  buyQuoteTicker: string;
+  sellCurrency: "ARS" | "USD";
+  buyCurrency: "ARS" | "USD";
+  fxConversionUsed: number | null;
+  sizingMode: SwitchSizingMode;
+  nominalSellVN: number;
+  nominalBuyVN: number;
+  switchRatio: number;
+  sellBidGross: number;
+  sellBidNet: number;
+  buyAskGross: number;
+  buyAskNet: number;
+  sellGrossProceeds: number;
+  sellNetProceeds: number;
+  buyGrossCost: number;
+  buyNetCost: number;
+  cashDeltaInBuyCurrency: number;
+  totalFeesInBuyCurrency: number;
+  totalFrictionBps: number;
+  sellYieldPct: number | null;
+  buyYieldPct: number | null;
+  yieldPickupGrossBps: number | null;
+  yieldPickupNetBps: number | null;
+  yieldMetricLabel: string;
+  netPvGainInBuyCurrency: number;
+  netPvGainPct: number;
+  deltaModDuration: number | null;
+  deltaParityPct: number | null;
+  maxExecutableSellVN: number | null;
+  maxExecutableMoneySell: number | null;
+  limitingLeg: "sell_bid" | "buy_ask" | "unknown";
+  exceedsTopOfBook: boolean;
+}
+
+export interface MaturityYearBucket {
+  year: number;
+  capitalUsdM: number;
+  interestUsdM: number;
+  totalUsdM: number;
+}
+
+export interface UpcomingPaymentGroup {
+  date: string;
+  totalUsdM: number;
+  capitalUsdM: number;
+  interestUsdM: number;
+  tickers: string[];
+}
+
+export interface PaymentScheduleRow {
+  date: string;
+  contractualDate: string;
+  ticker: string;
+  familyLabel: string;
+  law: string;
+  currency: "ARS" | "USD";
+  residualPct: number;
+  couponPer100: number;
+  amortizationPer100: number;
+  totalPer100: number;
+  stockAmountUsdM: number | null;
+}
+
+export interface MaturitiesAnalytics {
+  byYear: MaturityYearBucket[];
+  upcomingUsd: UpcomingPaymentGroup[];
+  scheduleRows: PaymentScheduleRow[];
+  totalCapitalUsdM: number;
+  totalInterestUsdM: number;
+  next12mUsdM: number;
+  lastPaymentDate: string | null;
+  bondCount: number;
+}
+
+export interface VolumeFamilyBucket {
+  key: string;
+  label: string;
+  color: string;
+  volumeArsM: number;
+  shareExAl30Pct: number;
+  bondCount: number;
+  operationsCount: number;
+}
+
+export interface TopVolumeBondRow {
+  ticker: string;
+  familyLabel: string;
+  color: string;
+  volumeArsM: number;
+  volumeUsdM: number | null;
+  pctChange: number | null;
+  operationsCount: number | null;
+  isAl30: boolean;
+}
+
+export interface VolumeAnalytics {
+  families: VolumeFamilyBucket[];
+  totalExAl30ArsM: number;
+  al30TotalArsM: number;
+  al30Breakdown: { arsM: number; mepM: number; cclM: number };
+  grandTotalArsM: number;
+  al30ShareOfGrandTotalPct: number;
+  topBonds: TopVolumeBondRow[];
+  headline: string;
+}
+
+
+

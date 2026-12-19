@@ -2,7 +2,7 @@
   "_metadata": {
     "project": "TURBONOS",
     "asOfDate": "2026-12-18",
-    "totalBonds": 55,
+    "totalBonds": 74,
     "priceUnitConvention": "Todos los flujos están expresados cada 100 de Valor Nominal Original (VNO 100), igual que las cotizaciones de BYMA / Data912.",
     "categories": {
       "FIXED": "LECAPs, BONCAPs y BONTE en pesos a tasa fija (flujos nominales exactos en ARS).",
@@ -11,7 +11,8 @@
       "DUAL_CER_TAMAR": "Bonos Duales que pagan al vencimiento max(ajuste CER, capitalización TAMAR + spread).",
       "DUAL_TAMAR_DL": "Bonos Duales que pagan al vencimiento max(TAMAR, devaluación A3500).",
       "DOLLAR_LINKED": "Letras y Bonos atados al tipo de cambio oficial BCRA A3500 (flujo en USD convertido al TCO proyectado).",
-      "HARD_DOLLAR": "Soberanos en dólares (Ley Argentina y Ley Nueva York). Usar tickerMEP (ej. AL30D, GD30D) para valuar directo en USD."
+      "HARD_DOLLAR": "Soberanos en dólares (Ley Argentina y Ley Nueva York). Usar tickerMEP (ej. AL30D, GD30D) para valuar directo en USD.",
+      "BOPREAL": "Bonos del BCRA en dólares (BOPREAL Serie 1 y Serie 4). Usar tickerMEP (ej. BPA7D, BPA8D) para valuar directo en USD."
     },
     "remBaselineNov2026": {
       "source": "BCRA REM (Noviembre 2026)",
@@ -265,7 +266,12 @@
           "amortization": 100,
           "amount": 114.75
         }
-      ]
+      ],
+      "embeddedPut": {
+        "date": "2027-05-30",
+        "strikePrice": 100,
+        "description": "Opción PUT a favor del tenedor a los 2 años de emisión (30/05/2027) a paridad 100 + cupón."
+      }
     },
     {
       "ticker": "X29E7",
@@ -856,19 +862,623 @@
       ]
     },
     {
+      "ticker": "TX31",
+      "name": "BONCER 2.50% 30/11/2031",
+      "type": "CER",
+      "subType": "BONCER_COUPON",
+      "currency": "ARS",
+      "law": "ARG",
+      "issueDate": "2022-05-31",
+      "maturityDate": "2031-11-30",
+      "cerBase": 47.3827,
+      "cerLagBusinessDays": 10,
+      "couponTNA": 0.025,
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-05-31",
+          "realInterest": 1.25,
+          "realAmortization": 10,
+          "realAmount": 11.25
+        },
+        {
+          "date": "2027-11-30",
+          "realInterest": 1.125,
+          "realAmortization": 10,
+          "realAmount": 11.125
+        },
+        {
+          "date": "2028-05-31",
+          "realInterest": 1,
+          "realAmortization": 10,
+          "realAmount": 11
+        },
+        {
+          "date": "2028-11-30",
+          "realInterest": 0.875,
+          "realAmortization": 10,
+          "realAmount": 10.875
+        },
+        {
+          "date": "2029-05-31",
+          "realInterest": 0.75,
+          "realAmortization": 10,
+          "realAmount": 10.75
+        },
+        {
+          "date": "2029-11-30",
+          "realInterest": 0.625,
+          "realAmortization": 10,
+          "realAmount": 10.625
+        },
+        {
+          "date": "2030-05-31",
+          "realInterest": 0.5,
+          "realAmortization": 10,
+          "realAmount": 10.5
+        },
+        {
+          "date": "2030-11-30",
+          "realInterest": 0.375,
+          "realAmortization": 10,
+          "realAmount": 10.375
+        },
+        {
+          "date": "2031-05-31",
+          "realInterest": 0.25,
+          "realAmortization": 10,
+          "realAmount": 10.25
+        },
+        {
+          "date": "2031-11-30",
+          "realInterest": 0.125,
+          "realAmortization": 10,
+          "realAmount": 10.125
+        }
+      ]
+    },
+    {
+      "ticker": "CUAP",
+      "name": "Cuasipar Pesos CER 3.31% 31/12/2045",
+      "type": "CER",
+      "subType": "BONCER_COUPON",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2045-12-31",
+      "cerBase": 1.4666,
+      "capitalizationFactor": 1.38859275,
+      "cerLagBusinessDays": 10,
+      "couponTNA": 0.0331,
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2026-12-31",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2027-06-30",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2027-12-31",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2028-06-30",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2028-12-31",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2029-06-30",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2029-12-31",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2030-06-30",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2030-12-31",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2031-06-30",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2031-12-31",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2032-06-30",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2032-12-31",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2033-06-30",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2033-12-31",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2034-06-30",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2034-12-31",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2035-06-30",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2035-12-31",
+          "realInterest": 2.2981,
+          "realAmortization": 0,
+          "realAmount": 2.2981
+        },
+        {
+          "date": "2036-06-30",
+          "realInterest": 2.2981,
+          "realAmortization": 6.943,
+          "realAmount": 9.2411
+        },
+        {
+          "date": "2036-12-31",
+          "realInterest": 2.1832,
+          "realAmortization": 6.943,
+          "realAmount": 9.1262
+        },
+        {
+          "date": "2037-06-30",
+          "realInterest": 2.0683,
+          "realAmortization": 6.943,
+          "realAmount": 9.0113
+        },
+        {
+          "date": "2037-12-31",
+          "realInterest": 1.9534,
+          "realAmortization": 6.943,
+          "realAmount": 8.8964
+        },
+        {
+          "date": "2038-06-30",
+          "realInterest": 1.8385,
+          "realAmortization": 6.943,
+          "realAmount": 8.7815
+        },
+        {
+          "date": "2038-12-31",
+          "realInterest": 1.7236,
+          "realAmortization": 6.943,
+          "realAmount": 8.6666
+        },
+        {
+          "date": "2039-06-30",
+          "realInterest": 1.6087,
+          "realAmortization": 6.943,
+          "realAmount": 8.5517
+        },
+        {
+          "date": "2039-12-31",
+          "realInterest": 1.4938,
+          "realAmortization": 6.943,
+          "realAmount": 8.4368
+        },
+        {
+          "date": "2040-06-30",
+          "realInterest": 1.3789,
+          "realAmortization": 6.943,
+          "realAmount": 8.3219
+        },
+        {
+          "date": "2040-12-31",
+          "realInterest": 1.264,
+          "realAmortization": 6.943,
+          "realAmount": 8.207
+        },
+        {
+          "date": "2041-06-30",
+          "realInterest": 1.1491,
+          "realAmortization": 6.943,
+          "realAmount": 8.0921
+        },
+        {
+          "date": "2041-12-31",
+          "realInterest": 1.0342,
+          "realAmortization": 6.943,
+          "realAmount": 7.9772
+        },
+        {
+          "date": "2042-06-30",
+          "realInterest": 0.9192,
+          "realAmortization": 6.943,
+          "realAmount": 7.8622
+        },
+        {
+          "date": "2042-12-31",
+          "realInterest": 0.8043,
+          "realAmortization": 6.943,
+          "realAmount": 7.7473
+        },
+        {
+          "date": "2043-06-30",
+          "realInterest": 0.6894,
+          "realAmortization": 6.943,
+          "realAmount": 7.6324
+        },
+        {
+          "date": "2043-12-31",
+          "realInterest": 0.5745,
+          "realAmortization": 6.943,
+          "realAmount": 7.5175
+        },
+        {
+          "date": "2044-06-30",
+          "realInterest": 0.4596,
+          "realAmortization": 6.943,
+          "realAmount": 7.4026
+        },
+        {
+          "date": "2044-12-31",
+          "realInterest": 0.3447,
+          "realAmortization": 6.943,
+          "realAmount": 7.2877
+        },
+        {
+          "date": "2045-06-30",
+          "realInterest": 0.2298,
+          "realAmortization": 6.943,
+          "realAmount": 7.1728
+        },
+        {
+          "date": "2045-12-31",
+          "realInterest": 0.1149,
+          "realAmortization": 6.943,
+          "realAmount": 7.0579
+        }
+      ]
+    },
+    {
+      "ticker": "DIP0",
+      "name": "Discount Pesos CER 2010 5.83% 31/12/2033",
+      "type": "CER",
+      "subType": "BONCER_COUPON",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2033-12-31",
+      "cerBase": 1.4666,
+      "capitalizationFactor": 1.40203595,
+      "cerLagBusinessDays": 10,
+      "couponTNA": 0.0583,
+      "residualPct": 75,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2026-12-31",
+          "realInterest": 3.0652,
+          "realAmortization": 7.0102,
+          "realAmount": 10.0754
+        },
+        {
+          "date": "2027-06-30",
+          "realInterest": 2.8609,
+          "realAmortization": 7.0102,
+          "realAmount": 9.8711
+        },
+        {
+          "date": "2027-12-31",
+          "realInterest": 2.6565,
+          "realAmortization": 7.0102,
+          "realAmount": 9.6667
+        },
+        {
+          "date": "2028-06-30",
+          "realInterest": 2.4522,
+          "realAmortization": 7.0102,
+          "realAmount": 9.4624
+        },
+        {
+          "date": "2028-12-31",
+          "realInterest": 2.2478,
+          "realAmortization": 7.0102,
+          "realAmount": 9.258
+        },
+        {
+          "date": "2029-06-30",
+          "realInterest": 2.0435,
+          "realAmortization": 7.0102,
+          "realAmount": 9.0537
+        },
+        {
+          "date": "2029-12-31",
+          "realInterest": 1.8391,
+          "realAmortization": 7.0102,
+          "realAmount": 8.8493
+        },
+        {
+          "date": "2030-06-30",
+          "realInterest": 1.6348,
+          "realAmortization": 7.0102,
+          "realAmount": 8.645
+        },
+        {
+          "date": "2030-12-31",
+          "realInterest": 1.4304,
+          "realAmortization": 7.0102,
+          "realAmount": 8.4406
+        },
+        {
+          "date": "2031-06-30",
+          "realInterest": 1.2261,
+          "realAmortization": 7.0102,
+          "realAmount": 8.2363
+        },
+        {
+          "date": "2031-12-31",
+          "realInterest": 1.0217,
+          "realAmortization": 7.0102,
+          "realAmount": 8.0319
+        },
+        {
+          "date": "2032-06-30",
+          "realInterest": 0.8174,
+          "realAmortization": 7.0102,
+          "realAmount": 7.8276
+        },
+        {
+          "date": "2032-12-31",
+          "realInterest": 0.613,
+          "realAmortization": 7.0102,
+          "realAmount": 7.6232
+        },
+        {
+          "date": "2033-06-30",
+          "realInterest": 0.4087,
+          "realAmortization": 7.0102,
+          "realAmount": 7.4189
+        },
+        {
+          "date": "2033-12-31",
+          "realInterest": 0.2043,
+          "realAmortization": 7.0102,
+          "realAmount": 7.2145
+        }
+      ]
+    },
+    {
+      "ticker": "PAP0",
+      "name": "Par Pesos CER 2010 Step-Up 31/12/2038",
+      "type": "CER",
+      "subType": "BONCER_COUPON",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2038-12-31",
+      "cerBase": 1.4666,
+      "cerLagBusinessDays": 10,
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-03-31",
+          "realInterest": 0.885,
+          "realAmortization": 0,
+          "realAmount": 0.885
+        },
+        {
+          "date": "2027-09-30",
+          "realInterest": 0.885,
+          "realAmortization": 0,
+          "realAmount": 0.885
+        },
+        {
+          "date": "2028-03-31",
+          "realInterest": 0.885,
+          "realAmortization": 0,
+          "realAmount": 0.885
+        },
+        {
+          "date": "2028-09-30",
+          "realInterest": 0.885,
+          "realAmortization": 0,
+          "realAmount": 0.885
+        },
+        {
+          "date": "2029-03-31",
+          "realInterest": 0.885,
+          "realAmortization": 0,
+          "realAmount": 0.885
+        },
+        {
+          "date": "2029-09-30",
+          "realInterest": 1.24,
+          "realAmortization": 5,
+          "realAmount": 6.24
+        },
+        {
+          "date": "2030-03-31",
+          "realInterest": 1.178,
+          "realAmortization": 5,
+          "realAmount": 6.178
+        },
+        {
+          "date": "2030-09-30",
+          "realInterest": 1.116,
+          "realAmortization": 5,
+          "realAmount": 6.116
+        },
+        {
+          "date": "2031-03-31",
+          "realInterest": 1.054,
+          "realAmortization": 5,
+          "realAmount": 6.054
+        },
+        {
+          "date": "2031-09-30",
+          "realInterest": 0.992,
+          "realAmortization": 5,
+          "realAmount": 5.992
+        },
+        {
+          "date": "2032-03-31",
+          "realInterest": 0.93,
+          "realAmortization": 5,
+          "realAmount": 5.93
+        },
+        {
+          "date": "2032-09-30",
+          "realInterest": 0.868,
+          "realAmortization": 5,
+          "realAmount": 5.868
+        },
+        {
+          "date": "2033-03-31",
+          "realInterest": 0.806,
+          "realAmortization": 5,
+          "realAmount": 5.806
+        },
+        {
+          "date": "2033-09-30",
+          "realInterest": 0.744,
+          "realAmortization": 5,
+          "realAmount": 5.744
+        },
+        {
+          "date": "2034-03-31",
+          "realInterest": 0.682,
+          "realAmortization": 5,
+          "realAmount": 5.682
+        },
+        {
+          "date": "2034-09-30",
+          "realInterest": 0.62,
+          "realAmortization": 5,
+          "realAmount": 5.62
+        },
+        {
+          "date": "2035-03-31",
+          "realInterest": 0.558,
+          "realAmortization": 5,
+          "realAmount": 5.558
+        },
+        {
+          "date": "2035-09-30",
+          "realInterest": 0.496,
+          "realAmortization": 5,
+          "realAmount": 5.496
+        },
+        {
+          "date": "2036-03-31",
+          "realInterest": 0.434,
+          "realAmortization": 5,
+          "realAmount": 5.434
+        },
+        {
+          "date": "2036-09-30",
+          "realInterest": 0.372,
+          "realAmortization": 5,
+          "realAmount": 5.372
+        },
+        {
+          "date": "2037-03-31",
+          "realInterest": 0.31,
+          "realAmortization": 5,
+          "realAmount": 5.31
+        },
+        {
+          "date": "2037-09-30",
+          "realInterest": 0.248,
+          "realAmortization": 5,
+          "realAmount": 5.248
+        },
+        {
+          "date": "2038-03-31",
+          "realInterest": 0.186,
+          "realAmortization": 5,
+          "realAmount": 5.186
+        },
+        {
+          "date": "2038-09-30",
+          "realInterest": 0.124,
+          "realAmortization": 5,
+          "realAmount": 5.124
+        },
+        {
+          "date": "2038-12-31",
+          "realInterest": 0.031,
+          "realAmortization": 5,
+          "realAmount": 5.031
+        }
+      ]
+    },
+    {
       "ticker": "M10Y7",
-      "name": "LETAMAR (Letra a Tasa TAMAR) 10/05/2027",
+      "name": "Letra TAMAR + 4.00% 10/05/2027",
       "type": "TAMAR",
       "subType": "LETAMAR",
       "currency": "ARS",
       "law": "ARG",
       "issueDate": "2026-11-30",
       "maturityDate": "2027-05-10",
-      "spreadTNA": 0,
+      "spreadTNA": 0.04,
       "compounding": "MONTHLY_TEM_CAPITALIZED",
       "dayCount": "30/360",
       "priceUnit": 100,
-      "notes": "Capitaliza mensualmente TAMAR TEM (base 30/360) con promedio aritmético simple BCRA desde 10 días hábiles antes de emisión (30/11/2026) hasta 10 días hábiles antes del vencimiento.",
+      "notes": "Capitaliza mensualmente TAMAR TEM + margen de 4,00% TNA (base 30/360) con promedio aritmético simple BCRA desde 10 días hábiles antes de emisión (30/11/2026) hasta 10 días hábiles antes del vencimiento.",
       "cashflows": [
         {
           "date": "2027-05-10",
@@ -876,7 +1486,7 @@
           "isVariableCoupon": true
         }
       ],
-      "accruedValueAtAsOf": 101.21,
+      "accruedValueAtAsOf": 101.33,
       "tamarLagBusinessDays": 10,
       "historicalTamarAvgTNA": 24.3352,
       "historicalTamarObsDays": 22,
@@ -908,6 +1518,136 @@
       "historicalTamarAvgTNA": 23.7585,
       "historicalTamarObsDays": 184,
       "historicalTamarAsOf": "2026-12-17"
+    },
+    {
+      "ticker": "TMF27",
+      "name": "Bono TAMAR + 6.50% 26/02/2027",
+      "type": "TAMAR",
+      "subType": "BONO_TAMAR",
+      "currency": "ARS",
+      "law": "ARG",
+      "issueDate": "2026-02-13",
+      "maturityDate": "2027-02-26",
+      "tamarLagBusinessDays": 10,
+      "spreadTNA": 0.065,
+      "historicalTamarAvgTNA": 24.8643,
+      "historicalTamarObsDays": 211,
+      "historicalTamarAsOf": "2026-12-17",
+      "accruedValueAtAsOf": 129.86,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "notes": "Capitaliza TAMAR TEM + margen de 6,50% TNA (base 30/360) con promedio aritmético simple BCRA desde 10 días hábiles antes de emisión (13/02/2026) hasta 10 días hábiles antes del vencimiento.",
+      "cashflows": [
+        {
+          "date": "2027-02-26",
+          "amortization": 100,
+          "isVariableCoupon": true
+        }
+      ]
+    },
+    {
+      "ticker": "M30A7",
+      "name": "Letra TAMAR + 2.50% 30/04/2027",
+      "type": "TAMAR",
+      "subType": "LETAMAR",
+      "currency": "ARS",
+      "law": "ARG",
+      "issueDate": "2026-11-13",
+      "maturityDate": "2027-04-30",
+      "tamarLagBusinessDays": 10,
+      "spreadTNA": 0.025,
+      "historicalTamarAvgTNA": 24.2694,
+      "historicalTamarObsDays": 29,
+      "historicalTamarAsOf": "2026-12-17",
+      "accruedValueAtAsOf": 102.53,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "notes": "Capitaliza TAMAR TEM + margen de 2,50% TNA (base 30/360) con promedio aritmético simple BCRA desde 10 días hábiles antes de emisión (13/11/2026) hasta 10 días hábiles antes del vencimiento.",
+      "cashflows": [
+        {
+          "date": "2027-04-30",
+          "amortization": 100,
+          "isVariableCoupon": true
+        }
+      ]
+    },
+    {
+      "ticker": "TML27",
+      "name": "Bono TAMAR + 5.40% 30/07/2027",
+      "type": "TAMAR",
+      "subType": "BONO_TAMAR",
+      "currency": "ARS",
+      "law": "ARG",
+      "issueDate": "2026-06-30",
+      "maturityDate": "2027-07-30",
+      "tamarLagBusinessDays": 10,
+      "spreadTNA": 0.054,
+      "historicalTamarAvgTNA": 23.7205,
+      "historicalTamarObsDays": 123,
+      "historicalTamarAsOf": "2026-12-17",
+      "accruedValueAtAsOf": 114.27,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "notes": "Capitaliza TAMAR TEM + margen de 5,40% TNA (base 30/360) con promedio aritmético simple BCRA desde 10 días hábiles antes de emisión (30/06/2026) hasta 10 días hábiles antes del vencimiento.",
+      "cashflows": [
+        {
+          "date": "2027-07-30",
+          "amortization": 100,
+          "isVariableCoupon": true
+        }
+      ]
+    },
+    {
+      "ticker": "TMF28",
+      "name": "Bono TAMAR + 6.50% 25/02/2028",
+      "type": "TAMAR",
+      "subType": "BONO_TAMAR",
+      "currency": "ARS",
+      "law": "ARG",
+      "issueDate": "2026-04-17",
+      "maturityDate": "2028-02-25",
+      "tamarLagBusinessDays": 10,
+      "spreadTNA": 0.065,
+      "historicalTamarAvgTNA": 23.4778,
+      "historicalTamarObsDays": 172,
+      "historicalTamarAsOf": "2026-12-17",
+      "accruedValueAtAsOf": 121.81,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "notes": "Capitaliza TAMAR TEM + margen de 6,50% TNA (base 30/360) con promedio aritmético simple BCRA desde 10 días hábiles antes de emisión (17/04/2026) hasta 10 días hábiles antes del vencimiento.",
+      "cashflows": [
+        {
+          "date": "2028-02-25",
+          "amortization": 100,
+          "isVariableCoupon": true
+        }
+      ]
+    },
+    {
+      "ticker": "TMG28",
+      "name": "Bono TAMAR + 6.90% 31/08/2028",
+      "type": "TAMAR",
+      "subType": "BONO_TAMAR",
+      "currency": "ARS",
+      "law": "ARG",
+      "issueDate": "2026-04-30",
+      "maturityDate": "2028-08-31",
+      "tamarLagBusinessDays": 10,
+      "spreadTNA": 0.069,
+      "historicalTamarAvgTNA": 23.4314,
+      "historicalTamarObsDays": 163,
+      "historicalTamarAsOf": "2026-12-17",
+      "accruedValueAtAsOf": 120.77,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "notes": "Capitaliza TAMAR TEM + margen de 6,90% TNA (base 30/360) con promedio aritmético simple BCRA desde 10 días hábiles antes de emisión (30/04/2026) hasta 10 días hábiles antes del vencimiento.",
+      "cashflows": [
+        {
+          "date": "2028-08-31",
+          "amortization": 100,
+          "isVariableCoupon": true
+        }
+      ]
     },
     {
       "ticker": "TXMJ8",
@@ -992,6 +1732,62 @@
       "historicalTamarAvgTNA": 23.4314,
       "historicalTamarObsDays": 163,
       "historicalTamarAsOf": "2026-12-17"
+    },
+    {
+      "ticker": "TXMD9",
+      "name": "Bono Dual CER / TAMAR + 3.00% 14/12/2029",
+      "type": "DUAL_CER_TAMAR",
+      "subType": "DUAL_CER_TAMAR",
+      "currency": "ARS",
+      "law": "ARG",
+      "issueDate": "2026-06-12",
+      "maturityDate": "2029-12-14",
+      "cerBase": 779.8864,
+      "cerLagBusinessDays": 10,
+      "tamarLagBusinessDays": 10,
+      "spreadTNA": 0.03,
+      "historicalTamarAvgTNA": 23.577,
+      "historicalTamarObsDays": 134,
+      "historicalTamarAsOf": "2026-12-17",
+      "accruedValueAtAsOf": 114.45,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "notes": "Emisión original 12/06/2026. Paga al vencimiento el máximo entre: (i) CER (lag 10d hábiles, base 29/05/2026 = 779,8864) y (ii) TAMAR TEM + 3,00% TNA (promedio aritmético vida total en base 30/360, lag 10d hábiles).",
+      "cashflows": [
+        {
+          "date": "2029-12-14",
+          "amortization": 100,
+          "isDualOption": true
+        }
+      ]
+    },
+    {
+      "ticker": "TXMJ0",
+      "name": "Bono Dual CER / TAMAR + 3.00% 28/06/2030",
+      "type": "DUAL_CER_TAMAR",
+      "subType": "DUAL_CER_TAMAR",
+      "currency": "ARS",
+      "law": "ARG",
+      "issueDate": "2026-06-12",
+      "maturityDate": "2030-06-28",
+      "cerBase": 779.8864,
+      "cerLagBusinessDays": 10,
+      "tamarLagBusinessDays": 10,
+      "spreadTNA": 0.03,
+      "historicalTamarAvgTNA": 23.577,
+      "historicalTamarObsDays": 134,
+      "historicalTamarAsOf": "2026-12-17",
+      "accruedValueAtAsOf": 114.45,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "notes": "Emisión original 12/06/2026. Paga al vencimiento el máximo entre: (i) CER (lag 10d hábiles, base 29/05/2026 = 779,8864) y (ii) TAMAR TEM + 3,00% TNA (promedio aritmético vida total en base 30/360, lag 10d hábiles).",
+      "cashflows": [
+        {
+          "date": "2030-06-28",
+          "amortization": 100,
+          "isDualOption": true
+        }
+      ]
     },
     {
       "ticker": "TMVE8",
@@ -1142,6 +1938,40 @@
       "cashflows": [
         {
           "date": "2028-12-15",
+          "usdAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "D30N7",
+      "name": "LELINK Cero Cupón 30/11/2027",
+      "type": "DOLLAR_LINKED",
+      "subType": "LELINK",
+      "currency": "USD_LINKED_ARS",
+      "law": "ARG",
+      "maturityDate": "2027-11-30",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-11-30",
+          "usdAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZV28",
+      "name": "Bono Dollar Linked Cero Cupón 30/06/2028",
+      "type": "DOLLAR_LINKED",
+      "subType": "BONO_DL",
+      "currency": "USD_LINKED_ARS",
+      "law": "ARG",
+      "maturityDate": "2028-06-30",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2028-06-30",
           "usdAmount": 100
         }
       ]
@@ -3325,6 +4155,209 @@
           "interest": 3.25,
           "amortization": 100,
           "amount": 103.25
+        }
+      ]
+    },
+    {
+      "ticker": "BPOA7",
+      "tickerMEP": "BPA7D",
+      "tickerCCL": "BPA7C",
+      "name": "BOPREAL Serie 1-A 5.00% 31/10/2027",
+      "type": "BOPREAL",
+      "subType": "BOPREAL_S1",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2027-10-31",
+      "couponTNA": 0.05,
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-04-30",
+          "interest": 2.5,
+          "amortization": 50,
+          "amount": 52.5
+        },
+        {
+          "date": "2027-10-31",
+          "interest": 1.25,
+          "amortization": 50,
+          "amount": 51.25
+        }
+      ]
+    },
+    {
+      "ticker": "BPOB7",
+      "tickerMEP": "BPB7D",
+      "tickerCCL": "BPB7C",
+      "name": "BOPREAL Serie 1-B 5.00% 31/10/2027",
+      "type": "BOPREAL",
+      "subType": "BOPREAL_S1",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2027-10-31",
+      "couponTNA": 0.05,
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-04-30",
+          "interest": 2.5,
+          "amortization": 50,
+          "amount": 52.5
+        },
+        {
+          "date": "2027-10-31",
+          "interest": 1.25,
+          "amortization": 50,
+          "amount": 51.25
+        }
+      ]
+    },
+    {
+      "ticker": "BPOC7",
+      "tickerMEP": "BPC7D",
+      "tickerCCL": "BPC7C",
+      "name": "BOPREAL Serie 1-C 5.00% 31/10/2027",
+      "type": "BOPREAL",
+      "subType": "BOPREAL_S1",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2027-10-31",
+      "couponTNA": 0.05,
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-04-30",
+          "interest": 2.5,
+          "amortization": 50,
+          "amount": 52.5
+        },
+        {
+          "date": "2027-10-31",
+          "interest": 1.25,
+          "amortization": 50,
+          "amount": 51.25
+        }
+      ]
+    },
+    {
+      "ticker": "BPOD7",
+      "tickerMEP": "BPD7D",
+      "tickerCCL": "BPD7C",
+      "name": "BOPREAL Serie 1-D 5.00% 31/10/2027",
+      "type": "BOPREAL",
+      "subType": "BOPREAL_S1",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2027-10-31",
+      "couponTNA": 0.05,
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-04-30",
+          "interest": 2.5,
+          "amortization": 50,
+          "amount": 52.5
+        },
+        {
+          "date": "2027-10-31",
+          "interest": 1.25,
+          "amortization": 50,
+          "amount": 51.25
+        }
+      ]
+    },
+    {
+      "ticker": "BPOA8",
+      "tickerMEP": "BPA8D",
+      "tickerCCL": "BPA8C",
+      "name": "BOPREAL Serie 4-A 3.00% 31/10/2028",
+      "type": "BOPREAL",
+      "subType": "BOPREAL_S4",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2028-10-31",
+      "couponTNA": 0.03,
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "embeddedPut": {
+        "date": "2028-04-30",
+        "strikePrice": 100,
+        "description": "Opción de rescate anticipado / uso impositivo desde 30/04/2028."
+      },
+      "cashflows": [
+        {
+          "date": "2027-04-30",
+          "interest": 1.5,
+          "amortization": 0,
+          "amount": 1.5
+        },
+        {
+          "date": "2027-10-31",
+          "interest": 1.5,
+          "amortization": 0,
+          "amount": 1.5
+        },
+        {
+          "date": "2028-04-30",
+          "interest": 1.5,
+          "amortization": 0,
+          "amount": 1.5
+        },
+        {
+          "date": "2028-10-31",
+          "interest": 1.5,
+          "amortization": 100,
+          "amount": 101.5
+        }
+      ]
+    },
+    {
+      "ticker": "BPOB8",
+      "tickerMEP": "BPB8D",
+      "tickerCCL": "BPB8C",
+      "name": "BOPREAL Serie 4-B 3.00% 31/10/2028",
+      "type": "BOPREAL",
+      "subType": "BOPREAL_S4",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2028-10-31",
+      "couponTNA": 0.03,
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-04-30",
+          "interest": 1.5,
+          "amortization": 0,
+          "amount": 1.5
+        },
+        {
+          "date": "2027-10-31",
+          "interest": 1.5,
+          "amortization": 0,
+          "amount": 1.5
+        },
+        {
+          "date": "2028-04-30",
+          "interest": 1.5,
+          "amortization": 0,
+          "amount": 1.5
+        },
+        {
+          "date": "2028-10-31",
+          "interest": 1.5,
+          "amortization": 100,
+          "amount": 101.5
         }
       ]
     }

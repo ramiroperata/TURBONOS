@@ -1,0 +1,376 @@
+import { computeImpliedTEA } from "@/engine/dcfEngine";
+import type {
+  BondValuation,
+  ExecutionCostConfig,
+  LiveFxSnapshot,
+  NetExecutionMetrics,
+  SwitchSimulationResult,
+  SwitchSizingMode,
+} from "@/types/turbonos";
+
+export function computeNetExecutionMetrics(
+  valuation: BondValuation,
+  costs: ExecutionCostConfig
+): NetExecutionMetrics {
+  const totalOneWayBps =
+    Math.max(0, costs.brokerFeeBps) + Math.max(0, costs.bymaFeeBps);
+  const feeFrac = totalOneWayBps / 10_000;
+  const ask = valuation.quote?.ask ?? null;
+  const bid = valuation.quote?.bid ?? null;
+  const pv = valuation.presentValue;
+
+  const effectiveAsk =
+    ask !== null && ask > 0 ? ask * (1 + feeFrac) : null;
+  const effectiveBidRotate =
+    bid !== null && bid > 0 ? bid * (1 - feeFrac) : null;
+
+  const netLongEdge =
+    effectiveAsk !== null ? pv - effectiveAsk : null;
+  const netLongEdgePct =
+    effectiveAsk !== null && effectiveAsk > 0
+      ? (pv / effectiveAsk - 1) * 100
+      : null;
+  const isNetLongExecutable =
+    !valuation.isAnomalousQuote && netLongEdge !== null && netLongEdge > 0;
+
+  const netRotateEdge =
+    effectiveBidRotate !== null ? effectiveBidRotate - pv : null;
+  const netRotateEdgePct =
+    effectiveBidRotate !== null && bid !== null && bid > 0
+      ? ((effectiveBidRotate - pv) / bid) * 100
+      : null;
+  const isNetRotateExecutable =
+    !valuation.isAnomalousQuote && netRotateEdge !== null && netRotateEdge > 0;
+
+  const borrowCostPct =
+    (Math.max(0, costs.shortBorrowTnaPct) * Math.max(1, costs.shortHorizonDays)) /
+    365;
+  const netShortWithBorrowPct =
+    bid !== null && bid > 0
+      ? ((bid * (1 - 2 * feeFrac) - pv) / bid) * 100 - borrowCostPct
+      : null;
+  const isNetShortExecutable =
+    !valuation.isAnomalousQuote &&
+    netShortWithBorrowPct !== null &&
+    netShortWithBorrowPct > 0;
+
+  return {
+    totalOneWayBps,
+    effectiveAsk,
+    effectiveBidRotate,
+    netLongEdge,
+    netLongEdgePct,
+    isNetLongExecutable,
+    netRotateEdge,
+    netRotateEdgePct,
+    isNetRotateExecutable,
+    borrowCostPct,
+    netShortWithBorrowPct,
+    isNetShortExecutable,
+  };
+}
+
+function computeYieldAtPrice(
+  val: BondValuation,
+  price: number
+): number | null {
+  if (price <= 0) return null;
+  if (val.bond.type === "CER") {
+    if (val.realTIR !== null && val.marketPrice !== null && val.marketPrice > 0) {
+      const md = val.modifiedDuration ?? 0;
+      const pctChg = (price - val.marketPrice) / val.marketPrice;
+      if (md > 0.02 && Math.abs(pctChg) < 0.08) {
+        return val.realTIR - (pctChg / md) * (1 + val.realTIR / 100) * 100;
+      }
+      return val.realTIR;
+    }
+    return computeImpliedTEA(val.projectedFlows, price);
+  }
+  if (val.bond.type === "DOLLAR_LINKED") {
+    if (
+      val.usdOfficialTIR !== null &&
+      val.marketPrice !== null &&
+      val.marketPrice > 0
+    ) {
+      const md = val.modifiedDuration ?? 0;
+      const pctChg = (price - val.marketPrice) / val.marketPrice;
+      if (md > 0.02 && Math.abs(pctChg) < 0.08) {
+        return (
+          val.usdOfficialTIR -
+          (pctChg / md) * (1 + val.usdOfficialTIR / 100) * 100
+        );
+      }
+      return val.usdOfficialTIR;
+    }
+    return val.usdOfficialTIR;
+  }
+  return computeImpliedTEA(val.projectedFlows, price);
+}
+
+export function simulateBondSwitch(params: {
+  sellVal: BondValuation;
+  buyVal: BondValuation;
+  nominalSellVN: number;
+  costs: ExecutionCostConfig;
+  liveFx: LiveFxSnapshot;
+  sizingMode: SwitchSizingMode;
+}): SwitchSimulationResult | null {
+  const { sellVal, buyVal, nominalSellVN, costs, liveFx, sizingMode } = params;
+
+  const sellBidGross =
+    sellVal.quote?.bid !== null &&
+    sellVal.quote?.bid !== undefined &&
+    sellVal.quote.bid > 0
+      ? sellVal.quote.bid
+      : sellVal.marketPrice;
+  const buyAskGross =
+    buyVal.quote?.ask !== null &&
+    buyVal.quote?.ask !== undefined &&
+    buyVal.quote.ask > 0
+      ? buyVal.quote.ask
+      : buyVal.marketPrice;
+
+  if (
+    sellBidGross === null ||
+    sellBidGross <= 0 ||
+    buyAskGross === null ||
+    buyAskGross <= 0
+  ) {
+    return null;
+  }
+
+  const safeNominalSell = Math.max(100, nominalSellVN);
+  const totalOneWayBps =
+    Math.max(0, costs.brokerFeeBps) + Math.max(0, costs.bymaFeeBps);
+  const feeFrac = totalOneWayBps / 10_000;
+
+  const sellBidNet = sellBidGross * (1 - feeFrac);
+  const buyAskNet = buyAskGross * (1 + feeFrac);
+
+  const fxMep = liveFx.mep ?? 1500;
+  let sellToBuyFactor = 1;
+  let fxConversionUsed: number | null = null;
+  if (sellVal.displayCurrency === "ARS" && buyVal.displayCurrency === "USD") {
+    sellToBuyFactor = 1 / fxMep;
+    fxConversionUsed = fxMep;
+  } else if (
+    sellVal.displayCurrency === "USD" &&
+    buyVal.displayCurrency === "ARS"
+  ) {
+    sellToBuyFactor = fxMep;
+    fxConversionUsed = fxMep;
+  }
+
+  const sellGrossProceeds = (safeNominalSell / 100) * sellBidGross;
+  const sellNetProceeds = (safeNominalSell / 100) * sellBidNet;
+  const sellNetProceedsInBuy = sellNetProceeds * sellToBuyFactor;
+  const sellGrossProceedsInBuy = sellGrossProceeds * sellToBuyFactor;
+
+  let nominalBuyVN: number;
+  if (
+    sizingMode === "dv01_neutral" &&
+    sellVal.dv01 !== null &&
+    sellVal.dv01 > 0 &&
+    buyVal.dv01 !== null &&
+    buyVal.dv01 > 0
+  ) {
+    const sellDv01InBuy = sellVal.dv01 * sellToBuyFactor;
+    nominalBuyVN = (safeNominalSell * sellDv01InBuy) / buyVal.dv01;
+  } else {
+    nominalBuyVN = (sellNetProceedsInBuy / buyAskNet) * 100;
+  }
+
+  const switchRatio = safeNominalSell > 0 ? nominalBuyVN / safeNominalSell : 0;
+  const buyGrossCost = (nominalBuyVN / 100) * buyAskGross;
+  const buyNetCost = (nominalBuyVN / 100) * buyAskNet;
+  const cashDeltaInBuyCurrency = sellNetProceedsInBuy - buyNetCost;
+
+  const sellFeeInBuy = (sellGrossProceeds - sellNetProceeds) * sellToBuyFactor;
+  const buyFeeInBuy = buyNetCost - buyGrossCost;
+  const totalFeesInBuyCurrency = sellFeeInBuy + buyFeeInBuy;
+  const totalFrictionBps =
+    sellGrossProceedsInBuy > 0
+      ? (totalFeesInBuyCurrency / sellGrossProceedsInBuy) * 10_000
+      : totalOneWayBps * 2;
+
+  const sameFamily = sellVal.bond.type === buyVal.bond.type;
+  const yieldMetricLabel = sameFamily
+    ? sellVal.bond.type === "CER"
+      ? "TIR Real"
+      : sellVal.bond.type === "DOLLAR_LINKED"
+        ? "TIR A3500"
+        : "TIR TEA"
+    : "TIR TEA";
+
+  const sellYieldGross = computeYieldAtPrice(sellVal, sellBidGross);
+  const buyYieldGross = computeYieldAtPrice(buyVal, buyAskGross);
+  const buyYieldNet = computeYieldAtPrice(buyVal, buyAskNet);
+
+  const canCompareYields =
+    sellVal.displayCurrency === buyVal.displayCurrency &&
+    sellYieldGross !== null &&
+    buyYieldGross !== null &&
+    buyYieldNet !== null;
+
+  const yieldPickupGrossBps = canCompareYields
+    ? (buyYieldGross - sellYieldGross) * 100
+    : null;
+  const yieldPickupNetBps = canCompareYields
+    ? (buyYieldNet - sellYieldGross) * 100
+    : null;
+
+  const sellPvInBuy = (safeNominalSell / 100) * sellVal.presentValue * sellToBuyFactor;
+  const buyPvInBuy = (nominalBuyVN / 100) * buyVal.presentValue;
+  const netPvGainInBuyCurrency =
+    buyPvInBuy + cashDeltaInBuyCurrency - sellPvInBuy;
+  const netPvGainPct =
+    sellGrossProceedsInBuy > 0
+      ? (netPvGainInBuyCurrency / sellGrossProceedsInBuy) * 100
+      : 0;
+
+  const deltaModDuration =
+    buyVal.modifiedDuration !== null && sellVal.modifiedDuration !== null
+      ? buyVal.modifiedDuration - sellVal.modifiedDuration
+      : null;
+  const deltaParityPct =
+    buyVal.parityPct !== null && sellVal.parityPct !== null
+      ? buyVal.parityPct - sellVal.parityPct
+      : null;
+
+  const sellBidSize = sellVal.quote?.bidSize ?? null;
+  const buyAskSize = buyVal.quote?.askSize ?? null;
+  let maxExecutableSellVN: number | null = null;
+  let limitingLeg: SwitchSimulationResult["limitingLeg"] = "unknown";
+
+  if (sellBidSize !== null && sellBidSize > 0 && buyAskSize !== null && buyAskSize > 0) {
+    const buyAskMaxSellVN =
+      switchRatio > 0 ? buyAskSize / switchRatio : sellBidSize;
+    if (sellBidSize <= buyAskMaxSellVN) {
+      maxExecutableSellVN = sellBidSize;
+      limitingLeg = "sell_bid";
+    } else {
+      maxExecutableSellVN = buyAskMaxSellVN;
+      limitingLeg = "buy_ask";
+    }
+  } else if (sellBidSize !== null && sellBidSize > 0) {
+    maxExecutableSellVN = sellBidSize;
+    limitingLeg = "sell_bid";
+  } else if (buyAskSize !== null && buyAskSize > 0 && switchRatio > 0) {
+    maxExecutableSellVN = buyAskSize / switchRatio;
+    limitingLeg = "buy_ask";
+  }
+
+  const maxExecutableMoneySell =
+    maxExecutableSellVN !== null
+      ? (maxExecutableSellVN / 100) * sellBidGross
+      : null;
+  const exceedsTopOfBook =
+    maxExecutableSellVN !== null && safeNominalSell > maxExecutableSellVN;
+
+  return {
+    sellTicker: sellVal.bond.ticker,
+    buyTicker: buyVal.bond.ticker,
+    sellQuoteTicker: sellVal.quoteTicker,
+    buyQuoteTicker: buyVal.quoteTicker,
+    sellCurrency: sellVal.displayCurrency,
+    buyCurrency: buyVal.displayCurrency,
+    fxConversionUsed,
+    sizingMode,
+    nominalSellVN: safeNominalSell,
+    nominalBuyVN,
+    switchRatio,
+    sellBidGross,
+    sellBidNet,
+    buyAskGross,
+    buyAskNet,
+    sellGrossProceeds,
+    sellNetProceeds,
+    buyGrossCost,
+    buyNetCost,
+    cashDeltaInBuyCurrency,
+    totalFeesInBuyCurrency,
+    totalFrictionBps,
+    sellYieldPct: sellYieldGross,
+    buyYieldPct: buyYieldNet,
+    yieldPickupGrossBps,
+    yieldPickupNetBps,
+    yieldMetricLabel,
+    netPvGainInBuyCurrency,
+    netPvGainPct,
+    deltaModDuration,
+    deltaParityPct,
+    maxExecutableSellVN,
+    maxExecutableMoneySell,
+    limitingLeg,
+    exceedsTopOfBook,
+  };
+}
+
+function familyBucket(val: BondValuation): string {
+  if (val.bond.type === "DUAL_CER_TAMAR" || val.bond.type === "DUAL_TAMAR_DL") {
+    return "DUAL";
+  }
+  return val.bond.type;
+}
+
+export function findTopIntraFamilySwitches(
+  valuations: BondValuation[],
+  costs: ExecutionCostConfig,
+  liveFx: LiveFxSnapshot,
+  limit = 8
+): SwitchSimulationResult[] {
+  const byFamily = new Map<string, BondValuation[]>();
+  for (const v of valuations) {
+    if (
+      v.isAnomalousQuote ||
+      !v.quote?.bid ||
+      v.quote.bid <= 0 ||
+      !v.quote?.ask ||
+      v.quote.ask <= 0
+    ) {
+      continue;
+    }
+    const key = familyBucket(v);
+    const list = byFamily.get(key) ?? [];
+    list.push(v);
+    byFamily.set(key, list);
+  }
+
+  const results: SwitchSimulationResult[] = [];
+  for (const [, list] of byFamily) {
+    if (list.length < 2) continue;
+    // Evaluar hasta los 8 más líquidos/extremos por lado para velocidad instantánea
+    const ranked = [...list].sort(
+      (a, b) => (b.longEdgePct ?? -999) - (a.longEdgePct ?? -999)
+    );
+    const topBuys = ranked.slice(0, Math.min(6, ranked.length));
+    const topSells = [...list]
+      .sort((a, b) => (b.shortEdgePct ?? -999) - (a.shortEdgePct ?? -999))
+      .slice(0, Math.min(6, list.length));
+
+    for (const sellVal of topSells) {
+      for (const buyVal of topBuys) {
+        if (sellVal.bond.ticker === buyVal.bond.ticker) continue;
+        const sim = simulateBondSwitch({
+          sellVal,
+          buyVal,
+          nominalSellVN: 100_000,
+          costs,
+          liveFx,
+          sizingMode: "cash_neutral",
+        });
+        if (!sim) continue;
+        if (
+          sim.netPvGainPct > 0.15 &&
+          (sim.yieldPickupNetBps === null || sim.yieldPickupNetBps > -50)
+        ) {
+          results.push(sim);
+        }
+      }
+    }
+  }
+
+  return results
+    .sort((a, b) => b.netPvGainPct - a.netPvGainPct)
+    .slice(0, limit);
+}

@@ -1,0 +1,411 @@
+import {
+  buildDiscountTermStructure,
+  projectA3500Factor,
+  projectCumulativeInflationFactor,
+  projectFxPath,
+} from "@/engine/curveEngine";
+import { getSettlementDateTPlus1, teaToTem } from "@/engine/dcfEngine";
+import type {
+  BondCatalogItem,
+  BondValuation,
+  BreakevenInflationRow,
+  CarryTradeRow,
+  ImpliedDevalRow,
+  LiveFxSnapshot,
+  MarketQuote,
+  PriceMode,
+  RemDefaults,
+  ScenarioAssumptions,
+  StrategiesAnalytics,
+  StrategyFxBasis,
+  UsdPriceBasis,
+} from "@/types/turbonos";
+
+function fmtNumES(val: number, decimals = 2): string {
+  return val.toLocaleString("es-AR", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+function median(values: number[]): number | null {
+  const valid = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  if (valid.length === 0) return null;
+  const mid = Math.floor(valid.length / 2);
+  return valid.length % 2 === 0
+    ? (valid[mid - 1] + valid[mid]) / 2
+    : valid[mid];
+}
+
+export function computeBreakevenInflationCurve(params: {
+  valuations: BondValuation[];
+  catalog: BondCatalogItem[];
+  quotes: Record<string, MarketQuote>;
+  rem: RemDefaults;
+  globalScenario: ScenarioAssumptions;
+  valuationDateISO: string;
+  usdPriceBasis?: UsdPriceBasis;
+  priceMode?: PriceMode;
+}): BreakevenInflationRow[] {
+  const {
+    valuations,
+    catalog,
+    quotes,
+    rem,
+    globalScenario,
+    valuationDateISO,
+    usdPriceBasis = "mep",
+    priceMode = "mid",
+  } = params;
+
+  const settlementDate = getSettlementDateTPlus1(valuationDateISO);
+  const marketTs = buildDiscountTermStructure({
+    catalog,
+    quotes,
+    rem,
+    scenario: globalScenario,
+    valuationDateISO,
+    usdPriceBasis,
+    priceMode,
+    overrideMode: "market_curve",
+  });
+  const maxLecapDays = marketTs.summary.maxLecapDays;
+
+  const rows: BreakevenInflationRow[] = [];
+  for (const v of valuations) {
+    if (
+      v.bond.type !== "CER" ||
+      v.isAnomalousQuote ||
+      v.realTIR === null ||
+      v.daysToMaturity < 15
+    ) {
+      continue;
+    }
+
+    const arsRef = marketTs.getArsDiscountFactor(
+      v.daysToMaturity,
+      v.bond.maturityDate
+    );
+    const fixedRefTeaPct = arsRef.spotTeaPct;
+    const fixedRefSource: "fixed_curve" | "tamar_splice" =
+      maxLecapDays > 0 && v.daysToMaturity <= maxLecapDays
+        ? "fixed_curve"
+        : "tamar_splice";
+
+    if (1 + v.realTIR / 100 <= 0.05) continue;
+
+    const beiTeaPct =
+      ((1 + fixedRefTeaPct / 100) / (1 + v.realTIR / 100) - 1) * 100;
+    const beiMonthlyPct =
+      beiTeaPct > -95 ? (Math.pow(1 + beiTeaPct / 100, 30 / 365) - 1) * 100 : -99;
+
+    const cpiFactor = projectCumulativeInflationFactor(
+      settlementDate,
+      v.bond.maturityDate,
+      globalScenario
+    );
+    const scenarioAvgIpcMonthlyPct =
+      (Math.pow(cpiFactor, 30 / v.daysToMaturity) - 1) * 100;
+    const gapMonthlyPct = scenarioAvgIpcMonthlyPct - beiMonthlyPct;
+    const signal: BreakevenInflationRow["signal"] =
+      gapMonthlyPct > 0.12
+        ? "CER"
+        : gapMonthlyPct < -0.12
+          ? "FIXED"
+          : "NEUTRAL";
+
+    rows.push({
+      ticker: v.bond.ticker,
+      maturityDate: v.bond.maturityDate,
+      daysToMaturity: v.daysToMaturity,
+      realTirPct: v.realTIR,
+      fixedRefTeaPct,
+      fixedRefSource,
+      beiTeaPct,
+      beiMonthlyPct,
+      scenarioAvgIpcMonthlyPct,
+      gapMonthlyPct,
+      signal,
+    });
+  }
+
+  return rows.sort((a, b) => a.daysToMaturity - b.daysToMaturity);
+}
+
+export function computeImpliedDevaluationCurve(params: {
+  valuations: BondValuation[];
+  catalog: BondCatalogItem[];
+  quotes: Record<string, MarketQuote>;
+  rem: RemDefaults;
+  globalScenario: ScenarioAssumptions;
+  valuationDateISO: string;
+  usdPriceBasis?: UsdPriceBasis;
+  priceMode?: PriceMode;
+}): ImpliedDevalRow[] {
+  const {
+    valuations,
+    catalog,
+    quotes,
+    rem,
+    globalScenario,
+    valuationDateISO,
+    usdPriceBasis = "mep",
+    priceMode = "mid",
+  } = params;
+
+  const settlementDate = getSettlementDateTPlus1(valuationDateISO);
+  const marketTs = buildDiscountTermStructure({
+    catalog,
+    quotes,
+    rem,
+    scenario: globalScenario,
+    valuationDateISO,
+    usdPriceBasis,
+    priceMode,
+    overrideMode: "market_curve",
+  });
+  const maxLecapDays = marketTs.summary.maxLecapDays;
+  const spotA3500 = globalScenario.fxA3500Current;
+
+  const rows: ImpliedDevalRow[] = [];
+  for (const v of valuations) {
+    if (
+      v.bond.type !== "DOLLAR_LINKED" ||
+      v.isAnomalousQuote ||
+      v.usdOfficialTIR === null ||
+      v.daysToMaturity < 15
+    ) {
+      continue;
+    }
+
+    const arsRef = marketTs.getArsDiscountFactor(
+      v.daysToMaturity,
+      v.bond.maturityDate
+    );
+    const arsRefTeaPct = arsRef.spotTeaPct;
+    const arsRefSource: "fixed_curve" | "tamar_splice" =
+      maxLecapDays > 0 && v.daysToMaturity <= maxLecapDays
+        ? "fixed_curve"
+        : "tamar_splice";
+
+    if (1 + v.usdOfficialTIR / 100 <= 0.05) continue;
+
+    const impliedDevalTeaPct =
+      ((1 + arsRefTeaPct / 100) / (1 + v.usdOfficialTIR / 100) - 1) * 100;
+    const impliedDevalMonthlyPct =
+      impliedDevalTeaPct > -95
+        ? (Math.pow(1 + impliedDevalTeaPct / 100, 30 / 365) - 1) * 100
+        : -99;
+    const impliedFxAtMaturity =
+      impliedDevalTeaPct > -95
+        ? spotA3500 * Math.pow(1 + impliedDevalTeaPct / 100, v.daysToMaturity / 365)
+        : 0;
+
+    const scenarioFxFactor = projectA3500Factor(
+      settlementDate,
+      v.bond.maturityDate,
+      globalScenario
+    );
+    const scenarioFxAtMaturity = spotA3500 * scenarioFxFactor;
+    const scenarioAvgDevalMonthlyPct =
+      (Math.pow(scenarioFxFactor, 30 / v.daysToMaturity) - 1) * 100;
+    const gapMonthlyPct = scenarioAvgDevalMonthlyPct - impliedDevalMonthlyPct;
+    const signal: ImpliedDevalRow["signal"] =
+      gapMonthlyPct > 0.12
+        ? "DL"
+        : gapMonthlyPct < -0.12
+          ? "FIXED"
+          : "NEUTRAL";
+
+    rows.push({
+      ticker: v.bond.ticker,
+      maturityDate: v.bond.maturityDate,
+      daysToMaturity: v.daysToMaturity,
+      usdOfficialTirPct: v.usdOfficialTIR,
+      arsRefTeaPct,
+      arsRefSource,
+      impliedDevalTeaPct,
+      impliedDevalMonthlyPct,
+      impliedFxAtMaturity,
+      scenarioAvgDevalMonthlyPct,
+      scenarioFxAtMaturity,
+      gapMonthlyPct,
+      signal,
+    });
+  }
+
+  return rows.sort((a, b) => a.daysToMaturity - b.daysToMaturity);
+}
+
+export function computeCarryTradeTable(params: {
+  valuations: BondValuation[];
+  globalScenario: ScenarioAssumptions;
+  liveFx: LiveFxSnapshot;
+  valuationDateISO: string;
+  fxBasis: StrategyFxBasis;
+  includeAllArs?: boolean;
+  customTargetFx12m?: number | null;
+}): {
+  rows: CarryTradeRow[];
+  spotFxUsed: number;
+  currentBrechaPct: number;
+  targetBrecha12mPct: number;
+} {
+  const {
+    valuations,
+    globalScenario,
+    liveFx,
+    valuationDateISO,
+    fxBasis,
+    includeAllArs = false,
+    customTargetFx12m = null,
+  } = params;
+
+  const settlementDate = getSettlementDateTPlus1(valuationDateISO);
+  const basePath = projectFxPath({
+    settlementDate,
+    targetDateISO: settlementDate,
+    daysFromSettlement: 0,
+    scenario: globalScenario,
+    liveFx,
+    fxBasis,
+    customTargetFx12m,
+  });
+
+  const rows: CarryTradeRow[] = [];
+  for (const v of valuations) {
+    const isArsEligible = includeAllArs
+      ? v.bond.type === "FIXED" ||
+        v.bond.type === "CER" ||
+        v.bond.type === "TAMAR" ||
+        v.bond.type === "DUAL_CER_TAMAR" ||
+        v.bond.type === "DUAL_TAMAR_DL"
+      : v.bond.type === "FIXED";
+
+    if (
+      !isArsEligible ||
+      v.isAnomalousQuote ||
+      v.marketPrice === null ||
+      v.marketPrice <= 0 ||
+      v.impliedTEA === null ||
+      v.daysToMaturity < 7
+    ) {
+      continue;
+    }
+
+    const fxPath = projectFxPath({
+      settlementDate,
+      targetDateISO: v.bond.maturityDate,
+      daysFromSettlement: v.daysToMaturity,
+      scenario: globalScenario,
+      liveFx,
+      fxBasis,
+      customTargetFx12m,
+    });
+
+    if (fxPath.spotFx <= 0 || fxPath.projectedFx <= 0) continue;
+
+    const breakevenFx =
+      fxPath.spotFx * Math.pow(1 + v.impliedTEA / 100, v.daysToMaturity / 365);
+    const cushionVsSpotPct = (breakevenFx / fxPath.spotFx - 1) * 100;
+    const marginVsScenarioPct = (breakevenFx / fxPath.projectedFx - 1) * 100;
+    const projectedUsdDirectPct = marginVsScenarioPct;
+    const projectedUsdTeaPct =
+      breakevenFx > 0
+        ? (Math.pow(breakevenFx / fxPath.projectedFx, 365 / v.daysToMaturity) - 1) *
+          100
+        : -100;
+
+    rows.push({
+      ticker: v.bond.ticker,
+      quoteTicker: v.quoteTicker,
+      bondType: v.bond.type,
+      maturityDate: v.bond.maturityDate,
+      daysToMaturity: v.daysToMaturity,
+      marketPrice: v.marketPrice,
+      impliedArsTeaPct: v.impliedTEA,
+      impliedArsTemPct: teaToTem(v.impliedTEA),
+      spotFx: fxPath.spotFx,
+      breakevenFx,
+      cushionVsSpotPct,
+      projectedFxAtMaturity: fxPath.projectedFx,
+      marginVsScenarioPct,
+      projectedUsdDirectPct,
+      projectedUsdTeaPct,
+    });
+  }
+
+  return {
+    rows: rows.sort((a, b) => a.daysToMaturity - b.daysToMaturity),
+    spotFxUsed: basePath.spotFx,
+    currentBrechaPct: basePath.currentBrechaPct,
+    targetBrecha12mPct: basePath.targetBrecha12mPct,
+  };
+}
+
+export function computeStrategiesAnalytics(params: {
+  valuations: BondValuation[];
+  catalog: BondCatalogItem[];
+  quotes: Record<string, MarketQuote>;
+  rem: RemDefaults;
+  globalScenario: ScenarioAssumptions;
+  liveFx: LiveFxSnapshot;
+  valuationDateISO: string;
+  fxBasis: StrategyFxBasis;
+  includeAllArs?: boolean;
+  customTargetFx12m?: number | null;
+  usdPriceBasis?: UsdPriceBasis;
+  priceMode?: PriceMode;
+}): StrategiesAnalytics {
+  const beiRows = computeBreakevenInflationCurve(params);
+  const devalRows = computeImpliedDevaluationCurve(params);
+  const carryRes = computeCarryTradeTable({
+    valuations: params.valuations,
+    globalScenario: params.globalScenario,
+    liveFx: params.liveFx,
+    valuationDateISO: params.valuationDateISO,
+    fxBasis: params.fxBasis,
+    includeAllArs: params.includeAllArs,
+    customTargetFx12m: params.customTargetFx12m,
+  });
+
+  const cerWins = beiRows.filter((r) => r.signal === "CER").length;
+  const medBei = median(beiRows.map((r) => r.beiMonthlyPct));
+  const headlineBei =
+    beiRows.length > 0 && medBei !== null
+      ? `Inflación implícita mediana en ${fmtNumES(medBei, 2)}%/m · ${cerWins} de ${beiRows.length} CER superan a la fija en tu escenario`
+      : "Sin suficientes cotizaciones CER y tasa fija para calcular BEI.";
+
+  const dlWins = devalRows.filter((r) => r.signal === "DL").length;
+  const medDeval = median(devalRows.map((r) => r.impliedDevalMonthlyPct));
+  const headlineDeval =
+    devalRows.length > 0 && medDeval !== null
+      ? `Devaluación implícita mediana en ${fmtNumES(medDeval, 2)}%/m · ${dlWins} de ${devalRows.length} DL superan a la fija en tu escenario`
+      : "Sin suficientes cotizaciones Dollar Linked para calcular devaluación implícita.";
+
+  const fxLabel =
+    params.fxBasis === "a3500"
+      ? "A3500"
+      : params.fxBasis === "mep"
+        ? "MEP"
+        : "CCL";
+  const bestCarry = [...carryRes.rows].sort(
+    (a, b) => b.projectedUsdTeaPct - a.projectedUsdTeaPct
+  )[0];
+  const headlineCarry = bestCarry
+    ? `Mejor carry proyectado en ${fxLabel}: ${bestCarry.ticker} (${bestCarry.projectedUsdTeaPct > 0 ? "+" : ""}${fmtNumES(bestCarry.projectedUsdTeaPct, 1)}% TEA USD · dólar equilibrio $${fmtNumES(bestCarry.breakevenFx, 0)})`
+    : `Cargando oportunidades de carry trade en ${fxLabel}…`;
+
+  return {
+    beiRows,
+    devalRows,
+    carryRows: carryRes.rows,
+    fxBasis: params.fxBasis,
+    spotFxUsed: carryRes.spotFxUsed,
+    currentBrechaPct: carryRes.currentBrechaPct,
+    targetBrecha12mPct: carryRes.targetBrecha12mPct,
+    headlineBei,
+    headlineDeval,
+    headlineCarry,
+  };
+}
