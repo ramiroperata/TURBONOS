@@ -12,10 +12,12 @@ import { BarChart3, Calendar, RefreshCw } from "lucide-react";
 import type {
   BondCatalogItem,
   CorporateBondItem,
+  DiscountCurveMode,
   ExecutionCostConfig,
   FamilyKey,
   HistoryApiResponse,
   MacroApiResponse,
+  MarketDevalSource,
   MarketExtraApiResponse,
   MarketQuote,
   OverridesByTicker,
@@ -41,6 +43,7 @@ import outstandingUsdData from "@/data/outstanding_usd.json";
 import rofexDefaultsData from "@/data/rofex_defaults.json";
 import {
   applyLiveMacroAnchor,
+  createGlobalFromRem,
   getSettlementDateTPlus1,
   getTodayBuenosAiresISO,
   valuateCatalog,
@@ -49,7 +52,11 @@ import {
   computeCrossCurveAnalytics,
   computeLiveFxSnapshot,
 } from "@/engine/analyticsEngine";
-import { buildDiscountTermStructure } from "@/engine/curveEngine";
+import {
+  buildDiscountTermStructure,
+  deriveMarketImpliedMacroCurves,
+} from "@/engine/curveEngine";
+import { applyRofexOverrides } from "@/engine/syntheticsEngine";
 import { computeStrategiesAnalytics } from "@/engine/strategyEngine";
 import { computeMaturitiesAnalytics } from "@/engine/maturityEngine";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
@@ -59,6 +66,7 @@ import {
 } from "@/engine/ecosystemEngine";
 import { decodeScenarioFromUrlParam } from "@/lib/scenarioShare";
 import {
+  DEFAULT_APP_DISCOUNT_MODE,
   clearGlobalScenario,
   clearSyntheticsOverrides,
   parseExecutionCosts,
@@ -76,6 +84,7 @@ import {
   readRawPortfolio,
   readRawPrimaryConfig,
   readRawSyntheticsOverrides,
+  readStoredScenarioPrefs,
   removePortfolioPosition,
   saveExecutionCosts,
   saveGlobalScenario,
@@ -95,7 +104,6 @@ import { UpsideComparisonChart } from "./Charts";
 import { MarketPulseBar } from "./MarketPulseBar";
 import { FamilyMonitorView } from "./FamilyMonitorView";
 import { StrategiesView } from "./StrategiesView";
-import { SyntheticsView } from "./SyntheticsView";
 import { MaturitiesView } from "./MaturitiesView";
 import { VolumeView } from "./VolumeView";
 import { PortfolioView } from "./PortfolioView";
@@ -111,7 +119,6 @@ interface TurbonosAppProps {
 type WorkspaceView =
   | "MONITOR"
   | "STRATEGIES"
-  | "SYNTHETICS"
   | "MATURITIES"
   | "VOLUME"
   | "PORTFOLIO";
@@ -224,10 +231,6 @@ export function TurbonosApp({
     [remDefaults, macroData, valuationDateISO]
   );
 
-  const globalScenario = useMemo(
-    () => parseGlobalScenario(rawGlobal, effectiveRem),
-    [rawGlobal, effectiveRem]
-  );
   const overridesByTicker = useMemo(
     () => parseOverridesByTicker(rawOverrides),
     [rawOverrides]
@@ -264,6 +267,71 @@ export function TurbonosApp({
   const [isLoadingQuotes, setIsLoadingQuotes] = useState<boolean>(true);
   const [feedError, setFeedError] = useState<string | null>(null);
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
+
+  const storedScenarioPrefs = useMemo(
+    () => readStoredScenarioPrefs(rawGlobal, DEFAULT_APP_DISCOUNT_MODE),
+    [rawGlobal]
+  );
+
+  const appliedRofex = useMemo(
+    () =>
+      applyRofexOverrides(
+        rofexData.futures,
+        rofexData.spotA3500.value,
+        syntheticsOverrides
+      ),
+    [rofexData, syntheticsOverrides]
+  );
+
+  const marketImpliedCurves = useMemo(
+    () =>
+      deriveMarketImpliedMacroCurves({
+        catalog,
+        quotes,
+        rem: effectiveRem,
+        rofexFutures: appliedRofex.futures,
+        spotA3500: appliedRofex.spotA3500 || effectiveRem.fxA3500Current,
+        valuationDateISO,
+        priceMode,
+        devalSource: storedScenarioPrefs.marketDevalSource,
+      }),
+    [
+      catalog,
+      quotes,
+      effectiveRem,
+      appliedRofex,
+      valuationDateISO,
+      priceMode,
+      storedScenarioPrefs.marketDevalSource,
+    ]
+  );
+
+  const marketBaseRem = useMemo<RemDefaults>(
+    () =>
+      marketImpliedCurves.meta.hasLiveMarketData
+        ? {
+            ...effectiveRem,
+            referenceLabel: "Curva de Mercado (en vivo)",
+            monthly: marketImpliedCurves.monthly,
+            longTerm: marketImpliedCurves.longTerm,
+          }
+        : effectiveRem,
+    [effectiveRem, marketImpliedCurves]
+  );
+
+  const activeBaseRem = useMemo<RemDefaults>(
+    () =>
+      storedScenarioPrefs.discountCurveMode === "market_curve"
+        ? marketBaseRem
+        : effectiveRem,
+    [storedScenarioPrefs.discountCurveMode, marketBaseRem, effectiveRem]
+  );
+
+  const globalScenario = useMemo(
+    () =>
+      parseGlobalScenario(rawGlobal, activeBaseRem, DEFAULT_APP_DISCOUNT_MODE),
+    [rawGlobal, activeBaseRem]
+  );
 
   // Los motores de valuación corren sobre versiones diferidas de los inputs que
   // el usuario edita (escenario, overrides, ASK/MID): el input y los botones se
@@ -399,9 +467,17 @@ export function TurbonosApp({
       const url = new URL(window.location.href);
       const encoded = url.searchParams.get("sc");
       if (!encoded) return;
-      const decoded = decodeScenarioFromUrlParam(encoded, remDefaults);
+      const decoded = decodeScenarioFromUrlParam(
+        encoded,
+        remDefaults,
+        DEFAULT_APP_DISCOUNT_MODE
+      );
       if (decoded.ok) {
-        saveGlobalScenario(decoded.globalScenario, remDefaults);
+        saveGlobalScenario(
+          decoded.globalScenario,
+          remDefaults,
+          DEFAULT_APP_DISCOUNT_MODE
+        );
         saveOverridesByTicker(decoded.overridesByTicker);
       }
       url.searchParams.delete("sc");
@@ -418,22 +494,123 @@ export function TurbonosApp({
 
   const handleUpdateGlobal = useCallback(
     (next: ScenarioAssumptions) => {
-      saveGlobalScenario(next, effectiveRem);
+      const mode = next.discountCurveMode ?? DEFAULT_APP_DISCOUNT_MODE;
+      const targetBase = mode === "market_curve" ? marketBaseRem : effectiveRem;
+      saveGlobalScenario(next, targetBase, DEFAULT_APP_DISCOUNT_MODE);
     },
-    [effectiveRem]
+    [marketBaseRem, effectiveRem]
   );
 
   const handleImportScenario = useCallback(
     (nextGlobal: ScenarioAssumptions, nextOverrides: OverridesByTicker) => {
-      saveGlobalScenario(nextGlobal, effectiveRem);
+      const mode = nextGlobal.discountCurveMode ?? DEFAULT_APP_DISCOUNT_MODE;
+      const targetBase = mode === "market_curve" ? marketBaseRem : effectiveRem;
+      saveGlobalScenario(nextGlobal, targetBase, DEFAULT_APP_DISCOUNT_MODE);
       saveOverridesByTicker(nextOverrides);
     },
-    [effectiveRem]
+    [marketBaseRem, effectiveRem]
   );
 
-  const handleRestoreRem = useCallback(() => {
-    clearGlobalScenario();
-  }, []);
+  const handleRestoreBase = useCallback(() => {
+    const mode = globalScenario.discountCurveMode ?? DEFAULT_APP_DISCOUNT_MODE;
+    if (mode === "market_curve") {
+      clearGlobalScenario();
+    } else {
+      saveGlobalScenario(
+        {
+          ...createGlobalFromRem(effectiveRem),
+          discountCurveMode: mode,
+        },
+        effectiveRem,
+        DEFAULT_APP_DISCOUNT_MODE
+      );
+    }
+  }, [globalScenario.discountCurveMode, effectiveRem]);
+
+  const handleSwitchDiscountMode = useCallback(
+    (mode: DiscountCurveMode) => {
+      const currentMode =
+        globalScenario.discountCurveMode ?? DEFAULT_APP_DISCOUNT_MODE;
+      if (mode === "market_curve") {
+        const next: ScenarioAssumptions = {
+          ...createGlobalFromRem(marketBaseRem),
+          discountRateUSD: globalScenario.discountRateUSD,
+          discountCurveMode: "market_curve",
+          marketDevalSource: globalScenario.marketDevalSource,
+          targetRealRatePct: globalScenario.targetRealRatePct,
+          longTermTamarSpreadBps: globalScenario.longTermTamarSpreadBps,
+          mepBrechaTarget12mPct: globalScenario.mepBrechaTarget12mPct,
+        };
+        saveGlobalScenario(next, marketBaseRem, DEFAULT_APP_DISCOUNT_MODE);
+      } else {
+        const next: ScenarioAssumptions =
+          currentMode === "market_curve"
+            ? {
+                ...createGlobalFromRem(effectiveRem),
+                discountRateUSD: globalScenario.discountRateUSD,
+                discountCurveMode: mode,
+                targetRealRatePct: globalScenario.targetRealRatePct,
+                longTermTamarSpreadBps: globalScenario.longTermTamarSpreadBps,
+                mepBrechaTarget12mPct: globalScenario.mepBrechaTarget12mPct,
+              }
+            : {
+                ...globalScenario,
+                discountCurveMode: mode,
+              };
+        saveGlobalScenario(next, effectiveRem, DEFAULT_APP_DISCOUNT_MODE);
+      }
+    },
+    [globalScenario, marketBaseRem, effectiveRem]
+  );
+
+  const handleSwitchMarketDevalSource = useCallback(
+    (source: MarketDevalSource) => {
+      const nextCurves = deriveMarketImpliedMacroCurves({
+        catalog,
+        quotes,
+        rem: effectiveRem,
+        rofexFutures: appliedRofex.futures,
+        spotA3500: appliedRofex.spotA3500 || effectiveRem.fxA3500Current,
+        valuationDateISO,
+        priceMode,
+        devalSource: source,
+      });
+      const nextMarketBase: RemDefaults = nextCurves.meta.hasLiveMarketData
+        ? {
+            ...effectiveRem,
+            referenceLabel: "Curva de Mercado (en vivo)",
+            monthly: nextCurves.monthly,
+            longTerm: nextCurves.longTerm,
+          }
+        : effectiveRem;
+      const nextMap = new Map(nextMarketBase.monthly.map((m) => [m.month, m]));
+      const next: ScenarioAssumptions = {
+        ...globalScenario,
+        discountCurveMode: "market_curve",
+        marketDevalSource: source,
+        monthly: globalScenario.monthly.map((pt) => {
+          const updated = nextMap.get(pt.month);
+          return updated
+            ? { ...pt, devalMonthlyPct: updated.devalMonthlyPct }
+            : pt;
+        }),
+        longTerm: {
+          ...globalScenario.longTerm,
+          devalMonthlyPct: nextMarketBase.longTerm.devalMonthlyPct,
+        },
+      };
+      saveGlobalScenario(next, nextMarketBase, DEFAULT_APP_DISCOUNT_MODE);
+    },
+    [
+      catalog,
+      quotes,
+      effectiveRem,
+      appliedRofex,
+      valuationDateISO,
+      priceMode,
+      globalScenario,
+    ]
+  );
 
   const handleUpdateOverride = useCallback(
     (ticker: string, nextOverride: TickerOverride | undefined) => {
@@ -866,20 +1043,6 @@ export function TurbonosApp({
                 Estrategias
               </button>
               <button
-                id="workspace-tab-synthetics"
-                type="button"
-                role="tab"
-                aria-selected={workspaceView === "SYNTHETICS"}
-                onClick={() => setWorkspaceView("SYNTHETICS")}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                  workspaceView === "SYNTHETICS"
-                    ? "bg-slate-900 text-white shadow-xs"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                Sintéticos (DL + ROFEX)
-              </button>
-              <button
                 id="workspace-tab-maturities"
                 type="button"
                 role="tab"
@@ -968,30 +1131,24 @@ export function TurbonosApp({
         {/* Panel superior colapsable — Capa 2 (Escenario Global, Curvas, Presets y Share) */}
         {(workspaceView === "MONITOR" || workspaceView === "STRATEGIES") && (
           <GlobalScenarioPanel
-            rem={effectiveRem}
+            rem={activeBaseRem}
+            rawRem={effectiveRem}
             globalScenario={globalScenario}
+            defaultDiscountMode={DEFAULT_APP_DISCOUNT_MODE}
+            marketImpliedMeta={marketImpliedCurves.meta}
             liveFx={liveFx}
             overridesByTicker={overridesByTicker}
             discountCurveSummary={discountTermStructure.summary}
             catalogCount={catalog.length}
             onUpdateGlobal={handleUpdateGlobal}
-            onRestoreRem={handleRestoreRem}
+            onSwitchDiscountMode={handleSwitchDiscountMode}
+            onSwitchMarketDevalSource={handleSwitchMarketDevalSource}
+            onRestoreRem={handleRestoreBase}
             onImportScenario={handleImportScenario}
           />
         )}
 
-        {workspaceView === "SYNTHETICS" ? (
-          <SyntheticsView
-            catalog={catalog}
-            quotes={quotes}
-            rofexData={rofexData}
-            overrides={syntheticsOverrides}
-            valuationDateISO={valuationDateISO}
-            onUpdateOverrides={handleUpdateSyntheticsOverrides}
-            onResetOverrides={handleResetSyntheticsOverrides}
-            onOpenBondDetail={(ticker) => setSelectedTicker(ticker)}
-          />
-        ) : workspaceView === "PORTFOLIO" ? (
+        {workspaceView === "PORTFOLIO" ? (
           <PortfolioView
             positions={portfolioPositions}
             catalog={catalog}
@@ -1026,6 +1183,12 @@ export function TurbonosApp({
           <StrategiesView
             analytics={strategiesAnalytics}
             valuations={valuations}
+            catalog={catalog}
+            quotes={quotes}
+            rofexData={rofexData}
+            syntheticsOverrides={syntheticsOverrides}
+            onUpdateSyntheticsOverrides={handleUpdateSyntheticsOverrides}
+            onResetSyntheticsOverrides={handleResetSyntheticsOverrides}
             executionCosts={executionCosts}
             onChangeExecutionCosts={handleChangeExecutionCosts}
             liveFx={liveFx}
@@ -1036,9 +1199,7 @@ export function TurbonosApp({
             onChangeIncludeAllArs={setCarryIncludeAllArs}
             onChangeCustomTargetFx12m={setCarryCustomTargetFx12m}
             marketExtra={marketExtra}
-            spotA3500={headerFxValue}
             valuationDateISO={valuationDateISO}
-            quotes={quotes}
             corporateRows={corporateRows}
             onSelectBond={(ticker) => setSelectedTicker(ticker)}
           />

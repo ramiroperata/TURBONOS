@@ -1,6 +1,8 @@
 import type {
+  DiscountCurveMode,
   ExecutionCostConfig,
   GlobalScenarioOverrides,
+  MarketDevalSource,
   MonthlyMacroOverride,
   OverridesByTicker,
   PortfolioPosition,
@@ -17,6 +19,9 @@ import {
   createGlobalFromRem,
   pruneTickerOverride,
 } from "@/engine/dcfEngine";
+
+export const DEFAULT_APP_DISCOUNT_MODE: DiscountCurveMode = "market_curve";
+export const DEFAULT_MARKET_DEVAL_SOURCE: MarketDevalSource = "dl";
 
 const GLOBAL_OVERRIDES_KEY = "turbonos:v2:global_overrides";
 const OVERRIDES_BY_TICKER_KEY = "turbonos:v1:overrides_by_ticker";
@@ -90,12 +95,13 @@ function isFiniteNum(v: unknown): v is number {
 }
 
 /**
- * Calcula únicamente los campos que difieren entre el escenario editado y la referencia REM viva.
- * Así nunca se congelan datos spot (CER, A3500, TAMAR spot) de sesiones anteriores en localStorage.
+ * Calcula únicamente los campos que difieren entre el escenario editado y la referencia base.
+ * Así nunca se congelan datos spot o cotizaciones de mercado de sesiones anteriores en localStorage.
  */
 export function diffGlobalScenarioToOverrides(
   next: ScenarioAssumptions,
-  rem: RemDefaults
+  rem: RemDefaults,
+  defaultMode: DiscountCurveMode = "flat"
 ): GlobalScenarioOverrides | undefined {
   const overrides: GlobalScenarioOverrides = {};
 
@@ -111,8 +117,15 @@ export function diffGlobalScenarioToOverrides(
   if (Math.abs(next.fxA3500Current - rem.fxA3500Current) > EPSILON) {
     overrides.fxA3500Current = next.fxA3500Current;
   }
-  if (next.discountCurveMode && next.discountCurveMode !== "flat") {
-    overrides.discountCurveMode = next.discountCurveMode;
+  const effectiveNextMode = next.discountCurveMode ?? defaultMode;
+  if (effectiveNextMode !== defaultMode) {
+    overrides.discountCurveMode = effectiveNextMode;
+  }
+  if (
+    next.marketDevalSource &&
+    next.marketDevalSource !== DEFAULT_MARKET_DEVAL_SOURCE
+  ) {
+    overrides.marketDevalSource = next.marketDevalSource;
   }
   if (
     isFiniteNum(next.targetRealRatePct) &&
@@ -177,6 +190,40 @@ export function diffGlobalScenarioToOverrides(
   return Object.keys(overrides).length > 0 ? overrides : undefined;
 }
 
+export function readStoredScenarioPrefs(
+  raw: string | null,
+  defaultMode: DiscountCurveMode = DEFAULT_APP_DISCOUNT_MODE
+): {
+  discountCurveMode: DiscountCurveMode;
+  marketDevalSource: MarketDevalSource;
+} {
+  if (!raw) {
+    return {
+      discountCurveMode: defaultMode,
+      marketDevalSource: DEFAULT_MARKET_DEVAL_SOURCE,
+    };
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<GlobalScenarioOverrides>;
+    const discountCurveMode: DiscountCurveMode =
+      parsed?.discountCurveMode === "market_curve" ||
+      parsed?.discountCurveMode === "fisher_real" ||
+      parsed?.discountCurveMode === "flat"
+        ? parsed.discountCurveMode
+        : defaultMode;
+    const marketDevalSource: MarketDevalSource =
+      parsed?.marketDevalSource === "rofex" || parsed?.marketDevalSource === "dl"
+        ? parsed.marketDevalSource
+        : DEFAULT_MARKET_DEVAL_SOURCE;
+    return { discountCurveMode, marketDevalSource };
+  } catch {
+    return {
+      discountCurveMode: defaultMode,
+      marketDevalSource: DEFAULT_MARKET_DEVAL_SOURCE,
+    };
+  }
+}
+
 export function readRawGlobalScenario(): string | null {
   if (!isBrowser()) return null;
   try {
@@ -188,9 +235,14 @@ export function readRawGlobalScenario(): string | null {
 
 export function parseGlobalScenario(
   raw: string | null,
-  rem: RemDefaults
+  rem: RemDefaults,
+  defaultMode: DiscountCurveMode = "flat"
 ): ScenarioAssumptions {
-  const base = createGlobalFromRem(rem);
+  const base: ScenarioAssumptions = {
+    ...createGlobalFromRem(rem),
+    discountCurveMode: defaultMode,
+    marketDevalSource: DEFAULT_MARKET_DEVAL_SOURCE,
+  };
   if (!raw) return base;
 
   try {
@@ -217,12 +269,17 @@ export function parseGlobalScenario(
       };
     });
 
-    const discountCurveMode =
+    const discountCurveMode: DiscountCurveMode =
       parsed.discountCurveMode === "market_curve" ||
       parsed.discountCurveMode === "fisher_real" ||
       parsed.discountCurveMode === "flat"
         ? parsed.discountCurveMode
-        : base.discountCurveMode;
+        : defaultMode;
+
+    const marketDevalSource: MarketDevalSource =
+      parsed.marketDevalSource === "rofex" || parsed.marketDevalSource === "dl"
+        ? parsed.marketDevalSource
+        : DEFAULT_MARKET_DEVAL_SOURCE;
 
     return {
       cerCurrent: isFiniteNum(parsed.cerCurrent) ? parsed.cerCurrent : base.cerCurrent,
@@ -236,6 +293,7 @@ export function parseGlobalScenario(
         ? parsed.discountRateUSD
         : base.discountRateUSD,
       discountCurveMode,
+      marketDevalSource,
       targetRealRatePct: isFiniteNum(parsed.targetRealRatePct)
         ? parsed.targetRealRatePct
         : base.targetRealRatePct,
@@ -265,11 +323,12 @@ export function parseGlobalScenario(
 
 export function saveGlobalScenario(
   scenario: ScenarioAssumptions,
-  rem: RemDefaults
+  rem: RemDefaults,
+  defaultMode: DiscountCurveMode = "flat"
 ): void {
   if (!isBrowser()) return;
   try {
-    const delta = diffGlobalScenarioToOverrides(scenario, rem);
+    const delta = diffGlobalScenarioToOverrides(scenario, rem, defaultMode);
     if (!delta) {
       window.localStorage.removeItem(GLOBAL_OVERRIDES_KEY);
     } else {
