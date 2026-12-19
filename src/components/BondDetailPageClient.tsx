@@ -20,6 +20,7 @@ import {
 import type {
   BondCatalogItem,
   CalculatorSpecies,
+  HistoryApiResponse,
   MacroApiResponse,
   MarketQuote,
   PriceMode,
@@ -114,6 +115,7 @@ export function BondDetailPageClient({
   );
 
   const [macroData, setMacroData] = useState<MacroApiResponse | null>(null);
+  const [historyData, setHistoryData] = useState<HistoryApiResponse | null>(null);
   const [usdYieldConvention, setUsdYieldConvention] =
     useState<UsdYieldConvention>("tea");
   const [quotes, setQuotes] = useState<Record<string, MarketQuote>>({});
@@ -228,6 +230,28 @@ export function BondDetailPageClient({
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const runFetchHistory = async () => {
+      try {
+        const res = await fetch(
+          `/api/history?range=1A&tickers=${encodeURIComponent(initialTicker)}`
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as HistoryApiResponse;
+        if (!cancelled && data?.seriesByTicker) {
+          setHistoryData(data);
+        }
+      } catch {
+        // Silencioso si no hay histórico
+      }
+    };
+    void runFetchHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialTicker]);
 
   const discountTermStructure = useMemo(
     () =>
@@ -629,6 +653,10 @@ export function BondDetailPageClient({
           usdYieldConvention={usdYieldConvention}
           onChangeUsdYieldConvention={setUsdYieldConvention}
           spreadVsCurveBps={spreadVsCurveBps}
+          bondHistoryStats={historyData?.statsByTicker[bond.ticker] ?? null}
+          bondHistorySeries={historyData?.seriesByTicker[bond.ticker]}
+          historyBackend={historyData?.backend ?? "reference_seed"}
+          historySnapshotDays={historyData?.snapshotDays ?? 0}
           initialSpecies={initialSpecies}
           layout="page"
           onSelectBond={handleSelectBond}

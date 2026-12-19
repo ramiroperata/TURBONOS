@@ -11,19 +11,26 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { MaturitiesAnalytics } from "@/types/turbonos";
+import type {
+  BondValuation,
+  MaturitiesAnalytics,
+  TreasuryAuction,
+} from "@/types/turbonos";
 import {
   formatDateAR,
   formatMoney,
   formatNumberAR,
   formatShortDateAR,
 } from "@/lib/format";
+import { AuctionPanel } from "./AuctionPanel";
 
 interface MaturitiesViewProps {
   analytics: MaturitiesAnalytics;
   lawFilter: "ALL" | "ARG" | "NY" | "BOPREAL";
   onChangeLawFilter: (filter: "ALL" | "ARG" | "NY" | "BOPREAL") => void;
   onSelectBond: (ticker: string) => void;
+  auctions?: TreasuryAuction[];
+  valuations?: BondValuation[];
 }
 
 type PaymentTypeFilter = "ALL" | "COUPON" | "AMORT";
@@ -39,6 +46,8 @@ export function MaturitiesView({
   lawFilter,
   onChangeLawFilter,
   onSelectBond,
+  auctions,
+  valuations,
 }: MaturitiesViewProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [familyFilter, setFamilyFilter] = useState("ALL");
@@ -262,6 +271,14 @@ export function MaturitiesView({
           </div>
         </div>
       </div>
+
+      {auctions && auctions.length > 0 && valuations && (
+        <AuctionPanel
+          auctions={auctions}
+          valuations={valuations}
+          onSelectBond={onSelectBond}
+        />
+      )}
 
       {/* Calendario completo filtrable (74 bonos ARS + USD) */}
       <div className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">

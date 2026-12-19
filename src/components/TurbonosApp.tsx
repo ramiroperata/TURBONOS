@@ -10,22 +10,30 @@ import {
 import { BarChart3, Calendar, RefreshCw } from "lucide-react";
 import type {
   BondCatalogItem,
+  CorporateBondItem,
   ExecutionCostConfig,
   FamilyKey,
+  HistoryApiResponse,
   MacroApiResponse,
+  MarketExtraApiResponse,
   MarketQuote,
   OverridesByTicker,
+  PortfolioPosition,
   PriceMode,
   PricesApiResponse,
+  PrimaryConnectorConfig,
   ProvincialBondItem,
   RemDefaults,
   ScenarioAssumptions,
   StrategyFxBasis,
   TickerOverride,
+  TreasuryAuction,
   UsdPriceBasis,
   UsdYieldConvention,
 } from "@/types/turbonos";
 import provincialesCatalogData from "@/data/provinciales_catalog.json";
+import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
+import treasuryAuctionsData from "@/data/treasury_auctions.json";
 import outstandingUsdData from "@/data/outstanding_usd.json";
 import {
   applyLiveMacroAnchor,
@@ -41,6 +49,10 @@ import { buildDiscountTermStructure } from "@/engine/curveEngine";
 import { computeStrategiesAnalytics } from "@/engine/strategyEngine";
 import { computeMaturitiesAnalytics } from "@/engine/maturityEngine";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
+import {
+  computeCorporateBondsRows,
+  computeSovereignUstSpreads,
+} from "@/engine/ecosystemEngine";
 import { decodeScenarioFromUrlParam } from "@/lib/scenarioShare";
 import {
   clearGlobalScenario,
@@ -48,17 +60,24 @@ import {
   parseFavorites,
   parseGlobalScenario,
   parseOverridesByTicker,
+  parsePortfolio,
+  parsePrimaryConfig,
   readPriceMode,
   readRawExecutionCosts,
   readRawFavorites,
   readRawGlobalScenario,
   readRawOverridesByTicker,
+  readRawPortfolio,
+  readRawPrimaryConfig,
+  removePortfolioPosition,
   saveExecutionCosts,
   saveGlobalScenario,
   saveOverridesByTicker,
   savePriceMode,
+  savePrimaryConfig,
   subscribeStorage,
   toggleFavorite,
+  upsertPortfolioPosition,
 } from "@/lib/storage";
 import { formatDateAR, formatTimeAR } from "@/lib/format";
 import { GlobalScenarioPanel } from "./GlobalScenarioPanel";
@@ -70,6 +89,7 @@ import { FamilyMonitorView } from "./FamilyMonitorView";
 import { StrategiesView } from "./StrategiesView";
 import { MaturitiesView } from "./MaturitiesView";
 import { VolumeView } from "./VolumeView";
+import { PortfolioView } from "./PortfolioView";
 
 interface TurbonosAppProps {
   remDefaults: RemDefaults;
@@ -77,16 +97,23 @@ interface TurbonosAppProps {
   initialValuationDateISO: string;
 }
 
-type WorkspaceView = "MONITOR" | "STRATEGIES" | "MATURITIES" | "VOLUME";
+type WorkspaceView = "MONITOR" | "STRATEGIES" | "MATURITIES" | "VOLUME" | "PORTFOLIO";
 type AppTab = "ALL" | FamilyKey;
 
 const PROVINCIALES_CATALOG = provincialesCatalogData as ProvincialBondItem[];
+const CORPORATE_BONDS_CATALOG = (
+  corporateBondsCatalogData as { bonds: CorporateBondItem[] }
+).bonds;
+const TREASURY_AUCTIONS = (
+  treasuryAuctionsData as { auctions: TreasuryAuction[] }
+).auctions;
 
 const NAV_TABS: Array<{ key: AppTab; label: string }> = [
   { key: "ALL", label: "Todos (DCF)" },
   { key: "SOBERANOS", label: "Soberanos" },
   { key: "BOPREAL", label: "BOPREAL" },
   { key: "PROVINCIALES", label: "Provinciales" },
+  { key: "CORPORATES", label: "ONs" },
   { key: "FIXED", label: "LECAP y BONCAP" },
   { key: "TAMAR", label: "TAMAR" },
   { key: "DUAL", label: "Duales" },
@@ -124,6 +151,16 @@ export function TurbonosApp({
     readRawExecutionCosts,
     getServerNull
   );
+  const rawPortfolio = useSyncExternalStore(
+    subscribeStorage,
+    readRawPortfolio,
+    getServerNull
+  );
+  const rawPrimaryConfig = useSyncExternalStore(
+    subscribeStorage,
+    readRawPrimaryConfig,
+    getServerNull
+  );
   const priceMode = useSyncExternalStore(
     subscribeStorage,
     readPriceMode,
@@ -136,6 +173,8 @@ export function TurbonosApp({
   );
 
   const [macroData, setMacroData] = useState<MacroApiResponse | null>(null);
+  const [historyData, setHistoryData] = useState<HistoryApiResponse | null>(null);
+  const [marketExtra, setMarketExtra] = useState<MarketExtraApiResponse | null>(null);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("MONITOR");
   const [activeTab, setActiveTab] = useState<AppTab>("ALL");
   const [lawFilter, setLawFilter] = useState<"ALL" | "ARG" | "NY" | "BOPREAL">(
@@ -170,6 +209,14 @@ export function TurbonosApp({
   const executionCosts = useMemo(
     () => parseExecutionCosts(rawExecutionCosts),
     [rawExecutionCosts]
+  );
+  const portfolioPositions = useMemo(
+    () => parsePortfolio(rawPortfolio),
+    [rawPortfolio]
+  );
+  const primaryConfig = useMemo(
+    () => parsePrimaryConfig(rawPrimaryConfig),
+    [rawPrimaryConfig]
   );
 
   const [quotes, setQuotes] = useState<Record<string, MarketQuote>>({});
@@ -264,6 +311,32 @@ export function TurbonosApp({
     };
   }, []);
 
+  // Series históricas (KV/local + anclas calibradas 1A) y ecosistema extra (ONs, caución, EMBI, ROFEX)
+  useEffect(() => {
+    let cancelled = false;
+    const runFetchExtra = async () => {
+      const [histRes, extraRes] = await Promise.allSettled([
+        fetch("/api/history?range=1A").then((r) =>
+          r.ok ? (r.json() as Promise<HistoryApiResponse>) : null
+        ),
+        fetch("/api/market-extra").then((r) =>
+          r.ok ? (r.json() as Promise<MarketExtraApiResponse>) : null
+        ),
+      ]);
+      if (cancelled) return;
+      if (histRes.status === "fulfilled" && histRes.value?.seriesByTicker) {
+        setHistoryData(histRes.value);
+      }
+      if (extraRes.status === "fulfilled" && extraRes.value?.caucion) {
+        setMarketExtra(extraRes.value);
+      }
+    };
+    void runFetchExtra();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Carga única de escenario compartido por URL (?sc=...) sin setState dentro de useEffect
   useEffect(() => {
     try {
@@ -337,6 +410,18 @@ export function TurbonosApp({
 
   const handleChangeExecutionCosts = useCallback((next: ExecutionCostConfig) => {
     saveExecutionCosts(next);
+  }, []);
+
+  const handleUpsertPosition = useCallback((pos: PortfolioPosition) => {
+    upsertPortfolioPosition(pos);
+  }, []);
+
+  const handleRemovePosition = useCallback((id: string) => {
+    removePortfolioPosition(id);
+  }, []);
+
+  const handleChangePrimaryConfig = useCallback((next: PrimaryConnectorConfig) => {
+    savePrimaryConfig(next);
   }, []);
 
   // Estructura temporal de tasas de descuento (flat / market_curve / fisher_real)
@@ -459,6 +544,47 @@ export function TurbonosApp({
       }),
     [catalog, quotes, liveFx]
   );
+
+  const ustSpreads = useMemo(
+    () =>
+      computeSovereignUstSpreads(
+        valuations,
+        marketExtra?.ustCurve ?? [],
+        usdYieldConvention
+      ),
+    [valuations, marketExtra, usdYieldConvention]
+  );
+
+  const corporateRows = useMemo(
+    () =>
+      computeCorporateBondsRows({
+        catalog: CORPORATE_BONDS_CATALOG,
+        corpQuotes: marketExtra?.corpQuotes ?? {},
+        ustCurve: marketExtra?.ustCurve ?? [],
+        sovereignNyCurve: analytics.sovereignNyCurve,
+        usdPriceBasis,
+        usdYieldConvention,
+        valuationDateISO,
+      }),
+    [
+      marketExtra,
+      analytics.sovereignNyCurve,
+      usdPriceBasis,
+      usdYieldConvention,
+      valuationDateISO,
+    ]
+  );
+
+  const effectiveEmbiBps = useMemo(() => {
+    if (marketExtra?.embiBps != null) return marketExtra.embiBps;
+    const nySpreads = Object.entries(ustSpreads)
+      .filter(([tk]) => tk.startsWith("GD"))
+      .map(([, s]) => s.spreadOverUstBps)
+      .filter((x) => Number.isFinite(x) && x > 0);
+    if (nySpreads.length === 0) return null;
+    nySpreads.sort((a, b) => a - b);
+    return nySpreads[Math.floor(nySpreads.length / 2)];
+  }, [marketExtra, ustSpreads]);
 
   const selectedValuation = useMemo(
     () =>
@@ -624,12 +750,15 @@ export function TurbonosApp({
           medianLegislationSpreadBps={
             analytics.sovereignStats.medianLegislationSpreadBps
           }
+          caucion={marketExtra?.caucion}
+          embiBps={effectiveEmbiBps}
+          embiSource={marketExtra?.embiSource}
           valuations={valuations}
           usdYieldConvention={usdYieldConvention}
           onOpenDetail={(ticker) => setSelectedTicker(ticker)}
         />
 
-        {/* Navegación principal: Monitoreo | Estrategias | Vencimientos | Operado + sub-tabs por familia */}
+        {/* Navegación principal: Monitoreo | Estrategias | Vencimientos | Operado | Cartera */}
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
@@ -693,6 +822,25 @@ export function TurbonosApp({
               >
                 Operado
               </button>
+              <button
+                id="workspace-tab-portfolio"
+                type="button"
+                role="tab"
+                aria-selected={workspaceView === "PORTFOLIO"}
+                onClick={() => setWorkspaceView("PORTFOLIO")}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                  workspaceView === "PORTFOLIO"
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                Cartera
+                {portfolioPositions.length > 0 && (
+                  <span className="ml-1.5 rounded bg-white/20 px-1 font-mono text-[10px]">
+                    {portfolioPositions.length}
+                  </span>
+                )}
+              </button>
             </div>
 
             {(workspaceView === "MONITOR" || workspaceView === "STRATEGIES") &&
@@ -747,16 +895,34 @@ export function TurbonosApp({
           />
         )}
 
-        {workspaceView === "MATURITIES" ? (
+        {workspaceView === "PORTFOLIO" ? (
+          <PortfolioView
+            positions={portfolioPositions}
+            catalog={catalog}
+            valuations={valuations}
+            quotes={quotes}
+            liveFx={liveFx}
+            valuationDateISO={valuationDateISO}
+            primaryConfig={primaryConfig}
+            onUpsertPosition={handleUpsertPosition}
+            onRemovePosition={handleRemovePosition}
+            onChangePrimaryConfig={handleChangePrimaryConfig}
+            onSelectBond={(ticker) => setSelectedTicker(ticker)}
+          />
+        ) : workspaceView === "MATURITIES" ? (
           <MaturitiesView
             analytics={maturitiesAnalytics}
             lawFilter={lawFilter}
             onChangeLawFilter={setLawFilter}
+            auctions={TREASURY_AUCTIONS}
+            valuations={valuations}
             onSelectBond={(ticker) => setSelectedTicker(ticker)}
           />
         ) : workspaceView === "VOLUME" ? (
           <VolumeView
             analytics={volumeAnalytics}
+            familyAvgVolume20d={historyData?.familyAvgVolume20dArsM}
+            statsByTicker={historyData?.statsByTicker}
             onSelectBond={(ticker) => setSelectedTicker(ticker)}
           />
         ) : workspaceView === "STRATEGIES" ? (
@@ -772,6 +938,9 @@ export function TurbonosApp({
             onChangeFxBasis={setCarryFxBasis}
             onChangeIncludeAllArs={setCarryIncludeAllArs}
             onChangeCustomTargetFx12m={setCarryCustomTargetFx12m}
+            marketExtra={marketExtra}
+            spotA3500={headerFxValue}
+            valuationDateISO={valuationDateISO}
             onSelectBond={(ticker) => setSelectedTicker(ticker)}
           />
         ) : activeTab === "ALL" ? (
@@ -836,6 +1005,11 @@ export function TurbonosApp({
             favorites={favorites}
             onToggleFavorite={handleToggleFavorite}
             tamarSpotTNA={headerTamarValue}
+            caucion1dTna={marketExtra?.caucion.d1Tna}
+            ustSpreads={ustSpreads}
+            corporateRows={corporateRows}
+            historyData={historyData}
+            auctions={TREASURY_AUCTIONS}
             onSelectBond={(ticker) => setSelectedTicker(ticker)}
           />
         )}
@@ -861,6 +1035,18 @@ export function TurbonosApp({
                 ?.spreadVsCurveBps ?? null)
             : null
         }
+        bondHistoryStats={
+          selectedValuation
+            ? (historyData?.statsByTicker[selectedValuation.bond.ticker] ?? null)
+            : null
+        }
+        bondHistorySeries={
+          selectedValuation
+            ? historyData?.seriesByTicker[selectedValuation.bond.ticker]
+            : undefined
+        }
+        historyBackend={historyData?.backend ?? "reference_seed"}
+        historySnapshotDays={historyData?.snapshotDays ?? 0}
         usdPriceBasis={usdPriceBasis}
         usdYieldConvention={usdYieldConvention}
         onChangeUsdYieldConvention={setUsdYieldConvention}

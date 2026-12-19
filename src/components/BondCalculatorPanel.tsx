@@ -19,8 +19,11 @@ import {
 } from "recharts";
 import type {
   BondCatalogItem,
+  BondHistoryStats,
   BondValuation,
   CalculatorSpecies,
+  HistoricalPoint,
+  HistoryApiResponse,
   LiveFxSnapshot,
   MarketQuote,
   RemDefaults,
@@ -46,6 +49,7 @@ import {
   formatShortDateAR,
 } from "@/lib/format";
 import { NumericInput } from "./NumericInput";
+import { HistoricalYieldChart } from "./HistoricalYieldChart";
 
 interface BondCalculatorPanelProps {
   valuation: BondValuation;
@@ -59,6 +63,10 @@ interface BondCalculatorPanelProps {
   usdYieldConvention: UsdYieldConvention;
   onChangeUsdYieldConvention?: (conv: UsdYieldConvention) => void;
   spreadVsCurveBps?: number | null;
+  bondHistoryStats?: BondHistoryStats | null;
+  bondHistorySeries?: HistoricalPoint[];
+  historyBackend?: HistoryApiResponse["backend"];
+  historySnapshotDays?: number;
   initialSpecies?: CalculatorSpecies;
   layout?: "drawer" | "page";
   onSelectBond: (ticker: string) => void;
@@ -168,6 +176,10 @@ function BondCalculatorInner({
   usdYieldConvention,
   onChangeUsdYieldConvention,
   spreadVsCurveBps = null,
+  bondHistoryStats = null,
+  bondHistorySeries,
+  historyBackend = "reference_seed",
+  historySnapshotDays = 0,
   initialSpecies,
   layout = "drawer",
   onSelectBond,
@@ -524,6 +536,89 @@ function BondCalculatorInner({
           </div>
         </div>
       </div>
+
+      {/* Percentil 1A y VaR 95% vs GGAL */}
+      {bondHistoryStats && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-2">
+            <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <span>Percentil de rendimiento (1A)</span>
+              <span className="font-mono text-slate-500">
+                {bondHistoryStats.source === "kv_cron" ? "KV" : "Ref. 1A"}
+              </span>
+            </div>
+            {bondHistoryStats.percentile1Y !== null &&
+            bondHistoryStats.minYield1Y !== null &&
+            bondHistoryStats.maxYield1Y !== null ? (
+              <>
+                <div className="text-xs font-medium text-slate-800">
+                  <strong
+                    className={
+                      bondHistoryStats.percentile1Y >= 70
+                        ? "text-emerald-700"
+                        : bondHistoryStats.percentile1Y <= 30
+                          ? "text-rose-700"
+                          : "text-slate-900"
+                    }
+                  >
+                    {bondHistoryStats.percentile1Y >= 70
+                      ? "Barato"
+                      : bondHistoryStats.percentile1Y <= 30
+                        ? "Caro"
+                        : "En rango"}
+                  </strong>
+                  : rinde más que el{" "}
+                  <span className="font-mono font-bold">
+                    {Math.round(bondHistoryStats.percentile1Y)}%
+                  </span>{" "}
+                  del año
+                </div>
+                <div className="space-y-1">
+                  <div className="relative h-2 w-full rounded-full bg-gradient-to-r from-amber-200 via-slate-200 to-emerald-400">
+                    <div
+                      className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-slate-900 bg-white shadow-xs"
+                      style={{ left: `${bondHistoryStats.percentile1Y}%` }}
+                      title={`Hoy: ${formatPct(bondHistoryStats.currentYield, 2)}`}
+                    />
+                  </div>
+                  <div className="flex justify-between font-mono text-[10px] text-slate-500 tabular-nums">
+                    <span>Mín. {formatPct(bondHistoryStats.minYield1Y, 2)}</span>
+                    <span>Máx. {formatPct(bondHistoryStats.maxYield1Y, 2)}</span>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="text-xs text-slate-400">Sin datos históricos suficientes.</div>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-1.5">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Riesgo diario · VaR 95% (1A)
+            </div>
+            {bondHistoryStats.var95DailyPct !== null ? (
+              <>
+                <div className="text-xs text-slate-800 leading-relaxed">
+                  En el último año, uno de cada veinte días el{" "}
+                  <strong className="font-mono">{valuation.quoteTicker}</strong> cayó más que{" "}
+                  <strong className="font-mono text-rose-700">
+                    {formatPct(bondHistoryStats.var95DailyPct, 2)}
+                  </strong>
+                  .
+                </div>
+                <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+                  Ref. GGAL:{" "}
+                  <strong className="text-slate-700">
+                    {formatPct(bondHistoryStats.ggalVar95DailyPct, 1)}
+                  </strong>
+                </div>
+              </>
+            ) : (
+              <div className="text-xs text-slate-400">Sin retornos históricos suficientes.</div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 3.2 Calculadora Bidireccional de Bonos */}
       <section
@@ -1458,6 +1553,31 @@ function BondCalculatorInner({
           </table>
         </section>
       </div>
+
+      {bondHistorySeries && bondHistorySeries.length > 0 && (
+        <HistoricalYieldChart
+          title={`Histórico · ${valuation.quoteTicker}`}
+          tickers={[bond.ticker]}
+          defaultSelected={[bond.ticker]}
+          seriesByTicker={{ [bond.ticker]: bondHistorySeries }}
+          statsByTicker={
+            bondHistoryStats ? { [bond.ticker]: bondHistoryStats } : undefined
+          }
+          backend={historyBackend}
+          snapshotDays={historySnapshotDays}
+          metricLabel={
+            bond.type === "FIXED"
+              ? "TEM"
+              : bond.type === "CER"
+                ? "TIR Real"
+                : bond.type === "DOLLAR_LINKED"
+                  ? "TIR A3500"
+                  : "TIR TEA"
+          }
+          singleMode
+          defaultRange="3M"
+        />
+      )}
     </div>
   );
 }

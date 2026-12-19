@@ -2,12 +2,24 @@
 
 import { useState } from "react";
 import { Star } from "lucide-react";
+import {
+  CartesianGrid,
+  ResponsiveContainer,
+  Scatter,
+  ScatterChart,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import type {
   BondValuation,
+  CorporateBondRow,
   CrossCurveAnalytics,
   FamilyKey,
+  HistoryApiResponse,
   MarketQuote,
   ProvincialBondItem,
+  TreasuryAuction,
   UsdPriceBasis,
   UsdYieldConvention,
 } from "@/types/turbonos";
@@ -19,6 +31,8 @@ import {
   formatPct,
 } from "@/lib/format";
 import { YieldCurveChart } from "./YieldCurveChart";
+import { HistoricalYieldChart } from "./HistoricalYieldChart";
+import { AuctionPanel } from "./AuctionPanel";
 
 interface FamilyMonitorViewProps {
   family: FamilyKey;
@@ -33,6 +47,11 @@ interface FamilyMonitorViewProps {
   favorites: Set<string>;
   onToggleFavorite: (ticker: string) => void;
   tamarSpotTNA: number;
+  caucion1dTna?: number | null;
+  ustSpreads?: Record<string, { ustYieldPct: number; spreadOverUstBps: number }>;
+  corporateRows?: CorporateBondRow[];
+  historyData?: HistoryApiResponse | null;
+  auctions?: TreasuryAuction[];
   onSelectBond: (ticker: string) => void;
 }
 
@@ -69,6 +88,11 @@ export function FamilyMonitorView({
   favorites,
   onToggleFavorite,
   tamarSpotTNA,
+  caucion1dTna,
+  ustSpreads,
+  corporateRows,
+  historyData,
+  auctions,
   onSelectBond,
 }: FamilyMonitorViewProps) {
   const [cerMode, setCerMode] = useState<"curve" | "vs_fixed">("curve");
@@ -188,6 +212,169 @@ export function FamilyMonitorView({
     );
   }
 
+  if (family === "CORPORATES") {
+    const rows = corporateRows ?? [];
+    const scatterData = rows
+      .filter((r) => r.modifiedDuration !== null && (usdYieldConvention === "sa" ? r.impliedTirSaPct : r.impliedTirTeaPct) !== null)
+      .map((r) => ({
+        ticker: r.displayTicker,
+        issuer: r.item.issuer,
+        x: Number(r.modifiedDuration!.toFixed(2)),
+        y: Number((usdYieldConvention === "sa" ? r.impliedTirSaPct! : r.impliedTirTeaPct!).toFixed(2)),
+        ust: r.spreadOverUstBps,
+      }));
+
+    return (
+      <section className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Obligaciones Negociables (ONs)</h2>
+            <p className="mt-0.5 text-xs text-slate-500">{headline}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => onChangeUsdPriceBasis("mep")}
+                className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
+                  usdPriceBasis === "mep" ? "bg-[#0F4C81] text-white" : "text-slate-600"
+                }`}
+              >
+                MEP
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeUsdPriceBasis("ccl")}
+                className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
+                  usdPriceBasis === "ccl" ? "bg-[#0F4C81] text-white" : "text-slate-600"
+                }`}
+              >
+                Cable
+              </button>
+            </div>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => onChangeUsdYieldConvention("tea")}
+                className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
+                  usdYieldConvention === "tea" ? "bg-slate-800 text-white" : "text-slate-600"
+                }`}
+              >
+                TEA
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeUsdYieldConvention("sa")}
+                className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
+                  usdYieldConvention === "sa" ? "bg-slate-800 text-white" : "text-slate-600"
+                }`}
+              >
+                S.A.
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-12">
+          <div className="h-[260px] lg:col-span-5">
+            {scatterData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <ScatterChart margin={{ top: 10, right: 16, left: -12, bottom: 8 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis
+                    type="number"
+                    dataKey="x"
+                    name="MD"
+                    tick={{ fontSize: 10, fill: "#64748B", fontFamily: "var(--font-mono)" }}
+                    tickFormatter={(v: number) => `${formatNumberAR(v, 1)}a`}
+                  />
+                  <YAxis
+                    type="number"
+                    dataKey="y"
+                    name="TIR"
+                    tick={{ fontSize: 10, fill: "#64748B", fontFamily: "var(--font-mono)" }}
+                    tickFormatter={(v: number) => `${formatNumberAR(v, 1)}%`}
+                  />
+                  <Tooltip
+                    content={({ active, payload }) => {
+                      if (!active || !payload || payload.length === 0) return null;
+                      const d = payload[0].payload as (typeof scatterData)[number];
+                      return (
+                        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md font-mono tabular-nums">
+                          <div className="font-bold text-slate-900">{d.ticker} · {d.issuer}</div>
+                          <div>MD {formatNumberAR(d.x, 2)}a · TIR {formatPct(d.y, 2)}</div>
+                          {d.ust !== null && <div className="text-slate-500">vs UST {d.ust > 0 ? "+" : ""}{d.ust} pb</div>}
+                        </div>
+                      );
+                    }}
+                  />
+                  <Scatter name="ONs" data={scatterData} fill="#0F4C81" isAnimationActive={false} />
+                </ScatterChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-slate-200 text-xs text-slate-400">
+                Sin cotizaciones en vivo de ONs desde Data912 (/live/arg_corp).
+              </div>
+            )}
+          </div>
+
+          <div className="overflow-x-auto lg:col-span-7">
+            <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="py-2 pl-2 pr-2">Ticker</th>
+                  <th className="px-2 py-2">Emisor</th>
+                  <th className="px-1.5 py-2 text-center">Ley</th>
+                  <th className="px-1.5 py-2 text-right">Cupón</th>
+                  <th className="px-1.5 py-2 text-right">Precio</th>
+                  <th className="px-1.5 py-2 text-right">TIR</th>
+                  <th className="px-1.5 py-2 text-right">MD</th>
+                  <th className="px-1.5 py-2 text-right">vs UST</th>
+                  <th className="px-2 py-2 text-right">Op. (M)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                {rows.map((r) => {
+                  const tir = usdYieldConvention === "sa" ? r.impliedTirSaPct : r.impliedTirTeaPct;
+                  return (
+                    <tr key={r.item.ticker} className="hover:bg-slate-50">
+                      <td className="py-2 pl-2 pr-2 font-bold text-slate-900">{r.displayTicker}</td>
+                      <td className="px-2 py-2 font-sans text-slate-700">
+                        <div>{r.item.issuer}</div>
+                        <div className="text-[10px] text-slate-400">{r.item.sector}</div>
+                      </td>
+                      <td className="px-1.5 py-2 text-center">
+                        <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-semibold text-slate-600">
+                          {r.item.law}
+                        </span>
+                      </td>
+                      <td className="px-1.5 py-2 text-right text-slate-600">{formatPct(r.item.couponTnaPct, 2)}</td>
+                      <td className="px-1.5 py-2 text-right font-semibold text-slate-900">
+                        {r.price !== null ? formatMoney(r.price, "USD") : "—"}
+                      </td>
+                      <td className="px-1.5 py-2 text-right font-bold text-[#0F4C81]">
+                        {tir !== null ? formatPct(tir, 2) : "—"}
+                      </td>
+                      <td className="px-1.5 py-2 text-right text-slate-600">
+                        {r.modifiedDuration !== null ? formatNumberAR(r.modifiedDuration, 2) : "—"}
+                      </td>
+                      <td className="px-1.5 py-2 text-right text-slate-600">
+                        {r.spreadOverUstBps !== null ? `${r.spreadOverUstBps > 0 ? "+" : ""}${r.spreadOverUstBps} pb` : "—"}
+                      </td>
+                      <td className="px-2 py-2 text-right text-slate-500">
+                        {r.volumeArsM !== null ? formatNumberAR(r.volumeArsM, 1) : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   // Familias valuadas por el motor DCF
   const familyRows = valuations
     .filter((v) => {
@@ -246,7 +433,7 @@ export function FamilyMonitorView({
           .slice(0, 5)
       : [];
 
-  const titleByFamily: Record<Exclude<FamilyKey, "PROVINCIALES">, string> = {
+  const titleByFamily: Record<Exclude<FamilyKey, "PROVINCIALES" | "CORPORATES">, string> = {
     SOBERANOS: "Curva Soberana Hard Dollar",
     BOPREAL: "Curva BOPREAL (BCRA) vs Tesoro Ley ARG",
     FIXED: "Tasa Fija en Pesos (LECAP y BONCAP)",
@@ -374,12 +561,13 @@ export function FamilyMonitorView({
               cerMode={cerMode}
               dlMode={dlMode}
               tamarSpotTNA={tamarSpotTNA}
+              caucion1dTna={caucion1dTna}
               onSelectBond={onSelectBond}
             />
           </div>
 
           <div className="overflow-x-auto xl:col-span-7">
-            <table className="w-full min-w-[660px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[680px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   <th className="w-7 py-2 pl-2" />
@@ -440,6 +628,7 @@ export function FamilyMonitorView({
                   {(family === "SOBERANOS" || family === "BOPREAL") && (
                     <>
                       <th className="px-1.5 py-2 text-right">Par.</th>
+                      <th className="px-1.5 py-2 text-right">vs UST</th>
                       <th className="px-1.5 py-2 text-right">vs Curva</th>
                     </>
                   )}
@@ -619,6 +808,11 @@ export function FamilyMonitorView({
                         <>
                           <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
                             {v.parityPct !== null ? formatPct(v.parityPct, 1) : "—"}
+                          </td>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                            {ustSpreads?.[v.bond.ticker] != null
+                              ? `${ustSpreads[v.bond.ticker].spreadOverUstBps > 0 ? "+" : ""}${ustSpreads[v.bond.ticker].spreadOverUstBps} pb`
+                              : "—"}
                           </td>
                           <td
                             className={`px-1.5 py-2 text-right font-mono tabular-nums ${
@@ -893,6 +1087,36 @@ export function FamilyMonitorView({
             </table>
           </div>
         </section>
+      )}
+
+      {historyData && familyRows.length > 0 && (
+        <HistoricalYieldChart
+          title={`Histórico · ${titleByFamily[family]}`}
+          tickers={familyRows.map((v) => v.bond.ticker)}
+          defaultSelected={familyRows.slice(0, 2).map((v) => v.bond.ticker)}
+          seriesByTicker={historyData.seriesByTicker}
+          statsByTicker={historyData.statsByTicker}
+          backend={historyData.backend}
+          snapshotDays={historyData.snapshotDays}
+          metricLabel={
+            family === "FIXED"
+              ? "TEM"
+              : family === "CER"
+                ? "TIR Real"
+                : family === "DL"
+                  ? "En USD"
+                  : "TIR TEA"
+          }
+          defaultRange="3M"
+        />
+      )}
+
+      {family === "FIXED" && auctions && auctions.length > 0 && (
+        <AuctionPanel
+          auctions={auctions}
+          valuations={valuations}
+          onSelectBond={onSelectBond}
+        />
       )}
     </div>
   );

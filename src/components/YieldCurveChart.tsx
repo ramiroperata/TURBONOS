@@ -33,13 +33,14 @@ interface ScatterDatum {
 }
 
 interface YieldCurveChartProps {
-  family: Exclude<FamilyKey, "PROVINCIALES">;
+  family: Exclude<FamilyKey, "PROVINCIALES" | "CORPORATES">;
   valuations: BondValuation[];
   analytics: CrossCurveAnalytics;
   usdYieldConvention: UsdYieldConvention;
   cerMode?: "curve" | "vs_fixed";
   dlMode?: "curve" | "vs_fixed";
   tamarSpotTNA?: number;
+  caucion1dTna?: number | null;
   onSelectBond: (ticker: string) => void;
 }
 
@@ -68,6 +69,7 @@ export function YieldCurveChart({
   cerMode = "curve",
   dlMode = "curve",
   tamarSpotTNA,
+  caucion1dTna,
   onSelectBond,
 }: YieldCurveChartProps) {
   const valid = valuations.filter((v) => !v.isAnomalousQuote);
@@ -279,6 +281,26 @@ export function YieldCurveChart({
             y: Number(teaToTem(tamarTea).toFixed(2)),
             z: 60,
             series: "Referencia TAMAR",
+          },
+        ],
+        showLabels: true,
+      });
+    }
+
+    if (caucion1dTna !== undefined && caucion1dTna !== null && caucion1dTna > 0) {
+      const caucionTea = (Math.pow(1 + caucion1dTna / 100 / 365, 365) - 1) * 100;
+      scatterSeries.push({
+        name: "Caución 1d (TEM eq.)",
+        color: "#7C3AED",
+        data: [
+          {
+            ticker: "",
+            label: "Caución",
+            x: 1,
+            y: Number(teaToTem(caucionTea).toFixed(2)),
+            z: 55,
+            series: "Caución 1d TNA",
+            extra: `${formatPct(caucion1dTna, 1)} TNA`,
           },
         ],
         showLabels: true,

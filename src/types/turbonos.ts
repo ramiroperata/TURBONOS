@@ -401,6 +401,7 @@ export type FamilyKey =
   | "SOBERANOS"
   | "BOPREAL"
   | "PROVINCIALES"
+  | "CORPORATES"
   | "FIXED"
   | "TAMAR"
   | "DUAL"
@@ -797,5 +798,280 @@ export interface VolumeAnalytics {
   headline: string;
 }
 
+// ============================================================
+// Fase 6 — Históricos, Licitaciones, Ecosistema Pro y Cartera
+// ============================================================
 
+export type HistoryRange = "1M" | "3M" | "6M" | "1A";
 
+export interface HistoricalPoint {
+  date: string;
+  price: number | null;
+  yieldPct: number | null;
+  spreadVsCurveBps: number | null;
+  volumeArsM: number | null;
+}
+
+export interface BondHistoryStats {
+  ticker: string;
+  minYield1Y: number | null;
+  maxYield1Y: number | null;
+  currentYield: number | null;
+  percentile1Y: number | null;
+  var95DailyPct: number | null;
+  ggalVar95DailyPct: number;
+  avgVolume20dArsM: number | null;
+  relativeVolume20d: number | null;
+  sparkline: number[];
+  source: "kv_cron" | "local_store" | "reference_seed";
+}
+
+export interface DailySnapshotBondEntry {
+  price: number | null;
+  yieldPct: number | null;
+  spreadVsCurveBps: number | null;
+  volumeArsM: number | null;
+}
+
+export interface DailyMarketSnapshot {
+  date: string;
+  capturedAt: string;
+  mep: number | null;
+  ccl: number | null;
+  embiBps: number | null;
+  caucion1dTna: number | null;
+  ggalPctChange: number | null;
+  familyVolumesArsM: Record<string, number>;
+  bonds: Record<string, DailySnapshotBondEntry>;
+}
+
+export interface HistoryApiResponse {
+  backend: "kv_cron" | "local_store" | "reference_seed";
+  snapshotDays: number;
+  updatedAt: string;
+  ggalVar95DailyPct: number;
+  familyAvgVolume20dArsM: Record<string, number>;
+  statsByTicker: Record<string, BondHistoryStats>;
+  seriesByTicker: Record<string, HistoricalPoint[]>;
+}
+
+export interface TreasuryAuctionInstrument {
+  ticker: string;
+  maturityDate: string;
+  family: "FIXED" | "CER" | "DOLLAR_LINKED" | "TAMAR";
+  awardedBillionsArs: number;
+  cutoffRatePct: number;
+  cutoffRateType: "TEA" | "TEM" | "REAL" | "USD_DL";
+  isNew?: boolean;
+}
+
+export interface TreasuryAuction {
+  id: string;
+  date: string;
+  settlementDate: string;
+  label: string;
+  offeredBillionsArs: number;
+  awardedBillionsArs: number;
+  maturingBillionsArs: number;
+  instruments: TreasuryAuctionInstrument[];
+}
+
+export interface AuctionInstrumentEnriched extends TreasuryAuctionInstrument {
+  secondaryRatePct: number | null;
+  vsMarketBps: number | null;
+  cutoffDisplayLabel: string;
+}
+
+export interface AuctionAnalytics {
+  auction: TreasuryAuction;
+  rolloverPct: number;
+  bidToCover: number;
+  mixByFamily: Array<{
+    family: "FIXED" | "CER" | "DOLLAR_LINKED" | "TAMAR";
+    label: string;
+    color: string;
+    awardedBillionsArs: number;
+    sharePct: number;
+  }>;
+  groupedInstruments: Array<{
+    family: "FIXED" | "CER" | "DOLLAR_LINKED" | "TAMAR";
+    label: string;
+    color: string;
+    awardedBillionsArs: number;
+    sharePct: number;
+    rateNote: string;
+    rows: AuctionInstrumentEnriched[];
+  }>;
+  headline: string;
+}
+
+export interface UstCurvePoint {
+  years: number;
+  label: string;
+  yieldPct: number;
+}
+
+export interface CorporateBondItem {
+  ticker: string;
+  tickerMEP?: string;
+  tickerCCL?: string;
+  issuer: string;
+  sector: string;
+  law: "NY" | "ARG";
+  couponTnaPct: number;
+  maturityDate: string;
+  paymentsPerYear: number;
+  residualPct?: number;
+}
+
+export interface CorporateBondRow {
+  item: CorporateBondItem;
+  displayTicker: string;
+  price: number | null;
+  bid: number | null;
+  ask: number | null;
+  spreadPct: number | null;
+  pctChange: number | null;
+  volumeArsM: number | null;
+  impliedTirTeaPct: number | null;
+  impliedTirSaPct: number | null;
+  modifiedDuration: number | null;
+  spreadOverUstBps: number | null;
+  spreadVsSovereignNyBps: number | null;
+}
+
+export interface CaucionRates {
+  d1Tna: number | null;
+  d7Tna: number | null;
+  d30Tna: number | null;
+  source: "data912" | "estimated";
+}
+
+export interface RofexContractInput {
+  symbol: string;
+  label: string;
+  expiryDate: string;
+  price: number;
+}
+
+export interface RofexArbitrageRow {
+  symbol: string;
+  label: string;
+  expiryDate: string;
+  daysToExpiry: number;
+  futuresPrice: number;
+  directDevalPct: number;
+  impliedTnaPct: number;
+  impliedTeaPct: number;
+  impliedTemPct: number;
+  matchedArsTicker: string | null;
+  matchedArsTeaPct: number | null;
+  syntheticUsdTirPct: number | null;
+  matchedDlTicker: string | null;
+  matchedDlUsdTirPct: number | null;
+  arbitrageBps: number | null;
+  winner: "SYNTHETIC" | "DL" | "NEUTRAL";
+}
+
+export interface MarketExtraApiResponse {
+  updatedAt: string;
+  caucion: CaucionRates;
+  embiBps: number | null;
+  embiSource: "argentinadatos" | "sovereign_derived";
+  ustCurve: UstCurvePoint[];
+  ustSource: "live" | "reference";
+  corpQuotes: Record<string, MarketQuote>;
+  corpSource: "data912" | "empty";
+  ggalPctChange: number | null;
+  rofexContracts: RofexContractInput[];
+  rofexSource: "live" | "reference";
+}
+
+export interface PortfolioPosition {
+  id: string;
+  ticker: string;
+  nominalVN: number;
+  avgCostPrice?: number;
+  species: CalculatorSpecies;
+  notes?: string;
+}
+
+export interface PortfolioHoldingValuation {
+  position: PortfolioPosition;
+  bondName: string;
+  familyLabel: string;
+  currency: "ARS" | "USD";
+  pricePer100: number | null;
+  marketValueArs: number;
+  marketValueUsd: number;
+  costValueArs: number | null;
+  unrealizedPnlArs: number | null;
+  unrealizedPnlPct: number | null;
+  weightPct: number;
+  modifiedDuration: number | null;
+  dv01Ars: number;
+  dv01Usd: number;
+  nativeYieldPct: number | null;
+  nativeYieldLabel: string;
+}
+
+export interface PortfolioCashflowItem {
+  date: string;
+  ticker: string;
+  currency: "ARS" | "USD";
+  couponAmount: number;
+  principalAmount: number;
+  totalAmount: number;
+}
+
+export interface PortfolioAnalytics {
+  holdings: PortfolioHoldingValuation[];
+  totalValueArs: number;
+  totalValueUsd: number;
+  totalCostArs: number | null;
+  totalPnlArs: number | null;
+  totalPnlPct: number | null;
+  weightedModDuration: number | null;
+  weightedTirArsPct: number | null;
+  weightedTirUsdPct: number | null;
+  totalDv01Ars: number;
+  totalDv01Usd: number;
+  allocationByFamily: Array<{
+    label: string;
+    color: string;
+    valueArs: number;
+    sharePct: number;
+  }>;
+  allocationByCurrency: Array<{
+    label: string;
+    valueArs: number;
+    sharePct: number;
+  }>;
+  upcomingCashflows: PortfolioCashflowItem[];
+  next12mArs: number;
+  next12mUsd: number;
+}
+
+export interface OrderBookLevel {
+  price: number;
+  size: number;
+}
+
+export interface PrimaryOrderBook {
+  ticker: string;
+  primarySymbol: string;
+  settlement: "CI" | "24hs";
+  source: "primary_live" | "data912_l1";
+  updatedAt: string;
+  last: number | null;
+  bids: OrderBookLevel[];
+  asks: OrderBookLevel[];
+  note: string;
+}
+
+export interface PrimaryConnectorConfig {
+  enabled: boolean;
+  environment: "remarkets" | "production";
+  settlement: "24hs" | "CI";
+  wsBridgeUrl: string;
+}

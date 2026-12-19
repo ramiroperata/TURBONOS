@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   ArrowLeftRight,
   Compass,
@@ -24,6 +25,7 @@ import type {
   BondValuation,
   ExecutionCostConfig,
   LiveFxSnapshot,
+  MarketExtraApiResponse,
   StrategiesAnalytics,
   StrategyFxBasis,
   SwitchSizingMode,
@@ -40,6 +42,7 @@ import {
   formatPct,
 } from "@/lib/format";
 import { NumericInput } from "./NumericInput";
+import { RofexView } from "./RofexView";
 
 interface StrategiesViewProps {
   analytics: StrategiesAnalytics;
@@ -54,9 +57,12 @@ interface StrategiesViewProps {
   onChangeIncludeAllArs: (val: boolean) => void;
   onChangeCustomTargetFx12m: (val: number | null) => void;
   onSelectBond: (ticker: string) => void;
+  marketExtra?: MarketExtraApiResponse | null;
+  spotA3500?: number;
+  valuationDateISO?: string;
 }
 
-type StrategyTab = "bei" | "deval" | "carry" | "switch";
+type StrategyTab = "bei" | "deval" | "carry" | "switch" | "rofex";
 
 const QUICK_SWITCH_PAIRS: Array<{ sell: string; buy: string; label: string }> = [
   { sell: "AL30", buy: "GD30", label: "AL30→GD30" },
@@ -107,6 +113,9 @@ export function StrategiesView({
   onChangeIncludeAllArs,
   onChangeCustomTargetFx12m,
   onSelectBond,
+  marketExtra = null,
+  spotA3500 = 1600,
+  valuationDateISO = new Date().toISOString().slice(0, 10),
 }: StrategiesViewProps) {
   const [subTab, setSubTab] = useState<StrategyTab>("bei");
   const [sellTicker, setSellTicker] = useState("AL30");
@@ -212,6 +221,19 @@ export function StrategiesView({
           >
             <ArrowLeftRight className="h-3.5 w-3.5" />
             Simulador de Switch
+          </button>
+          <button
+            id="strat-tab-rofex"
+            type="button"
+            onClick={() => setSubTab("rofex")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              subTab === "rofex"
+                ? "bg-[#0F4C81] text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            <Activity className="h-3.5 w-3.5" />
+            ROFEX &amp; Sintético
           </button>
         </div>
 
@@ -1333,6 +1355,18 @@ export function StrategiesView({
             </table>
           </div>
         </div>
+      )}
+
+      {/* ROFEX & SINTÉTICO */}
+      {subTab === "rofex" && (
+        <RofexView
+          initialContracts={marketExtra?.rofexContracts ?? []}
+          spotA3500={spotA3500}
+          valuations={valuations}
+          valuationDateISO={valuationDateISO}
+          rofexSource={marketExtra?.rofexSource ?? "reference"}
+          onSelectBond={onSelectBond}
+        />
       )}
     </section>
   );

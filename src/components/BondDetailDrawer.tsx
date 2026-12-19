@@ -6,6 +6,8 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Calculator,
+  ChevronDown,
+  ChevronUp,
   Layers,
   Maximize2,
   RotateCcw,
@@ -13,10 +15,14 @@ import {
 } from "lucide-react";
 import type {
   BondCatalogItem,
+  BondHistoryStats,
   BondValuation,
   ExecutionCostConfig,
+  HistoricalPoint,
+  HistoryApiResponse,
   LiveFxSnapshot,
   MarketQuote,
+  PrimaryOrderBook,
   RemDefaults,
   ScenarioAssumptions,
   TickerOverride,
@@ -45,6 +51,10 @@ interface BondDetailDrawerProps {
   liveFx: LiveFxSnapshot;
   executionCosts?: ExecutionCostConfig;
   spreadVsCurveBps?: number | null;
+  bondHistoryStats?: BondHistoryStats | null;
+  bondHistorySeries?: HistoricalPoint[];
+  historyBackend?: HistoryApiResponse["backend"];
+  historySnapshotDays?: number;
   usdPriceBasis?: UsdPriceBasis;
   usdYieldConvention?: UsdYieldConvention;
   onChangeUsdYieldConvention?: (conv: UsdYieldConvention) => void;
@@ -69,6 +79,10 @@ export function BondDetailDrawer({
   liveFx,
   executionCosts = DEFAULT_EXECUTION_COSTS,
   spreadVsCurveBps = null,
+  bondHistoryStats = null,
+  bondHistorySeries,
+  historyBackend = "reference_seed",
+  historySnapshotDays = 0,
   usdPriceBasis = "mep",
   usdYieldConvention = "tea",
   onChangeUsdYieldConvention,
@@ -78,6 +92,10 @@ export function BondDetailDrawer({
   onClose,
 }: BondDetailDrawerProps) {
   const [activeTab, setActiveTab] = useState<DrawerTab>("calc");
+  const [bookOpen, setBookOpen] = useState(false);
+  const [bookSettlement, setBookSettlement] = useState<"24hs" | "CI">("24hs");
+  const [bookData, setBookData] = useState<PrimaryOrderBook | null>(null);
+  const [bookLoading, setBookLoading] = useState(false);
 
   useEffect(() => {
     if (!valuation) return;
@@ -352,6 +370,118 @@ export function BondDetailDrawer({
             </div>
           </div>
 
+          {/* Profundidad 5 Puntas · Primary / pyRofex (bajo demanda) */}
+          <div className="rounded-xl border border-slate-200/90 bg-white overflow-hidden">
+            <button
+              type="button"
+              onClick={() => {
+                const nextOpen = !bookOpen;
+                setBookOpen(nextOpen);
+                if (nextOpen && (!bookData || bookData.ticker !== valuation.quoteTicker || bookData.settlement !== bookSettlement)) {
+                  setBookLoading(true);
+                  void fetch(
+                    `/api/primary/book?ticker=${encodeURIComponent(valuation.quoteTicker)}&settlement=${bookSettlement}`
+                  )
+                    .then((r) => (r.ok ? (r.json() as Promise<PrimaryOrderBook>) : null))
+                    .then((d) => {
+                      if (d) setBookData(d);
+                    })
+                    .catch(() => {})
+                    .finally(() => setBookLoading(false));
+                }
+              }}
+              className="flex w-full items-center justify-between px-3.5 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              <span>Profundidad 5 Puntas · {bookSettlement} (Primary / pyRofex)</span>
+              {bookOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            </button>
+            {bookOpen && (
+              <div className="border-t border-slate-100 p-3 space-y-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 font-mono text-[10px]">
+                    {(["24hs", "CI"] as const).map((stl) => (
+                      <button
+                        key={stl}
+                        type="button"
+                        onClick={() => {
+                          setBookSettlement(stl);
+                          setBookLoading(true);
+                          void fetch(
+                            `/api/primary/book?ticker=${encodeURIComponent(valuation.quoteTicker)}&settlement=${stl}`
+                          )
+                            .then((r) => (r.ok ? (r.json() as Promise<PrimaryOrderBook>) : null))
+                            .then((d) => {
+                              if (d) setBookData(d);
+                            })
+                            .catch(() => {})
+                            .finally(() => setBookLoading(false));
+                        }}
+                        className={`rounded px-2 py-0.5 font-semibold cursor-pointer ${
+                          bookSettlement === stl
+                            ? "bg-indigo-600 text-white"
+                            : "text-slate-600"
+                        }`}
+                      >
+                        {stl}
+                      </button>
+                    ))}
+                  </div>
+                  {bookData && (
+                    <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                      {bookData.source === "primary_live" ? "Primary vivo" : "Data912 L1"}
+                    </span>
+                  )}
+                </div>
+
+                {bookLoading ? (
+                  <div className="py-3 text-center text-[11px] text-slate-400">
+                    Consultando puntas {bookSettlement}…
+                  </div>
+                ) : bookData ? (
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-2 gap-2 font-mono text-[11px] tabular-nums">
+                      <div>
+                        <div className="mb-1 text-[10px] font-sans font-semibold text-emerald-700">
+                          Compra (Bid)
+                        </div>
+                        {bookData.bids.length > 0 ? (
+                          bookData.bids.map((lvl, idx) => (
+                            <div key={idx} className="flex justify-between rounded bg-emerald-50/60 px-2 py-0.5 mb-0.5">
+                              <span>{formatCompactVolume(lvl.size)}</span>
+                              <span className="font-bold text-emerald-800">
+                                {formatMoney(lvl.price, displayCurrency)}
+                              </span>
+                            </div>
+                          ))
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </div>
+                      <div>
+                        <div className="mb-1 text-[10px] font-sans font-semibold text-rose-700">
+                          Venta (Ask)
+                        </div>
+                        {bookData.asks.length > 0 ? (
+                          bookData.asks.map((lvl, idx) => (
+                            <div key={idx} className="flex justify-between rounded bg-rose-50/60 px-2 py-0.5 mb-0.5">
+                              <span className="font-bold text-rose-800">
+                                {formatMoney(lvl.price, displayCurrency)}
+                              </span>
+                              <span>{formatCompactVolume(lvl.size)}</span>
+                            </div>
+                          ))
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-slate-400">{bookData.note}</p>
+                  </div>
+                ) : null}
+              </div>
+            )}
+          </div>
+
           {activeTab === "calc" ? (
             <BondCalculatorPanel
               valuation={valuation}
@@ -365,6 +495,10 @@ export function BondDetailDrawer({
               usdYieldConvention={usdYieldConvention}
               onChangeUsdYieldConvention={onChangeUsdYieldConvention}
               spreadVsCurveBps={spreadVsCurveBps}
+              bondHistoryStats={bondHistoryStats}
+              bondHistorySeries={bondHistorySeries}
+              historyBackend={historyBackend}
+              historySnapshotDays={historySnapshotDays}
               layout="drawer"
               onSelectBond={onSelectBond}
             />

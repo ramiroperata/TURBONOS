@@ -1,0 +1,24 @@
+{
+  "_metadata": {
+    "description": "16 Obligaciones Negociables (ONs) corporativas argentinas líquidas para comparación contra curva UST y soberana Ley NY.",
+    "source": "Prospectos CNV / BYMA (condiciones de referencia)"
+  },
+  "bonds": [
+    { "ticker": "YMCHO", "tickerMEP": "YMCHD", "tickerCCL": "YMCHC", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 8.5, "maturityDate": "2029-06-28", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "YMCQO", "tickerMEP": "YMCQD", "tickerCCL": "YMCQC", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 9.0, "maturityDate": "2029-09-30", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "YMCXO", "tickerMEP": "YMCXD", "tickerCCL": "YMCXC", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 8.25, "maturityDate": "2034-01-17", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "PNCIO", "tickerMEP": "PNCID", "tickerCCL": "PNCIC", "issuer": "Pan American Energy", "sector": "Energía", "law": "NY", "couponTnaPct": 9.125, "maturityDate": "2027-04-30", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "MGC9O", "tickerMEP": "MGC9D", "tickerCCL": "MGC9C", "issuer": "Pampa Energía", "sector": "Energía", "law": "NY", "couponTnaPct": 9.5, "maturityDate": "2026-12-08", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "MGCMO", "tickerMEP": "MGCMD", "tickerCCL": "MGCMC", "issuer": "Pampa Energía", "sector": "Energía", "law": "NY", "couponTnaPct": 7.95, "maturityDate": "2031-09-10", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "TLC1O", "tickerMEP": "TLC1D", "tickerCCL": "TLC1C", "issuer": "Telecom Argentina", "sector": "Telecom", "law": "NY", "couponTnaPct": 8.0, "maturityDate": "2026-07-18", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "TLCMO", "tickerMEP": "TLCMD", "tickerCCL": "TLCMC", "issuer": "Telecom Argentina", "sector": "Telecom", "law": "NY", "couponTnaPct": 9.5, "maturityDate": "2031-07-18", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "VSCRO", "tickerMEP": "VSCRD", "tickerCCL": "VSCRC", "issuer": "Vista Energy", "sector": "Energía", "law": "ARG", "couponTnaPct": 7.65, "maturityDate": "2031-10-10", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "IRCFO", "tickerMEP": "IRCFD", "tickerCCL": "IRCFC", "issuer": "IRSA", "sector": "Real Estate", "law": "NY", "couponTnaPct": 8.75, "maturityDate": "2028-06-22", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "GNCXO", "tickerMEP": "GNCXD", "tickerCCL": "GNCXC", "issuer": "Genneia", "sector": "Energía", "law": "NY", "couponTnaPct": 8.75, "maturityDate": "2027-09-02", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "CS38O", "tickerMEP": "CS38D", "tickerCCL": "CS38C", "issuer": "Cresud", "sector": "Agro", "law": "ARG", "couponTnaPct": 8.0, "maturityDate": "2026-03-03", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "CS44O", "tickerMEP": "CS44D", "tickerCCL": "CS44C", "issuer": "Cresud", "sector": "Agro", "law": "ARG", "couponTnaPct": 7.75, "maturityDate": "2028-09-15", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "ARC1O", "tickerMEP": "ARC1D", "tickerCCL": "ARC1C", "issuer": "Arcor", "sector": "Consumo", "law": "NY", "couponTnaPct": 8.25, "maturityDate": "2027-10-09", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "DNC3O", "tickerMEP": "DNC3D", "tickerCCL": "DNC3C", "issuer": "Edenor", "sector": "Utilities", "law": "NY", "couponTnaPct": 9.75, "maturityDate": "2030-10-24", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "LOC3O", "tickerMEP": "LOC3D", "tickerCCL": "LOC3C", "issuer": "Loma Negra", "sector": "Industria", "law": "ARG", "couponTnaPct": 6.5, "maturityDate": "2027-07-11", "paymentsPerYear": 2, "residualPct": 100 }
+  ]
+}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, ArrowRight } from "lucide-react";
 import type {
   BondValuation,
+  CaucionRates,
   LiveFxSnapshot,
   UsdYieldConvention,
 } from "@/types/turbonos";
@@ -27,6 +28,9 @@ interface MarketPulseBarProps {
   fxA3500Date: string;
   isFxStale: boolean;
   medianLegislationSpreadBps: number | null;
+  caucion?: CaucionRates | null;
+  embiBps?: number | null;
+  embiSource?: string;
   valuations: BondValuation[];
   usdYieldConvention: UsdYieldConvention;
   onOpenDetail: (ticker: string) => void;
@@ -67,6 +71,9 @@ export function MarketPulseBar({
   fxA3500Date,
   isFxStale,
   medianLegislationSpreadBps,
+  caucion,
+  embiBps,
+  embiSource,
   valuations,
   usdYieldConvention,
   onOpenDetail,
@@ -103,8 +110,8 @@ export function MarketPulseBar({
 
   return (
     <section aria-label="Pulso macro, cambiario y heatmap diario" className="space-y-3">
-      {/* 6 KPI cards limpias */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+      {/* 8 KPI cards limpias */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
         <div className="rounded-xl border border-slate-200/90 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
             <span>MEP</span>
@@ -185,6 +192,21 @@ export function MarketPulseBar({
           <div className="font-mono text-[11px] text-slate-500">TNA bcos. priv.</div>
         </div>
 
+        <div className="rounded-xl border border-violet-200/80 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div className="flex items-center justify-between text-[11px] font-medium text-violet-800">
+            <span>Caución 1d</span>
+            <span className="font-mono text-[10px] text-slate-400">
+              {caucion?.source === "data912" ? "Live" : "Est."}
+            </span>
+          </div>
+          <div className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900">
+            {caucion?.d1Tna != null ? formatPct(caucion.d1Tna, 2) : "—"}
+          </div>
+          <div className="font-mono text-[11px] text-slate-500">
+            {caucion?.d7Tna != null ? `7d ${formatPct(caucion.d7Tna, 1)}` : "TNA pesos"}
+          </div>
+        </div>
+
         <div className="rounded-xl border border-teal-200/80 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <div className="flex items-center justify-between text-[11px] font-medium text-teal-800">
             <span className="inline-flex items-center gap-1">
@@ -199,6 +221,19 @@ export function MarketPulseBar({
             {formatNumberAR(cerValue, 2)}
           </div>
           <div className="font-mono text-[11px] text-slate-500">Índice BCRA</div>
+        </div>
+
+        <div className="rounded-xl border border-rose-200/80 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div className="flex items-center justify-between text-[11px] font-medium text-rose-800">
+            <span>Riesgo País</span>
+            <span className="font-mono text-[10px] text-slate-400">
+              {embiSource === "argentinadatos" ? "EMBI" : "Ref."}
+            </span>
+          </div>
+          <div className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900">
+            {embiBps != null ? `${Math.round(embiBps)} pb` : "—"}
+          </div>
+          <div className="font-mono text-[11px] text-slate-500">JP Morgan EMBI</div>
         </div>
 
         <div className="rounded-xl border border-slate-200/90 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">

@@ -12,11 +12,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { VolumeAnalytics } from "@/types/turbonos";
+import type { BondHistoryStats, VolumeAnalytics } from "@/types/turbonos";
 import { formatNumberAR, formatPct } from "@/lib/format";
 
 interface VolumeViewProps {
   analytics: VolumeAnalytics;
+  familyAvgVolume20d?: Record<string, number>;
+  statsByTicker?: Record<string, BondHistoryStats>;
   onSelectBond: (ticker: string) => void;
 }
 
@@ -24,7 +26,17 @@ function fmtArsBillions(arsM: number): string {
   return `$${formatNumberAR(arsM / 1000, arsM >= 100_000 ? 0 : 1)} mil M`;
 }
 
-export function VolumeView({ analytics, onSelectBond }: VolumeViewProps) {
+function fmtRelVol(current: number, avg: number | null | undefined): string {
+  if (!avg || avg <= 0 || current <= 0) return "—";
+  return `${formatNumberAR(current / avg, 1)}×`;
+}
+
+export function VolumeView({
+  analytics,
+  familyAvgVolume20d,
+  statsByTicker,
+  onSelectBond,
+}: VolumeViewProps) {
   const [includeAl30InTop, setIncludeAl30InTop] = useState(true);
 
   const chartData = [
@@ -68,7 +80,7 @@ export function VolumeView({ analytics, onSelectBond }: VolumeViewProps) {
                   <th className="py-2 pr-2 text-left">Familia</th>
                   <th className="py-2 px-2 text-right">Miles de M $</th>
                   <th className="py-2 px-2 text-right">Share</th>
-                  <th className="py-2 pl-2 text-right">Ops.</th>
+                  <th className="py-2 pl-2 text-right">× normal</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
@@ -89,10 +101,8 @@ export function VolumeView({ analytics, onSelectBond }: VolumeViewProps) {
                     <td className="py-2 px-2 text-right text-slate-500">
                       {formatPct(fam.shareExAl30Pct, 1)}
                     </td>
-                    <td className="py-2 pl-2 text-right text-slate-400">
-                      {fam.operationsCount > 0
-                        ? new Intl.NumberFormat("es-AR").format(fam.operationsCount)
-                        : "—"}
+                    <td className="py-2 pl-2 text-right text-slate-600 font-semibold">
+                      {fmtRelVol(fam.volumeArsM, familyAvgVolume20d?.[fam.key])}
                     </td>
                   </tr>
                 ))}
@@ -124,7 +134,9 @@ export function VolumeView({ analytics, onSelectBond }: VolumeViewProps) {
                   <td className="py-2 px-2 text-right text-[11px] text-slate-500 align-top">
                     {formatPct(analytics.al30ShareOfGrandTotalPct, 1)} tot.
                   </td>
-                  <td className="py-2 pl-2 text-right text-slate-400 align-top">—</td>
+                  <td className="py-2 pl-2 text-right text-slate-600 font-semibold align-top">
+                    {fmtRelVol(analytics.al30TotalArsM, familyAvgVolume20d?.AL30)}
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -181,7 +193,7 @@ export function VolumeView({ analytics, onSelectBond }: VolumeViewProps) {
               </ResponsiveContainer>
             </div>
             <p className="mt-1 text-center text-[11px] text-slate-400">
-              Nota: AL30 se separa explícitamente porque concentra operatoria cambiaria MEP/CCL. Históricos × normal se suman en Fase 6.
+              Nota: AL30 se separa explícitamente porque concentra operatoria cambiaria MEP/CCL. Relativo × normal calculado contra promedio de 20 ruedas.
             </p>
           </div>
         </div>
@@ -206,62 +218,70 @@ export function VolumeView({ analytics, onSelectBond }: VolumeViewProps) {
           </button>
         </div>
 
-        <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+        <table className="w-full min-w-[740px] border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               <th className="px-4 py-2.5">Ticker</th>
               <th className="px-2 py-2.5">Familia</th>
               <th className="px-2 py-2.5 text-right">Operado ARS (M)</th>
               <th className="px-2 py-2.5 text-right">Eq. USD (M)</th>
+              <th className="px-2 py-2.5 text-right">× normal</th>
               <th className="px-2 py-2.5 text-right">Var. hoy</th>
               <th className="px-4 py-2.5 text-right">Operaciones</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
-            {topRows.map((row) => (
-              <tr
-                key={row.ticker}
-                onClick={() => onSelectBond(row.isAl30 ? "AL30" : row.ticker)}
-                className="cursor-pointer transition-colors hover:bg-slate-50"
-              >
-                <td className="px-4 py-2 font-bold text-slate-900">
-                  {row.ticker}
-                </td>
-                <td className="px-2 py-2 font-sans text-slate-600">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: row.color }}
-                    />
-                    {row.familyLabel}
-                  </span>
-                </td>
-                <td className="px-2 py-2 text-right font-bold text-slate-900">
-                  ${formatNumberAR(row.volumeArsM, 0)} M
-                </td>
-                <td className="px-2 py-2 text-right text-slate-600">
-                  {row.volumeUsdM !== null
-                    ? `US$${formatNumberAR(row.volumeUsdM, 1)} M`
-                    : "—"}
-                </td>
-                <td
-                  className={`px-2 py-2 text-right font-semibold ${
-                    (row.pctChange ?? 0) > 0
-                      ? "text-emerald-700"
-                      : (row.pctChange ?? 0) < 0
-                        ? "text-rose-700"
-                        : "text-slate-500"
-                  }`}
+            {topRows.map((row) => {
+              const statKey = row.isAl30 ? "AL30" : row.ticker;
+              const avgVol = statsByTicker?.[statKey]?.avgVolume20dArsM ?? null;
+              return (
+                <tr
+                  key={row.ticker}
+                  onClick={() => onSelectBond(statKey)}
+                  className="cursor-pointer transition-colors hover:bg-slate-50"
                 >
-                  {row.pctChange !== null ? formatPct(row.pctChange, 2, true) : "—"}
-                </td>
-                <td className="px-4 py-2 text-right text-slate-500">
-                  {row.operationsCount !== null
-                    ? new Intl.NumberFormat("es-AR").format(row.operationsCount)
-                    : "—"}
-                </td>
-              </tr>
-            ))}
+                  <td className="px-4 py-2 font-bold text-slate-900">
+                    {row.ticker}
+                  </td>
+                  <td className="px-2 py-2 font-sans text-slate-600">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: row.color }}
+                      />
+                      {row.familyLabel}
+                    </span>
+                  </td>
+                  <td className="px-2 py-2 text-right font-bold text-slate-900">
+                    ${formatNumberAR(row.volumeArsM, 0)} M
+                  </td>
+                  <td className="px-2 py-2 text-right text-slate-600">
+                    {row.volumeUsdM !== null
+                      ? `US$${formatNumberAR(row.volumeUsdM, 1)} M`
+                      : "—"}
+                  </td>
+                  <td className="px-2 py-2 text-right font-semibold text-slate-700">
+                    {fmtRelVol(row.volumeArsM, avgVol)}
+                  </td>
+                  <td
+                    className={`px-2 py-2 text-right font-semibold ${
+                      (row.pctChange ?? 0) > 0
+                        ? "text-emerald-700"
+                        : (row.pctChange ?? 0) < 0
+                          ? "text-rose-700"
+                          : "text-slate-500"
+                    }`}
+                  >
+                    {row.pctChange !== null ? formatPct(row.pctChange, 2, true) : "—"}
+                  </td>
+                  <td className="px-4 py-2 text-right text-slate-500">
+                    {row.operationsCount !== null
+                      ? new Intl.NumberFormat("es-AR").format(row.operationsCount)
+                      : "—"}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

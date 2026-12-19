@@ -1,0 +1,61 @@
+{
+  "_metadata": {
+    "description": "Últimas 3 licitaciones de referencia de la Secretaría de Finanzas (valores públicos redondeados en billones de ARS).",
+    "source": "Secretaría de Finanzas / MECON (datos de referencia)"
+  },
+  "auctions": [
+    {
+      "id": "lic-2026-12-11",
+      "date": "2026-12-11",
+      "settlementDate": "2026-12-15",
+      "label": "11 dic 2026",
+      "offeredBillionsArs": 14.54,
+      "awardedBillionsArs": 13.59,
+      "maturingBillionsArs": 14.93,
+      "instruments": [
+        { "ticker": "S16A7", "maturityDate": "2027-04-16", "family": "FIXED", "awardedBillionsArs": 3.72, "cutoffRatePct": 32.3, "cutoffRateType": "TEA", "isNew": true },
+        { "ticker": "S31G7", "maturityDate": "2027-08-31", "family": "FIXED", "awardedBillionsArs": 1.86, "cutoffRatePct": 36.07, "cutoffRateType": "TEA", "isNew": true },
+        { "ticker": "TZXY7", "maturityDate": "2027-05-31", "family": "CER", "awardedBillionsArs": 1.08, "cutoffRatePct": 5.93, "cutoffRateType": "REAL" },
+        { "ticker": "TZXO7", "maturityDate": "2027-10-29", "family": "CER", "awardedBillionsArs": 2.38, "cutoffRatePct": 7.9, "cutoffRateType": "REAL" },
+        { "ticker": "TXMD8", "maturityDate": "2028-12-15", "family": "CER", "awardedBillionsArs": 2.6, "cutoffRatePct": 8.2, "cutoffRateType": "REAL" },
+        { "ticker": "TXMJ9", "maturityDate": "2029-06-29", "family": "CER", "awardedBillionsArs": 1.21, "cutoffRatePct": 8.57, "cutoffRateType": "REAL" },
+        { "ticker": "D31M7", "maturityDate": "2027-03-31", "family": "DOLLAR_LINKED", "awardedBillionsArs": 0.41, "cutoffRatePct": 5.42, "cutoffRateType": "USD_DL" },
+        { "ticker": "D30N7", "maturityDate": "2027-11-30", "family": "DOLLAR_LINKED", "awardedBillionsArs": 0.31, "cutoffRatePct": 7.99, "cutoffRateType": "USD_DL", "isNew": true }
+      ]
+    },
+    {
+      "id": "lic-2026-11-27",
+      "date": "2026-11-27",
+      "settlementDate": "2026-12-01",
+      "label": "27 nov 2026",
+      "offeredBillionsArs": 11.82,
+      "awardedBillionsArs": 10.45,
+      "maturingBillionsArs": 9.85,
+      "instruments": [
+        { "ticker": "S29E7", "maturityDate": "2027-01-29", "family": "FIXED", "awardedBillionsArs": 2.95, "cutoffRatePct": 28.4, "cutoffRateType": "TEA" },
+        { "ticker": "T30J7", "maturityDate": "2027-06-30", "family": "FIXED", "awardedBillionsArs": 2.4, "cutoffRatePct": 31.8, "cutoffRateType": "TEA" },
+        { "ticker": "TZXM7", "maturityDate": "2027-03-31", "family": "CER", "awardedBillionsArs": 1.65, "cutoffRatePct": 5.15, "cutoffRateType": "REAL" },
+        { "ticker": "TZX27", "maturityDate": "2027-06-30", "family": "CER", "awardedBillionsArs": 1.9, "cutoffRatePct": 6.45, "cutoffRateType": "REAL" },
+        { "ticker": "TMF27", "maturityDate": "2027-02-26", "family": "TAMAR", "awardedBillionsArs": 0.95, "cutoffRatePct": 31.2, "cutoffRateType": "TEA" },
+        { "ticker": "D12M7", "maturityDate": "2027-03-12", "family": "DOLLAR_LINKED", "awardedBillionsArs": 0.6, "cutoffRatePct": 4.85, "cutoffRateType": "USD_DL" }
+      ]
+    },
+    {
+      "id": "lic-2026-11-12",
+      "date": "2026-11-12",
+      "settlementDate": "2026-11-17",
+      "label": "12 nov 2026",
+      "offeredBillionsArs": 9.9,
+      "awardedBillionsArs": 8.64,
+      "maturingBillionsArs": 8.2,
+      "instruments": [
+        { "ticker": "T15E7", "maturityDate": "2027-01-15", "family": "FIXED", "awardedBillionsArs": 2.15, "cutoffRatePct": 27.6, "cutoffRateType": "TEA" },
+        { "ticker": "T30A7", "maturityDate": "2027-04-30", "family": "FIXED", "awardedBillionsArs": 1.88, "cutoffRatePct": 30.2, "cutoffRateType": "TEA" },
+        { "ticker": "S16L7", "maturityDate": "2027-07-16", "family": "FIXED", "awardedBillionsArs": 1.4, "cutoffRatePct": 32.5, "cutoffRateType": "TEA" },
+        { "ticker": "TZXD7", "maturityDate": "2027-12-15", "family": "CER", "awardedBillionsArs": 1.71, "cutoffRatePct": 7.65, "cutoffRateType": "REAL" },
+        { "ticker": "M10Y7", "maturityDate": "2027-05-10", "family": "TAMAR", "awardedBillionsArs": 0.88, "cutoffRatePct": 32.9, "cutoffRateType": "TEA" },
+        { "ticker": "TZV27", "maturityDate": "2027-06-30", "family": "DOLLAR_LINKED", "awardedBillionsArs": 0.62, "cutoffRatePct": 6.1, "cutoffRateType": "USD_DL" }
+      ]
+    }
+  ]
+}

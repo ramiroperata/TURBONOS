@@ -3,7 +3,9 @@ import type {
   GlobalScenarioOverrides,
   MonthlyMacroOverride,
   OverridesByTicker,
+  PortfolioPosition,
   PriceMode,
+  PrimaryConnectorConfig,
   RemDefaults,
   ScenarioAssumptions,
 } from "@/types/turbonos";
@@ -19,6 +21,8 @@ const OVERRIDES_BY_TICKER_KEY = "turbonos:v1:overrides_by_ticker";
 const PRICE_MODE_KEY = "turbonos:v1:price_mode";
 const FAVORITES_KEY = "turbonos:v1:favorites";
 const EXECUTION_COSTS_KEY = "turbonos:v1:execution_costs";
+const PORTFOLIO_KEY = "turbonos:v1:portfolio";
+const PRIMARY_CONFIG_KEY = "turbonos:v1:primary_config";
 const EPSILON = 1e-6;
 
 export const DEFAULT_EXECUTION_COSTS: ExecutionCostConfig = {
@@ -26,6 +30,13 @@ export const DEFAULT_EXECUTION_COSTS: ExecutionCostConfig = {
   bymaFeeBps: 1,
   shortBorrowTnaPct: 12,
   shortHorizonDays: 30,
+};
+
+export const DEFAULT_PRIMARY_CONFIG: PrimaryConnectorConfig = {
+  enabled: false,
+  environment: "remarkets",
+  settlement: "24hs",
+  wsBridgeUrl: "ws://localhost:8765",
 };
 
 type Listener = () => void;
@@ -47,6 +58,8 @@ export function subscribeStorage(listener: Listener): () => void {
         e.key === PRICE_MODE_KEY ||
         e.key === FAVORITES_KEY ||
         e.key === EXECUTION_COSTS_KEY ||
+        e.key === PORTFOLIO_KEY ||
+        e.key === PRIMARY_CONFIG_KEY ||
         e.key === null
       ) {
         listener();
@@ -436,4 +449,109 @@ export function saveExecutionCosts(cfg: ExecutionCostConfig): void {
   }
 }
 
+export function readRawPortfolio(): string | null {
+  if (!isBrowser()) return null;
+  try {
+    return window.localStorage.getItem(PORTFOLIO_KEY);
+  } catch {
+    return null;
+  }
+}
 
+export function parsePortfolio(raw: string | null): PortfolioPosition[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const out: PortfolioPosition[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== "object") continue;
+      const obj = item as Partial<PortfolioPosition>;
+      if (typeof obj.id !== "string" || !obj.id.trim()) continue;
+      if (typeof obj.ticker !== "string" || !obj.ticker.trim()) continue;
+      if (!isFiniteNum(obj.nominalVN) || obj.nominalVN <= 0) continue;
+      const species =
+        obj.species === "mep" || obj.species === "ccl" || obj.species === "ars"
+          ? obj.species
+          : "ars";
+      out.push({
+        id: obj.id.trim(),
+        ticker: obj.ticker.trim().toUpperCase(),
+        nominalVN: obj.nominalVN,
+        avgCostPrice:
+          isFiniteNum(obj.avgCostPrice) && obj.avgCostPrice > 0
+            ? obj.avgCostPrice
+            : undefined,
+        species,
+        notes: typeof obj.notes === "string" && obj.notes.trim() ? obj.notes.trim() : undefined,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function savePortfolio(positions: PortfolioPosition[]): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(PORTFOLIO_KEY, JSON.stringify(positions));
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}
+
+export function upsertPortfolioPosition(position: PortfolioPosition): void {
+  const current = parsePortfolio(readRawPortfolio());
+  const idx = current.findIndex((p) => p.id === position.id);
+  const next =
+    idx >= 0
+      ? current.map((p, i) => (i === idx ? position : p))
+      : [...current, position];
+  savePortfolio(next);
+}
+
+export function removePortfolioPosition(id: string): void {
+  const current = parsePortfolio(readRawPortfolio());
+  savePortfolio(current.filter((p) => p.id !== id));
+}
+
+export function readRawPrimaryConfig(): string | null {
+  if (!isBrowser()) return null;
+  try {
+    return window.localStorage.getItem(PRIMARY_CONFIG_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function parsePrimaryConfig(raw: string | null): PrimaryConnectorConfig {
+  if (!raw) return DEFAULT_PRIMARY_CONFIG;
+  try {
+    const parsed = JSON.parse(raw) as Partial<PrimaryConnectorConfig>;
+    if (!parsed || typeof parsed !== "object") return DEFAULT_PRIMARY_CONFIG;
+    return {
+      enabled: Boolean(parsed.enabled),
+      environment:
+        parsed.environment === "production" ? "production" : "remarkets",
+      settlement: parsed.settlement === "CI" ? "CI" : "24hs",
+      wsBridgeUrl:
+        typeof parsed.wsBridgeUrl === "string" && parsed.wsBridgeUrl.trim()
+          ? parsed.wsBridgeUrl.trim()
+          : DEFAULT_PRIMARY_CONFIG.wsBridgeUrl,
+    };
+  } catch {
+    return DEFAULT_PRIMARY_CONFIG;
+  }
+}
+
+export function savePrimaryConfig(cfg: PrimaryConnectorConfig): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(PRIMARY_CONFIG_KEY, JSON.stringify(cfg));
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}
