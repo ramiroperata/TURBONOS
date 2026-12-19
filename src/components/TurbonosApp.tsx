@@ -826,7 +826,7 @@ export function TurbonosApp({
           embiSource={marketExtra?.embiSource}
           valuations={valuations}
           usdYieldConvention={usdYieldConvention}
-          onOpenDetail={(ticker) => setSelectedTicker(ticker)}
+          onOpenDetail={setSelectedTicker}
         />
 
         {/* Navegación principal: Monitoreo | Estrategias | Vencimientos | Operado | Cartera */}
@@ -1003,7 +1003,7 @@ export function TurbonosApp({
             onUpsertPosition={handleUpsertPosition}
             onRemovePosition={handleRemovePosition}
             onChangePrimaryConfig={handleChangePrimaryConfig}
-            onSelectBond={(ticker) => setSelectedTicker(ticker)}
+            onSelectBond={setSelectedTicker}
           />
         ) : workspaceView === "MATURITIES" ? (
           <MaturitiesView
@@ -1012,7 +1012,7 @@ export function TurbonosApp({
             onChangeLawFilter={setLawFilter}
             auctions={TREASURY_AUCTIONS}
             valuations={valuations}
-            onSelectBond={(ticker) => setSelectedTicker(ticker)}
+            onSelectBond={setSelectedTicker}
           />
         ) : workspaceView === "VOLUME" ? (
           <VolumeView
@@ -1020,7 +1020,7 @@ export function TurbonosApp({
             familyAvgVolume20d={historyData?.familyAvgVolume20dArsM}
             familyAvgVolumeSource={historyData?.familyAvgVolumeSource}
             statsByTicker={historyData?.statsByTicker}
-            onSelectBond={(ticker) => setSelectedTicker(ticker)}
+            onSelectBond={setSelectedTicker}
           />
         ) : workspaceView === "STRATEGIES" ? (
           <StrategiesView
@@ -1040,7 +1040,7 @@ export function TurbonosApp({
             valuationDateISO={valuationDateISO}
             quotes={quotes}
             corporateRows={corporateRows}
-            onSelectBond={(ticker) => setSelectedTicker(ticker)}
+            onSelectBond={setSelectedTicker}
           />
         ) : activeTab === "ALL" ? (
           <>
@@ -1050,7 +1050,7 @@ export function TurbonosApp({
               selectedTicker={selectedTicker}
               priceMode={deferredPriceMode}
               isLoadingQuotes={isLoadingQuotes}
-              onSelectBond={(ticker) => setSelectedTicker(ticker)}
+              onSelectBond={setSelectedTicker}
               favorites={favorites}
               onToggleFavorite={handleToggleFavorite}
               usdYieldConvention={usdYieldConvention}
@@ -1086,7 +1086,7 @@ export function TurbonosApp({
               </div>
               <UpsideComparisonChart
                 valuations={valuations}
-                onSelectBond={(ticker) => setSelectedTicker(ticker)}
+                onSelectBond={setSelectedTicker}
               />
             </section>
           </>
@@ -1111,7 +1111,7 @@ export function TurbonosApp({
             historyData={historyData}
             auctions={TREASURY_AUCTIONS}
             canjePct={liveFx.canjePct}
-            onSelectBond={(ticker) => setSelectedTicker(ticker)}
+            onSelectBond={setSelectedTicker}
           />
         )}
       </main>
@@ -1151,7 +1151,7 @@ export function TurbonosApp({
         usdPriceBasis={usdPriceBasis}
         usdYieldConvention={usdYieldConvention}
         onChangeUsdYieldConvention={setUsdYieldConvention}
-        onSelectBond={(ticker) => setSelectedTicker(ticker)}
+        onSelectBond={setSelectedTicker}
         onUpdateOverride={handleUpdateOverride}
         onClearOverride={handleClearOverride}
         onClose={() => setSelectedTicker(null)}
