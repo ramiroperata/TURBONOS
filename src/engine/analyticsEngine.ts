@@ -351,6 +351,86 @@ export function computeCerConsecutiveForwards(
   return result;
 }
 
+// Los breakevens se resuelven por bisección (hasta 26 valuaciones completas por
+// bono), y antes se recalculaban en cada tick de precios. Se cachean por
+// identidad de (REM efectivo, escenario global): TurbonosApp los memoiza, así
+// que mientras el escenario no cambie, la caché sirve tick tras tick. Al cambiar
+// el escenario se crea un objeto nuevo y la caché vieja queda para el GC.
+const breakevenCaches = new WeakMap<
+  RemDefaults,
+  WeakMap<ScenarioAssumptions, Map<string, unknown>>
+>();
+const BREAKEVEN_CACHE_LIMIT = 2_000;
+
+function getBreakevenCache(
+  rem: RemDefaults,
+  globalScenario: ScenarioAssumptions
+): Map<string, unknown> {
+  let byScenario = breakevenCaches.get(rem);
+  if (!byScenario) {
+    byScenario = new WeakMap();
+    breakevenCaches.set(rem, byScenario);
+  }
+  let cache = byScenario.get(globalScenario);
+  if (!cache) {
+    cache = new Map();
+    byScenario.set(globalScenario, cache);
+  }
+  if (cache.size >= BREAKEVEN_CACHE_LIMIT) cache.clear();
+  return cache;
+}
+
+function solveTamarBreakevenCached(
+  v: BondValuation,
+  targetFixedTeaPct: number,
+  rem: RemDefaults,
+  globalScenario: ScenarioAssumptions,
+  valuationDateISO: string
+): number | null {
+  const q = v.quote;
+  const key = [
+    "tamar",
+    v.bond.ticker,
+    valuationDateISO,
+    targetFixedTeaPct,
+    v.marketPriceField,
+    v.marketPrice,
+    q?.bid,
+    q?.ask,
+    q?.mid,
+    q?.last,
+  ].join("|");
+  const cache = getBreakevenCache(rem, globalScenario);
+  if (cache.has(key)) return cache.get(key) as number | null;
+  const res = solveTamarBreakeven(
+    v,
+    targetFixedTeaPct,
+    rem,
+    globalScenario,
+    valuationDateISO
+  );
+  cache.set(key, res);
+  return res;
+}
+
+/** El umbral de switch de un dual no depende del precio (valúa con quote: null). */
+function solveDualSwitchThresholdCached(
+  v: BondValuation,
+  rem: RemDefaults,
+  globalScenario: ScenarioAssumptions,
+  valuationDateISO: string
+): { threshold: number | null; condition: string } {
+  const key = ["dual", v.bond.ticker, valuationDateISO].join("|");
+  const cache = getBreakevenCache(rem, globalScenario);
+  const hit = cache.get(key) as
+    | { threshold: number | null; condition: string }
+    | undefined;
+  if (hit) return hit;
+  const res = solveDualSwitchThreshold(v, rem, globalScenario, valuationDateISO);
+  cache.set(key, res);
+  return res;
+}
+
 function solveTamarBreakeven(
   v: BondValuation,
   targetFixedTeaPct: number,
@@ -695,7 +775,7 @@ export function computeCrossCurveAnalytics(
       if (maxFixedDays > 0 && v.daysToMaturity <= maxFixedDays + 45) {
         const fixedTea = fixedTeaCurve.predict(v.daysToMaturity);
         if (fixedTea !== null) {
-          breakevenPct = solveTamarBreakeven(
+          breakevenPct = solveTamarBreakevenCached(
             v,
             fixedTea,
             rem,
@@ -709,7 +789,7 @@ export function computeCrossCurveAnalytics(
       }
     } else if (v.bond.type === "DUAL_CER_TAMAR" || v.bond.type === "DUAL_TAMAR_DL") {
       spreadVsCurveBps = dualCurve.spreadBpsByTicker[tk] ?? null;
-      const dualRes = solveDualSwitchThreshold(
+      const dualRes = solveDualSwitchThresholdCached(
         v,
         rem,
         globalScenario,

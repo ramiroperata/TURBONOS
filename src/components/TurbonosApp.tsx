@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useState,
@@ -264,6 +265,14 @@ export function TurbonosApp({
   const [feedError, setFeedError] = useState<string | null>(null);
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
 
+  // Los motores de valuación corren sobre versiones diferidas de los inputs que
+  // el usuario edita (escenario, overrides, ASK/MID): el input y los botones se
+  // actualizan al instante y React recalcula el pipeline en un render de baja
+  // prioridad, descartando valores intermedios mientras se sigue tipeando.
+  const deferredGlobalScenario = useDeferredValue(globalScenario);
+  const deferredOverridesByTicker = useDeferredValue(overridesByTicker);
+  const deferredPriceMode = useDeferredValue(priceMode);
+
   const settlementDateISO = useMemo(
     () => getSettlementDateTPlus1(valuationDateISO),
     [valuationDateISO]
@@ -489,19 +498,19 @@ export function TurbonosApp({
         catalog,
         quotes,
         rem: effectiveRem,
-        scenario: globalScenario,
+        scenario: deferredGlobalScenario,
         valuationDateISO,
         usdPriceBasis,
-        priceMode,
+        priceMode: deferredPriceMode,
       }),
     [
       catalog,
       quotes,
       effectiveRem,
-      globalScenario,
+      deferredGlobalScenario,
       valuationDateISO,
       usdPriceBasis,
-      priceMode,
+      deferredPriceMode,
     ]
   );
 
@@ -511,10 +520,10 @@ export function TurbonosApp({
       valuateCatalog({
         catalog,
         rem: effectiveRem,
-        globalScenario,
-        overridesByTicker,
+        globalScenario: deferredGlobalScenario,
+        overridesByTicker: deferredOverridesByTicker,
         quotes,
-        priceMode,
+        priceMode: deferredPriceMode,
         valuationDateISO,
         usdPriceBasis,
         discountCurve: discountTermStructure,
@@ -522,10 +531,10 @@ export function TurbonosApp({
     [
       catalog,
       effectiveRem,
-      globalScenario,
-      overridesByTicker,
+      deferredGlobalScenario,
+      deferredOverridesByTicker,
       quotes,
-      priceMode,
+      deferredPriceMode,
       valuationDateISO,
       usdPriceBasis,
       discountTermStructure,
@@ -542,11 +551,11 @@ export function TurbonosApp({
       computeCrossCurveAnalytics(
         valuations,
         effectiveRem,
-        globalScenario,
+        deferredGlobalScenario,
         valuationDateISO,
         quotes
       ),
-    [valuations, effectiveRem, globalScenario, valuationDateISO, quotes]
+    [valuations, effectiveRem, deferredGlobalScenario, valuationDateISO, quotes]
   );
 
   const strategiesAnalytics = useMemo(
@@ -556,28 +565,28 @@ export function TurbonosApp({
         catalog,
         quotes,
         rem: effectiveRem,
-        globalScenario,
+        globalScenario: deferredGlobalScenario,
         liveFx,
         valuationDateISO,
         fxBasis: carryFxBasis,
         includeAllArs: carryIncludeAllArs,
         customTargetFx12m: carryCustomTargetFx12m,
         usdPriceBasis,
-        priceMode,
+        priceMode: deferredPriceMode,
       }),
     [
       valuations,
       catalog,
       quotes,
       effectiveRem,
-      globalScenario,
+      deferredGlobalScenario,
       liveFx,
       valuationDateISO,
       carryFxBasis,
       carryIncludeAllArs,
       carryCustomTargetFx12m,
       usdPriceBasis,
-      priceMode,
+      deferredPriceMode,
     ]
   );
 
@@ -1039,7 +1048,7 @@ export function TurbonosApp({
             <ValuationTable
               valuations={valuations}
               selectedTicker={selectedTicker}
-              priceMode={priceMode}
+              priceMode={deferredPriceMode}
               isLoadingQuotes={isLoadingQuotes}
               onSelectBond={(ticker) => setSelectedTicker(ticker)}
               favorites={favorites}
