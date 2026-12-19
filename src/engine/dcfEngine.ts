@@ -53,6 +53,28 @@ export interface DiscountCurveResolver {
 
 const EPSILON = 1e-6;
 
+// Caché acotada para segmentaciones de fechas: dependen solo de (inicio, fin) y
+// se repiten miles de veces por recálculo (cada flujo de cada bono, en cada tick
+// y en cada iteración de los solvers de breakeven). Los arreglos se congelan
+// porque se comparten entre llamadas.
+const SEGMENT_CACHE_LIMIT = 20_000;
+function getCachedSegments<T>(
+  cache: Map<string, readonly T[]>,
+  key: string,
+  build: () => T[]
+): T[] {
+  const hit = cache.get(key);
+  if (hit) return hit as T[];
+  const built = build();
+  for (const seg of built) Object.freeze(seg);
+  Object.freeze(built);
+  if (cache.size >= SEGMENT_CACHE_LIMIT) cache.clear();
+  cache.set(key, built);
+  return built;
+}
+const cerPeriodsCache = new Map<string, readonly CerPeriodSegment[]>();
+const monthlySegmentsCache = new Map<string, readonly MonthlySegment[]>();
+
 function parseNoon(isoDate: string): Date {
   return parseISO(`${isoDate}T12:00:00`);
 }
@@ -134,6 +156,12 @@ export function iterateCerPeriods(
   endISO: string
 ): CerPeriodSegment[] {
   if (endISO <= startISO) return [];
+  return getCachedSegments(cerPeriodsCache, `${startISO}|${endISO}`, () =>
+    buildCerPeriods(startISO, endISO)
+  );
+}
+
+function buildCerPeriods(startISO: string, endISO: string): CerPeriodSegment[] {
 
   let cursor = parseNoon(startISO);
   const end = parseNoon(endISO);
@@ -176,6 +204,12 @@ export function iterateMonthlySegments(
   startISO: string,
   endISO: string
 ): MonthlySegment[] {
+  return getCachedSegments(monthlySegmentsCache, `${startISO}|${endISO}`, () =>
+    buildMonthlySegments(startISO, endISO)
+  );
+}
+
+function buildMonthlySegments(startISO: string, endISO: string): MonthlySegment[] {
   let cursor = parseNoon(startISO);
   const end = parseNoon(endISO);
   if (!isBefore(cursor, end)) return [];

@@ -199,6 +199,78 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2030-12-31",
 ]);
 
+// ---------------------------------------------------------------------------
+// Aritmética de fechas con enteros (días desde 1970-01-01 UTC).
+//
+// Las funciones de este módulo se llaman miles de veces por cada recálculo de
+// la cartera (cada tick de precios). Parsear y formatear con date-fns día por
+// día era ~80% del CPU del pipeline, así que trabajamos con números de día y
+// una tabla de días hábiles acumulados construida una sola vez.
+// ---------------------------------------------------------------------------
+
+const MS_PER_DAY = 86_400_000;
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** Número de día UTC para una fecha ISO YYYY-MM-DD, o NaN si no es válida. */
+function isoToDayNum(isoDate: string): number {
+  const m = ISO_DATE_RE.exec(isoDate);
+  if (!m) return NaN;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const t = Date.UTC(y, mo - 1, d);
+  const check = new Date(t);
+  // Rechaza fechas inexistentes (ej. 2027-02-30), igual que parseISO.
+  if (check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) return NaN;
+  return Math.round(t / MS_PER_DAY);
+}
+
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+
+/** Fecha ISO YYYY-MM-DD para un número de día UTC. */
+function dayNumToIso(dayNum: number): string {
+  const dt = new Date(dayNum * MS_PER_DAY);
+  return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+}
+
+/** 0 = domingo … 6 = sábado (1970-01-01 fue jueves). */
+function dayOfWeek(dayNum: number): number {
+  return (((dayNum + 4) % 7) + 7) % 7;
+}
+
+const HOLIDAY_DAY_NUMS: ReadonlySet<number> = new Set(
+  Array.from(ARG_HOLIDAYS_SET, isoToDayNum).filter((n) => Number.isFinite(n))
+);
+
+function isBusinessDayNum(dayNum: number): boolean {
+  const dow = dayOfWeek(dayNum);
+  if (dow === 0 || dow === 6) return false;
+  return !HOLIDAY_DAY_NUMS.has(dayNum);
+}
+
+// Tabla de días hábiles acumulados: CUM[i] = hábiles en [TABLE_START, TABLE_START + i].
+// Cubre 1990–2100; fuera de ese rango se cuenta con un bucle entero.
+const TABLE_START = isoToDayNum("1990-01-01");
+const TABLE_END = isoToDayNum("2100-12-31");
+let cumulativeBusinessDays: Uint32Array | null = null;
+
+function getCumulativeTable(): Uint32Array {
+  if (cumulativeBusinessDays) return cumulativeBusinessDays;
+  const size = TABLE_END - TABLE_START + 1;
+  const table = new Uint32Array(size);
+  let acc = 0;
+  for (let i = 0; i < size; i++) {
+    if (isBusinessDayNum(TABLE_START + i)) acc += 1;
+    table[i] = acc;
+  }
+  cumulativeBusinessDays = table;
+  return table;
+}
+
+// Implementaciones originales con date-fns: solo como respaldo para entradas
+// que no son fechas ISO simples, para conservar exactamente el comportamiento.
 function toLocalNoonDate(isoDate: string): Date {
   // Parsear al mediodía local evita corrimientos por DST / timezone.
   return parseISO(`${isoDate}T12:00:00`);
@@ -219,6 +291,8 @@ export function isArgHoliday(isoDate: string): boolean {
  * Indica si la fecha ISO es día hábil bursátil en Argentina (lunes a viernes y no feriado).
  */
 export function isArgBusinessDay(isoDate: string): boolean {
+  const n = isoToDayNum(isoDate);
+  if (Number.isFinite(n)) return isBusinessDayNum(n);
   const dow = toLocalNoonDate(isoDate).getDay();
   if (dow === 0 || dow === 6) return false;
   return !isArgHoliday(isoDate);
@@ -231,16 +305,21 @@ export function addArgBusinessDays(isoDate: string, n: number): string {
   if (n === 0) return isoDate;
   const step = n > 0 ? 1 : -1;
   let remaining = Math.abs(Math.trunc(n));
-  let cursor = toLocalNoonDate(isoDate);
 
-  while (remaining > 0) {
-    cursor = addDays(cursor, step);
-    const iso = toIsoDate(cursor);
-    if (isArgBusinessDay(iso)) {
-      remaining -= 1;
+  let dayNum = isoToDayNum(isoDate);
+  if (Number.isFinite(dayNum)) {
+    while (remaining > 0) {
+      dayNum += step;
+      if (isBusinessDayNum(dayNum)) remaining -= 1;
     }
+    return dayNumToIso(dayNum);
   }
 
+  let cursor = toLocalNoonDate(isoDate);
+  while (remaining > 0) {
+    cursor = addDays(cursor, step);
+    if (isArgBusinessDay(toIsoDate(cursor))) remaining -= 1;
+  }
   return toIsoDate(cursor);
 }
 
@@ -256,6 +335,15 @@ export function subArgBusinessDays(isoDate: string, n: number): string {
  * avanza día a día hasta el primer día hábil inmediato posterior.
  */
 export function adjustFollowingBusinessDay(isoDate: string): string {
+  let dayNum = isoToDayNum(isoDate);
+  if (Number.isFinite(dayNum)) {
+    if (isBusinessDayNum(dayNum)) return isoDate;
+    do {
+      dayNum += 1;
+    } while (!isBusinessDayNum(dayNum));
+    return dayNumToIso(dayNum);
+  }
+
   let cursor = toLocalNoonDate(isoDate);
   while (!isArgBusinessDay(toIsoDate(cursor))) {
     cursor = addDays(cursor, 1);
@@ -269,16 +357,28 @@ export function adjustFollowingBusinessDay(isoDate: string): string {
  */
 export function countArgBusinessDays(startISO: string, endISO: string): number {
   if (endISO <= startISO) return 0;
+
+  const a = isoToDayNum(startISO);
+  const b = isoToDayNum(endISO);
+  if (Number.isFinite(a) && Number.isFinite(b)) {
+    if (b <= a) return 0;
+    if (a >= TABLE_START && b <= TABLE_END) {
+      const table = getCumulativeTable();
+      return table[b - TABLE_START] - table[a - TABLE_START];
+    }
+    let count = 0;
+    for (let d = a + 1; d <= b; d++) {
+      if (isBusinessDayNum(d)) count += 1;
+    }
+    return count;
+  }
+
   let cursor = addDays(toLocalNoonDate(startISO), 1);
   const end = toLocalNoonDate(endISO);
   let count = 0;
-
   while (cursor <= end) {
-    if (isArgBusinessDay(toIsoDate(cursor))) {
-      count += 1;
-    }
+    if (isArgBusinessDay(toIsoDate(cursor))) count += 1;
     cursor = addDays(cursor, 1);
   }
-
   return count;
 }
