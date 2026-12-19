@@ -282,7 +282,7 @@ export function StrategiesView({
             }`}
           >
             <ArrowLeftRight className="h-3.5 w-3.5" />
-            Simulador de Switch
+            Simulador de Canje
           </button>
           <button
             id="strat-tab-plazos"
@@ -1109,7 +1109,7 @@ export function StrategiesView({
         </div>
       )}
 
-      {/* SIMULADOR DE SWITCH */}
+      {/* SIMULADOR DE CANJE */}
       {subTab === "switch" && (
         <div className="space-y-4">
           {/* Controles */}
@@ -1421,7 +1421,7 @@ export function StrategiesView({
             </div>
           ) : (
             <div className="rounded-xl border border-slate-200 bg-white px-4 py-8 text-center text-xs text-slate-500">
-              Seleccioná dos instrumentos distintos con cotización válida para simular el switch.
+              Seleccioná dos instrumentos distintos con cotización válida para simular el canje.
             </div>
           )}
 

@@ -14,7 +14,7 @@ import type { MarketQuote } from "@/types/turbonos";
 /**
  * Capa de decisión: traduce las métricas que ya calcula TURBONOS en
  * (1) un semáforo de estrategias con su ratio gatillo,
- * (2) un checklist pre-operación para el simulador de switch y
+ * (2) un checklist pre-operación para el simulador de canje y
  * (3) el arbitraje de plazos Contado Inmediato vs 24 hs contra caución.
  */
 
