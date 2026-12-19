@@ -7,6 +7,7 @@ import {
   ArrowLeftRight,
   Compass,
   DollarSign,
+  Landmark,
   ListChecks,
   Receipt,
   Repeat,
@@ -51,6 +52,7 @@ import { NumericInput } from "./NumericInput";
 import { RofexView } from "./RofexView";
 import { CostProfileSelector } from "./CostProfileSelector";
 import { CanjeArbitragePanel, NetYieldPanel } from "./ExecutionPanels";
+import { LeveragePanel } from "./RiskPanels";
 import { oneWayCostBps } from "@/engine/executionEngine";
 import { CiVs24Calculator, PreTradeChecklist, StrategySignalsBoard } from "./DecisionPanels";
 import { computeStrategySignals } from "@/engine/decisionEngine";
@@ -86,6 +88,7 @@ type StrategyTab =
   | "plazos"
   | "canje"
   | "neta"
+  | "caucion"
   | "rofex";
 
 const QUICK_SWITCH_PAIRS: Array<{ sell: string; buy: string; label: string }> = [
@@ -318,6 +321,19 @@ export function StrategiesView({
             TIR neta
           </button>
           <button
+            id="strat-tab-caucion"
+            type="button"
+            onClick={() => setSubTab("caucion")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              subTab === "caucion"
+                ? "bg-[#0F4C81] text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            <Landmark className="h-3.5 w-3.5" />
+            Caución
+          </button>
+          <button
             id="strat-tab-rofex"
             type="button"
             onClick={() => setSubTab("rofex")}
@@ -358,6 +374,15 @@ export function StrategiesView({
           catalog={valuations.map((v) => v.bond)}
           canjePct={liveFx.canjePct}
           defaultCostPerLegPct={oneWayCostBps(executionCosts) / 100}
+        />
+      )}
+
+      {/* CAUCIÓN TOMADORA */}
+      {subTab === "caucion" && (
+        <LeveragePanel
+          valuations={valuations}
+          caucion7dTna={marketExtra?.caucion.d7Tna ?? null}
+          caucion30dTna={marketExtra?.caucion.d30Tna ?? null}
         />
       )}
 

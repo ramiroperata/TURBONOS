@@ -34,6 +34,7 @@ import { YieldCurveChart } from "./YieldCurveChart";
 import { HistoricalYieldChart } from "./HistoricalYieldChart";
 import { AuctionPanel } from "./AuctionPanel";
 import { SovereignSignalsPanel } from "./SovereignSignalsPanel";
+import { DistressedPanel } from "./RiskPanels";
 
 interface FamilyMonitorViewProps {
   family: FamilyKey;
@@ -1167,6 +1168,10 @@ export function FamilyMonitorView({
           usdYieldConvention={usdYieldConvention}
           onSelectBond={onSelectBond}
         />
+      )}
+
+      {family === "SOBERANOS" && (
+        <DistressedPanel valuations={valuations} onSelectBond={onSelectBond} />
       )}
 
       {historyData && familyRows.length > 0 && (
