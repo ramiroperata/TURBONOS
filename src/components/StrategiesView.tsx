@@ -8,6 +8,8 @@ import {
   Compass,
   DollarSign,
   ListChecks,
+  Receipt,
+  Repeat,
   Timer,
   Percent,
   TrendingUp,
@@ -25,6 +27,7 @@ import {
 } from "recharts";
 import type {
   BondValuation,
+  CorporateBondRow,
   ExecutionCostConfig,
   LiveFxSnapshot,
   MarketExtraApiResponse,
@@ -46,6 +49,9 @@ import {
 } from "@/lib/format";
 import { NumericInput } from "./NumericInput";
 import { RofexView } from "./RofexView";
+import { CostProfileSelector } from "./CostProfileSelector";
+import { CanjeArbitragePanel, NetYieldPanel } from "./ExecutionPanels";
+import { oneWayCostBps } from "@/engine/executionEngine";
 import { CiVs24Calculator, PreTradeChecklist, StrategySignalsBoard } from "./DecisionPanels";
 import { computeStrategySignals } from "@/engine/decisionEngine";
 
@@ -67,9 +73,20 @@ interface StrategiesViewProps {
   valuationDateISO?: string;
   /** Cotizaciones vivas (para MEP implícito por especie en el semáforo). */
   quotes?: Record<string, MarketQuote>;
+  /** ONs corporativas con TIR (para el ranking de TIR neta). */
+  corporateRows?: CorporateBondRow[];
 }
 
-type StrategyTab = "signals" | "bei" | "deval" | "carry" | "switch" | "plazos" | "rofex";
+type StrategyTab =
+  | "signals"
+  | "bei"
+  | "deval"
+  | "carry"
+  | "switch"
+  | "plazos"
+  | "canje"
+  | "neta"
+  | "rofex";
 
 const QUICK_SWITCH_PAIRS: Array<{ sell: string; buy: string; label: string }> = [
   { sell: "AL30", buy: "GD30", label: "AL30→GD30" },
@@ -124,6 +141,7 @@ export function StrategiesView({
   spotA3500 = 1600,
   valuationDateISO = new Date().toISOString().slice(0, 10),
   quotes,
+  corporateRows = [],
 }: StrategiesViewProps) {
   const [subTab, setSubTab] = useState<StrategyTab>("signals");
   const [sellTicker, setSellTicker] = useState("AL30");
@@ -274,6 +292,32 @@ export function StrategiesView({
             CI vs 24 hs
           </button>
           <button
+            id="strat-tab-canje"
+            type="button"
+            onClick={() => setSubTab("canje")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              subTab === "canje"
+                ? "bg-[#0F4C81] text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            <Repeat className="h-3.5 w-3.5" />
+            Canje C↔D
+          </button>
+          <button
+            id="strat-tab-neta"
+            type="button"
+            onClick={() => setSubTab("neta")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              subTab === "neta"
+                ? "bg-[#0F4C81] text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            <Receipt className="h-3.5 w-3.5" />
+            TIR neta
+          </button>
+          <button
             id="strat-tab-rofex"
             type="button"
             onClick={() => setSubTab("rofex")}
@@ -303,6 +347,26 @@ export function StrategiesView({
         <CiVs24Calculator
           caucion1dTna={marketExtra?.caucion.d1Tna ?? null}
           caucion7dTna={marketExtra?.caucion.d7Tna ?? null}
+          defaultCostPerLegPct={oneWayCostBps(executionCosts) / 100}
+        />
+      )}
+
+      {/* CANJE C ↔ D */}
+      {subTab === "canje" && (
+        <CanjeArbitragePanel
+          quotes={quotes ?? {}}
+          catalog={valuations.map((v) => v.bond)}
+          canjePct={liveFx.canjePct}
+          defaultCostPerLegPct={oneWayCostBps(executionCosts) / 100}
+        />
+      )}
+
+      {/* TIR NETA DE IMPUESTOS */}
+      {subTab === "neta" && (
+        <NetYieldPanel
+          valuations={valuations}
+          corporateRows={corporateRows}
+          caucion30dTna={marketExtra?.caucion.d30Tna ?? null}
         />
       )}
 
@@ -1010,7 +1074,7 @@ export function StrategiesView({
                   Arbitraje y Rotación · Ejecución Real BYMA (Bid → Ask)
                 </div>
                 <p className="mt-0.5 text-xs text-slate-600">
-                  Simula venta en punta compradora (Bid) y compra en punta vendedora (Ask) descontando comisión broker ({executionCosts.brokerFeeBps} pb) + derechos BYMA ({executionCosts.bymaFeeBps} pb) por punta.
+                  Simula venta en punta compradora (Bid) y compra en punta vendedora (Ask) descontando comisión broker ({executionCosts.brokerFeeBps} pb{executionCosts.ivaOnBroker ? " + IVA" : ""}) + derechos BYMA ({executionCosts.bymaFeeBps} pb) por punta.
                 </p>
               </div>
 
@@ -1140,30 +1204,14 @@ export function StrategiesView({
 
               <div>
                 <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                  Broker (+{executionCosts.bymaFeeBps} pb BYMA)
+                  Perfil de costos
                 </span>
-                <div className="inline-flex w-full rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-                  {([2, 10, 25] as const).map((bps) => (
-                    <button
-                      key={bps}
-                      id={`switch-broker-${bps}`}
-                      type="button"
-                      onClick={() =>
-                        onChangeExecutionCosts({
-                          ...executionCosts,
-                          brokerFeeBps: bps,
-                        })
-                      }
-                      className={`flex-1 rounded-md px-1.5 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
-                        executionCosts.brokerFeeBps === bps
-                          ? "bg-white text-indigo-700 shadow-xs"
-                          : "text-slate-500 hover:text-slate-800"
-                      }`}
-                    >
-                      {bps} pb
-                    </button>
-                  ))}
-                </div>
+                <CostProfileSelector
+                  costs={executionCosts}
+                  onChange={onChangeExecutionCosts}
+                  variant="wide"
+                  idPrefix="switch-cost"
+                />
               </div>
             </div>
           </div>

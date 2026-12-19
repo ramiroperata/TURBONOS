@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { BondValuation, SwitchSimulationResult } from "@/types/turbonos";
+import type { BondValuation, CostProfileId, SwitchSimulationResult } from "@/types/turbonos";
+import { COST_PROFILES, oneWayCostBps } from "@/engine/executionEngine";
 import { formatNumberAR, formatPct } from "@/lib/format";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { isArgBusinessDay, isArgHoliday } from "@/lib/calendarAR";
@@ -189,23 +190,33 @@ export function PreTradeChecklist({
 
 const COST_PRESETS: Array<{ id: string; label: string; costPerLegPct: number }> = [
   { id: "inst", label: "Institucional (Simultáneas)", costPerLegPct: 0.02 },
-  { id: "alyc", label: "Cuenta activa", costPerLegPct: 0.1 },
-  { id: "retail", label: "Minorista", costPerLegPct: 0.2 },
+  ...(Object.entries(COST_PROFILES) as Array<[CostProfileId, (typeof COST_PROFILES)[CostProfileId]]>)
+    .filter(([id]) => id !== "institucional")
+    .map(([id, p]) => ({
+      id,
+      label: p.label,
+      costPerLegPct: oneWayCostBps({ ...p, shortBorrowTnaPct: 0, shortHorizonDays: 1 }) / 100,
+    })),
 ];
 
 export function CiVs24Calculator({
   caucion1dTna,
   caucion7dTna,
+  defaultCostPerLegPct = 0.02,
 }: {
   caucion1dTna: number | null;
   caucion7dTna: number | null;
+  /** Costo por punta del perfil de costos activo (en %). */
+  defaultCostPerLegPct?: number;
 }) {
   const todayISO = getTodayBuenosAiresISO();
   const autoDays = calendarDaysToNextBusinessDay(todayISO, isArgBusinessDay);
   const [priceCI, setPriceCI] = useState<number | undefined>(86970);
   const [price24, setPrice24] = useState<number | undefined>(87200);
   const [days, setDays] = useState<number | undefined>(autoDays);
-  const [costPerLegPct, setCostPerLegPct] = useState<number>(0.02);
+  const [costPerLegPct, setCostPerLegPct] = useState<number>(
+    Number(defaultCostPerLegPct.toFixed(4))
+  );
   const defaultCaucion = caucion1dTna ?? caucion7dTna ?? null;
   const [caucionOverride, setCaucionOverride] = useState<number | undefined>(undefined);
   const caucionTna = caucionOverride ?? defaultCaucion;
