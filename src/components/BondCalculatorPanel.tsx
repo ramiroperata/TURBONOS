@@ -41,6 +41,7 @@ import {
   computeSensitivityGrid,
   getAvailableSpecies,
 } from "@/engine/bondCalculator";
+import { MIN_REAL_POINTS_FOR_STATS } from "@/engine/historyEngine";
 import {
   formatDateAR,
   formatMoney,
@@ -544,7 +545,9 @@ function BondCalculatorInner({
             <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               <span>Percentil de rendimiento (1A)</span>
               <span className="font-mono text-slate-500">
-                {bondHistoryStats.source === "kv_cron" ? "KV" : "Ref. 1A"}
+                {bondHistoryStats.realPoints > 0
+                  ? `${bondHistoryStats.realPoints} ruedas reales`
+                  : "Sin historia real"}
               </span>
             </div>
             {bondHistoryStats.percentile1Y !== null &&
@@ -588,7 +591,9 @@ function BondCalculatorInner({
                 </div>
               </>
             ) : (
-              <div className="text-xs text-slate-400">Sin datos históricos suficientes.</div>
+              <div className="text-xs text-slate-400">
+                Sin historia real suficiente ({bondHistoryStats.realPoints}/{MIN_REAL_POINTS_FOR_STATS} ruedas). Se activa cuando el Cron diario acumule snapshots.
+              </div>
             )}
           </div>
 
@@ -614,7 +619,9 @@ function BondCalculatorInner({
                 </div>
               </>
             ) : (
-              <div className="text-xs text-slate-400">Sin retornos históricos suficientes.</div>
+              <div className="text-xs text-slate-400">
+                Sin retornos reales suficientes ({bondHistoryStats.realPoints}/{MIN_REAL_POINTS_FOR_STATS} ruedas).
+              </div>
             )}
           </div>
         </div>

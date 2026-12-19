@@ -18,6 +18,8 @@ import { formatNumberAR, formatPct } from "@/lib/format";
 interface VolumeViewProps {
   analytics: VolumeAnalytics;
   familyAvgVolume20d?: Record<string, number>;
+  /** "reference" cuando el promedio de 20 ruedas son anclas estáticas, no snapshots reales. */
+  familyAvgVolumeSource?: "real" | "reference";
   statsByTicker?: Record<string, BondHistoryStats>;
   onSelectBond: (ticker: string) => void;
 }
@@ -34,9 +36,11 @@ function fmtRelVol(current: number, avg: number | null | undefined): string {
 export function VolumeView({
   analytics,
   familyAvgVolume20d,
+  familyAvgVolumeSource = "reference",
   statsByTicker,
   onSelectBond,
 }: VolumeViewProps) {
+  const familyAvgIsReference = familyAvgVolumeSource !== "real";
   const [includeAl30InTop, setIncludeAl30InTop] = useState(true);
 
   const chartData = [
@@ -80,7 +84,16 @@ export function VolumeView({
                   <th className="py-2 pr-2 text-left">Familia</th>
                   <th className="py-2 px-2 text-right">Miles de M $</th>
                   <th className="py-2 px-2 text-right">Share</th>
-                  <th className="py-2 pl-2 text-right">× normal</th>
+                  <th
+                    className="py-2 pl-2 text-right"
+                    title={
+                      familyAvgIsReference
+                        ? "Promedio de referencia estático: todavía no hay 5 ruedas reales guardadas."
+                        : "Promedio real de las últimas 20 ruedas guardadas."
+                    }
+                  >
+                    × normal{familyAvgIsReference ? " (ref.)" : ""}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
@@ -193,7 +206,10 @@ export function VolumeView({
               </ResponsiveContainer>
             </div>
             <p className="mt-1 text-center text-[11px] text-slate-400">
-              Nota: AL30 se separa explícitamente porque concentra operatoria cambiaria MEP/CCL. Relativo × normal calculado contra promedio de 20 ruedas.
+              Nota: AL30 se separa explícitamente porque concentra operatoria cambiaria MEP/CCL. Relativo × normal calculado contra promedio de 20 ruedas
+              {familyAvgIsReference
+                ? " (por ahora es un promedio de referencia, no snapshots reales)."
+                : " reales."}
             </p>
           </div>
         </div>

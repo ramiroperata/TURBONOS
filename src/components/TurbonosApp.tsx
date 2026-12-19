@@ -98,6 +98,7 @@ import { SyntheticsView } from "./SyntheticsView";
 import { MaturitiesView } from "./MaturitiesView";
 import { VolumeView } from "./VolumeView";
 import { PortfolioView } from "./PortfolioView";
+import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
 
 interface TurbonosAppProps {
   remDefaults: RemDefaults;
@@ -207,7 +208,7 @@ export function TurbonosApp({
   const [lawFilter, setLawFilter] = useState<"ALL" | "ARG" | "NY" | "BOPREAL">(
     "ALL"
   );
-  const [usdPriceBasis, setUsdPriceBasis] = useState<UsdPriceBasis>("mep");
+  const [usdPriceBasis, setUsdPriceBasis] = useState<UsdPriceBasis>("ccl");
   const [usdYieldConvention, setUsdYieldConvention] =
     useState<UsdYieldConvention>("tea");
   const [carryFxBasis, setCarryFxBasis] = useState<StrategyFxBasis>("mep");
@@ -250,7 +251,12 @@ export function TurbonosApp({
     [rawSyntheticsOverrides]
   );
 
-  const [quotes, setQuotes] = useState<Record<string, MarketQuote>>({});
+  const [rawQuotes, setQuotes] = useState<Record<string, MarketQuote>>({});
+  // Completa especies C (Cable) sin cotización derivándolas de la D por canje.
+  const quotes = useMemo(
+    () => withCableFallbackQuotes(rawQuotes, catalog),
+    [rawQuotes, catalog]
+  );
   const [feedSource, setFeedSource] = useState<string>("data912");
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [isLoadingQuotes, setIsLoadingQuotes] = useState<boolean>(true);
@@ -998,6 +1004,7 @@ export function TurbonosApp({
           <VolumeView
             analytics={volumeAnalytics}
             familyAvgVolume20d={historyData?.familyAvgVolume20dArsM}
+            familyAvgVolumeSource={historyData?.familyAvgVolumeSource}
             statsByTicker={historyData?.statsByTicker}
             onSelectBond={(ticker) => setSelectedTicker(ticker)}
           />
@@ -1086,6 +1093,7 @@ export function TurbonosApp({
             corporateRows={corporateRows}
             historyData={historyData}
             auctions={TREASURY_AUCTIONS}
+            canjePct={liveFx.canjePct}
             onSelectBond={(ticker) => setSelectedTicker(ticker)}
           />
         )}

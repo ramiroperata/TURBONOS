@@ -27,6 +27,8 @@ export interface MarketQuote {
   volume?: number | null;
   pctChange?: number | null;
   operationsCount?: number | null;
+  /** true si la cotización no vino del feed sino que se derivó (p. ej. especie C desde la D por canje). */
+  isDerived?: boolean;
 }
 
 export interface PricesApiResponse {
@@ -198,6 +200,11 @@ export interface BondCatalogItem {
   subType?: string;
   currency: "ARS" | "USD" | "USD_LINKED_ARS";
   law?: string;
+  /**
+   * Indenture de los Globales Ley NY. "2005": GD38/GD41, CACs más exigentes (85% agregado y 66,67% por serie);
+   * "2016": GD29/GD30/GD35/GD46 (66,67% agregado y 50% por serie).
+   */
+  indenture?: "2005" | "2016";
   issueDate?: string;
   maturityDate: string;
   dayCount?: string;
@@ -267,10 +274,12 @@ export type UsdPriceBasis = "mep" | "ccl";
 export type UsdYieldConvention = "tea" | "sa";
 
 export interface RateShockResult {
+  minus200: number;
   minus100: number;
   minus50: number;
   plus50: number;
   plus100: number;
+  plus200: number;
 }
 
 export interface BondValuation {
@@ -810,6 +819,8 @@ export interface HistoricalPoint {
   yieldPct: number | null;
   spreadVsCurveBps: number | null;
   volumeArsM: number | null;
+  /** false = punto simulado (serie de referencia), no es un dato de mercado. undefined = real. */
+  isReal?: boolean;
 }
 
 export interface BondHistoryStats {
@@ -824,6 +835,8 @@ export interface BondHistoryStats {
   relativeVolume20d: number | null;
   sparkline: number[];
   source: "kv_cron" | "local_store" | "reference_seed";
+  /** Cantidad de ruedas reales (snapshots) usadas para percentil, VaR y volumen relativo. */
+  realPoints: number;
 }
 
 export interface DailySnapshotBondEntry {
@@ -851,6 +864,8 @@ export interface HistoryApiResponse {
   updatedAt: string;
   ggalVar95DailyPct: number;
   familyAvgVolume20dArsM: Record<string, number>;
+  /** "real" si el promedio de 20 ruedas sale de snapshots; "reference" si son anclas estáticas. */
+  familyAvgVolumeSource?: "real" | "reference";
   statsByTicker: Record<string, BondHistoryStats>;
   seriesByTicker: Record<string, HistoricalPoint[]>;
 }
