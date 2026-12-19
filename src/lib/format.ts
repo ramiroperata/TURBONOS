@@ -56,6 +56,41 @@ export function formatARS(value: number | null, showSign = false): string {
 }
 
 /**
+ * Formatea un valor monetario en ARS o USD con formato es-AR.
+ */
+export function formatMoney(
+  value: number | null,
+  currency: "ARS" | "USD",
+  showSign = false
+): string {
+  if (value === null || !Number.isFinite(value)) return "—";
+  const sign = showSign && value > 0 ? "+" : value < 0 ? "-" : "";
+  const prefix = currency === "USD" ? "US$" : "$";
+  return `${sign}${prefix}${formatNumberAR(Math.abs(value), 2)}`;
+}
+
+/**
+ * Formatea volúmenes nominales de caja de puntas de forma compacta (ej: 141,8M, 39,0k, 500).
+ */
+export function formatCompactVolume(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value) || value <= 0) {
+    return "—";
+  }
+  if (value >= 1_000_000_000) {
+    return `${formatNumberAR(value / 1_000_000_000, 1)}B`;
+  }
+  if (value >= 1_000_000) {
+    return `${formatNumberAR(value / 1_000_000, 1)}M`;
+  }
+  if (value >= 1_000) {
+    return `${formatNumberAR(value / 1_000, 1)}k`;
+  }
+  return new Intl.NumberFormat("es-AR", {
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+/**
  * Formatea porcentajes con signo opcional.
  */
 export function formatPct(

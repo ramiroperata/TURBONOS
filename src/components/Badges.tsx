@@ -27,18 +27,44 @@ export function SourceBadge({ source }: { source: ScenarioSource }) {
   );
 }
 
-export function BondTypeBadge({ type }: { type: BondType }) {
-  const styles: Record<BondType, string> = {
-    FIXED: "border-slate-200 bg-slate-50 text-slate-700",
-    CER: "border-teal-200/80 bg-teal-50/70 text-teal-800",
-    TAMAR: "border-indigo-200/80 bg-indigo-50/70 text-indigo-800",
-  };
+const BOND_TYPE_META: Record<BondType, { label: string; className: string }> = {
+  FIXED: {
+    label: "FIXED",
+    className: "border-slate-200 bg-slate-50 text-slate-700",
+  },
+  CER: {
+    label: "CER",
+    className: "border-teal-200/80 bg-teal-50/70 text-teal-800",
+  },
+  TAMAR: {
+    label: "TAMAR",
+    className: "border-indigo-200/80 bg-indigo-50/70 text-indigo-800",
+  },
+  DUAL_CER_TAMAR: {
+    label: "DUAL CER",
+    className: "border-cyan-200/90 bg-cyan-50/80 text-cyan-800",
+  },
+  DUAL_TAMAR_DL: {
+    label: "DUAL DL",
+    className: "border-sky-200/90 bg-sky-50/80 text-[#0F4C81]",
+  },
+  DOLLAR_LINKED: {
+    label: "DL",
+    className: "border-amber-200/90 bg-amber-50/70 text-amber-800",
+  },
+  HARD_DOLLAR: {
+    label: "USD",
+    className: "border-emerald-200/90 bg-emerald-50/70 text-emerald-800",
+  },
+};
 
+export function BondTypeBadge({ type }: { type: BondType }) {
+  const meta = BOND_TYPE_META[type];
   return (
     <span
-      className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[11px] font-medium tracking-wider ${styles[type]}`}
+      className={`inline-flex items-center whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider ${meta.className}`}
     >
-      {type}
+      {meta.label}
     </span>
   );
 }

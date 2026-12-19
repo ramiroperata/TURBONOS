@@ -58,7 +58,6 @@ export function TurbonosApp({
   catalog,
   initialValuationDateISO,
 }: TurbonosAppProps) {
-  // Persistencia SSR-safe en localStorage vía useSyncExternalStore (Capas 2 y 3)
   const rawGlobal = useSyncExternalStore(
     subscribeStorage,
     readRawGlobalScenario,
@@ -167,7 +166,7 @@ export function TurbonosApp({
     };
   }, []);
 
-  // Ancla macro en vivo (CER y TAMAR TNA desde BCRA v4.0, caché 12h)
+  // Ancla macro en vivo (CER, TAMAR TNA y TC A3500 desde BCRA v4.0, caché 12h)
   useEffect(() => {
     let cancelled = false;
     const runFetchMacro = async () => {
@@ -262,6 +261,9 @@ export function TurbonosApp({
   const headerTamarValue =
     macroData?.tamarTNA.value ?? effectiveRem.monthly[0]?.tamarTNA ?? 0;
   const headerTamarDate = macroData?.tamarTNA.date ?? effectiveRem.asOfDate;
+  const headerFxValue =
+    macroData?.fxA3500?.value ?? effectiveRem.fxA3500Current;
+  const headerFxDate = macroData?.fxA3500?.date ?? effectiveRem.asOfDate;
   const macroSourceLabel =
     macroData?.source === "bcra" ? "BCRA" : macroData?.source === "fallback" ? "REM ref" : "REM";
 
@@ -269,22 +271,22 @@ export function TurbonosApp({
     <div className="min-h-screen flex flex-col">
       {/* Header operacional limpio */}
       <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-6">
           <div className="flex items-baseline gap-3">
             <h1 className="text-lg font-bold tracking-[0.12em] text-slate-900">
               TURBONOS
             </h1>
-            <span className="hidden text-xs font-medium text-slate-500 lg:inline">
-              DCF Nominal · Bonos Argentinos en Pesos
+            <span className="hidden text-xs font-medium text-slate-500 xl:inline">
+              DCF Nominal · {catalog.length} Bonos (ARS / DL / USD)
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Indicadores macro en vivo (BCRA) */}
             <div
               id="header-macro-cer"
               title={`CER vigente (${macroSourceLabel}) · Fecha: ${formatDateAR(headerCerDate)}`}
-              className="hidden items-center gap-1.5 rounded-lg border border-teal-200/80 bg-teal-50/50 px-2.5 py-1.5 text-xs text-teal-900 sm:flex"
+              className="hidden items-center gap-1.5 rounded-lg border border-teal-200/80 bg-teal-50/50 px-2 py-1 text-xs text-teal-900 sm:flex"
             >
               <span className="text-[11px] font-medium text-teal-700">CER</span>
               <span className="font-mono font-semibold tabular-nums">
@@ -295,7 +297,7 @@ export function TurbonosApp({
             <div
               id="header-macro-tamar"
               title={`TAMAR TNA bancos privados (${macroSourceLabel}) · Fecha: ${formatDateAR(headerTamarDate)}`}
-              className="hidden items-center gap-1.5 rounded-lg border border-sky-200/80 bg-sky-50/50 px-2.5 py-1.5 text-xs text-[#0F4C81] sm:flex"
+              className="hidden items-center gap-1.5 rounded-lg border border-sky-200/80 bg-sky-50/50 px-2 py-1 text-xs text-[#0F4C81] sm:flex"
             >
               <span className="text-[11px] font-medium text-sky-700">TAMAR</span>
               <span className="font-mono font-semibold tabular-nums">
@@ -303,7 +305,18 @@ export function TurbonosApp({
               </span>
             </div>
 
-            {/* Selector Precio de Referencia: Ask / Mid */}
+            <div
+              id="header-macro-a3500"
+              title={`TC Mayorista A3500 (${macroSourceLabel}) · Fecha: ${formatDateAR(headerFxDate)}`}
+              className="hidden items-center gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/50 px-2 py-1 text-xs text-amber-900 md:flex"
+            >
+              <span className="text-[11px] font-medium text-amber-700">A3500</span>
+              <span className="font-mono font-semibold tabular-nums">
+                ${formatNumberAR(headerFxValue, 2)}
+              </span>
+            </div>
+
+            {/* Selector Precio de Referencia: Ask (Long) / Mid / Bid (Short) */}
             <div
               className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
               role="group"
@@ -312,10 +325,11 @@ export function TurbonosApp({
               <button
                 id="btn-price-ask"
                 type="button"
+                title="Ordenar por mejor Long contra punta vendedora (Ask)"
                 onClick={() => handleChangePriceMode("ask")}
-                className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
                   priceMode === "ask"
-                    ? "bg-white text-slate-900 shadow-xs"
+                    ? "bg-emerald-600 text-white shadow-xs"
                     : "text-slate-500 hover:text-slate-800"
                 }`}
               >
@@ -324,8 +338,9 @@ export function TurbonosApp({
               <button
                 id="btn-price-mid"
                 type="button"
+                title="Valuar contra precio medio (Mid)"
                 onClick={() => handleChangePriceMode("mid")}
-                className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
                   priceMode === "mid"
                     ? "bg-white text-slate-900 shadow-xs"
                     : "text-slate-500 hover:text-slate-800"
@@ -333,10 +348,23 @@ export function TurbonosApp({
               >
                 MID
               </button>
+              <button
+                id="btn-price-bid"
+                type="button"
+                title="Ordenar por mejor Short contra punta compradora (Bid)"
+                onClick={() => handleChangePriceMode("bid")}
+                className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                  priceMode === "bid"
+                    ? "bg-rose-600 text-white shadow-xs"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                BID
+              </button>
             </div>
 
             {/* Liquidación T+1 */}
-            <div className="hidden items-center gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2.5 py-1.5 text-xs text-slate-600 md:flex">
+            <div className="hidden items-center gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2 py-1 text-xs text-slate-600 lg:flex">
               <Calendar className="h-3.5 w-3.5 text-slate-400" />
               <span className="text-slate-400">T+1</span>
               <span className="font-mono font-semibold tabular-nums text-slate-800">
@@ -345,7 +373,7 @@ export function TurbonosApp({
             </div>
 
             {/* Estado del feed de mercado + botón actualizar */}
-            <div className="flex items-center gap-2 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1 text-xs">
+            <div className="flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2 py-1 text-xs">
               <span
                 className={`h-2 w-2 rounded-full ${
                   feedError
@@ -380,7 +408,7 @@ export function TurbonosApp({
       </header>
 
       {/* Main Workspace */}
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-5 sm:px-6">
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 px-4 py-5 sm:px-6">
         {feedError && (
           <div
             role="alert"
@@ -407,7 +435,7 @@ export function TurbonosApp({
           onRestoreRem={handleRestoreRem}
         />
 
-        {/* Tabla principal ordenada por Upside % */}
+        {/* Tabla principal con 55 bonos, Bid/Ask + volúmenes + Long/Short Edge */}
         <ValuationTable
           valuations={valuations}
           selectedTicker={selectedTicker}
@@ -416,21 +444,31 @@ export function TurbonosApp({
           onSelectBond={(ticker) => setSelectedTicker(ticker)}
         />
 
-        {/* Gráfico comparativo de Upside % (Recharts) */}
+        {/* Gráfico comparativo Top Longs vs Top Shorts (Recharts) */}
         <section
-          aria-label="Comparativa visual de Upside por instrumento"
+          aria-label="Top oportunidades Long y Short por edge porcentual"
           className="rounded-xl border border-slate-200/90 bg-white px-4 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-5"
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4 text-[#0F4C81]" />
               <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-                Comparativa de Upside % ({priceMode.toUpperCase()})
+                Top Oportunidades Long (vs Ask) &amp; Short (vs Bid)
               </h2>
             </div>
-            <span className="text-[11px] text-slate-400">
-              Hacé clic en una barra para abrir el detalle del bono
-            </span>
+            <div className="flex items-center gap-3 text-[11px] text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />
+                Long (VP &gt; Ask)
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs bg-rose-600" />
+                Short (Bid &gt; VP)
+              </span>
+              <span className="hidden text-slate-400 sm:inline">
+                · Clic en una barra para abrir el Drawer
+              </span>
+            </div>
           </div>
           <UpsideComparisonChart
             valuations={valuations}
@@ -439,7 +477,7 @@ export function TurbonosApp({
         </section>
       </main>
 
-      {/* Panel lateral (Drawer) — Capa 3 (Override por Ticker) + Flujos Proyectados */}
+      {/* Panel lateral (Drawer) — Capa 3 (Override por Ticker) + Puntas Long/Short + Flujos Proyectados */}
       <BondDetailDrawer
         valuation={selectedValuation}
         globalScenario={globalScenario}

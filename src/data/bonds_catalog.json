@@ -1,116 +1,3332 @@
-[
-  {
-    "ticker": "S31G7",
-    "name": "LECAP 31 Ago 2027",
-    "type": "FIXED",
-    "issuer": "Tesoro Nacional",
-    "currency": "ARS",
-    "issueDate": "2026-08-31",
-    "maturityDate": "2027-08-31",
-    "quoteUnit": 100,
-    "cashFlows": [
-      {
-        "date": "2027-08-31",
-        "label": "Pago único capitalizable al vencimiento",
-        "principal": 100,
-        "coupon": 24.49
-      }
-    ]
+{
+  "_metadata": {
+    "project": "TURBONOS",
+    "asOfDate": "2026-12-18",
+    "totalBonds": 55,
+    "priceUnitConvention": "Todos los flujos están expresados cada 100 de Valor Nominal Original (VNO 100), igual que las cotizaciones de BYMA / Data912.",
+    "categories": {
+      "FIXED": "LECAPs, BONCAPs y BONTE en pesos a tasa fija (flujos nominales exactos en ARS).",
+      "CER": "LECERs y BONCERs en pesos ajustables por CER (flujos reales multiplicados por CER_proyectado(t - 10 días hábiles) / cerBase).",
+      "TAMAR": "Letras y Bonos a tasa variable TAMAR (proyectados con el sendero TAMAR del REM + spreadTNA).",
+      "DUAL_CER_TAMAR": "Bonos Duales que pagan al vencimiento max(ajuste CER, capitalización TAMAR + spread).",
+      "DUAL_TAMAR_DL": "Bonos Duales que pagan al vencimiento max(TAMAR, devaluación A3500).",
+      "DOLLAR_LINKED": "Letras y Bonos atados al tipo de cambio oficial BCRA A3500 (flujo en USD convertido al TCO proyectado).",
+      "HARD_DOLLAR": "Soberanos en dólares (Ley Argentina y Ley Nueva York). Usar tickerMEP (ej. AL30D, GD30D) para valuar directo en USD."
+    },
+    "remBaselineNov2026": {
+      "source": "BCRA REM (Noviembre 2026)",
+      "note": "Referencia orientativa para inicializar rem_defaults.json; editable en la UI.",
+      "inflationMonthlyEstimate": 0.018,
+      "tamarTNAEstimate": 0.24
+    }
   },
-  {
-    "ticker": "T30J7",
-    "name": "BONCAP 30 Jun 2027",
-    "type": "FIXED",
-    "issuer": "Tesoro Nacional",
-    "currency": "ARS",
-    "issueDate": "2026-01-16",
-    "maturityDate": "2027-06-30",
-    "quoteUnit": 100,
-    "cashFlows": [
-      {
-        "date": "2027-06-30",
-        "label": "Pago único capitalizable al vencimiento",
-        "principal": 100,
-        "coupon": 56.04
-      }
-    ]
-  },
-  {
-    "ticker": "TZX27",
-    "name": "BONCER Cero Cupón 30 Jun 2027",
-    "type": "CER",
-    "issuer": "Tesoro Nacional",
-    "currency": "ARS",
-    "issueDate": "2024-01-31",
-    "maturityDate": "2027-06-30",
-    "quoteUnit": 100,
-    "cerBase": 198.1879,
-    "cashFlows": [
-      {
-        "date": "2027-06-30",
-        "label": "Amortización íntegra ajustada por CER",
-        "principal": 100,
-        "coupon": 0
-      }
-    ]
-  },
-  {
-    "ticker": "TX28",
-    "name": "BONCER 2,25% 09 Nov 2028",
-    "type": "CER",
-    "issuer": "Tesoro Nacional",
-    "currency": "ARS",
-    "issueDate": "2020-09-04",
-    "maturityDate": "2028-11-09",
-    "quoteUnit": 100,
-    "cerBase": 22.7905,
-    "cashFlows": [
-      {
-        "date": "2027-05-10",
-        "label": "Cuota 7 + Renta semestral",
-        "principal": 10,
-        "coupon": 0.45
-      },
-      {
-        "date": "2027-11-09",
-        "label": "Cuota 8 + Renta semestral",
-        "principal": 10,
-        "coupon": 0.3375
-      },
-      {
-        "date": "2028-05-09",
-        "label": "Cuota 9 + Renta semestral",
-        "principal": 10,
-        "coupon": 0.225
-      },
-      {
-        "date": "2028-11-09",
-        "label": "Cuota 10 final + Renta semestral",
-        "principal": 10,
-        "coupon": 0.1125
-      }
-    ]
-  },
-  {
-    "ticker": "TMG27",
-    "name": "BONTAM Tasa TAMAR 31 Ago 2027",
-    "type": "TAMAR",
-    "issuer": "Tesoro Nacional",
-    "currency": "ARS",
-    "issueDate": "2026-02-27",
-    "maturityDate": "2027-08-31",
-    "quoteUnit": 100,
-    "spreadTNA": 3.75,
-    "accruedValueAtAsOf": 123.85,
-    "capitalizes": true,
-    "cashFlows": [
-      {
-        "date": "2027-08-31",
-        "label": "Capital + Intereses capitalizados TAMAR + spread",
-        "principal": 100,
-        "coupon": 0,
-        "paysFloatingInterest": true
-      }
-    ]
-  }
-]
+  "bonds": [
+    {
+      "ticker": "T15E7",
+      "name": "BONCAP 15/01/2027",
+      "type": "FIXED",
+      "subType": "BONCAP",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-01-15",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-15",
+          "interest": 61.1,
+          "amortization": 100,
+          "amount": 161.1
+        }
+      ]
+    },
+    {
+      "ticker": "S29E7",
+      "name": "LECAP 29/01/2027",
+      "type": "FIXED",
+      "subType": "LECAP",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-01-29",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-29",
+          "interest": 11.68,
+          "amortization": 100,
+          "amount": 111.68
+        }
+      ]
+    },
+    {
+      "ticker": "S16F7",
+      "name": "LECAP 16/02/2027",
+      "type": "FIXED",
+      "subType": "LECAP",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-02-16",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-02-16",
+          "interest": 5.67,
+          "amortization": 100,
+          "amount": 105.67
+        }
+      ]
+    },
+    {
+      "ticker": "S26F7",
+      "name": "LECAP 26/02/2027",
+      "type": "FIXED",
+      "subType": "LECAP",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-02-26",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-02-26",
+          "interest": 8.37,
+          "amortization": 100,
+          "amount": 108.37
+        }
+      ]
+    },
+    {
+      "ticker": "S16A7",
+      "name": "LECAP 16/04/2027",
+      "type": "FIXED",
+      "subType": "LECAP",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-04-16",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-04-16",
+          "interest": 9.86,
+          "amortization": 100,
+          "amount": 109.86
+        }
+      ]
+    },
+    {
+      "ticker": "T30A7",
+      "name": "BONCAP 30/04/2027",
+      "type": "FIXED",
+      "subType": "BONCAP",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-04-30",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-04-30",
+          "interest": 57.341,
+          "amortization": 100,
+          "amount": 157.341
+        }
+      ]
+    },
+    {
+      "ticker": "T31Y7",
+      "name": "BONCAP 31/05/2027",
+      "type": "FIXED",
+      "subType": "BONCAP",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-05-31",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-05-31",
+          "interest": 51.56,
+          "amortization": 100,
+          "amount": 151.56
+        }
+      ]
+    },
+    {
+      "ticker": "T30J7",
+      "name": "BONCAP 30/06/2027",
+      "type": "FIXED",
+      "subType": "BONCAP",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-06-30",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-06-30",
+          "interest": 56.04,
+          "amortization": 100,
+          "amount": 156.04
+        }
+      ]
+    },
+    {
+      "ticker": "S16L7",
+      "name": "LECAP 16/07/2027",
+      "type": "FIXED",
+      "subType": "LECAP",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-07-16",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-07-16",
+          "interest": 20.44,
+          "amortization": 100,
+          "amount": 120.44
+        }
+      ]
+    },
+    {
+      "ticker": "S31G7",
+      "name": "LECAP 31/08/2027",
+      "type": "FIXED",
+      "subType": "LECAP",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-08-31",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-08-31",
+          "interest": 24.49,
+          "amortization": 100,
+          "amount": 124.49
+        }
+      ]
+    },
+    {
+      "ticker": "TY30P",
+      "name": "BONTE Tasa Fija 29.50% 30/05/2030",
+      "type": "FIXED",
+      "subType": "BONTE",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2030-05-30",
+      "couponTNA": 0.295,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-05-30",
+          "interest": 14.75,
+          "amortization": 0,
+          "amount": 14.75
+        },
+        {
+          "date": "2027-11-30",
+          "interest": 14.75,
+          "amortization": 0,
+          "amount": 14.75
+        },
+        {
+          "date": "2028-05-30",
+          "interest": 14.75,
+          "amortization": 0,
+          "amount": 14.75
+        },
+        {
+          "date": "2028-11-30",
+          "interest": 14.75,
+          "amortization": 0,
+          "amount": 14.75
+        },
+        {
+          "date": "2029-05-30",
+          "interest": 14.75,
+          "amortization": 0,
+          "amount": 14.75
+        },
+        {
+          "date": "2029-11-30",
+          "interest": 14.75,
+          "amortization": 0,
+          "amount": 14.75
+        },
+        {
+          "date": "2030-05-30",
+          "interest": 14.75,
+          "amortization": 100,
+          "amount": 114.75
+        }
+      ]
+    },
+    {
+      "ticker": "X29E7",
+      "name": "LECER Cero Cupón 29/01/2027",
+      "type": "CER",
+      "subType": "LECER",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-01-29",
+      "cerBase": 815.4345,
+      "cerLagBusinessDays": 10,
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-29",
+          "realInterest": 0,
+          "realAmortization": 100,
+          "realAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZXM7",
+      "name": "BONCER Cero Cupón 31/03/2027",
+      "type": "CER",
+      "subType": "BONCER_ZERO",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-03-31",
+      "cerBase": 361.3176,
+      "cerLagBusinessDays": 10,
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-03-31",
+          "realInterest": 0,
+          "realAmortization": 100,
+          "realAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZXA7",
+      "name": "BONCER Cero Cupón 30/04/2027",
+      "type": "CER",
+      "subType": "BONCER_ZERO",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-04-30",
+      "cerBase": 651.8981,
+      "cerLagBusinessDays": 10,
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-04-30",
+          "realInterest": 0,
+          "realAmortization": 100,
+          "realAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZXY7",
+      "name": "BONCER Cero Cupón 31/05/2027",
+      "type": "CER",
+      "subType": "BONCER_ZERO",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-05-31",
+      "cerBase": 659.6789,
+      "cerLagBusinessDays": 10,
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-05-31",
+          "realInterest": 0,
+          "realAmortization": 100,
+          "realAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZX27",
+      "name": "BONCER Cero Cupón 30/06/2027",
+      "type": "CER",
+      "subType": "BONCER_ZERO",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-06-30",
+      "cerBase": 200.388,
+      "cerLagBusinessDays": 10,
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-06-30",
+          "realInterest": 0,
+          "realAmortization": 100,
+          "realAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZXS7",
+      "name": "BONCER Cero Cupón 30/09/2027",
+      "type": "CER",
+      "subType": "BONCER_ZERO",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-09-30",
+      "cerBase": 723.06,
+      "cerLagBusinessDays": 10,
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-09-30",
+          "realInterest": 0,
+          "realAmortization": 100,
+          "realAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZXO7",
+      "name": "BONCER Cero Cupón 29/10/2027",
+      "type": "CER",
+      "subType": "BONCER_ZERO",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-10-29",
+      "cerBase": 791.4897,
+      "cerLagBusinessDays": 10,
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-10-29",
+          "realInterest": 0,
+          "realAmortization": 100,
+          "realAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZXD7",
+      "name": "BONCER Cero Cupón 15/12/2027",
+      "type": "CER",
+      "subType": "BONCER_ZERO",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2027-12-15",
+      "cerBase": 271.0476,
+      "cerLagBusinessDays": 10,
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-12-15",
+          "realInterest": 0,
+          "realAmortization": 100,
+          "realAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZXM8",
+      "name": "BONCER Cero Cupón 31/03/2028",
+      "type": "CER",
+      "subType": "BONCER_ZERO",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2028-03-31",
+      "cerBase": 723.06,
+      "cerLagBusinessDays": 10,
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2028-03-31",
+          "realInterest": 0,
+          "realAmortization": 100,
+          "realAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZX28",
+      "name": "BONCER Cero Cupón 30/06/2028",
+      "type": "CER",
+      "subType": "BONCER_ZERO",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2028-06-30",
+      "cerBase": 200.388,
+      "cerLagBusinessDays": 10,
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2028-06-30",
+          "realInterest": 0,
+          "realAmortization": 100,
+          "realAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZXS8",
+      "name": "BONCER Cero Cupón 29/09/2028",
+      "type": "CER",
+      "subType": "BONCER_ZERO",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2028-09-29",
+      "cerBase": 723.06,
+      "cerLagBusinessDays": 10,
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2028-09-29",
+          "realInterest": 0,
+          "realAmortization": 100,
+          "realAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZXD8",
+      "name": "BONCER Cero Cupón 15/12/2028",
+      "type": "CER",
+      "subType": "BONCER_ZERO",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2028-12-15",
+      "cerBase": 791.4897,
+      "cerLagBusinessDays": 10,
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2028-12-15",
+          "realInterest": 0,
+          "realAmortization": 100,
+          "realAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZXM9",
+      "name": "BONCER Cero Cupón 28/03/2029",
+      "type": "CER",
+      "subType": "BONCER_ZERO",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2029-03-28",
+      "cerBase": 723.06,
+      "cerLagBusinessDays": 10,
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2029-03-28",
+          "realInterest": 0,
+          "realAmortization": 100,
+          "realAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TX28",
+      "name": "BONCER 2.25% 09/11/2028",
+      "type": "CER",
+      "subType": "BONCER_COUPON",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2028-11-09",
+      "cerBase": 22.5439,
+      "cerLagBusinessDays": 10,
+      "couponTNA": 0.0225,
+      "residualPct": 40,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-05-10",
+          "realInterest": 0.45,
+          "realAmortization": 10,
+          "realAmount": 10.45
+        },
+        {
+          "date": "2027-11-09",
+          "realInterest": 0.3375,
+          "realAmortization": 10,
+          "realAmount": 10.3375
+        },
+        {
+          "date": "2028-05-09",
+          "realInterest": 0.225,
+          "realAmortization": 10,
+          "realAmount": 10.225
+        },
+        {
+          "date": "2028-11-09",
+          "realInterest": 0.1125,
+          "realAmortization": 10,
+          "realAmount": 10.1125
+        }
+      ]
+    },
+    {
+      "ticker": "DICP",
+      "name": "Discount Pesos CER 5.83% 31/12/2033",
+      "type": "CER",
+      "subType": "BONCER_COUPON",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2033-12-31",
+      "cerBase": 1.4666,
+      "capitalizationFactor": 1.40203595,
+      "cerLagBusinessDays": 10,
+      "couponTNA": 0.0583,
+      "residualPct": 75,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2026-12-31",
+          "realInterest": 3.0652,
+          "realAmortization": 7.0102,
+          "realAmount": 10.0754
+        },
+        {
+          "date": "2027-06-30",
+          "realInterest": 2.8609,
+          "realAmortization": 7.0102,
+          "realAmount": 9.8711
+        },
+        {
+          "date": "2027-12-31",
+          "realInterest": 2.6565,
+          "realAmortization": 7.0102,
+          "realAmount": 9.6667
+        },
+        {
+          "date": "2028-06-30",
+          "realInterest": 2.4522,
+          "realAmortization": 7.0102,
+          "realAmount": 9.4624
+        },
+        {
+          "date": "2028-12-31",
+          "realInterest": 2.2478,
+          "realAmortization": 7.0102,
+          "realAmount": 9.258
+        },
+        {
+          "date": "2029-06-30",
+          "realInterest": 2.0435,
+          "realAmortization": 7.0102,
+          "realAmount": 9.0537
+        },
+        {
+          "date": "2029-12-31",
+          "realInterest": 1.8391,
+          "realAmortization": 7.0102,
+          "realAmount": 8.8493
+        },
+        {
+          "date": "2030-06-30",
+          "realInterest": 1.6348,
+          "realAmortization": 7.0102,
+          "realAmount": 8.645
+        },
+        {
+          "date": "2030-12-31",
+          "realInterest": 1.4304,
+          "realAmortization": 7.0102,
+          "realAmount": 8.4406
+        },
+        {
+          "date": "2031-06-30",
+          "realInterest": 1.2261,
+          "realAmortization": 7.0102,
+          "realAmount": 8.2363
+        },
+        {
+          "date": "2031-12-31",
+          "realInterest": 1.0217,
+          "realAmortization": 7.0102,
+          "realAmount": 8.0319
+        },
+        {
+          "date": "2032-06-30",
+          "realInterest": 0.8174,
+          "realAmortization": 7.0102,
+          "realAmount": 7.8276
+        },
+        {
+          "date": "2032-12-31",
+          "realInterest": 0.613,
+          "realAmortization": 7.0102,
+          "realAmount": 7.6232
+        },
+        {
+          "date": "2033-06-30",
+          "realInterest": 0.4087,
+          "realAmortization": 7.0102,
+          "realAmount": 7.4189
+        },
+        {
+          "date": "2033-12-31",
+          "realInterest": 0.2043,
+          "realAmortization": 7.0102,
+          "realAmount": 7.2145
+        }
+      ]
+    },
+    {
+      "ticker": "PARP",
+      "name": "Par Pesos CER Step-Up 31/12/2038",
+      "type": "CER",
+      "subType": "BONCER_COUPON",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2038-12-31",
+      "cerBase": 1.4666,
+      "cerLagBusinessDays": 10,
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-03-31",
+          "realInterest": 0.885,
+          "realAmortization": 0,
+          "realAmount": 0.885
+        },
+        {
+          "date": "2027-09-30",
+          "realInterest": 0.885,
+          "realAmortization": 0,
+          "realAmount": 0.885
+        },
+        {
+          "date": "2028-03-31",
+          "realInterest": 0.885,
+          "realAmortization": 0,
+          "realAmount": 0.885
+        },
+        {
+          "date": "2028-09-30",
+          "realInterest": 0.885,
+          "realAmortization": 0,
+          "realAmount": 0.885
+        },
+        {
+          "date": "2029-03-31",
+          "realInterest": 0.885,
+          "realAmortization": 0,
+          "realAmount": 0.885
+        },
+        {
+          "date": "2029-09-30",
+          "realInterest": 1.24,
+          "realAmortization": 5,
+          "realAmount": 6.24
+        },
+        {
+          "date": "2030-03-31",
+          "realInterest": 1.178,
+          "realAmortization": 5,
+          "realAmount": 6.178
+        },
+        {
+          "date": "2030-09-30",
+          "realInterest": 1.116,
+          "realAmortization": 5,
+          "realAmount": 6.116
+        },
+        {
+          "date": "2031-03-31",
+          "realInterest": 1.054,
+          "realAmortization": 5,
+          "realAmount": 6.054
+        },
+        {
+          "date": "2031-09-30",
+          "realInterest": 0.992,
+          "realAmortization": 5,
+          "realAmount": 5.992
+        },
+        {
+          "date": "2032-03-31",
+          "realInterest": 0.93,
+          "realAmortization": 5,
+          "realAmount": 5.93
+        },
+        {
+          "date": "2032-09-30",
+          "realInterest": 0.868,
+          "realAmortization": 5,
+          "realAmount": 5.868
+        },
+        {
+          "date": "2033-03-31",
+          "realInterest": 0.806,
+          "realAmortization": 5,
+          "realAmount": 5.806
+        },
+        {
+          "date": "2033-09-30",
+          "realInterest": 0.744,
+          "realAmortization": 5,
+          "realAmount": 5.744
+        },
+        {
+          "date": "2034-03-31",
+          "realInterest": 0.682,
+          "realAmortization": 5,
+          "realAmount": 5.682
+        },
+        {
+          "date": "2034-09-30",
+          "realInterest": 0.62,
+          "realAmortization": 5,
+          "realAmount": 5.62
+        },
+        {
+          "date": "2035-03-31",
+          "realInterest": 0.558,
+          "realAmortization": 5,
+          "realAmount": 5.558
+        },
+        {
+          "date": "2035-09-30",
+          "realInterest": 0.496,
+          "realAmortization": 5,
+          "realAmount": 5.496
+        },
+        {
+          "date": "2036-03-31",
+          "realInterest": 0.434,
+          "realAmortization": 5,
+          "realAmount": 5.434
+        },
+        {
+          "date": "2036-09-30",
+          "realInterest": 0.372,
+          "realAmortization": 5,
+          "realAmount": 5.372
+        },
+        {
+          "date": "2037-03-31",
+          "realInterest": 0.31,
+          "realAmortization": 5,
+          "realAmount": 5.31
+        },
+        {
+          "date": "2037-09-30",
+          "realInterest": 0.248,
+          "realAmortization": 5,
+          "realAmount": 5.248
+        },
+        {
+          "date": "2038-03-31",
+          "realInterest": 0.186,
+          "realAmortization": 5,
+          "realAmount": 5.186
+        },
+        {
+          "date": "2038-09-30",
+          "realInterest": 0.124,
+          "realAmortization": 5,
+          "realAmount": 5.124
+        },
+        {
+          "date": "2038-12-31",
+          "realInterest": 0.031,
+          "realAmortization": 5,
+          "realAmount": 5.031
+        }
+      ]
+    },
+    {
+      "ticker": "M10Y7",
+      "name": "LETAMAR (Letra a Tasa TAMAR) 10/05/2027",
+      "type": "TAMAR",
+      "subType": "LETAMAR",
+      "currency": "ARS",
+      "law": "ARG",
+      "issueDate": "2026-11-30",
+      "maturityDate": "2027-05-10",
+      "spreadTNA": 0,
+      "compounding": "MONTHLY_TEM_CAPITALIZED",
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "notes": "Capitaliza mensualmente TAMAR TEM (base 30/360) con promedio aritmético simple BCRA desde 10 días hábiles antes de emisión (30/11/2026) hasta 10 días hábiles antes del vencimiento.",
+      "cashflows": [
+        {
+          "date": "2027-05-10",
+          "amortization": 100,
+          "isVariableCoupon": true
+        }
+      ],
+      "accruedValueAtAsOf": 101.21,
+      "tamarLagBusinessDays": 10,
+      "historicalTamarAvgTNA": 24.3352,
+      "historicalTamarObsDays": 22,
+      "historicalTamarAsOf": "2026-12-17"
+    },
+    {
+      "ticker": "TMG27",
+      "name": "Bono del Tesoro TAMAR + 6.00% 31/08/2027",
+      "type": "TAMAR",
+      "subType": "BONO_TAMAR",
+      "currency": "ARS",
+      "law": "ARG",
+      "issueDate": "2026-03-30",
+      "maturityDate": "2027-08-31",
+      "spreadTNA": 0.06,
+      "compounding": "MONTHLY_TEM_CAPITALIZED",
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "notes": "Capitaliza TAMAR TEM + margen de 6,00% TNA (base 30/360) con promedio aritmético simple BCRA desde 10 días hábiles antes de emisión (30/03/2026) hasta 10 días hábiles antes del vencimiento.",
+      "cashflows": [
+        {
+          "date": "2027-08-31",
+          "amortization": 100,
+          "isVariableCoupon": true
+        }
+      ],
+      "accruedValueAtAsOf": 123.43,
+      "tamarLagBusinessDays": 10,
+      "historicalTamarAvgTNA": 23.7585,
+      "historicalTamarObsDays": 184,
+      "historicalTamarAsOf": "2026-12-17"
+    },
+    {
+      "ticker": "TXMJ8",
+      "name": "Bono Dual CER / TAMAR 30/06/2028",
+      "type": "DUAL_CER_TAMAR",
+      "subType": "DUAL_CER_TAMAR",
+      "currency": "ARS",
+      "law": "ARG",
+      "issueDate": "2026-05-15",
+      "maturityDate": "2028-06-30",
+      "spreadTNA": 0.03,
+      "cerLagBusinessDays": 10,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "notes": "Paga al vencimiento el máximo entre: (i) CER (lag 10d hábiles, base 30/04/2026 = 758,1180) y (ii) TAMAR TEM + 3,00% TNA (promedio aritmético vida total en base 30/360, lag 10d hábiles).",
+      "cashflows": [
+        {
+          "date": "2028-06-30",
+          "amortization": 100,
+          "isDualOption": true
+        }
+      ],
+      "cerBase": 758.118,
+      "accruedValueAtAsOf": 116.76,
+      "tamarLagBusinessDays": 10,
+      "historicalTamarAvgTNA": 23.4877,
+      "historicalTamarObsDays": 153,
+      "historicalTamarAsOf": "2026-12-17"
+    },
+    {
+      "ticker": "TXMD8",
+      "name": "Bono Dual CER / TAMAR + 3.00% 15/12/2028",
+      "type": "DUAL_CER_TAMAR",
+      "subType": "DUAL_CER_TAMAR",
+      "currency": "ARS",
+      "law": "ARG",
+      "issueDate": "2026-06-12",
+      "maturityDate": "2028-12-15",
+      "spreadTNA": 0.03,
+      "cerLagBusinessDays": 10,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "notes": "Emisión original 12/06/2026. Paga al vencimiento el máximo entre: (i) CER (lag 10d hábiles, base 29/05/2026 = 779,8864) y (ii) TAMAR TEM + 3,00% TNA (promedio aritmético vida total en base 30/360, lag 10d hábiles).",
+      "cashflows": [
+        {
+          "date": "2028-12-15",
+          "amortization": 100,
+          "isDualOption": true
+        }
+      ],
+      "cerBase": 779.8864,
+      "accruedValueAtAsOf": 114.54,
+      "tamarLagBusinessDays": 10,
+      "historicalTamarAvgTNA": 23.577,
+      "historicalTamarObsDays": 134,
+      "historicalTamarAsOf": "2026-12-17"
+    },
+    {
+      "ticker": "TXMJ9",
+      "name": "Bono Dual CER / TAMAR + 3.00% 29/06/2029",
+      "type": "DUAL_CER_TAMAR",
+      "subType": "DUAL_CER_TAMAR",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2029-06-29",
+      "spreadTNA": 0.03,
+      "cerLagBusinessDays": 10,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "notes": "Emisión original 30/04/2026. Paga al vencimiento el máximo entre: (i) CER (lag 10d hábiles, base 16/04/2026 = 746,3809) y (ii) TAMAR TEM + 3,00% TNA (promedio aritmético vida total en base 30/360, lag 10d hábiles).",
+      "cashflows": [
+        {
+          "date": "2029-06-29",
+          "amortization": 100,
+          "isDualOption": true
+        }
+      ],
+      "issueDate": "2026-04-30",
+      "cerBase": 746.3809,
+      "accruedValueAtAsOf": 118,
+      "tamarLagBusinessDays": 10,
+      "historicalTamarAvgTNA": 23.4314,
+      "historicalTamarObsDays": 163,
+      "historicalTamarAsOf": "2026-12-17"
+    },
+    {
+      "ticker": "TMVE8",
+      "name": "Bono Moneda Dual TAMAR / Dólar Linked 31/01/2028",
+      "type": "DUAL_TAMAR_DL",
+      "subType": "DUAL_TAMAR_DL",
+      "currency": "ARS",
+      "law": "ARG",
+      "maturityDate": "2028-01-31",
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "notes": "Emisión 31/07/2026. Paga al vencimiento el máximo entre: (i) Dólar Linked A3500 (lag 3d hábiles) y (ii) TAMAR TEM + 0% (base 30/360, lag 10d hábiles) sobre A3500 inicial T-1 de licitación (28/07/2026 = $1.499,8387).",
+      "cashflows": [
+        {
+          "date": "2028-01-31",
+          "amortization": 100,
+          "isDualOption": true
+        }
+      ],
+      "issueDate": "2026-07-31",
+      "fxBase": 1499.8387,
+      "accruedValueAtAsOf": 109.54,
+      "spreadTNA": 0,
+      "tamarLagBusinessDays": 10,
+      "historicalTamarAvgTNA": 24.0104,
+      "historicalTamarObsDays": 102,
+      "historicalTamarAsOf": "2026-12-17"
+    },
+    {
+      "ticker": "D15E7",
+      "name": "LELINK Cero Cupón 15/01/2027",
+      "type": "DOLLAR_LINKED",
+      "subType": "LELINK",
+      "currency": "USD_LINKED_ARS",
+      "law": "ARG",
+      "maturityDate": "2027-01-15",
+      "fxReference": "BCRA_A3500",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-15",
+          "usdAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "D29E7",
+      "name": "LELINK Cero Cupón 29/01/2027",
+      "type": "DOLLAR_LINKED",
+      "subType": "LELINK",
+      "currency": "USD_LINKED_ARS",
+      "law": "ARG",
+      "maturityDate": "2027-01-29",
+      "fxReference": "BCRA_A3500",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-29",
+          "usdAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "D12M7",
+      "name": "LELINK Cero Cupón 12/03/2027",
+      "type": "DOLLAR_LINKED",
+      "subType": "LELINK",
+      "currency": "USD_LINKED_ARS",
+      "law": "ARG",
+      "maturityDate": "2027-03-12",
+      "fxReference": "BCRA_A3500",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-03-12",
+          "usdAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "D31M7",
+      "name": "LELINK Cero Cupón 31/03/2027",
+      "type": "DOLLAR_LINKED",
+      "subType": "LELINK",
+      "currency": "USD_LINKED_ARS",
+      "law": "ARG",
+      "maturityDate": "2027-03-31",
+      "fxReference": "BCRA_A3500",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-03-31",
+          "usdAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "D10Y7",
+      "name": "LELINK Cero Cupón 10/05/2027",
+      "type": "DOLLAR_LINKED",
+      "subType": "LELINK",
+      "currency": "USD_LINKED_ARS",
+      "law": "ARG",
+      "maturityDate": "2027-05-10",
+      "fxReference": "BCRA_A3500",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-05-10",
+          "usdAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZV27",
+      "name": "Bono Dólar Linked Cero Cupón 30/06/2027",
+      "type": "DOLLAR_LINKED",
+      "subType": "BONO_DL",
+      "currency": "USD_LINKED_ARS",
+      "law": "ARG",
+      "maturityDate": "2027-06-30",
+      "fxReference": "BCRA_A3500",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-06-30",
+          "usdAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "TZVD8",
+      "name": "Bono Dólar Linked Cero Cupón 15/12/2028",
+      "type": "DOLLAR_LINKED",
+      "subType": "BONO_DL",
+      "currency": "USD_LINKED_ARS",
+      "law": "ARG",
+      "maturityDate": "2028-12-15",
+      "fxReference": "BCRA_A3500",
+      "dayCount": "ACT/365",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2028-12-15",
+          "usdAmount": 100
+        }
+      ]
+    },
+    {
+      "ticker": "AL29",
+      "tickerMEP": "AL29D",
+      "tickerCCL": "AL29C",
+      "name": "Bono República Argentina USD 2029 Ley Arg (AL29)",
+      "type": "HARD_DOLLAR",
+      "subType": "BONAR_2020",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2029-07-09",
+      "residualPct": 60,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-09",
+          "interest": 0.3,
+          "amortization": 10,
+          "amount": 10.3,
+          "residualBefore": 60
+        },
+        {
+          "date": "2027-07-09",
+          "interest": 0.25,
+          "amortization": 10,
+          "amount": 10.25,
+          "residualBefore": 50
+        },
+        {
+          "date": "2028-01-09",
+          "interest": 0.2,
+          "amortization": 10,
+          "amount": 10.2,
+          "residualBefore": 40
+        },
+        {
+          "date": "2028-07-09",
+          "interest": 0.15,
+          "amortization": 10,
+          "amount": 10.15,
+          "residualBefore": 30
+        },
+        {
+          "date": "2029-01-09",
+          "interest": 0.1,
+          "amortization": 10,
+          "amount": 10.1,
+          "residualBefore": 20
+        },
+        {
+          "date": "2029-07-09",
+          "interest": 0.05,
+          "amortization": 10,
+          "amount": 10.05,
+          "residualBefore": 10
+        }
+      ]
+    },
+    {
+      "ticker": "GD29",
+      "tickerMEP": "GD29D",
+      "tickerCCL": "GD29C",
+      "name": "Global República Argentina USD 2029 Ley NY (GD29)",
+      "type": "HARD_DOLLAR",
+      "subType": "GLOBAL_2020",
+      "currency": "USD",
+      "law": "NY",
+      "maturityDate": "2029-07-09",
+      "residualPct": 60,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-09",
+          "interest": 0.3,
+          "amortization": 10,
+          "amount": 10.3,
+          "residualBefore": 60
+        },
+        {
+          "date": "2027-07-09",
+          "interest": 0.25,
+          "amortization": 10,
+          "amount": 10.25,
+          "residualBefore": 50
+        },
+        {
+          "date": "2028-01-09",
+          "interest": 0.2,
+          "amortization": 10,
+          "amount": 10.2,
+          "residualBefore": 40
+        },
+        {
+          "date": "2028-07-09",
+          "interest": 0.15,
+          "amortization": 10,
+          "amount": 10.15,
+          "residualBefore": 30
+        },
+        {
+          "date": "2029-01-09",
+          "interest": 0.1,
+          "amortization": 10,
+          "amount": 10.1,
+          "residualBefore": 20
+        },
+        {
+          "date": "2029-07-09",
+          "interest": 0.05,
+          "amortization": 10,
+          "amount": 10.05,
+          "residualBefore": 10
+        }
+      ]
+    },
+    {
+      "ticker": "AL30",
+      "tickerMEP": "AL30D",
+      "tickerCCL": "AL30C",
+      "name": "Bono República Argentina USD 2030 Ley Arg (AL30)",
+      "type": "HARD_DOLLAR",
+      "subType": "BONAR_2020",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2030-07-09",
+      "residualPct": 64,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-09",
+          "interest": 0.24,
+          "amortization": 8,
+          "amount": 8.24,
+          "residualBefore": 64
+        },
+        {
+          "date": "2027-07-09",
+          "interest": 0.21,
+          "amortization": 8,
+          "amount": 8.21,
+          "residualBefore": 56
+        },
+        {
+          "date": "2028-01-09",
+          "interest": 0.42,
+          "amortization": 8,
+          "amount": 8.42,
+          "residualBefore": 48
+        },
+        {
+          "date": "2028-07-09",
+          "interest": 0.35,
+          "amortization": 8,
+          "amount": 8.35,
+          "residualBefore": 40
+        },
+        {
+          "date": "2029-01-09",
+          "interest": 0.28,
+          "amortization": 8,
+          "amount": 8.28,
+          "residualBefore": 32
+        },
+        {
+          "date": "2029-07-09",
+          "interest": 0.21,
+          "amortization": 8,
+          "amount": 8.21,
+          "residualBefore": 24
+        },
+        {
+          "date": "2030-01-09",
+          "interest": 0.14,
+          "amortization": 8,
+          "amount": 8.14,
+          "residualBefore": 16
+        },
+        {
+          "date": "2030-07-09",
+          "interest": 0.07,
+          "amortization": 8,
+          "amount": 8.07,
+          "residualBefore": 8
+        }
+      ]
+    },
+    {
+      "ticker": "GD30",
+      "tickerMEP": "GD30D",
+      "tickerCCL": "GD30C",
+      "name": "Global República Argentina USD 2030 Ley NY (GD30)",
+      "type": "HARD_DOLLAR",
+      "subType": "GLOBAL_2020",
+      "currency": "USD",
+      "law": "NY",
+      "maturityDate": "2030-07-09",
+      "residualPct": 64,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-09",
+          "interest": 0.24,
+          "amortization": 8,
+          "amount": 8.24,
+          "residualBefore": 64
+        },
+        {
+          "date": "2027-07-09",
+          "interest": 0.21,
+          "amortization": 8,
+          "amount": 8.21,
+          "residualBefore": 56
+        },
+        {
+          "date": "2028-01-09",
+          "interest": 0.42,
+          "amortization": 8,
+          "amount": 8.42,
+          "residualBefore": 48
+        },
+        {
+          "date": "2028-07-09",
+          "interest": 0.35,
+          "amortization": 8,
+          "amount": 8.35,
+          "residualBefore": 40
+        },
+        {
+          "date": "2029-01-09",
+          "interest": 0.28,
+          "amortization": 8,
+          "amount": 8.28,
+          "residualBefore": 32
+        },
+        {
+          "date": "2029-07-09",
+          "interest": 0.21,
+          "amortization": 8,
+          "amount": 8.21,
+          "residualBefore": 24
+        },
+        {
+          "date": "2030-01-09",
+          "interest": 0.14,
+          "amortization": 8,
+          "amount": 8.14,
+          "residualBefore": 16
+        },
+        {
+          "date": "2030-07-09",
+          "interest": 0.07,
+          "amortization": 8,
+          "amount": 8.07,
+          "residualBefore": 8
+        }
+      ]
+    },
+    {
+      "ticker": "AL35",
+      "tickerMEP": "AL35D",
+      "tickerCCL": "AL35C",
+      "name": "Bono República Argentina USD 2035 Ley Arg (AL35)",
+      "type": "HARD_DOLLAR",
+      "subType": "BONAR_2020",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2035-07-09",
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-09",
+          "interest": 2.0625,
+          "amortization": 0,
+          "amount": 2.0625,
+          "residualBefore": 100
+        },
+        {
+          "date": "2027-07-09",
+          "interest": 2.0625,
+          "amortization": 0,
+          "amount": 2.0625,
+          "residualBefore": 100
+        },
+        {
+          "date": "2028-01-09",
+          "interest": 2.375,
+          "amortization": 0,
+          "amount": 2.375,
+          "residualBefore": 100
+        },
+        {
+          "date": "2028-07-09",
+          "interest": 2.375,
+          "amortization": 0,
+          "amount": 2.375,
+          "residualBefore": 100
+        },
+        {
+          "date": "2029-01-09",
+          "interest": 2.5,
+          "amortization": 0,
+          "amount": 2.5,
+          "residualBefore": 100
+        },
+        {
+          "date": "2029-07-09",
+          "interest": 2.5,
+          "amortization": 0,
+          "amount": 2.5,
+          "residualBefore": 100
+        },
+        {
+          "date": "2030-01-09",
+          "interest": 2.5,
+          "amortization": 0,
+          "amount": 2.5,
+          "residualBefore": 100
+        },
+        {
+          "date": "2030-07-09",
+          "interest": 2.5,
+          "amortization": 0,
+          "amount": 2.5,
+          "residualBefore": 100
+        },
+        {
+          "date": "2031-01-09",
+          "interest": 2.5,
+          "amortization": 10,
+          "amount": 12.5,
+          "residualBefore": 100
+        },
+        {
+          "date": "2031-07-09",
+          "interest": 2.25,
+          "amortization": 10,
+          "amount": 12.25,
+          "residualBefore": 90
+        },
+        {
+          "date": "2032-01-09",
+          "interest": 2,
+          "amortization": 10,
+          "amount": 12,
+          "residualBefore": 80
+        },
+        {
+          "date": "2032-07-09",
+          "interest": 1.75,
+          "amortization": 10,
+          "amount": 11.75,
+          "residualBefore": 70
+        },
+        {
+          "date": "2033-01-09",
+          "interest": 1.5,
+          "amortization": 10,
+          "amount": 11.5,
+          "residualBefore": 60
+        },
+        {
+          "date": "2033-07-09",
+          "interest": 1.25,
+          "amortization": 10,
+          "amount": 11.25,
+          "residualBefore": 50
+        },
+        {
+          "date": "2034-01-09",
+          "interest": 1,
+          "amortization": 10,
+          "amount": 11,
+          "residualBefore": 40
+        },
+        {
+          "date": "2034-07-09",
+          "interest": 0.75,
+          "amortization": 10,
+          "amount": 10.75,
+          "residualBefore": 30
+        },
+        {
+          "date": "2035-01-09",
+          "interest": 0.5,
+          "amortization": 10,
+          "amount": 10.5,
+          "residualBefore": 20
+        },
+        {
+          "date": "2035-07-09",
+          "interest": 0.25,
+          "amortization": 10,
+          "amount": 10.25,
+          "residualBefore": 10
+        }
+      ]
+    },
+    {
+      "ticker": "GD35",
+      "tickerMEP": "GD35D",
+      "tickerCCL": "GD35C",
+      "name": "Global República Argentina USD 2035 Ley NY (GD35)",
+      "type": "HARD_DOLLAR",
+      "subType": "GLOBAL_2020",
+      "currency": "USD",
+      "law": "NY",
+      "maturityDate": "2035-07-09",
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-09",
+          "interest": 2.0625,
+          "amortization": 0,
+          "amount": 2.0625,
+          "residualBefore": 100
+        },
+        {
+          "date": "2027-07-09",
+          "interest": 2.0625,
+          "amortization": 0,
+          "amount": 2.0625,
+          "residualBefore": 100
+        },
+        {
+          "date": "2028-01-09",
+          "interest": 2.375,
+          "amortization": 0,
+          "amount": 2.375,
+          "residualBefore": 100
+        },
+        {
+          "date": "2028-07-09",
+          "interest": 2.375,
+          "amortization": 0,
+          "amount": 2.375,
+          "residualBefore": 100
+        },
+        {
+          "date": "2029-01-09",
+          "interest": 2.5,
+          "amortization": 0,
+          "amount": 2.5,
+          "residualBefore": 100
+        },
+        {
+          "date": "2029-07-09",
+          "interest": 2.5,
+          "amortization": 0,
+          "amount": 2.5,
+          "residualBefore": 100
+        },
+        {
+          "date": "2030-01-09",
+          "interest": 2.5,
+          "amortization": 0,
+          "amount": 2.5,
+          "residualBefore": 100
+        },
+        {
+          "date": "2030-07-09",
+          "interest": 2.5,
+          "amortization": 0,
+          "amount": 2.5,
+          "residualBefore": 100
+        },
+        {
+          "date": "2031-01-09",
+          "interest": 2.5,
+          "amortization": 10,
+          "amount": 12.5,
+          "residualBefore": 100
+        },
+        {
+          "date": "2031-07-09",
+          "interest": 2.25,
+          "amortization": 10,
+          "amount": 12.25,
+          "residualBefore": 90
+        },
+        {
+          "date": "2032-01-09",
+          "interest": 2,
+          "amortization": 10,
+          "amount": 12,
+          "residualBefore": 80
+        },
+        {
+          "date": "2032-07-09",
+          "interest": 1.75,
+          "amortization": 10,
+          "amount": 11.75,
+          "residualBefore": 70
+        },
+        {
+          "date": "2033-01-09",
+          "interest": 1.5,
+          "amortization": 10,
+          "amount": 11.5,
+          "residualBefore": 60
+        },
+        {
+          "date": "2033-07-09",
+          "interest": 1.25,
+          "amortization": 10,
+          "amount": 11.25,
+          "residualBefore": 50
+        },
+        {
+          "date": "2034-01-09",
+          "interest": 1,
+          "amortization": 10,
+          "amount": 11,
+          "residualBefore": 40
+        },
+        {
+          "date": "2034-07-09",
+          "interest": 0.75,
+          "amortization": 10,
+          "amount": 10.75,
+          "residualBefore": 30
+        },
+        {
+          "date": "2035-01-09",
+          "interest": 0.5,
+          "amortization": 10,
+          "amount": 10.5,
+          "residualBefore": 20
+        },
+        {
+          "date": "2035-07-09",
+          "interest": 0.25,
+          "amortization": 10,
+          "amount": 10.25,
+          "residualBefore": 10
+        }
+      ]
+    },
+    {
+      "ticker": "AE38",
+      "tickerMEP": "AE38D",
+      "tickerCCL": "AE38C",
+      "name": "Bono República Argentina USD 2038 Ley Arg (AE38)",
+      "type": "HARD_DOLLAR",
+      "subType": "BONAR_2020",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2038-07-09",
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-09",
+          "interest": 2.5,
+          "amortization": 0,
+          "amount": 2.5,
+          "residualBefore": 100
+        },
+        {
+          "date": "2027-07-09",
+          "interest": 2.5,
+          "amortization": 0,
+          "amount": 2.5,
+          "residualBefore": 100
+        },
+        {
+          "date": "2028-01-09",
+          "interest": 2.5,
+          "amortization": 4.5455,
+          "amount": 7.0455,
+          "residualBefore": 100
+        },
+        {
+          "date": "2028-07-09",
+          "interest": 2.3864,
+          "amortization": 4.5455,
+          "amount": 6.9318,
+          "residualBefore": 95.4545
+        },
+        {
+          "date": "2029-01-09",
+          "interest": 2.2727,
+          "amortization": 4.5455,
+          "amount": 6.8182,
+          "residualBefore": 90.9091
+        },
+        {
+          "date": "2029-07-09",
+          "interest": 2.1591,
+          "amortization": 4.5455,
+          "amount": 6.7045,
+          "residualBefore": 86.3636
+        },
+        {
+          "date": "2030-01-09",
+          "interest": 2.0455,
+          "amortization": 4.5455,
+          "amount": 6.5909,
+          "residualBefore": 81.8182
+        },
+        {
+          "date": "2030-07-09",
+          "interest": 1.9318,
+          "amortization": 4.5455,
+          "amount": 6.4773,
+          "residualBefore": 77.2727
+        },
+        {
+          "date": "2031-01-09",
+          "interest": 1.8182,
+          "amortization": 4.5455,
+          "amount": 6.3636,
+          "residualBefore": 72.7273
+        },
+        {
+          "date": "2031-07-09",
+          "interest": 1.7045,
+          "amortization": 4.5455,
+          "amount": 6.25,
+          "residualBefore": 68.1818
+        },
+        {
+          "date": "2032-01-09",
+          "interest": 1.5909,
+          "amortization": 4.5455,
+          "amount": 6.1364,
+          "residualBefore": 63.6364
+        },
+        {
+          "date": "2032-07-09",
+          "interest": 1.4773,
+          "amortization": 4.5455,
+          "amount": 6.0227,
+          "residualBefore": 59.0909
+        },
+        {
+          "date": "2033-01-09",
+          "interest": 1.3636,
+          "amortization": 4.5455,
+          "amount": 5.9091,
+          "residualBefore": 54.5454
+        },
+        {
+          "date": "2033-07-09",
+          "interest": 1.25,
+          "amortization": 4.5455,
+          "amount": 5.7955,
+          "residualBefore": 50
+        },
+        {
+          "date": "2034-01-09",
+          "interest": 1.1364,
+          "amortization": 4.5455,
+          "amount": 5.6818,
+          "residualBefore": 45.4545
+        },
+        {
+          "date": "2034-07-09",
+          "interest": 1.0227,
+          "amortization": 4.5455,
+          "amount": 5.5682,
+          "residualBefore": 40.9091
+        },
+        {
+          "date": "2035-01-09",
+          "interest": 0.9091,
+          "amortization": 4.5455,
+          "amount": 5.4545,
+          "residualBefore": 36.3636
+        },
+        {
+          "date": "2035-07-09",
+          "interest": 0.7955,
+          "amortization": 4.5455,
+          "amount": 5.3409,
+          "residualBefore": 31.8182
+        },
+        {
+          "date": "2036-01-09",
+          "interest": 0.6818,
+          "amortization": 4.5455,
+          "amount": 5.2273,
+          "residualBefore": 27.2727
+        },
+        {
+          "date": "2036-07-09",
+          "interest": 0.5682,
+          "amortization": 4.5455,
+          "amount": 5.1136,
+          "residualBefore": 22.7273
+        },
+        {
+          "date": "2037-01-09",
+          "interest": 0.4545,
+          "amortization": 4.5455,
+          "amount": 5,
+          "residualBefore": 18.1818
+        },
+        {
+          "date": "2037-07-09",
+          "interest": 0.3409,
+          "amortization": 4.5455,
+          "amount": 4.8864,
+          "residualBefore": 13.6364
+        },
+        {
+          "date": "2038-01-09",
+          "interest": 0.2273,
+          "amortization": 4.5455,
+          "amount": 4.7727,
+          "residualBefore": 9.0909
+        },
+        {
+          "date": "2038-07-09",
+          "interest": 0.1136,
+          "amortization": 4.5454,
+          "amount": 4.6591,
+          "residualBefore": 4.5454
+        }
+      ]
+    },
+    {
+      "ticker": "GD38",
+      "tickerMEP": "GD38D",
+      "tickerCCL": "GD38C",
+      "name": "Global República Argentina USD 2038 Ley NY (GD38)",
+      "type": "HARD_DOLLAR",
+      "subType": "GLOBAL_2020",
+      "currency": "USD",
+      "law": "NY",
+      "maturityDate": "2038-07-09",
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-09",
+          "interest": 2.5,
+          "amortization": 0,
+          "amount": 2.5,
+          "residualBefore": 100
+        },
+        {
+          "date": "2027-07-09",
+          "interest": 2.5,
+          "amortization": 0,
+          "amount": 2.5,
+          "residualBefore": 100
+        },
+        {
+          "date": "2028-01-09",
+          "interest": 2.5,
+          "amortization": 4.5455,
+          "amount": 7.0455,
+          "residualBefore": 100
+        },
+        {
+          "date": "2028-07-09",
+          "interest": 2.3864,
+          "amortization": 4.5455,
+          "amount": 6.9318,
+          "residualBefore": 95.4545
+        },
+        {
+          "date": "2029-01-09",
+          "interest": 2.2727,
+          "amortization": 4.5455,
+          "amount": 6.8182,
+          "residualBefore": 90.9091
+        },
+        {
+          "date": "2029-07-09",
+          "interest": 2.1591,
+          "amortization": 4.5455,
+          "amount": 6.7045,
+          "residualBefore": 86.3636
+        },
+        {
+          "date": "2030-01-09",
+          "interest": 2.0455,
+          "amortization": 4.5455,
+          "amount": 6.5909,
+          "residualBefore": 81.8182
+        },
+        {
+          "date": "2030-07-09",
+          "interest": 1.9318,
+          "amortization": 4.5455,
+          "amount": 6.4773,
+          "residualBefore": 77.2727
+        },
+        {
+          "date": "2031-01-09",
+          "interest": 1.8182,
+          "amortization": 4.5455,
+          "amount": 6.3636,
+          "residualBefore": 72.7273
+        },
+        {
+          "date": "2031-07-09",
+          "interest": 1.7045,
+          "amortization": 4.5455,
+          "amount": 6.25,
+          "residualBefore": 68.1818
+        },
+        {
+          "date": "2032-01-09",
+          "interest": 1.5909,
+          "amortization": 4.5455,
+          "amount": 6.1364,
+          "residualBefore": 63.6364
+        },
+        {
+          "date": "2032-07-09",
+          "interest": 1.4773,
+          "amortization": 4.5455,
+          "amount": 6.0227,
+          "residualBefore": 59.0909
+        },
+        {
+          "date": "2033-01-09",
+          "interest": 1.3636,
+          "amortization": 4.5455,
+          "amount": 5.9091,
+          "residualBefore": 54.5454
+        },
+        {
+          "date": "2033-07-09",
+          "interest": 1.25,
+          "amortization": 4.5455,
+          "amount": 5.7955,
+          "residualBefore": 50
+        },
+        {
+          "date": "2034-01-09",
+          "interest": 1.1364,
+          "amortization": 4.5455,
+          "amount": 5.6818,
+          "residualBefore": 45.4545
+        },
+        {
+          "date": "2034-07-09",
+          "interest": 1.0227,
+          "amortization": 4.5455,
+          "amount": 5.5682,
+          "residualBefore": 40.9091
+        },
+        {
+          "date": "2035-01-09",
+          "interest": 0.9091,
+          "amortization": 4.5455,
+          "amount": 5.4545,
+          "residualBefore": 36.3636
+        },
+        {
+          "date": "2035-07-09",
+          "interest": 0.7955,
+          "amortization": 4.5455,
+          "amount": 5.3409,
+          "residualBefore": 31.8182
+        },
+        {
+          "date": "2036-01-09",
+          "interest": 0.6818,
+          "amortization": 4.5455,
+          "amount": 5.2273,
+          "residualBefore": 27.2727
+        },
+        {
+          "date": "2036-07-09",
+          "interest": 0.5682,
+          "amortization": 4.5455,
+          "amount": 5.1136,
+          "residualBefore": 22.7273
+        },
+        {
+          "date": "2037-01-09",
+          "interest": 0.4545,
+          "amortization": 4.5455,
+          "amount": 5,
+          "residualBefore": 18.1818
+        },
+        {
+          "date": "2037-07-09",
+          "interest": 0.3409,
+          "amortization": 4.5455,
+          "amount": 4.8864,
+          "residualBefore": 13.6364
+        },
+        {
+          "date": "2038-01-09",
+          "interest": 0.2273,
+          "amortization": 4.5455,
+          "amount": 4.7727,
+          "residualBefore": 9.0909
+        },
+        {
+          "date": "2038-07-09",
+          "interest": 0.1136,
+          "amortization": 4.5454,
+          "amount": 4.6591,
+          "residualBefore": 4.5454
+        }
+      ]
+    },
+    {
+      "ticker": "AL41",
+      "tickerMEP": "AL41D",
+      "tickerCCL": "AL41C",
+      "name": "Bono República Argentina USD 2041 Ley Arg (AL41)",
+      "type": "HARD_DOLLAR",
+      "subType": "BONAR_2020",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2041-07-09",
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-09",
+          "interest": 1.75,
+          "amortization": 0,
+          "amount": 1.75,
+          "residualBefore": 100
+        },
+        {
+          "date": "2027-07-09",
+          "interest": 1.75,
+          "amortization": 0,
+          "amount": 1.75,
+          "residualBefore": 100
+        },
+        {
+          "date": "2028-01-09",
+          "interest": 1.75,
+          "amortization": 3.5714,
+          "amount": 5.3214,
+          "residualBefore": 100
+        },
+        {
+          "date": "2028-07-09",
+          "interest": 1.6875,
+          "amortization": 3.5714,
+          "amount": 5.2589,
+          "residualBefore": 96.4286
+        },
+        {
+          "date": "2029-01-09",
+          "interest": 1.625,
+          "amortization": 3.5714,
+          "amount": 5.1964,
+          "residualBefore": 92.8571
+        },
+        {
+          "date": "2029-07-09",
+          "interest": 1.5625,
+          "amortization": 3.5714,
+          "amount": 5.1339,
+          "residualBefore": 89.2857
+        },
+        {
+          "date": "2030-01-09",
+          "interest": 2.0893,
+          "amortization": 3.5714,
+          "amount": 5.6607,
+          "residualBefore": 85.7143
+        },
+        {
+          "date": "2030-07-09",
+          "interest": 2.0022,
+          "amortization": 3.5714,
+          "amount": 5.5737,
+          "residualBefore": 82.1429
+        },
+        {
+          "date": "2031-01-09",
+          "interest": 1.9152,
+          "amortization": 3.5714,
+          "amount": 5.4866,
+          "residualBefore": 78.5714
+        },
+        {
+          "date": "2031-07-09",
+          "interest": 1.8281,
+          "amortization": 3.5714,
+          "amount": 5.3996,
+          "residualBefore": 75
+        },
+        {
+          "date": "2032-01-09",
+          "interest": 1.7411,
+          "amortization": 3.5714,
+          "amount": 5.3125,
+          "residualBefore": 71.4286
+        },
+        {
+          "date": "2032-07-09",
+          "interest": 1.654,
+          "amortization": 3.5714,
+          "amount": 5.2254,
+          "residualBefore": 67.8571
+        },
+        {
+          "date": "2033-01-09",
+          "interest": 1.567,
+          "amortization": 3.5714,
+          "amount": 5.1384,
+          "residualBefore": 64.2857
+        },
+        {
+          "date": "2033-07-09",
+          "interest": 1.4799,
+          "amortization": 3.5714,
+          "amount": 5.0513,
+          "residualBefore": 60.7143
+        },
+        {
+          "date": "2034-01-09",
+          "interest": 1.3929,
+          "amortization": 3.5714,
+          "amount": 4.9643,
+          "residualBefore": 57.1429
+        },
+        {
+          "date": "2034-07-09",
+          "interest": 1.3058,
+          "amortization": 3.5714,
+          "amount": 4.8772,
+          "residualBefore": 53.5714
+        },
+        {
+          "date": "2035-01-09",
+          "interest": 1.2188,
+          "amortization": 3.5714,
+          "amount": 4.7902,
+          "residualBefore": 50
+        },
+        {
+          "date": "2035-07-09",
+          "interest": 1.1317,
+          "amortization": 3.5714,
+          "amount": 4.7031,
+          "residualBefore": 46.4286
+        },
+        {
+          "date": "2036-01-09",
+          "interest": 1.0446,
+          "amortization": 3.5714,
+          "amount": 4.6161,
+          "residualBefore": 42.8571
+        },
+        {
+          "date": "2036-07-09",
+          "interest": 0.9576,
+          "amortization": 3.5714,
+          "amount": 4.529,
+          "residualBefore": 39.2857
+        },
+        {
+          "date": "2037-01-09",
+          "interest": 0.8705,
+          "amortization": 3.5714,
+          "amount": 4.442,
+          "residualBefore": 35.7143
+        },
+        {
+          "date": "2037-07-09",
+          "interest": 0.7835,
+          "amortization": 3.5714,
+          "amount": 4.3549,
+          "residualBefore": 32.1428
+        },
+        {
+          "date": "2038-01-09",
+          "interest": 0.6964,
+          "amortization": 3.5714,
+          "amount": 4.2679,
+          "residualBefore": 28.5714
+        },
+        {
+          "date": "2038-07-09",
+          "interest": 0.6094,
+          "amortization": 3.5714,
+          "amount": 4.1808,
+          "residualBefore": 25
+        },
+        {
+          "date": "2039-01-09",
+          "interest": 0.5223,
+          "amortization": 3.5714,
+          "amount": 4.0938,
+          "residualBefore": 21.4286
+        },
+        {
+          "date": "2039-07-09",
+          "interest": 0.4353,
+          "amortization": 3.5714,
+          "amount": 4.0067,
+          "residualBefore": 17.8571
+        },
+        {
+          "date": "2040-01-09",
+          "interest": 0.3482,
+          "amortization": 3.5714,
+          "amount": 3.9196,
+          "residualBefore": 14.2857
+        },
+        {
+          "date": "2040-07-09",
+          "interest": 0.2612,
+          "amortization": 3.5714,
+          "amount": 3.8326,
+          "residualBefore": 10.7143
+        },
+        {
+          "date": "2041-01-09",
+          "interest": 0.1741,
+          "amortization": 3.5714,
+          "amount": 3.7455,
+          "residualBefore": 7.1428
+        },
+        {
+          "date": "2041-07-09",
+          "interest": 0.0871,
+          "amortization": 3.5714,
+          "amount": 3.6585,
+          "residualBefore": 3.5714
+        }
+      ]
+    },
+    {
+      "ticker": "GD41",
+      "tickerMEP": "GD41D",
+      "tickerCCL": "GD41C",
+      "name": "Global República Argentina USD 2041 Ley NY (GD41)",
+      "type": "HARD_DOLLAR",
+      "subType": "GLOBAL_2020",
+      "currency": "USD",
+      "law": "NY",
+      "maturityDate": "2041-07-09",
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-09",
+          "interest": 1.75,
+          "amortization": 0,
+          "amount": 1.75,
+          "residualBefore": 100
+        },
+        {
+          "date": "2027-07-09",
+          "interest": 1.75,
+          "amortization": 0,
+          "amount": 1.75,
+          "residualBefore": 100
+        },
+        {
+          "date": "2028-01-09",
+          "interest": 1.75,
+          "amortization": 3.5714,
+          "amount": 5.3214,
+          "residualBefore": 100
+        },
+        {
+          "date": "2028-07-09",
+          "interest": 1.6875,
+          "amortization": 3.5714,
+          "amount": 5.2589,
+          "residualBefore": 96.4286
+        },
+        {
+          "date": "2029-01-09",
+          "interest": 1.625,
+          "amortization": 3.5714,
+          "amount": 5.1964,
+          "residualBefore": 92.8571
+        },
+        {
+          "date": "2029-07-09",
+          "interest": 1.5625,
+          "amortization": 3.5714,
+          "amount": 5.1339,
+          "residualBefore": 89.2857
+        },
+        {
+          "date": "2030-01-09",
+          "interest": 2.0893,
+          "amortization": 3.5714,
+          "amount": 5.6607,
+          "residualBefore": 85.7143
+        },
+        {
+          "date": "2030-07-09",
+          "interest": 2.0022,
+          "amortization": 3.5714,
+          "amount": 5.5737,
+          "residualBefore": 82.1429
+        },
+        {
+          "date": "2031-01-09",
+          "interest": 1.9152,
+          "amortization": 3.5714,
+          "amount": 5.4866,
+          "residualBefore": 78.5714
+        },
+        {
+          "date": "2031-07-09",
+          "interest": 1.8281,
+          "amortization": 3.5714,
+          "amount": 5.3996,
+          "residualBefore": 75
+        },
+        {
+          "date": "2032-01-09",
+          "interest": 1.7411,
+          "amortization": 3.5714,
+          "amount": 5.3125,
+          "residualBefore": 71.4286
+        },
+        {
+          "date": "2032-07-09",
+          "interest": 1.654,
+          "amortization": 3.5714,
+          "amount": 5.2254,
+          "residualBefore": 67.8571
+        },
+        {
+          "date": "2033-01-09",
+          "interest": 1.567,
+          "amortization": 3.5714,
+          "amount": 5.1384,
+          "residualBefore": 64.2857
+        },
+        {
+          "date": "2033-07-09",
+          "interest": 1.4799,
+          "amortization": 3.5714,
+          "amount": 5.0513,
+          "residualBefore": 60.7143
+        },
+        {
+          "date": "2034-01-09",
+          "interest": 1.3929,
+          "amortization": 3.5714,
+          "amount": 4.9643,
+          "residualBefore": 57.1429
+        },
+        {
+          "date": "2034-07-09",
+          "interest": 1.3058,
+          "amortization": 3.5714,
+          "amount": 4.8772,
+          "residualBefore": 53.5714
+        },
+        {
+          "date": "2035-01-09",
+          "interest": 1.2188,
+          "amortization": 3.5714,
+          "amount": 4.7902,
+          "residualBefore": 50
+        },
+        {
+          "date": "2035-07-09",
+          "interest": 1.1317,
+          "amortization": 3.5714,
+          "amount": 4.7031,
+          "residualBefore": 46.4286
+        },
+        {
+          "date": "2036-01-09",
+          "interest": 1.0446,
+          "amortization": 3.5714,
+          "amount": 4.6161,
+          "residualBefore": 42.8571
+        },
+        {
+          "date": "2036-07-09",
+          "interest": 0.9576,
+          "amortization": 3.5714,
+          "amount": 4.529,
+          "residualBefore": 39.2857
+        },
+        {
+          "date": "2037-01-09",
+          "interest": 0.8705,
+          "amortization": 3.5714,
+          "amount": 4.442,
+          "residualBefore": 35.7143
+        },
+        {
+          "date": "2037-07-09",
+          "interest": 0.7835,
+          "amortization": 3.5714,
+          "amount": 4.3549,
+          "residualBefore": 32.1428
+        },
+        {
+          "date": "2038-01-09",
+          "interest": 0.6964,
+          "amortization": 3.5714,
+          "amount": 4.2679,
+          "residualBefore": 28.5714
+        },
+        {
+          "date": "2038-07-09",
+          "interest": 0.6094,
+          "amortization": 3.5714,
+          "amount": 4.1808,
+          "residualBefore": 25
+        },
+        {
+          "date": "2039-01-09",
+          "interest": 0.5223,
+          "amortization": 3.5714,
+          "amount": 4.0938,
+          "residualBefore": 21.4286
+        },
+        {
+          "date": "2039-07-09",
+          "interest": 0.4353,
+          "amortization": 3.5714,
+          "amount": 4.0067,
+          "residualBefore": 17.8571
+        },
+        {
+          "date": "2040-01-09",
+          "interest": 0.3482,
+          "amortization": 3.5714,
+          "amount": 3.9196,
+          "residualBefore": 14.2857
+        },
+        {
+          "date": "2040-07-09",
+          "interest": 0.2612,
+          "amortization": 3.5714,
+          "amount": 3.8326,
+          "residualBefore": 10.7143
+        },
+        {
+          "date": "2041-01-09",
+          "interest": 0.1741,
+          "amortization": 3.5714,
+          "amount": 3.7455,
+          "residualBefore": 7.1428
+        },
+        {
+          "date": "2041-07-09",
+          "interest": 0.0871,
+          "amortization": 3.5714,
+          "amount": 3.6585,
+          "residualBefore": 3.5714
+        }
+      ]
+    },
+    {
+      "ticker": "GD46",
+      "tickerMEP": "GD46D",
+      "tickerCCL": "GD46C",
+      "name": "Global República Argentina USD 2046 Ley NY (GD46)",
+      "type": "HARD_DOLLAR",
+      "subType": "GLOBAL_2020",
+      "currency": "USD",
+      "law": "NY",
+      "maturityDate": "2046-07-09",
+      "residualPct": 90.9091,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-01-09",
+          "interest": 1.875,
+          "amortization": 2.2727,
+          "amount": 4.1477,
+          "residualBefore": 90.9091
+        },
+        {
+          "date": "2027-07-09",
+          "interest": 1.8281,
+          "amortization": 2.2727,
+          "amount": 4.1009,
+          "residualBefore": 88.6364
+        },
+        {
+          "date": "2028-01-09",
+          "interest": 1.8352,
+          "amortization": 2.2727,
+          "amount": 4.108,
+          "residualBefore": 86.3636
+        },
+        {
+          "date": "2028-07-09",
+          "interest": 1.7869,
+          "amortization": 2.2727,
+          "amount": 4.0597,
+          "residualBefore": 84.0909
+        },
+        {
+          "date": "2029-01-09",
+          "interest": 2.0455,
+          "amortization": 2.2727,
+          "amount": 4.3182,
+          "residualBefore": 81.8182
+        },
+        {
+          "date": "2029-07-09",
+          "interest": 1.9886,
+          "amortization": 2.2727,
+          "amount": 4.2614,
+          "residualBefore": 79.5455
+        },
+        {
+          "date": "2030-01-09",
+          "interest": 1.9318,
+          "amortization": 2.2727,
+          "amount": 4.2045,
+          "residualBefore": 77.2727
+        },
+        {
+          "date": "2030-07-09",
+          "interest": 1.875,
+          "amortization": 2.2727,
+          "amount": 4.1477,
+          "residualBefore": 75
+        },
+        {
+          "date": "2031-01-09",
+          "interest": 1.8182,
+          "amortization": 2.2727,
+          "amount": 4.0909,
+          "residualBefore": 72.7273
+        },
+        {
+          "date": "2031-07-09",
+          "interest": 1.7614,
+          "amortization": 2.2727,
+          "amount": 4.0341,
+          "residualBefore": 70.4545
+        },
+        {
+          "date": "2032-01-09",
+          "interest": 1.7045,
+          "amortization": 2.2727,
+          "amount": 3.9773,
+          "residualBefore": 68.1818
+        },
+        {
+          "date": "2032-07-09",
+          "interest": 1.6477,
+          "amortization": 2.2727,
+          "amount": 3.9205,
+          "residualBefore": 65.9091
+        },
+        {
+          "date": "2033-01-09",
+          "interest": 1.5909,
+          "amortization": 2.2727,
+          "amount": 3.8636,
+          "residualBefore": 63.6364
+        },
+        {
+          "date": "2033-07-09",
+          "interest": 1.5341,
+          "amortization": 2.2727,
+          "amount": 3.8068,
+          "residualBefore": 61.3636
+        },
+        {
+          "date": "2034-01-09",
+          "interest": 1.4773,
+          "amortization": 2.2727,
+          "amount": 3.75,
+          "residualBefore": 59.0909
+        },
+        {
+          "date": "2034-07-09",
+          "interest": 1.4205,
+          "amortization": 2.2727,
+          "amount": 3.6932,
+          "residualBefore": 56.8182
+        },
+        {
+          "date": "2035-01-09",
+          "interest": 1.3636,
+          "amortization": 2.2727,
+          "amount": 3.6364,
+          "residualBefore": 54.5455
+        },
+        {
+          "date": "2035-07-09",
+          "interest": 1.3068,
+          "amortization": 2.2727,
+          "amount": 3.5795,
+          "residualBefore": 52.2727
+        },
+        {
+          "date": "2036-01-09",
+          "interest": 1.25,
+          "amortization": 2.2727,
+          "amount": 3.5227,
+          "residualBefore": 50
+        },
+        {
+          "date": "2036-07-09",
+          "interest": 1.1932,
+          "amortization": 2.2727,
+          "amount": 3.4659,
+          "residualBefore": 47.7273
+        },
+        {
+          "date": "2037-01-09",
+          "interest": 1.1364,
+          "amortization": 2.2727,
+          "amount": 3.4091,
+          "residualBefore": 45.4546
+        },
+        {
+          "date": "2037-07-09",
+          "interest": 1.0795,
+          "amortization": 2.2727,
+          "amount": 3.3523,
+          "residualBefore": 43.1818
+        },
+        {
+          "date": "2038-01-09",
+          "interest": 1.0227,
+          "amortization": 2.2727,
+          "amount": 3.2955,
+          "residualBefore": 40.9091
+        },
+        {
+          "date": "2038-07-09",
+          "interest": 0.9659,
+          "amortization": 2.2727,
+          "amount": 3.2386,
+          "residualBefore": 38.6364
+        },
+        {
+          "date": "2039-01-09",
+          "interest": 0.9091,
+          "amortization": 2.2727,
+          "amount": 3.1818,
+          "residualBefore": 36.3636
+        },
+        {
+          "date": "2039-07-09",
+          "interest": 0.8523,
+          "amortization": 2.2727,
+          "amount": 3.125,
+          "residualBefore": 34.0909
+        },
+        {
+          "date": "2040-01-09",
+          "interest": 0.7955,
+          "amortization": 2.2727,
+          "amount": 3.0682,
+          "residualBefore": 31.8182
+        },
+        {
+          "date": "2040-07-09",
+          "interest": 0.7386,
+          "amortization": 2.2727,
+          "amount": 3.0114,
+          "residualBefore": 29.5455
+        },
+        {
+          "date": "2041-01-09",
+          "interest": 0.6818,
+          "amortization": 2.2727,
+          "amount": 2.9545,
+          "residualBefore": 27.2727
+        },
+        {
+          "date": "2041-07-09",
+          "interest": 0.625,
+          "amortization": 2.2727,
+          "amount": 2.8977,
+          "residualBefore": 25
+        },
+        {
+          "date": "2042-01-09",
+          "interest": 0.5682,
+          "amortization": 2.2727,
+          "amount": 2.8409,
+          "residualBefore": 22.7273
+        },
+        {
+          "date": "2042-07-09",
+          "interest": 0.5114,
+          "amortization": 2.2727,
+          "amount": 2.7841,
+          "residualBefore": 20.4546
+        },
+        {
+          "date": "2043-01-09",
+          "interest": 0.4545,
+          "amortization": 2.2727,
+          "amount": 2.7273,
+          "residualBefore": 18.1818
+        },
+        {
+          "date": "2043-07-09",
+          "interest": 0.3977,
+          "amortization": 2.2727,
+          "amount": 2.6705,
+          "residualBefore": 15.9091
+        },
+        {
+          "date": "2044-01-09",
+          "interest": 0.3409,
+          "amortization": 2.2727,
+          "amount": 2.6136,
+          "residualBefore": 13.6364
+        },
+        {
+          "date": "2044-07-09",
+          "interest": 0.2841,
+          "amortization": 2.2727,
+          "amount": 2.5568,
+          "residualBefore": 11.3636
+        },
+        {
+          "date": "2045-01-09",
+          "interest": 0.2273,
+          "amortization": 2.2727,
+          "amount": 2.5,
+          "residualBefore": 9.0909
+        },
+        {
+          "date": "2045-07-09",
+          "interest": 0.1705,
+          "amortization": 2.2727,
+          "amount": 2.4432,
+          "residualBefore": 6.8182
+        },
+        {
+          "date": "2046-01-09",
+          "interest": 0.1136,
+          "amortization": 2.2727,
+          "amount": 2.3864,
+          "residualBefore": 4.5455
+        },
+        {
+          "date": "2046-07-09",
+          "interest": 0.0568,
+          "amortization": 2.2727,
+          "amount": 2.3296,
+          "residualBefore": 2.2727
+        }
+      ]
+    },
+    {
+      "ticker": "AO27",
+      "tickerMEP": "AO27D",
+      "tickerCCL": "AO27C",
+      "name": "BONAR 6% USD 29/10/2027",
+      "type": "HARD_DOLLAR",
+      "subType": "BONAR_2026",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2027-10-29",
+      "couponTNA": 0.06,
+      "couponFrequency": "MONTHLY",
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2026-12-29",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-01-29",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-02-28",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-03-29",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-04-29",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-05-29",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-06-29",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-07-29",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-08-29",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-09-29",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-10-29",
+          "interest": 0.5,
+          "amortization": 100,
+          "amount": 100.5
+        }
+      ]
+    },
+    {
+      "ticker": "AO28",
+      "tickerMEP": "AO28D",
+      "tickerCCL": "AO28C",
+      "name": "BONAR 6% USD 31/10/2028",
+      "type": "HARD_DOLLAR",
+      "subType": "BONAR_2026",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2028-10-31",
+      "couponTNA": 0.06,
+      "couponFrequency": "MONTHLY",
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2026-12-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-01-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-02-28",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-03-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-04-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-05-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-06-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-07-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-08-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-09-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-10-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-11-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-12-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-01-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-02-29",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-03-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-04-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-05-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-06-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-07-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-08-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-09-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-10-31",
+          "interest": 0.5,
+          "amortization": 100,
+          "amount": 100.5
+        }
+      ]
+    },
+    {
+      "ticker": "AO29",
+      "tickerMEP": "AO29D",
+      "tickerCCL": "AO29C",
+      "name": "BONAR 6% USD 31/10/2029",
+      "type": "HARD_DOLLAR",
+      "subType": "BONAR_2026",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2029-10-31",
+      "couponTNA": 0.06,
+      "couponFrequency": "MONTHLY",
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2026-12-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-01-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-02-28",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-03-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-04-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-05-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-06-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-07-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-08-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-09-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-10-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-11-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2027-12-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-01-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-02-29",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-03-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-04-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-05-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-06-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-07-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-08-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-09-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-10-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-11-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2028-12-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2029-01-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2029-02-28",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2029-03-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2029-04-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2029-05-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2029-06-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2029-07-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2029-08-31",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2029-09-30",
+          "interest": 0.5,
+          "amortization": 0,
+          "amount": 0.5
+        },
+        {
+          "date": "2029-10-31",
+          "interest": 0.5,
+          "amortization": 100,
+          "amount": 100.5
+        }
+      ]
+    },
+    {
+      "ticker": "AN29",
+      "tickerMEP": "AN29D",
+      "tickerCCL": "AN29C",
+      "name": "BONAR 6.5% USD 30/11/2029",
+      "type": "HARD_DOLLAR",
+      "subType": "BONAR_2026",
+      "currency": "USD",
+      "law": "ARG",
+      "maturityDate": "2029-11-30",
+      "couponTNA": 0.065,
+      "couponFrequency": "SEMIANNUAL",
+      "residualPct": 100,
+      "dayCount": "30/360",
+      "priceUnit": 100,
+      "cashflows": [
+        {
+          "date": "2027-05-30",
+          "interest": 3.25,
+          "amortization": 0,
+          "amount": 3.25
+        },
+        {
+          "date": "2027-11-30",
+          "interest": 3.25,
+          "amortization": 0,
+          "amount": 3.25
+        },
+        {
+          "date": "2028-05-30",
+          "interest": 3.25,
+          "amortization": 0,
+          "amount": 3.25
+        },
+        {
+          "date": "2028-11-30",
+          "interest": 3.25,
+          "amortization": 0,
+          "amount": 3.25
+        },
+        {
+          "date": "2029-05-30",
+          "interest": 3.25,
+          "amortization": 0,
+          "amount": 3.25
+        },
+        {
+          "date": "2029-11-30",
+          "interest": 3.25,
+          "amortization": 100,
+          "amount": 103.25
+        }
+      ]
+    }
+  ]
+}

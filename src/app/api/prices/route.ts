@@ -12,6 +12,9 @@ interface RawData912Quote {
   symbol?: string;
   px_bid?: number | string | null;
   px_ask?: number | string | null;
+  q_bid?: number | string | null;
+  q_ask?: number | string | null;
+  v?: number | string | null;
   c?: number | string | null;
 }
 
@@ -30,6 +33,9 @@ function normalizeQuote(raw: RawData912Quote): MarketQuote | null {
   const bid = toPositiveNumberOrNull(raw.px_bid);
   const ask = toPositiveNumberOrNull(raw.px_ask);
   const last = toPositiveNumberOrNull(raw.c);
+  const bidSize = toPositiveNumberOrNull(raw.q_bid);
+  const askSize = toPositiveNumberOrNull(raw.q_ask);
+  const volume = toPositiveNumberOrNull(raw.v);
 
   let mid: number | null = null;
   if (bid !== null && ask !== null) {
@@ -48,6 +54,9 @@ function normalizeQuote(raw: RawData912Quote): MarketQuote | null {
     ask,
     last,
     mid,
+    bidSize,
+    askSize,
+    volume,
   };
 }
 

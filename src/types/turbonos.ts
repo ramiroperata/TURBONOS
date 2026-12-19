@@ -1,6 +1,13 @@
-export type BondType = "FIXED" | "CER" | "TAMAR";
+export type BondType =
+  | "FIXED"
+  | "CER"
+  | "TAMAR"
+  | "DUAL_CER_TAMAR"
+  | "DUAL_TAMAR_DL"
+  | "DOLLAR_LINKED"
+  | "HARD_DOLLAR";
 
-export type PriceMode = "ask" | "mid";
+export type PriceMode = "ask" | "mid" | "bid";
 
 export type ScenarioSource = "REM" | "Global" | "Custom";
 
@@ -14,6 +21,9 @@ export interface MarketQuote {
   ask: number | null;
   last: number | null;
   mid: number | null;
+  bidSize?: number | null;
+  askSize?: number | null;
+  volume?: number | null;
 }
 
 export interface PricesApiResponse {
@@ -33,12 +43,13 @@ export interface MacroIndicator {
 export interface MacroApiResponse {
   cer: MacroIndicator;
   tamarTNA: MacroIndicator;
+  fxA3500?: MacroIndicator;
   updatedAt: string;
   source?: "bcra" | "fallback";
 }
 
 /**
- * Punto mensual del sendero macroeconómico (inflación mensual y TAMAR TNA).
+ * Punto mensual del sendero macroeconómico (inflación mensual, TAMAR TNA y devaluación A3500).
  */
 export interface MonthlyMacroPoint {
   /** Formato YYYY-MM, ej: "2027-01" */
@@ -47,6 +58,8 @@ export interface MonthlyMacroPoint {
   inflationMonthlyPct: number;
   /** Tasa TAMAR TNA esperada en %, ej: 25.5 significa 25.5% TNA */
   tamarTNA: number;
+  /** Devaluación mensual esperada del TC oficial A3500 en % */
+  devalMonthlyPct: number;
 }
 
 export interface LongTermAssumptions {
@@ -54,6 +67,8 @@ export interface LongTermAssumptions {
   inflationMonthlyPct: number;
   /** Tasa TAMAR TNA esperada (%) más allá del horizonte de 12 meses */
   tamarTNA: number;
+  /** Devaluación mensual esperada del TC A3500 (%) más allá del horizonte de 12 meses */
+  devalMonthlyPct: number;
 }
 
 /**
@@ -63,7 +78,9 @@ export interface RemDefaults {
   asOfDate: string;
   referenceLabel: string;
   cerCurrent: number;
+  fxA3500Current: number;
   defaultDiscountRateTNA: number;
+  defaultDiscountRateUSD: number;
   monthly: MonthlyMacroPoint[];
   longTerm: LongTermAssumptions;
 }
@@ -73,7 +90,9 @@ export interface RemDefaults {
  */
 export interface ScenarioAssumptions {
   cerCurrent: number;
+  fxA3500Current: number;
   discountRateTNA: number;
+  discountRateUSD: number;
   monthly: MonthlyMacroPoint[];
   longTerm: LongTermAssumptions;
 }
@@ -81,6 +100,7 @@ export interface ScenarioAssumptions {
 export interface MonthlyMacroOverride {
   inflationMonthlyPct?: number;
   tamarTNA?: number;
+  devalMonthlyPct?: number;
 }
 
 /**
@@ -88,7 +108,9 @@ export interface MonthlyMacroOverride {
  */
 export interface TickerOverride {
   discountRateTNA?: number;
+  discountRateUSD?: number;
   cerCurrent?: number;
+  fxA3500Current?: number;
   spreadTNA?: number;
   monthlyOverrides?: Record<string, MonthlyMacroOverride>;
   longTerm?: Partial<LongTermAssumptions>;
@@ -100,47 +122,77 @@ export type OverridesByTicker = Record<string, TickerOverride>;
  * Flujo base definido en el catálogo de bonos (por cada 100 VN).
  */
 export interface BaseCashFlow {
-  /** Fecha de pago en formato ISO YYYY-MM-DD */
   date: string;
-  /** Etiqueta descriptiva del flujo */
-  label: string;
-  /**
-   * - FIXED: amortización/capital fijo en ARS por cada 100 VN
-   * - CER: amortización real base por cada 100 VN (se multiplica por CER_proy / cerBase)
-   * - TAMAR: amortización de capital base por cada 100 VN
-   */
-  principal: number;
-  /**
-   * - FIXED: cupón/interés fijo adicional en ARS por cada 100 VN
-   * - CER: cupón real adicional por cada 100 VN (ajustado por CER)
-   * - TAMAR: cupón fijo adicional si aplica (generalmente 0; el interés flotante se proyecta)
-   */
-  coupon: number;
-  /** Para TAMAR: indica si este flujo liquida intereses devengados sobre TAMAR + spread */
-  paysFloatingInterest?: boolean;
-  /** Para TAMAR con cupones periódicos: inicio del período de devengamiento (YYYY-MM-DD) */
-  accrualStartDate?: string;
+  label?: string;
+  interest?: number;
+  amortization?: number;
+  amount?: number;
+  realInterest?: number;
+  realAmortization?: number;
+  realAmount?: number;
+  usdAmount?: number;
+  isVariableCoupon?: boolean;
+  isDualOption?: boolean;
+  residualBefore?: number;
 }
 
 export interface BondCatalogItem {
   ticker: string;
+  tickerMEP?: string;
+  tickerCCL?: string;
   name: string;
   type: BondType;
-  issuer: string;
-  currency: "ARS";
-  issueDate: string;
+  subType?: string;
+  currency: "ARS" | "USD" | "USD_LINKED_ARS";
+  law?: string;
+  issueDate?: string;
   maturityDate: string;
-  /** Unidad de cotización en mercado (estándar BYMA: 100 VN) */
-  quoteUnit: number;
-  /** Solo CER: valor del CER base de emisión */
+  dayCount?: string;
+  priceUnit: number;
   cerBase?: number;
-  /** Solo TAMAR: margen fijo sobre TAMAR en puntos porcentuales de TNA (ej. 3.75) */
+  cerLagBusinessDays?: number;
+  tamarLagBusinessDays?: number;
+  /** Promedio aritmético simple histórico de TAMAR TNA (%) desde issueDate - lag hasta historicalTamarAsOf */
+  historicalTamarAvgTNA?: number;
+  /** Cantidad de días hábiles BCRA observados incluidos en historicalTamarAvgTNA */
+  historicalTamarObsDays?: number;
+  /** Última fecha incluida en historicalTamarAvgTNA (YYYY-MM-DD) */
+  historicalTamarAsOf?: string;
+  /** Margen sobre TAMAR en decimal (ej: 0.06 = 6.00% TNA) */
   spreadTNA?: number;
-  /** Solo TAMAR capitalizable: valor técnico devengado por cada 100 VN a la fecha base */
+  couponTNA?: number;
+  couponFrequency?: string;
+  residualPct?: number;
+  capitalizationFactor?: number;
+  compounding?: string;
+  fxReference?: string;
+  fxBase?: number;
   accruedValueAtAsOf?: number;
-  /** Solo TAMAR: si capitaliza mensualmente intereses hasta el pago */
-  capitalizes?: boolean;
-  cashFlows: BaseCashFlow[];
+  notes?: string;
+  cashflows: BaseCashFlow[];
+}
+
+export interface BondsCatalogFile {
+  _metadata?: Record<string, unknown>;
+  bonds: BondCatalogItem[];
+}
+
+export interface DualLegBreakdown {
+  shortLabel: string; // "CER" | "TAMAR" | "DL A3500"
+  title: string;
+  nominalAmount: number;
+  presentValue: number;
+  detail: string;
+}
+
+export interface DualPayoffBreakdown {
+  legA: DualLegBreakdown;
+  legB: DualLegBreakdown;
+  winner: "A" | "B";
+  winnerShortLabel: string;
+  advantagePct: number; // (max / min - 1) * 100
+  advantageNominal: number; // |legA - legB|
+  advantagePV: number; // |pvA - pvB|
 }
 
 export interface ProjectedCashFlow {
@@ -157,11 +209,14 @@ export interface ProjectedCashFlow {
 
 export interface BondValuation {
   bond: BondCatalogItem;
+  quoteTicker: string;
+  displayCurrency: "ARS" | "USD";
   settlementDate: string;
   source: ScenarioSource;
   effectiveDiscountRateTNA: number;
   effectiveDiscountRateTEA: number;
   effectiveCerCurrent?: number;
+  effectiveFxA3500Current?: number;
   effectiveSpreadTNA?: number;
   marketPrice: number | null;
   marketPriceField: "ask" | "mid" | "last" | "bid" | null;
@@ -171,10 +226,18 @@ export interface BondValuation {
   upsidePct: number | null;
   bidAskSpreadPct: number | null;
   netEdgeARS: number | null;
+  longEdge: number | null;
+  longEdgePct: number | null;
+  shortEdge: number | null;
+  shortEdgePct: number | null;
   isExecutableArbitrage: boolean;
+  isExecutableShort: boolean;
   totalNominalFlow: number;
   daysToMaturity: number;
   impliedTEA: number | null;
+  impliedTeaAsk: number | null;
+  impliedTeaBid: number | null;
+  dualPayoff?: DualPayoffBreakdown;
   projectedFlows: ProjectedCashFlow[];
   /** Meses (YYYY-MM) relevantes para proyectar los flujos de este bono */
   relevantMonths: string[];

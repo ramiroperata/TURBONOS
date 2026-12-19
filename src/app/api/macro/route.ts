@@ -40,6 +40,10 @@ function buildFallbackPayload(): MacroApiResponse {
       value: round4(rem.monthly[0]?.tamarTNA ?? 25.0),
       date: rem.asOfDate,
     },
+    fxA3500: {
+      value: round4(rem.fxA3500Current),
+      date: rem.asOfDate,
+    },
     updatedAt: new Date().toISOString(),
     source: "fallback",
   };
@@ -65,7 +69,7 @@ export async function GET() {
     const json = (await response.json()) as BcraResponse;
     const results = Array.isArray(json.results) ? json.results : [];
 
-    // CER vigente (idVariable 30: Coeficiente de estabilización de referencia base 2.2.02=1)
+    // CER vigente (idVariable 30)
     const cerVar =
       results.find((v) => v.idVariable === 30) ??
       results.find(
@@ -86,6 +90,15 @@ export async function GET() {
           /nominal anual/i.test(v.unidadExpresion)
       );
 
+    // TC Mayorista de Referencia A3500 (idVariable 5)
+    const fxVar =
+      results.find((v) => v.idVariable === 5) ??
+      results.find(
+        (v) =>
+          typeof v.descripcion === "string" &&
+          /mayorista de referencia|a 3500/i.test(v.descripcion)
+      );
+
     const cerValue = parsePositiveNumber(cerVar?.ultValorInformado);
     const cerDate =
       typeof cerVar?.ultFechaInformada === "string" &&
@@ -100,6 +113,13 @@ export async function GET() {
         ? tamarVar.ultFechaInformada.trim()
         : fallback.tamarTNA.date;
 
+    const fxValue = parsePositiveNumber(fxVar?.ultValorInformado);
+    const fxDate =
+      typeof fxVar?.ultFechaInformada === "string" &&
+      fxVar.ultFechaInformada.trim().length > 0
+        ? fxVar.ultFechaInformada.trim()
+        : fallback.fxA3500?.date ?? fallback.cer.date;
+
     const hasLiveData = cerValue !== null && tamarValue !== null;
 
     const payload: MacroApiResponse = {
@@ -110,6 +130,10 @@ export async function GET() {
       tamarTNA: {
         value: tamarValue ?? fallback.tamarTNA.value,
         date: tamarValue !== null ? tamarDate : fallback.tamarTNA.date,
+      },
+      fxA3500: {
+        value: fxValue ?? fallback.fxA3500?.value ?? 1622.943,
+        date: fxValue !== null ? fxDate : fallback.fxA3500?.date ?? fallback.cer.date,
       },
       updatedAt: new Date().toISOString(),
       source: hasLiveData ? "bcra" : "fallback",

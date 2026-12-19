@@ -84,6 +84,11 @@ export function parseGlobalScenario(
           typeof saved?.tamarTNA === "number" && Number.isFinite(saved.tamarTNA)
             ? saved.tamarTNA
             : base.tamarTNA,
+        devalMonthlyPct:
+          typeof saved?.devalMonthlyPct === "number" &&
+          Number.isFinite(saved.devalMonthlyPct)
+            ? saved.devalMonthlyPct
+            : base.devalMonthlyPct,
       };
     });
 
@@ -92,11 +97,21 @@ export function parseGlobalScenario(
         typeof parsed.cerCurrent === "number" && Number.isFinite(parsed.cerCurrent)
           ? parsed.cerCurrent
           : fallback.cerCurrent,
+      fxA3500Current:
+        typeof parsed.fxA3500Current === "number" &&
+        Number.isFinite(parsed.fxA3500Current)
+          ? parsed.fxA3500Current
+          : fallback.fxA3500Current,
       discountRateTNA:
         typeof parsed.discountRateTNA === "number" &&
         Number.isFinite(parsed.discountRateTNA)
           ? parsed.discountRateTNA
           : fallback.discountRateTNA,
+      discountRateUSD:
+        typeof parsed.discountRateUSD === "number" &&
+        Number.isFinite(parsed.discountRateUSD)
+          ? parsed.discountRateUSD
+          : fallback.discountRateUSD,
       monthly,
       longTerm: {
         inflationMonthlyPct:
@@ -109,6 +124,11 @@ export function parseGlobalScenario(
           Number.isFinite(parsed.longTerm.tamarTNA)
             ? parsed.longTerm.tamarTNA
             : fallback.longTerm.tamarTNA,
+        devalMonthlyPct:
+          typeof parsed.longTerm?.devalMonthlyPct === "number" &&
+          Number.isFinite(parsed.longTerm.devalMonthlyPct)
+            ? parsed.longTerm.devalMonthlyPct
+            : fallback.longTerm.devalMonthlyPct,
       },
     };
   } catch {
@@ -180,7 +200,9 @@ export function saveOverridesByTicker(overrides: OverridesByTicker): void {
 export function readPriceMode(): PriceMode {
   if (!isBrowser()) return "ask";
   try {
-    return window.localStorage.getItem(PRICE_MODE_KEY) === "mid" ? "mid" : "ask";
+    const raw = window.localStorage.getItem(PRICE_MODE_KEY);
+    if (raw === "mid" || raw === "bid") return raw;
+    return "ask";
   } catch {
     return "ask";
   }

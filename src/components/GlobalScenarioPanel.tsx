@@ -11,6 +11,7 @@ import {
 import type { RemDefaults, ScenarioAssumptions } from "@/types/turbonos";
 import {
   computeAverageTamar,
+  computeCumulative12mDeval,
   computeCumulative12mInflation,
   countGlobalDifferences,
   tnaToTea,
@@ -39,6 +40,7 @@ export function GlobalScenarioPanel({
   const diffCount = countGlobalDifferences(globalScenario, rem);
   const isModified = diffCount > 0;
   const inf12m = computeCumulative12mInflation(globalScenario.monthly);
+  const deval12m = computeCumulative12mDeval(globalScenario.monthly);
   const avgTamar = computeAverageTamar(globalScenario.monthly);
   const discountTEA = tnaToTea(globalScenario.discountRateTNA);
 
@@ -46,7 +48,7 @@ export function GlobalScenarioPanel({
 
   const updateMonthField = (
     month: string,
-    field: "inflationMonthlyPct" | "tamarTNA",
+    field: "inflationMonthlyPct" | "tamarTNA" | "devalMonthlyPct",
     nextVal: number | undefined
   ) => {
     if (nextVal === undefined) return;
@@ -55,6 +57,27 @@ export function GlobalScenarioPanel({
       monthly: globalScenario.monthly.map((pt) =>
         pt.month === month ? { ...pt, [field]: nextVal } : pt
       ),
+    });
+  };
+
+  const applyShift = (
+    field: "inflationMonthlyPct" | "tamarTNA" | "devalMonthlyPct",
+    delta: number,
+    min: number,
+    max: number
+  ) => {
+    const clamp = (v: number) =>
+      Math.min(max, Math.max(min, Math.round((v + delta) * 100) / 100));
+    onUpdateGlobal({
+      ...globalScenario,
+      monthly: globalScenario.monthly.map((pt) => ({
+        ...pt,
+        [field]: clamp(pt[field]),
+      })),
+      longTerm: {
+        ...globalScenario.longTerm,
+        [field]: clamp(globalScenario.longTerm[field]),
+      },
     });
   };
 
@@ -93,21 +116,21 @@ export function GlobalScenarioPanel({
             </div>
 
             {/* Resumen compacto visible incluso colapsado */}
-            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
               <span>
-                Desc.{" "}
+                Desc. ARS{" "}
                 <strong className="font-mono font-semibold tabular-nums text-slate-800">
-                  {formatPct(globalScenario.discountRateTNA)} TNA
+                  {formatPct(globalScenario.discountRateTNA, 1)} TNA
                 </strong>{" "}
                 <span className="font-mono text-[11px] text-slate-400">
-                  ({formatPct(discountTEA)} TEA)
+                  ({formatPct(discountTEA, 1)} TEA)
                 </span>
               </span>
               <span className="text-slate-300">|</span>
               <span>
-                CER{" "}
+                Desc. USD{" "}
                 <strong className="font-mono font-semibold tabular-nums text-slate-800">
-                  {formatNumberAR(globalScenario.cerCurrent, 2)}
+                  {formatPct(globalScenario.discountRateUSD, 1)} TEA
                 </strong>
               </span>
               <span className="text-slate-300">|</span>
@@ -121,7 +144,14 @@ export function GlobalScenarioPanel({
               <span>
                 TAMAR prom.{" "}
                 <strong className="font-mono font-semibold tabular-nums text-slate-800">
-                  {formatPct(avgTamar, 1)} TNA
+                  {formatPct(avgTamar, 1)}
+                </strong>
+              </span>
+              <span className="text-slate-300">|</span>
+              <span>
+                Deval 12m{" "}
+                <strong className="font-mono font-semibold tabular-nums text-slate-800">
+                  {formatPct(deval12m, 1)}
                 </strong>
               </span>
             </div>
@@ -164,21 +194,21 @@ export function GlobalScenarioPanel({
         </div>
       </div>
 
-      {/* Cuerpo expandible: parámetros globales + grilla mensual de 12 meses */}
+      {/* Cuerpo expandible */}
       {isOpen && (
-        <div className="border-t border-slate-200/80 px-4 py-4 sm:px-5">
-          {/* Fila de parámetros generales */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="border-t border-slate-200/80 px-4 py-4 sm:px-5 space-y-4">
+          {/* Parámetros generales */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-1">
                 <label
                   htmlFor="global-discount-tna"
                   className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
                 >
-                  Tasa de Descuento (TNA)
+                  Desc. ARS (TNA)
                 </label>
-                <span className="font-mono text-[11px] text-slate-400">
-                  REM {rem.defaultDiscountRateTNA.toFixed(1)}%
+                <span className="font-mono text-[10px] text-slate-400">
+                  REM {formatNumberAR(rem.defaultDiscountRateTNA, 1)}%
                 </span>
               </div>
               <div className="mt-1.5">
@@ -202,20 +232,57 @@ export function GlobalScenarioPanel({
                 />
               </div>
               <p className="mt-1 font-mono text-[11px] text-slate-500">
-                TEA equivalente: {formatPct(discountTEA)}
+                TEA: {formatPct(discountTEA)}
               </p>
             </div>
 
             <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-1">
+                <label
+                  htmlFor="global-discount-usd"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                >
+                  Desc. USD (TEA)
+                </label>
+                <span className="font-mono text-[10px] text-slate-400">
+                  REM {formatNumberAR(rem.defaultDiscountRateUSD, 1)}%
+                </span>
+              </div>
+              <div className="mt-1.5">
+                <NumericInput
+                  id="global-discount-usd"
+                  value={globalScenario.discountRateUSD}
+                  onChange={(val) => {
+                    if (val !== undefined) {
+                      onUpdateGlobal({ ...globalScenario, discountRateUSD: val });
+                    }
+                  }}
+                  min={0}
+                  max={100}
+                  suffix="%"
+                  highlighted={
+                    Math.abs(
+                      globalScenario.discountRateUSD - rem.defaultDiscountRateUSD
+                    ) > EPS
+                  }
+                  className="px-2.5 py-1.5 text-sm font-semibold"
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Bonos Hard Dollar
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
+              <div className="flex items-center justify-between gap-1">
                 <label
                   htmlFor="global-cer-current"
                   className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
                 >
                   CER Vigente
                 </label>
-                <span className="font-mono text-[11px] text-slate-400">
-                  REM {rem.cerCurrent.toFixed(2)}
+                <span className="font-mono text-[10px] text-slate-400">
+                  BCRA {formatNumberAR(rem.cerCurrent, 2)}
                 </span>
               </div>
               <div className="mt-1.5">
@@ -235,97 +302,148 @@ export function GlobalScenarioPanel({
                 />
               </div>
               <p className="mt-1 text-[11px] text-slate-500">
-                Base para proyectar flujos CER
+                CER y Dual CER/TAMAR
               </p>
             </div>
 
             <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-1">
                 <label
-                  htmlFor="global-lt-inflation"
+                  htmlFor="global-fx-a3500"
                   className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
                 >
-                  IPC Largo Plazo (mensual)
+                  TC A3500 Vigente
                 </label>
-                <span className="font-mono text-[11px] text-slate-400">
-                  REM {rem.longTerm.inflationMonthlyPct.toFixed(1)}%
+                <span className="font-mono text-[10px] text-slate-400">
+                  ${formatNumberAR(rem.fxA3500Current, 2)}
                 </span>
               </div>
               <div className="mt-1.5">
                 <NumericInput
-                  id="global-lt-inflation"
-                  value={globalScenario.longTerm.inflationMonthlyPct}
+                  id="global-fx-a3500"
+                  value={globalScenario.fxA3500Current}
                   onChange={(val) => {
-                    if (val !== undefined) {
-                      onUpdateGlobal({
-                        ...globalScenario,
-                        longTerm: {
-                          ...globalScenario.longTerm,
-                          inflationMonthlyPct: val,
-                        },
-                      });
+                    if (val !== undefined && val > 0) {
+                      onUpdateGlobal({ ...globalScenario, fxA3500Current: val });
                     }
                   }}
-                  min={-5}
-                  max={50}
-                  suffix="%"
+                  min={1}
                   highlighted={
-                    Math.abs(
-                      globalScenario.longTerm.inflationMonthlyPct -
-                        rem.longTerm.inflationMonthlyPct
-                    ) > EPS
+                    Math.abs(globalScenario.fxA3500Current - rem.fxA3500Current) >
+                    EPS
                   }
                   className="px-2.5 py-1.5 text-sm font-semibold"
                 />
               </div>
               <p className="mt-1 text-[11px] text-slate-500">
-                Aplica luego del mes 12
+                DL y Dual TAMAR/DL
               </p>
             </div>
 
+            {/* Largo plazo compacto */}
             <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="global-lt-tamar"
-                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
-                >
-                  TAMAR Largo Plazo (TNA)
-                </label>
-                <span className="font-mono text-[11px] text-slate-400">
-                  REM {rem.longTerm.tamarTNA.toFixed(1)}%
-                </span>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Largo Plazo (&gt;12m)
               </div>
-              <div className="mt-1.5">
-                <NumericInput
-                  id="global-lt-tamar"
-                  value={globalScenario.longTerm.tamarTNA}
-                  onChange={(val) => {
-                    if (val !== undefined) {
-                      onUpdateGlobal({
-                        ...globalScenario,
-                        longTerm: { ...globalScenario.longTerm, tamarTNA: val },
-                      });
+              <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                <div>
+                  <label
+                    htmlFor="global-lt-inflation"
+                    className="block text-[10px] text-slate-500"
+                  >
+                    IPC %
+                  </label>
+                  <NumericInput
+                    id="global-lt-inflation"
+                    value={globalScenario.longTerm.inflationMonthlyPct}
+                    onChange={(val) => {
+                      if (val !== undefined) {
+                        onUpdateGlobal({
+                          ...globalScenario,
+                          longTerm: {
+                            ...globalScenario.longTerm,
+                            inflationMonthlyPct: val,
+                          },
+                        });
+                      }
+                    }}
+                    min={-5}
+                    max={50}
+                    highlighted={
+                      Math.abs(
+                        globalScenario.longTerm.inflationMonthlyPct -
+                          rem.longTerm.inflationMonthlyPct
+                      ) > EPS
                     }
-                  }}
-                  min={0}
-                  max={300}
-                  suffix="%"
-                  highlighted={
-                    Math.abs(
-                      globalScenario.longTerm.tamarTNA - rem.longTerm.tamarTNA
-                    ) > EPS
-                  }
-                  className="px-2.5 py-1.5 text-sm font-semibold"
-                />
+                    className="px-1.5 py-1 text-center text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="global-lt-tamar"
+                    className="block text-[10px] text-slate-500"
+                  >
+                    TAMAR
+                  </label>
+                  <NumericInput
+                    id="global-lt-tamar"
+                    value={globalScenario.longTerm.tamarTNA}
+                    onChange={(val) => {
+                      if (val !== undefined) {
+                        onUpdateGlobal({
+                          ...globalScenario,
+                          longTerm: { ...globalScenario.longTerm, tamarTNA: val },
+                        });
+                      }
+                    }}
+                    min={0}
+                    max={300}
+                    highlighted={
+                      Math.abs(
+                        globalScenario.longTerm.tamarTNA - rem.longTerm.tamarTNA
+                      ) > EPS
+                    }
+                    className="px-1.5 py-1 text-center text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="global-lt-deval"
+                    className="block text-[10px] text-slate-500"
+                  >
+                    Deval %
+                  </label>
+                  <NumericInput
+                    id="global-lt-deval"
+                    value={globalScenario.longTerm.devalMonthlyPct}
+                    onChange={(val) => {
+                      if (val !== undefined) {
+                        onUpdateGlobal({
+                          ...globalScenario,
+                          longTerm: {
+                            ...globalScenario.longTerm,
+                            devalMonthlyPct: val,
+                          },
+                        });
+                      }
+                    }}
+                    min={-5}
+                    max={50}
+                    highlighted={
+                      Math.abs(
+                        globalScenario.longTerm.devalMonthlyPct -
+                          rem.longTerm.devalMonthlyPct
+                      ) > EPS
+                    }
+                    className="px-1.5 py-1 text-center text-xs font-semibold"
+                  />
+                </div>
               </div>
-              <p className="mt-1 text-[11px] text-slate-500">
-                Aplica luego del mes 12
-              </p>
             </div>
           </div>
 
           {/* Atajos de shift paralelo */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Atajos de Shift Paralelo
             </span>
@@ -335,24 +453,7 @@ export function GlobalScenarioPanel({
                 <button
                   id="btn-shift-inf-down"
                   type="button"
-                  onClick={() => {
-                    const delta = -0.5;
-                    const clampInf = (v: number) =>
-                      Math.min(50, Math.max(-5, Math.round((v + delta) * 100) / 100));
-                    onUpdateGlobal({
-                      ...globalScenario,
-                      monthly: globalScenario.monthly.map((pt) => ({
-                        ...pt,
-                        inflationMonthlyPct: clampInf(pt.inflationMonthlyPct),
-                      })),
-                      longTerm: {
-                        ...globalScenario.longTerm,
-                        inflationMonthlyPct: clampInf(
-                          globalScenario.longTerm.inflationMonthlyPct
-                        ),
-                      },
-                    });
-                  }}
+                  onClick={() => applyShift("inflationMonthlyPct", -0.5, -5, 50)}
                   className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 cursor-pointer"
                 >
                   -0,5%
@@ -360,24 +461,7 @@ export function GlobalScenarioPanel({
                 <button
                   id="btn-shift-inf-up"
                   type="button"
-                  onClick={() => {
-                    const delta = 0.5;
-                    const clampInf = (v: number) =>
-                      Math.min(50, Math.max(-5, Math.round((v + delta) * 100) / 100));
-                    onUpdateGlobal({
-                      ...globalScenario,
-                      monthly: globalScenario.monthly.map((pt) => ({
-                        ...pt,
-                        inflationMonthlyPct: clampInf(pt.inflationMonthlyPct),
-                      })),
-                      longTerm: {
-                        ...globalScenario.longTerm,
-                        inflationMonthlyPct: clampInf(
-                          globalScenario.longTerm.inflationMonthlyPct
-                        ),
-                      },
-                    });
-                  }}
+                  onClick={() => applyShift("inflationMonthlyPct", 0.5, -5, 50)}
                   className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 cursor-pointer"
                 >
                   +0,5%
@@ -389,22 +473,7 @@ export function GlobalScenarioPanel({
                 <button
                   id="btn-shift-tamar-down"
                   type="button"
-                  onClick={() => {
-                    const delta = -2.0;
-                    const clampTamar = (v: number) =>
-                      Math.min(300, Math.max(0, Math.round((v + delta) * 100) / 100));
-                    onUpdateGlobal({
-                      ...globalScenario,
-                      monthly: globalScenario.monthly.map((pt) => ({
-                        ...pt,
-                        tamarTNA: clampTamar(pt.tamarTNA),
-                      })),
-                      longTerm: {
-                        ...globalScenario.longTerm,
-                        tamarTNA: clampTamar(globalScenario.longTerm.tamarTNA),
-                      },
-                    });
-                  }}
+                  onClick={() => applyShift("tamarTNA", -2.0, 0, 300)}
                   className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-[#0F4C81] cursor-pointer"
                 >
                   -200 bps
@@ -412,32 +481,37 @@ export function GlobalScenarioPanel({
                 <button
                   id="btn-shift-tamar-up"
                   type="button"
-                  onClick={() => {
-                    const delta = 2.0;
-                    const clampTamar = (v: number) =>
-                      Math.min(300, Math.max(0, Math.round((v + delta) * 100) / 100));
-                    onUpdateGlobal({
-                      ...globalScenario,
-                      monthly: globalScenario.monthly.map((pt) => ({
-                        ...pt,
-                        tamarTNA: clampTamar(pt.tamarTNA),
-                      })),
-                      longTerm: {
-                        ...globalScenario.longTerm,
-                        tamarTNA: clampTamar(globalScenario.longTerm.tamarTNA),
-                      },
-                    });
-                  }}
+                  onClick={() => applyShift("tamarTNA", 2.0, 0, 300)}
                   className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-[#0F4C81] cursor-pointer"
                 >
                   +200 bps
+                </button>
+              </div>
+
+              <div className="inline-flex items-center gap-1 rounded-md border border-amber-200/80 bg-white px-2 py-1 text-xs">
+                <span className="mr-1 font-medium text-amber-800">Deval. A3500</span>
+                <button
+                  id="btn-shift-deval-down"
+                  type="button"
+                  onClick={() => applyShift("devalMonthlyPct", -0.5, -5, 50)}
+                  className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900 cursor-pointer"
+                >
+                  -0,5%
+                </button>
+                <button
+                  id="btn-shift-deval-up"
+                  type="button"
+                  onClick={() => applyShift("devalMonthlyPct", 0.5, -5, 50)}
+                  className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900 cursor-pointer"
+                >
+                  +0,5%
                 </button>
               </div>
             </div>
           </div>
 
           {/* Gráfico interactivo de curva macro (Recharts) */}
-          <div className="mt-4 rounded-lg border border-slate-200/80 bg-slate-50/40 p-3.5">
+          <div className="rounded-lg border border-slate-200/80 bg-slate-50/40 p-3.5">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <TrendingUp className="h-3.5 w-3.5 text-[#0F4C81]" />
@@ -451,12 +525,16 @@ export function GlobalScenarioPanel({
                   IPC mens. (%)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-3.5 border-t-2 border-dashed border-amber-600" />
+                  Deval. A3500 (%)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
                   <span className="h-0.5 w-3.5 bg-[#0F4C81]" />
                   TAMAR (TNA %)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-3.5 border-t-2 border-dashed border-amber-600" />
-                  Desc. {formatPct(globalScenario.discountRateTNA, 1)}
+                  <span className="h-0.5 w-3.5 border-t-2 border-dotted border-slate-500" />
+                  Desc. ARS {formatPct(globalScenario.discountRateTNA, 1)}
                 </span>
               </div>
             </div>
@@ -467,13 +545,13 @@ export function GlobalScenarioPanel({
           </div>
 
           {/* Grilla mensual de 12 meses */}
-          <div className="mt-4">
+          <div>
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Sendero Mensual Proyectado (12 meses)
               </h3>
               <span className="text-[11px] text-slate-400">
-                Cualquier edición recalcula la tabla en tiempo real y se guarda en este navegador
+                Cualquier edición recalcula los 55 bonos en tiempo real y se guarda en este navegador
               </span>
             </div>
 
@@ -552,7 +630,40 @@ export function GlobalScenarioPanel({
                             ariaLabel={`TAMAR ${formatMonthLabel(pt.month)}`}
                             title={
                               remPt
-                                ? `REM base: ${remPt.tamarTNA.toFixed(1)}% TNA`
+                                ? `REM base: ${remPt.tamarTNA.toFixed(2)}% TNA`
+                                : undefined
+                            }
+                            className="px-1.5 py-1 text-center text-xs"
+                          />
+                        </td>
+                      );
+                    })}
+                  </tr>
+
+                  <tr>
+                    <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3 py-2.5 font-medium text-slate-700">
+                      Deval. A3500 (%)
+                    </td>
+                    {globalScenario.monthly.map((pt) => {
+                      const remPt = remMonthlyMap.get(pt.month);
+                      const isDiff =
+                        remPt !== undefined &&
+                        Math.abs(pt.devalMonthlyPct - remPt.devalMonthlyPct) > EPS;
+                      return (
+                        <td key={pt.month} className="px-1 py-2">
+                          <NumericInput
+                            id={`global-deval-${pt.month}`}
+                            value={pt.devalMonthlyPct}
+                            onChange={(val) =>
+                              updateMonthField(pt.month, "devalMonthlyPct", val)
+                            }
+                            min={-5}
+                            max={50}
+                            highlighted={isDiff}
+                            ariaLabel={`Devaluación A3500 ${formatMonthLabel(pt.month)}`}
+                            title={
+                              remPt
+                                ? `REM base: ${remPt.devalMonthlyPct.toFixed(1)}%`
                                 : undefined
                             }
                             className="px-1.5 py-1 text-center text-xs"
