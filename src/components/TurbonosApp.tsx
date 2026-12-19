@@ -99,6 +99,7 @@ import { MaturitiesView } from "./MaturitiesView";
 import { VolumeView } from "./VolumeView";
 import { PortfolioView } from "./PortfolioView";
 import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
+import { computeZSpreads } from "@/engine/curveAnalyticsEngine";
 
 interface TurbonosAppProps {
   remDefaults: RemDefaults;
@@ -611,6 +612,10 @@ export function TurbonosApp({
       ),
     [valuations, marketExtra, usdYieldConvention]
   );
+  const zSpreads = useMemo(
+    () => computeZSpreads(valuations, marketExtra?.ustCurve ?? []),
+    [valuations, marketExtra]
+  );
 
   const corporateRows = useMemo(
     () =>
@@ -1092,6 +1097,7 @@ export function TurbonosApp({
             tamarSpotTNA={headerTamarValue}
             caucion1dTna={marketExtra?.caucion.d1Tna}
             ustSpreads={ustSpreads}
+            zSpreads={zSpreads}
             corporateRows={corporateRows}
             historyData={historyData}
             auctions={TREASURY_AUCTIONS}

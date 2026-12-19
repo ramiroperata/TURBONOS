@@ -51,6 +51,8 @@ interface FamilyMonitorViewProps {
   tamarSpotTNA: number;
   caucion1dTna?: number | null;
   ustSpreads?: Record<string, { ustYieldPct: number; spreadOverUstBps: number }>;
+  /** Z-spread sobre la curva UST cero cupón, en pb. */
+  zSpreads?: Record<string, number>;
   corporateRows?: CorporateBondRow[];
   historyData?: HistoryApiResponse | null;
   auctions?: TreasuryAuction[];
@@ -97,6 +99,7 @@ export function FamilyMonitorView({
   tamarSpotTNA,
   caucion1dTna,
   ustSpreads,
+  zSpreads,
   corporateRows,
   historyData,
   auctions,
@@ -659,7 +662,8 @@ export function FamilyMonitorView({
                   {(family === "SOBERANOS" || family === "BOPREAL") && (
                     <>
                       <th className="px-1.5 py-2 text-right">Par.</th>
-                      <th className="px-1.5 py-2 text-right">vs UST</th>
+                      <th className="px-1.5 py-2 text-right" title="TIR menos el Treasury interpolado a la duration">vs UST</th>
+                      <th className="px-1.5 py-2 text-right" title="Spread constante sobre la curva UST cero cupón, flujo por flujo">Z-spread</th>
                       <th className="px-1.5 py-2 text-right">vs Curva</th>
                     </>
                   )}
@@ -869,6 +873,11 @@ export function FamilyMonitorView({
                               ? `${ustSpreads[v.bond.ticker].spreadOverUstBps > 0 ? "+" : ""}${ustSpreads[v.bond.ticker].spreadOverUstBps} pb`
                               : "—"}
                           </td>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                            {zSpreads?.[v.bond.ticker] != null
+                              ? `${zSpreads[v.bond.ticker] > 0 ? "+" : ""}${zSpreads[v.bond.ticker]} pb`
+                              : "—"}
+                          </td>
                           <td
                             className={`px-1.5 py-2 text-right font-mono tabular-nums ${
                               (m?.spreadVsCurveBps ?? 0) > 25
@@ -950,6 +959,27 @@ export function FamilyMonitorView({
                 <div className="text-[10px] uppercase text-slate-400">Tramo Largo (≥2,5a)</div>
                 <div className="mt-0.5 font-mono text-base font-bold text-slate-900">
                   {formatPct(analytics.sovereignStats.longLegTirPct, 2)}
+                </div>
+              </div>
+              <div
+                className="col-span-2 rounded-lg border border-slate-100 bg-slate-50/70 p-2.5"
+                title="TIR mediana del tramo largo menos la del tramo corto. Negativa = curva invertida: el roll-down resta."
+              >
+                <div className="text-[10px] uppercase text-slate-400">Pendiente (largo − corto)</div>
+                <div
+                  className={`mt-0.5 font-mono text-base font-bold ${
+                    analytics.sovereignStats.longLegTirPct !== null &&
+                    analytics.sovereignStats.shortLegTirPct !== null &&
+                    analytics.sovereignStats.longLegTirPct < analytics.sovereignStats.shortLegTirPct
+                      ? "text-rose-700"
+                      : "text-slate-900"
+                  }`}
+                >
+                  {analytics.sovereignStats.longLegTirPct !== null && analytics.sovereignStats.shortLegTirPct !== null
+                    ? `${analytics.sovereignStats.longLegTirPct >= analytics.sovereignStats.shortLegTirPct ? "+" : ""}${Math.round(
+                        (analytics.sovereignStats.longLegTirPct - analytics.sovereignStats.shortLegTirPct) * 100
+                      )} pb${analytics.sovereignStats.longLegTirPct < analytics.sovereignStats.shortLegTirPct ? " · invertida" : ""}`
+                    : "—"}
                 </div>
               </div>
             </div>

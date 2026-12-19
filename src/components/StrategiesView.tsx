@@ -8,6 +8,7 @@ import {
   Compass,
   DollarSign,
   Landmark,
+  LineChart,
   ListChecks,
   Receipt,
   Repeat,
@@ -53,6 +54,7 @@ import { RofexView } from "./RofexView";
 import { CostProfileSelector } from "./CostProfileSelector";
 import { CanjeArbitragePanel, NetYieldPanel } from "./ExecutionPanels";
 import { LeveragePanel } from "./RiskPanels";
+import { CurvePortfolioPanel } from "./CurvePortfolioPanel";
 import { oneWayCostBps } from "@/engine/executionEngine";
 import { CiVs24Calculator, PreTradeChecklist, StrategySignalsBoard } from "./DecisionPanels";
 import { computeStrategySignals } from "@/engine/decisionEngine";
@@ -89,6 +91,7 @@ type StrategyTab =
   | "canje"
   | "neta"
   | "caucion"
+  | "curva"
   | "rofex";
 
 const QUICK_SWITCH_PAIRS: Array<{ sell: string; buy: string; label: string }> = [
@@ -334,6 +337,19 @@ export function StrategiesView({
             Caución
           </button>
           <button
+            id="strat-tab-curva"
+            type="button"
+            onClick={() => setSubTab("curva")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              subTab === "curva"
+                ? "bg-[#0F4C81] text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            <LineChart className="h-3.5 w-3.5" />
+            Curva y cartera
+          </button>
+          <button
             id="strat-tab-rofex"
             type="button"
             onClick={() => setSubTab("rofex")}
@@ -375,6 +391,11 @@ export function StrategiesView({
           canjePct={liveFx.canjePct}
           defaultCostPerLegPct={oneWayCostBps(executionCosts) / 100}
         />
+      )}
+
+      {/* CURVA Y CARTERA */}
+      {subTab === "curva" && (
+        <CurvePortfolioPanel valuations={valuations} onSelectBond={onSelectBond} />
       )}
 
       {/* CAUCIÓN TOMADORA */}

@@ -1,0 +1,297 @@
+import type { BondValuation, UstCurvePoint } from "@/types/turbonos";
+import { fitYieldCurve } from "./analyticsEngine";
+import { interpolateUstYield } from "./ecosystemEngine";
+
+/**
+ * Analítica de curva para soberanos y tasa fija:
+ * - Z-spread sobre la curva UST cero cupón (bootstrapeada desde rendimientos par).
+ * - Descomposición de retorno esperado: carry + roll-down con curva estática.
+ * - Constructor de carteras bullet / barbell / ladder para una duration objetivo.
+ */
+
+// ---------------------------------------------------------------------------
+// Z-spread
+// ---------------------------------------------------------------------------
+
+/**
+ * Bootstrap de tasas cero (TEA, %) cada 6 meses hasta 30 años desde rendimientos par semestrales.
+ * Hasta 1 año los rendimientos se toman como cero cupón (letras del Tesoro).
+ */
+export function bootstrapUstZeroCurve(ustCurve: UstCurvePoint[]): Array<{ years: number; zeroTeaPct: number }> {
+  if (ustCurve.length === 0) return [];
+  const out: Array<{ years: number; zeroTeaPct: number }> = [];
+  const dfs: number[] = [];
+  for (let n = 1; n <= 60; n++) {
+    const t = n / 2;
+    const par = interpolateUstYield(ustCurve, t) / 100;
+    let df: number;
+    if (t <= 1) {
+      df = 1 / Math.pow(1 + par / 2, 2 * t);
+    } else {
+      const c = par / 2;
+      const sumPrev = dfs.reduce((s, d) => s + d, 0);
+      df = (1 - c * sumPrev) / (1 + c);
+    }
+    dfs.push(df);
+    out.push({ years: t, zeroTeaPct: (Math.pow(df, -1 / t) - 1) * 100 });
+  }
+  return out;
+}
+
+function zeroAt(zero: Array<{ years: number; zeroTeaPct: number }>, years: number): number {
+  if (zero.length === 0) return 0;
+  if (years <= zero[0].years) return zero[0].zeroTeaPct;
+  const last = zero[zero.length - 1];
+  if (years >= last.years) return last.zeroTeaPct;
+  const i = Math.min(zero.length - 2, Math.floor(years * 2) - 1);
+  const p0 = zero[Math.max(0, i)];
+  const p1 = zero[Math.max(0, i) + 1];
+  const w = (years - p0.years) / (p1.years - p0.years);
+  return p0.zeroTeaPct + (p1.zeroTeaPct - p0.zeroTeaPct) * w;
+}
+
+/**
+ * Spread constante s (en pb, TEA) tal que Σ CF_i / (1 + z(t_i) + s)^t_i = precio.
+ * A diferencia del spread simple contra un solo Treasury, descuenta cada flujo contra su nodo.
+ */
+export function computeZSpreadBps(
+  flows: Array<{ daysFromSettlement: number; nominalAmount: number }>,
+  price: number,
+  zero: Array<{ years: number; zeroTeaPct: number }>
+): number | null {
+  const fut = flows.filter((f) => f.daysFromSettlement > 0 && f.nominalAmount > 0);
+  if (!(price > 0) || fut.length === 0 || zero.length === 0) return null;
+  const pv = (s: number) =>
+    fut.reduce((acc, f) => {
+      const t = f.daysFromSettlement / 365;
+      const r = zeroAt(zero, t) / 100 + s;
+      return acc + f.nominalAmount / Math.pow(1 + r, t);
+    }, 0);
+  let lo = -0.05;
+  let hi = 5;
+  if (pv(lo) < price || pv(hi) > price) return null;
+  for (let k = 0; k < 100; k++) {
+    const mid = (lo + hi) / 2;
+    if (pv(mid) > price) lo = mid;
+    else hi = mid;
+  }
+  return Math.round(((lo + hi) / 2) * 10_000);
+}
+
+export function computeZSpreads(
+  valuations: BondValuation[],
+  ustCurve: UstCurvePoint[]
+): Record<string, number> {
+  const zero = bootstrapUstZeroCurve(ustCurve);
+  const out: Record<string, number> = {};
+  if (zero.length === 0) return out;
+  for (const v of valuations) {
+    if (v.bond.type !== "HARD_DOLLAR" && v.bond.type !== "BOPREAL") continue;
+    if (v.isAnomalousQuote || v.marketPrice === null) continue;
+    const z = computeZSpreadBps(v.projectedFlows, v.marketPrice, zero);
+    if (z !== null) out[v.bond.ticker] = z;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Carry + roll-down
+// ---------------------------------------------------------------------------
+
+export interface RollDownRow {
+  ticker: string;
+  quoteTicker: string;
+  yearsToMaturity: number;
+  yieldPct: number;
+  /** Rendimiento esperado en la TIR del horizonte si la curva no se mueve. */
+  horizonYieldPct: number;
+  /** Retorno total en el horizonte (%), sin reinvertir cobros. */
+  totalPct: number;
+  /** Parte del retorno que viene de mantener la propia TIR. */
+  carryPct: number;
+  /** Parte que viene de deslizarse por la curva (negativa en curvas invertidas). */
+  rollDownPct: number;
+}
+
+function priceAtYield(
+  flows: Array<{ daysFromSettlement: number; nominalAmount: number }>,
+  fromDays: number,
+  yieldPct: number
+): { price: number; received: number } {
+  const r = yieldPct / 100;
+  let price = 0;
+  let received = 0;
+  for (const f of flows) {
+    if (f.daysFromSettlement <= 0) continue;
+    if (f.daysFromSettlement <= fromDays) {
+      received += f.nominalAmount;
+    } else {
+      price += f.nominalAmount / Math.pow(1 + r, (f.daysFromSettlement - fromDays) / 365);
+    }
+  }
+  return { price, received };
+}
+
+/**
+ * Retorno esperado a `horizonDays` con curva estática (Ilmanen; Tuckman y Serrat):
+ * el bono conserva su spread contra la curva ajustada de su grupo y se desliza a un plazo más corto.
+ * Grupos: soberanos Ley NY, soberanos Ley ARG y tasa fija (LECAP/BONCAP).
+ */
+export function computeRollDown(
+  valuations: BondValuation[],
+  horizonDays: number
+): RollDownRow[] {
+  const groups: Array<{ key: string; filter: (v: BondValuation) => boolean }> = [
+    { key: "NY", filter: (v) => v.bond.type === "HARD_DOLLAR" && v.bond.law === "NY" },
+    { key: "ARG", filter: (v) => v.bond.type === "HARD_DOLLAR" && v.bond.law !== "NY" },
+    { key: "FIXED", filter: (v) => v.bond.type === "FIXED" },
+  ];
+  const rows: RollDownRow[] = [];
+  const h = horizonDays / 365;
+
+  for (const g of groups) {
+    const members = valuations.filter(
+      (v) =>
+        g.filter(v) &&
+        !v.isAnomalousQuote &&
+        v.impliedTEA !== null &&
+        v.marketPrice !== null &&
+        v.marketPrice > 0 &&
+        v.daysToMaturity > horizonDays
+    );
+    if (members.length < 2) continue;
+    const curve = fitYieldCurve(
+      members.map((v) => ({
+        ticker: v.bond.ticker,
+        x: v.daysToMaturity / 365,
+        y: v.impliedTEA!,
+        weight: v.tradedVolumeMoney ?? 0,
+      }))
+    );
+    for (const v of members) {
+      const t = v.daysToMaturity / 365;
+      const now = curve.predict(t);
+      const later = curve.predict(Math.max(0.01, t - h));
+      if (now === null || later === null) continue;
+      const y = v.impliedTEA!;
+      const yH = y + (later - now);
+      const p0 = v.marketPrice!;
+      const withRoll = priceAtYield(v.projectedFlows, horizonDays, yH);
+      const carryOnly = priceAtYield(v.projectedFlows, horizonDays, y);
+      const totalPct = ((withRoll.price + withRoll.received) / p0 - 1) * 100;
+      const carryPct = ((carryOnly.price + carryOnly.received) / p0 - 1) * 100;
+      rows.push({
+        ticker: v.bond.ticker,
+        quoteTicker: v.quoteTicker,
+        yearsToMaturity: t,
+        yieldPct: y,
+        horizonYieldPct: yH,
+        totalPct,
+        carryPct,
+        rollDownPct: totalPct - carryPct,
+      });
+    }
+  }
+  return rows.sort((a, b) => b.totalPct - a.totalPct);
+}
+
+// ---------------------------------------------------------------------------
+// Bullet / Barbell / Ladder
+// ---------------------------------------------------------------------------
+
+export interface PortfolioLeg {
+  ticker: string;
+  quoteTicker: string;
+  weight: number;
+  modifiedDuration: number;
+}
+
+export interface StructureResult {
+  kind: "bullet" | "barbell" | "ladder";
+  legs: PortfolioLeg[];
+  durationYears: number;
+  convexity: number;
+  yieldPct: number;
+  /** Flujo cobrado en los próximos 12 meses por cada USD 100.000 invertidos. */
+  cashflow12mPer100k: number;
+}
+
+function summarize(kind: StructureResult["kind"], legs: Array<{ v: BondValuation; w: number }>): StructureResult {
+  let dur = 0;
+  let conv = 0;
+  let yld = 0;
+  let cf12 = 0;
+  for (const { v, w } of legs) {
+    dur += w * (v.modifiedDuration ?? 0);
+    conv += w * (v.convexity ?? 0);
+    yld += w * (v.impliedTEA ?? 0);
+    const invested = 100_000 * w;
+    const vn = (invested / v.marketPrice!) * 100;
+    const flow12 = v.projectedFlows
+      .filter((f) => f.daysFromSettlement > 0 && f.daysFromSettlement <= 365)
+      .reduce((s, f) => s + f.nominalAmount, 0);
+    cf12 += (vn / 100) * flow12;
+  }
+  return {
+    kind,
+    legs: legs.map(({ v, w }) => ({
+      ticker: v.bond.ticker,
+      quoteTicker: v.quoteTicker,
+      weight: w,
+      modifiedDuration: v.modifiedDuration ?? 0,
+    })),
+    durationYears: dur,
+    convexity: conv,
+    yieldPct: yld,
+    cashflow12mPer100k: cf12,
+  };
+}
+
+/**
+ * Tres formas de llegar a una duration objetivo con los bonos elegibles:
+ * - Bullet: el bono más cercano a la duration objetivo.
+ * - Barbell: el más corto y el más largo, ponderados para igualar la duration.
+ * - Ladder: pesos iguales en todos los vencimientos (su duration es la que resulte).
+ */
+export function buildStructures(
+  candidates: BondValuation[],
+  targetDuration: number
+): StructureResult[] {
+  const elig = candidates
+    .filter(
+      (v) =>
+        !v.isAnomalousQuote &&
+        v.modifiedDuration !== null &&
+        v.modifiedDuration > 0 &&
+        v.impliedTEA !== null &&
+        v.marketPrice !== null &&
+        v.marketPrice > 0
+    )
+    .sort((a, b) => a.modifiedDuration! - b.modifiedDuration!);
+  if (elig.length === 0) return [];
+  const out: StructureResult[] = [];
+
+  const bullet = elig.reduce((b, v) =>
+    Math.abs(v.modifiedDuration! - targetDuration) < Math.abs(b.modifiedDuration! - targetDuration) ? v : b
+  );
+  out.push(summarize("bullet", [{ v: bullet, w: 1 }]));
+
+  if (elig.length >= 2) {
+    const s = elig[0];
+    const l = elig[elig.length - 1];
+    const ds = s.modifiedDuration!;
+    const dl = l.modifiedDuration!;
+    const wl = Math.min(1, Math.max(0, (targetDuration - ds) / (dl - ds)));
+    out.push(
+      summarize(
+        "barbell",
+        [
+          { v: s, w: 1 - wl },
+          { v: l, w: wl },
+        ].filter((x) => x.w > 0)
+      )
+    );
+    out.push(summarize("ladder", elig.map((v) => ({ v, w: 1 / elig.length }))));
+  }
+  return out;
+}
