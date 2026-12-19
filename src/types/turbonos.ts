@@ -1075,3 +1075,117 @@ export interface PrimaryConnectorConfig {
   settlement: "24hs" | "CI";
   wsBridgeUrl: string;
 }
+
+// ============================================================
+// Módulo Sintéticos (Dollar-Linked + Futuros ROFEX DLR)
+// ============================================================
+
+export interface RofexFutureQuote {
+  symbol: string; // ej. "DLR/ENE27", "DLR/FEB27", "DLR/MAR27"
+  maturityDate: string; // último día hábil del mes (YYYY-MM-DD)
+  bid: number | null;
+  ask: number | null;
+  last: number;
+  settlement: number;
+}
+
+export interface RofexApiResponse {
+  source: string;
+  updatedAt: string;
+  spotA3500: { value: number; date: string };
+  futures: RofexFutureQuote[];
+}
+
+export interface SyntheticsRofexOverrides {
+  spotA3500?: number;
+  pricesBySymbol?: Record<string, number>;
+  extraFutures?: RofexFutureQuote[];
+}
+
+export type SyntheticsMode = "SYNTHETIC_FIXED" | "SYNTHETIC_DL";
+export type FutureMatchMode = "nearest" | "interpolated";
+export type SyntheticsPriceBasis = "executable" | "mid";
+export type SyntheticsRateMetric = "tem" | "tea";
+
+export interface RofexCurvePoint extends RofexFutureQuote {
+  label: string;
+  days: number;
+  midPrice: number;
+  directDevalPct: number;
+  impliedTnaPct: number;
+  impliedTeaPct: number;
+  impliedTemPct: number;
+  monthlyForwardPassPct: number | null;
+  isOverridden: boolean;
+}
+
+export interface SyntheticOpportunityRow {
+  mode: SyntheticsMode;
+  bondTicker: string;
+  bondName: string;
+  maturityDate: string;
+  days: number;
+  futureLabel: string;
+  futureSymbol: string;
+  futureMaturityDate: string;
+  mismatchDays: number;
+  isInterpolated: boolean;
+  bondPriceRaw: number;
+  /** En Modo A: ARS por USD 1 VN. En Modo B: ARS por 100 VN */
+  bondPriceUnit: number;
+  bondPriceWasNormalized: boolean;
+  bondPriceField: "ask" | "mid" | "last" | "bid";
+  /** En Modo B: valor final V_f por 100 VN */
+  bondFinalPayoffPer100VN: number;
+  futurePrice: number;
+  futurePriceField: "bid" | "ask" | "mid" | "settlement" | "last";
+  /** Tasas en % (ej. 32.5 significa 32.5%) */
+  teaGrossPct: number;
+  temGrossPct: number;
+  tnaGrossPct: number;
+  teaNetPct: number;
+  temNetPct: number;
+  tnaNetPct: number;
+  benchmarkLabel: string;
+  benchmarkTicker: string | null;
+  benchmarkTeaPct: number | null;
+  benchmarkTemPct: number | null;
+  benchmarkDaysDiff: number | null;
+  spreadBps: number | null;
+  hedgeNotionalUsdPer100VN: number;
+}
+
+export interface SyntheticsCurveBenchmarkPoint {
+  ticker: string;
+  days: number;
+  maturityDate: string;
+  teaPct: number;
+  temPct: number;
+  priceUnit: number;
+}
+
+export interface SyntheticTradeSizing {
+  investmentArs: number;
+  bondTicker: string;
+  bondDirection: "BUY";
+  bondNominalVN: number;
+  bondInvestmentArs: number;
+  bondPriceDisplay: number;
+  bondPriceUnitLabel: string;
+  futureSymbol: string;
+  futureDirection: "SELL" | "BUY";
+  futurePrice: number;
+  contractSizeUsd: number;
+  exactContracts: number;
+  roundedContracts: number;
+  coveredUsd: number;
+  residualUsd: number;
+  coveragePct: number;
+  futuresNotionalArs: number;
+  marginPct: number;
+  estimatedMarginArs: number;
+  estimatedFeesArs: number;
+  projectedFinalPayoffArs: number;
+  projectedProfitArs: number;
+}
+

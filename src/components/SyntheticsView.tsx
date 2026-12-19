@@ -1,0 +1,1111 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  BarChart3,
+  ChevronDown,
+  ChevronUp,
+  ClipboardPaste,
+  RotateCcw,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import {
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import type {
+  BondCatalogItem,
+  FutureMatchMode,
+  MarketQuote,
+  RofexApiResponse,
+  SyntheticOpportunityRow,
+  SyntheticsMode,
+  SyntheticsPriceBasis,
+  SyntheticsRateMetric,
+  SyntheticsRofexOverrides,
+} from "@/types/turbonos";
+import {
+  applyRofexOverrides,
+  buildDollarLinkedBenchmarkCurve,
+  buildFixedBenchmarkCurve,
+  computeRofexCurveMetrics,
+  computeSyntheticDollarLinkedOpportunities,
+  computeSyntheticFixedOpportunities,
+  getSyntheticsSettlementDate,
+  parsePastedRofexCurve,
+} from "@/engine/syntheticsEngine";
+import {
+  formatDateAR,
+  formatMoney,
+  formatNumberAR,
+  formatPct,
+  formatTimeAR,
+} from "@/lib/format";
+import { NumericInput } from "./NumericInput";
+import { SyntheticsTradeDrawer } from "./SyntheticsTradeDrawer";
+
+interface SyntheticsViewProps {
+  catalog: BondCatalogItem[];
+  quotes: Record<string, MarketQuote>;
+  rofexData: RofexApiResponse;
+  overrides: SyntheticsRofexOverrides;
+  valuationDateISO: string;
+  onUpdateOverrides: (next: SyntheticsRofexOverrides) => void;
+  onResetOverrides: () => void;
+  onOpenBondDetail: (ticker: string) => void;
+}
+
+interface UnifiedChartPoint {
+  days: number;
+  directRate: number | null;
+  directLabel: string | null;
+  syntheticRate: number | null;
+  syntheticLabel: string | null;
+  spreadBps: number | null;
+}
+
+export function SyntheticsView({
+  catalog,
+  quotes,
+  rofexData,
+  overrides,
+  valuationDateISO,
+  onUpdateOverrides,
+  onResetOverrides,
+  onOpenBondDetail,
+}: SyntheticsViewProps) {
+  const [isCurveOpen, setIsCurveOpen] = useState(false);
+  const [mode, setMode] = useState<SyntheticsMode>("SYNTHETIC_FIXED");
+  const [matchMode, setMatchMode] = useState<FutureMatchMode>("interpolated");
+  const [priceBasis, setPriceBasis] = useState<SyntheticsPriceBasis>("executable");
+  const [rateMetric, setRateMetric] = useState<SyntheticsRateMetric>("tem");
+  const [commissionBps, setCommissionBps] = useState<number>(20);
+  const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null);
+
+  // Modal de pegado rápido desde Excel / Matriz
+  const [isPasteOpen, setIsPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState("");
+
+  const settlementDateISO = useMemo(
+    () => getSyntheticsSettlementDate(valuationDateISO),
+    [valuationDateISO]
+  );
+
+  const appliedRofex = useMemo(
+    () =>
+      applyRofexOverrides(
+        rofexData.futures,
+        rofexData.spotA3500.value,
+        overrides
+      ),
+    [rofexData.futures, rofexData.spotA3500.value, overrides]
+  );
+
+  const curvePoints = useMemo(
+    () =>
+      computeRofexCurveMetrics(
+        appliedRofex.futures,
+        appliedRofex.spotA3500,
+        settlementDateISO
+      ),
+    [appliedRofex.futures, appliedRofex.spotA3500, settlementDateISO]
+  );
+
+  const fixedBenchmark = useMemo(
+    () =>
+      buildFixedBenchmarkCurve({
+        catalog,
+        quotes,
+        settlementDateISO,
+        priceBasis,
+      }),
+    [catalog, quotes, settlementDateISO, priceBasis]
+  );
+
+  const dlBenchmark = useMemo(
+    () =>
+      buildDollarLinkedBenchmarkCurve({
+        catalog,
+        quotes,
+        spotA3500: appliedRofex.spotA3500,
+        settlementDateISO,
+        priceBasis,
+      }),
+    [catalog, quotes, appliedRofex.spotA3500, settlementDateISO, priceBasis]
+  );
+
+  const rows: SyntheticOpportunityRow[] = useMemo(() => {
+    if (mode === "SYNTHETIC_FIXED") {
+      return computeSyntheticFixedOpportunities({
+        catalog,
+        quotes,
+        curve: curvePoints,
+        fixedBenchmark,
+        spotA3500: appliedRofex.spotA3500,
+        settlementDateISO,
+        matchMode,
+        priceBasis,
+        commissionBps,
+      });
+    }
+    return computeSyntheticDollarLinkedOpportunities({
+      catalog,
+      quotes,
+      curve: curvePoints,
+      dlBenchmark,
+      spotA3500: appliedRofex.spotA3500,
+      settlementDateISO,
+      matchMode,
+      priceBasis,
+      commissionBps,
+    });
+  }, [
+    mode,
+    catalog,
+    quotes,
+    curvePoints,
+    fixedBenchmark,
+    dlBenchmark,
+    appliedRofex.spotA3500,
+    settlementDateISO,
+    matchMode,
+    priceBasis,
+    commissionBps,
+  ]);
+
+  const activeMetric: SyntheticsRateMetric =
+    mode === "SYNTHETIC_FIXED" ? rateMetric : "tea";
+
+  const chartData: UnifiedChartPoint[] = useMemo(() => {
+    const byDays = new Map<number, UnifiedChartPoint>();
+
+    const directCurve = mode === "SYNTHETIC_FIXED" ? fixedBenchmark : dlBenchmark;
+    for (const pt of directCurve) {
+      const rate = activeMetric === "tem" ? pt.temPct : pt.teaPct;
+      byDays.set(pt.days, {
+        days: pt.days,
+        directRate: Number(rate.toFixed(3)),
+        directLabel: pt.ticker,
+        syntheticRate: null,
+        syntheticLabel: null,
+        spreadBps: null,
+      });
+    }
+
+    for (const r of rows) {
+      const rate = activeMetric === "tem" ? r.temNetPct : r.teaNetPct;
+      const existing = byDays.get(r.days);
+      if (existing) {
+        existing.syntheticRate = Number(rate.toFixed(3));
+        existing.syntheticLabel = `${r.bondTicker} (sint.)`;
+        existing.spreadBps = r.spreadBps;
+      } else {
+        byDays.set(r.days, {
+          days: r.days,
+          directRate: null,
+          directLabel: null,
+          syntheticRate: Number(rate.toFixed(3)),
+          syntheticLabel: `${r.bondTicker} (sint.)`,
+          spreadBps: r.spreadBps,
+        });
+      }
+    }
+
+    return Array.from(byDays.values()).sort((a, b) => a.days - b.days);
+  }, [mode, fixedBenchmark, dlBenchmark, rows, activeMetric]);
+
+  const selectedRow = useMemo(() => {
+    if (!selectedRowKey) return null;
+    return (
+      rows.find((r) => `${r.mode}:${r.bondTicker}` === selectedRowKey) ?? null
+    );
+  }, [rows, selectedRowKey]);
+
+  const parsedPreview = useMemo(() => {
+    const refYear = Number(valuationDateISO.slice(0, 4)) + 1 || 2027;
+    return parsePastedRofexCurve(pasteText, refYear);
+  }, [pasteText, valuationDateISO]);
+
+  const handleApplyPastedCurve = () => {
+    if (parsedPreview.length === 0) return;
+    const baseSymbols = new Set(
+      rofexData.futures.map((f) => f.symbol.trim().toUpperCase())
+    );
+    const nextPrices = { ...(overrides.pricesBySymbol ?? {}) };
+    const nextExtrasMap = new Map(
+      (overrides.extraFutures ?? []).map((f) => [f.symbol.toUpperCase(), f])
+    );
+
+    for (const f of parsedPreview) {
+      const sym = f.symbol.toUpperCase();
+      if (baseSymbols.has(sym)) {
+        nextPrices[sym] = f.settlement;
+      } else {
+        nextExtrasMap.set(sym, f);
+      }
+    }
+
+    onUpdateOverrides({
+      ...overrides,
+      pricesBySymbol: nextPrices,
+      extraFutures:
+        nextExtrasMap.size > 0 ? Array.from(nextExtrasMap.values()) : undefined,
+    });
+    setIsPasteOpen(false);
+    setPasteText("");
+  };
+
+  const positiveCount = rows.filter((r) => (r.spreadBps ?? 0) > 0).length;
+  const frontFuture = curvePoints[0] ?? null;
+
+  return (
+    <div className="space-y-4">
+      {/* 1. Bloque superior colapsable — Curva ROFEX y Spot A3500 */}
+      <section
+        aria-label="Curva de futuros ROFEX DLR y tipo de cambio Spot A3500"
+        className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+          <button
+            id="toggle-rofex-curve"
+            type="button"
+            aria-expanded={isCurveOpen}
+            onClick={() => setIsCurveOpen((prev) => !prev)}
+            className="group flex flex-1 items-center gap-3 text-left cursor-pointer focus:outline-none"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition-colors group-hover:text-[#0F4C81]">
+              <SlidersHorizontal className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold tracking-tight text-slate-900">
+                  Curva ROFEX (DLR) y Spot A3500
+                </h2>
+                <span className="rounded-md border border-slate-200 bg-slate-100/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                  {rofexData.source === "matbarofex"
+                    ? "A3 / Matba Rofex"
+                    : "Defaults editables"}
+                </span>
+                {appliedRofex.hasAnyOverride && (
+                  <span className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                    Editada (localStorage)
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                <span>
+                  A3500{" "}
+                  <strong className="font-mono font-semibold tabular-nums text-slate-800">
+                    ${formatNumberAR(appliedRofex.spotA3500, 2)}
+                  </strong>{" "}
+                  <span className="font-mono text-[10px] text-slate-400">
+                    ({formatDateAR(rofexData.spotA3500.date)})
+                  </span>
+                </span>
+                <span className="text-slate-300">|</span>
+                <span>
+                  Contratos{" "}
+                  <strong className="font-mono font-semibold text-slate-800">
+                    {curvePoints.length}
+                  </strong>
+                </span>
+                {frontFuture && (
+                  <>
+                    <span className="text-slate-300">|</span>
+                    <span>
+                      Front {frontFuture.symbol}{" "}
+                      <strong className="font-mono font-semibold text-slate-800">
+                        ${formatNumberAR(frontFuture.midPrice, 2)}
+                      </strong>{" "}
+                      <span className="font-mono text-[11px] text-violet-700">
+                        (TEA {formatPct(frontFuture.impliedTeaPct, 1)})
+                      </span>
+                    </span>
+                  </>
+                )}
+                <span className="text-slate-300">|</span>
+                <span className="font-mono text-[11px] text-slate-400">
+                  Act. {formatTimeAR(rofexData.updatedAt)}
+                </span>
+              </div>
+            </div>
+          </button>
+
+          <div className="flex items-center gap-2">
+            <button
+              id="btn-paste-rofex"
+              type="button"
+              onClick={() => setIsPasteOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 cursor-pointer"
+            >
+              <ClipboardPaste className="h-3.5 w-3.5 text-[#0F4C81]" />
+              Pegar desde Excel
+            </button>
+
+            <button
+              id="btn-reset-rofex"
+              type="button"
+              onClick={onResetOverrides}
+              disabled={!appliedRofex.hasAnyOverride}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                appliedRofex.hasAnyOverride
+                  ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 cursor-pointer"
+                  : "border-slate-200/70 bg-slate-50 text-slate-400 cursor-not-allowed"
+              }`}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Restaurar defaults
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsCurveOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 cursor-pointer"
+            >
+              {isCurveOpen ? (
+                <>
+                  Ocultar
+                  <ChevronUp className="h-3.5 w-3.5" />
+                </>
+              ) : (
+                <>
+                  Editar curva
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {isCurveOpen && (
+          <div className="border-t border-slate-200/80 px-4 py-4 sm:px-5 space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="w-full max-w-xs rounded-lg border border-slate-200/80 bg-slate-50/60 p-3">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="synth-spot-a3500"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-slate-600"
+                  >
+                    Spot Mayorista A3500 ($)
+                  </label>
+                  <span className="font-mono text-[10px] text-slate-400">
+                    BCRA {formatDateAR(rofexData.spotA3500.date)}
+                  </span>
+                </div>
+                <div className="mt-1.5">
+                  <NumericInput
+                    id="synth-spot-a3500"
+                    value={appliedRofex.spotA3500}
+                    min={100}
+                    max={100_000}
+                    highlighted={appliedRofex.isSpotOverridden}
+                    highlightTone="custom"
+                    onChange={(val) => {
+                      if (val !== undefined && val > 0) {
+                        onUpdateOverrides({ ...overrides, spotA3500: val });
+                      }
+                    }}
+                    className="px-2.5 py-1.5 text-sm font-semibold"
+                  />
+                </div>
+              </div>
+
+              <p className="text-[11px] text-slate-500">
+                Base T+1: <strong className="font-mono">{formatDateAR(settlementDateISO)}</strong> · Convención <strong>ACT/365</strong> · Todos los cambios se guardan en este navegador.
+              </p>
+            </div>
+
+            <div className="overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/90 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="px-3 py-2">Contrato</th>
+                    <th className="px-2 py-2 text-right">Vencimiento</th>
+                    <th className="px-2 py-2 text-right">Días</th>
+                    <th className="px-2 py-2 text-right">Precio ($)</th>
+                    <th className="px-2 py-2 text-right">Deval. %</th>
+                    <th className="px-2 py-2 text-right">TNA</th>
+                    <th className="px-2 py-2 text-right">TEA</th>
+                    <th className="px-2 py-2 text-right">TEM</th>
+                    <th className="px-3 py-2 text-right">Pase Forward Mens.</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                  {curvePoints.map((pt) => (
+                    <tr key={pt.symbol} className="hover:bg-slate-50/80">
+                      <td className="px-3 py-1.5 font-bold text-slate-900">
+                        {pt.symbol}
+                      </td>
+                      <td className="px-2 py-1.5 text-right text-slate-500">
+                        {formatDateAR(pt.maturityDate)}
+                      </td>
+                      <td className="px-2 py-1.5 text-right text-slate-500">
+                        {pt.days}
+                      </td>
+                      <td className="px-2 py-1.5 w-28 text-right">
+                        <NumericInput
+                          id={`rofex-price-${pt.symbol.replace("/", "-")}`}
+                          value={pt.midPrice}
+                          decimals={2}
+                          min={100}
+                          max={1_000_000}
+                          highlighted={pt.isOverridden}
+                          highlightTone="custom"
+                          ariaLabel={`Precio ${pt.symbol}`}
+                          onChange={(val) => {
+                            if (val !== undefined && val > 0) {
+                              onUpdateOverrides({
+                                ...overrides,
+                                pricesBySymbol: {
+                                  ...(overrides.pricesBySymbol ?? {}),
+                                  [pt.symbol]: val,
+                                },
+                              });
+                            }
+                          }}
+                          className="px-1.5 py-0.5 text-right text-xs font-semibold"
+                        />
+                      </td>
+                      <td className="px-2 py-1.5 text-right text-slate-700">
+                        {formatPct(pt.directDevalPct, 2)}
+                      </td>
+                      <td className="px-2 py-1.5 text-right text-slate-700">
+                        {formatPct(pt.impliedTnaPct, 2)}
+                      </td>
+                      <td className="px-2 py-1.5 text-right font-semibold text-violet-700">
+                        {formatPct(pt.impliedTeaPct, 2)}
+                      </td>
+                      <td className="px-2 py-1.5 text-right text-slate-700">
+                        {formatPct(pt.impliedTemPct, 2)}
+                      </td>
+                      <td className="px-3 py-1.5 text-right font-semibold text-[#0F4C81]">
+                        {formatPct(pt.monthlyForwardPassPct, 2)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 2. Barra de controles de estrategia */}
+      <section
+        aria-label="Controles de estrategia sintética"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-5"
+      >
+        <div
+          className="inline-flex flex-wrap items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
+          role="tablist"
+          aria-label="Modo de sintético"
+        >
+          <button
+            id="synth-mode-fixed"
+            type="button"
+            role="tab"
+            aria-selected={mode === "SYNTHETIC_FIXED"}
+            onClick={() => {
+              setMode("SYNTHETIC_FIXED");
+              setSelectedRowKey(null);
+            }}
+            className={`rounded-md px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
+              mode === "SYNTHETIC_FIXED"
+                ? "bg-[#0F4C81] text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Sintético Tasa Fija (Long DL + Short DLR)
+          </button>
+          <button
+            id="synth-mode-dl"
+            type="button"
+            role="tab"
+            aria-selected={mode === "SYNTHETIC_DL"}
+            onClick={() => {
+              setMode("SYNTHETIC_DL");
+              setSelectedRowKey(null);
+            }}
+            className={`rounded-md px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
+              mode === "SYNTHETIC_DL"
+                ? "bg-amber-600 text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Sintético Dollar-Linked (Long LECAP + Long DLR)
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          {/* Toggle Interpolado vs Contrato cercano */}
+          <div
+            className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+            role="group"
+            aria-label="Emparejamiento de futuro DLR"
+          >
+            <button
+              id="synth-match-interpolated"
+              type="button"
+              onClick={() => setMatchMode("interpolated")}
+              className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                matchMode === "interpolated"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Interpolado
+            </button>
+            <button
+              id="synth-match-nearest"
+              type="button"
+              onClick={() => setMatchMode("nearest")}
+              className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                matchMode === "nearest"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Contrato más cercano
+            </button>
+          </div>
+
+          {/* Toggle Ejecutables vs Mid */}
+          <div
+            className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+            role="group"
+            aria-label="Base de precios"
+          >
+            <button
+              id="synth-basis-executable"
+              type="button"
+              onClick={() => setPriceBasis("executable")}
+              className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                priceBasis === "executable"
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Puntas Ejecutables
+            </button>
+            <button
+              id="synth-basis-mid"
+              type="button"
+              onClick={() => setPriceBasis("mid")}
+              className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                priceBasis === "mid"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Mid
+            </button>
+          </div>
+
+          {/* Comisiones (bps) */}
+          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1">
+            <label
+              htmlFor="synth-commission-bps"
+              className="text-[11px] font-medium text-slate-600 whitespace-nowrap"
+            >
+              Comisión
+            </label>
+            <div className="w-16">
+              <NumericInput
+                id="synth-commission-bps"
+                value={commissionBps}
+                min={0}
+                max={300}
+                decimals={0}
+                onChange={(val) => {
+                  if (val !== undefined && val >= 0) setCommissionBps(val);
+                }}
+                className="px-1.5 py-0.5 text-right text-xs font-semibold"
+              />
+            </div>
+            <span className="font-mono text-[10px] text-slate-400">bps</span>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Gráfico comparativo */}
+      <section
+        aria-label="Gráfico comparativo de curva directa vs sintética"
+        className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-5 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-[#0F4C81]" />
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+              {mode === "SYNTHETIC_FIXED"
+                ? "Curva LECAP / BONCAP directa vs. Sintético Tasa Fija"
+                : "Curva Dollar-Linked directa vs. Sintético Dollar-Linked"}
+            </h3>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className={`h-0.5 w-4 ${
+                  mode === "SYNTHETIC_FIXED" ? "bg-slate-600" : "bg-amber-600"
+                }`}
+              />
+              {mode === "SYNTHETIC_FIXED"
+                ? "Curva LECAP/BONCAP"
+                : "Curva DL directa"}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+              {mode === "SYNTHETIC_FIXED"
+                ? "Sintético Tasa Fija (Neto)"
+                : "Sintético DL (Neto)"}
+            </span>
+
+            {mode === "SYNTHETIC_FIXED" && (
+              <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5">
+                <button
+                  id="synth-chart-tem"
+                  type="button"
+                  onClick={() => setRateMetric("tem")}
+                  className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold cursor-pointer ${
+                    rateMetric === "tem"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  TEM %
+                </button>
+                <button
+                  id="synth-chart-tea"
+                  type="button"
+                  onClick={() => setRateMetric("tea")}
+                  className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold cursor-pointer ${
+                    rateMetric === "tea"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  TEA %
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {chartData.length > 0 ? (
+          <div className="h-[260px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart
+                data={chartData}
+                margin={{ top: 10, right: 20, left: -8, bottom: 8 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke="#E2E8F0"
+                />
+                <XAxis
+                  type="number"
+                  dataKey="days"
+                  domain={["dataMin - 15", "dataMax + 15"]}
+                  tick={{
+                    fontSize: 11,
+                    fill: "#64748B",
+                    fontFamily: "var(--font-mono)",
+                  }}
+                  tickLine={false}
+                  axisLine={{ stroke: "#CBD5E1" }}
+                  tickFormatter={(v: number) => `${v}d`}
+                />
+                <YAxis
+                  tick={{
+                    fontSize: 11,
+                    fill: "#64748B",
+                    fontFamily: "var(--font-mono)",
+                  }}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(v: number) => `${formatNumberAR(v, 1)}%`}
+                />
+                <Tooltip
+                  content={({ active, payload }) => {
+                    if (!active || !payload || payload.length === 0) return null;
+                    const p = payload[0].payload as UnifiedChartPoint;
+                    return (
+                      <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md font-mono tabular-nums space-y-1">
+                        <div className="font-bold text-slate-900">
+                          Plazo: {p.days} días
+                        </div>
+                        {p.directRate !== null && (
+                          <div className="flex justify-between gap-4 text-slate-700">
+                            <span>{p.directLabel ?? "Directo"}</span>
+                            <span className="font-semibold">
+                              {formatPct(p.directRate, 2)}{" "}
+                              {activeMetric.toUpperCase()}
+                            </span>
+                          </div>
+                        )}
+                        {p.syntheticRate !== null && (
+                          <div className="flex justify-between gap-4 text-emerald-700">
+                            <span>{p.syntheticLabel ?? "Sintético"}</span>
+                            <span className="font-semibold">
+                              {formatPct(p.syntheticRate, 2)}{" "}
+                              {activeMetric.toUpperCase()}
+                            </span>
+                          </div>
+                        )}
+                        {p.spreadBps !== null && (
+                          <div className="flex justify-between gap-4 border-t border-slate-100 pt-1 text-[#0F4C81]">
+                            <span>Spread neto</span>
+                            <span className="font-bold">
+                              {p.spreadBps > 0 ? "+" : ""}
+                              {p.spreadBps} bps
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="directRate"
+                  name={
+                    mode === "SYNTHETIC_FIXED"
+                      ? "Curva LECAP/BONCAP"
+                      : "Curva DL directa"
+                  }
+                  stroke={mode === "SYNTHETIC_FIXED" ? "#475569" : "#D97706"}
+                  strokeWidth={2}
+                  dot={{ r: 3.5 }}
+                  connectNulls
+                  isAnimationActive={false}
+                />
+                <Line
+                  type="linear"
+                  dataKey="syntheticRate"
+                  name="Sintético neto"
+                  stroke="#059669"
+                  strokeWidth={0}
+                  dot={{ r: 5.5, fill: "#059669", stroke: "#FFFFFF", strokeWidth: 1.5 }}
+                  activeDot={{ r: 7, fill: "#047857" }}
+                  connectNulls={false}
+                  isAnimationActive={false}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <div className="flex h-[200px] items-center justify-center text-xs text-slate-400">
+            No hay suficientes cotizaciones para graficar la curva en este modo.
+          </div>
+        )}
+      </section>
+
+      {/* 4. Tabla principal de oportunidades */}
+      <section
+        aria-label="Tabla de oportunidades sintéticas"
+        className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 px-4 py-3 text-xs sm:px-5">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-slate-900">
+              {rows.length} oportunidades evaluadas
+            </span>
+            <span className="text-slate-300">|</span>
+            <span className="font-medium text-emerald-700">
+              {positiveCount} con arbitraje neto positivo
+            </span>
+          </div>
+          <span className="text-[11px] text-slate-400">
+            Ordenado por Spread (bps) ↓ · Clic en una fila para calcular armado
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[980px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50/90 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <th className="py-2.5 pl-4 pr-2 sm:pl-5">Bono</th>
+                <th className="px-2 py-2.5 text-right">Vto</th>
+                <th className="px-2 py-2.5">Futuro DLR</th>
+                <th className="px-2 py-2.5 text-center">Descalce (días)</th>
+                <th className="px-2 py-2.5 text-right">Precio Bono</th>
+                <th className="px-2 py-2.5 text-right">Precio Futuro</th>
+                <th className="px-2 py-2.5 text-right">
+                  Tasa Sintética Neta (TEM / TEA)
+                </th>
+                <th className="px-2 py-2.5 text-right">Benchmark Directo</th>
+                <th className="py-2.5 pl-2 pr-4 text-right sm:pr-5">
+                  Spread (bps)
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/75 font-mono tabular-nums">
+              {rows.map((r) => {
+                const isPositive = (r.spreadBps ?? 0) > 0;
+                const hasMismatch = r.mismatchDays !== 0;
+                const rowKey = `${r.mode}:${r.bondTicker}`;
+
+                return (
+                  <tr
+                    key={rowKey}
+                    id={`synth-row-${r.bondTicker}`}
+                    tabIndex={0}
+                    onClick={() => setSelectedRowKey(rowKey)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedRowKey(rowKey);
+                      }
+                    }}
+                    className={`cursor-pointer transition-colors focus:outline-none focus:bg-sky-50/70 ${
+                      isPositive
+                        ? "bg-emerald-50/15 hover:bg-emerald-50/40 shadow-[inset_3px_0_0_#059669]"
+                        : "bg-white hover:bg-slate-50/90"
+                    }`}
+                  >
+                    <td className="py-3 pl-4 pr-2 sm:pl-5 font-sans">
+                      <div className="font-mono text-sm font-bold text-slate-900">
+                        {r.bondTicker}
+                      </div>
+                      <div className="max-w-[180px] truncate text-[10px] text-slate-500">
+                        {r.bondName}
+                      </div>
+                    </td>
+
+                    <td className="px-2 py-3 text-right">
+                      <div className="text-slate-800 font-medium">
+                        {formatDateAR(r.maturityDate)}
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        {r.days} d
+                      </div>
+                    </td>
+
+                    <td className="px-2 py-3">
+                      <div className="font-semibold text-slate-800">
+                        {r.futureLabel}
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        {r.isInterpolated
+                          ? `Ref: ${r.futureSymbol}`
+                          : formatDateAR(r.futureMaturityDate)}
+                      </div>
+                    </td>
+
+                    <td className="px-2 py-3 text-center">
+                      {hasMismatch ? (
+                        <span
+                          id={`synth-mismatch-${r.bondTicker}`}
+                          title="Diferencia entre vencimiento del futuro DLR y vencimiento del bono (riesgo de basis)"
+                          className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-800"
+                        >
+                          <AlertTriangle className="h-3 w-3 text-amber-600" />
+                          {r.mismatchDays > 0 ? `+${r.mismatchDays}` : r.mismatchDays}d
+                        </span>
+                      ) : (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">
+                          0d
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="px-2 py-3 text-right">
+                      <div
+                        className="font-semibold text-slate-900"
+                        title={
+                          r.bondPriceWasNormalized
+                            ? `Cotización cruda ${formatMoney(r.bondPriceRaw, "ARS")} ÷ 100 → ${formatMoney(r.bondPriceUnit, "ARS")} por USD 1 VN`
+                            : `Cotización al ${r.bondPriceField}`
+                        }
+                      >
+                        ${formatNumberAR(r.bondPriceUnit, 2)}
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        {r.bondPriceWasNormalized
+                          ? "norm. ÷100"
+                          : r.mode === "SYNTHETIC_FIXED"
+                            ? "x USD 1"
+                            : "c/ 100 VN"}{" "}
+                        · {r.bondPriceField}
+                      </div>
+                    </td>
+
+                    <td className="px-2 py-3 text-right">
+                      <div className="font-semibold text-slate-900">
+                        ${formatNumberAR(r.futurePrice, 2)}
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        {r.isInterpolated ? "interp." : r.futurePriceField}
+                      </div>
+                    </td>
+
+                    <td className="px-2 py-3 text-right">
+                      <div className="font-bold text-slate-900">
+                        {formatPct(r.temNetPct, 2)}{" "}
+                        <span className="text-slate-400 font-normal">/</span>{" "}
+                        {formatPct(r.teaNetPct, 2)}
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        Bruta TEA {formatPct(r.teaGrossPct, 2)}
+                      </div>
+                    </td>
+
+                    <td className="px-2 py-3 text-right">
+                      <div className="font-semibold text-slate-800">
+                        {formatPct(r.benchmarkTeaPct, 2)}
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        {r.benchmarkLabel}
+                        {r.benchmarkDaysDiff !== null && r.benchmarkDaysDiff !== 0
+                          ? ` (${r.benchmarkDaysDiff > 0 ? "+" : ""}${r.benchmarkDaysDiff}d)`
+                          : ""}
+                      </div>
+                    </td>
+
+                    <td className="py-3 pl-2 pr-4 text-right sm:pr-5">
+                      {r.spreadBps !== null ? (
+                        <span
+                          className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-bold ${
+                            isPositive
+                              ? "bg-emerald-600 text-white shadow-xs"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {r.spreadBps > 0 ? "+" : ""}
+                          {r.spreadBps} bps
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {rows.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={9}
+                    className="px-5 py-10 text-center font-sans text-sm text-slate-500"
+                  >
+                    No hay bonos con vencimiento cubierto por la curva DLR actual o sin cotización activa.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Modal "Pegar desde Excel / Matriz" */}
+      {isPasteOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pegar curva ROFEX desde Excel o Matriz"
+        >
+          <div
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+            onClick={() => setIsPasteOpen(false)}
+          />
+          <div
+            id="modal-paste-rofex"
+            className="relative z-10 w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Pegar curva DLR desde Excel o Matriz
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Pegá líneas con formato <strong>contrato/mes</strong> + <strong>precio</strong> (tabulaciones, coma o punto decimal).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPasteOpen(false)}
+                className="rounded-lg border border-slate-200 p-1 text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <textarea
+              id="textarea-paste-rofex"
+              rows={7}
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              placeholder={"DLR/ENE27\t1.670,50\nDLR/FEB27\t1.705,00\nMAR27\t1742.50"}
+              className="w-full rounded-lg border border-slate-300 bg-slate-50 p-3 font-mono text-xs text-slate-900 focus:border-[#0F4C81] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/15"
+            />
+
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-700">
+                  Vista previa detectada
+                </span>
+                <span className="font-mono text-[11px] font-bold text-[#0F4C81]">
+                  {parsedPreview.length}{" "}
+                  {parsedPreview.length === 1 ? "contrato" : "contratos"}
+                </span>
+              </div>
+              {parsedPreview.length > 0 ? (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {parsedPreview.map((p) => (
+                    <span
+                      key={p.symbol}
+                      className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-700"
+                    >
+                      {p.symbol}: <strong>${formatNumberAR(p.settlement, 2)}</strong>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Esperando datos válidos…
+                </p>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsPasteOpen(false)}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                id="btn-apply-pasted-rofex"
+                type="button"
+                disabled={parsedPreview.length === 0}
+                onClick={handleApplyPastedCurve}
+                className="rounded-lg bg-[#0F4C81] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3A63] disabled:opacity-40 cursor-pointer"
+              >
+                Aplicar curva ({parsedPreview.length})
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Drawer / Calculadora de armado */}
+      <SyntheticsTradeDrawer
+        row={selectedRow}
+        commissionBps={commissionBps}
+        onClose={() => setSelectedRowKey(null)}
+        onOpenBondDetail={onOpenBondDetail}
+      />
+    </div>
+  );
+}

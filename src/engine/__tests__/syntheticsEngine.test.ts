@@ -1,0 +1,208 @@
+import { describe, expect, it } from "vitest";
+import rofexDefaults from "@/data/rofex_defaults.json";
+import {
+  ROFEX_CONTRACT_SIZE_USD,
+  applyRofexOverrides,
+  buildDollarLinkedBenchmarkCurve,
+  buildFixedBenchmarkCurve,
+  computeRofexCurveMetrics,
+  computeSyntheticDollarLinkedOpportunities,
+  computeSyntheticFixedOpportunities,
+  computeSyntheticTradeSizing,
+  normalizeDollarLinkedPrice,
+  parsePastedRofexCurve,
+} from "@/engine/syntheticsEngine";
+import type { BondCatalogItem, MarketQuote } from "@/types/turbonos";
+
+const SETTLEMENT = "2026-12-21";
+const SPOT = 1622.943;
+
+const SAMPLE_CATALOG: BondCatalogItem[] = [
+  {
+    ticker: "D31M7",
+    name: "LELINK 31/03/2027",
+    type: "DOLLAR_LINKED",
+    currency: "USD_LINKED_ARS",
+    maturityDate: "2027-03-31",
+    priceUnit: 100,
+    cashflows: [{ date: "2027-03-31", usdAmount: 100 }],
+  },
+  {
+    ticker: "D12M7",
+    name: "LELINK 12/03/2027",
+    type: "DOLLAR_LINKED",
+    currency: "USD_LINKED_ARS",
+    maturityDate: "2027-03-12",
+    priceUnit: 100,
+    cashflows: [{ date: "2027-03-12", usdAmount: 100 }],
+  },
+  {
+    ticker: "T31Y7",
+    name: "BONCAP 31/05/2027",
+    type: "FIXED",
+    currency: "ARS",
+    maturityDate: "2027-05-31",
+    priceUnit: 100,
+    cashflows: [{ date: "2027-05-31", interest: 51.56, amortization: 100, amount: 151.56 }],
+  },
+  {
+    ticker: "S29E7",
+    name: "LECAP 29/01/2027",
+    type: "FIXED",
+    currency: "ARS",
+    maturityDate: "2027-01-29",
+    priceUnit: 100,
+    cashflows: [{ date: "2027-01-29", interest: 11.68, amortization: 100, amount: 111.68 }],
+  },
+];
+
+const SAMPLE_QUOTES: Record<string, MarketQuote> = {
+  D31M7: { ticker: "D31M7", bid: 159800, ask: 159900, last: 159850, mid: 159850 },
+  D12M7: { ticker: "D12M7", bid: 1598.2, ask: 1604.9, last: 1601.5, mid: 1601.55 },
+  T31Y7: { ticker: "T31Y7", bid: 135.12, ask: 135.27, last: 135.2, mid: 135.195 },
+  S29E7: { ticker: "S29E7", bid: 108.817, ask: 108.82, last: 108.82, mid: 108.8185 },
+};
+
+describe("syntheticsEngine", () => {
+  it("normalizes Dollar-Linked quotes expressed per 100 VN vs 1 VN", () => {
+    const norm100 = normalizeDollarLinkedPrice(159900, SPOT);
+    expect(norm100.wasNormalized).toBe(true);
+    expect(norm100.pricePerUsdVN).toBeCloseTo(1599, 4);
+
+    const norm1 = normalizeDollarLinkedPrice(1604.9, SPOT);
+    expect(norm1.wasNormalized).toBe(false);
+    expect(norm1.pricePerUsdVN).toBeCloseTo(1604.9, 4);
+  });
+
+  it("computes DLR curve implied deval, TNA, TEA, TEM, and forward pass", () => {
+    const curve = computeRofexCurveMetrics(rofexDefaults.futures, SPOT, SETTLEMENT);
+    expect(curve.length).toBe(12);
+    expect(curve[0].symbol).toBe("DLR/ENE27");
+    expect(curve[0].directDevalPct).toBeCloseTo((1662 / SPOT - 1) * 100, 3);
+    expect(curve[0].impliedTnaPct).toBeGreaterThan(20);
+    expect(curve[0].impliedTeaPct).toBeGreaterThan(curve[0].impliedTnaPct);
+    expect(curve[0].monthlyForwardPassPct).toBeCloseTo(curve[0].impliedTemPct, 6);
+    expect(curve[1].monthlyForwardPassPct).toBeGreaterThan(1);
+    expect(curve[1].monthlyForwardPassPct!).toBeLessThan(5);
+  });
+
+  it("computes Mode A (Synthetic Fixed ARS) with exact match vs interpolated and commission drag", () => {
+    const curve = computeRofexCurveMetrics(rofexDefaults.futures, SPOT, SETTLEMENT);
+    const fixedBench = buildFixedBenchmarkCurve({
+      catalog: SAMPLE_CATALOG,
+      quotes: SAMPLE_QUOTES,
+      settlementDateISO: SETTLEMENT,
+      priceBasis: "executable",
+    });
+
+    const nearestGross = computeSyntheticFixedOpportunities({
+      catalog: SAMPLE_CATALOG,
+      quotes: SAMPLE_QUOTES,
+      curve,
+      fixedBenchmark: fixedBench,
+      spotA3500: SPOT,
+      settlementDateISO: SETTLEMENT,
+      matchMode: "nearest",
+      priceBasis: "executable",
+      commissionBps: 0,
+    });
+
+    const d31m7 = nearestGross.find((r) => r.bondTicker === "D31M7")!;
+    expect(d31m7.bondPriceWasNormalized).toBe(true);
+    expect(d31m7.mismatchDays).toBe(0);
+    expect(d31m7.futurePriceField).toBe("bid");
+    expect(d31m7.futurePrice).toBe(1732);
+    expect(d31m7.teaGrossPct).toBeCloseTo((Math.pow(1732 / 1599, 365 / 100) - 1) * 100, 4);
+
+    const d12m7 = nearestGross.find((r) => r.bondTicker === "D12M7")!;
+    expect(d12m7.bondPriceWasNormalized).toBe(false);
+    expect(d12m7.mismatchDays).toBe(19);
+
+    const interpNet = computeSyntheticFixedOpportunities({
+      catalog: SAMPLE_CATALOG,
+      quotes: SAMPLE_QUOTES,
+      curve,
+      fixedBenchmark: fixedBench,
+      spotA3500: SPOT,
+      settlementDateISO: SETTLEMENT,
+      matchMode: "interpolated",
+      priceBasis: "executable",
+      commissionBps: 20,
+    });
+
+    const d12m7Interp = interpNet.find((r) => r.bondTicker === "D12M7")!;
+    expect(d12m7Interp.isInterpolated).toBe(true);
+    expect(d12m7Interp.teaNetPct).toBeLessThan(d12m7Interp.teaGrossPct);
+    expect(d12m7Interp.futurePrice).toBeGreaterThan(1694);
+    expect(d12m7Interp.futurePrice).toBeLessThan(1732);
+  });
+
+  it("computes Mode B (Synthetic Dollar-Linked) and trade sizing with USD 1,000 contracts", () => {
+    const curve = computeRofexCurveMetrics(rofexDefaults.futures, SPOT, SETTLEMENT);
+    const dlBench = buildDollarLinkedBenchmarkCurve({
+      catalog: SAMPLE_CATALOG,
+      quotes: SAMPLE_QUOTES,
+      spotA3500: SPOT,
+      settlementDateISO: SETTLEMENT,
+      priceBasis: "executable",
+    });
+
+    const rows = computeSyntheticDollarLinkedOpportunities({
+      catalog: SAMPLE_CATALOG,
+      quotes: SAMPLE_QUOTES,
+      curve,
+      dlBenchmark: dlBench,
+      spotA3500: SPOT,
+      settlementDateISO: SETTLEMENT,
+      matchMode: "nearest",
+      priceBasis: "executable",
+      commissionBps: 20,
+    });
+
+    const t31y7 = rows.find((r) => r.bondTicker === "T31Y7")!;
+    expect(t31y7.futurePriceField).toBe("ask");
+    expect(t31y7.futurePrice).toBe(1812);
+    expect(t31y7.hedgeNotionalUsdPer100VN).toBeCloseTo(151.56 / 1812, 6);
+    expect(t31y7.teaNetPct).toBeLessThan(t31y7.teaGrossPct);
+
+    const sizing = computeSyntheticTradeSizing({
+      row: t31y7,
+      investmentArs: 10_000_000,
+      marginPct: 18,
+      commissionBps: 20,
+    });
+    expect(sizing.contractSizeUsd).toBe(ROFEX_CONTRACT_SIZE_USD);
+    expect(sizing.futureDirection).toBe("BUY");
+    expect(sizing.roundedContracts).toBe(Math.round(sizing.exactContracts));
+    expect(sizing.estimatedMarginArs).toBeCloseTo(
+      sizing.futuresNotionalArs * 0.18,
+      2
+    );
+  });
+
+  it("applies overrides preserving spreads and parses Excel/Matriz pasted curves", () => {
+    const pasted = parsePastedRofexCurve(
+      "DLR/ENE27\t1.670,50\nFEB27;1705,25\nMar 27  1745.00\n2027-04\t1780"
+    );
+    expect(pasted.length).toBe(4);
+    expect(pasted[0].symbol).toBe("DLR/ENE27");
+    expect(pasted[0].settlement).toBeCloseTo(1670.5, 2);
+    expect(pasted[1].symbol).toBe("DLR/FEB27");
+    expect(pasted[1].settlement).toBeCloseTo(1705.25, 2);
+    expect(pasted[2].symbol).toBe("DLR/MAR27");
+    expect(pasted[2].settlement).toBeCloseTo(1745, 2);
+    expect(pasted[3].symbol).toBe("DLR/ABR27");
+    expect(pasted[3].settlement).toBeCloseTo(1780, 2);
+
+    const applied = applyRofexOverrides(rofexDefaults.futures, SPOT, {
+      spotA3500: 1650,
+      pricesBySymbol: { "DLR/ENE27": 1680 },
+    });
+    expect(applied.spotA3500).toBe(1650);
+    expect(applied.isSpotOverridden).toBe(true);
+    const ene = applied.futures.find((f) => f.symbol === "DLR/ENE27")!;
+    expect(ene.settlement).toBe(1680);
+    expect(ene.ask! - ene.bid!).toBeCloseTo(4, 4);
+    expect(ene.isOverridden).toBe(true);
+  });
+});

@@ -24,8 +24,10 @@ import type {
   PrimaryConnectorConfig,
   ProvincialBondItem,
   RemDefaults,
+  RofexApiResponse,
   ScenarioAssumptions,
   StrategyFxBasis,
+  SyntheticsRofexOverrides,
   TickerOverride,
   TreasuryAuction,
   UsdPriceBasis,
@@ -35,6 +37,7 @@ import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
 import treasuryAuctionsData from "@/data/treasury_auctions.json";
 import outstandingUsdData from "@/data/outstanding_usd.json";
+import rofexDefaultsData from "@/data/rofex_defaults.json";
 import {
   applyLiveMacroAnchor,
   getSettlementDateTPlus1,
@@ -56,12 +59,14 @@ import {
 import { decodeScenarioFromUrlParam } from "@/lib/scenarioShare";
 import {
   clearGlobalScenario,
+  clearSyntheticsOverrides,
   parseExecutionCosts,
   parseFavorites,
   parseGlobalScenario,
   parseOverridesByTicker,
   parsePortfolio,
   parsePrimaryConfig,
+  parseSyntheticsOverrides,
   readPriceMode,
   readRawExecutionCosts,
   readRawFavorites,
@@ -69,12 +74,14 @@ import {
   readRawOverridesByTicker,
   readRawPortfolio,
   readRawPrimaryConfig,
+  readRawSyntheticsOverrides,
   removePortfolioPosition,
   saveExecutionCosts,
   saveGlobalScenario,
   saveOverridesByTicker,
   savePriceMode,
   savePrimaryConfig,
+  saveSyntheticsOverrides,
   subscribeStorage,
   toggleFavorite,
   upsertPortfolioPosition,
@@ -87,6 +94,7 @@ import { UpsideComparisonChart } from "./Charts";
 import { MarketPulseBar } from "./MarketPulseBar";
 import { FamilyMonitorView } from "./FamilyMonitorView";
 import { StrategiesView } from "./StrategiesView";
+import { SyntheticsView } from "./SyntheticsView";
 import { MaturitiesView } from "./MaturitiesView";
 import { VolumeView } from "./VolumeView";
 import { PortfolioView } from "./PortfolioView";
@@ -97,8 +105,21 @@ interface TurbonosAppProps {
   initialValuationDateISO: string;
 }
 
-type WorkspaceView = "MONITOR" | "STRATEGIES" | "MATURITIES" | "VOLUME" | "PORTFOLIO";
+type WorkspaceView =
+  | "MONITOR"
+  | "STRATEGIES"
+  | "SYNTHETICS"
+  | "MATURITIES"
+  | "VOLUME"
+  | "PORTFOLIO";
 type AppTab = "ALL" | FamilyKey;
+
+const ROFEX_FALLBACK: RofexApiResponse = {
+  source: "rofex_defaults",
+  updatedAt: new Date(0).toISOString(),
+  spotA3500: rofexDefaultsData.spotA3500,
+  futures: rofexDefaultsData.futures,
+};
 
 const PROVINCIALES_CATALOG = provincialesCatalogData as ProvincialBondItem[];
 const CORPORATE_BONDS_CATALOG = (
@@ -161,6 +182,11 @@ export function TurbonosApp({
     readRawPrimaryConfig,
     getServerNull
   );
+  const rawSyntheticsOverrides = useSyncExternalStore(
+    subscribeStorage,
+    readRawSyntheticsOverrides,
+    getServerNull
+  );
   const priceMode = useSyncExternalStore(
     subscribeStorage,
     readPriceMode,
@@ -175,6 +201,7 @@ export function TurbonosApp({
   const [macroData, setMacroData] = useState<MacroApiResponse | null>(null);
   const [historyData, setHistoryData] = useState<HistoryApiResponse | null>(null);
   const [marketExtra, setMarketExtra] = useState<MarketExtraApiResponse | null>(null);
+  const [rofexData, setRofexData] = useState<RofexApiResponse>(ROFEX_FALLBACK);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("MONITOR");
   const [activeTab, setActiveTab] = useState<AppTab>("ALL");
   const [lawFilter, setLawFilter] = useState<"ALL" | "ARG" | "NY" | "BOPREAL">(
@@ -217,6 +244,10 @@ export function TurbonosApp({
   const primaryConfig = useMemo(
     () => parsePrimaryConfig(rawPrimaryConfig),
     [rawPrimaryConfig]
+  );
+  const syntheticsOverrides = useMemo(
+    () => parseSyntheticsOverrides(rawSyntheticsOverrides),
+    [rawSyntheticsOverrides]
   );
 
   const [quotes, setQuotes] = useState<Record<string, MarketQuote>>({});
@@ -315,12 +346,15 @@ export function TurbonosApp({
   useEffect(() => {
     let cancelled = false;
     const runFetchExtra = async () => {
-      const [histRes, extraRes] = await Promise.allSettled([
+      const [histRes, extraRes, rofexRes] = await Promise.allSettled([
         fetch("/api/history?range=1A").then((r) =>
           r.ok ? (r.json() as Promise<HistoryApiResponse>) : null
         ),
         fetch("/api/market-extra").then((r) =>
           r.ok ? (r.json() as Promise<MarketExtraApiResponse>) : null
+        ),
+        fetch("/api/rofex").then((r) =>
+          r.ok ? (r.json() as Promise<RofexApiResponse>) : null
         ),
       ]);
       if (cancelled) return;
@@ -329,6 +363,12 @@ export function TurbonosApp({
       }
       if (extraRes.status === "fulfilled" && extraRes.value?.caucion) {
         setMarketExtra(extraRes.value);
+      }
+      if (
+        rofexRes.status === "fulfilled" &&
+        rofexRes.value?.futures?.length
+      ) {
+        setRofexData(rofexRes.value);
       }
     };
     void runFetchExtra();
@@ -422,6 +462,17 @@ export function TurbonosApp({
 
   const handleChangePrimaryConfig = useCallback((next: PrimaryConnectorConfig) => {
     savePrimaryConfig(next);
+  }, []);
+
+  const handleUpdateSyntheticsOverrides = useCallback(
+    (next: SyntheticsRofexOverrides) => {
+      saveSyntheticsOverrides(next);
+    },
+    []
+  );
+
+  const handleResetSyntheticsOverrides = useCallback(() => {
+    clearSyntheticsOverrides();
   }, []);
 
   // Estructura temporal de tasas de descuento (flat / market_curve / fisher_real)
@@ -795,6 +846,20 @@ export function TurbonosApp({
                 Estrategias
               </button>
               <button
+                id="workspace-tab-synthetics"
+                type="button"
+                role="tab"
+                aria-selected={workspaceView === "SYNTHETICS"}
+                onClick={() => setWorkspaceView("SYNTHETICS")}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                  workspaceView === "SYNTHETICS"
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                Sintéticos (DL + ROFEX)
+              </button>
+              <button
                 id="workspace-tab-maturities"
                 type="button"
                 role="tab"
@@ -895,7 +960,18 @@ export function TurbonosApp({
           />
         )}
 
-        {workspaceView === "PORTFOLIO" ? (
+        {workspaceView === "SYNTHETICS" ? (
+          <SyntheticsView
+            catalog={catalog}
+            quotes={quotes}
+            rofexData={rofexData}
+            overrides={syntheticsOverrides}
+            valuationDateISO={valuationDateISO}
+            onUpdateOverrides={handleUpdateSyntheticsOverrides}
+            onResetOverrides={handleResetSyntheticsOverrides}
+            onOpenBondDetail={(ticker) => setSelectedTicker(ticker)}
+          />
+        ) : workspaceView === "PORTFOLIO" ? (
           <PortfolioView
             positions={portfolioPositions}
             catalog={catalog}

@@ -7,7 +7,9 @@ import type {
   PriceMode,
   PrimaryConnectorConfig,
   RemDefaults,
+  RofexFutureQuote,
   ScenarioAssumptions,
+  SyntheticsRofexOverrides,
 } from "@/types/turbonos";
 import {
   DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS,
@@ -23,6 +25,7 @@ const FAVORITES_KEY = "turbonos:v1:favorites";
 const EXECUTION_COSTS_KEY = "turbonos:v1:execution_costs";
 const PORTFOLIO_KEY = "turbonos:v1:portfolio";
 const PRIMARY_CONFIG_KEY = "turbonos:v1:primary_config";
+const SYNTHETICS_OVERRIDES_KEY = "turbonos:v1:synthetics_rofex_overrides";
 const EPSILON = 1e-6;
 
 export const DEFAULT_EXECUTION_COSTS: ExecutionCostConfig = {
@@ -60,6 +63,7 @@ export function subscribeStorage(listener: Listener): () => void {
         e.key === EXECUTION_COSTS_KEY ||
         e.key === PORTFOLIO_KEY ||
         e.key === PRIMARY_CONFIG_KEY ||
+        e.key === SYNTHETICS_OVERRIDES_KEY ||
         e.key === null
       ) {
         listener();
@@ -555,3 +559,108 @@ export function savePrimaryConfig(cfg: PrimaryConnectorConfig): void {
     // Ignorar
   }
 }
+
+export function readRawSyntheticsOverrides(): string | null {
+  if (!isBrowser()) return null;
+  try {
+    return window.localStorage.getItem(SYNTHETICS_OVERRIDES_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function parseSyntheticsOverrides(
+  raw: string | null
+): SyntheticsRofexOverrides {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as Partial<SyntheticsRofexOverrides>;
+    if (!parsed || typeof parsed !== "object") return {};
+
+    const clean: SyntheticsRofexOverrides = {};
+
+    if (isFiniteNum(parsed.spotA3500) && parsed.spotA3500 > 0) {
+      clean.spotA3500 = parsed.spotA3500;
+    }
+
+    if (parsed.pricesBySymbol && typeof parsed.pricesBySymbol === "object") {
+      const prices: Record<string, number> = {};
+      for (const [sym, val] of Object.entries(parsed.pricesBySymbol)) {
+        if (isFiniteNum(val) && val > 0) {
+          prices[sym.trim().toUpperCase()] = val;
+        }
+      }
+      if (Object.keys(prices).length > 0) {
+        clean.pricesBySymbol = prices;
+      }
+    }
+
+    if (Array.isArray(parsed.extraFutures)) {
+      const extras: RofexFutureQuote[] = [];
+      for (const f of parsed.extraFutures) {
+        if (!f || typeof f !== "object") continue;
+        if (typeof f.symbol !== "string" || !f.symbol.trim()) continue;
+        if (
+          typeof f.maturityDate !== "string" ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(f.maturityDate)
+        ) {
+          continue;
+        }
+        const last = isFiniteNum(f.last) && f.last > 0 ? f.last : null;
+        const settlement =
+          isFiniteNum(f.settlement) && f.settlement > 0 ? f.settlement : last;
+        if (settlement === null) continue;
+        extras.push({
+          symbol: f.symbol.trim().toUpperCase(),
+          maturityDate: f.maturityDate,
+          bid: isFiniteNum(f.bid) && f.bid > 0 ? f.bid : null,
+          ask: isFiniteNum(f.ask) && f.ask > 0 ? f.ask : null,
+          last: last ?? settlement,
+          settlement,
+        });
+      }
+      if (extras.length > 0) {
+        clean.extraFutures = extras;
+      }
+    }
+
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+export function saveSyntheticsOverrides(
+  overrides: SyntheticsRofexOverrides
+): void {
+  if (!isBrowser()) return;
+  try {
+    const hasData =
+      (overrides.spotA3500 !== undefined && overrides.spotA3500 > 0) ||
+      (overrides.pricesBySymbol &&
+        Object.keys(overrides.pricesBySymbol).length > 0) ||
+      (overrides.extraFutures && overrides.extraFutures.length > 0);
+    if (!hasData) {
+      window.localStorage.removeItem(SYNTHETICS_OVERRIDES_KEY);
+    } else {
+      window.localStorage.setItem(
+        SYNTHETICS_OVERRIDES_KEY,
+        JSON.stringify(overrides)
+      );
+    }
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}
+
+export function clearSyntheticsOverrides(): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.removeItem(SYNTHETICS_OVERRIDES_KEY);
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}
+
