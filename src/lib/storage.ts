@@ -23,6 +23,19 @@ import {
 export const DEFAULT_APP_DISCOUNT_MODE: DiscountCurveMode = "market_curve";
 export const DEFAULT_MARKET_DEVAL_SOURCE: MarketDevalSource = "dl";
 
+export type UiTheme = "editorial" | "terminal" | "obsidian";
+export type UiLayout = "rail" | "topbar";
+
+export interface UiPrefs {
+  theme: UiTheme;
+  layout: UiLayout;
+}
+
+export const DEFAULT_UI_PREFS: UiPrefs = {
+  theme: "editorial",
+  layout: "rail",
+};
+
 const GLOBAL_OVERRIDES_KEY = "turbonos:v2:global_overrides";
 const OVERRIDES_BY_TICKER_KEY = "turbonos:v1:overrides_by_ticker";
 const PRICE_MODE_KEY = "turbonos:v1:price_mode";
@@ -31,6 +44,7 @@ const EXECUTION_COSTS_KEY = "turbonos:v1:execution_costs";
 const PORTFOLIO_KEY = "turbonos:v1:portfolio";
 const PRIMARY_CONFIG_KEY = "turbonos:v1:primary_config";
 const SYNTHETICS_OVERRIDES_KEY = "turbonos:v1:synthetics_rofex_overrides";
+const UI_PREFS_KEY = "turbonos:v1:ui_prefs";
 const EPSILON = 1e-6;
 
 export const DEFAULT_EXECUTION_COSTS: ExecutionCostConfig = {
@@ -70,6 +84,7 @@ export function subscribeStorage(listener: Listener): () => void {
         e.key === PORTFOLIO_KEY ||
         e.key === PRIMARY_CONFIG_KEY ||
         e.key === SYNTHETICS_OVERRIDES_KEY ||
+        e.key === UI_PREFS_KEY ||
         e.key === null
       ) {
         listener();
@@ -728,3 +743,41 @@ export function clearSyntheticsOverrides(): void {
   }
 }
 
+export function readRawUiPrefs(): string | null {
+  if (!isBrowser()) return null;
+  try {
+    return window.localStorage.getItem(UI_PREFS_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function parseUiPrefs(raw: string | null): UiPrefs {
+  if (!raw) return DEFAULT_UI_PREFS;
+  try {
+    const parsed = JSON.parse(raw) as Partial<UiPrefs>;
+    const theme: UiTheme =
+      parsed?.theme === "terminal" ||
+      parsed?.theme === "obsidian" ||
+      parsed?.theme === "editorial"
+        ? parsed.theme
+        : DEFAULT_UI_PREFS.theme;
+    const layout: UiLayout =
+      parsed?.layout === "topbar" || parsed?.layout === "rail"
+        ? parsed.layout
+        : DEFAULT_UI_PREFS.layout;
+    return { theme, layout };
+  } catch {
+    return DEFAULT_UI_PREFS;
+  }
+}
+
+export function saveUiPrefs(prefs: UiPrefs): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(UI_PREFS_KEY, JSON.stringify(prefs));
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}

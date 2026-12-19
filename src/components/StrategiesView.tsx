@@ -85,9 +85,11 @@ interface StrategiesViewProps {
   valuationDateISO?: string;
   /** ONs corporativas con TIR (para el ranking de TIR neta). */
   corporateRows?: CorporateBondRow[];
+  activeSubTab?: StrategyTab;
+  onChangeSubTab?: (tab: StrategyTab) => void;
 }
 
-type StrategyTab =
+export type StrategyTab =
   | "signals"
   | "bei"
   | "deval"
@@ -158,8 +160,15 @@ export function StrategiesView({
   marketExtra = null,
   valuationDateISO = new Date().toISOString().slice(0, 10),
   corporateRows = [],
+  activeSubTab,
+  onChangeSubTab,
 }: StrategiesViewProps) {
-  const [subTab, setSubTab] = useState<StrategyTab>("signals");
+  const [internalSubTab, setInternalSubTab] = useState<StrategyTab>("signals");
+  const subTab: StrategyTab = activeSubTab ?? internalSubTab;
+  const setSubTab = (next: StrategyTab) => {
+    setInternalSubTab(next);
+    onChangeSubTab?.(next);
+  };
   const [sellTicker, setSellTicker] = useState("AL30");
   const [buyTicker, setBuyTicker] = useState("GD30");
   const [nominalSellVN, setNominalSellVN] = useState(100_000);
@@ -226,159 +235,103 @@ export function StrategiesView({
       aria-label="Estrategias Cross-Curva"
       className="space-y-4"
     >
-      {/* Selector de estrategia */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white p-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-        <div className="flex flex-wrap items-center gap-1">
-          <button
-            id="strat-tab-signals"
-            type="button"
-            onClick={() => setSubTab("signals")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              subTab === "signals"
-                ? "bg-[#0F4C81] text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <ListChecks className="h-3.5 w-3.5" />
-            Semáforo
-          </button>
-          <button
-            id="strat-tab-bei"
-            type="button"
-            onClick={() => setSubTab("bei")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              subTab === "bei"
-                ? "bg-[#0F4C81] text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <Percent className="h-3.5 w-3.5" />
-            Inflación Breakeven (BEI)
-          </button>
-          <button
-            id="strat-tab-deval"
-            type="button"
-            onClick={() => setSubTab("deval")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              subTab === "deval"
-                ? "bg-[#0F4C81] text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <TrendingUp className="h-3.5 w-3.5" />
-            Devaluación Implícita
-          </button>
-          <button
-            id="strat-tab-carry"
-            type="button"
-            onClick={() => setSubTab("carry")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              subTab === "carry"
-                ? "bg-[#0F4C81] text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <DollarSign className="h-3.5 w-3.5" />
-            Carry Trade (USD)
-          </button>
-          <button
-            id="strat-tab-switch"
-            type="button"
-            onClick={() => setSubTab("switch")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              subTab === "switch"
-                ? "bg-[#0F4C81] text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <ArrowLeftRight className="h-3.5 w-3.5" />
-            Simulador de Switch
-          </button>
-          <button
-            id="strat-tab-plazos"
-            type="button"
-            onClick={() => setSubTab("plazos")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              subTab === "plazos"
-                ? "bg-[#0F4C81] text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <Timer className="h-3.5 w-3.5" />
-            CI vs 24 hs
-          </button>
-          <button
-            id="strat-tab-canje"
-            type="button"
-            onClick={() => setSubTab("canje")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              subTab === "canje"
-                ? "bg-[#0F4C81] text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <Repeat className="h-3.5 w-3.5" />
-            Canje C↔D
-          </button>
-          <button
-            id="strat-tab-neta"
-            type="button"
-            onClick={() => setSubTab("neta")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              subTab === "neta"
-                ? "bg-[#0F4C81] text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <Receipt className="h-3.5 w-3.5" />
-            TIR neta
-          </button>
-          <button
-            id="strat-tab-caucion"
-            type="button"
-            onClick={() => setSubTab("caucion")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              subTab === "caucion"
-                ? "bg-[#0F4C81] text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <Landmark className="h-3.5 w-3.5" />
-            Caución
-          </button>
-          <button
-            id="strat-tab-curva"
-            type="button"
-            onClick={() => setSubTab("curva")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              subTab === "curva"
-                ? "bg-[#0F4C81] text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <LineChart className="h-3.5 w-3.5" />
-            Curva y cartera
-          </button>
-          <button
-            id="strat-tab-synthetics"
-            type="button"
-            onClick={() => setSubTab("synthetics")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              subTab === "synthetics"
-                ? "bg-[#0F4C81] text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <Activity className="h-3.5 w-3.5" />
-            Sintéticos (DL + ROFEX)
-          </button>
-        </div>
+      {/* Navegación agrupada en 3 categorías claras */}
+      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3 shadow-[var(--shadow-card)]">
+        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {/* Grupo 1: Panorama */}
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">
+                Panorama
+              </span>
+              <button
+                id="strat-tab-signals"
+                type="button"
+                onClick={() => setSubTab("signals")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  subTab === "signals"
+                    ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
+                    : "bg-[var(--surface-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                <ListChecks className="h-3.5 w-3.5" />
+                Semáforo
+              </button>
+            </div>
 
-        <span className="hidden items-center gap-1.5 pr-2 font-mono text-[11px] text-slate-400 lg:inline-flex">
-          <Compass className="h-3.5 w-3.5" />
-          Brecha actual {formatPct(analytics.currentBrechaPct, 1)} · Obj. 12m{" "}
-          {formatPct(analytics.targetBrecha12mPct, 1)}
-        </span>
+            <span className="hidden h-5 w-px bg-[var(--border-hairline)] xl:inline-block" />
+
+            {/* Grupo 2: Curvas y Arbitrajes */}
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">
+                Arbitrajes
+              </span>
+              {(
+                [
+                  { id: "synthetics" as const, label: "Sintéticos (DL + ROFEX)", icon: Activity },
+                  { id: "bei" as const, label: "Inflación (BEI)", icon: Percent },
+                  { id: "deval" as const, label: "Deval. Implícita", icon: TrendingUp },
+                  { id: "carry" as const, label: "Carry USD", icon: DollarSign },
+                  { id: "canje" as const, label: "Canje C↔D", icon: Repeat },
+                ] as const
+              ).map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  id={`strat-tab-${id}`}
+                  type="button"
+                  onClick={() => setSubTab(id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                    subTab === id
+                      ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
+                      : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <span className="hidden h-5 w-px bg-[var(--border-hairline)] xl:inline-block" />
+
+            {/* Grupo 3: Ejecución y Estructuras */}
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">
+                Ejecución
+              </span>
+              {(
+                [
+                  { id: "switch" as const, label: "Switch", icon: ArrowLeftRight },
+                  { id: "plazos" as const, label: "CI vs 24h", icon: Timer },
+                  { id: "caucion" as const, label: "Caución", icon: Landmark },
+                  { id: "neta" as const, label: "TIR Neta", icon: Receipt },
+                  { id: "curva" as const, label: "Roll-Down y Estructuras", icon: LineChart },
+                ] as const
+              ).map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  id={`strat-tab-${id}`}
+                  type="button"
+                  onClick={() => setSubTab(id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                    subTab === id
+                      ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
+                      : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <span className="hidden shrink-0 items-center gap-1.5 font-mono text-[11px] text-[var(--ink-muted)] 2xl:inline-flex">
+            <Compass className="h-3.5 w-3.5" />
+            Brecha {formatPct(analytics.currentBrechaPct, 1)} · Obj. 12m{" "}
+            {formatPct(analytics.targetBrecha12mPct, 1)}
+          </span>
+        </div>
       </div>
 
       {/* SEMÁFORO DE ESTRATEGIAS */}
@@ -1540,6 +1493,7 @@ export function StrategiesView({
           rofexData={rofexData}
           overrides={syntheticsOverrides}
           valuationDateISO={valuationDateISO}
+          defaultCommissionBps={Math.round(oneWayCostBps(executionCosts))}
           onUpdateOverrides={onUpdateSyntheticsOverrides}
           onResetOverrides={onResetSyntheticsOverrides}
           onOpenBondDetail={onSelectBond}

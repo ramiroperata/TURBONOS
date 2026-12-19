@@ -23,6 +23,7 @@ interface SovereignSignalsPanelProps {
   quotes: Record<string, MarketQuote>;
   seriesByTicker?: Record<string, HistoricalPoint[]>;
   usdYieldConvention: "tea" | "sa";
+  defaultCostPerLegPct?: number;
   onSelectBond: (ticker: string) => void;
 }
 
@@ -58,11 +59,14 @@ export function SovereignSignalsPanel({
   quotes,
   seriesByTicker,
   usdYieldConvention,
+  defaultCostPerLegPct = 0.25,
   onSelectBond,
 }: SovereignSignalsPanelProps) {
   const [toArgPct, setToArgPct] = useState<number>(LEGISLATION_THRESHOLDS.toArgPct);
   const [toNyPct, setToNyPct] = useState<number>(LEGISLATION_THRESHOLDS.toNyPct);
-  const [costPerLegPct, setCostPerLegPct] = useState<number>(0.25);
+  const [costPerLegOverride, setCostPerLegOverride] = useState<number | null>(null);
+  const costPerLegPct = costPerLegOverride ?? defaultCostPerLegPct;
+  const setCostPerLegPct = (v: number) => setCostPerLegOverride(v);
   const [targets, setTargets] = useState<number[]>([12, 10, 8]);
 
   const legislation = useMemo(

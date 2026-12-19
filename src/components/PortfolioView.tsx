@@ -2,8 +2,6 @@
 
 import { useMemo, useState } from "react";
 import {
-  Check,
-  Copy,
   Download,
   Plug,
   Plus,
@@ -17,11 +15,9 @@ import type {
   LiveFxSnapshot,
   MarketQuote,
   PortfolioPosition,
-  PrimaryConnectorConfig,
 } from "@/types/turbonos";
 import { computePortfolioAnalytics } from "@/engine/portfolioEngine";
 import { buildPortfolioCsv, triggerCsvDownload } from "@/lib/exportCsv";
-import { generatePyRofexBridgeSnippet } from "@/lib/primaryConnector";
 import {
   formatDateAR,
   formatMoney,
@@ -38,10 +34,9 @@ interface PortfolioViewProps {
   quotes: Record<string, MarketQuote>;
   liveFx: LiveFxSnapshot;
   valuationDateISO: string;
-  primaryConfig: PrimaryConnectorConfig;
   onUpsertPosition: (pos: PortfolioPosition) => void;
   onRemovePosition: (id: string) => void;
-  onChangePrimaryConfig: (next: PrimaryConnectorConfig) => void;
+  onOpenSettings?: () => void;
   onSelectBond: (ticker: string) => void;
 }
 
@@ -52,17 +47,15 @@ export function PortfolioView({
   quotes,
   liveFx,
   valuationDateISO,
-  primaryConfig,
   onUpsertPosition,
   onRemovePosition,
-  onChangePrimaryConfig,
+  onOpenSettings,
   onSelectBond,
 }: PortfolioViewProps) {
   const [ticker, setTicker] = useState("AL30");
   const [species, setSpecies] = useState<CalculatorSpecies>("mep");
   const [nominalVN, setNominalVN] = useState(10_000);
   const [avgCostPrice, setAvgCostPrice] = useState<number | undefined>(undefined);
-  const [copiedSnippet, setCopiedSnippet] = useState(false);
 
   const sortedCatalog = useMemo(
     () => [...catalog].sort((a, b) => a.ticker.localeCompare(b.ticker)),
@@ -93,59 +86,47 @@ export function PortfolioView({
     setAvgCostPrice(undefined);
   };
 
-  const bridgeSnippet = useMemo(
-    () =>
-      generatePyRofexBridgeSnippet(
-        positions.slice(0, 6).map((p) => {
-          const b = catalog.find((c) => c.ticker === p.ticker);
-          if (p.species === "mep" && b?.tickerMEP) return b.tickerMEP;
-          if (p.species === "ccl" && b?.tickerCCL) return b.tickerCCL;
-          return p.ticker;
-        }),
-        primaryConfig.settlement
-      ),
-    [positions, catalog, primaryConfig.settlement]
-  );
-
-  const handleCopySnippet = async () => {
-    try {
-      await navigator.clipboard.writeText(bridgeSnippet);
-      setCopiedSnippet(true);
-      window.setTimeout(() => setCopiedSnippet(false), 1800);
-    } catch {
-      // Ignorar si clipboard está restringido
-    }
-  };
-
   return (
-    <section aria-label="Cartera personal y conector Primary" className="space-y-4">
+    <section aria-label="Cartera personal" className="space-y-4">
       {/* Formulario de carga */}
       <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="flex items-center gap-2 text-sm font-bold tracking-tight text-slate-900">
+            <h2 className="font-display flex items-center gap-2 text-lg font-medium tracking-tight text-slate-900">
               <Wallet className="h-4 w-4 text-[#0F4C81]" />
-              Cartera Personal (persistida en este navegador)
+              Mi Cartera
             </h2>
             <p className="text-xs text-slate-500">
-              Cargá tus tenencias en nominales para seguir valuación, duration ponderada, DV01, P&amp;L y calendario de cobros.
+              Seguimiento de tenencias, duration ponderada, DV01, P&amp;L y calendario de cobros (guardado en este navegador).
             </p>
           </div>
-          {analytics.holdings.length > 0 && (
-            <button
-              type="button"
-              onClick={() =>
-                triggerCsvDownload(
-                  `turbonos-cartera-${valuationDateISO}.csv`,
-                  buildPortfolioCsv(analytics)
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Exportar Excel (CSV)
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                <Plug className="h-3.5 w-3.5 text-[#0F4C81]" />
+                Conector Primary
+              </button>
+            )}
+            {analytics.holdings.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  triggerCsvDownload(
+                    `turbonos-cartera-${valuationDateISO}.csv`,
+                    buildPortfolioCsv(analytics)
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Exportar CSV
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-2.5 border-t border-slate-100 pt-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -479,71 +460,6 @@ export function PortfolioView({
           </div>
         </div>
       )}
-
-      {/* Conector Primary / pyRofex */}
-      <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <Plug className="h-4 w-4 text-indigo-700" />
-              Conector Primary / pyRofex (Profundidad 5 puntas · CI / 24hs)
-            </h3>
-            <p className="text-xs text-slate-500">
-              Configurá variables <code className="font-mono text-[11px]">PRIMARY_API_URL</code>, <code className="font-mono text-[11px]">PRIMARY_USERNAME</code> y <code className="font-mono text-[11px]">PRIMARY_PASSWORD</code> en el servidor o corré el bridge local WebSocket.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 text-xs">
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-              {(["remarkets", "production"] as const).map((env) => (
-                <button
-                  key={env}
-                  type="button"
-                  onClick={() =>
-                    onChangePrimaryConfig({ ...primaryConfig, environment: env })
-                  }
-                  className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${
-                    primaryConfig.environment === env
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-500"
-                  }`}
-                >
-                  {env === "remarkets" ? "ReMarkets" : "Producción"}
-                </button>
-              ))}
-            </div>
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-              {(["24hs", "CI"] as const).map((stl) => (
-                <button
-                  key={stl}
-                  type="button"
-                  onClick={() =>
-                    onChangePrimaryConfig({ ...primaryConfig, settlement: stl })
-                  }
-                  className={`rounded-md px-2 py-0.5 font-mono font-semibold cursor-pointer ${
-                    primaryConfig.settlement === stl
-                      ? "bg-indigo-600 text-white"
-                      : "text-slate-500"
-                  }`}
-                >
-                  {stl}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="relative rounded-lg border border-slate-200 bg-slate-950 p-3 text-[11px] font-mono text-slate-100 overflow-x-auto">
-          <button
-            type="button"
-            onClick={handleCopySnippet}
-            className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded bg-slate-800 px-2 py-1 text-[10px] font-sans font-semibold text-slate-200 hover:bg-slate-700 cursor-pointer"
-          >
-            {copiedSnippet ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-            {copiedSnippet ? "Copiado" : "Copiar"}
-          </button>
-          <pre className="pr-16 leading-relaxed">{bridgeSnippet}</pre>
-        </div>
-      </div>
     </section>
   );
 }

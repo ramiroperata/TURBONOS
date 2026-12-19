@@ -8,7 +8,21 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { BarChart3, Calendar, RefreshCw } from "lucide-react";
+import {
+  Activity,
+  BarChart3,
+  Calendar,
+  CalendarClock,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  LayoutPanelLeft,
+  PanelTop,
+  RefreshCw,
+  Search,
+  Settings2,
+  Wallet,
+} from "lucide-react";
 import type {
   BondCatalogItem,
   CorporateBondItem,
@@ -67,6 +81,9 @@ import {
 import { decodeScenarioFromUrlParam } from "@/lib/scenarioShare";
 import {
   DEFAULT_APP_DISCOUNT_MODE,
+  type UiLayout,
+  type UiPrefs,
+  type UiTheme,
   clearGlobalScenario,
   clearSyntheticsOverrides,
   parseExecutionCosts,
@@ -76,6 +93,7 @@ import {
   parsePortfolio,
   parsePrimaryConfig,
   parseSyntheticsOverrides,
+  parseUiPrefs,
   readPriceMode,
   readRawExecutionCosts,
   readRawFavorites,
@@ -84,6 +102,7 @@ import {
   readRawPortfolio,
   readRawPrimaryConfig,
   readRawSyntheticsOverrides,
+  readRawUiPrefs,
   readStoredScenarioPrefs,
   removePortfolioPosition,
   saveExecutionCosts,
@@ -92,6 +111,7 @@ import {
   savePriceMode,
   savePrimaryConfig,
   saveSyntheticsOverrides,
+  saveUiPrefs,
   subscribeStorage,
   toggleFavorite,
   upsertPortfolioPosition,
@@ -101,12 +121,14 @@ import { GlobalScenarioPanel } from "./GlobalScenarioPanel";
 import { ValuationTable } from "./ValuationTable";
 import { BondDetailDrawer } from "./BondDetailDrawer";
 import { UpsideComparisonChart } from "./Charts";
-import { MarketPulseBar } from "./MarketPulseBar";
+import { DailyHeatmapPanel, MarketPulseBar } from "./MarketPulseBar";
 import { FamilyMonitorView } from "./FamilyMonitorView";
-import { StrategiesView } from "./StrategiesView";
+import { StrategiesView, type StrategyTab } from "./StrategiesView";
 import { MaturitiesView } from "./MaturitiesView";
 import { VolumeView } from "./VolumeView";
 import { PortfolioView } from "./PortfolioView";
+import { CommandPalette } from "./CommandPalette";
+import { SettingsModal } from "./SettingsModal";
 import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
 import { computeZSpreads } from "@/engine/curveAnalyticsEngine";
 
@@ -197,6 +219,11 @@ export function TurbonosApp({
     readRawSyntheticsOverrides,
     getServerNull
   );
+  const rawUiPrefs = useSyncExternalStore(
+    subscribeStorage,
+    readRawUiPrefs,
+    getServerNull
+  );
   const priceMode = useSyncExternalStore(
     subscribeStorage,
     readPriceMode,
@@ -208,12 +235,18 @@ export function TurbonosApp({
     () => initialValuationDateISO
   );
 
+  const uiPrefs = useMemo(() => parseUiPrefs(rawUiPrefs), [rawUiPrefs]);
+
   const [macroData, setMacroData] = useState<MacroApiResponse | null>(null);
   const [historyData, setHistoryData] = useState<HistoryApiResponse | null>(null);
   const [marketExtra, setMarketExtra] = useState<MarketExtraApiResponse | null>(null);
   const [rofexData, setRofexData] = useState<RofexApiResponse>(ROFEX_FALLBACK);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("MONITOR");
   const [activeTab, setActiveTab] = useState<AppTab>("ALL");
+  const [strategySubTab, setStrategySubTab] = useState<StrategyTab>("signals");
+  const [isCmdkOpen, setIsCmdkOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const [lawFilter, setLawFilter] = useState<"ALL" | "ARG" | "NY" | "BOPREAL">(
     "ALL"
   );
@@ -225,6 +258,120 @@ export function TurbonosApp({
   const [carryCustomTargetFx12m, setCarryCustomTargetFx12m] = useState<
     number | null
   >(null);
+
+  const handleChangeUiPrefs = useCallback((next: UiPrefs) => {
+    saveUiPrefs(next);
+  }, []);
+
+  const handleChangeTheme = useCallback(
+    (theme: UiTheme) => {
+      saveUiPrefs({ ...uiPrefs, theme });
+    },
+    [uiPrefs]
+  );
+
+  const handleChangeLayout = useCallback(
+    (layout: UiLayout) => {
+      saveUiPrefs({ ...uiPrefs, layout });
+    },
+    [uiPrefs]
+  );
+
+  const navigateTo = useCallback(
+    (view: WorkspaceView, family?: AppTab, strat?: StrategyTab) => {
+      setWorkspaceView(view);
+      if (family) setActiveTab(family);
+      if (strat) setStrategySubTab(strat);
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("view", view.toLowerCase());
+        if (view === "MONITOR") {
+          const nextFamily = family ?? activeTab;
+          if (nextFamily === "ALL") url.searchParams.delete("family");
+          else url.searchParams.set("family", nextFamily.toLowerCase());
+          url.searchParams.delete("strat");
+        } else if (view === "STRATEGIES") {
+          url.searchParams.delete("family");
+          const nextStrat = strat ?? strategySubTab;
+          url.searchParams.set("strat", nextStrat);
+        } else {
+          url.searchParams.delete("family");
+          url.searchParams.delete("strat");
+        }
+        window.history.replaceState({}, "", url.toString());
+      } catch {
+        // Ignorar errores de history API
+      }
+    },
+    [activeTab, strategySubTab]
+  );
+
+  // Sincronizar tema y layout activos en <html>
+  useEffect(() => {
+    document.documentElement.dataset.theme = uiPrefs.theme;
+    document.documentElement.dataset.layout = uiPrefs.layout;
+  }, [uiPrefs.theme, uiPrefs.layout]);
+
+  // Atajo global Cmd+K / Ctrl+K para Command Palette
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsCmdkOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Restaurar vista desde URL (?view=&family=&strat=) en cliente sin mismatch de hidratación
+  useEffect(() => {
+    const applyFromUrl = () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const v = params.get("view")?.toUpperCase();
+        const fam = params.get("family")?.toUpperCase();
+        const strat = params.get("strat")?.toLowerCase();
+        const validViews: WorkspaceView[] = [
+          "MONITOR",
+          "STRATEGIES",
+          "MATURITIES",
+          "VOLUME",
+          "PORTFOLIO",
+        ];
+        if (v && validViews.includes(v as WorkspaceView)) {
+          setWorkspaceView(v as WorkspaceView);
+        }
+        if (fam && NAV_TABS.some((t) => t.key === fam)) {
+          setActiveTab(fam as AppTab);
+        }
+        const validStrats: StrategyTab[] = [
+          "signals",
+          "synthetics",
+          "bei",
+          "deval",
+          "carry",
+          "canje",
+          "switch",
+          "plazos",
+          "caucion",
+          "neta",
+          "curva",
+        ];
+        if (strat && validStrats.includes(strat as StrategyTab)) {
+          setStrategySubTab(strat as StrategyTab);
+        }
+      } catch {
+        // Ignorar query inválida
+      }
+    };
+    const timer = window.setTimeout(applyFromUrl, 0);
+    window.addEventListener("popstate", applyFromUrl);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("popstate", applyFromUrl);
+    };
+  }, []);
 
   const effectiveRem = useMemo(
     () => applyLiveMacroAnchor(remDefaults, macroData, valuationDateISO),
@@ -857,253 +1004,626 @@ export function TurbonosApp({
   const isTamarStale = headerTamarDate < valuationDateISO;
   const isFxStale = headerFxDate < valuationDateISO;
 
-  return (
-    <div className="min-h-screen flex flex-col">
-      {/* Header operacional limpio */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-6">
-          <div className="flex items-baseline gap-3">
-            <h1 className="text-lg font-bold tracking-[0.12em] text-slate-900">
-              TURBONOS
-            </h1>
-            <span className="hidden text-xs font-medium text-slate-500 sm:inline">
-              Mesa de Renta Fija · {catalog.length} bonos + {PROVINCIALES_CATALOG.length} prov.
-            </span>
-          </div>
+  const WORKSPACE_ITEMS: Array<{
+    key: WorkspaceView;
+    label: string;
+    short: string;
+    icon: typeof Activity;
+    badge?: number;
+  }> = [
+    { key: "MONITOR", label: "Monitoreo", short: "Mon", icon: Activity },
+    { key: "STRATEGIES", label: "Estrategias", short: "Est", icon: Compass },
+    { key: "MATURITIES", label: "Vencimientos", short: "Vto", icon: CalendarClock },
+    { key: "VOLUME", label: "Operado", short: "Vol", icon: BarChart3 },
+    {
+      key: "PORTFOLIO",
+      label: "Cartera",
+      short: "Car",
+      icon: Wallet,
+      badge: portfolioPositions.length > 0 ? portfolioPositions.length : undefined,
+    },
+  ];
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Selector Precio de Referencia: Ask (Long) / Mid / Bid (Short) */}
-            <div
-              className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
-              role="group"
-              aria-label="Precio de mercado de referencia"
-            >
-              <button
-                id="btn-price-ask"
-                type="button"
-                title="Ordenar por mejor Long contra punta vendedora (Ask)"
-                onClick={() => handleChangePriceMode("ask")}
-                className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
-                  priceMode === "ask"
-                    ? "bg-emerald-600 text-white shadow-xs"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                ASK
-              </button>
-              <button
-                id="btn-price-mid"
-                type="button"
-                title="Valuar contra precio medio (Mid)"
-                onClick={() => handleChangePriceMode("mid")}
-                className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
-                  priceMode === "mid"
-                    ? "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                MID
-              </button>
-              <button
-                id="btn-price-bid"
-                type="button"
-                title="Ordenar por mejor Short contra punta compradora (Bid)"
-                onClick={() => handleChangePriceMode("bid")}
-                className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
-                  priceMode === "bid"
-                    ? "bg-rose-600 text-white shadow-xs"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                BID
-              </button>
-            </div>
+  const STRATEGY_RAIL_ITEMS: Array<{ key: StrategyTab; label: string }> = [
+    { key: "signals", label: "Semáforo" },
+    { key: "synthetics", label: "Sintéticos (DL)" },
+    { key: "bei", label: "Inflación (BEI)" },
+    { key: "deval", label: "Deval. Implícita" },
+    { key: "carry", label: "Carry USD" },
+    { key: "canje", label: "Canje C↔D" },
+    { key: "switch", label: "Switch" },
+    { key: "plazos", label: "CI vs 24h" },
+    { key: "caucion", label: "Caución" },
+    { key: "neta", label: "TIR Neta" },
+    { key: "curva", label: "Roll-Down" },
+  ];
 
-            {/* Liquidación T+1 */}
-            <div className="hidden items-center gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2 py-1 text-xs text-slate-600 md:flex">
-              <Calendar className="h-3.5 w-3.5 text-slate-400" />
-              <span className="text-slate-400">T+1</span>
-              <span className="font-mono font-semibold tabular-nums text-slate-800">
-                {formatDateAR(settlementDateISO)}
-              </span>
-            </div>
+  const THEME_PILLS: Array<{ id: UiTheme; label: string; dot: string }> = [
+    { id: "editorial", label: "Editorial", dot: "#0e4a43" },
+    { id: "terminal", label: "Terminal", dot: "#0f4c81" },
+    { id: "obsidian", label: "Obsidiana", dot: "#d5a13e" },
+  ];
 
-            {/* Estado del feed de mercado + botón actualizar */}
-            <div className="flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2 py-1 text-xs">
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  feedError
-                    ? "bg-rose-500"
-                    : isLoadingQuotes
-                      ? "bg-amber-400"
-                      : "bg-emerald-500"
-                }`}
-              />
-              <span className="font-mono text-[11px] uppercase text-slate-600">
-                {feedSource}
-              </span>
-              <span className="font-mono text-[11px] tabular-nums text-slate-400">
-                {updatedAt ? formatTimeAR(updatedAt) : "cargando…"}
-              </span>
-              <button
-                id="btn-refresh-prices"
-                type="button"
-                onClick={handleManualRefresh}
-                disabled={isLoadingQuotes}
-                title="Actualizar cotizaciones ahora"
-                aria-label="Actualizar cotizaciones ahora"
-                className="ml-0.5 rounded p-0.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-800 cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${isLoadingQuotes ? "animate-spin" : ""}`}
-                />
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
+  const activeSectionTitle =
+    workspaceView === "MONITOR"
+      ? (NAV_TABS.find((t) => t.key === activeTab)?.label ?? "Monitoreo")
+      : workspaceView === "STRATEGIES"
+        ? `Estrategias · ${STRATEGY_RAIL_ITEMS.find((s) => s.key === strategySubTab)?.label ?? "Semáforo"}`
+        : workspaceView === "MATURITIES"
+          ? "Vencimientos y Licitaciones"
+          : workspaceView === "VOLUME"
+            ? "Volumen Operado"
+            : "Cartera";
 
-      {/* Main Workspace */}
-      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 px-4 py-5 sm:px-6">
-        {feedError && (
-          <div
-            role="alert"
-            className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800"
+  const priceModeGroup = (
+    <div
+      className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
+      role="group"
+      aria-label="Precio de mercado de referencia"
+    >
+      <button
+        id="btn-price-ask"
+        type="button"
+        title="Ordenar por mejor Long contra punta vendedora (Ask)"
+        onClick={() => handleChangePriceMode("ask")}
+        className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+          priceMode === "ask"
+            ? "bg-[var(--signal-pos)] text-white shadow-xs"
+            : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+        }`}
+      >
+        ASK
+      </button>
+      <button
+        id="btn-price-mid"
+        type="button"
+        title="Valuar contra precio medio (Mid)"
+        onClick={() => handleChangePriceMode("mid")}
+        className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+          priceMode === "mid"
+            ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+            : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+        }`}
+      >
+        MID
+      </button>
+      <button
+        id="btn-price-bid"
+        type="button"
+        title="Ordenar por mejor Short contra punta compradora (Bid)"
+        onClick={() => handleChangePriceMode("bid")}
+        className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+          priceMode === "bid"
+            ? "bg-[var(--signal-neg)] text-white shadow-xs"
+            : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+        }`}
+      >
+        BID
+      </button>
+    </div>
+  );
+
+  const feedStatusBadge = (
+    <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-xs">
+      <span
+        className={`h-2 w-2 rounded-full ${
+          feedError
+            ? "bg-[var(--signal-neg)]"
+            : isLoadingQuotes
+              ? "bg-[var(--signal-warn)]"
+              : "bg-[var(--signal-pos)]"
+        }`}
+      />
+      <span className="hidden font-mono text-[11px] uppercase text-[var(--ink-secondary)] sm:inline">
+        {feedSource}
+      </span>
+      <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
+        {updatedAt ? formatTimeAR(updatedAt) : "cargando…"}
+      </span>
+      <button
+        id="btn-refresh-prices"
+        type="button"
+        onClick={handleManualRefresh}
+        disabled={isLoadingQuotes}
+        title="Actualizar cotizaciones ahora"
+        aria-label="Actualizar cotizaciones ahora"
+        className="ml-0.5 rounded p-0.5 text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer disabled:opacity-50"
+      >
+        <RefreshCw
+          className={`h-3.5 w-3.5 ${isLoadingQuotes ? "animate-spin" : ""}`}
+        />
+      </button>
+    </div>
+  );
+
+  const quickThemePills = (
+    <div
+      className="hidden items-center gap-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 lg:inline-flex"
+      role="group"
+      aria-label="Estudio Visual rápido"
+    >
+      {THEME_PILLS.map((t) => {
+        const active = uiPrefs.theme === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => handleChangeTheme(t.id)}
+            title={`Tema: ${t.label}`}
+            aria-label={`Tema ${t.label}`}
+            className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[11px] font-medium transition-colors cursor-pointer 2xl:px-2 ${
+              active
+                ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+            }`}
           >
-            <span>
-              No se pudo actualizar el feed de precios ({feedError}). Mostrando última valuación disponible.
-            </span>
+            <span
+              className="h-2.5 w-2.5 rounded-full border border-black/20"
+              style={{ backgroundColor: t.dot }}
+            />
+            <span className="hidden 2xl:inline">{t.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const isRailLayout = uiPrefs.layout === "rail";
+
+  const marketRibbon = (
+    <MarketPulseBar
+      fx={liveFx}
+      cerValue={headerCerValue}
+      cerDate={headerCerDate}
+      isCerStale={isCerStale}
+      tamarValue={headerTamarValue}
+      tamarDate={headerTamarDate}
+      isTamarStale={isTamarStale}
+      fxA3500Value={headerFxValue}
+      fxA3500Date={headerFxDate}
+      isFxStale={isFxStale}
+      medianLegislationSpreadBps={
+        analytics.sovereignStats.medianLegislationSpreadBps
+      }
+      caucion={marketExtra?.caucion}
+      embiBps={effectiveEmbiBps}
+      embiSource={marketExtra?.embiSource}
+      usdYieldConvention={usdYieldConvention}
+    />
+  );
+
+  return (
+    <div
+      className={`turbonos-shell min-h-screen bg-[var(--surface-canvas)] text-[var(--ink-primary)] ${
+        isRailLayout ? "flex" : "flex flex-col"
+      }`}
+    >
+      {/* Rail lateral sticky (solo en layout "rail", desktop >= lg) */}
+      {isRailLayout && (
+        <aside
+          aria-label="Navegación lateral"
+          className={`surface-rail sticky top-0 hidden h-screen shrink-0 flex-col border-r border-[var(--border-hairline)] transition-[width] duration-200 lg:flex ${
+            isRailCollapsed ? "w-[68px]" : "w-[232px]"
+          }`}
+          style={{
+            backgroundColor: "var(--surface-rail)",
+            color: "var(--ink-rail)",
+          }}
+        >
+          {/* Brand + collapse */}
+          <div className="flex h-12 items-center justify-between border-b border-black/10 px-3.5">
+            {!isRailCollapsed ? (
+              <div className="flex items-baseline gap-2 overflow-hidden">
+                <span className="font-display text-lg font-medium tracking-[0.04em] whitespace-nowrap">
+                  TURBONOS
+                </span>
+                <span
+                  className="font-mono text-[10px] uppercase tracking-wider opacity-60"
+                  style={{ color: "var(--ink-rail-muted)" }}
+                >
+                  AR
+                </span>
+              </div>
+            ) : (
+              <span className="font-display mx-auto text-lg font-semibold">
+                T
+              </span>
+            )}
             <button
               type="button"
-              onClick={handleManualRefresh}
-              className="font-semibold underline hover:text-rose-950 cursor-pointer"
+              onClick={() => setIsRailCollapsed((c) => !c)}
+              aria-label={
+                isRailCollapsed ? "Expandir barra lateral" : "Colapsar barra lateral"
+              }
+              title={isRailCollapsed ? "Expandir rail" : "Colapsar rail"}
+              className={`rounded-md p-1 transition-colors hover:bg-black/10 cursor-pointer ${
+                isRailCollapsed ? "hidden" : ""
+              }`}
+              style={{ color: "var(--ink-rail-muted)" }}
             >
-              Reintentar
+              <ChevronLeft className="h-4 w-4" />
             </button>
           </div>
-        )}
 
-        {/* Barra de pulso de mercado (6 KPIs + Mapa táctico diario colapsable) */}
-        <MarketPulseBar
-          fx={liveFx}
-          cerValue={headerCerValue}
-          cerDate={headerCerDate}
-          isCerStale={isCerStale}
-          tamarValue={headerTamarValue}
-          tamarDate={headerTamarDate}
-          isTamarStale={isTamarStale}
-          fxA3500Value={headerFxValue}
-          fxA3500Date={headerFxDate}
-          isFxStale={isFxStale}
-          medianLegislationSpreadBps={
-            analytics.sovereignStats.medianLegislationSpreadBps
-          }
-          caucion={marketExtra?.caucion}
-          embiBps={effectiveEmbiBps}
-          embiSource={marketExtra?.embiSource}
-          valuations={valuations}
-          usdYieldConvention={usdYieldConvention}
-          onOpenDetail={setSelectedTicker}
-        />
-
-        {/* Navegación principal: Monitoreo | Estrategias | Vencimientos | Operado | Cartera */}
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div
-              className="inline-flex flex-wrap items-center rounded-xl border border-slate-200/90 bg-white p-1 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
-              role="tablist"
-              aria-label="Sección principal"
+          {/* Search trigger */}
+          <div className="px-2.5 pt-3 pb-2">
+            <button
+              id="btn-open-cmdk"
+              type="button"
+              onClick={() => setIsCmdkOpen(true)}
+              className={`flex w-full items-center gap-2 rounded-lg border border-current/15 px-2.5 py-1.5 text-xs transition-colors hover:bg-black/5 cursor-pointer ${
+                isRailCollapsed ? "justify-center px-0" : "justify-between"
+              }`}
+              style={{ color: "var(--ink-rail-muted)" }}
+              title="Buscar bonos, vistas o temas (⌘K)"
             >
-              <button
-                id="workspace-tab-monitor"
-                type="button"
-                role="tab"
-                aria-selected={workspaceView === "MONITOR"}
-                onClick={() => setWorkspaceView("MONITOR")}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                  workspaceView === "MONITOR"
-                    ? "bg-slate-900 text-white shadow-xs"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                Monitoreo
-              </button>
-              <button
-                id="workspace-tab-strategies"
-                type="button"
-                role="tab"
-                aria-selected={workspaceView === "STRATEGIES"}
-                onClick={() => setWorkspaceView("STRATEGIES")}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                  workspaceView === "STRATEGIES"
-                    ? "bg-slate-900 text-white shadow-xs"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                Estrategias
-              </button>
-              <button
-                id="workspace-tab-maturities"
-                type="button"
-                role="tab"
-                aria-selected={workspaceView === "MATURITIES"}
-                onClick={() => setWorkspaceView("MATURITIES")}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                  workspaceView === "MATURITIES"
-                    ? "bg-slate-900 text-white shadow-xs"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                Vencimientos
-              </button>
-              <button
-                id="workspace-tab-volume"
-                type="button"
-                role="tab"
-                aria-selected={workspaceView === "VOLUME"}
-                onClick={() => setWorkspaceView("VOLUME")}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                  workspaceView === "VOLUME"
-                    ? "bg-slate-900 text-white shadow-xs"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                Operado
-              </button>
-              <button
-                id="workspace-tab-portfolio"
-                type="button"
-                role="tab"
-                aria-selected={workspaceView === "PORTFOLIO"}
-                onClick={() => setWorkspaceView("PORTFOLIO")}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                  workspaceView === "PORTFOLIO"
-                    ? "bg-slate-900 text-white shadow-xs"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                Cartera
-                {portfolioPositions.length > 0 && (
-                  <span className="ml-1.5 rounded bg-white/20 px-1 font-mono text-[10px]">
-                    {portfolioPositions.length}
-                  </span>
-                )}
-              </button>
-            </div>
-
-            {(workspaceView === "MONITOR" || workspaceView === "STRATEGIES") &&
-              globalScenario.discountCurveMode &&
-              globalScenario.discountCurveMode !== "flat" && (
-                <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-[11px] text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
-                  {discountTermStructure.summary.summaryLabel}
-                </span>
+              <span className="flex items-center gap-2">
+                <Search className="h-3.5 w-3.5 shrink-0" />
+                {!isRailCollapsed && <span>Buscar…</span>}
+              </span>
+              {!isRailCollapsed && (
+                <kbd className="rounded border border-current/20 px-1 py-0.5 font-mono text-[10px]">
+                  ⌘K
+                </kbd>
               )}
+            </button>
           </div>
 
+          {/* Primary Navigation */}
+          <nav
+            aria-label="Sección principal"
+            role="tablist"
+            className="flex-1 overflow-y-auto px-2 py-1"
+          >
+            <div className="flex flex-col gap-0.5">
+              {WORKSPACE_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const active = workspaceView === item.key;
+                return (
+                  <div key={item.key}>
+                    <button
+                      id={`workspace-tab-${item.key.toLowerCase()}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => navigateTo(item.key)}
+                      title={isRailCollapsed ? item.label : undefined}
+                      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                        isRailCollapsed ? "justify-center px-0" : "justify-between"
+                      } ${active ? "shadow-xs" : "hover:bg-black/5"}`}
+                      style={
+                        active
+                          ? {
+                              backgroundColor: "var(--brand-accent)",
+                              color: "var(--brand-ink-on)",
+                            }
+                          : { color: "var(--ink-rail)" }
+                      }
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon className="h-4 w-4 shrink-0" />
+                        {!isRailCollapsed && <span>{item.label}</span>}
+                      </span>
+                      {!isRailCollapsed && item.badge !== undefined && (
+                        <span className="rounded-full bg-current/15 px-1.5 py-0.5 font-mono text-[10px] leading-none">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+
+                    {/* Contextual sub-list inside rail */}
+                    {!isRailCollapsed && active && item.key === "MONITOR" && (
+                      <div className="mt-1 mb-2 ml-4 flex flex-col gap-0.5 border-l border-current/15 pl-2.5">
+                        {NAV_TABS.map((tab) => {
+                          const subActive = activeTab === tab.key;
+                          return (
+                            <button
+                              key={tab.key}
+                              type="button"
+                              onClick={() => navigateTo("MONITOR", tab.key)}
+                              className={`flex items-center rounded-md px-2 py-1 text-left text-[11px] transition-colors cursor-pointer ${
+                                subActive
+                                  ? "font-semibold bg-black/10"
+                                  : "opacity-75 hover:opacity-100 hover:bg-black/5"
+                              }`}
+                              style={{ color: "var(--ink-rail)" }}
+                            >
+                              {tab.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {!isRailCollapsed && active && item.key === "STRATEGIES" && (
+                      <div className="mt-1 mb-2 ml-4 flex flex-col gap-0.5 border-l border-current/15 pl-2.5">
+                        {STRATEGY_RAIL_ITEMS.map((sub) => {
+                          const subActive = strategySubTab === sub.key;
+                          return (
+                            <button
+                              key={sub.key}
+                              type="button"
+                              onClick={() =>
+                                navigateTo("STRATEGIES", undefined, sub.key)
+                              }
+                              className={`flex items-center rounded-md px-2 py-1 text-left text-[11px] transition-colors cursor-pointer ${
+                                subActive
+                                  ? "font-semibold bg-black/10"
+                                  : "opacity-75 hover:opacity-100 hover:bg-black/5"
+                              }`}
+                              style={{ color: "var(--ink-rail)" }}
+                            >
+                              {sub.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </nav>
+
+          {/* Footer: expand (if collapsed), layout switch, theme dots, settings */}
+          <div className="flex flex-col gap-2 border-t border-black/10 p-2.5">
+            {isRailCollapsed ? (
+              <button
+                type="button"
+                onClick={() => setIsRailCollapsed(false)}
+                aria-label="Expandir barra lateral"
+                className="mx-auto rounded-md p-1.5 hover:bg-black/10 cursor-pointer"
+                style={{ color: "var(--ink-rail-muted)" }}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            ) : (
+              <div className="flex items-center justify-between gap-1 px-1">
+                <div className="flex items-center gap-1.5" aria-label="Selector de tema">
+                  {THEME_PILLS.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => handleChangeTheme(t.id)}
+                      title={`Tema: ${t.label}`}
+                      aria-label={`Tema ${t.label}`}
+                      className={`h-4 w-4 rounded-full border transition-transform cursor-pointer ${
+                        uiPrefs.theme === t.id
+                          ? "scale-110 border-current ring-2 ring-current/30"
+                          : "border-black/25 opacity-75 hover:opacity-100"
+                      }`}
+                      style={{ backgroundColor: t.dot }}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleChangeLayout("topbar")}
+                  title="Cambiar a layout Barra Superior"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10px] hover:bg-black/10 cursor-pointer"
+                  style={{ color: "var(--ink-rail-muted)" }}
+                >
+                  <PanelTop className="h-3 w-3" />
+                  Top
+                </button>
+              </div>
+            )}
+
+            <button
+              id="btn-open-settings"
+              type="button"
+              onClick={() => setIsSettingsOpen(true)}
+              className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-black/10 cursor-pointer ${
+                isRailCollapsed ? "justify-center px-0" : ""
+              }`}
+              style={{ color: "var(--ink-rail)" }}
+              title="Estudio Visual, costos y conector Primary"
+            >
+              <Settings2 className="h-4 w-4 shrink-0" />
+              {!isRailCollapsed && <span>Ajustes y Estudio</span>}
+            </button>
+          </div>
+        </aside>
+      )}
+
+      {/* Content Column (Full width in topbar, right of rail in rail) */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {isRailLayout ? (
+          /* Compact Utility Bar (48px, single row on desktop) */
+          <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]/95 backdrop-blur-sm">
+            <div className="mx-auto flex h-12 w-full max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="font-display text-base font-medium tracking-[0.04em] text-[var(--ink-primary)] lg:hidden">
+                  TURBONOS
+                </span>
+                <h1 className="font-display truncate text-base font-medium text-[var(--ink-primary)] sm:text-[17px]">
+                  {activeSectionTitle}
+                </h1>
+                <span className="hidden whitespace-nowrap font-mono text-[11px] text-[var(--ink-muted)] 2xl:inline">
+                  · {catalog.length} bonos + {PROVINCIALES_CATALOG.length} prov.
+                </span>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCmdkOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer lg:hidden"
+                  aria-label="Abrir buscador"
+                >
+                  <Search className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">⌘K</span>
+                </button>
+                {quickThemePills}
+                {priceModeGroup}
+                <div className="hidden items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-muted)] md:flex">
+                  <Calendar className="h-3.5 w-3.5" />
+                  <span>T+1</span>
+                  <span className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
+                    {formatDateAR(settlementDateISO)}
+                  </span>
+                </div>
+                {feedStatusBadge}
+              </div>
+            </div>
+
+            {/* Mobile/tablet workspace switcher when rail is hidden */}
+            <nav
+              aria-label="Secciones móviles"
+              className="flex gap-1 overflow-x-auto border-t border-[var(--border-hairline)] px-4 py-1.5 lg:hidden no-scrollbar"
+            >
+              {WORKSPACE_ITEMS.map((item) => {
+                const active = workspaceView === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => navigateTo(item.key)}
+                    className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                      active
+                        ? "accent-solid"
+                        : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                className="shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] cursor-pointer"
+              >
+                Ajustes
+              </button>
+            </nav>
+          </header>
+        ) : (
+          /* Single-row Institutional Topbar Header (layout "topbar") */
+          <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]/95 backdrop-blur-sm">
+            <div className="mx-auto flex min-h-13 w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-2 lg:flex-nowrap sm:px-6">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex shrink-0 items-baseline gap-2">
+                  <h1 className="font-display text-lg font-semibold tracking-[0.06em] text-[var(--ink-primary)]">
+                    TURBONOS
+                  </h1>
+                  <span className="hidden whitespace-nowrap font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)] 2xl:inline">
+                    {catalog.length} bonos
+                  </span>
+                </div>
+
+                <nav
+                  role="tablist"
+                  aria-label="Sección principal"
+                  className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5"
+                >
+                  {WORKSPACE_ITEMS.map((item) => {
+                    const active = workspaceView === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        id={`workspace-tab-${item.key.toLowerCase()}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => navigateTo(item.key)}
+                        className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? "accent-solid shadow-xs"
+                            : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                        }`}
+                      >
+                        {item.label}
+                        {item.badge !== undefined && (
+                          <span className="ml-1 rounded bg-current/15 px-1 font-mono text-[10px]">
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  id="btn-open-cmdk"
+                  type="button"
+                  onClick={() => setIsCmdkOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-primary)] cursor-pointer"
+                  title="Buscar bonos, vistas o temas (⌘K)"
+                >
+                  <Search className="h-3.5 w-3.5" />
+                  <span className="hidden 2xl:inline">Buscar</span>
+                  <kbd className="rounded border border-[var(--border-hairline)] px-1 font-mono text-[10px]">
+                    ⌘K
+                  </kbd>
+                </button>
+                {quickThemePills}
+                {priceModeGroup}
+                <div className="hidden items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-muted)] 2xl:flex">
+                  <Calendar className="h-3.5 w-3.5" />
+                  <span>T+1</span>
+                  <span className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
+                    {formatDateAR(settlementDateISO)}
+                  </span>
+                </div>
+                {feedStatusBadge}
+                <button
+                  type="button"
+                  onClick={() => handleChangeLayout("rail")}
+                  title="Cambiar a layout Rail Lateral"
+                  aria-label="Cambiar a layout Rail Lateral"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-xs text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+                >
+                  <LayoutPanelLeft className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline">Rail</span>
+                </button>
+                <button
+                  id="btn-open-settings"
+                  type="button"
+                  onClick={() => setIsSettingsOpen(true)}
+                  title="Estudio Visual, costos y conector Primary"
+                  aria-label="Ajustes y Estudio Visual"
+                  className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1.5 text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+                >
+                  <Settings2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </header>
+        )}
+
+        {/* Single-line Macro Ticker Ribbon (44px) */}
+        {marketRibbon}
+
+        {/* Main Workspace */}
+        <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-3.5 px-4 py-4 sm:px-6">
+          {feedError && (
+            <div
+              role="alert"
+              className="flex items-center justify-between rounded-lg border border-[var(--signal-neg)]/30 bg-[var(--signal-neg-soft)] px-4 py-2 text-xs text-[var(--signal-neg)]"
+            >
+              <span>
+                No se pudo actualizar el feed de precios ({feedError}). Mostrando última valuación disponible.
+              </span>
+              <button
+                type="button"
+                onClick={handleManualRefresh}
+                className="font-semibold underline cursor-pointer"
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
+
+          {/* Strip horizontal de familias en Monitoreo (siempre visible en topbar y mobile, compacto en rail) */}
           {workspaceView === "MONITOR" && (
             <nav
               aria-label="Vistas de monitoreo por familia"
-              className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200/90 bg-white p-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+              className={`flex gap-1 overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-card)] no-scrollbar ${
+                isRailLayout ? "lg:hidden" : ""
+              }`}
             >
               {NAV_TABS.map((tab) => {
                 const isActive = activeTab === tab.key;
@@ -1113,11 +1633,11 @@ export function TurbonosApp({
                     id={`nav-tab-${tab.key.toLowerCase()}`}
                     type="button"
                     aria-current={isActive ? "page" : undefined}
-                    onClick={() => setActiveTab(tab.key)}
+                    onClick={() => navigateTo("MONITOR", tab.key)}
                     className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                       isActive
-                        ? "bg-[#0F4C81] text-white shadow-xs"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        ? "accent-solid shadow-xs"
+                        : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
                     }`}
                   >
                     {tab.label}
@@ -1126,158 +1646,168 @@ export function TurbonosApp({
               })}
             </nav>
           )}
-        </div>
 
-        {/* Panel superior colapsable — Capa 2 (Escenario Global, Curvas, Presets y Share) */}
-        {(workspaceView === "MONITOR" || workspaceView === "STRATEGIES") && (
-          <GlobalScenarioPanel
-            rem={activeBaseRem}
-            rawRem={effectiveRem}
-            globalScenario={globalScenario}
-            defaultDiscountMode={DEFAULT_APP_DISCOUNT_MODE}
-            marketImpliedMeta={marketImpliedCurves.meta}
-            liveFx={liveFx}
-            overridesByTicker={overridesByTicker}
-            discountCurveSummary={discountTermStructure.summary}
-            catalogCount={catalog.length}
-            onUpdateGlobal={handleUpdateGlobal}
-            onSwitchDiscountMode={handleSwitchDiscountMode}
-            onSwitchMarketDevalSource={handleSwitchMarketDevalSource}
-            onRestoreRem={handleRestoreBase}
-            onImportScenario={handleImportScenario}
-          />
-        )}
+          {/* Panel superior colapsable — Escenario Global */}
+          {(workspaceView === "MONITOR" || workspaceView === "STRATEGIES") && (
+            <GlobalScenarioPanel
+              rem={activeBaseRem}
+              rawRem={effectiveRem}
+              globalScenario={globalScenario}
+              defaultDiscountMode={DEFAULT_APP_DISCOUNT_MODE}
+              marketImpliedMeta={marketImpliedCurves.meta}
+              liveFx={liveFx}
+              overridesByTicker={overridesByTicker}
+              discountCurveSummary={discountTermStructure.summary}
+              catalogCount={catalog.length}
+              onUpdateGlobal={handleUpdateGlobal}
+              onSwitchDiscountMode={handleSwitchDiscountMode}
+              onSwitchMarketDevalSource={handleSwitchMarketDevalSource}
+              onRestoreRem={handleRestoreBase}
+              onImportScenario={handleImportScenario}
+            />
+          )}
 
-        {workspaceView === "PORTFOLIO" ? (
-          <PortfolioView
-            positions={portfolioPositions}
-            catalog={catalog}
-            valuations={valuations}
-            quotes={quotes}
-            liveFx={liveFx}
-            valuationDateISO={valuationDateISO}
-            primaryConfig={primaryConfig}
-            onUpsertPosition={handleUpsertPosition}
-            onRemovePosition={handleRemovePosition}
-            onChangePrimaryConfig={handleChangePrimaryConfig}
-            onSelectBond={setSelectedTicker}
-          />
-        ) : workspaceView === "MATURITIES" ? (
-          <MaturitiesView
-            analytics={maturitiesAnalytics}
-            lawFilter={lawFilter}
-            onChangeLawFilter={setLawFilter}
-            auctions={TREASURY_AUCTIONS}
-            valuations={valuations}
-            onSelectBond={setSelectedTicker}
-          />
-        ) : workspaceView === "VOLUME" ? (
-          <VolumeView
-            analytics={volumeAnalytics}
-            familyAvgVolume20d={historyData?.familyAvgVolume20dArsM}
-            familyAvgVolumeSource={historyData?.familyAvgVolumeSource}
-            statsByTicker={historyData?.statsByTicker}
-            onSelectBond={setSelectedTicker}
-          />
-        ) : workspaceView === "STRATEGIES" ? (
-          <StrategiesView
-            analytics={strategiesAnalytics}
-            valuations={valuations}
-            catalog={catalog}
-            quotes={quotes}
-            rofexData={rofexData}
-            syntheticsOverrides={syntheticsOverrides}
-            onUpdateSyntheticsOverrides={handleUpdateSyntheticsOverrides}
-            onResetSyntheticsOverrides={handleResetSyntheticsOverrides}
-            executionCosts={executionCosts}
-            onChangeExecutionCosts={handleChangeExecutionCosts}
-            liveFx={liveFx}
-            fxBasis={carryFxBasis}
-            includeAllArs={carryIncludeAllArs}
-            customTargetFx12m={carryCustomTargetFx12m}
-            onChangeFxBasis={setCarryFxBasis}
-            onChangeIncludeAllArs={setCarryIncludeAllArs}
-            onChangeCustomTargetFx12m={setCarryCustomTargetFx12m}
-            marketExtra={marketExtra}
-            valuationDateISO={valuationDateISO}
-            corporateRows={corporateRows}
-            onSelectBond={setSelectedTicker}
-          />
-        ) : activeTab === "ALL" ? (
-          <>
-            {/* Tabla principal DCF con favoritos, MD, TIR nativa, Edge en pb y costos BYMA */}
-            <ValuationTable
+          {workspaceView === "PORTFOLIO" ? (
+            <PortfolioView
+              positions={portfolioPositions}
+              catalog={catalog}
               valuations={valuations}
-              selectedTicker={selectedTicker}
-              priceMode={deferredPriceMode}
-              isLoadingQuotes={isLoadingQuotes}
+              quotes={quotes}
+              liveFx={liveFx}
+              valuationDateISO={valuationDateISO}
+              onUpsertPosition={handleUpsertPosition}
+              onRemovePosition={handleRemovePosition}
+              onOpenSettings={() => setIsSettingsOpen(true)}
               onSelectBond={setSelectedTicker}
-              favorites={favorites}
-              onToggleFavorite={handleToggleFavorite}
-              usdYieldConvention={usdYieldConvention}
+            />
+          ) : workspaceView === "MATURITIES" ? (
+            <MaturitiesView
+              analytics={maturitiesAnalytics}
+              lawFilter={lawFilter}
+              onChangeLawFilter={setLawFilter}
+              auctions={TREASURY_AUCTIONS}
+              valuations={valuations}
+              onSelectBond={setSelectedTicker}
+            />
+          ) : workspaceView === "VOLUME" ? (
+            <VolumeView
+              analytics={volumeAnalytics}
+              familyAvgVolume20d={historyData?.familyAvgVolume20dArsM}
+              familyAvgVolumeSource={historyData?.familyAvgVolumeSource}
+              statsByTicker={historyData?.statsByTicker}
+              onSelectBond={setSelectedTicker}
+            />
+          ) : workspaceView === "STRATEGIES" ? (
+            <StrategiesView
+              analytics={strategiesAnalytics}
+              valuations={valuations}
+              catalog={catalog}
+              quotes={quotes}
+              rofexData={rofexData}
+              syntheticsOverrides={syntheticsOverrides}
+              onUpdateSyntheticsOverrides={handleUpdateSyntheticsOverrides}
+              onResetSyntheticsOverrides={handleResetSyntheticsOverrides}
               executionCosts={executionCosts}
               onChangeExecutionCosts={handleChangeExecutionCosts}
+              liveFx={liveFx}
+              fxBasis={carryFxBasis}
+              includeAllArs={carryIncludeAllArs}
+              customTargetFx12m={carryCustomTargetFx12m}
+              onChangeFxBasis={setCarryFxBasis}
+              onChangeIncludeAllArs={setCarryIncludeAllArs}
+              onChangeCustomTargetFx12m={setCarryCustomTargetFx12m}
+              marketExtra={marketExtra}
+              valuationDateISO={valuationDateISO}
+              corporateRows={corporateRows}
+              activeSubTab={strategySubTab}
+              onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
+              onSelectBond={setSelectedTicker}
             />
-
-            {/* Gráfico comparativo Top Longs vs Top Shorts (Recharts) */}
-            <section
-              aria-label="Top oportunidades Long y Short por edge porcentual"
-              className="rounded-xl border border-slate-200/90 bg-white px-4 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-5"
-            >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <BarChart3 className="h-4 w-4 text-[#0F4C81]" />
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-                    Top Oportunidades Long (vs Ask) &amp; Short (vs Bid)
-                  </h2>
-                </div>
-                <div className="flex items-center gap-3 text-[11px] text-slate-500">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />
-                    Long (VP &gt; Ask)
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-rose-600" />
-                    Short (Bid &gt; VP)
-                  </span>
-                  <span className="hidden text-slate-400 sm:inline">
-                    · Clic en una barra para abrir el Drawer
-                  </span>
-                </div>
-              </div>
-              <UpsideComparisonChart
+          ) : activeTab === "ALL" ? (
+            <>
+              <ValuationTable
                 valuations={valuations}
+                selectedTicker={selectedTicker}
+                priceMode={deferredPriceMode}
+                isLoadingQuotes={isLoadingQuotes}
                 onSelectBond={setSelectedTicker}
+                favorites={favorites}
+                onToggleFavorite={handleToggleFavorite}
+                usdYieldConvention={usdYieldConvention}
+                usdPriceBasis={usdPriceBasis}
+                onChangeUsdPriceBasis={setUsdPriceBasis}
+                executionCosts={executionCosts}
+                onChangeExecutionCosts={handleChangeExecutionCosts}
               />
-            </section>
-          </>
-        ) : (
-          <FamilyMonitorView
-            family={activeTab}
-            valuations={valuations}
-            analytics={analytics}
-            quotes={quotes}
-            provinciales={PROVINCIALES_CATALOG}
-            usdPriceBasis={usdPriceBasis}
-            usdYieldConvention={usdYieldConvention}
-            onChangeUsdPriceBasis={setUsdPriceBasis}
-            onChangeUsdYieldConvention={setUsdYieldConvention}
-            favorites={favorites}
-            onToggleFavorite={handleToggleFavorite}
-            tamarSpotTNA={headerTamarValue}
-            caucion1dTna={marketExtra?.caucion.d1Tna}
-            ustSpreads={ustSpreads}
-            zSpreads={zSpreads}
-            corporateRows={corporateRows}
-            historyData={historyData}
-            auctions={TREASURY_AUCTIONS}
-            canjePct={liveFx.canjePct}
-            onSelectBond={setSelectedTicker}
-          />
-        )}
-      </main>
 
-      {/* Panel lateral (Drawer) — Calculadora + Sensibilidad + Reinversión + Capa 3 */}
+              {/* Heatmap táctico diario (exclusivo de Monitoreo, colapsado por defecto) */}
+              <DailyHeatmapPanel
+                valuations={valuations}
+                usdYieldConvention={usdYieldConvention}
+                onOpenDetail={setSelectedTicker}
+                defaultOpen={false}
+              />
+
+              <section
+                aria-label="Top oportunidades Long y Short por edge porcentual"
+                className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-4 py-4 shadow-[var(--shadow-card)] sm:px-5"
+              >
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <BarChart3 className="h-4 w-4 text-[var(--brand-accent)]" />
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                      Top Oportunidades Long (vs Ask) &amp; Short (vs Bid)
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-3 text-[11px] text-[var(--ink-muted)]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-[var(--signal-pos)]" />
+                      Long (VP &gt; Ask)
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-[var(--signal-neg)]" />
+                      Short (Bid &gt; VP)
+                    </span>
+                    <span className="hidden opacity-75 sm:inline">
+                      · Clic en una barra para abrir el Drawer
+                    </span>
+                  </div>
+                </div>
+                <UpsideComparisonChart
+                  valuations={valuations}
+                  onSelectBond={setSelectedTicker}
+                />
+              </section>
+            </>
+          ) : (
+            <FamilyMonitorView
+              family={activeTab}
+              valuations={valuations}
+              analytics={analytics}
+              quotes={quotes}
+              provinciales={PROVINCIALES_CATALOG}
+              usdPriceBasis={usdPriceBasis}
+              usdYieldConvention={usdYieldConvention}
+              onChangeUsdPriceBasis={setUsdPriceBasis}
+              onChangeUsdYieldConvention={setUsdYieldConvention}
+              favorites={favorites}
+              onToggleFavorite={handleToggleFavorite}
+              tamarSpotTNA={headerTamarValue}
+              caucion1dTna={marketExtra?.caucion.d1Tna}
+              ustSpreads={ustSpreads}
+              zSpreads={zSpreads}
+              corporateRows={corporateRows}
+              historyData={historyData}
+              executionCosts={executionCosts}
+              canjePct={liveFx.canjePct}
+              onNavigateMaturities={() => navigateTo("MATURITIES")}
+              onSelectBond={setSelectedTicker}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Panel lateral (Drawer) — Calculadora + Sensibilidad + Reinversión + Ajustes por bono */}
       <BondDetailDrawer
         valuation={selectedValuation}
         catalog={catalog}
@@ -1316,6 +1846,55 @@ export function TurbonosApp({
         onUpdateOverride={handleUpdateOverride}
         onClearOverride={handleClearOverride}
         onClose={() => setSelectedTicker(null)}
+      />
+
+      {/* Command Palette (Cmd+K / Ctrl+K) */}
+      <CommandPalette
+        isOpen={isCmdkOpen}
+        valuations={valuations}
+        onClose={() => setIsCmdkOpen(false)}
+        onSelectBond={(ticker) => {
+          setSelectedTicker(ticker);
+          setIsCmdkOpen(false);
+        }}
+        onNavigateMonitor={(family) => {
+          navigateTo("MONITOR", family);
+          setIsCmdkOpen(false);
+        }}
+        onNavigateStrategy={(sub) => {
+          navigateTo("STRATEGIES", undefined, sub as StrategyTab);
+          setIsCmdkOpen(false);
+        }}
+        onNavigateWorkspace={(view) => {
+          navigateTo(view);
+          setIsCmdkOpen(false);
+        }}
+        onChangeTheme={(theme) => {
+          handleChangeTheme(theme);
+          setIsCmdkOpen(false);
+        }}
+        onChangeLayout={(layout) => {
+          handleChangeLayout(layout);
+          setIsCmdkOpen(false);
+        }}
+      />
+
+      {/* Modal de Ajustes, Estudio Visual y Conector Primary */}
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        uiPrefs={uiPrefs}
+        executionCosts={executionCosts}
+        usdPriceBasis={usdPriceBasis}
+        usdYieldConvention={usdYieldConvention}
+        primaryConfig={primaryConfig}
+        positions={portfolioPositions}
+        catalog={catalog}
+        onChangeUiPrefs={handleChangeUiPrefs}
+        onChangeExecutionCosts={handleChangeExecutionCosts}
+        onChangeUsdPriceBasis={setUsdPriceBasis}
+        onChangeUsdYieldConvention={setUsdYieldConvention}
+        onChangePrimaryConfig={handleChangePrimaryConfig}
+        onClose={() => setIsSettingsOpen(false)}
       />
     </div>
   );

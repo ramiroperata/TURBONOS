@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Star } from "lucide-react";
+import { ArrowRight, Star } from "lucide-react";
 import {
   CartesianGrid,
   ResponsiveContainer,
@@ -15,14 +15,15 @@ import type {
   BondValuation,
   CorporateBondRow,
   CrossCurveAnalytics,
+  ExecutionCostConfig,
   FamilyKey,
   HistoryApiResponse,
   MarketQuote,
   ProvincialBondItem,
-  TreasuryAuction,
   UsdPriceBasis,
   UsdYieldConvention,
 } from "@/types/turbonos";
+import { oneWayCostBps } from "@/engine/executionEngine";
 import {
   formatCompactVolume,
   formatDateAR,
@@ -32,7 +33,6 @@ import {
 } from "@/lib/format";
 import { YieldCurveChart } from "./YieldCurveChart";
 import { HistoricalYieldChart } from "./HistoricalYieldChart";
-import { AuctionPanel } from "./AuctionPanel";
 import { SovereignSignalsPanel } from "./SovereignSignalsPanel";
 import { DistressedPanel } from "./RiskPanels";
 
@@ -55,11 +55,14 @@ interface FamilyMonitorViewProps {
   zSpreads?: Record<string, number>;
   corporateRows?: CorporateBondRow[];
   historyData?: HistoryApiResponse | null;
-  auctions?: TreasuryAuction[];
+  executionCosts?: ExecutionCostConfig;
   /** Canje CCL/MEP en % (para avisar cuando se compara en MEP con canje alto). */
   canjePct?: number | null;
+  onNavigateMaturities?: () => void;
   onSelectBond: (ticker: string) => void;
 }
+
+type SovereignSubTab = "curve" | "signals" | "risk" | "history";
 
 /** Con canje por encima de este umbral, comparar TIRs en MEP distorsiona la lectura vs EMBI. */
 const CANJE_WARNING_PCT = 2;
@@ -102,13 +105,19 @@ export function FamilyMonitorView({
   zSpreads,
   corporateRows,
   historyData,
-  auctions,
+  executionCosts,
   canjePct = null,
+  onNavigateMaturities,
   onSelectBond,
 }: FamilyMonitorViewProps) {
   const [cerMode, setCerMode] = useState<"curve" | "vs_fixed">("curve");
   const [dlMode, setDlMode] = useState<"curve" | "vs_fixed">("curve");
   const [provMode, setProvMode] = useState<"ars" | "mep">("ars");
+  const [sovSubTab, setSovSubTab] = useState<SovereignSubTab>("curve");
+
+  const defaultCostPerLegPct = executionCosts
+    ? oneWayCostBps(executionCosts) / 100
+    : 0.25;
 
   const headline = analytics.headlinesByFamily[family];
 
@@ -479,11 +488,47 @@ export function FamilyMonitorView({
           </button>
         </div>
       )}
+      {family === "SOBERANOS" && (
+        <div
+          className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-card)]"
+          role="tablist"
+          aria-label="Secciones de Soberanos Hard Dollar"
+        >
+          {(
+            [
+              { id: "curve" as const, label: "Curva y Tabla" },
+              { id: "signals" as const, label: "Señales de Mesa" },
+              { id: "risk" as const, label: "Sensibilidad y Distressed" },
+              { id: "history" as const, label: "Histórico" },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              id={`sov-subtab-${t.id}`}
+              type="button"
+              role="tab"
+              aria-selected={sovSubTab === t.id}
+              onClick={() => setSovSubTab(t.id)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                sovSubTab === t.id
+                  ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
+                  : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {(family !== "SOBERANOS" || sovSubTab === "curve") && (
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
         {/* Encabezado con titular editorial y controles nativos */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5">
           <div>
-            <h2 className="text-sm font-bold text-slate-900">{titleByFamily[family]}</h2>
+            <h2 className="font-display text-lg font-medium tracking-tight text-slate-900">
+              {titleByFamily[family]}
+            </h2>
             <p className="mt-0.5 text-xs text-slate-600">{headline}</p>
           </div>
 
@@ -711,7 +756,7 @@ export function FamilyMonitorView({
                           </span>
                           {v.bond.law && (family === "SOBERANOS" || family === "BOPREAL") && (
                             <span
-                              className={`rounded px-1 py-0.5 font-mono text-[9px] font-semibold ${
+                              className={`rounded px-1 py-0.5 font-mono text-[10px] font-semibold ${
                                 v.bond.law === "NY"
                                   ? "bg-amber-50 text-amber-800 border border-amber-200"
                                   : "bg-sky-50 text-[#0F4C81] border border-sky-200"
@@ -727,7 +772,7 @@ export function FamilyMonitorView({
                                   ? "Indenture 2005: CACs más exigentes (85% agregado y 66,67% por serie). Más poder de bloqueo ante una reestructuración."
                                   : "Indenture 2016: CACs estándar (66,67% agregado y 50% por serie)."
                               }
-                              className={`rounded px-1 py-0.5 font-mono text-[9px] font-semibold border ${
+                              className={`rounded px-1 py-0.5 font-mono text-[10px] font-semibold border ${
                                 v.bond.indenture === "2005"
                                   ? "bg-violet-50 text-violet-800 border-violet-200"
                                   : "bg-slate-50 text-slate-500 border-slate-200"
@@ -868,18 +913,18 @@ export function FamilyMonitorView({
                           <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
                             {v.parityPct !== null ? formatPct(v.parityPct, 1) : "—"}
                           </td>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                          <td className="whitespace-nowrap px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
                             {ustSpreads?.[v.bond.ticker] != null
                               ? `${ustSpreads[v.bond.ticker].spreadOverUstBps > 0 ? "+" : ""}${ustSpreads[v.bond.ticker].spreadOverUstBps} pb`
                               : "—"}
                           </td>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                          <td className="whitespace-nowrap px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
                             {zSpreads?.[v.bond.ticker] != null
                               ? `${zSpreads[v.bond.ticker] > 0 ? "+" : ""}${zSpreads[v.bond.ticker]} pb`
                               : "—"}
                           </td>
                           <td
-                            className={`px-1.5 py-2 text-right font-mono tabular-nums ${
+                            className={`whitespace-nowrap px-1.5 py-2 text-right font-mono tabular-nums ${
                               (m?.spreadVsCurveBps ?? 0) > 25
                                 ? "font-semibold text-emerald-700"
                                 : (m?.spreadVsCurveBps ?? 0) < -25
@@ -914,9 +959,10 @@ export function FamilyMonitorView({
           </div>
         </div>
       </section>
+      )}
 
       {/* Bloques específicos inferiores */}
-      {family === "SOBERANOS" && (
+      {family === "SOBERANOS" && sovSubTab === "curve" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:col-span-5">
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -1082,7 +1128,7 @@ export function FamilyMonitorView({
         </section>
       )}
 
-      {(family === "CER" || family === "SOBERANOS") && (
+      {((family === "CER") || (family === "SOBERANOS" && sovSubTab === "risk")) && (
         <section className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
@@ -1190,48 +1236,59 @@ export function FamilyMonitorView({
         </section>
       )}
 
-      {family === "SOBERANOS" && (
+      {family === "SOBERANOS" && sovSubTab === "signals" && (
         <SovereignSignalsPanel
           valuations={valuations}
           quotes={quotes}
           seriesByTicker={historyData?.seriesByTicker}
           usdYieldConvention={usdYieldConvention}
+          defaultCostPerLegPct={defaultCostPerLegPct}
           onSelectBond={onSelectBond}
         />
       )}
 
-      {family === "SOBERANOS" && (
+      {family === "SOBERANOS" && sovSubTab === "risk" && (
         <DistressedPanel valuations={valuations} onSelectBond={onSelectBond} />
       )}
 
-      {historyData && familyRows.length > 0 && (
-        <HistoricalYieldChart
-          title={`Histórico · ${titleByFamily[family]}`}
-          tickers={familyRows.map((v) => v.bond.ticker)}
-          defaultSelected={familyRows.slice(0, 2).map((v) => v.bond.ticker)}
-          seriesByTicker={historyData.seriesByTicker}
-          statsByTicker={historyData.statsByTicker}
-          backend={historyData.backend}
-          snapshotDays={historyData.snapshotDays}
-          metricLabel={
-            family === "FIXED"
-              ? "TEM"
-              : family === "CER"
-                ? "TIR Real"
-                : family === "DL"
-                  ? "En USD"
-                  : "TIR TEA"
-          }
-          defaultRange="3M"
-        />
-      )}
+      {historyData &&
+        familyRows.length > 0 &&
+        (family !== "SOBERANOS" || sovSubTab === "history") && (
+          <HistoricalYieldChart
+            title={`Histórico · ${titleByFamily[family]}`}
+            tickers={familyRows.map((v) => v.bond.ticker)}
+            defaultSelected={familyRows.slice(0, 2).map((v) => v.bond.ticker)}
+            seriesByTicker={historyData.seriesByTicker}
+            statsByTicker={historyData.statsByTicker}
+            backend={historyData.backend}
+            snapshotDays={historyData.snapshotDays}
+            metricLabel={
+              family === "FIXED"
+                ? "TEM"
+                : family === "CER"
+                  ? "TIR Real"
+                  : family === "DL"
+                    ? "En USD"
+                    : "TIR TEA"
+            }
+            defaultRange="3M"
+          />
+        )}
 
-      {family === "FIXED" && auctions && auctions.length > 0 && (
-        <AuctionPanel
-          auctions={auctions}
-          valuations={valuations}
-          onSelectBond={onSelectBond}
-        />
+      {family === "FIXED" && onNavigateMaturities && (
+        <div className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-4 py-3 text-xs shadow-[var(--shadow-card)]">
+          <span className="text-[var(--ink-secondary)]">
+            El calendario y resultado de <strong>Licitaciones del Tesoro</strong> ahora vive centralizado en Vencimientos.
+          </span>
+          <button
+            type="button"
+            onClick={onNavigateMaturities}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-1.5 font-semibold text-[var(--brand-accent)] hover:bg-[var(--brand-soft)] cursor-pointer"
+          >
+            Ver licitaciones
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
     </div>
   );

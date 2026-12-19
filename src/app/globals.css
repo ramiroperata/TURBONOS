@@ -1,28 +1,331 @@
 @import "tailwindcss";
 
-:root {
-  --surface-canvas: #f6f7f9;
+/* =====================================================================
+ * TURBONOS Design System — 3 Curated Themes & Typography Pairings
+ * Default: Papel Editorial (Swiss private bank / FT paper warmth)
+ * ===================================================================== */
+
+:root,
+[data-theme="editorial"] {
+  --surface-canvas: #f6f4ee;
   --surface-panel: #ffffff;
-  --surface-subtle: #f1f4f8;
-  --border-hairline: #e2e8f0;
-  --border-strong: #cbd5e1;
+  --surface-subtle: #efece4;
+  --surface-elevated: #fcfbf8;
+  --surface-rail: #eeebe2;
+  --ink-rail: #171a1e;
+  --ink-rail-muted: #666d76;
+  --border-hairline: #e2ddd2;
+  --border-strong: #ccc5b6;
+  --ink-primary: #15181c;
+  --ink-secondary: #4a515a;
+  --ink-muted: #707782;
+  --brand-accent: #0e4a43;
+  --brand-accent-hover: #093630;
+  --brand-soft: #e6f0ee;
+  --brand-ink-on: #f8faf9;
+  --signal-pos: #147a53;
+  --signal-pos-soft: #e9f5ef;
+  --signal-neg: #b83232;
+  --signal-neg-soft: #fbeeee;
+  --signal-warn: #a86416;
+  --signal-warn-soft: #fbf3e6;
+  --font-display: var(--font-serif-editorial), Georgia, Cambria, serif;
+  --font-sans-active: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono-active: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
+  --shadow-card: 0 1px 2px rgba(21, 24, 28, 0.04), 0 0 0 1px rgba(21, 24, 28, 0.02);
+  --shadow-popover: 0 18px 40px -12px rgba(21, 24, 28, 0.16);
+  color-scheme: light;
+}
+
+[data-theme="terminal"] {
+  --surface-canvas: #f3f5f8;
+  --surface-panel: #ffffff;
+  --surface-subtle: #eaf0f6;
+  --surface-elevated: #f8fafc;
+  --surface-rail: #111720;
+  --ink-rail: #eef2f6;
+  --ink-rail-muted: #93a1b4;
+  --border-hairline: #dce3ec;
+  --border-strong: #c2cdd9;
   --ink-primary: #0f172a;
-  --ink-secondary: #475569;
+  --ink-secondary: #42526a;
   --ink-muted: #64748b;
-  --brand-navy: #0f4c81;
-  --brand-navy-hover: #0b3a63;
+  --brand-accent: #0f4c81;
+  --brand-accent-hover: #0a3962;
+  --brand-soft: #e8f1f9;
+  --brand-ink-on: #ffffff;
+  --signal-pos: #0c7a52;
+  --signal-pos-soft: #e7f6f0;
+  --signal-neg: #c42b3c;
+  --signal-neg-soft: #fdeeef;
+  --signal-warn: #b4690e;
+  --signal-warn-soft: #fef4e6;
+  --font-display: var(--font-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans-active: var(--font-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono-active: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-popover: 0 18px 42px -12px rgba(15, 23, 42, 0.2);
+  color-scheme: light;
+}
+
+[data-theme="obsidian"] {
+  --surface-canvas: #0d1114;
+  --surface-panel: #141a20;
+  --surface-subtle: #1b232b;
+  --surface-elevated: #182028;
+  --surface-rail: #090c0f;
+  --ink-rail: #e7ebf0;
+  --ink-rail-muted: #7c8999;
+  --border-hairline: #252f3a;
+  --border-strong: #344252;
+  --ink-primary: #e7ebf0;
+  --ink-secondary: #9ba7b5;
+  --ink-muted: #6e7b8a;
+  --brand-accent: #d5a13e;
+  --brand-accent-hover: #e3b456;
+  --brand-soft: rgba(213, 161, 62, 0.14);
+  --brand-ink-on: #14110b;
+  --signal-pos: #2fb886;
+  --signal-pos-soft: rgba(47, 184, 134, 0.14);
+  --signal-neg: #e05e5e;
+  --signal-neg-soft: rgba(224, 94, 94, 0.14);
+  --signal-warn: #d89b3c;
+  --signal-warn-soft: rgba(216, 155, 60, 0.14);
+  --font-display: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans-active: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono-active: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 2px 6px rgba(0, 0, 0, 0.25);
+  --shadow-popover: 0 24px 60px -12px rgba(0, 0, 0, 0.65);
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-background: var(--surface-canvas);
   --color-foreground: var(--ink-primary);
-  --font-sans: var(--font-sans-app), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-mono-app), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-sans-active), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-active), ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Display typography */
+.font-display {
+  font-family: var(--font-display);
 }
 
 /* Tabular numbers across all financial metrics and numeric inputs */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Reusable semantic surfaces */
+.surface-card {
+  background-color: var(--surface-panel);
+  border-color: var(--border-hairline);
+  box-shadow: var(--shadow-card);
+}
+
+.surface-rail {
+  background-color: var(--surface-rail);
+  color: var(--ink-rail);
+  border-color: var(--border-hairline);
+}
+
+.accent-solid {
+  background-color: var(--brand-accent);
+  color: var(--brand-ink-on);
+}
+
+.accent-solid:hover {
+  background-color: var(--brand-accent-hover);
+}
+
+/* Subtle brand harmonization for legacy #0F4C81 accents under Editorial & Obsidian */
+[data-theme="editorial"] .turbonos-shell .bg-\[\#0F4C81\] {
+  background-color: var(--brand-accent) !important;
+  color: var(--brand-ink-on) !important;
+}
+[data-theme="editorial"] .turbonos-shell .text-\[\#0F4C81\] {
+  color: var(--brand-accent) !important;
+}
+[data-theme="editorial"] .turbonos-shell .border-\[\#0F4C81\] {
+  border-color: var(--brand-accent) !important;
+}
+[data-theme="editorial"] .turbonos-shell .bg-slate-50,
+[data-theme="editorial"] .turbonos-shell .bg-slate-50\/80,
+[data-theme="editorial"] .turbonos-shell .bg-slate-50\/90,
+[data-theme="editorial"] .turbonos-shell .bg-slate-50\/70,
+[data-theme="editorial"] .turbonos-shell .bg-slate-50\/50,
+[data-theme="editorial"] .turbonos-shell .bg-slate-50\/40 {
+  background-color: var(--surface-subtle) !important;
+}
+[data-theme="editorial"] .turbonos-shell .border-slate-200,
+[data-theme="editorial"] .turbonos-shell .border-slate-200\/90,
+[data-theme="editorial"] .turbonos-shell .border-slate-200\/80,
+[data-theme="editorial"] .turbonos-shell .border-slate-100 {
+  border-color: var(--border-hairline) !important;
+}
+[data-theme="editorial"] .turbonos-shell .bg-\[\#F6F7F9\] {
+  background-color: var(--surface-canvas) !important;
+}
+
+/* Soft dark-mode surface harmonization for all 27 components in Obsidiana Mesa */
+[data-theme="obsidian"] .turbonos-shell .bg-white,
+[data-theme="obsidian"] .turbonos-shell .bg-white\/95 {
+  background-color: var(--surface-panel) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .bg-\[\#F6F7F9\],
+[data-theme="obsidian"] .turbonos-shell .bg-slate-50,
+[data-theme="obsidian"] .turbonos-shell .bg-slate-50\/90,
+[data-theme="obsidian"] .turbonos-shell .bg-slate-50\/80,
+[data-theme="obsidian"] .turbonos-shell .bg-slate-50\/70,
+[data-theme="obsidian"] .turbonos-shell .bg-slate-50\/60,
+[data-theme="obsidian"] .turbonos-shell .bg-slate-50\/50,
+[data-theme="obsidian"] .turbonos-shell .bg-slate-50\/40 {
+  background-color: var(--surface-subtle) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .bg-slate-100,
+[data-theme="obsidian"] .turbonos-shell .bg-slate-100\/90,
+[data-theme="obsidian"] .turbonos-shell .bg-slate-100\/80 {
+  background-color: #202a34 !important;
+}
+[data-theme="obsidian"] .turbonos-shell .bg-slate-900,
+[data-theme="obsidian"] .turbonos-shell .bg-slate-800 {
+  background-color: var(--brand-accent) !important;
+  color: var(--brand-ink-on) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .bg-\[\#0F4C81\] {
+  background-color: var(--brand-accent) !important;
+  color: var(--brand-ink-on) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .text-\[\#0F4C81\] {
+  color: var(--brand-accent) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .border-\[\#0F4C81\] {
+  border-color: var(--brand-accent) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .text-slate-900,
+[data-theme="obsidian"] .turbonos-shell .text-slate-800 {
+  color: var(--ink-primary) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .text-slate-700,
+[data-theme="obsidian"] .turbonos-shell .text-slate-600 {
+  color: var(--ink-secondary) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .text-slate-500,
+[data-theme="obsidian"] .turbonos-shell .text-slate-400 {
+  color: var(--ink-muted) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .border-slate-200,
+[data-theme="obsidian"] .turbonos-shell .border-slate-200\/90,
+[data-theme="obsidian"] .turbonos-shell .border-slate-200\/80,
+[data-theme="obsidian"] .turbonos-shell .border-slate-200\/75,
+[data-theme="obsidian"] .turbonos-shell .border-slate-200\/70,
+[data-theme="obsidian"] .turbonos-shell .border-slate-100,
+[data-theme="obsidian"] .turbonos-shell .divide-slate-200\/75 > :not(:last-child),
+[data-theme="obsidian"] .turbonos-shell .divide-slate-200\/70 > :not(:last-child),
+[data-theme="obsidian"] .turbonos-shell .divide-slate-100 > :not(:last-child) {
+  border-color: var(--border-hairline) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .border-slate-300 {
+  border-color: var(--border-strong) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .bg-emerald-50,
+[data-theme="obsidian"] .turbonos-shell .bg-emerald-50\/70,
+[data-theme="obsidian"] .turbonos-shell .bg-emerald-50\/40,
+[data-theme="obsidian"] .turbonos-shell .bg-emerald-50\/15,
+[data-theme="obsidian"] .turbonos-shell .bg-emerald-100,
+[data-theme="obsidian"] .turbonos-shell .bg-emerald-100\/90 {
+  background-color: var(--signal-pos-soft) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .bg-rose-50,
+[data-theme="obsidian"] .turbonos-shell .bg-rose-50\/75,
+[data-theme="obsidian"] .turbonos-shell .bg-rose-50\/70,
+[data-theme="obsidian"] .turbonos-shell .bg-rose-50\/40,
+[data-theme="obsidian"] .turbonos-shell .bg-rose-50\/15,
+[data-theme="obsidian"] .turbonos-shell .bg-rose-100,
+[data-theme="obsidian"] .turbonos-shell .bg-rose-100\/90 {
+  background-color: var(--signal-neg-soft) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .bg-amber-50,
+[data-theme="obsidian"] .turbonos-shell .bg-amber-50\/80,
+[data-theme="obsidian"] .turbonos-shell .bg-amber-50\/70,
+[data-theme="obsidian"] .turbonos-shell .bg-amber-50\/40,
+[data-theme="obsidian"] .turbonos-shell .bg-sky-50,
+[data-theme="obsidian"] .turbonos-shell .bg-sky-50\/70,
+[data-theme="obsidian"] .turbonos-shell .bg-sky-50\/60,
+[data-theme="obsidian"] .turbonos-shell .bg-violet-50,
+[data-theme="obsidian"] .turbonos-shell .bg-violet-50\/40,
+[data-theme="obsidian"] .turbonos-shell .bg-teal-50,
+[data-theme="obsidian"] .turbonos-shell .bg-teal-50\/40,
+[data-theme="obsidian"] .turbonos-shell .bg-indigo-50\/40,
+[data-theme="obsidian"] .turbonos-shell .bg-cyan-50\/80 {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .text-emerald-950,
+[data-theme="obsidian"] .turbonos-shell .text-emerald-900,
+[data-theme="obsidian"] .turbonos-shell .text-emerald-800,
+[data-theme="obsidian"] .turbonos-shell .text-emerald-700 {
+  color: #54d3a3 !important;
+}
+[data-theme="obsidian"] .turbonos-shell .text-rose-950,
+[data-theme="obsidian"] .turbonos-shell .text-rose-900,
+[data-theme="obsidian"] .turbonos-shell .text-rose-800,
+[data-theme="obsidian"] .turbonos-shell .text-rose-700 {
+  color: #f08282 !important;
+}
+[data-theme="obsidian"] .turbonos-shell .text-amber-950,
+[data-theme="obsidian"] .turbonos-shell .text-amber-900,
+[data-theme="obsidian"] .turbonos-shell .text-amber-800,
+[data-theme="obsidian"] .turbonos-shell .text-amber-700 {
+  color: #e8b55d !important;
+}
+[data-theme="obsidian"] .turbonos-shell .text-violet-800,
+[data-theme="obsidian"] .turbonos-shell .text-violet-700,
+[data-theme="obsidian"] .turbonos-shell .text-indigo-950,
+[data-theme="obsidian"] .turbonos-shell .text-indigo-900,
+[data-theme="obsidian"] .turbonos-shell .text-indigo-800,
+[data-theme="obsidian"] .turbonos-shell .text-indigo-700,
+[data-theme="obsidian"] .turbonos-shell .text-teal-800,
+[data-theme="obsidian"] .turbonos-shell .text-teal-700,
+[data-theme="obsidian"] .turbonos-shell .text-cyan-800 {
+  color: #cbd5e1 !important;
+}
+[data-theme="obsidian"] .turbonos-shell .border-emerald-200,
+[data-theme="obsidian"] .turbonos-shell .border-emerald-300,
+[data-theme="obsidian"] .turbonos-shell .border-emerald-400,
+[data-theme="obsidian"] .turbonos-shell .border-rose-200,
+[data-theme="obsidian"] .turbonos-shell .border-rose-300,
+[data-theme="obsidian"] .turbonos-shell .border-rose-400,
+[data-theme="obsidian"] .turbonos-shell .border-amber-200,
+[data-theme="obsidian"] .turbonos-shell .border-amber-300,
+[data-theme="obsidian"] .turbonos-shell .border-amber-400\/90,
+[data-theme="obsidian"] .turbonos-shell .border-sky-200,
+[data-theme="obsidian"] .turbonos-shell .border-sky-300,
+[data-theme="obsidian"] .turbonos-shell .border-violet-200,
+[data-theme="obsidian"] .turbonos-shell .border-teal-200,
+[data-theme="obsidian"] .turbonos-shell .border-indigo-200\/80,
+[data-theme="obsidian"] .turbonos-shell .border-cyan-200\/90 {
+  border-color: var(--border-strong) !important;
+}
+[data-theme="obsidian"] .turbonos-shell .hover\:bg-slate-50:hover,
+[data-theme="obsidian"] .turbonos-shell .hover\:bg-slate-50\/90:hover,
+[data-theme="obsidian"] .turbonos-shell .hover\:bg-slate-50\/80:hover,
+[data-theme="obsidian"] .turbonos-shell .hover\:bg-slate-100:hover,
+[data-theme="obsidian"] .turbonos-shell .hover\:bg-sky-50\/50:hover,
+[data-theme="obsidian"] .turbonos-shell .hover\:bg-sky-50:hover {
+  background-color: #1f2933 !important;
+}
+[data-theme="obsidian"] .turbonos-shell input,
+[data-theme="obsidian"] .turbonos-shell select,
+[data-theme="obsidian"] .turbonos-shell textarea {
+  background-color: #10151a;
+  color: var(--ink-primary);
+  border-color: var(--border-strong);
+}
+[data-theme="obsidian"] .turbonos-shell .recharts-cartesian-grid line {
+  stroke: #26313d !important;
+}
+[data-theme="obsidian"] .turbonos-shell .recharts-text {
+  fill: #8d9bab !important;
 }
 
 /* Remove default browser number spinners for cleaner dense financial grids */
@@ -36,21 +339,29 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-/* Subtle horizontal scrollbar for the 12-month macro matrix */
+/* Subtle horizontal scrollbar for dense ribbons and 12-month macro matrix */
 .macro-scroll::-webkit-scrollbar {
-  height: 6px;
+  height: 5px;
+  width: 5px;
 }
 
 .macro-scroll::-webkit-scrollbar-track {
-  background: #f1f5f9;
-  border-radius: 9999px;
+  background: transparent;
 }
 
 .macro-scroll::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--border-strong);
   border-radius: 9999px;
 }
 
 .macro-scroll::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: var(--ink-muted);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

@@ -214,7 +214,7 @@ export function BondDetailDrawer({
             }`}
           >
             <Layers className="h-3.5 w-3.5" />
-            Overrides (Capa 3) y Flujos
+            Ajustes y Flujos
             {isCustom && (
               <span
                 aria-label="Override activo"

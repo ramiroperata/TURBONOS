@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
-import { ChevronDown, ChevronUp, ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
 import type {
   BondValuation,
   CaucionRates,
@@ -31,9 +31,193 @@ interface MarketPulseBarProps {
   caucion?: CaucionRates | null;
   embiBps?: number | null;
   embiSource?: string;
-  valuations: BondValuation[];
   usdYieldConvention: UsdYieldConvention;
-  onOpenDetail: (ticker: string) => void;
+}
+
+/**
+ * Macro Ticker Ribbon compacto de una sola línea (44px).
+ * Vive en el chrome superior sin robar espacio vertical al contenido de cada vista.
+ */
+function MarketPulseBarImpl({
+  fx,
+  cerValue,
+  cerDate,
+  isCerStale,
+  tamarValue,
+  tamarDate,
+  isTamarStale,
+  fxA3500Value,
+  fxA3500Date,
+  isFxStale,
+  medianLegislationSpreadBps,
+  caucion,
+  embiBps,
+  embiSource,
+  usdYieldConvention,
+}: MarketPulseBarProps) {
+  return (
+    <section
+      aria-label="Indicadores macro y cambiarios en vivo"
+      className="no-scrollbar flex items-center gap-0 overflow-x-auto border-b border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 sm:px-5"
+    >
+      <TickerItem
+        label="MEP"
+        title={`Dólar MEP (${fx.sourceTicker ?? "live"})`}
+        value={fx.mep !== null ? `$${formatNumberAR(fx.mep, 2)}` : "—"}
+        sub={
+          fx.mepPctChange !== null
+            ? formatPct(fx.mepPctChange, 2, true)
+            : (fx.sourceTicker ?? "live")
+        }
+        subTone={
+          fx.mepPctChange !== null
+            ? fx.mepPctChange > 0
+              ? "neg"
+              : fx.mepPctChange < 0
+                ? "pos"
+                : "muted"
+            : "muted"
+        }
+      />
+      <TickerDivider />
+      <TickerItem
+        label="CCL"
+        title={`Dólar CCL · Canje CCL/MEP ${fx.canjePct !== null ? formatPct(fx.canjePct, 2, true) : "—"}`}
+        value={fx.ccl !== null ? `$${formatNumberAR(fx.ccl, 2)}` : "—"}
+        sub={fx.canjePct !== null ? formatPct(fx.canjePct, 1, true) : "—"}
+        subPrefix="Canje "
+        subPrefixClass="hidden 2xl:inline"
+      />
+      <TickerDivider />
+      <TickerItem
+        label="A3500"
+        title={`Dólar Mayorista Com. A 3500 (${formatDateAR(fxA3500Date)}) · Brecha MEP ${fx.brechaMepPct !== null ? formatPct(fx.brechaMepPct, 2, true) : "—"}`}
+        stale={isFxStale}
+        dateLabel={formatDateAR(fxA3500Date).slice(0, 5)}
+        value={`$${formatNumberAR(fxA3500Value, 2)}`}
+        sub={fx.brechaMepPct !== null ? formatPct(fx.brechaMepPct, 1, true) : "—"}
+        subPrefix="Brecha "
+        subPrefixClass="hidden 2xl:inline"
+      />
+      <TickerDivider />
+      <TickerItem
+        label="TAMAR"
+        title={`TAMAR TNA BCRA (${formatDateAR(tamarDate)})`}
+        stale={isTamarStale}
+        dateLabel={formatDateAR(tamarDate).slice(0, 5)}
+        value={formatPct(tamarValue, 2)}
+        sub="TNA"
+        subClass="hidden 2xl:inline"
+      />
+      <TickerDivider />
+      <TickerItem
+        label="Cauc. 1d"
+        title={
+          caucion?.d7Tna != null
+            ? `Caución 1 día (${caucion.source}) · 7 días ${formatPct(caucion.d7Tna, 2)}`
+            : `Caución 1 día (${caucion?.source ?? "est."})`
+        }
+        value={caucion?.d1Tna != null ? formatPct(caucion.d1Tna, 2) : "—"}
+        sub={
+          caucion?.d7Tna != null
+            ? `7d ${formatPct(caucion.d7Tna, 1)}`
+            : caucion?.source === "data912"
+              ? "Live"
+              : "Est."
+        }
+        subClass="hidden xl:inline"
+      />
+      <TickerDivider />
+      <TickerItem
+        label="CER"
+        title={`Coeficiente de Estabilización de Referencia BCRA (${formatDateAR(cerDate)})`}
+        stale={isCerStale}
+        dateLabel={formatDateAR(cerDate).slice(0, 5)}
+        value={formatNumberAR(cerValue, 2)}
+        sub="BCRA"
+        subClass="hidden 2xl:inline"
+      />
+      <TickerDivider />
+      <TickerItem
+        label="EMBI"
+        title={`Riesgo País (${embiSource === "argentinadatos" ? "EMBI ArgentinaDatos" : "Referencia soberana"})`}
+        value={embiBps != null ? `${Math.round(embiBps)} pb` : "—"}
+        sub={embiSource === "argentinadatos" ? "EMBI" : "Ref."}
+        subClass="hidden 2xl:inline"
+      />
+      <TickerDivider />
+      <TickerItem
+        label="ARG/NY"
+        title={`Spread mediana Ley Argentina vs Ley Nueva York (${usdYieldConvention.toUpperCase()})`}
+        value={
+          medianLegislationSpreadBps !== null
+            ? `${medianLegislationSpreadBps > 0 ? "+" : ""}${Math.round(medianLegislationSpreadBps)} pb`
+            : "—"
+        }
+        sub={usdYieldConvention.toUpperCase()}
+        subClass="hidden 2xl:inline"
+      />
+    </section>
+  );
+}
+
+function TickerDivider() {
+  return <span className="mx-2 h-4 w-px shrink-0 bg-[var(--border-hairline)]" />;
+}
+
+function TickerItem({
+  label,
+  value,
+  sub,
+  subPrefix,
+  subPrefixClass = "",
+  subClass = "",
+  subTone = "muted",
+  stale = false,
+  dateLabel,
+  title,
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  subPrefix?: string;
+  subPrefixClass?: string;
+  subClass?: string;
+  subTone?: "pos" | "neg" | "muted";
+  stale?: boolean;
+  dateLabel?: string;
+  title?: string;
+}) {
+  const toneClass =
+    subTone === "pos"
+      ? "text-[var(--signal-pos)]"
+      : subTone === "neg"
+        ? "text-[var(--signal-neg)]"
+        : "text-[var(--ink-muted)]";
+
+  return (
+    <div
+      title={title}
+      className="flex shrink-0 items-baseline gap-1 py-2 whitespace-nowrap"
+    >
+      <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.05em] text-[var(--ink-muted)]">
+        {stale && (
+          <span
+            title={dateLabel ? `Último dato publicado: ${dateLabel}` : "Dato previo"}
+            className="h-1.5 w-1.5 rounded-full bg-[var(--signal-warn)]"
+          />
+        )}
+        {label}
+      </span>
+      <span className="font-mono text-[11px] font-bold tabular-nums text-[var(--ink-primary)]">
+        {value}
+      </span>
+      <span className={`font-mono text-[10px] tabular-nums ${toneClass} ${subClass}`}>
+        {subPrefix && <span className={subPrefixClass}>{subPrefix}</span>}
+        {sub}
+      </span>
+    </div>
+  );
 }
 
 const HEATMAP_SOV_ORDER = [
@@ -50,7 +234,12 @@ const HEATMAP_SOV_ORDER = [
 ];
 
 function tileTone(pct: number | null | undefined): string {
-  if (pct === null || pct === undefined || !Number.isFinite(pct) || Math.abs(pct) < 0.05) {
+  if (
+    pct === null ||
+    pct === undefined ||
+    !Number.isFinite(pct) ||
+    Math.abs(pct) < 0.05
+  ) {
     return "border-slate-200 bg-slate-50 text-slate-700";
   }
   if (pct >= 1.5) return "border-emerald-400 bg-emerald-100/90 text-emerald-950";
@@ -59,26 +248,23 @@ function tileTone(pct: number | null | undefined): string {
   return "border-rose-200 bg-rose-50/80 text-rose-900";
 }
 
-function MarketPulseBarImpl({
-  fx,
-  cerValue,
-  cerDate,
-  isCerStale,
-  tamarValue,
-  tamarDate,
-  isTamarStale,
-  fxA3500Value,
-  fxA3500Date,
-  isFxStale,
-  medianLegislationSpreadBps,
-  caucion,
-  embiBps,
-  embiSource,
+interface DailyHeatmapPanelProps {
+  valuations: BondValuation[];
+  usdYieldConvention: UsdYieldConvention;
+  onOpenDetail: (ticker: string) => void;
+  defaultOpen?: boolean;
+}
+
+/**
+ * Heatmap táctico diario (exclusivo de Monitoreo, colapsado por defecto).
+ */
+function DailyHeatmapPanelImpl({
   valuations,
   usdYieldConvention,
   onOpenDetail,
-}: MarketPulseBarProps) {
-  const [heatmapOpen, setHeatmapOpen] = useState(true);
+  defaultOpen = false,
+}: DailyHeatmapPanelProps) {
+  const [heatmapOpen, setHeatmapOpen] = useState(defaultOpen);
   const [selectedTicker, setSelectedTicker] = useState<string>("AL30");
 
   const byTicker = new Map(valuations.map((v) => [v.bond.ticker, v]));
@@ -93,7 +279,9 @@ function MarketPulseBarImpl({
   const activeBond =
     byTicker.get(selectedTicker) ?? sovTiles[0] ?? fixedTiles[0] ?? null;
 
-  const displayYieldFor = (v: BondValuation): { label: string; value: number | null } => {
+  const displayYieldFor = (
+    v: BondValuation
+  ): { label: string; value: number | null } => {
     if (v.bond.type === "HARD_DOLLAR" || v.bond.type === "BOPREAL") {
       return usdYieldConvention === "sa"
         ? { label: "TIR S.A.", value: v.impliedTirSA }
@@ -109,330 +297,197 @@ function MarketPulseBarImpl({
   };
 
   return (
-    <section aria-label="Pulso macro, cambiario y heatmap diario" className="space-y-3">
-      {/* 8 KPI cards limpias */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
-        <div className="rounded-xl border border-slate-200/90 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
-            <span>MEP</span>
-            <span className="font-mono text-[10px] text-slate-400">
-              {fx.sourceTicker ?? "—"}
-            </span>
-          </div>
-          <div className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900">
-            {fx.mep !== null ? `$${formatNumberAR(fx.mep, 2)}` : "—"}
-          </div>
-          <div
-            className={`font-mono text-[11px] tabular-nums ${
-              (fx.mepPctChange ?? 0) > 0
-                ? "text-rose-600"
-                : (fx.mepPctChange ?? 0) < 0
-                  ? "text-emerald-600"
-                  : "text-slate-400"
-            }`}
-          >
-            {fx.mepPctChange !== null
-              ? `${formatPct(fx.mepPctChange, 2, true)} hoy`
-              : "Implícito en vivo"}
-          </div>
-        </div>
+    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[var(--shadow-card)]">
+      <button
+        id="toggle-daily-heatmap"
+        type="button"
+        aria-expanded={heatmapOpen}
+        onClick={() => setHeatmapOpen((p) => !p)}
+        className="flex w-full items-center justify-between px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-primary)] cursor-pointer"
+      >
+        <span>Heatmap táctico diario · Soberanos USD y LECAP / BONCAP</span>
+        {heatmapOpen ? (
+          <ChevronUp className="h-3.5 w-3.5" />
+        ) : (
+          <ChevronDown className="h-3.5 w-3.5" />
+        )}
+      </button>
 
-        <div className="rounded-xl border border-slate-200/90 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
-            <span>CCL</span>
-            <span className="font-mono text-[10px] text-slate-400">
-              {fx.sourceTicker ?? "—"}
-            </span>
-          </div>
-          <div className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900">
-            {fx.ccl !== null ? `$${formatNumberAR(fx.ccl, 2)}` : "—"}
-          </div>
-          <div className="font-mono text-[11px] tabular-nums text-slate-500">
-            Canje{" "}
-            <strong className="text-slate-700">
-              {fx.canjePct !== null ? formatPct(fx.canjePct, 2, true) : "—"}
-            </strong>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-amber-200/80 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="flex items-center justify-between text-[11px] font-medium text-amber-800">
-            <span className="inline-flex items-center gap-1">
-              {isFxStale && <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />}
-              A3500
-            </span>
-            <span className="font-mono text-[10px] text-slate-400">
-              {formatDateAR(fxA3500Date).slice(0, 5)}
-            </span>
-          </div>
-          <div className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900">
-            ${formatNumberAR(fxA3500Value, 2)}
-          </div>
-          <div className="font-mono text-[11px] tabular-nums text-slate-500">
-            Brecha{" "}
-            <strong className="text-amber-800">
-              {fx.brechaMepPct !== null ? formatPct(fx.brechaMepPct, 1, true) : "—"}
-            </strong>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-sky-200/80 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="flex items-center justify-between text-[11px] font-medium text-[#0F4C81]">
-            <span className="inline-flex items-center gap-1">
-              {isTamarStale && <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />}
-              TAMAR
-            </span>
-            <span className="font-mono text-[10px] text-slate-400">
-              {formatDateAR(tamarDate).slice(0, 5)}
-            </span>
-          </div>
-          <div className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900">
-            {formatPct(tamarValue, 2)}
-          </div>
-          <div className="font-mono text-[11px] text-slate-500">TNA bcos. priv.</div>
-        </div>
-
-        <div className="rounded-xl border border-violet-200/80 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="flex items-center justify-between text-[11px] font-medium text-violet-800">
-            <span>Caución 1d</span>
-            <span className="font-mono text-[10px] text-slate-400">
-              {caucion?.source === "data912" ? "Live" : "Est."}
-            </span>
-          </div>
-          <div className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900">
-            {caucion?.d1Tna != null ? formatPct(caucion.d1Tna, 2) : "—"}
-          </div>
-          <div className="font-mono text-[11px] text-slate-500">
-            {caucion?.d7Tna != null ? `7d ${formatPct(caucion.d7Tna, 1)}` : "TNA pesos"}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-teal-200/80 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="flex items-center justify-between text-[11px] font-medium text-teal-800">
-            <span className="inline-flex items-center gap-1">
-              {isCerStale && <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />}
-              CER
-            </span>
-            <span className="font-mono text-[10px] text-slate-400">
-              {formatDateAR(cerDate).slice(0, 5)}
-            </span>
-          </div>
-          <div className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900">
-            {formatNumberAR(cerValue, 2)}
-          </div>
-          <div className="font-mono text-[11px] text-slate-500">Índice BCRA</div>
-        </div>
-
-        <div className="rounded-xl border border-rose-200/80 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="flex items-center justify-between text-[11px] font-medium text-rose-800">
-            <span>Riesgo País</span>
-            <span className="font-mono text-[10px] text-slate-400">
-              {embiSource === "argentinadatos" ? "EMBI" : "Ref."}
-            </span>
-          </div>
-          <div className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900">
-            {embiBps != null ? `${Math.round(embiBps)} pb` : "—"}
-          </div>
-          <div className="font-mono text-[11px] text-slate-500">JP Morgan EMBI</div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200/90 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
-            <span>Spread ARG/NY</span>
-            <span className="font-mono text-[10px] text-slate-400">Med.</span>
-          </div>
-          <div className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900">
-            {medianLegislationSpreadBps !== null
-              ? `${medianLegislationSpreadBps > 0 ? "+" : ""}${Math.round(medianLegislationSpreadBps)} pb`
-              : "—"}
-          </div>
-          <div className="font-mono text-[11px] text-slate-500">
-            AL/AE vs GD ({usdYieldConvention.toUpperCase()})
-          </div>
-        </div>
-      </div>
-
-      {/* Heatmap táctico diario + tarjeta lateral */}
-      <div className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-        <button
-          type="button"
-          onClick={() => setHeatmapOpen((p) => !p)}
-          className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 hover:text-slate-800 cursor-pointer"
-        >
-          <span>Heatmap táctico diario · Soberanos USD y LECAP / BONCAP</span>
-          {heatmapOpen ? (
-            <ChevronUp className="h-3.5 w-3.5" />
-          ) : (
-            <ChevronDown className="h-3.5 w-3.5" />
-          )}
-        </button>
-
-        {heatmapOpen && (
-          <div className="grid grid-cols-1 gap-3 border-t border-slate-100 px-4 py-3 lg:grid-cols-12">
-            <div className="space-y-2.5 lg:col-span-9">
-              {/* Fila Soberanos */}
-              <div>
-                <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  Soberanos en dólares ({usdYieldConvention === "sa" ? "S.A." : "TEA"})
-                </div>
-                <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
-                  {sovTiles.map((v) => {
-                    const y = displayYieldFor(v);
-                    const pct = v.quote?.pctChange ?? null;
-                    const active = activeBond?.bond.ticker === v.bond.ticker;
-                    return (
-                      <button
-                        key={v.bond.ticker}
-                        type="button"
-                        onClick={() => setSelectedTicker(v.bond.ticker)}
-                        className={`rounded-lg border px-2 py-1.5 text-left transition-all cursor-pointer ${tileTone(pct)} ${
-                          active ? "ring-2 ring-[#0F4C81] ring-offset-1" : "hover:brightness-95"
-                        }`}
-                      >
-                        <div className="font-mono text-[11px] font-bold leading-tight">
-                          {v.bond.ticker}
-                        </div>
-                        <div className="mt-0.5 font-mono text-[10px] tabular-nums opacity-85">
-                          {y.value !== null ? `${formatNumberAR(y.value, 1)}%` : "—"}
-                        </div>
-                        <div className="font-mono text-[9px] font-semibold tabular-nums">
-                          {pct !== null ? formatPct(pct, 1, true) : "—"}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+      {heatmapOpen && (
+        <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-hairline)] px-4 py-3 lg:grid-cols-12">
+          <div className="space-y-2.5 lg:col-span-9">
+            <div>
+              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                Soberanos en dólares ({usdYieldConvention === "sa" ? "S.A." : "TEA"})
               </div>
-
-              {/* Fila LECAP / BONCAP */}
-              <div>
-                <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  LECAP y BONCAP (TEM)
-                </div>
-                <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
-                  {fixedTiles.map((v) => {
-                    const pct = v.quote?.pctChange ?? null;
-                    const active = activeBond?.bond.ticker === v.bond.ticker;
-                    return (
-                      <button
-                        key={v.bond.ticker}
-                        type="button"
-                        onClick={() => setSelectedTicker(v.bond.ticker)}
-                        className={`rounded-lg border px-2 py-1.5 text-left transition-all cursor-pointer ${tileTone(pct)} ${
-                          active ? "ring-2 ring-[#0F4C81] ring-offset-1" : "hover:brightness-95"
-                        }`}
-                      >
-                        <div className="font-mono text-[11px] font-bold leading-tight">
-                          {v.bond.ticker}
-                        </div>
-                        <div className="mt-0.5 font-mono text-[10px] tabular-nums opacity-85">
-                          {v.impliedTEM !== null ? `${formatNumberAR(v.impliedTEM, 2)}%` : `${v.daysToMaturity}d`}
-                        </div>
-                        <div className="font-mono text-[9px] font-semibold tabular-nums">
-                          {pct !== null ? formatPct(pct, 2, true) : `${v.daysToMaturity}d`}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
+                {sovTiles.map((v) => {
+                  const y = displayYieldFor(v);
+                  const pct = v.quote?.pctChange ?? null;
+                  const active = activeBond?.bond.ticker === v.bond.ticker;
+                  return (
+                    <button
+                      key={v.bond.ticker}
+                      type="button"
+                      onClick={() => setSelectedTicker(v.bond.ticker)}
+                      className={`rounded-lg border px-2 py-1.5 text-left transition-all cursor-pointer ${tileTone(pct)} ${
+                        active
+                          ? "ring-2 ring-[var(--brand-accent)] ring-offset-1"
+                          : "hover:brightness-95"
+                      }`}
+                    >
+                      <div className="font-mono text-[11px] font-bold leading-tight">
+                        {v.bond.ticker}
+                      </div>
+                      <div className="mt-0.5 font-mono text-[10px] tabular-nums opacity-85">
+                        {y.value !== null ? `${formatNumberAR(y.value, 1)}%` : "—"}
+                      </div>
+                      <div className="font-mono text-[10px] font-semibold tabular-nums">
+                        {pct !== null ? formatPct(pct, 1, true) : "—"}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Tarjeta lateral contextual */}
-            {activeBond && (
-              <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3 lg:col-span-3">
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="font-mono text-sm font-bold text-slate-900">
-                        {activeBond.quoteTicker}
-                      </span>
-                      <span className="ml-1.5 text-[11px] text-slate-500">
-                        {activeBond.bond.law ? `Ley ${activeBond.bond.law}` : activeBond.bond.subType}
-                      </span>
-                    </div>
-                    {activeBond.quote?.pctChange != null && (
-                      <span
-                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
-                          activeBond.quote.pctChange >= 0
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-rose-100 text-rose-800"
-                        }`}
-                      >
-                        {formatPct(activeBond.quote.pctChange, 2, true)}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 truncate text-[11px] text-slate-500">
-                    {activeBond.bond.name}
-                  </div>
+            <div>
+              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                LECAP y BONCAP (TEM)
+              </div>
+              <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
+                {fixedTiles.map((v) => {
+                  const pct = v.quote?.pctChange ?? null;
+                  const active = activeBond?.bond.ticker === v.bond.ticker;
+                  return (
+                    <button
+                      key={v.bond.ticker}
+                      type="button"
+                      onClick={() => setSelectedTicker(v.bond.ticker)}
+                      className={`rounded-lg border px-2 py-1.5 text-left transition-all cursor-pointer ${tileTone(pct)} ${
+                        active
+                          ? "ring-2 ring-[var(--brand-accent)] ring-offset-1"
+                          : "hover:brightness-95"
+                      }`}
+                    >
+                      <div className="font-mono text-[11px] font-bold leading-tight">
+                        {v.bond.ticker}
+                      </div>
+                      <div className="mt-0.5 font-mono text-[10px] tabular-nums opacity-85">
+                        {v.impliedTEM !== null
+                          ? `${formatNumberAR(v.impliedTEM, 2)}%`
+                          : `${v.daysToMaturity}d`}
+                      </div>
+                      <div className="font-mono text-[10px] font-semibold tabular-nums">
+                        {pct !== null
+                          ? formatPct(pct, 2, true)
+                          : `${v.daysToMaturity}d`}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
 
-                  <div className="mt-2.5 flex items-baseline gap-2">
-                    <span className="font-mono text-xl font-bold tabular-nums text-slate-900">
-                      {displayYieldFor(activeBond).value !== null
-                        ? formatPct(displayYieldFor(activeBond).value, 2)
-                        : "—"}
+          {activeBond && (
+            <div className="flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3 lg:col-span-3">
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-sm font-bold text-[var(--ink-primary)]">
+                      {activeBond.quoteTicker}
                     </span>
-                    <span className="text-[11px] font-medium text-slate-500">
-                      {displayYieldFor(activeBond).label}
-                    </span>
-                  </div>
-
-                  <div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-slate-600">
-                    <span>
-                      MD:{" "}
-                      <strong className="font-mono text-slate-800">
-                        {activeBond.modifiedDuration !== null
-                          ? `${formatNumberAR(activeBond.modifiedDuration, 2)}a`
-                          : "—"}
-                      </strong>
-                    </span>
-                    <span>
-                      Par.:{" "}
-                      <strong className="font-mono text-slate-800">
-                        {activeBond.parityPct !== null
-                          ? formatPct(activeBond.parityPct, 1)
-                          : "—"}
-                      </strong>
-                    </span>
-                    <span>
-                      Long:{" "}
-                      <strong
-                        className={`font-mono ${
-                          activeBond.isExecutableArbitrage ? "text-emerald-700" : "text-slate-700"
-                        }`}
-                      >
-                        {formatPct(activeBond.longEdgePct, 2, true)}
-                      </strong>
-                    </span>
-                    <span>
-                      Vol.:{" "}
-                      <strong className="font-mono text-slate-800">
-                        {formatCompactVolume(activeBond.tradedVolumeMoney)}
-                      </strong>
+                    <span className="ml-1.5 text-[11px] text-[var(--ink-muted)]">
+                      {activeBond.bond.law
+                        ? `Ley ${activeBond.bond.law}`
+                        : activeBond.bond.subType}
                     </span>
                   </div>
+                  {activeBond.quote?.pctChange != null && (
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                        activeBond.quote.pctChange >= 0
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-rose-100 text-rose-800"
+                      }`}
+                    >
+                      {formatPct(activeBond.quote.pctChange, 2, true)}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-0.5 truncate text-[11px] text-[var(--ink-muted)]">
+                  {activeBond.bond.name}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onOpenDetail(activeBond.bond.ticker)}
-                  className="mt-2.5 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0F4C81] transition-colors hover:border-[#0F4C81]/40 hover:bg-sky-50 cursor-pointer"
-                >
-                  <span>Abrir detalle</span>
-                  <span className="font-mono text-[10px] text-slate-400">
-                    {formatMoney(activeBond.marketPrice, activeBond.displayCurrency)}
+                <div className="mt-2.5 flex items-baseline gap-2">
+                  <span className="font-mono text-xl font-bold tabular-nums text-[var(--ink-primary)]">
+                    {displayYieldFor(activeBond).value !== null
+                      ? formatPct(displayYieldFor(activeBond).value, 2)
+                      : "—"}
                   </span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
+                  <span className="text-[11px] font-medium text-[var(--ink-muted)]">
+                    {displayYieldFor(activeBond).label}
+                  </span>
+                </div>
+
+                <div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-[var(--ink-secondary)]">
+                  <span>
+                    MD:{" "}
+                    <strong className="font-mono text-[var(--ink-primary)]">
+                      {activeBond.modifiedDuration !== null
+                        ? `${formatNumberAR(activeBond.modifiedDuration, 2)}a`
+                        : "—"}
+                    </strong>
+                  </span>
+                  <span>
+                    Par.:{" "}
+                    <strong className="font-mono text-[var(--ink-primary)]">
+                      {activeBond.parityPct !== null
+                        ? formatPct(activeBond.parityPct, 1)
+                        : "—"}
+                    </strong>
+                  </span>
+                  <span>
+                    Long:{" "}
+                    <strong
+                      className={`font-mono ${
+                        activeBond.isExecutableArbitrage
+                          ? "text-[var(--signal-pos)]"
+                          : "text-[var(--ink-primary)]"
+                      }`}
+                    >
+                      {formatPct(activeBond.longEdgePct, 2, true)}
+                    </strong>
+                  </span>
+                  <span>
+                    Vol.:{" "}
+                    <strong className="font-mono text-[var(--ink-primary)]">
+                      {formatCompactVolume(activeBond.tradedVolumeMoney)}
+                    </strong>
+                  </span>
+                </div>
               </div>
-            )}
-          </div>
-        )}
-      </div>
-    </section>
+
+              <button
+                type="button"
+                onClick={() => onOpenDetail(activeBond.bond.ticker)}
+                className="mt-2.5 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2.5 py-1.5 text-xs font-semibold text-[var(--brand-accent)] transition-colors hover:bg-[var(--brand-soft)] cursor-pointer"
+              >
+                <span>Abrir detalle</span>
+                <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                  {formatMoney(activeBond.marketPrice, activeBond.displayCurrency)}
+                </span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
 /** Memoizado: no se re-renderiza cuando cambian partes de la app que no le llegan por props. */
 export const MarketPulseBar = memo(MarketPulseBarImpl);
+export const DailyHeatmapPanel = memo(DailyHeatmapPanelImpl);

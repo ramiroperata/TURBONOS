@@ -1,0 +1,383 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowRight,
+  Compass,
+  LayoutPanelLeft,
+  Palette,
+  Search,
+  Sparkles,
+  X,
+} from "lucide-react";
+import type { BondValuation, FamilyKey } from "@/types/turbonos";
+import type { UiLayout, UiTheme } from "@/lib/storage";
+import { formatMoney, formatPct } from "@/lib/format";
+
+export interface CommandPaletteAction {
+  id: string;
+  group: "Bonos" | "Monitoreo" | "Estrategias" | "Vistas" | "Estudio Visual";
+  label: string;
+  subtitle?: string;
+  meta?: string;
+  keywords?: string;
+  onSelect: () => void;
+}
+
+interface CommandPaletteProps {
+  isOpen: boolean;
+  valuations: BondValuation[];
+  onClose: () => void;
+  onSelectBond: (ticker: string) => void;
+  onNavigateMonitor: (family: "ALL" | FamilyKey) => void;
+  onNavigateStrategy: (subTab: string) => void;
+  onNavigateWorkspace: (view: "MATURITIES" | "VOLUME" | "PORTFOLIO") => void;
+  onChangeTheme: (theme: UiTheme) => void;
+  onChangeLayout: (layout: UiLayout) => void;
+}
+
+const MONITOR_ITEMS: Array<{ key: "ALL" | FamilyKey; label: string; desc: string }> = [
+  { key: "ALL", label: "Todos los bonos (DCF)", desc: "Tabla maestra valuada" },
+  { key: "SOBERANOS", label: "Soberanos Hard Dollar", desc: "Curva AL/AE/GD, Señales y Distressed" },
+  { key: "BOPREAL", label: "BOPREAL (BCRA)", desc: "Series 1–4 vs Ley ARG" },
+  { key: "FIXED", label: "Tasa Fija (LECAP / BONCAP)", desc: "Curva TEM y Matriz Forward" },
+  { key: "CER", label: "CER (LECER / BONCER)", desc: "TIR real y empate vs fija" },
+  { key: "TAMAR", label: "TAMAR", desc: "Tasa flotante vs curva fija" },
+  { key: "DUAL", label: "Duales", desc: "CER/TAMAR y TAMAR/DL" },
+  { key: "DL", label: "Dólar Linked", desc: "Curva A3500 vs fija" },
+  { key: "PROVINCIALES", label: "Provinciales", desc: "Bonos sub-soberanos" },
+  { key: "CORPORATES", label: "Obligaciones Negociables", desc: "ONs corporativas USD" },
+];
+
+const STRATEGY_ITEMS: Array<{ key: string; label: string; desc: string }> = [
+  { key: "signals", label: "Semáforo de Estrategias", desc: "Panorama de señales activas" },
+  { key: "synthetics", label: "Sintéticos (DL + ROFEX)", desc: "Long DL + Short DLR y viceversa" },
+  { key: "bei", label: "Inflación Breakeven (BEI)", desc: "CER vs Tasa Fija" },
+  { key: "deval", label: "Devaluación Implícita", desc: "DL vs Tasa Fija" },
+  { key: "carry", label: "Carry Trade (USD)", desc: "Dólar de equilibrio" },
+  { key: "canje", label: "Canje Cable ↔ MEP", desc: "Arbitraje C↔D en vivo" },
+  { key: "switch", label: "Simulador de Switch", desc: "Rotación con costos y checklist" },
+  { key: "plazos", label: "CI vs 24 hs", desc: "Comparador de plazos y caución" },
+  { key: "caucion", label: "Caución Tomadora", desc: "Simulador de apalancamiento" },
+  { key: "neta", label: "TIR Neta de Impuestos", desc: "Ranking post-impuestos" },
+  { key: "curva", label: "Roll-Down y Estructuras", desc: "Bullet, Barbell y Ladder" },
+];
+
+export function CommandPalette({
+  isOpen,
+  valuations,
+  onClose,
+  onSelectBond,
+  onNavigateMonitor,
+  onNavigateStrategy,
+  onNavigateWorkspace,
+  onChangeTheme,
+  onChangeLayout,
+}: CommandPaletteProps) {
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const t = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 10);
+    return () => window.clearTimeout(t);
+  }, [isOpen]);
+
+  const allActions = useMemo<CommandPaletteAction[]>(() => {
+    const actions: CommandPaletteAction[] = [];
+
+    for (const v of valuations) {
+      const y =
+        v.bond.type === "FIXED"
+          ? `TEM ${formatPct(v.impliedTEM, 2)}`
+          : v.bond.type === "CER"
+            ? `Real ${formatPct(v.realTIR, 2)}`
+            : `TEA ${formatPct(v.impliedTEA, 2)}`;
+      actions.push({
+        id: `bond-${v.bond.ticker}`,
+        group: "Bonos",
+        label: v.quoteTicker,
+        subtitle: v.bond.name,
+        meta: `${formatMoney(v.marketPrice, v.displayCurrency)} · ${y}`,
+        keywords: `${v.bond.ticker} ${v.quoteTicker} ${v.bond.name} ${v.bond.type} ${v.bond.law ?? ""}`,
+        onSelect: () => onSelectBond(v.bond.ticker),
+      });
+    }
+
+    for (const m of MONITOR_ITEMS) {
+      actions.push({
+        id: `mon-${m.key}`,
+        group: "Monitoreo",
+        label: m.label,
+        subtitle: m.desc,
+        keywords: `monitoreo ${m.key} ${m.label} ${m.desc}`,
+        onSelect: () => onNavigateMonitor(m.key),
+      });
+    }
+
+    for (const s of STRATEGY_ITEMS) {
+      actions.push({
+        id: `strat-${s.key}`,
+        group: "Estrategias",
+        label: s.label,
+        subtitle: s.desc,
+        keywords: `estrategias ${s.key} ${s.label} ${s.desc}`,
+        onSelect: () => onNavigateStrategy(s.key),
+      });
+    }
+
+    actions.push(
+      {
+        id: "ws-maturities",
+        group: "Vistas",
+        label: "Vencimientos y Licitaciones",
+        subtitle: "Perfil USD 2026–2046 y subastas del Tesoro",
+        keywords: "vencimientos licitaciones subastas calendario",
+        onSelect: () => onNavigateWorkspace("MATURITIES"),
+      },
+      {
+        id: "ws-volume",
+        group: "Vistas",
+        label: "Volumen Operado",
+        subtitle: "Liquidez por familia y especies líderes",
+        keywords: "operado volumen liquidez",
+        onSelect: () => onNavigateWorkspace("VOLUME"),
+      },
+      {
+        id: "ws-portfolio",
+        group: "Vistas",
+        label: "Mi Cartera",
+        subtitle: "Tenencias, duration ponderada y cobros",
+        keywords: "cartera portfolio tenencias",
+        onSelect: () => onNavigateWorkspace("PORTFOLIO"),
+      }
+    );
+
+    actions.push(
+      {
+        id: "theme-editorial",
+        group: "Estudio Visual",
+        label: "Tema: Papel Editorial",
+        subtitle: "Newsreader + IBM Plex · Verde Pino sobre papel cálido",
+        keywords: "tema editorial papel serif newsreader claro",
+        onSelect: () => onChangeTheme("editorial"),
+      },
+      {
+        id: "theme-terminal",
+        group: "Estudio Visual",
+        label: "Tema: Terminal Clara",
+        subtitle: "Plus Jakarta + JetBrains Mono · Rail oscuro institucional",
+        keywords: "tema terminal clara navy institutional",
+        onSelect: () => onChangeTheme("terminal"),
+      },
+      {
+        id: "theme-obsidian",
+        group: "Estudio Visual",
+        label: "Tema: Obsidiana Mesa",
+        subtitle: "DM Sans + IBM Plex · Nocturna suave en grafito y oro",
+        keywords: "tema oscura obsidian dark nocturno oro",
+        onSelect: () => onChangeTheme("obsidian"),
+      },
+      {
+        id: "layout-rail",
+        group: "Estudio Visual",
+        label: "Layout: Rail Lateral",
+        subtitle: "Navegación lateral fija tipo workstation",
+        keywords: "layout sidebar rail lateral",
+        onSelect: () => onChangeLayout("rail"),
+      },
+      {
+        id: "layout-topbar",
+        group: "Estudio Visual",
+        label: "Layout: Barra Superior",
+        subtitle: "Navegación horizontal de ancho completo",
+        keywords: "layout topbar barra superior",
+        onSelect: () => onChangeLayout("topbar"),
+      }
+    );
+
+    return actions;
+  }, [
+    valuations,
+    onSelectBond,
+    onNavigateMonitor,
+    onNavigateStrategy,
+    onNavigateWorkspace,
+    onChangeTheme,
+    onChangeLayout,
+  ]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      return [
+        ...allActions.filter((a) => a.group === "Monitoreo").slice(0, 4),
+        ...allActions.filter((a) => a.group === "Estrategias").slice(0, 4),
+        ...allActions.filter((a) => a.group === "Bonos").slice(0, 6),
+        ...allActions.filter((a) => a.group === "Estudio Visual"),
+      ];
+    }
+    return allActions
+      .filter((a) =>
+        `${a.label} ${a.subtitle ?? ""} ${a.keywords ?? ""}`
+          .toLowerCase()
+          .includes(q)
+      )
+      .slice(0, 20);
+  }, [allActions, query]);
+
+  const safeIndex = Math.min(activeIndex, Math.max(0, filtered.length - 1));
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setActiveIndex((prev) => (prev + 1) % Math.max(1, filtered.length));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setActiveIndex((prev) =>
+          (prev - 1 + Math.max(1, filtered.length)) % Math.max(1, filtered.length)
+        );
+      } else if (e.key === "Enter" && filtered[safeIndex]) {
+        e.preventDefault();
+        filtered[safeIndex].onSelect();
+        setQuery("");
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, filtered, safeIndex, onClose]);
+
+  if (!isOpen) return null;
+
+  const groupIcon = (group: CommandPaletteAction["group"]) => {
+    if (group === "Estudio Visual") return <Palette className="h-3.5 w-3.5" />;
+    if (group === "Vistas") return <LayoutPanelLeft className="h-3.5 w-3.5" />;
+    if (group === "Estrategias") return <Sparkles className="h-3.5 w-3.5" />;
+    if (group === "Monitoreo") return <Compass className="h-3.5 w-3.5" />;
+    return <ArrowRight className="h-3.5 w-3.5" />;
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Buscador rápido y comandos"
+    >
+      <div
+        className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px]"
+        onClick={onClose}
+      />
+      <div
+        id="command-palette"
+        className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-panel)] shadow-[var(--shadow-popover)]"
+      >
+        <div className="flex items-center gap-2.5 border-b border-[var(--border-hairline)] px-4 py-3">
+          <Search className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
+          <input
+            ref={inputRef}
+            id="cmdk-input"
+            type="text"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActiveIndex(0);
+            }}
+            placeholder="Buscar bono (AL30, TZX27…), vista, estrategia o tema…"
+            className="flex-1 bg-transparent text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar buscador"
+            className="rounded-md p-1 text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="macro-scroll max-h-[55vh] overflow-y-auto p-2">
+          {filtered.length === 0 ? (
+            <div className="py-10 text-center text-xs text-[var(--ink-muted)]">
+              No se encontraron resultados para “{query}”.
+            </div>
+          ) : (
+            <div className="space-y-0.5">
+              {filtered.map((item, idx) => {
+                const isActive = idx === safeIndex;
+                return (
+                  <button
+                    key={item.id}
+                    id={`cmdk-item-${item.id}`}
+                    type="button"
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={() => {
+                      item.onSelect();
+                      setQuery("");
+                      onClose();
+                    }}
+                    className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors cursor-pointer ${
+                      isActive
+                        ? "bg-[var(--brand-soft)] text-[var(--ink-primary)]"
+                        : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]"
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
+                          isActive
+                            ? "border-[var(--brand-accent)]/40 bg-[var(--surface-panel)] text-[var(--brand-accent)]"
+                            : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]"
+                        }`}
+                      >
+                        {groupIcon(item.group)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate font-mono text-xs font-semibold text-[var(--ink-primary)]">
+                            {item.label}
+                          </span>
+                          <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink-muted)]">
+                            {item.group}
+                          </span>
+                        </div>
+                        {item.subtitle && (
+                          <div className="truncate text-[11px] text-[var(--ink-muted)]">
+                            {item.subtitle}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    {item.meta && (
+                      <span className="shrink-0 font-mono text-[11px] font-medium tabular-nums text-[var(--ink-secondary)]">
+                        {item.meta}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]/60 px-4 py-2 text-[10px] text-[var(--ink-muted)]">
+          <div className="flex items-center gap-3 font-mono">
+            <span>↑↓ navegar</span>
+            <span>↵ abrir</span>
+            <span>esc cerrar</span>
+          </div>
+          <span>74 bonos · 24 vistas y comandos</span>
+        </div>
+      </div>
+    </div>
+  );
+}

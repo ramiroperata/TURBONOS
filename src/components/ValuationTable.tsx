@@ -15,12 +15,12 @@ import type {
   BondValuation,
   ExecutionCostConfig,
   PriceMode,
+  UsdPriceBasis,
   UsdYieldConvention,
 } from "@/types/turbonos";
 import { computeNetExecutionMetrics } from "@/engine/executionEngine";
 import { buildValuationsCsv, triggerCsvDownload } from "@/lib/exportCsv";
 import { DEFAULT_EXECUTION_COSTS } from "@/lib/storage";
-import { CostProfileSelector } from "./CostProfileSelector";
 import {
   formatCompactVolume,
   formatDateAR,
@@ -28,17 +28,10 @@ import {
   formatNumberAR,
   formatPct,
 } from "@/lib/format";
-import { BondTypeBadge, SourceBadge } from "./Badges";
+import { BondTypeBadge } from "./Badges";
+import { CostProfileSelector } from "./CostProfileSelector";
 
-type CategoryFilter =
-  | "ALL"
-  | "FIXED"
-  | "CER"
-  | "TAMAR"
-  | "DUAL"
-  | "DL"
-  | "USD"
-  | "BOPREAL";
+type CurrencyFilter = "ALL" | "ARS" | "USD";
 type SideFilter = "ALL" | "LONG" | "SHORT";
 type SpreadFilter = null | 1 | 0.5;
 type SortKey =
@@ -47,13 +40,11 @@ type SortKey =
   | "shortEdgePct"
   | "ticker"
   | "daysToMaturity"
-  | "bid"
   | "ask"
-  | "bidAskSpreadPct"
-  | "presentValue"
   | "modifiedDuration"
   | "nativeYield"
-  | "edgeBps";
+  | "presentValue"
+  | "tradedVolumeMoney";
 
 interface ValuationTableProps {
   valuations: BondValuation[];
@@ -63,6 +54,8 @@ interface ValuationTableProps {
   onSelectBond: (ticker: string) => void;
   favorites?: Set<string>;
   onToggleFavorite?: (ticker: string) => void;
+  usdPriceBasis?: UsdPriceBasis;
+  onChangeUsdPriceBasis?: (basis: UsdPriceBasis) => void;
   usdYieldConvention?: UsdYieldConvention;
   executionCosts?: ExecutionCostConfig;
   onChangeExecutionCosts?: (next: ExecutionCostConfig) => void;
@@ -92,34 +85,21 @@ function getNativeYield(
   }
 }
 
-function matchesCategory(v: BondValuation, filter: CategoryFilter): boolean {
-  if (filter === "ALL") return true;
-  if (filter === "DUAL") {
-    return v.bond.type === "DUAL_CER_TAMAR" || v.bond.type === "DUAL_TAMAR_DL";
-  }
-  if (filter === "DL") return v.bond.type === "DOLLAR_LINKED";
-  if (filter === "USD") return v.bond.type === "HARD_DOLLAR";
-  return v.bond.type === filter;
-}
-
-
 interface ValuationRowProps {
   row: BondValuation;
   isSelected: boolean;
   isFav: boolean;
   netExec: ReturnType<typeof computeNetExecutionMetrics> | null;
   useNetCosts: boolean;
+  priceMode: PriceMode;
   usdYieldConvention: UsdYieldConvention;
-  isLoadingQuotes: boolean;
-  executionCosts: ExecutionCostConfig;
   onSelectBond: (ticker: string) => void;
   onToggleFavorite?: (ticker: string) => void;
 }
 
 /**
  * Fila de la tabla memoizada: ordenar, filtrar, seleccionar o marcar favoritos
- * solo re-renderiza las filas cuyas props cambiaron (antes se re-renderizaban
- * todas las filas en cada interacción).
+ * solo re-renderiza las filas cuyas props cambiaron.
  */
 const ValuationRow = memo(function ValuationRow({
   row,
@@ -127,9 +107,8 @@ const ValuationRow = memo(function ValuationRow({
   isFav,
   netExec,
   useNetCosts,
+  priceMode,
   usdYieldConvention,
-  isLoadingQuotes,
-  executionCosts,
   onSelectBond,
   onToggleFavorite,
 }: ValuationRowProps) {
@@ -139,21 +118,48 @@ const ValuationRow = memo(function ValuationRow({
   const isShort = useNetCosts
     ? (netExec?.isNetRotateExecutable ?? false)
     : row.isExecutableShort;
+  const isCustom = row.source === "Custom";
   const isWideSpread =
     row.bidAskSpreadPct !== null && row.bidAskSpreadPct >= 1;
-  const hasBid = row.quote?.bid !== null && row.quote?.bid !== undefined;
-  const hasAsk = row.quote?.ask !== null && row.quote?.ask !== undefined;
   const nativeYield = getNativeYield(row, usdYieldConvention);
 
+  const activeEdgePct =
+    priceMode === "bid"
+      ? useNetCosts
+        ? (netExec?.netRotateEdgePct ?? null)
+        : row.shortEdgePct
+      : priceMode === "mid"
+        ? row.upsidePct
+        : useNetCosts
+          ? (netExec?.netLongEdgePct ?? null)
+          : row.longEdgePct;
+
+  const activeEdgeMoney =
+    priceMode === "bid"
+      ? useNetCosts
+        ? (netExec?.netRotateEdge ?? null)
+        : row.shortEdge
+      : priceMode === "mid"
+        ? row.diffARS
+        : useNetCosts
+          ? (netExec?.netLongEdge ?? null)
+          : row.longEdge;
+
+  const activePositive =
+    priceMode === "bid"
+      ? isShort
+      : priceMode === "mid"
+        ? (row.upsidePct ?? 0) > 0
+        : isLong;
+
   const accentClass = isLong
-    ? "shadow-[inset_3px_0_0_#059669]"
+    ? "shadow-[inset_3px_0_0_var(--signal-pos)]"
     : isShort
-      ? "shadow-[inset_3px_0_0_#E11D48]"
+      ? "shadow-[inset_3px_0_0_var(--signal-neg)]"
       : "";
 
   return (
     <tr
-      key={row.bond.ticker}
       id={`bond-row-${row.bond.ticker}`}
       tabIndex={0}
       onClick={() => onSelectBond(row.bond.ticker)}
@@ -163,18 +169,14 @@ const ValuationRow = memo(function ValuationRow({
           onSelectBond(row.bond.ticker);
         }
       }}
-      className={`group transition-colors cursor-pointer focus:outline-none focus:bg-sky-50/70 ${accentClass} ${
+      className={`group cursor-pointer transition-colors focus:outline-none focus:bg-[var(--brand-soft)] ${accentClass} ${
         isSelected
-          ? "bg-sky-50/70"
-          : isLong
-            ? "bg-emerald-50/15 hover:bg-emerald-50/40"
-            : isShort
-              ? "bg-rose-50/15 hover:bg-rose-50/40"
-              : "bg-white hover:bg-slate-50/90"
+          ? "bg-[var(--brand-soft)]"
+          : "bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)]/70"
       }`}
     >
       {/* Favorito */}
-      <td className="py-3 pl-3 pr-1 text-center sm:pl-4">
+      <td className="py-2.5 pl-3 pr-1 text-center">
         <button
           type="button"
           aria-label={
@@ -200,289 +202,140 @@ const ValuationRow = memo(function ValuationRow({
         </button>
       </td>
 
-      {/* Ticker + Nombre */}
-      <td className="py-3 pl-2 pr-2">
-        <div className="flex items-center gap-1.5">
-          <span className="font-mono text-sm font-bold tracking-tight text-slate-900 group-hover:text-[#0F4C81]">
+      {/* Bono + Badge compacto + indicador ajuste propio */}
+      <td className="py-2.5 pl-1 pr-2">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[13px] font-bold tracking-tight text-[var(--ink-primary)]">
             {row.quoteTicker}
           </span>
-          {row.quoteTicker !== row.bond.ticker && (
-            <span className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] text-slate-500">
-              {row.bond.ticker}
-            </span>
-          )}
-          {row.bond.embeddedPut && (
+          <BondTypeBadge type={row.bond.type} />
+          {isCustom && (
             <span
-              title={`Opción PUT ${formatDateAR(row.bond.embeddedPut.date)} @ ${row.bond.embeddedPut.strikePrice}`}
-              className="rounded border border-indigo-200 bg-indigo-50 px-1 py-0.5 font-mono text-[9px] font-bold text-indigo-700"
-            >
-              PUT
-            </span>
+              title="Este bono tiene ajustes puntuales guardados"
+              className="h-2 w-2 rounded-full bg-amber-500"
+            />
           )}
-          {row.isAnomalousQuote && (
+          {row.quote?.isDerived && (
             <span
-              title="Posible error de escala en la cotización recibida del feed respecto al Valor Presente"
-              className="rounded border border-amber-300 bg-amber-50 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-800"
+              title="Precio derivado de especie D por canje"
+              className="font-mono text-[11px] font-semibold text-amber-600"
             >
-              Escala
+              ≈
             </span>
           )}
         </div>
-        <div className="max-w-[195px] truncate text-[11px] text-slate-500" title={row.bond.name}>
+        <div className="mt-0.5 max-w-[210px] truncate text-[11px] text-[var(--ink-muted)]">
           {row.bond.name}
         </div>
       </td>
 
-      {/* Tipo */}
-      <td className="px-2 py-3">
-        <div className="flex flex-col items-start gap-1">
-          <BondTypeBadge type={row.bond.type} />
-          {row.dualPayoff && (
+      {/* Vencimiento */}
+      <td className="px-2 py-2.5 text-right font-mono tabular-nums">
+        <div className="text-xs font-medium text-[var(--ink-primary)]">
+          {formatDateAR(row.bond.maturityDate)}
+        </div>
+        <div className="text-[10px] text-[var(--ink-muted)]">
+          {row.daysToMaturity} d
+        </div>
+      </td>
+
+      {/* Caja Bid / Ask compacta */}
+      <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
+        <div className="text-xs font-semibold text-[var(--ink-primary)]">
+          <span className="mr-1 text-[10px] font-normal text-emerald-700">A</span>
+          {formatMoney(row.quote?.ask ?? null, row.displayCurrency)}
+        </div>
+        <div className="flex items-center justify-end gap-1.5 text-[11px] text-[var(--ink-muted)]">
+          <span>
+            <span className="mr-1 text-[10px] text-rose-700">B</span>
+            {formatMoney(row.quote?.bid ?? null, row.displayCurrency)}
+          </span>
+          {row.bidAskSpreadPct !== null && (
             <span
-              id={`dual-winner-${row.bond.ticker}`}
-              title={`${row.dualPayoff.legA.title}: ${formatMoney(row.dualPayoff.legA.nominalAmount, row.displayCurrency)} (VP ${formatMoney(row.dualPayoff.legA.presentValue, row.displayCurrency)}) vs ${row.dualPayoff.legB.title}: ${formatMoney(row.dualPayoff.legB.nominalAmount, row.displayCurrency)} (VP ${formatMoney(row.dualPayoff.legB.presentValue, row.displayCurrency)})`}
-              className={`inline-flex items-center whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
-                row.dualPayoff.winnerShortLabel === "CER"
-                  ? "border border-teal-200 bg-teal-50 text-teal-800"
-                  : row.dualPayoff.winnerShortLabel === "DL A3500"
-                    ? "border border-amber-200 bg-amber-50 text-amber-800"
-                    : "border border-sky-200 bg-sky-50 text-[#0F4C81]"
-              }`}
+              className={
+                isWideSpread
+                  ? "font-semibold text-amber-700"
+                  : "text-[10px] opacity-80"
+              }
             >
-              →{" "}
-              {row.dualPayoff.winnerShortLabel === "DL A3500"
-                ? "DL"
-                : row.dualPayoff.winnerShortLabel}{" "}
-              ({formatPct(row.dualPayoff.advantagePct, 1, true)})
+              ({formatPct(row.bidAskSpreadPct, 2)})
             </span>
           )}
         </div>
       </td>
 
-      {/* Vencimiento + Plazo */}
-      <td className="px-2 py-3 text-right">
-        <div className="font-mono text-xs font-medium tabular-nums text-slate-700">
-          {formatDateAR(row.bond.maturityDate)}
-        </div>
-        <div className="font-mono text-[10px] tabular-nums text-slate-400">
-          {row.daysToMaturity} d
-        </div>
-      </td>
-
-      {/* Bid (Short) + profundidad q_bid */}
-      <td className="px-2.5 py-3 text-right">
-        {isLoadingQuotes && !row.quote ? (
-          <div className="ml-auto h-5 w-16 animate-pulse rounded bg-slate-100" />
-        ) : hasBid ? (
-          <div>
-            <div className="font-mono text-xs font-semibold tabular-nums text-slate-900">
-              {formatMoney(row.quote?.bid ?? null, row.displayCurrency)}
-            </div>
-            <div className="font-mono text-[10px] tabular-nums text-slate-400">
-              Vol {formatCompactVolume(row.quote?.bidSize)}
-            </div>
-          </div>
-        ) : (
-          <span className="font-mono text-[11px] text-slate-400">—</span>
-        )}
-      </td>
-
-      {/* Ask (Long) + profundidad q_ask */}
-      <td className="px-2.5 py-3 text-right">
-        {isLoadingQuotes && !row.quote ? (
-          <div className="ml-auto h-5 w-16 animate-pulse rounded bg-slate-100" />
-        ) : hasAsk ? (
-          <div>
-            <div className="font-mono text-xs font-semibold tabular-nums text-slate-900">
-              {formatMoney(row.quote?.ask ?? null, row.displayCurrency)}
-            </div>
-            <div className="font-mono text-[10px] tabular-nums text-slate-400">
-              Vol {formatCompactVolume(row.quote?.askSize)}
-            </div>
-          </div>
-        ) : (
-          <span className="font-mono text-[11px] text-slate-400">—</span>
-        )}
-      </td>
-
-      {/* Bid-Ask Spread (%) */}
-      <td className="px-2 py-3 text-right">
-        {row.bidAskSpreadPct !== null ? (
-          <span
-            title={
-              isWideSpread
-                ? "Spread amplio (≥ 1%): mayor costo al cruzar la punta"
-                : "Spread porcentual entre punta vendedora (Ask) y compradora (Bid)"
-            }
-            className={`font-mono text-xs tabular-nums ${
-              isWideSpread
-                ? "rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800"
-                : "font-medium text-slate-600"
-            }`}
-          >
-            {formatPct(row.bidAskSpreadPct, 2)}
-          </span>
-        ) : (
-          <span className="font-mono text-xs text-slate-400">—</span>
-        )}
-      </td>
-
       {/* Modified Duration */}
-      <td className="px-2 py-3 text-right">
-        {row.modifiedDuration !== null ? (
-          <span className="font-mono text-xs font-medium tabular-nums text-slate-700">
-            {formatNumberAR(row.modifiedDuration, 2)}
-          </span>
-        ) : (
-          <span className="font-mono text-xs text-slate-400">—</span>
-        )}
+      <td className="px-2 py-2.5 text-right font-mono text-xs tabular-nums text-[var(--ink-secondary)]">
+        {row.modifiedDuration !== null
+          ? `${formatNumberAR(row.modifiedDuration, 2)}a`
+          : "—"}
       </td>
 
       {/* TIR Nativa */}
-      <td className="px-2 py-3 text-right">
-        {nativeYield.value !== null ? (
-          <div>
-            <div className="font-mono text-xs font-semibold tabular-nums text-slate-900">
-              {formatPct(nativeYield.value, 2)}
-            </div>
-            <div className="font-mono text-[10px] text-slate-400">
-              {nativeYield.label}
-            </div>
-          </div>
-        ) : (
-          <span className="font-mono text-xs text-slate-400">—</span>
-        )}
+      <td className="px-2 py-2.5 text-right font-mono tabular-nums">
+        <div className="text-xs font-bold text-[var(--ink-primary)]">
+          {nativeYield.value !== null
+            ? formatPct(nativeYield.value, 2)
+            : "—"}
+        </div>
+        <div className="text-[10px] uppercase text-[var(--ink-muted)]">
+          {nativeYield.label}
+        </div>
       </td>
 
       {/* Valor Presente */}
-      <td className="px-2.5 py-3 text-right">
-        <div className="font-mono text-xs font-bold tabular-nums text-slate-900">
-          {formatMoney(row.presentValue, row.displayCurrency)}
-        </div>
-        <div className="font-mono text-[10px] tabular-nums text-slate-400">
-          {row.displayCurrency === "USD"
-            ? `${formatPct(row.effectiveDiscountRateTEA, 1)} TEA`
-            : `${formatPct(row.effectiveDiscountRateTNA, 1)} TNA`}
-        </div>
+      <td className="px-2.5 py-2.5 text-right font-mono text-xs font-semibold tabular-nums text-[var(--ink-primary)]">
+        {formatMoney(row.presentValue, row.displayCurrency)}
       </td>
 
-      {/* Long (vs Ask): verde fuerte solo si VP - Ask (neto si está activo) > 0 */}
-      <td className="px-2.5 py-3 text-right">
-        {(() => {
-          const edgePct = useNetCosts
-            ? (netExec?.netLongEdgePct ?? null)
-            : row.longEdgePct;
-          const edgeVal = useNetCosts
-            ? (netExec?.netLongEdge ?? null)
-            : row.longEdge;
-          if (edgePct === null) {
-            return <span className="font-mono text-xs text-slate-400">—</span>;
-          }
-          const title = useNetCosts && netExec
-            ? `Long neto @ Ask (${netExec.totalOneWayBps} pb): VP - ${formatMoney(netExec.effectiveAsk, row.displayCurrency)} · Bruto: ${formatPct(row.longEdgePct, 2, true)}`
-            : `Long @ Ask: VP - Ask = ${formatMoney(row.longEdge, row.displayCurrency, true)}`;
-          return (
-            <div className="flex flex-col items-end gap-0.5">
-              <span
-                title={title}
-                className={`inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
-                  isLong
-                    ? "bg-emerald-600 text-white shadow-xs"
-                    : "bg-slate-100 text-slate-500"
-                }`}
-              >
-                {formatPct(edgePct, 2, true)}
-              </span>
-              <span
-                className={`font-mono text-[10px] tabular-nums ${
-                  isLong ? "font-semibold text-emerald-700" : "text-slate-400"
-                }`}
-              >
-                {formatMoney(edgeVal, row.displayCurrency, true)}
-              </span>
-            </div>
-          );
-        })()}
-      </td>
-
-      {/* Short / Rotar (vs Bid): rojo fuerte solo si Bid - VP (neto si está activo) > 0 */}
-      <td className="px-2.5 py-3 text-right">
-        {(() => {
-          const edgePct = useNetCosts
-            ? (netExec?.netRotateEdgePct ?? null)
-            : row.shortEdgePct;
-          const edgeVal = useNetCosts
-            ? (netExec?.netRotateEdge ?? null)
-            : row.shortEdge;
-          if (edgePct === null) {
-            return <span className="font-mono text-xs text-slate-400">—</span>;
-          }
-          const title = useNetCosts && netExec
-            ? `Rotar neto @ Bid (${netExec.totalOneWayBps} pb): ${formatMoney(netExec.effectiveBidRotate, row.displayCurrency)} - VP · Short c/ borrow (${executionCosts.shortBorrowTnaPct}% TNA/${executionCosts.shortHorizonDays}d): ${formatPct(netExec.netShortWithBorrowPct, 2, true)}`
-            : `Short @ Bid: Bid - VP = ${formatMoney(row.shortEdge, row.displayCurrency, true)}`;
-          return (
-            <div className="flex flex-col items-end gap-0.5">
-              <span
-                title={title}
-                className={`inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
-                  isShort
-                    ? "bg-rose-600 text-white shadow-xs"
-                    : "bg-slate-100 text-slate-500"
-                }`}
-              >
-                {formatPct(edgePct, 2, true)}
-              </span>
-              <span
-                className={`font-mono text-[10px] tabular-nums ${
-                  isShort ? "font-semibold text-rose-700" : "text-slate-400"
-                }`}
-              >
-                {formatMoney(edgeVal, row.displayCurrency, true)}
-              </span>
-            </div>
-          );
-        })()}
-      </td>
-
-      {/* Edge (pb) */}
-      <td className="px-2 py-3 text-right">
-        {row.edgeBps !== null ? (
+      {/* Columna única contextual de Ventaja (según ASK/MID/BID) + Edge pb */}
+      <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
+        <div className="flex flex-col items-end gap-0.5">
           <span
-            title={
-              row.edgePerDuration !== null
-                ? `Edge / MD: ${row.edgePerDuration > 0 ? "+" : ""}${formatNumberAR(row.edgePerDuration, 1)} pb`
-                : "Edge en puntos básicos respecto a la tasa de descuento DCF"
-            }
-            className={`font-mono text-xs font-semibold tabular-nums ${
-              row.edgeBps > 10
-                ? "text-emerald-700"
-                : row.edgeBps < -10
-                  ? "text-rose-700"
-                  : "text-slate-500"
+            className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold ${
+              activePositive
+                ? priceMode === "bid"
+                  ? "bg-rose-600 text-white"
+                  : "bg-emerald-600 text-white"
+                : "bg-[var(--surface-subtle)] text-[var(--ink-secondary)]"
             }`}
           >
-            {row.edgeBps > 0 ? "+" : ""}
-            {Math.round(row.edgeBps)} pb
+            {activeEdgePct !== null
+              ? formatPct(activeEdgePct, 2, true)
+              : "—"}
           </span>
-        ) : (
-          <span className="font-mono text-xs text-slate-400">—</span>
-        )}
+          <div className="flex items-center gap-1.5 whitespace-nowrap text-[10px] text-[var(--ink-muted)]">
+            {activeEdgeMoney !== null && (
+              <span className="whitespace-nowrap">
+                {formatMoney(activeEdgeMoney, row.displayCurrency, true)}
+              </span>
+            )}
+            {row.edgeBps !== null && (
+              <span className="whitespace-nowrap">
+                · {row.edgeBps > 0 ? "+" : ""}
+                {Math.round(row.edgeBps)} pb
+              </span>
+            )}
+          </div>
+        </div>
       </td>
 
-      {/* Badge Capa (REM / Global / Custom) */}
-      <td className="px-2 py-3 text-center">
-        <SourceBadge source={row.source} />
+      {/* Volumen operado */}
+      <td className="px-2 py-2.5 text-right font-mono text-xs tabular-nums text-[var(--ink-secondary)]">
+        {row.tradedVolumeMoney !== null
+          ? formatCompactVolume(row.tradedVolumeMoney)
+          : "—"}
       </td>
 
       {/* Chevron */}
-      <td className="py-3 pr-3 text-right sm:pr-4">
-        <ChevronRight className="ml-auto h-4 w-4 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-600" />
+      <td className="pr-3 text-right">
+        <ChevronRight className="inline h-4 w-4 text-[var(--ink-muted)] opacity-50 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
       </td>
     </tr>
   );
 });
 
-export function ValuationTable({
+function ValuationTableImpl({
   valuations,
   selectedTicker,
   priceMode,
@@ -490,11 +343,13 @@ export function ValuationTable({
   onSelectBond,
   favorites,
   onToggleFavorite,
+  usdPriceBasis = "ccl",
+  onChangeUsdPriceBasis,
   usdYieldConvention = "tea",
   executionCosts = DEFAULT_EXECUTION_COSTS,
   onChangeExecutionCosts,
 }: ValuationTableProps) {
-  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("ALL");
+  const [currencyFilter, setCurrencyFilter] = useState<CurrencyFilter>("ALL");
   const [sideFilter, setSideFilter] = useState<SideFilter>("ALL");
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [maxSpreadPct, setMaxSpreadPct] = useState<SpreadFilter>(null);
@@ -506,31 +361,22 @@ export function ValuationTable({
     dir: "asc" | "desc";
   } | null>(null);
 
-  // Cuando no hay orden manual fijado, sigue el modo de precio del header
-  const activeSortKey: SortKey =
-    sortOverride?.key ??
-    (priceMode === "bid"
+  const defaultSortKey: SortKey =
+    priceMode === "bid"
       ? "shortEdgePct"
       : priceMode === "mid"
         ? "upsidePct"
-        : "longEdgePct");
+        : "longEdgePct";
+  const activeSortKey: SortKey = sortOverride?.key ?? defaultSortKey;
   const activeSortDir: "asc" | "desc" = sortOverride?.dir ?? "desc";
 
   const handleSort = (key: SortKey) => {
     if (activeSortKey === key) {
-      setSortOverride({
-        key,
-        dir: activeSortDir === "desc" ? "asc" : "desc",
-      });
+      setSortOverride({ key, dir: activeSortDir === "desc" ? "asc" : "desc" });
     } else {
       setSortOverride({
         key,
-        dir:
-          key === "ticker" ||
-          key === "bidAskSpreadPct" ||
-          key === "modifiedDuration"
-            ? "asc"
-            : "desc",
+        dir: key === "ticker" || key === "modifiedDuration" ? "asc" : "desc",
       });
     }
   };
@@ -547,7 +393,8 @@ export function ValuationTable({
   const filteredAndSorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const filtered = valuations.filter((v) => {
-      if (!matchesCategory(v, categoryFilter)) return false;
+      if (currencyFilter === "ARS" && v.displayCurrency !== "ARS") return false;
+      if (currencyFilter === "USD" && v.displayCurrency !== "USD") return false;
       const net = useNetCosts ? netByTicker.get(v.bond.ticker) : undefined;
       if (sideFilter === "LONG") {
         if (useNetCosts ? !net?.isNetLongExecutable : !v.isExecutableArbitrage) {
@@ -567,7 +414,7 @@ export function ValuationTable({
       }
       if (onlyLiquid && (v.quote?.volume ?? 0) <= 0) return false;
       if (q) {
-        const hay = `${v.bond.ticker} ${v.quoteTicker} ${v.bond.name}`.toLowerCase();
+        const hay = `${v.bond.ticker} ${v.quoteTicker} ${v.bond.name} ${v.bond.type}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -581,8 +428,7 @@ export function ValuationTable({
       }
 
       const getVal = (item: BondValuation): number | null => {
-        if (activeSortKey === "bid") return item.quote?.bid ?? null;
-        if (activeSortKey === "ask") return item.quote?.ask ?? null;
+        if (activeSortKey === "ask") return item.quote?.ask ?? item.marketPrice ?? null;
         if (activeSortKey === "nativeYield") {
           return getNativeYield(item, usdYieldConvention).value;
         }
@@ -606,7 +452,7 @@ export function ValuationTable({
     });
   }, [
     valuations,
-    categoryFilter,
+    currencyFilter,
     sideFilter,
     onlyFavorites,
     favorites,
@@ -620,15 +466,14 @@ export function ValuationTable({
     usdYieldConvention,
   ]);
 
+  const arsCount = valuations.filter((v) => v.displayCurrency === "ARS").length;
+  const usdCount = valuations.filter((v) => v.displayCurrency === "USD").length;
   const customCount = valuations.filter((v) => v.source === "Custom").length;
   const longCount = useNetCosts
-    ? valuations.filter((v) => netByTicker.get(v.bond.ticker)?.isNetLongExecutable)
-        .length
+    ? valuations.filter((v) => netByTicker.get(v.bond.ticker)?.isNetLongExecutable).length
     : valuations.filter((v) => v.isExecutableArbitrage).length;
   const shortCount = useNetCosts
-    ? valuations.filter(
-        (v) => netByTicker.get(v.bond.ticker)?.isNetRotateExecutable
-      ).length
+    ? valuations.filter((v) => netByTicker.get(v.bond.ticker)?.isNetRotateExecutable).length
     : valuations.filter((v) => v.isExecutableShort).length;
   const favCount = favorites
     ? valuations.filter((v) => favorites.has(v.bond.ticker)).length
@@ -636,90 +481,200 @@ export function ValuationTable({
 
   const renderSortIcon = (key: SortKey) => {
     if (activeSortKey !== key) {
-      return <ArrowUpDown className="h-3 w-3 text-slate-300" />;
+      return <ArrowUpDown className="h-3 w-3 opacity-35" />;
     }
     return activeSortDir === "desc" ? (
-      <ArrowDown className="h-3 w-3 text-[#0F4C81]" />
+      <ArrowDown className="h-3 w-3 text-[var(--brand-accent)]" />
     ) : (
-      <ArrowUp className="h-3 w-3 text-[#0F4C81]" />
+      <ArrowUp className="h-3 w-3 text-[var(--brand-accent)]" />
     );
   };
 
-  const categoryOptions: Array<{ value: CategoryFilter; label: string }> = [
-    { value: "ALL", label: "Todos" },
-    { value: "FIXED", label: "FIXED" },
-    { value: "CER", label: "CER" },
-    { value: "TAMAR", label: "TAMAR" },
-    { value: "DUAL", label: "DUAL" },
-    { value: "DL", label: "DL" },
-    { value: "USD", label: "USD" },
-    { value: "BOPREAL", label: "BOPREAL" },
-  ];
+  const edgeColLabel =
+    priceMode === "bid"
+      ? "Short vs Bid"
+      : priceMode === "mid"
+        ? "Upside vs Mid"
+        : "Long vs Ask";
+  const edgeSortKey: SortKey =
+    priceMode === "bid"
+      ? "shortEdgePct"
+      : priceMode === "mid"
+        ? "upsidePct"
+        : "longEdgePct";
 
   return (
     <section
-      aria-label="Tabla de valuación DCF Nominal"
-      className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden"
+      aria-label="Tabla maestra de valuación"
+      className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[var(--shadow-card)]"
     >
-      {/* Barra superior: categorías + búsqueda + filtros Long/Short */}
-      <div className="flex flex-col gap-3 border-b border-slate-200/80 px-4 py-3 sm:px-5">
+      {/* Barra de control limpia: Moneda + Señal + Buscador + CSV (sin categorías duplicadas!) */}
+      <div className="flex flex-col gap-2.5 border-b border-[var(--border-hairline)] px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          {/* Tabs por categoría */}
-          <div
-            className="flex flex-wrap items-center gap-1"
-            role="tablist"
-            aria-label="Filtrar por tipo de bono"
-          >
-            {categoryOptions.map((opt) => {
-              const active = categoryFilter === opt.value;
-              const count = valuations.filter((v) =>
-                matchesCategory(v, opt.value)
-              ).length;
-              return (
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Filtro de Moneda */}
+            <div
+              className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
+              role="group"
+              aria-label="Filtrar por moneda"
+            >
+              {(
+                [
+                  { value: "ALL" as const, label: `Todos (${valuations.length})` },
+                  { value: "ARS" as const, label: `Pesos (${arsCount})` },
+                  { value: "USD" as const, label: `USD (${usdCount})` },
+                ] as const
+              ).map((opt) => (
                 <button
                   key={opt.value}
-                  id={`filter-type-${opt.value.toLowerCase()}`}
+                  id={`filter-ccy-${opt.value.toLowerCase()}`}
                   type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setCategoryFilter(opt.value)}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                    active
-                      ? "bg-[#0F4C81] text-white"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  onClick={() => setCurrencyFilter(opt.value)}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    currencyFilter === opt.value
+                      ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
+                      : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
-                  <span>{opt.label}</span>
-                  <span
-                    className={`font-mono text-[10px] ${
-                      active ? "text-sky-100" : "text-slate-400"
-                    }`}
-                  >
-                    {count}
-                  </span>
+                  {opt.label}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+
+            {/* Selector Cable / MEP visible cuando hay bonos USD */}
+            {currencyFilter !== "ARS" && onChangeUsdPriceBasis && (
+              <div
+                className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]"
+                role="group"
+                aria-label="Base de dólar para bonos USD"
+              >
+                <button
+                  id="table-fx-ccl"
+                  type="button"
+                  onClick={() => onChangeUsdPriceBasis("ccl")}
+                  className={`rounded-md px-2 py-1 font-mono font-semibold cursor-pointer ${
+                    usdPriceBasis === "ccl"
+                      ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                  }`}
+                >
+                  Cable
+                </button>
+                <button
+                  id="table-fx-mep"
+                  type="button"
+                  onClick={() => onChangeUsdPriceBasis("mep")}
+                  className={`rounded-md px-2 py-1 font-mono font-semibold cursor-pointer ${
+                    usdPriceBasis === "mep"
+                      ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                  }`}
+                >
+                  MEP
+                </button>
+              </div>
+            )}
+
+            <span className="hidden h-4 w-px bg-[var(--border-hairline)] sm:inline-block" />
+
+            {/* Filtros ejecutables */}
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <button
+                id="filter-side-long"
+                type="button"
+                onClick={() =>
+                  setSideFilter((prev) => (prev === "LONG" ? "ALL" : "LONG"))
+                }
+                className={`rounded-md border px-2 py-1 font-semibold transition-colors cursor-pointer ${
+                  sideFilter === "LONG"
+                    ? "border-emerald-600 bg-emerald-600 text-white"
+                    : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-emerald-700 hover:bg-emerald-50"
+                }`}
+              >
+                Compra{" "}
+                <span className="font-mono">{longCount}</span>
+              </button>
+              <button
+                id="filter-side-short"
+                type="button"
+                onClick={() =>
+                  setSideFilter((prev) => (prev === "SHORT" ? "ALL" : "SHORT"))
+                }
+                className={`rounded-md border px-2 py-1 font-semibold transition-colors cursor-pointer ${
+                  sideFilter === "SHORT"
+                    ? "border-rose-600 bg-rose-600 text-white"
+                    : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-rose-700 hover:bg-rose-50"
+                }`}
+              >
+                Venta{" "}
+                <span className="font-mono">{shortCount}</span>
+              </button>
+              {favorites && onToggleFavorite && (
+                <button
+                  id="filter-favorites"
+                  type="button"
+                  aria-pressed={onlyFavorites}
+                  onClick={() => setOnlyFavorites((prev) => !prev)}
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors cursor-pointer ${
+                    onlyFavorites
+                      ? "border-amber-500 bg-amber-500 text-white"
+                      : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-amber-50"
+                  }`}
+                >
+                  <Star
+                    className={`h-3 w-3 ${onlyFavorites ? "fill-white" : "text-amber-500"}`}
+                  />
+                  <span className="font-mono">{favCount}</span>
+                </button>
+              )}
+              <button
+                id="filter-liquid"
+                type="button"
+                aria-pressed={onlyLiquid}
+                onClick={() => setOnlyLiquid((prev) => !prev)}
+                className={`rounded-md border px-2 py-1 font-medium transition-colors cursor-pointer ${
+                  onlyLiquid
+                    ? "border-[var(--brand-accent)] bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                    : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]"
+                }`}
+              >
+                Líquidos
+              </button>
+              <button
+                id="filter-net-costs"
+                type="button"
+                aria-pressed={useNetCosts}
+                title={`Descuenta comisión broker (${executionCosts.brokerFeeBps} pb${executionCosts.ivaOnBroker ? " + IVA" : ""}) + derechos BYMA (${executionCosts.bymaFeeBps} pb) por punta`}
+                onClick={() => setUseNetCosts((prev) => !prev)}
+                className={`rounded-md border px-2 py-1 font-medium transition-colors cursor-pointer ${
+                  useNetCosts
+                    ? "border-[var(--brand-accent)] bg-[var(--brand-soft)] text-[var(--brand-accent)]"
+                    : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]"
+                }`}
+              >
+                Neto costos
+              </button>
+            </div>
           </div>
 
-          {/* Buscador + Exportar Excel/CSV */}
+          {/* Buscador + CSV */}
           <div className="flex w-full items-center gap-2 sm:w-auto">
-            <div className="relative flex-1 sm:w-56 sm:flex-none">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <div className="relative flex-1 sm:w-52 sm:flex-none">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-muted)]" />
               <input
                 id="search-bonds"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar ticker o nombre…"
-                className="w-full rounded-lg border border-slate-200 bg-slate-50/60 py-1.5 pl-8 pr-7 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0F4C81] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/15"
+                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] py-1.5 pl-8 pr-7 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--brand-accent)] focus:bg-[var(--surface-panel)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]/15"
               />
               {searchQuery && (
                 <button
                   type="button"
                   aria-label="Limpiar búsqueda"
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -728,14 +683,14 @@ export function ValuationTable({
             <button
               id="btn-export-csv"
               type="button"
-              title="Exportar filas filtradas en formato CSV compatible con Excel"
+              title="Exportar filas filtradas a CSV"
               onClick={() =>
                 triggerCsvDownload(
                   `turbonos-valuacion-${new Date().toISOString().slice(0, 10)}.csv`,
                   buildValuationsCsv(filteredAndSorted)
                 )
               }
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 cursor-pointer"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-subtle)] cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               <span className="hidden md:inline">CSV</span>
@@ -743,78 +698,17 @@ export function ValuationTable({
           </div>
         </div>
 
-        {/* Segunda fila: filtros de señal Long / Short, favoritos, spread, liquidez y contadores */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por ejecutabilidad y liquidez">
-            <button
-              id="filter-side-all"
-              type="button"
-              onClick={() => setSideFilter("ALL")}
-              className={`rounded-md border px-2 py-0.5 font-medium transition-colors cursor-pointer ${
-                sideFilter === "ALL"
-                  ? "border-slate-800 bg-slate-800 text-white"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              Todos ({valuations.length})
-            </button>
-            <button
-              id="filter-side-long"
-              type="button"
-              onClick={() => setSideFilter("LONG")}
-              className={`rounded-md border px-2 py-0.5 font-medium transition-colors cursor-pointer ${
-                sideFilter === "LONG"
-                  ? "border-emerald-600 bg-emerald-600 text-white"
-                  : "border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100/80"
-              }`}
-            >
-              Long (VP &gt; Ask){" "}
-              <span className="font-mono font-semibold">{longCount}</span>
-            </button>
-            <button
-              id="filter-side-short"
-              type="button"
-              onClick={() => setSideFilter("SHORT")}
-              className={`rounded-md border px-2 py-0.5 font-medium transition-colors cursor-pointer ${
-                sideFilter === "SHORT"
-                  ? "border-rose-600 bg-rose-600 text-white"
-                  : "border-rose-200 bg-rose-50/70 text-rose-800 hover:bg-rose-100/80"
-              }`}
-            >
-              Short (Bid &gt; VP){" "}
-              <span className="font-mono font-semibold">{shortCount}</span>
-            </button>
-
-            <span className="mx-0.5 hidden h-4 w-px bg-slate-200 sm:inline-block" />
-
-            {favorites && onToggleFavorite && (
-              <button
-                id="filter-favorites"
-                type="button"
-                aria-pressed={onlyFavorites}
-                onClick={() => setOnlyFavorites((prev) => !prev)}
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-medium transition-colors cursor-pointer ${
-                  onlyFavorites
-                    ? "border-amber-500 bg-amber-500 text-white"
-                    : "border-slate-200 bg-white text-slate-600 hover:bg-amber-50 hover:text-amber-800"
-                }`}
-              >
-                <Star
-                  className={`h-3 w-3 ${onlyFavorites ? "fill-white" : "text-amber-500"}`}
-                />
-                Favoritos{" "}
-                <span className="font-mono font-semibold">{favCount}</span>
-              </button>
-            )}
-
+        {/* Fila meta compacta: Spread + Perfil de Costos + Conteo */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
+          <div className="flex flex-wrap items-center gap-2">
             <div
-              className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5"
+              className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5"
               role="group"
-              aria-label="Filtrar por spread máximo"
+              aria-label="Spread máximo bid-ask"
             >
               {(
                 [
-                  { value: null, label: "Spread: Todos" },
+                  { value: null, label: "Spread: todos" },
                   { value: 1, label: "≤ 1%" },
                   { value: 0.5, label: "≤ 0,5%" },
                 ] as const
@@ -824,48 +718,16 @@ export function ValuationTable({
                   id={`filter-spread-${opt.value === null ? "all" : String(opt.value).replace(".", "_")}`}
                   type="button"
                   onClick={() => setMaxSpreadPct(opt.value)}
-                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors cursor-pointer ${
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold cursor-pointer ${
                     maxSpreadPct === opt.value
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
                   {opt.label}
                 </button>
               ))}
             </div>
-
-            <button
-              id="filter-liquid"
-              type="button"
-              aria-pressed={onlyLiquid}
-              onClick={() => setOnlyLiquid((prev) => !prev)}
-              className={`rounded-md border px-2 py-0.5 font-medium transition-colors cursor-pointer ${
-                onlyLiquid
-                  ? "border-[#0F4C81] bg-[#0F4C81] text-white"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              Con liquidez
-            </button>
-
-            <span className="mx-0.5 hidden h-4 w-px bg-slate-200 sm:inline-block" />
-
-            <button
-              id="filter-net-costs"
-              type="button"
-              aria-pressed={useNetCosts}
-              title={`Descuenta comisión broker (${executionCosts.brokerFeeBps} pb${executionCosts.ivaOnBroker ? " + IVA" : ""}) + derechos BYMA (${executionCosts.bymaFeeBps} pb) por punta`}
-              onClick={() => setUseNetCosts((prev) => !prev)}
-              className={`rounded-md border px-2 py-0.5 font-medium transition-colors cursor-pointer ${
-                useNetCosts
-                  ? "border-indigo-600 bg-indigo-600 text-white"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-indigo-50 hover:text-indigo-800"
-              }`}
-            >
-              Neto costos
-            </button>
-
             {onChangeExecutionCosts && (
               <CostProfileSelector
                 costs={executionCosts}
@@ -875,152 +737,110 @@ export function ValuationTable({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-slate-500">
+          <div className="flex items-center gap-2.5">
             <span>
               Mostrando{" "}
-              <strong className="font-mono text-slate-800">
+              <strong className="font-mono text-[var(--ink-primary)]">
                 {filteredAndSorted.length}
               </strong>{" "}
               de {valuations.length}
             </span>
             {customCount > 0 && (
-              <>
-                <span className="text-slate-300">|</span>
-                <span className="font-medium text-amber-700">
-                  {customCount} {customCount === 1 ? "override" : "overrides"}
-                </span>
-              </>
+              <span className="inline-flex items-center gap-1 rounded bg-[var(--signal-warn-soft)] px-1.5 py-0.5 font-medium text-[var(--signal-warn)]">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                {customCount} ajuste{customCount === 1 ? "" : "s"} propio{customCount === 1 ? "" : "s"}
+              </span>
             )}
           </div>
         </div>
       </div>
 
-      {/* Tabla principal */}
+      {/* Tabla principal: 10 columnas diseñadas para entrar limpias en 1280px sin scroll horizontal */}
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1260px] border-collapse text-left">
+        <table className="w-full min-w-[920px] border-collapse text-left">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              <th className="w-8 py-2.5 pl-3 pr-1 text-center sm:pl-4">
+            <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)]/70 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+              <th className="w-8 py-2.5 pl-3 pr-1 text-center">
                 <span className="sr-only">Favorito</span>
-                <Star className="mx-auto h-3 w-3 text-slate-300" />
+                <Star className="mx-auto h-3 w-3 opacity-40" />
               </th>
-              <th className="py-2.5 pl-2 pr-2">
+              <th className="py-2.5 pl-1 pr-2">
                 <button
                   type="button"
                   onClick={() => handleSort("ticker")}
-                  className="inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-800 cursor-pointer"
+                  className="inline-flex items-center gap-1 uppercase tracking-[0.08em] hover:text-[var(--ink-primary)] cursor-pointer"
                 >
-                  Ticker
-                  {renderSortIcon("ticker")}
+                  Bono {renderSortIcon("ticker")}
                 </button>
               </th>
-              <th className="px-2 py-2.5">Tipo</th>
               <th className="px-2 py-2.5 text-right">
                 <button
                   type="button"
                   onClick={() => handleSort("daysToMaturity")}
-                  className="inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-800 cursor-pointer"
+                  className="inline-flex items-center gap-1 uppercase tracking-[0.08em] hover:text-[var(--ink-primary)] cursor-pointer"
                 >
-                  Vto.
-                  {renderSortIcon("daysToMaturity")}
-                </button>
-              </th>
-              <th className="px-2.5 py-2.5 text-right">
-                <button
-                  type="button"
-                  onClick={() => handleSort("bid")}
-                  className="inline-flex items-center gap-1 uppercase tracking-wider text-rose-700 hover:text-rose-900 cursor-pointer"
-                >
-                  Bid (Short)
-                  {renderSortIcon("bid")}
+                  Vto. {renderSortIcon("daysToMaturity")}
                 </button>
               </th>
               <th className="px-2.5 py-2.5 text-right">
                 <button
                   type="button"
                   onClick={() => handleSort("ask")}
-                  className="inline-flex items-center gap-1 uppercase tracking-wider text-emerald-700 hover:text-emerald-900 cursor-pointer"
+                  className="inline-flex items-center gap-1 uppercase tracking-[0.08em] hover:text-[var(--ink-primary)] cursor-pointer"
                 >
-                  Ask (Long)
-                  {renderSortIcon("ask")}
-                </button>
-              </th>
-              <th className="px-2 py-2.5 text-right">
-                <button
-                  type="button"
-                  onClick={() => handleSort("bidAskSpreadPct")}
-                  className="inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-800 cursor-pointer"
-                >
-                  Spread
-                  {renderSortIcon("bidAskSpreadPct")}
+                  Bid / Ask {renderSortIcon("ask")}
                 </button>
               </th>
               <th className="px-2 py-2.5 text-right">
                 <button
                   type="button"
                   onClick={() => handleSort("modifiedDuration")}
-                  className="inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-800 cursor-pointer"
+                  className="inline-flex items-center gap-1 uppercase tracking-[0.08em] hover:text-[var(--ink-primary)] cursor-pointer"
                 >
-                  MD
-                  {renderSortIcon("modifiedDuration")}
+                  MD {renderSortIcon("modifiedDuration")}
                 </button>
               </th>
               <th className="px-2 py-2.5 text-right">
                 <button
                   type="button"
                   onClick={() => handleSort("nativeYield")}
-                  className="inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-800 cursor-pointer"
+                  className="inline-flex items-center gap-1 uppercase tracking-[0.08em] hover:text-[var(--ink-primary)] cursor-pointer"
                 >
-                  TIR Nativa
-                  {renderSortIcon("nativeYield")}
+                  TIR Nativa {renderSortIcon("nativeYield")}
                 </button>
               </th>
               <th className="px-2.5 py-2.5 text-right">
                 <button
                   type="button"
                   onClick={() => handleSort("presentValue")}
-                  className="inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-800 cursor-pointer"
+                  className="inline-flex items-center gap-1 uppercase tracking-[0.08em] hover:text-[var(--ink-primary)] cursor-pointer"
                 >
-                  Valor Presente
-                  {renderSortIcon("presentValue")}
+                  Valor Presente {renderSortIcon("presentValue")}
                 </button>
               </th>
               <th className="px-2.5 py-2.5 text-right">
                 <button
                   type="button"
-                  onClick={() => handleSort("longEdgePct")}
-                  className="inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-800 cursor-pointer"
+                  onClick={() => handleSort(edgeSortKey)}
+                  className="inline-flex items-center gap-1 uppercase tracking-[0.08em] text-[var(--brand-accent)] hover:opacity-80 cursor-pointer"
                 >
-                  Long (Ask)
-                  {renderSortIcon("longEdgePct")}
-                </button>
-              </th>
-              <th className="px-2.5 py-2.5 text-right">
-                <button
-                  type="button"
-                  onClick={() => handleSort("shortEdgePct")}
-                  className="inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-800 cursor-pointer"
-                >
-                  Short (Bid)
-                  {renderSortIcon("shortEdgePct")}
+                  {edgeColLabel} {renderSortIcon(edgeSortKey)}
                 </button>
               </th>
               <th className="px-2 py-2.5 text-right">
                 <button
                   type="button"
-                  onClick={() => handleSort("edgeBps")}
-                  className="inline-flex items-center gap-1 uppercase tracking-wider hover:text-slate-800 cursor-pointer"
+                  onClick={() => handleSort("tradedVolumeMoney")}
+                  className="inline-flex items-center gap-1 uppercase tracking-[0.08em] hover:text-[var(--ink-primary)] cursor-pointer"
                 >
-                  Edge (pb)
-                  {renderSortIcon("edgeBps")}
+                  Operado {renderSortIcon("tradedVolumeMoney")}
                 </button>
               </th>
-              <th className="px-2 py-2.5 text-center">Capa</th>
-              <th className="w-7 pr-3 sm:pr-4" />
+              <th className="w-7 pr-3" />
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-slate-200/75 text-sm">
+          <tbody className="divide-y divide-[var(--border-hairline)] text-sm">
             {filteredAndSorted.map((row) => (
               <ValuationRow
                 key={row.bond.ticker}
@@ -1031,9 +851,8 @@ export function ValuationTable({
                   useNetCosts ? (netByTicker.get(row.bond.ticker) ?? null) : null
                 }
                 useNetCosts={useNetCosts}
+                priceMode={priceMode}
                 usdYieldConvention={usdYieldConvention}
-                isLoadingQuotes={isLoadingQuotes}
-                executionCosts={executionCosts}
                 onSelectBond={onSelectBond}
                 onToggleFavorite={onToggleFavorite}
               />
@@ -1042,29 +861,21 @@ export function ValuationTable({
             {filteredAndSorted.length === 0 && (
               <tr>
                 <td
-                  colSpan={15}
-                  className="px-5 py-10 text-center text-sm text-slate-500"
+                  colSpan={10}
+                  className="px-5 py-12 text-center text-sm text-[var(--ink-muted)]"
                 >
-                  No hay instrumentos para los filtros seleccionados.
+                  {isLoadingQuotes
+                    ? "Cargando cotizaciones en vivo…"
+                    : "No hay bonos que coincidan con los filtros seleccionados."}
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
-
-      {/* Pie de tabla operativo */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/50 px-4 py-2.5 text-[11px] text-slate-500 sm:px-5">
-        <span>
-          Valores cada 100 VN (ARS para pesos/DL, US$ MEP para Hard Dollar).{" "}
-          <strong className="text-emerald-700">Long</strong> = VP − Ask ·{" "}
-          <strong className="text-rose-700">Short</strong> = Bid − VP ·{" "}
-          <strong>Vol</strong> = nominales en la mejor punta.
-        </span>
-        <span className="font-mono text-slate-400">
-          Motor DCF Nominal · 0 ms cliente
-        </span>
-      </div>
     </section>
   );
 }
+
+/** Memoizado: evita re-renderizar toda la tabla cuando cambian partes ajenas de la app. */
+export const ValuationTable = memo(ValuationTableImpl);

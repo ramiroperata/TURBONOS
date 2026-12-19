@@ -236,10 +236,10 @@ function GlobalScenarioPanelImpl({
   return (
     <section
       aria-label="Editor del Escenario Global"
-      className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+      className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[var(--shadow-card)]"
     >
       {/* Barra superior colapsable */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-5">
         <button
           id="toggle-global-scenario"
           type="button"
@@ -247,13 +247,13 @@ function GlobalScenarioPanelImpl({
           aria-expanded={isOpen}
           className="group flex flex-1 items-center gap-3 text-left focus:outline-none cursor-pointer"
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition-colors group-hover:border-slate-300 group-hover:text-[#0F4C81]">
-            <SlidersHorizontal className="h-4 w-4" />
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)] transition-colors group-hover:text-[var(--brand-accent)]">
+            <SlidersHorizontal className="h-3.5 w-3.5" />
           </span>
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-semibold tracking-tight text-slate-900">
+              <h2 className="text-xs font-bold uppercase tracking-[0.06em] text-[var(--ink-primary)]">
                 Escenario Global
               </h2>
               {activeMode === "market_curve" && (

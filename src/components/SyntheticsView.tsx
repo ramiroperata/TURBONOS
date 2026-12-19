@@ -57,6 +57,7 @@ interface SyntheticsViewProps {
   rofexData: RofexApiResponse;
   overrides: SyntheticsRofexOverrides;
   valuationDateISO: string;
+  defaultCommissionBps?: number;
   onUpdateOverrides: (next: SyntheticsRofexOverrides) => void;
   onResetOverrides: () => void;
   onOpenBondDetail: (ticker: string) => void;
@@ -77,6 +78,7 @@ export function SyntheticsView({
   rofexData,
   overrides,
   valuationDateISO,
+  defaultCommissionBps = 20,
   onUpdateOverrides,
   onResetOverrides,
   onOpenBondDetail,
@@ -86,7 +88,9 @@ export function SyntheticsView({
   const [matchMode, setMatchMode] = useState<FutureMatchMode>("interpolated");
   const [priceBasis, setPriceBasis] = useState<SyntheticsPriceBasis>("executable");
   const [rateMetric, setRateMetric] = useState<SyntheticsRateMetric>("tem");
-  const [commissionBps, setCommissionBps] = useState<number>(20);
+  const [commissionOverrideBps, setCommissionOverrideBps] = useState<number | null>(null);
+  const commissionBps = commissionOverrideBps ?? defaultCommissionBps;
+  const setCommissionBps = (v: number) => setCommissionOverrideBps(v);
   const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null);
 
   // Modal de pegado rápido desde Excel / Matriz
