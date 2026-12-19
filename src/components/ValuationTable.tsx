@@ -20,6 +20,7 @@ import type {
 import { computeNetExecutionMetrics } from "@/engine/executionEngine";
 import { buildValuationsCsv, triggerCsvDownload } from "@/lib/exportCsv";
 import { DEFAULT_EXECUTION_COSTS } from "@/lib/storage";
+import { CostProfileSelector } from "./CostProfileSelector";
 import {
   formatCompactVolume,
   formatDateAR,
@@ -474,7 +475,7 @@ export function ValuationTable({
               id="filter-net-costs"
               type="button"
               aria-pressed={useNetCosts}
-              title={`Descuenta comisión broker (${executionCosts.brokerFeeBps} pb) + derechos BYMA (${executionCosts.bymaFeeBps} pb) por punta`}
+              title={`Descuenta comisión broker (${executionCosts.brokerFeeBps} pb${executionCosts.ivaOnBroker ? " + IVA" : ""}) + derechos BYMA (${executionCosts.bymaFeeBps} pb) por punta`}
               onClick={() => setUseNetCosts((prev) => !prev)}
               className={`rounded-md border px-2 py-0.5 font-medium transition-colors cursor-pointer ${
                 useNetCosts
@@ -486,39 +487,11 @@ export function ValuationTable({
             </button>
 
             {onChangeExecutionCosts && (
-              <div
-                className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5"
-                role="group"
-                aria-label="Comisión broker en puntos básicos"
-                title={`Comisión broker + ${executionCosts.bymaFeeBps} pb derechos BYMA por punta`}
-              >
-                <span className="px-1 font-mono text-[10px] text-slate-400">
-                  Broker
-                </span>
-                {([2, 10, 25] as const).map((bps) => (
-                  <button
-                    key={bps}
-                    id={`cost-broker-${bps}`}
-                    type="button"
-                    onClick={() =>
-                      onChangeExecutionCosts({
-                        ...executionCosts,
-                        brokerFeeBps: bps,
-                      })
-                    }
-                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors cursor-pointer ${
-                      executionCosts.brokerFeeBps === bps
-                        ? "bg-white text-indigo-700 shadow-xs"
-                        : "text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    {bps}pb
-                  </button>
-                ))}
-                <span className="px-1 font-mono text-[10px] text-slate-400">
-                  +{executionCosts.bymaFeeBps}
-                </span>
-              </div>
+              <CostProfileSelector
+                costs={executionCosts}
+                onChange={onChangeExecutionCosts}
+                idPrefix="cost-profile"
+              />
             )}
           </div>
 

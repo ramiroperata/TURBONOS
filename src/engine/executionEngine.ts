@@ -1,6 +1,8 @@
 import { computeImpliedTEA } from "@/engine/dcfEngine";
 import type {
+  BondCatalogItem,
   BondValuation,
+  CostProfileId,
   ExecutionCostConfig,
   LiveFxSnapshot,
   NetExecutionMetrics,
@@ -8,12 +10,56 @@ import type {
   SwitchSizingMode,
 } from "@/types/turbonos";
 
+/** IVA sobre la comisión del broker. */
+export const IVA_RATE = 0.21;
+
+/**
+ * Perfiles de costo por punta (tarifario BYMA abr/may 2026 + comisiones de referencia):
+ * - Institucional: comisión mínima, IVA recuperable, derechos BYMA de títulos (0,01%).
+ * - Cuenta activa: ~0,10% + IVA.
+ * - Minorista: ~0,30% + IVA (round-trip ≈ 0,75%, dentro del 0,5%–1,2% de mercado).
+ */
+export const COST_PROFILES: Record<
+  CostProfileId,
+  { label: string; brokerFeeBps: number; bymaFeeBps: number; ivaOnBroker: boolean }
+> = {
+  institucional: { label: "Institucional", brokerFeeBps: 1, bymaFeeBps: 1, ivaOnBroker: false },
+  activa: { label: "Cuenta activa", brokerFeeBps: 10, bymaFeeBps: 1, ivaOnBroker: true },
+  minorista: { label: "Minorista", brokerFeeBps: 30, bymaFeeBps: 1, ivaOnBroker: true },
+};
+
+/** Perfil que coincide con la configuración actual, o null si es personalizada. */
+export function matchCostProfile(costs: ExecutionCostConfig): CostProfileId | null {
+  for (const [id, p] of Object.entries(COST_PROFILES) as Array<[CostProfileId, (typeof COST_PROFILES)[CostProfileId]]>) {
+    if (
+      p.brokerFeeBps === costs.brokerFeeBps &&
+      p.bymaFeeBps === costs.bymaFeeBps &&
+      p.ivaOnBroker === !!costs.ivaOnBroker
+    ) {
+      return id;
+    }
+  }
+  return null;
+}
+
+/** Las Letras del Tesoro (LECAP, LECER, LELINK, LETAMAR) pagan derechos BYMA 10 veces menores (0,001%). */
+export function isTreasuryLetter(bond: BondCatalogItem | undefined): boolean {
+  const st = bond?.subType ?? "";
+  return st === "LECAP" || st === "LECER" || st === "LELINK" || st === "LETAMAR";
+}
+
+/** Costo por punta en pb: comisión (+ IVA si corresponde) + derechos de mercado. */
+export function oneWayCostBps(costs: ExecutionCostConfig, bond?: BondCatalogItem): number {
+  const broker = Math.max(0, costs.brokerFeeBps) * (costs.ivaOnBroker ? 1 + IVA_RATE : 1);
+  const byma = Math.max(0, costs.bymaFeeBps) * (isTreasuryLetter(bond) ? 0.1 : 1);
+  return Number((broker + byma).toFixed(3));
+}
+
 export function computeNetExecutionMetrics(
   valuation: BondValuation,
   costs: ExecutionCostConfig
 ): NetExecutionMetrics {
-  const totalOneWayBps =
-    Math.max(0, costs.brokerFeeBps) + Math.max(0, costs.bymaFeeBps);
+  const totalOneWayBps = oneWayCostBps(costs, valuation.bond);
   const feeFrac = totalOneWayBps / 10_000;
   const ask = valuation.quote?.ask ?? null;
   const bid = valuation.quote?.bid ?? null;
@@ -140,12 +186,12 @@ export function simulateBondSwitch(params: {
   }
 
   const safeNominalSell = Math.max(100, nominalSellVN);
-  const totalOneWayBps =
-    Math.max(0, costs.brokerFeeBps) + Math.max(0, costs.bymaFeeBps);
-  const feeFrac = totalOneWayBps / 10_000;
+  const sellOneWayBps = oneWayCostBps(costs, sellVal.bond);
+  const buyOneWayBps = oneWayCostBps(costs, buyVal.bond);
+  const totalOneWayBps = (sellOneWayBps + buyOneWayBps) / 2;
 
-  const sellBidNet = sellBidGross * (1 - feeFrac);
-  const buyAskNet = buyAskGross * (1 + feeFrac);
+  const sellBidNet = sellBidGross * (1 - sellOneWayBps / 10_000);
+  const buyAskNet = buyAskGross * (1 + buyOneWayBps / 10_000);
 
   const fxMep = liveFx.mep ?? 1500;
   let sellToBuyFactor = 1;

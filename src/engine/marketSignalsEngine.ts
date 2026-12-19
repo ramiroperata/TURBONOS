@@ -420,3 +420,89 @@ export function computeTargetYieldCompression(
     }))
     .sort((a, b) => (a.modifiedDuration ?? 0) - (b.modifiedDuration ?? 0));
 }
+
+// ---------------------------------------------------------------------------
+// Arbitraje de canje C ↔ D
+// ---------------------------------------------------------------------------
+
+export interface CanjeArbitrageRow {
+  ticker: string;
+  tickerC: string;
+  tickerD: string;
+  askC: number;
+  bidC: number;
+  askD: number;
+  bidD: number;
+  /** Canje implícito en la especie: precio D / precio C − 1 (mid), en %. */
+  impliedCanjePct: number;
+  /** Comprar C al ask y vender D al bid: dólares locales obtenidos por cada dólar cable (%), neto. */
+  cToDNetPct: number;
+  /** Comprar D al ask y vender C al bid: dólares cable obtenidos por cada dólar local (%), neto. */
+  dToCNetPct: number;
+  volumeC: number | null;
+  volumeD: number | null;
+}
+
+export interface CanjeArbitrageResult {
+  rows: CanjeArbitrageRow[];
+  bestCToD: CanjeArbitrageRow | null;
+  bestDToC: CanjeArbitrageRow | null;
+}
+
+/**
+ * Arbitraje de canje entre especies C (Cable) y D (MEP) del mismo bono.
+ * - C → D: con dólares en el exterior, comprar en C y vender en D. Conviene con canje alto.
+ * - D → C: con dólares locales, comprar en D y vender en C. Es el costo de girar al exterior;
+ *   conviene cuando el canje está cerca de cero.
+ * Usa solo cotizaciones reales (ignora las derivadas) y descuenta costo por punta y de transferencia.
+ */
+export function computeCanjeArbitrage(params: {
+  quotes: Record<string, MarketQuote>;
+  catalog: BondCatalogItem[];
+  costPerLegPct: number;
+  transferCostPct?: number;
+}): CanjeArbitrageResult {
+  const { quotes, catalog, costPerLegPct, transferCostPct = 0 } = params;
+  const c = Math.max(0, costPerLegPct) / 100;
+  const t = Math.max(0, transferCostPct) / 100;
+  const rows: CanjeArbitrageRow[] = [];
+
+  for (const bond of catalog) {
+    if (bond.type !== "HARD_DOLLAR" && bond.type !== "BOPREAL") continue;
+    if (!bond.tickerCCL || !bond.tickerMEP) continue;
+    const qc = quotes[bond.tickerCCL];
+    const qd = quotes[bond.tickerMEP];
+    if (!qc || !qd || qc.isDerived || qd.isDerived) continue;
+    const askC = qc.ask ?? null;
+    const bidC = qc.bid ?? null;
+    const askD = qd.ask ?? null;
+    const bidD = qd.bid ?? null;
+    if (!(askC && bidC && askD && bidD) || askC <= 0 || bidC <= 0 || askD <= 0 || bidD <= 0) continue;
+    if (bidC > askC * 1.2 || bidD > askD * 1.2) continue;
+    const midC = (askC + bidC) / 2;
+    const midD = (askD + bidD) / 2;
+    const impliedCanjePct = (midD / midC - 1) * 100;
+    if (Math.abs(impliedCanjePct) > 25) continue; // feed cruzado o desactualizado
+    const cToDNetPct = ((bidD * (1 - c)) / (askC * (1 + c)) * (1 - t) - 1) * 100;
+    const dToCNetPct = ((bidC * (1 - c)) / (askD * (1 + c)) * (1 - t) - 1) * 100;
+    rows.push({
+      ticker: bond.ticker,
+      tickerC: bond.tickerCCL,
+      tickerD: bond.tickerMEP,
+      askC,
+      bidC,
+      askD,
+      bidD,
+      impliedCanjePct,
+      cToDNetPct,
+      dToCNetPct,
+      volumeC: qc.volume ?? null,
+      volumeD: qd.volume ?? null,
+    });
+  }
+
+  rows.sort((a, b) => b.cToDNetPct - a.cToDNetPct);
+  const bestCToD = rows.length > 0 ? rows[0] : null;
+  const bestDToC = rows.length > 0 ? rows.reduce((b, r) => (r.dToCNetPct > b.dToCNetPct ? r : b)) : null;
+  return { rows, bestCToD, bestDToC };
+}

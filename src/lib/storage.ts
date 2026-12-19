@@ -31,6 +31,7 @@ const EPSILON = 1e-6;
 export const DEFAULT_EXECUTION_COSTS: ExecutionCostConfig = {
   brokerFeeBps: 10,
   bymaFeeBps: 1,
+  ivaOnBroker: true,
   shortBorrowTnaPct: 12,
   shortHorizonDays: 30,
 };
@@ -437,6 +438,10 @@ export function parseExecutionCosts(raw: string | null): ExecutionCostConfig {
         isFiniteNum(parsed.shortHorizonDays) && parsed.shortHorizonDays >= 1
           ? Math.min(365, Math.round(parsed.shortHorizonDays))
           : DEFAULT_EXECUTION_COSTS.shortHorizonDays,
+      ivaOnBroker:
+        typeof parsed.ivaOnBroker === "boolean"
+          ? parsed.ivaOnBroker
+          : DEFAULT_EXECUTION_COSTS.ivaOnBroker,
     };
   } catch {
     return DEFAULT_EXECUTION_COSTS;
