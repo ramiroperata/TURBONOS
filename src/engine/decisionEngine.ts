@@ -1,0 +1,534 @@
+import type {
+  BondValuation,
+  CarryTradeRow,
+  StrategiesAnalytics,
+  SwitchSimulationResult,
+} from "@/types/turbonos";
+import {
+  LEGISLATION_THRESHOLDS,
+  computeImpliedFxDispersion,
+  computeLegislationSpreads,
+} from "./marketSignalsEngine";
+import type { MarketQuote } from "@/types/turbonos";
+
+/**
+ * Capa de decisión: traduce las métricas que ya calcula TURBONOS en
+ * (1) un semáforo de estrategias con su ratio gatillo,
+ * (2) un checklist pre-operación para el simulador de switch y
+ * (3) el arbitraje de plazos Contado Inmediato vs 24 hs contra caución.
+ */
+
+// ---------------------------------------------------------------------------
+// 1. Semáforo de estrategias
+// ---------------------------------------------------------------------------
+
+export type SignalStatus = "go" | "watch" | "off" | "nodata";
+
+export interface StrategySignal {
+  id: string;
+  name: string;
+  family: "Direccional" | "Valor relativo" | "Pesos" | "Apalancamiento";
+  status: SignalStatus;
+  /** Lectura corta del ratio gatillo con su valor actual. */
+  metric: string;
+  /** Regla que dispara la señal. */
+  trigger: string;
+  /** Qué hacer si la señal está activa (o por qué no). */
+  action: string;
+  horizon: string;
+  risk: string;
+}
+
+export interface StrategySignalInputs {
+  valuations: BondValuation[];
+  quotes: Record<string, MarketQuote>;
+  strategies: StrategiesAnalytics;
+  embiBps: number | null;
+  canjePct: number | null;
+  caucion7dTna: number | null;
+  caucion30dTna: number | null;
+}
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 === 0 ? (s[m - 1] + s[m]) / 2 : s[m];
+}
+
+const fmt = (x: number, d = 1) =>
+  x.toLocaleString("es-AR", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+/** TNA (%) → TEA (%) capitalizando cada `days` días. */
+export function tnaToTea(tnaPct: number, days: number): number {
+  const d = Math.max(1, days);
+  return (Math.pow(1 + (tnaPct / 100) * (d / 365), 365 / d) - 1) * 100;
+}
+
+/** Umbrales del semáforo (editables en una versión futura). */
+export const SIGNAL_THRESHOLDS = {
+  embiGo: 750,
+  embiOff: 550,
+  shortLegGoPct: 14,
+  shortLegWatchPct: 11,
+  carryMarginGoPct: 2,
+  canjeHighPct: 4.5,
+  canjeLowPct: 1,
+  slopeExtremeBps: -150,
+  mepDispersionGoPct: 0.5,
+  leverageSpreadGoPct: 3,
+};
+
+export function computeStrategySignals(inputs: StrategySignalInputs): StrategySignal[] {
+  const { valuations, quotes, strategies, embiBps, canjePct, caucion7dTna, caucion30dTna } = inputs;
+  const T = SIGNAL_THRESHOLDS;
+  const out: StrategySignal[] = [];
+
+  const sov = valuations.filter(
+    (v) =>
+      v.bond.type === "HARD_DOLLAR" &&
+      !v.isAnomalousQuote &&
+      v.impliedTEA !== null &&
+      v.modifiedDuration !== null
+  );
+  const shortLeg = median(sov.filter((v) => v.modifiedDuration! < 2.5).map((v) => v.impliedTEA!));
+  const longLeg = median(sov.filter((v) => v.modifiedDuration! >= 2.5).map((v) => v.impliedTEA!));
+
+  // 1. Compresión de riesgo país
+  out.push({
+    id: "compresion",
+    name: "Compresión de riesgo país (beta largo)",
+    family: "Direccional",
+    status:
+      embiBps === null ? "nodata" : embiBps >= T.embiGo ? "go" : embiBps >= T.embiOff ? "watch" : "off",
+    metric: embiBps === null ? "EMBI sin dato" : `EMBI ${Math.round(embiBps)} pb`,
+    trigger: `Entrar con EMBI ≥ ${T.embiGo} pb; con < ${T.embiOff} pb el potencial se agota y queda carry.`,
+    action:
+      embiBps !== null && embiBps >= T.embiGo
+        ? "Tramo largo (GD35/AL35, GD41, GD38/AE38): mirá la tabla de compresión a TIR objetivo en Soberanos."
+        : "Sin margen grande de compresión: priorizar carry o rotar a crédito corporativo.",
+    horizon: "6 a 24 meses",
+    risk: "Reversión fiscal o política, suba de tasas de EE.UU., reestructuración.",
+  });
+
+  // 2. Soberano defensivo / flujo corto
+  out.push({
+    id: "defensivo",
+    name: "Soberano defensivo / flujo corto",
+    family: "Direccional",
+    status:
+      shortLeg === null
+        ? "nodata"
+        : shortLeg >= T.shortLegGoPct
+          ? "go"
+          : shortLeg >= T.shortLegWatchPct
+            ? "watch"
+            : "off",
+    metric: shortLeg === null ? "Sin TIRs de tramo corto" : `TIR mediana tramo corto ${fmt(shortLeg, 2)}%`,
+    trigger: `Tramo corto (MD < 2,5) rindiendo ≥ ${T.shortLegGoPct}% en la base de precio elegida.`,
+    action: "GD29/AL30, AO27 o BOPREAL: recupero rápido de capital con poca duration.",
+    horizon: "6 a 18 meses",
+    risk: "Concentración de vencimientos y riesgo de roll-over.",
+  });
+
+  // 3. Curve trade USD (pendiente)
+  const slopeBps = shortLeg !== null && longLeg !== null ? (longLeg - shortLeg) * 100 : null;
+  out.push({
+    id: "curva",
+    name: "Curve trade USD (normalización de pendiente)",
+    family: "Valor relativo",
+    status: slopeBps === null ? "nodata" : slopeBps <= T.slopeExtremeBps ? "watch" : "off",
+    metric:
+      slopeBps === null
+        ? "Sin curva"
+        : `Pendiente largo − corto ${slopeBps > 0 ? "+" : ""}${Math.round(slopeBps)} pb`,
+    trigger: `Curva invertida más de ${Math.abs(T.slopeExtremeBps)} pb: apostar a bull steepening si mejora el crédito.`,
+    action:
+      slopeBps !== null && slopeBps <= T.slopeExtremeBps
+        ? "Inversión marcada: rotar parte del tramo corto al largo usando el ratio de paridades, no el de precios."
+        : "Pendiente sin extremos: no hay trade de curva claro.",
+    horizon: "3 a 12 meses",
+    risk: "Bear flattening si reaparece temor a default de corto plazo.",
+  });
+
+  // 4. Arbitraje de legislación
+  const leg = computeLegislationSpreads({ valuations });
+  const toArg = leg.filter((r) => r.signal === "to_arg").sort((a, b) => b.priceSpreadPct - a.priceSpreadPct);
+  const toNy = leg.filter((r) => r.signal === "to_ny").sort((a, b) => a.priceSpreadPct - b.priceSpreadPct);
+  out.push({
+    id: "legislacion",
+    name: "Arbitraje de legislación (Ley NY vs Ley ARG)",
+    family: "Valor relativo",
+    status: leg.length === 0 ? "nodata" : toArg.length > 0 || toNy.length > 0 ? "go" : "off",
+    metric:
+      leg.length === 0
+        ? "Sin pares AL/GD"
+        : leg.map((r) => `${r.ny}/${r.arg} ${fmt(r.priceSpreadPct)}%`).join(" · "),
+    trigger: `Spread de precio ≥ ${LEGISLATION_THRESHOLDS.toArgPct}%: sumar nominales en Ley ARG. ≤ ${LEGISLATION_THRESHOLDS.toNyPct}%: pasar a Ley NY.`,
+    action:
+      toArg.length > 0 || toNy.length > 0
+        ? [
+            toArg.length > 0 ? `Vender ${toArg[0].ny} → comprar ${toArg[0].arg} (${fmt(toArg[0].nominalGainPct ?? 0, 2)}% nominales netos)` : null,
+            toNy.length > 0 ? `Vender ${toNy[0].arg} → comprar ${toNy[0].ny} barato` : null,
+          ]
+            .filter(Boolean)
+            .join(". ") + "."
+        : "Spreads en zona media: sin swap.",
+    horizon: "1 a 6 meses",
+    risk: "Un default que amplíe la prima de Ley NY de forma permanente.",
+  });
+
+  // 5. Canje C ↔ D
+  out.push({
+    id: "canje",
+    name: "Arbitraje de canje (Cable vs MEP)",
+    family: "Valor relativo",
+    status:
+      canjePct === null
+        ? "nodata"
+        : canjePct >= T.canjeHighPct || canjePct <= T.canjeLowPct
+          ? "go"
+          : "off",
+    metric: canjePct === null ? "Canje sin dato" : `Canje ${fmt(canjePct, 2)}%`,
+    trigger: `Canje ≥ ${T.canjeHighPct}%: comprar en C y vender en D. ≤ ${T.canjeLowPct}%: subir dólares al exterior barato.`,
+    action:
+      canjePct !== null && canjePct >= T.canjeHighPct
+        ? "Comprar AL30C/GD30C y vender en especie D: suma dólares locales (neto de costos y transferencias)."
+        : canjePct !== null && canjePct <= T.canjeLowPct
+          ? "Dolarizar en cuenta del exterior (D → C) a costo mínimo."
+          : "Canje en rango normal.",
+    horizon: "Intradiario a 3 meses",
+    risk: "Restricciones cambiarias (90 días cruzados y parking para personas jurídicas), poca profundidad en especies C.",
+  });
+
+  // 6. Dispersión de MEP implícito
+  const usdCatalog = valuations.map((v) => v.bond);
+  const fx = computeImpliedFxDispersion(quotes, usdCatalog);
+  out.push({
+    id: "mep_especies",
+    name: "Dolarizar por la especie más barata",
+    family: "Valor relativo",
+    status: fx.mepRangePct === null ? "nodata" : fx.mepRangePct >= T.mepDispersionGoPct ? "go" : "off",
+    metric:
+      fx.mepRangePct === null ? "Pocas especies con precio" : `Rango de MEP implícito ${fmt(fx.mepRangePct, 2)}%`,
+    trigger: `Diferencia ≥ ${T.mepDispersionGoPct}% entre el MEP más caro y el más barato.`,
+    action:
+      fx.cheapestMep && fx.priciestMep
+        ? `Comprar dólares por ${fx.cheapestMep}, venderlos por ${fx.priciestMep} (chequear volumen).`
+        : "—",
+    horizon: "Intradiario",
+    risk: "Legging risk y especies con poco volumen.",
+  });
+
+  // 7. Carry trade descubierto
+  const carry = strategies.carryRows.filter((r) => Number.isFinite(r.marginVsScenarioPct));
+  const bestCarry: CarryTradeRow | null =
+    carry.length > 0 ? carry.reduce((b, r) => (r.marginVsScenarioPct > b.marginVsScenarioPct ? r : b)) : null;
+  out.push({
+    id: "carry",
+    name: "Carry trade en pesos (descubierto)",
+    family: "Pesos",
+    status:
+      bestCarry === null
+        ? "nodata"
+        : bestCarry.marginVsScenarioPct >= T.carryMarginGoPct
+          ? "go"
+          : bestCarry.marginVsScenarioPct >= 0
+            ? "watch"
+            : "off",
+    metric:
+      bestCarry === null
+        ? "Sin tasa fija con precio"
+        : `${bestCarry.quoteTicker}: dólar de equilibrio $${fmt(bestCarry.breakevenFx, 0)} (${fmt(bestCarry.cushionVsSpotPct)}% sobre spot)`,
+    trigger: `El dólar de equilibrio supera al dólar proyectado del escenario por ≥ ${T.carryMarginGoPct}%.`,
+    action:
+      bestCarry !== null && bestCarry.marginVsScenarioPct >= 0
+        ? `Mejor nodo ${bestCarry.quoteTicker}: margen ${fmt(bestCarry.marginVsScenarioPct)}% vs escenario. Definí stop contra el dólar de equilibrio.`
+        : "El escenario proyecta un dólar por encima del equilibrio: no conviene salir del dólar.",
+    horizon: "1 a 6 meses",
+    risk: "Salto discreto del dólar financiero.",
+  });
+
+  // 8. Cobertura de inflación (CER vs Fija)
+  const beiCer = strategies.beiRows.filter((r) => r.signal === "CER").length;
+  const beiFixed = strategies.beiRows.filter((r) => r.signal === "FIXED").length;
+  const beiTotal = strategies.beiRows.length;
+  out.push({
+    id: "cer_fija",
+    name: "Rotación CER vs Tasa Fija",
+    family: "Pesos",
+    status: beiTotal === 0 ? "nodata" : beiCer > 0 || beiFixed > 0 ? "go" : "off",
+    metric:
+      beiTotal === 0 ? "Sin breakevens" : `${beiCer} plazos favorecen CER · ${beiFixed} favorecen Fija (de ${beiTotal})`,
+    trigger: "Inflación del escenario vs breakeven de mercado (Fisher) por plazo.",
+    action:
+      beiCer > beiFixed
+        ? "El escenario espera más inflación que la que paga la Fija: CER en esos plazos."
+        : beiFixed > beiCer
+          ? "El breakeven exige más inflación que la del escenario: Tasa Fija."
+          : "Mixto: ver la tabla de breakevens por plazo.",
+    horizon: "3 a 18 meses",
+    risk: "Desinflación rápida (golpea CER) o rebrote (golpea Fija).",
+  });
+
+  // 9. Cobertura oficial (Dollar-Linked)
+  const devalDl = strategies.devalRows.filter((r) => r.signal === "DL").length;
+  const devalFixed = strategies.devalRows.filter((r) => r.signal === "FIXED").length;
+  out.push({
+    id: "dl",
+    name: "Cobertura del oficial (Dollar-Linked)",
+    family: "Pesos",
+    status: strategies.devalRows.length === 0 ? "nodata" : devalDl > 0 ? "go" : "off",
+    metric:
+      strategies.devalRows.length === 0
+        ? "Sin bonos DL"
+        : `${devalDl} plazos favorecen DL · ${devalFixed} favorecen Fija`,
+    trigger: "Devaluación del escenario mayor a la devaluación implícita (Fija vs DL).",
+    action: devalDl > 0 ? "La devaluación implícita luce baja: cubrirse con DL." : "La Fija paga más que la devaluación esperada.",
+    horizon: "3 a 12 meses",
+    risk: "Apreciación cambiaria real.",
+  });
+
+  // 10. Apalancamiento con caución tomadora
+  const fixed = valuations.filter(
+    (v) => v.bond.type === "FIXED" && !v.isAnomalousQuote && v.impliedTEA !== null && v.daysToMaturity >= 15
+  );
+  const bestFixed = fixed.length > 0 ? fixed.reduce((b, v) => (v.impliedTEA! > b.impliedTEA! ? v : b)) : null;
+  const caucionTna = caucion30dTna ?? caucion7dTna;
+  const caucionDays = caucion30dTna !== null ? 30 : 7;
+  const fundingTea = caucionTna !== null ? tnaToTea(caucionTna, caucionDays) : null;
+  const levSpread = bestFixed && fundingTea !== null ? bestFixed.impliedTEA! - fundingTea : null;
+  out.push({
+    id: "caucion",
+    name: "Apalancamiento con caución tomadora",
+    family: "Apalancamiento",
+    status: levSpread === null ? "nodata" : levSpread >= T.leverageSpreadGoPct ? "watch" : "off",
+    metric:
+      levSpread === null
+        ? "Sin caución o Fija"
+        : `${bestFixed!.quoteTicker} ${fmt(bestFixed!.impliedTEA!)}% TEA vs caución ${fmt(fundingTea!)}% TEA (${levSpread > 0 ? "+" : ""}${fmt(levSpread)} pp)`,
+    trigger: `TEA del activo supera el costo de la caución por ≥ ${T.leverageSpreadGoPct} pp (antes de comisiones y gastos de garantía).`,
+    action:
+      levSpread !== null && levSpread >= T.leverageSpreadGoPct
+        ? "Spread positivo, pero solo para cuentas sofisticadas: ≤ 1,5x–2x y stress de aforo antes de entrar."
+        : "El spread no compensa el riesgo de margin call.",
+    horizon: "1 semana a 3 meses",
+    risk: "Liquidación forzosa, recorte de aforos de BYMA, saltos de tasa de caución.",
+  });
+
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// 2. Checklist pre-operación
+// ---------------------------------------------------------------------------
+
+export type ChecklistStatus = "ok" | "warn" | "fail" | "manual";
+
+export interface ChecklistItem {
+  id: string;
+  question: string;
+  status: ChecklistStatus;
+  detail: string;
+}
+
+/** Hora y día en Buenos Aires (UTC−3, sin horario de verano). */
+export function buenosAiresClock(now: Date): { minutes: number; weekday: number; isoDate: string } {
+  const ba = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+  return {
+    minutes: ba.getUTCHours() * 60 + ba.getUTCMinutes(),
+    weekday: ba.getUTCDay(),
+    isoDate: ba.toISOString().slice(0, 10),
+  };
+}
+
+function speciesOf(quoteTicker: string, currency: "ARS" | "USD"): "ARS" | "D" | "C" {
+  if (currency === "ARS") return "ARS";
+  return quoteTicker.toUpperCase().endsWith("C") ? "C" : "D";
+}
+
+function nextFlowWithin(v: BondValuation, days: number): string | null {
+  const f = v.projectedFlows.find((x) => x.daysFromSettlement > 0 && x.daysFromSettlement <= days);
+  return f ? (f.paymentDate ?? f.date) : null;
+}
+
+export function buildPreTradeChecklist(params: {
+  result: SwitchSimulationResult;
+  sellVal: BondValuation;
+  buyVal: BondValuation;
+  canjePct: number | null;
+  isHoliday: boolean;
+  now?: Date;
+  /** Volumen diario mínimo (en la moneda de cotización) para considerar líquida una especie. */
+  minDailyVolume?: number;
+}): ChecklistItem[] {
+  const { result, sellVal, buyVal, canjePct, isHoliday, now = new Date(), minDailyVolume = 50_000_000 } = params;
+  const items: ChecklistItem[] = [];
+
+  // 1. Misma moneda de liquidación
+  const sSp = speciesOf(result.sellQuoteTicker, result.sellCurrency);
+  const bSp = speciesOf(result.buyQuoteTicker, result.buyCurrency);
+  const usdInvolved = sSp !== "ARS" || bSp !== "ARS";
+  items.push({
+    id: "moneda",
+    question: "¿Estoy comparando en la misma moneda de liquidación (C vs D)?",
+    status:
+      sSp !== "ARS" && bSp !== "ARS" && sSp !== bSp
+        ? "fail"
+        : usdInvolved && (sSp === "D" || bSp === "D") && canjePct !== null && canjePct > 2
+          ? "warn"
+          : "ok",
+    detail:
+      sSp !== "ARS" && bSp !== "ARS" && sSp !== bSp
+        ? `Mezclás especie ${sSp} con ${bSp}: la diferencia de TIR incluye el canje.`
+        : usdInvolved && (sSp === "D" || bSp === "D") && canjePct !== null && canjePct > 2
+          ? `TIRs en MEP con canje ${canjePct.toFixed(2)}%: no las compares con el EMBI.`
+          : `Venta en ${sSp}, compra en ${bSp}.`,
+  });
+
+  // 2. Valor residual y próximo corte
+  const sNext = nextFlowWithin(sellVal, 7);
+  const bNext = nextFlowWithin(buyVal, 7);
+  const sRes = sellVal.bond.residualPct;
+  const bRes = buyVal.bond.residualPct;
+  items.push({
+    id: "residual",
+    question: "¿Verifiqué valor residual y próximo corte de cupón?",
+    status: sNext || bNext ? "warn" : "ok",
+    detail:
+      [
+        `${sellVal.bond.ticker}: VR ${sRes !== undefined ? `${(sRes * (sRes <= 1 ? 100 : 1)).toFixed(0)}%` : "—"}, paridad ${sellVal.parityPct !== null ? sellVal.parityPct.toFixed(1) + "%" : "—"}`,
+        `${buyVal.bond.ticker}: VR ${bRes !== undefined ? `${(bRes * (bRes <= 1 ? 100 : 1)).toFixed(0)}%` : "—"}, paridad ${buyVal.parityPct !== null ? buyVal.parityPct.toFixed(1) + "%" : "—"}`,
+      ].join(" · ") +
+      (sNext || bNext
+        ? `. Pago en menos de 7 días (${[sNext && `${sellVal.bond.ticker} ${sNext}`, bNext && `${buyVal.bond.ticker} ${bNext}`].filter(Boolean).join(", ")}): ojo con el corte de cupón.`
+        : "."),
+  });
+
+  // 3. Ganancia vs costo ida y vuelta
+  const frictionPct = result.totalFrictionBps / 100;
+  items.push({
+    id: "costos",
+    question: "¿La ganancia supera el costo total ida y vuelta?",
+    status: result.netPvGainPct <= 0 ? "fail" : result.netPvGainPct < frictionPct ? "warn" : "ok",
+    detail: `Ganancia neta de valor ${result.netPvGainPct.toFixed(2)}% vs fricción ${frictionPct.toFixed(2)}% (comisiones + derechos + bid-ask).${
+      result.yieldPickupNetBps !== null ? ` Pickup neto ${Math.round(result.yieldPickupNetBps)} pb.` : ""
+    }`,
+  });
+
+  // 4. Liquidez
+  const thin = [sellVal, buyVal].filter(
+    (v) => v.tradedVolumeMoney === null || v.tradedVolumeMoney < minDailyVolume
+  );
+  items.push({
+    id: "liquidez",
+    question: "¿Tiene liquidez real la especie que voy a operar?",
+    status: result.exceedsTopOfBook ? "warn" : thin.length > 0 ? "warn" : "ok",
+    detail: result.exceedsTopOfBook
+      ? `El ticket supera la primera punta (máximo ejecutable ${result.maxExecutableSellVN !== null ? Math.round(result.maxExecutableSellVN).toLocaleString("es-AR") : "—"} VN): partir la orden o cotizar en SENEBI.`
+      : thin.length > 0
+        ? `Poco volumen hoy en ${thin.map((v) => v.quoteTicker).join(", ")}: operar con órdenes límite.`
+        : "Volumen suficiente en ambas puntas.",
+  });
+
+  // 5. Horario y plazo
+  const clock = buenosAiresClock(now);
+  const weekend = clock.weekday === 0 || clock.weekday === 6;
+  const closed = weekend || isHoliday || clock.minutes < 11 * 60 || clock.minutes >= 17 * 60;
+  const ciClosed = clock.minutes >= 16 * 60;
+  items.push({
+    id: "horario",
+    question: "¿Están calzados el plazo de liquidación y el horario de la rueda?",
+    status: closed ? "fail" : ciClosed ? "warn" : "ok",
+    detail: closed
+      ? "Mercado cerrado ahora (rueda de 11 a 17 hs, días hábiles)."
+      : ciClosed
+        ? "Contado Inmediato ya cerró (16 hs): las dos puntas tienen que ir a 24 hs."
+        : "Rueda abierta. CI cierra a las 16 hs y 24 hs a las 17 hs: no mezcles plazos entre puntas.",
+  });
+
+  // 6–8. Verificaciones manuales
+  items.push({
+    id: "perfil",
+    question: "¿Cumplo las restricciones cambiarias de mi perfil (Persona Humana vs Jurídica)?",
+    status: "manual",
+    detail:
+      sSp !== bSp && usdInvolved
+        ? "La operación cambia de moneda: si operás para una empresa, revisá la restricción cruzada de 90 días con el MLC y el parking."
+        : "Si operás para una empresa, revisá la restricción cruzada de 90 días con el MLC.",
+  });
+  items.push({
+    id: "impuestos",
+    question: "¿Contemplé Ganancias y Bienes Personales?",
+    status: "manual",
+    detail:
+      "Títulos públicos y BOPREAL están exentos para personas humanas. Cauciones y saldos líquidos al 31/12 pagan Bienes Personales.",
+  });
+  items.push({
+    id: "salida",
+    question: "¿Tengo definida la regla de salida (stop y toma de ganancias)?",
+    status: "manual",
+    detail: "Fijá antes de entrar el nivel de TIR, spread o dólar en el que desarmás.",
+  });
+
+  return items;
+}
+
+// ---------------------------------------------------------------------------
+// 3. Contado Inmediato vs 24 hs
+// ---------------------------------------------------------------------------
+
+export interface CiVs24Result {
+  days: number;
+  grossTnaPct: number;
+  netTnaPct: number;
+  caucionTnaPct: number | null;
+  spreadVsCaucionBps: number | null;
+  /** buy_ci: comprar CI / vender 24 hs y fondear con caución. sell_ci: vender CI / recomprar 24 hs y colocar caución. */
+  direction: "buy_ci" | "sell_ci" | "none";
+}
+
+/**
+ * TNA implícita entre Contado Inmediato (T+0) y 24 hs (T+1):
+ *   TNA_bruta = (P24 / PCI − 1) × 365 / días
+ *   TNA_neta  = (P24·(1−c) / (PCI·(1+c)) − 1) × 365 / días, con c = costo por punta.
+ * Si la neta supera la caución del mismo plazo conviene comprar CI y vender 24 hs.
+ * Si queda por debajo, conviene vender CI, recomprar 24 hs y colocar los pesos en caución.
+ */
+export function computeCiVs24(params: {
+  priceCI: number;
+  price24: number;
+  days: number;
+  costPerLegPct: number;
+  caucionTnaPct: number | null;
+}): CiVs24Result | null {
+  const { priceCI, price24, days, costPerLegPct, caucionTnaPct } = params;
+  if (!(priceCI > 0) || !(price24 > 0) || !(days >= 1)) return null;
+  const c = Math.max(0, costPerLegPct) / 100;
+  const ann = 365 / days;
+  const grossTnaPct = (price24 / priceCI - 1) * ann * 100;
+  const netTnaPct = ((price24 * (1 - c)) / (priceCI * (1 + c)) - 1) * ann * 100;
+  const spreadVsCaucionBps = caucionTnaPct !== null ? (netTnaPct - caucionTnaPct) * 100 : null;
+
+  // Para "vender CI y recomprar 24 hs", la tasa que se paga es la bruta más los costos.
+  const reverseCostTnaPct = ((price24 * (1 + c)) / (priceCI * (1 - c)) - 1) * ann * 100;
+  let direction: CiVs24Result["direction"] = "none";
+  if (caucionTnaPct !== null) {
+    if (netTnaPct > caucionTnaPct) direction = "buy_ci";
+    else if (reverseCostTnaPct < caucionTnaPct) direction = "sell_ci";
+  }
+  return { days, grossTnaPct, netTnaPct, caucionTnaPct, spreadVsCaucionBps, direction };
+}
+
+/** Días corridos entre hoy (T+0) y el próximo día hábil (T+1): 1 de lunes a jueves, 3 los viernes, más con feriados. */
+export function calendarDaysToNextBusinessDay(
+  isoDate: string,
+  isBusinessDay: (iso: string) => boolean
+): number {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  for (let i = 1; i <= 10; i++) {
+    const next = new Date(d.getTime() + i * 86_400_000).toISOString().slice(0, 10);
+    if (isBusinessDay(next)) return i;
+  }
+  return 1;
+}

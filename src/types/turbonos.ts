@@ -673,9 +673,13 @@ export interface EmbeddedPutAnalysis {
   description?: string;
 }
 
+export type CostProfileId = "institucional" | "activa" | "minorista";
+
 export interface ExecutionCostConfig {
   brokerFeeBps: number;
   bymaFeeBps: number;
+  /** Suma 21% de IVA sobre la comisión del broker (los derechos BYMA de títulos están exentos). */
+  ivaOnBroker?: boolean;
   shortBorrowTnaPct: number;
   shortHorizonDays: number;
 }

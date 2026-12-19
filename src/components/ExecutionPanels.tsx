@@ -1,0 +1,349 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import type {
+  BondCatalogItem,
+  BondValuation,
+  CorporateBondRow,
+  MarketQuote,
+} from "@/types/turbonos";
+import { formatNumberAR, formatPct, formatCompactVolume } from "@/lib/format";
+import { computeCanjeArbitrage } from "@/engine/marketSignalsEngine";
+import {
+  DEFAULT_TAX_PROFILE,
+  TAX_CATEGORY_LABEL,
+  rankByNetYield,
+  type NetYieldRowInput,
+  type TaxProfile,
+} from "@/engine/taxEngine";
+import { tnaToTea } from "@/engine/decisionEngine";
+import { NumericInput } from "./NumericInput";
+
+const cardClass =
+  "rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
+const th = "px-2 py-2 text-right";
+
+function tone(v: number | null): string {
+  if (v === null) return "text-slate-400";
+  if (v > 0.02) return "text-emerald-700";
+  if (v < -0.02) return "text-rose-700";
+  return "text-slate-600";
+}
+
+// ---------------------------------------------------------------------------
+// Canje C ↔ D
+// ---------------------------------------------------------------------------
+
+export function CanjeArbitragePanel({
+  quotes,
+  catalog,
+  canjePct,
+  defaultCostPerLegPct,
+}: {
+  quotes: Record<string, MarketQuote>;
+  catalog: BondCatalogItem[];
+  canjePct: number | null;
+  defaultCostPerLegPct: number;
+}) {
+  const [costOverride, setCostOverride] = useState<number | undefined>(undefined);
+  const [transferCostPct, setTransferCostPct] = useState<number>(0);
+  const costPerLegPct = costOverride ?? defaultCostPerLegPct;
+
+  const res = useMemo(
+    () => computeCanjeArbitrage({ quotes, catalog, costPerLegPct, transferCostPct }),
+    [quotes, catalog, costPerLegPct, transferCostPct]
+  );
+
+  const headline =
+    res.bestCToD && res.bestCToD.cToDNetPct > 0
+      ? `Con dólares en el exterior conviene comprar ${res.bestCToD.tickerC} y vender ${res.bestCToD.tickerD}: +${formatNumberAR(res.bestCToD.cToDNetPct, 2)}% neto en dólares locales.`
+      : res.bestDToC && res.bestDToC.dToCNetPct > -0.5
+        ? `Girar al exterior sale barato: comprando ${res.bestDToC.tickerD} y vendiendo ${res.bestDToC.tickerC} perdés solo ${formatNumberAR(Math.abs(res.bestDToC.dToCNetPct), 2)}%.`
+        : "Sin arbitraje de canje después de costos.";
+
+  return (
+    <section className={cardClass}>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+            Arbitraje de canje (Cable ↔ MEP)
+          </h3>
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            Canje actual {canjePct !== null ? <strong className="font-mono">{formatPct(canjePct, 2)}</strong> : "—"}.{" "}
+            {headline} Se usan solo especies con precio propio en el feed.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+          <label className="flex items-center gap-1">
+            Costo/punta
+            <NumericInput
+              value={costPerLegPct}
+              onChange={setCostOverride}
+              decimals={3}
+              suffix="%"
+              className="w-16"
+              ariaLabel="Costo por punta"
+            />
+          </label>
+          <label className="flex items-center gap-1">
+            Transferencia
+            <NumericInput
+              value={transferCostPct}
+              onChange={(v) => setTransferCostPct(v ?? 0)}
+              decimals={3}
+              suffix="%"
+              className="w-16"
+              ariaLabel="Costo de transferencia"
+            />
+          </label>
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] border-collapse text-xs">
+          <thead>
+            <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <th className="py-2 pl-3 pr-2 text-left">Bono</th>
+              <th className={th}>C bid / ask</th>
+              <th className={th}>D bid / ask</th>
+              <th className={th}>Canje implícito</th>
+              <th className={th} title="Comprar C al ask y vender D al bid, neto">C → D neto</th>
+              <th className={th} title="Comprar D al ask y vender C al bid, neto">D → C neto</th>
+              <th className="py-2 pl-2 pr-3 text-right">Vol. C</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+            {res.rows.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="py-4 text-center font-sans text-slate-400">
+                  No hay especies con puntas C y D en el feed.
+                </td>
+              </tr>
+            ) : (
+              res.rows.map((r) => (
+                <tr key={r.ticker}>
+                  <td className="py-2 pl-3 pr-2 font-bold text-slate-900">{r.ticker}</td>
+                  <td className="px-2 py-2 text-right text-slate-600">
+                    {formatNumberAR(r.bidC, 2)} / {formatNumberAR(r.askC, 2)}
+                  </td>
+                  <td className="px-2 py-2 text-right text-slate-600">
+                    {formatNumberAR(r.bidD, 2)} / {formatNumberAR(r.askD, 2)}
+                  </td>
+                  <td className="px-2 py-2 text-right text-slate-800">{formatPct(r.impliedCanjePct, 2)}</td>
+                  <td className={`px-2 py-2 text-right font-semibold ${tone(r.cToDNetPct)}`}>
+                    {formatPct(r.cToDNetPct, 2, true)}
+                  </td>
+                  <td className={`px-2 py-2 text-right font-semibold ${tone(r.dToCNetPct)}`}>
+                    {formatPct(r.dToCNetPct, 2, true)}
+                  </td>
+                  <td className="py-2 pl-2 pr-3 text-right text-slate-500">
+                    {r.volumeC !== null ? formatCompactVolume(r.volumeC) : "—"}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-[11px] text-slate-400">
+        Las personas jurídicas tienen restricción cruzada de 90 días con el MLC y parking: validá antes de
+        operar. Las especies C fuera de AL30C/GD30C suelen tener muy poca profundidad.
+      </p>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// TIR neta de impuestos
+// ---------------------------------------------------------------------------
+
+export function NetYieldPanel({
+  valuations,
+  corporateRows,
+  caucion30dTna,
+}: {
+  valuations: BondValuation[];
+  corporateRows: CorporateBondRow[];
+  caucion30dTna: number | null;
+}) {
+  const [profile, setProfile] = useState<TaxProfile>(DEFAULT_TAX_PROFILE);
+  const [currency, setCurrency] = useState<"USD" | "ARS">("USD");
+
+  const inputs = useMemo<NetYieldRowInput[]>(() => {
+    const out: NetYieldRowInput[] = [];
+    for (const v of valuations) {
+      if (v.isAnomalousQuote) continue;
+      const isUsd = v.bond.type === "HARD_DOLLAR" || v.bond.type === "BOPREAL";
+      if (currency === "USD" && isUsd && v.impliedTEA !== null) {
+        out.push({
+          ticker: v.quoteTicker,
+          label: v.bond.type === "BOPREAL" ? "BOPREAL" : `Soberano Ley ${v.bond.law ?? "—"}`,
+          currency: "USD",
+          category: "titulo_publico",
+          grossYieldPct: v.impliedTEA,
+          modifiedDuration: v.modifiedDuration,
+        });
+      }
+      if (currency === "ARS" && v.bond.type === "FIXED" && v.impliedTEA !== null && v.daysToMaturity >= 15) {
+        out.push({
+          ticker: v.quoteTicker,
+          label: v.bond.subType === "BONCAP" ? "BONCAP" : "LECAP",
+          currency: "ARS",
+          category: "titulo_publico",
+          grossYieldPct: v.impliedTEA,
+          modifiedDuration: v.modifiedDuration,
+        });
+      }
+    }
+    if (currency === "USD") {
+      for (const r of corporateRows) {
+        if (r.impliedTirTeaPct === null) continue;
+        out.push({
+          ticker: r.displayTicker,
+          label: `ON ${r.item.issuer}`,
+          currency: "USD",
+          category: "on_usd",
+          grossYieldPct: r.impliedTirTeaPct,
+          modifiedDuration: r.modifiedDuration,
+        });
+      }
+    }
+    if (currency === "ARS" && caucion30dTna !== null) {
+      out.push({
+        ticker: "Caución 30d",
+        label: "Caución colocadora",
+        currency: "ARS",
+        category: "caucion",
+        grossYieldPct: tnaToTea(caucion30dTna, 30),
+        modifiedDuration: null,
+      });
+    }
+    return out;
+  }, [valuations, corporateRows, caucion30dTna, currency]);
+
+  const rows = useMemo(() => rankByNetYield(inputs, profile), [inputs, profile]);
+
+  const setKind = (kind: TaxProfile["kind"]) =>
+    setProfile((p) => ({ ...p, kind, gananciasPct: kind === "PJ" ? 35 : p.gananciasPct }));
+
+  return (
+    <section className={cardClass}>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+            TIR neta de impuestos
+          </h3>
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            Ranking después de Ganancias y Bienes Personales según tu perfil. Aproximación del período
+            fiscal 2026: validalo con tu contador.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            {(["USD", "ARS"] as const).map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCurrency(c)}
+                className={`rounded-md px-2 py-0.5 font-mono font-semibold cursor-pointer ${currency === c ? "bg-white text-indigo-700 shadow-xs" : "text-slate-500"}`}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            {(
+              [
+                ["PH", "Persona humana"],
+                ["PJ", "Empresa"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setKind(k)}
+                className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${profile.kind === k ? "bg-white text-indigo-700 shadow-xs" : "text-slate-500"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {profile.kind === "PH" && (
+            <label className="flex items-center gap-1">
+              Bienes Personales
+              <select
+                value={profile.bienesPersonalesPct}
+                onChange={(e) => setProfile((p) => ({ ...p, bienesPersonalesPct: Number(e.target.value) }))}
+                className="rounded border border-slate-200 bg-white px-1 py-0.5 font-mono"
+                aria-label="Alícuota de Bienes Personales"
+              >
+                <option value={0}>bajo el MNI</option>
+                <option value={0.5}>0,50%</option>
+                <option value={0.75}>0,75%</option>
+              </select>
+            </label>
+          )}
+          <label className="flex items-center gap-1">
+            Ganancias
+            <NumericInput
+              value={profile.gananciasPct}
+              onChange={(v) => v !== undefined && setProfile((p) => ({ ...p, gananciasPct: v }))}
+              decimals={1}
+              suffix="%"
+              className="w-14"
+              ariaLabel="Alícuota de Ganancias"
+            />
+          </label>
+        </div>
+      </div>
+      <div className="max-h-[480px] overflow-auto">
+        <table className="w-full min-w-[640px] border-collapse text-xs">
+          <thead className="sticky top-0 bg-white">
+            <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <th className="py-2 pl-3 pr-2 text-left">Instrumento</th>
+              <th className="px-2 py-2 text-left">Tipo</th>
+              <th className={th}>MD</th>
+              <th className={th}>TIR bruta</th>
+              <th className="px-2 py-2 text-left">Tratamiento</th>
+              <th className="py-2 pl-2 pr-3 text-right">TIR neta</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-4 text-center text-slate-400">
+                  Sin instrumentos con TIR.
+                </td>
+              </tr>
+            ) : (
+              rows.map((r) => (
+                <tr key={`${r.ticker}-${r.category}`}>
+                  <td className="py-2 pl-3 pr-2 font-mono font-bold text-slate-900">{r.ticker}</td>
+                  <td className="px-2 py-2 text-slate-600">
+                    {r.label}
+                    <span className="ml-1 text-[10px] text-slate-400">({TAX_CATEGORY_LABEL[r.category]})</span>
+                  </td>
+                  <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-500">
+                    {r.modifiedDuration != null ? formatNumberAR(r.modifiedDuration, 2) : "—"}
+                  </td>
+                  <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-700">
+                    {formatPct(r.grossYieldPct, 2)}
+                  </td>
+                  <td className={`px-2 py-2 text-[11px] ${r.taxDragPct > 0 ? "text-amber-800" : "text-emerald-700"}`}>
+                    {r.treatment}
+                  </td>
+                  <td className="py-2 pl-2 pr-3 text-right font-mono font-bold tabular-nums text-slate-900">
+                    {formatPct(r.netYieldPct, 2)}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-[11px] text-slate-400">
+        Bienes Personales se resta como costo anual sobre el valor de la tenencia. Mantener caución o
+        saldo líquido al 31/12 también tributa BP: conviene rotar a instrumentos exentos antes del cierre.
+      </p>
+    </section>
+  );
+}
