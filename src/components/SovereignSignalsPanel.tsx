@@ -1,0 +1,426 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import type {
+  BondValuation,
+  HistoricalPoint,
+  MarketQuote,
+} from "@/types/turbonos";
+import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
+import {
+  LEGISLATION_THRESHOLDS,
+  computeImpliedFxDispersion,
+  computeLegislationSpreads,
+  computeParityRatios,
+  computeTargetYieldCompression,
+  type LegislationSignal,
+} from "@/engine/marketSignalsEngine";
+import { NumericInput } from "./NumericInput";
+
+interface SovereignSignalsPanelProps {
+  /** Valuaciones de toda la app (se filtran HARD_DOLLAR / BOPREAL adentro). */
+  valuations: BondValuation[];
+  quotes: Record<string, MarketQuote>;
+  seriesByTicker?: Record<string, HistoricalPoint[]>;
+  usdYieldConvention: "tea" | "sa";
+  onSelectBond: (ticker: string) => void;
+}
+
+const cardClass =
+  "rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
+const thClass = "px-2 py-2 text-right";
+
+function signalLabel(s: LegislationSignal): { text: string; tone: string } {
+  if (s === "to_arg") {
+    return {
+      text: "Sumar nominales en Ley ARG",
+      tone: "border-sky-200 bg-sky-50 text-[#0F4C81]",
+    };
+  }
+  if (s === "to_ny") {
+    return {
+      text: "Pasar a Ley NY barato",
+      tone: "border-amber-200 bg-amber-50 text-amber-800",
+    };
+  }
+  return { text: "Neutral", tone: "border-slate-200 bg-slate-50 text-slate-500" };
+}
+
+function returnTone(val: number | null): string {
+  if (val === null) return "text-slate-400";
+  if (val > 0.05) return "text-emerald-700";
+  if (val < -0.05) return "text-rose-700";
+  return "text-slate-600";
+}
+
+export function SovereignSignalsPanel({
+  valuations,
+  quotes,
+  seriesByTicker,
+  usdYieldConvention,
+  onSelectBond,
+}: SovereignSignalsPanelProps) {
+  const [toArgPct, setToArgPct] = useState<number>(LEGISLATION_THRESHOLDS.toArgPct);
+  const [toNyPct, setToNyPct] = useState<number>(LEGISLATION_THRESHOLDS.toNyPct);
+  const [costPerLegPct, setCostPerLegPct] = useState<number>(0.25);
+  const [targets, setTargets] = useState<number[]>([12, 10, 8]);
+
+  const legislation = useMemo(
+    () =>
+      computeLegislationSpreads({
+        valuations,
+        seriesByTicker,
+        costPerLegPct,
+        thresholds: { toArgPct, toNyPct },
+      }),
+    [valuations, seriesByTicker, costPerLegPct, toArgPct, toNyPct]
+  );
+
+  const parity = useMemo(() => computeParityRatios(valuations), [valuations]);
+
+  const compression = useMemo(
+    () => computeTargetYieldCompression(valuations, targets),
+    [valuations, targets]
+  );
+
+  const usdCatalog = useMemo(
+    () =>
+      valuations
+        .map((v) => v.bond)
+        .filter((b) => b.type === "HARD_DOLLAR" || b.type === "BOPREAL"),
+    [valuations]
+  );
+  const fxDispersion = useMemo(
+    () => computeImpliedFxDispersion(quotes, usdCatalog),
+    [quotes, usdCatalog]
+  );
+
+  const setTargetAt = (idx: number, val: number | undefined) => {
+    if (val === undefined || !Number.isFinite(val)) return;
+    setTargets((prev) => prev.map((t, i) => (i === idx ? val : t)));
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Spread de legislación */}
+      <section className={cardClass}>
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+              Spread de legislación (Ley NY vs Ley ARG)
+            </h3>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              Prima en precio que se paga por Ley NY. Spread alto: vender GD y comprar AL suma
+              nominales. Spread bajo: pasar a Ley NY sale barato.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+            <label className="flex items-center gap-1">
+              Ley ARG si ≥
+              <NumericInput
+                value={toArgPct}
+                onChange={(v) => v !== undefined && setToArgPct(v)}
+                decimals={2}
+                suffix="%"
+                className="w-16"
+                ariaLabel="Umbral para pasar a Ley ARG"
+              />
+            </label>
+            <label className="flex items-center gap-1">
+              Ley NY si ≤
+              <NumericInput
+                value={toNyPct}
+                onChange={(v) => v !== undefined && setToNyPct(v)}
+                decimals={2}
+                suffix="%"
+                className="w-16"
+                ariaLabel="Umbral para pasar a Ley NY"
+              />
+            </label>
+            <label className="flex items-center gap-1">
+              Costo/punta
+              <NumericInput
+                value={costPerLegPct}
+                onChange={(v) => v !== undefined && setCostPerLegPct(v)}
+                decimals={3}
+                suffix="%"
+                className="w-16"
+                ariaLabel="Costo por punta"
+              />
+            </label>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <th className="py-2 pl-3 pr-2 text-left">Par</th>
+                <th className={thClass}>Precio AL</th>
+                <th className={thClass}>Precio GD</th>
+                <th className={thClass}>Spread precio</th>
+                <th className={thClass}>Spread TIR</th>
+                <th className={thClass} title="Percentil del spread actual contra la historia real guardada">
+                  Percentil
+                </th>
+                <th className={thClass}>Nominales netos</th>
+                <th className="py-2 pl-2 pr-3 text-left">Señal</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {legislation.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-4 text-center text-slate-400">
+                    Sin precios de pares AL/GD.
+                  </td>
+                </tr>
+              ) : (
+                legislation.map((r) => {
+                  const sig = signalLabel(r.signal);
+                  return (
+                    <tr key={r.arg} className="hover:bg-slate-50">
+                      <td className="py-2 pl-3 pr-2 font-mono font-bold text-slate-900">
+                        <button
+                          type="button"
+                          className="cursor-pointer hover:underline"
+                          onClick={() => onSelectBond(r.ny)}
+                        >
+                          {r.ny}/{r.arg}
+                        </button>
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-700">
+                        {formatMoney(r.argPrice, "USD")}
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-700">
+                        {formatMoney(r.nyPrice, "USD")}
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono font-semibold tabular-nums text-slate-900">
+                        {formatPct(r.priceSpreadPct, 2, true)}
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-600">
+                        {r.tirSpreadBps !== null
+                          ? `${r.tirSpreadBps > 0 ? "+" : ""}${Math.round(r.tirSpreadBps)} pb`
+                          : "—"}
+                      </td>
+                      <td
+                        className="px-2 py-2 text-right font-mono tabular-nums text-slate-600"
+                        title={
+                          r.percentile === null
+                            ? `Hacen falta 20 ruedas reales de ambos bonos (hay ${r.historyPoints}).`
+                            : `${r.historyPoints} ruedas reales`
+                        }
+                      >
+                        {r.percentile !== null ? `P${Math.round(r.percentile)}` : "s/ hist."}
+                      </td>
+                      <td
+                        className="px-2 py-2 text-right font-mono tabular-nums text-slate-600"
+                        title={
+                          r.signal === "to_ny"
+                            ? `Vender ${r.arg} y comprar ${r.ny}, neto de costos`
+                            : `Vender ${r.ny} y comprar ${r.arg}, neto de costos`
+                        }
+                      >
+                        {formatPct(r.nominalGainPct, 2, true)}
+                        <span className="ml-1 text-[10px] text-slate-400">
+                          {r.signal === "to_ny" ? `${r.arg}→${r.ny}` : `${r.ny}→${r.arg}`}
+                        </span>
+                      </td>
+                      <td className="py-2 pl-2 pr-3">
+                        <span
+                          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${sig.tone}`}
+                        >
+                          {sig.text}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-[11px] text-slate-400">
+          GD38 y GD41 se rigen por el Indenture 2005 (CACs más exigentes), así que parte de su
+          prima es contractual y no revierte. El swap a Ley ARG suma nominales a cambio de asumir
+          riesgo jurisdiccional.
+        </p>
+      </section>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {/* Ratios precio vs paridad */}
+        <section className={cardClass}>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+            Ratios entre nodos: precio vs paridad
+          </h3>
+          <p className="mt-0.5 mb-3 text-[11px] text-slate-500">
+            En bonos amortizables el ratio de precios engaña: los 2029/2030 ya devolvieron capital.
+            Compará siempre el ratio de paridades.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="py-2 pl-3 pr-2 text-left">Ratio</th>
+                  <th className={thClass}>Precio</th>
+                  <th className={thClass}>Paridad</th>
+                  <th className="py-2 pl-2 pr-3 text-right" title="Paridad A / Paridad B">
+                    Ratio paridad
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                {parity.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-4 text-center font-sans text-slate-400">
+                      Sin datos.
+                    </td>
+                  </tr>
+                ) : (
+                  parity.map((r) => (
+                    <tr key={`${r.a}-${r.b}`}>
+                      <td className="py-2 pl-3 pr-2 font-bold text-slate-900">
+                        {r.a}/{r.b}
+                      </td>
+                      <td className="px-2 py-2 text-right text-slate-600">
+                        {formatNumberAR(r.priceRatio, 4)}
+                      </td>
+                      <td className="px-2 py-2 text-right text-slate-500">
+                        {formatPct(r.parityA, 1)} / {formatPct(r.parityB, 1)}
+                      </td>
+                      <td className="py-2 pl-2 pr-3 text-right font-semibold text-slate-900">
+                        {formatNumberAR(r.parityRatio, 4)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* MEP / CCL implícito por especie */}
+        <section className={cardClass}>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+            Dólar implícito por especie
+          </h3>
+          <p className="mt-0.5 mb-3 text-[11px] text-slate-500">
+            {fxDispersion.cheapestMep && fxDispersion.priciestMep ? (
+              <>
+                MEP más barato por <strong className="font-mono">{fxDispersion.cheapestMep}</strong>,
+                más caro por <strong className="font-mono">{fxDispersion.priciestMep}</strong>
+                {fxDispersion.mepRangePct !== null && (
+                  <> (rango {formatPct(fxDispersion.mepRangePct, 2)})</>
+                )}
+                . Comprá dólares por el más barato y vendelos por el más caro; mirá el volumen antes.
+              </>
+            ) : (
+              "Sin suficientes especies con precio para comparar."
+            )}
+          </p>
+          <div className="max-h-72 overflow-auto">
+            <table className="w-full border-collapse text-xs">
+              <thead className="sticky top-0 bg-white">
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="py-2 pl-3 pr-2 text-left">Bono</th>
+                  <th className={thClass}>MEP</th>
+                  <th className={thClass}>vs med.</th>
+                  <th className={thClass}>CCL</th>
+                  <th className="py-2 pl-2 pr-3 text-right">vs med.</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                {fxDispersion.rows.map((r) => (
+                  <tr key={r.ticker}>
+                    <td className="py-1.5 pl-3 pr-2 font-bold text-slate-900">{r.ticker}</td>
+                    <td className="px-2 py-1.5 text-right text-slate-700">
+                      {r.mep !== null ? formatMoney(r.mep, "ARS") : "—"}
+                    </td>
+                    <td className={`px-2 py-1.5 text-right ${returnTone(r.mepVsMedianPct !== null ? -r.mepVsMedianPct : null)}`}>
+                      {formatPct(r.mepVsMedianPct, 2, true)}
+                    </td>
+                    <td className="px-2 py-1.5 text-right text-slate-700">
+                      {r.ccl !== null ? formatMoney(r.ccl, "ARS") : "—"}
+                    </td>
+                    <td className={`py-1.5 pl-2 pr-3 text-right ${returnTone(r.cclVsMedianPct !== null ? -r.cclVsMedianPct : null)}`}>
+                      {formatPct(r.cclVsMedianPct, 2, true)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      {/* Compresión a TIR objetivo */}
+      <section className={cardClass}>
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+              Compresión a TIR objetivo
+            </h3>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              Ganancia de precio si cada bono pasa a rendir la TIR objetivo (DCF exacto con
+              convexidad, TEA, sin contar cupones cobrados en el camino).
+              {usdYieldConvention === "sa" && " Los objetivos se miden en TEA."}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 text-[11px] text-slate-500">
+            Objetivos
+            {targets.map((t, i) => (
+              <NumericInput
+                key={i}
+                value={t}
+                onChange={(v) => setTargetAt(i, v)}
+                decimals={2}
+                suffix="%"
+                className="w-16"
+                ariaLabel={`TIR objetivo ${i + 1}`}
+              />
+            ))}
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <th className="py-2 pl-3 pr-2 text-left">Bono</th>
+                <th className={thClass}>TIR hoy</th>
+                <th className={thClass}>MD</th>
+                {targets.map((t, i) => (
+                  <th key={i} className={i === targets.length - 1 ? "py-2 pl-2 pr-3 text-right" : thClass}>
+                    a {formatPct(t, 1)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+              {compression.map((r) => (
+                <tr
+                  key={r.ticker}
+                  className="cursor-pointer hover:bg-slate-50"
+                  onClick={() => onSelectBond(r.ticker)}
+                >
+                  <td className="py-2 pl-3 pr-2 font-bold text-slate-900">{r.quoteTicker}</td>
+                  <td className="px-2 py-2 text-right text-slate-700">
+                    {formatPct(r.currentTeaPct, 2)}
+                  </td>
+                  <td className="px-2 py-2 text-right text-slate-500">
+                    {r.modifiedDuration !== null ? formatNumberAR(r.modifiedDuration, 2) : "—"}
+                  </td>
+                  {r.returnsPct.map((ret, i) => (
+                    <td
+                      key={i}
+                      className={`${i === r.returnsPct.length - 1 ? "py-2 pl-2 pr-3" : "px-2 py-2"} text-right font-semibold ${returnTone(ret)}`}
+                    >
+                      {formatPct(ret, 1, true)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

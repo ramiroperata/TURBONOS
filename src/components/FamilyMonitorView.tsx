@@ -33,6 +33,7 @@ import {
 import { YieldCurveChart } from "./YieldCurveChart";
 import { HistoricalYieldChart } from "./HistoricalYieldChart";
 import { AuctionPanel } from "./AuctionPanel";
+import { SovereignSignalsPanel } from "./SovereignSignalsPanel";
 
 interface FamilyMonitorViewProps {
   family: FamilyKey;
@@ -52,8 +53,13 @@ interface FamilyMonitorViewProps {
   corporateRows?: CorporateBondRow[];
   historyData?: HistoryApiResponse | null;
   auctions?: TreasuryAuction[];
+  /** Canje CCL/MEP en % (para avisar cuando se compara en MEP con canje alto). */
+  canjePct?: number | null;
   onSelectBond: (ticker: string) => void;
 }
+
+/** Con canje por encima de este umbral, comparar TIRs en MEP distorsiona la lectura vs EMBI. */
+const CANJE_WARNING_PCT = 2;
 
 function inlineBarWidth(value: number | null, maxVal: number): number {
   if (value === null || !Number.isFinite(value) || maxVal <= 0) return 0;
@@ -93,6 +99,7 @@ export function FamilyMonitorView({
   corporateRows,
   historyData,
   auctions,
+  canjePct = null,
   onSelectBond,
 }: FamilyMonitorViewProps) {
   const [cerMode, setCerMode] = useState<"curve" | "vs_fixed">("curve");
@@ -443,8 +450,31 @@ export function FamilyMonitorView({
     DL: "Curva Dólar Linked (A3500)",
   };
 
+  const showMepWarning =
+    (family === "SOBERANOS" || family === "BOPREAL") &&
+    usdPriceBasis === "mep" &&
+    canjePct !== null &&
+    canjePct > CANJE_WARNING_PCT;
+
   return (
     <div className="space-y-4">
+      {showMepWarning && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+          <span>
+            Estás viendo precios <strong>MEP</strong> con el canje en{" "}
+            <strong className="font-mono">{formatPct(canjePct, 2)}</strong>. Las TIRs del tramo
+            corto quedan cientos de pb por debajo de las de Cable: para comparar con el EMBI o entre
+            bonos, usá Cable.
+          </span>
+          <button
+            type="button"
+            onClick={() => onChangeUsdPriceBasis("ccl")}
+            className="rounded-md border border-amber-400 bg-white px-2 py-1 font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+          >
+            Ver en Cable
+          </button>
+        </div>
+      )}
       <section className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
         {/* Encabezado con titular editorial y controles nativos */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5">
@@ -683,6 +713,30 @@ export function FamilyMonitorView({
                               }`}
                             >
                               {v.bond.law}
+                            </span>
+                          )}
+                          {v.bond.indenture && family === "SOBERANOS" && (
+                            <span
+                              title={
+                                v.bond.indenture === "2005"
+                                  ? "Indenture 2005: CACs más exigentes (85% agregado y 66,67% por serie). Más poder de bloqueo ante una reestructuración."
+                                  : "Indenture 2016: CACs estándar (66,67% agregado y 50% por serie)."
+                              }
+                              className={`rounded px-1 py-0.5 font-mono text-[9px] font-semibold border ${
+                                v.bond.indenture === "2005"
+                                  ? "bg-violet-50 text-violet-800 border-violet-200"
+                                  : "bg-slate-50 text-slate-500 border-slate-200"
+                              }`}
+                            >
+                              {`Ind.${v.bond.indenture.slice(2)}`}
+                            </span>
+                          )}
+                          {v.quote?.isDerived && (
+                            <span
+                              title="Sin cotización propia en el feed: precio derivado de la especie D por el canje."
+                              className="font-mono text-[10px] font-semibold text-amber-700"
+                            >
+                              ≈
                             </span>
                           )}
                         </div>
@@ -1008,7 +1062,7 @@ export function FamilyMonitorView({
             </span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-xs">
+            <table className="w-full min-w-[760px] border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   <th className="py-2 pl-3 pr-2 text-left">Bono</th>
@@ -1017,10 +1071,12 @@ export function FamilyMonitorView({
                     {family === "CER" ? "TIR Real" : "TIR"}
                   </th>
                   <th className="px-2 py-2 text-right">Duration</th>
+                  <th className="px-2 py-2 text-right">−200 pb</th>
                   <th className="px-2 py-2 text-right">−100 pb</th>
                   <th className="px-2 py-2 text-right">−50 pb</th>
                   <th className="px-2 py-2 text-right">+50 pb</th>
-                  <th className="py-2 pl-2 pr-3 text-right">+100 pb</th>
+                  <th className="px-2 py-2 text-right">+100 pb</th>
+                  <th className="py-2 pl-2 pr-3 text-right">+200 pb</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1055,6 +1111,13 @@ export function FamilyMonitorView({
                       </td>
                       <td
                         className={`px-2 py-2 text-right font-mono font-semibold tabular-nums ${shockTone(
+                          v.rateShocks!.minus200
+                        )}`}
+                      >
+                        {formatPct(v.rateShocks!.minus200, 1, true)}
+                      </td>
+                      <td
+                        className={`px-2 py-2 text-right font-mono font-semibold tabular-nums ${shockTone(
                           v.rateShocks!.minus100
                         )}`}
                       >
@@ -1075,11 +1138,18 @@ export function FamilyMonitorView({
                         {formatPct(v.rateShocks!.plus50, 1, true)}
                       </td>
                       <td
-                        className={`py-2 pl-2 pr-3 text-right font-mono font-semibold tabular-nums ${shockTone(
+                        className={`px-2 py-2 text-right font-mono font-semibold tabular-nums ${shockTone(
                           v.rateShocks!.plus100
                         )}`}
                       >
                         {formatPct(v.rateShocks!.plus100, 1, true)}
+                      </td>
+                      <td
+                        className={`py-2 pl-2 pr-3 text-right font-mono font-semibold tabular-nums ${shockTone(
+                          v.rateShocks!.plus200
+                        )}`}
+                      >
+                        {formatPct(v.rateShocks!.plus200, 1, true)}
                       </td>
                     </tr>
                   ))}
@@ -1087,6 +1157,16 @@ export function FamilyMonitorView({
             </table>
           </div>
         </section>
+      )}
+
+      {family === "SOBERANOS" && (
+        <SovereignSignalsPanel
+          valuations={valuations}
+          quotes={quotes}
+          seriesByTicker={historyData?.seriesByTicker}
+          usdYieldConvention={usdYieldConvention}
+          onSelectBond={onSelectBond}
+        />
       )}
 
       {historyData && familyRows.length > 0 && (

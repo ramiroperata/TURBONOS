@@ -773,7 +773,29 @@ export function computeBondRiskMetrics(
 }
 
 /**
- * Calcula variación porcentual exacta de precio ante shocks paralelos de tasa (−100, −50, +50, +100 pb).
+ * Variación porcentual exacta de precio (DCF, incluye convexidad) si la TIR TEA pasa de
+ * `baseRateTeaPct` a `targetTeaPct`. Útil para escenarios de compresión a TIR objetivo (10%, 8%).
+ */
+export function priceChangeAtYield(
+  flows: Array<{ daysFromSettlement: number; nominalAmount: number }>,
+  basePrice: number,
+  targetTeaPct: number
+): number | null {
+  if (basePrice <= 0 || flows.length === 0 || !Number.isFinite(targetTeaPct)) {
+    return null;
+  }
+  const r = Math.max(-0.95, targetTeaPct / 100);
+  let pv = 0;
+  for (const f of flows) {
+    if (f.daysFromSettlement <= 0) continue;
+    pv += f.nominalAmount / Math.pow(1 + r, f.daysFromSettlement / 365);
+  }
+  if (pv <= 0) return null;
+  return (pv / basePrice - 1) * 100;
+}
+
+/**
+ * Calcula variación porcentual exacta de precio ante shocks paralelos de tasa (±50, ±100, ±200 pb).
  */
 export function computeRateShocks(
   flows: Array<{ daysFromSettlement: number; nominalAmount: number }>,
@@ -798,10 +820,12 @@ export function computeRateShocks(
     (pvAt(baseRateTeaPct + deltaPctPts) / basePrice - 1) * 100;
 
   return {
+    minus200: shockPct(-2),
     minus100: shockPct(-1),
     minus50: shockPct(-0.5),
     plus50: shockPct(0.5),
     plus100: shockPct(1),
+    plus200: shockPct(2),
   };
 }
 

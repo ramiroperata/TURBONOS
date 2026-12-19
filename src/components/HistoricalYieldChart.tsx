@@ -95,7 +95,7 @@ export function HistoricalYieldChart({
       ? `KV · ${snapshotDays} rueda${snapshotDays === 1 ? "" : "s"}`
       : backend === "local_store" && snapshotDays > 0
         ? `Local · ${snapshotDays} rueda${snapshotDays === 1 ? "" : "s"}`
-        : "Serie Ref. 1A";
+        : "Simulada · no es dato real";
 
   if (tickers.length === 0 || chartData.length === 0) return null;
 
@@ -110,12 +110,14 @@ export function HistoricalYieldChart({
             title={
               snapshotDays > 0
                 ? "Combina snapshots diarios persistidos con base calibrada 1A hasta completar 252 ruedas."
-                : "Serie calibrada 1A de referencia hasta que el Cron diario acumule snapshots."
+                : "Serie simulada de referencia: se dibuja para orientar, pero no son precios reales. Percentil y VaR se activan cuando el Cron diario acumule 20 ruedas reales."
             }
             className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${
               backend === "kv_cron" && snapshotDays >= 20
                 ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                : "border-slate-200 bg-slate-50 text-slate-500"
+                : snapshotDays === 0
+                  ? "border-amber-300 bg-amber-50 text-amber-800"
+                  : "border-slate-200 bg-slate-50 text-slate-500"
             }`}
           >
             {provenanceText}

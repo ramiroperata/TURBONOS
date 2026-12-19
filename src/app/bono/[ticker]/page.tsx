@@ -22,7 +22,7 @@ function findBondByParam(
   for (const bond of bonds) {
     const isUsdBond = bond.type === "HARD_DOLLAR" || bond.type === "BOPREAL";
     if (bond.ticker.toUpperCase() === norm) {
-      return { bond, initialSpecies: isUsdBond ? "mep" : "ars" };
+      return { bond, initialSpecies: isUsdBond ? (bond.tickerCCL ? "ccl" : "mep") : "ars" };
     }
     if (bond.tickerMEP && bond.tickerMEP.toUpperCase() === norm) {
       return { bond, initialSpecies: "mep" };

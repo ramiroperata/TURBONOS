@@ -65,6 +65,7 @@ import {
 import { BondTypeBadge, SourceBadge } from "./Badges";
 import { BondCalculatorPanel } from "./BondCalculatorPanel";
 import { BondOverridesAndFlows } from "./BondOverridesAndFlows";
+import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
 
 interface BondDetailPageClientProps {
   initialTicker: string;
@@ -118,14 +119,20 @@ export function BondDetailPageClient({
   const [historyData, setHistoryData] = useState<HistoryApiResponse | null>(null);
   const [usdYieldConvention, setUsdYieldConvention] =
     useState<UsdYieldConvention>("tea");
-  const [quotes, setQuotes] = useState<Record<string, MarketQuote>>({});
+  const [rawQuotes, setQuotes] = useState<Record<string, MarketQuote>>({});
+  // Completa especies C (Cable) sin cotización derivándolas de la D por canje.
+  const quotes = useMemo(
+    () => withCableFallbackQuotes(rawQuotes, catalog),
+    [rawQuotes, catalog]
+  );
   const [feedSource, setFeedSource] = useState<string>("data912");
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [isLoadingQuotes, setIsLoadingQuotes] = useState<boolean>(true);
   const [feedError, setFeedError] = useState<string | null>(null);
 
+  // Cable por defecto (comparable con EMBI); MEP solo si se pidió explícitamente la especie D.
   const usdPriceBasis: UsdPriceBasis =
-    initialSpecies === "ccl" ? "ccl" : "mep";
+    initialSpecies === "mep" ? "mep" : "ccl";
 
   const effectiveRem = useMemo(
     () => applyLiveMacroAnchor(remDefaults, macroData, valuationDateISO),

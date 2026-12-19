@@ -160,6 +160,7 @@ function buildSeedSeries(params: {
       yieldPct: y,
       spreadVsCurveBps: sp,
       volumeArsM: vol,
+      isReal: false,
     });
   }
 
@@ -175,6 +176,11 @@ export function sliceSeriesByRange(
   return series.slice(series.length - maxLen);
 }
 
+/** Ruedas reales mínimas para mostrar percentil 1A y VaR 95%. */
+export const MIN_REAL_POINTS_FOR_STATS = 20;
+/** Ruedas reales mínimas para el promedio de volumen de 20 ruedas. */
+export const MIN_REAL_POINTS_FOR_VOLUME = 5;
+
 export function computeHistoricalBondStats(params: {
   ticker: string;
   series: HistoricalPoint[];
@@ -184,7 +190,9 @@ export function computeHistoricalBondStats(params: {
   source: BondHistoryStats["source"];
 }): BondHistoryStats {
   const { ticker, series, currentYield, currentVolumeArsM, ggalVar95DailyPct, source } = params;
-  const last1Y = series.slice(-252);
+  // Solo ruedas reales: los puntos simulados (isReal === false) sirven para dibujar,
+  // nunca para percentil, VaR ni volumen relativo.
+  const last1Y = series.slice(-252).filter((p) => p.isReal !== false);
   const yields = last1Y
     .map((p) => p.yieldPct)
     .filter((v): v is number => v !== null && Number.isFinite(v));
@@ -194,7 +202,7 @@ export function computeHistoricalBondStats(params: {
   const refYield = currentYield ?? (yields.length > 0 ? yields[yields.length - 1] : null);
 
   let percentile1Y: number | null = null;
-  if (refYield !== null && yields.length > 0) {
+  if (refYield !== null && yields.length >= MIN_REAL_POINTS_FOR_STATS) {
     const belowCount = yields.filter((y) => y < refYield).length;
     percentile1Y = Math.min(100, Math.max(0, (belowCount / yields.length) * 100));
   }
@@ -207,7 +215,7 @@ export function computeHistoricalBondStats(params: {
     returns.push((prices[i] / prices[i - 1] - 1) * 100);
   }
   let var95DailyPct: number | null = null;
-  if (returns.length >= 10) {
+  if (returns.length >= MIN_REAL_POINTS_FOR_STATS) {
     const sorted = [...returns].sort((a, b) => a - b);
     const idx = Math.max(0, Math.floor(0.05 * (sorted.length - 1)));
     var95DailyPct = Number(sorted[idx].toFixed(2));
@@ -218,7 +226,7 @@ export function computeHistoricalBondStats(params: {
     .map((p) => p.volumeArsM)
     .filter((v): v is number => v !== null && Number.isFinite(v) && v > 0);
   const avgVolume20dArsM =
-    vols20.length > 0
+    vols20.length >= MIN_REAL_POINTS_FOR_VOLUME
       ? Number((vols20.reduce((sum, v) => sum + v, 0) / vols20.length).toFixed(1))
       : null;
 
@@ -244,6 +252,7 @@ export function computeHistoricalBondStats(params: {
     relativeVolume20d,
     sparkline,
     source,
+    realPoints: last1Y.length,
   };
 }
 
@@ -313,6 +322,7 @@ export function buildHistoryPayload(params: {
         yieldPct: entry.yieldPct,
         spreadVsCurveBps: entry.spreadVsCurveBps,
         volumeArsM: entry.volumeArsM,
+        isReal: true,
       });
     }
 
@@ -339,8 +349,9 @@ export function buildHistoryPayload(params: {
   const familyAvgVolume20dArsM: Record<string, number> = {
     ...ANCHORS.familyAvgVolume20dArsM,
   };
+  let familyAvgVolumeSource: "real" | "reference" = "reference";
   const recentSnaps = sortedSnaps.slice(-20);
-  if (recentSnaps.length >= 5) {
+  if (recentSnaps.length >= MIN_REAL_POINTS_FOR_VOLUME) {
     const keys = new Set<string>();
     for (const s of recentSnaps) {
       for (const k of Object.keys(s.familyVolumesArsM)) keys.add(k);
@@ -353,6 +364,7 @@ export function buildHistoryPayload(params: {
         familyAvgVolume20dArsM[k] = Number(
           (vals.reduce((sum, v) => sum + v, 0) / vals.length).toFixed(1)
         );
+        familyAvgVolumeSource = "real";
       }
     }
   }
@@ -363,6 +375,7 @@ export function buildHistoryPayload(params: {
     updatedAt: new Date().toISOString(),
     ggalVar95DailyPct: ANCHORS.ggalVar95DailyPct,
     familyAvgVolume20dArsM,
+    familyAvgVolumeSource,
     statsByTicker,
     seriesByTicker,
   };
