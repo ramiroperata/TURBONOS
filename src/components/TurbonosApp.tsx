@@ -1024,6 +1024,7 @@ export function TurbonosApp({
             marketExtra={marketExtra}
             spotA3500={headerFxValue}
             valuationDateISO={valuationDateISO}
+            quotes={quotes}
             onSelectBond={(ticker) => setSelectedTicker(ticker)}
           />
         ) : activeTab === "ALL" ? (

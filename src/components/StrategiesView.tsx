@@ -7,6 +7,8 @@ import {
   ArrowLeftRight,
   Compass,
   DollarSign,
+  ListChecks,
+  Timer,
   Percent,
   TrendingUp,
 } from "lucide-react";
@@ -26,6 +28,7 @@ import type {
   ExecutionCostConfig,
   LiveFxSnapshot,
   MarketExtraApiResponse,
+  MarketQuote,
   StrategiesAnalytics,
   StrategyFxBasis,
   SwitchSizingMode,
@@ -43,6 +46,8 @@ import {
 } from "@/lib/format";
 import { NumericInput } from "./NumericInput";
 import { RofexView } from "./RofexView";
+import { CiVs24Calculator, PreTradeChecklist, StrategySignalsBoard } from "./DecisionPanels";
+import { computeStrategySignals } from "@/engine/decisionEngine";
 
 interface StrategiesViewProps {
   analytics: StrategiesAnalytics;
@@ -60,9 +65,11 @@ interface StrategiesViewProps {
   marketExtra?: MarketExtraApiResponse | null;
   spotA3500?: number;
   valuationDateISO?: string;
+  /** Cotizaciones vivas (para MEP implícito por especie en el semáforo). */
+  quotes?: Record<string, MarketQuote>;
 }
 
-type StrategyTab = "bei" | "deval" | "carry" | "switch" | "rofex";
+type StrategyTab = "signals" | "bei" | "deval" | "carry" | "switch" | "plazos" | "rofex";
 
 const QUICK_SWITCH_PAIRS: Array<{ sell: string; buy: string; label: string }> = [
   { sell: "AL30", buy: "GD30", label: "AL30→GD30" },
@@ -116,8 +123,9 @@ export function StrategiesView({
   marketExtra = null,
   spotA3500 = 1600,
   valuationDateISO = new Date().toISOString().slice(0, 10),
+  quotes,
 }: StrategiesViewProps) {
-  const [subTab, setSubTab] = useState<StrategyTab>("bei");
+  const [subTab, setSubTab] = useState<StrategyTab>("signals");
   const [sellTicker, setSellTicker] = useState("AL30");
   const [buyTicker, setBuyTicker] = useState("GD30");
   const [nominalSellVN, setNominalSellVN] = useState(100_000);
@@ -150,6 +158,23 @@ export function StrategiesView({
     });
   }, [valuations, sellTicker, buyTicker, nominalSellVN, executionCosts, liveFx, sizingMode]);
 
+  const simSellVal = valuations.find((v) => v.bond.ticker === sellTicker) ?? null;
+  const simBuyVal = valuations.find((v) => v.bond.ticker === buyTicker) ?? null;
+
+  const strategySignals = useMemo(
+    () =>
+      computeStrategySignals({
+        valuations,
+        quotes: quotes ?? {},
+        strategies: analytics,
+        embiBps: marketExtra?.embiBps ?? null,
+        canjePct: liveFx.canjePct,
+        caucion7dTna: marketExtra?.caucion.d7Tna ?? null,
+        caucion30dTna: marketExtra?.caucion.d30Tna ?? null,
+      }),
+    [valuations, quotes, analytics, marketExtra, liveFx.canjePct]
+  );
+
   const topSwitches = useMemo(
     () => findTopIntraFamilySwitches(valuations, executionCosts, liveFx, 8),
     [valuations, executionCosts, liveFx]
@@ -170,6 +195,19 @@ export function StrategiesView({
       {/* Selector de estrategia */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white p-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <div className="flex flex-wrap items-center gap-1">
+          <button
+            id="strat-tab-signals"
+            type="button"
+            onClick={() => setSubTab("signals")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              subTab === "signals"
+                ? "bg-[#0F4C81] text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            <ListChecks className="h-3.5 w-3.5" />
+            Semáforo
+          </button>
           <button
             id="strat-tab-bei"
             type="button"
@@ -223,6 +261,19 @@ export function StrategiesView({
             Simulador de Switch
           </button>
           <button
+            id="strat-tab-plazos"
+            type="button"
+            onClick={() => setSubTab("plazos")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              subTab === "plazos"
+                ? "bg-[#0F4C81] text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            <Timer className="h-3.5 w-3.5" />
+            CI vs 24 hs
+          </button>
+          <button
             id="strat-tab-rofex"
             type="button"
             onClick={() => setSubTab("rofex")}
@@ -243,6 +294,17 @@ export function StrategiesView({
           {formatPct(analytics.targetBrecha12mPct, 1)}
         </span>
       </div>
+
+      {/* SEMÁFORO DE ESTRATEGIAS */}
+      {subTab === "signals" && <StrategySignalsBoard signals={strategySignals} />}
+
+      {/* CONTADO INMEDIATO VS 24 HS */}
+      {subTab === "plazos" && (
+        <CiVs24Calculator
+          caucion1dTna={marketExtra?.caucion.d1Tna ?? null}
+          caucion7dTna={marketExtra?.caucion.d7Tna ?? null}
+        />
+      )}
 
       {/* INFLACIÓN BREAKEVEN (BEI) */}
       {subTab === "bei" && (
@@ -1267,6 +1329,15 @@ export function StrategiesView({
             <div className="rounded-xl border border-slate-200 bg-white px-4 py-8 text-center text-xs text-slate-500">
               Seleccioná dos instrumentos distintos con cotización válida para simular el switch.
             </div>
+          )}
+
+          {sim && simSellVal && simBuyVal && (
+            <PreTradeChecklist
+              result={sim}
+              sellVal={simSellVal}
+              buyVal={simBuyVal}
+              canjePct={liveFx.canjePct}
+            />
           )}
 
           {/* Top Switches Intra-Familia */}
