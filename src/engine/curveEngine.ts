@@ -1,5 +1,9 @@
-import { addDays, format, parseISO } from "date-fns";
-import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
+import { addDays, addMonths, format, parseISO } from "date-fns";
+import {
+  adjustFollowingBusinessDay,
+  countArgBusinessDays,
+  subArgBusinessDays,
+} from "@/lib/calendarAR";
 import { fitYieldCurve } from "@/engine/analyticsEngine";
 import {
   DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS,
@@ -7,19 +11,26 @@ import {
   type DiscountCurveResolver,
   computeImpliedTEA,
   diffCalendarDays,
+  diffDays30_360,
   getMacroForMonth,
   getSettlementDateTPlus1,
   iterateMonthlySegments,
   tnaToTea,
 } from "@/engine/dcfEngine";
+import { normalizeDollarLinkedPrice } from "@/engine/syntheticsEngine";
 import type {
   BondCatalogItem,
   DiscountCurveNode,
   DiscountTermStructureSummary,
   LiveFxSnapshot,
+  LongTermAssumptions,
+  MarketDevalSource,
+  MarketImpliedCurvesResult,
   MarketQuote,
+  MonthlyMacroPoint,
   PriceMode,
   RemDefaults,
+  RofexFutureQuote,
   ScenarioAssumptions,
   StrategyFxBasis,
   UsdPriceBasis,
@@ -531,3 +542,543 @@ export function buildDiscountTermStructure(params: {
     },
   };
 }
+
+function clampNum(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function roundTo(value: number, decimals: number): number {
+  const factor = Math.pow(10, decimals);
+  return Math.round(value * factor) / factor;
+}
+
+function firstDayNextMonthISO(monthYYYYMM: string): string {
+  const dt = parseISO(`${monthYYYYMM}-01T12:00:00`);
+  return format(addMonths(dt, 1), "yyyy-MM-dd");
+}
+
+function pickCerAtDate(rem: RemDefaults, isoDate: string, fallback: number): number {
+  if (!rem.cerByDate) return fallback;
+  const direct = rem.cerByDate[isoDate];
+  if (typeof direct === "number" && Number.isFinite(direct) && direct > 0) {
+    return direct;
+  }
+  return fallback;
+}
+
+function teaPctToApproxTnaPct(teaPct: number): number {
+  const annual = Math.max(-0.95, teaPct / 100);
+  const k = 365 / 32;
+  return (Math.pow(1 + annual, 1 / k) - 1) * k * 100;
+}
+
+function getMonthWindowDays(
+  settlementDate: string,
+  monthYYYYMM: string,
+  monthIndex: number
+): { dStart: number; dEnd: number } {
+  const rawStart = diffCalendarDays(settlementDate, `${monthYYYYMM}-01`);
+  const rawEnd = diffCalendarDays(settlementDate, firstDayNextMonthISO(monthYYYYMM));
+  const dStart = Math.max(0, rawStart);
+  let dEnd = rawEnd;
+  if (monthIndex === 0 && dEnd - dStart <= 5) {
+    dEnd = dStart + 30;
+  } else if (dEnd <= dStart) {
+    dEnd = dStart + 30;
+  }
+  return { dStart, dEnd };
+}
+
+/**
+ * Deriva en vivo las 3 curvas macro mensuales (12 meses + largo plazo >12m) desde precios de mercado:
+ * - Inflación implícita: curva CER vs curva Tasa Fija (LECAP/BONCAP)
+ * - TAMAR implícita: inversión de bonos TAMAR contra curva Tasa Fija (anclada al spot BCRA en mes 0)
+ * - Devaluación implícita: curva Dollar-Linked vs Tasa Fija ("dl") o futuros ROFEX DLR ("rofex")
+ *
+ * No depende de `globalScenario` para evitar ciclos y permitir recálculo en 0 ms.
+ */
+export function deriveMarketImpliedMacroCurves(params: {
+  catalog: BondCatalogItem[];
+  quotes: Record<string, MarketQuote>;
+  rem: RemDefaults;
+  rofexFutures?: RofexFutureQuote[];
+  spotA3500?: number;
+  valuationDateISO: string;
+  priceMode?: PriceMode;
+  devalSource?: MarketDevalSource;
+}): MarketImpliedCurvesResult {
+  const {
+    catalog,
+    quotes,
+    rem,
+    rofexFutures = [],
+    spotA3500,
+    valuationDateISO,
+    priceMode = "mid",
+    devalSource = "dl",
+  } = params;
+
+  const settlementDate = getSettlementDateTPlus1(valuationDateISO);
+  const cerSpot = rem.cerCurrent;
+  const fxSpot =
+    spotA3500 !== undefined && Number.isFinite(spotA3500) && spotA3500 > 0
+      ? spotA3500
+      : rem.fxA3500Current;
+  const tamarSpot =
+    rem.monthly[0]?.tamarTNA ?? rem.longTerm.tamarTNA;
+
+  const fixedSamples: Array<{ ticker: string; x: number; y: number; weight?: number }> = [];
+  const cerSamples: Array<{ ticker: string; x: number; y: number; weight?: number }> = [];
+  const dlSamples: Array<{ ticker: string; x: number; y: number; weight?: number }> = [];
+
+  for (const bond of catalog) {
+    const q = quotes[bond.ticker];
+    const px = pickMarketPrice(q, priceMode);
+    if (px === null || px <= 0) continue;
+    const weight = Math.max(1, Math.log10((q?.volume ?? 100) + 10));
+
+    if (bond.type === "FIXED") {
+      const futureFlows = bond.cashflows
+        .map((cf) => {
+          const payDate = adjustFollowingBusinessDay(cf.date);
+          const days = diffCalendarDays(settlementDate, payDate);
+          const nominalAmount =
+            cf.amount ?? (cf.amortization ?? 0) + (cf.interest ?? 0);
+          return { daysFromSettlement: days, nominalAmount };
+        })
+        .filter((f) => f.daysFromSettlement > 0 && f.nominalAmount > 0);
+
+      if (futureFlows.length === 0) continue;
+      const matDays = futureFlows[futureFlows.length - 1].daysFromSettlement;
+      if (matDays < 15) continue;
+      const tea = computeImpliedTEA(futureFlows, px);
+      if (tea === null || !Number.isFinite(tea) || tea < -5 || tea > 150) continue;
+      fixedSamples.push({ ticker: bond.ticker, x: matDays, y: tea, weight });
+    } else if (bond.type === "CER" && bond.cerBase && bond.cerBase > 0) {
+      const lagDays = bond.cerLagBusinessDays ?? 10;
+      const cerRefDate = subArgBusinessDays(settlementDate, lagDays);
+      const cerAtSettle = pickCerAtDate(rem, cerRefDate, cerSpot);
+      const cerRatio = cerAtSettle / bond.cerBase;
+      if (!Number.isFinite(cerRatio) || cerRatio <= 0) continue;
+
+      const realFlows = bond.cashflows
+        .map((cf) => {
+          const payDate = adjustFollowingBusinessDay(cf.date);
+          const days = diffCalendarDays(settlementDate, payDate);
+          const realParts = (cf.realAmortization ?? 0) + (cf.realInterest ?? 0);
+          const realAmt =
+            cf.realAmount !== undefined && cf.realAmount > 0
+              ? cf.realAmount
+              : realParts > 0
+                ? realParts
+                : (cf.amount ?? 0);
+          return { daysFromSettlement: days, nominalAmount: realAmt };
+        })
+        .filter((f) => f.daysFromSettlement > 0 && f.nominalAmount > 0);
+
+      if (realFlows.length === 0) continue;
+      const matDays = realFlows[realFlows.length - 1].daysFromSettlement;
+      if (matDays < 20) continue;
+      const realTea = computeImpliedTEA(realFlows, px / cerRatio);
+      if (realTea === null || !Number.isFinite(realTea) || realTea < -20 || realTea > 60) {
+        continue;
+      }
+      cerSamples.push({ ticker: bond.ticker, x: matDays, y: realTea, weight });
+    } else if (bond.type === "DOLLAR_LINKED" && fxSpot > 0) {
+      const { pricePerUsdVN } = normalizeDollarLinkedPrice(px, fxSpot);
+      const usdFlows = bond.cashflows
+        .map((cf) => {
+          const payDate = adjustFollowingBusinessDay(cf.date);
+          const days = diffCalendarDays(settlementDate, payDate);
+          const usdParts = (cf.usdAmortization ?? 0) + (cf.usdInterest ?? 0);
+          const nominalParts = (cf.amortization ?? 0) + (cf.interest ?? 0);
+          const amt =
+            cf.usdAmount !== undefined && cf.usdAmount > 0
+              ? cf.usdAmount
+              : usdParts > 0
+                ? usdParts
+                : cf.amount !== undefined && cf.amount > 0
+                  ? cf.amount
+                  : nominalParts;
+          return { daysFromSettlement: days, nominalAmount: amt };
+        })
+        .filter((f) => f.daysFromSettlement > 0 && f.nominalAmount > 0);
+
+      if (usdFlows.length === 0) continue;
+      const matDays = usdFlows[usdFlows.length - 1].daysFromSettlement;
+      if (matDays < 20) continue;
+      const dlPricePct = (pricePerUsdVN / fxSpot) * 100;
+      const dlTea = computeImpliedTEA(usdFlows, dlPricePct);
+      if (dlTea === null || !Number.isFinite(dlTea) || dlTea < -20 || dlTea > 60) {
+        continue;
+      }
+      dlSamples.push({ ticker: bond.ticker, x: matDays, y: dlTea, weight });
+    }
+  }
+
+  const fixedCurve = fixedSamples.length >= 2 ? fitYieldCurve(fixedSamples) : null;
+  const maxFixedDays =
+    fixedSamples.length > 0 ? Math.max(...fixedSamples.map((s) => s.x)) : 0;
+
+  const evalFixedTea = (days: number): number | null => {
+    if (!fixedCurve || maxFixedDays <= 0) return null;
+    const clamped = clampNum(days, 15, maxFixedDays);
+    const pred = fixedCurve.predict(clamped);
+    if (pred === null || !Number.isFinite(pred)) return null;
+    return clampNum(pred, 0, 150);
+  };
+
+  // --- TAMAR implícita desde bonos TAMAR invertidos contra curva Fija ---
+  const tamarRawSamples: Array<{ ticker: string; x: number; y: number; weight?: number }> = [];
+  if (fixedCurve && maxFixedDays > 0) {
+    for (const bond of catalog) {
+      if (bond.type !== "TAMAR" || !bond.issueDate) continue;
+      const q = quotes[bond.ticker];
+      const px = pickMarketPrice(q, priceMode);
+      if (px === null || px <= 0) continue;
+      const matPayDate = adjustFollowingBusinessDay(bond.maturityDate);
+      const daysToMat = diffCalendarDays(settlementDate, matPayDate);
+      if (daysToMat < 20) continue;
+
+      const fixedTea = evalFixedTea(daysToMat);
+      if (fixedTea === null) continue;
+
+      const vImplied = px * Math.pow(1 + fixedTea / 100, daysToMat / 365);
+      const days30_360 = diffDays30_360(bond.issueDate, bond.maturityDate);
+      if (days30_360 <= 0 || vImplied <= 0) continue;
+
+      const tem = Math.pow(vImplied / 100, 30 / days30_360) - 1;
+      const k = 365 / 32;
+      const annual = k * (Math.pow(1 + Math.max(-0.5, tem), 12 / k) - 1);
+      const avgAllPct = annual * 100 - (bond.spreadTNA ?? 0) * 100;
+
+      const lag = bond.tamarLagBusinessDays ?? 10;
+      const totalObsDays = countArgBusinessDays(
+        subArgBusinessDays(bond.issueDate, lag),
+        subArgBusinessDays(bond.maturityDate, lag)
+      );
+      const histAvg = bond.historicalTamarAvgTNA;
+      const histDays = bond.historicalTamarObsDays ?? 0;
+
+      let futureAvgPct = avgAllPct;
+      if (
+        typeof histAvg === "number" &&
+        Number.isFinite(histAvg) &&
+        histDays > 0 &&
+        totalObsDays > histDays
+      ) {
+        futureAvgPct =
+          (avgAllPct * totalObsDays - histAvg * histDays) /
+          (totalObsDays - histDays);
+      }
+
+      if (!Number.isFinite(futureAvgPct) || futureAvgPct < 5 || futureAvgPct > 120) {
+        continue;
+      }
+
+      const weight = Math.max(1, Math.log10((q?.volume ?? 100) + 10));
+      tamarRawSamples.push({ ticker: bond.ticker, x: daysToMat, y: futureAvgPct, weight });
+    }
+  }
+
+  const tamarCount = tamarRawSamples.length;
+  const maxTamarDays =
+    tamarRawSamples.length > 0 ? Math.max(...tamarRawSamples.map((s) => s.x)) : 0;
+  const tamarAvgCurve =
+    tamarRawSamples.length >= 2
+      ? fitYieldCurve([
+          { ticker: "__SPOT__", x: 1, y: clampNum(tamarSpot, 5, 120), weight: 8 },
+          ...tamarRawSamples,
+        ])
+      : null;
+
+  const evalTamarAvg = (days: number): number | null => {
+    if (!tamarAvgCurve || maxTamarDays <= 0) return null;
+    if (days <= 0) return clampNum(tamarSpot, 5, 120);
+    const pred = tamarAvgCurve.predict(clampNum(days, 1, maxTamarDays));
+    if (pred === null || !Number.isFinite(pred)) return null;
+    return clampNum(pred, 5, 120);
+  };
+
+  let tamarSourceUsed: "tamar_bonds" | "fixed_proxy" | "rem" = "rem";
+  const impliedTamarMonthly: number[] = [];
+  let impliedLongTermTamar = rem.longTerm.tamarTNA;
+
+  if (tamarAvgCurve) {
+    tamarSourceUsed = "tamar_bonds";
+    rem.monthly.forEach((pt, idx) => {
+      if (idx === 0) {
+        impliedTamarMonthly.push(roundTo(clampNum(tamarSpot, 5, 120), 1));
+        return;
+      }
+      const { dStart, dEnd } = getMonthWindowDays(settlementDate, pt.month, idx);
+      const aStart = evalTamarAvg(dStart) ?? tamarSpot;
+      const aEnd = evalTamarAvg(dEnd) ?? aStart;
+      const fwd =
+        dEnd > dStart ? (aEnd * dEnd - aStart * dStart) / (dEnd - dStart) : aEnd;
+      impliedTamarMonthly.push(roundTo(clampNum(fwd, 5, 120), 1));
+    });
+    const a365 = evalTamarAvg(365) ?? tamarSpot;
+    const a730 = evalTamarAvg(Math.min(730, Math.max(366, maxTamarDays))) ?? a365;
+    const dLongSpan = Math.min(730, Math.max(366, maxTamarDays)) - 365;
+    const ltFwd =
+      dLongSpan > 0 ? (a730 * (365 + dLongSpan) - a365 * 365) / dLongSpan : a730;
+    impliedLongTermTamar = roundTo(clampNum(ltFwd, 5, 120), 1);
+  } else if (fixedCurve && maxFixedDays > 0) {
+    tamarSourceUsed = "fixed_proxy";
+    rem.monthly.forEach((pt, idx) => {
+      if (idx === 0) {
+        impliedTamarMonthly.push(roundTo(clampNum(tamarSpot, 5, 120), 1));
+        return;
+      }
+      const { dStart, dEnd } = getMonthWindowDays(settlementDate, pt.month, idx);
+      const tStart = evalFixedTea(Math.max(15, dStart)) ?? teaPctToApproxTnaPct(tamarSpot);
+      const tEnd = evalFixedTea(dEnd) ?? tStart;
+      const nomFwdFactor =
+        Math.pow(1 + tEnd / 100, dEnd / 365) /
+        Math.pow(1 + tStart / 100, Math.max(0, dStart) / 365);
+      const fwdTea =
+        dEnd > dStart ? (Math.pow(nomFwdFactor, 365 / (dEnd - dStart)) - 1) * 100 : tEnd;
+      const proxyTna = Math.max(5, teaPctToApproxTnaPct(fwdTea) - 2.0);
+      impliedTamarMonthly.push(roundTo(clampNum(proxyTna, 5, 120), 1));
+    });
+    const longFixedTea = evalFixedTea(maxFixedDays);
+    if (longFixedTea !== null) {
+      impliedLongTermTamar = roundTo(
+        clampNum(teaPctToApproxTnaPct(longFixedTea) - 2.0, 5, 120),
+        1
+      );
+    }
+  } else {
+    rem.monthly.forEach((pt) => impliedTamarMonthly.push(pt.tamarTNA));
+  }
+
+  // Curva nominal efectiva para breakevens (usa curva fija hasta maxFixedDays y empalma suavemente)
+  const evalNominalTea = (days: number): number | null => {
+    if (!fixedCurve || maxFixedDays <= 0) return null;
+    if (days <= maxFixedDays) {
+      return evalFixedTea(days);
+    }
+    const anchorTea = evalFixedTea(maxFixedDays);
+    if (anchorTea === null) return null;
+    if (!tamarAvgCurve) return anchorTea;
+    const extraDays = days - maxFixedDays;
+    const aStart = evalTamarAvg(maxFixedDays) ?? tamarSpot;
+    const aEnd = evalTamarAvg(days) ?? aStart;
+    const fwdTamarPct =
+      extraDays > 0
+        ? clampNum((aEnd * days - aStart * maxFixedDays) / extraDays, 5, 120)
+        : aEnd;
+    const fwdTea = tnaToTea(fwdTamarPct) / 100;
+    const dfAnchor = Math.pow(1 + anchorTea / 100, maxFixedDays / 365);
+    const totalFactor = dfAnchor * Math.pow(1 + fwdTea, extraDays / 365);
+    return clampNum((Math.pow(totalFactor, 365 / days) - 1) * 100, 0, 150);
+  };
+
+  // --- Inflación mensual implícita (CER vs Tasa Fija) ---
+  const cerCurve = cerSamples.length >= 2 ? fitYieldCurve(cerSamples) : null;
+  const maxCerDays =
+    cerSamples.length > 0 ? Math.max(...cerSamples.map((s) => s.x)) : 0;
+  const evalCerRealTea = (days: number): number | null => {
+    if (!cerCurve || maxCerDays <= 0) return null;
+    const pred = cerCurve.predict(clampNum(days, 20, maxCerDays));
+    if (pred === null || !Number.isFinite(pred)) return null;
+    return clampNum(pred, -20, 60);
+  };
+
+  let inflationSourceUsed: "cer_vs_fixed" | "rem" = "rem";
+  const impliedInflationMonthly: number[] = [];
+  let impliedLongTermInflation = rem.longTerm.inflationMonthlyPct;
+
+  if (fixedCurve && cerCurve) {
+    inflationSourceUsed = "cer_vs_fixed";
+    const cpiFactor = (days: number): number => {
+      if (days <= 0) return 1;
+      const nom = evalNominalTea(days);
+      const real = evalCerRealTea(days);
+      if (nom === null || real === null) return 1;
+      const ratio = (1 + nom / 100) / (1 + real / 100);
+      return Math.pow(Math.max(0.1, ratio), days / 365);
+    };
+
+    rem.monthly.forEach((pt, idx) => {
+      const { dStart, dEnd } = getMonthWindowDays(settlementDate, pt.month, idx);
+      const fStart = cpiFactor(dStart);
+      const fEnd = cpiFactor(dEnd);
+      const ratio = fStart > 0 ? fEnd / fStart : 1;
+      const monthlyPct =
+        dEnd > dStart ? (Math.pow(Math.max(0.1, ratio), 30 / (dEnd - dStart)) - 1) * 100 : 0;
+      impliedInflationMonthly.push(roundTo(clampNum(monthlyPct, -1, 15), 2));
+    });
+
+    const f365 = cpiFactor(365);
+    const f730 = cpiFactor(730);
+    const ltRatio = f365 > 0 ? f730 / f365 : 1;
+    const ltMonthly = (Math.pow(Math.max(0.1, ltRatio), 30 / 365) - 1) * 100;
+    impliedLongTermInflation = roundTo(clampNum(ltMonthly, -1, 15), 2);
+  } else {
+    rem.monthly.forEach((pt) => impliedInflationMonthly.push(pt.inflationMonthlyPct));
+  }
+
+  // --- Devaluación mensual implícita (Bonos DL vs Fija o Futuros ROFEX) ---
+  const dlCurve = dlSamples.length >= 2 ? fitYieldCurve(dlSamples) : null;
+  const maxDlDays =
+    dlSamples.length > 0 ? Math.max(...dlSamples.map((s) => s.x)) : 0;
+  const evalDlTea = (days: number): number | null => {
+    if (!dlCurve || maxDlDays <= 0) return null;
+    const pred = dlCurve.predict(clampNum(days, 20, maxDlDays));
+    if (pred === null || !Number.isFinite(pred)) return null;
+    return clampNum(pred, -20, 60);
+  };
+
+  const validRofexNodes = rofexFutures
+    .map((f) => {
+      const days = diffCalendarDays(settlementDate, f.maturityDate);
+      const mid =
+        f.bid !== null && f.ask !== null && f.bid > 0 && f.ask > 0
+          ? (f.bid + f.ask) / 2
+          : null;
+      const price =
+        mid !== null && mid > 0
+          ? mid
+          : f.last > 0
+            ? f.last
+            : f.settlement > 0
+              ? f.settlement
+              : 0;
+      return { days, price };
+    })
+    .filter((n) => n.days > 0 && n.price > 0)
+    .sort((a, b) => a.days - b.days);
+
+  const canUseDl = Boolean(fixedCurve && dlCurve);
+  const canUseRofex = validRofexNodes.length >= 1 && fxSpot > 0;
+
+  let devalSourceUsed: "dl" | "rofex" | "rem" = "rem";
+  if (devalSource === "rofex") {
+    if (canUseRofex) devalSourceUsed = "rofex";
+    else if (canUseDl) devalSourceUsed = "dl";
+  } else {
+    if (canUseDl) devalSourceUsed = "dl";
+    else if (canUseRofex) devalSourceUsed = "rofex";
+  }
+
+  const impliedDevalMonthly: number[] = [];
+  let impliedLongTermDeval = rem.longTerm.devalMonthlyPct;
+
+  if (devalSourceUsed === "dl" && fixedCurve && dlCurve) {
+    const fxFactor = (days: number): number => {
+      if (days <= 0) return 1;
+      const nom = evalNominalTea(days);
+      const dl = evalDlTea(days);
+      if (nom === null || dl === null) return 1;
+      const ratio = (1 + nom / 100) / (1 + dl / 100);
+      return Math.pow(Math.max(0.1, ratio), days / 365);
+    };
+
+    rem.monthly.forEach((pt, idx) => {
+      const { dStart, dEnd } = getMonthWindowDays(settlementDate, pt.month, idx);
+      const fStart = fxFactor(dStart);
+      const fEnd = fxFactor(dEnd);
+      const ratio = fStart > 0 ? fEnd / fStart : 1;
+      const monthlyPct =
+        dEnd > dStart ? (Math.pow(Math.max(0.1, ratio), 30 / (dEnd - dStart)) - 1) * 100 : 0;
+      impliedDevalMonthly.push(roundTo(clampNum(monthlyPct, -2, 20), 2));
+    });
+
+    const f365 = fxFactor(365);
+    const f730 = fxFactor(730);
+    const ltRatio = f365 > 0 ? f730 / f365 : 1;
+    const ltMonthly = (Math.pow(Math.max(0.1, ltRatio), 30 / 365) - 1) * 100;
+    impliedLongTermDeval = roundTo(clampNum(ltMonthly, -2, 20), 2);
+  } else if (devalSourceUsed === "rofex" && canUseRofex) {
+    const nodes = [{ days: 0, price: fxSpot }, ...validRofexNodes];
+    const segRates: number[] = [];
+    for (let i = 1; i < nodes.length; i++) {
+      const prev = nodes[i - 1];
+      const curr = nodes[i];
+      const dd = curr.days - prev.days;
+      if (dd > 0 && prev.price > 0 && curr.price > 0) {
+        segRates.push(Math.pow(curr.price / prev.price, 30 / dd) - 1);
+      }
+    }
+    const tailSlice = segRates.slice(-3);
+    const tailMonthlyRate =
+      tailSlice.length > 0
+        ? tailSlice.reduce((sum, r) => sum + r, 0) / tailSlice.length
+        : 0.015;
+
+    const evalLogFx = (days: number): number => {
+      if (days <= 0) return Math.log(fxSpot);
+      const last = nodes[nodes.length - 1];
+      if (days >= last.days) {
+        return Math.log(last.price) + ((days - last.days) / 30) * Math.log(1 + Math.max(-0.5, tailMonthlyRate));
+      }
+      for (let i = 1; i < nodes.length; i++) {
+        const p0 = nodes[i - 1];
+        const p1 = nodes[i];
+        if (days <= p1.days) {
+          const t = p1.days > p0.days ? (days - p0.days) / (p1.days - p0.days) : 0;
+          return Math.log(p0.price) * (1 - t) + Math.log(p1.price) * t;
+        }
+      }
+      return Math.log(last.price);
+    };
+
+    rem.monthly.forEach((pt, idx) => {
+      const rawStart = diffCalendarDays(settlementDate, `${pt.month}-01`);
+      const rawEnd = diffCalendarDays(settlementDate, firstDayNextMonthISO(pt.month));
+      let dStart = Math.max(0, rawStart);
+      let dEnd = rawEnd;
+      if (idx === 0 && dEnd - dStart <= 5) {
+        dStart = 0;
+        dEnd = Math.max(30, validRofexNodes[0].days);
+      } else if (dEnd <= dStart) {
+        dEnd = dStart + 30;
+      }
+      const logRatio = evalLogFx(dEnd) - evalLogFx(dStart);
+      const monthlyPct = (Math.exp((logRatio * 30) / (dEnd - dStart)) - 1) * 100;
+      impliedDevalMonthly.push(roundTo(clampNum(monthlyPct, -2, 20), 2));
+    });
+
+    impliedLongTermDeval = roundTo(clampNum(tailMonthlyRate * 100, -2, 20), 2);
+  } else {
+    rem.monthly.forEach((pt) => impliedDevalMonthly.push(pt.devalMonthlyPct));
+  }
+
+  const monthly: MonthlyMacroPoint[] = rem.monthly.map((pt, idx) => ({
+    month: pt.month,
+    inflationMonthlyPct: impliedInflationMonthly[idx] ?? pt.inflationMonthlyPct,
+    tamarTNA: impliedTamarMonthly[idx] ?? pt.tamarTNA,
+    devalMonthlyPct: impliedDevalMonthly[idx] ?? pt.devalMonthlyPct,
+  }));
+
+  const longTerm: LongTermAssumptions = {
+    inflationMonthlyPct: impliedLongTermInflation,
+    tamarTNA: impliedLongTermTamar,
+    devalMonthlyPct: impliedLongTermDeval,
+  };
+
+  const hasLiveMarketData =
+    inflationSourceUsed !== "rem" ||
+    tamarSourceUsed !== "rem" ||
+    devalSourceUsed !== "rem";
+
+  return {
+    monthly,
+    longTerm,
+    meta: {
+      fixedCount: fixedSamples.length,
+      cerCount: cerSamples.length,
+      dlCount: dlSamples.length,
+      tamarCount,
+      rofexCount: validRofexNodes.length,
+      devalSourceRequested: devalSource,
+      devalSourceUsed,
+      inflationSourceUsed,
+      tamarSourceUsed,
+      hasLiveMarketData,
+    },
+  };
+}
+

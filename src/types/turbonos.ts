@@ -106,6 +106,27 @@ export interface RemDefaults {
 
 export type DiscountCurveMode = "flat" | "market_curve" | "fisher_real";
 
+export type MarketDevalSource = "dl" | "rofex";
+
+export interface MarketImpliedCurvesMeta {
+  fixedCount: number;
+  cerCount: number;
+  dlCount: number;
+  tamarCount: number;
+  rofexCount: number;
+  devalSourceRequested: MarketDevalSource;
+  devalSourceUsed: "dl" | "rofex" | "rem";
+  inflationSourceUsed: "cer_vs_fixed" | "rem";
+  tamarSourceUsed: "tamar_bonds" | "fixed_proxy" | "rem";
+  hasLiveMarketData: boolean;
+}
+
+export interface MarketImpliedCurvesResult {
+  monthly: MonthlyMacroPoint[];
+  longTerm: LongTermAssumptions;
+  meta: MarketImpliedCurvesMeta;
+}
+
 export type StrategyFxBasis = "a3500" | "mep" | "ccl";
 
 export type ScenarioPresetId =
@@ -124,6 +145,7 @@ export interface ScenarioAssumptions {
   discountRateTNA: number;
   discountRateUSD: number;
   discountCurveMode?: DiscountCurveMode;
+  marketDevalSource?: MarketDevalSource;
   targetRealRatePct?: number;
   longTermTamarSpreadBps?: number;
   mepBrechaTarget12mPct?: number;
@@ -137,6 +159,7 @@ export interface GlobalScenarioOverrides {
   cerCurrent?: number;
   fxA3500Current?: number;
   discountCurveMode?: DiscountCurveMode;
+  marketDevalSource?: MarketDevalSource;
   targetRealRatePct?: number;
   longTermTamarSpreadBps?: number;
   mepBrechaTarget12mPct?: number;

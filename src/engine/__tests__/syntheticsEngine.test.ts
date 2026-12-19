@@ -132,6 +132,7 @@ describe("syntheticsEngine", () => {
 
     const d12m7Interp = interpNet.find((r) => r.bondTicker === "D12M7")!;
     expect(d12m7Interp.isInterpolated).toBe(true);
+    expect(d12m7Interp.futureMaturityDate).toBe("2027-03-31");
     expect(d12m7Interp.teaNetPct).toBeLessThan(d12m7Interp.teaGrossPct);
     expect(d12m7Interp.futurePrice).toBeGreaterThan(1694);
     expect(d12m7Interp.futurePrice).toBeLessThan(1732);

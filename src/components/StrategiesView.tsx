@@ -28,18 +28,22 @@ import {
   YAxis,
 } from "recharts";
 import type {
+  BondCatalogItem,
   BondValuation,
   CorporateBondRow,
   ExecutionCostConfig,
   LiveFxSnapshot,
   MarketExtraApiResponse,
   MarketQuote,
+  RofexApiResponse,
   StrategiesAnalytics,
   StrategyFxBasis,
   SwitchSizingMode,
+  SyntheticsRofexOverrides,
 } from "@/types/turbonos";
 import {
   findTopIntraFamilySwitches,
+  oneWayCostBps,
   simulateBondSwitch,
 } from "@/engine/executionEngine";
 import {
@@ -50,18 +54,23 @@ import {
   formatPct,
 } from "@/lib/format";
 import { NumericInput } from "./NumericInput";
-import { RofexView } from "./RofexView";
+import { SyntheticsView } from "./SyntheticsView";
 import { CostProfileSelector } from "./CostProfileSelector";
 import { CanjeArbitragePanel, NetYieldPanel } from "./ExecutionPanels";
 import { LeveragePanel } from "./RiskPanels";
 import { CurvePortfolioPanel } from "./CurvePortfolioPanel";
-import { oneWayCostBps } from "@/engine/executionEngine";
 import { CiVs24Calculator, PreTradeChecklist, StrategySignalsBoard } from "./DecisionPanels";
 import { computeStrategySignals } from "@/engine/decisionEngine";
 
 interface StrategiesViewProps {
   analytics: StrategiesAnalytics;
   valuations: BondValuation[];
+  catalog: BondCatalogItem[];
+  quotes: Record<string, MarketQuote>;
+  rofexData: RofexApiResponse;
+  syntheticsOverrides: SyntheticsRofexOverrides;
+  onUpdateSyntheticsOverrides: (next: SyntheticsRofexOverrides) => void;
+  onResetSyntheticsOverrides: () => void;
   executionCosts: ExecutionCostConfig;
   onChangeExecutionCosts: (next: ExecutionCostConfig) => void;
   liveFx: LiveFxSnapshot;
@@ -73,10 +82,7 @@ interface StrategiesViewProps {
   onChangeCustomTargetFx12m: (val: number | null) => void;
   onSelectBond: (ticker: string) => void;
   marketExtra?: MarketExtraApiResponse | null;
-  spotA3500?: number;
   valuationDateISO?: string;
-  /** Cotizaciones vivas (para MEP implícito por especie en el semáforo). */
-  quotes?: Record<string, MarketQuote>;
   /** ONs corporativas con TIR (para el ranking de TIR neta). */
   corporateRows?: CorporateBondRow[];
 }
@@ -92,7 +98,7 @@ type StrategyTab =
   | "neta"
   | "caucion"
   | "curva"
-  | "rofex";
+  | "synthetics";
 
 const QUICK_SWITCH_PAIRS: Array<{ sell: string; buy: string; label: string }> = [
   { sell: "AL30", buy: "GD30", label: "AL30→GD30" },
@@ -133,6 +139,12 @@ function signalBadge(signal: "CER" | "DL" | "FIXED" | "NEUTRAL") {
 export function StrategiesView({
   analytics,
   valuations,
+  catalog,
+  quotes,
+  rofexData,
+  syntheticsOverrides,
+  onUpdateSyntheticsOverrides,
+  onResetSyntheticsOverrides,
   executionCosts,
   onChangeExecutionCosts,
   liveFx,
@@ -144,9 +156,7 @@ export function StrategiesView({
   onChangeCustomTargetFx12m,
   onSelectBond,
   marketExtra = null,
-  spotA3500 = 1600,
   valuationDateISO = new Date().toISOString().slice(0, 10),
-  quotes,
   corporateRows = [],
 }: StrategiesViewProps) {
   const [subTab, setSubTab] = useState<StrategyTab>("signals");
@@ -350,17 +360,17 @@ export function StrategiesView({
             Curva y cartera
           </button>
           <button
-            id="strat-tab-rofex"
+            id="strat-tab-synthetics"
             type="button"
-            onClick={() => setSubTab("rofex")}
+            onClick={() => setSubTab("synthetics")}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              subTab === "rofex"
+              subTab === "synthetics"
                 ? "bg-[#0F4C81] text-white shadow-xs"
                 : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
             }`}
           >
             <Activity className="h-3.5 w-3.5" />
-            ROFEX &amp; Sintético
+            Sintéticos (DL + ROFEX)
           </button>
         </div>
 
@@ -1522,15 +1532,17 @@ export function StrategiesView({
         </div>
       )}
 
-      {/* ROFEX & SINTÉTICO */}
-      {subTab === "rofex" && (
-        <RofexView
-          initialContracts={marketExtra?.rofexContracts ?? []}
-          spotA3500={spotA3500}
-          valuations={valuations}
+      {/* SINTÉTICOS (DL + ROFEX) */}
+      {subTab === "synthetics" && (
+        <SyntheticsView
+          catalog={catalog}
+          quotes={quotes}
+          rofexData={rofexData}
+          overrides={syntheticsOverrides}
           valuationDateISO={valuationDateISO}
-          rofexSource={marketExtra?.rofexSource ?? "reference"}
-          onSelectBond={onSelectBond}
+          onUpdateOverrides={onUpdateSyntheticsOverrides}
+          onResetOverrides={onResetSyntheticsOverrides}
+          onOpenBondDetail={onSelectBond}
         />
       )}
     </section>

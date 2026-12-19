@@ -393,13 +393,30 @@ export function SyntheticsTradeDrawer({
               </span>
             </div>
             <div className="flex justify-between border-t border-slate-100 pt-1.5 text-slate-600">
-              <span>Cobro final estimado (al precio futuro pactado)</span>
+              <span>
+                {isModeA
+                  ? "Cobro final estimado (al precio futuro pactado)"
+                  : "Cobro en ARS (si A3500 = futuro pactado)"}
+              </span>
               <span className="font-semibold text-slate-900">
                 {formatMoney(sizing.projectedFinalPayoffArs, "ARS")}
               </span>
             </div>
+            {!isModeA && (
+              <div className="flex justify-between text-[#0F4C81] font-semibold">
+                <span>Exposición USD A3500 asegurada</span>
+                <span>
+                  US${formatNumberAR(sizing.coveredUsd, 0)} (exacto US$
+                  {formatNumberAR(sizing.exactContracts * sizing.contractSizeUsd, 0)})
+                </span>
+              </div>
+            )}
             <div className="flex justify-between text-emerald-700 font-bold">
-              <span>Resultado neto estimado en ARS</span>
+              <span>
+                {isModeA
+                  ? "Resultado neto estimado en ARS"
+                  : "Resultado neto ref. (si A3500 = futuro pactado)"}
+              </span>
               <span>
                 {formatMoney(sizing.projectedProfitArs, "ARS", true)}
               </span>
