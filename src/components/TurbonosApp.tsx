@@ -82,9 +82,9 @@ import {
   DEFAULT_APP_DISCOUNT_MODE,
   type ExecutionPricingMode,
   type ScreenerSide,
+  type TestLayout,
   type UiLayout,
   type UiPrefs,
-  type UiTheme,
   clearGlobalScenario,
   clearSyntheticsOverrides,
   parseExecutionCosts,
@@ -132,6 +132,13 @@ import { VolumeView } from "./VolumeView";
 import { PortfolioView } from "./PortfolioView";
 import { CommandPalette } from "./CommandPalette";
 import { SettingsModal } from "./SettingsModal";
+import {
+  ChartHeroPanels,
+  GuidedSummary,
+  TestLayoutSwitcher,
+  ThreePaneWorkspace,
+  WorkspaceTopPanels,
+} from "./LayoutLab";
 import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
 import { computeZSpreads } from "@/engine/curveAnalyticsEngine";
 
@@ -272,9 +279,9 @@ export function TurbonosApp({
     saveUiPrefs(next);
   }, []);
 
-  const handleChangeTheme = useCallback(
-    (theme: UiTheme) => {
-      saveUiPrefs({ ...uiPrefs, theme });
+  const handleChangeTestLayout = useCallback(
+    (testLayout: TestLayout) => {
+      saveUiPrefs({ ...uiPrefs, testLayout });
     },
     [uiPrefs]
   );
@@ -315,11 +322,10 @@ export function TurbonosApp({
     [activeTab, strategySubTab]
   );
 
-  // Sincronizar tema y layout activos en <html>
+  // Sincronizar layout activo en <html> (el tema es fijo: Obsidiana)
   useEffect(() => {
-    document.documentElement.dataset.theme = uiPrefs.theme;
     document.documentElement.dataset.layout = uiPrefs.layout;
-  }, [uiPrefs.theme, uiPrefs.layout]);
+  }, [uiPrefs.layout]);
 
   // Atajo global Cmd+K / Ctrl+K para Command Palette
   useEffect(() => {
@@ -1048,12 +1054,6 @@ export function TurbonosApp({
     { key: "curva", label: "Roll-Down" },
   ];
 
-  const THEME_PILLS: Array<{ id: UiTheme; label: string; dot: string }> = [
-    { id: "editorial", label: "Editorial", dot: "#0e4a43" },
-    { id: "terminal", label: "Terminal", dot: "#0f4c81" },
-    { id: "obsidian", label: "Obsidiana", dot: "#d5a13e" },
-  ];
-
   const activeSectionTitle =
     workspaceView === "MONITOR"
       ? (NAV_TABS.find((t) => t.key === activeTab)?.label ?? "Monitoreo")
@@ -1098,39 +1098,17 @@ export function TurbonosApp({
     </div>
   );
 
-  const quickThemePills = (
-    <div
-      className="hidden items-center gap-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 lg:inline-flex"
-      role="group"
-      aria-label="Estudio Visual rápido"
-    >
-      {THEME_PILLS.map((t) => {
-        const active = uiPrefs.theme === t.id;
-        return (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => handleChangeTheme(t.id)}
-            title={`Tema: ${t.label}`}
-            aria-label={`Tema ${t.label}`}
-            className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[11px] font-medium transition-colors cursor-pointer 2xl:px-2 ${
-              active
-                ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
-                : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-            }`}
-          >
-            <span
-              className="h-2.5 w-2.5 rounded-full border border-black/20"
-              style={{ backgroundColor: t.dot }}
-            />
-            <span className="hidden 2xl:inline">{t.label}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-
   const isRailLayout = uiPrefs.layout === "rail";
+
+  const labProps = {
+    valuations,
+    analytics,
+    liveFx,
+    embiBps: effectiveEmbiBps ?? null,
+    tamarTna: headerTamarValue ?? null,
+    caucion1dTna: marketExtra?.caucion.d1Tna ?? null,
+    onSelectBond: setSelectedTicker,
+  };
 
   const marketRibbon = (
     <MarketPulseBar
@@ -1217,7 +1195,7 @@ export function TurbonosApp({
                 isRailCollapsed ? "justify-center px-0" : "justify-between"
               }`}
               style={{ color: "var(--ink-rail-muted)" }}
-              title="Buscar bonos, vistas o temas (⌘K)"
+              title="Buscar bonos y vistas (⌘K)"
             >
               <span className="flex items-center gap-2">
                 <Search className="h-3.5 w-3.5 shrink-0" />
@@ -1327,7 +1305,7 @@ export function TurbonosApp({
             </div>
           </nav>
 
-          {/* Footer: expand (if collapsed), layout switch, theme dots, settings */}
+          {/* Footer: expand (if collapsed), layout switch, settings */}
           <div className="flex flex-col gap-2 border-t border-black/10 p-2.5">
             {isRailCollapsed ? (
               <button
@@ -1341,23 +1319,6 @@ export function TurbonosApp({
               </button>
             ) : (
               <div className="flex items-center justify-between gap-1 px-1">
-                <div className="flex items-center gap-1.5" aria-label="Selector de tema">
-                  {THEME_PILLS.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => handleChangeTheme(t.id)}
-                      title={`Tema: ${t.label}`}
-                      aria-label={`Tema ${t.label}`}
-                      className={`h-4 w-4 rounded-full border transition-transform cursor-pointer ${
-                        uiPrefs.theme === t.id
-                          ? "scale-110 border-current ring-2 ring-current/30"
-                          : "border-black/25 opacity-75 hover:opacity-100"
-                      }`}
-                      style={{ backgroundColor: t.dot }}
-                    />
-                  ))}
-                </div>
                 <button
                   type="button"
                   onClick={() => handleChangeLayout("topbar")}
@@ -1416,7 +1377,6 @@ export function TurbonosApp({
                   <Search className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">⌘K</span>
                 </button>
-                {quickThemePills}
                 <div className="hidden items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-muted)] md:flex">
                   <Calendar className="h-3.5 w-3.5" />
                   <span>T+1</span>
@@ -1512,7 +1472,7 @@ export function TurbonosApp({
                   type="button"
                   onClick={() => setIsCmdkOpen(true)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-primary)] cursor-pointer"
-                  title="Buscar bonos, vistas o temas (⌘K)"
+                  title="Buscar bonos y vistas (⌘K)"
                 >
                   <Search className="h-3.5 w-3.5" />
                   <span className="hidden 2xl:inline">Buscar</span>
@@ -1520,7 +1480,6 @@ export function TurbonosApp({
                     ⌘K
                   </kbd>
                 </button>
-                {quickThemePills}
                 <div className="hidden items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-muted)] 2xl:flex">
                   <Calendar className="h-3.5 w-3.5" />
                   <span>T+1</span>
@@ -1575,6 +1534,31 @@ export function TurbonosApp({
                 Reintentar
               </button>
             </div>
+          )}
+
+          {/* Layout Lab: selector A/B/C/D para probar cómo se ordena el Monitoreo */}
+          {workspaceView === "MONITOR" && (
+            <TestLayoutSwitcher
+              value={uiPrefs.testLayout}
+              onChange={handleChangeTestLayout}
+            />
+          )}
+
+          {workspaceView === "MONITOR" && uiPrefs.testLayout === "A" && (
+            <WorkspaceTopPanels {...labProps} />
+          )}
+          {workspaceView === "MONITOR" && uiPrefs.testLayout === "B" && (
+            <ChartHeroPanels {...labProps} />
+          )}
+          {workspaceView === "MONITOR" && uiPrefs.testLayout === "C" && (
+            <GuidedSummary
+              {...labProps}
+              strategies={strategiesAnalytics}
+              quotes={quotes}
+              caucion7dTna={marketExtra?.caucion.d7Tna ?? null}
+              caucion30dTna={marketExtra?.caucion.d30Tna ?? null}
+              onGoToStrategies={() => navigateTo("STRATEGIES", undefined, "signals")}
+            />
           )}
 
           {/* Strip horizontal de familias en Monitoreo (siempre visible en topbar y mobile, compacto en rail) */}
@@ -1683,6 +1667,11 @@ export function TurbonosApp({
               activeSubTab={strategySubTab}
               onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
               onSelectBond={setSelectedTicker}
+            />
+          ) : uiPrefs.testLayout === "D" ? (
+            <ThreePaneWorkspace
+              valuations={valuations}
+              onOpenDrawer={setSelectedTicker}
             />
           ) : activeTab === "ALL" ? (
             <>
@@ -1829,10 +1818,6 @@ export function TurbonosApp({
         }}
         onNavigateWorkspace={(view) => {
           navigateTo(view);
-          setIsCmdkOpen(false);
-        }}
-        onChangeTheme={(theme) => {
-          handleChangeTheme(theme);
           setIsCmdkOpen(false);
         }}
         onChangeLayout={(layout) => {

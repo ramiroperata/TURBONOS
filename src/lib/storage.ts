@@ -23,19 +23,25 @@ import {
 export const DEFAULT_APP_DISCOUNT_MODE: DiscountCurveMode = "market_curve";
 export const DEFAULT_MARKET_DEVAL_SOURCE: MarketDevalSource = "dl";
 
-export type UiTheme = "editorial" | "terminal" | "obsidian";
 export type UiLayout = "rail" | "topbar";
 export type ScreenerSide = "buy" | "mid" | "sell";
 export type ExecutionPricingMode = "executable" | "mid";
 
+/**
+ * Layout de prueba del Monitoreo (A/B testing visual interno):
+ * A = espacio de trabajo, B = gráfico protagonista, C = lectura guiada, D = tres paneles.
+ */
+export type TestLayout = "A" | "B" | "C" | "D";
+export const TEST_LAYOUTS: readonly TestLayout[] = ["A", "B", "C", "D"];
+
 export interface UiPrefs {
-  theme: UiTheme;
   layout: UiLayout;
+  testLayout: TestLayout;
 }
 
 export const DEFAULT_UI_PREFS: UiPrefs = {
-  theme: "editorial",
   layout: "rail",
+  testLayout: "A",
 };
 
 const GLOBAL_OVERRIDES_KEY = "turbonos:v2:global_overrides";
@@ -807,17 +813,14 @@ export function parseUiPrefs(raw: string | null): UiPrefs {
   if (!raw) return DEFAULT_UI_PREFS;
   try {
     const parsed = JSON.parse(raw) as Partial<UiPrefs>;
-    const theme: UiTheme =
-      parsed?.theme === "terminal" ||
-      parsed?.theme === "obsidian" ||
-      parsed?.theme === "editorial"
-        ? parsed.theme
-        : DEFAULT_UI_PREFS.theme;
     const layout: UiLayout =
       parsed?.layout === "topbar" || parsed?.layout === "rail"
         ? parsed.layout
         : DEFAULT_UI_PREFS.layout;
-    return { theme, layout };
+    const testLayout: TestLayout = TEST_LAYOUTS.includes(parsed?.testLayout as TestLayout)
+      ? (parsed!.testLayout as TestLayout)
+      : DEFAULT_UI_PREFS.testLayout;
+    return { layout, testLayout };
   } catch {
     return DEFAULT_UI_PREFS;
   }

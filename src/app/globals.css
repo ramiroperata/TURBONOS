@@ -1,73 +1,11 @@
 @import "tailwindcss";
 
 /* =====================================================================
- * TURBONOS Design System — 3 Curated Themes & Typography Pairings
- * Default: Papel Editorial (Swiss private bank / FT paper warmth)
+ * TURBONOS Design System — Obsidiana Mesa (único tema)
+ * Modo nocturno de bajo contraste: carbón profundo y oro bruñido
  * ===================================================================== */
 
 :root,
-[data-theme="editorial"] {
-  --surface-canvas: #f6f4ee;
-  --surface-panel: #ffffff;
-  --surface-subtle: #efece4;
-  --surface-elevated: #fcfbf8;
-  --surface-rail: #eeebe2;
-  --ink-rail: #171a1e;
-  --ink-rail-muted: #666d76;
-  --border-hairline: #e2ddd2;
-  --border-strong: #ccc5b6;
-  --ink-primary: #15181c;
-  --ink-secondary: #4a515a;
-  --ink-muted: #707782;
-  --brand-accent: #0e4a43;
-  --brand-accent-hover: #093630;
-  --brand-soft: #e6f0ee;
-  --brand-ink-on: #f8faf9;
-  --signal-pos: #147a53;
-  --signal-pos-soft: #e9f5ef;
-  --signal-neg: #b83232;
-  --signal-neg-soft: #fbeeee;
-  --signal-warn: #a86416;
-  --signal-warn-soft: #fbf3e6;
-  --font-display: var(--font-serif-editorial), Georgia, Cambria, serif;
-  --font-sans-active: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono-active: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
-  --shadow-card: 0 1px 2px rgba(21, 24, 28, 0.04), 0 0 0 1px rgba(21, 24, 28, 0.02);
-  --shadow-popover: 0 18px 40px -12px rgba(21, 24, 28, 0.16);
-  color-scheme: light;
-}
-
-[data-theme="terminal"] {
-  --surface-canvas: #f3f5f8;
-  --surface-panel: #ffffff;
-  --surface-subtle: #eaf0f6;
-  --surface-elevated: #f8fafc;
-  --surface-rail: #111720;
-  --ink-rail: #eef2f6;
-  --ink-rail-muted: #93a1b4;
-  --border-hairline: #dce3ec;
-  --border-strong: #c2cdd9;
-  --ink-primary: #0f172a;
-  --ink-secondary: #42526a;
-  --ink-muted: #64748b;
-  --brand-accent: #0f4c81;
-  --brand-accent-hover: #0a3962;
-  --brand-soft: #e8f1f9;
-  --brand-ink-on: #ffffff;
-  --signal-pos: #0c7a52;
-  --signal-pos-soft: #e7f6f0;
-  --signal-neg: #c42b3c;
-  --signal-neg-soft: #fdeeef;
-  --signal-warn: #b4690e;
-  --signal-warn-soft: #fef4e6;
-  --font-display: var(--font-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-sans-active: var(--font-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono-active: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-popover: 0 18px 42px -12px rgba(15, 23, 42, 0.2);
-  color-scheme: light;
-}
-
 [data-theme="obsidian"] {
   --surface-canvas: #0d1114;
   --surface-panel: #141a20;
@@ -136,35 +74,6 @@
 
 .accent-solid:hover {
   background-color: var(--brand-accent-hover);
-}
-
-/* Subtle brand harmonization for legacy #0F4C81 accents under Editorial & Obsidian */
-[data-theme="editorial"] .turbonos-shell .bg-\[\#0F4C81\] {
-  background-color: var(--brand-accent) !important;
-  color: var(--brand-ink-on) !important;
-}
-[data-theme="editorial"] .turbonos-shell .text-\[\#0F4C81\] {
-  color: var(--brand-accent) !important;
-}
-[data-theme="editorial"] .turbonos-shell .border-\[\#0F4C81\] {
-  border-color: var(--brand-accent) !important;
-}
-[data-theme="editorial"] .turbonos-shell .bg-slate-50,
-[data-theme="editorial"] .turbonos-shell .bg-slate-50\/80,
-[data-theme="editorial"] .turbonos-shell .bg-slate-50\/90,
-[data-theme="editorial"] .turbonos-shell .bg-slate-50\/70,
-[data-theme="editorial"] .turbonos-shell .bg-slate-50\/50,
-[data-theme="editorial"] .turbonos-shell .bg-slate-50\/40 {
-  background-color: var(--surface-subtle) !important;
-}
-[data-theme="editorial"] .turbonos-shell .border-slate-200,
-[data-theme="editorial"] .turbonos-shell .border-slate-200\/90,
-[data-theme="editorial"] .turbonos-shell .border-slate-200\/80,
-[data-theme="editorial"] .turbonos-shell .border-slate-100 {
-  border-color: var(--border-hairline) !important;
-}
-[data-theme="editorial"] .turbonos-shell .bg-\[\#F6F7F9\] {
-  background-color: var(--surface-canvas) !important;
 }
 
 /* Soft dark-mode surface harmonization for all 27 components in Obsidiana Mesa */
