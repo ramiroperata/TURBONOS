@@ -126,7 +126,7 @@ function computeYieldAtPrice(
       const md = val.modifiedDuration ?? 0;
       const pctChg = (price - val.marketPrice) / val.marketPrice;
       if (md > 0.02 && Math.abs(pctChg) < 0.08) {
-        return val.realTIR - (pctChg / md) * (1 + val.realTIR / 100) * 100;
+        return val.realTIR - (pctChg / md) * 100;
       }
       return val.realTIR;
     }
@@ -141,10 +141,7 @@ function computeYieldAtPrice(
       const md = val.modifiedDuration ?? 0;
       const pctChg = (price - val.marketPrice) / val.marketPrice;
       if (md > 0.02 && Math.abs(pctChg) < 0.08) {
-        return (
-          val.usdOfficialTIR -
-          (pctChg / md) * (1 + val.usdOfficialTIR / 100) * 100
-        );
+        return val.usdOfficialTIR - (pctChg / md) * 100;
       }
       return val.usdOfficialTIR;
     }

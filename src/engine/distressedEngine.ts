@@ -81,8 +81,18 @@ export function computeDistressedTable(
     if (v.bond.type !== "HARD_DOLLAR" || v.isAnomalousQuote) continue;
     if (v.marketPrice === null || !(v.marketPrice > 0)) continue;
     const res = v.bond.residualPct;
-    if (res === undefined || !(res > 0)) continue;
-    const claimPer100 = res <= 1 ? res * 100 : res;
+    const futurePrincipalSum = v.projectedFlows
+      .filter((f) => f.daysFromSettlement > 0)
+      .reduce((a, f) => a + Math.max(0, f.nominalPrincipal), 0);
+    const claimPer100 =
+      futurePrincipalSum > 0
+        ? futurePrincipalSum
+        : res !== undefined && res > 0
+          ? res <= 1
+            ? res * 100
+            : res
+          : 0;
+    if (!(claimPer100 > 0)) continue;
     const recoveryPer100 = recoveryPer100Claim.map((rv) => (rv * claimPer100) / 100);
     rows.push({
       ticker: v.bond.ticker,

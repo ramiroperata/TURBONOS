@@ -157,9 +157,19 @@ function buildStressScenario(params: {
   holdings: PortfolioLedgerHolding[];
   valByTicker: Map<string, BondValuation>;
   fxMep: number;
+  postShockFxMep?: number;
   shockHoldingFn: (h: PortfolioLedgerHolding, v: BondValuation) => number;
 }): PortfolioStressScenario {
-  const { id, label, description, holdings, valByTicker, fxMep, shockHoldingFn } = params;
+  const {
+    id,
+    label,
+    description,
+    holdings,
+    valByTicker,
+    fxMep,
+    postShockFxMep,
+    shockHoldingFn,
+  } = params;
   const totalValueArs = holdings.reduce((s, h) => s + h.marketValueArs, 0);
 
   let pnlArs = 0;
@@ -184,12 +194,18 @@ function buildStressScenario(params: {
     }
   }
 
+  const effectivePostFx =
+    postShockFxMep && postShockFxMep > 0 ? postShockFxMep : fxMep;
+  const baseUsd = fxMep > 0 ? totalValueArs / fxMep : 0;
+  const postUsd =
+    effectivePostFx > 0 ? (totalValueArs + pnlArs) / effectivePostFx : 0;
+
   return {
     id,
     label,
     description,
     pnlArs,
-    pnlUsd: fxMep > 0 ? pnlArs / fxMep : 0,
+    pnlUsd: postUsd - baseUsd,
     pnlPct: totalValueArs > 0 ? (pnlArs / totalValueArs) * 100 : 0,
     worstTicker,
     worstPnlPct,
@@ -310,10 +326,11 @@ export function computePortfolioRiskAnalysis(params: {
     buildStressScenario({
       id: "fx_jump_30",
       label: "Salto cambiario +30%",
-      description: "Suba simultánea de +30% en A3500, MEP y CCL (valuación en ARS).",
+      description: "Suba simultánea de +30% en A3500, MEP y CCL (P&L en ARS y en USD MEP post-salto).",
       holdings,
       valByTicker,
       fxMep,
+      postShockFxMep: fxMep * 1.3,
       shockHoldingFn: (h, v) => {
         if (
           v.bond.type === "HARD_DOLLAR" ||

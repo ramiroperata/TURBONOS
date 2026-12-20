@@ -152,7 +152,7 @@ function solveHazardLambda(params: {
   const pvLo = evalPv(lo);
   const pvHi = evalPv(hi);
   if (pvLo <= marketPrice) return 0;
-  if (pvHi >= marketPrice) return hi;
+  if (pvHi >= marketPrice) return null;
 
   for (let i = 0; i < 60; i++) {
     const mid = (lo + hi) / 2;
@@ -197,12 +197,15 @@ export function computeImpliedDefaultAnalysis(params: {
     if (flows.length === 0) continue;
 
     const rawRes = v.bond.residualPct;
-    const residualPer100 =
+    const fallbackRawRes =
       rawRes !== undefined && rawRes > 0
         ? rawRes <= 1
           ? rawRes * 100
           : rawRes
-        : flows.reduce((a, f) => a + f.principal, 0) || 100;
+        : 100;
+    const futurePrincipalSum = flows.reduce((a, f) => a + f.principal, 0);
+    const residualPer100 =
+      futurePrincipalSum > 0 ? futurePrincipalSum : fallbackRawRes;
 
     const lambda = solveHazardLambda({
       marketPrice: v.marketPrice,

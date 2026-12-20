@@ -225,4 +225,162 @@ describe("portfolioLedgerAndRisk", () => {
     // ARS exposure = 2,200,000 ARS / (1505 * 1000) ≈ 1 contract
     expect(risk.hedges.recommendedDlrContracts).toBeGreaterThanOrEqual(1);
   });
+
+  it("computes post-shock USD MEP P&L properly in fx_jump_30 (0% for HD, -23.08% for pure ARS)", () => {
+    const gd30 = makeVal({ ticker: "GD30", type: "HARD_DOLLAR", price: 70, md: 3.5, tea: 12 });
+    const lecap = makeVal({ ticker: "S31M7", type: "FIXED", price: 100, md: 0.4, tea: 32 });
+
+    const hdLedger = computePortfolioLedgerAnalytics({
+      trades: [
+        {
+          id: "hd1",
+          date: "2026-10-01",
+          side: "BUY",
+          ticker: "GD30",
+          species: "mep",
+          nominalVN: 10_000,
+          pricePer100: 70,
+          feePct: 0,
+          fxMepAtTrade: 1500,
+        },
+      ],
+      legacyPositions: [],
+      valuations: [gd30],
+      quotes: { GD30D: { ticker: "GD30D", bid: 70, ask: 70, last: 70, mid: 70 } },
+      liveFx: FX,
+      valuationDateISO: "2026-12-20",
+    });
+    const hdFx = computePortfolioRiskAnalysis({
+      holdings: hdLedger.holdings,
+      valuations: [gd30],
+      liveFx: FX,
+    }).stressScenarios.find((s) => s.id === "fx_jump_30")!;
+    expect(hdFx.pnlPct).toBeCloseTo(30, 1);
+    expect(hdFx.pnlUsd).toBeCloseTo(0, 1);
+
+    const arsLedger = computePortfolioLedgerAnalytics({
+      trades: [
+        {
+          id: "a1",
+          date: "2026-10-01",
+          side: "BUY",
+          ticker: "S31M7",
+          species: "ars",
+          nominalVN: 1_500_000,
+          pricePer100: 100,
+          feePct: 0,
+          fxMepAtTrade: 1500,
+        },
+      ],
+      legacyPositions: [],
+      valuations: [lecap],
+      quotes: { S31M7: { ticker: "S31M7", bid: 100, ask: 100, last: 100, mid: 100 } },
+      liveFx: FX,
+      valuationDateISO: "2026-12-20",
+    });
+    const arsFx = computePortfolioRiskAnalysis({
+      holdings: arsLedger.holdings,
+      valuations: [lecap],
+      liveFx: FX,
+    }).stressScenarios.find((s) => s.id === "fx_jump_30")!;
+    expect(arsFx.pnlArs).toBeCloseTo(0, 1);
+    // $1,500,000 ARS = US$1,000 @1500 -> US$769.23 @1950 (-US$230.77)
+    expect(arsFx.pnlUsd).toBeCloseTo(-1000 + 1000 / 1.3, 1);
+  });
+
+  it("handles HARD_DOLLAR held in ars species without shrinking DV01 1500x or polluting ARS TIR, and retains closed-lot coupons", () => {
+    const gd30 = makeVal({
+      ticker: "GD30",
+      type: "HARD_DOLLAR",
+      price: 70,
+      md: 3,
+      tea: 12,
+      pastCouponDate: "2026-07-09",
+    });
+    const ledgerArs = computePortfolioLedgerAnalytics({
+      trades: [
+        {
+          id: "t1",
+          date: "2026-06-01",
+          side: "BUY",
+          ticker: "GD30",
+          species: "ars",
+          nominalVN: 10_000,
+          pricePer100: 105_000,
+          feePct: 0,
+          fxMepAtTrade: 1500,
+        },
+      ],
+      legacyPositions: [],
+      valuations: [gd30],
+      quotes: {}, // fuerza fallback a marketPrice USD * fxMep
+      liveFx: FX,
+      valuationDateISO: "2026-12-20",
+    });
+    expect(ledgerArs.holdings[0].marketValueArs).toBeCloseTo(10_500_000, 0);
+    expect(ledgerArs.totalDv01Usd).toBeCloseTo((10_000 / 100) * gd30.dv01!, 4);
+    expect(ledgerArs.weightedTirUsdPct).toBeCloseTo(12, 2);
+    expect(ledgerArs.weightedTirArsPct).toBeNull();
+
+    // Posición totalmente cerrada conserva cupones cobrados
+    const closedLedger = computePortfolioLedgerAnalytics({
+      trades: [
+        {
+          id: "c1",
+          date: "2026-06-01",
+          side: "BUY",
+          ticker: "GD30",
+          species: "mep",
+          nominalVN: 10_000,
+          pricePer100: 60,
+          feePct: 0,
+          fxMepAtTrade: 1500,
+        },
+        {
+          id: "c2",
+          date: "2026-09-01",
+          side: "SELL",
+          ticker: "GD30",
+          species: "mep",
+          nominalVN: 10_000,
+          pricePer100: 65,
+          feePct: 0,
+          fxMepAtTrade: 1500,
+        },
+      ],
+      legacyPositions: [],
+      valuations: [gd30],
+      quotes: { GD30D: { ticker: "GD30D", bid: 70, ask: 70, last: 70, mid: 70 } },
+      liveFx: FX,
+      valuationDateISO: "2026-12-20",
+    });
+    expect(closedLedger.holdings).toHaveLength(0);
+    expect(closedLedger.collectedCouponsUsd).toBeCloseTo(200, 2);
+    expect(closedLedger.realizedPnlUsd).toBeCloseTo(500, 2);
+    expect(closedLedger.totalPnlUsd).toBeCloseTo(700, 2);
+  });
+  it("amortizations reduce lot cost (no phantom loss on sale) and past flows use FX near payment date", () => {
+    const gd30 = makeVal({ ticker: "GD30", type: "HARD_DOLLAR", price: 52, md: 3, tea: 12 });
+    gd30.bond.cashflows = [
+      { date: "2026-07-09", usdInterest: 2, usdAmortization: 8, usdAmount: 10 },
+    ] as typeof gd30.bond.cashflows;
+    const ledger = computePortfolioLedgerAnalytics({
+      trades: [
+        { id: "a1", date: "2026-06-01", side: "BUY", ticker: "GD30", species: "mep", nominalVN: 10_000, pricePer100: 60, feePct: 0, fxMepAtTrade: 1200 },
+        { id: "a2", date: "2026-09-01", side: "SELL", ticker: "GD30", species: "mep", nominalVN: 10_000, pricePer100: 52, feePct: 0, fxMepAtTrade: 1300 },
+      ],
+      legacyPositions: [],
+      valuations: [gd30],
+      quotes: { GD30D: { ticker: "GD30D", bid: 52, ask: 52, last: 52, mid: 52 } },
+      liveFx: FX,
+      valuationDateISO: "2026-12-20",
+    });
+    // Costo 6.000; amortiza 800 contra costo 480 (+320); venta 5.200 contra costo 5.520 (-320)
+    expect(ledger.realizedPnlUsd).toBeCloseTo(0, 2);
+    expect(ledger.collectedCouponsUsd).toBeCloseTo(200, 2);
+    expect(ledger.collectedAmortUsd).toBeCloseTo(800, 2);
+    expect(ledger.totalPnlUsd).toBeCloseTo(200, 2);
+    // Pago del 9/7 convertido con el MEP de la operación más cercana (1.200), no el de hoy (1.500)
+    expect(ledger.collectedCouponsArs).toBeCloseTo(200 * 1200, 0);
+  });
 });

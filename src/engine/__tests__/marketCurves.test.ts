@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import remDefaultsJson from "@/data/rem_defaults.json";
 import rofexDefaultsJson from "@/data/rofex_defaults.json";
-import { deriveMarketImpliedMacroCurves } from "@/engine/curveEngine";
+import {
+  buildDiscountTermStructure,
+  deriveMarketImpliedMacroCurves,
+} from "@/engine/curveEngine";
 import { countGlobalDifferences, createGlobalFromRem } from "@/engine/dcfEngine";
 import {
   DEFAULT_APP_DISCOUNT_MODE,
@@ -321,5 +324,27 @@ describe("storage default market_curve mode", () => {
     expect(
       countGlobalDifferences(reparsed, REM, DEFAULT_APP_DISCOUNT_MODE)
     ).toBe(1);
+  });
+});
+
+describe("buildDiscountTermStructure long-end TAMAR splice", () => {
+  it("compounds annual effective forward rate with ACT/365 instead of monthly exponent", () => {
+    const scenario = createGlobalFromRem(REM);
+    const ts = buildDiscountTermStructure({
+      catalog: SAMPLE_CATALOG,
+      quotes: makeSampleQuotes(),
+      rem: REM,
+      scenario,
+      valuationDateISO: VAL_DATE,
+      overrideMode: "market_curve",
+    });
+
+    // 2029-12-21 is ~2 years beyond T30N7 (maxLecapDays ~344d).
+    // With ACT/365, spotTeaPct must stay in realistic range (~15-60%), not >1000%.
+    const longEnd = ts.getArsDiscountFactor(1095, "2029-12-21");
+    expect(longEnd.discountFactor).toBeGreaterThan(0.2);
+    expect(longEnd.discountFactor).toBeLessThan(0.8);
+    expect(longEnd.spotTeaPct).toBeGreaterThan(10);
+    expect(longEnd.spotTeaPct).toBeLessThan(65);
   });
 });

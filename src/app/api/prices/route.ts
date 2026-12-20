@@ -44,8 +44,10 @@ interface RawBymaRow {
   quantityOffer?: number | string | null;
   trade?: number | string | null;
   closingPrice?: number | string | null;
+  volume?: number | string | null;
   volumeAmount?: number | string | null;
   numberOfOrders?: number | string | null;
+  variation?: number | string | null;
   imbalance?: number | string | null;
 }
 
@@ -137,9 +139,18 @@ function normalizeBymaQuote(raw: RawBymaRow): MarketQuote | null {
   const bid = toPositiveNumberOrNull(raw.bidPrice);
   const ask = toPositiveNumberOrNull(raw.offerPrice);
   const last = toPositiveNumberOrNull(raw.trade) ?? toPositiveNumberOrNull(raw.closingPrice);
+  const mid = computeMid(bid, ask, last);
   const bidSize = toPositiveNumberOrNull(raw.quantityBid);
   const askSize = toPositiveNumberOrNull(raw.quantityOffer);
-  const volume = toPositiveNumberOrNull(raw.volumeAmount);
+  const nominalVolume = toPositiveNumberOrNull(raw.volume);
+  const volumeAmount = toPositiveNumberOrNull(raw.volumeAmount);
+  const refPx = last ?? mid ?? ask ?? bid;
+  // MarketQuote.volume siempre en Valor Nominal (VN); BYMA volumeAmount viene en monto efectivo
+  const volume =
+    nominalVolume ??
+    (volumeAmount !== null && refPx !== null && refPx > 0
+      ? Math.round((volumeAmount / refPx) * 100)
+      : null);
   const operationsCount = toPositiveNumberOrNull(raw.numberOfOrders);
   if (bid === null && ask === null && last === null) return null;
 
@@ -155,11 +166,11 @@ function normalizeBymaQuote(raw: RawBymaRow): MarketQuote | null {
     bid,
     ask,
     last,
-    mid: computeMid(bid, ask, last),
+    mid,
     bidSize,
     askSize,
     volume,
-    pctChange: toFiniteNumberOrNull(raw.imbalance),
+    pctChange: toFiniteNumberOrNull(raw.variation),
     operationsCount,
     quoteSource: "bymadata",
     isStaleOrIlliquid,

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import catalogFile from "@/data/bonds_catalog.json";
-import type { BondCatalogItem, MarketQuote } from "@/types/turbonos";
+import type { BondCatalogItem, BondValuation, MarketQuote } from "@/types/turbonos";
 import {
   COST_PROFILES,
   isTreasuryLetter,
   matchCostProfile,
   oneWayCostBps,
+  simulateBondSwitch,
 } from "../executionEngine";
 import { computeCanjeArbitrage } from "../marketSignalsEngine";
 import { computeNetYield, rankByNetYield } from "../taxEngine";
@@ -84,5 +85,82 @@ describe("TIR neta de impuestos", () => {
       ph
     );
     expect(rows[0].ticker).toBe("BOP");
+  });
+});
+
+describe("computeYieldAtPrice via simulateBondSwitch (CER MD inversion)", () => {
+  it("uses Δy = -(ΔP/P)/MD without multiplying by (1 + realTIR)", () => {
+    const makeCerVal = (ticker: string, bid: number, ask: number, mid: number, realTIR: number, md: number): BondValuation => ({
+      bond: {
+        ticker,
+        name: ticker,
+        type: "CER",
+        currency: "ARS",
+        maturityDate: "2030-06-30",
+        priceUnit: 100,
+        cashflows: [],
+      },
+      quoteTicker: ticker,
+      displayCurrency: "ARS",
+      settlementDate: "2026-12-21",
+      source: "REM",
+      effectiveDiscountRateTNA: 30,
+      effectiveDiscountRateTEA: 35,
+      marketPrice: mid,
+      marketPriceField: "mid",
+      quote: { ticker, bid, ask, last: mid, mid, volume: 1000 },
+      presentValue: mid,
+      diffARS: 0,
+      upsidePct: 0,
+      bidAskSpreadPct: ((ask - bid) / mid) * 100,
+      netEdgeARS: 0,
+      longEdge: 0,
+      longEdgePct: 0,
+      shortEdge: null,
+      shortEdgePct: null,
+      isExecutableArbitrage: false,
+      isExecutableShort: false,
+      totalNominalFlow: mid * 2,
+      daysToMaturity: 1200,
+      impliedTEA: 35,
+      impliedTeaAsk: 35,
+      impliedTeaBid: 35,
+      macaulayDuration: md * (1 + realTIR / 100),
+      modifiedDuration: md,
+      convexity: 10,
+      dv01: 0.04,
+      impliedTEM: null,
+      impliedTNA: null,
+      impliedTirSA: null,
+      realTIR,
+      usdOfficialTIR: null,
+      accruedInterest: 0,
+      technicalValue: 100,
+      cleanPrice: mid,
+      parityPct: 100,
+      currentYieldPct: 2,
+      edgeBps: 0,
+      edgePerDuration: 0,
+      bidDepthMoney: null,
+      askDepthMoney: null,
+      tradedVolumeMoney: 10_000_000,
+      projectedFlows: [],
+      relevantMonths: [],
+    });
+
+    // Sell at -2% below mid with MD=2 and realTIR=20%: Δy = -(-0.02 / 2) * 100 = +1.00 pp (NOT +1.20 pp)
+    const sell = makeCerVal("CER1", 98, 100, 100, 20, 2);
+    const buy = makeCerVal("CER2", 100, 102, 100, 20, 2);
+    const res = simulateBondSwitch({
+      sellVal: sell,
+      buyVal: buy,
+      nominalSellVN: 100_000,
+      costs: { brokerFeeBps: 0, bymaFeeBps: 0, shortBorrowTnaPct: 0, shortHorizonDays: 30 },
+      liveFx: { mep: 1500, ccl: 1550, canjePct: 3.3, brechaMepPct: 20, brechaCclPct: 24, mepPctChange: 0, cclPctChange: 0, sourceTicker: "AL30" },
+      sizingMode: "cash_neutral",
+    });
+    expect(res).not.toBeNull();
+    // Sell @98 (+1.0 pp -> 21%), Buy @102 (-1.0 pp -> 19%) => gross pickup = -200 bps (NOT -240 bps)
+    expect(res!.yieldPickupGrossBps).toBeCloseTo(-200, 4);
   });
 });

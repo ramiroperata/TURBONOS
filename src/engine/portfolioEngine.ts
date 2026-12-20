@@ -41,7 +41,8 @@ function nativeYieldFor(v: BondValuation): { value: number | null; label: string
 function resolveSpeciesQuote(
   val: BondValuation,
   species: PortfolioPosition["species"],
-  quotes: Record<string, MarketQuote>
+  quotes: Record<string, MarketQuote>,
+  fxMep: number
 ): { pricePer100: number | null; currency: "ARS" | "USD" } {
   const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
   if (species === "mep" && isUsdBond) {
@@ -55,8 +56,17 @@ function resolveSpeciesQuote(
     return { pricePer100: px ?? null, currency: "USD" };
   }
   const q = quotes[val.bond.ticker];
-  const px = q?.last ?? q?.mid ?? q?.bid ?? q?.ask ?? val.marketPrice;
-  return { pricePer100: px ?? null, currency: "ARS" };
+  const liveArsPx = q?.last ?? q?.mid ?? q?.bid ?? q?.ask ?? null;
+  if (liveArsPx !== null) {
+    return { pricePer100: liveArsPx, currency: "ARS" };
+  }
+  const fallbackPx =
+    val.marketPrice !== null
+      ? isUsdBond
+        ? val.marketPrice * fxMep
+        : val.marketPrice
+      : null;
+  return { pricePer100: fallbackPx, currency: "ARS" };
 }
 
 function familyInfo(type: BondType): { label: string; color: string } {
@@ -98,8 +108,16 @@ export function computePortfolioAnalytics(params: {
     const val = valByTicker.get(position.ticker);
     if (!val) continue;
 
-    const { pricePer100, currency } = resolveSpeciesQuote(val, position.species, quotes);
-    const px = pricePer100 ?? val.presentValue;
+    const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
+    const { pricePer100, currency } = resolveSpeciesQuote(
+      val,
+      position.species,
+      quotes,
+      fxMep
+    );
+    const pvFallback =
+      isUsdBond && currency === "ARS" ? val.presentValue * fxMep : val.presentValue;
+    const px = pricePer100 ?? pvFallback;
     const marketValueNative = (position.nominalVN / 100) * px;
     const fxToArs =
       currency === "USD" ? (position.species === "ccl" ? fxCcl : fxMep) : 1;
@@ -119,8 +137,8 @@ export function computePortfolioAnalytics(params: {
 
     const md = val.modifiedDuration;
     const dv01Native = val.dv01 !== null ? (position.nominalVN / 100) * val.dv01 : 0;
-    const dv01Ars = dv01Native * fxToArs;
-    const dv01Usd = fxMep > 0 ? dv01Ars / fxMep : 0;
+    const dv01Usd = isUsdBond ? dv01Native : fxMep > 0 ? dv01Native / fxMep : 0;
+    const dv01Ars = isUsdBond ? dv01Native * fxMep : dv01Native;
     totalDv01Ars += dv01Ars;
     totalDv01Usd += dv01Usd;
 
@@ -130,10 +148,10 @@ export function computePortfolioAnalytics(params: {
     }
 
     const native = nativeYieldFor(val);
-    if (currency === "USD" && val.impliedTEA !== null && marketValueArs > 0) {
+    if (isUsdBond && val.impliedTEA !== null && marketValueArs > 0) {
       weightedUsdYieldNum += val.impliedTEA * marketValueArs;
       weightedUsdYieldDen += marketValueArs;
-    } else if (currency === "ARS" && val.impliedTEA !== null && marketValueArs > 0) {
+    } else if (!isUsdBond && val.impliedTEA !== null && marketValueArs > 0) {
       weightedArsYieldNum += val.impliedTEA * marketValueArs;
       weightedArsYieldDen += marketValueArs;
     }
@@ -310,6 +328,108 @@ export function computePortfolioLedgerAnalytics(params: {
   let totalFeesArs = 0;
   let totalFeesUsd = 0;
 
+  // Cupones y amortizaciones cobrados (se procesan en orden cronológico junto a las operaciones)
+  const collectedCashflows: CollectedCashflowItem[] = [];
+  let collectedCouponsArs = 0;
+  let collectedCouponsUsd = 0;
+  let collectedAmortArs = 0;
+  let collectedAmortUsd = 0;
+
+  // Sin serie histórica de MEP: se aproxima el FX de la fecha de pago con el MEP
+  // registrado en la operación más cercana en el tiempo (fallback: MEP de hoy).
+  const fxSamples = sortedTrades
+    .filter((t) => t.fxMepAtTrade > 0)
+    .map((t) => ({ ms: parseISO(`${t.date}T12:00:00`).getTime(), fx: t.fxMepAtTrade }));
+  const fxMepAt = (dateISO: string): number => {
+    if (fxSamples.length === 0) return fxMepNow;
+    const ms = parseISO(`${dateISO}T12:00:00`).getTime();
+    let best = fxSamples[0];
+    for (const s of fxSamples) {
+      if (Math.abs(s.ms - ms) < Math.abs(best.ms - ms)) best = s;
+    }
+    return best.fx;
+  };
+
+  // Índice de próximo flujo a procesar por lote
+  const nextCfIdx = new Map<string, number>();
+
+  /**
+   * Acredita los flujos contractuales del lote con fecha <= untilISO.
+   * Un pago en fecha d corresponde a los nominales abiertos con operaciones de fecha < d.
+   * Las amortizaciones son devolución de capital: bajan el costo del lote
+   * proporcionalmente al residual amortizado y el resultado va a P&L realizado.
+   */
+  const accrueCashflows = (key: string, lot: LotState, untilISO: string) => {
+    const val = valByTicker.get(lot.ticker);
+    if (!val) return;
+    const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
+    const isNominalFixed = val.bond.type === "FIXED";
+    // Sin serie histórica de CER/TAMAR/A3500 por fecha de pago, solo contabilizar flujos contractuales nominales (HD/BOPREAL/FIXED)
+    if (!isUsdBond && !isNominalFixed) return;
+    const flowCurrency: "ARS" | "USD" = isUsdBond ? "USD" : "ARS";
+    const cfs = [...val.bond.cashflows]
+      .filter((cf) => !!cf.date)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const amortOf = (cf: (typeof cfs)[number]) =>
+      isUsdBond ? cf.usdAmortization ?? cf.amortization ?? 0 : cf.amortization ?? 0;
+
+    let i = nextCfIdx.get(key) ?? 0;
+    let residualPer100 = 100;
+    for (let j = 0; j < i; j++) residualPer100 -= amortOf(cfs[j]);
+
+    for (; i < cfs.length; i++) {
+      const cf = cfs[i];
+      if (cf.date > untilISO || cf.date > valuationDateISO) break;
+      const amortPer100 = amortOf(cf);
+      const residualBefore = residualPer100;
+      residualPer100 -= amortPer100;
+      if (!(lot.openVN > 0)) continue;
+
+      const couponPer100 = isUsdBond ? cf.usdInterest ?? cf.interest ?? 0 : cf.interest ?? 0;
+      const totalPer100 = isUsdBond
+        ? cf.usdAmount ?? cf.amount ?? couponPer100 + amortPer100
+        : cf.amount ?? couponPer100 + amortPer100;
+      if (!(totalPer100 > 0)) continue;
+
+      const heldVN = lot.openVN;
+      const scale = heldVN / 100;
+      const couponAmt = couponPer100 * scale;
+      const amortAmt = amortPer100 * scale;
+      const totalAmt = totalPer100 * scale;
+      const fxPay = fxMepAt(cf.date);
+      const toArs = (x: number) => (flowCurrency === "USD" ? x * fxPay : x);
+      const toUsd = (x: number) => (flowCurrency === "USD" ? x : fxPay > 0 ? x / fxPay : 0);
+
+      collectedCouponsArs += toArs(couponAmt);
+      collectedCouponsUsd += toUsd(couponAmt);
+      collectedAmortArs += toArs(amortAmt);
+      collectedAmortUsd += toUsd(amortAmt);
+
+      if (amortAmt > 0 && residualBefore > 0) {
+        const frac = Math.min(1, amortPer100 / residualBefore);
+        const costRemovedArs = lot.openCostArs * frac;
+        const costRemovedUsd = lot.openCostUsd * frac;
+        realizedPnlArs += toArs(amortAmt) - costRemovedArs;
+        realizedPnlUsd += toUsd(amortAmt) - costRemovedUsd;
+        lot.openCostArs = Math.max(0, lot.openCostArs - costRemovedArs);
+        lot.openCostUsd = Math.max(0, lot.openCostUsd - costRemovedUsd);
+      }
+
+      collectedCashflows.push({
+        date: cf.date,
+        ticker: lot.ticker,
+        currency: flowCurrency,
+        nominalHeld: heldVN,
+        couponAmount: couponAmt,
+        principalAmount: amortAmt,
+        totalAmount: totalAmt,
+        amountArs: toArs(totalAmt),
+        amountUsd: toUsd(totalAmt),
+      });
+    }
+    nextCfIdx.set(key, i);
+  };
+
   for (const tr of sortedTrades) {
     const val = valByTicker.get(tr.ticker);
     if (!val) continue;
@@ -345,6 +465,9 @@ export function computePortfolioLedgerAnalytics(params: {
       lots.set(key, lot);
     }
 
+    // Pagos con fecha <= fecha de la operación corresponden a la tenencia previa
+    accrueCashflows(key, lot, tr.date);
+
     if (tr.side === "BUY") {
       lot.openVN += tr.nominalVN;
       lot.openCostArs += grossArs + feeArs;
@@ -367,6 +490,11 @@ export function computePortfolioLedgerAnalytics(params: {
       lot.openCostArs = Math.max(0, lot.openCostArs - costRemovedArs);
       lot.openCostUsd = Math.max(0, lot.openCostUsd - costRemovedUsd);
     }
+  }
+
+  // Acreditar flujos pendientes hasta la fecha de valuación
+  for (const [key, lot] of lots) {
+    if (lot.isFromTrades) accrueCashflows(key, lot, valuationDateISO);
   }
 
   // Fusionar posiciones legacy que no tengan trades registrados
@@ -393,69 +521,6 @@ export function computePortfolioLedgerAnalytics(params: {
       isFromTrades: false,
       id: pos.id,
     });
-  }
-
-  // Detectar cupones y amortizaciones cobrados desde la primera compra hasta hoy
-  const collectedCashflows: CollectedCashflowItem[] = [];
-  let collectedCouponsArs = 0;
-  let collectedCouponsUsd = 0;
-  let collectedAmortArs = 0;
-  let collectedAmortUsd = 0;
-
-  for (const lot of lots.values()) {
-    if (!lot.isFromTrades || !lot.firstBuyDate || lot.openVN <= 0) continue;
-    const val = valByTicker.get(lot.ticker);
-    if (!val) continue;
-    const flowCurrency: "ARS" | "USD" =
-      val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL" ? "USD" : "ARS";
-
-    for (const cf of val.bond.cashflows) {
-      if (!cf.date || cf.date <= lot.firstBuyDate || cf.date > valuationDateISO) continue;
-      // Calcular nominales efectivamente abiertos en la fecha del pago
-      let heldVN = 0;
-      for (const tr of sortedTrades) {
-        if (tr.ticker !== lot.ticker || tr.species !== lot.species) continue;
-        if (tr.date >= cf.date) continue;
-        heldVN += tr.side === "BUY" ? tr.nominalVN : -tr.nominalVN;
-      }
-      if (heldVN <= 0) continue;
-      const scale = heldVN / 100;
-      const couponPer100 = cf.usdInterest ?? cf.interest ?? 0;
-      const amortPer100 = cf.usdAmortization ?? cf.amortization ?? 0;
-      const totalPer100 =
-        cf.usdAmount ?? cf.amount ?? couponPer100 + amortPer100;
-      if (!(totalPer100 > 0)) continue;
-
-      const couponAmt = couponPer100 * scale;
-      const amortAmt = amortPer100 * scale;
-      const totalAmt = totalPer100 * scale;
-      const amtArs = flowCurrency === "USD" ? totalAmt * fxMepNow : totalAmt;
-      const amtUsd = flowCurrency === "USD" ? totalAmt : fxMepNow > 0 ? totalAmt / fxMepNow : 0;
-
-      if (flowCurrency === "USD") {
-        collectedCouponsUsd += couponAmt;
-        collectedAmortUsd += amortAmt;
-        collectedCouponsArs += couponAmt * fxMepNow;
-        collectedAmortArs += amortAmt * fxMepNow;
-      } else {
-        collectedCouponsArs += couponAmt;
-        collectedAmortArs += amortAmt;
-        collectedCouponsUsd += fxMepNow > 0 ? couponAmt / fxMepNow : 0;
-        collectedAmortUsd += fxMepNow > 0 ? amortAmt / fxMepNow : 0;
-      }
-
-      collectedCashflows.push({
-        date: cf.date,
-        ticker: lot.ticker,
-        currency: flowCurrency,
-        nominalHeld: heldVN,
-        couponAmount: couponAmt,
-        principalAmount: amortAmt,
-        totalAmount: totalAmt,
-        amountArs: amtArs,
-        amountUsd: amtUsd,
-      });
-    }
   }
 
   collectedCashflows.sort((a, b) => b.date.localeCompare(a.date));
@@ -486,8 +551,16 @@ export function computePortfolioLedgerAnalytics(params: {
     const val = valByTicker.get(lot.ticker);
     if (!val) continue;
 
-    const { pricePer100, currency } = resolveSpeciesQuote(val, lot.species, quotes);
-    const px = pricePer100 ?? val.presentValue;
+    const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
+    const { pricePer100, currency } = resolveSpeciesQuote(
+      val,
+      lot.species,
+      quotes,
+      fxMepNow
+    );
+    const pvFallback =
+      isUsdBond && currency === "ARS" ? val.presentValue * fxMepNow : val.presentValue;
+    const px = pricePer100 ?? pvFallback;
     const marketValueNative = (lot.openVN / 100) * px;
     const fxToArs = currency === "USD" ? (lot.species === "ccl" ? fxCclNow : fxMepNow) : 1;
     const marketValueArs = marketValueNative * fxToArs;
@@ -516,8 +589,8 @@ export function computePortfolioLedgerAnalytics(params: {
 
     const md = val.modifiedDuration;
     const dv01Native = val.dv01 !== null ? (lot.openVN / 100) * val.dv01 : 0;
-    const dv01Ars = dv01Native * fxToArs;
-    const dv01Usd = fxMepNow > 0 ? dv01Ars / fxMepNow : 0;
+    const dv01Usd = isUsdBond ? dv01Native : fxMepNow > 0 ? dv01Native / fxMepNow : 0;
+    const dv01Ars = isUsdBond ? dv01Native * fxMepNow : dv01Native;
     totalDv01Ars += dv01Ars;
     totalDv01Usd += dv01Usd;
 
@@ -527,10 +600,10 @@ export function computePortfolioLedgerAnalytics(params: {
     }
 
     const native = nativeYieldFor(val);
-    if (currency === "USD" && val.impliedTEA !== null && marketValueArs > 0) {
+    if (isUsdBond && val.impliedTEA !== null && marketValueArs > 0) {
       weightedUsdYieldNum += val.impliedTEA * marketValueArs;
       weightedUsdYieldDen += marketValueArs;
-    } else if (currency === "ARS" && val.impliedTEA !== null && marketValueArs > 0) {
+    } else if (!isUsdBond && val.impliedTEA !== null && marketValueArs > 0) {
       weightedArsYieldNum += val.impliedTEA * marketValueArs;
       weightedArsYieldDen += marketValueArs;
     }
@@ -655,10 +728,9 @@ export function computePortfolioLedgerAnalytics(params: {
     (a, b) => a.date.localeCompare(b.date) || a.ticker.localeCompare(b.ticker)
   );
 
-  const totalCollectedArs = collectedCouponsArs + collectedAmortArs;
-  const totalCollectedUsd = collectedCouponsUsd + collectedAmortUsd;
-  const totalPnlArs = unrealizedPnlArs + realizedPnlArs + totalCollectedArs;
-  const totalPnlUsd = unrealizedPnlUsd + realizedPnlUsd + totalCollectedUsd;
+  // Las amortizaciones ya impactan en P&L realizado (devolución de capital contra costo); solo los cupones suman aparte
+  const totalPnlArs = unrealizedPnlArs + realizedPnlArs + collectedCouponsArs;
+  const totalPnlUsd = unrealizedPnlUsd + realizedPnlUsd + collectedCouponsUsd;
 
   return {
     holdings,

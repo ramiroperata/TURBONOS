@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import remDefaultsData from "@/data/rem_defaults.json";
@@ -45,6 +46,14 @@ function finOrNull(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+function isValidBearerToken(authHeader: string | null, secret: string): boolean {
+  if (!authHeader) return false;
+  const expected = Buffer.from(`Bearer ${secret}`, "utf8");
+  const received = Buffer.from(authHeader, "utf8");
+  if (expected.length !== received.length) return false;
+  return timingSafeEqual(expected, received);
+}
+
 async function fetchJsonArray(url: string): Promise<RawData912Quote[]> {
   const res = await fetch(url, {
     headers: { Accept: "application/json", "User-Agent": "TURBONOS/1.0" },
@@ -64,7 +73,12 @@ function normalizeMap(rows: RawData912Quote[]): Record<string, MarketQuote> {
     const bid = posOrNull(r.px_bid);
     const ask = posOrNull(r.px_ask);
     const last = posOrNull(r.c);
-    const mid = bid && ask ? (bid + ask) / 2 : last ?? ask ?? bid;
+    const mid =
+      bid !== null && ask !== null
+        ? bid > ask * 1.05
+          ? last ?? ask
+          : (bid + ask) / 2
+        : last ?? ask ?? bid;
     out[ticker] = {
       ticker,
       bid,
@@ -83,11 +97,15 @@ function normalizeMap(rows: RawData912Quote[]): Record<string, MarketQuote> {
 
 export async function GET(req: Request) {
   const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret) {
-    const auth = req.headers.get("authorization");
-    if (auth !== `Bearer ${cronSecret}`) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!cronSecret) {
+    if (process.env.NODE_ENV !== "development") {
+      return NextResponse.json(
+        { ok: false, error: "CRON_SECRET not configured" },
+        { status: 500 }
+      );
     }
+  } else if (!isValidBearerToken(req.headers.get("authorization"), cronSecret)) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
   const [bondsRes, notesRes, stocksRes, embiRes] = await Promise.allSettled([
@@ -104,6 +122,13 @@ export async function GET(req: Request) {
     ...(bondsRes.status === "fulfilled" ? normalizeMap(bondsRes.value) : {}),
     ...(notesRes.status === "fulfilled" ? normalizeMap(notesRes.value) : {}),
   };
+
+  if (Object.keys(quotes).length === 0) {
+    return NextResponse.json(
+      { ok: false, error: "No live quotes available from Data912" },
+      { status: 502 }
+    );
+  }
 
   let ggalPctChange: number | null = null;
   if (stocksRes.status === "fulfilled") {
@@ -174,6 +199,18 @@ export async function GET(req: Request) {
   };
 
   const saved = await upsertDailySnapshot(snapshot);
+  if (!saved.persisted) {
+    return NextResponse.json(
+      {
+        ok: false,
+        date: snapshot.date,
+        bondsCaptured: Object.keys(bonds).length,
+        ...saved,
+      },
+      { status: 503 }
+    );
+  }
+
   return NextResponse.json({
     ok: true,
     date: snapshot.date,

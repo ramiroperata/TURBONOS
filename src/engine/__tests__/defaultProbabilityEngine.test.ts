@@ -135,4 +135,31 @@ describe("defaultProbabilityEngine", () => {
     });
     expect(highR.rows[0].annualHazardPct).toBeGreaterThan(lowR.rows[0].annualHazardPct);
   });
+
+  it("uses dynamic residual from projectedFlows over stale residualPct and excludes infeasible prices below recovery", () => {
+    const amortized = makeSov({ ticker: "AL30", law: "ARG", price: 48, years: 3, couponPct: 1 });
+    // Simular residual estático obsoleto (64) cuando el flujo futuro ya solo amortiza 56
+    amortized.bond.residualPct = 64;
+    const lastFlow = amortized.projectedFlows[amortized.projectedFlows.length - 1];
+    lastFlow.nominalPrincipal = 56;
+    lastFlow.nominalAmount = 56 + lastFlow.nominalCoupon;
+
+    const res = computeImpliedDefaultAnalysis({
+      valuations: [amortized],
+      ustCurve: UST,
+      recoveryPct: 35,
+    });
+    expect(res.rows).toHaveLength(1);
+    expect(res.rows[0].residualPct).toBeCloseTo(56, 2);
+
+    // Precio (40) por debajo del valor de recupero inmediato (100 * 0.60 = 60): infeasible -> null / excluido
+    const infeasible = makeSov({ ticker: "GD35", law: "NY", price: 40, years: 5, couponPct: 5 });
+    const infRes = computeImpliedDefaultAnalysis({
+      valuations: [infeasible],
+      ustCurve: UST,
+      recoveryPct: 60,
+    });
+    expect(infRes.rows).toHaveLength(0);
+    expect(infRes.summary.nyHazardPct).toBeNull();
+  });
 });

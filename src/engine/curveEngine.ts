@@ -448,7 +448,7 @@ export function buildDiscountTermStructure(params: {
         -0.5,
         tnaToTea(macro.tamarTNA) / 100 + longTermTamarSpreadBps / 10_000
       );
-      forwardAccum *= Math.pow(1 + rFwd, seg.days / seg.daysInMonth);
+      forwardAccum *= Math.pow(1 + rFwd, seg.days / 365);
     }
     const discountFactor = anchorDf / forwardAccum;
     const spotTeaPct =
