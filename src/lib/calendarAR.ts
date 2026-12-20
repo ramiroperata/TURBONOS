@@ -127,12 +127,11 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2027-04-02",
   "2027-05-01",
   "2027-05-25",
-  "2027-06-17",
+  "2027-06-21", // Güemes (17/6 jueves → lunes siguiente, Ley 27.399)
   "2027-06-20",
   "2027-07-09",
   "2027-08-16",
   "2027-10-11",
-  "2027-11-22",
   "2027-12-08",
   "2027-12-24",
   "2027-12-25",
@@ -151,7 +150,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2028-06-20",
   "2028-07-09",
   "2028-08-21",
-  "2028-10-12",
+  "2028-10-16", // Diversidad Cultural (12/10 jueves → lunes siguiente)
   "2028-11-20",
   "2028-12-08",
   "2028-12-24",
@@ -170,8 +169,8 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2029-06-17",
   "2029-06-20",
   "2029-07-09",
-  "2029-08-17",
-  "2029-10-12",
+  "2029-08-20", // San Martín (17/8 viernes → lunes siguiente)
+  "2029-10-15", // Diversidad Cultural (12/10 viernes → lunes siguiente)
   "2029-11-19",
   "2029-12-08",
   "2029-12-24",
@@ -191,7 +190,6 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2030-06-20",
   "2030-07-09",
   "2030-08-17",
-  "2030-10-14",
   "2030-11-18",
   "2030-12-08",
   "2030-12-24",

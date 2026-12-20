@@ -7,10 +7,13 @@ import {
   computeLiveFxSnapshot,
 } from "@/engine/analyticsEngine";
 import {
+  applyLiveMacroAnchor,
   createGlobalFromRem,
   getTodayBuenosAiresISO,
   valuateCatalog,
 } from "@/engine/dcfEngine";
+import { fetchLiveMacro } from "@/lib/bcraMacro";
+import { isArgBusinessDay } from "@/lib/calendarAR";
 import { getPrimaryYieldForBond } from "@/engine/historyEngine";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import { upsertDailySnapshot } from "@/lib/historyStore";
@@ -108,6 +111,18 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
+  // En feriados Data912 sigue mostrando la rueda anterior: guardarla duplicaría
+  // el día, aplanando volatilidad, percentiles y promedios de volumen.
+  const valuationDateISO = getTodayBuenosAiresISO();
+  if (!isArgBusinessDay(valuationDateISO)) {
+    return NextResponse.json({
+      ok: true,
+      skipped: true,
+      date: valuationDateISO,
+      reason: "Día no hábil bursátil: no hay rueda que capturar",
+    });
+  }
+
   const [bondsRes, notesRes, stocksRes, embiRes] = await Promise.allSettled([
     fetchJsonArray("https://data912.com/live/arg_bonds"),
     fetchJsonArray("https://data912.com/live/arg_notes"),
@@ -145,9 +160,11 @@ export async function GET(req: Request) {
   }
 
   const catalog = (bondsCatalogData as BondsCatalogFile).bonds;
-  const rem = remDefaultsData as RemDefaults;
+  // Mismo ancla macro en vivo (CER, TAMAR y A3500 del BCRA) que usa la app: con el
+  // REM estático las TIR reales guardadas se sesgarían cada mes que envejece el archivo.
+  const { payload: macro } = await fetchLiveMacro(valuationDateISO);
+  const rem = applyLiveMacroAnchor(remDefaultsData as RemDefaults, macro, valuationDateISO);
   const globalScenario = createGlobalFromRem(rem);
-  const valuationDateISO = getTodayBuenosAiresISO();
 
   const valuations = valuateCatalog({
     catalog,
@@ -205,6 +222,7 @@ export async function GET(req: Request) {
         ok: false,
         date: snapshot.date,
         bondsCaptured: Object.keys(bonds).length,
+        macroSource: macro.source ?? "fallback",
         ...saved,
       },
       { status: 503 }
@@ -215,6 +233,7 @@ export async function GET(req: Request) {
     ok: true,
     date: snapshot.date,
     bondsCaptured: Object.keys(bonds).length,
+    macroSource: macro.source ?? "fallback",
     ...saved,
   });
 }

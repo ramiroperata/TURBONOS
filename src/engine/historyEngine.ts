@@ -1,4 +1,5 @@
 import { format, isWeekend, parseISO, subDays } from "date-fns";
+import { diffCalendarDays } from "@/engine/dcfEngine";
 import historyAnchorsData from "@/data/history_anchors.json";
 import type {
   BondHistoryStats,
@@ -379,4 +380,21 @@ export function buildHistoryPayload(params: {
     statsByTicker,
     seriesByTicker,
   };
+}
+
+/**
+ * Fecha del último pago anterior a hoy, inferida como el próximo pago menos un período
+ * (el catálogo no conserva flujos vencidos). null si el bono no tiene pagos intermedios.
+ */
+export function inferLastPaymentDate(val: BondValuation): string | null {
+  const flows = val.bond.cashflows;
+  const nextIdx = flows.findIndex((f) => diffCalendarDays(val.settlementDate, f.date) > 0);
+  if (nextIdx < 0) return null;
+  if (nextIdx > 0) return flows[nextIdx - 1].date;
+  if (flows.length < 2) return null; // cero cupón: sin pagos intermedios
+  const gap = diffCalendarDays(flows[0].date, flows[1].date);
+  const months = gap <= 45 ? 1 : gap <= 120 ? 3 : 6;
+  const d = new Date(`${flows[0].date}T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() - months);
+  return d.toISOString().slice(0, 10);
 }

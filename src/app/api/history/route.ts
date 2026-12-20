@@ -6,12 +6,16 @@ import {
   computeLiveFxSnapshot,
 } from "@/engine/analyticsEngine";
 import {
+  applyLiveMacroAnchor,
   computeImpliedTEA,
   createGlobalFromRem,
+  diffCalendarDays,
+  getSettlementDateTPlus1,
   getTodayBuenosAiresISO,
   valuateCatalog,
 } from "@/engine/dcfEngine";
-import { buildHistoryPayload } from "@/engine/historyEngine";
+import { buildHistoryPayload, inferLastPaymentDate } from "@/engine/historyEngine";
+import { fetchLiveMacro } from "@/lib/bcraMacro";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import { readStoredSnapshots } from "@/lib/historyStore";
 import type {
@@ -118,11 +122,12 @@ async function fetchBackfillSeries(
       if (typeof row?.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) continue;
       const close = posOrNull(row.c);
       if (close === null) continue;
-      const volRaw = posOrNull(row.v);
+      // Data912 informa `v` en valor nominal: monto = VN × precio / 100.
+      const volVN = posOrNull(row.v);
       out.push({
         date: row.date,
         close,
-        volumeArsM: volRaw !== null ? Number((volRaw / 1_000_000).toFixed(2)) : null,
+        volumeArsM: volVN !== null ? Number(((volVN * close) / 100 / 1_000_000).toFixed(2)) : null,
       });
     }
     return out.slice(-252);
@@ -150,13 +155,17 @@ async function buildBackfillSnapshots(
       const val = valMap.get(item.catalogTicker);
       if (!val || pts.length === 0) continue;
 
-      const latestMs = Date.parse(`${pts[pts.length - 1].date}T12:00:00Z`);
+      // El catálogo solo trae flujos futuros: antes del último pago el precio incluía
+      // cupones/amortizaciones que ya no figuran, así que la TIR de esas fechas no es calculable.
+      const lastPaymentDate = inferLastPaymentDate(val);
       for (const pt of pts) {
         let yieldPct: number | null = null;
-        if (item.isUsd && val.projectedFlows.length > 0) {
+        const flowsStillValid = lastPaymentDate === null || pt.date >= lastPaymentDate;
+        if (item.isUsd && val.projectedFlows.length > 0 && flowsStillValid) {
+          // Días exactos entre la liquidación de esa rueda y la de hoy (base de projectedFlows)
           const daysBack = Math.max(
             0,
-            Math.round((latestMs - Date.parse(`${pt.date}T12:00:00Z`)) / 86_400_000)
+            diffCalendarDays(getSettlementDateTPlus1(pt.date), val.settlementDate)
           );
           const shiftedFlows = val.projectedFlows.map((f) => ({
             daysFromSettlement: f.daysFromSettlement + daysBack,
@@ -187,7 +196,8 @@ async function buildBackfillSnapshots(
           price: pt.close,
           yieldPct,
           spreadVsCurveBps: null,
-          volumeArsM: pt.volumeArsM,
+          // Especies en USD (…D): sin MEP histórico no hay conversión fiel a pesos.
+          volumeArsM: item.isUsd ? null : pt.volumeArsM,
         };
       }
     }
@@ -212,14 +222,20 @@ export async function GET(req: Request) {
     : undefined;
 
   const catalog = (bondsCatalogData as BondsCatalogFile).bonds;
-  const rem = remDefaultsData as RemDefaults;
-  const globalScenario = createGlobalFromRem(rem);
   const valuationDateISO = getTodayBuenosAiresISO();
 
-  const [stored, quotes] = await Promise.all([
+  const [stored, quotes, liveMacro] = await Promise.all([
     readStoredSnapshots(),
     fetchLiveQuotes(),
+    fetchLiveMacro(valuationDateISO),
   ]);
+  // Mismo ancla macro en vivo que la app (CER/TAMAR/A3500 del BCRA)
+  const rem = applyLiveMacroAnchor(
+    remDefaultsData as RemDefaults,
+    liveMacro.payload,
+    valuationDateISO
+  );
+  const globalScenario = createGlobalFromRem(rem);
 
   const valuations = valuateCatalog({
     catalog,

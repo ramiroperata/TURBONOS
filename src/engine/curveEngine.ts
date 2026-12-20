@@ -36,6 +36,11 @@ import type {
   UsdPriceBasis,
 } from "@/types/turbonos";
 
+/** LECAP/BONCAP: un único pago (capital capitalizado) al vencimiento. */
+export function isZeroCouponFixed(bond: BondCatalogItem): boolean {
+  return bond.type === "FIXED" && bond.cashflows.length === 1;
+}
+
 function addDaysISO(isoDate: string, days: number): string {
   return format(addDays(parseISO(`${isoDate}T12:00:00`), days), "yyyy-MM-dd");
 }
@@ -337,6 +342,9 @@ export function buildDiscountTermStructure(params: {
 
   for (const bond of catalog) {
     if (bond.type === "FIXED") {
+      // Solo cero cupón (LECAP/BONCAP): un BONTE con cupones (TY30P) no es un punto
+      // de la curva spot y estiraría el tramo "LECAP" hasta 2030 por extrapolación.
+      if (!isZeroCouponFixed(bond)) continue;
       const q = quotes[bond.ticker];
       const px = pickMarketPrice(q, priceMode);
       if (px === null || px <= 0) continue;
@@ -638,6 +646,7 @@ export function deriveMarketImpliedMacroCurves(params: {
     const weight = Math.max(1, Math.log10((q?.volume ?? 100) + 10));
 
     if (bond.type === "FIXED") {
+      if (!isZeroCouponFixed(bond)) continue;
       const futureFlows = bond.cashflows
         .map((cf) => {
           const payDate = adjustFollowingBusinessDay(cf.date);
