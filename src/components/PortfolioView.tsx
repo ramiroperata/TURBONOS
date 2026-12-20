@@ -35,7 +35,6 @@ import type {
   ScenarioAssumptions,
 } from "@/types/turbonos";
 import {
-  computePortfolioAnalytics,
   computePortfolioLedgerAnalytics,
 } from "@/engine/portfolioEngine";
 import { computePortfolioRiskAnalysis } from "@/engine/portfolioRiskEngine";
@@ -113,18 +112,6 @@ export function PortfolioView({
   const sortedCatalog = useMemo(
     () => [...catalog].sort((a, b) => a.ticker.localeCompare(b.ticker)),
     [catalog]
-  );
-
-  const legacyCsvAnalytics = useMemo(
-    () =>
-      computePortfolioAnalytics({
-        positions,
-        valuations,
-        quotes,
-        liveFx,
-        valuationDateISO,
-      }),
-    [positions, valuations, quotes, liveFx, valuationDateISO]
   );
 
   const ledger = useMemo(
@@ -276,13 +263,13 @@ export function PortfolioView({
             </button>
           )}
 
-          {legacyCsvAnalytics.holdings.length > 0 && (
+          {ledger.holdings.length > 0 && (
             <button
               type="button"
               onClick={() =>
                 triggerCsvDownload(
                   `turbonos-cartera-${valuationDateISO}.csv`,
-                  buildPortfolioCsv(legacyCsvAnalytics)
+                  buildPortfolioCsv(ledger)
                 )
               }
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
@@ -293,6 +280,18 @@ export function PortfolioView({
           )}
         </div>
       </div>
+
+      {ledger.oversoldTrades.length > 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+          <strong>Ventas por más de lo que tenías:</strong>{" "}
+          {ledger.oversoldTrades
+            .slice(0, 4)
+            .map((o) => `${o.ticker} ${o.date} (+${formatNumberAR(o.excessVN, 0)} VN)`)
+            .join(" · ")}
+          {ledger.oversoldTrades.length > 4 ? ` y ${ledger.oversoldTrades.length - 4} más` : ""}. El
+          excedente no se contabiliza: revisá si falta cargar una compra.
+        </div>
+      )}
 
       {/* KPIs principales */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6 font-mono tabular-nums">
@@ -971,11 +970,22 @@ export function PortfolioView({
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
                   Referencia neutral DV01 (ARS) / Rotación
                 </div>
-                <div className="mt-1 font-mono text-base font-bold text-[var(--ink-primary)]">
+                <div className="mt-1 font-mono text-sm font-bold text-[var(--ink-primary)]">
+                  Tasa fija:{" "}
                   {risk.hedges.arsDv01RefTicker && risk.hedges.arsDv01RefNominalVN
                     ? `${formatNumberAR(risk.hedges.arsDv01RefNominalVN, 0)} VN de ${risk.hedges.arsDv01RefTicker}`
                     : "—"}
                 </div>
+                <div className="font-mono text-sm font-bold text-[var(--ink-primary)]">
+                  CER:{" "}
+                  {risk.hedges.cerDv01RefTicker && risk.hedges.cerDv01RefNominalVN
+                    ? `${formatNumberAR(risk.hedges.cerDv01RefNominalVN, 0)} VN de ${risk.hedges.cerDv01RefTicker}`
+                    : "—"}
+                </div>
+                <p className="mt-1 text-[11px] text-[var(--ink-secondary)]">
+                  Tasa nominal y tasa real son factores distintos: cada uno se neutraliza con su
+                  familia. TAMAR, duales y DL no suman DV01 de tasa fija.
+                </p>
                 <p className="mt-1 text-[11px] text-[var(--ink-secondary)]">
                   {risk.hedges.rotationHint ?? "Duration controlada: sin concentración larga ≥ 3a."}
                 </p>

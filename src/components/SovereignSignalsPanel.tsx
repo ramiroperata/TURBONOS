@@ -62,8 +62,8 @@ export function SovereignSignalsPanel({
   defaultCostPerLegPct = 0.25,
   onSelectBond,
 }: SovereignSignalsPanelProps) {
-  const [toArgPct, setToArgPct] = useState<number>(LEGISLATION_THRESHOLDS.toArgPct);
-  const [toNyPct, setToNyPct] = useState<number>(LEGISLATION_THRESHOLDS.toNyPct);
+  const [toArgBps, setToArgBps] = useState<number>(LEGISLATION_THRESHOLDS.toArgBps);
+  const [toNyBps, setToNyBps] = useState<number>(LEGISLATION_THRESHOLDS.toNyBps);
   const [costPerLegOverride, setCostPerLegOverride] = useState<number | null>(null);
   const costPerLegPct = costPerLegOverride ?? defaultCostPerLegPct;
   const setCostPerLegPct = (v: number) => setCostPerLegOverride(v);
@@ -75,9 +75,9 @@ export function SovereignSignalsPanel({
         valuations,
         seriesByTicker,
         costPerLegPct,
-        thresholds: { toArgPct, toNyPct },
+        thresholds: { toArgBps, toNyBps },
       }),
-    [valuations, seriesByTicker, costPerLegPct, toArgPct, toNyPct]
+    [valuations, seriesByTicker, costPerLegPct, toArgBps, toNyBps]
   );
 
   const parity = useMemo(() => computeParityRatios(valuations), [valuations]);
@@ -114,18 +114,19 @@ export function SovereignSignalsPanel({
               Spread de legislación (Ley NY vs Ley ARG)
             </h3>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              Prima en precio que se paga por Ley NY. Spread alto: vender GD y comprar AL suma
-              nominales. Spread bajo: pasar a Ley NY sale barato.
+              Spread de TIR de Ley ARG sobre Ley NY (la señal se mide en TIR para que no dependa de
+              la duration). Spread alto: vender GD y comprar AL suma nominales. Spread bajo: pasar a
+              Ley NY sale barato.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
             <label className="flex items-center gap-1">
               Ley ARG si ≥
               <NumericInput
-                value={toArgPct}
-                onChange={(v) => v !== undefined && setToArgPct(v)}
-                decimals={2}
-                suffix="%"
+                value={toArgBps}
+                onChange={(v) => v !== undefined && setToArgBps(v)}
+                decimals={0}
+                suffix="pb"
                 className="w-16"
                 ariaLabel="Umbral para pasar a Ley ARG"
               />
@@ -133,10 +134,10 @@ export function SovereignSignalsPanel({
             <label className="flex items-center gap-1">
               Ley NY si ≤
               <NumericInput
-                value={toNyPct}
-                onChange={(v) => v !== undefined && setToNyPct(v)}
-                decimals={2}
-                suffix="%"
+                value={toNyBps}
+                onChange={(v) => v !== undefined && setToNyBps(v)}
+                decimals={0}
+                suffix="pb"
                 className="w-16"
                 ariaLabel="Umbral para pasar a Ley NY"
               />

@@ -278,6 +278,23 @@ export function getCurveFamilyMeta(
   }
 }
 
+/**
+ * El spread vs curva de tasa fija se mide sobre la curva de TEM. Si el gráfico muestra
+ * TEA, el spread se pasa a pb de TEA: TEA(TEM) − TEA(TEM − spread). Mostrar pb de TEM
+ * junto a TIRs en TEA lo subestimaba ~12 veces.
+ */
+function spreadInDisplayedMetric(
+  v: BondValuation,
+  spreadTemBps: number | null,
+  metric: FixedYieldMetric
+): number | null {
+  if (spreadTemBps === null || v.bond.type !== "FIXED" || metric === "tem") return spreadTemBps;
+  const tem = v.impliedTEM;
+  if (tem === null) return null;
+  const teaOf = (temPct: number) => (Math.pow(1 + temPct / 100, 365 / 30) - 1) * 100;
+  return (teaOf(tem) - teaOf(tem - spreadTemBps / 100)) * 100;
+}
+
 export function buildFamilyCurveRows(
   valuations: BondValuation[],
   analytics: CrossCurveAnalytics,
@@ -338,7 +355,11 @@ export function buildFamilyCurveRows(
       pv: v.presentValue,
       displayCurrency: v.displayCurrency,
       edgePct: (v.presentValue / v.marketPrice - 1) * 100,
-      spreadBps: analytics.metricsByTicker[v.bond.ticker]?.spreadVsCurveBps ?? null,
+      spreadBps: spreadInDisplayedMetric(
+        v,
+        analytics.metricsByTicker[v.bond.ticker]?.spreadVsCurveBps ?? null,
+        family === "FIXED" ? fixedMetric : "tem"
+      ),
       modifiedDuration: v.modifiedDuration,
       daysToMaturity: v.daysToMaturity,
       valuation: v,

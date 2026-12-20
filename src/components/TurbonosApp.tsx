@@ -52,6 +52,7 @@ import type {
   UsdYieldConvention,
 } from "@/types/turbonos";
 import { usePolledJson } from "@/lib/usePolledJson";
+import { useScenarioPipeline } from "@/lib/useScenarioPipeline";
 import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
 import treasuryAuctionsData from "@/data/treasury_auctions.json";
@@ -73,7 +74,6 @@ import {
   buildDiscountTermStructure,
   deriveMarketImpliedMacroCurves,
 } from "@/engine/curveEngine";
-import { applyRofexOverrides } from "@/engine/syntheticsEngine";
 import { computeStrategiesAnalytics } from "@/engine/strategyEngine";
 import { computeMaturitiesAnalytics } from "@/engine/maturityEngine";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
@@ -92,7 +92,6 @@ import {
   clearSyntheticsOverrides,
   parseExecutionCosts,
   parseFavorites,
-  parseGlobalScenario,
   parseOverridesByTicker,
   addPortfolioTrade,
   parsePortfolio,
@@ -111,7 +110,6 @@ import {
   readRawSyntheticsOverrides,
   readRawUiPrefs,
   readScreenerSide,
-  readStoredScenarioPrefs,
   removePortfolioPosition,
   removePortfolioTrade,
   saveExecutionCosts,
@@ -425,6 +423,21 @@ export function TurbonosApp({
     () => parsePortfolioTrades(rawPortfolioTrades),
     [rawPortfolioTrades]
   );
+  // Posiciones abiertas para el badge del menú: libro de operaciones (compras − ventas
+  // por ticker y especie) más las posiciones legacy sin operaciones cargadas.
+  const openPositionsCount = useMemo(() => {
+    const net = new Map<string, number>();
+    const chronological = [...portfolioTrades].sort((a, b) => a.date.localeCompare(b.date));
+    for (const t of chronological) {
+      const key = `${t.ticker}|${t.species}`;
+      net.set(key, Math.max(0, (net.get(key) ?? 0) + (t.side === "BUY" ? t.nominalVN : -t.nominalVN)));
+    }
+    let count = Array.from(net.values()).filter((vn) => vn > 0).length;
+    for (const p of portfolioPositions) {
+      if (!net.has(`${p.ticker}|${p.species}`) && p.nominalVN > 0) count++;
+    }
+    return count;
+  }, [portfolioTrades, portfolioPositions]);
   const primaryConfig = useMemo(
     () => parsePrimaryConfig(rawPrimaryConfig),
     [rawPrimaryConfig]
@@ -449,69 +462,21 @@ export function TurbonosApp({
   const [feedError, setFeedError] = useState<string | null>(null);
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
 
-  const storedScenarioPrefs = useMemo(
-    () => readStoredScenarioPrefs(rawGlobal, DEFAULT_APP_DISCOUNT_MODE),
-    [rawGlobal]
-  );
-
-  const appliedRofex = useMemo(
-    () =>
-      applyRofexOverrides(
-        rofexData.futures,
-        rofexData.spotA3500.value,
-        syntheticsOverrides
-      ),
-    [rofexData, syntheticsOverrides]
-  );
-
-  const marketImpliedCurves = useMemo(
-    () =>
-      deriveMarketImpliedMacroCurves({
-        catalog,
-        quotes,
-        rem: effectiveRem,
-        rofexFutures: appliedRofex.futures,
-        spotA3500: appliedRofex.spotA3500 || effectiveRem.fxA3500Current,
-        valuationDateISO,
-        priceMode: "mid",
-        devalSource: storedScenarioPrefs.marketDevalSource,
-      }),
-    [
-      catalog,
-      quotes,
-      effectiveRem,
-      appliedRofex,
-      valuationDateISO,
-      storedScenarioPrefs.marketDevalSource,
-    ]
-  );
-
-  const marketBaseRem = useMemo<RemDefaults>(
-    () =>
-      marketImpliedCurves.meta.hasLiveMarketData
-        ? {
-            ...effectiveRem,
-            referenceLabel: "Curva de Mercado (en vivo)",
-            monthly: marketImpliedCurves.monthly,
-            longTerm: marketImpliedCurves.longTerm,
-          }
-        : effectiveRem,
-    [effectiveRem, marketImpliedCurves]
-  );
-
-  const activeBaseRem = useMemo<RemDefaults>(
-    () =>
-      storedScenarioPrefs.discountCurveMode === "market_curve"
-        ? marketBaseRem
-        : effectiveRem,
-    [storedScenarioPrefs.discountCurveMode, marketBaseRem, effectiveRem]
-  );
-
-  const globalScenario = useMemo(
-    () =>
-      parseGlobalScenario(rawGlobal, activeBaseRem, DEFAULT_APP_DISCOUNT_MODE),
-    [rawGlobal, activeBaseRem]
-  );
+  const {
+    appliedRofex,
+    marketImpliedCurves,
+    marketBaseRem,
+    activeBaseRem,
+    globalScenario,
+  } = useScenarioPipeline({
+    catalog,
+    quotes,
+    effectiveRem,
+    rawGlobal,
+    rofexData,
+    syntheticsOverrides,
+    valuationDateISO,
+  });
 
   // Los motores de valuación corren sobre versiones diferidas de los inputs que
   // el usuario edita (escenario, overrides, lado del screener): el input y los
@@ -940,8 +905,10 @@ export function TurbonosApp({
         usdPriceBasis,
         usdYieldConvention,
         valuationDateISO,
+        fxMep: liveFx.mep,
       }),
     [
+      liveFx.mep,
       marketExtra,
       analytics.sovereignNyCurve,
       usdPriceBasis,
@@ -1000,7 +967,7 @@ export function TurbonosApp({
       label: "Cartera",
       short: "Car",
       icon: Wallet,
-      badge: portfolioPositions.length > 0 ? portfolioPositions.length : undefined,
+      badge: openPositionsCount > 0 ? openPositionsCount : undefined,
     },
   ];
 

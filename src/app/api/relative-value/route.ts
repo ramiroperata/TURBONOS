@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import bondsCatalogData from "@/data/bonds_catalog.json";
+import { readStoredSnapshots } from "@/lib/historyStore";
+import type { BondCatalogItem } from "@/types/turbonos";
 import {
   computeRelativeValueUniverse,
   type HistoricalPricePoint,
@@ -107,10 +110,30 @@ export async function GET(req: Request) {
 
   const embiSeries = await embiPromise;
 
+  const catalogByTicker: Record<string, BondCatalogItem> = {};
+  for (const b of (bondsCatalogData as { bonds: BondCatalogItem[] }).bonds) {
+    catalogByTicker[b.ticker] = b;
+  }
+  // TIR diarias del cron: válidas aunque haya habido pagos en el medio.
+  const storedYieldsByTicker: Record<string, Array<{ date: string; value: number }>> = {};
+  try {
+    const stored = await readStoredSnapshots();
+    for (const snap of stored.snapshots) {
+      for (const [tk, b] of Object.entries(snap.bonds ?? {})) {
+        if (b?.yieldPct === null || b?.yieldPct === undefined) continue;
+        (storedYieldsByTicker[tk] ??= []).push({ date: snap.date, value: b.yieldPct });
+      }
+    }
+  } catch {
+    // Sin histórico guardado: solo TIR calculadas desde el último pago.
+  }
+
   const series = computeRelativeValueUniverse({
     pricesByTicker,
     embiSeries,
     windowDays,
+    catalogByTicker,
+    storedYieldsByTicker,
   });
 
   const source: RelativeValueApiResponse["source"] =

@@ -150,28 +150,40 @@ export function computeRollDown(
   const h = horizonDays / 365;
 
   for (const g of groups) {
-    const members = valuations.filter(
+    // La curva se ajusta con todos los bonos del grupo (incluidos los que vencen antes
+    // del horizonte): filtrarlos antes dejaba sin tramo corto a la curva y el roll de
+    // los bonos cortos salía de una extrapolación.
+    const fitMembers = valuations.filter(
       (v) =>
         g.filter(v) &&
         !v.isAnomalousQuote &&
         v.impliedTEA !== null &&
         v.marketPrice !== null &&
         v.marketPrice > 0 &&
-        v.daysToMaturity > horizonDays
+        v.daysToMaturity > 7
     );
-    if (members.length < 2) continue;
+    // Eje: duration (Macaulay) en soberanos, que amortizan; en LECAP/BONCAP es ≈ plazo.
+    const xOf = (v: BondValuation) =>
+      g.key === "FIXED" || !(v.macaulayDuration && v.macaulayDuration > 0)
+        ? v.daysToMaturity / 365
+        : v.macaulayDuration;
+    if (fitMembers.length < 2) continue;
     const curve = fitYieldCurve(
-      members.map((v) => ({
+      fitMembers.map((v) => ({
         ticker: v.bond.ticker,
-        x: v.daysToMaturity / 365,
+        x: xOf(v),
         y: v.impliedTEA!,
         weight: v.tradedVolumeMoney ?? 0,
       }))
     );
+    const minX = Math.min(...fitMembers.map(xOf));
+    const members = fitMembers.filter((v) => v.daysToMaturity > horizonDays);
     for (const v of members) {
       const t = v.daysToMaturity / 365;
-      const now = curve.predict(t);
-      const later = curve.predict(Math.max(0.01, t - h));
+      const x = xOf(v);
+      const now = curve.predict(x);
+      // Sin extrapolar por debajo del bono más corto observado (curva plana ahí).
+      const later = curve.predict(Math.max(minX, x - h));
       if (now === null || later === null) continue;
       const y = v.impliedTEA!;
       const yH = y + (later - now);

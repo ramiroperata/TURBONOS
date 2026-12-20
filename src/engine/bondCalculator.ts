@@ -6,6 +6,7 @@ import {
   computeImpliedTEA,
   diffCalendarDays,
   resolveEffectiveScenario,
+  selectMarketPrice,
   semiannualYieldToTea,
   teaToSemiannualYield,
   teaToTem,
@@ -21,6 +22,7 @@ import type {
   LiveFxSnapshot,
   MarketQuote,
   PaybackBarItem,
+  PriceMode,
   ReinvestmentRow,
   RemDefaults,
   ScenarioAssumptions,
@@ -52,13 +54,17 @@ function addDaysISO(isoDate: string, days: number): string {
   return format(addDays(base, days), "yyyy-MM-dd");
 }
 
-function pickBestQuotePrice(quote: MarketQuote | undefined): number | null {
-  if (!quote) return null;
-  if (quote.last !== null && quote.last > 0) return quote.last;
-  if (quote.mid !== null && quote.mid > 0) return quote.mid;
-  if (quote.ask !== null && quote.ask > 0) return quote.ask;
-  if (quote.bid !== null && quote.bid > 0) return quote.bid;
-  return null;
+/**
+ * Punta con la que la tabla valuó el bono (ask/bid/mid). La calculadora usa la misma
+ * para que un bono no muestre un precio en el Monitor y otro en la calculadora (antes
+ * priorizaba el último operado, que puede ser de horas atrás).
+ */
+function priceModeOf(valuation: BondValuation): PriceMode {
+  return valuation.marketPriceField === "ask"
+    ? "ask"
+    : valuation.marketPriceField === "bid"
+      ? "bid"
+      : "mid";
 }
 
 function inferCouponPeriodMonthsLocal(bond: BondCatalogItem): number {
@@ -192,14 +198,19 @@ export function buildCalculatorContext(params: {
   if (isUsdBond) {
     yieldMode = "tea";
     if (safeSpecies === "ars") {
-      const qArsLast = pickBestQuotePrice(quotes[bond.ticker]);
+      // Tipo de cambio implícito del propio par (GD35 / GD35D), con mids de ambas
+      // patas: así la TIR en pesos coincide con la del bono en dólares. El MEP de
+      // referencia (AL30) es solo respaldo si falta una de las dos puntas.
+      const qArsMid = selectMarketPrice(quotes[bond.ticker] ?? null, "mid").price;
       const mepTicker = bond.tickerMEP ?? "";
-      const qMepLast = mepTicker ? pickBestQuotePrice(quotes[mepTicker]) : null;
+      const qMepMid = mepTicker
+        ? selectMarketPrice(quotes[mepTicker] ?? null, "mid").price
+        : null;
       const derivedPairFx =
-        qArsLast !== null && qMepLast !== null && qMepLast > 0
-          ? qArsLast / qMepLast
+        qArsMid !== null && qMepMid !== null && qMepMid > 0
+          ? qArsMid / qMepMid
           : null;
-      const fxSpot = liveFx.mep ?? derivedPairFx ?? rem.fxA3500Current;
+      const fxSpot = derivedPairFx ?? liveFx.mep ?? rem.fxA3500Current;
       currency = "ARS";
       fxApplied = fxSpot;
 
@@ -306,7 +317,7 @@ export function buildCalculatorContext(params: {
   }
 
   const quote = quotes[quoteTicker];
-  const rawQuotePrice = pickBestQuotePrice(quote);
+  const rawQuotePrice = selectMarketPrice(quote ?? null, priceModeOf(valuation)).price;
   const fallbackPv = valuation.presentValue * (fxApplied ?? 1);
   const isReasonable =
     rawQuotePrice !== null &&
@@ -432,11 +443,14 @@ export function computeCalculatorSnapshot(params: {
 
   let pricePer100: number;
   let yieldTeaPct: number;
+  let yieldSolved = true;
 
   if (input.inputMode === "price") {
     pricePer100 = Math.max(0.0001, input.pricePer100);
-    yieldTeaPct =
-      solveImpliedTeaForPricingFlows(context.pricingFlows, pricePer100) ?? 0;
+    const solved = solveImpliedTeaForPricingFlows(context.pricingFlows, pricePer100);
+    // Sin solución no se inventa una TIR de 0%: se marca y la UI muestra "—".
+    yieldSolved = solved !== null && Number.isFinite(solved);
+    yieldTeaPct = yieldSolved ? solved! : 0;
   } else {
     const targetTea =
       effectiveConvention === "sa"
@@ -465,14 +479,16 @@ export function computeCalculatorSnapshot(params: {
       ? (context.annualizedNextCoupon / pricePer100) * 100
       : null;
 
-  const risk = computeBondRiskMetrics(
-    context.pricingFlows.map((f) => ({
-      daysFromSettlement: f.daysFromSettlement,
-      nominalAmount: f.amount,
-    })),
-    pricePer100,
-    yieldTeaPct
-  );
+  const risk = yieldSolved
+    ? computeBondRiskMetrics(
+        context.pricingFlows.map((f) => ({
+          daysFromSettlement: f.daysFromSettlement,
+          nominalAmount: f.amount,
+        })),
+        pricePer100,
+        yieldTeaPct
+      )
+    : { macaulayDuration: null, modifiedDuration: null, convexity: null, dv01: null };
 
   const investmentAmount = (safeNominal / 100) * pricePer100;
   const payback = computePaybackSummary(
@@ -491,6 +507,7 @@ export function computeCalculatorSnapshot(params: {
     yieldConvention: effectiveConvention,
     yieldLabel: getYieldLabel(context.yieldMode, effectiveConvention),
     pricePer100,
+    yieldSolved,
     yieldTeaPct,
     yieldSaPct,
     displayYieldPct,
@@ -523,6 +540,7 @@ export function computeSensitivityGrid(params: {
   stepPricePct: number;
 }): SensitivityRow[] {
   const { snapshot, pricingFlows, mode, stepBps, stepPricePct } = params;
+  if (!snapshot.yieldSolved) return [];
   const md = snapshot.modifiedDuration ?? 0;
   const isSa = snapshot.yieldConvention === "sa";
   const rows: SensitivityRow[] = [];
@@ -620,7 +638,7 @@ export function computeReinvestmentScenarios(params: {
 }): { rows: ReinvestmentRow[]; isBullet: boolean } {
   const { snapshot, pricingFlows } = params;
   const isBullet = pricingFlows.length <= 1;
-  if (pricingFlows.length === 0 || snapshot.pricePer100 <= 0) {
+  if (pricingFlows.length === 0 || snapshot.pricePer100 <= 0 || !snapshot.yieldSolved) {
     return { rows: [], isBullet };
   }
 

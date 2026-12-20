@@ -597,6 +597,10 @@ export function computeSyntheticFixedOpportunities(params: {
   matchMode: FutureMatchMode;
   priceBasis: SyntheticsPriceBasis;
   commissionBps: number;
+  /** Garantía exigida por ROFEX (% del nocional del futuro). Default 0. */
+  marginPct?: number;
+  /** Rendimiento que se resigna sobre la garantía (TNA %, p. ej. caución). Default 0. */
+  collateralTnaPct?: number;
 }): SyntheticOpportunityRow[] {
   const {
     catalog,
@@ -611,6 +615,8 @@ export function computeSyntheticFixedOpportunities(params: {
   } = params;
 
   const comm = Math.max(0, commissionBps) / 10_000;
+  const marginFrac = Math.max(0, Math.min(100, params.marginPct ?? 0)) / 100;
+  const collateralRate = Math.max(0, params.collateralTnaPct ?? 0) / 100;
   const rows: SyntheticOpportunityRow[] = [];
 
   for (const bond of catalog) {
@@ -638,8 +644,12 @@ export function computeSyntheticFixedOpportunities(params: {
     );
     const usdScale = flow.usdAmount / 100;
     const ratioGross = (future.price * usdScale) / pricePerUsdVN;
+    // Neto: la comisión del futuro se paga al entrar (T=0) sobre su nocional, y la
+    // garantía inmovilizada resigna su rendimiento hasta el vencimiento.
+    const futNotional = future.price * usdScale;
+    const collateralCost = futNotional * marginFrac * collateralRate * (flow.days / 365);
     const ratioNet =
-      (future.price * usdScale * (1 - comm)) / (pricePerUsdVN * (1 + comm));
+      (futNotional - collateralCost) / (pricePerUsdVN * (1 + comm) + futNotional * comm);
     if (ratioGross <= 0 || ratioNet <= 0) continue;
 
     const teaGrossPct = (Math.pow(ratioGross, 365 / flow.days) - 1) * 100;
@@ -684,6 +694,7 @@ export function computeSyntheticFixedOpportunities(params: {
       benchmarkDaysDiff: null,
       spreadBps,
       hedgeNotionalUsdPer100VN: flow.usdAmount,
+      spotA3500,
     });
   }
 
@@ -708,6 +719,10 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
   matchMode: FutureMatchMode;
   priceBasis: SyntheticsPriceBasis;
   commissionBps: number;
+  /** Garantía exigida por ROFEX (% del nocional del futuro). Default 0. */
+  marginPct?: number;
+  /** Rendimiento que se resigna sobre la garantía (TNA %, p. ej. caución). Default 0. */
+  collateralTnaPct?: number;
 }): SyntheticOpportunityRow[] {
   const {
     catalog,
@@ -722,6 +737,8 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
   } = params;
 
   const comm = Math.max(0, commissionBps) / 10_000;
+  const marginFrac = Math.max(0, Math.min(100, params.marginPct ?? 0)) / 100;
+  const collateralRate = Math.max(0, params.collateralTnaPct ?? 0) / 100;
   const rows: SyntheticOpportunityRow[] = [];
 
   for (const bond of catalog) {
@@ -745,10 +762,15 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
 
     const hedgeNotionalUsdPer100VN = flow.finalPayoff / future.price;
     const ratioGross = flow.finalPayoff / q.price / (future.price / spotA3500);
-    const ratioNet =
-      flow.finalPayoff /
-      (q.price * (1 + comm)) /
-      ((future.price * (1 + comm)) / spotA3500);
+    // Neto en USD: salida = (precio + comisión del bono + comisión del futuro sobre su
+    // nocional, ambas en T=0) / spot; llegada = USD del futuro menos el costo de
+    // oportunidad de la garantía.
+    const futNotionalArs = flow.finalPayoff; // N_usd × F, con N_usd = V_f / F
+    const collateralCostArs =
+      futNotionalArs * marginFrac * collateralRate * (flow.days / 365);
+    const usdOut = (futNotionalArs - collateralCostArs) / future.price;
+    const usdIn = (q.price * (1 + comm) + futNotionalArs * comm) / spotA3500;
+    const ratioNet = usdOut / usdIn;
     if (ratioGross <= 0 || ratioNet <= 0) continue;
 
     const teaGrossPct = (Math.pow(ratioGross, 365 / flow.days) - 1) * 100;
@@ -803,6 +825,7 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
       benchmarkDaysDiff: nearestDl ? nearestDl.days - flow.days : null,
       spreadBps,
       hedgeNotionalUsdPer100VN,
+      spotA3500,
     });
   }
 
@@ -824,8 +847,11 @@ export function computeSyntheticTradeSizing(params: {
   investmentArs: number;
   marginPct: number;
   commissionBps: number;
+  /** Rendimiento resignado sobre la garantía (TNA %). Default 0. */
+  collateralTnaPct?: number;
 }): SyntheticTradeSizing {
   const { row, investmentArs, marginPct, commissionBps } = params;
+  const collateralRate = Math.max(0, params.collateralTnaPct ?? 0) / 100;
   const safeInv = Math.max(0, investmentArs);
   const safeMargin = Math.max(0, Math.min(100, marginPct));
   const comm = Math.max(0, commissionBps) / 10_000;
@@ -845,9 +871,13 @@ export function computeSyntheticTradeSizing(params: {
     const estimatedMarginArs = futuresNotionalArs * (safeMargin / 100);
     const estimatedFeesArs =
       bondInvestmentArs * comm + futuresNotionalArs * comm;
+    const collateralCostArs = estimatedMarginArs * collateralRate * (row.days / 365);
+    // Los USD sin cubrir (contratos redondeados) se valúan al futuro como esperanza,
+    // pero quedan expuestos al dólar: se informa su sensibilidad aparte.
     const projectedFinalPayoffArs = exactUsdNeeded * row.futurePrice;
     const projectedProfitArs =
-      projectedFinalPayoffArs - safeInv - futuresNotionalArs * comm;
+      projectedFinalPayoffArs - safeInv - futuresNotionalArs * comm - collateralCostArs;
+    const residualFxRiskArsPer10Pct = Math.abs(residualUsd) * row.futurePrice * 0.1;
 
     return {
       investmentArs: safeInv,
@@ -872,6 +902,10 @@ export function computeSyntheticTradeSizing(params: {
       estimatedFeesArs,
       projectedFinalPayoffArs,
       projectedProfitArs,
+      collateralCostArs,
+      residualFxRiskArsPer10Pct,
+      projectedFinalPayoffUsd: null,
+      projectedProfitUsd: null,
     };
   }
 
@@ -892,8 +926,18 @@ export function computeSyntheticTradeSizing(params: {
   const futuresNotionalArs = coveredUsd * row.futurePrice;
   const estimatedMarginArs = futuresNotionalArs * (safeMargin / 100);
   const estimatedFeesArs = bondInvestmentArs * comm + futuresNotionalArs * comm;
+  const collateralCostArs = estimatedMarginArs * collateralRate * (row.days / 365);
+  // En ARS el pago final es N·S_T (LECAP + P&L del long DLR): con S_T = futuro el P&L
+  // del futuro es 0 y queda el valor de la LECAP. El resultado relevante es en USD.
   const projectedProfitArs =
-    projectedFinalPayoffArs - safeInv - futuresNotionalArs * comm;
+    projectedFinalPayoffArs - safeInv - futuresNotionalArs * comm - collateralCostArs;
+  const spot = row.spotA3500 > 0 ? row.spotA3500 : null;
+  const projectedFinalPayoffUsd =
+    row.futurePrice > 0 ? (projectedFinalPayoffArs - collateralCostArs) / row.futurePrice : null;
+  const projectedProfitUsd =
+    projectedFinalPayoffUsd !== null && spot !== null
+      ? projectedFinalPayoffUsd - (safeInv + futuresNotionalArs * comm) / spot
+      : null;
 
   return {
     investmentArs: safeInv,
@@ -918,6 +962,10 @@ export function computeSyntheticTradeSizing(params: {
     estimatedFeesArs,
     projectedFinalPayoffArs,
     projectedProfitArs,
+    collateralCostArs,
+    residualFxRiskArsPer10Pct: 0,
+    projectedFinalPayoffUsd,
+    projectedProfitUsd,
   };
 }
 

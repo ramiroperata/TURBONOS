@@ -8,6 +8,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { usePolledJson } from "@/lib/usePolledJson";
+import { useScenarioPipeline } from "@/lib/useScenarioPipeline";
+import rofexDefaultsData from "@/data/rofex_defaults.json";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -27,6 +29,7 @@ import type {
   PriceMode,
   PricesApiResponse,
   RemDefaults,
+  RofexApiResponse,
   TickerOverride,
   UsdPriceBasis,
   UsdYieldConvention,
@@ -44,12 +47,13 @@ import {
 import { buildDiscountTermStructure } from "@/engine/curveEngine";
 import {
   parseFavorites,
-  parseGlobalScenario,
   parseOverridesByTicker,
+  parseSyntheticsOverrides,
   readPriceMode,
   readRawFavorites,
   readRawGlobalScenario,
   readRawOverridesByTicker,
+  readRawSyntheticsOverrides,
   saveOverridesByTicker,
   savePriceMode,
   subscribeStorage,
@@ -77,6 +81,12 @@ interface BondDetailPageClientProps {
 }
 
 const POLL_INTERVAL_MS = 15_000;
+const ROFEX_FALLBACK_DETAIL: RofexApiResponse = {
+  source: "rofex_defaults",
+  updatedAt: new Date(0).toISOString(),
+  spotA3500: rofexDefaultsData.spotA3500,
+  futures: rofexDefaultsData.futures,
+} as RofexApiResponse;
 const getServerNull = () => null;
 const getServerPriceMode = (): PriceMode => "ask";
 const subscribeNoop = () => () => {};
@@ -140,10 +150,34 @@ export function BondDetailPageClient({
     [remDefaults, macroData, valuationDateISO]
   );
 
-  const globalScenario = useMemo(
-    () => parseGlobalScenario(rawGlobal, effectiveRem),
-    [rawGlobal, effectiveRem]
+  // Futuros ROFEX y overrides de sintéticos: los mismos insumos que usa el Monitor para
+  // la curva de mercado implícita.
+  const [rofexData, setRofexData] = useState<RofexApiResponse>(ROFEX_FALLBACK_DETAIL);
+  usePolledJson<RofexApiResponse>("/api/rofex", {
+    intervalMs: 60_000,
+    onData: (data) => {
+      if (data?.futures?.length) setRofexData(data);
+    },
+  });
+  const rawSyntheticsOverrides = useSyncExternalStore(
+    subscribeStorage,
+    readRawSyntheticsOverrides,
+    getServerNull
   );
+  const syntheticsOverrides = useMemo(
+    () => parseSyntheticsOverrides(rawSyntheticsOverrides),
+    [rawSyntheticsOverrides]
+  );
+
+  const { globalScenario } = useScenarioPipeline({
+    catalog,
+    quotes,
+    effectiveRem,
+    rawGlobal,
+    rofexData,
+    syntheticsOverrides,
+    valuationDateISO,
+  });
 
   const overridesByTicker = useMemo(
     () => parseOverridesByTicker(rawOverrides),
@@ -216,7 +250,8 @@ export function BondDetailPageClient({
         scenario: globalScenario,
         valuationDateISO,
         usdPriceBasis,
-        priceMode,
+        // La curva se calibra siempre con mid, como en el Monitor.
+        priceMode: "mid",
       }),
     [
       catalog,
@@ -225,7 +260,6 @@ export function BondDetailPageClient({
       globalScenario,
       valuationDateISO,
       usdPriceBasis,
-      priceMode,
     ]
   );
 

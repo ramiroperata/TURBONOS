@@ -18,6 +18,9 @@ import { NumericInput } from "./NumericInput";
 interface SyntheticsTradeDrawerProps {
   row: SyntheticOpportunityRow | null;
   commissionBps: number;
+  marginPct: number;
+  onChangeMarginPct: (v: number) => void;
+  collateralTnaPct: number;
   onClose: () => void;
   onOpenBondDetail: (ticker: string) => void;
 }
@@ -31,11 +34,13 @@ const INVESTMENT_PRESETS = [
 export function SyntheticsTradeDrawer({
   row,
   commissionBps,
+  marginPct,
+  onChangeMarginPct,
+  collateralTnaPct,
   onClose,
   onOpenBondDetail,
 }: SyntheticsTradeDrawerProps) {
   const [investmentArs, setInvestmentArs] = useState<number>(10_000_000);
-  const [marginPct, setMarginPct] = useState<number>(18);
 
   useEffect(() => {
     if (!row) return;
@@ -53,8 +58,9 @@ export function SyntheticsTradeDrawer({
       investmentArs,
       marginPct,
       commissionBps,
+      collateralTnaPct,
     });
-  }, [row, investmentArs, marginPct, commissionBps]);
+  }, [row, investmentArs, marginPct, commissionBps, collateralTnaPct]);
 
   if (!row || !sizing) return null;
 
@@ -227,7 +233,7 @@ export function SyntheticsTradeDrawer({
                   max={100}
                   suffix="%"
                   onChange={(val) => {
-                    if (val !== undefined && val >= 0) setMarginPct(val);
+                    if (val !== undefined && val >= 0 && val <= 100) onChangeMarginPct(val);
                   }}
                   className="px-2.5 py-1.5 text-sm font-semibold"
                 />
@@ -411,6 +417,14 @@ export function SyntheticsTradeDrawer({
                 </span>
               </div>
             )}
+            {sizing.collateralCostArs > 0 && (
+              <div className="flex justify-between text-slate-600">
+                <span>Costo de oportunidad de la garantía ({formatPct(collateralTnaPct, 1)} TNA)</span>
+                <span className="font-semibold text-slate-900">
+                  −{formatMoney(sizing.collateralCostArs, "ARS")}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between text-emerald-700 font-bold">
               <span>
                 {isModeA
@@ -421,6 +435,22 @@ export function SyntheticsTradeDrawer({
                 {formatMoney(sizing.projectedProfitArs, "ARS", true)}
               </span>
             </div>
+            {!isModeA && sizing.projectedProfitUsd !== null && (
+              <div className="flex justify-between text-[#0F4C81] font-bold">
+                <span>Resultado neto en USD (objetivo del sintético)</span>
+                <span>
+                  {sizing.projectedProfitUsd >= 0 ? "+" : "−"}US$
+                  {formatNumberAR(Math.abs(sizing.projectedProfitUsd), 0)}
+                </span>
+              </div>
+            )}
+            {isModeA && sizing.residualFxRiskArsPer10Pct > 0 && (
+              <p className="pt-1 font-sans text-[10px] text-amber-700">
+                US${formatNumberAR(Math.abs(sizing.residualUsd), 0)} quedan sin cubrir por el redondeo de
+                contratos: cada 10% de desvío del dólar mueve el resultado ±
+                {formatMoney(sizing.residualFxRiskArsPer10Pct, "ARS")}.
+              </p>
+            )}
           </div>
 
           <button

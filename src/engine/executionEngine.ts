@@ -245,13 +245,26 @@ export function simulateBondSwitch(params: {
         : "TIR TEA"
     : "TIR TEA";
 
-  const sellYieldGross = computeYieldAtPrice(sellVal, sellBidGross);
-  const buyYieldGross = computeYieldAtPrice(buyVal, buyAskGross);
-  const buyYieldNet = computeYieldAtPrice(buyVal, buyAskNet);
+  // Misma familia: métrica propia (TIR real en CER, TIR A3500 en DL). Entre
+  // familias distintas ambas patas en TEA nominal de los flujos proyectados: restar
+  // una TIR real de una TEA nominal no es un pickup.
+  const yieldAt = (val: BondValuation, price: number) =>
+    sameFamily
+      ? computeYieldAtPrice(val, price)
+      : price > 0
+        ? computeImpliedTEA(val.projectedFlows, price)
+        : null;
+  const sellYieldGross = yieldAt(sellVal, sellBidGross);
+  // Vender neto de comisión equivale a salir a un precio menor, es decir, a
+  // resignar una TIR mayor: el pickup neto descuenta las dos comisiones.
+  const sellYieldNet = yieldAt(sellVal, sellBidNet);
+  const buyYieldGross = yieldAt(buyVal, buyAskGross);
+  const buyYieldNet = yieldAt(buyVal, buyAskNet);
 
   const canCompareYields =
     sellVal.displayCurrency === buyVal.displayCurrency &&
     sellYieldGross !== null &&
+    sellYieldNet !== null &&
     buyYieldGross !== null &&
     buyYieldNet !== null;
 
@@ -259,7 +272,7 @@ export function simulateBondSwitch(params: {
     ? (buyYieldGross - sellYieldGross) * 100
     : null;
   const yieldPickupNetBps = canCompareYields
-    ? (buyYieldNet - sellYieldGross) * 100
+    ? (buyYieldNet - sellYieldNet) * 100
     : null;
 
   const sellPvInBuy = (safeNominalSell / 100) * sellVal.presentValue * sellToBuyFactor;

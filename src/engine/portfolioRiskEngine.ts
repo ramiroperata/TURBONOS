@@ -7,7 +7,6 @@ import type {
   ScenarioAssumptions,
 } from "@/types/turbonos";
 import { repriceBondAtNativeYield } from "./curveSimulator";
-import { valuateBond } from "./dcfEngine";
 
 /**
  * Motor de riesgo de cartera:
@@ -57,8 +56,12 @@ export interface PortfolioHedgeSuggestion {
   recommendedDlrContracts: number;
   usdDv01RefTicker: string | null;
   usdDv01RefNominalVN: number | null;
+  /** Cobertura del DV01 nominal (tasa fija) con un bono de tasa fija líquido. */
   arsDv01RefTicker: string | null;
   arsDv01RefNominalVN: number | null;
+  /** Cobertura del DV01 real (CER) con un CER líquido: son factores distintos. */
+  cerDv01RefTicker: string | null;
+  cerDv01RefNominalVN: number | null;
   rotationHint: string | null;
 }
 
@@ -270,9 +273,7 @@ export function computePortfolioRiskAnalysis(params: {
     holdings,
     valuations,
     liveFx,
-    rem,
     globalScenario,
-    valuationDateISO,
     rofexData,
   } = params;
   const valByTicker = new Map(valuations.map((v) => [v.bond.ticker, v]));
@@ -283,20 +284,17 @@ export function computePortfolioRiskAnalysis(params: {
     valuations,
   });
 
-  // Escenario de inflación +2 pp mensual revaluando CER/Dual contra escenario base
-  const inflScenario: ScenarioAssumptions | null = globalScenario
-    ? {
-        ...globalScenario,
-        monthly: globalScenario.monthly.map((m) => ({
-          ...m,
-          inflationMonthlyPct: m.inflationMonthlyPct + 2,
-        })),
-        longTerm: {
-          ...globalScenario.longTerm,
-          inflationMonthlyPct: globalScenario.longTerm.inflationMonthlyPct + 2,
-        },
-      }
-    : null;
+  // Inflación +2 pp mensual con tasas reales constantes (Fisher): la tasa nominal
+  // sube en la misma proporción que la inflación esperada. Se usa la inflación media
+  // de los próximos 12 meses del escenario (o 2%/mes sin escenario).
+  const baseMonthlyInfl = (() => {
+    const m = globalScenario?.monthly.slice(0, 12).map((x) => x.inflationMonthlyPct) ?? [];
+    if (m.length === 0) return 2;
+    const g = m.reduce((acc, x) => acc * (1 + x / 100), 1);
+    return (Math.pow(g, 1 / m.length) - 1) * 100;
+  })();
+  const fisherFactor =
+    Math.pow(1 + (baseMonthlyInfl + 2) / 100, 12) / Math.pow(1 + baseMonthlyInfl / 100, 12);
 
   const stressScenarios: PortfolioStressScenario[] = [
     buildStressScenario({
@@ -348,47 +346,39 @@ export function computePortfolioRiskAnalysis(params: {
     buildStressScenario({
       id: "infl_plus_2pp",
       label: "Inflación +2 pp mensual",
-      description: "Aceleración inflacionaria sobre CER y Duales (manteniendo tasas reales constantes).",
+      description:
+        "Inflación esperada +2 pp por mes con tasas reales constantes: la tasa fija reprecia por Fisher; CER, TAMAR y duales ajustan flujos y quedan casi neutros.",
       holdings,
       valByTicker,
       fxMep,
       shockHoldingFn: (h, v) => {
-        if (
-          v.bond.type === "CER" ||
-          v.bond.type === "DUAL_CER_TAMAR"
-        ) {
-          if (rem && inflScenario && valuationDateISO) {
-            const stressed = valuateBond({
-              bond: v.bond,
-              rem,
-              globalScenario: inflScenario,
-              quote: v.quote,
-              priceMode: "mid",
-              valuationDateISO,
-            });
-            if (v.presentValue > 0) {
-              return h.marketValueArs * Math.max(-0.5, Math.min(0.8, stressed.presentValue / v.presentValue - 1));
-            }
-          }
-          return h.marketValueArs * 0.08;
-        }
-        if (v.bond.type === "FIXED") {
-          // La tasa fija sufre por mayor expectativa nominal (~150 pb)
-          return h.marketValueArs * repriceYieldDeltaPct(v, 150);
-        }
-        return 0;
+        // A tasa real constante el precio de un CER no cambia (el CER de liquidación ya
+        // está publicado) y los flotantes TAMAR/duales suben cupón con la tasa nominal.
+        if (v.bond.type !== "FIXED") return 0;
+        const tea = v.impliedTEA;
+        if (tea === null) return h.marketValueArs * repriceYieldDeltaPct(v, 0);
+        const newTea = ((1 + tea / 100) * fisherFactor - 1) * 100;
+        return h.marketValueArs * repriceYieldDeltaPct(v, (newTea - tea) * 100);
       },
     }),
     buildStressScenario({
       id: "ars_rates_plus_500",
       label: "Tasa en pesos +500 pb",
-      description: "Suba de +500 pb TEA en Tasa Fija / TAMAR / Dual y +250 pb reales en CER.",
+      description:
+        "+500 pb TEA en tasa fija, +250 pb reales en CER. TAMAR y duales son flotantes: solo sufren hasta el próximo pago (el cupón sigue a la tasa).",
       holdings,
       valByTicker,
       fxMep,
       shockHoldingFn: (h, v) => {
-        if (v.bond.type === "FIXED" || v.bond.type === "TAMAR" || v.bond.type.startsWith("DUAL")) {
+        if (v.bond.type === "FIXED") {
           return h.marketValueArs * repriceYieldDeltaPct(v, 500);
+        }
+        if (v.bond.type === "TAMAR" || v.bond.type.startsWith("DUAL")) {
+          // Duración efectiva de un flotante ≈ tiempo hasta el próximo cupón.
+          const next = v.projectedFlows.find((f) => f.daysFromSettlement > 0);
+          const years = next ? next.daysFromSettlement / 365 : 0;
+          const y = (v.impliedTEA ?? 30) / 100;
+          return h.marketValueArs * Math.max(-0.9, (-years * 0.05) / (1 + y));
         }
         if (v.bond.type === "CER") {
           return h.marketValueArs * repriceYieldDeltaPct(v, 250);
@@ -403,6 +393,7 @@ export function computePortfolioRiskAnalysis(params: {
   let pureArsExposureArs = 0;
   let usdDv01 = 0;
   let arsDv01 = 0;
+  let cerDv01 = 0;
 
   for (const h of holdings) {
     const v = valByTicker.get(h.position.ticker);
@@ -417,10 +408,14 @@ export function computePortfolioRiskAnalysis(params: {
       pureArsExposureArs += h.marketValueArs;
     }
 
+    // Cada factor con su propia cobertura: un DV01 nominal no se neutraliza con un
+    // CER (tasa real) y TAMAR/duales/DL no tienen duración de tasa fija relevante.
     if (v.bond.type === "HARD_DOLLAR" || v.bond.type === "BOPREAL") {
       usdDv01 += h.dv01Usd;
-    } else {
+    } else if (v.bond.type === "FIXED") {
       arsDv01 += h.dv01Ars;
+    } else if (v.bond.type === "CER") {
+      cerDv01 += h.dv01Ars;
     }
   }
 
@@ -447,9 +442,14 @@ export function computePortfolioRiskAnalysis(params: {
     ["GD30", "AL30", "GD35"]
   );
   const arsRef = pickLiquid(
-    (v) => v.bond.type === "FIXED" || v.bond.type === "CER",
-    ["TZX27", "TX28", "T31Y7"]
+    (v) => v.bond.type === "FIXED" && !v.bond.embeddedPut,
+    ["T15E7", "T30J7", "T31Y7"]
   );
+  const cerRef = pickLiquid((v) => v.bond.type === "CER", ["TZX27", "TX28", "TZXD7"]);
+  const cerDv01RefNominalVN =
+    cerRef && cerRef.dv01 && cerDv01 > 0
+      ? Math.round((cerDv01 / cerRef.dv01) * 100)
+      : null;
 
   const usdDv01RefNominalVN =
     usdRef && usdRef.dv01 && usdDv01 > 0
@@ -482,6 +482,8 @@ export function computePortfolioRiskAnalysis(params: {
       usdDv01RefNominalVN,
       arsDv01RefTicker: arsRef?.bond.ticker ?? null,
       arsDv01RefNominalVN,
+      cerDv01RefTicker: cerRef?.bond.ticker ?? null,
+      cerDv01RefNominalVN,
       rotationHint,
     },
   };
