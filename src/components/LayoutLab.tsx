@@ -1,14 +1,9 @@
 "use client";
 
 /**
- * Layout Lab — cuatro maneras de ordenar el Monitoreo para probar cuál se entiende mejor.
- *
- * A · Espacio de trabajo: indicadores + curva + barato/caro arriba de la vista habitual.
- * B · Gráfico protagonista: curva grande con banda y lectura escrita, después la vista habitual.
- * C · Lectura guiada: resumen en tres pasos (Panorama, Arbitrajes, Ejecución).
- * D · Tres paneles: lista de bonos, ficha del bono y panel de ejecución en una sola pantalla.
- *
- * Todo sale de las valuaciones en vivo; no hay datos inventados.
+ * Panel definitivo de Monitoreo (ex Layout B):
+ * curva interactiva multi-familia, simulador de tasa, dumbbell precio vs valor presente
+ * y barras de margen frente al modelo.
  */
 
 import { useMemo, useState, type ReactNode } from "react";
@@ -30,24 +25,15 @@ import {
 } from "recharts";
 import {
   BookOpenText,
-  Columns3,
-  Gauge,
-  LayoutDashboard,
   LineChart as LineChartIcon,
   RotateCcw,
-  Search,
   SlidersHorizontal,
   Target,
 } from "lucide-react";
 import type {
   BondValuation,
   CrossCurveAnalytics,
-  LiveFxSnapshot,
-  MarketQuote,
-  StrategiesAnalytics,
 } from "@/types/turbonos";
-import type { TestLayout } from "@/lib/storage";
-import { computeStrategySignals, type StrategySignal } from "@/engine/decisionEngine";
 import {
   CURVE_FAMILIES,
   buildFamilyCurveInsights,
@@ -64,8 +50,8 @@ import {
   type FixedYieldMetric,
   type SimulatedBondResult,
 } from "@/engine/curveSimulator";
+import emComparablesData from "@/data/em_comparables.json";
 import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
-import { BondFlowsChart } from "./Charts";
 
 /* ------------------------------------------------------------------ */
 /* Tokens (Obsidiana Mesa)                                              */
@@ -81,80 +67,9 @@ const AXIS_TICK = { fill: "var(--ink-rail-muted)", fontSize: 11 };
 const CARD =
   "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[var(--shadow-card)]";
 
-export const TEST_LAYOUT_OPTIONS: Array<{
-  key: TestLayout;
-  label: string;
-  hint: string;
-  icon: typeof LayoutDashboard;
-}> = [
-  { key: "A", label: "Espacio", hint: "Indicadores, curva y barato/caro arriba de la tabla", icon: LayoutDashboard },
-  { key: "B", label: "Gráfico", hint: "La curva como protagonista, con su lectura", icon: LineChartIcon },
-  { key: "C", label: "Lectura", hint: "Resumen del día en tres pasos", icon: BookOpenText },
-  { key: "D", label: "Paneles", hint: "Lista, ficha y ejecución en una pantalla", icon: Columns3 },
-];
-
 /* ------------------------------------------------------------------ */
-/* Selector                                                             */
+/* Utilidades                                                           */
 /* ------------------------------------------------------------------ */
-
-export function TestLayoutSwitcher({
-  value,
-  onChange,
-}: {
-  value: TestLayout;
-  onChange: (next: TestLayout) => void;
-}) {
-  return (
-    <div
-      className={`${CARD} flex flex-wrap items-center justify-between gap-2 px-3 py-2`}
-    >
-      <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-        <Gauge className="h-3.5 w-3.5 text-[var(--brand-accent)]" />
-        Layout en prueba
-      </div>
-      <div
-        role="radiogroup"
-        aria-label="Elegir layout del Monitoreo"
-        className="flex flex-wrap gap-1 rounded-lg border border-[var(--border-hairline)] p-0.5"
-      >
-        {TEST_LAYOUT_OPTIONS.map((opt) => {
-          const isActive = opt.key === value;
-          const Icon = opt.icon;
-          return (
-            <button
-              key={opt.key}
-              type="button"
-              role="radio"
-              aria-checked={isActive}
-              title={opt.hint}
-              onClick={() => onChange(opt.key)}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                isActive
-                  ? "accent-solid shadow-xs"
-                  : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
-              }`}
-            >
-              <span className="font-mono">{opt.key}</span>
-              <Icon className="h-3.5 w-3.5" />
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Datos derivados                                                      */
-/* ------------------------------------------------------------------ */
-
-function useSovereignRows(valuations: BondValuation[], analytics: CrossCurveAnalytics) {
-  return useMemo(
-    () => buildFamilyCurveRows(valuations, analytics, "SOBERANOS"),
-    [valuations, analytics]
-  );
-}
 
 function computeNiceTicks(min: number, max: number, targetCount = 6): number[] {
   const span = Math.max(1e-6, max - min);
@@ -235,71 +150,6 @@ function EmptyNote({ children }: { children: ReactNode }) {
     <p className="rounded-lg border border-dashed border-[var(--border-hairline)] px-3 py-6 text-center text-xs text-[var(--ink-secondary)]">
       {children}
     </p>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Indicadores                                                          */
-/* ------------------------------------------------------------------ */
-
-export interface KpiInputs {
-  liveFx: LiveFxSnapshot;
-  embiBps: number | null;
-  tamarTna: number | null;
-  caucion1dTna: number | null;
-}
-
-function KpiTiles({ liveFx, embiBps, tamarTna, caucion1dTna, count = 4 }: KpiInputs & { count?: number }) {
-  const tiles = [
-    {
-      label: "Riesgo país (EMBI)",
-      value: embiBps !== null ? formatNumberAR(embiBps, 0) : "—",
-      unit: "pb",
-      sub: "Spread soberano sobre Tesoro EE.UU.",
-    },
-    {
-      label: "Dólar MEP",
-      value: liveFx.mep !== null ? `$${formatNumberAR(liveFx.mep, 2)}` : "—",
-      unit: "",
-      sub:
-        liveFx.mepPctChange !== null
-          ? `${formatPct(liveFx.mepPctChange, 2, true)} hoy`
-          : "Sin variación disponible",
-    },
-    {
-      label: "Canje CCL / MEP",
-      value: liveFx.canjePct !== null ? formatNumberAR(liveFx.canjePct, 2) : "—",
-      unit: "%",
-      sub: liveFx.ccl !== null ? `CCL $${formatNumberAR(liveFx.ccl, 2)}` : "CCL sin dato",
-    },
-    {
-      label: "TAMAR / Caución 1d",
-      value: tamarTna !== null ? formatNumberAR(tamarTna, 2) : "—",
-      unit: "%",
-      sub:
-        caucion1dTna !== null
-          ? `Caución 1d ${formatNumberAR(caucion1dTna, 2)}% TNA`
-          : "Caución sin dato",
-    },
-  ].slice(0, count);
-
-  return (
-    <div className={`grid gap-3 ${count === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
-      {tiles.map((t) => (
-        <div key={t.label} className={`${CARD} flex flex-col gap-1.5 px-4 py-3.5`}>
-          <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
-            {t.label}
-          </span>
-          <span className="font-mono text-2xl font-semibold text-[var(--ink-primary)] tabular-nums">
-            {t.value}
-            {t.unit && (
-              <span className="ml-1 text-sm font-medium text-[var(--ink-secondary)]">{t.unit}</span>
-            )}
-          </span>
-          <span className="text-xs text-[var(--ink-secondary)]">{t.sub}</span>
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -776,31 +626,6 @@ function FlexibleCurveChart({
         </ComposedChart>
       </ResponsiveContainer>
     </div>
-  );
-}
-
-function SovereignCurveChart({
-  rows,
-  analytics,
-  height,
-  showBand,
-  onSelectBond,
-}: {
-  rows: FamilyCurveRow[];
-  analytics: CrossCurveAnalytics;
-  height: number;
-  showBand?: boolean;
-  onSelectBond: (ticker: string) => void;
-}) {
-  return (
-    <FlexibleCurveChart
-      family="SOBERANOS"
-      rows={rows}
-      analytics={analytics}
-      height={height}
-      showBand={showBand}
-      onSelectBond={onSelectBond}
-    />
   );
 }
 
@@ -1371,6 +1196,33 @@ function CurveSimulatorPanel({
                   );
                 })}
               </div>
+              {family === "SOBERANOS" && (
+                <div className="pt-1">
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
+                    Anclas por rating EM (ref.)
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {emComparablesData.ratingAnchors.map((anchor) => {
+                      const isSel = Math.abs(currentTarget - anchor.targetTirPct) < 0.05;
+                      return (
+                        <button
+                          key={anchor.rating}
+                          id={`lab-b-rating-${anchor.rating.toLowerCase().replace(/[^a-z0-9]/g, "")}`}
+                          type="button"
+                          onClick={() => onChangeSimState({ targetYield: anchor.targetTirPct })}
+                          className={`cursor-pointer rounded border px-1 py-1 font-mono text-[10px] font-semibold tabular-nums transition-colors ${
+                            isSel
+                              ? "border-[var(--brand-accent)] bg-[var(--brand-soft)] text-[var(--brand-accent)]"
+                              : "border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+                          }`}
+                        >
+                          {anchor.label} {formatNumberAR(anchor.targetTirPct, 1)}%
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1495,41 +1347,13 @@ function CurveSimulatorPanel({
 }
 
 /* ------------------------------------------------------------------ */
-/* Layout A y B: paneles que van arriba de la vista habitual            */
+/* Vista definitiva de curvas y simulador en Monitoreo                  */
 /* ------------------------------------------------------------------ */
 
-interface LabBaseProps extends KpiInputs {
+interface LabBaseProps {
   valuations: BondValuation[];
   analytics: CrossCurveAnalytics;
   onSelectBond: (ticker: string) => void;
-}
-
-export function WorkspaceTopPanels(props: LabBaseProps) {
-  const rows = useSovereignRows(props.valuations, props.analytics);
-  return (
-    <div className="flex flex-col gap-4">
-      <KpiTiles {...props} />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-        <section className={`${CARD} px-4 py-4`}>
-          <SectionTitle
-            icon={<LineChartIcon className="h-4 w-4" />}
-            title="Curva hard dollar · TIR vs duración"
-            subtitle="Cada punto es un bono. Clic para abrir la ficha."
-          />
-          <Legend items={CURVE_LEGEND} />
-          <SovereignCurveChart rows={rows} analytics={props.analytics} height={360} onSelectBond={props.onSelectBond} />
-        </section>
-        <section className={`${CARD} px-4 py-4`}>
-          <SectionTitle
-            icon={<Target className="h-4 w-4" />}
-            title="Barato o caro vs modelo"
-            subtitle="Valor presente (DCF) contra precio de mercado."
-          />
-          <ModelEdgeBars rows={rows} onSelectBond={props.onSelectBond} />
-        </section>
-      </div>
-    </div>
-  );
 }
 
 export interface ChartHeroPanelsProps extends LabBaseProps {
@@ -1777,461 +1601,3 @@ export function ChartHeroPanels({
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* Layout C: lectura guiada                                             */
-/* ------------------------------------------------------------------ */
-
-const STATUS_META: Record<StrategySignal["status"], { label: string; color: string }> = {
-  go: { label: "Favorable", color: "var(--signal-pos)" },
-  watch: { label: "Vigilar", color: "var(--signal-warn)" },
-  off: { label: "Desfavorable", color: "var(--signal-neg)" },
-  nodata: { label: "Sin datos", color: "var(--ink-rail-muted)" },
-};
-
-function Step({ n, group, title, body }: { n: number; group: string; title: string; body: string }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="font-mono text-[11px] font-semibold tracking-wider text-[var(--brand-accent)]">
-        0{n} · {group.toUpperCase()}
-      </span>
-      <h2 className="text-xl font-semibold text-[var(--ink-primary)]">{title}</h2>
-      <p className="max-w-3xl text-sm leading-relaxed text-[var(--ink-secondary)]">{body}</p>
-    </div>
-  );
-}
-
-export function GuidedSummary(
-  props: LabBaseProps & {
-    strategies: StrategiesAnalytics;
-    quotes: Record<string, MarketQuote>;
-    caucion7dTna: number | null;
-    caucion30dTna: number | null;
-    onGoToStrategies: () => void;
-  }
-) {
-  const rows = useSovereignRows(props.valuations, props.analytics);
-  const signals = useMemo(
-    () =>
-      computeStrategySignals({
-        valuations: props.valuations,
-        quotes: props.quotes,
-        strategies: props.strategies,
-        embiBps: props.embiBps,
-        canjePct: props.liveFx.canjePct,
-        caucion7dTna: props.caucion7dTna,
-        caucion30dTna: props.caucion30dTna,
-      }),
-    [props.valuations, props.quotes, props.strategies, props.embiBps, props.liveFx.canjePct, props.caucion7dTna, props.caucion30dTna]
-  );
-  const rank: Record<StrategySignal["status"], number> = { go: 0, watch: 1, off: 2, nodata: 3 };
-  const top = [...signals].sort((a, b) => rank[a.status] - rank[b.status]).slice(0, 3);
-  const cheapest = [...rows].sort((a, b) => b.edgePct - a.edgePct)[0];
-  const richest = [...rows].sort((a, b) => a.edgePct - b.edgePct)[0];
-
-  const dayText = [
-    props.embiBps !== null ? `El riesgo país está en ${formatNumberAR(props.embiBps, 0)} pb.` : null,
-    props.liveFx.mep !== null
-      ? `El MEP cotiza $${formatNumberAR(props.liveFx.mep, 2)}${
-          props.liveFx.mepPctChange !== null ? ` (${formatPct(props.liveFx.mepPctChange, 2, true)} en el día)` : ""
-        }.`
-      : null,
-    props.liveFx.canjePct !== null ? `El canje CCL/MEP está en ${formatNumberAR(props.liveFx.canjePct, 2)}%.` : null,
-  ]
-    .filter(Boolean)
-    .join(" ");
-
-  const valueText =
-    cheapest && richest
-      ? `Comparamos el precio de cada soberano con su valor presente. El más barato es ${cheapest.ticker} (${formatPct(cheapest.edgePct, 2, true)}) y el más caro ${richest.ticker} (${formatPct(richest.edgePct, 2, true)}).`
-      : "Comparamos el precio de cada soberano con su valor presente.";
-
-  return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-9 py-2">
-      <section className="flex flex-col gap-4">
-        <Step n={1} group="Panorama" title="El día en 30 segundos" body={dayText || "Esperando datos de mercado."} />
-        <KpiTiles {...props} count={3} />
-      </section>
-
-      <section className="flex flex-col gap-4">
-        <Step n={2} group="Arbitrajes" title="Dónde está el valor" body={valueText} />
-        <div className={`${CARD} grid gap-6 p-5 lg:grid-cols-2`}>
-          <div className="flex flex-col gap-2">
-            <Legend items={EDGE_LEGEND} />
-            <ModelEdgeBars rows={rows} onSelectBond={props.onSelectBond} />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Legend items={CURVE_LEGEND} />
-            <SovereignCurveChart rows={rows} analytics={props.analytics} height={300} onSelectBond={props.onSelectBond} />
-            <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
-              Los bonos con ley argentina (verde) rinden más que los de ley NY con el mismo plazo. Esa prima explica
-              buena parte de los AL que aparecen baratos.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-4">
-        <Step
-          n={3}
-          group="Ejecución"
-          title="Qué estrategias tienen sentido hoy"
-          body="Sale del semáforo de estrategias. Cada señal trae su motivo, nunca solo el color."
-        />
-        {top.length === 0 ? (
-          <EmptyNote>El semáforo no tiene señales con los datos actuales.</EmptyNote>
-        ) : (
-          <div className="grid gap-3 md:grid-cols-3">
-            {top.map((s) => {
-              const meta = STATUS_META[s.status];
-              return (
-                <article key={s.id} className={`${CARD} flex flex-col gap-2.5 p-4`}>
-                  <span
-                    className="self-start rounded-md px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[var(--brand-ink-on)]"
-                    style={{ backgroundColor: meta.color }}
-                  >
-                    ● {meta.label}
-                  </span>
-                  <h3 className="text-base font-semibold text-[var(--ink-primary)]">{s.name}</h3>
-                  <p className="font-mono text-xs text-[var(--ink-secondary)]">{s.metric}</p>
-                  <p className="text-sm leading-relaxed text-[var(--ink-secondary)]">{s.action}</p>
-                  <button
-                    type="button"
-                    onClick={props.onGoToStrategies}
-                    className="mt-auto cursor-pointer self-start text-sm font-semibold text-[var(--brand-accent)] hover:text-[var(--brand-accent-hover)]"
-                  >
-                    Ver en Estrategias →
-                  </button>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Layout D: tres paneles                                               */
-/* ------------------------------------------------------------------ */
-
-const WATCH_FAMILIES: Array<{ key: string; label: string; match: (v: BondValuation) => boolean }> = [
-  { key: "HD", label: "Soberanos", match: (v) => v.bond.type === "HARD_DOLLAR" },
-  { key: "BOPREAL", label: "BOPREAL", match: (v) => v.bond.type === "BOPREAL" },
-  { key: "FIXED", label: "Fija", match: (v) => v.bond.type === "FIXED" },
-  { key: "CER", label: "CER", match: (v) => v.bond.type === "CER" },
-  { key: "TAMAR", label: "TAMAR", match: (v) => v.bond.type === "TAMAR" || v.bond.type.startsWith("DUAL") },
-  { key: "DL", label: "DL", match: (v) => v.bond.type === "DOLLAR_LINKED" },
-];
-
-function priceAtYield(v: BondValuation, teaPct: number): number | null {
-  const r = teaPct / 100;
-  if (!Number.isFinite(r) || r <= -0.95) return null;
-  let sum = 0;
-  for (const f of v.projectedFlows) {
-    if (f.daysFromSettlement <= 0) continue;
-    sum += f.nominalAmount / Math.pow(1 + r, f.daysFromSettlement / 365);
-  }
-  return sum > 0 ? sum : null;
-}
-
-function yieldOf(v: BondValuation): number | null {
-  return v.displayCurrency === "USD" ? v.impliedTEA : (v.impliedTEA ?? v.realTIR);
-}
-
-export function ThreePaneWorkspace({
-  valuations,
-  onOpenDrawer,
-}: {
-  valuations: BondValuation[];
-  onOpenDrawer: (ticker: string) => void;
-}) {
-  const [family, setFamily] = useState("HD");
-  const [query, setQuery] = useState("");
-  const [focus, setFocus] = useState<string | null>(null);
-  const [targetTir, setTargetTir] = useState<number | null>(null);
-
-  const famDef = WATCH_FAMILIES.find((f) => f.key === family) ?? WATCH_FAMILIES[0];
-  const list = useMemo(
-    () =>
-      valuations
-        .filter((v) => famDef.match(v) && v.marketPrice !== null)
-        .filter((v) => v.bond.ticker.toLowerCase().includes(query.trim().toLowerCase()))
-        .sort((a, b) => a.daysToMaturity - b.daysToMaturity),
-    [valuations, famDef, query]
-  );
-  const selected = list.find((v) => v.bond.ticker === focus) ?? list[0] ?? null;
-  const baseTir = selected ? yieldOf(selected) : null;
-  const tir = targetTir ?? (baseTir !== null ? Math.round(baseTir * 10) / 10 : null);
-  const impliedPx = selected && tir !== null ? priceAtYield(selected, tir) : null;
-  const pxChange =
-    impliedPx !== null && selected?.marketPrice ? (impliedPx / selected.marketPrice - 1) * 100 : null;
-  const edge = selected && selected.marketPrice ? (selected.presentValue / selected.marketPrice - 1) * 100 : null;
-  const nextFlowDays = selected?.projectedFlows.find((f) => f.daysFromSettlement > 0)?.daysFromSettlement ?? null;
-  const ops = selected?.quote?.operationsCount ?? null;
-
-  const checks = selected
-    ? [
-        {
-          ok: ops !== null && ops >= 50,
-          label: ops !== null ? `Liquidez: ${formatNumberAR(ops, 0)} operaciones hoy` : "Liquidez: sin dato de operaciones",
-        },
-        {
-          ok: selected.bidAskSpreadPct !== null && selected.bidAskSpreadPct < 0.5,
-          label:
-            selected.bidAskSpreadPct !== null
-              ? `Spread compra/venta ${formatPct(selected.bidAskSpreadPct, 2)}`
-              : "Spread compra/venta sin dato",
-        },
-        {
-          ok: nextFlowDays === null || nextFlowDays > 5,
-          label: nextFlowDays !== null ? `Próximo pago en ${nextFlowDays} días` : "Sin pagos pendientes",
-        },
-        { ok: !selected.isAnomalousQuote, label: selected.isAnomalousQuote ? "Cotización anómala" : "Cotización consistente" },
-      ]
-    : [];
-
-  const shocks = selected?.rateShocks;
-  const shockRows = shocks
-    ? [
-        ["−200 pb", shocks.minus200],
-        ["−100 pb", shocks.minus100],
-        ["−50 pb", shocks.minus50],
-        ["+50 pb", shocks.plus50],
-        ["+100 pb", shocks.plus100],
-        ["+200 pb", shocks.plus200],
-      ]
-    : [];
-
-  return (
-    <div className={`${CARD} grid min-h-[640px] overflow-hidden lg:grid-cols-[260px_minmax(0,1fr)_300px]`}>
-      {/* Lista */}
-      <aside className="flex flex-col gap-2 border-b border-[var(--border-hairline)] p-3 lg:border-b-0 lg:border-r">
-        <label className="flex items-center gap-2 rounded-lg border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs text-[var(--ink-secondary)]">
-          <Search className="h-3.5 w-3.5" />
-          <input
-            aria-label="Filtrar bonos"
-            placeholder="Filtrar bonos…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="w-full bg-transparent text-[var(--ink-primary)] outline-none"
-          />
-        </label>
-        <div className="flex flex-wrap gap-1">
-          {WATCH_FAMILIES.map((f) => (
-            <button
-              key={f.key}
-              type="button"
-              onClick={() => {
-                setFamily(f.key);
-                setFocus(null);
-                setTargetTir(null);
-              }}
-              aria-pressed={f.key === family}
-              className={`cursor-pointer rounded-md px-2 py-1 text-[11px] font-semibold ${
-                f.key === family
-                  ? "accent-solid"
-                  : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex max-h-[560px] flex-col gap-0.5 overflow-y-auto">
-          {list.length === 0 && <EmptyNote>Sin bonos con precio en esta familia.</EmptyNote>}
-          {list.map((v) => {
-            const isSel = selected?.bond.ticker === v.bond.ticker;
-            const chg = v.quote?.pctChange ?? null;
-            const y = yieldOf(v);
-            return (
-              <button
-                key={v.bond.ticker}
-                type="button"
-                onClick={() => {
-                  setFocus(v.bond.ticker);
-                  setTargetTir(null);
-                }}
-                className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left ${
-                  isSel
-                    ? "bg-[var(--surface-subtle)] shadow-[inset_2px_0_0_var(--brand-accent)]"
-                    : "hover:bg-[var(--surface-subtle)]"
-                }`}
-              >
-                <span className="flex flex-col">
-                  <span className="font-mono text-xs font-semibold text-[var(--ink-primary)]">{v.bond.ticker}</span>
-                  <span className="text-[11px] text-[var(--ink-secondary)]">TIR {formatPct(y, 1)}</span>
-                </span>
-                <span className="flex flex-col items-end font-mono tabular-nums">
-                  <span className="text-xs text-[var(--ink-primary)]">{formatNumberAR(v.marketPrice, 2)}</span>
-                  <span
-                    className="text-[11px]"
-                    style={{ color: chg === null ? "var(--ink-rail-muted)" : chg >= 0 ? "var(--signal-pos)" : "var(--signal-neg)" }}
-                  >
-                    {formatPct(chg, 2, true)}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </aside>
-
-      {/* Ficha */}
-      <main className="flex min-w-0 flex-col gap-4 p-4">
-        {!selected ? (
-          <EmptyNote>Elegí un bono de la lista.</EmptyNote>
-        ) : (
-          <>
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div className="flex flex-col gap-1">
-                <span className="text-xs text-[var(--ink-secondary)]">
-                  {selected.bond.name}
-                  {selected.bond.law ? ` · Ley ${selected.bond.law === "NY" ? "NY" : "Arg"}` : ""}
-                </span>
-                <div className="flex items-baseline gap-3">
-                  <span className="font-mono text-2xl font-semibold text-[var(--ink-primary)]">{selected.bond.ticker}</span>
-                  <span className="font-mono text-2xl font-semibold tabular-nums text-[var(--ink-primary)]">
-                    {formatNumberAR(selected.marketPrice, 2)}
-                  </span>
-                  <span className="text-xs text-[var(--ink-secondary)]">
-                    {selected.displayCurrency} c/100 VN
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                {edge !== null && (
-                  <span
-                    className="rounded-md border px-2 py-1 text-[11px] font-bold uppercase tracking-wide"
-                    style={{
-                      borderColor: edge >= 0 ? CHEAP_COLOR : RICH_COLOR,
-                      color: edge >= 0 ? CHEAP_COLOR : RICH_COLOR,
-                    }}
-                  >
-                    {edge >= 0 ? "Barato" : "Caro"} {formatPct(edge, 2, true)} vs modelo
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => onOpenDrawer(selected.bond.ticker)}
-                  className="cursor-pointer rounded-lg border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
-                >
-                  Abrir ficha completa
-                </button>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3 rounded-lg border border-[var(--border-hairline)] px-4 py-3 sm:grid-cols-4">
-              {[
-                ["TIR", formatPct(yieldOf(selected), 2)],
-                ["Duración mod.", formatNumberAR(selected.modifiedDuration, 2)],
-                ["Paridad", formatPct(selected.parityPct, 1)],
-                ["Valor presente", formatNumberAR(selected.presentValue, 2)],
-              ].map(([k, val]) => (
-                <div key={k} className="flex flex-col gap-1">
-                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">{k}</span>
-                  <span className="font-mono text-lg font-semibold tabular-nums text-[var(--ink-primary)]">{val}</span>
-                </div>
-              ))}
-            </div>
-            <section className="min-w-0">
-              <BondFlowsChart valuation={selected} />
-            </section>
-          </>
-        )}
-      </main>
-
-      {/* Ejecución */}
-      <aside className="flex flex-col gap-5 border-t border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-4 lg:border-l lg:border-t-0">
-        <span className="font-mono text-[11px] font-semibold tracking-wider text-[var(--brand-accent)]">EJECUCIÓN</span>
-        {selected && tir !== null ? (
-          <section className="-mt-3 flex flex-col gap-2">
-            <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Escenario de TIR objetivo</h3>
-            <label className="flex justify-between text-xs text-[var(--ink-secondary)]" htmlFor="lab-target-tir">
-              TIR a la que comprime
-              <strong className="font-mono text-[var(--ink-primary)]">{formatPct(tir, 1)}</strong>
-            </label>
-            <input
-              id="lab-target-tir"
-              type="range"
-              min={Math.max(0, Math.floor((baseTir ?? tir) - 6))}
-              max={Math.ceil((baseTir ?? tir) + 6)}
-              step={0.1}
-              value={tir}
-              onChange={(e) => setTargetTir(Number(e.target.value))}
-              className="w-full accent-[var(--brand-accent)]"
-            />
-            <div className="flex justify-between text-xs">
-              <span className="text-[var(--ink-secondary)]">Precio implícito</span>
-              <span className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
-                {formatNumberAR(impliedPx, 2)} ({formatPct(pxChange, 1, true)})
-              </span>
-            </div>
-          </section>
-        ) : (
-          <p className="-mt-3 text-xs text-[var(--ink-secondary)]">Sin TIR para simular.</p>
-        )}
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Sensibilidad a la tasa</h3>
-          {shockRows.length === 0 ? (
-            <p className="text-xs text-[var(--ink-secondary)]">Sin sensibilidad calculada para este bono.</p>
-          ) : (
-            <table className="w-full text-xs tabular-nums">
-              <thead>
-                <tr className="text-[var(--ink-secondary)]">
-                  <th scope="col" className="py-1.5 text-left font-medium">Escenario</th>
-                  <th scope="col" className="py-1.5 text-right font-medium">Precio</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shockRows.map(([k, val]) => (
-                  <tr key={k as string} className="border-t border-[var(--border-hairline)]">
-                    <td className="py-1.5 text-[var(--ink-primary)]">{k}</td>
-                    <td
-                      className="py-1.5 text-right font-mono"
-                      style={{ color: (val as number) >= 0 ? "var(--signal-pos)" : "var(--signal-neg)" }}
-                    >
-                      {formatPct(val as number, 1, true)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Checklist pre-operación</h3>
-          <ul className="flex flex-col gap-2">
-            {checks.map((c) => (
-              <li key={c.label} className="flex items-start gap-2 text-xs leading-snug text-[var(--ink-primary)]">
-                <span
-                  aria-hidden="true"
-                  className="mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-bold"
-                  style={{
-                    borderColor: c.ok ? "var(--signal-pos)" : "var(--signal-warn)",
-                    backgroundColor: c.ok ? "var(--signal-pos)" : "transparent",
-                    color: c.ok ? "var(--brand-ink-on)" : "var(--signal-warn)",
-                  }}
-                >
-                  {c.ok ? "✓" : "!"}
-                </span>
-                <span>
-                  <span className="sr-only">{c.ok ? "Cumple: " : "Revisar: "}</span>
-                  {c.label}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-        {selected && (
-          <button
-            type="button"
-            onClick={() => onOpenDrawer(selected.bond.ticker)}
-            className="accent-solid mt-auto cursor-pointer rounded-lg px-3 py-2.5 text-sm font-bold"
-          >
-            Simular operación
-          </button>
-        )}
-      </aside>
-    </div>
-  );
-}

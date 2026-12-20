@@ -1,0 +1,75 @@
+{
+  "asOfLabel": "Referencia periódica editable (no es cotización en vivo)",
+  "peers": [
+    {
+      "country": "Ecuador",
+      "rating": "CCC+",
+      "embiBps": 1150,
+      "yield5yPct": 11.8,
+      "yield10yPct": 11.2,
+      "note": "Riesgo político/fiscal similar en tramo especulativo"
+    },
+    {
+      "country": "El Salvador",
+      "rating": "B−",
+      "embiBps": 560,
+      "yield5yPct": 9.4,
+      "yield10yPct": 9.6,
+      "note": "Programa fiscal y reperfilamiento reciente"
+    },
+    {
+      "country": "Egipto",
+      "rating": "B−",
+      "embiBps": 540,
+      "yield5yPct": 8.9,
+      "yield10yPct": 10.1,
+      "note": "Respaldo bilateral / FMI en consolidación"
+    },
+    {
+      "country": "Nigeria",
+      "rating": "B−",
+      "embiBps": 510,
+      "yield5yPct": 8.6,
+      "yield10yPct": 9.5,
+      "note": "Reformas monetarias y acceso a mercado"
+    },
+    {
+      "country": "Turquía",
+      "rating": "BB−",
+      "embiBps": 280,
+      "yield5yPct": 6.4,
+      "yield10yPct": 7.2,
+      "note": "Referente de compresión con ortodoxia sostenida"
+    },
+    {
+      "country": "Brasil",
+      "rating": "BB",
+      "embiBps": 210,
+      "yield5yPct": 5.6,
+      "yield10yPct": 6.5,
+      "note": "Ancla regional grado sub-inversión alto"
+    }
+  ],
+  "ratingAnchors": [
+    {
+      "rating": "CCC",
+      "label": "CCC",
+      "targetTirPct": 12.5
+    },
+    {
+      "rating": "B-",
+      "label": "B−",
+      "targetTirPct": 9.3
+    },
+    {
+      "rating": "B",
+      "label": "B",
+      "targetTirPct": 8.1
+    },
+    {
+      "rating": "BB-",
+      "label": "BB−",
+      "targetTirPct": 6.9
+    }
+  ]
+}

@@ -22,6 +22,7 @@ import type {
   ProvincialBondItem,
   UsdPriceBasis,
   UsdYieldConvention,
+  UstCurvePoint,
 } from "@/types/turbonos";
 import { oneWayCostBps } from "@/engine/executionEngine";
 import {
@@ -50,6 +51,7 @@ interface FamilyMonitorViewProps {
   onToggleFavorite: (ticker: string) => void;
   tamarSpotTNA: number;
   caucion1dTna?: number | null;
+  ustCurve?: UstCurvePoint[];
   ustSpreads?: Record<string, { ustYieldPct: number; spreadOverUstBps: number }>;
   /** Z-spread sobre la curva UST cero cupón, en pb. */
   zSpreads?: Record<string, number>;
@@ -101,6 +103,7 @@ export function FamilyMonitorView({
   onToggleFavorite,
   tamarSpotTNA,
   caucion1dTna,
+  ustCurve,
   ustSpreads,
   zSpreads,
   corporateRows,
@@ -1256,7 +1259,11 @@ export function FamilyMonitorView({
       )}
 
       {family === "SOBERANOS" && sovSubTab === "risk" && (
-        <DistressedPanel valuations={valuations} onSelectBond={onSelectBond} />
+        <DistressedPanel
+          valuations={valuations}
+          ustCurve={ustCurve}
+          onSelectBond={onSelectBond}
+        />
       )}
 
       {historyData &&

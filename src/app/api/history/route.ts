@@ -6,6 +6,7 @@ import {
   computeLiveFxSnapshot,
 } from "@/engine/analyticsEngine";
 import {
+  computeImpliedTEA,
   createGlobalFromRem,
   getTodayBuenosAiresISO,
   valuateCatalog,
@@ -14,7 +15,9 @@ import { buildHistoryPayload } from "@/engine/historyEngine";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import { readStoredSnapshots } from "@/lib/historyStore";
 import type {
+  BondValuation,
   BondsCatalogFile,
+  DailyMarketSnapshot,
   HistoryRange,
   MarketQuote,
   RemDefaults,
@@ -75,6 +78,124 @@ async function fetchLiveQuotes(): Promise<Record<string, MarketQuote>> {
   return quotes;
 }
 
+const BACKFILL_MAP: Array<{ catalogTicker: string; data912Ticker: string; isUsd: boolean }> = [
+  { catalogTicker: "AL29", data912Ticker: "AL29D", isUsd: true },
+  { catalogTicker: "GD29", data912Ticker: "GD29D", isUsd: true },
+  { catalogTicker: "AL30", data912Ticker: "AL30D", isUsd: true },
+  { catalogTicker: "GD30", data912Ticker: "GD30D", isUsd: true },
+  { catalogTicker: "AL35", data912Ticker: "AL35D", isUsd: true },
+  { catalogTicker: "GD35", data912Ticker: "GD35D", isUsd: true },
+  { catalogTicker: "AE38", data912Ticker: "AE38D", isUsd: true },
+  { catalogTicker: "GD38", data912Ticker: "GD38D", isUsd: true },
+  { catalogTicker: "AL41", data912Ticker: "AL41D", isUsd: true },
+  { catalogTicker: "GD41", data912Ticker: "GD41D", isUsd: true },
+  { catalogTicker: "GD46", data912Ticker: "GD46D", isUsd: true },
+  { catalogTicker: "TX28", data912Ticker: "TX28", isUsd: false },
+  { catalogTicker: "DICP", data912Ticker: "DICP", isUsd: false },
+  { catalogTicker: "CUAP", data912Ticker: "CUAP", isUsd: false },
+];
+
+interface RawData912HistPoint {
+  date?: string;
+  c?: number | string | null;
+  v?: number | string | null;
+}
+
+async function fetchBackfillSeries(
+  data912Ticker: string
+): Promise<Array<{ date: string; close: number; volumeArsM: number | null }>> {
+  try {
+    const res = await fetch(`https://data912.com/historical/bonds/${data912Ticker}`, {
+      headers: { Accept: "application/json", "User-Agent": "TURBONOS/1.0" },
+      next: { revalidate: 3600 },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return [];
+    const data: unknown = await res.json();
+    if (!Array.isArray(data)) return [];
+    const out: Array<{ date: string; close: number; volumeArsM: number | null }> = [];
+    for (const row of data as RawData912HistPoint[]) {
+      if (typeof row?.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) continue;
+      const close = posOrNull(row.c);
+      if (close === null) continue;
+      const volRaw = posOrNull(row.v);
+      out.push({
+        date: row.date,
+        close,
+        volumeArsM: volRaw !== null ? Number((volRaw / 1_000_000).toFixed(2)) : null,
+      });
+    }
+    return out.slice(-252);
+  } catch {
+    return [];
+  }
+}
+
+async function buildBackfillSnapshots(
+  valuations: BondValuation[]
+): Promise<DailyMarketSnapshot[]> {
+  const valMap = new Map(valuations.map((v) => [v.bond.ticker, v]));
+  const byDate = new Map<string, DailyMarketSnapshot>();
+
+  for (let i = 0; i < BACKFILL_MAP.length; i += 5) {
+    const batch = BACKFILL_MAP.slice(i, i + 5);
+    const results = await Promise.all(
+      batch.map(async (item) => ({
+        item,
+        pts: await fetchBackfillSeries(item.data912Ticker),
+      }))
+    );
+
+    for (const { item, pts } of results) {
+      const val = valMap.get(item.catalogTicker);
+      if (!val || pts.length === 0) continue;
+
+      const latestMs = Date.parse(`${pts[pts.length - 1].date}T12:00:00Z`);
+      for (const pt of pts) {
+        let yieldPct: number | null = null;
+        if (item.isUsd && val.projectedFlows.length > 0) {
+          const daysBack = Math.max(
+            0,
+            Math.round((latestMs - Date.parse(`${pt.date}T12:00:00Z`)) / 86_400_000)
+          );
+          const shiftedFlows = val.projectedFlows.map((f) => ({
+            daysFromSettlement: f.daysFromSettlement + daysBack,
+            nominalAmount: f.nominalAmount,
+          }));
+          const solved = computeImpliedTEA(shiftedFlows, pt.close);
+          if (solved !== null && Number.isFinite(solved) && solved > -20 && solved < 120) {
+            yieldPct = Number(solved.toFixed(3));
+          }
+        }
+
+        let snap = byDate.get(pt.date);
+        if (!snap) {
+          snap = {
+            date: pt.date,
+            capturedAt: `${pt.date}T20:00:00.000Z`,
+            mep: null,
+            ccl: null,
+            embiBps: null,
+            caucion1dTna: null,
+            ggalPctChange: null,
+            familyVolumesArsM: {},
+            bonds: {},
+          };
+          byDate.set(pt.date, snap);
+        }
+        snap.bonds[item.catalogTicker] = {
+          price: pt.close,
+          yieldPct,
+          spreadVsCurveBps: null,
+          volumeArsM: pt.volumeArsM,
+        };
+      }
+    }
+  }
+
+  return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const rangeParam = url.searchParams.get("range");
@@ -119,8 +240,20 @@ export async function GET(req: Request) {
     spreadByTicker[v.bond.ticker] = cross.metricsByTicker[v.bond.ticker]?.spreadVsCurveBps ?? null;
   }
 
+  let mergedSnapshots = stored.snapshots;
+  if (stored.snapshots.length < 20) {
+    const backfill = await buildBackfillSnapshots(valuations);
+    const byDate = new Map<string, DailyMarketSnapshot>();
+    for (const s of backfill) byDate.set(s.date, s);
+    for (const s of stored.snapshots) {
+      const prev = byDate.get(s.date);
+      byDate.set(s.date, prev ? { ...prev, ...s, bonds: { ...prev.bonds, ...s.bonds } } : s);
+    }
+    mergedSnapshots = Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+  }
+
   const payload = buildHistoryPayload({
-    snapshots: stored.snapshots,
+    snapshots: mergedSnapshots,
     backend: stored.backend,
     valuations,
     volumeAnalytics,

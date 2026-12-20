@@ -60,6 +60,7 @@ import { CanjeArbitragePanel, NetYieldPanel } from "./ExecutionPanels";
 import { LeveragePanel } from "./RiskPanels";
 import { CurvePortfolioPanel } from "./CurvePortfolioPanel";
 import { CiVs24Calculator, PreTradeChecklist, StrategySignalsBoard } from "./DecisionPanels";
+import { RelativeValuePanel } from "./RelativeValuePanel";
 import { computeStrategySignals } from "@/engine/decisionEngine";
 
 interface StrategiesViewProps {
@@ -92,6 +93,7 @@ interface StrategiesViewProps {
 
 export type StrategyTab =
   | "signals"
+  | "relative_value"
   | "bei"
   | "deval"
   | "carry"
@@ -270,6 +272,7 @@ export function StrategiesView({
               </span>
               {(
                 [
+                  { id: "relative_value" as const, label: "Valor relativo (Z)", icon: LineChart },
                   { id: "synthetics" as const, label: "Sintéticos (DL + ROFEX)", icon: Activity },
                   { id: "bei" as const, label: "Inflación (BEI)", icon: Percent },
                   { id: "deval" as const, label: "Deval. Implícita", icon: TrendingUp },
@@ -338,6 +341,7 @@ export function StrategiesView({
 
       {/* SEMÁFORO DE ESTRATEGIAS */}
       {subTab === "signals" && <StrategySignalsBoard signals={strategySignals} />}
+      {subTab === "relative_value" && <RelativeValuePanel />}
 
       {/* CONTADO INMEDIATO VS 24 HS */}
       {subTab === "plazos" && (

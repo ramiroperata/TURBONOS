@@ -1,0 +1,409 @@
+/**
+ * Motor puro de Valor Relativo con historia real:
+ * - Z-scores móviles causales (out-of-sample) y bandas ±1σ / ±2σ.
+ * - Vida media de reversión a la media (proceso Ornstein-Uhlenbeck por OLS).
+ * - Universo de spreads: legislación (GD vs AL), ratios de paridad, butterflies,
+ *   canje CCL/MEP, relativo CER y riesgo país (EMBI).
+ */
+
+export type RelativeValueCategory =
+  | "legislation"
+  | "parity_ratio"
+  | "butterfly"
+  | "fx_canje"
+  | "cer_relative"
+  | "macro";
+
+export interface HistoricalPricePoint {
+  date: string;
+  close: number;
+}
+
+export interface RelativeValuePoint {
+  date: string;
+  value: number;
+  mean: number | null;
+  std: number | null;
+  upper1: number | null;
+  lower1: number | null;
+  upper2: number | null;
+  lower2: number | null;
+  zScore: number | null;
+}
+
+export interface RelativeValueSeries {
+  id: string;
+  label: string;
+  category: RelativeValueCategory;
+  unit: "%" | "ratio" | "pts" | "pb";
+  description: string;
+  legs: string[];
+  windowDays: number;
+  totalPoints: number;
+  latestDate: string | null;
+  currentValue: number | null;
+  mean: number | null;
+  std: number | null;
+  zScore: number | null;
+  percentile: number | null;
+  halfLifeDays: number | null;
+  signal: "rich" | "cheap" | "neutral" | "nodata";
+  signalLabel: string;
+  points: RelativeValuePoint[];
+}
+
+export interface RelativeValueApiResponse {
+  source: "data912_historical" | "partial" | "empty";
+  updatedAt: string;
+  windowDays: number;
+  series: RelativeValueSeries[];
+  tickersLoaded: string[];
+}
+
+const MIN_WINDOW_OBS = 20;
+
+/**
+ * Estima la vida media de reversión (en ruedas) mediante OLS sobre:
+ * Δx_t = α + β * x_{t-1} + ε_t
+ * Si β < 0 y 1 + β > 0, half-life = -ln(2) / ln(1 + β).
+ */
+export function computeMeanReversionHalfLife(values: number[]): number | null {
+  const clean = values.filter((v) => Number.isFinite(v));
+  if (clean.length < 30) return null;
+
+  const n = clean.length - 1;
+  let sumX = 0;
+  let sumY = 0;
+  for (let i = 0; i < n; i++) {
+    sumX += clean[i];
+    sumY += clean[i + 1] - clean[i];
+  }
+  const meanX = sumX / n;
+  const meanY = sumY / n;
+
+  let cov = 0;
+  let varX = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = clean[i] - meanX;
+    const dy = clean[i + 1] - clean[i] - meanY;
+    cov += dx * dy;
+    varX += dx * dx;
+  }
+  if (varX <= 1e-12) return null;
+
+  const beta = cov / varX;
+  if (!(beta < -0.001) || 1 + beta <= 0) return null;
+
+  const halfLife = -Math.log(2) / Math.log(1 + beta);
+  if (!Number.isFinite(halfLife) || halfLife <= 0) return null;
+  return Number(Math.min(250, Math.max(1, halfLife)).toFixed(1));
+}
+
+function signalLabelFor(
+  category: RelativeValueCategory,
+  signal: RelativeValueSeries["signal"],
+  legs: string[]
+): string {
+  if (signal === "nodata") return "Historia insuficiente";
+  if (signal === "neutral") return "En rango";
+  if (category === "legislation" && legs.length >= 2) {
+    return signal === "rich"
+      ? `Prima NY cara (ir a ${legs[1]})`
+      : `Prima NY barata (ir a ${legs[0]})`;
+  }
+  if (category === "fx_canje") {
+    return signal === "rich" ? "Canje caro (alto)" : "Canje barato (bajo)";
+  }
+  if (category === "macro") {
+    return signal === "rich" ? "Riesgo país alto vs media" : "Riesgo país comprimido";
+  }
+  return signal === "rich" ? "Spread caro (+σ)" : "Spread barato (−σ)";
+}
+
+export function buildRelativeValueSeries(params: {
+  id: string;
+  label: string;
+  category: RelativeValueCategory;
+  unit: RelativeValueSeries["unit"];
+  description: string;
+  legs: string[];
+  rawPoints: Array<{ date: string; value: number }>;
+  windowDays: number;
+  maxReturnPoints?: number;
+}): RelativeValueSeries {
+  const {
+    id,
+    label,
+    category,
+    unit,
+    description,
+    legs,
+    rawPoints,
+    windowDays,
+    maxReturnPoints = 320,
+  } = params;
+
+  const sorted = [...rawPoints]
+    .filter((p) => Number.isFinite(p.value))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const points: RelativeValuePoint[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const start = Math.max(0, i - windowDays);
+    // Ventana causal (no incluye el punto i para evitar look-ahead en z-score)
+    const slice = sorted.slice(start, i);
+    if (slice.length < MIN_WINDOW_OBS) {
+      points.push({
+        date: sorted[i].date,
+        value: Number(sorted[i].value.toFixed(4)),
+        mean: null,
+        std: null,
+        upper1: null,
+        lower1: null,
+        upper2: null,
+        lower2: null,
+        zScore: null,
+      });
+      continue;
+    }
+    const mean = slice.reduce((a, p) => a + p.value, 0) / slice.length;
+    const variance =
+      slice.reduce((a, p) => a + Math.pow(p.value - mean, 2), 0) /
+      Math.max(1, slice.length - 1);
+    const std = Math.sqrt(variance);
+    const zScore = std > 1e-8 ? (sorted[i].value - mean) / std : 0;
+
+    points.push({
+      date: sorted[i].date,
+      value: Number(sorted[i].value.toFixed(4)),
+      mean: Number(mean.toFixed(4)),
+      std: Number(std.toFixed(4)),
+      upper1: Number((mean + std).toFixed(4)),
+      lower1: Number((mean - std).toFixed(4)),
+      upper2: Number((mean + 2 * std).toFixed(4)),
+      lower2: Number((mean - 2 * std).toFixed(4)),
+      zScore: Number(zScore.toFixed(2)),
+    });
+  }
+
+  const latest = points[points.length - 1] ?? null;
+  const recentRaw = sorted.slice(-windowDays).map((p) => p.value);
+  let percentile: number | null = null;
+  if (latest && recentRaw.length >= MIN_WINDOW_OBS) {
+    const below = recentRaw.filter((v) => v < latest.value).length;
+    percentile = Number(((below / recentRaw.length) * 100).toFixed(1));
+  }
+
+  const halfLifeDays = computeMeanReversionHalfLife(recentRaw);
+
+  let signal: RelativeValueSeries["signal"] = "nodata";
+  if (latest && latest.zScore !== null) {
+    if (latest.zScore >= 1.5) signal = "rich";
+    else if (latest.zScore <= -1.5) signal = "cheap";
+    else signal = "neutral";
+  }
+
+  return {
+    id,
+    label,
+    category,
+    unit,
+    description,
+    legs,
+    windowDays,
+    totalPoints: sorted.length,
+    latestDate: latest?.date ?? null,
+    currentValue: latest?.value ?? null,
+    mean: latest?.mean ?? null,
+    std: latest?.std ?? null,
+    zScore: latest?.zScore ?? null,
+    percentile,
+    halfLifeDays,
+    signal,
+    signalLabel: signalLabelFor(category, signal, legs),
+    points: points.slice(-maxReturnPoints),
+  };
+}
+
+function toDateMap(series?: HistoricalPricePoint[]): Map<string, number> {
+  const map = new Map<string, number>();
+  if (!series) return map;
+  for (const pt of series) {
+    if (pt.date && Number.isFinite(pt.close) && pt.close > 0) {
+      map.set(pt.date, pt.close);
+    }
+  }
+  return map;
+}
+
+function alignAndCompute(
+  maps: Array<Map<string, number>>,
+  fn: (vals: number[]) => number | null
+): Array<{ date: string; value: number }> {
+  if (maps.length === 0) return [];
+  const baseDates = Array.from(maps[0].keys()).sort();
+  const out: Array<{ date: string; value: number }> = [];
+  for (const date of baseDates) {
+    const vals: number[] = [];
+    let ok = true;
+    for (const m of maps) {
+      const v = m.get(date);
+      if (v === undefined || !Number.isFinite(v) || v <= 0) {
+        ok = false;
+        break;
+      }
+      vals.push(v);
+    }
+    if (!ok) continue;
+    const computed = fn(vals);
+    if (computed !== null && Number.isFinite(computed)) {
+      out.push({ date, value: computed });
+    }
+  }
+  return out;
+}
+
+export function computeRelativeValueUniverse(params: {
+  pricesByTicker: Record<string, HistoricalPricePoint[]>;
+  embiSeries: Array<{ date: string; value: number }>;
+  windowDays: number;
+}): RelativeValueSeries[] {
+  const { pricesByTicker, embiSeries, windowDays } = params;
+  const mapOf = (tk: string) => toDateMap(pricesByTicker[tk]);
+
+  const series: RelativeValueSeries[] = [];
+
+  // 1. Spreads de legislación (GD vs AL/AE en USD MEP)
+  const legPairs: Array<[string, string]> = [
+    ["GD29D", "AL29D"],
+    ["GD30D", "AL30D"],
+    ["GD35D", "AL35D"],
+    ["GD38D", "AE38D"],
+    ["GD41D", "AL41D"],
+  ];
+  for (const [ny, arg] of legPairs) {
+    const raw = alignAndCompute([mapOf(ny), mapOf(arg)], ([pNy, pArg]) => (pNy / pArg - 1) * 100);
+    if (raw.length >= MIN_WINDOW_OBS) {
+      const shortNy = ny.replace(/D$/, "");
+      const shortArg = arg.replace(/D$/, "");
+      series.push(
+        buildRelativeValueSeries({
+          id: `leg-${shortNy}-${shortArg}`,
+          label: `${shortNy} vs ${shortArg}`,
+          category: "legislation",
+          unit: "%",
+          description: `Prima en precio (%) de ${shortNy} (Ley NY) sobre ${shortArg} (Ley ARG).`,
+          legs: [shortNy, shortArg],
+          rawPoints: raw,
+          windowDays,
+        })
+      );
+    }
+  }
+
+  // 2. Ratios de paridad / precio entre tramos
+  const ratioPairs: Array<[string, string, string]> = [
+    ["AL30D", "AL35D", "Corto vs largo Ley ARG."],
+    ["GD30D", "GD35D", "Corto vs largo Ley NY."],
+    ["GD35D", "GD41D", "Cupón bajo vs cupón alto (Ley NY)."],
+    ["GD38D", "GD35D", "Indenture 2005 (GD38) vs 2016 (GD35)."],
+  ];
+  for (const [a, b, desc] of ratioPairs) {
+    const raw = alignAndCompute([mapOf(a), mapOf(b)], ([pa, pb]) => pa / pb);
+    if (raw.length >= MIN_WINDOW_OBS) {
+      const sa = a.replace(/D$/, "");
+      const sb = b.replace(/D$/, "");
+      series.push(
+        buildRelativeValueSeries({
+          id: `ratio-${sa}-${sb}`,
+          label: `${sa} / ${sb}`,
+          category: "parity_ratio",
+          unit: "ratio",
+          description: `Ratio de precios ${sa}/${sb}. ${desc}`,
+          legs: [sa, sb],
+          rawPoints: raw,
+          windowDays,
+        })
+      );
+    }
+  }
+
+  // 3. Butterflies de precio (2 * Medio - (Corto + Largo))
+  const flies: Array<[string, string, string]> = [
+    ["GD30D", "GD35D", "GD41D"],
+    ["AL30D", "AL35D", "AL41D"],
+    ["GD35D", "GD38D", "GD46D"],
+  ];
+  for (const [s, m, l] of flies) {
+    const raw = alignAndCompute([mapOf(s), mapOf(m), mapOf(l)], ([ps, pm, pl]) => 2 * pm - (ps + pl));
+    if (raw.length >= MIN_WINDOW_OBS) {
+      const ss = s.replace(/D$/, "");
+      const sm = m.replace(/D$/, "");
+      const sl = l.replace(/D$/, "");
+      series.push(
+        buildRelativeValueSeries({
+          id: `fly-${ss}-${sm}-${sl}`,
+          label: `Fly ${ss}/${sm}/${sl}`,
+          category: "butterfly",
+          unit: "pts",
+          description: `Butterfly 2×${sm} − (${ss} + ${sl}) en dólares.`,
+          legs: [ss, sm, sl],
+          rawPoints: raw,
+          windowDays,
+        })
+      );
+    }
+  }
+
+  // 4. Canje implícito CCL / MEP (AL30D / AL30C - 1)
+  const canjeRaw = alignAndCompute([mapOf("AL30D"), mapOf("AL30C")], ([pD, pC]) => (pD / pC - 1) * 100);
+  if (canjeRaw.length >= MIN_WINDOW_OBS) {
+    series.push(
+      buildRelativeValueSeries({
+        id: "fx-canje-al30",
+        label: "Canje CCL / MEP (AL30)",
+        category: "fx_canje",
+        unit: "%",
+        description: "Costo implícito (%) de convertir dólar MEP a Cable vía AL30D/AL30C.",
+        legs: ["AL30D", "AL30C"],
+        rawPoints: canjeRaw,
+        windowDays,
+      })
+    );
+  }
+
+  // 5. Relativo CER (TX28 / DICP)
+  const cerRaw = alignAndCompute([mapOf("TX28"), mapOf("DICP")], ([pA, pB]) => (pA / pB) * 100);
+  if (cerRaw.length >= MIN_WINDOW_OBS) {
+    series.push(
+      buildRelativeValueSeries({
+        id: "cer-tx28-dicp",
+        label: "CER TX28 / DICP (×100)",
+        category: "cer_relative",
+        unit: "pts",
+        description: "Precio relativo del tramo medio CER (TX28) frente al largo (DICP).",
+        legs: ["TX28", "DICP"],
+        rawPoints: cerRaw,
+        windowDays,
+      })
+    );
+  }
+
+  // 6. Macro: Riesgo País (EMBI)
+  if (embiSeries.length >= MIN_WINDOW_OBS) {
+    series.push(
+      buildRelativeValueSeries({
+        id: "macro-embi",
+        label: "Riesgo País (EMBI)",
+        category: "macro",
+        unit: "pb",
+        description: "Índice de spread soberano argentino (EMBI+) en puntos básicos.",
+        legs: ["EMBI"],
+        rawPoints: embiSeries.slice(-600),
+        windowDays,
+      })
+    );
+  }
+
+  return series.sort((a, b) => Math.abs(b.zScore ?? -1) - Math.abs(a.zScore ?? -1));
+}

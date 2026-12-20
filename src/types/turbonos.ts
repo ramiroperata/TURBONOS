@@ -29,12 +29,29 @@ export interface MarketQuote {
   operationsCount?: number | null;
   /** true si la cotización no vino del feed sino que se derivó (p. ej. especie C desde la D por canje). */
   isDerived?: boolean;
+  quoteSource?: "data912" | "bymadata";
+  /** true si la especie no tuvo operaciones/volumen hoy o no tiene puntas bid/ask. */
+  isStaleOrIlliquid?: boolean;
+  stalenessReason?: "no_volume_today" | "no_two_sided_book" | null;
+}
+
+export interface UncatalogedTickerInfo {
+  ticker: string;
+  last: number | null;
+  bid: number | null;
+  ask: number | null;
+  volume: number | null;
+  operationsCount: number | null;
+  feed: "arg_bonds" | "arg_notes" | "bymadata";
 }
 
 export interface PricesApiResponse {
-  source: "data912" | "pyrofex";
+  source: "data912" | "bymadata" | "data912+bymadata" | "pyrofex";
   updatedAt: string;
   quotes: Record<string, MarketQuote>;
+  fallbackUsed?: boolean;
+  staleCount?: number;
+  uncatalogedTickers?: UncatalogedTickerInfo[];
 }
 
 export interface DailySeriesPoint {
@@ -1090,6 +1107,78 @@ export interface PortfolioAnalytics {
     sharePct: number;
   }>;
   upcomingCashflows: PortfolioCashflowItem[];
+  next12mArs: number;
+  next12mUsd: number;
+}
+
+export interface PortfolioTrade {
+  id: string;
+  /** Fecha de concertación/liquidación (YYYY-MM-DD) */
+  date: string;
+  side: "BUY" | "SELL";
+  ticker: string;
+  species: CalculatorSpecies;
+  nominalVN: number;
+  /** Precio por cada 100 VN en la moneda de la especie */
+  pricePer100: number;
+  /** Comisión total de la operación (%) */
+  feePct: number;
+  /** Tipo de cambio MEP histórico en la fecha de la operación (para no mezclar FX con P&L de precio) */
+  fxMepAtTrade: number;
+  notes?: string;
+}
+
+export interface CollectedCashflowItem {
+  date: string;
+  ticker: string;
+  currency: "ARS" | "USD";
+  nominalHeld: number;
+  couponAmount: number;
+  principalAmount: number;
+  totalAmount: number;
+  amountArs: number;
+  amountUsd: number;
+}
+
+export interface PortfolioLedgerHolding extends PortfolioHoldingValuation {
+  costValueUsd: number | null;
+  unrealizedPnlUsd: number | null;
+  unrealizedPnlUsdPct: number | null;
+  avgCostPriceNative: number | null;
+  avgFxMep: number | null;
+  firstBuyDate: string | null;
+  isFromTrades: boolean;
+}
+
+export interface PortfolioLedgerAnalytics {
+  holdings: PortfolioLedgerHolding[];
+  totalValueArs: number;
+  totalValueUsd: number;
+  openCostArs: number;
+  openCostUsd: number;
+  unrealizedPnlArs: number;
+  unrealizedPnlUsd: number;
+  realizedPnlArs: number;
+  realizedPnlUsd: number;
+  totalFeesArs: number;
+  totalFeesUsd: number;
+  collectedCouponsArs: number;
+  collectedCouponsUsd: number;
+  collectedAmortArs: number;
+  collectedAmortUsd: number;
+  totalPnlArs: number;
+  totalPnlUsd: number;
+  totalReturnArsPct: number | null;
+  totalReturnUsdPct: number | null;
+  weightedModDuration: number | null;
+  weightedTirArsPct: number | null;
+  weightedTirUsdPct: number | null;
+  totalDv01Ars: number;
+  totalDv01Usd: number;
+  allocationByFamily: PortfolioAnalytics["allocationByFamily"];
+  allocationByCurrency: PortfolioAnalytics["allocationByCurrency"];
+  upcomingCashflows: PortfolioCashflowItem[];
+  collectedCashflows: CollectedCashflowItem[];
   next12mArs: number;
   next12mUsd: number;
 }

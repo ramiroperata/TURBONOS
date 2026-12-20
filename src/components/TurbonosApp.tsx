@@ -37,6 +37,7 @@ import type {
   OverridesByTicker,
   PortfolioPosition,
   PricesApiResponse,
+  PortfolioTrade,
   PrimaryConnectorConfig,
   ProvincialBondItem,
   RemDefaults,
@@ -46,6 +47,7 @@ import type {
   SyntheticsRofexOverrides,
   TickerOverride,
   TreasuryAuction,
+  UncatalogedTickerInfo,
   UsdPriceBasis,
   UsdYieldConvention,
 } from "@/types/turbonos";
@@ -82,7 +84,6 @@ import {
   DEFAULT_APP_DISCOUNT_MODE,
   type ExecutionPricingMode,
   type ScreenerSide,
-  type TestLayout,
   type UiLayout,
   type UiPrefs,
   clearGlobalScenario,
@@ -91,7 +92,9 @@ import {
   parseFavorites,
   parseGlobalScenario,
   parseOverridesByTicker,
+  addPortfolioTrade,
   parsePortfolio,
+  parsePortfolioTrades,
   parsePrimaryConfig,
   parseSyntheticsOverrides,
   parseUiPrefs,
@@ -101,12 +104,14 @@ import {
   readRawGlobalScenario,
   readRawOverridesByTicker,
   readRawPortfolio,
+  readRawPortfolioTrades,
   readRawPrimaryConfig,
   readRawSyntheticsOverrides,
   readRawUiPrefs,
   readScreenerSide,
   readStoredScenarioPrefs,
   removePortfolioPosition,
+  removePortfolioTrade,
   saveExecutionCosts,
   saveExecutionPricingMode,
   saveGlobalScenario,
@@ -132,18 +137,11 @@ import { VolumeView } from "./VolumeView";
 import { PortfolioView } from "./PortfolioView";
 import { CommandPalette } from "./CommandPalette";
 import { SettingsModal } from "./SettingsModal";
-import {
-  ChartHeroPanels,
-  GuidedSummary,
-  TestLayoutSwitcher,
-  ThreePaneWorkspace,
-  WorkspaceTopPanels,
-} from "./LayoutLab";
+import { ChartHeroPanels } from "./LayoutLab";
 import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
 import { computeZSpreads } from "@/engine/curveAnalyticsEngine";
 import {
   getCurveFamilyMeta,
-  isCurveFamilyKey,
   matchesCurveFamily,
   type CurveFamilyKey,
 } from "@/engine/curveSimulator";
@@ -226,6 +224,11 @@ export function TurbonosApp({
     readRawPortfolio,
     getServerNull
   );
+  const rawPortfolioTrades = useSyncExternalStore(
+    subscribeStorage,
+    readRawPortfolioTrades,
+    getServerNull
+  );
   const rawPrimaryConfig = useSyncExternalStore(
     subscribeStorage,
     readRawPrimaryConfig,
@@ -285,13 +288,6 @@ export function TurbonosApp({
   const handleChangeUiPrefs = useCallback((next: UiPrefs) => {
     saveUiPrefs(next);
   }, []);
-
-  const handleChangeTestLayout = useCallback(
-    (testLayout: TestLayout) => {
-      saveUiPrefs({ ...uiPrefs, testLayout });
-    },
-    [uiPrefs]
-  );
 
   const handleChangeLayout = useCallback(
     (layout: UiLayout) => {
@@ -369,6 +365,7 @@ export function TurbonosApp({
         }
         const validStrats: StrategyTab[] = [
           "signals",
+          "relative_value",
           "synthetics",
           "bei",
           "deval",
@@ -416,6 +413,10 @@ export function TurbonosApp({
     () => parsePortfolio(rawPortfolio),
     [rawPortfolio]
   );
+  const portfolioTrades = useMemo(
+    () => parsePortfolioTrades(rawPortfolioTrades),
+    [rawPortfolioTrades]
+  );
   const primaryConfig = useMemo(
     () => parsePrimaryConfig(rawPrimaryConfig),
     [rawPrimaryConfig]
@@ -432,6 +433,9 @@ export function TurbonosApp({
     [rawQuotes, catalog]
   );
   const [feedSource, setFeedSource] = useState<string>("data912");
+  const [staleCount, setStaleCount] = useState<number>(0);
+  const [uncatalogedTickers, setUncatalogedTickers] = useState<UncatalogedTickerInfo[]>([]);
+  const [showUncataloged, setShowUncataloged] = useState<boolean>(false);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [isLoadingQuotes, setIsLoadingQuotes] = useState<boolean>(true);
   const [feedError, setFeedError] = useState<string | null>(null);
@@ -522,6 +526,8 @@ export function TurbonosApp({
       const data = (await res.json()) as PricesApiResponse;
       setQuotes(data.quotes ?? {});
       setFeedSource(data.source ?? "data912");
+      setStaleCount(data.staleCount ?? 0);
+      setUncatalogedTickers(data.uncatalogedTickers ?? []);
       setUpdatedAt(data.updatedAt ?? new Date().toISOString());
       setFeedError(null);
     } catch (err) {
@@ -545,6 +551,8 @@ export function TurbonosApp({
         if (cancelled) return;
         setQuotes(data.quotes ?? {});
         setFeedSource(data.source ?? "data912");
+        setStaleCount(data.staleCount ?? 0);
+        setUncatalogedTickers(data.uncatalogedTickers ?? []);
         setUpdatedAt(data.updatedAt ?? new Date().toISOString());
         setFeedError(null);
       } catch (err) {
@@ -891,10 +899,10 @@ export function TurbonosApp({
 
   const layoutBFilteredValuations = useMemo(
     () =>
-      uiPrefs.testLayout === "B" && activeTab === "ALL"
+      activeTab === "ALL"
         ? valuations.filter((v) => matchesCurveFamily(v, layoutBCurve))
         : valuations,
-    [uiPrefs.testLayout, activeTab, valuations, layoutBCurve]
+    [activeTab, valuations, layoutBCurve]
   );
 
   const liveFx = useMemo(
@@ -1057,6 +1065,7 @@ export function TurbonosApp({
 
   const STRATEGY_RAIL_ITEMS: Array<{ key: StrategyTab; label: string }> = [
     { key: "signals", label: "Semáforo" },
+    { key: "relative_value", label: "Valor relativo (Z)" },
     { key: "synthetics", label: "Sintéticos (DL)" },
     { key: "bei", label: "Inflación (BEI)" },
     { key: "deval", label: "Deval. Implícita" },
@@ -1068,6 +1077,14 @@ export function TurbonosApp({
     { key: "neta", label: "TIR Neta" },
     { key: "curva", label: "Roll-Down" },
   ];
+
+  const handleAddPortfolioTrade = useCallback((trade: PortfolioTrade) => {
+    addPortfolioTrade(trade);
+  }, []);
+
+  const handleRemovePortfolioTrade = useCallback((id: string) => {
+    removePortfolioTrade(id);
+  }, []);
 
   const activeSectionTitle =
     workspaceView === "MONITOR"
@@ -1081,7 +1098,7 @@ export function TurbonosApp({
             : "Cartera";
 
   const feedStatusBadge = (
-    <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-xs">
+    <div className="relative flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-xs">
       <span
         className={`h-2 w-2 rounded-full ${
           feedError
@@ -1091,9 +1108,39 @@ export function TurbonosApp({
               : "bg-[var(--signal-pos)]"
         }`}
       />
-      <span className="hidden font-mono text-[11px] uppercase text-[var(--ink-secondary)] sm:inline">
-        {feedSource}
+      <span
+        className="hidden font-mono text-[11px] uppercase text-[var(--ink-secondary)] sm:inline"
+        title={
+          staleCount > 0
+            ? `${staleCount} especie(s) del catálogo sin rueda o sin puntas hoy`
+            : "Fuente de precios en vivo (con fallback automático a BYMA Open Data)"
+        }
+      >
+        {feedSource === "data912+bymadata"
+          ? "D912+BYMA"
+          : feedSource === "bymadata"
+            ? "BYMA"
+            : feedSource}
       </span>
+      {staleCount > 0 && (
+        <span
+          title={`${staleCount} especie(s) sin operaciones hoy o sin puntas`}
+          className="hidden rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[10px] font-semibold text-amber-400 md:inline"
+        >
+          {staleCount} s/r
+        </span>
+      )}
+      {uncatalogedTickers.length > 0 && (
+        <button
+          id="btn-uncataloged-tickers"
+          type="button"
+          onClick={() => setShowUncataloged((prev) => !prev)}
+          title="Ver tickers activos en el feed que todavía no están en el catálogo"
+          className="cursor-pointer rounded bg-[var(--brand-soft)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--brand-accent)] hover:opacity-90"
+        >
+          +{uncatalogedTickers.length} nuevos
+        </button>
+      )}
       <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
         {updatedAt ? formatTimeAR(updatedAt) : "cargando…"}
       </span>
@@ -1110,6 +1157,43 @@ export function TurbonosApp({
           className={`h-3.5 w-3.5 ${isLoadingQuotes ? "animate-spin" : ""}`}
         />
       </button>
+
+      {showUncataloged && uncatalogedTickers.length > 0 && (
+        <div
+          role="dialog"
+          aria-label="Tickers activos sin catalogar"
+          className="absolute right-0 top-full z-50 mt-2 w-80 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3 shadow-[var(--shadow-popover)]"
+        >
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--brand-accent)]">
+              Activos sin catalogar ({uncatalogedTickers.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowUncataloged(false)}
+              className="cursor-pointer text-[11px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            >
+              Cerrar
+            </button>
+          </div>
+          <p className="mb-2 text-[10.5px] text-[var(--ink-secondary)]">
+            Tickers con operaciones reales hoy en el feed que todavía no figuran en `bonds_catalog.json`.
+          </p>
+          <div className="max-h-56 space-y-1 overflow-y-auto font-mono text-[11px]">
+            {uncatalogedTickers.map((u) => (
+              <div
+                key={u.ticker}
+                className="flex items-center justify-between rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1"
+              >
+                <span className="font-bold text-[var(--ink-primary)]">{u.ticker}</span>
+                <span className="text-[10px] text-[var(--ink-secondary)]">
+                  {u.operationsCount ? `${u.operationsCount} ops` : u.feed}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 
@@ -1118,10 +1202,6 @@ export function TurbonosApp({
   const labProps = {
     valuations,
     analytics,
-    liveFx,
-    embiBps: effectiveEmbiBps ?? null,
-    tamarTna: headerTamarValue ?? null,
-    caucion1dTna: marketExtra?.caucion.d1Tna ?? null,
     onSelectBond: setSelectedTicker,
   };
 
@@ -1551,95 +1631,62 @@ export function TurbonosApp({
             </div>
           )}
 
-          {/* Layout Lab: selector A/B/C/D para probar cómo se ordena el Monitoreo */}
-          {workspaceView === "MONITOR" && (
-            <TestLayoutSwitcher
-              value={uiPrefs.testLayout}
-              onChange={handleChangeTestLayout}
-            />
+          {/* Strip horizontal de familias en Monitoreo (oculto en Todos, donde el selector único de curva reemplaza este strip) */}
+          {workspaceView === "MONITOR" && activeTab !== "ALL" && (
+            <nav
+              aria-label="Vistas de monitoreo por familia"
+              className={`flex gap-1 overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-card)] no-scrollbar ${
+                isRailLayout ? "lg:hidden" : ""
+              }`}
+            >
+              {NAV_TABS.map((tab) => {
+                const isActive = activeTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    id={`nav-tab-${tab.key.toLowerCase()}`}
+                    type="button"
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => navigateTo("MONITOR", tab.key)}
+                    className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      isActive
+                        ? "accent-solid shadow-xs"
+                        : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </nav>
           )}
 
-          {/* Strip horizontal de familias en Monitoreo (oculto en Layout B + Todos, donde el selector único de curva reemplaza este strip) */}
-          {workspaceView === "MONITOR" &&
-            !(uiPrefs.testLayout === "B" && activeTab === "ALL") && (
-              <nav
-                aria-label="Vistas de monitoreo por familia"
-                className={`flex gap-1 overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-card)] no-scrollbar ${
-                  isRailLayout ? "lg:hidden" : ""
-                }`}
-              >
-                {NAV_TABS.map((tab) => {
-                  const isActive = activeTab === tab.key;
-                  return (
-                    <button
-                      key={tab.key}
-                      id={`nav-tab-${tab.key.toLowerCase()}`}
-                      type="button"
-                      aria-current={isActive ? "page" : undefined}
-                      onClick={() => navigateTo("MONITOR", tab.key)}
-                      className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                        isActive
-                          ? "accent-solid shadow-xs"
-                          : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </nav>
-            )}
-
-          {workspaceView === "MONITOR" && uiPrefs.testLayout === "A" && (
-            <WorkspaceTopPanels {...labProps} />
-          )}
-          {workspaceView === "MONITOR" &&
-            uiPrefs.testLayout === "B" &&
-            activeTab !== "PROVINCIALES" &&
-            activeTab !== "CORPORATES" && (
-              <ChartHeroPanels
-                {...labProps}
-                activeCurve={
-                  isCurveFamilyKey(activeTab) ? activeTab : layoutBCurve
-                }
-                onChangeCurve={(next) => {
-                  if (activeTab === "ALL") {
-                    setLayoutBCurve(next);
-                  } else {
-                    navigateTo("MONITOR", next);
-                  }
-                }}
-                showCurveSelector={activeTab === "ALL"}
-                extraLinks={
-                  !isRailLayout && activeTab === "ALL" ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => navigateTo("MONITOR", "PROVINCIALES")}
-                        className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
-                      >
-                        Provinciales
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => navigateTo("MONITOR", "CORPORATES")}
-                        className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
-                      >
-                        ONs
-                      </button>
-                    </>
-                  ) : undefined
-                }
-              />
-            )}
-          {workspaceView === "MONITOR" && uiPrefs.testLayout === "C" && (
-            <GuidedSummary
+          {workspaceView === "MONITOR" && activeTab === "ALL" && (
+            <ChartHeroPanels
               {...labProps}
-              strategies={strategiesAnalytics}
-              quotes={quotes}
-              caucion7dTna={marketExtra?.caucion.d7Tna ?? null}
-              caucion30dTna={marketExtra?.caucion.d30Tna ?? null}
-              onGoToStrategies={() => navigateTo("STRATEGIES", undefined, "signals")}
+              activeCurve={layoutBCurve}
+              onChangeCurve={setLayoutBCurve}
+              showCurveSelector
+              extraLinks={
+                !isRailLayout ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => navigateTo("MONITOR", "PROVINCIALES")}
+                      className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+                    >
+                      Provinciales
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateTo("MONITOR", "CORPORATES")}
+                      className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+                    >
+                      ONs
+                    </button>
+                  </>
+                ) : undefined
+              }
             />
           )}
 
@@ -1666,13 +1713,19 @@ export function TurbonosApp({
           {workspaceView === "PORTFOLIO" ? (
             <PortfolioView
               positions={portfolioPositions}
+              trades={portfolioTrades}
               catalog={catalog}
               valuations={valuations}
               quotes={quotes}
               liveFx={liveFx}
               valuationDateISO={valuationDateISO}
+              rem={effectiveRem}
+              globalScenario={globalScenario}
+              rofexData={rofexData}
               onUpsertPosition={handleUpsertPosition}
               onRemovePosition={handleRemovePosition}
+              onAddTrade={handleAddPortfolioTrade}
+              onRemoveTrade={handleRemovePortfolioTrade}
               onOpenSettings={() => setIsSettingsOpen(true)}
               onSelectBond={setSelectedTicker}
             />
@@ -1720,11 +1773,6 @@ export function TurbonosApp({
               onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
               onSelectBond={setSelectedTicker}
             />
-          ) : uiPrefs.testLayout === "D" ? (
-            <ThreePaneWorkspace
-              valuations={valuations}
-              onOpenDrawer={setSelectedTicker}
-            />
           ) : activeTab === "ALL" ? (
             <>
               <ValuationTable
@@ -1741,9 +1789,7 @@ export function TurbonosApp({
                 onChangeUsdPriceBasis={setUsdPriceBasis}
                 executionCosts={executionCosts}
                 onChangeExecutionCosts={handleChangeExecutionCosts}
-                familyFilter={
-                  uiPrefs.testLayout === "B" ? layoutBCurve : null
-                }
+                familyFilter={layoutBCurve}
               />
 
               {/* Heatmap táctico diario (exclusivo de Monitoreo, colapsado por defecto) */}
@@ -1762,10 +1808,8 @@ export function TurbonosApp({
                   <div className="flex items-center gap-2">
                     <BarChart3 className="h-4 w-4 text-[var(--brand-accent)]" />
                     <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-                      Top Oportunidades Long (vs Ask) &amp; Short (vs Bid)
-                      {uiPrefs.testLayout === "B"
-                        ? ` · ${getCurveFamilyMeta(layoutBCurve).shortLabel}`
-                        : ""}
+                      Top Oportunidades Long (vs Ask) &amp; Short (vs Bid) ·{" "}
+                      {getCurveFamilyMeta(layoutBCurve).shortLabel}
                     </h2>
                   </div>
                   <div className="flex items-center gap-3 text-[11px] text-[var(--ink-muted)]">
@@ -1803,6 +1847,7 @@ export function TurbonosApp({
               onToggleFavorite={handleToggleFavorite}
               tamarSpotTNA={headerTamarValue}
               caucion1dTna={marketExtra?.caucion.d1Tna}
+              ustCurve={marketExtra?.ustCurve}
               ustSpreads={ustSpreads}
               zSpreads={zSpreads}
               corporateRows={corporateRows}

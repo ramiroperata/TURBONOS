@@ -6,6 +6,7 @@ import type {
   MonthlyMacroOverride,
   OverridesByTicker,
   PortfolioPosition,
+  PortfolioTrade,
   PriceMode,
   PrimaryConnectorConfig,
   RemDefaults,
@@ -41,7 +42,7 @@ export interface UiPrefs {
 
 export const DEFAULT_UI_PREFS: UiPrefs = {
   layout: "rail",
-  testLayout: "A",
+  testLayout: "B",
 };
 
 const GLOBAL_OVERRIDES_KEY = "turbonos:v2:global_overrides";
@@ -52,6 +53,7 @@ const EXECUTION_PRICING_MODE_KEY = "turbonos:v1:execution_pricing_mode";
 const FAVORITES_KEY = "turbonos:v1:favorites";
 const EXECUTION_COSTS_KEY = "turbonos:v1:execution_costs";
 const PORTFOLIO_KEY = "turbonos:v1:portfolio";
+const PORTFOLIO_TRADES_KEY = "turbonos:v2:portfolio_trades";
 const PRIMARY_CONFIG_KEY = "turbonos:v1:primary_config";
 const SYNTHETICS_OVERRIDES_KEY = "turbonos:v1:synthetics_rofex_overrides";
 const UI_PREFS_KEY = "turbonos:v1:ui_prefs";
@@ -94,6 +96,7 @@ export function subscribeStorage(listener: Listener): () => void {
         e.key === FAVORITES_KEY ||
         e.key === EXECUTION_COSTS_KEY ||
         e.key === PORTFOLIO_KEY ||
+        e.key === PORTFOLIO_TRADES_KEY ||
         e.key === PRIMARY_CONFIG_KEY ||
         e.key === SYNTHETICS_OVERRIDES_KEY ||
         e.key === UI_PREFS_KEY ||
@@ -835,3 +838,74 @@ export function saveUiPrefs(prefs: UiPrefs): void {
     // Ignorar
   }
 }
+
+export function readRawPortfolioTrades(): string | null {
+  if (!isBrowser()) return null;
+  try {
+    return window.localStorage.getItem(PORTFOLIO_TRADES_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function parsePortfolioTrades(raw: string | null): PortfolioTrade[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const out: PortfolioTrade[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== "object") continue;
+      const t = item as Partial<PortfolioTrade>;
+      if (typeof t.id !== "string" || !t.id.trim()) continue;
+      if (typeof t.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(t.date)) continue;
+      if (t.side !== "BUY" && t.side !== "SELL") continue;
+      if (typeof t.ticker !== "string" || !t.ticker.trim()) continue;
+      const species =
+        t.species === "mep" || t.species === "ccl" || t.species === "ars"
+          ? t.species
+          : "ars";
+      if (!isFiniteNum(t.nominalVN) || t.nominalVN <= 0) continue;
+      if (!isFiniteNum(t.pricePer100) || t.pricePer100 <= 0) continue;
+      const feePct = isFiniteNum(t.feePct) && t.feePct >= 0 ? t.feePct : 0;
+      const fxMepAtTrade =
+        isFiniteNum(t.fxMepAtTrade) && t.fxMepAtTrade > 0 ? t.fxMepAtTrade : 1500;
+      out.push({
+        id: t.id,
+        date: t.date,
+        side: t.side,
+        ticker: t.ticker.trim().toUpperCase(),
+        species,
+        nominalVN: t.nominalVN,
+        pricePer100: t.pricePer100,
+        feePct,
+        fxMepAtTrade,
+        notes: typeof t.notes === "string" ? t.notes : undefined,
+      });
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  } catch {
+    return [];
+  }
+}
+
+export function savePortfolioTrades(trades: PortfolioTrade[]): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(PORTFOLIO_TRADES_KEY, JSON.stringify(trades));
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}
+
+export function addPortfolioTrade(trade: PortfolioTrade): void {
+  const current = parsePortfolioTrades(readRawPortfolioTrades());
+  savePortfolioTrades([...current, trade]);
+}
+
+export function removePortfolioTrade(id: string): void {
+  const current = parsePortfolioTrades(readRawPortfolioTrades());
+  savePortfolioTrades(current.filter((t) => t.id !== id));
+}
+

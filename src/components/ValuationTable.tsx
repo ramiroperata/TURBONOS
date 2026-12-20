@@ -229,6 +229,20 @@ const ValuationRow = memo(function ValuationRow({
               ≈
             </span>
           )}
+          {row.quote?.isStaleOrIlliquid && (
+            <span
+              title={
+                row.quote.stalenessReason === "no_volume_today"
+                  ? "Sin volumen ni operaciones registradas hoy: el precio puede estar desactualizado"
+                  : "Sin puntas bid/ask activas en el libro"
+              }
+              className="rounded border border-amber-500/40 bg-amber-500/10 px-1 py-0.5 text-[9.5px] font-semibold uppercase tracking-tight text-amber-400"
+            >
+              {row.quote.stalenessReason === "no_volume_today"
+                ? "Sin rueda"
+                : "Sin puntas"}
+            </span>
+          )}
         </div>
         <div className="mt-0.5 max-w-[210px] truncate text-[11px] text-[var(--ink-muted)]">
           {row.bond.name}
@@ -246,7 +260,11 @@ const ValuationRow = memo(function ValuationRow({
       </td>
 
       {/* Caja Bid / Ask compacta */}
-      <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">
+      <td
+        className={`px-2.5 py-2.5 text-right font-mono tabular-nums ${
+          row.quote?.isStaleOrIlliquid ? "opacity-65" : ""
+        }`}
+      >
         <div className="text-xs font-semibold text-[var(--ink-primary)]">
           <span className="mr-1 text-[10px] font-normal text-emerald-700">A</span>
           {formatMoney(row.quote?.ask ?? null, row.displayCurrency)}

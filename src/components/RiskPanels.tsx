@@ -1,7 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { BondValuation } from "@/types/turbonos";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import emComparablesData from "@/data/em_comparables.json";
+import historyAnchorsData from "@/data/history_anchors.json";
+import type { BondValuation, UstCurvePoint } from "@/types/turbonos";
 import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import {
   DEFAULT_EXIT_YIELDS,
@@ -9,6 +20,7 @@ import {
   computeDistressedTable,
   type RestructuringTerms,
 } from "@/engine/distressedEngine";
+import { computeImpliedDefaultAnalysis } from "@/engine/defaultProbabilityEngine";
 import {
   AFORO_PRESETS,
   DEFAULT_LEVERAGE,
@@ -17,34 +29,80 @@ import {
 } from "@/engine/leverageEngine";
 import { NumericInput } from "./NumericInput";
 
+const DEFAULT_UST_CURVE = (historyAnchorsData as { ustCurve: UstCurvePoint[] }).ustCurve;
+
 const cardClass =
-  "rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
+  "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)]";
 const th = "px-2 py-2 text-right";
 
 function tone(v: number | null): string {
-  if (v === null) return "text-slate-400";
-  if (v > 0.05) return "text-emerald-700";
-  if (v < -0.05) return "text-rose-700";
-  return "text-slate-600";
+  if (v === null) return "text-[var(--ink-rail-muted)]";
+  if (v > 0.05) return "text-[var(--signal-pos)]";
+  if (v < -0.05) return "text-[var(--signal-neg)]";
+  return "text-[var(--ink-secondary)]";
+}
+
+function medianNum(vals: number[]): number | null {
+  const s = vals.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  if (s.length === 0) return null;
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 === 0 ? (s[m - 1] + s[m]) / 2 : s[m];
 }
 
 // ---------------------------------------------------------------------------
-// Distressed: recupero ante un canje hipotético
+// Distressed: recupero ante un canje hipotético + PD implícita + EM Peers
 // ---------------------------------------------------------------------------
 
 export function DistressedPanel({
   valuations,
+  ustCurve,
   onSelectBond,
 }: {
   valuations: BondValuation[];
+  ustCurve?: UstCurvePoint[];
   onSelectBond: (ticker: string) => void;
 }) {
   const [terms, setTerms] = useState<RestructuringTerms>(DEFAULT_RESTRUCTURING);
   const [exitYields, setExitYields] = useState<number[]>(DEFAULT_EXIT_YIELDS);
+  const [recoveryPct, setRecoveryPct] = useState<number>(35);
+  const [refHazardOverride, setRefHazardOverride] = useState<number | null>(null);
 
   const table = useMemo(
     () => computeDistressedTable(valuations, terms, exitYields),
     [valuations, terms, exitYields]
+  );
+
+  const effectiveUst = ustCurve && ustCurve.length >= 2 ? ustCurve : DEFAULT_UST_CURVE;
+
+  const defaultAnalysis = useMemo(
+    () =>
+      computeImpliedDefaultAnalysis({
+        valuations,
+        ustCurve: effectiveUst,
+        recoveryPct,
+        referenceHazardPct: refHazardOverride,
+      }),
+    [valuations, effectiveUst, recoveryPct, refHazardOverride]
+  );
+
+  const argMedianNyTir = useMemo(
+    () =>
+      medianNum(
+        defaultAnalysis.rows
+          .filter((r) => r.law === "NY" && r.impliedTeaPct !== null)
+          .map((r) => r.impliedTeaPct!)
+      ),
+    [defaultAnalysis.rows]
+  );
+
+  const argMedianArgTir = useMemo(
+    () =>
+      medianNum(
+        defaultAnalysis.rows
+          .filter((r) => r.law === "ARG" && r.impliedTeaPct !== null)
+          .map((r) => r.impliedTeaPct!)
+      ),
+    [defaultAnalysis.rows]
   );
 
   const setTerm = (k: keyof RestructuringTerms) => (v: number | undefined) => {
@@ -52,111 +110,360 @@ export function DistressedPanel({
     setTerms((t) => ({ ...t, [k]: v }));
   };
 
+  const exit12Idx = exitYields.findIndex((y) => Math.abs(y - 12) < 0.01);
+  const recoveryFromExit12 =
+    table.recoveryPer100Claim[exit12Idx >= 0 ? exit12Idx : 0] ?? null;
+
   return (
-    <section className={cardClass}>
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-2xl">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-            Escenario distressed: recupero ante un canje hipotético
-          </h3>
-          <p className="mt-0.5 text-[11px] text-slate-500">
-            Si hubiera un default con aceleración, se negocia sobre el capital residual. El recupero es el
-            valor de los bonos nuevos a la exit yield. Los bonos con menor precio por cada 100 de reclamo
-            protegen mejor el capital. Escenario hipotético: no incluye lo cobrado antes del evento.
-          </p>
+    <div className="space-y-4">
+      <section className={cardClass}>
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <div className="max-w-2xl">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
+              Escenario distressed: recupero ante un canje hipotético
+            </h3>
+            <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+              Si hubiera un default con aceleración, se negocia sobre el capital residual. El recupero es el
+              valor de los bonos nuevos a la exit yield. Los bonos con menor precio por cada 100 de reclamo
+              protegen mejor el capital. Escenario hipotético: no incluye lo cobrado antes del evento.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2 text-[11px] text-[var(--ink-secondary)] sm:grid-cols-4">
+            <label className="space-y-0.5">
+              <span className="block">Quita capital</span>
+              <NumericInput value={terms.haircutPct} onChange={setTerm("haircutPct")} decimals={1} suffix="%" ariaLabel="Quita de capital" />
+            </label>
+            <label className="space-y-0.5">
+              <span className="block">Cupón nuevo</span>
+              <NumericInput value={terms.couponPct} onChange={setTerm("couponPct")} decimals={2} suffix="%" ariaLabel="Cupón del bono nuevo" />
+            </label>
+            <label className="space-y-0.5">
+              <span className="block">Gracia (años)</span>
+              <NumericInput value={terms.graceYears} onChange={setTerm("graceYears")} decimals={1} ariaLabel="Años de gracia" />
+            </label>
+            <label className="space-y-0.5">
+              <span className="block">Amortiza (años)</span>
+              <NumericInput value={terms.amortYears} onChange={setTerm("amortYears")} decimals={1} ariaLabel="Años de amortización" />
+            </label>
+          </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-500 sm:grid-cols-4">
-          <label className="space-y-0.5">
-            <span className="block">Quita capital</span>
-            <NumericInput value={terms.haircutPct} onChange={setTerm("haircutPct")} decimals={1} suffix="%" ariaLabel="Quita de capital" />
-          </label>
-          <label className="space-y-0.5">
-            <span className="block">Cupón nuevo</span>
-            <NumericInput value={terms.couponPct} onChange={setTerm("couponPct")} decimals={2} suffix="%" ariaLabel="Cupón del bono nuevo" />
-          </label>
-          <label className="space-y-0.5">
-            <span className="block">Gracia (años)</span>
-            <NumericInput value={terms.graceYears} onChange={setTerm("graceYears")} decimals={1} ariaLabel="Años de gracia" />
-          </label>
-          <label className="space-y-0.5">
-            <span className="block">Amortiza (años)</span>
-            <NumericInput value={terms.amortYears} onChange={setTerm("amortYears")} decimals={1} ariaLabel="Años de amortización" />
-          </label>
-        </div>
-      </div>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-        <span>Exit yields</span>
-        {exitYields.map((y, i) => (
-          <NumericInput
-            key={i}
-            value={y}
-            onChange={(v) =>
-              v !== undefined && Number.isFinite(v) && setExitYields((prev) => prev.map((p, j) => (j === i ? v : p)))
-            }
-            decimals={1}
-            suffix="%"
-            className="w-16"
-            ariaLabel={`Exit yield ${i + 1}`}
-          />
-        ))}
-        <span className="ml-2 font-mono text-slate-600">
-          Recupero c/100 de reclamo:{" "}
-          {table.recoveryPer100Claim.map((rv, i) => (
-            <span key={i} className="mr-2">
-              {formatPct(exitYields[i], 0)} → <strong>{formatNumberAR(rv, 2)}</strong>
-            </span>
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-[var(--ink-secondary)]">
+          <span>Exit yields</span>
+          {exitYields.map((y, i) => (
+            <NumericInput
+              key={i}
+              value={y}
+              onChange={(v) =>
+                v !== undefined && Number.isFinite(v) && setExitYields((prev) => prev.map((p, j) => (j === i ? v : p)))
+              }
+              decimals={1}
+              suffix="%"
+              className="w-16"
+              ariaLabel={`Exit yield ${i + 1}`}
+            />
           ))}
-        </span>
-      </div>
+          <span className="ml-2 font-mono text-[var(--ink-primary)]">
+            Recupero c/100 de reclamo:{" "}
+            {table.recoveryPer100Claim.map((rv, i) => (
+              <span key={i} className="mr-2">
+                {formatPct(exitYields[i], 0)} → <strong>{formatNumberAR(rv, 2)}</strong>
+              </span>
+            ))}
+          </span>
+        </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] border-collapse text-xs">
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              <th className="py-2 pl-3 pr-2 text-left">Bono</th>
-              <th className={th}>Precio</th>
-              <th className={th}>Residual</th>
-              <th className={th} title="Precio pagado por cada 100 de capital reclamable">
-                Precio c/100 reclamo
-              </th>
-              {exitYields.map((y, i) => (
-                <th key={i} className={i === exitYields.length - 1 ? "py-2 pl-2 pr-3 text-right" : th}>
-                  Exit {formatPct(y, 0)}
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                <th className="py-2 pl-3 pr-2 text-left">Bono</th>
+                <th className={th}>Precio</th>
+                <th className={th}>Residual</th>
+                <th className={th} title="Precio pagado por cada 100 de capital reclamable">
+                  Precio c/100 reclamo
                 </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
-            {table.rows.length === 0 ? (
-              <tr>
-                <td colSpan={4 + exitYields.length} className="py-4 text-center font-sans text-slate-400">
-                  Sin soberanos con precio.
-                </td>
+                {exitYields.map((y, i) => (
+                  <th key={i} className={i === exitYields.length - 1 ? "py-2 pl-2 pr-3 text-right" : th}>
+                    Exit {formatPct(y, 0)}
+                  </th>
+                ))}
               </tr>
-            ) : (
-              table.rows.map((r) => (
-                <tr key={r.ticker} className="cursor-pointer hover:bg-slate-50" onClick={() => onSelectBond(r.ticker)}>
-                  <td className="py-2 pl-3 pr-2 font-bold text-slate-900">{r.quoteTicker}</td>
-                  <td className="px-2 py-2 text-right text-slate-700">{formatMoney(r.price, "USD")}</td>
-                  <td className="px-2 py-2 text-right text-slate-500">{formatPct(r.claimPer100, 0)}</td>
-                  <td className="px-2 py-2 text-right font-semibold text-slate-900">{formatNumberAR(r.pricePerClaim, 2)}</td>
-                  {r.outcomePct.map((o, i) => (
-                    <td
-                      key={i}
-                      className={`${i === r.outcomePct.length - 1 ? "py-2 pl-2 pr-3" : "px-2 py-2"} text-right font-semibold ${tone(o)}`}
-                      title={`Recupero ${formatNumberAR(r.recoveryPer100[i], 2)} por cada 100 VN`}
-                    >
-                      {formatPct(o, 1, true)}
-                    </td>
-                  ))}
+            </thead>
+            <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
+              {table.rows.length === 0 ? (
+                <tr>
+                  <td colSpan={4 + exitYields.length} className="py-4 text-center font-sans text-[var(--ink-rail-muted)]">
+                    Sin soberanos con precio.
+                  </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-    </section>
+              ) : (
+                table.rows.map((r) => (
+                  <tr key={r.ticker} className="cursor-pointer hover:bg-[var(--surface-subtle)]" onClick={() => onSelectBond(r.ticker)}>
+                    <td className="py-2 pl-3 pr-2 font-bold text-[var(--ink-primary)]">{r.quoteTicker}</td>
+                    <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">{formatMoney(r.price, "USD")}</td>
+                    <td className="px-2 py-2 text-right text-[var(--ink-rail-muted)]">{formatPct(r.claimPer100, 0)}</td>
+                    <td className="px-2 py-2 text-right font-semibold text-[var(--ink-primary)]">{formatNumberAR(r.pricePerClaim, 2)}</td>
+                    {r.outcomePct.map((o, i) => (
+                      <td
+                        key={i}
+                        className={`${i === r.outcomePct.length - 1 ? "py-2 pl-2 pr-3" : "px-2 py-2"} text-right font-semibold ${tone(o)}`}
+                        title={`Recupero ${formatNumberAR(r.recoveryPer100[i], 2)} por cada 100 VN`}
+                      >
+                        {formatPct(o, 1, true)}
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Probabilidad de default implícita (hazard rate & recupero implícito) */}
+      <section id="implied-default-section" className={cardClass}>
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <div className="max-w-2xl">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
+              Probabilidad de default implícita y recupero de mercado (RFV)
+            </h3>
+            <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+              Lectura inversa sobre la curva cero cupón del Tesoro de EE.UU.: dado un recupero supuesto R,
+              calcula el hazard rate anual λ y la probabilidad acumulada de evento crediticio por horizonte.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-end gap-2 text-[11px] text-[var(--ink-secondary)]">
+            <div>
+              <span className="mb-0.5 block text-[10px] uppercase tracking-wider">Recupero supuesto (R)</span>
+              <div className="flex items-center gap-1">
+                {[30, 35, 40].map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setRecoveryPct(r)}
+                    className={`cursor-pointer rounded border px-2 py-1 font-mono font-semibold ${
+                      Math.abs(recoveryPct - r) < 0.01
+                        ? "border-[var(--brand-accent)] bg-[var(--brand-soft)] text-[var(--brand-accent)]"
+                        : "border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]"
+                    }`}
+                  >
+                    {r}%
+                  </button>
+                ))}
+                <NumericInput
+                  value={recoveryPct}
+                  onChange={(v) => v !== undefined && Number.isFinite(v) && setRecoveryPct(Math.max(0, Math.min(90, v)))}
+                  decimals={1}
+                  suffix="%"
+                  className="w-16"
+                  ariaLabel="Recupero supuesto R"
+                />
+                {recoveryFromExit12 !== null && (
+                  <button
+                    id="btn-use-exit12-recovery"
+                    type="button"
+                    onClick={() => setRecoveryPct(Number(Math.min(90, Math.max(5, recoveryFromExit12)).toFixed(1)))}
+                    className="cursor-pointer rounded border border-[var(--border-hairline)] px-2 py-1 text-[10.5px] font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
+                  >
+                    Usar canje ({formatNumberAR(recoveryFromExit12, 0)}%)
+                  </button>
+                )}
+              </div>
+            </div>
+            <label className="space-y-0.5">
+              <span className="block text-[10px] uppercase tracking-wider">λ ref. (recup. impl.)</span>
+              <div className="flex items-center gap-1">
+                <NumericInput
+                  value={refHazardOverride ?? defaultAnalysis.summary.nyHazardPct ?? undefined}
+                  onChange={(v) => setRefHazardOverride(v !== undefined && Number.isFinite(v) ? v : null)}
+                  decimals={2}
+                  suffix="%"
+                  className="w-20"
+                  ariaLabel="Hazard rate de referencia"
+                />
+                {refHazardOverride !== null && (
+                  <button
+                    type="button"
+                    onClick={() => setRefHazardOverride(null)}
+                    className="cursor-pointer rounded border border-[var(--border-hairline)] px-1.5 py-1 text-[10px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  >
+                    Med. NY
+                  </button>
+                )}
+              </div>
+            </label>
+          </div>
+        </div>
+
+        {/* 4 KPIs */}
+        <div className="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4 font-mono tabular-nums">
+          {[
+            { label: "PD 1A Ley NY", value: defaultAnalysis.summary.pd1yNyPct, sub: `λ med. ${formatPct(defaultAnalysis.summary.nyHazardPct, 2)}` },
+            { label: "PD 3A Ley NY", value: defaultAnalysis.summary.pd3yNyPct, sub: `R supuesto ${formatPct(recoveryPct, 1)}` },
+            { label: "PD 5A Ley NY", value: defaultAnalysis.summary.pd5yNyPct, sub: "Acumulada 5 años" },
+            { label: "PD 5A Ley ARG", value: defaultAnalysis.summary.pd5yArgPct, sub: `λ med. ${formatPct(defaultAnalysis.summary.argHazardPct, 2)}` },
+          ].map((k) => (
+            <div key={k.label} className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-3 py-2.5">
+              <div className="font-sans text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
+                {k.label}
+              </div>
+              <div className="mt-1 text-xl font-bold text-[var(--ink-primary)]">
+                {formatPct(k.value, 1)}
+              </div>
+              <div className="font-sans text-[10.5px] text-[var(--ink-secondary)]">{k.sub}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+          {/* Gráfico PD acumulada por horizonte */}
+          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3 xl:col-span-4">
+            <div className="mb-2 flex items-center justify-between text-[11px]">
+              <span className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                PD acumulada por horizonte
+              </span>
+              <div className="flex items-center gap-3 text-[10.5px] text-[var(--ink-secondary)]">
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-[var(--brand-accent)]" />
+                  Ley NY
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-[var(--signal-pos)]" />
+                  Ley ARG
+                </span>
+              </div>
+            </div>
+            <div className="h-[220px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={defaultAnalysis.termStructure} margin={{ top: 8, right: 12, bottom: 4, left: -8 }}>
+                  <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
+                  <XAxis dataKey="label" tick={{ fill: "var(--ink-rail-muted)", fontSize: 11 }} stroke="var(--border-strong)" />
+                  <YAxis
+                    domain={[0, 100]}
+                    tick={{ fill: "var(--ink-rail-muted)", fontSize: 11 }}
+                    stroke="var(--border-strong)"
+                    tickFormatter={(v: number) => `${v}%`}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      background: "var(--surface-elevated)",
+                      border: "1px solid var(--border-hairline)",
+                      borderRadius: 8,
+                      fontSize: 12,
+                    }}
+                    formatter={(val) => [`${formatNumberAR(Number(val), 1)}%`, ""]}
+                  />
+                  <Line type="monotone" dataKey="pdNyPct" name="Ley NY" stroke="var(--brand-accent)" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="pdArgPct" name="Ley ARG" stroke="var(--signal-pos)" strokeWidth={2.2} dot={{ r: 3 }} isAnimationActive={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          {/* Tabla detallada por bono */}
+          <div className="overflow-x-auto xl:col-span-8">
+            <table className="w-full min-w-[480px] border-collapse text-[11px]">
+              <thead>
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                  <th className="py-2 pl-2 pr-1 text-left">Bono</th>
+                  <th className="px-1.5 py-2 text-right">Ley</th>
+                  <th className="px-1.5 py-2 text-right">Vto (a)</th>
+                  <th className="px-1.5 py-2 text-right">λ anual</th>
+                  <th className="px-1.5 py-2 text-right">PD 1A</th>
+                  <th className="px-1.5 py-2 text-right">PD 3A</th>
+                  <th className="px-1.5 py-2 text-right">PD 5A</th>
+                  <th className="px-1.5 py-2 text-right">PD vto.</th>
+                  <th className="py-2 pl-1.5 pr-2 text-right" title="Recupero implícito usando λ de referencia">
+                    R impl.
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
+                {defaultAnalysis.rows.map((r) => (
+                  <tr
+                    key={r.ticker}
+                    className="cursor-pointer hover:bg-[var(--surface-subtle)]"
+                    onClick={() => onSelectBond(r.ticker)}
+                  >
+                    <td className="py-1.5 pl-2 pr-1 font-bold text-[var(--ink-primary)]">{r.quoteTicker}</td>
+                    <td className="px-1.5 py-1.5 text-right text-[var(--ink-secondary)]">{r.law}</td>
+                    <td className="px-1.5 py-1.5 text-right text-[var(--ink-secondary)]">{formatNumberAR(r.maturityYears, 1)}</td>
+                    <td className="px-1.5 py-1.5 text-right font-semibold text-[var(--brand-accent)]">{formatPct(r.annualHazardPct, 2)}</td>
+                    <td className="px-1.5 py-1.5 text-right text-[var(--ink-primary)]">{formatPct(r.pd1yPct, 1)}</td>
+                    <td className="px-1.5 py-1.5 text-right text-[var(--ink-primary)]">{formatPct(r.pd3yPct, 1)}</td>
+                    <td className="px-1.5 py-1.5 text-right text-[var(--ink-primary)]">{formatPct(r.pd5yPct, 1)}</td>
+                    <td className="px-1.5 py-1.5 text-right text-[var(--ink-secondary)]">{formatPct(r.pdToMaturityPct, 1)}</td>
+                    <td className="py-1.5 pl-1.5 pr-2 text-right font-semibold text-[var(--ink-primary)]">
+                      {formatPct(r.impliedRecoveryPct, 1)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      {/* Comparables emergentes y ratings de referencia */}
+      <section id="em-comparables-section" className={cardClass}>
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
+              Comparables soberanos emergentes y anclas por rating
+            </h3>
+            <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+              {emComparablesData.asOfLabel}. Referencia para dimensionar a qué TIR podrían comprimir los soberanos si sube la nota.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 font-mono text-[11px] tabular-nums">
+            <span className="rounded border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-2 py-1 text-[var(--ink-primary)]">
+              ARG NY med.: <strong>{formatPct(argMedianNyTir, 2)}</strong>
+            </span>
+            <span className="rounded border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-2 py-1 text-[var(--ink-primary)]">
+              ARG Local med.: <strong>{formatPct(argMedianArgTir, 2)}</strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[660px] border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                <th className="py-2 pl-3 pr-2 text-left">País</th>
+                <th className="px-2 py-2 text-left">Rating</th>
+                <th className={th}>EMBI ref.</th>
+                <th className={th}>TIR 5A</th>
+                <th className={th}>TIR 10A</th>
+                <th className={th}>Spread ARG NY vs 5A</th>
+                <th className="py-2 pl-3 pr-2 text-left">Nota</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-hairline)] tabular-nums">
+              {emComparablesData.peers.map((peer) => {
+                const spreadBps =
+                  argMedianNyTir !== null
+                    ? Math.round((argMedianNyTir - peer.yield5yPct) * 100)
+                    : null;
+                return (
+                  <tr key={peer.country} className="hover:bg-[var(--surface-subtle)]">
+                    <td className="py-2 pl-3 pr-2 font-semibold text-[var(--ink-primary)]">{peer.country}</td>
+                    <td className="px-2 py-2 font-mono text-[var(--brand-accent)]">{peer.rating}</td>
+                    <td className="px-2 py-2 text-right font-mono text-[var(--ink-secondary)]">{formatNumberAR(peer.embiBps, 0)} pb</td>
+                    <td className="px-2 py-2 text-right font-mono text-[var(--ink-primary)]">{formatPct(peer.yield5yPct, 1)}</td>
+                    <td className="px-2 py-2 text-right font-mono text-[var(--ink-secondary)]">{formatPct(peer.yield10yPct, 1)}</td>
+                    <td className={`px-2 py-2 text-right font-mono font-semibold ${spreadBps === null ? "text-[var(--ink-rail-muted)]" : spreadBps >= 0 ? "text-[var(--brand-accent)]" : "text-[var(--signal-pos)]"}`}>
+                      {spreadBps !== null ? `${spreadBps > 0 ? "+" : ""}${formatNumberAR(spreadBps, 0)} pb` : "—"}
+                    </td>
+                    <td className="py-2 pl-3 pr-2 text-[11px] text-[var(--ink-secondary)]">{peer.note}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   );
 }
 
