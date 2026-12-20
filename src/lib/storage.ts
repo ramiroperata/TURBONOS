@@ -23,18 +23,15 @@ import {
 export const DEFAULT_APP_DISCOUNT_MODE: DiscountCurveMode = "market_curve";
 export const DEFAULT_MARKET_DEVAL_SOURCE: MarketDevalSource = "dl";
 
-export type UiTheme = "editorial" | "terminal" | "obsidian";
 export type UiLayout = "rail" | "topbar";
 export type ScreenerSide = "buy" | "mid" | "sell";
 export type ExecutionPricingMode = "executable" | "mid";
 
 export interface UiPrefs {
-  theme: UiTheme;
   layout: UiLayout;
 }
 
 export const DEFAULT_UI_PREFS: UiPrefs = {
-  theme: "editorial",
   layout: "rail",
 };
 
@@ -807,17 +804,11 @@ export function parseUiPrefs(raw: string | null): UiPrefs {
   if (!raw) return DEFAULT_UI_PREFS;
   try {
     const parsed = JSON.parse(raw) as Partial<UiPrefs>;
-    const theme: UiTheme =
-      parsed?.theme === "terminal" ||
-      parsed?.theme === "obsidian" ||
-      parsed?.theme === "editorial"
-        ? parsed.theme
-        : DEFAULT_UI_PREFS.theme;
     const layout: UiLayout =
       parsed?.layout === "topbar" || parsed?.layout === "rail"
         ? parsed.layout
         : DEFAULT_UI_PREFS.layout;
-    return { theme, layout };
+    return { layout };
   } catch {
     return DEFAULT_UI_PREFS;
   }

@@ -19,7 +19,7 @@ import type {
   UsdPriceBasis,
   UsdYieldConvention,
 } from "@/types/turbonos";
-import type { ExecutionPricingMode, UiLayout, UiPrefs, UiTheme } from "@/lib/storage";
+import type { ExecutionPricingMode, UiLayout, UiPrefs } from "@/lib/storage";
 import { generatePyRofexBridgeSnippet } from "@/lib/primaryConnector";
 import { CostProfileSelector } from "./CostProfileSelector";
 
@@ -41,48 +41,6 @@ interface SettingsModalProps {
   onChangePrimaryConfig: (next: PrimaryConnectorConfig) => void;
   onClose: () => void;
 }
-
-const THEME_CARDS: Array<{
-  id: UiTheme;
-  name: string;
-  fonts: string;
-  description: string;
-  canvas: string;
-  panel: string;
-  accent: string;
-  ink: string;
-}> = [
-  {
-    id: "editorial",
-    name: "Papel Editorial",
-    fonts: "Newsreader + IBM Plex",
-    description: "Calidez de banca privada suiza. Alta legibilidad y cero fatiga visual.",
-    canvas: "#F6F4EE",
-    panel: "#FFFFFF",
-    accent: "#0E4A43",
-    ink: "#15181C",
-  },
-  {
-    id: "terminal",
-    name: "Terminal Clara",
-    fonts: "Plus Jakarta + JetBrains Mono",
-    description: "Contraste institucional con rail lateral grafito y acento Klein Navy.",
-    canvas: "#F3F5F8",
-    panel: "#111720",
-    accent: "#0F4C81",
-    ink: "#0F172A",
-  },
-  {
-    id: "obsidian",
-    name: "Obsidiana Mesa",
-    fonts: "DM Sans + IBM Plex Mono",
-    description: "Modo nocturno de bajo contraste en carbón profundo y oro bruñido.",
-    canvas: "#0D1114",
-    panel: "#141A20",
-    accent: "#D5A13E",
-    ink: "#E7EBF0",
-  },
-];
 
 export function SettingsModal({
   isOpen,
@@ -180,75 +138,10 @@ export function SettingsModal({
         </div>
 
         <div className="macro-scroll flex-1 space-y-6 overflow-y-auto px-5 py-5">
-          {/* 1. Temas & Tipografía */}
+          {/* 1. Arquitectura de Layout */}
           <section className="space-y-3">
             <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-              1. Identidad Visual y Tipografía
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {THEME_CARDS.map((card) => {
-                const active = uiPrefs.theme === card.id;
-                return (
-                  <button
-                    key={card.id}
-                    id={`settings-theme-${card.id}`}
-                    type="button"
-                    onClick={() => onChangeUiPrefs({ ...uiPrefs, theme: card.id })}
-                    className={`group flex flex-col justify-between rounded-xl border p-3 text-left transition-all cursor-pointer ${
-                      active
-                        ? "border-[var(--brand-accent)] ring-2 ring-[var(--brand-accent)]/20 bg-[var(--brand-soft)]/50"
-                        : "border-[var(--border-hairline)] bg-[var(--surface-elevated)] hover:border-[var(--border-strong)]"
-                    }`}
-                  >
-                    <div>
-                      {/* Mini preview swatch */}
-                      <div
-                        className="mb-2.5 flex h-12 items-end justify-between rounded-lg border border-black/10 p-2"
-                        style={{ backgroundColor: card.canvas }}
-                      >
-                        <div className="flex items-center gap-1">
-                          <span
-                            className="h-5 w-2 rounded-xs"
-                            style={{ backgroundColor: card.panel, border: "1px solid rgba(128,128,128,0.2)" }}
-                          />
-                          <span
-                            className="h-3.5 w-8 rounded-xs"
-                            style={{ backgroundColor: card.accent }}
-                          />
-                        </div>
-                        <span
-                          className="font-mono text-[10px] font-bold"
-                          style={{ color: card.ink }}
-                        >
-                          9,42%
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-bold text-[var(--ink-primary)]">
-                          {card.name}
-                        </span>
-                        {active && (
-                          <Check className="h-3.5 w-3.5 text-[var(--brand-accent)]" />
-                        )}
-                      </div>
-                      <div className="mt-0.5 font-mono text-[10px] text-[var(--brand-accent)]">
-                        {card.fonts}
-                      </div>
-                    </div>
-                    <p className="mt-1.5 text-[11px] leading-snug text-[var(--ink-muted)]">
-                      {card.description}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* 2. Arquitectura de Layout */}
-          <section className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-              2. Arquitectura de Navegación
+              1. Arquitectura de Navegación
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {(
@@ -303,11 +196,11 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* 3. Perfil Operativo Unificado */}
+          {/* 2. Perfil Operativo Unificado */}
           <section className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
               <Settings2 className="h-3.5 w-3.5" />
-              3. Perfil Operativo Global
+              2. Perfil Operativo Global
             </div>
             <p className="text-[11px] text-[var(--ink-muted)]">
               Aplica de forma consistente a Valuación DCF, Señales de Mesa, Sintéticos, Canje C↔D y Simulador de Switch.
@@ -412,7 +305,7 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* 4. Conector Primary / pyRofex (avanzado, colapsado por defecto) */}
+          {/* 3. Conector Primary / pyRofex (avanzado, colapsado por defecto) */}
           <section className="border-t border-[var(--border-hairline)] pt-4">
             <button
               type="button"

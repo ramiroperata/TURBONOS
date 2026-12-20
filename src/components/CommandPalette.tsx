@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import type { BondValuation, FamilyKey } from "@/types/turbonos";
-import type { UiLayout, UiTheme } from "@/lib/storage";
+import type { UiLayout } from "@/lib/storage";
 import { formatMoney, formatPct } from "@/lib/format";
 
 export interface CommandPaletteAction {
@@ -32,7 +32,6 @@ interface CommandPaletteProps {
   onNavigateMonitor: (family: "ALL" | FamilyKey) => void;
   onNavigateStrategy: (subTab: string) => void;
   onNavigateWorkspace: (view: "MATURITIES" | "VOLUME" | "PORTFOLIO") => void;
-  onChangeTheme: (theme: UiTheme) => void;
   onChangeLayout: (layout: UiLayout) => void;
 }
 
@@ -71,7 +70,6 @@ export function CommandPalette({
   onNavigateMonitor,
   onNavigateStrategy,
   onNavigateWorkspace,
-  onChangeTheme,
   onChangeLayout,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
@@ -158,30 +156,6 @@ export function CommandPalette({
 
     actions.push(
       {
-        id: "theme-editorial",
-        group: "Estudio Visual",
-        label: "Tema: Papel Editorial",
-        subtitle: "Newsreader + IBM Plex · Verde Pino sobre papel cálido",
-        keywords: "tema editorial papel serif newsreader claro",
-        onSelect: () => onChangeTheme("editorial"),
-      },
-      {
-        id: "theme-terminal",
-        group: "Estudio Visual",
-        label: "Tema: Terminal Clara",
-        subtitle: "Plus Jakarta + JetBrains Mono · Rail oscuro institucional",
-        keywords: "tema terminal clara navy institutional",
-        onSelect: () => onChangeTheme("terminal"),
-      },
-      {
-        id: "theme-obsidian",
-        group: "Estudio Visual",
-        label: "Tema: Obsidiana Mesa",
-        subtitle: "DM Sans + IBM Plex · Nocturna suave en grafito y oro",
-        keywords: "tema oscura obsidian dark nocturno oro",
-        onSelect: () => onChangeTheme("obsidian"),
-      },
-      {
         id: "layout-rail",
         group: "Estudio Visual",
         label: "Layout: Rail Lateral",
@@ -206,7 +180,6 @@ export function CommandPalette({
     onNavigateMonitor,
     onNavigateStrategy,
     onNavigateWorkspace,
-    onChangeTheme,
     onChangeLayout,
   ]);
 
