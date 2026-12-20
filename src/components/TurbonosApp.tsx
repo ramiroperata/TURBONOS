@@ -141,6 +141,11 @@ import {
 } from "./LayoutLab";
 import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
 import { computeZSpreads } from "@/engine/curveAnalyticsEngine";
+import {
+  getCurveFamilyMeta,
+  isCurveFamilyKey,
+  type CurveFamilyKey,
+} from "@/engine/curveSimulator";
 
 interface TurbonosAppProps {
   remDefaults: RemDefaults;
@@ -259,6 +264,8 @@ export function TurbonosApp({
   const [rofexData, setRofexData] = useState<RofexApiResponse>(ROFEX_FALLBACK);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("MONITOR");
   const [activeTab, setActiveTab] = useState<AppTab>("ALL");
+  const [layoutBCurve, setLayoutBCurve] = useState<CurveFamilyKey>("SOBERANOS");
+  const [layoutBTableSync, setLayoutBTableSync] = useState<boolean>(true);
   const [strategySubTab, setStrategySubTab] = useState<StrategyTab>("signals");
   const [isCmdkOpen, setIsCmdkOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -1544,24 +1551,7 @@ export function TurbonosApp({
             />
           )}
 
-          {workspaceView === "MONITOR" && uiPrefs.testLayout === "A" && (
-            <WorkspaceTopPanels {...labProps} />
-          )}
-          {workspaceView === "MONITOR" && uiPrefs.testLayout === "B" && (
-            <ChartHeroPanels {...labProps} />
-          )}
-          {workspaceView === "MONITOR" && uiPrefs.testLayout === "C" && (
-            <GuidedSummary
-              {...labProps}
-              strategies={strategiesAnalytics}
-              quotes={quotes}
-              caucion7dTna={marketExtra?.caucion.d7Tna ?? null}
-              caucion30dTna={marketExtra?.caucion.d30Tna ?? null}
-              onGoToStrategies={() => navigateTo("STRATEGIES", undefined, "signals")}
-            />
-          )}
-
-          {/* Strip horizontal de familias en Monitoreo (siempre visible en topbar y mobile, compacto en rail) */}
+          {/* Strip horizontal de familias en Monitoreo (arriba de los gráficos para filtrar todo sin duplicación) */}
           {workspaceView === "MONITOR" && (
             <nav
               aria-label="Vistas de monitoreo por familia"
@@ -1589,6 +1579,42 @@ export function TurbonosApp({
                 );
               })}
             </nav>
+          )}
+
+          {workspaceView === "MONITOR" && uiPrefs.testLayout === "A" && (
+            <WorkspaceTopPanels {...labProps} />
+          )}
+          {workspaceView === "MONITOR" &&
+            uiPrefs.testLayout === "B" &&
+            activeTab !== "PROVINCIALES" &&
+            activeTab !== "CORPORATES" && (
+              <ChartHeroPanels
+                {...labProps}
+                activeCurve={
+                  isCurveFamilyKey(activeTab) ? activeTab : layoutBCurve
+                }
+                onChangeCurve={(next) => {
+                  if (activeTab === "ALL") {
+                    setLayoutBCurve(next);
+                  } else {
+                    navigateTo("MONITOR", next);
+                  }
+                }}
+                showCurveSelector={activeTab === "ALL"}
+                syncTable={layoutBTableSync}
+                onToggleSyncTable={() => setLayoutBTableSync((prev) => !prev)}
+                totalValuationsCount={valuations.length}
+              />
+            )}
+          {workspaceView === "MONITOR" && uiPrefs.testLayout === "C" && (
+            <GuidedSummary
+              {...labProps}
+              strategies={strategiesAnalytics}
+              quotes={quotes}
+              caucion7dTna={marketExtra?.caucion.d7Tna ?? null}
+              caucion30dTna={marketExtra?.caucion.d30Tna ?? null}
+              onGoToStrategies={() => navigateTo("STRATEGIES", undefined, "signals")}
+            />
           )}
 
           {/* Panel superior colapsable — Escenario Global */}
@@ -1689,6 +1715,13 @@ export function TurbonosApp({
                 onChangeUsdPriceBasis={setUsdPriceBasis}
                 executionCosts={executionCosts}
                 onChangeExecutionCosts={handleChangeExecutionCosts}
+                familyFilter={
+                  uiPrefs.testLayout === "B" && layoutBTableSync
+                    ? layoutBCurve
+                    : null
+                }
+                familyFilterLabel={getCurveFamilyMeta(layoutBCurve).label}
+                onClearFamilyFilter={() => setLayoutBTableSync(false)}
               />
 
               {/* Heatmap táctico diario (exclusivo de Monitoreo, colapsado por defecto) */}

@@ -18,6 +18,10 @@ import type {
   UsdYieldConvention,
 } from "@/types/turbonos";
 import { computeNetExecutionMetrics } from "@/engine/executionEngine";
+import {
+  matchesCurveFamily,
+  type CurveFamilyKey,
+} from "@/engine/curveSimulator";
 import { buildValuationsCsv, triggerCsvDownload } from "@/lib/exportCsv";
 import { DEFAULT_EXECUTION_COSTS, type ScreenerSide } from "@/lib/storage";
 import {
@@ -58,6 +62,9 @@ interface ValuationTableProps {
   usdYieldConvention?: UsdYieldConvention;
   executionCosts?: ExecutionCostConfig;
   onChangeExecutionCosts?: (next: ExecutionCostConfig) => void;
+  familyFilter?: CurveFamilyKey | null;
+  familyFilterLabel?: string;
+  onClearFamilyFilter?: () => void;
 }
 
 function getNativeYield(
@@ -348,6 +355,9 @@ function ValuationTableImpl({
   usdYieldConvention = "tea",
   executionCosts = DEFAULT_EXECUTION_COSTS,
   onChangeExecutionCosts,
+  familyFilter = null,
+  familyFilterLabel,
+  onClearFamilyFilter,
 }: ValuationTableProps) {
   const [currencyFilter, setCurrencyFilter] = useState<CurrencyFilter>("ALL");
   const [localScreenerSide, setLocalScreenerSide] = useState<ScreenerSide>("buy");
@@ -401,11 +411,21 @@ function ValuationTableImpl({
     return map;
   }, [valuations, executionCosts, useNetCosts]);
 
+  const baseRows = useMemo(
+    () =>
+      familyFilter
+        ? valuations.filter((v) => matchesCurveFamily(v, familyFilter))
+        : valuations,
+    [valuations, familyFilter]
+  );
+
   const filteredAndSorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const filtered = valuations.filter((v) => {
-      if (currencyFilter === "ARS" && v.displayCurrency !== "ARS") return false;
-      if (currencyFilter === "USD" && v.displayCurrency !== "USD") return false;
+    const filtered = baseRows.filter((v) => {
+      if (!familyFilter) {
+        if (currencyFilter === "ARS" && v.displayCurrency !== "ARS") return false;
+        if (currencyFilter === "USD" && v.displayCurrency !== "USD") return false;
+      }
       if (onlyExecutable) {
         const net = useNetCosts ? netByTicker.get(v.bond.ticker) : undefined;
         if (screenerSide === "buy") {
@@ -467,7 +487,8 @@ function ValuationTableImpl({
       return activeSortDir === "desc" ? bv - av : av - bv;
     });
   }, [
-    valuations,
+    baseRows,
+    familyFilter,
     currencyFilter,
     onlyExecutable,
     screenerSide,
@@ -485,15 +506,15 @@ function ValuationTableImpl({
 
   const arsCount = valuations.filter((v) => v.displayCurrency === "ARS").length;
   const usdCount = valuations.filter((v) => v.displayCurrency === "USD").length;
-  const customCount = valuations.filter((v) => v.source === "Custom").length;
+  const customCount = baseRows.filter((v) => v.source === "Custom").length;
   const longCount = useNetCosts
-    ? valuations.filter((v) => netByTicker.get(v.bond.ticker)?.isNetLongExecutable).length
-    : valuations.filter((v) => v.isExecutableArbitrage).length;
+    ? baseRows.filter((v) => netByTicker.get(v.bond.ticker)?.isNetLongExecutable).length
+    : baseRows.filter((v) => v.isExecutableArbitrage).length;
   const shortCount = useNetCosts
-    ? valuations.filter((v) => netByTicker.get(v.bond.ticker)?.isNetRotateExecutable).length
-    : valuations.filter((v) => v.isExecutableShort).length;
+    ? baseRows.filter((v) => netByTicker.get(v.bond.ticker)?.isNetRotateExecutable).length
+    : baseRows.filter((v) => v.isExecutableShort).length;
   const favCount = favorites
-    ? valuations.filter((v) => favorites.has(v.bond.ticker)).length
+    ? baseRows.filter((v) => favorites.has(v.bond.ticker)).length
     : 0;
 
   const renderSortIcon = (key: SortKey) => {
@@ -529,68 +550,96 @@ function ValuationTableImpl({
       <div className="flex flex-col gap-2.5 border-b border-[var(--border-hairline)] px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            {/* Filtro de Moneda */}
-            <div
-              className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
-              role="group"
-              aria-label="Filtrar por moneda"
-            >
-              {(
-                [
-                  { value: "ALL" as const, label: `Todos (${valuations.length})` },
-                  { value: "ARS" as const, label: `Pesos (${arsCount})` },
-                  { value: "USD" as const, label: `USD (${usdCount})` },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.value}
-                  id={`filter-ccy-${opt.value.toLowerCase()}`}
-                  type="button"
-                  onClick={() => setCurrencyFilter(opt.value)}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                    currencyFilter === opt.value
-                      ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
-                      : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Selector Cable / MEP visible cuando hay bonos USD */}
-            {currencyFilter !== "ARS" && onChangeUsdPriceBasis && (
+            {/* Filtro de Moneda o badge de Curva activa (sincronizado con Layout B) */}
+            {familyFilter ? (
               <div
-                className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]"
-                role="group"
-                aria-label="Base de dólar para bonos USD"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--brand-accent)]/40 bg-[var(--brand-soft)] px-2.5 py-1 text-[11px]"
+                role="status"
+                aria-label={`Tabla filtrada por curva ${familyFilterLabel ?? familyFilter}`}
               >
-                <button
-                  id="table-fx-ccl"
-                  type="button"
-                  onClick={() => onChangeUsdPriceBasis("ccl")}
-                  className={`rounded-md px-2 py-1 font-mono font-semibold cursor-pointer ${
-                    usdPriceBasis === "ccl"
-                      ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
-                      : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-                  }`}
-                >
-                  Cable
-                </button>
-                <button
-                  id="table-fx-mep"
-                  type="button"
-                  onClick={() => onChangeUsdPriceBasis("mep")}
-                  className={`rounded-md px-2 py-1 font-mono font-semibold cursor-pointer ${
-                    usdPriceBasis === "mep"
-                      ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
-                      : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-                  }`}
-                >
-                  MEP
-                </button>
+                <span className="font-semibold text-[var(--brand-accent)]">
+                  Curva: {familyFilterLabel ?? familyFilter}
+                </span>
+                <span className="font-mono text-[var(--ink-secondary)]">
+                  ({baseRows.length})
+                </span>
+                {onClearFamilyFilter && (
+                  <button
+                    id="btn-clear-table-family-filter"
+                    type="button"
+                    onClick={onClearFamilyFilter}
+                    className="ml-1 rounded px-1.5 py-0.5 font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-panel)] cursor-pointer"
+                  >
+                    Ver todos ({valuations.length})
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div
+                className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
+                role="group"
+                aria-label="Filtrar por moneda"
+              >
+                {(
+                  [
+                    { value: "ALL" as const, label: `Todos (${valuations.length})` },
+                    { value: "ARS" as const, label: `Pesos (${arsCount})` },
+                    { value: "USD" as const, label: `USD (${usdCount})` },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    id={`filter-ccy-${opt.value.toLowerCase()}`}
+                    type="button"
+                    onClick={() => setCurrencyFilter(opt.value)}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      currencyFilter === opt.value
+                        ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
+                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             )}
+
+            {/* Selector Cable / MEP visible cuando hay bonos USD */}
+            {(familyFilter
+              ? familyFilter === "SOBERANOS" || familyFilter === "BOPREAL"
+              : currencyFilter !== "ARS") &&
+              onChangeUsdPriceBasis && (
+                <div
+                  className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]"
+                  role="group"
+                  aria-label="Base de dólar para bonos USD"
+                >
+                  <button
+                    id="table-fx-ccl"
+                    type="button"
+                    onClick={() => onChangeUsdPriceBasis("ccl")}
+                    className={`rounded-md px-2 py-1 font-mono font-semibold cursor-pointer ${
+                      usdPriceBasis === "ccl"
+                        ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                        : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    Cable
+                  </button>
+                  <button
+                    id="table-fx-mep"
+                    type="button"
+                    onClick={() => onChangeUsdPriceBasis("mep")}
+                    className={`rounded-md px-2 py-1 font-mono font-semibold cursor-pointer ${
+                      usdPriceBasis === "mep"
+                        ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                        : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    MEP
+                  </button>
+                </div>
+              )}
 
             <span className="hidden h-4 w-px bg-[var(--border-hairline)] sm:inline-block" />
 
@@ -628,7 +677,7 @@ function ValuationTableImpl({
                 }`}
               >
                 Teórico · Mid{" "}
-                <span className="font-mono opacity-80">{valuations.length}</span>
+                <span className="font-mono opacity-80">{baseRows.length}</span>
               </button>
               <button
                 id="screener-side-sell"
