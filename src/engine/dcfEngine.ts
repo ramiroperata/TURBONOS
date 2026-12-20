@@ -1,3 +1,4 @@
+import { inScenarioRange, isValidMonthKey } from "@/lib/scenarioLimits";
 import {
   addMonths,
   differenceInCalendarDays,
@@ -274,8 +275,9 @@ export function applyLiveMacroAnchor(
     );
   }
 
+  const remSurveyDate = rem.remSurveyDate ?? rem.asOfDate;
   if (!macro) {
-    return { ...rem, monthly };
+    return { ...rem, remSurveyDate, monthly };
   }
 
   if (monthly.length > 0) {
@@ -290,11 +292,58 @@ export function applyLiveMacroAnchor(
     tamarAsOfDate: macro.tamarTNA.date,
     fxA3500AsOfDate: macro.fxA3500?.date ?? rem.fxA3500AsOfDate ?? rem.asOfDate,
     asOfDate: macro.cer.date,
+    remSurveyDate,
     cerByDate: macro.cerByDate ?? rem.cerByDate,
     cerLastPublishedDate: macro.cerLastPublishedDate ?? rem.cerLastPublishedDate,
     tamarHistory: macro.tamarHistory ?? rem.tamarHistory,
     fxA3500ByDate: macro.fxA3500ByDate ?? rem.fxA3500ByDate,
     monthly,
+  };
+}
+
+/** El REM se publica en los primeros días hábiles de cada mes. */
+export const REM_STALE_AFTER_DAYS = 45;
+
+export interface RemStaleness {
+  surveyDate: string;
+  ageDays: number;
+  isStale: boolean;
+  /** Meses de la ventana de 12 que no cubre el relevamiento (se completan con el largo plazo). */
+  monthsFilledWithLongTerm: number;
+}
+
+/**
+ * Antigüedad de las expectativas REM respecto de la fecha de valuación. Un REM
+ * viejo deja meses cercanos proyectados con el supuesto de largo plazo y
+ * expectativas de inflación/TAMAR/devaluación que el mercado ya revisó.
+ */
+export function assessRemStaleness(
+  rem: RemDefaults,
+  valuationDateISO: string
+): RemStaleness {
+  const surveyDate = rem.remSurveyDate ?? rem.asOfDate;
+  const ageDays = Math.max(
+    0,
+    Math.round(
+      (parseISO(`${valuationDateISO}T12:00:00`).getTime() -
+        parseISO(`${surveyDate}T12:00:00`).getTime()) /
+        86_400_000
+    )
+  );
+  const currentMonth = valuationDateISO.slice(0, 7);
+  const startMonthDate = parseISO(`${currentMonth}-01T12:00:00`);
+  const covered = new Set(rem.monthly.map((m) => m.month));
+  let monthsFilledWithLongTerm = 0;
+  for (let i = 0; i < 12; i++) {
+    if (!covered.has(format(addMonths(startMonthDate, i), "yyyy-MM"))) {
+      monthsFilledWithLongTerm++;
+    }
+  }
+  return {
+    surveyDate,
+    ageDays,
+    isStale: ageDays > REM_STALE_AFTER_DAYS,
+    monthsFilledWithLongTerm,
   };
 }
 
@@ -408,58 +457,50 @@ export function isGlobalModified(
 export function pruneTickerOverride(
   override: TickerOverride | undefined
 ): TickerOverride | undefined {
-  if (!override) return undefined;
+  if (!override || typeof override !== "object") return undefined;
 
   const cleaned: TickerOverride = {};
 
   if (
-    typeof override.discountRateTNA === "number" &&
-    Number.isFinite(override.discountRateTNA)
+    inScenarioRange("discountRateTNA", override.discountRateTNA)
   ) {
     cleaned.discountRateTNA = override.discountRateTNA;
   }
   if (
-    typeof override.discountRateUSD === "number" &&
-    Number.isFinite(override.discountRateUSD)
+    inScenarioRange("discountRateUSD", override.discountRateUSD)
   ) {
     cleaned.discountRateUSD = override.discountRateUSD;
   }
   if (
-    typeof override.cerCurrent === "number" &&
-    Number.isFinite(override.cerCurrent)
+    inScenarioRange("cerCurrent", override.cerCurrent)
   ) {
     cleaned.cerCurrent = override.cerCurrent;
   }
   if (
-    typeof override.fxA3500Current === "number" &&
-    Number.isFinite(override.fxA3500Current)
+    inScenarioRange("fxA3500Current", override.fxA3500Current)
   ) {
     cleaned.fxA3500Current = override.fxA3500Current;
   }
   if (
-    typeof override.spreadTNA === "number" &&
-    Number.isFinite(override.spreadTNA)
+    inScenarioRange("spreadTNA", override.spreadTNA)
   ) {
     cleaned.spreadTNA = override.spreadTNA;
   }
 
-  if (override.longTerm) {
+  if (override.longTerm && typeof override.longTerm === "object") {
     const lt: NonNullable<TickerOverride["longTerm"]> = {};
     if (
-      typeof override.longTerm.inflationMonthlyPct === "number" &&
-      Number.isFinite(override.longTerm.inflationMonthlyPct)
+      inScenarioRange("inflationMonthlyPct", override.longTerm.inflationMonthlyPct)
     ) {
       lt.inflationMonthlyPct = override.longTerm.inflationMonthlyPct;
     }
     if (
-      typeof override.longTerm.tamarTNA === "number" &&
-      Number.isFinite(override.longTerm.tamarTNA)
+      inScenarioRange("tamarTNA", override.longTerm.tamarTNA)
     ) {
       lt.tamarTNA = override.longTerm.tamarTNA;
     }
     if (
-      typeof override.longTerm.devalMonthlyPct === "number" &&
-      Number.isFinite(override.longTerm.devalMonthlyPct)
+      inScenarioRange("devalMonthlyPct", override.longTerm.devalMonthlyPct)
     ) {
       lt.devalMonthlyPct = override.longTerm.devalMonthlyPct;
     }
@@ -468,30 +509,27 @@ export function pruneTickerOverride(
     }
   }
 
-  if (override.monthlyOverrides) {
+  if (override.monthlyOverrides && typeof override.monthlyOverrides === "object") {
     const mo: NonNullable<TickerOverride["monthlyOverrides"]> = {};
     for (const [month, vals] of Object.entries(override.monthlyOverrides)) {
-      if (!vals) continue;
+      if (!vals || typeof vals !== "object" || !isValidMonthKey(month)) continue;
       const entry: {
         inflationMonthlyPct?: number;
         tamarTNA?: number;
         devalMonthlyPct?: number;
       } = {};
       if (
-        typeof vals.inflationMonthlyPct === "number" &&
-        Number.isFinite(vals.inflationMonthlyPct)
+        inScenarioRange("inflationMonthlyPct", vals.inflationMonthlyPct)
       ) {
         entry.inflationMonthlyPct = vals.inflationMonthlyPct;
       }
       if (
-        typeof vals.tamarTNA === "number" &&
-        Number.isFinite(vals.tamarTNA)
+        inScenarioRange("tamarTNA", vals.tamarTNA)
       ) {
         entry.tamarTNA = vals.tamarTNA;
       }
       if (
-        typeof vals.devalMonthlyPct === "number" &&
-        Number.isFinite(vals.devalMonthlyPct)
+        inScenarioRange("devalMonthlyPct", vals.devalMonthlyPct)
       ) {
         entry.devalMonthlyPct = vals.devalMonthlyPct;
       }

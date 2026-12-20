@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { usePolledJson } from "@/lib/usePolledJson";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -159,84 +160,30 @@ export function BondDetailPageClient({
     [valuationDateISO]
   );
 
-  const loadPricesFromApi = useCallback(async () => {
-    try {
-      const res = await fetch("/api/prices", { cache: "no-store" });
-      if (!res.ok) {
-        throw new Error(`Error HTTP ${res.status} al consultar /api/prices`);
-      }
-      const data = (await res.json()) as PricesApiResponse;
+  // Precios: polling ordenado (sin superposición; una respuesta vieja no pisa una nueva).
+  const { refresh: loadPricesFromApi } = usePolledJson<PricesApiResponse>("/api/prices", {
+    intervalMs: POLL_INTERVAL_MS,
+    init: { cache: "no-store" },
+    onData: (data) => {
       setQuotes(data.quotes ?? {});
       setFeedSource(data.source ?? "data912");
       setUpdatedAt(data.updatedAt ?? new Date().toISOString());
       setFeedError(null);
-    } catch (err) {
+    },
+    onError: (err) =>
       setFeedError(
         err instanceof Error ? err.message : "No se pudieron actualizar precios"
-      );
-    } finally {
-      setIsLoadingQuotes(false);
-    }
-  }, []);
+      ),
+    onSettled: () => setIsLoadingQuotes(false),
+  });
 
-  useEffect(() => {
-    let cancelled = false;
-    const runFetch = async () => {
-      try {
-        const res = await fetch("/api/prices", { cache: "no-store" });
-        if (!res.ok) {
-          throw new Error(`Error HTTP ${res.status} al consultar /api/prices`);
-        }
-        const data = (await res.json()) as PricesApiResponse;
-        if (cancelled) return;
-        setQuotes(data.quotes ?? {});
-        setFeedSource(data.source ?? "data912");
-        setUpdatedAt(data.updatedAt ?? new Date().toISOString());
-        setFeedError(null);
-      } catch (err) {
-        if (cancelled) return;
-        setFeedError(
-          err instanceof Error
-            ? err.message
-            : "No se pudieron actualizar precios"
-        );
-      } finally {
-        if (!cancelled) {
-          setIsLoadingQuotes(false);
-        }
-      }
-    };
-
-    void runFetch();
-    const id = window.setInterval(() => {
-      void runFetch();
-    }, POLL_INTERVAL_MS);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    const runFetchMacro = async () => {
-      try {
-        const res = await fetch("/api/macro");
-        if (!res.ok) return;
-        const data = (await res.json()) as MacroApiResponse;
-        if (!cancelled && data?.cer?.value && data?.tamarTNA?.value) {
-          setMacroData(data);
-        }
-      } catch {
-        // Fallback a rem_defaults.json
-      }
-    };
-    void runFetchMacro();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // Ancla macro BCRA, refrescada cada hora.
+  usePolledJson<MacroApiResponse>("/api/macro", {
+    intervalMs: 60 * 60_000,
+    onData: (data) => {
+      if (data?.cer?.value && data?.tamarTNA?.value) setMacroData(data);
+    },
+  });
 
   useEffect(() => {
     let cancelled = false;

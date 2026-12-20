@@ -109,6 +109,11 @@ export interface LongTermAssumptions {
 export interface RemDefaults {
   asOfDate: string;
   referenceLabel: string;
+  /**
+   * Fecha del relevamiento REM. asOfDate se pisa con la fecha del ancla macro en
+   * vivo (CER), así que la antigüedad de las expectativas se mide con este campo.
+   */
+  remSurveyDate?: string;
   cerCurrent: number;
   fxA3500Current: number;
   cerAsOfDate?: string;
@@ -1214,7 +1219,10 @@ export interface OrderBookLevel {
 export interface PrimaryOrderBook {
   ticker: string;
   primarySymbol: string;
+  /** Liquidación real de las puntas mostradas. */
   settlement: "CI" | "24hs";
+  /** Liquidación pedida; difiere de settlement cuando el fallback no la tiene. */
+  requestedSettlement: "CI" | "24hs";
   source: "primary_live" | "data912_l1";
   updatedAt: string;
   last: number | null;

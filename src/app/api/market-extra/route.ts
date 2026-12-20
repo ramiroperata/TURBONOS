@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { computeQuoteMid } from "@/lib/quoteMid";
 import historyAnchorsData from "@/data/history_anchors.json";
 import remDefaultsData from "@/data/rem_defaults.json";
 import type {
@@ -52,12 +53,7 @@ function normalizeQuotes(rows: RawData912Quote[]): Record<string, MarketQuote> {
     const bid = posOrNull(raw.px_bid);
     const ask = posOrNull(raw.px_ask);
     const last = posOrNull(raw.c);
-    const isCrossed = bid !== null && ask !== null && bid > ask * 1.05;
-    const mid = isCrossed
-      ? last ?? null
-      : bid !== null && ask !== null
-        ? Number(((bid + ask) / 2).toFixed(4))
-        : last ?? ask ?? bid;
+    const mid = computeQuoteMid(bid, ask, last);
     quotes[ticker] = {
       ticker,
       bid,

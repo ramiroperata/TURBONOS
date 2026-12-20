@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { computeQuoteMid } from "@/lib/quoteMid";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import remDefaultsData from "@/data/rem_defaults.json";
 import {
@@ -71,7 +72,7 @@ async function fetchLiveQuotes(): Promise<Record<string, MarketQuote>> {
         bid,
         ask,
         last,
-        mid: bid && ask ? (bid + ask) / 2 : last ?? ask ?? bid,
+        mid: computeQuoteMid(bid, ask, last),
         bidSize: null,
         askSize: null,
         volume: posOrNull(raw.v),

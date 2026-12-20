@@ -51,6 +51,7 @@ import type {
   UsdPriceBasis,
   UsdYieldConvention,
 } from "@/types/turbonos";
+import { usePolledJson } from "@/lib/usePolledJson";
 import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
 import treasuryAuctionsData from "@/data/treasury_auctions.json";
@@ -58,6 +59,7 @@ import outstandingUsdData from "@/data/outstanding_usd.json";
 import rofexDefaultsData from "@/data/rofex_defaults.json";
 import {
   applyLiveMacroAnchor,
+  assessRemStaleness,
   createGlobalFromRem,
   getSettlementDateTPlus1,
   getTodayBuenosAiresISO,
@@ -189,6 +191,8 @@ const NAV_TABS: Array<{ key: AppTab; label: string }> = [
 ];
 
 const POLL_INTERVAL_MS = 15_000;
+const MACRO_POLL_INTERVAL_MS = 60 * 60_000;
+const EXTRA_POLL_INTERVAL_MS = 60_000;
 const getServerNull = () => null;
 const getServerScreenerSide = (): ScreenerSide => "buy";
 const getServerExecutionPricingMode = (): ExecutionPricingMode => "executable";
@@ -396,6 +400,10 @@ export function TurbonosApp({
     () => applyLiveMacroAnchor(remDefaults, macroData, valuationDateISO),
     [remDefaults, macroData, valuationDateISO]
   );
+  const remStaleness = useMemo(
+    () => assessRemStaleness(remDefaults, valuationDateISO),
+    [remDefaults, valuationDateISO]
+  );
 
   const overridesByTicker = useMemo(
     () => parseOverridesByTicker(rawOverrides),
@@ -517,124 +525,57 @@ export function TurbonosApp({
     [valuationDateISO]
   );
 
-  const loadPricesFromApi = useCallback(async () => {
-    try {
-      const res = await fetch("/api/prices", { cache: "no-store" });
-      if (!res.ok) {
-        throw new Error(`Error HTTP ${res.status} al consultar /api/prices`);
-      }
-      const data = (await res.json()) as PricesApiResponse;
-      setQuotes(data.quotes ?? {});
-      setFeedSource(data.source ?? "data912");
-      setStaleCount(data.staleCount ?? 0);
-      setUncatalogedTickers(data.uncatalogedTickers ?? []);
-      setUpdatedAt(data.updatedAt ?? new Date().toISOString());
-      setFeedError(null);
-    } catch (err) {
+  const applyPrices = useCallback((data: PricesApiResponse) => {
+    setQuotes(data.quotes ?? {});
+    setFeedSource(data.source ?? "data912");
+    setStaleCount(data.staleCount ?? 0);
+    setUncatalogedTickers(data.uncatalogedTickers ?? []);
+    setUpdatedAt(data.updatedAt ?? new Date().toISOString());
+    setFeedError(null);
+  }, []);
+
+  // Precios: polling ordenado (sin superposición; una respuesta vieja no pisa una nueva).
+  const { refresh: refreshPrices } = usePolledJson<PricesApiResponse>("/api/prices", {
+    intervalMs: POLL_INTERVAL_MS,
+    init: { cache: "no-store" },
+    onData: applyPrices,
+    onError: (err) =>
       setFeedError(
         err instanceof Error ? err.message : "No se pudieron actualizar precios"
-      );
-    } finally {
-      setIsLoadingQuotes(false);
-    }
-  }, []);
+      ),
+    onSettled: () => setIsLoadingQuotes(false),
+  });
 
-  useEffect(() => {
-    let cancelled = false;
-    const runFetch = async () => {
-      try {
-        const res = await fetch("/api/prices", { cache: "no-store" });
-        if (!res.ok) {
-          throw new Error(`Error HTTP ${res.status} al consultar /api/prices`);
-        }
-        const data = (await res.json()) as PricesApiResponse;
-        if (cancelled) return;
-        setQuotes(data.quotes ?? {});
-        setFeedSource(data.source ?? "data912");
-        setStaleCount(data.staleCount ?? 0);
-        setUncatalogedTickers(data.uncatalogedTickers ?? []);
-        setUpdatedAt(data.updatedAt ?? new Date().toISOString());
-        setFeedError(null);
-      } catch (err) {
-        if (cancelled) return;
-        setFeedError(
-          err instanceof Error
-            ? err.message
-            : "No se pudieron actualizar precios"
-        );
-      } finally {
-        if (!cancelled) {
-          setIsLoadingQuotes(false);
-        }
-      }
-    };
+  // Ancla macro en vivo (CER, TAMAR TNA y TC A3500 desde BCRA). Se refresca cada hora
+  // para que una pestaña abierta varios días no quede con el CER/TAMAR de la apertura.
+  usePolledJson<MacroApiResponse>("/api/macro", {
+    intervalMs: MACRO_POLL_INTERVAL_MS,
+    onData: (data) => {
+      if (data?.cer?.value && data?.tamarTNA?.value) setMacroData(data);
+    },
+  });
 
-    void runFetch();
-    const id = window.setInterval(() => {
-      void runFetch();
-    }, POLL_INTERVAL_MS);
+  // Series históricas (KV/local + anclas calibradas 1A): una vez por sesión.
+  usePolledJson<HistoryApiResponse>("/api/history?range=1A", {
+    intervalMs: null,
+    onData: (data) => {
+      if (data?.seriesByTicker) setHistoryData(data);
+    },
+  });
 
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, []);
-
-  // Ancla macro en vivo (CER, TAMAR TNA y TC A3500 desde BCRA v4.0, caché 12h)
-  useEffect(() => {
-    let cancelled = false;
-    const runFetchMacro = async () => {
-      try {
-        const res = await fetch("/api/macro");
-        if (!res.ok) return;
-        const data = (await res.json()) as MacroApiResponse;
-        if (!cancelled && data?.cer?.value && data?.tamarTNA?.value) {
-          setMacroData(data);
-        }
-      } catch {
-        // Mantiene fallback de rem_defaults.json
-      }
-    };
-    void runFetchMacro();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Series históricas (KV/local + anclas calibradas 1A) y ecosistema extra (ONs, caución, EMBI, ROFEX)
-  useEffect(() => {
-    let cancelled = false;
-    const runFetchExtra = async () => {
-      const [histRes, extraRes, rofexRes] = await Promise.allSettled([
-        fetch("/api/history?range=1A").then((r) =>
-          r.ok ? (r.json() as Promise<HistoryApiResponse>) : null
-        ),
-        fetch("/api/market-extra").then((r) =>
-          r.ok ? (r.json() as Promise<MarketExtraApiResponse>) : null
-        ),
-        fetch("/api/rofex").then((r) =>
-          r.ok ? (r.json() as Promise<RofexApiResponse>) : null
-        ),
-      ]);
-      if (cancelled) return;
-      if (histRes.status === "fulfilled" && histRes.value?.seriesByTicker) {
-        setHistoryData(histRes.value);
-      }
-      if (extraRes.status === "fulfilled" && extraRes.value?.caucion) {
-        setMarketExtra(extraRes.value);
-      }
-      if (
-        rofexRes.status === "fulfilled" &&
-        rofexRes.value?.futures?.length
-      ) {
-        setRofexData(rofexRes.value);
-      }
-    };
-    void runFetchExtra();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // Ecosistema (ONs, caución, EMBI) y futuros ROFEX: cotizan intradía.
+  usePolledJson<MarketExtraApiResponse>("/api/market-extra", {
+    intervalMs: EXTRA_POLL_INTERVAL_MS,
+    onData: (data) => {
+      if (data?.caucion) setMarketExtra(data);
+    },
+  });
+  usePolledJson<RofexApiResponse>("/api/rofex", {
+    intervalMs: EXTRA_POLL_INTERVAL_MS,
+    onData: (data) => {
+      if (data?.futures?.length) setRofexData(data);
+    },
+  });
 
   // Carga única de escenario compartido por URL (?sc=...) sin setState dentro de useEffect
   useEffect(() => {
@@ -664,8 +605,8 @@ export function TurbonosApp({
 
   const handleManualRefresh = useCallback(() => {
     setIsLoadingQuotes(true);
-    void loadPricesFromApi();
-  }, [loadPricesFromApi]);
+    void refreshPrices();
+  }, [refreshPrices]);
 
   const handleUpdateGlobal = useCallback(
     (next: ScenarioAssumptions) => {
@@ -1702,6 +1643,7 @@ export function TurbonosApp({
               overridesByTicker={overridesByTicker}
               discountCurveSummary={discountTermStructure.summary}
               catalogCount={catalog.length}
+              remStaleness={remStaleness}
               onUpdateGlobal={handleUpdateGlobal}
               onSwitchDiscountMode={handleSwitchDiscountMode}
               onSwitchMarketDevalSource={handleSwitchMarketDevalSource}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDownRight,
@@ -95,6 +95,24 @@ export function BondDetailDrawer({
   const [bookOpen, setBookOpen] = useState(false);
   const [bookSettlement, setBookSettlement] = useState<"24hs" | "CI">("24hs");
   const [bookData, setBookData] = useState<PrimaryOrderBook | null>(null);
+  // Solo se aplica la respuesta del último pedido: alternar 24hs/CI rápido no
+  // puede dejar en pantalla el libro de la otra liquidación.
+  const bookReqSeq = useRef(0);
+  const loadBook = (ticker: string, stl: "24hs" | "CI") => {
+    const mySeq = ++bookReqSeq.current;
+    setBookLoading(true);
+    void fetch(
+      `/api/primary/book?ticker=${encodeURIComponent(ticker)}&settlement=${stl}`
+    )
+      .then((r) => (r.ok ? (r.json() as Promise<PrimaryOrderBook>) : null))
+      .then((d) => {
+        if (mySeq === bookReqSeq.current && d) setBookData(d);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (mySeq === bookReqSeq.current) setBookLoading(false);
+      });
+  };
   const [bookLoading, setBookLoading] = useState(false);
 
   useEffect(() => {
@@ -401,17 +419,13 @@ export function BondDetailDrawer({
               onClick={() => {
                 const nextOpen = !bookOpen;
                 setBookOpen(nextOpen);
-                if (nextOpen && (!bookData || bookData.ticker !== valuation.quoteTicker || bookData.settlement !== bookSettlement)) {
-                  setBookLoading(true);
-                  void fetch(
-                    `/api/primary/book?ticker=${encodeURIComponent(valuation.quoteTicker)}&settlement=${bookSettlement}`
-                  )
-                    .then((r) => (r.ok ? (r.json() as Promise<PrimaryOrderBook>) : null))
-                    .then((d) => {
-                      if (d) setBookData(d);
-                    })
-                    .catch(() => {})
-                    .finally(() => setBookLoading(false));
+                if (
+                  nextOpen &&
+                  (!bookData ||
+                    bookData.ticker !== valuation.quoteTicker.toUpperCase() ||
+                    bookData.requestedSettlement !== bookSettlement)
+                ) {
+                  loadBook(valuation.quoteTicker, bookSettlement);
                 }
               }}
               className="flex w-full items-center justify-between px-3.5 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-600 hover:bg-slate-50 cursor-pointer"
@@ -429,16 +443,7 @@ export function BondDetailDrawer({
                         type="button"
                         onClick={() => {
                           setBookSettlement(stl);
-                          setBookLoading(true);
-                          void fetch(
-                            `/api/primary/book?ticker=${encodeURIComponent(valuation.quoteTicker)}&settlement=${stl}`
-                          )
-                            .then((r) => (r.ok ? (r.json() as Promise<PrimaryOrderBook>) : null))
-                            .then((d) => {
-                              if (d) setBookData(d);
-                            })
-                            .catch(() => {})
-                            .finally(() => setBookLoading(false));
+                          loadBook(valuation.quoteTicker, stl);
                         }}
                         className={`rounded px-2 py-0.5 font-semibold cursor-pointer ${
                           bookSettlement === stl
@@ -452,7 +457,9 @@ export function BondDetailDrawer({
                   </div>
                   {bookData && (
                     <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
-                      {bookData.source === "primary_live" ? "Primary vivo" : "Data912 L1"}
+                      {bookData.source === "primary_live"
+                        ? "Primary vivo"
+                        : `Data912 L1 · ${bookData.settlement}`}
                     </span>
                   )}
                 </div>
@@ -499,6 +506,12 @@ export function BondDetailDrawer({
                         )}
                       </div>
                     </div>
+                    {bookData.settlement !== bookData.requestedSettlement && (
+                      <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800">
+                        Sin puntas {bookData.requestedSettlement} disponibles: se muestran las de{" "}
+                        {bookData.settlement}, no son precios de {bookData.requestedSettlement}.
+                      </p>
+                    )}
                     <p className="text-[10px] text-slate-400">{bookData.note}</p>
                   </div>
                 ) : null}

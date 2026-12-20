@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { computeQuoteMid } from "@/lib/quoteMid";
 import { NextResponse } from "next/server";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import remDefaultsData from "@/data/rem_defaults.json";
@@ -76,12 +77,7 @@ function normalizeMap(rows: RawData912Quote[]): Record<string, MarketQuote> {
     const bid = posOrNull(r.px_bid);
     const ask = posOrNull(r.px_ask);
     const last = posOrNull(r.c);
-    const mid =
-      bid !== null && ask !== null
-        ? bid > ask * 1.05
-          ? last ?? ask
-          : (bid + ask) / 2
-        : last ?? ask ?? bid;
+    const mid = computeQuoteMid(bid, ask, last);
     out[ticker] = {
       ticker,
       bid,

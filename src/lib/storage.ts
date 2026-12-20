@@ -1,3 +1,4 @@
+import { inScenarioRange, isValidTickerKey } from "@/lib/scenarioLimits";
 import type {
   DiscountCurveMode,
   ExecutionCostConfig,
@@ -285,15 +286,17 @@ export function parseGlobalScenario(
         : undefined;
 
     const monthly = base.monthly.map((pt) => {
-      const ov = monthlyOverrides?.[pt.month];
+      const ov = Object.prototype.hasOwnProperty.call(monthlyOverrides ?? {}, pt.month)
+        ? monthlyOverrides?.[pt.month]
+        : undefined;
       if (!ov || typeof ov !== "object") return pt;
       return {
         month: pt.month,
-        inflationMonthlyPct: isFiniteNum(ov.inflationMonthlyPct)
+        inflationMonthlyPct: inScenarioRange("inflationMonthlyPct", ov.inflationMonthlyPct)
           ? ov.inflationMonthlyPct
           : pt.inflationMonthlyPct,
-        tamarTNA: isFiniteNum(ov.tamarTNA) ? ov.tamarTNA : pt.tamarTNA,
-        devalMonthlyPct: isFiniteNum(ov.devalMonthlyPct)
+        tamarTNA: inScenarioRange("tamarTNA", ov.tamarTNA) ? ov.tamarTNA : pt.tamarTNA,
+        devalMonthlyPct: inScenarioRange("devalMonthlyPct", ov.devalMonthlyPct)
           ? ov.devalMonthlyPct
           : pt.devalMonthlyPct,
       };
@@ -312,36 +315,36 @@ export function parseGlobalScenario(
         : DEFAULT_MARKET_DEVAL_SOURCE;
 
     return {
-      cerCurrent: isFiniteNum(parsed.cerCurrent) ? parsed.cerCurrent : base.cerCurrent,
-      fxA3500Current: isFiniteNum(parsed.fxA3500Current)
+      cerCurrent: inScenarioRange("cerCurrent", parsed.cerCurrent) ? parsed.cerCurrent : base.cerCurrent,
+      fxA3500Current: inScenarioRange("fxA3500Current", parsed.fxA3500Current)
         ? parsed.fxA3500Current
         : base.fxA3500Current,
-      discountRateTNA: isFiniteNum(parsed.discountRateTNA)
+      discountRateTNA: inScenarioRange("discountRateTNA", parsed.discountRateTNA)
         ? parsed.discountRateTNA
         : base.discountRateTNA,
-      discountRateUSD: isFiniteNum(parsed.discountRateUSD)
+      discountRateUSD: inScenarioRange("discountRateUSD", parsed.discountRateUSD)
         ? parsed.discountRateUSD
         : base.discountRateUSD,
       discountCurveMode,
       marketDevalSource,
-      targetRealRatePct: isFiniteNum(parsed.targetRealRatePct)
+      targetRealRatePct: inScenarioRange("targetRealRatePct", parsed.targetRealRatePct)
         ? parsed.targetRealRatePct
         : base.targetRealRatePct,
-      longTermTamarSpreadBps: isFiniteNum(parsed.longTermTamarSpreadBps)
+      longTermTamarSpreadBps: inScenarioRange("longTermTamarSpreadBps", parsed.longTermTamarSpreadBps)
         ? parsed.longTermTamarSpreadBps
         : base.longTermTamarSpreadBps,
-      mepBrechaTarget12mPct: isFiniteNum(parsed.mepBrechaTarget12mPct)
+      mepBrechaTarget12mPct: inScenarioRange("mepBrechaTarget12mPct", parsed.mepBrechaTarget12mPct)
         ? parsed.mepBrechaTarget12mPct
         : undefined,
       monthly,
       longTerm: {
-        inflationMonthlyPct: isFiniteNum(parsed.longTerm?.inflationMonthlyPct)
+        inflationMonthlyPct: inScenarioRange("inflationMonthlyPct", parsed.longTerm?.inflationMonthlyPct)
           ? parsed.longTerm.inflationMonthlyPct
           : base.longTerm.inflationMonthlyPct,
-        tamarTNA: isFiniteNum(parsed.longTerm?.tamarTNA)
+        tamarTNA: inScenarioRange("tamarTNA", parsed.longTerm?.tamarTNA)
           ? parsed.longTerm.tamarTNA
           : base.longTerm.tamarTNA,
-        devalMonthlyPct: isFiniteNum(parsed.longTerm?.devalMonthlyPct)
+        devalMonthlyPct: inScenarioRange("devalMonthlyPct", parsed.longTerm?.devalMonthlyPct)
           ? parsed.longTerm.devalMonthlyPct
           : base.longTerm.devalMonthlyPct,
       },
@@ -397,6 +400,7 @@ export function parseOverridesByTicker(raw: string | null): OverridesByTicker {
 
     const clean: OverridesByTicker = {};
     for (const [ticker, ov] of Object.entries(parsed)) {
+      if (!isValidTickerKey(ticker)) continue;
       const pruned = pruneTickerOverride(ov);
       if (pruned) {
         clean[ticker] = pruned;

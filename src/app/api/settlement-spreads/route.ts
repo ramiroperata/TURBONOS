@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { computeQuoteMid } from "@/lib/quoteMid";
+import { fetchPrimaryMarketData } from "@/lib/primaryClient";
 import {
   formatPrimarySymbol,
   normalizePrimaryRestBook,
-  type RawPrimaryBookResponse,
+  normalizeTickerParam,
 } from "@/lib/primaryConnector";
 
 export const dynamic = "force-dynamic";
@@ -44,12 +46,7 @@ function buildLeg(
   last: number | null
 ): SettlementLegQuote | null {
   if (bid === null && ask === null && last === null) return null;
-  const isCrossed = bid !== null && ask !== null && bid > ask * 1.05;
-  const mid = isCrossed
-    ? last
-    : bid !== null && ask !== null
-      ? Number(((bid + ask) / 2).toFixed(4))
-      : last ?? ask ?? bid;
+  const mid = computeQuoteMid(bid, ask, last);
   return { bid, ask, last, mid };
 }
 
@@ -57,37 +54,15 @@ async function fetchPrimarySettlementLegs(ticker: string): Promise<{
   ci: SettlementLegQuote | null;
   t24: SettlementLegQuote | null;
 } | null> {
-  const baseUrl = process.env.PRIMARY_API_URL?.replace(/\/+$/, "");
-  const username = process.env.PRIMARY_USERNAME;
-  const password = process.env.PRIMARY_PASSWORD;
-  if (!baseUrl || !username || !password) return null;
-
-  const authRes = await fetch(`${baseUrl}/auth/getToken`, {
-    method: "POST",
-    headers: {
-      "X-Username": username,
-      "X-Password": password,
-    },
-    signal: AbortSignal.timeout(4500),
-  });
-  if (!authRes.ok) return null;
-  const token = authRes.headers.get("X-Auth-Token");
-  if (!token) return null;
-
   const fetchLeg = async (
     settlement: "CI" | "24hs"
   ): Promise<SettlementLegQuote | null> => {
-    const symbol = formatPrimarySymbol(ticker, settlement);
-    const mdUrl = `${baseUrl}/rest/marketdata/get?marketId=ROFX&symbol=${encodeURIComponent(
-      symbol
-    )}&entries=BI,OF,LA&depth=1`;
-    const mdRes = await fetch(mdUrl, {
-      headers: { "X-Auth-Token": token },
-      cache: "no-store",
-      signal: AbortSignal.timeout(4500),
-    });
-    if (!mdRes.ok) return null;
-    const json = (await mdRes.json()) as RawPrimaryBookResponse;
+    const json = await fetchPrimaryMarketData(
+      formatPrimarySymbol(ticker, settlement),
+      1,
+      4500
+    );
+    if (!json) return null;
     const book = normalizePrimaryRestBook(ticker, settlement, json);
     return buildLeg(
       posOrNull(book.bids[0]?.price),
@@ -160,9 +135,10 @@ async function fetchBymaSettlementLegs(ticker: string): Promise<{
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const ticker = (url.searchParams.get("ticker") ?? "AL30")
-    .trim()
-    .toUpperCase();
+  const ticker = normalizeTickerParam(url.searchParams.get("ticker") ?? "AL30");
+  if (!ticker) {
+    return NextResponse.json({ error: "ticker inválido" }, { status: 400 });
+  }
   const headers = {
     "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30",
   };

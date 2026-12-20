@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { computeQuoteMid } from "@/lib/quoteMid";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
@@ -85,10 +86,7 @@ function computeMid(
   ask: number | null,
   last: number | null
 ): number | null {
-  const isCrossedBook = bid !== null && ask !== null && bid > ask * 1.05;
-  if (isCrossedBook) return last ?? null;
-  if (bid !== null && ask !== null) return Number(((bid + ask) / 2).toFixed(4));
-  return last ?? ask ?? bid ?? null;
+  return computeQuoteMid(bid, ask, last);
 }
 
 function normalizeQuote(raw: RawData912Quote): MarketQuote | null {

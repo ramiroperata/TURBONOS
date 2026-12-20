@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
+import { computeQuoteMid } from "@/lib/quoteMid";
+import { fetchPrimaryMarketData } from "@/lib/primaryClient";
 import {
   buildData912FallbackBook,
   formatPrimarySymbol,
   normalizePrimaryRestBook,
-  type RawPrimaryBookResponse,
+  normalizeTickerParam,
 } from "@/lib/primaryConnector";
 import type { MarketQuote } from "@/types/turbonos";
 
@@ -27,35 +29,8 @@ async function fetchPrimaryLiveBook(
   ticker: string,
   settlement: "CI" | "24hs"
 ) {
-  const baseUrl = process.env.PRIMARY_API_URL?.replace(/\/+$/, "");
-  const username = process.env.PRIMARY_USERNAME;
-  const password = process.env.PRIMARY_PASSWORD;
-  if (!baseUrl || !username || !password) return null;
-
-  const authRes = await fetch(`${baseUrl}/auth/getToken`, {
-    method: "POST",
-    headers: {
-      "X-Username": username,
-      "X-Password": password,
-    },
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!authRes.ok) return null;
-  const token = authRes.headers.get("X-Auth-Token");
-  if (!token) return null;
-
-  const symbol = formatPrimarySymbol(ticker, settlement);
-  const mdUrl = `${baseUrl}/rest/marketdata/get?marketId=ROFX&symbol=${encodeURIComponent(
-    symbol
-  )}&entries=BI,OF,LA&depth=5`;
-  const mdRes = await fetch(mdUrl, {
-    headers: { "X-Auth-Token": token },
-    cache: "no-store",
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!mdRes.ok) return null;
-  const json = (await mdRes.json()) as RawPrimaryBookResponse;
-  return normalizePrimaryRestBook(ticker, settlement, json);
+  const json = await fetchPrimaryMarketData(formatPrimarySymbol(ticker, settlement), 5);
+  return json ? normalizePrimaryRestBook(ticker, settlement, json) : null;
 }
 
 async function fetchData912QuoteForTicker(ticker: string): Promise<MarketQuote | null> {
@@ -88,7 +63,7 @@ async function fetchData912QuoteForTicker(ticker: string): Promise<MarketQuote |
         bid,
         ask,
         last,
-        mid: bid && ask ? (bid + ask) / 2 : last ?? ask ?? bid,
+        mid: computeQuoteMid(bid, ask, last),
         bidSize: posOrNull(match.q_bid),
         askSize: posOrNull(match.q_ask),
         volume: null,
@@ -98,16 +73,25 @@ async function fetchData912QuoteForTicker(ticker: string): Promise<MarketQuote |
   return null;
 }
 
+// Caché corta en CDN: varias pestañas/usuarios mirando el mismo libro comparten
+// una sola consulta a Primary cada pocos segundos.
+const BOOK_CACHE_HEADERS = {
+  "Cache-Control": "public, s-maxage=5, stale-while-revalidate=10",
+};
+
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const ticker = (url.searchParams.get("ticker") ?? "AL30").trim().toUpperCase();
+  const ticker = normalizeTickerParam(url.searchParams.get("ticker") ?? "AL30");
+  if (!ticker) {
+    return NextResponse.json({ error: "ticker inválido" }, { status: 400 });
+  }
   const settlement: "CI" | "24hs" =
     url.searchParams.get("settlement") === "CI" ? "CI" : "24hs";
 
   try {
     const liveBook = await fetchPrimaryLiveBook(ticker, settlement);
     if (liveBook) {
-      return NextResponse.json(liveBook, { status: 200 });
+      return NextResponse.json(liveBook, { status: 200, headers: BOOK_CACHE_HEADERS });
     }
   } catch (err) {
     console.warn("[/api/primary/book] Primary fallback:", String(err));
@@ -115,5 +99,5 @@ export async function GET(req: Request) {
 
   const quote = await fetchData912QuoteForTicker(ticker);
   const fallback = buildData912FallbackBook(ticker, settlement, quote);
-  return NextResponse.json(fallback, { status: 200 });
+  return NextResponse.json(fallback, { status: 200, headers: BOOK_CACHE_HEADERS });
 }

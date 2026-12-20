@@ -4,6 +4,15 @@ import type {
   PrimaryOrderBook,
 } from "@/types/turbonos";
 
+/**
+ * Ticker de BYMA válido para consultar (AL30, AL30D, S16A7, TY30P…). Las rutas
+ * públicas rechazan lo demás antes de golpear a Primary/BYMA/Data912.
+ */
+export function normalizeTickerParam(raw: string | null | undefined): string | null {
+  const t = (raw ?? "").trim().toUpperCase();
+  return /^[A-Z0-9]{2,12}$/.test(t) ? t : null;
+}
+
 export function formatPrimarySymbol(
   ticker: string,
   settlement: "CI" | "24hs"
@@ -54,6 +63,7 @@ export function normalizePrimaryRestBook(
     ticker: ticker.toUpperCase(),
     primarySymbol: formatPrimarySymbol(ticker, settlement),
     settlement,
+    requestedSettlement: settlement,
     source: "primary_live",
     updatedAt: new Date().toISOString(),
     last,
@@ -63,11 +73,17 @@ export function normalizePrimaryRestBook(
   };
 }
 
+/**
+ * Libro L1 de respaldo con Data912. Data912 publica solo la rueda de 24 hs: si se
+ * pidió CI, el libro se rotula como 24hs (requestedSettlement = CI) para que la UI
+ * no presente puntas de 24 hs como si fueran de contado inmediato.
+ */
 export function buildData912FallbackBook(
   ticker: string,
-  settlement: "CI" | "24hs",
+  requestedSettlement: "CI" | "24hs",
   quote: MarketQuote | null
 ): PrimaryOrderBook {
+  const settlement = "24hs" as const;
   const bids: OrderBookLevel[] =
     quote?.bid !== null && quote?.bid !== undefined && quote.bid > 0
       ? [{ price: quote.bid, size: quote.bidSize ?? 0 }]
@@ -81,12 +97,16 @@ export function buildData912FallbackBook(
     ticker: ticker.toUpperCase(),
     primarySymbol: formatPrimarySymbol(ticker, settlement),
     settlement,
+    requestedSettlement,
     source: "data912_l1",
     updatedAt: new Date().toISOString(),
     last: quote?.last ?? null,
     bids,
     asks,
-    note: `Mostrando punta L1 desde Data912. Configurá PRIMARY_API_URL / PRIMARY_USERNAME / PRIMARY_PASSWORD o un bridge pyRofex para habilitar 5 puntas (${settlement}).`,
+    note:
+      requestedSettlement === "CI"
+        ? "Data912 solo publica la rueda de 24 hs: no hay puntas CI sin Primary. Configurá PRIMARY_API_URL / PRIMARY_USERNAME / PRIMARY_PASSWORD o un bridge pyRofex."
+        : "Mostrando punta L1 (24 hs) desde Data912. Configurá PRIMARY_API_URL / PRIMARY_USERNAME / PRIMARY_PASSWORD o un bridge pyRofex para habilitar 5 puntas.",
   };
 }
 

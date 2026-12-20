@@ -30,6 +30,7 @@ import {
   computeCumulative12mInflation,
   countGlobalDifferences,
   tnaToTea,
+  type RemStaleness,
 } from "@/engine/dcfEngine";
 import { SCENARIO_PRESETS, applyScenarioPreset } from "@/engine/scenarioPresets";
 import {
@@ -53,6 +54,8 @@ interface GlobalScenarioPanelProps {
   overridesByTicker?: OverridesByTicker;
   discountCurveSummary?: DiscountTermStructureSummary;
   catalogCount?: number;
+  /** Antigüedad del relevamiento REM (sobre el REM crudo, antes del ancla macro). */
+  remStaleness?: RemStaleness;
   onUpdateGlobal: (next: ScenarioAssumptions) => void;
   onSwitchDiscountMode?: (mode: DiscountCurveMode) => void;
   onSwitchMarketDevalSource?: (source: MarketDevalSource) => void;
@@ -91,6 +94,7 @@ function GlobalScenarioPanelImpl({
   onSwitchMarketDevalSource,
   onRestoreRem,
   onImportScenario,
+  remStaleness,
 }: GlobalScenarioPanelProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -283,6 +287,14 @@ function GlobalScenarioPanelImpl({
               ) : (
                 <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100/80 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                   {rem.referenceLabel}
+                </span>
+              )}
+              {remStaleness?.isStale && (
+                <span
+                  className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800"
+                  title={`Relevamiento del ${remStaleness.surveyDate}. ${remStaleness.monthsFilledWithLongTerm} de los próximos 12 meses se proyectan con el supuesto de largo plazo. Actualizá src/data/rem_defaults.json con el último REM del BCRA.`}
+                >
+                  REM de hace {remStaleness.ageDays} días
                 </span>
               )}
             </div>
