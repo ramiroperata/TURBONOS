@@ -4,6 +4,7 @@ import {
   computeImpliedTEA,
   diffCalendarDays,
 } from "@/engine/dcfEngine";
+import { DEFAULT_DUAL_VOL_CONFIG, margrabeMax, valueEmbeddedPut } from "@/engine/optionMath";
 import type {
   BondValuation,
   DualOptionPricing,
@@ -11,31 +12,7 @@ import type {
   EmbeddedPutAnalysis,
 } from "@/types/turbonos";
 
-export const DEFAULT_DUAL_VOL_CONFIG: DualOptionVolConfig = {
-  volCerPct: 14.0,
-  volTamarPct: 10.0,
-  volDlPct: 24.0,
-  corrCerTamar: 0.65,
-  corrDlTamar: 0.35,
-};
-
-/**
- * Función de distribución acumulada normal estándar N(x)
- * mediante aproximación racional de Abramowitz & Stegun (error < 1e-7).
- */
-export function normalCdf(x: number): number {
-  if (!Number.isFinite(x)) return x > 0 ? 1 : 0;
-  if (x < 0) return 1 - normalCdf(-x);
-  const t = 1 / (1 + 0.2316419 * x);
-  const poly =
-    t *
-    (0.31938153 +
-      t *
-        (-0.356563782 +
-          t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
-  const pdf = Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
-  return Math.min(1, Math.max(0, 1 - pdf * poly));
-}
+export { DEFAULT_DUAL_VOL_CONFIG, normalCdf } from "@/engine/optionMath";
 
 /**
  * Valúa la opción de intercambio embebida en Bonos Duales (max(Pata A, Pata B))
@@ -67,37 +44,13 @@ export function priceDualOptionMargrabe(
     Math.min(0.99, isCerTamar ? cfg.corrCerTamar : cfg.corrDlTamar)
   );
 
-  const sA = volAPct / 100;
-  const sB = volBPct / 100;
-  const sigma = Math.sqrt(Math.max(0, sA * sA + sB * sB - 2 * correlation * sA * sB));
-  const spreadVolPct = sigma * 100;
-  const volSqrtT = sigma * Math.sqrt(T);
-  const intrinsicPV = Math.max(pA, pB);
-
-  let deltaLegA: number;
-  let deltaLegB: number;
-  let probLegAWins: number;
-  let totalOptionPV: number;
-
-  if (volSqrtT < 1e-6) {
-    if (pA >= pB) {
-      deltaLegA = 1;
-      deltaLegB = 0;
-      probLegAWins = 1;
-    } else {
-      deltaLegA = 0;
-      deltaLegB = 1;
-      probLegAWins = 0;
-    }
-    totalOptionPV = intrinsicPV;
-  } else {
-    const d1 = (Math.log(pA / pB) + 0.5 * volSqrtT * volSqrtT) / volSqrtT;
-    const d2 = d1 - volSqrtT;
-    deltaLegA = normalCdf(d1);
-    deltaLegB = normalCdf(-d2);
-    probLegAWins = normalCdf(d2);
-    totalOptionPV = pA * deltaLegA + pB * deltaLegB;
-  }
+  const m = margrabeMax(pA, pB, T, volAPct / 100, volBPct / 100, correlation);
+  const spreadVolPct = m.sigma * 100;
+  const intrinsicPV = m.intrinsicPV;
+  const deltaLegA = m.deltaA;
+  const deltaLegB = m.deltaB;
+  const probLegAWins = m.probAWins;
+  const totalOptionPV = m.totalPV;
 
   const timeValuePV = Math.max(0, totalOptionPV - intrinsicPV);
   const timeValuePctOfIntrinsic =
@@ -176,27 +129,33 @@ export function computeEmbeddedPutAnalysis(
 
   const ytmPct = valuation.impliedTEA;
   const ytpPct = mktPx !== null ? computeImpliedTEA(putFlows, mktPx) : null;
-  const ytwPct =
-    ytmPct !== null && ytpPct !== null
-      ? Math.min(ytmPct, ytpPct)
-      : (ytmPct ?? ytpPct);
+  // El PUT es del tenedor: él elige, así que el rendimiento que puede asegurarse comprando
+  // hoy es el mayor de YTM e YTP (el "worst" de un callable no aplica acá).
   const ytbPct =
-    ytmPct !== null && ytpPct !== null
-      ? Math.max(ytmPct, ytpPct)
-      : (ytmPct ?? ytpPct);
+    ytmPct !== null && ytpPct !== null ? Math.max(ytmPct, ytpPct) : (ytmPct ?? ytpPct);
+  const ytwPct = ytbPct;
 
+  const pvToMaturity = valuation.straightPresentValue ?? valuation.presentValue;
+  const putVal = valueEmbeddedPut({
+    flows: valuation.projectedFlows,
+    putDate: put.date,
+    daysToPut,
+    strike: put.strikePrice,
+  });
   const discRate = Math.max(-0.95, valuation.effectiveDiscountRateTEA / 100);
-  const pvToPut = putFlows.reduce(
-    (sum, f) => sum + f.nominalAmount / Math.pow(1 + discRate, f.daysFromSettlement / 365),
-    0
-  );
-  const pvToMaturity = valuation.presentValue;
-  const putFloorValuePV = Math.max(0, pvToPut - pvToMaturity);
+  const pvToPut =
+    putVal !== null
+      ? pvToMaturity - putVal.forwardContinuation * putVal.dfToPut + put.strikePrice * putVal.dfToPut
+      : putFlows.reduce(
+          (sum, f) => sum + f.nominalAmount / Math.pow(1 + discRate, f.daysFromSettlement / 365),
+          0
+        );
+  // Valor de la opción: intrínseco forward + valor temporal (Black, vol de tasa supuesta)
+  const putFloorValuePV = putVal?.optionPV ?? Math.max(0, pvToPut - pvToMaturity);
 
-  const isPutInTheMoney =
-    ytpPct !== null && ytmPct !== null
-      ? ytpPct > ytmPct + 0.05
-      : pvToPut > pvToMaturity + 0.05;
+  // Criterio de ejercicio: a la fecha del PUT se ejerce si seguir vale menos que el strike
+  // con la curva forward actual (no comparando TIRs a plazos distintos).
+  const isPutInTheMoney = putVal !== null ? putVal.exerciseExpected : pvToPut > pvToMaturity;
 
   const mdToMaturity = valuation.modifiedDuration;
   const mdToPut =

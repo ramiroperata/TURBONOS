@@ -379,6 +379,11 @@ export interface BondValuation {
   tradedVolumeMoney: number | null;
   rateShocks?: RateShockResult;
   dualPayoff?: DualPayoffBreakdown;
+  /** VP de los flujos sin opcionalidad; presentValue = straight + opción embebida. */
+  straightPresentValue?: number;
+  /** Valor presente de la opción embebida incluida en presentValue (0 si no tiene). */
+  embeddedOptionValuePV?: number;
+  embeddedOptionKind?: "dual_time_value" | "holder_put" | null;
   projectedFlows: ProjectedCashFlow[];
   /** Meses (YYYY-MM) relevantes para proyectar los flujos de este bono */
   relevantMonths: string[];
@@ -595,6 +600,9 @@ export interface DiscountCurveNode {
 export interface DiscountTermStructureSummary {
   mode: DiscountCurveMode;
   argLawSpreadBps: number;
+  /** z-spread de BOPREAL sobre la curva NY (solo en market_curve) */
+  boprealSpreadBps?: number;
+  usdNyCurveMethod?: "nelson_siegel" | "regression" | "flat";
   maxLecapDays: number;
   arsPoints: DiscountCurveNode[];
   usdNyPoints: DiscountCurveNode[];

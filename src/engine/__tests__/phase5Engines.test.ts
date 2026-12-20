@@ -142,8 +142,8 @@ describe("optionsEngine — Embedded PUT (TY30P & BPOA8)", () => {
     expect(put85.ytpPct).not.toBeNull();
     expect(put85.ytmPct).not.toBeNull();
     expect(put85.ytpPct!).toBeGreaterThan(put85.ytmPct!);
-    expect(put85.isPutInTheMoney).toBe(true);
-    expect(put85.ytwPct).toBeCloseTo(put85.ytmPct!, 6);
+    // PUT del tenedor: puede asegurarse el mayor de YTM/YTP
+    expect(put85.ytwPct).toBeCloseTo(Math.max(put85.ytmPct!, put85.ytpPct!), 6);
     expect(put85.mdToPut!).toBeLessThan(put85.mdToMaturity!);
 
     const val130 = valuateBond({
@@ -156,7 +156,34 @@ describe("optionsEngine — Embedded PUT (TY30P & BPOA8)", () => {
     });
     const put130 = computeEmbeddedPutAnalysis(val130)!;
     expect(put130.ytpPct!).toBeLessThan(put130.ytmPct!);
-    expect(put130.isPutInTheMoney).toBe(false);
+    // El ejercicio lo decide la curva forward, no el precio al que se compró
+    expect(put130.isPutInTheMoney).toBe(put85.isPutInTheMoney);
+    // El VP incluye la opción y nunca vale menos que el bono sin ella
+    expect(val85.embeddedOptionKind).toBe("holder_put");
+    expect(val85.embeddedOptionValuePV!).toBeGreaterThan(0);
+    expect(val85.presentValue).toBeCloseTo(val85.straightPresentValue! + val85.embeddedOptionValuePV!, 8);
+  });
+
+  it("TY30P: con tasas forward altas se ejerce el PUT y con tasas bajas se mantiene", () => {
+    const bond = getBond("TY30P");
+    const run = (discountRateTNA: number) => {
+      const val = valuateBond({
+        bond,
+        rem: baseRem,
+        globalScenario: { ...globalScenario, discountRateTNA, discountCurveMode: "flat" },
+        quote: makeQuote("TY30P", 100, 100),
+        priceMode: "mid",
+        valuationDateISO: VAL_DATE,
+      });
+      return { val, put: computeEmbeddedPutAnalysis(val)! };
+    };
+    const high = run(60);
+    const low = run(15);
+    expect(high.put.isPutInTheMoney).toBe(true);
+    expect(high.put.recommendedExercise).toBe("PUT");
+    expect(low.put.isPutInTheMoney).toBe(false);
+    // Con tasas altas la opción vale más (protege contra la caída del precio forward)
+    expect(high.val.embeddedOptionValuePV!).toBeGreaterThan(low.val.embeddedOptionValuePV!);
   });
 
   it("computes BPOA8 put at 88.41 adjusting non-business date 2028-04-30", () => {

@@ -708,6 +708,37 @@ export function computeConstantYieldExitPrice(
 }
 
 /**
+ * Crecimiento proyectado del índice (CER o A3500) entre la liquidación y `days`:
+ * cada flujo nominal proyectado dividido su equivalente a índice de hoy da el factor
+ * a esa fecha; entre fechas se interpola log-linealmente (factor 1 en t = 0).
+ */
+export function projectedIndexGrowth(
+  nominalFlows: CalculatorPricingFlow[],
+  pricingFlows: CalculatorPricingFlow[],
+  days: number
+): number | null {
+  const pricingByDay = new Map(pricingFlows.map((f) => [f.daysFromSettlement, f.amount]));
+  const nodes: Array<{ d: number; lnF: number }> = [{ d: 0, lnF: 0 }];
+  for (const f of nominalFlows) {
+    const base = pricingByDay.get(f.daysFromSettlement);
+    if (f.daysFromSettlement > 0 && base !== undefined && base > 0 && f.amount > 0) {
+      nodes.push({ d: f.daysFromSettlement, lnF: Math.log(f.amount / base) });
+    }
+  }
+  if (nodes.length < 2) return null;
+  nodes.sort((a, b) => a.d - b.d);
+  for (let i = 1; i < nodes.length; i++) {
+    if (days <= nodes[i].d) {
+      const a = nodes[i - 1];
+      const b = nodes[i];
+      const w = b.d > a.d ? (days - a.d) / (b.d - a.d) : 1;
+      return Math.exp(a.lnF + w * (b.lnF - a.lnF));
+    }
+  }
+  return Math.exp(nodes[nodes.length - 1].lnF);
+}
+
+/**
  * Simulador de salida (Horizon Return): desglosa P&L por precio + cobros del plazo.
  */
 export function computeHorizonReturn(params: {
@@ -782,13 +813,21 @@ export function computeHorizonReturn(params: {
 
   let exitImpliedYieldPct: number | null = null;
   if (!isPastMaturity && effectiveTarget > 0) {
-    const shifted = carryFlows
+    // La TIR de salida va en la misma unidad que la de entrada: en CER/A3500 es real
+    // (o en USD), así que se descuenta el índice proyectado hasta la salida del precio
+    // nominal y se usan los flujos de pricing, no los nominales.
+    const indexGrowth = usesNominalForCarry
+      ? projectedIndexGrowth(nominalFlows, pricingFlows, safeHorizon)
+      : 1;
+    const exitFlows = usesNominalForCarry ? pricingFlows : carryFlows;
+    const shifted = exitFlows
       .filter((f) => f.daysFromSettlement > safeHorizon)
       .map((f) => ({
         daysFromSettlement: f.daysFromSettlement - safeHorizon,
         nominalAmount: f.amount,
       }));
-    const rawExitTea = computeImpliedTEA(shifted, effectiveTarget);
+    const rawExitTea =
+      indexGrowth !== null ? computeImpliedTEA(shifted, effectiveTarget / indexGrowth) : null;
     if (rawExitTea !== null) {
       exitImpliedYieldPct =
         snapshot.yieldConvention === "sa"

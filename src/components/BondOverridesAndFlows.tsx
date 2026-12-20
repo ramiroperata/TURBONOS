@@ -374,7 +374,9 @@ export function BondOverridesAndFlows({
                   : "bg-white text-slate-600 ring-1 ring-slate-200"
               }`}
             >
-              {embeddedPut.isPutInTheMoney ? "PUT IN-THE-MONEY" : "HOLD TO MATURITY"}
+              {embeddedPut.isPutInTheMoney
+                ? "EJERCER PUT (forward < strike)"
+                : "MANTENER (forward ≥ strike)"}
             </span>
           </div>
 
@@ -397,20 +399,22 @@ export function BondOverridesAndFlows({
                 MD {formatNumberAR(embeddedPut.mdToPut, 2)}a
               </div>
             </div>
-            <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5">
-              <div className="font-sans text-[10px] text-slate-400">YTW (Worst)</div>
-              <div className="text-xs font-bold text-slate-900">
-                {formatPct(embeddedPut.ytwPct, 2)}
-              </div>
-            </div>
-            <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5">
-              <div className="font-sans text-[10px] text-slate-400">YTB (Best)</div>
+            <div
+              className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 sm:col-span-2"
+              title="El PUT es del tenedor: comprando hoy puede asegurarse el mayor de YTM e YTP"
+            >
+              <div className="font-sans text-[10px] text-slate-400">TIR asegurable (máx. YTM/YTP)</div>
               <div className="text-xs font-bold text-emerald-700">
                 {formatPct(embeddedPut.ytbPct, 2)}
               </div>
             </div>
             <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5">
-              <div className="font-sans text-[10px] text-slate-400">Valor Piso PUT</div>
+              <div
+                className="font-sans text-[10px] text-slate-400"
+                title="Intrínseco forward + valor temporal (Black, vol. de tasa supuesta). Ya incluido en el VP."
+              >
+                Valor opción (en VP)
+              </div>
               <div className="text-xs font-bold text-indigo-800">
                 +{formatMoney(embeddedPut.putFloorValuePV, displayCurrency)}
               </div>

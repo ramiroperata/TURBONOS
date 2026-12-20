@@ -5,6 +5,7 @@ import {
   subArgBusinessDays,
 } from "@/lib/calendarAR";
 import { fitYieldCurve } from "@/engine/analyticsEngine";
+import { fitNelsonSiegelZeroCurve, type ZeroCurveBond } from "@/engine/zeroCurve";
 import {
   DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS,
   DEFAULT_TARGET_REAL_RATE_PCT,
@@ -15,6 +16,7 @@ import {
   getMacroForMonth,
   getSettlementDateTPlus1,
   iterateMonthlySegments,
+  resolveTamarHistoricalAverage,
   tnaToTea,
 } from "@/engine/dcfEngine";
 import { normalizeDollarLinkedPrice } from "@/engine/syntheticsEngine";
@@ -54,18 +56,31 @@ function median(values: number[]): number | null {
     : valid[mid];
 }
 
-function pickMarketPrice(
+/**
+ * Precio y peso de liquidez de un bono para ajustar curvas de mercado.
+ *
+ * - Con libro de dos puntas sano (bid ≤ ask) se usa la punta pedida o el mid.
+ * - Sin libro, solo se acepta el último si hubo volumen hoy: un `last` sin
+ *   operaciones es el cierre de otra rueda y no debe mover la curva.
+ * - El peso es el monto operado (VN × precio / 100), crudo: fitYieldCurve ya
+ *   le aplica log10 (pasarle un logaritmo lo aplanaba a ~1 para todos).
+ */
+export function curveSamplePrice(
   quote: MarketQuote | undefined,
   priceMode: PriceMode
-): number | null {
+): { price: number; weight: number } | null {
   if (!quote) return null;
-  if (priceMode === "bid" && quote.bid !== null && quote.bid > 0) return quote.bid;
-  if (priceMode === "ask" && quote.ask !== null && quote.ask > 0) return quote.ask;
-  if (quote.mid !== null && quote.mid > 0) return quote.mid;
-  if (quote.last !== null && quote.last > 0) return quote.last;
-  if (quote.ask !== null && quote.ask > 0) return quote.ask;
-  if (quote.bid !== null && quote.bid > 0) return quote.bid;
-  return null;
+  const volume = quote.volume !== null && quote.volume !== undefined && quote.volume > 0 ? quote.volume : 0;
+  const { bid, ask } = quote;
+  const twoSided = bid !== null && ask !== null && bid > 0 && ask > 0 && ask >= bid;
+  let price: number | null = null;
+  if (twoSided) {
+    price = priceMode === "bid" ? bid : priceMode === "ask" ? ask : (bid + ask) / 2;
+  } else if (volume > 0 && quote.last !== null && quote.last > 0) {
+    price = quote.last;
+  }
+  if (price === null || !(price > 0)) return null;
+  return { price, weight: (volume * price) / 100 };
 }
 
 /**
@@ -339,15 +354,17 @@ export function buildDiscountTermStructure(params: {
 
   const usdNySamples: Array<{ ticker: string; x: number; y: number; weight?: number }> = [];
   const usdTirByTicker = new Map<string, number>();
+  type UsdCurveBond = ZeroCurveBond & { law: "NY" | "ARG"; isBopreal: boolean };
+  const usdBonds: UsdCurveBond[] = [];
 
   for (const bond of catalog) {
     if (bond.type === "FIXED") {
       // Solo cero cupón (LECAP/BONCAP): un BONTE con cupones (TY30P) no es un punto
       // de la curva spot y estiraría el tramo "LECAP" hasta 2030 por extrapolación.
       if (!isZeroCouponFixed(bond)) continue;
-      const q = quotes[bond.ticker];
-      const px = pickMarketPrice(q, priceMode);
-      if (px === null || px <= 0) continue;
+      const sample = curveSamplePrice(quotes[bond.ticker], priceMode);
+      if (!sample) continue;
+      const px = sample.price;
 
       const futureFlows = bond.cashflows
         .map((cf) => {
@@ -368,19 +385,19 @@ export function buildDiscountTermStructure(params: {
         ticker: bond.ticker,
         x: matDays,
         y: tea,
-        weight: Math.max(1, Math.log10((q?.volume ?? 100) + 10)),
+        weight: sample.weight,
       });
       if (matDays > maxLecapDays) {
         maxLecapDays = matDays;
       }
-    } else if (bond.type === "HARD_DOLLAR") {
+    } else if (bond.type === "HARD_DOLLAR" || bond.type === "BOPREAL") {
       const tk =
         usdPriceBasis === "ccl"
           ? (bond.tickerCCL ?? bond.tickerMEP ?? bond.ticker)
           : (bond.tickerMEP ?? bond.ticker);
-      const q = quotes[tk];
-      const px = pickMarketPrice(q, priceMode);
-      if (px === null || px <= 0) continue;
+      const sample = curveSamplePrice(quotes[tk], priceMode);
+      if (!sample) continue;
+      const px = sample.price;
 
       const futureFlows = bond.cashflows
         .map((cf) => {
@@ -397,22 +414,27 @@ export function buildDiscountTermStructure(params: {
       if (tea === null || tea < -5 || tea > 80) continue;
       usdTirByTicker.set(bond.ticker, tea);
 
-      if (bond.law === "NY") {
-        // Duration aproximada weighted average life / maturity proxy para ordenar la curva USD
-        const pvWeightedDays = futureFlows.reduce((acc, f) => {
-          const pv = f.nominalAmount / Math.pow(1 + Math.max(-0.5, tea / 100), f.daysFromSettlement / 365);
-          return { num: acc.num + pv * (f.daysFromSettlement / 365), den: acc.den + pv };
-        }, { num: 0, den: 0 });
-        const macYears = pvWeightedDays.den > 0 ? pvWeightedDays.num / pvWeightedDays.den : 1;
-        const modYears = macYears / (1 + Math.max(-0.5, tea / 100));
-        if (modYears > 0.05) {
-          usdNySamples.push({
-            ticker: bond.ticker,
-            x: modYears,
-            y: tea,
-            weight: Math.max(1, Math.log10((q?.volume ?? 100) + 10)),
-          });
-        }
+      const pvWeightedDays = futureFlows.reduce((acc, f) => {
+        const pv = f.nominalAmount / Math.pow(1 + Math.max(-0.5, tea / 100), f.daysFromSettlement / 365);
+        return { num: acc.num + pv * (f.daysFromSettlement / 365), den: acc.den + pv };
+      }, { num: 0, den: 0 });
+      const macYears = pvWeightedDays.den > 0 ? pvWeightedDays.num / pvWeightedDays.den : 1;
+      const modYears = macYears / (1 + Math.max(-0.5, tea / 100));
+      if (modYears <= 0.05) continue;
+
+      const isBopreal = bond.type === "BOPREAL";
+      const law = !isBopreal && bond.law === "NY" ? "NY" : "ARG";
+      usdBonds.push({
+        ticker: bond.ticker,
+        price: px,
+        flows: futureFlows.map((f) => ({ t: f.daysFromSettlement / 365, cf: f.nominalAmount })),
+        duration: modYears,
+        weight: Math.max(0.25, Math.log10(10 + sample.weight)),
+        law,
+        isBopreal,
+      });
+      if (law === "NY") {
+        usdNySamples.push({ ticker: bond.ticker, x: modYears, y: tea, weight: sample.weight });
       }
     }
   }
@@ -466,9 +488,53 @@ export function buildDiscountTermStructure(params: {
     return { discountFactor, spotTeaPct };
   };
 
-  // Curva USD Ley NY + Spread Ley ARG
-  const hasUsdNyCurve = usdNySamples.length >= 2;
-  const usdNyCurve = hasUsdNyCurve ? fitYieldCurve(usdNySamples) : null;
+  // Curva USD: cero cupón Nelson-Siegel ajustada a precios de los Globales (Ley NY) con
+  // todos sus flujos (sin aproximar TIR por duration), más z-spreads por grupo:
+  // Bonares (Ley ARG) y BOPREAL (riesgo BCRA, no soberano Ley ARG) sobre esa curva.
+  const nyZero = fitNelsonSiegelZeroCurve(usdBonds.filter((b) => b.law === "NY"));
+  const nyRegression =
+    !nyZero && usdNySamples.length >= 2 ? fitYieldCurve(usdNySamples) : null;
+  const hasUsdNyCurve = nyZero !== null || nyRegression !== null;
+
+  const nyTeaAt = (years: number): number => {
+    if (nyZero) return clampNum(nyZero.spotTeaPct(years), 1, 45);
+    if (nyRegression) {
+      // Respaldo con pocos Globales: TIR vs duration modificada evaluada en la de un cupón cero
+      const pred = nyRegression.predict(years / (1 + flatUsdTea / 100));
+      if (pred !== null && Number.isFinite(pred)) return clampNum(pred, 1, 45);
+    }
+    return flatUsdTea;
+  };
+
+  /** z-spread continuo (pb) que reprecia el bono sobre la curva NY. */
+  const zSpreadBps = (b: ZeroCurveBond): number | null => {
+    const pv = (z: number) =>
+      b.flows.reduce(
+        (acc, f) =>
+          acc + f.cf * Math.pow(1 + nyTeaAt(Math.max(0.25, f.t)) / 100, -f.t) * Math.exp(-z * f.t),
+        0
+      );
+    let lo = -0.2;
+    let hi = 0.5;
+    if (pv(lo) < b.price || pv(hi) > b.price) return null;
+    for (let i = 0; i < 60; i++) {
+      const mid = (lo + hi) / 2;
+      if (pv(mid) > b.price) lo = mid;
+      else hi = mid;
+    }
+    return ((lo + hi) / 2) * 10_000;
+  };
+  const groupSpread = (pred: (b: UsdCurveBond) => boolean): number | null =>
+    hasUsdNyCurve
+      ? median(
+          usdBonds
+            .filter(pred)
+            .map(zSpreadBps)
+            .filter((z): z is number => z !== null)
+        )
+      : null;
+
+  // Respaldo sin curva NY: diferencia de TIR de pares AL/GD
   const pairs: Array<[string, string]> = [
     ["AL29", "GD29"],
     ["AL30", "GD30"],
@@ -480,15 +546,20 @@ export function buildDiscountTermStructure(params: {
   for (const [argTk, nyTk] of pairs) {
     const a = usdTirByTicker.get(argTk);
     const n = usdTirByTicker.get(nyTk);
-    if (a !== undefined && n !== undefined) {
-      legSpreadsBps.push((a - n) * 100);
-    }
+    if (a !== undefined && n !== undefined) legSpreadsBps.push((a - n) * 100);
   }
-  const rawMedianSpread = median(legSpreadsBps);
+  const rawArgSpread =
+    groupSpread((b) => b.law === "ARG" && !b.isBopreal) ?? median(legSpreadsBps);
   const argLawSpreadBps =
-    rawMedianSpread !== null
-      ? Math.max(-200, Math.min(600, rawMedianSpread))
-      : 120;
+    rawArgSpread !== null ? Math.max(-200, Math.min(600, rawArgSpread)) : 120;
+  const rawBoprealSpread = groupSpread((b) => b.isBopreal);
+  // BOPREAL es riesgo BCRA, no soberano Ley ARG. Su precio incluye el rescate anticipado
+  // en pesos para impuestos (Serie 1), que puede llevar la TIR a negativa: un z-spread
+  // por debajo de −100 pb refleja esa opción, no crédito, y entonces se usa la curva NY.
+  const boprealSpreadBps =
+    rawBoprealSpread !== null && rawBoprealSpread >= -100 && rawBoprealSpread <= 600
+      ? rawBoprealSpread
+      : 0;
 
   const getUsdDiscountFactor = (
     days: number,
@@ -496,19 +567,15 @@ export function buildDiscountTermStructure(params: {
     isBopreal?: boolean
   ) => {
     if (days <= 0) return { discountFactor: 1, spotTeaPct: flatUsdTea };
-    const years = Math.max(0.25, days / 365);
-    let nyTea = flatUsdTea;
-    if (hasUsdNyCurve && usdNyCurve) {
-      const pred = usdNyCurve.predict(years * 0.78); // aproxima duration promedio de curva cupón
-      if (pred !== null && Number.isFinite(pred)) {
-        nyTea = Math.max(1, Math.min(45, pred));
-      }
-    }
-    const addSpread = law === "ARG" || isBopreal === true;
-    const spotTeaPct = addSpread
-      ? Math.max(2, Math.min(45, nyTea + argLawSpreadBps / 100))
-      : nyTea;
-    const discountFactor = 1 / Math.pow(1 + spotTeaPct / 100, days / 365);
+    const years = days / 365;
+    const nyTea = nyTeaAt(Math.max(0.25, years));
+    const spreadBps =
+      isBopreal === true ? boprealSpreadBps : law === "ARG" ? argLawSpreadBps : 0;
+    const spotTeaPct =
+      spreadBps !== 0
+        ? clampNum((Math.exp(Math.log(1 + nyTea / 100) + spreadBps / 10_000) - 1) * 100, 2, 45)
+        : nyTea;
+    const discountFactor = 1 / Math.pow(1 + spotTeaPct / 100, years);
     return { discountFactor, spotTeaPct };
   };
 
@@ -542,6 +609,8 @@ export function buildDiscountTermStructure(params: {
     summary: {
       mode: "market_curve",
       argLawSpreadBps,
+      boprealSpreadBps,
+      usdNyCurveMethod: nyZero ? "nelson_siegel" : nyRegression ? "regression" : "flat",
       maxLecapDays: effectiveMaxLecap,
       arsPoints,
       usdNyPoints,
@@ -640,10 +709,9 @@ export function deriveMarketImpliedMacroCurves(params: {
   const dlSamples: Array<{ ticker: string; x: number; y: number; weight?: number }> = [];
 
   for (const bond of catalog) {
-    const q = quotes[bond.ticker];
-    const px = pickMarketPrice(q, priceMode);
-    if (px === null || px <= 0) continue;
-    const weight = Math.max(1, Math.log10((q?.volume ?? 100) + 10));
+    const sample = curveSamplePrice(quotes[bond.ticker], priceMode);
+    if (!sample) continue;
+    const { price: px, weight } = sample;
 
     if (bond.type === "FIXED") {
       if (!isZeroCouponFixed(bond)) continue;
@@ -742,9 +810,9 @@ export function deriveMarketImpliedMacroCurves(params: {
   if (fixedCurve && maxFixedDays > 0) {
     for (const bond of catalog) {
       if (bond.type !== "TAMAR" || !bond.issueDate) continue;
-      const q = quotes[bond.ticker];
-      const px = pickMarketPrice(q, priceMode);
-      if (px === null || px <= 0) continue;
+      const sample = curveSamplePrice(quotes[bond.ticker], priceMode);
+      if (!sample) continue;
+      const px = sample.price;
       const matPayDate = adjustFollowingBusinessDay(bond.maturityDate);
       const daysToMat = diffCalendarDays(settlementDate, matPayDate);
       if (daysToMat < 20) continue;
@@ -766,8 +834,14 @@ export function deriveMarketImpliedMacroCurves(params: {
         subArgBusinessDays(bond.issueDate, lag),
         subArgBusinessDays(bond.maturityDate, lag)
       );
-      const histAvg = bond.historicalTamarAvgTNA;
-      const histDays = bond.historicalTamarObsDays ?? 0;
+      // Promedio ya observado (catálogo + serie BCRA en vivo) hasta hoy − rezago
+      const hist = resolveTamarHistoricalAverage(
+        bond,
+        rem.tamarHistory,
+        subArgBusinessDays(settlementDate, lag)
+      );
+      const histAvg = hist?.avgTna;
+      const histDays = hist?.obsDays ?? 0;
 
       let futureAvgPct = avgAllPct;
       if (
@@ -785,7 +859,7 @@ export function deriveMarketImpliedMacroCurves(params: {
         continue;
       }
 
-      const weight = Math.max(1, Math.log10((q?.volume ?? 100) + 10));
+      const weight = sample.weight;
       tamarRawSamples.push({ ticker: bond.ticker, x: daysToMat, y: futureAvgPct, weight });
     }
   }
@@ -796,7 +870,13 @@ export function deriveMarketImpliedMacroCurves(params: {
   const tamarAvgCurve =
     tamarRawSamples.length >= 2
       ? fitYieldCurve([
-          { ticker: "__SPOT__", x: 1, y: clampNum(tamarSpot, 5, 120), weight: 8 },
+          {
+            ticker: "__SPOT__",
+            x: 1,
+            y: clampNum(tamarSpot, 5, 120),
+            // Ancla al spot BCRA con el peso del bono más líquido de la muestra
+            weight: Math.max(1e6, ...tamarRawSamples.map((t) => t.weight ?? 0)),
+          },
           ...tamarRawSamples,
         ])
       : null;
@@ -910,18 +990,26 @@ export function deriveMarketImpliedMacroCurves(params: {
       return Math.pow(Math.max(0.1, ratio), days / 365);
     };
 
+    // El CER que cobra un bono es el de la fecha de pago menos 10 hábiles: el ratio
+    // nominal/real a d días mide el CER entre (liquidación − rezago) y (liquidación − rezago + d).
+    // Para que el mes m del escenario (fechas índice) quede bien alineado, cada borde se
+    // corre en el rezago calendario.
+    const cerLagCalendarDays = diffCalendarDays(
+      subArgBusinessDays(settlementDate, 10),
+      settlementDate
+    );
     rem.monthly.forEach((pt, idx) => {
       const { dStart, dEnd } = getMonthWindowDays(settlementDate, pt.month, idx);
-      const fStart = cpiFactor(dStart);
-      const fEnd = cpiFactor(dEnd);
+      const fStart = cpiFactor(Math.max(0, dStart + cerLagCalendarDays));
+      const fEnd = cpiFactor(dEnd + cerLagCalendarDays);
       const ratio = fStart > 0 ? fEnd / fStart : 1;
       const monthlyPct =
         dEnd > dStart ? (Math.pow(Math.max(0.1, ratio), 30 / (dEnd - dStart)) - 1) * 100 : 0;
       impliedInflationMonthly.push(roundTo(clampNum(monthlyPct, -1, 15), 2));
     });
 
-    const f365 = cpiFactor(365);
-    const f730 = cpiFactor(730);
+    const f365 = cpiFactor(365 + cerLagCalendarDays);
+    const f730 = cpiFactor(730 + cerLagCalendarDays);
     const ltRatio = f365 > 0 ? f730 / f365 : 1;
     const ltMonthly = (Math.pow(Math.max(0.1, ltRatio), 30 / 365) - 1) * 100;
     impliedLongTermInflation = roundTo(clampNum(ltMonthly, -1, 15), 2);

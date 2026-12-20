@@ -2,6 +2,7 @@ import { format, isWeekend, parseISO, subDays } from "date-fns";
 import { diffCalendarDays } from "@/engine/dcfEngine";
 import historyAnchorsData from "@/data/history_anchors.json";
 import type {
+  BondCatalogItem,
   BondHistoryStats,
   BondValuation,
   DailyMarketSnapshot,
@@ -182,6 +183,35 @@ export const MIN_REAL_POINTS_FOR_STATS = 20;
 /** Ruedas reales mínimas para el promedio de volumen de 20 ruedas. */
 export const MIN_REAL_POINTS_FOR_VOLUME = 5;
 
+/** Fin de semana largo como máximo: más días entre puntos es un hueco, no un retorno diario. */
+const MAX_RETURN_GAP_DAYS = 5;
+/** El bono cotiza ex-cupón unos días hábiles antes del pago. */
+const EX_DATE_WINDOW_DAYS = 4;
+
+function crossesExDate(d0: string, d1: string, paymentDate: string): boolean {
+  return paymentDate > d0 && diffCalendarDays(d1, paymentDate) <= EX_DATE_WINDOW_DAYS;
+}
+
+/**
+ * Fechas de pago del bono en la ventana histórica: las del catálogo y, como el catálogo
+ * no conserva flujos vencidos, las anteriores inferidas hacia atrás con su período.
+ */
+export function paymentDatesForHistory(bond: BondCatalogItem, fromISO: string): string[] {
+  const dates = bond.cashflows.map((f) => f.date);
+  if (bond.cashflows.length >= 2) {
+    const gap = diffCalendarDays(bond.cashflows[0].date, bond.cashflows[1].date);
+    const months = gap <= 45 ? 1 : gap <= 120 ? 3 : 6;
+    const d = new Date(`${bond.cashflows[0].date}T12:00:00Z`);
+    for (let i = 0; i < 40; i++) {
+      d.setUTCMonth(d.getUTCMonth() - months);
+      const iso = d.toISOString().slice(0, 10);
+      if (iso < fromISO) break;
+      dates.push(iso);
+    }
+  }
+  return dates.sort();
+}
+
 export function computeHistoricalBondStats(params: {
   ticker: string;
   series: HistoricalPoint[];
@@ -189,8 +219,11 @@ export function computeHistoricalBondStats(params: {
   currentVolumeArsM: number | null;
   ggalVar95DailyPct: number;
   source: BondHistoryStats["source"];
+  /** Fechas de pago (cupón/amortización): los retornos que cruzan un corte de cupón se descartan. */
+  paymentDates?: string[];
 }): BondHistoryStats {
   const { ticker, series, currentYield, currentVolumeArsM, ggalVar95DailyPct, source } = params;
+  const paymentDates = params.paymentDates ?? [];
   // Solo ruedas reales: los puntos simulados (isReal === false) sirven para dibujar,
   // nunca para percentil, VaR ni volumen relativo.
   const last1Y = series.slice(-252).filter((p) => p.isReal !== false);
@@ -208,12 +241,19 @@ export function computeHistoricalBondStats(params: {
     percentile1Y = Math.min(100, Math.max(0, (belowCount / yields.length) * 100));
   }
 
-  const prices = last1Y
-    .map((p) => p.price)
-    .filter((v): v is number => v !== null && Number.isFinite(v) && v > 0);
+  // Retornos diarios entre ruedas reales consecutivas. Se descartan los que cruzan un
+  // pago: el precio cae por el cupón/amortización cobrado, no por riesgo de mercado.
+  const priced = last1Y.filter(
+    (p): p is HistoricalPoint & { price: number } =>
+      p.price !== null && Number.isFinite(p.price) && p.price > 0
+  );
   const returns: number[] = [];
-  for (let i = 1; i < prices.length; i++) {
-    returns.push((prices[i] / prices[i - 1] - 1) * 100);
+  for (let i = 1; i < priced.length; i++) {
+    const d0 = priced[i - 1].date;
+    const d1 = priced[i].date;
+    if (diffCalendarDays(d0, d1) > MAX_RETURN_GAP_DAYS) continue;
+    if (paymentDates.some((pd) => crossesExDate(d0, d1, pd))) continue;
+    returns.push((priced[i].price / priced[i - 1].price - 1) * 100);
   }
   let var95DailyPct: number | null = null;
   if (returns.length >= MIN_REAL_POINTS_FOR_STATS) {
@@ -341,6 +381,7 @@ export function buildHistoryPayload(params: {
       currentVolumeArsM: volMap.get(tk) ?? null,
       ggalVar95DailyPct: ANCHORS.ggalVar95DailyPct,
       source: pointSource,
+      paymentDates: paymentDatesForHistory(val.bond, merged[0]?.date ?? valuationDateISO),
     });
 
     seriesByTicker[tk] = sliceSeriesByRange(merged, range);

@@ -15,7 +15,9 @@ import {
   countArgBusinessDays,
   subArgBusinessDays,
 } from "@/lib/calendarAR";
+import { dualTimeValuePV, valueEmbeddedPut } from "@/engine/optionMath";
 import type {
+  DailySeriesPoint,
   BaseCashFlow,
   BondCatalogItem,
   BondValuation,
@@ -686,6 +688,46 @@ export function computeImpliedTEA(
 /**
  * Convierte TEA (%) a TEM base 30/365 (%).
  */
+/**
+ * Promedio TAMAR ya observado para un bono, hasta `fixEnd` (fecha de pago − rezago).
+ * Con serie BCRA que cubre toda la ventana usa solo la serie; si no, extiende el promedio
+ * estático del catálogo con las observaciones en vivo posteriores a su fecha de corte,
+ * para que el ancla no envejezca con el archivo.
+ */
+export function resolveTamarHistoricalAverage(
+  bond: BondCatalogItem,
+  tamarHistory: DailySeriesPoint[] | undefined,
+  fixEnd: string
+): { avgTna: number; obsDays: number; asOf: string } | null {
+  const lagDays = bond.tamarLagBusinessDays ?? 10;
+  const series = tamarHistory ?? [];
+  if (bond.issueDate && series.length > 0) {
+    const tamarStart = subArgBusinessDays(bond.issueDate, lagDays);
+    if (series[0].date <= tamarStart) {
+      const obs = series.filter((pt) => pt.date >= tamarStart && pt.date <= fixEnd);
+      if (obs.length > 0) {
+        return {
+          avgTna: obs.reduce((acc, p) => acc + p.value, 0) / obs.length,
+          obsDays: obs.length,
+          asOf: obs[obs.length - 1].date,
+        };
+      }
+    }
+  }
+  const staticAvg = bond.historicalTamarAvgTNA;
+  const staticDays = bond.historicalTamarObsDays;
+  const staticAsOf = bond.historicalTamarAsOf;
+  if (staticAvg === undefined || staticDays === undefined || !staticAsOf) return null;
+  const extra = series.filter((pt) => pt.date > staticAsOf && pt.date <= fixEnd);
+  if (extra.length === 0) return { avgTna: staticAvg, obsDays: staticDays, asOf: staticAsOf };
+  const obsDays = staticDays + extra.length;
+  return {
+    avgTna: (staticAvg * staticDays + extra.reduce((acc, p) => acc + p.value, 0)) / obsDays,
+    obsDays,
+    asOf: extra[extra.length - 1].date,
+  };
+}
+
 export function teaToTem(teaPct: number): number {
   const r = teaPct / 100;
   if (r <= -0.99) return -99;
@@ -1116,23 +1158,10 @@ export function valuateBond(params: {
     const lagDays = bond.tamarLagBusinessDays ?? 10;
     const tamarFixEnd = subArgBusinessDays(paymentDate, lagDays);
 
-    let histAvgTna = bond.historicalTamarAvgTNA;
-    let histObsDays = bond.historicalTamarObsDays;
-    let histAsOf = bond.historicalTamarAsOf;
-
-    if (bond.issueDate && rem.tamarHistory && rem.tamarHistory.length > 0) {
-      const tamarStart = subArgBusinessDays(bond.issueDate, lagDays);
-      if (rem.tamarHistory[0].date <= tamarStart) {
-        const obs = rem.tamarHistory.filter(
-          (pt) => pt.date >= tamarStart && pt.date <= tamarFixEnd
-        );
-        if (obs.length > 0) {
-          histAvgTna = obs.reduce((s, p) => s + p.value, 0) / obs.length;
-          histObsDays = obs.length;
-          histAsOf = obs[obs.length - 1].date;
-        }
-      }
-    }
+    const hist = resolveTamarHistoricalAverage(bond, rem.tamarHistory, tamarFixEnd);
+    const histAvgTna = hist?.avgTna;
+    const histObsDays = hist?.obsDays;
+    const histAsOf = hist?.asOf;
 
     if (
       bond.issueDate &&
@@ -1364,9 +1393,43 @@ export function valuateBond(params: {
     });
   }
 
-  const presentValue = projectedFlows.reduce((sum, f) => sum + f.presentValue, 0);
-  if (useNonFlatCurve && presentValue > 0 && projectedFlows.length > 0) {
-    const impliedEffTea = computeImpliedTEA(projectedFlows, presentValue);
+  // VP de los flujos sin opcionalidad (bono "straight")
+  const straightPresentValue = projectedFlows.reduce((sum, f) => sum + f.presentValue, 0);
+
+  // Opciones embebidas: el VP debe incluirlas o el bono parece caro por construcción.
+  // - Duales: valor temporal de max(pata A, pata B) (Margrabe; el intrínseco ya está en los flujos).
+  // - PUT del tenedor (TY30P): Black sobre el valor forward de continuación con strike al par.
+  let embeddedOptionValuePV = 0;
+  let embeddedOptionKind: "dual_time_value" | "holder_put" | null = null;
+  if (
+    dualPayoff &&
+    (bond.type === "DUAL_CER_TAMAR" || bond.type === "DUAL_TAMAR_DL") &&
+    projectedFlows.length > 0
+  ) {
+    const lastFlow = projectedFlows[projectedFlows.length - 1];
+    embeddedOptionValuePV = dualTimeValuePV(
+      bond.type,
+      dualPayoff.legA.presentValue,
+      dualPayoff.legB.presentValue,
+      lastFlow.daysFromSettlement / 365
+    );
+    embeddedOptionKind = "dual_time_value";
+  } else if (bond.embeddedPut) {
+    const putVal = valueEmbeddedPut({
+      flows: projectedFlows,
+      putDate: bond.embeddedPut.date,
+      daysToPut: diffCalendarDays(settlementDate, adjustFollowingBusinessDay(bond.embeddedPut.date)),
+      strike: bond.embeddedPut.strikePrice,
+    });
+    if (putVal) {
+      embeddedOptionValuePV = putVal.optionPV;
+      embeddedOptionKind = "holder_put";
+    }
+  }
+  const presentValue = straightPresentValue + embeddedOptionValuePV;
+
+  if (useNonFlatCurve && straightPresentValue > 0 && projectedFlows.length > 0) {
+    const impliedEffTea = computeImpliedTEA(projectedFlows, straightPresentValue);
     if (impliedEffTea !== null && Number.isFinite(impliedEffTea)) {
       effectiveDiscountRateTEA = impliedEffTea;
       effectiveDiscountRateTNA = isUsdBond
@@ -1449,6 +1512,8 @@ export function valuateBond(params: {
       : null;
 
   const impliedTEM = impliedTEA !== null ? teaToTem(impliedTEA) : null;
+  // Convención de mercado de LECAP/BONCAP (Secretaría de Finanzas): TEM = (1+TEA)^(30/365) − 1
+  // y TNA = 12 × TEM. No es la TNA con capitalización mensual de tnaToTea (difiere ~365/360).
   const impliedTNA = impliedTEM !== null ? impliedTEM * 12 : null;
   const impliedTirSA =
     impliedTEA !== null ? teaToSemiannualYield(impliedTEA) : null;
@@ -1634,15 +1699,15 @@ export function valuateBond(params: {
   } else if (marketPrice !== null && marketPrice > 0 && impliedTEA !== null) {
     riskMetrics = computeBondRiskMetrics(projectedFlows, marketPrice, impliedTEA);
     rateShocks = computeRateShocks(projectedFlows, marketPrice, impliedTEA);
-  } else if (presentValue > 0) {
+  } else if (straightPresentValue > 0) {
     riskMetrics = computeBondRiskMetrics(
       projectedFlows,
-      presentValue,
+      straightPresentValue,
       effectiveDiscountRateTEA
     );
     rateShocks = computeRateShocks(
       projectedFlows,
-      presentValue,
+      straightPresentValue,
       effectiveDiscountRateTEA
     );
   }
@@ -1726,6 +1791,9 @@ export function valuateBond(params: {
     tradedVolumeMoney,
     rateShocks,
     dualPayoff,
+    straightPresentValue,
+    embeddedOptionValuePV,
+    embeddedOptionKind,
     projectedFlows,
     relevantMonths,
   };
