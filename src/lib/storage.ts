@@ -27,12 +27,21 @@ export type UiLayout = "rail" | "topbar";
 export type ScreenerSide = "buy" | "mid" | "sell";
 export type ExecutionPricingMode = "executable" | "mid";
 
+/**
+ * Layout de prueba del Monitoreo (A/B testing visual interno):
+ * A = espacio de trabajo, B = gráfico protagonista, C = lectura guiada, D = tres paneles.
+ */
+export type TestLayout = "A" | "B" | "C" | "D";
+export const TEST_LAYOUTS: readonly TestLayout[] = ["A", "B", "C", "D"];
+
 export interface UiPrefs {
   layout: UiLayout;
+  testLayout: TestLayout;
 }
 
 export const DEFAULT_UI_PREFS: UiPrefs = {
   layout: "rail",
+  testLayout: "A",
 };
 
 const GLOBAL_OVERRIDES_KEY = "turbonos:v2:global_overrides";
@@ -808,7 +817,10 @@ export function parseUiPrefs(raw: string | null): UiPrefs {
       parsed?.layout === "topbar" || parsed?.layout === "rail"
         ? parsed.layout
         : DEFAULT_UI_PREFS.layout;
-    return { layout };
+    const testLayout: TestLayout = TEST_LAYOUTS.includes(parsed?.testLayout as TestLayout)
+      ? (parsed!.testLayout as TestLayout)
+      : DEFAULT_UI_PREFS.testLayout;
+    return { layout, testLayout };
   } catch {
     return DEFAULT_UI_PREFS;
   }

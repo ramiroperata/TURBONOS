@@ -82,6 +82,7 @@ import {
   DEFAULT_APP_DISCOUNT_MODE,
   type ExecutionPricingMode,
   type ScreenerSide,
+  type TestLayout,
   type UiLayout,
   type UiPrefs,
   clearGlobalScenario,
@@ -131,6 +132,13 @@ import { VolumeView } from "./VolumeView";
 import { PortfolioView } from "./PortfolioView";
 import { CommandPalette } from "./CommandPalette";
 import { SettingsModal } from "./SettingsModal";
+import {
+  ChartHeroPanels,
+  GuidedSummary,
+  TestLayoutSwitcher,
+  ThreePaneWorkspace,
+  WorkspaceTopPanels,
+} from "./LayoutLab";
 import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
 import { computeZSpreads } from "@/engine/curveAnalyticsEngine";
 
@@ -270,6 +278,13 @@ export function TurbonosApp({
   const handleChangeUiPrefs = useCallback((next: UiPrefs) => {
     saveUiPrefs(next);
   }, []);
+
+  const handleChangeTestLayout = useCallback(
+    (testLayout: TestLayout) => {
+      saveUiPrefs({ ...uiPrefs, testLayout });
+    },
+    [uiPrefs]
+  );
 
   const handleChangeLayout = useCallback(
     (layout: UiLayout) => {
@@ -1085,6 +1100,16 @@ export function TurbonosApp({
 
   const isRailLayout = uiPrefs.layout === "rail";
 
+  const labProps = {
+    valuations,
+    analytics,
+    liveFx,
+    embiBps: effectiveEmbiBps ?? null,
+    tamarTna: headerTamarValue ?? null,
+    caucion1dTna: marketExtra?.caucion.d1Tna ?? null,
+    onSelectBond: setSelectedTicker,
+  };
+
   const marketRibbon = (
     <MarketPulseBar
       fx={liveFx}
@@ -1511,6 +1536,31 @@ export function TurbonosApp({
             </div>
           )}
 
+          {/* Layout Lab: selector A/B/C/D para probar cómo se ordena el Monitoreo */}
+          {workspaceView === "MONITOR" && (
+            <TestLayoutSwitcher
+              value={uiPrefs.testLayout}
+              onChange={handleChangeTestLayout}
+            />
+          )}
+
+          {workspaceView === "MONITOR" && uiPrefs.testLayout === "A" && (
+            <WorkspaceTopPanels {...labProps} />
+          )}
+          {workspaceView === "MONITOR" && uiPrefs.testLayout === "B" && (
+            <ChartHeroPanels {...labProps} />
+          )}
+          {workspaceView === "MONITOR" && uiPrefs.testLayout === "C" && (
+            <GuidedSummary
+              {...labProps}
+              strategies={strategiesAnalytics}
+              quotes={quotes}
+              caucion7dTna={marketExtra?.caucion.d7Tna ?? null}
+              caucion30dTna={marketExtra?.caucion.d30Tna ?? null}
+              onGoToStrategies={() => navigateTo("STRATEGIES", undefined, "signals")}
+            />
+          )}
+
           {/* Strip horizontal de familias en Monitoreo (siempre visible en topbar y mobile, compacto en rail) */}
           {workspaceView === "MONITOR" && (
             <nav
@@ -1617,6 +1667,11 @@ export function TurbonosApp({
               activeSubTab={strategySubTab}
               onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
               onSelectBond={setSelectedTicker}
+            />
+          ) : uiPrefs.testLayout === "D" ? (
+            <ThreePaneWorkspace
+              valuations={valuations}
+              onOpenDrawer={setSelectedTicker}
             />
           ) : activeTab === "ALL" ? (
             <>
