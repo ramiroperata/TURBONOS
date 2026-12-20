@@ -144,6 +144,7 @@ import { computeZSpreads } from "@/engine/curveAnalyticsEngine";
 import {
   getCurveFamilyMeta,
   isCurveFamilyKey,
+  matchesCurveFamily,
   type CurveFamilyKey,
 } from "@/engine/curveSimulator";
 
@@ -265,7 +266,6 @@ export function TurbonosApp({
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("MONITOR");
   const [activeTab, setActiveTab] = useState<AppTab>("ALL");
   const [layoutBCurve, setLayoutBCurve] = useState<CurveFamilyKey>("SOBERANOS");
-  const [layoutBTableSync, setLayoutBTableSync] = useState<boolean>(true);
   const [strategySubTab, setStrategySubTab] = useState<StrategyTab>("signals");
   const [isCmdkOpen, setIsCmdkOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -887,6 +887,14 @@ export function TurbonosApp({
       usdPriceBasis,
       discountTermStructure,
     ]
+  );
+
+  const layoutBFilteredValuations = useMemo(
+    () =>
+      uiPrefs.testLayout === "B" && activeTab === "ALL"
+        ? valuations.filter((v) => matchesCurveFamily(v, layoutBCurve))
+        : valuations,
+    [uiPrefs.testLayout, activeTab, valuations, layoutBCurve]
   );
 
   const liveFx = useMemo(
@@ -1551,35 +1559,36 @@ export function TurbonosApp({
             />
           )}
 
-          {/* Strip horizontal de familias en Monitoreo (arriba de los gráficos para filtrar todo sin duplicación) */}
-          {workspaceView === "MONITOR" && (
-            <nav
-              aria-label="Vistas de monitoreo por familia"
-              className={`flex gap-1 overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-card)] no-scrollbar ${
-                isRailLayout ? "lg:hidden" : ""
-              }`}
-            >
-              {NAV_TABS.map((tab) => {
-                const isActive = activeTab === tab.key;
-                return (
-                  <button
-                    key={tab.key}
-                    id={`nav-tab-${tab.key.toLowerCase()}`}
-                    type="button"
-                    aria-current={isActive ? "page" : undefined}
-                    onClick={() => navigateTo("MONITOR", tab.key)}
-                    className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                      isActive
-                        ? "accent-solid shadow-xs"
-                        : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </nav>
-          )}
+          {/* Strip horizontal de familias en Monitoreo (oculto en Layout B + Todos, donde el selector único de curva reemplaza este strip) */}
+          {workspaceView === "MONITOR" &&
+            !(uiPrefs.testLayout === "B" && activeTab === "ALL") && (
+              <nav
+                aria-label="Vistas de monitoreo por familia"
+                className={`flex gap-1 overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-card)] no-scrollbar ${
+                  isRailLayout ? "lg:hidden" : ""
+                }`}
+              >
+                {NAV_TABS.map((tab) => {
+                  const isActive = activeTab === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      id={`nav-tab-${tab.key.toLowerCase()}`}
+                      type="button"
+                      aria-current={isActive ? "page" : undefined}
+                      onClick={() => navigateTo("MONITOR", tab.key)}
+                      className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        isActive
+                          ? "accent-solid shadow-xs"
+                          : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
 
           {workspaceView === "MONITOR" && uiPrefs.testLayout === "A" && (
             <WorkspaceTopPanels {...labProps} />
@@ -1601,9 +1610,26 @@ export function TurbonosApp({
                   }
                 }}
                 showCurveSelector={activeTab === "ALL"}
-                syncTable={layoutBTableSync}
-                onToggleSyncTable={() => setLayoutBTableSync((prev) => !prev)}
-                totalValuationsCount={valuations.length}
+                extraLinks={
+                  !isRailLayout && activeTab === "ALL" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => navigateTo("MONITOR", "PROVINCIALES")}
+                        className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+                      >
+                        Provinciales
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigateTo("MONITOR", "CORPORATES")}
+                        className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+                      >
+                        ONs
+                      </button>
+                    </>
+                  ) : undefined
+                }
               />
             )}
           {workspaceView === "MONITOR" && uiPrefs.testLayout === "C" && (
@@ -1716,17 +1742,13 @@ export function TurbonosApp({
                 executionCosts={executionCosts}
                 onChangeExecutionCosts={handleChangeExecutionCosts}
                 familyFilter={
-                  uiPrefs.testLayout === "B" && layoutBTableSync
-                    ? layoutBCurve
-                    : null
+                  uiPrefs.testLayout === "B" ? layoutBCurve : null
                 }
-                familyFilterLabel={getCurveFamilyMeta(layoutBCurve).label}
-                onClearFamilyFilter={() => setLayoutBTableSync(false)}
               />
 
               {/* Heatmap táctico diario (exclusivo de Monitoreo, colapsado por defecto) */}
               <DailyHeatmapPanel
-                valuations={valuations}
+                valuations={layoutBFilteredValuations}
                 usdYieldConvention={usdYieldConvention}
                 onOpenDetail={setSelectedTicker}
                 defaultOpen={false}
@@ -1741,6 +1763,9 @@ export function TurbonosApp({
                     <BarChart3 className="h-4 w-4 text-[var(--brand-accent)]" />
                     <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                       Top Oportunidades Long (vs Ask) &amp; Short (vs Bid)
+                      {uiPrefs.testLayout === "B"
+                        ? ` · ${getCurveFamilyMeta(layoutBCurve).shortLabel}`
+                        : ""}
                     </h2>
                   </div>
                   <div className="flex items-center gap-3 text-[11px] text-[var(--ink-muted)]">
@@ -1758,7 +1783,7 @@ export function TurbonosApp({
                   </div>
                 </div>
                 <UpsideComparisonChart
-                  valuations={valuations}
+                  valuations={layoutBFilteredValuations}
                   onSelectBond={setSelectedTicker}
                 />
               </section>

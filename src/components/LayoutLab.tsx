@@ -31,7 +31,6 @@ import {
 import {
   BookOpenText,
   Columns3,
-  Filter,
   Gauge,
   LayoutDashboard,
   LineChart as LineChartIcon,
@@ -1537,9 +1536,7 @@ export interface ChartHeroPanelsProps extends LabBaseProps {
   activeCurve: CurveFamilyKey;
   onChangeCurve: (next: CurveFamilyKey) => void;
   showCurveSelector?: boolean;
-  syncTable?: boolean;
-  onToggleSyncTable?: () => void;
-  totalValuationsCount?: number;
+  extraLinks?: ReactNode;
 }
 
 export function ChartHeroPanels({
@@ -1549,9 +1546,7 @@ export function ChartHeroPanels({
   activeCurve,
   onChangeCurve,
   showCurveSelector = true,
-  syncTable = true,
-  onToggleSyncTable,
-  totalValuationsCount,
+  extraLinks,
 }: ChartHeroPanelsProps) {
   const [fixedMetric, setFixedMetric] = useState<FixedYieldMetric>("tem");
   const [simByKey, setSimByKey] = useState<Record<string, CurveSimState>>({});
@@ -1672,24 +1667,10 @@ export function ChartHeroPanels({
             })}
           </div>
 
-          {onToggleSyncTable && (
-            <button
-              id="lab-b-sync-table"
-              type="button"
-              aria-pressed={syncTable}
-              onClick={onToggleSyncTable}
-              title="Al activar, la tabla DCF inferior muestra únicamente los bonos de la curva seleccionada"
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                syncTable
-                  ? "border-[var(--brand-accent)]/40 bg-[var(--brand-soft)] text-[var(--brand-accent)]"
-                  : "border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
-              }`}
-            >
-              <Filter className="h-3 w-3" />
-              {syncTable
-                ? `Tabla filtrada: ${meta.shortLabel}`
-                : `Tabla: Todos (${totalValuationsCount ?? valuations.length})`}
-            </button>
+          {extraLinks && (
+            <div className="flex items-center gap-1 border-l border-[var(--border-hairline)] pl-2">
+              {extraLinks}
+            </div>
           )}
         </div>
       )}

@@ -550,20 +550,20 @@ function ValuationTableImpl({
       <div className="flex flex-col gap-2.5 border-b border-[var(--border-hairline)] px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            {/* Filtro de Moneda o badge de Curva activa (sincronizado con Layout B) */}
+            {/* Filtro de Moneda (solo si no hay filtro de curva externo) */}
             {familyFilter ? (
-              <div
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--brand-accent)]/40 bg-[var(--brand-soft)] px-2.5 py-1 text-[11px]"
-                role="status"
-                aria-label={`Tabla filtrada por curva ${familyFilterLabel ?? familyFilter}`}
-              >
-                <span className="font-semibold text-[var(--brand-accent)]">
-                  Curva: {familyFilterLabel ?? familyFilter}
-                </span>
-                <span className="font-mono text-[var(--ink-secondary)]">
-                  ({baseRows.length})
-                </span>
-                {onClearFamilyFilter && (
+              onClearFamilyFilter ? (
+                <div
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--brand-accent)]/40 bg-[var(--brand-soft)] px-2.5 py-1 text-[11px]"
+                  role="status"
+                  aria-label={`Tabla filtrada por curva ${familyFilterLabel ?? familyFilter}`}
+                >
+                  <span className="font-semibold text-[var(--brand-accent)]">
+                    Curva: {familyFilterLabel ?? familyFilter}
+                  </span>
+                  <span className="font-mono text-[var(--ink-secondary)]">
+                    ({baseRows.length})
+                  </span>
                   <button
                     id="btn-clear-table-family-filter"
                     type="button"
@@ -572,8 +572,8 @@ function ValuationTableImpl({
                   >
                     Ver todos ({valuations.length})
                   </button>
-                )}
-              </div>
+                </div>
+              ) : null
             ) : (
               <div
                 className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
@@ -641,7 +641,12 @@ function ValuationTableImpl({
                 </div>
               )}
 
-            <span className="hidden h-4 w-px bg-[var(--border-hairline)] sm:inline-block" />
+            {(!familyFilter ||
+              Boolean(onClearFamilyFilter) ||
+              ((familyFilter === "SOBERANOS" || familyFilter === "BOPREAL") &&
+                Boolean(onChangeUsdPriceBasis))) && (
+              <span className="hidden h-4 w-px bg-[var(--border-hairline)] sm:inline-block" />
+            )}
 
             {/* Selector unificado de lado operativo del screener */}
             <div
