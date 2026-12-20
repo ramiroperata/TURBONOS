@@ -136,8 +136,13 @@ export function PortfolioView({
         quotes,
         liveFx,
         valuationDateISO,
+        indexHistory: {
+          cerByDate: rem?.cerByDate,
+          tamarHistory: rem?.tamarHistory,
+          fxA3500ByDate: rem?.fxA3500ByDate,
+        },
       }),
-    [trades, positions, valuations, quotes, liveFx, valuationDateISO]
+    [trades, positions, valuations, quotes, liveFx, valuationDateISO, rem]
   );
 
   const risk = useMemo(
@@ -207,6 +212,7 @@ export function PortfolioView({
   };
 
   const hasCollected = ledger.collectedCashflows.length > 0;
+  const hasPendingIndex = ledger.pendingIndexCashflows.length > 0;
   const totalCollectedUsd = ledger.collectedCouponsUsd + ledger.collectedAmortUsd;
 
   return (
@@ -323,11 +329,20 @@ export function PortfolioView({
           <div className="font-sans text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
             Realizado / Cupones
           </div>
-          <div className="mt-1 text-sm font-bold" style={{ color: pnlColor(ledger.realizedPnlUsd) }}>
+          <div
+            className="mt-1 text-sm font-bold"
+            style={{ color: pnlColor(ledger.realizedPnlUsd) }}
+            title="Ventas y amortizaciones cobradas contra su costo proporcional"
+          >
             Real. {ledger.realizedPnlUsd >= 0 ? "+" : ""}US${formatNumberAR(ledger.realizedPnlUsd, 0)}
           </div>
           <div className="text-[10.5px] text-[var(--ink-secondary)]">
-            Cup. US${formatNumberAR(totalCollectedUsd, 0)}
+            Cup. US${formatNumberAR(ledger.collectedCouponsUsd, 0)}
+            {ledger.collectedAmortUsd > 0 && (
+              <span title="Capital devuelto: ya computado en el realizado contra costo, no suma aparte al P&L">
+                {" "}· Amort. US${formatNumberAR(ledger.collectedAmortUsd, 0)}
+              </span>
+            )}
           </div>
         </div>
         <div className={`${CARD} p-3.5`}>
@@ -733,6 +748,18 @@ export function PortfolioView({
               <div className="border-b border-[var(--border-hairline)] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
                 Cupones y amortizaciones cobrados
               </div>
+              {hasPendingIndex && (
+                <div className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-2 text-[11px] text-[var(--ink-secondary)]">
+                  {ledger.pendingIndexCashflows.length === 1
+                    ? "1 pago vencido todavía no se puede liquidar"
+                    : `${ledger.pendingIndexCashflows.length} pagos vencidos todavía no se pueden liquidar`}{" "}
+                  (falta el índice publicado):{" "}
+                  {ledger.pendingIndexCashflows
+                    .map((p) => `${p.ticker} ${formatShortDateAR(p.date)}`)
+                    .join(", ")}
+                  . No se suman al P&amp;L hasta tener el dato del BCRA.
+                </div>
+              )}
               {!hasCollected ? (
                 <p className="px-4 py-8 text-center text-xs text-[var(--ink-secondary)]">
                   No se detectan pagos vencidos desde la fecha de tus compras.
@@ -752,7 +779,7 @@ export function PortfolioView({
                       {ledger.collectedCashflows.map((cf, i) => (
                         <tr key={`${cf.date}-${cf.ticker}-${i}`}>
                           <td className="py-1.5 pl-3 pr-2 text-[var(--ink-secondary)]">{formatShortDateAR(cf.date)}</td>
-                          <td className="px-2 py-1.5 font-semibold text-[var(--ink-primary)]">{cf.ticker}</td>
+                          <td className="px-2 py-1.5 font-semibold text-[var(--ink-primary)]" title={cf.detail}>{cf.ticker}</td>
                           <td className="px-2 py-1.5 text-right text-[var(--signal-pos)]">{formatMoney(cf.totalAmount, cf.currency)}</td>
                           <td className="py-1.5 pl-2 pr-3 text-right text-[var(--ink-primary)]">US${formatNumberAR(cf.amountUsd, 0)}</td>
                         </tr>

@@ -291,6 +291,7 @@ export function applyLiveMacroAnchor(
     cerByDate: macro.cerByDate ?? rem.cerByDate,
     cerLastPublishedDate: macro.cerLastPublishedDate ?? rem.cerLastPublishedDate,
     tamarHistory: macro.tamarHistory ?? rem.tamarHistory,
+    fxA3500ByDate: macro.fxA3500ByDate ?? rem.fxA3500ByDate,
     monthly,
   };
 }

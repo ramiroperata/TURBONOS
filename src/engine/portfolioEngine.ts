@@ -1,8 +1,14 @@
 import { addDays, format, parseISO } from "date-fns";
+import {
+  contractualAmortUnits,
+  resolveRealizedCashflow,
+  type IndexHistory,
+} from "@/engine/realizedFlowEngine";
 import type {
   BondType,
   BondValuation,
   CollectedCashflowItem,
+  PendingIndexCashflow,
   LiveFxSnapshot,
   MarketQuote,
   PortfolioAnalytics,
@@ -297,8 +303,11 @@ export function computePortfolioLedgerAnalytics(params: {
   quotes: Record<string, MarketQuote>;
   liveFx: LiveFxSnapshot;
   valuationDateISO: string;
+  /** Series BCRA publicadas (CER, TAMAR, A3500) para liquidar flujos vencidos indexados */
+  indexHistory?: IndexHistory;
 }): PortfolioLedgerAnalytics {
   const { trades, legacyPositions, valuations, quotes, liveFx, valuationDateISO } = params;
+  const indexHistory: IndexHistory = params.indexHistory ?? {};
   const valByTicker = new Map(valuations.map((v) => [v.bond.ticker, v]));
   const fxMepNow = liveFx.mep ?? 1500;
   const fxCclNow = liveFx.ccl ?? fxMepNow;
@@ -330,6 +339,7 @@ export function computePortfolioLedgerAnalytics(params: {
 
   // Cupones y amortizaciones cobrados (se procesan en orden cronológico junto a las operaciones)
   const collectedCashflows: CollectedCashflowItem[] = [];
+  const pendingIndexCashflows: PendingIndexCashflow[] = [];
   let collectedCouponsArs = 0;
   let collectedCouponsUsd = 0;
   let collectedAmortArs = 0;
@@ -354,7 +364,8 @@ export function computePortfolioLedgerAnalytics(params: {
   const nextCfIdx = new Map<string, number>();
 
   /**
-   * Acredita los flujos contractuales del lote con fecha <= untilISO.
+   * Acredita los flujos del lote con fecha <= untilISO, liquidados con el índice
+   * efectivamente publicado (CER/TAMAR/A3500); si falta el índice queda como pendiente.
    * Un pago en fecha d corresponde a los nominales abiertos con operaciones de fecha < d.
    * Las amortizaciones son devolución de capital: bajan el costo del lote
    * proporcionalmente al residual amortizado y el resultado va a P&L realizado.
@@ -362,51 +373,59 @@ export function computePortfolioLedgerAnalytics(params: {
   const accrueCashflows = (key: string, lot: LotState, untilISO: string) => {
     const val = valByTicker.get(lot.ticker);
     if (!val) return;
-    const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
-    const isNominalFixed = val.bond.type === "FIXED";
-    // Sin serie histórica de CER/TAMAR/A3500 por fecha de pago, solo contabilizar flujos contractuales nominales (HD/BOPREAL/FIXED)
-    if (!isUsdBond && !isNominalFixed) return;
-    const flowCurrency: "ARS" | "USD" = isUsdBond ? "USD" : "ARS";
-    const cfs = [...val.bond.cashflows]
+    const bond = val.bond;
+    const cfs = [...bond.cashflows]
       .filter((cf) => !!cf.date)
       .sort((a, b) => a.date.localeCompare(b.date));
-    const amortOf = (cf: (typeof cfs)[number]) =>
-      isUsdBond ? cf.usdAmortization ?? cf.amortization ?? 0 : cf.amortization ?? 0;
+
+    // El catálogo arranca en su fecha de corte: el residual inicial es la suma de
+    // las amortizaciones listadas (no 100), en la unidad contractual del bono.
+    const listedResidual = cfs.reduce((a, cf) => a + contractualAmortUnits(bond, cf), 0);
+    const rawRes = bond.residualPct;
+    const fallbackResidual =
+      rawRes !== undefined && rawRes > 0 ? (rawRes <= 1 ? rawRes * 100 : rawRes) : 100;
 
     let i = nextCfIdx.get(key) ?? 0;
-    let residualPer100 = 100;
-    for (let j = 0; j < i; j++) residualPer100 -= amortOf(cfs[j]);
+    let residualUnits = listedResidual > 0 ? listedResidual : fallbackResidual;
+    for (let j = 0; j < i; j++) residualUnits -= contractualAmortUnits(bond, cfs[j]);
 
     for (; i < cfs.length; i++) {
       const cf = cfs[i];
       if (cf.date > untilISO || cf.date > valuationDateISO) break;
-      const amortPer100 = amortOf(cf);
-      const residualBefore = residualPer100;
-      residualPer100 -= amortPer100;
+      const amortUnits = contractualAmortUnits(bond, cf);
+      const residualBefore = residualUnits;
+      residualUnits -= amortUnits;
       if (!(lot.openVN > 0)) continue;
 
-      const couponPer100 = isUsdBond ? cf.usdInterest ?? cf.interest ?? 0 : cf.interest ?? 0;
-      const totalPer100 = isUsdBond
-        ? cf.usdAmount ?? cf.amount ?? couponPer100 + amortPer100
-        : cf.amount ?? couponPer100 + amortPer100;
-      if (!(totalPer100 > 0)) continue;
-
       const heldVN = lot.openVN;
+      const res = resolveRealizedCashflow(bond, cf, indexHistory);
+      if (!res.ok) {
+        pendingIndexCashflows.push({
+          date: cf.date,
+          ticker: lot.ticker,
+          nominalHeld: heldVN,
+          reason: res.reason,
+        });
+        continue;
+      }
+      const flow = res.flow;
+      if (!(flow.totalPer100 > 0)) continue;
+
       const scale = heldVN / 100;
-      const couponAmt = couponPer100 * scale;
-      const amortAmt = amortPer100 * scale;
-      const totalAmt = totalPer100 * scale;
+      const couponAmt = flow.couponPer100 * scale;
+      const amortAmt = flow.amortPer100 * scale;
+      const totalAmt = flow.totalPer100 * scale;
       const fxPay = fxMepAt(cf.date);
-      const toArs = (x: number) => (flowCurrency === "USD" ? x * fxPay : x);
-      const toUsd = (x: number) => (flowCurrency === "USD" ? x : fxPay > 0 ? x / fxPay : 0);
+      const toArs = (x: number) => (flow.currency === "USD" ? x * fxPay : x);
+      const toUsd = (x: number) => (flow.currency === "USD" ? x : fxPay > 0 ? x / fxPay : 0);
 
       collectedCouponsArs += toArs(couponAmt);
       collectedCouponsUsd += toUsd(couponAmt);
       collectedAmortArs += toArs(amortAmt);
       collectedAmortUsd += toUsd(amortAmt);
 
-      if (amortAmt > 0 && residualBefore > 0) {
-        const frac = Math.min(1, amortPer100 / residualBefore);
+      if (amortAmt > 0 && amortUnits > 0 && residualBefore > 0) {
+        const frac = Math.min(1, amortUnits / residualBefore);
         const costRemovedArs = lot.openCostArs * frac;
         const costRemovedUsd = lot.openCostUsd * frac;
         realizedPnlArs += toArs(amortAmt) - costRemovedArs;
@@ -418,14 +437,23 @@ export function computePortfolioLedgerAnalytics(params: {
       collectedCashflows.push({
         date: cf.date,
         ticker: lot.ticker,
-        currency: flowCurrency,
+        currency: flow.currency,
         nominalHeld: heldVN,
         couponAmount: couponAmt,
         principalAmount: amortAmt,
         totalAmount: totalAmt,
         amountArs: toArs(totalAmt),
         amountUsd: toUsd(totalAmt),
+        detail: flow.detail,
       });
+
+      // Bono totalmente amortizado: el lote se cierra (evita contar el capital dos veces
+      // si la fuente de precios sigue mostrando la última cotización del ticker vencido)
+      if (amortUnits > 0 && residualUnits <= 1e-9) {
+        lot.openVN = 0;
+        lot.openCostArs = 0;
+        lot.openCostUsd = 0;
+      }
     }
     nextCfIdx.set(key, i);
   };
@@ -761,6 +789,7 @@ export function computePortfolioLedgerAnalytics(params: {
     allocationByCurrency,
     upcomingCashflows,
     collectedCashflows,
+    pendingIndexCashflows,
     next12mArs,
     next12mUsd,
   };

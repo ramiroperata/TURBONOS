@@ -13,6 +13,14 @@ export const revalidate = 43200; // 12 horas
 
 const BCRA_BASE_URL = "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias";
 
+/**
+ * Inicio fijo de las series históricas de CER y A3500: un mes antes del corte del
+ * catálogo (los flujos anteriores ya no figuran en bonds_catalog.json). Cartera las usa
+ * para liquidar cupones/amortizaciones vencidos con el índice efectivamente publicado.
+ * Con limit=1000, la serie diaria de CER alcanza hasta ~mediados de 2029.
+ */
+const INDEX_HISTORY_START = "2026-11-15";
+
 interface BcraDetailRow {
   fecha?: string;
   valor?: number | string | null;
@@ -128,9 +136,10 @@ export async function GET() {
   const fallback = buildFallbackPayload();
   const todayBA = getTodayBuenosAiresISO();
 
-  const cerFrom = shiftIsoDate(todayBA, -45);
+  const minIso = (a: string, b: string) => (a < b ? a : b);
+  const cerFrom = minIso(shiftIsoDate(todayBA, -45), INDEX_HISTORY_START);
   const cerTo = shiftIsoDate(todayBA, 45);
-  const fxFrom = shiftIsoDate(todayBA, -20);
+  const fxFrom = minIso(shiftIsoDate(todayBA, -20), INDEX_HISTORY_START);
 
   const [cerResult, tamarResult, fxResult] = await Promise.allSettled([
     fetchBcraSeries(30, cerFrom, cerTo),
@@ -178,6 +187,9 @@ export async function GET() {
     fxA3500: fxSpot,
     ...(cerByDate ? { cerByDate, cerLastPublishedDate } : {}),
     ...(tamarSeries.length > 0 ? { tamarHistory: tamarSeries } : {}),
+    ...(fxSeries.length > 0
+      ? { fxA3500ByDate: Object.fromEntries(fxSeries.map((p) => [p.date, p.value])) }
+      : {}),
     updatedAt: new Date().toISOString(),
     source: hasLiveData ? "bcra" : "fallback",
   };

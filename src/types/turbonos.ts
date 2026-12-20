@@ -74,6 +74,8 @@ export interface MacroApiResponse {
   cerByDate?: Record<string, number>;
   cerLastPublishedDate?: string;
   tamarHistory?: DailySeriesPoint[];
+  /** Serie diaria A3500 publicada (Com. A 3500), para liquidar flujos Dólar Linked vencidos */
+  fxA3500ByDate?: Record<string, number>;
   updatedAt: string;
   source?: "bcra" | "fallback";
 }
@@ -115,6 +117,8 @@ export interface RemDefaults {
   cerByDate?: Record<string, number>;
   cerLastPublishedDate?: string;
   tamarHistory?: DailySeriesPoint[];
+  /** Serie diaria A3500 publicada (Com. A 3500), para liquidar flujos Dólar Linked vencidos */
+  fxA3500ByDate?: Record<string, number>;
   defaultDiscountRateTNA: number;
   defaultDiscountRateUSD: number;
   monthly: MonthlyMacroPoint[];
@@ -1138,6 +1142,16 @@ export interface CollectedCashflowItem {
   totalAmount: number;
   amountArs: number;
   amountUsd: number;
+  /** Índice usado para liquidar el flujo (CER/TAMAR/A3500) */
+  detail?: string;
+}
+
+/** Flujo vencido que todavía no se puede liquidar porque falta el índice publicado */
+export interface PendingIndexCashflow {
+  date: string;
+  ticker: string;
+  nominalHeld: number;
+  reason: string;
 }
 
 export interface PortfolioLedgerHolding extends PortfolioHoldingValuation {
@@ -1179,6 +1193,7 @@ export interface PortfolioLedgerAnalytics {
   allocationByCurrency: PortfolioAnalytics["allocationByCurrency"];
   upcomingCashflows: PortfolioCashflowItem[];
   collectedCashflows: CollectedCashflowItem[];
+  pendingIndexCashflows: PendingIndexCashflow[];
   next12mArs: number;
   next12mUsd: number;
 }

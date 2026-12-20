@@ -363,6 +363,7 @@ describe("portfolioLedgerAndRisk", () => {
     const gd30 = makeVal({ ticker: "GD30", type: "HARD_DOLLAR", price: 52, md: 3, tea: 12 });
     gd30.bond.cashflows = [
       { date: "2026-07-09", usdInterest: 2, usdAmortization: 8, usdAmount: 10 },
+      { date: "2030-07-09", usdInterest: 1, usdAmortization: 92, usdAmount: 93 },
     ] as typeof gd30.bond.cashflows;
     const ledger = computePortfolioLedgerAnalytics({
       trades: [
