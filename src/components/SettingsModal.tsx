@@ -19,7 +19,7 @@ import type {
   UsdPriceBasis,
   UsdYieldConvention,
 } from "@/types/turbonos";
-import type { UiLayout, UiPrefs, UiTheme } from "@/lib/storage";
+import type { ExecutionPricingMode, UiLayout, UiPrefs, UiTheme } from "@/lib/storage";
 import { generatePyRofexBridgeSnippet } from "@/lib/primaryConnector";
 import { CostProfileSelector } from "./CostProfileSelector";
 
@@ -27,6 +27,7 @@ interface SettingsModalProps {
   isOpen: boolean;
   uiPrefs: UiPrefs;
   executionCosts: ExecutionCostConfig;
+  executionPricingMode?: ExecutionPricingMode;
   usdPriceBasis: UsdPriceBasis;
   usdYieldConvention: UsdYieldConvention;
   primaryConfig: PrimaryConnectorConfig;
@@ -34,6 +35,7 @@ interface SettingsModalProps {
   catalog: BondCatalogItem[];
   onChangeUiPrefs: (next: UiPrefs) => void;
   onChangeExecutionCosts: (next: ExecutionCostConfig) => void;
+  onChangeExecutionPricingMode?: (mode: ExecutionPricingMode) => void;
   onChangeUsdPriceBasis: (basis: UsdPriceBasis) => void;
   onChangeUsdYieldConvention: (conv: UsdYieldConvention) => void;
   onChangePrimaryConfig: (next: PrimaryConnectorConfig) => void;
@@ -86,6 +88,7 @@ export function SettingsModal({
   isOpen,
   uiPrefs,
   executionCosts,
+  executionPricingMode = "executable",
   usdPriceBasis,
   usdYieldConvention,
   primaryConfig,
@@ -93,6 +96,7 @@ export function SettingsModal({
   catalog,
   onChangeUiPrefs,
   onChangeExecutionCosts,
+  onChangeExecutionPricingMode,
   onChangeUsdPriceBasis,
   onChangeUsdYieldConvention,
   onChangePrimaryConfig,
@@ -368,6 +372,42 @@ export function SettingsModal({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-3">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                    Convención de precios (Estrategias multi-pata)
+                  </span>
+                  <span className="font-mono text-[10px] text-[var(--brand-accent)]">
+                    Curvas siempre en Mid
+                  </span>
+                </div>
+                <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-xs sm:w-auto">
+                  {(
+                    [
+                      { key: "executable" as const, label: "Ejecutable (puntas cruzadas)" },
+                      { key: "mid" as const, label: "Mid (teórico)" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.key}
+                      id={`settings-exec-${opt.key}`}
+                      type="button"
+                      onClick={() => onChangeExecutionPricingMode?.(opt.key)}
+                      className={`flex-1 whitespace-nowrap rounded-md px-3 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer sm:flex-none ${
+                        executionPricingMode === opt.key
+                          ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                          : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[11px] text-[var(--ink-muted)]">
+                  Curvas y TIRs calibran siempre en Mid. Estrategias multi-pata cruzan puntas reales en Ejecutable (Ask compra / Bid venta).
+                </p>
               </div>
             </div>
           </section>

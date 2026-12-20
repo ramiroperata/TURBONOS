@@ -520,6 +520,42 @@ export function computeCiVs24(params: {
   return { days, grossTnaPct, netTnaPct, caucionTnaPct, spreadVsCaucionBps, direction };
 }
 
+export interface CiVs24Breakevens {
+  parityPriceCI: number;
+  maxBuyPriceCI: number;
+  minSellPriceCI: number;
+}
+
+/**
+ * Calcula los precios de Contado Inmediato (CI) de equilibrio dada la punta 24 hs,
+ * los días corridos hasta T+1, el costo por punta y la tasa de caución.
+ */
+export function computeCiVs24Breakevens(params: {
+  price24: number;
+  days: number;
+  costPerLegPct: number;
+  caucionTnaPct: number;
+}): CiVs24Breakevens | null {
+  const { price24, days, costPerLegPct, caucionTnaPct } = params;
+  if (
+    !(price24 > 0) ||
+    !(days >= 1) ||
+    !Number.isFinite(caucionTnaPct) ||
+    !Number.isFinite(costPerLegPct)
+  ) {
+    return null;
+  }
+  const factor = 1 + (caucionTnaPct / 100) * (days / 365);
+  const c = Math.max(0, costPerLegPct) / 100;
+  if (!(factor > 0) || c >= 0.5) return null;
+
+  return {
+    parityPriceCI: price24 / factor,
+    maxBuyPriceCI: (price24 * (1 - c)) / ((1 + c) * factor),
+    minSellPriceCI: (price24 * (1 + c)) / ((1 - c) * factor),
+  };
+}
+
 /** Días corridos entre hoy (T+0) y el próximo día hábil (T+1): 1 de lunes a jueves, 3 los viernes, más con feriados. */
 export function calendarDaysToNextBusinessDay(
   isoDate: string,

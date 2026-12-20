@@ -526,9 +526,17 @@ export function FamilyMonitorView({
         {/* Encabezado con titular editorial y controles nativos */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5">
           <div>
-            <h2 className="font-display text-lg font-medium tracking-tight text-slate-900">
-              {titleByFamily[family]}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-lg font-medium tracking-tight text-slate-900">
+                {titleByFamily[family]}
+              </h2>
+              <span
+                title="Las curvas teóricas, TIRs de referencia y spreads vs curva/UST se calibran siempre sobre Mid. La columna Long compara VP contra punta Ask ejecutable."
+                className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--ink-muted)]"
+              >
+                Curva Mid · Long vs Ask
+              </span>
+            </div>
             <p className="mt-0.5 text-xs text-slate-600">{headline}</p>
           </div>
 

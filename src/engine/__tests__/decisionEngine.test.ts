@@ -14,6 +14,7 @@ import {
   buildPreTradeChecklist,
   calendarDaysToNextBusinessDay,
   computeCiVs24,
+  computeCiVs24Breakevens,
   computeStrategySignals,
   tnaToTea,
 } from "../decisionEngine";
@@ -60,6 +61,53 @@ describe("computeCiVs24", () => {
   it("cuenta días corridos hasta T+1", () => {
     expect(calendarDaysToNextBusinessDay("2026-12-18", isArgBusinessDay)).toBe(3); // viernes
     expect(calendarDaysToNextBusinessDay("2026-12-16", isArgBusinessDay)).toBe(1); // miércoles
+  });
+
+  it("calcula puntas de equilibrio CI consistentes con computeCiVs24", () => {
+    const be = computeCiVs24Breakevens({
+      price24: 87200,
+      days: 3,
+      costPerLegPct: 0.05,
+      caucionTnaPct: 22,
+    })!;
+    expect(be.maxBuyPriceCI).toBeLessThan(be.parityPriceCI);
+    expect(be.parityPriceCI).toBeLessThan(be.minSellPriceCI);
+
+    const atMaxBuy = computeCiVs24({
+      priceCI: be.maxBuyPriceCI,
+      price24: 87200,
+      days: 3,
+      costPerLegPct: 0.05,
+      caucionTnaPct: 22,
+    })!;
+    expect(atMaxBuy.netTnaPct).toBeCloseTo(22, 6);
+
+    const belowBuy = computeCiVs24({
+      priceCI: be.maxBuyPriceCI - 5,
+      price24: 87200,
+      days: 3,
+      costPerLegPct: 0.05,
+      caucionTnaPct: 22,
+    })!;
+    expect(belowBuy.direction).toBe("buy_ci");
+
+    const aboveSell = computeCiVs24({
+      priceCI: be.minSellPriceCI + 5,
+      price24: 87200,
+      days: 3,
+      costPerLegPct: 0.05,
+      caucionTnaPct: 22,
+    })!;
+    expect(aboveSell.direction).toBe("sell_ci");
+
+    expect(
+      computeCiVs24Breakevens({
+        price24: 0,
+        days: 3,
+        costPerLegPct: 0.05,
+        caucionTnaPct: 22,
+      })
+    ).toBeNull();
   });
 });
 

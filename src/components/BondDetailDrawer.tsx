@@ -226,6 +226,30 @@ export function BondDetailDrawer({
 
         {/* Contenido scrolleable */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          {/* Referencia Mid y spread Bid-Ask */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-3 py-1.5 font-mono text-[11px] text-slate-600">
+            <span>
+              Ref. Mid:{" "}
+              <strong className="text-slate-900">
+                {formatMoney(quote?.mid ?? null, displayCurrency)}
+              </strong>
+            </span>
+            <span>
+              Spread Bid-Ask:{" "}
+              <strong className="text-slate-800">
+                {valuation.bidAskSpreadPct !== null
+                  ? formatPct(valuation.bidAskSpreadPct, 2)
+                  : "—"}
+              </strong>
+            </span>
+            <span>
+              VP (DCF):{" "}
+              <strong className="text-[#0F4C81]">
+                {formatMoney(valuation.presentValue, displayCurrency)}
+              </strong>
+            </span>
+          </div>
+
           {/* Puntas compactas ejecutables (Shortear @ Bid vs Comprar @ Ask) */}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {/* Card Vender / Rotar vs Short c/ Borrow (@ Bid) */}

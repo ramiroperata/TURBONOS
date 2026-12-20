@@ -85,6 +85,7 @@ interface StrategiesViewProps {
   valuationDateISO?: string;
   /** ONs corporativas con TIR (para el ranking de TIR neta). */
   corporateRows?: CorporateBondRow[];
+  defaultExecutionPricingMode?: "executable" | "mid";
   activeSubTab?: StrategyTab;
   onChangeSubTab?: (tab: StrategyTab) => void;
 }
@@ -160,6 +161,7 @@ export function StrategiesView({
   marketExtra = null,
   valuationDateISO = new Date().toISOString().slice(0, 10),
   corporateRows = [],
+  defaultExecutionPricingMode = "executable",
   activeSubTab,
   onChangeSubTab,
 }: StrategiesViewProps) {
@@ -340,6 +342,8 @@ export function StrategiesView({
       {/* CONTADO INMEDIATO VS 24 HS */}
       {subTab === "plazos" && (
         <CiVs24Calculator
+          catalog={catalog}
+          quotes={quotes}
           caucion1dTna={marketExtra?.caucion.d1Tna ?? null}
           caucion7dTna={marketExtra?.caucion.d7Tna ?? null}
           defaultCostPerLegPct={oneWayCostBps(executionCosts) / 100}
@@ -1494,6 +1498,7 @@ export function StrategiesView({
           overrides={syntheticsOverrides}
           valuationDateISO={valuationDateISO}
           defaultCommissionBps={Math.round(oneWayCostBps(executionCosts))}
+          defaultPriceBasis={defaultExecutionPricingMode}
           onUpdateOverrides={onUpdateSyntheticsOverrides}
           onResetOverrides={onResetSyntheticsOverrides}
           onOpenBondDetail={onSelectBond}

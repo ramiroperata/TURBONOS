@@ -36,7 +36,6 @@ import type {
   MarketQuote,
   OverridesByTicker,
   PortfolioPosition,
-  PriceMode,
   PricesApiResponse,
   PrimaryConnectorConfig,
   ProvincialBondItem,
@@ -81,6 +80,8 @@ import {
 import { decodeScenarioFromUrlParam } from "@/lib/scenarioShare";
 import {
   DEFAULT_APP_DISCOUNT_MODE,
+  type ExecutionPricingMode,
+  type ScreenerSide,
   type UiLayout,
   type UiPrefs,
   type UiTheme,
@@ -94,7 +95,7 @@ import {
   parsePrimaryConfig,
   parseSyntheticsOverrides,
   parseUiPrefs,
-  readPriceMode,
+  readExecutionPricingMode,
   readRawExecutionCosts,
   readRawFavorites,
   readRawGlobalScenario,
@@ -103,13 +104,15 @@ import {
   readRawPrimaryConfig,
   readRawSyntheticsOverrides,
   readRawUiPrefs,
+  readScreenerSide,
   readStoredScenarioPrefs,
   removePortfolioPosition,
   saveExecutionCosts,
+  saveExecutionPricingMode,
   saveGlobalScenario,
   saveOverridesByTicker,
-  savePriceMode,
   savePrimaryConfig,
+  saveScreenerSide,
   saveSyntheticsOverrides,
   saveUiPrefs,
   subscribeStorage,
@@ -176,7 +179,8 @@ const NAV_TABS: Array<{ key: AppTab; label: string }> = [
 
 const POLL_INTERVAL_MS = 15_000;
 const getServerNull = () => null;
-const getServerPriceMode = (): PriceMode => "ask";
+const getServerScreenerSide = (): ScreenerSide => "buy";
+const getServerExecutionPricingMode = (): ExecutionPricingMode => "executable";
 const subscribeNoop = () => () => {};
 
 export function TurbonosApp({
@@ -224,10 +228,15 @@ export function TurbonosApp({
     readRawUiPrefs,
     getServerNull
   );
-  const priceMode = useSyncExternalStore(
+  const screenerSide = useSyncExternalStore(
     subscribeStorage,
-    readPriceMode,
-    getServerPriceMode
+    readScreenerSide,
+    getServerScreenerSide
+  );
+  const executionPricingMode = useSyncExternalStore(
+    subscribeStorage,
+    readExecutionPricingMode,
+    getServerExecutionPricingMode
   );
   const valuationDateISO = useSyncExternalStore(
     subscribeNoop,
@@ -439,7 +448,7 @@ export function TurbonosApp({
         rofexFutures: appliedRofex.futures,
         spotA3500: appliedRofex.spotA3500 || effectiveRem.fxA3500Current,
         valuationDateISO,
-        priceMode,
+        priceMode: "mid",
         devalSource: storedScenarioPrefs.marketDevalSource,
       }),
     [
@@ -448,7 +457,6 @@ export function TurbonosApp({
       effectiveRem,
       appliedRofex,
       valuationDateISO,
-      priceMode,
       storedScenarioPrefs.marketDevalSource,
     ]
   );
@@ -481,12 +489,11 @@ export function TurbonosApp({
   );
 
   // Los motores de valuación corren sobre versiones diferidas de los inputs que
-  // el usuario edita (escenario, overrides, ASK/MID): el input y los botones se
-  // actualizan al instante y React recalcula el pipeline en un render de baja
-  // prioridad, descartando valores intermedios mientras se sigue tipeando.
+  // el usuario edita (escenario, overrides, lado del screener): el input y los
+  // botones se actualizan al instante y React recalcula el pipeline en baja prioridad.
   const deferredGlobalScenario = useDeferredValue(globalScenario);
   const deferredOverridesByTicker = useDeferredValue(overridesByTicker);
-  const deferredPriceMode = useDeferredValue(priceMode);
+  const deferredScreenerSide = useDeferredValue(screenerSide);
 
   const settlementDateISO = useMemo(
     () => getSettlementDateTPlus1(valuationDateISO),
@@ -719,7 +726,7 @@ export function TurbonosApp({
         rofexFutures: appliedRofex.futures,
         spotA3500: appliedRofex.spotA3500 || effectiveRem.fxA3500Current,
         valuationDateISO,
-        priceMode,
+        priceMode: "mid",
         devalSource: source,
       });
       const nextMarketBase: RemDefaults = nextCurves.meta.hasLiveMarketData
@@ -754,7 +761,6 @@ export function TurbonosApp({
       effectiveRem,
       appliedRofex,
       valuationDateISO,
-      priceMode,
       globalScenario,
     ]
   );
@@ -780,9 +786,16 @@ export function TurbonosApp({
     [handleUpdateOverride]
   );
 
-  const handleChangePriceMode = useCallback((mode: PriceMode) => {
-    savePriceMode(mode);
+  const handleChangeScreenerSide = useCallback((side: ScreenerSide) => {
+    saveScreenerSide(side);
   }, []);
+
+  const handleChangeExecutionPricingMode = useCallback(
+    (mode: ExecutionPricingMode) => {
+      saveExecutionPricingMode(mode);
+    },
+    []
+  );
 
   const handleToggleFavorite = useCallback((ticker: string) => {
     toggleFavorite(ticker);
@@ -815,7 +828,7 @@ export function TurbonosApp({
     clearSyntheticsOverrides();
   }, []);
 
-  // Estructura temporal de tasas de descuento (flat / market_curve / fisher_real)
+  // Estructura temporal de tasas de descuento (calibrada siempre sobre Mid)
   const discountTermStructure = useMemo(
     () =>
       buildDiscountTermStructure({
@@ -825,7 +838,7 @@ export function TurbonosApp({
         scenario: deferredGlobalScenario,
         valuationDateISO,
         usdPriceBasis,
-        priceMode: deferredPriceMode,
+        priceMode: "mid",
       }),
     [
       catalog,
@@ -834,11 +847,10 @@ export function TurbonosApp({
       deferredGlobalScenario,
       valuationDateISO,
       usdPriceBasis,
-      deferredPriceMode,
     ]
   );
 
-  // Recálculo DCF Nominal 100% en cliente (0 ms)
+  // Recálculo DCF Nominal 100% en cliente (base Mid; puntas Ask/Bid calculadas en paralelo)
   const valuations = useMemo(
     () =>
       valuateCatalog({
@@ -847,7 +859,7 @@ export function TurbonosApp({
         globalScenario: deferredGlobalScenario,
         overridesByTicker: deferredOverridesByTicker,
         quotes,
-        priceMode: deferredPriceMode,
+        priceMode: "mid",
         valuationDateISO,
         usdPriceBasis,
         discountCurve: discountTermStructure,
@@ -858,7 +870,6 @@ export function TurbonosApp({
       deferredGlobalScenario,
       deferredOverridesByTicker,
       quotes,
-      deferredPriceMode,
       valuationDateISO,
       usdPriceBasis,
       discountTermStructure,
@@ -896,7 +907,7 @@ export function TurbonosApp({
         includeAllArs: carryIncludeAllArs,
         customTargetFx12m: carryCustomTargetFx12m,
         usdPriceBasis,
-        priceMode: deferredPriceMode,
+        priceMode: "mid",
       }),
     [
       valuations,
@@ -910,7 +921,6 @@ export function TurbonosApp({
       carryIncludeAllArs,
       carryCustomTargetFx12m,
       usdPriceBasis,
-      deferredPriceMode,
     ]
   );
 
@@ -1054,54 +1064,6 @@ export function TurbonosApp({
           : workspaceView === "VOLUME"
             ? "Volumen Operado"
             : "Cartera";
-
-  const priceModeGroup = (
-    <div
-      className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
-      role="group"
-      aria-label="Precio de mercado de referencia"
-    >
-      <button
-        id="btn-price-ask"
-        type="button"
-        title="Ordenar por mejor Long contra punta vendedora (Ask)"
-        onClick={() => handleChangePriceMode("ask")}
-        className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
-          priceMode === "ask"
-            ? "bg-[var(--signal-pos)] text-white shadow-xs"
-            : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-        }`}
-      >
-        ASK
-      </button>
-      <button
-        id="btn-price-mid"
-        type="button"
-        title="Valuar contra precio medio (Mid)"
-        onClick={() => handleChangePriceMode("mid")}
-        className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
-          priceMode === "mid"
-            ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
-            : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-        }`}
-      >
-        MID
-      </button>
-      <button
-        id="btn-price-bid"
-        type="button"
-        title="Ordenar por mejor Short contra punta compradora (Bid)"
-        onClick={() => handleChangePriceMode("bid")}
-        className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
-          priceMode === "bid"
-            ? "bg-[var(--signal-neg)] text-white shadow-xs"
-            : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-        }`}
-      >
-        BID
-      </button>
-    </div>
-  );
 
   const feedStatusBadge = (
     <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-xs">
@@ -1455,7 +1417,6 @@ export function TurbonosApp({
                   <span className="hidden sm:inline">⌘K</span>
                 </button>
                 {quickThemePills}
-                {priceModeGroup}
                 <div className="hidden items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-muted)] md:flex">
                   <Calendar className="h-3.5 w-3.5" />
                   <span>T+1</span>
@@ -1560,7 +1521,6 @@ export function TurbonosApp({
                   </kbd>
                 </button>
                 {quickThemePills}
-                {priceModeGroup}
                 <div className="hidden items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-muted)] 2xl:flex">
                   <Calendar className="h-3.5 w-3.5" />
                   <span>T+1</span>
@@ -1719,6 +1679,7 @@ export function TurbonosApp({
               marketExtra={marketExtra}
               valuationDateISO={valuationDateISO}
               corporateRows={corporateRows}
+              defaultExecutionPricingMode={executionPricingMode}
               activeSubTab={strategySubTab}
               onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
               onSelectBond={setSelectedTicker}
@@ -1728,7 +1689,8 @@ export function TurbonosApp({
               <ValuationTable
                 valuations={valuations}
                 selectedTicker={selectedTicker}
-                priceMode={deferredPriceMode}
+                screenerSide={deferredScreenerSide}
+                onChangeScreenerSide={handleChangeScreenerSide}
                 isLoadingQuotes={isLoadingQuotes}
                 onSelectBond={setSelectedTicker}
                 favorites={favorites}
@@ -1884,6 +1846,7 @@ export function TurbonosApp({
         isOpen={isSettingsOpen}
         uiPrefs={uiPrefs}
         executionCosts={executionCosts}
+        executionPricingMode={executionPricingMode}
         usdPriceBasis={usdPriceBasis}
         usdYieldConvention={usdYieldConvention}
         primaryConfig={primaryConfig}
@@ -1891,6 +1854,7 @@ export function TurbonosApp({
         catalog={catalog}
         onChangeUiPrefs={handleChangeUiPrefs}
         onChangeExecutionCosts={handleChangeExecutionCosts}
+        onChangeExecutionPricingMode={handleChangeExecutionPricingMode}
         onChangeUsdPriceBasis={setUsdPriceBasis}
         onChangeUsdYieldConvention={setUsdYieldConvention}
         onChangePrimaryConfig={handleChangePrimaryConfig}

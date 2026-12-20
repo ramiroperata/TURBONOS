@@ -511,4 +511,35 @@ describe("dcfEngine — Phase 2 risk metrics, CER real TIR, rate shocks & CCL ba
     expect(bpoa7Ccl.quoteTicker).toBe("BPA7C");
     expect(bpoa7Ccl.marketPrice).toBe(99.5);
   });
+
+  it("computes consistent mid, ask, and bid edges simultaneously under priceMode mid", () => {
+    const al30 = getBond("AL30");
+    const global = createGlobalFromRem(baseRem);
+    const quote = {
+      ticker: "AL30C",
+      bid: 49.5,
+      ask: 50.5,
+      last: 50.0,
+      mid: 50.0,
+      volume: 1_000_000,
+    };
+
+    const val = valuateBond({
+      bond: al30,
+      rem: baseRem,
+      globalScenario: global,
+      quote,
+      priceMode: "mid",
+      valuationDateISO: "2026-12-18",
+      usdPriceBasis: "ccl",
+    });
+
+    expect(val.marketPrice).toBe(50.0);
+    expect(val.upsidePct).toBeCloseTo((val.presentValue / 50.0 - 1) * 100, 6);
+    expect(val.longEdgePct).toBeCloseTo((val.presentValue / 50.5 - 1) * 100, 6);
+    expect(val.shortEdgePct).toBeCloseTo(((49.5 - val.presentValue) / 49.5) * 100, 6);
+    expect(val.impliedTeaAsk).not.toBeNull();
+    expect(val.impliedTeaBid).not.toBeNull();
+    expect(val.impliedTeaBid!).toBeGreaterThan(val.impliedTeaAsk!);
+  });
 });

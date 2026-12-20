@@ -1,15 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import type { BondValuation, CostProfileId, SwitchSimulationResult } from "@/types/turbonos";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { RefreshCw, RotateCcw } from "lucide-react";
+import type {
+  BondCatalogItem,
+  BondValuation,
+  CostProfileId,
+  MarketQuote,
+  SwitchSimulationResult,
+} from "@/types/turbonos";
+import type { SettlementSpreadResponse } from "@/app/api/settlement-spreads/route";
 import { COST_PROFILES, oneWayCostBps } from "@/engine/executionEngine";
-import { formatNumberAR, formatPct } from "@/lib/format";
+import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { isArgBusinessDay, isArgHoliday } from "@/lib/calendarAR";
 import {
   buildPreTradeChecklist,
   calendarDaysToNextBusinessDay,
   computeCiVs24,
+  computeCiVs24Breakevens,
   type ChecklistStatus,
   type SignalStatus,
   type StrategySignal,
@@ -199,11 +208,29 @@ const COST_PRESETS: Array<{ id: string; label: string; costPerLegPct: number }> 
     })),
 ];
 
+function pickLegPrice(
+  q: { bid?: number | null; ask?: number | null; last?: number | null; mid?: number | null } | null | undefined,
+  side: "bid" | "ask"
+): number | null {
+  if (!q) return null;
+  const order: Array<"bid" | "ask" | "last" | "mid"> =
+    side === "ask" ? ["ask", "last", "mid", "bid"] : ["bid", "last", "mid", "ask"];
+  for (const key of order) {
+    const val = q[key];
+    if (typeof val === "number" && Number.isFinite(val) && val > 0) return val;
+  }
+  return null;
+}
+
 export function CiVs24Calculator({
+  catalog = [],
+  quotes = {},
   caucion1dTna,
   caucion7dTna,
   defaultCostPerLegPct = 0.02,
 }: {
+  catalog?: BondCatalogItem[];
+  quotes?: Record<string, MarketQuote>;
   caucion1dTna: number | null;
   caucion7dTna: number | null;
   /** Costo por punta del perfil de costos activo (en %). */
@@ -211,8 +238,48 @@ export function CiVs24Calculator({
 }) {
   const todayISO = getTodayBuenosAiresISO();
   const autoDays = calendarDaysToNextBusinessDay(todayISO, isArgBusinessDay);
-  const [priceCI, setPriceCI] = useState<number | undefined>(86970);
-  const [price24, setPrice24] = useState<number | undefined>(87200);
+
+  const selectableBonds = useMemo(() => {
+    return catalog
+      .filter((b) => {
+        const q = quotes[b.ticker];
+        return pickLegPrice(q, "bid") !== null;
+      })
+      .sort((a, b) => a.ticker.localeCompare(b.ticker));
+  }, [catalog, quotes]);
+
+  const topLiquidTickers = useMemo(() => {
+    const preferred = ["AL30", "GD30", "AE38", "GD35", "AL35", "S29E7"];
+    const byVol = [...selectableBonds].sort(
+      (a, b) => (quotes[b.ticker]?.volume ?? 0) - (quotes[a.ticker]?.volume ?? 0)
+    );
+    const ordered: string[] = [];
+    for (const tk of preferred) {
+      if (selectableBonds.some((b) => b.ticker === tk) && !ordered.includes(tk)) {
+        ordered.push(tk);
+      }
+    }
+    for (const b of byVol) {
+      if (ordered.length >= 6) break;
+      if (!ordered.includes(b.ticker)) ordered.push(b.ticker);
+    }
+    return ordered;
+  }, [selectableBonds, quotes]);
+
+  const defaultTicker = useMemo(() => {
+    if (selectableBonds.some((b) => b.ticker === "AL30")) return "AL30";
+    return topLiquidTickers[0] ?? selectableBonds[0]?.ticker ?? "AL30";
+  }, [selectableBonds, topLiquidTickers]);
+
+  const [selectedTickerOverride, setSelectedTickerOverride] = useState<string | null>(null);
+  const selectedTicker =
+    selectedTickerOverride &&
+    selectableBonds.some((b) => b.ticker === selectedTickerOverride)
+      ? selectedTickerOverride
+      : defaultTicker;
+
+  const [priceCIOverride, setPriceCIOverride] = useState<number | undefined>(undefined);
+  const [price24Override, setPrice24Override] = useState<number | undefined>(undefined);
   const [days, setDays] = useState<number | undefined>(autoDays);
   const [costPerLegPct, setCostPerLegPct] = useState<number>(
     Number(defaultCostPerLegPct.toFixed(4))
@@ -221,46 +288,259 @@ export function CiVs24Calculator({
   const [caucionOverride, setCaucionOverride] = useState<number | undefined>(undefined);
   const caucionTna = caucionOverride ?? defaultCaucion;
 
+  const [settlementFeed, setSettlementFeed] = useState<SettlementSpreadResponse | null>(null);
+  const [isRefreshingFeed, setIsRefreshingFeed] = useState(false);
+
+  const loadSettlementSpread = useCallback(async (ticker: string) => {
+    setIsRefreshingFeed(true);
+    try {
+      const res = await fetch(
+        `/api/settlement-spreads?ticker=${encodeURIComponent(ticker)}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as SettlementSpreadResponse;
+      setSettlementFeed(data);
+    } catch {
+      // Mantiene fallback Data912 24hs + paridad teórica
+    } finally {
+      setIsRefreshingFeed(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const fetchSpread = async () => {
+      try {
+        const res = await fetch(
+          `/api/settlement-spreads?ticker=${encodeURIComponent(selectedTicker)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as SettlementSpreadResponse;
+        if (!cancelled) setSettlementFeed(data);
+      } catch {
+        // Mantiene fallback Data912 24hs + paridad teórica
+      }
+    };
+    void fetchSpread();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTicker]);
+
+  const handleSelectTicker = (ticker: string) => {
+    setSelectedTickerOverride(ticker);
+    setPriceCIOverride(undefined);
+    setPrice24Override(undefined);
+  };
+
+  const activeFeed =
+    settlementFeed?.ticker === selectedTicker ? settlementFeed : null;
+  const liveQuote24 = quotes[selectedTicker] ?? null;
+
+  const market24Price = useMemo(
+    () =>
+      pickLegPrice(activeFeed?.t24, "bid") ??
+      pickLegPrice(liveQuote24, "bid") ??
+      undefined,
+    [activeFeed, liveQuote24]
+  );
+
+  const marketCIPrice = useMemo(
+    () =>
+      activeFeed?.hasLiveCI ? (pickLegPrice(activeFeed.ci, "ask") ?? undefined) : undefined,
+    [activeFeed]
+  );
+
+  const effectivePrice24 = price24Override ?? market24Price;
+
+  const breakevens = useMemo(
+    () =>
+      effectivePrice24 && days && caucionTna !== null
+        ? computeCiVs24Breakevens({
+            price24: effectivePrice24,
+            days,
+            costPerLegPct,
+            caucionTnaPct: caucionTna,
+          })
+        : null,
+    [effectivePrice24, days, costPerLegPct, caucionTna]
+  );
+
+  const effectivePriceCI =
+    priceCIOverride ??
+    marketCIPrice ??
+    (breakevens ? Number(breakevens.parityPriceCI.toFixed(2)) : undefined);
+
+  const hasManualOverride =
+    priceCIOverride !== undefined || price24Override !== undefined;
+
   const res = useMemo(
     () =>
-      priceCI && price24 && days
-        ? computeCiVs24({ priceCI, price24, days, costPerLegPct, caucionTnaPct: caucionTna })
+      effectivePriceCI && effectivePrice24 && days
+        ? computeCiVs24({
+            priceCI: effectivePriceCI,
+            price24: effectivePrice24,
+            days,
+            costPerLegPct,
+            caucionTnaPct: caucionTna,
+          })
         : null,
-    [priceCI, price24, days, costPerLegPct, caucionTna]
+    [effectivePriceCI, effectivePrice24, days, costPerLegPct, caucionTna]
   );
 
   const presetRows = useMemo(
     () =>
-      priceCI && price24 && days
+      effectivePriceCI && effectivePrice24 && days
         ? COST_PRESETS.map((p) => ({
             ...p,
-            r: computeCiVs24({ priceCI, price24, days, costPerLegPct: p.costPerLegPct, caucionTnaPct: caucionTna }),
+            r: computeCiVs24({
+              priceCI: effectivePriceCI,
+              price24: effectivePrice24,
+              days,
+              costPerLegPct: p.costPerLegPct,
+              caucionTnaPct: caucionTna,
+            }),
           }))
         : [],
-    [priceCI, price24, days, caucionTna]
+    [effectivePriceCI, effectivePrice24, days, caucionTna]
   );
+
+  const hasLiveCI = marketCIPrice !== undefined;
 
   return (
     <section className={cardClass}>
-      <div className="mb-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-          Arbitraje de plazos: Contado Inmediato vs 24 hs
-        </h3>
-        <p className="mt-0.5 text-[11px] text-slate-500">
-          La diferencia de precio entre CI y 24 hs es una tasa de financiamiento. Si, neta de costos,
-          supera a la caución del mismo plazo, conviene comprar CI y vender 24 hs. Cargá las puntas de
-          tu pantalla: comprás CI al ask y vendés 24 hs al bid. CI cierra a las 16 hs. Los precios
-          precargados son el ejemplo del AL30 del 18/12: reemplazalos.
-        </p>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+            Arbitraje de plazos: Contado Inmediato vs 24 hs
+          </h3>
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            Elegí un bono para cargar automáticamente su precio de mercado en 24 hs (y CI si el
+            libro está abierto en Primary / BYMA). Comprás CI al ask y vendés 24 hs al bid; CI cierra a las 16 hs.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {hasLiveCI ? (
+            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
+              CI + 24 hs en vivo ({activeFeed?.source === "primary" ? "Primary" : "BYMA"})
+            </span>
+          ) : (
+            <span
+              title="Data912 solo publica 24 hs y el libro CI de BYMA no devolvió puntas activas en este horario (CI opera hasta 16 hs)."
+              className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800"
+            >
+              24 hs en vivo (Data912) · CI en paridad teórica
+            </span>
+          )}
+          <button
+            id="btn-ci24-refresh"
+            type="button"
+            onClick={() => void loadSettlementSpread(selectedTicker)}
+            disabled={isRefreshingFeed}
+            title="Reconsultar puntas CI / 24 hs"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3 w-3 ${isRefreshingFeed ? "animate-spin" : ""}`} />
+            Actualizar
+          </button>
+        </div>
       </div>
+
+      {/* Selector de bono y accesos rápidos */}
+      <div className="mb-3 flex flex-col gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <label htmlFor="ci24-bond-select" className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            Bono (ARS)
+          </label>
+          <select
+            id="ci24-bond-select"
+            value={selectedTicker}
+            onChange={(e) => handleSelectTicker(e.target.value)}
+            className="min-w-[240px] max-w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs font-semibold text-slate-900 outline-none focus:border-[#0F4C81] cursor-pointer"
+          >
+            {selectableBonds.length === 0 ? (
+              <option value={selectedTicker}>{selectedTicker} (cargando precios…)</option>
+            ) : (
+              selectableBonds.map((b) => {
+                const bid = pickLegPrice(quotes[b.ticker], "bid");
+                return (
+                  <option key={b.ticker} value={b.ticker}>
+                    {b.ticker} · {b.name.slice(0, 34)} ({formatMoney(bid, "ARS")})
+                  </option>
+                );
+              })
+            )}
+          </select>
+          {hasManualOverride && (
+            <button
+              id="btn-ci24-reset-market"
+              type="button"
+              onClick={() => {
+                setPriceCIOverride(undefined);
+                setPrice24Override(undefined);
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Usar mercado
+            </button>
+          )}
+        </div>
+
+        {topLiquidTickers.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1">
+            {topLiquidTickers.map((tk) => {
+              const active = tk === selectedTicker;
+              return (
+                <button
+                  key={tk}
+                  id={`ci24-chip-${tk}`}
+                  type="button"
+                  onClick={() => handleSelectTicker(tk)}
+                  className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? "bg-[#0F4C81] text-white shadow-xs"
+                      : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  {tk}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Inputs editables */}
       <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-5">
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-slate-400">Precio CI (ask)</span>
-          <NumericInput value={priceCI} onChange={setPriceCI} ariaLabel="Precio Contado Inmediato" />
+          <span className="flex items-center justify-between text-[10px] uppercase text-slate-400">
+            <span>Precio CI (ask)</span>
+            {priceCIOverride !== undefined && (
+              <span className="font-semibold text-amber-600">Manual</span>
+            )}
+          </span>
+          <NumericInput
+            value={effectivePriceCI}
+            onChange={setPriceCIOverride}
+            ariaLabel="Precio Contado Inmediato"
+          />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-slate-400">Precio 24 hs (bid)</span>
-          <NumericInput value={price24} onChange={setPrice24} ariaLabel="Precio 24 horas" />
+          <span className="flex items-center justify-between text-[10px] uppercase text-slate-400">
+            <span>Precio 24 hs (bid)</span>
+            {price24Override !== undefined && (
+              <span className="font-semibold text-amber-600">Manual</span>
+            )}
+          </span>
+          <NumericInput
+            value={effectivePrice24}
+            onChange={setPrice24Override}
+            ariaLabel="Precio 24 horas"
+          />
         </label>
         <label className="space-y-1">
           <span className="text-[10px] uppercase text-slate-400">Días corridos</span>
@@ -288,8 +568,40 @@ export function CiVs24Calculator({
         </label>
       </div>
 
+      {/* Puntas de equilibrio CI */}
+      {breakevens && (
+        <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-slate-200/80 bg-slate-50/50 p-2.5 text-[11px] sm:grid-cols-3">
+          <div className="flex items-baseline justify-between gap-2 sm:flex-col sm:gap-0.5">
+            <span className="text-[10px] uppercase tracking-wider text-slate-500">
+              Comprar CI conviene debajo de
+            </span>
+            <span className="font-mono text-xs font-bold text-emerald-700">
+              {formatMoney(breakevens.maxBuyPriceCI, "ARS")}
+            </span>
+          </div>
+          <div className="flex items-baseline justify-between gap-2 sm:flex-col sm:gap-0.5">
+            <span className="text-[10px] uppercase tracking-wider text-slate-500">
+              Vender CI conviene arriba de
+            </span>
+            <span className="font-mono text-xs font-bold text-rose-700">
+              {formatMoney(breakevens.minSellPriceCI, "ARS")}
+            </span>
+          </div>
+          <div className="flex items-baseline justify-between gap-2 sm:flex-col sm:gap-0.5">
+            <span className="text-[10px] uppercase tracking-wider text-slate-500">
+              24 hs mercado ({selectedTicker})
+            </span>
+            <span className="font-mono text-[11px] font-medium text-slate-700">
+              B {formatMoney(liveQuote24?.bid ?? null, "ARS")} · A{" "}
+              {formatMoney(liveQuote24?.ask ?? null, "ARS")} · Ú{" "}
+              {formatMoney(liveQuote24?.last ?? null, "ARS")}
+            </span>
+          </div>
+        </div>
+      )}
+
       {res && (
-        <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
+        <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
           <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
             <div className="text-[10px] uppercase text-slate-400">TNA bruta</div>
             <div className="mt-0.5 font-mono text-base font-bold text-slate-900">{formatPct(res.grossTnaPct, 2)}</div>

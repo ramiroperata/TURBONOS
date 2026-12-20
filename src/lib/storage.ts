@@ -25,6 +25,8 @@ export const DEFAULT_MARKET_DEVAL_SOURCE: MarketDevalSource = "dl";
 
 export type UiTheme = "editorial" | "terminal" | "obsidian";
 export type UiLayout = "rail" | "topbar";
+export type ScreenerSide = "buy" | "mid" | "sell";
+export type ExecutionPricingMode = "executable" | "mid";
 
 export interface UiPrefs {
   theme: UiTheme;
@@ -39,6 +41,8 @@ export const DEFAULT_UI_PREFS: UiPrefs = {
 const GLOBAL_OVERRIDES_KEY = "turbonos:v2:global_overrides";
 const OVERRIDES_BY_TICKER_KEY = "turbonos:v1:overrides_by_ticker";
 const PRICE_MODE_KEY = "turbonos:v1:price_mode";
+const SCREENER_SIDE_KEY = "turbonos:v1:screener_side";
+const EXECUTION_PRICING_MODE_KEY = "turbonos:v1:execution_pricing_mode";
 const FAVORITES_KEY = "turbonos:v1:favorites";
 const EXECUTION_COSTS_KEY = "turbonos:v1:execution_costs";
 const PORTFOLIO_KEY = "turbonos:v1:portfolio";
@@ -79,6 +83,8 @@ export function subscribeStorage(listener: Listener): () => void {
         e.key === GLOBAL_OVERRIDES_KEY ||
         e.key === OVERRIDES_BY_TICKER_KEY ||
         e.key === PRICE_MODE_KEY ||
+        e.key === SCREENER_SIDE_KEY ||
+        e.key === EXECUTION_PRICING_MODE_KEY ||
         e.key === FAVORITES_KEY ||
         e.key === EXECUTION_COSTS_KEY ||
         e.key === PORTFOLIO_KEY ||
@@ -421,6 +427,51 @@ export function savePriceMode(mode: PriceMode): void {
   if (!isBrowser()) return;
   try {
     window.localStorage.setItem(PRICE_MODE_KEY, mode);
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}
+
+export function readScreenerSide(): ScreenerSide {
+  if (!isBrowser()) return "buy";
+  try {
+    const raw = window.localStorage.getItem(SCREENER_SIDE_KEY);
+    if (raw === "buy" || raw === "mid" || raw === "sell") return raw;
+    // Fallback retrocompatible desde la preferencia global anterior
+    const legacy = window.localStorage.getItem(PRICE_MODE_KEY);
+    if (legacy === "bid") return "sell";
+    if (legacy === "mid") return "mid";
+    return "buy";
+  } catch {
+    return "buy";
+  }
+}
+
+export function saveScreenerSide(side: ScreenerSide): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(SCREENER_SIDE_KEY, side);
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}
+
+export function readExecutionPricingMode(): ExecutionPricingMode {
+  if (!isBrowser()) return "executable";
+  try {
+    const raw = window.localStorage.getItem(EXECUTION_PRICING_MODE_KEY);
+    return raw === "mid" ? "mid" : "executable";
+  } catch {
+    return "executable";
+  }
+}
+
+export function saveExecutionPricingMode(mode: ExecutionPricingMode): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(EXECUTION_PRICING_MODE_KEY, mode);
     emitChange();
   } catch {
     // Ignorar

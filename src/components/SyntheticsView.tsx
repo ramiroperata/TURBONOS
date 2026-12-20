@@ -58,6 +58,7 @@ interface SyntheticsViewProps {
   overrides: SyntheticsRofexOverrides;
   valuationDateISO: string;
   defaultCommissionBps?: number;
+  defaultPriceBasis?: SyntheticsPriceBasis;
   onUpdateOverrides: (next: SyntheticsRofexOverrides) => void;
   onResetOverrides: () => void;
   onOpenBondDetail: (ticker: string) => void;
@@ -79,6 +80,7 @@ export function SyntheticsView({
   overrides,
   valuationDateISO,
   defaultCommissionBps = 20,
+  defaultPriceBasis = "executable",
   onUpdateOverrides,
   onResetOverrides,
   onOpenBondDetail,
@@ -86,7 +88,10 @@ export function SyntheticsView({
   const [isCurveOpen, setIsCurveOpen] = useState(false);
   const [mode, setMode] = useState<SyntheticsMode>("SYNTHETIC_FIXED");
   const [matchMode, setMatchMode] = useState<FutureMatchMode>("interpolated");
-  const [priceBasis, setPriceBasis] = useState<SyntheticsPriceBasis>("executable");
+  const [priceBasisOverride, setPriceBasisOverride] =
+    useState<SyntheticsPriceBasis | null>(null);
+  const priceBasis = priceBasisOverride ?? defaultPriceBasis;
+  const setPriceBasis = (next: SyntheticsPriceBasis) => setPriceBasisOverride(next);
   const [rateMetric, setRateMetric] = useState<SyntheticsRateMetric>("tem");
   const [commissionOverrideBps, setCommissionOverrideBps] = useState<number | null>(null);
   const commissionBps = commissionOverrideBps ?? defaultCommissionBps;

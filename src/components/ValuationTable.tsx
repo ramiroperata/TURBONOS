@@ -14,13 +14,12 @@ import {
 import type {
   BondValuation,
   ExecutionCostConfig,
-  PriceMode,
   UsdPriceBasis,
   UsdYieldConvention,
 } from "@/types/turbonos";
 import { computeNetExecutionMetrics } from "@/engine/executionEngine";
 import { buildValuationsCsv, triggerCsvDownload } from "@/lib/exportCsv";
-import { DEFAULT_EXECUTION_COSTS } from "@/lib/storage";
+import { DEFAULT_EXECUTION_COSTS, type ScreenerSide } from "@/lib/storage";
 import {
   formatCompactVolume,
   formatDateAR,
@@ -32,7 +31,6 @@ import { BondTypeBadge } from "./Badges";
 import { CostProfileSelector } from "./CostProfileSelector";
 
 type CurrencyFilter = "ALL" | "ARS" | "USD";
-type SideFilter = "ALL" | "LONG" | "SHORT";
 type SpreadFilter = null | 1 | 0.5;
 type SortKey =
   | "longEdgePct"
@@ -49,7 +47,8 @@ type SortKey =
 interface ValuationTableProps {
   valuations: BondValuation[];
   selectedTicker: string | null;
-  priceMode: PriceMode;
+  screenerSide?: ScreenerSide;
+  onChangeScreenerSide?: (side: ScreenerSide) => void;
   isLoadingQuotes: boolean;
   onSelectBond: (ticker: string) => void;
   favorites?: Set<string>;
@@ -91,7 +90,7 @@ interface ValuationRowProps {
   isFav: boolean;
   netExec: ReturnType<typeof computeNetExecutionMetrics> | null;
   useNetCosts: boolean;
-  priceMode: PriceMode;
+  screenerSide: ScreenerSide;
   usdYieldConvention: UsdYieldConvention;
   onSelectBond: (ticker: string) => void;
   onToggleFavorite?: (ticker: string) => void;
@@ -107,7 +106,7 @@ const ValuationRow = memo(function ValuationRow({
   isFav,
   netExec,
   useNetCosts,
-  priceMode,
+  screenerSide,
   usdYieldConvention,
   onSelectBond,
   onToggleFavorite,
@@ -124,31 +123,31 @@ const ValuationRow = memo(function ValuationRow({
   const nativeYield = getNativeYield(row, usdYieldConvention);
 
   const activeEdgePct =
-    priceMode === "bid"
+    screenerSide === "sell"
       ? useNetCosts
         ? (netExec?.netRotateEdgePct ?? null)
         : row.shortEdgePct
-      : priceMode === "mid"
+      : screenerSide === "mid"
         ? row.upsidePct
         : useNetCosts
           ? (netExec?.netLongEdgePct ?? null)
           : row.longEdgePct;
 
   const activeEdgeMoney =
-    priceMode === "bid"
+    screenerSide === "sell"
       ? useNetCosts
         ? (netExec?.netRotateEdge ?? null)
         : row.shortEdge
-      : priceMode === "mid"
+      : screenerSide === "mid"
         ? row.diffARS
         : useNetCosts
           ? (netExec?.netLongEdge ?? null)
           : row.longEdge;
 
   const activePositive =
-    priceMode === "bid"
+    screenerSide === "sell"
       ? isShort
-      : priceMode === "mid"
+      : screenerSide === "mid"
         ? (row.upsidePct ?? 0) > 0
         : isLong;
 
@@ -294,7 +293,7 @@ const ValuationRow = memo(function ValuationRow({
           <span
             className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold ${
               activePositive
-                ? priceMode === "bid"
+                ? screenerSide === "sell"
                   ? "bg-rose-600 text-white"
                   : "bg-emerald-600 text-white"
                 : "bg-[var(--surface-subtle)] text-[var(--ink-secondary)]"
@@ -338,7 +337,8 @@ const ValuationRow = memo(function ValuationRow({
 function ValuationTableImpl({
   valuations,
   selectedTicker,
-  priceMode,
+  screenerSide: screenerSideProp,
+  onChangeScreenerSide,
   isLoadingQuotes,
   onSelectBond,
   favorites,
@@ -350,7 +350,9 @@ function ValuationTableImpl({
   onChangeExecutionCosts,
 }: ValuationTableProps) {
   const [currencyFilter, setCurrencyFilter] = useState<CurrencyFilter>("ALL");
-  const [sideFilter, setSideFilter] = useState<SideFilter>("ALL");
+  const [localScreenerSide, setLocalScreenerSide] = useState<ScreenerSide>("buy");
+  const screenerSide = screenerSideProp ?? localScreenerSide;
+  const [onlyExecutable, setOnlyExecutable] = useState(false);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [maxSpreadPct, setMaxSpreadPct] = useState<SpreadFilter>(null);
   const [onlyLiquid, setOnlyLiquid] = useState(false);
@@ -361,10 +363,19 @@ function ValuationTableImpl({
     dir: "asc" | "desc";
   } | null>(null);
 
+  const handleSelectScreenerSide = (next: ScreenerSide) => {
+    setSortOverride(null);
+    if (onChangeScreenerSide) {
+      onChangeScreenerSide(next);
+    } else {
+      setLocalScreenerSide(next);
+    }
+  };
+
   const defaultSortKey: SortKey =
-    priceMode === "bid"
+    screenerSide === "sell"
       ? "shortEdgePct"
-      : priceMode === "mid"
+      : screenerSide === "mid"
         ? "upsidePct"
         : "longEdgePct";
   const activeSortKey: SortKey = sortOverride?.key ?? defaultSortKey;
@@ -395,15 +406,20 @@ function ValuationTableImpl({
     const filtered = valuations.filter((v) => {
       if (currencyFilter === "ARS" && v.displayCurrency !== "ARS") return false;
       if (currencyFilter === "USD" && v.displayCurrency !== "USD") return false;
-      const net = useNetCosts ? netByTicker.get(v.bond.ticker) : undefined;
-      if (sideFilter === "LONG") {
-        if (useNetCosts ? !net?.isNetLongExecutable : !v.isExecutableArbitrage) {
-          return false;
-        }
-      }
-      if (sideFilter === "SHORT") {
-        if (useNetCosts ? !net?.isNetRotateExecutable : !v.isExecutableShort) {
-          return false;
+      if (onlyExecutable) {
+        const net = useNetCosts ? netByTicker.get(v.bond.ticker) : undefined;
+        if (screenerSide === "buy") {
+          if (useNetCosts ? !net?.isNetLongExecutable : !v.isExecutableArbitrage) {
+            return false;
+          }
+        } else if (screenerSide === "sell") {
+          if (useNetCosts ? !net?.isNetRotateExecutable : !v.isExecutableShort) {
+            return false;
+          }
+        } else {
+          if (v.isAnomalousQuote || (v.upsidePct ?? 0) <= 0) {
+            return false;
+          }
         }
       }
       if (onlyFavorites && !favorites?.has(v.bond.ticker)) return false;
@@ -453,7 +469,8 @@ function ValuationTableImpl({
   }, [
     valuations,
     currencyFilter,
-    sideFilter,
+    onlyExecutable,
+    screenerSide,
     onlyFavorites,
     favorites,
     maxSpreadPct,
@@ -491,15 +508,15 @@ function ValuationTableImpl({
   };
 
   const edgeColLabel =
-    priceMode === "bid"
+    screenerSide === "sell"
       ? "Short vs Bid"
-      : priceMode === "mid"
+      : screenerSide === "mid"
         ? "Upside vs Mid"
         : "Long vs Ask";
   const edgeSortKey: SortKey =
-    priceMode === "bid"
+    screenerSide === "sell"
       ? "shortEdgePct"
-      : priceMode === "mid"
+      : screenerSide === "mid"
         ? "upsidePct"
         : "longEdgePct";
 
@@ -508,7 +525,7 @@ function ValuationTableImpl({
       aria-label="Tabla maestra de valuación"
       className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[var(--shadow-card)]"
     >
-      {/* Barra de control limpia: Moneda + Señal + Buscador + CSV (sin categorías duplicadas!) */}
+      {/* Barra de control limpia: Moneda + Lado operativo unificado + Buscador + CSV */}
       <div className="flex flex-col gap-2.5 border-b border-[var(--border-hairline)] px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -577,37 +594,75 @@ function ValuationTableImpl({
 
             <span className="hidden h-4 w-px bg-[var(--border-hairline)] sm:inline-block" />
 
+            {/* Selector unificado de lado operativo del screener */}
+            <div
+              className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]"
+              role="group"
+              aria-label="Lado operativo del screener"
+            >
+              <button
+                id="screener-side-buy"
+                type="button"
+                aria-pressed={screenerSide === "buy"}
+                title="Rankear oportunidades de compra (VP contra Ask)"
+                onClick={() => handleSelectScreenerSide("buy")}
+                className={`rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  screenerSide === "buy"
+                    ? "bg-emerald-600 text-white shadow-xs"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                Comprar · Ask{" "}
+                <span className="font-mono opacity-90">{longCount}</span>
+              </button>
+              <button
+                id="screener-side-mid"
+                type="button"
+                aria-pressed={screenerSide === "mid"}
+                title="Rankear valuación teórica pura (VP contra Mid)"
+                onClick={() => handleSelectScreenerSide("mid")}
+                className={`rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  screenerSide === "mid"
+                    ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                Teórico · Mid{" "}
+                <span className="font-mono opacity-80">{valuations.length}</span>
+              </button>
+              <button
+                id="screener-side-sell"
+                type="button"
+                aria-pressed={screenerSide === "sell"}
+                title="Rankear oportunidades de venta / rotación (Bid contra VP)"
+                onClick={() => handleSelectScreenerSide("sell")}
+                className={`rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  screenerSide === "sell"
+                    ? "bg-rose-600 text-white shadow-xs"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                Vender · Bid{" "}
+                <span className="font-mono opacity-90">{shortCount}</span>
+              </button>
+            </div>
+
             {/* Filtros ejecutables */}
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <button
-                id="filter-side-long"
+                id="filter-only-executable"
                 type="button"
-                onClick={() =>
-                  setSideFilter((prev) => (prev === "LONG" ? "ALL" : "LONG"))
-                }
-                className={`rounded-md border px-2 py-1 font-semibold transition-colors cursor-pointer ${
-                  sideFilter === "LONG"
-                    ? "border-emerald-600 bg-emerald-600 text-white"
-                    : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-emerald-700 hover:bg-emerald-50"
+                aria-pressed={onlyExecutable}
+                onClick={() => setOnlyExecutable((prev) => !prev)}
+                className={`rounded-md border px-2 py-1 font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  onlyExecutable
+                    ? screenerSide === "sell"
+                      ? "border-rose-600 bg-rose-600 text-white"
+                      : "border-emerald-600 bg-emerald-600 text-white"
+                    : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                 }`}
               >
-                Compra{" "}
-                <span className="font-mono">{longCount}</span>
-              </button>
-              <button
-                id="filter-side-short"
-                type="button"
-                onClick={() =>
-                  setSideFilter((prev) => (prev === "SHORT" ? "ALL" : "SHORT"))
-                }
-                className={`rounded-md border px-2 py-1 font-semibold transition-colors cursor-pointer ${
-                  sideFilter === "SHORT"
-                    ? "border-rose-600 bg-rose-600 text-white"
-                    : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-rose-700 hover:bg-rose-50"
-                }`}
-              >
-                Venta{" "}
-                <span className="font-mono">{shortCount}</span>
+                Solo con edge &gt; 0
               </button>
               {favorites && onToggleFavorite && (
                 <button
@@ -851,7 +906,7 @@ function ValuationTableImpl({
                   useNetCosts ? (netByTicker.get(row.bond.ticker) ?? null) : null
                 }
                 useNetCosts={useNetCosts}
-                priceMode={priceMode}
+                screenerSide={screenerSide}
                 usdYieldConvention={usdYieldConvention}
                 onSelectBond={onSelectBond}
                 onToggleFavorite={onToggleFavorite}
