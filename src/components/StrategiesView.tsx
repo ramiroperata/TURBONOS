@@ -1402,6 +1402,7 @@ export function StrategiesView({
               sellVal={simSellVal}
               buyVal={simBuyVal}
               canjePct={liveFx.canjePct}
+              fxMep={liveFx.mep}
             />
           )}
 
@@ -1503,6 +1504,7 @@ export function StrategiesView({
           valuationDateISO={valuationDateISO}
           defaultCommissionBps={Math.round(oneWayCostBps(executionCosts))}
           defaultPriceBasis={defaultExecutionPricingMode}
+          caucionTnaPct={marketExtra?.caucion.d30Tna ?? marketExtra?.caucion.d7Tna ?? null}
           onUpdateOverrides={onUpdateSyntheticsOverrides}
           onResetOverrides={onResetSyntheticsOverrides}
           onOpenBondDetail={onSelectBond}

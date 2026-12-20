@@ -1,4 +1,4 @@
-import type { BondValuation, PortfolioAnalytics } from "@/types/turbonos";
+import type { BondValuation, PortfolioHoldingValuation } from "@/types/turbonos";
 
 function escapeCsvCell(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return "";
@@ -71,7 +71,8 @@ export function buildValuationsCsv(valuations: BondValuation[]): string {
   return `\uFEFF${lines.join("\r\n")}`;
 }
 
-export function buildPortfolioCsv(analytics: PortfolioAnalytics): string {
+/** Acepta el libro de operaciones (ledger) o el análisis legacy: ambos exponen holdings. */
+export function buildPortfolioCsv(analytics: { holdings: PortfolioHoldingValuation[] }): string {
   const headers = [
     "Ticker",
     "Nombre",

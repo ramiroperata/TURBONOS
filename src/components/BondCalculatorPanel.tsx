@@ -800,7 +800,8 @@ function BondCalculatorInner({
             </label>
             <NumericInput
               id="calc-yield-input"
-              value={snapshot.displayYieldPct}
+              value={snapshot.yieldSolved ? snapshot.displayYieldPct : undefined}
+              placeholder={snapshot.yieldSolved ? undefined : "—"}
               decimals={2}
               min={-90}
               max={500}
@@ -936,7 +937,7 @@ function BondCalculatorInner({
             <span>
               TEM:{" "}
               <strong className="text-slate-700">
-                {formatPct(snapshot.temPct, 2)}
+                {formatPct(snapshot.yieldSolved ? snapshot.temPct : null, 2)}
               </strong>
             </span>
             {snapshot.currentYieldPct !== null && (
@@ -950,8 +951,8 @@ function BondCalculatorInner({
           </div>
           {isUsdBond && (
             <span className="font-mono text-[10px] text-slate-400">
-              TEA {formatPct(snapshot.yieldTeaPct, 2)} · S.A.{" "}
-              {formatPct(snapshot.yieldSaPct, 2)}
+              TEA {formatPct(snapshot.yieldSolved ? snapshot.yieldTeaPct : null, 2)} · S.A.{" "}
+              {formatPct(snapshot.yieldSolved ? snapshot.yieldSaPct : null, 2)}
             </span>
           )}
         </div>

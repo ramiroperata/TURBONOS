@@ -2,9 +2,24 @@
  * Motor puro de Valor Relativo con historia real:
  * - Z-scores móviles causales (out-of-sample) y bandas ±1σ / ±2σ.
  * - Vida media de reversión a la media (proceso Ornstein-Uhlenbeck por OLS).
- * - Universo de spreads: legislación (GD vs AL), ratios de paridad, butterflies,
+ * - Universo de spreads: legislación (GD vs AL), pendiente entre tramos, butterflies,
  *   canje CCL/MEP, relativo CER y riesgo país (EMBI).
+ *
+ * Los spreads entre bonos distintos se miden en TIR (pb), no en precio: AL30/GD30
+ * amortizan 8 VN cada 9/1 y 9/7 y el precio cae ~12% sin que cambie el valor
+ * relativo; un ratio o butterfly de precios dispara z-scores falsos de −3σ/−5σ en
+ * cada corte y no es neutral a duration. Las TIR salen de los flujos del catálogo
+ * y solo se calculan desde el último pago (antes el precio incluía flujos que el
+ * catálogo ya no lista); antes de esa fecha se usan las TIR que guardó el cron.
  */
+import { addMonths, format, parseISO } from "date-fns";
+import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
+import {
+  computeImpliedTEA,
+  diffCalendarDays,
+  getSettlementDateTPlus1,
+} from "@/engine/dcfEngine";
+import type { BondCatalogItem } from "@/types/turbonos";
 
 export type RelativeValueCategory =
   | "legislation"
@@ -263,13 +278,115 @@ function alignAndCompute(
   return out;
 }
 
+/** Meses entre cupones inferidos del catálogo (1, 3 o 6). */
+function couponPeriodMonths(bond: BondCatalogItem): number {
+  if (bond.cashflows.length < 2) return 6;
+  const gap = diffCalendarDays(bond.cashflows[0].date, bond.cashflows[1].date);
+  return gap <= 45 ? 1 : gap <= 120 ? 3 : 6;
+}
+
+/**
+ * Primera liquidación para la que los flujos del catálogo están completos: el catálogo
+ * arranca en el próximo pago, así que una rueda que liquidó antes del pago anterior
+ * cotizaba con un flujo que ya no figura.
+ */
+export function catalogFlowsValidFrom(bond: BondCatalogItem): string | null {
+  const first = bond.cashflows[0]?.date;
+  if (!first) return null;
+  const prev = addMonths(parseISO(`${first}T12:00:00`), -couponPeriodMonths(bond));
+  return adjustFollowingBusinessDay(format(prev, "yyyy-MM-dd"));
+}
+
+/**
+ * TIR (TEA %) de un bono en dólares en cada rueda, con los flujos del catálogo
+ * posteriores a la liquidación T+1 de esa rueda. null antes de catalogFlowsValidFrom.
+ */
+export function usdYieldAtDate(
+  bond: BondCatalogItem,
+  date: string,
+  price: number
+): number | null {
+  const validFrom = catalogFlowsValidFrom(bond);
+  const settle = getSettlementDateTPlus1(date);
+  if (validFrom === null || settle < validFrom || !(price > 0)) return null;
+  const flows: Array<{ daysFromSettlement: number; nominalAmount: number }> = [];
+  for (const cf of bond.cashflows) {
+    const pay = adjustFollowingBusinessDay(cf.date);
+    const days = diffCalendarDays(settle, pay);
+    if (days <= 0) continue;
+    const amount = cf.amount ?? (cf.interest ?? 0) + (cf.amortization ?? 0);
+    if (amount > 0) flows.push({ daysFromSettlement: days, nominalAmount: amount });
+  }
+  if (flows.length === 0) return null;
+  const y = computeImpliedTEA(flows, price);
+  return y !== null && Number.isFinite(y) && y > -20 && y < 150 ? y : null;
+}
+
+/**
+ * Serie de TIR por fecha: la TIR guardada por el cron (calculada con los flujos
+ * vigentes en ese momento) tiene prioridad; si no hay, se calcula del precio.
+ */
+function yieldMapFor(
+  bond: BondCatalogItem | undefined,
+  prices: HistoricalPricePoint[] | undefined,
+  stored: Array<{ date: string; value: number }> | undefined
+): Map<string, number> {
+  const map = new Map<string, number>();
+  if (bond && prices) {
+    for (const pt of prices) {
+      const y = usdYieldAtDate(bond, pt.date, pt.close);
+      if (y !== null) map.set(pt.date, y);
+    }
+  }
+  for (const pt of stored ?? []) {
+    if (Number.isFinite(pt.value)) map.set(pt.date, pt.value);
+  }
+  return map;
+}
+
+/** Alinea por fecha mapas de valores que pueden ser negativos o cero (TIR). */
+function alignValues(
+  maps: Array<Map<string, number>>,
+  fn: (vals: number[]) => number
+): Array<{ date: string; value: number }> {
+  if (maps.length === 0) return [];
+  const out: Array<{ date: string; value: number }> = [];
+  for (const date of Array.from(maps[0].keys()).sort()) {
+    const vals = maps.map((m) => m.get(date));
+    if (vals.some((v) => v === undefined || !Number.isFinite(v))) continue;
+    const value = fn(vals as number[]);
+    if (Number.isFinite(value)) out.push({ date, value });
+  }
+  return out;
+}
+
 export function computeRelativeValueUniverse(params: {
   pricesByTicker: Record<string, HistoricalPricePoint[]>;
   embiSeries: Array<{ date: string; value: number }>;
   windowDays: number;
+  /** Catálogo por ticker (AL30, GD35…): flujos para pasar precios a TIR. */
+  catalogByTicker?: Record<string, BondCatalogItem>;
+  /** TIR diarias guardadas por el cron, por ticker de catálogo. */
+  storedYieldsByTicker?: Record<string, Array<{ date: string; value: number }>>;
 }): RelativeValueSeries[] {
   const { pricesByTicker, embiSeries, windowDays } = params;
+  const catalogByTicker = params.catalogByTicker ?? {};
+  const storedYields = params.storedYieldsByTicker ?? {};
   const mapOf = (tk: string) => toDateMap(pricesByTicker[tk]);
+  // tk en especie D (AL30D): flujos del bono base (AL30).
+  const yieldsOf = (tk: string) => {
+    const base = tk.replace(/D$/, "");
+    return yieldMapFor(catalogByTicker[base], pricesByTicker[tk], storedYields[base]);
+  };
+  /** Solo ruedas posteriores al último pago de todas las patas (precios comparables). */
+  const sinceLastPayment = (tickers: string[]) => {
+    const froms = tickers
+      .map((t) => catalogByTicker[t] && catalogFlowsValidFrom(catalogByTicker[t]))
+      .filter((d): d is string => typeof d === "string");
+    const from = froms.sort().pop() ?? null;
+    return (pts: Array<{ date: string; value: number }>) =>
+      from === null ? pts : pts.filter((p) => getSettlementDateTPlus1(p.date) >= from);
+  };
 
   const series: RelativeValueSeries[] = [];
 
@@ -282,7 +399,9 @@ export function computeRelativeValueUniverse(params: {
     ["GD41D", "AL41D"],
   ];
   for (const [ny, arg] of legPairs) {
-    const raw = alignAndCompute([mapOf(ny), mapOf(arg)], ([pNy, pArg]) => (pNy / pArg - 1) * 100);
+    // Spread de TIR Ley ARG − Ley NY en pb: alto = prima NY cara. En % de precio la
+    // prima escalaba con la duration (AL29/GD29 casi nunca disparaba).
+    const raw = alignValues([yieldsOf(ny), yieldsOf(arg)], ([yNy, yArg]) => (yArg - yNy) * 100);
     if (raw.length >= MIN_WINDOW_OBS) {
       const shortNy = ny.replace(/D$/, "");
       const shortArg = arg.replace(/D$/, "");
@@ -291,8 +410,8 @@ export function computeRelativeValueUniverse(params: {
           id: `leg-${shortNy}-${shortArg}`,
           label: `${shortNy} vs ${shortArg}`,
           category: "legislation",
-          unit: "%",
-          description: `Prima en precio (%) de ${shortNy} (Ley NY) sobre ${shortArg} (Ley ARG).`,
+          unit: "pb",
+          description: `Spread de TIR (pb) de ${shortArg} (Ley ARG) sobre ${shortNy} (Ley NY).`,
           legs: [shortNy, shortArg],
           rawPoints: raw,
           windowDays,
@@ -301,7 +420,7 @@ export function computeRelativeValueUniverse(params: {
     }
   }
 
-  // 2. Ratios de paridad / precio entre tramos
+  // 2. Pendiente entre tramos: TIR largo − TIR corto (pb). Alto = corto caro.
   const ratioPairs: Array<[string, string, string]> = [
     ["AL30D", "AL35D", "Corto vs largo Ley ARG."],
     ["GD30D", "GD35D", "Corto vs largo Ley NY."],
@@ -309,7 +428,7 @@ export function computeRelativeValueUniverse(params: {
     ["GD38D", "GD35D", "Indenture 2005 (GD38) vs 2016 (GD35)."],
   ];
   for (const [a, b, desc] of ratioPairs) {
-    const raw = alignAndCompute([mapOf(a), mapOf(b)], ([pa, pb]) => pa / pb);
+    const raw = alignValues([yieldsOf(a), yieldsOf(b)], ([ya, yb]) => (yb - ya) * 100);
     if (raw.length >= MIN_WINDOW_OBS) {
       const sa = a.replace(/D$/, "");
       const sb = b.replace(/D$/, "");
@@ -318,8 +437,8 @@ export function computeRelativeValueUniverse(params: {
           id: `ratio-${sa}-${sb}`,
           label: `${sa} / ${sb}`,
           category: "parity_ratio",
-          unit: "ratio",
-          description: `Ratio de precios ${sa}/${sb}. ${desc}`,
+          unit: "pb",
+          description: `Spread de TIR ${sb} − ${sa} (pb). ${desc}`,
           legs: [sa, sb],
           rawPoints: raw,
           windowDays,
@@ -328,14 +447,17 @@ export function computeRelativeValueUniverse(params: {
     }
   }
 
-  // 3. Butterflies de precio (2 * Medio - (Corto + Largo))
+  // 3. Butterflies de TIR: (Corto + Largo) − 2 × Medio, en pb. Alto = panza cara.
   const flies: Array<[string, string, string]> = [
     ["GD30D", "GD35D", "GD41D"],
     ["AL30D", "AL35D", "AL41D"],
     ["GD35D", "GD38D", "GD46D"],
   ];
   for (const [s, m, l] of flies) {
-    const raw = alignAndCompute([mapOf(s), mapOf(m), mapOf(l)], ([ps, pm, pl]) => 2 * pm - (ps + pl));
+    const raw = alignValues(
+      [yieldsOf(s), yieldsOf(m), yieldsOf(l)],
+      ([ys, ym, yl]) => (ys + yl - 2 * ym) * 100
+    );
     if (raw.length >= MIN_WINDOW_OBS) {
       const ss = s.replace(/D$/, "");
       const sm = m.replace(/D$/, "");
@@ -345,8 +467,8 @@ export function computeRelativeValueUniverse(params: {
           id: `fly-${ss}-${sm}-${sl}`,
           label: `Fly ${ss}/${sm}/${sl}`,
           category: "butterfly",
-          unit: "pts",
-          description: `Butterfly 2×${sm} − (${ss} + ${sl}) en dólares.`,
+          unit: "pb",
+          description: `Butterfly de TIR (${ss} + ${sl}) − 2×${sm} en pb.`,
           legs: [ss, sm, sl],
           rawPoints: raw,
           windowDays,
@@ -373,7 +495,11 @@ export function computeRelativeValueUniverse(params: {
   }
 
   // 5. Relativo CER (TX28 / DICP)
-  const cerRaw = alignAndCompute([mapOf("TX28"), mapOf("DICP")], ([pA, pB]) => (pA / pB) * 100);
+  // Precio relativo de dos CER (el CER se cancela); solo desde el último pago de
+  // ambas patas para no confundir amortizaciones con movimientos de valor.
+  const cerRaw = sinceLastPayment(["TX28", "DICP"])(
+    alignAndCompute([mapOf("TX28"), mapOf("DICP")], ([pA, pB]) => (pA / pB) * 100)
+  );
   if (cerRaw.length >= MIN_WINDOW_OBS) {
     series.push(
       buildRelativeValueSeries({

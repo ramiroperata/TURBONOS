@@ -6,7 +6,11 @@
  *    exentos de Ganancias (intereses y venta) y de Bienes Personales.
  *  - ONs en USD con oferta pública: exentas de Ganancias, gravadas en Bienes Personales.
  *  - ONs en pesos: exentas de ambos.
- *  - Caución colocadora: gravada en Ganancias (escala hasta 35%) y en Bienes Personales.
+ *  - Caución colocadora: gravada en Bienes Personales. En Ganancias el tratamiento es
+ *    discutido: el impuesto cedular (arts. 95/96 LIG, 5%/15%) fue derogado desde 2020 por la
+ *    Ley 27.541, así que no aplica; queda (a) escala progresiva o (b) exenta si se la asimila a
+ *    un plazo fijo en pesos sin ajuste. Es una opción del perfil (caucionTreatment), no un
+ *    supuesto fijo: el default conservador es la escala.
  * Personas Jurídicas: todo gravado en Ganancias a la alícuota corporativa (25%–35%); no pagan BP.
  */
 
@@ -18,12 +22,15 @@ export interface TaxProfile {
   bienesPersonalesPct: number;
   /** Alícuota de Ganancias: marginal de la escala (PH, para rentas gravadas) o corporativa (PJ). */
   gananciasPct: number;
+  /** PH: tratamiento de la caución en Ganancias (ver encabezado). Default "escala". */
+  caucionTreatment?: "escala" | "exenta";
 }
 
 export const DEFAULT_TAX_PROFILE: TaxProfile = {
   kind: "PH",
   bienesPersonalesPct: 0.75,
   gananciasPct: 35,
+  caucionTreatment: "escala",
 };
 
 export type TaxCategory = "titulo_publico" | "on_usd" | "on_ars" | "caucion";
@@ -77,12 +84,13 @@ export function computeNetYield(
       };
     }
     case "caucion": {
-      const afterGan = grossYieldPct > 0 ? grossYieldPct * (1 - g) : grossYieldPct;
+      const exenta = profile.caucionTreatment === "exenta";
+      const afterGan = exenta || grossYieldPct <= 0 ? grossYieldPct : grossYieldPct * (1 - g);
       const net = afterGan - bp;
       return {
         netYieldPct: net,
         taxDragPct: grossYieldPct - net,
-        treatment: `Ganancias ${profile.gananciasPct}%${bp > 0 ? ` · BP ${bp}%` : ""}`,
+        treatment: `${exenta ? "Ganancias exenta (criterio plazo fijo)" : `Ganancias escala ${profile.gananciasPct}%`}${bp > 0 ? ` · BP ${bp}%` : ""}`,
       };
     }
   }

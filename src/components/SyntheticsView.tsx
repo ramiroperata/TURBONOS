@@ -59,10 +59,14 @@ interface SyntheticsViewProps {
   valuationDateISO: string;
   defaultCommissionBps?: number;
   defaultPriceBasis?: SyntheticsPriceBasis;
+  /** Caución de referencia (TNA %): costo de oportunidad de la garantía en efectivo. */
+  caucionTnaPct?: number | null;
   onUpdateOverrides: (next: SyntheticsRofexOverrides) => void;
   onResetOverrides: () => void;
   onOpenBondDetail: (ticker: string) => void;
 }
+
+const SYNTH_DEFAULT_MARGIN_PCT = 18;
 
 interface UnifiedChartPoint {
   days: number;
@@ -81,6 +85,7 @@ export function SyntheticsView({
   valuationDateISO,
   defaultCommissionBps = 20,
   defaultPriceBasis = "executable",
+  caucionTnaPct = null,
   onUpdateOverrides,
   onResetOverrides,
   onOpenBondDetail,
@@ -96,6 +101,10 @@ export function SyntheticsView({
   const [commissionOverrideBps, setCommissionOverrideBps] = useState<number | null>(null);
   const commissionBps = commissionOverrideBps ?? defaultCommissionBps;
   const setCommissionBps = (v: number) => setCommissionOverrideBps(v);
+  // Garantía ROFEX y su costo de oportunidad (0 si se afora el mismo bono comprado).
+  const [marginPct, setMarginPct] = useState<number>(SYNTH_DEFAULT_MARGIN_PCT);
+  const [collateralOverride, setCollateralOverride] = useState<number | null>(null);
+  const collateralTnaPct = collateralOverride ?? caucionTnaPct ?? 0;
   const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null);
 
   // Modal de pegado rápido desde Excel / Matriz
@@ -162,6 +171,8 @@ export function SyntheticsView({
         matchMode,
         priceBasis,
         commissionBps,
+        marginPct,
+        collateralTnaPct,
       });
     }
     return computeSyntheticDollarLinkedOpportunities({
@@ -174,8 +185,12 @@ export function SyntheticsView({
       matchMode,
       priceBasis,
       commissionBps,
+      marginPct,
+      collateralTnaPct,
     });
   }, [
+    marginPct,
+    collateralTnaPct,
     mode,
     catalog,
     quotes,
@@ -640,6 +655,45 @@ export function SyntheticsView({
               />
             </div>
             <span className="font-mono text-[10px] text-slate-400">bps</span>
+          </div>
+
+          {/* Costo de la garantía ROFEX */}
+          <div
+            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1"
+            title="La garantía inmovilizada en ROFEX resigna su rendimiento hasta el vencimiento. Poné 0% de costo si la integrás aforando el mismo bono comprado."
+          >
+            <label htmlFor="synth-margin-pct" className="text-[11px] font-medium text-slate-600 whitespace-nowrap">
+              Garantía
+            </label>
+            <div className="w-12">
+              <NumericInput
+                id="synth-margin-pct"
+                value={marginPct}
+                min={0}
+                max={100}
+                decimals={0}
+                onChange={(val) => {
+                  if (val !== undefined && val >= 0 && val <= 100) setMarginPct(val);
+                }}
+                className="px-1.5 py-0.5 text-right text-xs font-semibold"
+              />
+            </div>
+            <span className="font-mono text-[10px] text-slate-400">% a</span>
+            <div className="w-14">
+              <NumericInput
+                id="synth-collateral-tna"
+                value={collateralTnaPct}
+                min={0}
+                max={300}
+                decimals={1}
+                onChange={(val) => {
+                  if (val !== undefined && val >= 0) setCollateralOverride(val);
+                }}
+                className="px-1.5 py-0.5 text-right text-xs font-semibold"
+                ariaLabel="Costo de oportunidad de la garantía (TNA)"
+              />
+            </div>
+            <span className="font-mono text-[10px] text-slate-400">% TNA</span>
           </div>
         </div>
       </section>
@@ -1112,6 +1166,9 @@ export function SyntheticsView({
       <SyntheticsTradeDrawer
         row={selectedRow}
         commissionBps={commissionBps}
+        marginPct={marginPct}
+        onChangeMarginPct={setMarginPct}
+        collateralTnaPct={collateralTnaPct}
         onClose={() => setSelectedRowKey(null)}
         onOpenBondDetail={onOpenBondDetail}
       />

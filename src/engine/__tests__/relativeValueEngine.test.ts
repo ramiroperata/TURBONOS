@@ -4,6 +4,12 @@ import {
   computeMeanReversionHalfLife,
   computeRelativeValueUniverse,
 } from "@/engine/relativeValueEngine";
+import catalogFile from "@/data/bonds_catalog.json";
+import type { BondCatalogItem } from "@/types/turbonos";
+
+const catalogByTicker: Record<string, BondCatalogItem> = Object.fromEntries(
+  (catalogFile as { bonds: BondCatalogItem[] }).bonds.map((b) => [b.ticker, b])
+);
 
 describe("relativeValueEngine", () => {
   it("computes causal rolling z-scores and flags rich/cheap signals without premature backtest", () => {
@@ -47,25 +53,26 @@ describe("relativeValueEngine", () => {
   });
 
   it("builds full relative value universe from aligned ticker closes", () => {
+    // Ruedas hábiles desde el último pago (9/7/2026): los flujos del catálogo valen.
+    const dates: string[] = [];
+    for (let d = new Date("2026-07-13T12:00:00Z"); dates.length < 40; d = new Date(d.getTime() + 86_400_000)) {
+      const wd = d.getUTCDay();
+      if (wd !== 0 && wd !== 6) dates.push(d.toISOString().slice(0, 10));
+    }
     const mk = (base: number) =>
-      Array.from({ length: 40 }, (_, i) => ({
-        date: `2026-${String(Math.floor(i / 28) + 1).padStart(2, "0")}-${String((i % 28) + 1).padStart(2, "0")}`,
-        close: base + Math.sin(i * 0.4) * 0.5,
-      }));
+      dates.map((date, i) => ({ date, close: base + Math.sin(i * 0.4) * 0.5 }));
 
     const universe = computeRelativeValueUniverse({
       pricesByTicker: {
         GD30D: mk(55),
         AL30D: mk(52),
         AL30C: mk(50),
-        GD35D: mk(50),
-        GD41D: mk(56),
+        GD35D: mk(70),
+        GD41D: mk(62),
       },
-      embiSeries: Array.from({ length: 40 }, (_, i) => ({
-        date: `2026-${String(Math.floor(i / 28) + 1).padStart(2, "0")}-${String((i % 28) + 1).padStart(2, "0")}`,
-        value: 700 + i,
-      })),
+      embiSeries: dates.map((date, i) => ({ date, value: 700 + i })),
       windowDays: 30,
+      catalogByTicker,
     });
 
     const ids = universe.map((u) => u.id);
@@ -73,5 +80,32 @@ describe("relativeValueEngine", () => {
     expect(ids).toContain("fx-canje-al30");
     expect(ids).toContain("fly-GD30-GD35-GD41");
     expect(ids).toContain("macro-embi");
+    const leg = universe.find((u) => u.id === "leg-GD30-AL30")!;
+    expect(leg.unit).toBe("pb");
+    // AL30 más barato que GD30 con flujos parecidos: TIR ARG > TIR NY.
+    expect(leg.currentValue!).toBeGreaterThan(0);
+  });
+
+  it("un corte de amortización no dispara z-scores falsos en el butterfly", () => {
+    // Las TIR del cron no cambian con el pago; el precio de GD30 cae 8 puntos el 9/7.
+    const dates: string[] = [];
+    for (let d = new Date("2026-04-01T12:00:00Z"); dates.length < 120; d = new Date(d.getTime() + 86_400_000)) {
+      const wd = d.getUTCDay();
+      if (wd !== 0 && wd !== 6) dates.push(d.toISOString().slice(0, 10));
+    }
+    const flat = (y: number) => dates.map((date, i) => ({ date, value: y + Math.sin(i) * 0.05 }));
+    const px = (base: number, drop: number) =>
+      dates.map((date) => ({ date, close: date >= "2026-07-09" ? base - drop : base }));
+    const universe = computeRelativeValueUniverse({
+      pricesByTicker: { GD30D: px(63, 8), GD35D: px(70, 0), GD41D: px(62, 0) },
+      embiSeries: [],
+      windowDays: 60,
+      catalogByTicker,
+      storedYieldsByTicker: { GD30: flat(9), GD35: flat(10.5), GD41: flat(10.8) },
+    });
+    const fly = universe.find((u) => u.id === "fly-GD30-GD35-GD41")!;
+    expect(fly.unit).toBe("pb");
+    const maxAbsZ = Math.max(...fly.points.map((p) => Math.abs(p.zScore ?? 0)));
+    expect(maxAbsZ).toBeLessThan(3);
   });
 });

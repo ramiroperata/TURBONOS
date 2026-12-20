@@ -334,6 +334,10 @@ export function computePortfolioLedgerAnalytics(params: {
 
   let realizedPnlArs = 0;
   let realizedPnlUsd = 0;
+  // Capital aportado en compras (con comisiones), base del retorno total acumulado.
+  let investedArs = 0;
+  let investedUsd = 0;
+  const oversoldTrades: Array<{ date: string; ticker: string; excessVN: number }> = [];
   let totalFeesArs = 0;
   let totalFeesUsd = 0;
 
@@ -500,10 +504,20 @@ export function computePortfolioLedgerAnalytics(params: {
       lot.openVN += tr.nominalVN;
       lot.openCostArs += grossArs + feeArs;
       lot.openCostUsd += grossUsd + feeUsd;
+      investedArs += grossArs + feeArs;
+      investedUsd += grossUsd + feeUsd;
       if (!lot.firstBuyDate || tr.date < lot.firstBuyDate) {
         lot.firstBuyDate = tr.date;
       }
-    } else if (lot.openVN > 0) {
+    } else {
+      if (tr.nominalVN > lot.openVN + 1e-9) {
+        oversoldTrades.push({
+          date: tr.date,
+          ticker: tr.ticker,
+          excessVN: tr.nominalVN - lot.openVN,
+        });
+      }
+      if (lot.openVN <= 0) continue;
       const sellVN = Math.min(lot.openVN, tr.nominalVN);
       const frac = sellVN / lot.openVN;
       const costRemovedArs = lot.openCostArs * frac;
@@ -538,6 +552,8 @@ export function computePortfolioLedgerAnalytics(params: {
     const costNative = hasCost ? (pos.nominalVN / 100) * pos.avgCostPrice! : 0;
     const costArs = currency === "USD" ? costNative * fxMepNow : costNative;
     const costUsd = currency === "USD" ? costNative : fxMepNow > 0 ? costNative / fxMepNow : 0;
+    investedArs += costArs;
+    investedUsd += costUsd;
     lots.set(key, {
       ticker: pos.ticker,
       species: pos.species,
@@ -778,8 +794,10 @@ export function computePortfolioLedgerAnalytics(params: {
     collectedAmortUsd,
     totalPnlArs,
     totalPnlUsd,
-    totalReturnArsPct: openCostArs > 0 ? (totalPnlArs / openCostArs) * 100 : null,
-    totalReturnUsdPct: openCostUsd > 0 ? (totalPnlUsd / openCostUsd) * 100 : null,
+    // P&L acumulado (realizado + no realizado + cobros) sobre el capital total aportado.
+    // Dividir por el costo de lo que sigue abierto explotaba al vender casi todo.
+    totalReturnArsPct: investedArs > 0 ? (totalPnlArs / investedArs) * 100 : null,
+    totalReturnUsdPct: investedUsd > 0 ? (totalPnlUsd / investedUsd) * 100 : null,
     weightedModDuration: weightedMdDen > 0 ? weightedMdNum / weightedMdDen : null,
     weightedTirArsPct: weightedArsYieldDen > 0 ? weightedArsYieldNum / weightedArsYieldDen : null,
     weightedTirUsdPct: weightedUsdYieldDen > 0 ? weightedUsdYieldNum / weightedUsdYieldDen : null,
@@ -790,6 +808,7 @@ export function computePortfolioLedgerAnalytics(params: {
     upcomingCashflows,
     collectedCashflows,
     pendingIndexCashflows,
+    oversoldTrades,
     next12mArs,
     next12mUsd,
   };

@@ -145,14 +145,25 @@ export function computeMaturitiesAnalytics(params: {
         });
       }
     } else if (val) {
+      // Residual en unidades contractuales (VN real en CER, USD en DL, VN en el resto):
+      // nominalPrincipal ya viene indexado en pesos y saturaba el residual en 100%.
+      const contractualAmort = (contractualDate: string): number => {
+        const cf = bond.cashflows.find((c) => c.date === contractualDate);
+        if (!cf) return 0;
+        if (cf.realAmortization !== undefined) return cf.realAmortization;
+        if (cf.usdAmortization !== undefined) return cf.usdAmortization;
+        if (cf.usdAmount !== undefined) return Math.max(0, cf.usdAmount - (cf.usdInterest ?? 0));
+        if (cf.amortization !== undefined) return cf.amortization;
+        return Math.max(0, (cf.amount ?? 0) - (cf.interest ?? 0));
+      };
       let runningPrincipal = val.projectedFlows.reduce(
-        (s, f) => s + f.nominalPrincipal,
+        (s, f) => s + contractualAmort(f.date),
         0
       );
       for (const pf of val.projectedFlows) {
         const payDate = pf.paymentDate ?? pf.date;
         const residual = runningPrincipal > 0 ? runningPrincipal : bond.residualPct ?? 100;
-        runningPrincipal = Math.max(0, runningPrincipal - pf.nominalPrincipal);
+        runningPrincipal = Math.max(0, runningPrincipal - contractualAmort(pf.date));
         scheduleRows.push({
           date: payDate,
           contractualDate: pf.date,

@@ -9,7 +9,8 @@ import { priceChangeAtYield } from "./dcfEngine";
 /**
  * Señales de mesa para soberanos hard dollar:
  * - Fallback de cotización Cable (especie C) cuando el feed no la trae.
- * - Spread de legislación Ley NY vs Ley ARG en % de precio y pb, con percentil y señal.
+ * - Spread de legislación Ley NY vs Ley ARG: señal y percentil sobre el spread de TIR (pb);
+ *   el % de precio se informa pero no decide (escala con la duration).
  * - Ratios de precio vs ratios de paridad entre nodos de la curva.
  * - Dispersión de MEP / CCL implícito por especie.
  * - Compresión a TIR objetivo.
@@ -105,12 +106,17 @@ export const LEGISLATION_PAIRS: Array<{ arg: string; ny: string }> = [
   { arg: "AL41", ny: "GD41" },
 ];
 
-/** Umbrales de mesa (en % de precio) para el arbitraje de legislación. */
+/**
+ * Umbrales de mesa (spread de TIR Ley ARG − Ley NY, en pb) para el arbitraje de
+ * legislación. Antes eran % de precio: con la misma diferencia de riesgo, la prima en
+ * precio de un bono corto (AL29/GD29, MD baja) es mucho menor que la de uno largo, así
+ * que los cortos casi nunca daban "a Ley ARG" y siempre daban "a Ley NY".
+ */
 export const LEGISLATION_THRESHOLDS = {
   /** Spread alto: conviene sumar nominales en Ley ARG (vender GD, comprar AL). */
-  toArgPct: 7,
+  toArgBps: 150,
   /** Spread bajo: conviene pasar a Ley NY a costo mínimo (vender AL, comprar GD). */
-  toNyPct: 3,
+  toNyBps: 50,
 };
 
 export type LegislationSignal = "to_arg" | "to_ny" | "neutral";
@@ -124,7 +130,7 @@ export interface LegislationSpreadRow {
   priceSpreadPct: number;
   /** TIR AL − TIR GD en pb (TEA). */
   tirSpreadBps: number | null;
-  /** Percentil del spread de precio actual contra la historia real (0–100). null sin 20 ruedas reales. */
+  /** Percentil del spread de TIR actual contra la historia real (0–100). null sin 20 ruedas reales. */
   percentile: number | null;
   historyPoints: number;
   signal: LegislationSignal;
@@ -146,11 +152,11 @@ export function netNominalSwapGainPct(
   return ((sellPrice * (1 - c)) / (buyPrice * (1 + c)) - 1) * 100;
 }
 
-function realSeries(series: HistoricalPoint[] | undefined): Map<string, number> {
+function realYieldSeries(series: HistoricalPoint[] | undefined): Map<string, number> {
   const out = new Map<string, number>();
   for (const p of series ?? []) {
     if (p.isReal === false) continue;
-    if (p.price !== null && p.price > 0) out.set(p.date, p.price);
+    if (p.yieldPct !== null && Number.isFinite(p.yieldPct)) out.set(p.date, p.yieldPct);
   }
   return out;
 }
@@ -159,7 +165,7 @@ export function computeLegislationSpreads(params: {
   valuations: BondValuation[];
   seriesByTicker?: Record<string, HistoricalPoint[]>;
   costPerLegPct?: number;
-  thresholds?: { toArgPct: number; toNyPct: number };
+  thresholds?: { toArgBps: number; toNyBps: number };
 }): LegislationSpreadRow[] {
   const {
     valuations,
@@ -184,25 +190,27 @@ export function computeLegislationSpreads(params: {
         ? (a.impliedTEA - n.impliedTEA) * 100
         : null;
 
-    // Percentil contra historia real (fechas en las que ambos bonos tienen snapshot).
-    const sa = realSeries(seriesByTicker?.[arg]);
-    const sn = realSeries(seriesByTicker?.[ny]);
+    // Percentil del spread de TIR contra historia real (fechas con TIR en ambos bonos).
+    const sa = realYieldSeries(seriesByTicker?.[arg]);
+    const sn = realYieldSeries(seriesByTicker?.[ny]);
     const hist: number[] = [];
-    for (const [date, pxA] of sa) {
-      const pxN = sn.get(date);
-      if (pxN !== undefined) hist.push((pxN / pxA - 1) * 100);
+    for (const [date, yA] of sa) {
+      const yN = sn.get(date);
+      if (yN !== undefined) hist.push((yA - yN) * 100);
     }
     const percentile =
-      hist.length >= 20
-        ? (hist.filter((x) => x < priceSpreadPct).length / hist.length) * 100
+      hist.length >= 20 && tirSpreadBps !== null
+        ? (hist.filter((x) => x < tirSpreadBps).length / hist.length) * 100
         : null;
 
     const signal: LegislationSignal =
-      priceSpreadPct >= thresholds.toArgPct
-        ? "to_arg"
-        : priceSpreadPct <= thresholds.toNyPct
-          ? "to_ny"
-          : "neutral";
+      tirSpreadBps === null
+        ? "neutral"
+        : tirSpreadBps >= thresholds.toArgBps
+          ? "to_arg"
+          : tirSpreadBps <= thresholds.toNyBps
+            ? "to_ny"
+            : "neutral";
 
     const nominalGainPct =
       signal === "to_ny"

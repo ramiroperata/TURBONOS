@@ -271,6 +271,14 @@ export interface BondCatalogItem {
   spreadTNA?: number;
   couponTNA?: number;
   couponFrequency?: string;
+  /**
+   * Valor residual (% del nominal) al corte del catálogo. En bonos con capitalización
+   * (DICP, DIP0, CUAP) está expresado sobre el nominal capitalizado, no sobre los 100 VN
+   * originales: DICP 75 ⇒ quedan 75% de un nominal que ya capitalizó (capitalizationFactor),
+   * por eso las amortizaciones reales futuras suman más de 75 por cada 100 VN. Los motores
+   * no deben usarlo como principal remanente: el residual se calcula sumando las
+   * amortizaciones futuras de los flujos (ver projectedFlows).
+   */
   residualPct?: number;
   capitalizationFactor?: number;
   compounding?: string;
@@ -539,6 +547,12 @@ export interface BondCalculatorSnapshot {
   yieldConvention: UsdYieldConvention;
   yieldLabel: string;
   pricePer100: number;
+  /**
+   * false si el solver no encontró TIR para el precio (precio fuera de rango para los
+   * flujos). Los campos de TIR quedan en 0 por compatibilidad y la UI muestra "—";
+   * duration, convexidad y DV01 vienen en null.
+   */
+  yieldSolved: boolean;
   yieldTeaPct: number;
   yieldSaPct: number;
   displayYieldPct: number;
@@ -1207,6 +1221,8 @@ export interface PortfolioLedgerAnalytics {
   upcomingCashflows: PortfolioCashflowItem[];
   collectedCashflows: CollectedCashflowItem[];
   pendingIndexCashflows: PendingIndexCashflow[];
+  /** Ventas por más VN que la tenencia a esa fecha: el excedente se ignora (sin comisiones fantasma). */
+  oversoldTrades: Array<{ date: string; ticker: string; excessVN: number }>;
   next12mArs: number;
   next12mUsd: number;
 }
@@ -1315,6 +1331,8 @@ export interface SyntheticOpportunityRow {
   benchmarkDaysDiff: number | null;
   spreadBps: number | null;
   hedgeNotionalUsdPer100VN: number;
+  /** A3500 spot usado (para pasar a USD el resultado del Modo B). */
+  spotA3500: number;
 }
 
 export interface SyntheticsCurveBenchmarkPoint {
@@ -1349,5 +1367,15 @@ export interface SyntheticTradeSizing {
   estimatedFeesArs: number;
   projectedFinalPayoffArs: number;
   projectedProfitArs: number;
+  /** Costo de oportunidad de la garantía inmovilizada en ROFEX hasta el vencimiento. */
+  collateralCostArs: number;
+  /** Modo A: impacto en ARS de un 10% de desvío del dólar sobre los USD sin cubrir (contratos redondeados). */
+  residualFxRiskArsPer10Pct: number;
+  /**
+   * Modo B: resultado en USD (el objetivo del sintético dollar-linked). En ARS el
+   * pago final depende del dólar al vencimiento; el valor en ARS supone dólar = futuro.
+   */
+  projectedFinalPayoffUsd: number | null;
+  projectedProfitUsd: number | null;
 }
 

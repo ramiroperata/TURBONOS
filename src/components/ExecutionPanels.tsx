@@ -282,6 +282,28 @@ export function NetYieldPanel({
               </select>
             </label>
           )}
+          {profile.kind === "PH" && (
+            <label
+              className="flex items-center gap-1"
+              title="El cedular de 5%/15% está derogado desde 2020 (Ley 27.541). Si la caución tributa por escala o queda exenta como un plazo fijo es discutido: confirmalo con tu contador."
+            >
+              Caución
+              <select
+                value={profile.caucionTreatment ?? "escala"}
+                onChange={(e) =>
+                  setProfile((p) => ({
+                    ...p,
+                    caucionTreatment: e.target.value === "exenta" ? "exenta" : "escala",
+                  }))
+                }
+                className="rounded border border-slate-200 bg-white px-1 py-0.5"
+                aria-label="Tratamiento de la caución en Ganancias"
+              >
+                <option value="escala">por escala</option>
+                <option value="exenta">exenta</option>
+              </select>
+            </label>
+          )}
           <label className="flex items-center gap-1">
             Ganancias
             <NumericInput

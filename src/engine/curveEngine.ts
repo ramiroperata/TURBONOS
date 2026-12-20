@@ -634,13 +634,25 @@ function firstDayNextMonthISO(monthYYYYMM: string): string {
   return format(addMonths(dt, 1), "yyyy-MM-dd");
 }
 
+/**
+ * CER de la fecha de referencia (liquidación − lag). Si esa fecha exacta no está en la
+ * serie se usa el último CER publicado anterior; el CER spot (≈10 ruedas posterior a la
+ * referencia) solo si no hay ningún dato previo, porque sobreestima el ratio CER y
+ * subestima la TIR real.
+ */
 function pickCerAtDate(rem: RemDefaults, isoDate: string, fallback: number): number {
   if (!rem.cerByDate) return fallback;
   const direct = rem.cerByDate[isoDate];
   if (typeof direct === "number" && Number.isFinite(direct) && direct > 0) {
     return direct;
   }
-  return fallback;
+  let bestDate: string | null = null;
+  for (const [d, v] of Object.entries(rem.cerByDate)) {
+    if (d <= isoDate && Number.isFinite(v) && v > 0 && (bestDate === null || d > bestDate)) {
+      bestDate = d;
+    }
+  }
+  return bestDate !== null ? rem.cerByDate[bestDate] : fallback;
 }
 
 function teaPctToApproxTnaPct(teaPct: number): number {

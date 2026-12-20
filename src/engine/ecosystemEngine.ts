@@ -123,6 +123,8 @@ export function computeCorporateBondsRows(params: {
   usdPriceBasis: UsdPriceBasis;
   usdYieldConvention: UsdYieldConvention;
   valuationDateISO: string;
+  /** MEP para llevar a ARS el volumen de las especies D/C (operan en USD). */
+  fxMep?: number | null;
 }): CorporateBondRow[] {
   const {
     catalog,
@@ -133,6 +135,7 @@ export function computeCorporateBondsRows(params: {
     usdYieldConvention,
     valuationDateISO,
   } = params;
+  const fxMep = params.fxMep && params.fxMep > 0 ? params.fxMep : null;
   const settlementDate = getSettlementDateTPlus1(valuationDateISO);
 
   return catalog
@@ -154,10 +157,21 @@ export function computeCorporateBondsRows(params: {
         bid !== null && ask !== null && ask > 0
           ? ((ask - bid) / ask) * 100
           : null;
+      // Especies D/C cotizan en USD: su monto operado se pasa a ARS con el MEP para
+      // que el ranking por volumen no mezcle millones de USD con millones de ARS.
+      const isUsdSpecies =
+        !!quote &&
+        (quote.ticker === item.tickerMEP || quote.ticker === item.tickerCCL);
+      const tradedMoney =
+        quote?.volume && price !== null ? (quote.volume * price) / 100 : null;
       const volumeArsM =
-        quote?.volume && price !== null
-          ? Number(((quote.volume * price) / 100 / 1_000_000).toFixed(2))
-          : null;
+        tradedMoney === null
+          ? null
+          : isUsdSpecies
+            ? fxMep !== null
+              ? Number(((tradedMoney * fxMep) / 1_000_000).toFixed(2))
+              : null
+            : Number((tradedMoney / 1_000_000).toFixed(2));
 
       let impliedTirTeaPct: number | null = null;
       let impliedTirSaPct: number | null = null;
@@ -179,7 +193,13 @@ export function computeCorporateBondsRows(params: {
             const refYield =
               usdYieldConvention === "sa" ? impliedTirSaPct : impliedTirTeaPct;
             const yrs = modifiedDuration ?? Math.max(0.25, flows[flows.length - 1].daysFromSettlement / 365);
-            const ust = interpolateUstYield(ustCurve, yrs);
+            // Los rendimientos del Tesoro de EE.UU. son semestrales (bond-equivalent):
+            // se comparan en la misma convención que la TIR de la ON.
+            const ustSa = interpolateUstYield(ustCurve, yrs);
+            const ust =
+              usdYieldConvention === "sa"
+                ? ustSa
+                : (Math.pow(1 + ustSa / 200, 2) - 1) * 100;
             spreadOverUstBps = Math.round((refYield - ust) * 100);
 
             const sovNy = evalCurveAt(sovereignNyCurve, yrs);

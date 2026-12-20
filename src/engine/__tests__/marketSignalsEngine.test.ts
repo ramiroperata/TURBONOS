@@ -116,10 +116,22 @@ describe("señales de soberanos", () => {
     const leg = computeLegislationSpreads({ valuations: vals });
     const p30 = leg.find((r) => r.arg === "AL30")!;
     expect(p30.priceSpreadPct).toBeCloseTo((51.46 / 50.0 - 1) * 100, 6);
-    expect(p30.signal).toBe("to_ny");
+    // La señal se mide en TIR: la prima de 2,92% en precio de GD30 (corto) son ~210 pb,
+    // más que los ~183 pb de AL35/GD35 aunque ahí la prima en precio sea 8,29%. Con el
+    // criterio viejo (% de precio) AL30 daba "a Ley NY" y AL35 "a Ley ARG".
+    expect(p30.tirSpreadBps!).toBeGreaterThan(150);
+    expect(p30.signal).toBe("to_arg");
     expect(p30.percentile).toBeNull();
     const p35 = leg.find((r) => r.arg === "AL35")!;
+    expect(p35.priceSpreadPct).toBeGreaterThan(p30.priceSpreadPct);
+    expect(p30.tirSpreadBps!).toBeGreaterThan(p35.tirSpreadBps!);
     expect(p35.signal).toBe("to_arg");
+    const tight = computeLegislationSpreads({
+      valuations: vals,
+      thresholds: { toArgBps: 400, toNyBps: 200 },
+    });
+    expect(tight.find((r) => r.arg === "AL35")!.signal).toBe("to_ny");
+    expect(tight.find((r) => r.arg === "AL30")!.signal).toBe("neutral");
 
     const ratios = computeParityRatios(vals);
     const r = ratios.find((x) => x.a === "GD30" && x.b === "GD35")!;

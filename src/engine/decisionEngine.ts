@@ -1,3 +1,4 @@
+import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import type {
   BondValuation,
   CarryTradeRow,
@@ -153,8 +154,12 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
 
   // 4. Arbitraje de legislación
   const leg = computeLegislationSpreads({ valuations });
-  const toArg = leg.filter((r) => r.signal === "to_arg").sort((a, b) => b.priceSpreadPct - a.priceSpreadPct);
-  const toNy = leg.filter((r) => r.signal === "to_ny").sort((a, b) => a.priceSpreadPct - b.priceSpreadPct);
+  const toArg = leg
+    .filter((r) => r.signal === "to_arg")
+    .sort((a, b) => (b.tirSpreadBps ?? 0) - (a.tirSpreadBps ?? 0));
+  const toNy = leg
+    .filter((r) => r.signal === "to_ny")
+    .sort((a, b) => (a.tirSpreadBps ?? 0) - (b.tirSpreadBps ?? 0));
   out.push({
     id: "legislacion",
     name: "Arbitraje de legislación (Ley NY vs Ley ARG)",
@@ -163,8 +168,12 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
     metric:
       leg.length === 0
         ? "Sin pares AL/GD"
-        : leg.map((r) => `${r.ny}/${r.arg} ${fmt(r.priceSpreadPct)}%`).join(" · "),
-    trigger: `Spread de precio ≥ ${LEGISLATION_THRESHOLDS.toArgPct}%: sumar nominales en Ley ARG. ≤ ${LEGISLATION_THRESHOLDS.toNyPct}%: pasar a Ley NY.`,
+        : leg
+            .map((r) =>
+              `${r.arg}−${r.ny} ${r.tirSpreadBps !== null ? `${Math.round(r.tirSpreadBps)} pb` : "—"}`
+            )
+            .join(" · "),
+    trigger: `Spread de TIR ARG − NY ≥ ${LEGISLATION_THRESHOLDS.toArgBps} pb: sumar nominales en Ley ARG. ≤ ${LEGISLATION_THRESHOLDS.toNyBps} pb: pasar a Ley NY.`,
     action:
       toArg.length > 0 || toNy.length > 0
         ? [
@@ -359,10 +368,16 @@ export function buildPreTradeChecklist(params: {
   canjePct: number | null;
   isHoliday: boolean;
   now?: Date;
-  /** Volumen diario mínimo (en la moneda de cotización) para considerar líquida una especie. */
+  /** Volumen diario mínimo en ARS para considerar líquida una especie. */
   minDailyVolume?: number;
+  /** MEP para llevar el umbral a dólares en especies D/C (cotizan y operan en USD). */
+  fxMep?: number | null;
 }): ChecklistItem[] {
   const { result, sellVal, buyVal, canjePct, isHoliday, now = new Date(), minDailyVolume = 50_000_000 } = params;
+  const fxMep = params.fxMep && params.fxMep > 0 ? params.fxMep : 1500;
+  // tradedVolumeMoney está en la moneda de cotización: ARS 50 M ≈ USD 33 mil, no USD 50 M.
+  const minVolumeFor = (v: BondValuation) =>
+    v.displayCurrency === "USD" ? minDailyVolume / fxMep : minDailyVolume;
   const items: ChecklistItem[] = [];
 
   // 1. Misma moneda de liquidación
@@ -389,16 +404,32 @@ export function buildPreTradeChecklist(params: {
   // 2. Valor residual y próximo corte
   const sNext = nextFlowWithin(sellVal, 7);
   const bNext = nextFlowWithin(buyVal, 7);
-  const sRes = sellVal.bond.residualPct;
-  const bRes = buyVal.bond.residualPct;
+  // VR dinámico: amortizaciones contractuales que faltan cobrar (el residualPct del
+  // catálogo queda viejo apenas pasa un corte de amortización).
+  const residualOf = (v: BondValuation): number | undefined => {
+    const fut = v.bond.cashflows.filter(
+      (cf) => adjustFollowingBusinessDay(cf.date) > v.settlementDate
+    );
+    const amortOf = (cf: (typeof fut)[number]) =>
+      cf.realAmortization ??
+      cf.usdAmortization ??
+      (cf.usdAmount !== undefined ? Math.max(0, cf.usdAmount - (cf.usdInterest ?? 0)) : undefined) ??
+      cf.amortization ??
+      Math.max(0, (cf.amount ?? 0) - (cf.interest ?? 0));
+    const sum = fut.reduce((a, cf) => a + amortOf(cf), 0);
+    const raw = v.bond.residualPct;
+    return sum > 0 ? sum : raw !== undefined ? (raw <= 1 ? raw * 100 : raw) : undefined;
+  };
+  const sRes = residualOf(sellVal);
+  const bRes = residualOf(buyVal);
   items.push({
     id: "residual",
     question: "¿Verifiqué valor residual y próximo corte de cupón?",
     status: sNext || bNext ? "warn" : "ok",
     detail:
       [
-        `${sellVal.bond.ticker}: VR ${sRes !== undefined ? `${(sRes * (sRes <= 1 ? 100 : 1)).toFixed(0)}%` : "—"}, paridad ${sellVal.parityPct !== null ? sellVal.parityPct.toFixed(1) + "%" : "—"}`,
-        `${buyVal.bond.ticker}: VR ${bRes !== undefined ? `${(bRes * (bRes <= 1 ? 100 : 1)).toFixed(0)}%` : "—"}, paridad ${buyVal.parityPct !== null ? buyVal.parityPct.toFixed(1) + "%" : "—"}`,
+        `${sellVal.bond.ticker}: VR ${sRes !== undefined ? `${sRes.toFixed(0)}%` : "—"}, paridad ${sellVal.parityPct !== null ? sellVal.parityPct.toFixed(1) + "%" : "—"}`,
+        `${buyVal.bond.ticker}: VR ${bRes !== undefined ? `${bRes.toFixed(0)}%` : "—"}, paridad ${buyVal.parityPct !== null ? buyVal.parityPct.toFixed(1) + "%" : "—"}`,
       ].join(" · ") +
       (sNext || bNext
         ? `. Pago en menos de 7 días (${[sNext && `${sellVal.bond.ticker} ${sNext}`, bNext && `${buyVal.bond.ticker} ${bNext}`].filter(Boolean).join(", ")}): ojo con el corte de cupón.`
@@ -418,7 +449,7 @@ export function buildPreTradeChecklist(params: {
 
   // 4. Liquidez
   const thin = [sellVal, buyVal].filter(
-    (v) => v.tradedVolumeMoney === null || v.tradedVolumeMoney < minDailyVolume
+    (v) => v.tradedVolumeMoney === null || v.tradedVolumeMoney < minVolumeFor(v)
   );
   items.push({
     id: "liquidez",
@@ -483,6 +514,13 @@ export interface CiVs24Result {
   grossTnaPct: number;
   netTnaPct: number;
   caucionTnaPct: number | null;
+  /** TNA que cuesta la operación inversa (vender CI / recomprar 24 hs), con costos. */
+  reverseCostTnaPct: number;
+  /**
+   * Ventaja vs caución en la dirección operable, en pb (positiva = conviene):
+   * buy_ci → neta − (caución + costo tomadora); sell_ci → (caución − costo colocadora) − costo inverso.
+   * Sin dirección operable, la mejor de las dos (negativa).
+   */
   spreadVsCaucionBps: number | null;
   /** buy_ci: comprar CI / vender 24 hs y fondear con caución. sell_ci: vender CI / recomprar 24 hs y colocar caución. */
   direction: "buy_ci" | "sell_ci" | "none";
@@ -494,6 +532,8 @@ export interface CiVs24Result {
  *   TNA_neta  = (P24·(1−c) / (PCI·(1+c)) − 1) × 365 / días, con c = costo por punta.
  * Si la neta supera la caución del mismo plazo conviene comprar CI y vender 24 hs.
  * Si queda por debajo, conviene vender CI, recomprar 24 hs y colocar los pesos en caución.
+ * La caución no es gratis: quien toma paga tasa + costo (arancel y derechos, en pp de
+ * TNA) y quien coloca cobra tasa − costo. Sin ese CFT los arbitrajes se sobreestiman.
  */
 export function computeCiVs24(params: {
   priceCI: number;
@@ -501,23 +541,52 @@ export function computeCiVs24(params: {
   days: number;
   costPerLegPct: number;
   caucionTnaPct: number | null;
+  /** Costo de la caución en pp de TNA (arancel + derechos de mercado). Default 0. */
+  caucionCostTnaPct?: number;
+  /**
+   * Puntas de la operación inversa: vender CI se ejecuta al bid de CI y recomprar
+   * 24 hs al ask de 24. priceCI/price24 son las de comprar CI (ask CI, bid 24).
+   * Si se omiten se usan las mismas.
+   */
+  priceCIBid?: number;
+  price24Ask?: number;
 }): CiVs24Result | null {
   const { priceCI, price24, days, costPerLegPct, caucionTnaPct } = params;
+  const caucionCost = Math.max(0, params.caucionCostTnaPct ?? 0);
   if (!(priceCI > 0) || !(price24 > 0) || !(days >= 1)) return null;
   const c = Math.max(0, costPerLegPct) / 100;
   const ann = 365 / days;
   const grossTnaPct = (price24 / priceCI - 1) * ann * 100;
   const netTnaPct = ((price24 * (1 - c)) / (priceCI * (1 + c)) - 1) * ann * 100;
-  const spreadVsCaucionBps = caucionTnaPct !== null ? (netTnaPct - caucionTnaPct) * 100 : null;
 
   // Para "vender CI y recomprar 24 hs", la tasa que se paga es la bruta más los costos.
-  const reverseCostTnaPct = ((price24 * (1 + c)) / (priceCI * (1 - c)) - 1) * ann * 100;
+  const ciBid = params.priceCIBid && params.priceCIBid > 0 ? params.priceCIBid : priceCI;
+  const t24Ask = params.price24Ask && params.price24Ask > 0 ? params.price24Ask : price24;
+  const reverseCostTnaPct = ((t24Ask * (1 + c)) / (ciBid * (1 - c)) - 1) * ann * 100;
   let direction: CiVs24Result["direction"] = "none";
+  let spreadVsCaucionBps: number | null = null;
   if (caucionTnaPct !== null) {
-    if (netTnaPct > caucionTnaPct) direction = "buy_ci";
-    else if (reverseCostTnaPct < caucionTnaPct) direction = "sell_ci";
+    const buyEdgeBps = (netTnaPct - (caucionTnaPct + caucionCost)) * 100;
+    const sellEdgeBps = (caucionTnaPct - caucionCost - reverseCostTnaPct) * 100;
+    if (buyEdgeBps > 0) {
+      direction = "buy_ci";
+      spreadVsCaucionBps = buyEdgeBps;
+    } else if (sellEdgeBps > 0) {
+      direction = "sell_ci";
+      spreadVsCaucionBps = sellEdgeBps;
+    } else {
+      spreadVsCaucionBps = Math.max(buyEdgeBps, sellEdgeBps);
+    }
   }
-  return { days, grossTnaPct, netTnaPct, caucionTnaPct, spreadVsCaucionBps, direction };
+  return {
+    days,
+    grossTnaPct,
+    netTnaPct,
+    caucionTnaPct,
+    reverseCostTnaPct,
+    spreadVsCaucionBps,
+    direction,
+  };
 }
 
 export interface CiVs24Breakevens {
@@ -535,8 +604,11 @@ export function computeCiVs24Breakevens(params: {
   days: number;
   costPerLegPct: number;
   caucionTnaPct: number;
+  /** Costo de la caución en pp de TNA (tomadora paga +, colocadora cobra −). */
+  caucionCostTnaPct?: number;
 }): CiVs24Breakevens | null {
   const { price24, days, costPerLegPct, caucionTnaPct } = params;
+  const caucionCost = Math.max(0, params.caucionCostTnaPct ?? 0);
   if (
     !(price24 > 0) ||
     !(days >= 1) ||
@@ -546,13 +618,15 @@ export function computeCiVs24Breakevens(params: {
     return null;
   }
   const factor = 1 + (caucionTnaPct / 100) * (days / 365);
+  const fundingFactor = 1 + ((caucionTnaPct + caucionCost) / 100) * (days / 365);
+  const placementFactor = 1 + ((caucionTnaPct - caucionCost) / 100) * (days / 365);
   const c = Math.max(0, costPerLegPct) / 100;
-  if (!(factor > 0) || c >= 0.5) return null;
+  if (!(factor > 0) || !(placementFactor > 0) || c >= 0.5) return null;
 
   return {
     parityPriceCI: price24 / factor,
-    maxBuyPriceCI: (price24 * (1 - c)) / ((1 + c) * factor),
-    minSellPriceCI: (price24 * (1 + c)) / ((1 - c) * factor),
+    maxBuyPriceCI: (price24 * (1 - c)) / ((1 + c) * fundingFactor),
+    minSellPriceCI: (price24 * (1 + c)) / ((1 - c) * placementFactor),
   };
 }
 

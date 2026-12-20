@@ -1578,11 +1578,15 @@ export function valuateBond(params: {
             subMonths(parseNoon(nextContractualFlow.date), periodMonths),
             "yyyy-MM-dd"
           );
-    const totalCouponDays = diffCalendarDays(
-      prevCouponDate,
-      nextContractualFlow.date
-    );
-    const elapsedDays = diffCalendarDays(prevCouponDate, settlementDate);
+    // Corrido según la convención del bono: 30/360 en Globales, Bonares, BOPREAL, CER
+    // y TAMAR del catálogo; ACT/365 (días corridos) en el resto.
+    const is30360 = bond.dayCount === "30/360";
+    const totalCouponDays = is30360
+      ? diffDays30_360(prevCouponDate, nextContractualFlow.date)
+      : diffCalendarDays(prevCouponDate, nextContractualFlow.date);
+    const elapsedDays = is30360
+      ? diffDays30_360(prevCouponDate, settlementDate)
+      : diffCalendarDays(prevCouponDate, settlementDate);
     if (totalCouponDays > 0) {
       couponFrac = Math.min(1, Math.max(0, elapsedDays / totalCouponDays));
     }

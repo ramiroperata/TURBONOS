@@ -112,11 +112,13 @@ export function PreTradeChecklist({
   sellVal,
   buyVal,
   canjePct,
+  fxMep,
 }: {
   result: SwitchSimulationResult;
   sellVal: BondValuation;
   buyVal: BondValuation;
   canjePct: number | null;
+  fxMep?: number | null;
 }) {
   const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
   const items = useMemo(
@@ -127,8 +129,9 @@ export function PreTradeChecklist({
         buyVal,
         canjePct,
         isHoliday: isArgHoliday(getTodayBuenosAiresISO()),
+        fxMep,
       }),
-    [result, sellVal, buyVal, canjePct]
+    [result, sellVal, buyVal, canjePct, fxMep]
   );
 
   const fails = items.filter((i) => i.status === "fail").length;
@@ -207,6 +210,9 @@ const COST_PRESETS: Array<{ id: string; label: string; costPerLegPct: number }> 
       costPerLegPct: oneWayCostBps({ ...p, shortBorrowTnaPct: 0, shortHorizonDays: 1 }) / 100,
     })),
 ];
+
+/** Costo de referencia de la caución (arancel + derechos), en pp de TNA. Editable en el panel. */
+const DEFAULT_CAUCION_COST_TNA_PCT = 0.5;
 
 function pickLegPrice(
   q: { bid?: number | null; ask?: number | null; last?: number | null; mid?: number | null } | null | undefined,
@@ -287,6 +293,7 @@ export function CiVs24Calculator({
   const defaultCaucion = caucion1dTna ?? caucion7dTna ?? null;
   const [caucionOverride, setCaucionOverride] = useState<number | undefined>(undefined);
   const caucionTna = caucionOverride ?? defaultCaucion;
+  const [caucionCostTna, setCaucionCostTna] = useState<number>(DEFAULT_CAUCION_COST_TNA_PCT);
 
   const [settlementFeed, setSettlementFeed] = useState<SettlementSpreadResponse | null>(null);
   const [isRefreshingFeed, setIsRefreshingFeed] = useState(false);
@@ -355,6 +362,19 @@ export function CiVs24Calculator({
 
   const effectivePrice24 = price24Override ?? market24Price;
 
+  // Puntas de la operación inversa (vender CI al bid / recomprar 24 hs al ask).
+  // Con precios cargados a mano se usa el mismo par en ambas direcciones.
+  const marketCIBid = useMemo(
+    () =>
+      activeFeed?.hasLiveCI ? (pickLegPrice(activeFeed.ci, "bid") ?? undefined) : undefined,
+    [activeFeed]
+  );
+  const market24Ask = useMemo(
+    () =>
+      pickLegPrice(activeFeed?.t24, "ask") ?? pickLegPrice(liveQuote24, "ask") ?? undefined,
+    [activeFeed, liveQuote24]
+  );
+
   const breakevens = useMemo(
     () =>
       effectivePrice24 && days && caucionTna !== null
@@ -363,9 +383,10 @@ export function CiVs24Calculator({
             days,
             costPerLegPct,
             caucionTnaPct: caucionTna,
+            caucionCostTnaPct: caucionCostTna,
           })
         : null,
-    [effectivePrice24, days, costPerLegPct, caucionTna]
+    [effectivePrice24, days, costPerLegPct, caucionTna, caucionCostTna]
   );
 
   const effectivePriceCI =
@@ -375,6 +396,8 @@ export function CiVs24Calculator({
 
   const hasManualOverride =
     priceCIOverride !== undefined || price24Override !== undefined;
+  const reverseCIBid = hasManualOverride ? undefined : marketCIBid;
+  const reverse24Ask = hasManualOverride ? undefined : market24Ask;
 
   const res = useMemo(
     () =>
@@ -385,9 +408,12 @@ export function CiVs24Calculator({
             days,
             costPerLegPct,
             caucionTnaPct: caucionTna,
+            caucionCostTnaPct: caucionCostTna,
+            priceCIBid: reverseCIBid,
+            price24Ask: reverse24Ask,
           })
         : null,
-    [effectivePriceCI, effectivePrice24, days, costPerLegPct, caucionTna]
+    [effectivePriceCI, effectivePrice24, days, costPerLegPct, caucionTna, caucionCostTna, reverseCIBid, reverse24Ask]
   );
 
   const presetRows = useMemo(
@@ -401,10 +427,13 @@ export function CiVs24Calculator({
               days,
               costPerLegPct: p.costPerLegPct,
               caucionTnaPct: caucionTna,
+              caucionCostTnaPct: caucionCostTna,
+              priceCIBid: reverseCIBid,
+              price24Ask: reverse24Ask,
             }),
           }))
         : [],
-    [effectivePriceCI, effectivePrice24, days, caucionTna]
+    [effectivePriceCI, effectivePrice24, days, caucionTna, caucionCostTna, reverseCIBid, reverse24Ask]
   );
 
   const hasLiveCI = marketCIPrice !== undefined;
@@ -515,7 +544,7 @@ export function CiVs24Calculator({
       </div>
 
       {/* Inputs editables */}
-      <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-6">
         <label className="space-y-1">
           <span className="flex items-center justify-between text-[10px] uppercase text-slate-400">
             <span>Precio CI (ask)</span>
@@ -564,6 +593,16 @@ export function CiVs24Calculator({
             decimals={3}
             suffix="%"
             ariaLabel="Costo por punta"
+          />
+        </label>
+        <label className="space-y-1" title="Arancel del broker y derechos de mercado de la caución, en puntos de TNA: tomar cuesta caución + costo y colocar rinde caución − costo.">
+          <span className="text-[10px] uppercase text-slate-400">Costo caución</span>
+          <NumericInput
+            value={caucionCostTna}
+            onChange={(v) => v !== undefined && v >= 0 && setCaucionCostTna(v)}
+            decimals={2}
+            suffix="pp"
+            ariaLabel="Costo caución en puntos de TNA"
           />
         </label>
       </div>
