@@ -198,7 +198,7 @@ const NAV_TABS: Array<{ key: AppTab; label: string }> = [
 ];
 
 const POLL_INTERVAL_MS = 15_000;
-const MACRO_POLL_INTERVAL_MS = 60 * 60_000;
+const MACRO_POLL_INTERVAL_MS = 5 * 60_000;
 const EXTRA_POLL_INTERVAL_MS = 60_000;
 const getServerNull = () => null;
 const getServerScreenerSide = (): ScreenerSide => "buy";
@@ -534,8 +534,8 @@ export function TurbonosApp({
     onSettled: () => setIsLoadingQuotes(false),
   });
 
-  // Ancla macro en vivo (CER, TAMAR TNA y TC A3500 desde BCRA). Se refresca cada hora
-  // para que una pestaña abierta varios días no quede con el CER/TAMAR de la apertura.
+  // Ancla macro en vivo (CER, TAMAR TNA y TC A3500 desde BCRA). Se refresca cada 5 min
+  // para que una pestaña abierta tome el A3500 del día poco después de que se publica.
   usePolledJson<MacroApiResponse>("/api/macro", {
     intervalMs: MACRO_POLL_INTERVAL_MS,
     onData: (data) => {

@@ -1,7 +1,13 @@
 import { addDays, format, parseISO, subDays } from "date-fns";
 import remDefaultsData from "@/data/rem_defaults.json";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
-import { BCRA_SERIES, buildBcraSeriesUrl, parseBcraSeries } from "@/lib/bcraSeries";
+import {
+  A3500_REVALIDATE_SEC,
+  BCRA_REVALIDATE_SEC,
+  BCRA_SERIES,
+  buildBcraSeriesUrl,
+  parseBcraSeries,
+} from "@/lib/bcraSeries";
 import type {
   DailySeriesPoint,
   MacroApiResponse,
@@ -34,7 +40,8 @@ function shiftIsoDate(isoDate: string, days: number): string {
 async function fetchBcraSeries(
   idVariable: number,
   desde: string,
-  hasta: string
+  hasta: string,
+  revalidateSec: number = BCRA_REVALIDATE_SEC
 ): Promise<DailySeriesPoint[]> {
   const url = buildBcraSeriesUrl(idVariable, desde, hasta);
   const response = await fetch(url, {
@@ -42,7 +49,7 @@ async function fetchBcraSeries(
       Accept: "application/json",
       "User-Agent": "TURBONOS/1.0 (+https://turbonos.vercel.app)",
     },
-    next: { revalidate: 43200 },
+    next: { revalidate: revalidateSec },
     signal: AbortSignal.timeout(8000),
   });
 
@@ -111,7 +118,7 @@ export async function fetchLiveMacro(
   const [cerResult, tamarResult, fxResult] = await Promise.allSettled([
     fetchBcraSeries(BCRA_SERIES.CER, cerFrom, cerTo),
     fetchBcraSeries(BCRA_SERIES.TAMAR_TNA, "2026-01-01", todayBA),
-    fetchBcraSeries(BCRA_SERIES.A3500, fxFrom, todayBA),
+    fetchBcraSeries(BCRA_SERIES.A3500, fxFrom, todayBA, A3500_REVALIDATE_SEC),
   ]);
 
   const cerSeries = cerResult.status === "fulfilled" ? cerResult.value : [];

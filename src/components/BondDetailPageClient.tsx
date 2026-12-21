@@ -212,9 +212,9 @@ export function BondDetailPageClient({
     onSettled: () => setIsLoadingQuotes(false),
   });
 
-  // Ancla macro BCRA, refrescada cada hora.
+  // Ancla macro BCRA, refrescada cada 5 minutos.
   usePolledJson<MacroApiResponse>("/api/macro", {
-    intervalMs: 60 * 60_000,
+    intervalMs: 5 * 60_000,
     onData: (data) => {
       if (data?.cer?.value && data?.tamarTNA?.value) setMacroData(data);
     },
