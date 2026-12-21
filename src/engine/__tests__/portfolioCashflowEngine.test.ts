@@ -8,6 +8,7 @@ import {
   eligibleNominalsAtRecord,
   tradeSettlementDate,
 } from "@/engine/portfolioCashflowEngine";
+import { buildPortfolioCashflowIcs } from "@/lib/icsExport";
 import { adjustFollowingBusinessDay, isArgHoliday } from "@/lib/calendarAR";
 import type {
   BondCatalogItem,
@@ -294,5 +295,73 @@ describe("escenario y estados", () => {
     expect(cal.events.map((e) => e.paymentDate)).toEqual(["2032-12-27", "2033-01-03"]);
     expect(cal.events.map((e) => e.contractualDate)).toEqual(["2032-12-24", "2032-12-31"]);
     expect(cal.events[1].totalAmount).toBeCloseTo(1_020, 9);
+  });
+});
+
+describe("ventana ex-cupón con hoy no hábil o registro en días corridos", () => {
+  // AL30: pago lunes 11/01/2027, registro viernes 08/01/2027 (lag 1 hábil).
+  it.each(["2027-01-09", "2027-01-10"])(
+    "fin de semana (%s): el pago del lunes aparece como ex-cupón y sigue fuera del VP",
+    (today) => {
+      const v = valuate(AL30, 52.3, { today });
+      // dcfEngine: la liquidación T+1 ya no lo cobra y no entra en VP ni en exCouponFlows.
+      expect(v.settlementDate > "2027-01-08").toBe(true);
+      expect(v.projectedFlows.some((f) => f.paymentDate === "2027-01-11")).toBe(false);
+      expect(v.exCouponFlows?.some((f) => f.paymentDate === "2027-01-11")).toBe(false);
+      expect(v.presentValue).toBeCloseTo(
+        v.projectedFlows.reduce((s, f) => s + f.presentValue, 0) + (v.embeddedOptionValuePV ?? 0),
+        9
+      );
+      const pending = v.pendingPaymentFlows?.find((f) => f.paymentDate === "2027-01-11");
+      expect(pending?.recordDate).toBe("2027-01-08");
+      expect(pending?.discountFactor).toBe(0);
+
+      const cal = computePortfolioCashflowCalendar({
+        trades: [
+          // Jueves 24 hs: liquida el viernes 08/01, el día de registro.
+          trade({ ticker: "AL30", date: "2027-01-07", settlementTerm: "24H", nominalVN: 4_000 }),
+        ],
+        valuations: [v],
+        todayDate: today,
+      });
+      const e = cal.events.find((x) => x.paymentDate === "2027-01-11");
+      expect(e?.status).toBe("CONFIRMED_EX_COUPON");
+      expect(e?.eligibleNominals).toBe(4_000);
+      expect(e?.totalAmount).toBeCloseTo(pending!.nominalAmount * 40, 9);
+      expect(cal.windows.next30Days.usdTotal).toBeCloseTo(e!.totalAmount, 9);
+      expect(cal.monthlyBuckets[0]).toMatchObject({ month: "2027-01", eventCount: 1 });
+      const ics = buildPortfolioCashflowIcs(cal.events, { generatedAt: new Date("2027-01-09T12:00:00Z") });
+      expect(ics).toContain("UID:turbonos-cf-AL30-2027-01-11@turbonos");
+      expect(ics).toContain("DTSTART;VALUE=DATE:20270111");
+    }
+  );
+
+  it("registro a 15 días corridos: ex-cupón para lotes previos y nada para un lote 3 días antes del pago", () => {
+    // Pago contractual 09/07/2027 (viernes), registro 24/06/2027; hoy 04/07/2027 (5 días antes).
+    const lagged: BondCatalogItem = { ...AL30, recordDateLagCalendarDays: 15 };
+    const today = "2027-07-04";
+    const v = valuate(lagged, 52.3, { today });
+    const flow = [...v.projectedFlows, ...(v.exCouponFlows ?? []), ...(v.pendingPaymentFlows ?? [])].find(
+      (f) => f.date === "2027-07-09"
+    );
+    expect(flow?.recordDate).toBe("2027-06-24");
+    expect(v.projectedFlows.some((f) => f.date === "2027-07-09")).toBe(false);
+
+    const early = computePortfolioCashflowCalendar({
+      trades: [trade({ ticker: "AL30", date: "2027-06-01", nominalVN: 8_000 })],
+      valuations: [v],
+      todayDate: today,
+    });
+    const e = early.events.find((x) => x.contractualDate === "2027-07-09");
+    expect(e?.status).toBe("CONFIRMED_EX_COUPON");
+    expect(e?.eligibleNominals).toBe(8_000);
+
+    const late = computePortfolioCashflowCalendar({
+      trades: [trade({ ticker: "AL30", date: "2027-07-06", nominalVN: 8_000 })],
+      valuations: [v],
+      todayDate: today,
+    });
+    expect(late.events.find((x) => x.contractualDate === "2027-07-09")).toBeUndefined();
+    expect(late.events.length).toBeGreaterThan(0);
   });
 });

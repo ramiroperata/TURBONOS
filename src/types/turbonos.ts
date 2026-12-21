@@ -544,6 +544,12 @@ export interface BondValuation {
    * proyectados con la misma lógica que projectedFlows pero fuera del VP.
    */
   exCouponFlows?: ProjectedCashFlow[];
+  /**
+   * Flujos con pago posterior a la fecha de valuación pero en o antes de la próxima rueda
+   * (hoy no hábil): ninguna liquidación los cobra, la tenencia registrada sí. Fuera del VP
+   * y de exCouponFlows; los usa el calendario de cobros de cartera.
+   */
+  pendingPaymentFlows?: ProjectedCashFlow[];
   /** Estado de corte entre CI (fecha de valuación) y la liquidación de la valuación. */
   couponCutoff?: CouponCutoffStatus;
   /** Calidad de la cotización usada para valuar (mismo diagnóstico para todas las vistas). */

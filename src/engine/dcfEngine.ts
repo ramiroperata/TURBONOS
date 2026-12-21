@@ -1193,6 +1193,7 @@ export function valuateBond(params: {
 
   const projectedFlows: ProjectedCashFlow[] = [];
   const exCouponFlows: ProjectedCashFlow[] = [];
+  const pendingPaymentFlows: ProjectedCashFlow[] = [];
   let dualPayoff: DualPayoffBreakdown | undefined;
 
   for (const flow of bond.cashflows) {
@@ -1204,7 +1205,11 @@ export function valuateBond(params: {
     // Cobra el flujo quien liquida a más tardar en la fecha de registro.
     const payable = settlementDate <= recordDate && daysFromSettlement > 0;
     // Ex-cupón: la liquidación ya no lo cobra pero el pago todavía no se hizo.
-    if (!payable && paymentDate <= ciDate) continue;
+    // Pago ya hecho a la próxima rueda: no lo cobra ninguna liquidación. Si el pago todavía
+    // no ocurrió (hoy es fin de semana/feriado y paga la próxima rueda) se proyecta igual,
+    // fuera del VP y de exCouponFlows, solo para el calendario de cobros de cartera.
+    const pendingOnly = !payable && paymentDate <= ciDate;
+    if (pendingOnly && paymentDate <= baseDateISO) continue;
     const dualPayoffBefore = dualPayoff;
 
     const discountFactor = !payable
@@ -1382,6 +1387,9 @@ export function valuateBond(params: {
     };
     if (payable) {
       projectedFlows.push(projected);
+    } else if (pendingOnly) {
+      dualPayoff = dualPayoffBefore;
+      pendingPaymentFlows.push({ ...projected, exCoupon: true });
     } else {
       // Fuera del VP: no debe pisar el desglose dual del flujo valuado.
       dualPayoff = dualPayoffBefore;
@@ -1802,6 +1810,7 @@ export function valuateBond(params: {
     embeddedOptionKind,
     projectedFlows,
     exCouponFlows,
+    pendingPaymentFlows,
     couponCutoff,
     quoteQuality,
     ...(bond.type === "CER" || bond.type === "DUAL_CER_TAMAR"
