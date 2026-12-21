@@ -33,6 +33,49 @@ export interface MarketQuote {
   /** true si la especie no tuvo operaciones/volumen hoy o no tiene puntas bid/ask. */
   isStaleOrIlliquid?: boolean;
   stalenessReason?: "no_volume_today" | "no_two_sided_book" | null;
+  /** Hora de la última actualización de la especie (epoch ms o ISO), si el proveedor la informa. */
+  quoteTimestamp?: number | string | null;
+}
+
+/**
+ * Diagnóstico de calidad de una cotización:
+ * - FRESH: libro de dos puntas con spread dentro del umbral de la familia.
+ * - WIDE: dos puntas pero spread mayor al umbral ("puntas abiertas").
+ * - ONE_SIDED: una sola punta con rueda abierta.
+ * - CROSSED: bid >= ask.
+ * - STALE: rueda abierta sin puntas activas ni volumen, o timestamp vencido.
+ * - CLOSED_REF: rueda cerrada; el precio es de cierre o referencia.
+ * - MISSING: sin precio utilizable.
+ */
+export type QuoteQualityStatus =
+  | "FRESH"
+  | "WIDE"
+  | "ONE_SIDED"
+  | "CROSSED"
+  | "STALE"
+  | "CLOSED_REF"
+  | "MISSING";
+
+export interface QuoteQuality {
+  status: QuoteQualityStatus;
+  /** (ask − bid) / mid, solo con ambas puntas > 0 y ask > bid. */
+  bidAskSpreadPct: number | null;
+  /** Peso para calibrar curvas, en [0, 1]. */
+  curveWeight: number;
+  excludedFromCurve: boolean;
+  /** Motivo breve para tooltip. */
+  reason?: string;
+}
+
+/** Familia para umbrales de spread: tipos del catálogo soberano más provinciales y ONs. */
+export type QuoteQualityFamily = BondType | "PROVINCIAL" | "CORPORATE";
+
+export type CurveCalibrationQuality = "OK" | "DEGRADED";
+
+export interface CurveCalibrationReport {
+  calibrationQuality: CurveCalibrationQuality;
+  usedTickers: string[];
+  excludedTickers: Array<{ ticker: string; reason: string }>;
 }
 
 export interface UncatalogedTickerInfo {
@@ -457,6 +500,8 @@ export interface BondValuation {
   exCouponFlows?: ProjectedCashFlow[];
   /** Estado de corte entre CI (fecha de valuación) y la liquidación de la valuación. */
   couponCutoff?: CouponCutoffStatus;
+  /** Calidad de la cotización usada para valuar (mismo diagnóstico para todas las vistas). */
+  quoteQuality?: QuoteQuality;
   /** Meses (YYYY-MM) relevantes para proyectar los flujos de este bono */
   relevantMonths: string[];
 }
@@ -686,6 +731,10 @@ export interface DiscountTermStructureSummary {
   usdNyPoints: DiscountCurveNode[];
   usdArgPoints: DiscountCurveNode[];
   summaryLabel: string;
+  /** Calibración de la curva en pesos (LECAP/BONCAP), solo en market_curve. */
+  arsCalibration?: CurveCalibrationReport;
+  /** Calibración de la curva USD Ley NY (Nelson-Siegel), solo en market_curve. */
+  usdCalibration?: CurveCalibrationReport;
 }
 
 export interface ScenarioPresetDefinition {

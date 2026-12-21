@@ -33,6 +33,7 @@ import {
 } from "@/lib/format";
 import { BondTypeBadge } from "./Badges";
 import { CouponCutBadge } from "./CouponCut";
+import { QuoteQualityBadge, isDimmedQuote } from "./QuoteQualityBadge";
 import { CostProfileSelector } from "./CostProfileSelector";
 
 type CurrencyFilter = "ALL" | "ARS" | "USD";
@@ -177,6 +178,8 @@ const ValuationRow = memo(function ValuationRow({
         }
       }}
       className={`group cursor-pointer transition-colors focus:outline-none focus:bg-[var(--brand-soft)] ${accentClass} ${
+        isDimmedQuote(row.quoteQuality) ? "opacity-60" : ""
+      } ${
         isSelected
           ? "bg-[var(--brand-soft)]"
           : "bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)]/70"
@@ -217,6 +220,7 @@ const ValuationRow = memo(function ValuationRow({
           </span>
           <BondTypeBadge type={row.bond.type} />
           <CouponCutBadge valuation={row} />
+          <QuoteQualityBadge quality={row.quoteQuality} />
           {isCustom && (
             <span
               title="Este bono tiene ajustes puntuales guardados"

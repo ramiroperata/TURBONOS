@@ -30,6 +30,9 @@ interface ScatterDatum {
   z: number;
   series: string;
   extra?: string;
+  /** Nodo fuera de la calibración por calidad de cotización. */
+  excluded?: boolean;
+  qualityReason?: string;
 }
 
 interface YieldCurveChartProps {
@@ -45,6 +48,27 @@ interface YieldCurveChartProps {
 }
 
 const renderNoDot = () => <g />;
+
+interface DotShapeProps {
+  cx?: number;
+  cy?: number;
+  size?: number;
+  fill?: string;
+  payload?: ScatterDatum;
+}
+
+/** Punto sólido si calibra la curva; hueco y atenuado si quedó afuera por calidad de precio. */
+function renderQualityDot(props: unknown) {
+  const { cx, cy, size, fill, payload } = props as DotShapeProps;
+  if (cx === undefined || cy === undefined) return <g />;
+  const r = Math.max(3, Math.sqrt((size ?? 64) / Math.PI));
+  const color = fill ?? "var(--brand-accent)";
+  return payload?.excluded ? (
+    <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={1.5} strokeDasharray="2 2" opacity={0.55} />
+  ) : (
+    <circle cx={cx} cy={cy} r={r} fill={color} fillOpacity={0.86} />
+  );
+}
 
 function toLineData(points: CurvePoint[]): ScatterDatum[] {
   return points.map((p) => ({
@@ -521,6 +545,19 @@ export function YieldCurveChart({
     }
   }
 
+  // Calidad de cotización por ticker (bono o especie) para marcar nodos excluidos.
+  const qualityByTicker = new Map<string, BondValuation["quoteQuality"]>();
+  for (const v of valuations) {
+    qualityByTicker.set(v.bond.ticker, v.quoteQuality);
+    qualityByTicker.set(v.quoteTicker, v.quoteQuality);
+  }
+  for (const series of scatterSeries) {
+    series.data = series.data.map((d) => {
+      const q = qualityByTicker.get(d.ticker);
+      return q ? { ...d, excluded: q.excludedFromCurve, qualityReason: q.reason } : d;
+    });
+  }
+
   const hasPoints = scatterSeries.some((s) => s.data.length > 0);
   if (!hasPoints) {
     return (
@@ -582,6 +619,14 @@ export function YieldCurveChart({
                         {yLabel}: <strong>{formatPct(d.y, 2)}</strong>
                       </div>
                       {d.extra && <div className="text-[10px] text-slate-500">{d.extra}</div>}
+                      {d.qualityReason && (
+                        <div
+                          className={`text-[10px] ${d.excluded ? "text-[var(--signal-warn)]" : "text-[var(--ink-muted)]"}`}
+                        >
+                          {d.excluded ? "Fuera de la curva: " : ""}
+                          {d.qualityReason}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -610,6 +655,7 @@ export function YieldCurveChart({
                 data={s.data}
                 fill={s.color}
                 fillOpacity={0.86}
+                shape={renderQualityDot}
                 isAnimationActive={false}
                 className="cursor-pointer"
                 onClick={(entry) => {
