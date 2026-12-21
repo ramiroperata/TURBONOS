@@ -5,7 +5,14 @@ import {
   buildDiscountTermStructure,
   deriveMarketImpliedMacroCurves,
 } from "@/engine/curveEngine";
-import { countGlobalDifferences, createGlobalFromRem } from "@/engine/dcfEngine";
+import {
+  countGlobalDifferences,
+  createGlobalFromRem,
+  diffCalendarDays,
+  diffDays30_360,
+  getSettlementDateTPlus1,
+} from "@/engine/dcfEngine";
+import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import {
   DEFAULT_APP_DISCOUNT_MODE,
   diffGlobalScenarioToOverrides,
@@ -289,6 +296,223 @@ describe("deriveMarketImpliedMacroCurves", () => {
     expect(res.meta.devalSourceUsed).toBe("rem");
     expect(res.monthly).toEqual(REM.monthly);
     expect(res.longTerm).toEqual(REM.longTerm);
+  });
+
+  it("keeps implied inflation and deval continuous across the August LECAP-TAMAR splice", () => {
+    const settle = getSettlementDateTPlus1(VAL_DATE);
+    const cerRatio = REM.cerCurrent / 400;
+    const fx = REM.fxA3500Current;
+
+    const catalog: BondCatalogItem[] = [
+      // Solo LECAP/BONCAP cero cupón hasta fin de agosto 2027 (~253d)
+      {
+        ticker: "S29E7",
+        name: "LECAP Ene 27",
+        type: "FIXED",
+        currency: "ARS",
+        maturityDate: "2027-01-29",
+        priceUnit: 100,
+        cashflows: [{ date: "2027-01-29", amount: 112 }],
+      },
+      {
+        ticker: "T31Y7",
+        name: "BONCAP May 27",
+        type: "FIXED",
+        currency: "ARS",
+        maturityDate: "2027-05-31",
+        priceUnit: 100,
+        cashflows: [{ date: "2027-05-31", amount: 140 }],
+      },
+      {
+        ticker: "S31G7",
+        name: "LECAP Ago 27",
+        type: "FIXED",
+        currency: "ARS",
+        maturityDate: "2027-08-31",
+        priceUnit: 100,
+        cashflows: [{ date: "2027-08-31", amount: 150 }],
+      },
+      // CER extendiéndose más allá de agosto 2027 (~8% real)
+      {
+        ticker: "TZXM7",
+        name: "BONCER Mar 27",
+        type: "CER",
+        currency: "ARS",
+        maturityDate: "2027-03-31",
+        priceUnit: 100,
+        cerBase: 400,
+        cerLagBusinessDays: 10,
+        cashflows: [{ date: "2027-03-31", realAmount: 100 }],
+      },
+      {
+        ticker: "TZX27",
+        name: "BONCER Jun 27",
+        type: "CER",
+        currency: "ARS",
+        maturityDate: "2027-06-30",
+        priceUnit: 100,
+        cerBase: 400,
+        cerLagBusinessDays: 10,
+        cashflows: [{ date: "2027-06-30", realAmount: 100 }],
+      },
+      {
+        ticker: "TZXM8",
+        name: "BONCER Mar 28",
+        type: "CER",
+        currency: "ARS",
+        maturityDate: "2028-03-31",
+        priceUnit: 100,
+        cerBase: 400,
+        cerLagBusinessDays: 10,
+        cashflows: [{ date: "2028-03-31", realAmount: 100 }],
+      },
+      {
+        ticker: "TZX28",
+        name: "BONCER Jun 28",
+        type: "CER",
+        currency: "ARS",
+        maturityDate: "2028-06-30",
+        priceUnit: 100,
+        cerBase: 400,
+        cerLagBusinessDays: 10,
+        cashflows: [{ date: "2028-06-30", realAmount: 100 }],
+      },
+      // DL extendiéndose más allá de agosto 2027 (~8% USD)
+      {
+        ticker: "D31M7",
+        name: "LELINK Mar 27",
+        type: "DOLLAR_LINKED",
+        currency: "USD_LINKED_ARS",
+        maturityDate: "2027-03-31",
+        priceUnit: 100,
+        cashflows: [{ date: "2027-03-31", usdAmount: 100 }],
+      },
+      {
+        ticker: "D30S7",
+        name: "LELINK Sep 27",
+        type: "DOLLAR_LINKED",
+        currency: "USD_LINKED_ARS",
+        maturityDate: "2027-09-30",
+        priceUnit: 100,
+        cashflows: [{ date: "2027-09-30", usdAmount: 100 }],
+      },
+      {
+        ticker: "D30J8",
+        name: "LELINK Jun 28",
+        type: "DOLLAR_LINKED",
+        currency: "USD_LINKED_ARS",
+        maturityDate: "2028-06-30",
+        priceUnit: 100,
+        cashflows: [{ date: "2028-06-30", usdAmount: 100 }],
+      },
+      // TAMAR cayendo hacia ~18% TNA en el tramo largo (muy por debajo de LECAP 30% TEA)
+      {
+        ticker: "TMF27",
+        name: "TAMAR Feb 27",
+        type: "TAMAR",
+        currency: "ARS",
+        issueDate: "2026-08-26",
+        maturityDate: "2027-02-26",
+        tamarLagBusinessDays: 10,
+        spreadTNA: 0.01,
+        historicalTamarAvgTNA: 25.8,
+        historicalTamarObsDays: 70,
+        priceUnit: 100,
+        cashflows: [{ date: "2027-02-26", isVariableCoupon: true }],
+      },
+      {
+        ticker: "TML27",
+        name: "TAMAR Jul 27",
+        type: "TAMAR",
+        currency: "ARS",
+        issueDate: "2026-08-26",
+        maturityDate: "2027-07-30",
+        tamarLagBusinessDays: 10,
+        spreadTNA: 0.01,
+        historicalTamarAvgTNA: 25.8,
+        historicalTamarObsDays: 70,
+        priceUnit: 100,
+        cashflows: [{ date: "2027-07-30", isVariableCoupon: true }],
+      },
+      {
+        ticker: "TMF28",
+        name: "TAMAR Feb 28",
+        type: "TAMAR",
+        currency: "ARS",
+        issueDate: "2026-08-26",
+        maturityDate: "2028-02-25",
+        tamarLagBusinessDays: 10,
+        spreadTNA: 0.01,
+        historicalTamarAvgTNA: 25.8,
+        historicalTamarObsDays: 70,
+        priceUnit: 100,
+        cashflows: [{ date: "2028-02-25", isVariableCoupon: true }],
+      },
+    ];
+
+    const quoteAtTea = (ticker: string, amt: number, matDate: string, teaPct: number): MarketQuote => {
+      const days = diffCalendarDays(settle, adjustFollowingBusinessDay(matDate));
+      const px = amt / Math.pow(1 + teaPct / 100, days / 365);
+      return { ticker, bid: px, ask: px, last: px, mid: px, volume: 1_000_000 };
+    };
+
+    const tamarQuote = (bond: BondCatalogItem, avgFutureTnaPct: number, discountTeaPct = 30): MarketQuote => {
+      const matPay = adjustFollowingBusinessDay(bond.maturityDate);
+      const daysToMat = diffCalendarDays(settle, matPay);
+      const days30_360 = diffDays30_360(bond.issueDate!, bond.maturityDate);
+      const totalAnnualPct = avgFutureTnaPct + (bond.spreadTNA ?? 0) * 100;
+      const k = 365 / 32;
+      const tem = Math.pow(1 + totalAnnualPct / 100 / k, k / 12) - 1;
+      const finalAmt = 100 * Math.pow(1 + tem, days30_360 / 30);
+      const px = finalAmt / Math.pow(1 + discountTeaPct / 100, daysToMat / 365);
+      return { ticker: bond.ticker, bid: px, ask: px, last: px, mid: px, volume: 1_000_000 };
+    };
+
+    const quotes: Record<string, MarketQuote> = {
+      // LECAP/BONCAP plana al 30% TEA hasta Ago 27
+      S29E7: quoteAtTea("S29E7", 112, "2027-01-29", 30),
+      T31Y7: quoteAtTea("T31Y7", 140, "2027-05-31", 30),
+      S31G7: quoteAtTea("S31G7", 150, "2027-08-31", 30),
+      // CER ~8% real
+      TZXM7: quoteAtTea("TZXM7", 100 * cerRatio, "2027-03-31", 8),
+      TZX27: quoteAtTea("TZX27", 100 * cerRatio, "2027-06-30", 8),
+      TZXM8: quoteAtTea("TZXM8", 100 * cerRatio, "2028-03-31", 8),
+      TZX28: quoteAtTea("TZX28", 100 * cerRatio, "2028-06-30", 8),
+      // DL ~8% USD
+      D31M7: quoteAtTea("D31M7", 100 * fx, "2027-03-31", 8),
+      D30S7: quoteAtTea("D30S7", 100 * fx, "2027-09-30", 8),
+      D30J8: quoteAtTea("D30J8", 100 * fx, "2028-06-30", 8),
+      // TAMAR cayendo de ~24% a ~18% TNA
+      TMF27: tamarQuote(catalog[10], 24.5, 30),
+      TML27: tamarQuote(catalog[11], 21.5, 30),
+      TMF28: tamarQuote(catalog[12], 18.0, 30),
+    };
+
+    const res = deriveMarketImpliedMacroCurves({
+      catalog,
+      quotes,
+      rem: REM,
+      valuationDateISO: VAL_DATE,
+      priceMode: "mid",
+      devalSource: "dl",
+    });
+
+    expect(res.meta.inflationSourceUsed).toBe("cer_vs_fixed");
+    expect(res.meta.tamarSourceUsed).toBe("tamar_bonds");
+    expect(res.meta.devalSourceUsed).toBe("dl");
+
+    const aug = res.monthly[8];
+    const sep = res.monthly[9];
+    const jul = res.monthly[7];
+    expect(aug.month).toBe("2027-08");
+    expect(sep.month).toBe("2027-09");
+
+    // Sin escalón abrupto al cruzar el último vencimiento de LECAP/BONCAP
+    expect(Math.abs(aug.inflationMonthlyPct - sep.inflationMonthlyPct)).toBeLessThan(0.6);
+    expect(Math.abs(jul.inflationMonthlyPct - aug.inflationMonthlyPct)).toBeLessThan(0.6);
+    expect(Math.abs(aug.devalMonthlyPct - sep.devalMonthlyPct)).toBeLessThan(0.6);
+    expect(res.longTerm.inflationMonthlyPct).toBeGreaterThan(0.5);
+    expect(res.longTerm.devalMonthlyPct).toBeGreaterThan(0);
   });
 });
 

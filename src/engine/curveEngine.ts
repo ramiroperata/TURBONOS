@@ -954,7 +954,46 @@ export function deriveMarketImpliedMacroCurves(params: {
     rem.monthly.forEach((pt) => impliedTamarMonthly.push(pt.tamarTNA));
   }
 
-  // Curva nominal efectiva para breakevens (usa curva fija hasta maxFixedDays y empalma suavemente)
+  // Curva nominal efectiva para breakevens (usa curva fija hasta maxFixedDays y empalma
+  // conservando el spread forward observado LECAP–TAMAR en maxFixedDays para evitar saltos
+  // artificiales al cruzar el último vencimiento de LECAP/BONCAP).
+  let spliceSpreadTea = 0;
+  if (fixedCurve && maxFixedDays > 0 && tamarAvgCurve) {
+    let lecapFwdAtSplice: number | null = null;
+    let tamarFwdTeaAtSplice: number | null = null;
+    if (maxFixedDays > 45) {
+      const dPrev = maxFixedDays - 30;
+      const teaEnd = evalFixedTea(maxFixedDays);
+      const teaPrev = evalFixedTea(dPrev);
+      if (teaEnd !== null && teaPrev !== null) {
+        const ratio =
+          Math.pow(1 + teaEnd / 100, maxFixedDays / 365) /
+          Math.pow(1 + teaPrev / 100, dPrev / 365);
+        lecapFwdAtSplice = Math.pow(ratio, 365 / (maxFixedDays - dPrev)) - 1;
+      }
+      const aPrev = evalTamarAvg(dPrev) ?? tamarSpot;
+      const aEnd = evalTamarAvg(maxFixedDays) ?? aPrev;
+      const tamarFwdTnaAtSplice = clampNum(
+        (aEnd * maxFixedDays - aPrev * dPrev) / (maxFixedDays - dPrev),
+        5,
+        120
+      );
+      tamarFwdTeaAtSplice = tnaToTea(tamarFwdTnaAtSplice) / 100;
+    } else {
+      const teaEnd = evalFixedTea(maxFixedDays);
+      lecapFwdAtSplice = teaEnd !== null ? teaEnd / 100 : null;
+      tamarFwdTeaAtSplice = tnaToTea(evalTamarAvg(maxFixedDays) ?? tamarSpot) / 100;
+    }
+    if (
+      lecapFwdAtSplice !== null &&
+      tamarFwdTeaAtSplice !== null &&
+      Number.isFinite(lecapFwdAtSplice) &&
+      Number.isFinite(tamarFwdTeaAtSplice)
+    ) {
+      spliceSpreadTea = clampNum(lecapFwdAtSplice - tamarFwdTeaAtSplice, -0.05, 0.25);
+    }
+  }
+
   const evalNominalTea = (days: number): number | null => {
     if (!fixedCurve || maxFixedDays <= 0) return null;
     if (days <= maxFixedDays) {
@@ -970,7 +1009,7 @@ export function deriveMarketImpliedMacroCurves(params: {
       extraDays > 0
         ? clampNum((aEnd * days - aStart * maxFixedDays) / extraDays, 5, 120)
         : aEnd;
-    const fwdTea = tnaToTea(fwdTamarPct) / 100;
+    const fwdTea = Math.max(-0.5, tnaToTea(fwdTamarPct) / 100 + spliceSpreadTea);
     const dfAnchor = Math.pow(1 + anchorTea / 100, maxFixedDays / 365);
     const totalFactor = dfAnchor * Math.pow(1 + fwdTea, extraDays / 365);
     return clampNum((Math.pow(totalFactor, 365 / days) - 1) * 100, 0, 150);
