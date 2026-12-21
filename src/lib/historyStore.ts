@@ -1,17 +1,24 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { DailyMarketSnapshot } from "@/types/turbonos";
+import { isDeepStrictEqual } from "node:util";
+import { subArgBusinessDays } from "@/lib/calendarAR";
+import type { DailyMarketSnapshot, DailySnapshotBondEntry } from "@/types/turbonos";
 
 /**
  * Un campo por día en un hash de Redis (HSET turbonos:history:v2 <fecha> <json>).
- * Guardar un día nunca reescribe los demás: no hay read-modify-write, así que una
- * lectura fallida o dos crons simultáneos no pueden borrar el histórico, y cada
- * request lleva un solo snapshot (lejos de los límites de tamaño de Upstash).
+ * Guardar un día nunca reescribe los demás: solo se lee y fusiona la fecha que se
+ * escribe, así que una lectura fallida o dos crons simultáneos no pueden borrar el
+ * histórico, y cada request lleva pocos snapshots (lejos de los límites de Upstash).
  */
 const KV_HASH_KEY = "turbonos:history:v2";
 /** Formato anterior: un único string JSON con todo el arreglo. Se sigue leyendo y se fusiona. */
 const KV_LEGACY_KEY = "turbonos:history:v1";
-const MAX_SNAPSHOTS = 365;
+/** Retención: ~2 años de ruedas hábiles. */
+export const MAX_SNAPSHOTS = 520;
+/** Ruedas que necesita la vista de 1 año. */
+export const HISTORY_TARGET_SESSIONS = 252;
+/** Snapshots por comando al leer o escribir en lote (~10 KB cada uno). */
+const KV_BATCH_SIZE = 25;
 const LOCAL_DIR = path.join(process.cwd(), ".turbonos-cache");
 const LOCAL_FILE = path.join(LOCAL_DIR, "history.json");
 
@@ -143,6 +150,121 @@ export async function readStoredSnapshots(): Promise<StoredSnapshotsResult> {
   }
 }
 
+export type SnapshotMergeMode = "CRON_WINS" | "FILL_MISSING_ONLY";
+
+/**
+ * Fusiona dos versiones de la misma rueda, campo por campo y bono por bono, sin perder
+ * nunca un dato existente:
+ * - CRON_WINS: lo no nulo de `incoming` pisa a `existing`.
+ * - FILL_MISSING_ONLY: `existing` manda; `incoming` solo completa huecos.
+ */
+export function mergeDailySnapshots(
+  existing: DailyMarketSnapshot | undefined,
+  incoming: DailyMarketSnapshot,
+  mode: SnapshotMergeMode
+): DailyMarketSnapshot {
+  if (!existing) return incoming;
+  const [first, second] = mode === "CRON_WINS" ? [incoming, existing] : [existing, incoming];
+
+  const familyVolumesArsM: Record<string, number> = {};
+  for (const k of new Set([
+    ...Object.keys(existing.familyVolumesArsM),
+    ...Object.keys(incoming.familyVolumesArsM),
+  ])) {
+    const v = first.familyVolumesArsM[k] ?? second.familyVolumesArsM[k];
+    if (typeof v === "number") familyVolumesArsM[k] = v;
+  }
+
+  const bonds: Record<string, DailySnapshotBondEntry> = {};
+  for (const tk of new Set([...Object.keys(existing.bonds), ...Object.keys(incoming.bonds)])) {
+    const a = first.bonds[tk];
+    const b = second.bonds[tk];
+    bonds[tk] = {
+      price: a?.price ?? b?.price ?? null,
+      yieldPct: a?.yieldPct ?? b?.yieldPct ?? null,
+      spreadVsCurveBps: a?.spreadVsCurveBps ?? b?.spreadVsCurveBps ?? null,
+      volumeArsM: a?.volumeArsM ?? b?.volumeArsM ?? null,
+    };
+  }
+
+  return {
+    date: existing.date,
+    capturedAt: first.capturedAt,
+    mep: first.mep ?? second.mep ?? null,
+    ccl: first.ccl ?? second.ccl ?? null,
+    embiBps: first.embiBps ?? second.embiBps ?? null,
+    caucion1dTna: first.caucion1dTna ?? second.caucion1dTna ?? null,
+    ggalPctChange: first.ggalPctChange ?? second.ggalPctChange ?? null,
+    familyVolumesArsM,
+    bonds,
+  };
+}
+
+/**
+ * true si lo guardado ya alcanza para la vista de 1 año: cada ticker tiene precio en
+ * `target` ruedas de la ventana. Se mide por bono y no por cantidad de días porque el
+ * backfill persistido trae solo soberanos USD: contar días cortaría la serie CER.
+ */
+export function storedCoversHistoryWindow(
+  stored: DailyMarketSnapshot[],
+  tickers: string[],
+  todayISO: string,
+  target = HISTORY_TARGET_SESSIONS
+): boolean {
+  const windowStart = subArgBusinessDays(todayISO, target);
+  const inWindow = stored.filter((s) => s.date >= windowStart && s.date <= todayISO);
+  if (inWindow.length < target) return false;
+  return tickers.every(
+    (tk) => inWindow.filter((s) => typeof s.bonds[tk]?.price === "number").length >= target
+  );
+}
+
+/** Une lo guardado con el backfill de Data912: lo guardado gana siempre, el backfill completa. */
+export function mergeStoredWithBackfill(
+  stored: DailyMarketSnapshot[],
+  backfill: DailyMarketSnapshot[]
+): DailyMarketSnapshot[] {
+  const byDate = new Map(stored.map((s) => [s.date, s]));
+  for (const b of backfill) {
+    byDate.set(b.date, mergeDailySnapshots(byDate.get(b.date), b, "FILL_MISSING_ONLY"));
+  }
+  return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export interface SnapshotUpsertPlan {
+  /** Snapshots ya fusionados que hay que escribir, en orden de fecha. */
+  toWrite: DailyMarketSnapshot[];
+  newDates: string[];
+  updatedDates: string[];
+  unchangedDates: string[];
+}
+
+/** Qué cambiaría al aplicar `incoming` sobre `existing`, sin escribir nada. */
+export function planSnapshotUpserts(
+  existing: DailyMarketSnapshot[],
+  incoming: DailyMarketSnapshot[],
+  mode: SnapshotMergeMode
+): SnapshotUpsertPlan {
+  const byDate = new Map(existing.map((s) => [s.date, s]));
+  const plan: SnapshotUpsertPlan = { toWrite: [], newDates: [], updatedDates: [], unchangedDates: [] };
+  for (const snap of normalizeSnapshots(incoming)) {
+    const prev = byDate.get(snap.date);
+    const merged = mergeDailySnapshots(prev, snap, mode);
+    if (prev && isDeepStrictEqual(prev, merged)) {
+      plan.unchangedDates.push(snap.date);
+      continue;
+    }
+    plan.toWrite.push(merged);
+    (prev ? plan.updatedDates : plan.newDates).push(snap.date);
+  }
+  return plan;
+}
+
+/** Backend que usarían las lecturas y escrituras con las variables de entorno actuales. */
+export function getHistoryBackend(): Backend {
+  return getKvConfig() ? "kv_cron" : "local_store";
+}
+
 export interface UpsertSnapshotResult {
   backend: Backend;
   persisted: boolean;
@@ -150,32 +272,104 @@ export interface UpsertSnapshotResult {
   error?: string;
 }
 
-export async function upsertDailySnapshot(
-  snapshot: DailyMarketSnapshot
-): Promise<UpsertSnapshotResult> {
+export interface UpsertBatchResult extends UpsertSnapshotResult {
+  /** Días efectivamente escritos (los que no cambian no se reescriben). */
+  written: number;
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/** Lee solo las fechas pedidas del hash y, si se pide, las del formato viejo (v1). */
+async function readKvDays(
+  kv: { url: string; token: string },
+  dates: string[],
+  includeLegacy: boolean
+): Promise<DailyMarketSnapshot[]> {
+  const items: unknown[] = [];
+  if (includeLegacy) {
+    const legacyRaw = await kvCommand(kv, ["GET", KV_LEGACY_KEY]);
+    if (typeof legacyRaw === "string" && legacyRaw) {
+      const legacy: unknown = JSON.parse(legacyRaw);
+      if (Array.isArray(legacy)) items.push(...legacy);
+    }
+  }
+  for (const lote of chunk(dates, KV_BATCH_SIZE)) {
+    const values = await kvCommand(kv, ["HMGET", KV_HASH_KEY, ...lote]);
+    if (!Array.isArray(values) || values.length !== lote.length) {
+      throw new Error("KV HMGET devolvió una respuesta inesperada");
+    }
+    for (const value of values) {
+      if (typeof value !== "string") continue;
+      try {
+        items.push(JSON.parse(value));
+      } catch {
+        // Un día corrupto es ilegible para la app: se trata como ausente
+      }
+    }
+  }
+  const wanted = new Set(dates);
+  return normalizeSnapshots(items).filter((s) => wanted.has(s.date));
+}
+
+/** Borra los días más viejos que excedan MAX_SNAPSHOTS. Si falla, se reintenta en la próxima corrida. */
+async function trimKvSnapshots(kv: { url: string; token: string }): Promise<number | null> {
+  try {
+    const fields = await kvCommand(kv, ["HKEYS", KV_HASH_KEY]);
+    if (!Array.isArray(fields)) return null;
+    const dates = fields.filter((f): f is string => typeof f === "string").sort();
+    const excess = dates.slice(0, Math.max(0, dates.length - MAX_SNAPSHOTS));
+    if (excess.length > 0) await kvCommand(kv, ["HDEL", KV_HASH_KEY, ...excess]);
+    return dates.length - excess.length;
+  } catch (err) {
+    console.warn("[historyStore] KV trim skipped:", String(err));
+    return null;
+  }
+}
+
+/**
+ * Guarda varios días fusionándolos con lo existente (ver mergeDailySnapshots), en lotes
+ * ordenados por fecha y respetando MAX_SNAPSHOTS. Es idempotente: un día que no cambia
+ * no se reescribe, y si un lote falla alcanza con volver a correrlo.
+ */
+export async function upsertDailySnapshotsBatch(
+  snapshots: DailyMarketSnapshot[],
+  mode: SnapshotMergeMode
+): Promise<UpsertBatchResult> {
+  const incoming = normalizeSnapshots(snapshots);
   const kv = getKvConfig();
   if (kv) {
+    let existing: DailyMarketSnapshot[] = [];
     try {
-      await kvCommand(kv, ["HSET", KV_HASH_KEY, snapshot.date, JSON.stringify(snapshot)]);
+      // Al rellenar huecos, un día que solo está en v1 también cuenta como existente:
+      // escribirlo en v2 sin fusionar lo taparía.
+      existing = await readKvDays(kv, incoming.map((s) => s.date), mode === "FILL_MISSING_ONLY");
     } catch (err) {
-      console.warn("[historyStore] KV write failed:", String(err));
-      return { backend: "kv_cron", persisted: false, totalDays: null, error: String(err) };
+      console.warn("[historyStore] KV read before write failed:", String(err));
+      if (mode === "FILL_MISSING_ONLY") {
+        return { backend: "kv_cron", persisted: false, totalDays: null, written: 0, error: String(err) };
+      }
+      // El cron escribe igual: perder la rueda de hoy es irrecuperable.
     }
-    // Retención: borrar solo los días más viejos que excedan MAX_SNAPSHOTS. Si falla,
-    // el día ya quedó guardado y se reintenta en la próxima corrida.
-    let totalDays: number | null = null;
+    const { toWrite } = planSnapshotUpserts(existing, incoming, mode);
+    let written = 0;
     try {
-      const fields = await kvCommand(kv, ["HKEYS", KV_HASH_KEY]);
-      if (Array.isArray(fields)) {
-        const dates = fields.filter((f): f is string => typeof f === "string").sort();
-        const excess = dates.slice(0, Math.max(0, dates.length - MAX_SNAPSHOTS));
-        if (excess.length > 0) await kvCommand(kv, ["HDEL", KV_HASH_KEY, ...excess]);
-        totalDays = dates.length - excess.length;
+      for (const lote of chunk(toWrite, KV_BATCH_SIZE)) {
+        await kvCommand(kv, [
+          "HSET",
+          KV_HASH_KEY,
+          ...lote.flatMap((s) => [s.date, JSON.stringify(s)]),
+        ]);
+        written += lote.length;
       }
     } catch (err) {
-      console.warn("[historyStore] KV trim skipped:", String(err));
+      console.warn("[historyStore] KV write failed:", String(err));
+      return { backend: "kv_cron", persisted: false, totalDays: null, written, error: String(err) };
     }
-    return { backend: "kv_cron", persisted: true, totalDays };
+    return { backend: "kv_cron", persisted: true, totalDays: await trimKvSnapshots(kv), written };
   }
 
   // Archivo local (desarrollo): read-modify-write, pero nunca sobre una lectura fallida.
@@ -185,18 +379,40 @@ export async function upsertDailySnapshot(
       backend: "local_store",
       persisted: false,
       totalDays: null,
+      written: 0,
       error: "No se pudo leer el histórico existente: se cancela la escritura para no perderlo",
     };
   }
-  const next = normalizeSnapshots([...current.snapshots, snapshot]);
+  const { toWrite } = planSnapshotUpserts(current.snapshots, incoming, mode);
+  if (toWrite.length === 0) {
+    return { backend: "local_store", persisted: true, totalDays: current.snapshots.length, written: 0 };
+  }
+  const next = normalizeSnapshots([...current.snapshots, ...toWrite]);
   try {
     await mkdir(LOCAL_DIR, { recursive: true });
     const tmp = `${LOCAL_FILE}.${process.pid}.tmp`;
     await writeFile(tmp, JSON.stringify(next), "utf8");
     await rename(tmp, LOCAL_FILE); // escritura atómica
-    return { backend: "local_store", persisted: true, totalDays: next.length };
+    return { backend: "local_store", persisted: true, totalDays: next.length, written: toWrite.length };
   } catch (err) {
     console.warn("[historyStore] Local FS write skipped:", String(err));
-    return { backend: "local_store", persisted: false, totalDays: next.length, error: String(err) };
+    return {
+      backend: "local_store",
+      persisted: false,
+      totalDays: current.snapshots.length,
+      written: 0,
+      error: String(err),
+    };
   }
+}
+
+/** Guarda la rueda del cron: pisa el día con lo nuevo sin borrar lo que esta corrida no trajo. */
+export async function upsertDailySnapshot(
+  snapshot: DailyMarketSnapshot
+): Promise<UpsertSnapshotResult> {
+  const { backend, persisted, totalDays, error } = await upsertDailySnapshotsBatch(
+    [snapshot],
+    "CRON_WINS"
+  );
+  return { backend, persisted, totalDays, ...(error !== undefined ? { error } : {}) };
 }

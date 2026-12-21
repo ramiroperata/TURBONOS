@@ -12,7 +12,9 @@
     "catalog:validate": "tsx scripts/catalog-tool.ts validate",
     "catalog:add": "tsx scripts/catalog-tool.ts add",
     "rem:update": "tsx scripts/update-rem.ts",
-    "rem:check": "tsx scripts/update-rem.ts --check-freshness"
+    "rem:check": "tsx scripts/update-rem.ts --check-freshness",
+    "history:backfill": "tsx scripts/backfill-history.ts",
+    "history:status": "tsx scripts/backfill-history.ts --status"
   },
   "dependencies": {
     "date-fns": "^4.4.0",

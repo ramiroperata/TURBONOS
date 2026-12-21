@@ -1059,7 +1059,10 @@ export interface VolumeAnalytics {
   al30Breakdown: { arsM: number; mepM: number; cclM: number };
   grandTotalArsM: number;
   al30ShareOfGrandTotalPct: number;
+  /** Las 20 especies más operadas (para mostrar). */
   topBonds: TopVolumeBondRow[];
+  /** Volumen en millones de ARS de todos los bonos del catálogo que operaron, por ticker. */
+  volumeArsMByTicker: Record<string, number>;
   headline: string;
 }
 
@@ -1087,6 +1090,8 @@ export interface BondHistoryStats {
   percentile1Y: number | null;
   var95DailyPct: number | null;
   ggalVar95DailyPct: number;
+  /** false = VaR de GGAL de referencia, por falta de ruedas reales. */
+  ggalVar95IsReal?: boolean;
   avgVolume20dArsM: number | null;
   relativeVolume20d: number | null;
   sparkline: number[];
@@ -1119,6 +1124,8 @@ export interface HistoryApiResponse {
   snapshotDays: number;
   updatedAt: string;
   ggalVar95DailyPct: number;
+  /** true si sale de los retornos diarios de GGAL guardados; false si es la referencia estática. */
+  ggalVar95IsReal?: boolean;
   familyAvgVolume20dArsM: Record<string, number>;
   /** "real" si el promedio de 20 ruedas sale de snapshots; "reference" si son anclas estáticas. */
   familyAvgVolumeSource?: "real" | "reference";

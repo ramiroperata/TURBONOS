@@ -1,0 +1,227 @@
+/**
+ * Backfill del histórico diario (soberanos USD + MEP + CCL + EMBI) y estado del almacén.
+ *
+ *   npm run history:status
+ *   npm run history:backfill                              # simula: no escribe nada
+ *   npm run history:backfill -- --write [--from YYYY-MM-DD]
+ *   npm run history:backfill -- --write --allow-local     # escribe en .turbonos-cache
+ *
+ * Solo completa huecos: nunca pisa lo que guardó el cron, así que se puede repetir. El
+ * destino sale de KV_REST_API_* / UPSTASH_REDIS_REST_* (del entorno o de .env.local).
+ * La lógica vive en src/lib/historyBackfill.ts y src/lib/historyStore.ts.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import {
+  BACKFILL_FEED_TICKERS,
+  buildHistoricalSnapshotsFromFeeds,
+  parseData912History,
+  parseEmbiHistory,
+  summarizeHistoryCoverage,
+  type EmbiPoint,
+} from "@/lib/historyBackfill";
+import {
+  getHistoryBackend,
+  planSnapshotUpserts,
+  readStoredSnapshots,
+  upsertDailySnapshotsBatch,
+} from "@/lib/historyStore";
+import type { HistoricalPricePoint } from "@/engine/relativeValueEngine";
+import type { BondCatalogItem } from "@/types/turbonos";
+import {
+  DATA_DIR,
+  flagString,
+  hasFlag,
+  parseArgs,
+  printTable,
+  readJsonFile,
+  todayBuenosAires,
+  type ParsedArgs,
+} from "./cliUtils";
+
+const KNOWN_FLAGS = new Set(["dry-run", "write", "from", "allow-local", "status"]);
+const USAGE =
+  "Uso: backfill-history [--dry-run] | --write [--from YYYY-MM-DD] [--allow-local] | --status";
+
+/** Carga .env.local sin pisar el entorno del proceso y sin mostrar ningún valor. */
+function loadLocalEnv(): void {
+  const file = path.resolve(process.cwd(), ".env.local");
+  if (!fs.existsSync(file)) return;
+  try {
+    process.loadEnvFile(file);
+    console.log("Variables de .env.local cargadas.");
+  } catch {
+    console.warn("aviso: no se pudo leer .env.local; se usan solo las variables del proceso.");
+  }
+}
+
+function backendLabel(): "upstash_redis" | "local_store" {
+  return getHistoryBackend() === "kv_cron" ? "upstash_redis" : "local_store";
+}
+
+function printBackend(): void {
+  const label = backendLabel();
+  console.log(`Backend: ${label}`);
+  if (label === "local_store") {
+    console.log("  Sin variables de Upstash/KV: es el archivo .turbonos-cache/history.json, no producción.");
+  }
+}
+
+function isIsoDate(v: string): boolean {
+  const t = Date.parse(`${v}T12:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === v;
+}
+
+async function fetchJson(url: string): Promise<unknown> {
+  const res = await fetch(url, {
+    headers: { Accept: "application/json", "User-Agent": "TURBONOS/1.0" },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function fetchFeeds(): Promise<{
+  bondSeriesByTicker: Record<string, HistoricalPricePoint[]>;
+  embiSeries: EmbiPoint[];
+}> {
+  const failed = (source: string, reason: unknown) =>
+    console.warn(`aviso: ${source} sin datos (${reason instanceof Error ? reason.message : String(reason)}).`);
+
+  let embiSeries: EmbiPoint[] = [];
+  try {
+    embiSeries = parseEmbiHistory(
+      await fetchJson("https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais")
+    );
+    if (embiSeries.length === 0) failed("EMBI", "respuesta vacía");
+  } catch (err) {
+    failed("EMBI", err);
+  }
+
+  const bondSeriesByTicker: Record<string, HistoricalPricePoint[]> = {};
+  // Lotes de 5 para no chocar con el límite de consultas de Data912
+  for (let i = 0; i < BACKFILL_FEED_TICKERS.length; i += 5) {
+    await Promise.all(
+      BACKFILL_FEED_TICKERS.slice(i, i + 5).map(async (tk) => {
+        try {
+          const points = parseData912History(await fetchJson(`https://data912.com/historical/bonds/${tk}`));
+          if (points.length > 0) bondSeriesByTicker[tk] = points;
+          else failed(tk, "respuesta vacía");
+        } catch (err) {
+          failed(tk, err);
+        }
+      })
+    );
+  }
+  return { bondSeriesByTicker, embiSeries };
+}
+
+async function runStatus(): Promise<number> {
+  printBackend();
+  const stored = await readStoredSnapshots();
+  if (!stored.readOk) {
+    console.error("No se pudo leer el histórico guardado.");
+    return 1;
+  }
+  const c = summarizeHistoryCoverage(stored.snapshots);
+  console.log(`Snapshots guardados: ${c.count}`);
+  if (c.count === 0) return 0;
+  console.log(`Rango: ${c.dateMin} → ${c.dateMax}`);
+  const gaps = c.missingBusinessDays;
+  const shown = gaps.slice(-15);
+  console.log(
+    gaps.length === 0
+      ? "Huecos hábiles: ninguno"
+      : `Huecos hábiles: ${gaps.length}${gaps.length > shown.length ? " (últimos 15)" : ""}: ${shown.join(", ")}`
+  );
+  return 0;
+}
+
+async function runBackfill(args: ParsedArgs): Promise<number> {
+  // Ante --write y --dry-run juntos gana la opción que no escribe.
+  const write = hasFlag(args, "write") && !hasFlag(args, "dry-run");
+  const from = flagString(args, "from");
+  if (hasFlag(args, "from") && (from === undefined || !isIsoDate(from))) {
+    console.error("--from tiene que ser una fecha válida YYYY-MM-DD.");
+    return 2;
+  }
+
+  printBackend();
+  if (write && backendLabel() === "local_store" && !hasFlag(args, "allow-local")) {
+    console.error(
+      "No se escribe: faltan UPSTASH_REDIS_REST_URL/TOKEN (o KV_REST_API_URL/TOKEN). " +
+        "Para escribir en el archivo local a propósito, agregá --allow-local."
+    );
+    return 2;
+  }
+
+  console.log("Consultando Data912 y argentinadatos.com…");
+  const { bondSeriesByTicker, embiSeries } = await fetchFeeds();
+  const { snapshots, stats } = buildHistoricalSnapshotsFromFeeds({
+    bondSeriesByTicker,
+    embiSeries,
+    catalog: (readJsonFile(path.join(DATA_DIR, "bonds_catalog.json")) as { bonds: BondCatalogItem[] }).bonds,
+    referenceDate: todayBuenosAires(),
+    ...(from !== undefined ? { minDate: from } : {}),
+  });
+  if (snapshots.length === 0) {
+    console.error("Sin ruedas para reconstruir (¿hay salida a internet?): no se escribe nada.");
+    return 1;
+  }
+
+  const stored = await readStoredSnapshots();
+  if (!stored.readOk) {
+    console.error("No se pudo leer el histórico guardado: no se escribe nada para no pisarlo.");
+    return 1;
+  }
+  const plan = planSnapshotUpserts(stored.snapshots, snapshots, "FILL_MISSING_ONLY");
+
+  console.log(`\nRuedas reconstruidas: ${stats.totalDates} (${stats.dateMin} → ${stats.dateMax})`);
+  console.log(
+    `  Nuevas: ${plan.newDates.length} · ya guardadas a completar: ${plan.updatedDates.length} · ya guardadas sin cambios: ${plan.unchangedDates.length}`
+  );
+  console.log(
+    `MEP: ${stats.mepCount} · CCL: ${stats.cclCount} · EMBI: ${stats.embiCount} · ruedas con MEP/CCL descartado por absurdo: ${stats.skippedOutliers}\n`
+  );
+  printTable(Object.entries(stats.yieldsByTicker).map(([tk, n]) => ({ Bono: tk, "TIR válidas": n })));
+
+  if (!write) {
+    console.log("\nSimulación (--dry-run): no se escribió nada. Para guardar, corré con --write.");
+    return 0;
+  }
+
+  const saved = await upsertDailySnapshotsBatch(snapshots, "FILL_MISSING_ONLY");
+  if (!saved.persisted) {
+    console.error(
+      `\nFalló la escritura tras guardar ${saved.written} ruedas: ${saved.error ?? "error desconocido"}. Se puede volver a correr.`
+    );
+    return 1;
+  }
+  console.log(
+    `\nGuardadas ${saved.written} ruedas en ${backendLabel()}` +
+      (saved.totalDays !== null ? ` (total: ${saved.totalDays}).` : ".")
+  );
+  return 0;
+}
+
+async function main(): Promise<number> {
+  const args = parseArgs(process.argv.slice(2));
+  const unknown = [...args.flags.keys()].filter((f) => !KNOWN_FLAGS.has(f));
+  if (unknown.length > 0 || args.positionals.length > 0) {
+    console.error(`Opción desconocida: ${[...unknown.map((f) => `--${f}`), ...args.positionals].join(", ")}\n${USAGE}`);
+    return 2;
+  }
+  loadLocalEnv();
+  return hasFlag(args, "status") ? runStatus() : runBackfill(args);
+}
+
+main().then(
+  (code) => {
+    // exitCode en lugar de process.exit(): ver la nota de scripts/update-rem.ts (Windows).
+    process.exitCode = code;
+  },
+  (e: unknown) => {
+    console.error(String(e instanceof Error ? e.message : e));
+    process.exitCode = 1;
+  }
+);

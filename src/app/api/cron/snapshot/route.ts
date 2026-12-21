@@ -15,6 +15,7 @@ import {
 } from "@/engine/dcfEngine";
 import { fetchLiveMacro } from "@/lib/bcraMacro";
 import { isArgBusinessDay } from "@/lib/calendarAR";
+import { fetchCaucion1dTna } from "@/lib/caucionesData";
 import { getPrimaryYieldForBond } from "@/engine/historyEngine";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import { upsertDailySnapshot } from "@/lib/historyStore";
@@ -119,7 +120,7 @@ export async function GET(req: Request) {
     });
   }
 
-  const [bondsRes, notesRes, stocksRes, embiRes] = await Promise.allSettled([
+  const [bondsRes, notesRes, stocksRes, embiRes, caucionRes] = await Promise.allSettled([
     fetchJsonArray("https://data912.com/live/arg_bonds"),
     fetchJsonArray("https://data912.com/live/arg_notes"),
     fetchJsonArray("https://data912.com/live/arg_stocks"),
@@ -127,6 +128,7 @@ export async function GET(req: Request) {
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
     }).then((r) => (r.ok ? r.json() : null)),
+    fetchCaucion1dTna(),
   ]);
 
   const quotes: Record<string, MarketQuote> = {
@@ -176,11 +178,6 @@ export async function GET(req: Request) {
   const cross = computeCrossCurveAnalytics(valuations, rem, globalScenario, valuationDateISO, quotes);
   const vol = computeVolumeAnalytics({ catalog, quotes, liveFx });
 
-  const volByTicker = new Map<string, number>();
-  for (const row of vol.topBonds) {
-    volByTicker.set(row.isAl30 ? "AL30" : row.ticker, row.volumeArsM);
-  }
-
   const bonds: Record<string, DailySnapshotBondEntry> = {};
   for (const v of valuations) {
     const tk = v.bond.ticker;
@@ -188,7 +185,7 @@ export async function GET(req: Request) {
       price: v.marketPrice,
       yieldPct: getPrimaryYieldForBond(v),
       spreadVsCurveBps: cross.metricsByTicker[tk]?.spreadVsCurveBps ?? null,
-      volumeArsM: volByTicker.get(tk) ?? null,
+      volumeArsM: vol.volumeArsMByTicker[tk] ?? null,
     };
   }
 
@@ -205,7 +202,7 @@ export async function GET(req: Request) {
     mep: liveFx.mep,
     ccl: liveFx.ccl,
     embiBps,
-    caucion1dTna: null,
+    caucion1dTna: caucionRes.status === "fulfilled" ? caucionRes.value : null,
     ggalPctChange,
     familyVolumesArsM,
     bonds,

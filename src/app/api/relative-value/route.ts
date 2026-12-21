@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import bondsCatalogData from "@/data/bonds_catalog.json";
+import { parseData912History, parseEmbiHistory } from "@/lib/historyBackfill";
 import { readStoredSnapshots } from "@/lib/historyStore";
 import type { BondCatalogItem } from "@/types/turbonos";
 import {
   computeRelativeValueUniverse,
+  storedYieldsFromSnapshots,
   type HistoricalPricePoint,
   type RelativeValueApiResponse,
 } from "@/engine/relativeValueEngine";
@@ -29,16 +31,6 @@ const RV_TICKERS = [
   "DICP",
 ];
 
-interface RawHistRow {
-  date?: string;
-  c?: number | string | null;
-}
-
-interface RawEmbiRow {
-  fecha?: string;
-  valor?: number | string | null;
-}
-
 async function fetchBondHistory(ticker: string): Promise<HistoricalPricePoint[]> {
   try {
     const res = await fetch(`https://data912.com/historical/bonds/${ticker}`, {
@@ -47,16 +39,7 @@ async function fetchBondHistory(ticker: string): Promise<HistoricalPricePoint[]>
       signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return [];
-    const data: unknown = await res.json();
-    if (!Array.isArray(data)) return [];
-    const out: HistoricalPricePoint[] = [];
-    for (const row of data as RawHistRow[]) {
-      if (typeof row?.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) continue;
-      const close = typeof row.c === "number" ? row.c : Number(row.c);
-      if (!Number.isFinite(close) || close <= 0) continue;
-      out.push({ date: row.date, close });
-    }
-    return out.slice(-520);
+    return parseData912History(await res.json()).slice(-520);
   } catch {
     return [];
   }
@@ -70,16 +53,7 @@ async function fetchEmbiHistory(): Promise<Array<{ date: string; value: number }
       signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return [];
-    const data: unknown = await res.json();
-    if (!Array.isArray(data)) return [];
-    const out: Array<{ date: string; value: number }> = [];
-    for (const row of data as RawEmbiRow[]) {
-      if (typeof row?.fecha !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.fecha)) continue;
-      const val = typeof row.valor === "number" ? row.valor : Number(row.valor);
-      if (!Number.isFinite(val) || val <= 0 || val > 10_000) continue;
-      out.push({ date: row.fecha, value: val });
-    }
-    return out.slice(-600);
+    return parseEmbiHistory(await res.json()).slice(-600);
   } catch {
     return [];
   }
@@ -116,15 +90,9 @@ async function handleGet(req: Request) {
     catalogByTicker[b.ticker] = b;
   }
   // TIR diarias del cron: válidas aunque haya habido pagos en el medio.
-  const storedYieldsByTicker: Record<string, Array<{ date: string; value: number }>> = {};
+  let storedYieldsByTicker: ReturnType<typeof storedYieldsFromSnapshots> = {};
   try {
-    const stored = await readStoredSnapshots();
-    for (const snap of stored.snapshots) {
-      for (const [tk, b] of Object.entries(snap.bonds ?? {})) {
-        if (b?.yieldPct === null || b?.yieldPct === undefined) continue;
-        (storedYieldsByTicker[tk] ??= []).push({ date: snap.date, value: b.yieldPct });
-      }
-    }
+    storedYieldsByTicker = storedYieldsFromSnapshots((await readStoredSnapshots()).snapshots);
   } catch {
     // Sin histórico guardado: solo TIR calculadas desde el último pago.
   }
