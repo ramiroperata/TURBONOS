@@ -13,6 +13,7 @@ import type {
   PortfolioPosition,
   PortfolioTrade,
   PriceMode,
+  PrimaryAuctionCall,
   PrimaryConnectorConfig,
   RemDefaults,
   RofexFutureQuote,
@@ -25,6 +26,10 @@ import {
   createGlobalFromRem,
   pruneTickerOverride,
 } from "@/engine/dcfEngine";
+import {
+  UPCOMING_AUCTION_STORAGE_KEY,
+  serializePrimaryAuctionCall,
+} from "@/engine/primaryAuctionEngine";
 
 export const DEFAULT_APP_DISCOUNT_MODE: DiscountCurveMode = "market_curve";
 export const DEFAULT_MARKET_DEVAL_SOURCE: MarketDevalSource = "dl";
@@ -62,6 +67,7 @@ const PORTFOLIO_TRADES_KEY = "turbonos:v2:portfolio_trades";
 const PRIMARY_CONFIG_KEY = "turbonos:v1:primary_config";
 const SYNTHETICS_OVERRIDES_KEY = "turbonos:v1:synthetics_rofex_overrides";
 const UI_PREFS_KEY = "turbonos:v1:ui_prefs";
+const UPCOMING_AUCTION_KEY = UPCOMING_AUCTION_STORAGE_KEY;
 const EPSILON = 1e-6;
 
 export const DEFAULT_EXECUTION_COSTS: ExecutionCostConfig = {
@@ -105,6 +111,7 @@ export function subscribeStorage(listener: Listener): () => void {
         e.key === PRIMARY_CONFIG_KEY ||
         e.key === SYNTHETICS_OVERRIDES_KEY ||
         e.key === UI_PREFS_KEY ||
+        e.key === UPCOMING_AUCTION_KEY ||
         e.key === null
       ) {
         listener();
@@ -932,3 +939,33 @@ export function removePortfolioTrade(id: string): void {
   savePortfolioTrades(current.filter((t) => t.id !== id));
 }
 
+
+/** Borrador del próximo llamado (JSON crudo; se valida con parsePrimaryAuctionCall). */
+export function readRawUpcomingAuction(): string | null {
+  if (!isBrowser()) return null;
+  try {
+    return window.localStorage.getItem(UPCOMING_AUCTION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveUpcomingAuction(call: PrimaryAuctionCall): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(UPCOMING_AUCTION_KEY, serializePrimaryAuctionCall(call));
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}
+
+export function clearUpcomingAuction(): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.removeItem(UPCOMING_AUCTION_KEY);
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}

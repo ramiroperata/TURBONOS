@@ -138,6 +138,7 @@ import { DailyHeatmapPanel, MarketPulseBar } from "./MarketPulseBar";
 import { FamilyMonitorView } from "./FamilyMonitorView";
 import { StrategiesView, type StrategyTab } from "./StrategiesView";
 import { MaturitiesView } from "./MaturitiesView";
+import type { PrimaryAuctionContext } from "@/engine/primaryAuctionEngine";
 import { VolumeView } from "./VolumeView";
 import { PortfolioView } from "./PortfolioView";
 import { CommandPalette } from "./CommandPalette";
@@ -854,6 +855,34 @@ export function TurbonosApp({
       discountTermStructure,
       quoteQualityByTicker,
       marketSession,
+    ]
+  );
+
+  // Contexto del comparador de licitación primaria (mismos insumos que las valuaciones).
+  const primaryAuctionContext = useMemo<PrimaryAuctionContext>(
+    () => ({
+      catalog,
+      rem: effectiveRem,
+      globalScenario: deferredGlobalScenario,
+      overridesByTicker: deferredOverridesByTicker,
+      quotes,
+      quoteQualityByTicker,
+      discountCurve: discountTermStructure,
+      valuationDateISO,
+      executionCosts,
+      caucion: marketExtra?.caucion ?? null,
+    }),
+    [
+      catalog,
+      effectiveRem,
+      deferredGlobalScenario,
+      deferredOverridesByTicker,
+      quotes,
+      quoteQualityByTicker,
+      discountTermStructure,
+      valuationDateISO,
+      executionCosts,
+      marketExtra,
     ]
   );
 
@@ -1701,6 +1730,7 @@ export function TurbonosApp({
               onChangeLawFilter={setLawFilter}
               auctions={TREASURY_AUCTIONS}
               valuations={valuations}
+              primaryAuctionContext={primaryAuctionContext}
               onSelectBond={setSelectedTicker}
             />
           ) : workspaceView === "VOLUME" ? (
