@@ -35,6 +35,8 @@
   /* Series de datos validadas para daltonismo: Ley Arg / Ley NY (y pares análogos) */
   --data-series-1: #c9922e;
   --data-series-2: #4a90c8;
+  /* BOPREAL en Operado: lavanda clara, separada del violeta oscuro de Dólar linked */
+  --data-bopreal: #c4b5fd;
   --font-display: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   --font-sans-active: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono-active: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
