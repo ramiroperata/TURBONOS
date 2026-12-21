@@ -1,0 +1,213 @@
+import { resolveRecordDateLag } from "@/engine/couponCutEngine";
+import type {
+  BaseCashFlow,
+  BondCatalogItem,
+  CorporateBondItem,
+  ProvincialBondItem,
+} from "@/types/turbonos";
+
+/**
+ * Reglas de integridad de los catálogos de src/data/ (soberanos, provinciales y ONs).
+ * Son las mismas que verifica src/engine/__tests__/catalogIntegrity.test.ts, expresadas
+ * como funciones puras que devuelven mensajes: las usan el test, el alta de bonos
+ * (catalogBuilder) y `npm run catalog:validate`.
+ */
+
+const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isValidIsoDate(d: unknown): d is string {
+  if (typeof d !== "string" || !ISO_RE.test(d)) return false;
+  const t = Date.parse(`${d}T12:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d;
+}
+
+const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+
+/** Amortización contractual del flujo en la unidad del bono (VN real en CER, USD en DL). */
+export function amortizationOf(bond: Pick<BondCatalogItem, "type">, cf: BaseCashFlow): number {
+  if (bond.type === "CER") return cf.realAmortization ?? 0;
+  if (bond.type === "DOLLAR_LINKED") return cf.usdAmortization ?? cf.usdAmount ?? 0;
+  return cf.amortization ?? 0;
+}
+
+/** Problemas de un bono soberano (vacío = íntegro). */
+export function validateBondCatalogItem(bond: BondCatalogItem): string[] {
+  const errors: string[] = [];
+  const t = bond.ticker || "(sin ticker)";
+  if (!bond.ticker || !/^[A-Z0-9]{2,12}$/.test(bond.ticker)) errors.push(`${t}: ticker inválido.`);
+  if (!bond.name || bond.name.trim().length === 0) errors.push(`${t}: falta el nombre.`);
+  if (!(bond.priceUnit > 0)) errors.push(`${t}: priceUnit tiene que ser positivo.`);
+
+  // Fechas
+  if (!isValidIsoDate(bond.maturityDate)) errors.push(`${t}: vencimiento inválido (${bond.maturityDate}).`);
+  if (bond.issueDate !== undefined) {
+    if (!isValidIsoDate(bond.issueDate)) errors.push(`${t}: emisión inválida (${bond.issueDate}).`);
+    else if (isValidIsoDate(bond.maturityDate) && bond.maturityDate <= bond.issueDate) {
+      errors.push(`${t}: el vencimiento (${bond.maturityDate}) tiene que ser posterior a la emisión (${bond.issueDate}).`);
+    }
+  }
+  if (!Array.isArray(bond.cashflows) || bond.cashflows.length === 0) {
+    errors.push(`${t}: no tiene flujos.`);
+    return errors;
+  }
+  for (const cf of bond.cashflows) {
+    if (!isValidIsoDate(cf.date)) errors.push(`${t}: fecha de flujo inválida (${cf.date}).`);
+  }
+  for (let i = 1; i < bond.cashflows.length; i++) {
+    if (!(bond.cashflows[i].date > bond.cashflows[i - 1].date)) {
+      errors.push(`${t}: fechas de flujo no estrictamente crecientes (${bond.cashflows[i - 1].date} → ${bond.cashflows[i].date}).`);
+    }
+  }
+  const last = bond.cashflows[bond.cashflows.length - 1];
+  if (last.date !== bond.maturityDate) {
+    errors.push(`${t}: el último flujo (${last.date}) no coincide con el vencimiento (${bond.maturityDate}).`);
+  }
+  if (bond.issueDate !== undefined && bond.cashflows[0].date <= bond.issueDate) {
+    errors.push(`${t}: hay flujos en o antes de la emisión (${bond.cashflows[0].date}).`);
+  }
+
+  // Montos y amortizaciones
+  for (const cf of bond.cashflows) {
+    if (amortizationOf(bond, cf) < 0) errors.push(`${t}: amortización negativa el ${cf.date}.`);
+    for (const v of [cf.interest, cf.realInterest, cf.usdInterest, cf.amount, cf.realAmount, cf.usdAmount]) {
+      if (v !== undefined && !(isNum(v) && v >= 0)) {
+        errors.push(`${t}: monto negativo o no numérico el ${cf.date}.`);
+        break;
+      }
+    }
+  }
+  const sum = bond.cashflows.reduce((a, cf) => a + amortizationOf(bond, cf), 0);
+  if (!(sum > 0)) errors.push(`${t}: la suma de amortizaciones tiene que ser positiva.`);
+  const cap = bond.capitalizationFactor ?? 1;
+  if (bond.residualPct !== undefined) {
+    if (Math.abs(sum - bond.residualPct * cap) >= 0.05) {
+      errors.push(`${t}: las amortizaciones suman ${sum} y el residual es ${bond.residualPct * cap}.`);
+    }
+  } else if (sum > 100 + 1e-6) {
+    errors.push(`${t}: las amortizaciones suman ${sum} (> 100).`);
+  }
+  let expected = bond.cashflows[0].residualBefore;
+  for (const cf of bond.cashflows) {
+    if (cf.residualBefore !== undefined && expected !== undefined && Math.abs(cf.residualBefore - expected) >= 0.005) {
+      errors.push(`${t}: residualBefore del ${cf.date} es ${cf.residualBefore} y debería ser ${expected}.`);
+    }
+    if (expected !== undefined) expected -= amortizationOf(bond, cf);
+  }
+
+  // Campos obligatorios por familia
+  switch (bond.type) {
+    case "CER":
+      if (!(isNum(bond.cerBase) && bond.cerBase > 0)) errors.push(`${t}: CER sin cerBase positivo.`);
+      if (bond.cashflows.some((cf) => !isNum(cf.realAmortization) && !isNum(cf.realInterest))) {
+        errors.push(`${t}: CER con flujos sin realAmortization / realInterest.`);
+      }
+      break;
+    case "DUAL_CER_TAMAR":
+      if (!(isNum(bond.cerBase) && bond.cerBase > 0)) errors.push(`${t}: dual CER/TAMAR sin cerBase positivo.`);
+      if (!isNum(bond.spreadTNA)) errors.push(`${t}: dual CER/TAMAR sin spreadTNA.`);
+      break;
+    case "TAMAR":
+    case "DUAL_TAMAR_DL":
+      if (!isNum(bond.spreadTNA)) errors.push(`${t}: ${bond.type} sin spreadTNA.`);
+      break;
+    case "DOLLAR_LINKED":
+      if (bond.cashflows.some((cf) => !isNum(cf.usdAmount) && !isNum(cf.usdAmortization) && !isNum(cf.usdInterest))) {
+        errors.push(`${t}: dólar linked con flujos sin usdAmount / usdAmortization / usdInterest.`);
+      }
+      break;
+    case "HARD_DOLLAR":
+    case "BOPREAL":
+      if (bond.cashflows.some((cf) => !isNum(cf.interest ?? cf.usdInterest) || !isNum(cf.amortization ?? cf.usdAmortization))) {
+        errors.push(`${t}: ${bond.type} con flujos sin interest / amortization.`);
+      }
+      break;
+    case "FIXED":
+      if (bond.cashflows.some((cf) => !isNum(cf.amount) && !isNum(cf.amortization) && !isNum(cf.interest))) {
+        errors.push(`${t}: tasa fija con flujos sin monto.`);
+      }
+      break;
+  }
+
+  // Lag de registro
+  const { recordDateLagBdays: bd, recordDateLagCalendarDays: calDays } = bond;
+  if (bd !== undefined && !(Number.isInteger(bd) && bd > 0)) errors.push(`${t}: recordDateLagBdays tiene que ser entero positivo.`);
+  if (calDays !== undefined && !(Number.isInteger(calDays) && calDays > 0)) {
+    errors.push(`${t}: recordDateLagCalendarDays tiene que ser entero positivo.`);
+  }
+  if (calDays !== undefined && resolveRecordDateLag(bond).kind !== "calendar") {
+    errors.push(`${t}: con días corridos cargados, deberían prevalecer sobre los hábiles.`);
+  }
+  return errors;
+}
+
+/** Tickers (incluidas especies MEP / CCL) repetidos dentro de una lista de bonos o entre listas. */
+export function findDuplicateTickers(
+  groups: Array<Array<{ ticker: string; tickerMEP?: string; tickerCCL?: string }>>
+): string[] {
+  const counts = new Map<string, number>();
+  for (const group of groups) {
+    for (const b of group) {
+      for (const tk of new Set([b.ticker, b.tickerMEP, b.tickerCCL])) {
+        if (typeof tk !== "string" || tk.length === 0) continue;
+        counts.set(tk, (counts.get(tk) ?? 0) + 1);
+      }
+    }
+  }
+  return [...counts].filter(([, n]) => n > 1).map(([tk]) => tk).sort();
+}
+
+export function validateProvincialEntry(p: ProvincialBondItem): string[] {
+  const errors: string[] = [];
+  const t = p.ticker || "(sin ticker)";
+  if (!p.ticker || !/^[A-Z0-9]{2,12}$/.test(p.ticker)) errors.push(`${t}: ticker inválido.`);
+  if (!p.name) errors.push(`${t}: falta el nombre.`);
+  if (!p.province) errors.push(`${t}: falta la provincia.`);
+  if (p.currency !== "ARS" && p.currency !== "USD") errors.push(`${t}: moneda inválida.`);
+  // PR17 (Consolidación Río Negro) no trae vencimiento en el catálogo: no se inventa.
+  if (p.maturityDate !== undefined && !isValidIsoDate(p.maturityDate)) errors.push(`${t}: vencimiento inválido.`);
+  return errors;
+}
+
+export function validateCorporateEntry(c: CorporateBondItem): string[] {
+  const errors: string[] = [];
+  const t = c.ticker || "(sin ticker)";
+  if (!c.ticker || !/^[A-Z0-9]{2,12}$/.test(c.ticker)) errors.push(`${t}: ticker inválido.`);
+  if (!c.issuer) errors.push(`${t}: falta el emisor.`);
+  if (!isValidIsoDate(c.maturityDate)) errors.push(`${t}: vencimiento inválido.`);
+  if (!(isNum(c.couponTnaPct) && c.couponTnaPct >= 0)) errors.push(`${t}: cupón negativo o no numérico.`);
+  if (!(Number.isInteger(c.paymentsPerYear) && c.paymentsPerYear > 0)) errors.push(`${t}: pagos por año inválidos.`);
+  if (c.residualPct !== undefined && !(c.residualPct > 0 && c.residualPct <= 100)) {
+    errors.push(`${t}: residual fuera de (0, 100].`);
+  }
+  if (c.law !== "NY" && c.law !== "ARG") errors.push(`${t}: ley inválida.`);
+  return errors;
+}
+
+export interface CatalogValidationReport {
+  sovereignCount: number;
+  provincialCount: number;
+  corporateCount: number;
+  errors: string[];
+}
+
+/** Valida los tres catálogos juntos (incluye tickers repetidos entre catálogos). */
+export function validateAllCatalogs(params: {
+  sovereign: BondCatalogItem[];
+  provincial: ProvincialBondItem[];
+  corporate: CorporateBondItem[];
+}): CatalogValidationReport {
+  const { sovereign, provincial, corporate } = params;
+  const errors: string[] = [];
+  for (const b of sovereign) errors.push(...validateBondCatalogItem(b));
+  for (const p of provincial) errors.push(...validateProvincialEntry(p));
+  for (const c of corporate) errors.push(...validateCorporateEntry(c));
+  for (const tk of findDuplicateTickers([sovereign, provincial, corporate])) {
+    errors.push(`Ticker repetido entre o dentro de los catálogos: ${tk}.`);
+  }
+  return {
+    sovereignCount: sovereign.length,
+    provincialCount: provincial.length,
+    corporateCount: corporate.length,
+    errors,
+  };
+}

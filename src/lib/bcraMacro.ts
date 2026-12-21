@@ -1,6 +1,7 @@
 import { addDays, format, parseISO, subDays } from "date-fns";
 import remDefaultsData from "@/data/rem_defaults.json";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
+import { BCRA_SERIES, buildBcraSeriesUrl, parseBcraSeries } from "@/lib/bcraSeries";
 import type {
   DailySeriesPoint,
   MacroApiResponse,
@@ -13,8 +14,6 @@ import type {
  * con sus series históricas. La usan /api/macro (cliente), el cron de snapshots y
  * /api/history, para que todos valúen con el mismo ancla macro en vivo.
  */
-const BCRA_BASE_URL = "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias";
-
 /**
  * Inicio fijo de las series históricas de CER y A3500: un mes antes del corte del
  * catálogo (los flujos anteriores ya no figuran en bonds_catalog.json). Cartera las usa
@@ -23,29 +22,8 @@ const BCRA_BASE_URL = "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias";
  */
 const INDEX_HISTORY_START = "2026-11-15";
 
-interface BcraDetailRow {
-  fecha?: string;
-  valor?: number | string | null;
-}
-
-interface BcraSeriesResult {
-  idVariable?: number;
-  detalle?: BcraDetailRow[];
-}
-
-interface BcraSeriesResponse {
-  results?: BcraSeriesResult[];
-}
-
 function round4(val: number): number {
   return Math.round(val * 10000) / 10000;
-}
-
-function parsePositiveNumber(raw: unknown): number | null {
-  if (raw === null || raw === undefined || raw === "") return null;
-  const num = typeof raw === "number" ? raw : Number(raw);
-  if (!Number.isFinite(num) || num <= 0) return null;
-  return round4(num);
 }
 
 function shiftIsoDate(isoDate: string, days: number): string {
@@ -53,31 +31,12 @@ function shiftIsoDate(isoDate: string, days: number): string {
   return format(days >= 0 ? addDays(base, days) : subDays(base, -days), "yyyy-MM-dd");
 }
 
-function parseSeries(json: BcraSeriesResponse): DailySeriesPoint[] {
-  const detalle = json.results?.[0]?.detalle;
-  if (!Array.isArray(detalle)) return [];
-
-  const byDate = new Map<string, number>();
-  for (const row of detalle) {
-    if (!row || typeof row.fecha !== "string") continue;
-    const date = row.fecha.trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-    const value = parsePositiveNumber(row.valor);
-    if (value === null) continue;
-    byDate.set(date, value);
-  }
-
-  return Array.from(byDate.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, value]) => ({ date, value }));
-}
-
 async function fetchBcraSeries(
   idVariable: number,
   desde: string,
   hasta: string
 ): Promise<DailySeriesPoint[]> {
-  const url = `${BCRA_BASE_URL}/${idVariable}?desde=${desde}&hasta=${hasta}&limit=1000`;
+  const url = buildBcraSeriesUrl(idVariable, desde, hasta);
   const response = await fetch(url, {
     headers: {
       Accept: "application/json",
@@ -91,8 +50,7 @@ async function fetchBcraSeries(
     throw new Error(`BCRA /monetarias/${idVariable} respondió HTTP ${response.status}`);
   }
 
-  const json = (await response.json()) as BcraSeriesResponse;
-  return parseSeries(json);
+  return parseBcraSeries(await response.json());
 }
 
 function pickSpotAtOrBefore(
@@ -151,9 +109,9 @@ export async function fetchLiveMacro(
   const fxFrom = minIso(shiftIsoDate(todayBA, -20), INDEX_HISTORY_START);
 
   const [cerResult, tamarResult, fxResult] = await Promise.allSettled([
-    fetchBcraSeries(30, cerFrom, cerTo),
-    fetchBcraSeries(44, "2026-01-01", todayBA),
-    fetchBcraSeries(5, fxFrom, todayBA),
+    fetchBcraSeries(BCRA_SERIES.CER, cerFrom, cerTo),
+    fetchBcraSeries(BCRA_SERIES.TAMAR_TNA, "2026-01-01", todayBA),
+    fetchBcraSeries(BCRA_SERIES.A3500, fxFrom, todayBA),
   ]);
 
   const cerSeries = cerResult.status === "fulfilled" ? cerResult.value : [];

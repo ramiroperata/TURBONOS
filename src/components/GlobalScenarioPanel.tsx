@@ -41,6 +41,7 @@ import {
 import { formatDateAR, formatMonthLabel, formatNumberAR, formatPct } from "@/lib/format";
 import { SCENARIO_LIMITS, clampScenarioValue } from "@/lib/scenarioLimits";
 import { cerSeriesLastPublishedDate } from "@/engine/cerProjection";
+import { RemCutBadge } from "./RemCutBadge";
 import { NumericInput } from "./NumericInput";
 import { MacroCurveChart } from "./Charts";
 
@@ -300,13 +301,8 @@ function GlobalScenarioPanelImpl({
                   {rem.referenceLabel}
                 </span>
               )}
-              {remStaleness?.isStale && (
-                <span
-                  className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800"
-                  title={`Relevamiento del ${remStaleness.surveyDate}. ${remStaleness.monthsFilledWithLongTerm} de los próximos 12 meses se proyectan con el supuesto de largo plazo. Actualizá src/data/rem_defaults.json con el último REM del BCRA.`}
-                >
-                  REM de hace {remStaleness.ageDays} días
-                </span>
+              {remStaleness && (
+                <RemCutBadge surveyDate={remStaleness.surveyDate} ageDays={remStaleness.ageDays} monthsFilledWithLongTerm={remStaleness.monthsFilledWithLongTerm} />
               )}
             </div>
 

@@ -34,6 +34,24 @@ npm install
 npm run dev
 ```
 
+## Mantenimiento de datos (CLI)
+
+Scripts livianos en `scripts/` (corren con `tsx`); la lógica pura y testeada vive en `src/lib/catalogBuilder.ts`, `src/lib/catalogValidation.ts` y `src/lib/remUpdater.ts`. Ninguno escribe si se pasa `--dry-run`.
+
+```bash
+npm run catalog:validate                                   # integridad de bonds, provinciales y ONs
+npm run catalog:add -- --file alta.json --dry-run          # spec(s), plantilla "+N nuevos" o JSON de "Próxima licitación"
+npm run catalog:add -- --file alta.json --fetch-cer        # cerBase = CER BCRA(emisión − 10 hábiles) si falta
+npx tsx scripts/catalog-tool.ts prune --grace-days 30 --dry-run
+npm run rem:update -- --from rem.csv --as-of 2027-01-08 --dry-run   # sendero REM (+ anclas BCRA salvo --offline)
+npm run rem:update -- --anchors-only --dry-run             # solo CER / A3500 (series 30 y 5) y fecha TAMAR (44)
+npm run rem:check                                          # sale con 1 si el REM tiene más de 45 días (--max-days N)
+```
+
+- **Unidades del REM:** todo en %, como `rem_defaults.json` (`2.5` = 2,5%). CSV: `month,inflationPct,tamarTnaPct,devalPct` o `month,inflationPct,tamarTnaPct,fxLevelA3500` (12 meses consecutivos). Con niveles, `d_m = E_m / E_{m−1} − 1` y `E_0` = A3500 vigente.
+- **Specs de bonos:** tasas y márgenes en decimal como el catálogo (`couponRateAnnual: 0.295`, `spreadTNA: 0.04`); `issueTem` en % (`2.35`). Las fechas de flujo quedan contractuales (los motores aplican Following al valuar); el CLI muestra la fecha de pago Following de cada flujo.
+- `.github/workflows/freshness-check.yml` corre `catalog:validate` y `rem:check` el día 10 de cada mes (y a demanda), sin afectar el CI de los PR.
+
 Tests financieros y validación previa al deploy:
 
 ```bash
