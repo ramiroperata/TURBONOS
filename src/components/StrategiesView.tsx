@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -63,6 +63,13 @@ import { CurvePortfolioPanel } from "./CurvePortfolioPanel";
 import { CiVs24Calculator, PreTradeChecklist, StrategySignalsBoard } from "./DecisionPanels";
 import { RelativeValuePanel } from "./RelativeValuePanel";
 import { computeStrategySignals } from "@/engine/decisionEngine";
+import {
+  parseSignalThresholdOverrides,
+  readRawSignalThresholds,
+  subscribeStorage,
+} from "@/lib/storage";
+
+const getServerNullThresholds = () => null;
 
 interface StrategiesViewProps {
   analytics: StrategiesAnalytics;
@@ -212,6 +219,12 @@ export function StrategiesView({
   const simSellVal = valuations.find((v) => v.bond.ticker === sellTicker) ?? null;
   const simBuyVal = valuations.find((v) => v.bond.ticker === buyTicker) ?? null;
 
+  const rawSignalThresholds = useSyncExternalStore(subscribeStorage, readRawSignalThresholds, getServerNullThresholds);
+  const signalThresholdOverrides = useMemo(
+    () => parseSignalThresholdOverrides(rawSignalThresholds),
+    [rawSignalThresholds]
+  );
+
   const strategySignals = useMemo(
     () =>
       computeStrategySignals({
@@ -222,8 +235,9 @@ export function StrategiesView({
         canjePct: liveFx.canjePct,
         caucion7dTna: marketExtra?.caucion.d7Tna ?? null,
         caucion30dTna: marketExtra?.caucion.d30Tna ?? null,
+        thresholds: signalThresholdOverrides,
       }),
-    [valuations, quotes, analytics, marketExtra, liveFx.canjePct]
+    [valuations, quotes, analytics, marketExtra, liveFx.canjePct, signalThresholdOverrides]
   );
 
   const topSwitches = useMemo(
@@ -344,7 +358,9 @@ export function StrategiesView({
       </div>
 
       {/* SEMÁFORO DE ESTRATEGIAS */}
-      {subTab === "signals" && <StrategySignalsBoard signals={strategySignals} />}
+      {subTab === "signals" && (
+        <StrategySignalsBoard signals={strategySignals} thresholdOverrides={signalThresholdOverrides} />
+      )}
       {subTab === "relative_value" && <RelativeValuePanel />}
 
       {/* CONTADO INMEDIATO VS 24 HS */}

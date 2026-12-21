@@ -22,6 +22,8 @@ import type {
 } from "@/types/turbonos";
 import { teaToSemiannualYield, teaToTem } from "@/engine/dcfEngine";
 import { formatCompactVolume, formatNumberAR, formatPct } from "@/lib/format";
+import { ModelTransparencyStrip } from "./ModelTransparencyStrip";
+import { nelsonSiegelTransparency } from "@/engine/zeroCurve";
 
 interface ScatterDatum {
   ticker: string;
@@ -123,6 +125,13 @@ export function YieldCurveChart({
     solid?: boolean;
   }> = [];
   let spliceLegend: string | null = null;
+  const nsMetrics = family === "SOBERANOS" ? arsDiscountCurve?.usdFitMetrics : null;
+  const nsTransparency = nsMetrics
+    ? nelsonSiegelTransparency(nsMetrics, [
+        { label: "Spread Ley ARG sobre la curva NS", bps: arsDiscountCurve?.argLawSpreadBps ?? null },
+        { label: "Spread BOPREAL sobre la curva NS", bps: arsDiscountCurve?.boprealSpreadBps ?? null },
+      ])
+    : null;
 
   if (family === "SOBERANOS") {
     xLabel = "Modified Duration (años)";
@@ -751,6 +760,7 @@ export function YieldCurveChart({
           </span>
         )}
       </div>
+      {nsTransparency && <ModelTransparencyStrip transparency={nsTransparency} />}
     </div>
   );
 }

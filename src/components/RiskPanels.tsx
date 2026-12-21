@@ -21,6 +21,7 @@ import {
   type RestructuringTerms,
 } from "@/engine/distressedEngine";
 import { computeImpliedDefaultAnalysis } from "@/engine/defaultProbabilityEngine";
+import { ModelTransparencyStrip } from "./ModelTransparencyStrip";
 import {
   AFORO_PRESETS,
   DEFAULT_LEVERAGE,
@@ -110,9 +111,7 @@ export function DistressedPanel({
     setTerms((t) => ({ ...t, [k]: v }));
   };
 
-  const exit12Idx = exitYields.findIndex((y) => Math.abs(y - 12) < 0.01);
-  const recoveryFromExit12 =
-    table.recoveryPer100Claim[exit12Idx >= 0 ? exit12Idx : 0] ?? null;
+  const recoveryFromExit12 = table.recoveryPer100Claim[table.baseExitIndex ?? 0] ?? null;
 
   return (
     <div className="space-y-4">
@@ -172,6 +171,8 @@ export function DistressedPanel({
             ))}
           </span>
         </div>
+
+        <ModelTransparencyStrip transparency={table.transparency} className="mb-3" />
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] border-collapse text-xs">
@@ -315,6 +316,7 @@ export function DistressedPanel({
             </div>
           ))}
         </div>
+        <ModelTransparencyStrip transparency={defaultAnalysis.transparency} className="mb-4" />
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
           {/* Gráfico PD acumulada por horizonte */}

@@ -14,6 +14,8 @@
  * Personas Jurídicas: todo gravado en Ganancias a la alícuota corporativa (25%–35%); no pagan BP.
  */
 
+import type { ModelTransparency } from "@/types/turbonos";
+
 export type TaxpayerKind = "PH" | "PJ";
 
 export interface TaxProfile {
@@ -46,7 +48,44 @@ export interface NetYieldResult {
   netYieldPct: number;
   /** Costo impositivo anual en puntos porcentuales de rendimiento. */
   taxDragPct: number;
+  /** El mismo costo en pb: (TIR bruta − TIR neta) × 10.000 sobre tasas decimales. */
+  taxDragBps: number;
   treatment: string;
+}
+
+export const SIMPLIFIED_TAX_WARNING =
+  "Estimación simplificada período fiscal 2026: no contempla quebrantos, ajuste por inflación impositivo integral ni situación fiscal individual";
+
+/** Arrastre impositivo en pb a partir de TIRs en %. */
+export function taxDragBpsFrom(grossYieldPct: number, netYieldPct: number): number {
+  return (grossYieldPct / 100 - netYieldPct / 100) * 10_000;
+}
+
+/** Perfil, reglas aplicadas y alcance de la estimación para mostrar junto a la TIR neta. */
+export function taxTransparency(
+  profile: TaxProfile,
+  rows: Array<Pick<NetYieldRow, "category" | "treatment">> = []
+): ModelTransparency {
+  const kindLabel = profile.kind === "PH" ? "Persona Humana" : "Persona Jurídica";
+  const rules = new Map<TaxCategory, string>();
+  for (const r of rows) if (!rules.has(r.category)) rules.set(r.category, r.treatment);
+  const assumptions = [
+    kindLabel,
+    profile.kind === "PH"
+      ? `Ganancias escala ${profile.gananciasPct}% · BP ${profile.bienesPersonalesPct}%`
+      : `Ganancias ${profile.gananciasPct}% (sin BP)`,
+    ...Array.from(rules.entries()).map(([cat, rule]) => `${TAX_CATEGORY_LABEL[cat]}: ${rule}`),
+  ];
+  if (profile.kind === "PH" && rules.has("caucion")) {
+    assumptions.push(
+      `Caución: ${profile.caucionTreatment === "exenta" ? "exenta (criterio plazo fijo)" : "escala (criterio conservador)"}`
+    );
+  }
+  return {
+    modelLabel: "TIR neta de impuestos (régimen simplificado 2026)",
+    assumptions,
+    warnings: [SIMPLIFIED_TAX_WARNING],
+  };
 }
 
 /**
@@ -58,6 +97,15 @@ export function computeNetYield(
   category: TaxCategory,
   profile: TaxProfile
 ): NetYieldResult {
+  const r = computeNetYieldCore(grossYieldPct, category, profile);
+  return { ...r, taxDragBps: taxDragBpsFrom(grossYieldPct, r.netYieldPct) };
+}
+
+function computeNetYieldCore(
+  grossYieldPct: number,
+  category: TaxCategory,
+  profile: TaxProfile
+): Omit<NetYieldResult, "taxDragBps"> {
   const g = Math.max(0, Math.min(100, profile.gananciasPct)) / 100;
   const bp = Math.max(0, profile.bienesPersonalesPct);
 

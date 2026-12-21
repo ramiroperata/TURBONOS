@@ -13,11 +13,13 @@ import {
   DEFAULT_TAX_PROFILE,
   TAX_CATEGORY_LABEL,
   rankByNetYield,
+  taxTransparency,
   type NetYieldRowInput,
   type TaxProfile,
 } from "@/engine/taxEngine";
 import { tnaToTea } from "@/engine/decisionEngine";
 import { NumericInput } from "./NumericInput";
+import { ModelTransparencyStrip } from "./ModelTransparencyStrip";
 
 const cardClass =
   "rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
@@ -221,6 +223,7 @@ export function NetYieldPanel({
   }, [valuations, corporateRows, caucion30dTna, currency]);
 
   const rows = useMemo(() => rankByNetYield(inputs, profile), [inputs, profile]);
+  const taxInfo = useMemo(() => taxTransparency(profile, rows), [profile, rows]);
 
   const setKind = (kind: TaxProfile["kind"]) =>
     setProfile((p) => ({ ...p, kind, gananciasPct: kind === "PJ" ? 35 : p.gananciasPct }));
@@ -317,6 +320,7 @@ export function NetYieldPanel({
           </label>
         </div>
       </div>
+      <ModelTransparencyStrip transparency={taxInfo} className="mb-3" />
       <div className="max-h-[480px] overflow-auto">
         <table className="w-full min-w-[640px] border-collapse text-xs">
           <thead className="sticky top-0 bg-white">
@@ -326,13 +330,14 @@ export function NetYieldPanel({
               <th className={th}>MD</th>
               <th className={th}>TIR bruta</th>
               <th className="px-2 py-2 text-left">Tratamiento</th>
+              <th className={th} title="(TIR bruta − TIR neta) × 10.000">Arrastre</th>
               <th className="py-2 pl-2 pr-3 text-right">TIR neta</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-4 text-center text-slate-400">
+                <td colSpan={7} className="py-4 text-center text-slate-400">
                   Sin instrumentos con TIR.
                 </td>
               </tr>
@@ -352,6 +357,9 @@ export function NetYieldPanel({
                   </td>
                   <td className={`px-2 py-2 text-[11px] ${r.taxDragPct > 0 ? "text-amber-800" : "text-emerald-700"}`}>
                     {r.treatment}
+                  </td>
+                  <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-500">
+                    {r.taxDragBps > 0.5 ? `${formatNumberAR(r.taxDragBps, 0)} pb` : "—"}
                   </td>
                   <td className="py-2 pl-2 pr-3 text-right font-mono font-bold tabular-nums text-slate-900">
                     {formatPct(r.netYieldPct, 2)}
