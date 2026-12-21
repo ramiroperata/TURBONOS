@@ -1029,6 +1029,37 @@ export function BondOverridesAndFlows({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/75 bg-white">
+              {(valuation.exCouponFlows ?? []).map((flow) => (
+                <tr
+                  key={`ex-${flow.date}-${flow.label}`}
+                  className="bg-[var(--surface-subtle)] opacity-60"
+                  title={`Registro ${flow.recordDate ? formatDateAR(flow.recordDate) : "—"}: la liquidación ${formatDateAR(valuation.settlementDate)} ya no cobra este flujo. Queda fuera del valor presente.`}
+                >
+                  <td className="px-3 py-3 align-top">
+                    <div className="flex items-center gap-1.5 font-mono font-semibold text-[var(--ink-secondary)] line-through">
+                      {formatDateAR(flow.date)}
+                    </div>
+                    <span className="mt-0.5 inline-flex rounded border border-[var(--border-strong)] px-1 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-secondary)]">
+                      Ex-cupón
+                    </span>
+                    <div className="mt-0.5 font-mono text-[10px] text-[var(--ink-muted)]">
+                      Registro {flow.recordDate ? formatDateAR(flow.recordDate) : "—"} · pago{" "}
+                      {formatDateAR(flow.paymentDate ?? flow.date)}
+                    </div>
+                  </td>
+                  <td className="px-3 py-3 text-right align-top font-mono tabular-nums text-[var(--ink-muted)]">—</td>
+                  <td className="px-3 py-3 align-top font-mono text-[11px] text-[var(--ink-muted)]">
+                    {flow.projectionDetail}
+                  </td>
+                  <td className="px-3 py-3 text-right align-top font-mono tabular-nums text-[var(--ink-secondary)]">
+                    {formatMoney(flow.nominalAmount, displayCurrency)}
+                  </td>
+                  <td className="px-3 py-3 text-right align-top font-mono tabular-nums text-[var(--ink-muted)]">—</td>
+                  <td className="px-3 py-3 text-right align-top font-mono tabular-nums text-[var(--ink-muted)]">
+                    Excluido
+                  </td>
+                </tr>
+              ))}
               {valuation.projectedFlows.map((flow) => (
                 <tr key={`${flow.date}-${flow.label}`}>
                   <td className="px-3 py-3 align-top">

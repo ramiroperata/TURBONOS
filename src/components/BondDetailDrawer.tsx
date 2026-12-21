@@ -39,6 +39,7 @@ import {
 } from "@/lib/format";
 import { BondTypeBadge, SourceBadge } from "./Badges";
 import { BondCalculatorPanel } from "./BondCalculatorPanel";
+import { CouponCutBadge, CouponCutCard } from "./CouponCut";
 import { BondOverridesAndFlows } from "./BondOverridesAndFlows";
 
 interface BondDetailDrawerProps {
@@ -158,6 +159,7 @@ export function BondDetailDrawer({
                 </span>
               )}
               <BondTypeBadge type={bond.type} />
+              <CouponCutBadge valuation={valuation} />
               <SourceBadge source={valuation.source} />
             </div>
             <p className="mt-1 text-xs text-slate-500">
@@ -518,6 +520,8 @@ export function BondDetailDrawer({
               </div>
             )}
           </div>
+
+          <CouponCutCard valuation={valuation} />
 
           {activeTab === "calc" ? (
             <BondCalculatorPanel

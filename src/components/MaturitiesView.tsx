@@ -23,6 +23,9 @@ import {
   formatShortDateAR,
 } from "@/lib/format";
 import { AuctionPanel } from "./AuctionPanel";
+import { UpcomingCouponCutsPanel, allProjectedFlows } from "./CouponCut";
+import { listUpcomingCouponCuts } from "@/engine/couponCutEngine";
+import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 
 interface MaturitiesViewProps {
   analytics: MaturitiesAnalytics;
@@ -40,6 +43,8 @@ function fmtUsdM(val: number): string {
     maximumFractionDigits: 0,
   }).format(Math.round(val))} M`;
 }
+
+const CUT_WINDOW_BDAYS = 10;
 
 export function MaturitiesView({
   analytics,
@@ -59,6 +64,18 @@ export function MaturitiesView({
     return Array.from(set).sort();
   }, [analytics.scheduleRows]);
 
+  const todayISO = getTodayBuenosAiresISO();
+  const upcomingCuts = useMemo(() => {
+    if (!valuations || valuations.length === 0) return [];
+    const flows: Record<string, BondValuation["projectedFlows"]> = {};
+    for (const v of valuations) flows[v.bond.ticker] = allProjectedFlows(v);
+    return listUpcomingCouponCuts(
+      valuations.map((v) => v.bond),
+      todayISO,
+      { windowBdays: CUT_WINDOW_BDAYS, projectedFlowsByTicker: flows }
+    ).map((info) => ({ info, quoteTicker: info.ticker }));
+  }, [valuations, todayISO]);
+
   const filteredSchedule = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return analytics.scheduleRows.filter((row) => {
@@ -76,6 +93,8 @@ export function MaturitiesView({
 
   return (
     <section aria-label="Perfil de vencimientos y calendario de pagos" className="space-y-4">
+      <UpcomingCouponCutsPanel items={upcomingCuts} onSelectBond={onSelectBond} windowBdays={CUT_WINDOW_BDAYS} />
+
       {/* Perfil anual de vencimientos USD (2026–2046) */}
       <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -347,6 +347,7 @@ export function StrategiesView({
       {subTab === "plazos" && (
         <CiVs24Calculator
           catalog={catalog}
+          valuations={valuations}
           quotes={quotes}
           caucion1dTna={marketExtra?.caucion.d1Tna ?? null}
           caucion7dTna={marketExtra?.caucion.d7Tna ?? null}

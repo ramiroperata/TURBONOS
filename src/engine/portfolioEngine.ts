@@ -1,4 +1,5 @@
 import { addDays, format, parseISO } from "date-fns";
+import { computeFlowRecordDates } from "@/engine/couponCutEngine";
 import {
   contractualAmortUnits,
   resolveRealizedCashflow,
@@ -180,7 +181,8 @@ export function computePortfolioAnalytics(params: {
     const scale = position.nominalVN / 100;
     const flowCurrency: "ARS" | "USD" =
       val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL" ? "USD" : "ARS";
-    for (const flow of val.projectedFlows) {
+    // Flujos ex-cupón con pago pendiente: la tenencia actual los cobra (no están en el VP).
+    for (const flow of [...val.projectedFlows, ...(val.exCouponFlows ?? [])]) {
       const date = flow.paymentDate ?? flow.date;
       const couponAmount = flow.nominalCoupon * scale;
       const principalAmount = flow.nominalPrincipal * scale;
@@ -368,13 +370,23 @@ export function computePortfolioLedgerAnalytics(params: {
   const nextCfIdx = new Map<string, number>();
 
   /**
-   * Acredita los flujos del lote con fecha <= untilISO, liquidados con el índice
-   * efectivamente publicado (CER/TAMAR/A3500); si falta el índice queda como pendiente.
-   * Un pago en fecha d corresponde a los nominales abiertos con operaciones de fecha < d.
+   * Acredita los flujos del lote cuya fecha de registro ya quedó fijada, liquidados con
+   * el índice efectivamente publicado (CER/TAMAR/A3500); si falta el índice queda como
+   * pendiente. El derecho al cobro es de los nominales liquidados a más tardar en la
+   * fecha de registro (la fecha de la operación se toma como fecha de liquidación):
+   * antes de aplicar una operación del día d se procesan los registros < d, y al cierre
+   * los registros <= fecha de valuación. Si el pago todavía no se hizo, el flujo queda
+   * como cobro a recibir (pendingPayment): los precios ya cotizan ex y la valuación DCF
+   * lo excluye, así no hay doble conteo ni agujero.
    * Las amortizaciones son devolución de capital: bajan el costo del lote
    * proporcionalmente al residual amortizado y el resultado va a P&L realizado.
    */
-  const accrueCashflows = (key: string, lot: LotState, untilISO: string) => {
+  const accrueCashflows = (
+    key: string,
+    lot: LotState,
+    untilISO: string,
+    includeUntil: boolean
+  ) => {
     const val = valByTicker.get(lot.ticker);
     if (!val) return;
     const bond = val.bond;
@@ -395,7 +407,10 @@ export function computePortfolioLedgerAnalytics(params: {
 
     for (; i < cfs.length; i++) {
       const cf = cfs[i];
-      if (cf.date > untilISO || cf.date > valuationDateISO) break;
+      const { adjustedPaymentDate, recordDate } = computeFlowRecordDates(cf.date, bond);
+      const pastCutoff = includeUntil ? recordDate > untilISO : recordDate >= untilISO;
+      if (pastCutoff || recordDate > valuationDateISO) break;
+      const pendingPayment = adjustedPaymentDate > valuationDateISO;
       const amortUnits = contractualAmortUnits(bond, cf);
       const residualBefore = residualUnits;
       residualUnits -= amortUnits;
@@ -449,6 +464,9 @@ export function computePortfolioLedgerAnalytics(params: {
         amountArs: toArs(totalAmt),
         amountUsd: toUsd(totalAmt),
         detail: flow.detail,
+        recordDate,
+        paymentDate: adjustedPaymentDate,
+        pendingPayment,
       });
 
       // Bono totalmente amortizado: el lote se cierra (evita contar el capital dos veces
@@ -497,8 +515,8 @@ export function computePortfolioLedgerAnalytics(params: {
       lots.set(key, lot);
     }
 
-    // Pagos con fecha <= fecha de la operación corresponden a la tenencia previa
-    accrueCashflows(key, lot, tr.date);
+    // Registros anteriores a la liquidación de la operación corresponden a la tenencia previa
+    accrueCashflows(key, lot, tr.date, false);
 
     if (tr.side === "BUY") {
       lot.openVN += tr.nominalVN;
@@ -536,7 +554,7 @@ export function computePortfolioLedgerAnalytics(params: {
 
   // Acreditar flujos pendientes hasta la fecha de valuación
   for (const [key, lot] of lots) {
-    if (lot.isFromTrades) accrueCashflows(key, lot, valuationDateISO);
+    if (lot.isFromTrades) accrueCashflows(key, lot, valuationDateISO, true);
   }
 
   // Fusionar posiciones legacy que no tengan trades registrados
@@ -670,7 +688,12 @@ export function computePortfolioLedgerAnalytics(params: {
     const scale = lot.openVN / 100;
     const flowCurrency: "ARS" | "USD" =
       val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL" ? "USD" : "ARS";
-    for (const flow of val.projectedFlows) {
+    // Lotes con operaciones: los ex-cupón pendientes ya figuran como cobro a recibir
+    // en collectedCashflows. Posiciones sin operaciones: se suman al calendario.
+    const calendarFlows = lot.isFromTrades
+      ? val.projectedFlows
+      : [...val.projectedFlows, ...(val.exCouponFlows ?? [])];
+    for (const flow of calendarFlows) {
       const date = flow.paymentDate ?? flow.date;
       const couponAmount = flow.nominalCoupon * scale;
       const principalAmount = flow.nominalPrincipal * scale;

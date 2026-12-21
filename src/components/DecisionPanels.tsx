@@ -1,29 +1,38 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { RefreshCw, RotateCcw } from "lucide-react";
+import { RefreshCw, RotateCcw, Scissors } from "lucide-react";
 import type {
   BondCatalogItem,
   BondValuation,
+  CouponCutFlow,
   CostProfileId,
   MarketQuote,
   SwitchSimulationResult,
 } from "@/types/turbonos";
 import type { SettlementSpreadResponse } from "@/app/api/settlement-spreads/route";
 import { COST_PROFILES, oneWayCostBps } from "@/engine/executionEngine";
-import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
+import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
+import {
+  computeCouponCut,
+  firstBusinessDayOnOrAfter,
+  getCouponCutoffStatus,
+  legStatusLabel,
+} from "@/engine/couponCutEngine";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
-import { isArgBusinessDay, isArgHoliday } from "@/lib/calendarAR";
+import { addArgBusinessDays, isArgBusinessDay, isArgHoliday } from "@/lib/calendarAR";
 import {
   buildPreTradeChecklist,
   calendarDaysToNextBusinessDay,
   computeCiVs24,
   computeCiVs24Breakevens,
+  resolveCiVs24CutCashflow,
   type ChecklistStatus,
   type SignalStatus,
   type StrategySignal,
 } from "@/engine/decisionEngine";
 import { NumericInput } from "./NumericInput";
+import { CouponCutoffBadge } from "./CouponCut";
 
 const cardClass =
   "rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
@@ -228,14 +237,29 @@ function pickLegPrice(
   return null;
 }
 
+function cutoffTooltip(flows: CouponCutFlow[]): string {
+  return flows
+    .map((f) => {
+      const amount =
+        f.total !== null && f.currency !== null
+          ? `${f.isProjected ? "≈ " : ""}${f.currency === "USD" ? "USD" : "$"} ${formatNumberAR(f.total, 2)} c/100 VN`
+          : "monto sin proyectar";
+      return `Registro ${formatDateAR(f.recordDate)} · pago ${formatDateAR(f.adjustedPaymentDate)} · excluido ${amount}`;
+    })
+    .join("\n");
+}
+
 export function CiVs24Calculator({
   catalog = [],
+  valuations = [],
   quotes = {},
   caucion1dTna,
   caucion7dTna,
   defaultCostPerLegPct = 0.02,
 }: {
   catalog?: BondCatalogItem[];
+  /** Valuaciones del catálogo: aportan el flujo cortado proyectado (CER, TAMAR, DL). */
+  valuations?: BondValuation[];
   quotes?: Record<string, MarketQuote>;
   caucion1dTna: number | null;
   caucion7dTna: number | null;
@@ -375,6 +399,38 @@ export function CiVs24Calculator({
     [activeFeed, liveQuote24]
   );
 
+  // Corte de cupón: si CI cobra un flujo que 24 hs ya no cobra, C_cut se suma al precio 24 hs.
+  const selectedBond = useMemo(
+    () => catalog.find((b) => b.ticker === selectedTicker) ?? null,
+    [catalog, selectedTicker]
+  );
+  const selectedValuation = useMemo(
+    () => valuations.find((v) => v.bond.ticker === selectedTicker) ?? null,
+    [valuations, selectedTicker]
+  );
+  const couponCut = useMemo(
+    () => (selectedBond ? computeCouponCut(selectedBond, todayISO, { projectedFlows: selectedValuation ? [...selectedValuation.projectedFlows, ...(selectedValuation.exCouponFlows ?? [])] : undefined }) : null),
+    [selectedBond, selectedValuation, todayISO]
+  );
+  const cutoff = useMemo(() => {
+    if (selectedValuation?.couponCutoff) return selectedValuation.couponCutoff;
+    if (!selectedBond) return null;
+    const ciDate = firstBusinessDayOnOrAfter(todayISO);
+    return getCouponCutoffStatus(selectedBond, ciDate, ciDate, addArgBusinessDays(ciDate, 1));
+  }, [selectedValuation, selectedBond, todayISO]);
+  const fxArsPerUsd = useMemo(() => {
+    const mep = selectedBond?.tickerMEP;
+    if (!mep || !effectivePrice24) return null;
+    const usd24 = pickLegPrice(quotes[mep], "bid");
+    return usd24 && usd24 > 0 ? effectivePrice24 / usd24 : null;
+  }, [selectedBond, effectivePrice24, quotes]);
+  const cutInfo = useMemo(
+    () => resolveCiVs24CutCashflow({ cutoff, priceCurrency: "ARS", fxArsPerUsd }),
+    [cutoff, fxArsPerUsd]
+  );
+  const isSplitDay = cutInfo.hasCouponCutoff;
+  const cutAdj = cutInfo.cutCashflow ?? 0;
+
   const breakevens = useMemo(
     () =>
       effectivePrice24 && days && caucionTna !== null
@@ -384,9 +440,10 @@ export function CiVs24Calculator({
             costPerLegPct,
             caucionTnaPct: caucionTna,
             caucionCostTnaPct: caucionCostTna,
+            cutCashflow: cutAdj,
           })
         : null,
-    [effectivePrice24, days, costPerLegPct, caucionTna, caucionCostTna]
+    [effectivePrice24, days, costPerLegPct, caucionTna, caucionCostTna, cutAdj]
   );
 
   const effectivePriceCI =
@@ -411,9 +468,11 @@ export function CiVs24Calculator({
             caucionCostTnaPct: caucionCostTna,
             priceCIBid: reverseCIBid,
             price24Ask: reverse24Ask,
+            hasCouponCutoff: cutInfo.hasCouponCutoff,
+            cutCashflow: cutInfo.cutCashflow,
           })
         : null,
-    [effectivePriceCI, effectivePrice24, days, costPerLegPct, caucionTna, caucionCostTna, reverseCIBid, reverse24Ask]
+    [effectivePriceCI, effectivePrice24, days, costPerLegPct, caucionTna, caucionCostTna, reverseCIBid, reverse24Ask, cutInfo]
   );
 
   const presetRows = useMemo(
@@ -430,10 +489,12 @@ export function CiVs24Calculator({
               caucionCostTnaPct: caucionCostTna,
               priceCIBid: reverseCIBid,
               price24Ask: reverse24Ask,
+              hasCouponCutoff: cutInfo.hasCouponCutoff,
+              cutCashflow: cutInfo.cutCashflow,
             }),
           }))
         : [],
-    [effectivePriceCI, effectivePrice24, days, caucionTna, caucionCostTna, reverseCIBid, reverse24Ask]
+    [effectivePriceCI, effectivePrice24, days, caucionTna, caucionCostTna, reverseCIBid, reverse24Ask, cutInfo]
   );
 
   const hasLiveCI = marketCIPrice !== undefined;
@@ -477,6 +538,76 @@ export function CiVs24Calculator({
           </button>
         </div>
       </div>
+
+      {/* Estado de corte de cupón por plazo */}
+      {couponCut && (
+        <div
+          id="ci24-coupon-cut"
+          className={`mb-3 rounded-lg border px-3 py-2 text-[11px] text-[var(--ink-secondary)] ${
+            isSplitDay
+              ? "border-[var(--signal-neg)] bg-[var(--signal-neg-soft)]"
+              : couponCut.phase === "far"
+                ? "border-[var(--border-hairline)] bg-[var(--surface-panel)]"
+                : "border-[var(--signal-warn)] bg-[var(--signal-warn-soft)]"
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {isSplitDay ? (
+              <CouponCutoffBadge kind="cuts_today" title={cutoffTooltip(cutInfo.cutFlows)} />
+            ) : cutoff?.status === "EX_COUPON_BOTH" ? (
+              <CouponCutoffBadge kind="ex_both" title={cutoffTooltip(cutoff.cutFlows)} />
+            ) : null}
+            <span className="inline-flex items-center gap-1 font-semibold text-[var(--ink-primary)]">
+              <Scissors className="h-3 w-3" aria-hidden />
+              {selectedTicker} · pago {formatDateAR(couponCut.paymentDate)} · registro {formatDateAR(couponCut.recordDate)}
+            </span>
+            <span className="font-mono">
+              CI:{" "}
+              <strong className={couponCut.ci.status === "cum" ? "text-[var(--signal-pos)]" : "text-[var(--signal-neg)]"}>
+                {legStatusLabel(couponCut.ci.status, couponCut.includesAmortization)}
+              </strong>
+            </span>
+            <span className="font-mono">
+              24 hs:{" "}
+              <strong className={couponCut.h24.status === "cum" ? "text-[var(--signal-pos)]" : "text-[var(--signal-neg)]"}>
+                {legStatusLabel(couponCut.h24.status, couponCut.includesAmortization)}
+              </strong>
+            </span>
+            {couponCut.phase !== "far" && couponCut.phase !== "split" && (
+              <span>
+                Último día con {couponCut.includesAmortization ? "pago" : "cupón"}: 24 hs{" "}
+                {formatDateAR(couponCut.h24.lastCumTradeDate)} · CI {formatDateAR(couponCut.ci.lastCumTradeDate)}
+              </span>
+            )}
+          </div>
+          {isSplitDay && (
+            <div className="mt-1.5 space-y-1">
+              <p>
+                Hoy CI todavía cobra el {couponCut.includesAmortization ? "pago" : "cupón"} y 24 hs no. La tasa
+                implícita suma ese flujo al precio de 24 hs:
+              </p>
+              <p className="font-mono text-[var(--ink-primary)]">
+                TNA = ((P24 + C<sub>corte</sub>) / P<sub>CI</sub> − 1) × 365 / {days ?? autoDays}
+                {cutInfo.cutCashflow !== null && (
+                  <>
+                    {" "}· C<sub>corte</sub> = {formatMoney(cutInfo.cutCashflow, "ARS")} c/100 VN
+                    {cutInfo.interest !== null && cutInfo.amortization !== null && cutInfo.amortization > 0
+                      ? ` (renta ${formatNumberAR(cutInfo.interest, 2)} + amort. ${formatNumberAR(cutInfo.amortization, 2)})`
+                      : ""}
+                    {cutInfo.fxApplied !== null ? ` · TC implícito ${formatNumberAR(cutInfo.fxApplied, 2)}` : ""}
+                    {cutInfo.isProjected ? " · proyectado" : ""}
+                  </>
+                )}
+              </p>
+              <p className="text-[var(--signal-warn)]">
+                {cutInfo.cutCashflow !== null
+                  ? "El arbitraje incluye cobro de renta/amortización y riesgo de acreditación/tipo de cambio."
+                  : "No se pudo proyectar o convertir el flujo cortado: no hay señal de arbitraje de tasa."}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Selector de bono y accesos rápidos */}
       <div className="mb-3 flex flex-col gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -662,7 +793,9 @@ export function CiVs24Calculator({
           <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
             <div className="text-[10px] uppercase text-slate-400">Qué hacer</div>
             <div className="mt-0.5 text-[11px] font-semibold text-slate-800">
-              {res.direction === "buy_ci"
+              {res.cutoffUnresolved
+                ? "Sin señal: falta el flujo cortado"
+                : res.direction === "buy_ci"
                 ? "Comprar CI, vender 24 hs y fondear con caución"
                 : res.direction === "sell_ci"
                   ? "Vender CI, recomprar 24 hs y colocar en caución"

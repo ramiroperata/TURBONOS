@@ -17,6 +17,11 @@ import {
   subArgBusinessDays,
 } from "@/lib/calendarAR";
 import { dualTimeValuePV, valueEmbeddedPut } from "@/engine/optionMath";
+import {
+  computeFlowRecordDates,
+  firstBusinessDayOnOrAfter,
+  getCouponCutoffStatus,
+} from "@/engine/couponCutEngine";
 import type {
   DailySeriesPoint,
   BaseCashFlow,
@@ -983,6 +988,11 @@ export function valuateBond(params: {
   quote: MarketQuote | null;
   priceMode: PriceMode;
   valuationDateISO?: string;
+  /**
+   * Fecha de liquidación a valuar (default T+1 hábil de valuationDateISO). Se excluye
+   * del VP todo flujo con settlementDate > fecha de registro (ex-cupón).
+   */
+  settlementDateISO?: string;
   usdPriceBasis?: UsdPriceBasis;
   discountCurve?: DiscountCurveResolver;
 }): BondValuation {
@@ -994,12 +1004,15 @@ export function valuateBond(params: {
     quote,
     priceMode,
     valuationDateISO,
+    settlementDateISO,
     usdPriceBasis = "mep",
     discountCurve,
   } = params;
 
   const baseDateISO = valuationDateISO ?? getTodayBuenosAiresISO();
-  const settlementDate = getSettlementDateTPlus1(baseDateISO);
+  const settlementDate = settlementDateISO ?? getSettlementDateTPlus1(baseDateISO);
+  // Rueda de concertación (CI liquida en el día): un flujo pagado hasta esta fecha ya no existe.
+  const ciDate = firstBusinessDayOnOrAfter(baseDateISO);
 
   const isUsdBond = bond.type === "HARD_DOLLAR" || bond.type === "BOPREAL";
   const displayCurrency: "ARS" | "USD" = isUsdBond ? "USD" : "ARS";
@@ -1262,14 +1275,24 @@ export function valuateBond(params: {
   };
 
   const projectedFlows: ProjectedCashFlow[] = [];
+  const exCouponFlows: ProjectedCashFlow[] = [];
   let dualPayoff: DualPayoffBreakdown | undefined;
 
   for (const flow of bond.cashflows) {
-    const paymentDate = adjustFollowingBusinessDay(flow.date);
+    const { adjustedPaymentDate: paymentDate, recordDate } = computeFlowRecordDates(
+      flow.date,
+      bond
+    );
     const daysFromSettlement = diffCalendarDays(settlementDate, paymentDate);
-    if (daysFromSettlement <= 0) continue;
+    // Cobra el flujo quien liquida a más tardar en la fecha de registro.
+    const payable = settlementDate <= recordDate && daysFromSettlement > 0;
+    // Ex-cupón: la liquidación ya no lo cobra pero el pago todavía no se hizo.
+    if (!payable && paymentDate <= ciDate) continue;
+    const dualPayoffBefore = dualPayoff;
 
-    const discountFactor = useNonFlatCurve
+    const discountFactor = !payable
+      ? 0
+      : useNonFlatCurve
       ? isUsdBond
         ? discountCurve.getUsdDiscountFactor(
             daysFromSettlement,
@@ -1417,9 +1440,10 @@ export function valuateBond(params: {
 
     const presentValue = nominalAmount * discountFactor;
 
-    projectedFlows.push({
+    const projected: ProjectedCashFlow = {
       date: flow.date,
       paymentDate,
+      recordDate,
       label: getAutoFlowLabel(bond, flow, nominalPrincipal, nominalCoupon),
       daysFromSettlement,
       nominalPrincipal,
@@ -1428,8 +1452,18 @@ export function valuateBond(params: {
       projectionDetail,
       discountFactor,
       presentValue,
-    });
+    };
+    if (payable) {
+      projectedFlows.push(projected);
+    } else {
+      // Fuera del VP: no debe pisar el desglose dual del flujo valuado.
+      dualPayoff = dualPayoffBefore;
+      exCouponFlows.push({ ...projected, exCoupon: true });
+    }
   }
+  const couponCutoff = getCouponCutoffStatus(bond, ciDate, ciDate, settlementDate, {
+    projectedFlows: exCouponFlows,
+  });
 
   // VP de los flujos sin opcionalidad (bono "straight")
   const straightPresentValue = projectedFlows.reduce((sum, f) => sum + f.presentValue, 0);
@@ -1559,8 +1593,11 @@ export function valuateBond(params: {
   // Flujos contractuales futuros (para interés corrido, valor técnico, TIR real y TIR A3500)
   const futureContractualIndices: number[] = [];
   for (let i = 0; i < bond.cashflows.length; i++) {
-    const payDate = adjustFollowingBusinessDay(bond.cashflows[i].date);
-    if (diffCalendarDays(settlementDate, payDate) > 0) {
+    const { adjustedPaymentDate: payDate, recordDate } = computeFlowRecordDates(
+      bond.cashflows[i].date,
+      bond
+    );
+    if (diffCalendarDays(settlementDate, payDate) > 0 && settlementDate <= recordDate) {
       futureContractualIndices.push(i);
     }
   }
@@ -1837,6 +1874,8 @@ export function valuateBond(params: {
     embeddedOptionValuePV,
     embeddedOptionKind,
     projectedFlows,
+    exCouponFlows,
+    couponCutoff,
     relevantMonths,
   };
 }
