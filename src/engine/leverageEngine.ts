@@ -2,7 +2,8 @@ import { IVA_RATE } from "./executionEngine";
 
 /**
  * Apalancamiento con caución tomadora en BYMA.
- * - CFT: TNA de caución + comisión del ALyC + gasto de administración de garantías (0,045% cada 30 días,
+ * - TNA tomadora: colocadora publicada + margen tomador (spread de mercado, sin comisiones).
+ * - CFT: TNA tomadora + comisión del ALyC + gasto de administración de garantías (0,045% cada 30 días,
  *   prorrateable), con IVA sobre los gastos (los intereses de caución no llevan IVA).
  * - Margin call: con activos A, pasivo al vencimiento L y aforo a, la caída de precios que obliga a reponer
  *   garantías es d* = 1 − L / (A·a).
@@ -15,8 +16,10 @@ export interface LeverageInputs {
   leverage: number;
   /** TEA del activo comprado (%). */
   assetTeaPct: number;
-  /** TNA de la caución tomadora (%). */
+  /** TNA de la caución colocadora (%). */
   caucionTnaPct: number;
+  /** Puntos de TNA sobre la colocadora para tomar (default 0). */
+  takerMarginPct?: number;
   /** Comisión del ALyC sobre la caución, expresada como TNA (%). */
   brokerTnaPct: number;
   /** Gasto de administración de garantías cada 30 días (%). */
@@ -27,7 +30,7 @@ export interface LeverageInputs {
   haircutFactor: number;
 }
 
-export const DEFAULT_LEVERAGE: Omit<LeverageInputs, "assetTeaPct" | "caucionTnaPct"> = {
+export const DEFAULT_LEVERAGE: Omit<LeverageInputs, "assetTeaPct" | "caucionTnaPct" | "takerMarginPct"> = {
   equity: 10_000_000,
   leverage: 1.5,
   brokerTnaPct: 2,
@@ -66,9 +69,14 @@ export interface LeverageResult {
   carrySpreadPct: number;
 }
 
-export function computeCaucionCft(i: Pick<LeverageInputs, "caucionTnaPct" | "brokerTnaPct" | "guaranteeFeePct30d">): number {
+/** TNA que paga quien toma caución: colocadora + margen tomador. */
+export function takerCaucionTna(placementTnaPct: number, takerMarginPct = 0): number {
+  return placementTnaPct + Math.max(0, takerMarginPct);
+}
+
+export function computeCaucionCft(i: Pick<LeverageInputs, "caucionTnaPct" | "takerMarginPct" | "brokerTnaPct" | "guaranteeFeePct30d">): number {
   const guaranteeTna = i.guaranteeFeePct30d * (365 / 30);
-  return i.caucionTnaPct + (i.brokerTnaPct + guaranteeTna) * (1 + IVA_RATE);
+  return takerCaucionTna(i.caucionTnaPct, i.takerMarginPct) + (i.brokerTnaPct + guaranteeTna) * (1 + IVA_RATE);
 }
 
 export function computeLeverage(i: LeverageInputs, stressAforoPts = 10): LeverageResult {

@@ -8,7 +8,7 @@ import {
   serializeBackup,
 } from "@/lib/portfolioBackup";
 import remJson from "@/data/rem_defaults.json";
-import { parseGlobalScenario } from "@/lib/storage";
+import { parseCaucionTakerMargin, parseGlobalScenario } from "@/lib/storage";
 import type { AlertRule, PortfolioTrade, RemDefaults } from "@/types/turbonos";
 
 const rem = remJson as RemDefaults;
@@ -326,5 +326,40 @@ describe("alertas y plazo de liquidación en el respaldo", () => {
     expect(res.data.portfolioTrades[0].settlementTerm).toBeUndefined();
     expect(res.data.portfolioTrades[0].settlementDate).toBeUndefined();
     expect(res.warnings.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("margen tomador de la caución", () => {
+  it("round-trip y restauración solo con la casilla de ajustes tildada", () => {
+    const payload = createBackupPayload({ portfolioTrades: trades, caucionTakerMarginPct: 2.25 });
+    const res = parseAndValidateBackup(serializeBackup(payload));
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.caucionTakerMarginPct).toBe(2.25);
+    expect(selectSettingsToRestore(res.data, true).caucionTakerMarginPct).toBe(2.25);
+    expect(selectSettingsToRestore(res.data, false)).toEqual({});
+  });
+
+  it("un backup viejo sin margen sigue siendo válido", () => {
+    const res = parseAndValidateBackup(payloadText());
+    expect(res.ok && res.warnings).toEqual([]);
+    expect(res.ok && "caucionTakerMarginPct" in res.data).toBe(false);
+  });
+
+  it("acota fuera de [0, 15] y descarta lo que no es número, con advertencia", () => {
+    for (const [raw, expected] of [[40, 15], [-1, 0], ["2", undefined]] as const) {
+      const res = parseAndValidateBackup(payloadText({ caucionTakerMarginPct: raw }));
+      expect(res.ok).toBe(true);
+      if (!res.ok) continue;
+      expect(res.data.caucionTakerMarginPct).toBe(expected);
+      expect(res.warnings).toHaveLength(1);
+    }
+  });
+
+  it("lectura guardada: default 1,5 sin dato o con dato roto, 0 es válido", () => {
+    expect(parseCaucionTakerMargin(null)).toBe(1.5);
+    expect(parseCaucionTakerMargin("{roto")).toBe(1.5);
+    expect(parseCaucionTakerMargin("0")).toBe(0);
+    expect(parseCaucionTakerMargin("99")).toBe(15);
   });
 });

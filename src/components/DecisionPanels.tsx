@@ -5,6 +5,7 @@ import { RefreshCw, RotateCcw, Scissors } from "lucide-react";
 import type {
   BondCatalogItem,
   BondValuation,
+  CaucionRates,
   CouponCutFlow,
   CurveCalibrationReport,
   CostProfileId,
@@ -33,6 +34,7 @@ import {
   type SignalStatus,
   type StrategySignal,
 } from "@/engine/decisionEngine";
+import { CaucionTakerBreakdown, CaucionTakerMarginField, useCaucionTakerMargin } from "./CaucionTakerMargin";
 import { NumericInput } from "./NumericInput";
 import { CouponCutoffBadge } from "./CouponCut";
 import { SignalThresholdsEditor } from "./SignalThresholdsEditor";
@@ -300,6 +302,7 @@ export function CiVs24Calculator({
   quotes = {},
   caucion1dTna,
   caucion7dTna,
+  caucionSource = null,
   defaultCostPerLegPct = 0.02,
 }: {
   catalog?: BondCatalogItem[];
@@ -308,6 +311,7 @@ export function CiVs24Calculator({
   quotes?: Record<string, MarketQuote>;
   caucion1dTna: number | null;
   caucion7dTna: number | null;
+  caucionSource?: CaucionRates["source"] | null;
   /** Costo por punta del perfil de costos activo (en %). */
   defaultCostPerLegPct?: number;
 }) {
@@ -362,6 +366,7 @@ export function CiVs24Calculator({
   const defaultCaucion = caucion1dTna ?? caucion7dTna ?? null;
   const [caucionOverride, setCaucionOverride] = useState<number | undefined>(undefined);
   const caucionTna = caucionOverride ?? defaultCaucion;
+  const takerMarginPct = useCaucionTakerMargin();
   const [caucionCostTna, setCaucionCostTna] = useState<number>(DEFAULT_CAUCION_COST_TNA_PCT);
 
   const [settlementFeed, setSettlementFeed] = useState<SettlementSpreadResponse | null>(null);
@@ -485,10 +490,11 @@ export function CiVs24Calculator({
             costPerLegPct,
             caucionTnaPct: caucionTna,
             caucionCostTnaPct: caucionCostTna,
+            caucionTakerMarginPct: takerMarginPct,
             cutCashflow: cutAdj,
           })
         : null,
-    [effectivePrice24, days, costPerLegPct, caucionTna, caucionCostTna, cutAdj]
+    [effectivePrice24, days, costPerLegPct, caucionTna, caucionCostTna, takerMarginPct, cutAdj]
   );
 
   const effectivePriceCI =
@@ -511,13 +517,14 @@ export function CiVs24Calculator({
             costPerLegPct,
             caucionTnaPct: caucionTna,
             caucionCostTnaPct: caucionCostTna,
+            caucionTakerMarginPct: takerMarginPct,
             priceCIBid: reverseCIBid,
             price24Ask: reverse24Ask,
             hasCouponCutoff: cutInfo.hasCouponCutoff,
             cutCashflow: cutInfo.cutCashflow,
           })
         : null,
-    [effectivePriceCI, effectivePrice24, days, costPerLegPct, caucionTna, caucionCostTna, reverseCIBid, reverse24Ask, cutInfo]
+    [effectivePriceCI, effectivePrice24, days, costPerLegPct, caucionTna, caucionCostTna, takerMarginPct, reverseCIBid, reverse24Ask, cutInfo]
   );
 
   const presetRows = useMemo(
@@ -532,6 +539,7 @@ export function CiVs24Calculator({
               costPerLegPct: p.costPerLegPct,
               caucionTnaPct: caucionTna,
               caucionCostTnaPct: caucionCostTna,
+              caucionTakerMarginPct: takerMarginPct,
               priceCIBid: reverseCIBid,
               price24Ask: reverse24Ask,
               hasCouponCutoff: cutInfo.hasCouponCutoff,
@@ -539,7 +547,7 @@ export function CiVs24Calculator({
             }),
           }))
         : [],
-    [effectivePriceCI, effectivePrice24, days, caucionTna, caucionCostTna, reverseCIBid, reverse24Ask, cutInfo]
+    [effectivePriceCI, effectivePrice24, days, caucionTna, caucionCostTna, takerMarginPct, reverseCIBid, reverse24Ask, cutInfo]
   );
 
   const hasLiveCI = marketCIPrice !== undefined;
@@ -720,7 +728,7 @@ export function CiVs24Calculator({
       </div>
 
       {/* Inputs editables */}
-      <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4 lg:grid-cols-7">
         <label className="space-y-1">
           <span className="flex items-center justify-between text-[10px] uppercase text-[var(--ink-muted)]">
             <span>Precio CI (ask)</span>
@@ -752,15 +760,16 @@ export function CiVs24Calculator({
           <NumericInput value={days} onChange={setDays} decimals={0} min={1} ariaLabel="Días corridos" />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Caución TNA</span>
+          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Colocadora TNA</span>
           <NumericInput
             value={caucionTna ?? undefined}
             onChange={setCaucionOverride}
             decimals={2}
             suffix="%"
-            ariaLabel="Caución TNA"
+            ariaLabel="Caución colocadora TNA"
           />
         </label>
+        <CaucionTakerMarginField value={takerMarginPct} />
         <label className="space-y-1">
           <span className="text-[10px] uppercase text-[var(--ink-muted)]">Costo por punta</span>
           <NumericInput
@@ -771,7 +780,7 @@ export function CiVs24Calculator({
             ariaLabel="Costo por punta"
           />
         </label>
-        <label className="space-y-1" title="Arancel del broker y derechos de mercado de la caución, en puntos de TNA: tomar cuesta caución + costo y colocar rinde caución − costo.">
+        <label className="space-y-1" title="Arancel del broker y derechos de mercado de la caución, en puntos de TNA: tomar cuesta tomadora + costo y colocar rinde colocadora − costo.">
           <span className="text-[10px] uppercase text-[var(--ink-muted)]">Costo caución</span>
           <NumericInput
             value={caucionCostTna}
@@ -782,6 +791,14 @@ export function CiVs24Calculator({
           />
         </label>
       </div>
+
+      {caucionTna !== null && (
+        <CaucionTakerBreakdown
+          placementTnaPct={caucionTna}
+          takerMarginPct={takerMarginPct}
+          source={caucionOverride === undefined ? caucionSource : null}
+        />
+      )}
 
       {/* Puntas de equilibrio CI */}
       {breakevens && (

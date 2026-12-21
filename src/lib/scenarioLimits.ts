@@ -87,6 +87,22 @@ export function isValidMonthKey(k: string): boolean {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(k);
 }
 
+// ─── Margen de la caución tomadora ───────────────────────────────────────────
+
+/**
+ * Puntos de TNA que se suman a la caución colocadora (única punta publicada) para estimar
+ * la tomadora: bid-ask de pantalla y derechos de mercado no modelados por separado.
+ */
+export const DEFAULT_CAUCION_TAKER_MARGIN_PCT = 1.5;
+export const CAUCION_TAKER_MARGIN_LIMITS = [0, 15] as const;
+
+/** Margen acotado al rango admisible; null si no es un número. */
+export function sanitizeCaucionTakerMargin(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const [min, max] = CAUCION_TAKER_MARGIN_LIMITS;
+  return Math.min(max, Math.max(min, value));
+}
+
 // ─── Umbrales del semáforo de estrategias ────────────────────────────────────
 
 

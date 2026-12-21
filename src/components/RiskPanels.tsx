@@ -12,7 +12,7 @@ import {
 } from "recharts";
 import emComparablesData from "@/data/em_comparables.json";
 import historyAnchorsData from "@/data/history_anchors.json";
-import type { BondValuation, UstCurvePoint } from "@/types/turbonos";
+import type { BondValuation, CaucionRates, UstCurvePoint } from "@/types/turbonos";
 import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import {
   DEFAULT_EXIT_YIELDS,
@@ -28,6 +28,7 @@ import {
   computeLeverage,
   leverageGrid,
 } from "@/engine/leverageEngine";
+import { CaucionTakerBreakdown, CaucionTakerMarginField, useCaucionTakerMargin } from "./CaucionTakerMargin";
 import { NumericInput } from "./NumericInput";
 
 const DEFAULT_UST_CURVE = (historyAnchorsData as { ustCurve: UstCurvePoint[] }).ustCurve;
@@ -477,10 +478,12 @@ export function LeveragePanel({
   valuations,
   caucion7dTna,
   caucion30dTna,
+  caucionSource = null,
 }: {
   valuations: BondValuation[];
   caucion7dTna: number | null;
   caucion30dTna: number | null;
+  caucionSource?: CaucionRates["source"] | null;
 }) {
   const assets = useMemo(
     () =>
@@ -502,12 +505,14 @@ export function LeveragePanel({
   const defaultCaucion = (days >= 20 ? caucion30dTna : caucion7dTna) ?? caucion7dTna ?? caucion30dTna ?? 22;
   const [caucionOverride, setCaucionOverride] = useState<number | undefined>(undefined);
   const caucionTnaPct = caucionOverride ?? defaultCaucion;
+  const takerMarginPct = useCaucionTakerMargin();
 
   const inputs = {
     equity,
     leverage,
     assetTeaPct,
     caucionTnaPct,
+    takerMarginPct,
     brokerTnaPct,
     guaranteeFeePct30d: DEFAULT_LEVERAGE.guaranteeFeePct30d,
     days,
@@ -529,7 +534,7 @@ export function LeveragePanel({
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4 lg:grid-cols-8">
+      <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4 lg:grid-cols-9">
         <label className="col-span-2 space-y-1">
           <span className="text-[10px] uppercase text-[var(--ink-muted)]">Activo</span>
           <select
@@ -565,14 +570,20 @@ export function LeveragePanel({
           <NumericInput value={days} onChange={(v) => v !== undefined && v >= 1 && setDays(Math.round(v))} decimals={0} ariaLabel="Plazo de la caución" />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Caución TNA</span>
-          <NumericInput value={caucionTnaPct} onChange={setCaucionOverride} decimals={2} suffix="%" ariaLabel="Caución TNA" />
+          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Colocadora TNA</span>
+          <NumericInput value={caucionTnaPct} onChange={setCaucionOverride} decimals={2} suffix="%" ariaLabel="Caución colocadora TNA" />
         </label>
+        <CaucionTakerMarginField value={takerMarginPct} />
         <label className="space-y-1">
           <span className="text-[10px] uppercase text-[var(--ink-muted)]">Comisión ALyC</span>
           <NumericInput value={brokerTnaPct} onChange={(v) => v !== undefined && setBrokerTnaPct(v)} decimals={2} suffix="% TNA" ariaLabel="Comisión del ALyC" />
         </label>
       </div>
+      <CaucionTakerBreakdown
+        placementTnaPct={caucionTnaPct}
+        takerMarginPct={takerMarginPct}
+        source={caucionOverride === undefined ? caucionSource : null}
+      />
       <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[var(--ink-muted)]">
         <span>Aforo</span>
         {AFORO_PRESETS.map((p) => (
