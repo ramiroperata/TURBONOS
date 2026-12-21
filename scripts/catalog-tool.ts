@@ -257,9 +257,13 @@ async function main(): Promise<number> {
 }
 
 main().then(
-  (code) => process.exit(code),
+  (code) => {
+    // exitCode en lugar de process.exit(): en Windows (Node 24) cortar el proceso con
+    // sockets keep-alive de fetch abiertos dispara un assert de libuv y sale con 127.
+    process.exitCode = code;
+  },
   (e: unknown) => {
     console.error(String(e instanceof Error ? e.message : e));
-    process.exit(1);
+    process.exitCode = 1;
   }
 );
