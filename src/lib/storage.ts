@@ -2,9 +2,13 @@ import {
   inScenarioRange,
   isValidTickerKey,
   sanitizeLongEndSpreadBps,
+  sanitizeAlertHistory,
+  sanitizeAlertRules,
   sanitizeSignalThresholds,
 } from "@/lib/scenarioLimits";
 import type {
+  AlertRule,
+  AlertTriggerEvent,
   DiscountCurveMode,
   ExecutionCostConfig,
   GlobalScenarioOverrides,
@@ -62,6 +66,9 @@ const SYNTHETICS_OVERRIDES_KEY = "turbonos:v1:synthetics_rofex_overrides";
 const UI_PREFS_KEY = "turbonos:v1:ui_prefs";
 const UPCOMING_AUCTION_KEY = UPCOMING_AUCTION_STORAGE_KEY;
 const SIGNAL_THRESHOLDS_KEY = "turbonos:v2:signal_thresholds";
+export const ALERTS_KEY = "turbonos:v2:alerts";
+export const ALERT_HISTORY_KEY = "turbonos:v2:alert_history";
+const ALERT_DESKTOP_NOTIFY_KEY = "turbonos:v2:alert_desktop_notify";
 const EPSILON = 1e-6;
 
 export const DEFAULT_EXECUTION_COSTS: ExecutionCostConfig = {
@@ -107,6 +114,9 @@ export function subscribeStorage(listener: Listener): () => void {
         e.key === UI_PREFS_KEY ||
         e.key === UPCOMING_AUCTION_KEY ||
         e.key === SIGNAL_THRESHOLDS_KEY ||
+        e.key === ALERTS_KEY ||
+        e.key === ALERT_HISTORY_KEY ||
+        e.key === ALERT_DESKTOP_NOTIFY_KEY ||
         e.key === null
       ) {
         listener();
@@ -903,6 +913,12 @@ export function parsePortfolioTrades(raw: string | null): PortfolioTrade[] {
         feePct,
         fxMepAtTrade,
         notes: typeof t.notes === "string" ? t.notes : undefined,
+        ...(t.settlementTerm === "CI" || t.settlementTerm === "24H"
+          ? { settlementTerm: t.settlementTerm }
+          : {}),
+        ...(typeof t.settlementDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t.settlementDate)
+          ? { settlementDate: t.settlementDate }
+          : {}),
       });
     }
     return out.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -991,4 +1007,70 @@ export function saveSignalThresholdOverrides(overrides: Partial<SignalThresholds
   } catch {
     // Ignorar
   }
+}
+
+// ─── Alertas operativas ──────────────────────────────────────────────────────
+
+function readRawKey(key: string): string | null {
+  if (!isBrowser()) return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeKey(key: string, value: string | null): void {
+  if (!isBrowser()) return;
+  try {
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}
+
+export function readRawAlertRules(): string | null {
+  return readRawKey(ALERTS_KEY);
+}
+
+export function parseAlertRules(raw: string | null): AlertRule[] {
+  if (!raw) return [];
+  try {
+    return sanitizeAlertRules(JSON.parse(raw)).rules;
+  } catch {
+    return [];
+  }
+}
+
+export function saveAlertRules(rules: AlertRule[]): void {
+  const clean = sanitizeAlertRules(rules).rules;
+  writeKey(ALERTS_KEY, clean.length > 0 ? JSON.stringify(clean) : null);
+}
+
+export function readRawAlertHistory(): string | null {
+  return readRawKey(ALERT_HISTORY_KEY);
+}
+
+export function parseAlertHistory(raw: string | null): AlertTriggerEvent[] {
+  if (!raw) return [];
+  try {
+    return sanitizeAlertHistory(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function saveAlertHistory(history: AlertTriggerEvent[]): void {
+  const clean = sanitizeAlertHistory(history);
+  writeKey(ALERT_HISTORY_KEY, clean.length > 0 ? JSON.stringify(clean) : null);
+}
+
+export function readRawAlertDesktopNotify(): string | null {
+  return readRawKey(ALERT_DESKTOP_NOTIFY_KEY);
+}
+
+export function saveAlertDesktopNotify(enabled: boolean): void {
+  writeKey(ALERT_DESKTOP_NOTIFY_KEY, enabled ? "1" : null);
 }

@@ -4,11 +4,12 @@ import {
   createBackupPayload,
   mergePortfolioTrades,
   parseAndValidateBackup,
+  selectSettingsToRestore,
   serializeBackup,
 } from "@/lib/portfolioBackup";
 import remJson from "@/data/rem_defaults.json";
 import { parseGlobalScenario } from "@/lib/storage";
-import type { PortfolioTrade, RemDefaults } from "@/types/turbonos";
+import type { AlertRule, PortfolioTrade, RemDefaults } from "@/types/turbonos";
 
 const rem = remJson as RemDefaults;
 
@@ -247,5 +248,83 @@ describe("mergePortfolioTrades", () => {
     const res = mergePortfolioTrades([], trades);
     expect(res).toMatchObject({ addedCount: 2, skippedDuplicates: 0 });
     expect(res.merged).toHaveLength(2);
+  });
+});
+
+describe("alertas y plazo de liquidación en el respaldo", () => {
+  const alerts: AlertRule[] = [
+    {
+      id: "a1",
+      type: "PAIR_SPREAD_BPS",
+      enabled: true,
+      tickerA: "AL30",
+      tickerB: "GD30",
+      operator: "ABOVE",
+      threshold: 150,
+      cooldownMinutes: 30,
+      onlyFreshQuotes: true,
+      createdAt: "2026-12-20T10:00:00.000Z",
+    },
+    {
+      id: "a2",
+      type: "MARKET_METRIC",
+      enabled: false,
+      marketMetric: "EMBI_BPS",
+      operator: "BELOW",
+      threshold: 600,
+      cooldownMinutes: 60,
+      onlyFreshQuotes: false,
+      createdAt: "2026-12-20T10:05:00.000Z",
+      lastTriggeredAt: "2026-12-20T12:00:00.000Z",
+    },
+  ];
+
+  it("round-trip exacto con alertas y operaciones con plazo", () => {
+    const payload = createBackupPayload({
+      portfolioTrades: [{ ...trades[0], settlementTerm: "24H" }, { ...trades[1], settlementDate: "2026-12-02" }],
+      alerts,
+      now: new Date("2026-12-20T22:00:00Z"),
+    });
+    const res = parseAndValidateBackup(serializeBackup(payload));
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data).toEqual(payload);
+    expect(res.data.alerts).toEqual(alerts);
+    expect(res.warnings).toEqual([]);
+  });
+
+  it("un backup viejo sin alertas sigue siendo válido y no trae alertas", () => {
+    const res = parseAndValidateBackup(payloadText());
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.alerts).toBeUndefined();
+    expect(selectSettingsToRestore(res.data, true).alerts).toBeUndefined();
+  });
+
+  it("descarta alertas inválidas con advertencia sin rechazar el respaldo", () => {
+    const res = parseAndValidateBackup(
+      payloadText({ alerts: [...alerts, { ...alerts[0], id: "mala", threshold: "x" }] })
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.alerts?.map((a) => a.id)).toEqual(["a1", "a2"]);
+    expect(res.warnings.some((w) => w.startsWith("Alertas:"))).toBe(true);
+  });
+
+  it("las alertas solo se restauran con la casilla de ajustes tildada", () => {
+    const res = parseAndValidateBackup(payloadText({ alerts }));
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(selectSettingsToRestore(res.data, false)).toEqual({});
+    expect(selectSettingsToRestore(res.data, true).alerts).toEqual(alerts);
+  });
+
+  it("plazo de liquidación inválido se ignora con advertencia", () => {
+    const res = parseAndValidateBackup(withTrade({ settlementTerm: "48H", settlementDate: "2026-11-01" }));
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.portfolioTrades[0].settlementTerm).toBeUndefined();
+    expect(res.data.portfolioTrades[0].settlementDate).toBeUndefined();
+    expect(res.warnings.length).toBeGreaterThanOrEqual(2);
   });
 });

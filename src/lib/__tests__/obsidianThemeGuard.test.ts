@@ -20,6 +20,10 @@ function stripComments(source: string): string {
 const FORBIDDEN: Array<{ label: string; pattern: RegExp }> = [
   { label: "#0F4C81", pattern: /#0F4C81/gi },
   { label: "bg-white", pattern: /(?<![\w-])bg-white(?![\w-])/g },
+  { label: "bg-slate", pattern: /(?<![\w-])bg-slate-/g },
+  { label: "bg-gray", pattern: /(?<![\w-])bg-gray-/g },
+  { label: "text-slate", pattern: /(?<![\w-])text-slate-/g },
+  { label: "border-slate", pattern: /(?<![\w-])border-slate-/g },
 ];
 
 describe("guardia del tema Obsidiana en src/components", () => {

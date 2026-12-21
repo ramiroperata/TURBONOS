@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   Activity,
+  CalendarDays,
   Download,
   ListOrdered,
   Plug,
@@ -42,6 +43,7 @@ import { buildPortfolioCsv, triggerCsvDownload } from "@/lib/exportCsv";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct, formatShortDateAR, formatAxisCompact } from "@/lib/format";
 import { NumericInput } from "./NumericInput";
 import { PortfolioBackupControls } from "./PortfolioBackupControls";
+import { PortfolioCashflowPanel } from "./PortfolioCashflowPanel";
 
 interface PortfolioViewProps {
   positions: PortfolioPosition[];
@@ -62,7 +64,7 @@ interface PortfolioViewProps {
   onSelectBond: (ticker: string) => void;
 }
 
-type PortfolioTab = "summary" | "trades" | "risk";
+type PortfolioTab = "summary" | "cashflows" | "trades" | "risk";
 
 const CARD =
   "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[var(--shadow-card)]";
@@ -220,6 +222,7 @@ export function PortfolioView({
             {(
               [
                 { key: "summary", label: "Resumen", icon: Wallet },
+                { key: "cashflows", label: "Mis cobros", icon: CalendarDays },
                 { key: "trades", label: `Operaciones (${trades.length})`, icon: ListOrdered },
                 { key: "risk", label: "Riesgo y Estrés", icon: ShieldAlert },
               ] as const
@@ -787,6 +790,17 @@ export function PortfolioView({
             </div>
           </div>
         </div>
+      )}
+
+      {activeTab === "cashflows" && (
+        <PortfolioCashflowPanel
+          trades={trades}
+          positions={positions}
+          valuations={valuations}
+          valuationDateISO={valuationDateISO}
+          mepRate={liveFx.mep}
+          onSelectBond={onSelectBond}
+        />
       )}
 
       {/* TAB 3: Riesgo y Estrés */}

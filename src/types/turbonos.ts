@@ -1332,7 +1332,16 @@ export interface PortfolioTrade {
   /** Tipo de cambio MEP histórico en la fecha de la operación (para no mezclar FX con P&L de precio) */
   fxMepAtTrade: number;
   notes?: string;
+  /**
+   * Plazo de liquidación. Sin dato se toma CI (la fecha de la operación es la de
+   * liquidación), igual que el libro de cartera.
+   */
+  settlementTerm?: TradeSettlementTerm;
+  /** Fecha de liquidación explícita (YYYY-MM-DD); prevalece sobre el plazo. */
+  settlementDate?: string;
 }
+
+export type TradeSettlementTerm = "CI" | "24H";
 
 export interface CollectedCashflowItem {
   date: string;
@@ -1774,4 +1783,120 @@ export interface NelsonSiegelFitMetrics {
   tau: number;
   lowNodeCountWarning: boolean;
   highFitErrorWarning: boolean;
+}
+
+// ─── Calendario personal de cobros ───────────────────────────────────────────
+
+/**
+ * CONTRACTUAL: monto fijo por contrato (tasa fija, hard dollar, BOPREAL o CER ya publicado).
+ * PROJECTED: monto que depende del escenario (CER, TAMAR, A3500, duales).
+ * CONFIRMED_EX_COUPON: la fecha de registro ya pasó con tenencia elegible y el pago está pendiente.
+ */
+export type PortfolioCashflowStatus = "CONTRACTUAL" | "PROJECTED" | "CONFIRMED_EX_COUPON";
+
+export interface PortfolioCashflowEvent {
+  ticker: string;
+  bondName: string;
+  family: string;
+  /** Fecha de pago ajustada (Following, hábiles AR). */
+  paymentDate: string;
+  /** Fecha contractual del flujo en el catálogo. */
+  contractualDate: string;
+  /** Fecha de registro: cobran los nominales liquidados a más tardar este día. */
+  recordDate: string;
+  /** Moneda contractual de pago (no la especie con la que se compró). */
+  currency: "ARS" | "USD";
+  eligibleNominals: number;
+  interestAmount: number;
+  amortizationAmount: number;
+  totalAmount: number;
+  status: PortfolioCashflowStatus;
+  /** true si el monto sale de una proyección del escenario. */
+  isProjected: boolean;
+  /** Detalle de la proyección (índice usado), tomado del motor DCF. */
+  projectionDetail?: string;
+}
+
+export interface CurrencySplitTotals {
+  arsInterest: number;
+  arsAmortization: number;
+  arsTotal: number;
+  usdInterest: number;
+  usdAmortization: number;
+  usdTotal: number;
+  /** usdTotal + arsTotal / MEP, solo si se informó un MEP > 0. */
+  totalUsdEquivalent?: number;
+}
+
+export interface PortfolioCashflowMonthBucket extends CurrencySplitTotals {
+  /** YYYY-MM */
+  month: string;
+  eventCount: number;
+}
+
+export interface PortfolioCashflowWindows {
+  next30Days: CurrencySplitTotals;
+  next90Days: CurrencySplitTotals;
+  next12Months: CurrencySplitTotals;
+  allFuture: CurrencySplitTotals;
+}
+
+export interface PortfolioCashflowCalendar {
+  todayDate: string;
+  events: PortfolioCashflowEvent[];
+  monthlyBuckets: PortfolioCashflowMonthBucket[];
+  windows: PortfolioCashflowWindows;
+  mepRate: number | null;
+}
+
+// ─── Alertas operativas ──────────────────────────────────────────────────────
+
+export type AlertRuleType = "BOND_METRIC" | "PAIR_SPREAD_BPS" | "MARKET_METRIC";
+export type BondAlertMetric = "TIR" | "TEM" | "PRICE_MID" | "PARITY" | "EDGE_LONG" | "EDGE_SHORT";
+export type MarketAlertMetric = "MEP" | "CCL" | "CANJE_PCT" | "BRECHA_PCT" | "EMBI_BPS";
+export type AlertOperator = "ABOVE" | "BELOW";
+
+export interface AlertRule {
+  id: string;
+  label?: string;
+  type: AlertRuleType;
+  enabled: boolean;
+  /** BOND_METRIC */
+  ticker?: string;
+  bondMetric?: BondAlertMetric;
+  /** PAIR_SPREAD_BPS: (TIR_A − TIR_B) en pb de TIR. */
+  tickerA?: string;
+  tickerB?: string;
+  /** MARKET_METRIC */
+  marketMetric?: MarketAlertMetric;
+  operator: AlertOperator;
+  threshold: number;
+  cooldownMinutes: number;
+  /** true: también pausa con puntas abiertas (WIDE). STALE/CROSSED/ONE_SIDED/MISSING pausan siempre. */
+  onlyFreshQuotes: boolean;
+  createdAt: string;
+  lastTriggeredAt?: string;
+}
+
+export interface AlertTriggerEvent {
+  id: string;
+  ruleId: string;
+  ruleSummary: string;
+  triggeredAt: string;
+  observedValue: number;
+  threshold: number;
+  unit: string;
+  read: boolean;
+  qualityNote?: string;
+}
+
+export type AlertRuleStatus = "WATCHING" | "TRIGGERED" | "COOLDOWN" | "PAUSED_QUALITY" | "DISABLED";
+
+export interface AlertRuleEvaluation {
+  ruleId: string;
+  status: AlertRuleStatus;
+  currentValue: number | null;
+  /** currentValue − threshold, en la unidad de la regla. */
+  distanceToThreshold: number | null;
+  pauseReason?: string;
 }
