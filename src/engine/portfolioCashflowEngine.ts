@@ -5,6 +5,9 @@
  * dcfEngine (CER 16→15, TAMAR, A3500, fecha de registro de couponCutEngine) y los
  * escala por los nominales que tenían derecho al cobro en la fecha de registro.
  *
+ * Incluye los flujos ex-cupón y los pendientes de pago en fin de semana o feriado
+ * (pendingPaymentFlows), que quedan fuera del VP pero la tenencia registrada cobra.
+ *
  * Elegibilidad: cobra el flujo el lote liquidado a más tardar en la fecha de
  * registro. Sin liquidación explícita, CI liquida el día de la operación y 24 hs
  * el hábil siguiente. Las ventas liquidadas hasta el registro restan, con piso 0
@@ -204,7 +207,17 @@ export function computePortfolioCashflowCalendar(
     const moves = movesByTicker.get(ticker) ?? emptyMoves;
     const legacy = legacyByTicker.get(ticker) ?? 0;
 
-    for (const flow of [...val.projectedFlows, ...(val.exCouponFlows ?? [])]) {
+    // Flujos vivos del VP, ex-cupón y pendientes de pago en fin de semana/feriado: el
+    // calendario necesita todos los pagos > hoy aunque la liquidación T+1 no los cobre.
+    const candidates = [
+      ...val.projectedFlows,
+      ...(val.exCouponFlows ?? []),
+      ...(val.pendingPaymentFlows ?? []),
+    ];
+    const seenContractual = new Set<string>();
+    for (const flow of candidates) {
+      if (seenContractual.has(flow.date)) continue;
+      seenContractual.add(flow.date);
       const paymentDate = flow.paymentDate ?? flow.date;
       if (paymentDate <= todayDate) continue;
       const recordDate = flow.recordDate ?? paymentDate;
