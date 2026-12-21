@@ -4,7 +4,6 @@ import {
   fetchEmLiveData,
   parseBcrpDay,
   parseBcrpEmbig,
-  parseTreasury5y,
 } from "@/lib/emLiveData";
 
 const embigName = (country: string) => `Diferencial de rendimientos EMBIG (pbs) - ${country}`;
@@ -25,11 +24,6 @@ const BCRP_BODY = `${JSON.stringify({
     { name: "18.Dic.26", values: ["n.d.", "805", "n.d."] },
   ],
 })}<br />\n<b>Warning</b>: aviso de PHP`;
-
-const TREASURY_CSV = `Date,"1 Mo","5 Yr","10 Yr"
-12/18/2026,4.31,4.82,4.98
-12/17/2026,4.30,4.83,4.99
-12/16/2026,4.30,,4.99`;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -62,32 +56,15 @@ describe("EMBIG del BCRP", () => {
   });
 });
 
-describe("Treasury a 5 años", () => {
-  it("último día con dato; null si falta la columna o no hay ruedas", () => {
-    expect(parseTreasury5y(TREASURY_CSV)).toEqual({ value: 4.82, asOf: "2026-12-18" });
-    expect(parseTreasury5y('Date,"5 Yr"')).toBeNull();
-    expect(parseTreasury5y("<html></html>")).toBeNull();
-  });
-});
-
 describe("fetchEmLiveData", () => {
-  it("una fuente caída no arrastra a la otra", async () => {
+  it("con el BCRP caído devuelve el EMBIG vacío, sin lanzar", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    vi.stubGlobal("fetch", async (url: string) =>
-      url.includes("bcrp") ? new Response("", { status: 503 }) : new Response(TREASURY_CSV)
-    );
-    const data = await fetchEmLiveData("2026-12-21");
-    expect(data.embig).toEqual({});
-    expect(data.ust5y).toEqual({ value: 4.82, asOf: "2026-12-18" });
+    vi.stubGlobal("fetch", async () => new Response("", { status: 503 }));
+    expect((await fetchEmLiveData("2026-12-21")).embig).toEqual({});
   });
 
-  it("en enero usa el archivo del año anterior si el nuevo está vacío", async () => {
-    vi.stubGlobal("fetch", async (url: string) => {
-      if (url.includes("bcrp")) return new Response(BCRP_BODY);
-      return new Response(url.includes("/2027/") ? 'Date,"5 Yr"' : TREASURY_CSV);
-    });
-    const data = await fetchEmLiveData("2027-01-01");
-    expect(data.ust5y?.asOf).toBe("2026-12-18");
-    expect(data.embig.PD43665XD.value).toBe(208);
+  it("trae las tres series", async () => {
+    vi.stubGlobal("fetch", async () => new Response(BCRP_BODY));
+    expect(Object.keys((await fetchEmLiveData("2026-12-21")).embig)).toHaveLength(3);
   });
 });

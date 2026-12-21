@@ -7,10 +7,10 @@ export const revalidate = 3600;
 
 async function handleGet() {
   const data = await fetchEmLiveData(getTodayBuenosAiresISO());
-  const complete = data.ust5y !== null && BCRP_EMBIG_SERIES.every((s) => data.embig[s.code]);
+  const complete = BCRP_EMBIG_SERIES.every((s) => data.embig[s.code]);
   return NextResponse.json(data, {
     headers: {
-      // Con alguna fuente caída se reintenta a los 5 minutos.
+      // Con alguna serie faltante se reintenta a los 5 minutos.
       "Cache-Control": complete
         ? "public, s-maxage=3600, stale-while-revalidate=7200"
         : "public, s-maxage=300, stale-while-revalidate=300",

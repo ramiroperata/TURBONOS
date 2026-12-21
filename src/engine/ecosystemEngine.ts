@@ -15,7 +15,6 @@ import type {
   CorporateBondRow,
   CurveFitResult,
   EmBucketSummary,
-  EmComparablesFile,
   EmLiveData,
   EmbiQuote,
   SourcedValue,
@@ -29,6 +28,7 @@ import type {
   SovereignRatings,
   UsdPriceBasis,
   UsdYieldConvention,
+  UstCurve,
   UstCurvePoint,
 } from "@/types/turbonos";
 
@@ -70,7 +70,9 @@ export function computeSovereignUstSpreads(
       val.modifiedDuration !== null && val.modifiedDuration > 0
         ? val.modifiedDuration
         : Math.max(0.25, val.daysToMaturity / 365);
-    const ustYieldPct = interpolateUstYield(ustCurve, yrs);
+    // El Treasury se publica semestral: se compara en la misma convención que la TIR del bono.
+    const ustSa = interpolateUstYield(ustCurve, yrs);
+    const ustYieldPct = usdYieldConvention === "sa" ? ustSa : semiannualToTeaPct(ustSa);
     out[val.bond.ticker] = {
       ustYieldPct: Number(ustYieldPct.toFixed(2)),
       spreadOverUstBps: Math.round((bondYield - ustYieldPct) * 100),
@@ -188,10 +190,7 @@ export function computeCorporateBondsRows(params: {
             // Los rendimientos del Tesoro de EE.UU. son semestrales (bond-equivalent):
             // se comparan en la misma convención que la TIR de la ON.
             const ustSa = interpolateUstYield(ustCurve, yrs);
-            const ust =
-              usdYieldConvention === "sa"
-                ? ustSa
-                : (Math.pow(1 + ustSa / 200, 2) - 1) * 100;
+            const ust = usdYieldConvention === "sa" ? ustSa : semiannualToTeaPct(ustSa);
             spreadOverUstBps = Math.round((refYield - ust) * 100);
 
             const sovNy = evalCurveAt(sovereignNyCurve, yrs);
@@ -449,10 +448,14 @@ export function resolveEmbi(quote: EmbiQuote, live: EmLiveData | null): SourcedV
   return pickLatest(fromApi ? { ...fromApi, source: "BCRP (EMBIG)", live: true } : null, stored);
 }
 
-export function resolveUst5y(stored: EmComparablesFile["ust5y"], live: EmLiveData | null): SourcedValue {
-  const fallback = { value: stored.yieldPct, asOf: stored.asOf, source: stored.source, live: false };
-  const fromApi = live?.ust5y ? { ...live.ust5y, source: stored.source, live: true } : null;
-  return pickLatest(fromApi, fallback) ?? fallback;
+/** Nodo a 5 años de la curva UST, como dato con procedencia. */
+export function resolveUst5y(ust: UstCurve): SourcedValue {
+  return {
+    value: interpolateUstYield(ust.points, 5),
+    asOf: ust.asOfDate,
+    source: "U.S. Treasury (curva par)",
+    live: ust.source === "US_TREASURY_OFFICIAL",
+  };
 }
 
 /** TIR del país: eurobono puntual o, sin cotización propia, Treasury a 5 años + EMBIG. */

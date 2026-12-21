@@ -10,8 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import historyAnchorsData from "@/data/history_anchors.json";
-import type { BondValuation, CaucionRates, CurveFitResult, UstCurvePoint } from "@/types/turbonos";
+import type { BondValuation, CaucionRates, CurveFitResult, UstCurve } from "@/types/turbonos";
 import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import {
   DEFAULT_EXIT_YIELDS,
@@ -30,8 +29,7 @@ import {
 import { CaucionTakerBreakdown, CaucionTakerMarginField, useCaucionTakerMargin } from "./CaucionTakerMargin";
 import { EmComparablesPanel } from "./EmComparablesPanel";
 import { NumericInput } from "./NumericInput";
-
-const DEFAULT_UST_CURVE = (historyAnchorsData as { ustCurve: UstCurvePoint[] }).ustCurve;
+import { UstCurveNote } from "./UstCurveNote";
 
 const cardClass =
   "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)]";
@@ -57,12 +55,12 @@ function medianNum(vals: number[]): number | null {
 
 export function DistressedPanel({
   valuations,
-  ustCurve,
+  ust,
   sovereignNyCurve,
   onSelectBond,
 }: {
   valuations: BondValuation[];
-  ustCurve?: UstCurvePoint[];
+  ust: UstCurve;
   sovereignNyCurve?: CurveFitResult;
   onSelectBond: (ticker: string) => void;
 }) {
@@ -76,17 +74,15 @@ export function DistressedPanel({
     [valuations, terms, exitYields]
   );
 
-  const effectiveUst = ustCurve && ustCurve.length >= 2 ? ustCurve : DEFAULT_UST_CURVE;
-
   const defaultAnalysis = useMemo(
     () =>
       computeImpliedDefaultAnalysis({
         valuations,
-        ustCurve: effectiveUst,
+        ustCurve: ust.points,
         recoveryPct,
         referenceHazardPct: refHazardOverride,
       }),
-    [valuations, effectiveUst, recoveryPct, refHazardOverride]
+    [valuations, ust, recoveryPct, refHazardOverride]
   );
 
   const argMedianNyTir = useMemo(
@@ -300,6 +296,8 @@ export function DistressedPanel({
           </div>
         </div>
 
+        <UstCurveNote ust={ust} className="mb-2" />
+
         {/* 4 KPIs */}
         <div className="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4 font-mono tabular-nums">
           {[
@@ -410,7 +408,7 @@ export function DistressedPanel({
         </div>
       </section>
 
-      <EmComparablesPanel argCurve={sovereignNyCurve} argMedianNyTir={argMedianNyTir} argMedianArgTir={argMedianArgTir} />
+      <EmComparablesPanel ust={ust} argCurve={sovereignNyCurve} argMedianNyTir={argMedianNyTir} argMedianArgTir={argMedianArgTir} />
     </div>
   );
 }

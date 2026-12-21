@@ -32,6 +32,7 @@ import type {
   RatingBucket,
   SourcedValue,
   SovereignRatingInfo,
+  UstCurve,
 } from "@/types/turbonos";
 
 const EM_DATA = emComparablesData as EmComparablesFile;
@@ -123,10 +124,12 @@ const segmentedClass =
 
 /** Comparables soberanos EM: ratings por agencia, bucket de consenso y spread argentino en pb. */
 export function EmComparablesPanel({
+  ust,
   argCurve,
   argMedianNyTir,
   argMedianArgTir,
 }: {
+  ust: UstCurve;
   argCurve?: CurveFitResult;
   argMedianNyTir: number | null;
   argMedianArgTir: number | null;
@@ -141,11 +144,11 @@ export function EmComparablesPanel({
     },
   });
 
-  const ust = useMemo(() => resolveUst5y(EM_DATA.ust5y, live), [live]);
+  const ust5y = useMemo(() => resolveUst5y(ust), [ust]);
   const argEmbi = useMemo(() => resolveEmbi(EM_DATA.argentina, live), [live]);
   const rows = useMemo(
-    () => computeEmPeerRows(EM_DATA.peers, ust, live, argCurve),
-    [argCurve, live, ust]
+    () => computeEmPeerRows(EM_DATA.peers, ust5y, live, argCurve),
+    [argCurve, live, ust5y]
   );
   const summaries = useMemo(() => computeEmBucketSummaries(rows, argCurve), [rows, argCurve]);
   const visibleRows = rows.filter((r) => bucketFilter === "ALL" || r.composite.bucket === bucketFilter);
@@ -191,7 +194,7 @@ export function EmComparablesPanel({
             {embigLive
               ? "EMBIG diario del BCRP."
               : "La API del BCRP no respondió: se muestra el último EMBIG guardado, con su fecha."}{" "}
-            ≈ marca una TIR aproximada como Treasury a 5 años ({formatPct(ust.value, 2)} al {formatDateAR(ust.asOf)}) + EMBIG, no la cotización de un eurobono.
+            ≈ marca una TIR aproximada como Treasury a 5 años ({formatPct(ust5y.value, 2)} al {formatDateAR(ust5y.asOf)}) + EMBIG, no la cotización de un eurobono.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
