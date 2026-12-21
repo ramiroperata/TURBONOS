@@ -21,6 +21,7 @@ import {
   type RestructuringTerms,
 } from "@/engine/distressedEngine";
 import { computeImpliedDefaultAnalysis } from "@/engine/defaultProbabilityEngine";
+import { ModelTransparencyStrip } from "./ModelTransparencyStrip";
 import {
   AFORO_PRESETS,
   DEFAULT_LEVERAGE,
@@ -173,6 +174,8 @@ export function DistressedPanel({
           </span>
         </div>
 
+        <ModelTransparencyStrip transparency={table.transparency} className="mb-3" />
+
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] border-collapse text-xs">
             <thead>
@@ -315,6 +318,7 @@ export function DistressedPanel({
             </div>
           ))}
         </div>
+        <ModelTransparencyStrip transparency={defaultAnalysis.transparency} className="mb-4" />
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
           {/* Gráfico PD acumulada por horizonte */}

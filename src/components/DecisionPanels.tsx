@@ -9,6 +9,7 @@ import type {
   CurveCalibrationReport,
   CostProfileId,
   MarketQuote,
+  SignalThresholds,
   SwitchSimulationResult,
 } from "@/types/turbonos";
 import type { SettlementSpreadResponse } from "@/app/api/settlement-spreads/route";
@@ -34,15 +35,37 @@ import {
 } from "@/engine/decisionEngine";
 import { NumericInput } from "./NumericInput";
 import { CouponCutoffBadge } from "./CouponCut";
+import { SignalThresholdsEditor } from "./SignalThresholdsEditor";
 
 const cardClass =
   "rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
 
-const STATUS_STYLE: Record<SignalStatus, { dot: string; label: string; chip: string }> = {
-  go: { dot: "bg-emerald-500", label: "Activa", chip: "border-emerald-200 bg-emerald-50 text-emerald-800" },
-  watch: { dot: "bg-amber-400", label: "Vigilar", chip: "border-amber-200 bg-amber-50 text-amber-800" },
-  off: { dot: "bg-slate-300", label: "No aplica", chip: "border-slate-200 bg-slate-50 text-slate-500" },
-  nodata: { dot: "bg-slate-200", label: "Sin datos", chip: "border-slate-200 bg-white text-slate-400" },
+
+const SIGNAL_STATUS_STYLE: Record<SignalStatus, { dot: string; label: string; chip: string; card: string }> = {
+  go: {
+    dot: "bg-[var(--signal-pos)]",
+    label: "Activa",
+    chip: "border-[var(--signal-pos)] bg-[var(--signal-pos-soft)] text-[var(--signal-pos)]",
+    card: "border-[var(--signal-pos)] bg-[var(--signal-pos-soft)]",
+  },
+  watch: {
+    dot: "bg-[var(--signal-warn)]",
+    label: "Vigilar",
+    chip: "border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]",
+    card: "border-[var(--signal-warn)] bg-[var(--signal-warn-soft)]",
+  },
+  off: {
+    dot: "bg-[var(--ink-muted)]",
+    label: "No aplica",
+    chip: "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)]",
+    card: "border-[var(--border-hairline)] bg-[var(--surface-panel)]",
+  },
+  nodata: {
+    dot: "bg-[var(--border-strong)]",
+    label: "Sin datos",
+    chip: "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-muted)]",
+    card: "border-[var(--border-hairline)] bg-[var(--surface-panel)]",
+  },
 };
 
 const STATUS_ORDER: Record<SignalStatus, number> = { go: 0, watch: 1, off: 2, nodata: 3 };
@@ -51,58 +74,70 @@ const STATUS_ORDER: Record<SignalStatus, number> = { go: 0, watch: 1, off: 2, no
 // Semáforo
 // ---------------------------------------------------------------------------
 
-export function StrategySignalsBoard({ signals }: { signals: StrategySignal[] }) {
+export function StrategySignalsBoard({
+  signals,
+  thresholdOverrides = {},
+}: {
+  signals: StrategySignal[];
+  thresholdOverrides?: Partial<SignalThresholds>;
+}) {
   const sorted = [...signals].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
   const active = signals.filter((s) => s.status === "go").length;
   const watch = signals.filter((s) => s.status === "watch").length;
 
   return (
-    <section className={cardClass}>
+    <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)]">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
             Semáforo de estrategias
           </h3>
-          <p className="mt-0.5 text-[11px] text-slate-500">
+          <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
             Cada estrategia con su ratio gatillo calculado en vivo. {active} activas y {watch} para
             vigilar. Es una guía para decidir qué mirar, no una recomendación de inversión.
           </p>
         </div>
+        <SignalThresholdsEditor overrides={thresholdOverrides} />
       </div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {sorted.map((s) => {
-          const st = STATUS_STYLE[s.status];
+          const st = SIGNAL_STATUS_STYLE[s.status];
           return (
-            <article
-              key={s.id}
-              className={`rounded-lg border p-3 ${s.status === "go" ? "border-emerald-200 bg-emerald-50/30" : s.status === "watch" ? "border-amber-200 bg-amber-50/30" : "border-slate-200 bg-white"}`}
-            >
+            <article key={s.id} className={`rounded-lg border p-3 ${st.card}`}>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${st.dot}`} />
-                  <h4 className="text-xs font-bold text-slate-900">{s.name}</h4>
+                  <h4 className="text-xs font-bold text-[var(--ink-primary)]">{s.name}</h4>
                 </div>
                 <span className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${st.chip}`}>
                   {st.label}
                 </span>
               </div>
-              <div className="mt-1.5 font-mono text-[11px] text-slate-800">{s.metric}</div>
-              <p className="mt-1 text-[11px] text-slate-600">{s.action}</p>
+              <div className="mt-1.5 font-mono text-[11px] text-[var(--ink-primary)]">{s.metric}</div>
+              <p className="mt-1 text-[11px] text-[var(--ink-secondary)]">{s.action}</p>
               {s.qualityNote && (
                 <p className="mt-1 rounded border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-1.5 py-1 text-[11px] text-[var(--signal-warn)]">
                   Señal en espera: {s.qualityNote}
                 </p>
               )}
-              <div className="mt-2 grid grid-cols-1 gap-0.5 text-[10px] text-slate-400">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[var(--ink-secondary)]">
+                <span>Regla: {s.appliedThresholdLabel}</span>
+                {s.isCustomThreshold && (
+                  <span className="rounded border border-[var(--brand-accent)] px-1 font-sans text-[9px] font-semibold text-[var(--brand-accent)]">
+                    Personalizado
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 grid grid-cols-1 gap-0.5 text-[10px] text-[var(--ink-muted)]">
                 <span>
-                  <strong className="font-semibold text-slate-500">Gatillo:</strong> {s.trigger}
+                  <strong className="font-semibold text-[var(--ink-secondary)]">Gatillo:</strong> {s.trigger}
                 </span>
                 <span>
-                  <strong className="font-semibold text-slate-500">Horizonte:</strong> {s.horizon} ·{" "}
-                  <strong className="font-semibold text-slate-500">Riesgo:</strong> {s.risk}
+                  <strong className="font-semibold text-[var(--ink-secondary)]">Horizonte:</strong> {s.horizon} ·{" "}
+                  <strong className="font-semibold text-[var(--ink-secondary)]">Riesgo:</strong> {s.risk}
                 </span>
               </div>
-              <div className="mt-1 text-[10px] uppercase tracking-wider text-slate-300">{s.family}</div>
+              <div className="mt-1 text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">{s.family}</div>
             </article>
           );
         })}

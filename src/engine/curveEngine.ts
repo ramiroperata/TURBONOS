@@ -753,6 +753,8 @@ export function buildDiscountTermStructure(params: {
       summaryLabel,
       arsCalibration: arsSelection.report,
       usdCalibration,
+      usdFitMetrics: nyZero?.fitMetrics ?? null,
+      usdFitResidualBpsByTicker: nyZero?.residualBpsByTicker,
     },
   };
 }

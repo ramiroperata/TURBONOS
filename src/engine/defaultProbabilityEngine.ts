@@ -1,4 +1,4 @@
-import type { BondValuation, UstCurvePoint } from "@/types/turbonos";
+import type { BondValuation, ModelTransparency, UstCurvePoint } from "@/types/turbonos";
 import { bootstrapUstZeroCurve } from "./curveAnalyticsEngine";
 
 /**
@@ -46,7 +46,13 @@ export interface ImpliedDefaultAnalysis {
   rows: ImpliedDefaultRow[];
   summary: ImpliedDefaultSummary;
   termStructure: DefaultTermPoint[];
+  /** Supuestos del modelo y banda de PD 5 años por recupero RFV 25% · base · 45%. */
+  transparency: ModelTransparency;
 }
+
+/** Recuperos RFV de la banda de sensibilidad (%). */
+export const PD_BAND_LOW_RECOVERY_PCT = 25;
+export const PD_BAND_HIGH_RECOVERY_PCT = 45;
 
 function median(values: number[]): number | null {
   const sorted = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
@@ -162,7 +168,20 @@ function solveHazardLambda(params: {
   return (lo + hi) / 2;
 }
 
-const cumPdPct = (lambda: number, years: number) => (1 - Math.exp(-lambda * years)) * 100;
+const cumPdPct = (lambda: number, years: number) =>
+  Number.isFinite(lambda) ? (1 - Math.exp(-lambda * years)) * 100 : 100;
+
+/**
+ * Como solveHazardLambda, pero si ni una intensidad del 150% anual explica el precio
+ * (precio ≤ recupero asumido) devuelve Infinity: PD = 100%, nunca NaN.
+ */
+function solveHazardLambdaCapped(params: Parameters<typeof solveHazardLambda>[0]): number | null {
+  const { marketPrice, flows, zeroCurve, residualPer100, recoveryRate } = params;
+  if (!(marketPrice > 0) || flows.length === 0 || zeroCurve.length === 0) return null;
+  const pvHi = priceUnderIntensity({ flows, residualPer100, zeroCurve, lambda: 1.5, recoveryRate }).totalPv;
+  if (pvHi >= marketPrice) return Infinity;
+  return solveHazardLambda(params);
+}
 
 export function computeImpliedDefaultAnalysis(params: {
   valuations: BondValuation[];
@@ -290,7 +309,70 @@ export function computeImpliedDefaultAnalysis(params: {
     pdArgPct: argLam !== null ? Number(cumPdPct(argLam, h).toFixed(1)) : null,
   }));
 
+  // Banda de sensibilidad: mismos bonos Ley NY, misma curva, recupero RFV 25% · base · 45%.
+  // A mayor recupero, mayor intensidad para explicar el mismo precio (λ ≈ s / (1 − R)).
+  const lowR = Math.min(PD_BAND_LOW_RECOVERY_PCT, recoveryPct);
+  const highR = Math.max(PD_BAND_HIGH_RECOVERY_PCT, recoveryPct);
+  const nyPrelim = prelim.filter((p) => p.law === "NY");
+  let cappedAtHigh = false;
+  const nyPd5At = (rPct: number): number | null => {
+    if (nyPrelim.length === 0) return null;
+    const rate = Math.max(0, Math.min(0.95, rPct / 100));
+    const lambdas = nyPrelim
+      .map((p) =>
+        solveHazardLambdaCapped({
+          marketPrice: p.v.marketPrice ?? 0,
+          flows: p.flows,
+          residualPer100: p.residualPer100,
+          zeroCurve,
+          recoveryRate: rate,
+        })
+      )
+      .filter((l): l is number => l !== null);
+    if (lambdas.some((l) => !Number.isFinite(l))) cappedAtHigh = true;
+    const sorted = [...lambdas].sort((a, b) => a - b);
+    if (sorted.length === 0) return null;
+    const mid = Math.floor(sorted.length / 2);
+    const med = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+    return cumPdPct(med, 5);
+  };
+  const basePd5 = nyLam !== null ? cumPdPct(nyLam, 5) : null;
+  const lowPd5 = nyPd5At(lowR);
+  const highPd5 = nyPd5At(highR);
+  const warnings = [
+    "Un hazard constante no distingue la concentración de vencimientos cortos vs largos: la PD a 1 año y a 10 años salen de la misma intensidad.",
+  ];
+  if (cappedAtHigh) {
+    warnings.push("Precio ≤ recupero asumido en algún Global: la PD de ese bono se acota a 100%.");
+  }
+  const transparency: ModelTransparency = {
+    modelLabel: "PD implícita (hazard rate constante, RFV)",
+    assumptions: [
+      "Hazard rate constante en el tiempo",
+      `Recupero base RFV ${recoveryPct.toLocaleString("es-AR")}%`,
+      "Curva libre de riesgo UST",
+      "Mediana de los Globales Ley NY",
+    ],
+    bands:
+      basePd5 !== null && lowPd5 !== null && highPd5 !== null
+        ? [
+            {
+              metricLabel: "PD acumulada 5 años (Ley NY)",
+              low: Math.min(lowPd5, basePd5),
+              base: basePd5,
+              high: Math.max(highPd5, basePd5),
+              lowLabel: `RFV ${lowR}%`,
+              baseLabel: `RFV ${recoveryPct.toLocaleString("es-AR")}%`,
+              highLabel: `RFV ${highR}%`,
+              unit: "pct",
+            },
+          ]
+        : [],
+    warnings,
+  };
+
   return {
+    transparency,
     rows,
     summary: {
       recoveryAssumedPct: recoveryPct,

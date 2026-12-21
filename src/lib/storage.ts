@@ -2,6 +2,7 @@ import {
   inScenarioRange,
   isValidTickerKey,
   sanitizeLongEndSpreadBps,
+  sanitizeSignalThresholds,
 } from "@/lib/scenarioLimits";
 import type {
   DiscountCurveMode,
@@ -18,6 +19,7 @@ import type {
   RemDefaults,
   RofexFutureQuote,
   ScenarioAssumptions,
+  SignalThresholds,
   SyntheticsRofexOverrides,
 } from "@/types/turbonos";
 import {
@@ -68,6 +70,7 @@ const PRIMARY_CONFIG_KEY = "turbonos:v1:primary_config";
 const SYNTHETICS_OVERRIDES_KEY = "turbonos:v1:synthetics_rofex_overrides";
 const UI_PREFS_KEY = "turbonos:v1:ui_prefs";
 const UPCOMING_AUCTION_KEY = UPCOMING_AUCTION_STORAGE_KEY;
+const SIGNAL_THRESHOLDS_KEY = "turbonos:v2:signal_thresholds";
 const EPSILON = 1e-6;
 
 export const DEFAULT_EXECUTION_COSTS: ExecutionCostConfig = {
@@ -112,6 +115,7 @@ export function subscribeStorage(listener: Listener): () => void {
         e.key === SYNTHETICS_OVERRIDES_KEY ||
         e.key === UI_PREFS_KEY ||
         e.key === UPCOMING_AUCTION_KEY ||
+        e.key === SIGNAL_THRESHOLDS_KEY ||
         e.key === null
       ) {
         listener();
@@ -964,6 +968,37 @@ export function clearUpcomingAuction(): void {
   if (!isBrowser()) return;
   try {
     window.localStorage.removeItem(UPCOMING_AUCTION_KEY);
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}
+
+/** Umbrales del semáforo: se guardan solo los campos que difieren de los defaults. */
+export function readRawSignalThresholds(): string | null {
+  if (!isBrowser()) return null;
+  try {
+    return window.localStorage.getItem(SIGNAL_THRESHOLDS_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function parseSignalThresholdOverrides(raw: string | null): Partial<SignalThresholds> {
+  if (!raw) return {};
+  try {
+    return sanitizeSignalThresholds(JSON.parse(raw)).overrides;
+  } catch {
+    return {};
+  }
+}
+
+export function saveSignalThresholdOverrides(overrides: Partial<SignalThresholds>): void {
+  if (!isBrowser()) return;
+  try {
+    const clean = sanitizeSignalThresholds(overrides).overrides;
+    if (Object.keys(clean).length === 0) window.localStorage.removeItem(SIGNAL_THRESHOLDS_KEY);
+    else window.localStorage.setItem(SIGNAL_THRESHOLDS_KEY, JSON.stringify(clean));
     emitChange();
   } catch {
     // Ignorar

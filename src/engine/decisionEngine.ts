@@ -1,4 +1,5 @@
 import { isUnreliableQuote } from "@/lib/quoteMid";
+import { DEFAULT_SIGNAL_THRESHOLDS, resolveSignalThresholds } from "@/lib/scenarioLimits";
 import type {
   BondValuation,
   CarryTradeRow,
@@ -6,6 +7,7 @@ import type {
   QuoteQuality,
   CouponCutFlow,
   CouponCutoffStatus,
+  SignalThresholds,
   StrategiesAnalytics,
   SwitchSimulationResult,
 } from "@/types/turbonos";
@@ -45,6 +47,10 @@ export interface StrategySignal {
   risk: string;
   /** Motivo por el que una señal se degradó por calidad de cotizaciones. */
   qualityNote?: string;
+  /** Regla activa legible, p. ej. "Entrar ≥ 750 pb · Salir < 550 pb". */
+  appliedThresholdLabel: string;
+  /** true si algún umbral de esta señal difiere del default. */
+  isCustomThreshold: boolean;
 }
 
 export interface StrategySignalInputs {
@@ -57,6 +63,8 @@ export interface StrategySignalInputs {
   caucion30dTna: number | null;
   /** Calidad por ticker de cotización (si falta se usa la de cada valuación). */
   quoteQualityByTicker?: Record<string, QuoteQuality>;
+  /** Overrides parciales de los umbrales (se validan con sanitizeSignalThresholds). */
+  thresholds?: Partial<SignalThresholds>;
 }
 
 const QUALITY_LABEL: Record<QuoteQuality["status"], string> = {
@@ -89,24 +97,49 @@ export function tnaToTea(tnaPct: number, days: number): number {
   return (Math.pow(1 + (tnaPct / 100) * (d / 365), 365 / d) - 1) * 100;
 }
 
-/** Umbrales del semáforo (editables en una versión futura). */
-export const SIGNAL_THRESHOLDS = {
-  embiGo: 750,
-  embiOff: 550,
-  shortLegGoPct: 14,
-  shortLegWatchPct: 11,
-  carryMarginGoPct: 2,
-  canjeHighPct: 4.5,
-  canjeLowPct: 1,
-  slopeExtremeBps: -150,
-  mepDispersionGoPct: 0.5,
-  leverageSpreadGoPct: 3,
+export { DEFAULT_SIGNAL_THRESHOLDS };
+/** Alias histórico de los umbrales por defecto. */
+export const SIGNAL_THRESHOLDS: Readonly<SignalThresholds> = DEFAULT_SIGNAL_THRESHOLDS;
+
+/** Umbrales que usa cada señal (para la regla visible y el badge de personalizado). */
+const SIGNAL_THRESHOLD_FIELDS: Record<string, Array<keyof SignalThresholds>> = {
+  compresion: ["embiGo", "embiOff"],
+  defensivo: ["shortLegGoPct", "shortLegWatchPct"],
+  curva: ["slopeExtremeBps"],
+  canje: ["canjeHighPct", "canjeLowPct"],
+  mep_especies: ["mepDispersionGoPct"],
+  carry: ["carryMarginGoPct"],
+  caucion: ["leverageSpreadGoPct"],
 };
+
+/** Regla activa de cada señal, legible para la tarjeta del semáforo. */
+export function signalThresholdLabel(id: string, T: SignalThresholds): string {
+  switch (id) {
+    case "compresion":
+      return `Entrar ≥ ${fmt(T.embiGo, 0)} pb · Salir < ${fmt(T.embiOff, 0)} pb`;
+    case "defensivo":
+      return `Entrar ≥ ${fmt(T.shortLegGoPct)}% · Vigilar ≥ ${fmt(T.shortLegWatchPct)}%`;
+    case "curva":
+      return `Vigilar con pendiente ≤ ${fmt(T.slopeExtremeBps, 0)} pb`;
+    case "legislacion":
+      return `ARG − NY ≥ ${LEGISLATION_THRESHOLDS.toArgBps} pb · ≤ ${LEGISLATION_THRESHOLDS.toNyBps} pb (fijo)`;
+    case "canje":
+      return `Alto ≥ ${fmt(T.canjeHighPct, 2)}% · Bajo ≤ ${fmt(T.canjeLowPct, 2)}%`;
+    case "mep_especies":
+      return `Rango de MEP ≥ ${fmt(T.mepDispersionGoPct, 2)}%`;
+    case "carry":
+      return `Margen vs escenario ≥ ${fmt(T.carryMarginGoPct)} pp`;
+    case "caucion":
+      return `Spread vs caución ≥ ${fmt(T.leverageSpreadGoPct)} pp`;
+    default:
+      return "Escenario vs mercado (sin umbral fijo)";
+  }
+}
 
 export function computeStrategySignals(inputs: StrategySignalInputs): StrategySignal[] {
   const { valuations, quotes, strategies, embiBps, canjePct, caucion7dTna, caucion30dTna } = inputs;
-  const T = SIGNAL_THRESHOLDS;
-  const out: StrategySignal[] = [];
+  const T = resolveSignalThresholds(inputs.thresholds);
+  const out: Array<Omit<StrategySignal, "appliedThresholdLabel" | "isCustomThreshold">> = [];
 
   const qualityOfQuote = (quoteTicker: string): QuoteQuality | undefined =>
     inputs.quoteQualityByTicker?.[quoteTicker] ??
@@ -401,9 +434,16 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
   });
 
   // Nunca una señal verde sobre precios no confiables: baja a "Vigilar" con el motivo.
-  return out.map((sig) =>
-    sig.qualityNote && sig.status === "go" ? { ...sig, status: "watch" as const } : sig
-  );
+  return out.map((raw) => {
+    const sig: StrategySignal = {
+      ...raw,
+      appliedThresholdLabel: signalThresholdLabel(raw.id, T),
+      isCustomThreshold: (SIGNAL_THRESHOLD_FIELDS[raw.id] ?? []).some(
+        (k) => T[k] !== DEFAULT_SIGNAL_THRESHOLDS[k]
+      ),
+    };
+    return sig.qualityNote && sig.status === "go" ? { ...sig, status: "watch" as const } : sig;
+  });
 }
 
 // ---------------------------------------------------------------------------

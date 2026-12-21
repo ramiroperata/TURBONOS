@@ -4,6 +4,7 @@ import {
   isValidMonthKey,
   isValidTickerKey,
   sanitizeLongEndSpreadBps,
+  sanitizeSignalThresholds,
   type ScenarioLimitField,
 } from "@/lib/scenarioLimits";
 import { DEFAULT_EXECUTION_COSTS, parseExecutionCosts } from "@/lib/storage";
@@ -14,6 +15,7 @@ import type {
   MonthlyMacroOverride,
   OverridesByTicker,
   PortfolioTrade,
+  SignalThresholds,
   TickerOverride,
 } from "@/types/turbonos";
 
@@ -36,6 +38,8 @@ export interface TurbonosBackupV2 {
   globalScenario?: GlobalScenarioOverrides;
   tickerOverrides?: OverridesByTicker;
   costProfile?: ExecutionCostConfig;
+  /** Umbrales del semáforo que difieren de los defaults (opcional; backups viejos no lo traen). */
+  signalThresholds?: Partial<SignalThresholds>;
 }
 
 export type BackupParseResult =
@@ -47,6 +51,7 @@ export interface CreateBackupParams {
   globalScenario?: GlobalScenarioOverrides | null;
   tickerOverrides?: OverridesByTicker | null;
   costProfile?: ExecutionCostConfig | null;
+  signalThresholds?: Partial<SignalThresholds> | null;
   now?: Date;
 }
 
@@ -64,6 +69,10 @@ export function createBackupPayload(params: CreateBackupParams): TurbonosBackupV
     payload.tickerOverrides = params.tickerOverrides;
   }
   if (params.costProfile) payload.costProfile = params.costProfile;
+  if (params.signalThresholds) {
+    const clean = sanitizeSignalThresholds(params.signalThresholds).overrides;
+    if (Object.keys(clean).length > 0) payload.signalThresholds = clean;
+  }
   return payload;
 }
 
@@ -397,6 +406,15 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
   if (tickerOverrides) data.tickerOverrides = tickerOverrides;
   const costProfile = sanitizeCostProfile(parsed.costProfile, warnings);
   if (costProfile) data.costProfile = costProfile;
+  if (parsed.signalThresholds !== undefined && parsed.signalThresholds !== null) {
+    if (typeof parsed.signalThresholds !== "object" || Array.isArray(parsed.signalThresholds)) {
+      warnings.push("Umbrales del semáforo con formato inválido: se ignoran.");
+    } else {
+      const st = sanitizeSignalThresholds(parsed.signalThresholds);
+      for (const w of st.warnings) warnings.push(`Semáforo: ${w}`);
+      data.signalThresholds = st.overrides;
+    }
+  }
   return { ok: true, data, warnings };
 }
 

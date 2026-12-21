@@ -794,6 +794,10 @@ export interface DiscountTermStructureSummary {
   arsCalibration?: CurveCalibrationReport;
   /** Calibración de la curva USD Ley NY (Nelson-Siegel), solo en market_curve. */
   usdCalibration?: CurveCalibrationReport;
+  /** Calidad del ajuste Nelson-Siegel de la curva USD Ley NY (null sin ajuste NS). */
+  usdFitMetrics?: NelsonSiegelFitMetrics | null;
+  /** Error en TIR (pb, mercado − modelo) de cada Global usado en el ajuste NS. */
+  usdFitResidualBpsByTicker?: Record<string, number>;
 }
 
 export interface ScenarioPresetDefinition {
@@ -890,6 +894,8 @@ export interface DualOptionPricing {
   volBPct: number;
   correlation: number;
   yearsToMaturity: number;
+  /** Supuestos y bandas de valor tiempo por correlación (±0,25) y volatilidad (±5 pp). */
+  transparency?: ModelTransparency;
 }
 
 export interface EmbeddedPutAnalysis {
@@ -909,6 +915,8 @@ export interface EmbeddedPutAnalysis {
   pvToMaturity: number;
   pvToPut: number;
   description?: string;
+  /** Supuestos y banda del valor de la opción por volatilidad de tasa (±5 pp). */
+  transparency?: ModelTransparency;
 }
 
 export type CostProfileId = "institucional" | "activa" | "minorista";
@@ -1710,3 +1718,60 @@ export type PrimaryAuctionEvaluation = CashAuctionEvaluation | SwapAuctionEvalua
 export type PrimaryAuctionItemResult =
   | { ok: true; evaluation: PrimaryAuctionEvaluation }
   | { ok: false; itemId: string; label: string; error: string };
+
+// ─── Transparencia de modelos y umbrales del semáforo ────────────────────────
+
+/** Umbrales del semáforo de estrategias (decisionEngine). */
+export interface SignalThresholds {
+  /** EMBI (pb) desde el que se activa la compresión de riesgo país. */
+  embiGo: number;
+  /** EMBI (pb) por debajo del cual la compresión deja de aplicar. */
+  embiOff: number;
+  /** TIR mediana del tramo corto (%) para activar el soberano defensivo. */
+  shortLegGoPct: number;
+  /** TIR mediana del tramo corto (%) para vigilar. */
+  shortLegWatchPct: number;
+  /** Margen del carry vs dólar del escenario (pp). */
+  carryMarginGoPct: number;
+  /** Canje alto (%): comprar C y vender D. */
+  canjeHighPct: number;
+  /** Canje bajo (%): dolarizar en el exterior. */
+  canjeLowPct: number;
+  /** Pendiente largo − corto (pb) que se considera inversión extrema. */
+  slopeExtremeBps: number;
+  /** Dispersión de MEP implícito entre especies (%). */
+  mepDispersionGoPct: number;
+  /** Spread TEA del activo vs caución (pp) para apalancarse. */
+  leverageSpreadGoPct: number;
+}
+
+export interface SensitivityBand {
+  low: number;
+  base: number;
+  high: number;
+  lowLabel: string;
+  baseLabel: string;
+  highLabel: string;
+  unit: "pct" | "bps" | "price" | "usd";
+  /** Qué mide la banda (p. ej. "PD 5 años Ley NY"). */
+  metricLabel?: string;
+}
+
+export interface ModelTransparency {
+  modelLabel: string;
+  assumptions: string[];
+  bands?: SensitivityBand[];
+  warnings: string[];
+}
+
+/** Calidad de ajuste de una curva Nelson-Siegel. */
+export interface NelsonSiegelFitMetrics {
+  nodeCount: number;
+  /** RMSE del error en TIR (pb), sin ponderar por calidad. */
+  rmseBps: number;
+  /** Mayor |error en TIR| entre los nodos (pb). */
+  maxAbsErrorBps: number;
+  tau: number;
+  lowNodeCountWarning: boolean;
+  highFitErrorWarning: boolean;
+}

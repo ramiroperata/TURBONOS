@@ -17,6 +17,8 @@
 
 import type {
   CurveCalibrationQuality,
+  ModelTransparency,
+  NelsonSiegelFitMetrics,
   QuoteQualityStatus,
 } from "@/types/turbonos";
 
@@ -45,6 +47,10 @@ export interface ZeroCurveFit {
   params: { beta0: number; beta1: number; beta2: number; tau: number };
   /** Error cuadrático medio en TIR (pb) */
   rmseBps: number;
+  /** Calidad del ajuste: nodos, RMSE, error máximo y avisos. */
+  fitMetrics: NelsonSiegelFitMetrics;
+  /** Error en TIR (pb, mercado − modelo) por ticker usado en el ajuste. */
+  residualBpsByTicker: Record<string, number>;
   calibrationQuality: CurveCalibrationQuality;
   usedTickers: string[];
   excludedTickers: Array<{ ticker: string; reason: string }>;
@@ -59,6 +65,70 @@ export const FAILSAFE_NODE_WEIGHT = 0.25;
 const RELAXABLE: ReadonlySet<QuoteQualityStatus> = new Set(["WIDE", "CLOSED_REF", "ONE_SIDED"]);
 
 const TAU_GRID = [0.5, 1, 1.5, 2, 3, 4, 6];
+
+/** Con esta cantidad de nodos o menos el ajuste NS queda acotado (3 parámetros + τ). */
+export const NS_LOW_NODE_COUNT = 5;
+/** RMSE (pb) por encima del cual el ajuste NS se considera de error alto. */
+export const NS_HIGH_RMSE_BPS = 35;
+
+/**
+ * Métricas de calidad de ajuste a partir de los errores en TIR (pb) de cada nodo:
+ * RMSE = √(Σ e² / N) y MaxErr = max |e|.
+ */
+export function computeNelsonSiegelFitMetrics(
+  residualsBps: number[],
+  tau: number
+): NelsonSiegelFitMetrics {
+  const finite = residualsBps.filter((e) => Number.isFinite(e));
+  const n = finite.length;
+  const rmseBps = n > 0 ? Math.sqrt(finite.reduce((a, e) => a + e * e, 0) / n) : 0;
+  const maxAbsErrorBps = n > 0 ? Math.max(...finite.map((e) => Math.abs(e))) : 0;
+  return {
+    nodeCount: n,
+    rmseBps,
+    maxAbsErrorBps,
+    tau,
+    lowNodeCountWarning: n <= NS_LOW_NODE_COUNT,
+    highFitErrorWarning: rmseBps > NS_HIGH_RMSE_BPS,
+  };
+}
+
+/** Un desvío contra la curva menor (en valor absoluto) que su RMSE es ruido de ajuste. */
+export function isWithinFitNoise(spreadBps: number | null | undefined, rmseBps: number): boolean {
+  return spreadBps !== null && spreadBps !== undefined && Number.isFinite(spreadBps) && Math.abs(spreadBps) < rmseBps;
+}
+
+const fmtBps = (v: number) => `${Math.round(v)} pb`;
+
+/** Supuestos y avisos de la curva NS para mostrar junto a los spreads que la usan. */
+export function nelsonSiegelTransparency(
+  metrics: NelsonSiegelFitMetrics,
+  spreadsOverCurve: Array<{ label: string; bps: number | null }> = []
+): ModelTransparency {
+  const warnings: string[] = [];
+  if (metrics.lowNodeCountWarning) {
+    warnings.push(`Ajuste acotado: solo ${metrics.nodeCount} Globales para 4 parámetros (β0, β1, β2, τ).`);
+  }
+  if (metrics.highFitErrorWarning) {
+    warnings.push(`Error de ajuste alto: RMSE ${fmtBps(metrics.rmseBps)} (umbral ${NS_HIGH_RMSE_BPS} pb).`);
+  }
+  for (const s of spreadsOverCurve) {
+    if (isWithinFitNoise(s.bps, metrics.rmseBps)) {
+      warnings.push(`${s.label} (${fmtBps(s.bps ?? 0)}) cae dentro del ruido de ajuste de la curva.`);
+    }
+  }
+  return {
+    modelLabel: "Curva cero Nelson-Siegel (Globales Ley NY)",
+    assumptions: [
+      `${metrics.nodeCount} nodos`,
+      `RMSE ${fmtBps(metrics.rmseBps)}`,
+      `Error máx. ${fmtBps(metrics.maxAbsErrorBps)}`,
+      `τ = ${metrics.tau.toLocaleString("es-AR")} años`,
+      "Tasa spot continua, precios sucios",
+    ],
+    warnings,
+  };
+}
 
 function loadings(t: number, tau: number): [number, number, number] {
   const x = Math.max(1e-9, t) / tau;
@@ -227,14 +297,20 @@ export function fitNelsonSiegelZeroCurve(bonds: ZeroCurveBond[]): ZeroCurveFit |
     return beta[0] * L[0] + beta[1] * L[1] + beta[2] * L[2];
   };
   // RMSE en TIR sin ponderar por calidad (comparable entre corridas).
-  const rmse = Math.sqrt(
-    valid.reduce((acc, b) => acc + Math.pow(yieldResidual(b, beta, tau), 2), 0) / valid.length
-  );
+  const residualBpsByTicker: Record<string, number> = {};
+  const residualsBps = valid.map((b) => {
+    const e = yieldResidual(b, beta, tau) * 10_000;
+    residualBpsByTicker[b.ticker] = e;
+    return e;
+  });
+  const fitMetrics = computeNelsonSiegelFitMetrics(residualsBps, tau);
   return {
     spotTeaPct: (t) => (Math.exp(spotCont(t)) - 1) * 100,
     discountFactor: (t) => (t <= 0 ? 1 : Math.exp(-spotCont(t) * t)),
     params: { beta0: beta[0], beta1: beta[1], beta2: beta[2], tau },
-    rmseBps: Number.isFinite(rmse) ? rmse * 10_000 : 0,
+    rmseBps: fitMetrics.rmseBps,
+    fitMetrics,
+    residualBpsByTicker,
     calibrationQuality: degraded ? "DEGRADED" : "OK",
     usedTickers: valid.map((b) => b.ticker),
     excludedTickers,

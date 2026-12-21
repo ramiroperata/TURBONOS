@@ -4,15 +4,46 @@ import {
   computeImpliedTEA,
   diffCalendarDays,
 } from "@/engine/dcfEngine";
-import { DEFAULT_DUAL_VOL_CONFIG, margrabeMax, valueEmbeddedPut } from "@/engine/optionMath";
+import {
+  DEFAULT_ARS_FIXED_RATE_VOL_PP,
+  DEFAULT_DUAL_VOL_CONFIG,
+  margrabeMax,
+  valueEmbeddedPut,
+} from "@/engine/optionMath";
 import type {
   BondValuation,
+  ModelTransparency,
   DualOptionPricing,
   DualOptionVolConfig,
   EmbeddedPutAnalysis,
 } from "@/types/turbonos";
 
 export { DEFAULT_DUAL_VOL_CONFIG, normalCdf } from "@/engine/optionMath";
+
+/** Desplazamiento de la banda de correlación (±0,25, acotada a [−0,95; 0,95]). */
+export const CORRELATION_BAND_SHIFT = 0.25;
+export const CORRELATION_BAND_LIMIT = 0.95;
+/** Desplazamiento de la banda de volatilidad (±5 pp, piso 1%). */
+export const VOL_BAND_SHIFT_PP = 5;
+export const VOL_BAND_FLOOR_PP = 1;
+
+const num = (v: number, d = 2) => v.toLocaleString("es-AR", { maximumFractionDigits: d });
+
+/**
+ * Valor tiempo de Margrabe (max(A, B) − intrínseco) para una volatilidad y correlación dadas.
+ * Menor correlación o mayor volatilidad ⇒ mayor σ_eff ⇒ mayor valor tiempo.
+ */
+export function margrabeTimeValue(
+  pA: number,
+  pB: number,
+  years: number,
+  volAPct: number,
+  volBPct: number,
+  correlation: number
+): number {
+  const m = margrabeMax(pA, pB, years, volAPct / 100, volBPct / 100, correlation);
+  return Math.max(0, m.totalPV - m.intrinsicPV);
+}
 
 /**
  * Valúa la opción de intercambio embebida en Bonos Duales (max(Pata A, Pata B))
@@ -60,7 +91,49 @@ export function priceDualOptionMargrabe(
       ? (timeValuePV / valuation.marketPrice) * 100
       : null;
 
+  const rhoHigh = Math.min(CORRELATION_BAND_LIMIT, correlation + CORRELATION_BAND_SHIFT);
+  const rhoLow = Math.max(-CORRELATION_BAND_LIMIT, correlation - CORRELATION_BAND_SHIFT);
+  const volDown = (v: number) => Math.max(VOL_BAND_FLOOR_PP, v - VOL_BAND_SHIFT_PP);
+  const tv = (va: number, vb: number, rho: number) => margrabeTimeValue(pA, pB, T, va, vb, rho);
+  const transparency: ModelTransparency = {
+    modelLabel: "Opción de intercambio de Margrabe",
+    assumptions: [
+      "Margrabe (1978), lognormal",
+      `Vol ${legA.shortLabel} ${num(volAPct, 1)}%`,
+      `Vol ${legB.shortLabel} ${num(volBPct, 1)}%`,
+      `Correlación ${num(correlation)}`,
+      `σ intercambio ${num(spreadVolPct, 1)}%`,
+    ],
+    bands: [
+      {
+        metricLabel: "Valor tiempo por correlación",
+        low: tv(volAPct, volBPct, rhoHigh),
+        base: timeValuePV,
+        high: tv(volAPct, volBPct, rhoLow),
+        lowLabel: `ρ ${num(rhoHigh)}`,
+        baseLabel: `ρ ${num(correlation)}`,
+        highLabel: `ρ ${num(rhoLow)}`,
+        unit: "price",
+      },
+      {
+        metricLabel: "Valor tiempo por volatilidad",
+        low: tv(volDown(volAPct), volDown(volBPct), correlation),
+        base: timeValuePV,
+        high: tv(volAPct + VOL_BAND_SHIFT_PP, volBPct + VOL_BAND_SHIFT_PP, correlation),
+        lowLabel: `σ −${VOL_BAND_SHIFT_PP} pp`,
+        baseLabel: "σ base",
+        highLabel: `σ +${VOL_BAND_SHIFT_PP} pp`,
+        unit: "price",
+      },
+    ],
+    warnings:
+      timeValuePctOfMarket !== null && timeValuePctOfMarket > 1
+        ? ["El valor tiempo pesa más de 1% del precio: el edge del dual depende de la correlación supuesta."]
+        : [],
+  };
+
   return {
+    transparency,
     legALabel: legA.shortLabel,
     legBLabel: legB.shortLabel,
     legAPV: pA,
@@ -163,7 +236,50 @@ export function computeEmbeddedPutAnalysis(
       ? computeBondRiskMetrics(putFlows, mktPx, ytpPct).modifiedDuration
       : null;
 
+  const putAt = (volPp: number) =>
+    valueEmbeddedPut({
+      flows: valuation.projectedFlows,
+      putDate: put.date,
+      daysToPut,
+      strike: put.strikePrice,
+      rateVolPp: volPp,
+    })?.optionPV ?? null;
+  const baseVol = DEFAULT_ARS_FIXED_RATE_VOL_PP;
+  const lowVol = Math.max(VOL_BAND_FLOOR_PP, baseVol - VOL_BAND_SHIFT_PP);
+  const highVol = baseVol + VOL_BAND_SHIFT_PP;
+  const putLow = putAt(lowVol);
+  const putHigh = putAt(highVol);
+  const transparency: ModelTransparency = {
+    modelLabel: "PUT del tenedor (Black sobre el precio forward)",
+    assumptions: [
+      "Black-76 sobre la continuación forward",
+      `Vol de tasa ${num(baseVol, 1)} pp`,
+      "Curva forward de la valuación",
+      `Strike ${num(put.strikePrice)}`,
+    ],
+    bands:
+      putVal !== null && putLow !== null && putHigh !== null
+        ? [
+            {
+              metricLabel: "Valor de la opción",
+              low: putLow,
+              base: putVal.optionPV,
+              high: putHigh,
+              lowLabel: `Vol ${num(lowVol, 1)} pp`,
+              baseLabel: `Vol ${num(baseVol, 1)} pp`,
+              highLabel: `Vol ${num(highVol, 1)} pp`,
+              unit: "price",
+            },
+          ]
+        : [],
+    warnings:
+      putVal === null
+        ? ["Sin flujos posteriores al PUT para valuar la continuación: se usa la diferencia de VP."]
+        : [],
+  };
+
   return {
+    transparency,
     putDate: put.date,
     putPaymentDate,
     daysToPut,

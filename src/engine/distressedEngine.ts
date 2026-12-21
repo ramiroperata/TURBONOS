@@ -1,4 +1,4 @@
-import type { BondValuation } from "@/types/turbonos";
+import type { BondValuation, ModelTransparency } from "@/types/turbonos";
 
 /**
  * Métricas de deuda distressed (Sturzenegger y Zettelmeyer; Cruces y Trebesch):
@@ -26,6 +26,9 @@ export const DEFAULT_RESTRUCTURING: RestructuringTerms = {
 };
 
 export const DEFAULT_EXIT_YIELDS = [10, 12, 14, 16];
+/** Banda de exit yields de la sensibilidad: 16% (piso) · base · 10% (techo). */
+export const EXIT_YIELD_BAND_HIGH_PCT = 16;
+export const EXIT_YIELD_BAND_LOW_PCT = 10;
 
 /** Flujos del bono nuevo por cada 100 de reclamo: { años, monto }. */
 export function restructuredFlows(terms: RestructuringTerms): Array<{ years: number; amount: number }> {
@@ -63,6 +66,15 @@ export interface DistressedRow {
   recoveryPer100: number[];
   /** Resultado vs precio actual (%), por exit yield. */
   outcomePct: number[];
+  /** Resultado vs precio actual (%) en exit 16% · base · 10%. */
+  outcomeBandPct: { low: number; base: number; high: number };
+}
+
+export interface DistressedTable {
+  recoveryPer100Claim: number[];
+  rows: DistressedRow[];
+  /** Supuestos del canje y banda de recupero por exit yield. */
+  transparency: ModelTransparency;
 }
 
 /**
@@ -73,9 +85,16 @@ export interface DistressedRow {
 export function computeDistressedTable(
   valuations: BondValuation[],
   terms: RestructuringTerms,
-  exitYields: number[]
-): { recoveryPer100Claim: number[]; rows: DistressedRow[] } {
+  exitYields: number[],
+  baseExitYieldPct?: number
+): DistressedTable {
   const recoveryPer100Claim = exitYields.map((y) => recoveryValue(terms, y));
+  const baseExit = resolveBaseExitYield(exitYields, baseExitYieldPct);
+  const bandClaim = {
+    low: recoveryValue(terms, Math.max(EXIT_YIELD_BAND_HIGH_PCT, baseExit)),
+    base: recoveryValue(terms, baseExit),
+    high: recoveryValue(terms, Math.min(EXIT_YIELD_BAND_LOW_PCT, baseExit)),
+  };
   const rows: DistressedRow[] = [];
   for (const v of valuations) {
     if (v.bond.type !== "HARD_DOLLAR" || v.isAnomalousQuote) continue;
@@ -102,8 +121,75 @@ export function computeDistressedTable(
       pricePerClaim: (v.marketPrice / claimPer100) * 100,
       recoveryPer100,
       outcomePct: recoveryPer100.map((r) => (r / v.marketPrice! - 1) * 100),
+      outcomeBandPct: {
+        low: ((bandClaim.low * claimPer100) / 100 / v.marketPrice - 1) * 100,
+        base: ((bandClaim.base * claimPer100) / 100 / v.marketPrice - 1) * 100,
+        high: ((bandClaim.high * claimPer100) / 100 / v.marketPrice - 1) * 100,
+      },
     });
   }
   rows.sort((a, b) => a.pricePerClaim - b.pricePerClaim);
-  return { recoveryPer100Claim, rows };
+  return {
+    recoveryPer100Claim,
+    rows,
+    transparency: distressedTransparency(terms, baseExit, bandClaim, rows[0]),
+  };
+}
+
+/** Exit yield base: la indicada o el punto medio del rango de la tabla. */
+export function resolveBaseExitYield(exitYields: number[], base?: number): number {
+  if (base !== undefined && Number.isFinite(base) && base > 0) return base;
+  const finite = exitYields.filter((y) => Number.isFinite(y) && y > 0);
+  if (finite.length === 0) return (EXIT_YIELD_BAND_LOW_PCT + EXIT_YIELD_BAND_HIGH_PCT) / 2;
+  return (Math.min(...finite) + Math.max(...finite)) / 2;
+}
+
+const pct = (v: number) => v.toLocaleString("es-AR", { maximumFractionDigits: 1 });
+
+function distressedTransparency(
+  terms: RestructuringTerms,
+  baseExit: number,
+  band: { low: number; base: number; high: number },
+  cheapest: DistressedRow | undefined
+): ModelTransparency {
+  const lowY = Math.max(EXIT_YIELD_BAND_HIGH_PCT, baseExit);
+  const highY = Math.min(EXIT_YIELD_BAND_LOW_PCT, baseExit);
+  const bands: ModelTransparency["bands"] = [
+    {
+      metricLabel: "Recupero por 100 de reclamo",
+      low: band.low,
+      base: band.base,
+      high: band.high,
+      lowLabel: `Exit ${pct(lowY)}%`,
+      baseLabel: `Exit ${pct(baseExit)}%`,
+      highLabel: `Exit ${pct(highY)}%`,
+      unit: "usd",
+    },
+  ];
+  if (cheapest) {
+    bands.push({
+      metricLabel: `${cheapest.ticker} vs precio actual`,
+      low: cheapest.outcomeBandPct.low,
+      base: cheapest.outcomeBandPct.base,
+      high: cheapest.outcomeBandPct.high,
+      lowLabel: `Exit ${pct(lowY)}%`,
+      baseLabel: `Exit ${pct(baseExit)}%`,
+      highLabel: `Exit ${pct(highY)}%`,
+      unit: "pct",
+    });
+  }
+  return {
+    modelLabel: "Recupero en un canje hipotético",
+    assumptions: [
+      `Quita ${pct(terms.haircutPct)}%`,
+      `Cupón nuevo ${pct(terms.couponPct)}%`,
+      `Gracia ${pct(terms.graceYears)} años`,
+      `Amortiza en ${pct(terms.amortYears)} años`,
+      `Exit yield ${pct(highY)}%–${pct(lowY)}%`,
+    ],
+    bands,
+    warnings: [
+      "Escenario hipotético: no incluye cupones cobrados antes del evento ni el tiempo hasta el canje.",
+    ],
+  };
 }

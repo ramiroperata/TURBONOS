@@ -63,6 +63,7 @@ function CerFlowAudit({ flow }: { flow: ProjectedCashFlow }) {
   );
 }
 import { BondFlowsChart } from "./Charts";
+import { ModelTransparencyStrip } from "./ModelTransparencyStrip";
 
 interface BondOverridesAndFlowsProps {
   valuation: BondValuation;
@@ -382,6 +383,7 @@ export function BondOverridesAndFlows({
                 {formatPct(dualOption.probLegAWins * 100, 1)} · T ={" "}
                 {formatNumberAR(dualOption.yearsToMaturity, 2)}a
               </p>
+              {dualOption.transparency && <ModelTransparencyStrip transparency={dualOption.transparency} />}
             </div>
           )}
         </div>
@@ -458,6 +460,7 @@ export function BondOverridesAndFlows({
           {embeddedPut.description && (
             <p className="text-[11px] text-indigo-900/80">{embeddedPut.description}</p>
           )}
+          {embeddedPut.transparency && <ModelTransparencyStrip transparency={embeddedPut.transparency} />}
         </div>
       )}
 

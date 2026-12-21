@@ -20,6 +20,9 @@ import {
   readRawOverridesByTicker,
   saveExecutionCosts,
   saveGlobalOverridesDelta,
+  saveSignalThresholdOverrides,
+  parseSignalThresholdOverrides,
+  readRawSignalThresholds,
   saveOverridesByTicker,
   savePortfolioTrades,
 } from "@/lib/storage";
@@ -83,6 +86,7 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
       globalScenario: readStoredGlobalDelta(),
       tickerOverrides: parseOverridesByTicker(readRawOverridesByTicker()),
       costProfile: rawCosts ? parseExecutionCosts(rawCosts) : null,
+      signalThresholds: parseSignalThresholdOverrides(readRawSignalThresholds()),
     });
     downloadJson(backupFileName(payload), serializeBackup(payload));
     setNotice(`Respaldo exportado con ${ops(trades.length)}.`);
@@ -104,7 +108,10 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
   };
 
   const hasSettings = (d: TurbonosBackupV2) =>
-    d.globalScenario !== undefined || d.tickerOverrides !== undefined || d.costProfile !== undefined;
+    d.globalScenario !== undefined ||
+    d.tickerOverrides !== undefined ||
+    d.costProfile !== undefined ||
+    d.signalThresholds !== undefined;
 
   const handleConfirm = () => {
     if (!pending) return;
@@ -126,6 +133,7 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
       if (data.globalScenario !== undefined) saveGlobalOverridesDelta(data.globalScenario);
       if (data.tickerOverrides !== undefined) saveOverridesByTicker(data.tickerOverrides);
       if (data.costProfile !== undefined) saveExecutionCosts(data.costProfile);
+      if (data.signalThresholds !== undefined) saveSignalThresholdOverrides(data.signalThresholds);
       summary += " Escenario y ajustes restaurados.";
     }
     setPending(null);
@@ -232,6 +240,10 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
               </dd>
               <dt className="text-[var(--ink-secondary)]">Perfil de costos</dt>
               <dd className="text-[var(--ink-primary)]">{d.costProfile ? "Sí" : "No"}</dd>
+              <dt className="text-[var(--ink-secondary)]">Umbrales del semáforo</dt>
+              <dd className="text-[var(--ink-primary)]">
+                {d.signalThresholds && Object.keys(d.signalThresholds).length > 0 ? "Personalizados" : "Por defecto"}
+              </dd>
             </dl>
 
             {pending.warnings.length > 0 && (
