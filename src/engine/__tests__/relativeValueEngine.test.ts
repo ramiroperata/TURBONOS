@@ -3,12 +3,16 @@ import {
   buildRelativeValueSeries,
   computeMeanReversionHalfLife,
   catalogFlowsValidFrom,
+  cerRealYieldAtDate,
   computeRelativeValueUniverse,
   storedYieldsFromSnapshots,
 } from "@/engine/relativeValueEngine";
 import catalogFile from "@/data/bonds_catalog.json";
+import remData from "@/data/rem_defaults.json";
+import { createGlobalFromRem, getSettlementDateTPlus1, valuateBond } from "@/engine/dcfEngine";
+import { cerReferenceDate } from "@/engine/cerProjection";
 import { addArgBusinessDays } from "@/lib/calendarAR";
-import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
+import type { BondCatalogItem, DailyMarketSnapshot, RemDefaults } from "@/types/turbonos";
 
 const catalogByTicker: Record<string, BondCatalogItem> = Object.fromEntries(
   (catalogFile as { bonds: BondCatalogItem[] }).bonds.map((b) => [b.ticker, b])
@@ -161,5 +165,211 @@ describe("relativeValueEngine", () => {
     expect(leg.halfLifeDays).not.toBeNull();
     // Sin lo guardado no alcanza la historia: es lo que se perdería sin el backfill.
     expect(run([])).toBeUndefined();
+  });
+});
+
+describe("par CER TX28 − DICP en TIR real", () => {
+  const TX28 = catalogByTicker.TX28;
+  const DICP = catalogByTicker.DICP;
+
+  const daily = (from: string, to: string): string[] => {
+    const out: string[] = [];
+    for (let t = Date.parse(`${from}T12:00:00Z`); t <= Date.parse(`${to}T12:00:00Z`); t += 86_400_000) {
+      out.push(new Date(t).toISOString().slice(0, 10));
+    }
+    return out;
+  };
+  const cerSeries = daily("2026-06-01", "2027-06-30").map((date, i) => ({
+    date,
+    value: Number((780 * Math.pow(1.0007, i)).toFixed(4)),
+  }));
+  const cerByDate = new Map(cerSeries.map((p) => [p.date, p.value]));
+  const tradingDays = (from: string, n: number) => Array.from({ length: n }, (_, i) => addArgBusinessDays(from, i));
+  const pair = (params: Partial<Parameters<typeof computeRelativeValueUniverse>[0]>) =>
+    computeRelativeValueUniverse({
+      pricesByTicker: {},
+      embiSeries: [],
+      windowDays: 60,
+      catalogByTicker,
+      ...params,
+    }).find((u) => u.id === "cer-tx28-dicp")!;
+  const snapshot = (date: string, tx28: number, dicp: number): DailyMarketSnapshot => ({
+    date,
+    capturedAt: `${date}T21:15:00.000Z`,
+    mep: null,
+    ccl: null,
+    embiBps: null,
+    caucion1dTna: null,
+    ggalPctChange: null,
+    familyVolumesArsM: {},
+    bonds: {
+      TX28: { price: 1430, yieldPct: tx28, spreadVsCurveBps: null, volumeArsM: null },
+      DICP: { price: 49000, yieldPct: dicp, spreadVsCurveBps: null, volumeArsM: null },
+    },
+  });
+
+  // Incluye ruedas pegadas al corte del 31/12 (DICP), donde el flujo ya es ex-cupón.
+  it.each(["2026-11-11", "2026-12-09", "2026-12-21", "2026-12-28", "2026-12-29", "2026-12-30", "2027-01-05"])(
+    "coincide con dcfEngine en vivo el %s",
+    (date) => {
+      const baseRem = remData as RemDefaults;
+      const rem: RemDefaults = {
+        ...baseRem,
+        cerByDate: Object.fromEntries(cerByDate),
+        cerLastPublishedDate: cerSeries[cerSeries.length - 1].date,
+      };
+      for (const [bond, price] of [
+        [TX28, 1437],
+        [DICP, 49775],
+      ] as const) {
+        const live = valuateBond({
+          bond,
+          rem,
+          globalScenario: createGlobalFromRem(rem),
+          quote: {
+            ticker: bond.ticker,
+            bid: price,
+            ask: price,
+            last: price,
+            mid: price,
+            bidSize: null,
+            askSize: null,
+            volume: null,
+            pctChange: null,
+            operationsCount: null,
+          },
+          priceMode: "mid",
+          valuationDateISO: date,
+        }).realTIR;
+        const rebuilt = cerRealYieldAtDate(bond, date, price, cerByDate);
+        expect(live).not.toBeNull();
+        expect(rebuilt).not.toBeNull();
+        expect(Math.abs(rebuilt! - live!)).toBeLessThan(0.01);
+      }
+    }
+  );
+
+  it("da la TIR real del cierre del 21/12/2026 con el CER del BCRA del 4/12", () => {
+    // Referencia calculada aparte (TIR ACT/365 sobre los flujos reales × 882,7765 / CER base).
+    const cer = new Map([["2026-12-04", 882.7765]]);
+    expect(cerRealYieldAtDate(TX28, "2026-12-21", 1437, cer)).toBeCloseTo(10.815, 2);
+    expect(cerRealYieldAtDate(DICP, "2026-12-21", 49775, cer)).toBeCloseTo(16.373, 2);
+  });
+
+  it("7,50% contra 6,80% son +70 pb", () => {
+    const snaps = tradingDays("2026-11-11", 25).map((d) => snapshot(d, 7.5, 6.8));
+    const res = pair({ storedYieldsByTicker: storedYieldsFromSnapshots(snaps) });
+    expect(res.unit).toBe("pb");
+    expect(res.currentValue).toBe(70);
+    expect(res.points.every((p) => p.value === 70)).toBe(true);
+  });
+
+  it("un spread alto marca TX28 barato, no caro", () => {
+    const snaps = tradingDays("2026-11-11", 30).map((d, i) =>
+      snapshot(d, i === 29 ? 9.5 : 7.5 + Math.sin(i) * 0.05, 6.8)
+    );
+    const res = pair({ storedYieldsByTicker: storedYieldsFromSnapshots(snaps) });
+    expect(res.zScore!).toBeGreaterThan(1.5);
+    expect(res.signalLabel).toBe("TX28 barato contra DICP");
+  });
+
+  it("no recalcula precios de TX28 anteriores al último corte", () => {
+    const from = catalogFlowsValidFrom(TX28)!;
+    expect(from).toBe("2026-11-10");
+    // TX28 todavía cotizaba con la amortización del 9/11 (~1.820) hasta el 4/11.
+    for (const [date, price] of [
+      ["2026-11-04", 1823],
+      ["2026-11-05", 1424],
+      ["2026-11-09", 1428],
+    ] as const) {
+      expect(cerRealYieldAtDate(TX28, date, price, cerByDate)).toBeNull();
+    }
+    const dates = tradingDays("2026-10-01", 55);
+    const res = pair({
+      pricesByTicker: {
+        TX28: dates.map((date) => ({ date, close: date < "2026-11-05" ? 1820 : 1430 })),
+        DICP: dates.map((date) => ({ date, close: 49000 })),
+      },
+      cerSeries,
+    });
+    expect(res.points[0].date).toBe(dates.find((d) => d >= from));
+    expect(res.totalPoints).toBe(dates.filter((d) => d >= from).length);
+  });
+
+  it("usa el CER de 10 hábiles antes de liquidar, salteando feriados, y no interpola", () => {
+    // 9/12 liquida el 10/12; hacia atrás saltea el 8/12, el puente del 7/12 y dos fines de semana.
+    const ref = "2026-11-24";
+    expect(cerReferenceDate(getSettlementDateTPlus1("2026-12-09"))).toBe(ref);
+    const only = new Map([[ref, 870]]);
+    expect(cerRealYieldAtDate(TX28, "2026-12-09", 1427.5, only)).not.toBeNull();
+    const without = new Map(cerByDate);
+    without.delete(ref);
+    expect(cerRealYieldAtDate(TX28, "2026-12-09", 1427.5, without)).toBeNull();
+    expect(cerRealYieldAtDate(TX28, "2026-12-10", 1427.5, without)).not.toBeNull();
+  });
+
+  it("descarta precios inválidos y TIR absurdas", () => {
+    expect(cerRealYieldAtDate(TX28, "2026-12-21", 0, cerByDate)).toBeNull();
+    expect(cerRealYieldAtDate(TX28, "2026-12-21", 14.37, cerByDate)).toBeNull();
+    expect(cerRealYieldAtDate(TX28, "2026-12-21", 143_700, cerByDate)).toBeNull();
+  });
+
+  it.each([
+    ["DICP", "2026-12-31", "2027-01-12"],
+    ["TX28", "2027-05-10", "2027-05-18"],
+  ])("tras el corte de %s del %s conserva las TIR guardadas", (ticker, cut, today) => {
+    const bond = catalogByTicker[ticker];
+    const afterCut = {
+      ...catalogByTicker,
+      [ticker]: { ...bond, cashflows: bond.cashflows.filter((f) => f.date > cut) },
+    };
+    const validFrom = catalogFlowsValidFrom(afterCut[ticker])!;
+    const before = tradingDays(addArgBusinessDays(cut, -31), 30);
+    expect(before[29] < validFrom).toBe(true);
+    const newDays = [addArgBusinessDays(today, -1), today];
+    const prices = (close: number) => [...before, ...newDays].map((date) => ({ date, close }));
+    const run = (snaps: DailyMarketSnapshot[]) =>
+      pair({
+        catalogByTicker: afterCut,
+        pricesByTicker: { TX28: prices(1430), DICP: prices(49000) },
+        cerSeries,
+        storedYieldsByTicker: storedYieldsFromSnapshots(snaps),
+      });
+
+    const res = run(before.map((d) => snapshot(d, 7.5, 6.8)));
+    expect(res.totalPoints).toBe(32);
+    expect(res.insufficientReason).toBeUndefined();
+    expect(res.points.slice(0, 30).every((p) => p.value === 70)).toBe(true);
+    expect(res.latestDate).toBe(today);
+    expect(res.zScore).not.toBeNull();
+    // Sin lo guardado solo quedan las dos ruedas posteriores al corte.
+    expect(run([]).totalPoints).toBe(2);
+    expect(run([]).insufficientReason).toBeDefined();
+  });
+
+  it("sin CER y con menos de 20 TIR guardadas queda insuficiente, sin ratio de precios, y los USD siguen", () => {
+    const dates = tradingDays("2026-11-11", 27);
+    const px = (close: number) => dates.map((date, i) => ({ date, close: close + Math.sin(i) * 0.3 }));
+    const universe = computeRelativeValueUniverse({
+      pricesByTicker: { TX28: px(1430), DICP: px(49000), GD30D: px(55), AL30D: px(52), AL30C: px(50) },
+      embiSeries: [],
+      windowDays: 60,
+      catalogByTicker,
+      cerSeries: [],
+      storedYieldsByTicker: storedYieldsFromSnapshots(dates.slice(-19).map((d) => snapshot(d, 7.5, 6.8))),
+    });
+    const cer = universe.find((u) => u.id === "cer-tx28-dicp")!;
+    expect(cer.signal).toBe("nodata");
+    expect(cer.unit).toBe("pb");
+    expect(cer.totalPoints).toBe(19);
+    expect(cer.points.every((p) => p.value === 70 && p.zScore === null)).toBe(true);
+    expect(cer.insufficientReason).toContain("CER oficial del BCRA no está disponible");
+    for (const id of ["leg-GD30-AL30", "fx-canje-al30"]) {
+      const usd = universe.find((u) => u.id === id)!;
+      expect(usd.zScore).not.toBeNull();
+      expect(usd.totalPoints).toBe(27);
+    }
+    // Sin nada guardado tampoco aparece un valor.
+    expect(pair({ pricesByTicker: { TX28: px(1430), DICP: px(49000) } }).currentValue).toBeNull();
   });
 });

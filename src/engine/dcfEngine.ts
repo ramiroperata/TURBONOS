@@ -810,6 +810,26 @@ export function computeCerRefAtSettlement(
   return resolveBondCer(bond, rem, scenario, settlementDate).cerValue;
 }
 
+/**
+ * Flujos reales de un bono CER que cobra quien liquida en `settlementDate` (excluye los
+ * ex-cupón), por 100 VNO y llevados a pesos con `cerRatio` = CER de liquidación / CER base.
+ */
+export function buildCerRealFlows(
+  bond: BondCatalogItem,
+  settlementDate: string,
+  cerRatio: number
+): Array<{ daysFromSettlement: number; nominalAmount: number }> {
+  const flows: Array<{ daysFromSettlement: number; nominalAmount: number }> = [];
+  for (const f of bond.cashflows) {
+    const { adjustedPaymentDate, recordDate } = computeFlowRecordDates(f.date, bond);
+    const daysFromSettlement = diffCalendarDays(settlementDate, adjustedPaymentDate);
+    if (daysFromSettlement <= 0 || settlementDate > recordDate) continue;
+    const realAmount = f.realAmount ?? (f.realAmortization ?? 0) + (f.realInterest ?? 0);
+    flows.push({ daysFromSettlement, nominalAmount: realAmount * cerRatio });
+  }
+  return flows;
+}
+
 export interface BondRiskMetrics {
   macaulayDuration: number | null;
   modifiedDuration: number | null;
@@ -1615,16 +1635,7 @@ export function valuateBond(params: {
     accruedInterest = accruedReal * cerRatioRef;
     technicalValue = (remRealPrincipal + accruedReal) * cerRatioRef;
 
-    realFlowsForRisk = futureContractualIndices.map((idx) => {
-      const f = bond.cashflows[idx];
-      const payDate = adjustFollowingBusinessDay(f.date);
-      const realAmt =
-        f.realAmount ?? (f.realAmortization ?? 0) + (f.realInterest ?? 0);
-      return {
-        daysFromSettlement: diffCalendarDays(settlementDate, payDate),
-        nominalAmount: realAmt * cerRatioRef,
-      };
-    });
+    realFlowsForRisk = buildCerRealFlows(bond, settlementDate, cerRatioRef);
 
     if (marketPrice !== null && marketPrice > 0) {
       realTIR = computeImpliedTEA(realFlowsForRisk, marketPrice);

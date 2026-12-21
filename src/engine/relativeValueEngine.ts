@@ -11,10 +11,14 @@
  * cada corte y no es neutral a duration. Las TIR salen de los flujos del catálogo
  * y solo se calculan desde el último pago (antes el precio incluía flujos que el
  * catálogo ya no lista); antes de esa fecha se usan las TIR que guardó el cron.
+ * El par CER sigue la misma regla con TIR real: precio, flujos reales y CER oficial del
+ * BCRA con el lag de 10 hábiles, con la misma cuenta que dcfEngine.
  */
 import { addMonths, format, parseISO } from "date-fns";
 import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
+import { cerReferenceDate } from "@/engine/cerProjection";
 import {
+  buildCerRealFlows,
   computeImpliedTEA,
   diffCalendarDays,
   getSettlementDateTPlus1,
@@ -64,6 +68,8 @@ export interface RelativeValueSeries {
   halfLifeDays: number | null;
   signal: "rich" | "cheap" | "neutral" | "nodata";
   signalLabel: string;
+  /** Por qué el par no tiene historia suficiente. Ausente si alcanza. */
+  insufficientReason?: string;
   points: RelativeValuePoint[];
 }
 
@@ -131,6 +137,10 @@ function signalLabelFor(
   }
   if (category === "macro") {
     return signal === "rich" ? "Riesgo país alto vs media" : "Riesgo país comprimido";
+  }
+  if (category === "cer_relative" && legs.length >= 2) {
+    // Spread de TIR legs[0] − legs[1]: alto = legs[0] rinde de más, o sea está barato.
+    return `${legs[0]} ${signal === "rich" ? "barato" : "caro"} contra ${legs[1]}`;
   }
   return signal === "rich" ? "Spread caro (+σ)" : "Spread barato (−σ)";
 }
@@ -322,6 +332,31 @@ export function usdYieldAtDate(
   return y !== null && Number.isFinite(y) && y > -20 && y < 150 ? y : null;
 }
 
+/** TIR real (%) admisible: fuera de esto, el precio o el CER de esa rueda están mal. */
+const CER_REAL_YIELD_RANGE_PCT = [-20, 60] as const;
+
+/**
+ * TIR real (TEA %) de un bono CER en cada rueda, con la misma cuenta que dcfEngine y el
+ * CER publicado para la liquidación T+1 menos el lag hábil del bono. null si la rueda es
+ * anterior a catalogFlowsValidFrom o si falta el CER exacto de esa fecha (no se interpola).
+ */
+export function cerRealYieldAtDate(
+  bond: BondCatalogItem,
+  date: string,
+  price: number,
+  cerByDate: ReadonlyMap<string, number>
+): number | null {
+  const validFrom = catalogFlowsValidFrom(bond);
+  if (validFrom === null || date < validFrom || !(price > 0)) return null;
+  if (!bond.cerBase || bond.cerBase <= 0) return null;
+  const settle = getSettlementDateTPlus1(date);
+  const cer = cerByDate.get(cerReferenceDate(settle, bond.cerLagBusinessDays));
+  if (cer === undefined || !(cer > 0)) return null;
+  const y = computeImpliedTEA(buildCerRealFlows(bond, settle, cer / bond.cerBase), price);
+  const [min, max] = CER_REAL_YIELD_RANGE_PCT;
+  return y !== null && Number.isFinite(y) && y > min && y < max ? y : null;
+}
+
 /** TIR guardadas en los snapshots diarios, por ticker de catálogo. */
 export function storedYieldsFromSnapshots(
   snapshots: DailyMarketSnapshot[]
@@ -345,12 +380,13 @@ export function storedYieldsFromSnapshots(
 function yieldMapFor(
   bond: BondCatalogItem | undefined,
   prices: HistoricalPricePoint[] | undefined,
-  stored: Array<{ date: string; value: number }> | undefined
+  stored: Array<{ date: string; value: number }> | undefined,
+  yieldAt: (bond: BondCatalogItem, date: string, price: number) => number | null = usdYieldAtDate
 ): Map<string, number> {
   const map = new Map<string, number>();
   if (bond && prices) {
     for (const pt of prices) {
-      const y = usdYieldAtDate(bond, pt.date, pt.close);
+      const y = yieldAt(bond, pt.date, pt.close);
       if (y !== null) map.set(pt.date, y);
     }
   }
@@ -384,6 +420,8 @@ export function computeRelativeValueUniverse(params: {
   catalogByTicker?: Record<string, BondCatalogItem>;
   /** TIR diarias guardadas por el cron, por ticker de catálogo. */
   storedYieldsByTicker?: Record<string, Array<{ date: string; value: number }>>;
+  /** CER oficial diario (BCRA, serie 30). Vacío si el BCRA no respondió. */
+  cerSeries?: Array<{ date: string; value: number }>;
 }): RelativeValueSeries[] {
   const { pricesByTicker, embiSeries, windowDays } = params;
   const catalogByTicker = params.catalogByTicker ?? {};
@@ -394,16 +432,6 @@ export function computeRelativeValueUniverse(params: {
     const base = tk.replace(/D$/, "");
     return yieldMapFor(catalogByTicker[base], pricesByTicker[tk], storedYields[base]);
   };
-  /** Solo ruedas posteriores al último pago de todas las patas (precios comparables). */
-  const sinceLastPayment = (tickers: string[]) => {
-    const froms = tickers
-      .map((t) => catalogByTicker[t] && catalogFlowsValidFrom(catalogByTicker[t]))
-      .filter((d): d is string => typeof d === "string");
-    const from = froms.sort().pop() ?? null;
-    return (pts: Array<{ date: string; value: number }>) =>
-      from === null ? pts : pts.filter((p) => getSettlementDateTPlus1(p.date) >= from);
-  };
-
   const series: RelativeValueSeries[] = [];
 
   // 1. Spreads de legislación (GD vs AL/AE en USD MEP)
@@ -510,26 +538,35 @@ export function computeRelativeValueUniverse(params: {
     );
   }
 
-  // 5. Relativo CER (TX28 / DICP)
-  // Precio relativo de dos CER (el CER se cancela); solo desde el último pago de
-  // ambas patas para no confundir amortizaciones con movimientos de valor.
-  const cerRaw = sinceLastPayment(["TX28", "DICP"])(
-    alignAndCompute([mapOf("TX28"), mapOf("DICP")], ([pA, pB]) => (pA / pB) * 100)
-  );
-  if (cerRaw.length >= MIN_WINDOW_OBS) {
-    series.push(
-      buildRelativeValueSeries({
-        id: "cer-tx28-dicp",
-        label: "CER TX28 / DICP (×100)",
-        category: "cer_relative",
-        unit: "pts",
-        description: "Precio relativo del tramo medio CER (TX28) frente al largo (DICP).",
-        legs: ["TX28", "DICP"],
-        rawPoints: cerRaw,
-        windowDays,
-      })
+  // 5. Relativo CER: TIR real TX28 − TIR real DICP (pb). Alto = TX28 barato. Se informa
+  // siempre: sin historia suficiente queda como "nodata" con el motivo, nunca en precios.
+  const cerByDate = new Map((params.cerSeries ?? []).map((p) => [p.date, p.value]));
+  const realYieldsOf = (tk: string) =>
+    yieldMapFor(catalogByTicker[tk], pricesByTicker[tk], storedYields[tk], (bond, date, price) =>
+      cerRealYieldAtDate(bond, date, price, cerByDate)
     );
+  const cerRaw = alignValues(
+    [realYieldsOf("TX28"), realYieldsOf("DICP")],
+    ([yTx28, yDicp]) => (yTx28 - yDicp) * 100
+  );
+  const cerSpread = buildRelativeValueSeries({
+    id: "cer-tx28-dicp",
+    label: "Spread TIR real TX28 − DICP",
+    category: "cer_relative",
+    unit: "pb",
+    description: "TIR real del tramo medio CER (TX28) menos la del largo (DICP), en pb.",
+    legs: ["TX28", "DICP"],
+    rawPoints: cerRaw,
+    windowDays,
+  });
+  if (cerRaw.length < MIN_WINDOW_OBS) {
+    const cause =
+      cerByDate.size === 0
+        ? "El CER oficial del BCRA no está disponible y no alcanza la historia guardada."
+        : "Falta historia de precios, CER o TIR guardadas.";
+    cerSpread.insufficientReason = `Datos insuficientes: hacen falta al menos ${MIN_WINDOW_OBS} ruedas reales con TIR de ambos bonos. ${cause}`;
   }
+  series.push(cerSpread);
 
   // 6. Macro: Riesgo País (EMBI)
   if (embiSeries.length >= MIN_WINDOW_OBS) {
