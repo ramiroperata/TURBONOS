@@ -76,7 +76,7 @@ function resolveSpeciesQuote(
   return { pricePer100: fallbackPx, currency: "ARS" };
 }
 
-function familyInfo(type: BondType): { label: string; color: string } {
+export function familyInfo(type: BondType): { label: string; color: string } {
   return FAMILY_META[type] ?? { label: type, color: "#64748B" };
 }
 

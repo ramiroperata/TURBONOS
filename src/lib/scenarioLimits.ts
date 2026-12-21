@@ -1,4 +1,12 @@
-import type { SignalThresholds } from "@/types/turbonos";
+import type {
+  AlertOperator,
+  AlertRule,
+  AlertRuleType,
+  AlertTriggerEvent,
+  BondAlertMetric,
+  MarketAlertMetric,
+  SignalThresholds,
+} from "@/types/turbonos";
 
 /**
  * Rangos admisibles de los supuestos de escenario (todo en % salvo indicación).
@@ -180,4 +188,183 @@ export function resolveSignalThresholds(overrides?: Partial<SignalThresholds> | 
 
 export function isCustomSignalThresholds(overrides?: Partial<SignalThresholds> | null): boolean {
   return overrides ? Object.keys(sanitizeSignalThresholds(overrides).overrides).length > 0 : false;
+}
+
+// ─── Alertas operativas ──────────────────────────────────────────────────────
+
+export const ALERT_LIMITS = {
+  maxRules: 50,
+  maxHistory: 50,
+  cooldownMinutes: [1, 1440],
+  defaultCooldownMinutes: 30,
+  maxLabelLength: 80,
+  maxIdLength: 64,
+} as const;
+
+export const ALERT_RULE_TYPES: readonly AlertRuleType[] = ["BOND_METRIC", "PAIR_SPREAD_BPS", "MARKET_METRIC"];
+export const BOND_ALERT_METRICS: readonly BondAlertMetric[] = [
+  "TIR",
+  "TEM",
+  "PRICE_MID",
+  "PARITY",
+  "EDGE_LONG",
+  "EDGE_SHORT",
+];
+export const MARKET_ALERT_METRICS: readonly MarketAlertMetric[] = ["MEP", "CCL", "CANJE_PCT", "BRECHA_PCT", "EMBI_BPS"];
+const ALERT_OPERATORS: readonly AlertOperator[] = ["ABOVE", "BELOW"];
+
+function includes<T extends string>(list: readonly T[], v: unknown): v is T {
+  return typeof v === "string" && (list as readonly string[]).includes(v);
+}
+
+function isIsoTimestamp(v: unknown): v is string {
+  return typeof v === "string" && v.length <= 40 && Number.isFinite(Date.parse(v));
+}
+
+function tickerField(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.trim().toUpperCase();
+  return isValidTickerKey(t) ? t : null;
+}
+
+export interface SanitizedAlertRules {
+  rules: AlertRule[];
+  warnings: string[];
+}
+
+/**
+ * Sanea reglas de alerta que llegan de localStorage, de un respaldo o de la UI:
+ * descarta reglas sin campos obligatorios para su tipo, umbrales no finitos u
+ * operadores desconocidos; acota el cooldown a [1, 1440] minutos y corta en 50 reglas.
+ */
+export function sanitizeAlertRules(raw: unknown): SanitizedAlertRules {
+  const warnings: string[] = [];
+  if (!Array.isArray(raw)) {
+    if (raw !== undefined && raw !== null) warnings.push("Alertas con formato inválido: se ignoran.");
+    return { rules: [], warnings };
+  }
+  const rules: AlertRule[] = [];
+  const ids = new Set<string>();
+  let truncated = 0;
+  raw.forEach((item, i) => {
+    const label = `Alerta #${i + 1}`;
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      warnings.push(`${label}: no es un objeto válido, se descarta.`);
+      return;
+    }
+    const r = item as Record<string, unknown>;
+    const id = typeof r.id === "string" ? r.id.trim() : "";
+    if (!id || id.length > ALERT_LIMITS.maxIdLength) {
+      warnings.push(`${label}: id inválido, se descarta.`);
+      return;
+    }
+    if (ids.has(id)) {
+      warnings.push(`${label}: id repetido, se descarta.`);
+      return;
+    }
+    if (!includes(ALERT_RULE_TYPES, r.type)) {
+      warnings.push(`${label}: tipo desconocido, se descarta.`);
+      return;
+    }
+    if (!includes(ALERT_OPERATORS, r.operator)) {
+      warnings.push(`${label}: operador inválido (ABOVE o BELOW), se descarta.`);
+      return;
+    }
+    if (typeof r.threshold !== "number" || !Number.isFinite(r.threshold)) {
+      warnings.push(`${label}: umbral no numérico, se descarta.`);
+      return;
+    }
+    if (!isIsoTimestamp(r.createdAt)) {
+      warnings.push(`${label}: fecha de creación inválida, se descarta.`);
+      return;
+    }
+    const rule: AlertRule = {
+      id,
+      type: r.type,
+      enabled: r.enabled !== false,
+      operator: r.operator,
+      threshold: r.threshold,
+      cooldownMinutes: ALERT_LIMITS.defaultCooldownMinutes,
+      onlyFreshQuotes: r.onlyFreshQuotes !== false,
+      createdAt: r.createdAt,
+    };
+    if (r.cooldownMinutes !== undefined) {
+      if (typeof r.cooldownMinutes !== "number" || !Number.isFinite(r.cooldownMinutes)) {
+        warnings.push(`${label}: cooldown inválido, se usan ${ALERT_LIMITS.defaultCooldownMinutes} min.`);
+      } else {
+        const [lo, hi] = ALERT_LIMITS.cooldownMinutes;
+        const c = Math.min(hi, Math.max(lo, Math.round(r.cooldownMinutes)));
+        if (c !== r.cooldownMinutes) warnings.push(`${label}: cooldown acotado a ${c} min.`);
+        rule.cooldownMinutes = c;
+      }
+    }
+    if (typeof r.label === "string" && r.label.trim()) {
+      rule.label = r.label.trim().slice(0, ALERT_LIMITS.maxLabelLength);
+    }
+    if (isIsoTimestamp(r.lastTriggeredAt)) rule.lastTriggeredAt = r.lastTriggeredAt;
+
+    if (rule.type === "BOND_METRIC") {
+      const ticker = tickerField(r.ticker);
+      if (!ticker || !includes(BOND_ALERT_METRICS, r.bondMetric)) {
+        warnings.push(`${label}: falta el bono o la métrica, se descarta.`);
+        return;
+      }
+      rule.ticker = ticker;
+      rule.bondMetric = r.bondMetric;
+    } else if (rule.type === "PAIR_SPREAD_BPS") {
+      const a = tickerField(r.tickerA);
+      const b = tickerField(r.tickerB);
+      if (!a || !b || a === b) {
+        warnings.push(`${label}: el spread necesita dos bonos distintos, se descarta.`);
+        return;
+      }
+      rule.tickerA = a;
+      rule.tickerB = b;
+    } else {
+      if (!includes(MARKET_ALERT_METRICS, r.marketMetric)) {
+        warnings.push(`${label}: métrica de mercado inválida, se descarta.`);
+        return;
+      }
+      rule.marketMetric = r.marketMetric;
+    }
+    if (rules.length >= ALERT_LIMITS.maxRules) {
+      truncated += 1;
+      return;
+    }
+    ids.add(id);
+    rules.push(rule);
+  });
+  if (truncated > 0) {
+    warnings.push(`Máximo ${ALERT_LIMITS.maxRules} alertas: se descartan ${truncated}.`);
+  }
+  return { rules, warnings };
+}
+
+/** Historial de disparos saneado y acotado a los últimos 50 (más recientes primero). */
+export function sanitizeAlertHistory(raw: unknown): AlertTriggerEvent[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AlertTriggerEvent[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null) continue;
+    const e = item as Record<string, unknown>;
+    if (typeof e.id !== "string" || typeof e.ruleId !== "string" || typeof e.ruleSummary !== "string") continue;
+    if (!isIsoTimestamp(e.triggeredAt)) continue;
+    if (typeof e.observedValue !== "number" || !Number.isFinite(e.observedValue)) continue;
+    if (typeof e.threshold !== "number" || !Number.isFinite(e.threshold)) continue;
+    const ev: AlertTriggerEvent = {
+      id: e.id,
+      ruleId: e.ruleId,
+      ruleSummary: e.ruleSummary.slice(0, 200),
+      triggeredAt: e.triggeredAt,
+      observedValue: e.observedValue,
+      threshold: e.threshold,
+      unit: typeof e.unit === "string" ? e.unit.slice(0, 8) : "",
+      read: e.read === true,
+    };
+    if (typeof e.qualityNote === "string" && e.qualityNote) ev.qualityNote = e.qualityNote.slice(0, 200);
+    out.push(ev);
+  }
+  return out
+    .sort((a, b) => Date.parse(b.triggeredAt) - Date.parse(a.triggeredAt))
+    .slice(0, ALERT_LIMITS.maxHistory);
 }

@@ -14,6 +14,9 @@ import {
   type TurbonosBackupV2,
 } from "@/lib/portfolioBackup";
 import {
+  parseAlertRules,
+  readRawAlertRules,
+  saveAlertRules,
   parseExecutionCosts,
   parseOverridesByTicker,
   readRawExecutionCosts,
@@ -88,6 +91,7 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
       tickerOverrides: parseOverridesByTicker(readRawOverridesByTicker()),
       costProfile: rawCosts ? parseExecutionCosts(rawCosts) : null,
       signalThresholds: parseSignalThresholdOverrides(readRawSignalThresholds()),
+      alerts: parseAlertRules(readRawAlertRules()),
     });
     downloadJson(backupFileName(payload), serializeBackup(payload));
     setNotice(`Respaldo exportado con ${ops(trades.length)}.`);
@@ -112,7 +116,8 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
     d.globalScenario !== undefined ||
     d.tickerOverrides !== undefined ||
     d.costProfile !== undefined ||
-    d.signalThresholds !== undefined;
+    d.signalThresholds !== undefined ||
+    d.alerts !== undefined;
 
   const handleConfirm = () => {
     if (!pending) return;
@@ -135,10 +140,14 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
     if (toRestore.tickerOverrides !== undefined) saveOverridesByTicker(toRestore.tickerOverrides);
     if (toRestore.costProfile !== undefined) saveExecutionCosts(toRestore.costProfile);
     if (toRestore.signalThresholds !== undefined) saveSignalThresholdOverrides(toRestore.signalThresholds);
+    if (toRestore.alerts !== undefined) saveAlertRules(toRestore.alerts);
     if (Object.keys(toRestore).length > 0) {
       summary += toRestore.signalThresholds !== undefined
         ? " Escenario, ajustes y umbrales del semáforo restaurados."
         : " Escenario y ajustes restaurados.";
+      if (toRestore.alerts !== undefined) {
+        summary += ` Alertas restauradas (${formatNumberAR(toRestore.alerts.length, 0)}).`;
+      }
     } else if (hasSettings(data)) {
       summary += " Escenario, ajustes y umbrales actuales sin cambios.";
     }
@@ -250,6 +259,10 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
               <dd className="text-[var(--ink-primary)]">
                 {d.signalThresholds && Object.keys(d.signalThresholds).length > 0 ? "Personalizados" : "Por defecto"}
               </dd>
+              <dt className="text-[var(--ink-secondary)]">Alertas</dt>
+              <dd className="text-[var(--ink-primary)]">
+                {d.alerts && d.alerts.length > 0 ? formatNumberAR(d.alerts.length, 0) : "No"}
+              </dd>
             </dl>
 
             {pending.warnings.length > 0 && (
@@ -298,7 +311,7 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
                     onChange={(e) => setRestoreSettings(e.target.checked)}
                     className="accent-[var(--brand-accent)]"
                   />
-                  Restaurar también escenario, overrides, costos y umbrales del semáforo
+                  Restaurar también escenario, overrides, costos, umbrales del semáforo y alertas
                 </label>
               )}
               {hasSettings(d) && restoreSettings && d.signalThresholds !== undefined && (

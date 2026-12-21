@@ -142,6 +142,8 @@ import { MaturitiesView } from "./MaturitiesView";
 import type { PrimaryAuctionContext } from "@/engine/primaryAuctionEngine";
 import { VolumeView } from "./VolumeView";
 import { PortfolioView } from "./PortfolioView";
+import { AlertsDrawer } from "./AlertsDrawer";
+import type { AlertMarketMetrics } from "@/engine/alertsEngine";
 import { CommandPalette } from "./CommandPalette";
 import { SettingsModal } from "./SettingsModal";
 import { ChartHeroPanels } from "./ChartHeroPanels";
@@ -287,6 +289,11 @@ export function TurbonosApp({
   const [layoutBCurve, setLayoutBCurve] = useState<CurveFamilyKey>("SOBERANOS");
   const [strategySubTab, setStrategySubTab] = useState<StrategyTab>("signals");
   const [isCmdkOpen, setIsCmdkOpen] = useState(false);
+  const [isAlertsOpen, setIsAlertsOpen] = useState(false);
+  const [alertPrefill, setAlertPrefill] = useState<{ ticker: string | null; nonce: number }>({
+    ticker: null,
+    nonce: 0,
+  });
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const [lawFilter, setLawFilter] = useState<"ALL" | "ARG" | "NY" | "BOPREAL">(
@@ -1012,6 +1019,34 @@ export function TurbonosApp({
     return nySpreads[Math.floor(nySpreads.length / 2)];
   }, [marketExtra, ustSpreads]);
 
+  const alertMarketMetrics = useMemo<AlertMarketMetrics>(
+    () => ({
+      MEP: liveFx.mep,
+      CCL: liveFx.ccl,
+      CANJE_PCT: liveFx.canjePct,
+      BRECHA_PCT: liveFx.brechaMepPct,
+      EMBI_BPS: effectiveEmbiBps,
+    }),
+    [liveFx.mep, liveFx.ccl, liveFx.canjePct, liveFx.brechaMepPct, effectiveEmbiBps]
+  );
+
+  const handleCreateAlertForTicker = useCallback((ticker: string) => {
+    setAlertPrefill((p) => ({ ticker, nonce: p.nonce + 1 }));
+    setIsAlertsOpen(true);
+  }, []);
+
+  const alertsBell = (
+    <AlertsDrawer
+      valuations={valuations}
+      marketMetrics={alertMarketMetrics}
+      feedMeta={feedMeta}
+      isOpen={isAlertsOpen}
+      onOpenChange={setIsAlertsOpen}
+      prefillTicker={alertPrefill.ticker}
+      prefillNonce={alertPrefill.nonce}
+    />
+  );
+
   const selectedValuation = useMemo(
     () =>
       selectedTicker
@@ -1474,6 +1509,7 @@ export function TurbonosApp({
                     {formatDateAR(settlementDateISO)}
                   </span>
                 </div>
+                {alertsBell}
                 {feedStatusBadge}
               </div>
             </div>
@@ -1577,6 +1613,7 @@ export function TurbonosApp({
                     {formatDateAR(settlementDateISO)}
                   </span>
                 </div>
+                {alertsBell}
                 {feedStatusBadge}
                 <button
                   type="button"
@@ -1899,6 +1936,7 @@ export function TurbonosApp({
         onUpdateOverride={handleUpdateOverride}
         onClearOverride={handleClearOverride}
         onClose={() => setSelectedTicker(null)}
+        onCreateAlert={handleCreateAlertForTicker}
       />
 
       {/* Command Palette (Cmd+K / Ctrl+K) */}

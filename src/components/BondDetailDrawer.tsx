@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   Layers,
+  BellPlus,
   Maximize2,
   RotateCcw,
   X,
@@ -66,6 +67,8 @@ interface BondDetailDrawerProps {
   ) => void;
   onClearOverride: (ticker: string) => void;
   onClose: () => void;
+  /** Abre el drawer de alertas con este ticker precargado. */
+  onCreateAlert?: (ticker: string) => void;
 }
 
 type DrawerTab = "calc" | "overrides";
@@ -91,6 +94,7 @@ export function BondDetailDrawer({
   onUpdateOverride,
   onClearOverride,
   onClose,
+  onCreateAlert,
 }: BondDetailDrawerProps) {
   const [activeTab, setActiveTab] = useState<DrawerTab>("calc");
   const [bookOpen, setBookOpen] = useState(false);
@@ -180,6 +184,19 @@ export function BondDetailDrawer({
               <Maximize2 className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Pantalla completa</span>
             </Link>
+
+            {onCreateAlert && (
+              <button
+                id="btn-create-alert"
+                type="button"
+                onClick={() => onCreateAlert(bond.ticker)}
+                title="Crear una alerta para este bono"
+                className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border-hairline)] px-2 py-1.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+              >
+                <BellPlus className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Crear alerta</span>
+              </button>
+            )}
 
             <button
               id="btn-clear-override"

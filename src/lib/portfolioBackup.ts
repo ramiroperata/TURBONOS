@@ -3,12 +3,14 @@ import {
   inScenarioRange,
   isValidMonthKey,
   isValidTickerKey,
+  sanitizeAlertRules,
   sanitizeLongEndSpreadBps,
   sanitizeSignalThresholds,
   type ScenarioLimitField,
 } from "@/lib/scenarioLimits";
 import { DEFAULT_EXECUTION_COSTS, parseExecutionCosts } from "@/lib/storage";
 import type {
+  AlertRule,
   CalculatorSpecies,
   ExecutionCostConfig,
   GlobalScenarioOverrides,
@@ -40,6 +42,8 @@ export interface TurbonosBackupV2 {
   costProfile?: ExecutionCostConfig;
   /** Umbrales del semáforo que difieren de los defaults (opcional; backups viejos no lo traen). */
   signalThresholds?: Partial<SignalThresholds>;
+  /** Reglas de alertas operativas (opcional; backups viejos no lo traen). */
+  alerts?: AlertRule[];
 }
 
 export type BackupParseResult =
@@ -52,6 +56,7 @@ export interface CreateBackupParams {
   tickerOverrides?: OverridesByTicker | null;
   costProfile?: ExecutionCostConfig | null;
   signalThresholds?: Partial<SignalThresholds> | null;
+  alerts?: AlertRule[] | null;
   now?: Date;
 }
 
@@ -72,6 +77,10 @@ export function createBackupPayload(params: CreateBackupParams): TurbonosBackupV
   if (params.signalThresholds) {
     const clean = sanitizeSignalThresholds(params.signalThresholds).overrides;
     if (Object.keys(clean).length > 0) payload.signalThresholds = clean;
+  }
+  if (params.alerts && params.alerts.length > 0) {
+    const clean = sanitizeAlertRules(params.alerts).rules;
+    if (clean.length > 0) payload.alerts = clean;
   }
   return payload;
 }
@@ -189,6 +198,18 @@ function validateTrade(
     fxMepAtTrade,
   };
   if (typeof raw.notes === "string" && raw.notes) trade.notes = raw.notes;
+  if (raw.settlementTerm === "CI" || raw.settlementTerm === "24H") {
+    trade.settlementTerm = raw.settlementTerm;
+  } else if (raw.settlementTerm !== undefined) {
+    warnings.push(`${where}: plazo de liquidación inválido, se toma CI.`);
+  }
+  if (raw.settlementDate !== undefined) {
+    if (isValidIsoDate(raw.settlementDate) && raw.settlementDate >= date) {
+      trade.settlementDate = raw.settlementDate;
+    } else {
+      warnings.push(`${where}: fecha de liquidación inválida, se descarta.`);
+    }
+  }
   return trade;
 }
 
@@ -415,6 +436,11 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
       data.signalThresholds = st.overrides;
     }
   }
+  if (parsed.alerts !== undefined && parsed.alerts !== null) {
+    const al = sanitizeAlertRules(parsed.alerts);
+    for (const w of al.warnings) warnings.push(`Alertas: ${w}`);
+    if (Array.isArray(parsed.alerts)) data.alerts = al.rules;
+  }
   return { ok: true, data, warnings };
 }
 
@@ -460,12 +486,12 @@ export function mergePortfolioTrades(
 /** Ajustes del respaldo que se van a escribir al importar (sin operaciones). */
 export type BackupSettingsToRestore = Pick<
   TurbonosBackupV2,
-  "globalScenario" | "tickerOverrides" | "costProfile" | "signalThresholds"
+  "globalScenario" | "tickerOverrides" | "costProfile" | "signalThresholds" | "alerts"
 >;
 
 /**
  * Qué ajustes escribe una importación. Con la casilla "Restaurar también…" destildada no
- * se toca ningún ajuste (tampoco los umbrales del semáforo), sea Fusionar o Reemplazar:
+ * se toca ningún ajuste (tampoco los umbrales del semáforo ni las alertas), sea Fusionar o Reemplazar:
  * el modo solo decide qué pasa con las operaciones.
  */
 export function selectSettingsToRestore(
@@ -478,5 +504,6 @@ export function selectSettingsToRestore(
   if (data.tickerOverrides !== undefined) out.tickerOverrides = data.tickerOverrides;
   if (data.costProfile !== undefined) out.costProfile = data.costProfile;
   if (data.signalThresholds !== undefined) out.signalThresholds = data.signalThresholds;
+  if (data.alerts !== undefined) out.alerts = data.alerts;
   return out;
 }
