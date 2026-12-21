@@ -6,8 +6,10 @@ import type {
   CurveFitResult,
 } from "@/types/turbonos";
 import {
+  buildFamilyCurveInsights,
   buildFamilyCurveRows,
   buildSimulatedCurveLine,
+  getCurveFamilyMeta,
   isCurveFamilyKey,
   matchesCurveFamily,
   repriceBondAtNativeYield,
@@ -66,6 +68,7 @@ function makeAnalytics(
 
 function makeValuation(params: {
   ticker: string;
+  quoteTicker?: string;
   type: BondType;
   law?: "NY" | "ARG";
   currency?: "ARS" | "USD";
@@ -102,7 +105,7 @@ function makeValuation(params: {
       priceUnit: 100,
       cashflows: [],
     },
-    quoteTicker: params.ticker,
+    quoteTicker: params.quoteTicker ?? params.ticker,
     displayCurrency,
     settlementDate: "2026-12-21",
     source: "REM",
@@ -386,5 +389,81 @@ describe("curveSimulator", () => {
       { x: 1.5, y: 9 },
       { x: 5, y: 11.5 },
     ]);
+  });
+
+  it("exposes MEP/CCL yield labels in getCurveFamilyMeta for USD curves only", () => {
+    for (const family of ["SOBERANOS", "BOPREAL"] as const) {
+      const base = getCurveFamilyMeta(family);
+      expect(base.yieldLabel).toBe("TIR USD (TEA)");
+      expect(base.yieldShortLabel).toBe("TIR USD");
+
+      const mep = getCurveFamilyMeta(family, "tem", "mep");
+      expect(mep.yieldLabel).toBe("TIR USD MEP (TEA)");
+      expect(mep.yieldShortLabel).toBe("TIR MEP");
+
+      const ccl = getCurveFamilyMeta(family, "tem", "ccl");
+      expect(ccl.yieldLabel).toBe("TIR USD CCL (TEA)");
+      expect(ccl.yieldShortLabel).toBe("TIR CCL");
+    }
+
+    const fixedTem = getCurveFamilyMeta("FIXED", "tem");
+    expect(getCurveFamilyMeta("FIXED", "tem", "mep")).toEqual(fixedTem);
+    expect(getCurveFamilyMeta("FIXED", "tem", "ccl")).toEqual(fixedTem);
+  });
+
+  it("mentions TIR MEP / TIR CCL in BOPREAL curve insights", () => {
+    const analytics = makeAnalytics();
+    const bop = makeValuation({
+      ticker: "BPOA7",
+      quoteTicker: "BPA7D",
+      type: "BOPREAL",
+      law: "ARG",
+      currency: "USD",
+      daysToMaturity: 500,
+      modifiedDuration: 1.2,
+      price: 98,
+      impliedTEA: 8.5,
+    });
+    const rows = buildFamilyCurveRows([bop], analytics, "BOPREAL");
+
+    const mepInsights = buildFamilyCurveInsights("BOPREAL", rows, analytics, "tem", "mep");
+    expect(mepInsights.some((it) => it.title.includes("TIR MEP"))).toBe(true);
+
+    const cclInsights = buildFamilyCurveInsights("BOPREAL", rows, analytics, "tem", "ccl");
+    expect(cclInsights.some((it) => it.title.includes("TIR CCL"))).toBe(true);
+  });
+
+  it("keeps canonical ticker separate from quoteTicker when switching MEP vs CCL", () => {
+    const analytics = makeAnalytics();
+    const al30Mep = makeValuation({
+      ticker: "AL30",
+      quoteTicker: "AL30D",
+      type: "HARD_DOLLAR",
+      law: "ARG",
+      currency: "USD",
+      daysToMaturity: 1200,
+      modifiedDuration: 2.2,
+      price: 65,
+      impliedTEA: 12.1,
+    });
+    const al30Ccl = makeValuation({
+      ticker: "AL30",
+      quoteTicker: "AL30C",
+      type: "HARD_DOLLAR",
+      law: "ARG",
+      currency: "USD",
+      daysToMaturity: 1200,
+      modifiedDuration: 2.2,
+      price: 63,
+      impliedTEA: 13.4,
+    });
+
+    const rowsMep = buildFamilyCurveRows([al30Mep], analytics, "SOBERANOS");
+    expect(rowsMep[0].ticker).toBe("AL30");
+    expect(rowsMep[0].quoteTicker).toBe("AL30D");
+
+    const rowsCcl = buildFamilyCurveRows([al30Ccl], analytics, "SOBERANOS");
+    expect(rowsCcl[0].ticker).toBe("AL30");
+    expect(rowsCcl[0].quoteTicker).toBe("AL30C");
   });
 });

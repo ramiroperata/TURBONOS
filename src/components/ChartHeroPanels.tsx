@@ -33,6 +33,7 @@ import {
 import type {
   BondValuation,
   CrossCurveAnalytics,
+  UsdPriceBasis,
 } from "@/types/turbonos";
 import {
   CURVE_FAMILIES,
@@ -160,12 +161,15 @@ function EmptyNote({ children }: { children: ReactNode }) {
 const SIM_COLOR = "var(--brand-accent)";
 const SINGLE_CURVE_COLOR = "var(--signal-pos)";
 const MAX_COMPARISON_ROWS = 16;
+/** Con canje por encima de este umbral, comparar TIRs en MEP distorsiona la lectura vs EMBI. */
+const CANJE_WARNING_PCT = 2;
 
 interface CurveDatum {
   x: number;
   y?: number;
   band?: [number, number];
   ticker?: string;
+  quoteTicker?: string;
   group?: "NY" | "ARG" | "SINGLE";
   price?: number;
   simYieldPct?: number;
@@ -213,18 +217,29 @@ function FlexibleCurveTooltip({
   payload,
   family,
   fixedMetric,
+  usdPriceBasis,
 }: {
   active?: boolean;
   payload?: Array<{ payload: CurveDatum }>;
   family: CurveFamilyKey;
   fixedMetric: FixedYieldMetric;
+  usdPriceBasis?: UsdPriceBasis;
 }) {
   const d =
     payload?.find((p) => p.payload?.ticker && !p.payload.isSimulated)?.payload ??
     payload?.find((p) => p.payload?.ticker)?.payload;
   if (!active || !d || !d.ticker) return null;
 
-  const meta = getCurveFamilyMeta(family, fixedMetric);
+  const isUsdCurve = family === "SOBERANOS" || family === "BOPREAL";
+  const meta = getCurveFamilyMeta(
+    family,
+    fixedMetric,
+    isUsdCurve ? usdPriceBasis : undefined
+  );
+  const priceLabel =
+    isUsdCurve && usdPriceBasis
+      ? `Precio ${usdPriceBasis === "mep" ? "MEP" : "CCL"}`
+      : "Precio";
   const groupTag =
     family === "SOBERANOS"
       ? ` · Ley ${d.group === "NY" ? "NY" : "Arg"}`
@@ -242,7 +257,7 @@ function FlexibleCurveTooltip({
   return (
     <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-3 py-2 text-xs shadow-[var(--shadow-popover)]">
       <div className="mb-1.5 font-mono font-semibold text-[var(--ink-primary)]">
-        {d.ticker}
+        {d.quoteTicker ?? d.ticker}
         {groupTag}
       </div>
       <div className="grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5 tabular-nums">
@@ -261,7 +276,7 @@ function FlexibleCurveTooltip({
         )}
         {d.price !== undefined && (
           <>
-            <span className="text-[var(--ink-secondary)]">Precio</span>
+            <span className="text-[var(--ink-secondary)]">{priceLabel}</span>
             <span className="text-right font-mono text-[var(--ink-primary)]">
               {formatMoney(d.price, currency)}
             </span>
@@ -307,6 +322,7 @@ function FlexibleCurveChart({
   rows,
   analytics,
   fixedMetric = "tem",
+  usdPriceBasis,
   simulation = null,
   height,
   showBand,
@@ -316,12 +332,13 @@ function FlexibleCurveChart({
   rows: FamilyCurveRow[];
   analytics: CrossCurveAnalytics;
   fixedMetric?: FixedYieldMetric;
+  usdPriceBasis?: UsdPriceBasis;
   simulation?: CurveSimulationResult | null;
   height: number;
   showBand?: boolean;
   onSelectBond: (ticker: string) => void;
 }) {
-  const meta = getCurveFamilyMeta(family, fixedMetric);
+  const meta = getCurveFamilyMeta(family, fixedMetric, usdPriceBasis);
   const fitted = useMemo(
     () => getFittedCurveLines(analytics, family, fixedMetric),
     [analytics, family, fixedMetric]
@@ -343,6 +360,7 @@ function FlexibleCurveChart({
       x: Number(r.x.toFixed(3)),
       y: Number(r.yieldPct.toFixed(3)),
       ticker: r.ticker,
+      quoteTicker: r.quoteTicker,
       group: r.group,
       price: r.price,
       simYieldPct: sim?.simulatedYieldPct,
@@ -390,6 +408,7 @@ function FlexibleCurveChart({
       x: Number(it.row.x.toFixed(3)),
       y: Number(it.simulatedYieldPct.toFixed(3)),
       ticker: it.row.ticker,
+      quoteTicker: it.row.quoteTicker,
       group: it.row.group,
       price: it.row.price,
       simYieldPct: it.simulatedYieldPct,
@@ -495,7 +514,11 @@ function FlexibleCurveChart({
           />
           <Tooltip
             content={
-              <FlexibleCurveTooltip family={family} fixedMetric={fixedMetric} />
+              <FlexibleCurveTooltip
+                family={family}
+                fixedMetric={fixedMetric}
+                usdPriceBasis={usdPriceBasis}
+              />
             }
             cursor={{ stroke: "var(--ink-rail-muted)", strokeDasharray: "3 3" }}
           />
@@ -679,7 +702,11 @@ function ModelEdgeBars({
   const data = sorted
     .slice(0, MAX_COMPARISON_ROWS)
     .sort((a, b) => b.edgePct - a.edgePct)
-    .map((r) => ({ ticker: r.ticker, edge: Number(r.edgePct.toFixed(2)) }));
+    .map((r) => ({
+      ticker: r.ticker,
+      label: r.quoteTicker,
+      edge: Number(r.edgePct.toFixed(2)),
+    }));
 
   if (data.length === 0) {
     return <EmptyNote>Sin bonos con precio y valor presente para comparar.</EmptyNote>;
@@ -703,7 +730,7 @@ function ModelEdgeBars({
             />
             <YAxis
               type="category"
-              dataKey="ticker"
+              dataKey="label"
               width={60}
               tick={{ ...AXIS_TICK, fill: "var(--ink-primary)", fontFamily: "var(--font-mono-active)" }}
               stroke="var(--border-strong)"
@@ -837,10 +864,10 @@ function PriceValueDumbbell({
               style={{ cursor: "pointer" }}
             >
               <title>
-                {`${r.ticker}: precio ${formatMoney(r.price, r.displayCurrency)} · valor presente ${formatMoney(r.pv, r.displayCurrency)} (${formatPct(r.edgePct, 2, true)})`}
+                {`${r.quoteTicker}: precio ${formatMoney(r.price, r.displayCurrency)} · valor presente ${formatMoney(r.pv, r.displayCurrency)} (${formatPct(r.edgePct, 2, true)})`}
               </title>
               <text x={0} y={y + 4} fontSize={11} fill="var(--ink-primary)" fontFamily="var(--font-mono-active)">
-                {r.ticker}
+                {r.quoteTicker}
               </text>
               <line x1={X(p)} x2={X(v)} y1={y} y2={y} stroke={c} strokeWidth={3} />
               <circle cx={X(p)} cy={y} r={5} fill="var(--surface-canvas)" stroke="var(--ink-primary)" strokeWidth={2} />
@@ -867,13 +894,21 @@ function CurveInsightsList({
   rows,
   analytics,
   fixedMetric = "tem",
+  usdPriceBasis,
 }: {
   family: CurveFamilyKey;
   rows: FamilyCurveRow[];
   analytics: CrossCurveAnalytics;
   fixedMetric?: FixedYieldMetric;
+  usdPriceBasis?: UsdPriceBasis;
 }) {
-  const items = buildFamilyCurveInsights(family, rows, analytics, fixedMetric);
+  const items = buildFamilyCurveInsights(
+    family,
+    rows,
+    analytics,
+    fixedMetric,
+    usdPriceBasis
+  );
   if (items.length === 0) {
     return (
       <p className="py-4 text-xs text-[var(--ink-secondary)]">
@@ -926,6 +961,7 @@ function CurveSimulatorPanel({
   rows,
   analytics,
   fixedMetric,
+  usdPriceBasis,
   simState,
   simulation,
   onChangeSimState,
@@ -936,6 +972,7 @@ function CurveSimulatorPanel({
   rows: FamilyCurveRow[];
   analytics: CrossCurveAnalytics;
   fixedMetric: FixedYieldMetric;
+  usdPriceBasis?: UsdPriceBasis;
   simState: CurveSimState;
   simulation: CurveSimulationResult;
   onChangeSimState: (patch: Partial<CurveSimState>) => void;
@@ -943,7 +980,7 @@ function CurveSimulatorPanel({
   onSelectBond: (ticker: string) => void;
 }) {
   const [panelTab, setPanelTab] = useState<"sim" | "read">("sim");
-  const meta = getCurveFamilyMeta(family, fixedMetric);
+  const meta = getCurveFamilyMeta(family, fixedMetric, usdPriceBasis);
 
   const avgBase = simulation.avgBaseYieldPct ?? 0;
   const minCurveY = rows.length > 0 ? Math.min(...rows.map((r) => r.yieldPct)) : 0;
@@ -1033,6 +1070,7 @@ function CurveSimulatorPanel({
           rows={rows}
           analytics={analytics}
           fixedMetric={fixedMetric}
+          usdPriceBasis={usdPriceBasis}
         />
       ) : rows.length === 0 ? (
         <EmptyNote>Sin bonos en esta curva para simular.</EmptyNote>
@@ -1251,7 +1289,7 @@ function CurveSimulatorPanel({
               </div>
               <div className="mt-0.5 truncate font-mono text-xs font-bold tabular-nums text-[var(--ink-primary)]">
                 {simulation.bestWinner
-                  ? `${simulation.bestWinner.row.ticker}`
+                  ? `${simulation.bestWinner.row.quoteTicker}`
                   : "—"}
               </div>
               <div
@@ -1305,7 +1343,7 @@ function CurveSimulatorPanel({
                   >
                     <span className="min-w-0">
                       <span className="block truncate font-mono font-semibold text-[var(--ink-primary)]">
-                        {it.row.ticker}
+                        {it.row.quoteTicker}
                       </span>
                       <span className="block font-mono text-[10.5px] tabular-nums text-[var(--ink-secondary)]">
                         {formatNumberAR(it.baseYieldPct, yDec)}%
@@ -1359,6 +1397,9 @@ interface ChartHeroBaseProps {
 export interface ChartHeroPanelsProps extends ChartHeroBaseProps {
   activeCurve: CurveFamilyKey;
   onChangeCurve: (next: CurveFamilyKey) => void;
+  usdPriceBasis?: UsdPriceBasis;
+  onChangeUsdPriceBasis?: (basis: UsdPriceBasis) => void;
+  canjePct?: number | null;
   showCurveSelector?: boolean;
   extraLinks?: ReactNode;
 }
@@ -1369,6 +1410,9 @@ export function ChartHeroPanels({
   onSelectBond,
   activeCurve,
   onChangeCurve,
+  usdPriceBasis = "ccl",
+  onChangeUsdPriceBasis,
+  canjePct = null,
   showCurveSelector = true,
   extraLinks,
 }: ChartHeroPanelsProps) {
@@ -1415,7 +1459,13 @@ export function ChartHeroPanels({
     return counts;
   }, [valuations]);
 
-  const meta = getCurveFamilyMeta(activeCurve, fixedMetric);
+  const isUsdCurve = activeCurve === "SOBERANOS" || activeCurve === "BOPREAL";
+  const usdBasisTag = usdPriceBasis === "mep" ? "MEP" : "CCL";
+  const meta = getCurveFamilyMeta(
+    activeCurve,
+    fixedMetric,
+    isUsdCurve ? usdPriceBasis : undefined
+  );
   const rows = useMemo(
     () => buildFamilyCurveRows(valuations, analytics, activeCurve, fixedMetric),
     [valuations, analytics, activeCurve, fixedMetric]
@@ -1538,9 +1588,66 @@ export function ChartHeroPanels({
                     TEA
                   </button>
                 </div>
+              ) : isUsdCurve && onChangeUsdPriceBasis ? (
+                <div
+                  className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]"
+                  role="group"
+                  aria-label="Base de dólar para la curva (MEP o CCL)"
+                >
+                  <button
+                    id="hero-usd-mep"
+                    type="button"
+                    aria-pressed={usdPriceBasis === "mep"}
+                    title="Expresar curva y precios en dólar MEP (especies D)"
+                    onClick={() => onChangeUsdPriceBasis("mep")}
+                    className={`cursor-pointer rounded-md px-2.5 py-1 font-mono font-semibold transition-colors ${
+                      usdPriceBasis === "mep"
+                        ? "accent-solid shadow-xs"
+                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    MEP
+                  </button>
+                  <button
+                    id="hero-usd-ccl"
+                    type="button"
+                    aria-pressed={usdPriceBasis === "ccl"}
+                    title="Expresar curva y precios en dólar CCL / Cable (especies C)"
+                    onClick={() => onChangeUsdPriceBasis("ccl")}
+                    className={`cursor-pointer rounded-md px-2.5 py-1 font-mono font-semibold transition-colors ${
+                      usdPriceBasis === "ccl"
+                        ? "accent-solid shadow-xs"
+                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    CCL
+                  </button>
+                </div>
               ) : undefined
             }
           />
+          {isUsdCurve &&
+            usdPriceBasis === "mep" &&
+            canjePct !== null &&
+            canjePct > CANJE_WARNING_PCT &&
+            onChangeUsdPriceBasis && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--signal-warn)]/40 bg-[var(--signal-warn-soft)] px-3 py-2 text-xs text-[var(--ink-primary)]">
+                <span>
+                  Viendo precios en <strong>MEP</strong> con el canje en{" "}
+                  <strong className="font-mono">{formatPct(canjePct, 2)}</strong>. Las TIRs
+                  del tramo corto quedan por debajo de CCL (Cable): para comparar con el EMBI,
+                  usá CCL.
+                </span>
+                <button
+                  id="hero-switch-to-ccl"
+                  type="button"
+                  onClick={() => onChangeUsdPriceBasis("ccl")}
+                  className="cursor-pointer rounded-md border border-[var(--signal-warn)]/50 bg-[var(--surface-panel)] px-2 py-1 font-semibold text-[var(--signal-warn)] hover:bg-[var(--surface-hover)]"
+                >
+                  Ver en CCL
+                </button>
+              </div>
+            )}
           <Legend items={legendItems} />
           <div className="mt-2">
             <FlexibleCurveChart
@@ -1548,6 +1655,7 @@ export function ChartHeroPanels({
               rows={rows}
               analytics={analytics}
               fixedMetric={fixedMetric}
+              usdPriceBasis={isUsdCurve ? usdPriceBasis : undefined}
               simulation={simulation}
               height={430}
               showBand
@@ -1561,6 +1669,7 @@ export function ChartHeroPanels({
           rows={rows}
           analytics={analytics}
           fixedMetric={fixedMetric}
+          usdPriceBasis={isUsdCurve ? usdPriceBasis : undefined}
           simState={simState}
           simulation={simulation}
           onChangeSimState={updateSimState}
@@ -1574,7 +1683,7 @@ export function ChartHeroPanels({
         <section className={`${CARD} px-4 py-4`}>
           <SectionTitle
             icon={<Target className="h-4 w-4" />}
-            title={`Precio vs valor presente · ${meta.shortLabel}`}
+            title={`Precio vs valor presente · ${meta.shortLabel}${isUsdCurve ? ` (${usdBasisTag})` : ""}`}
             subtitle="El aro es el precio de hoy; el punto lleno, lo que vale según el modelo."
           />
           <Legend
@@ -1591,7 +1700,7 @@ export function ChartHeroPanels({
         <section className={`${CARD} px-4 py-4`}>
           <SectionTitle
             icon={<Target className="h-4 w-4" />}
-            title={`Margen frente al modelo · ${meta.shortLabel}`}
+            title={`Margen frente al modelo · ${meta.shortLabel}${isUsdCurve ? ` (${usdBasisTag})` : ""}`}
           />
           <Legend items={EDGE_LEGEND} />
           <ModelEdgeBars rows={rows} onSelectBond={onSelectBond} />

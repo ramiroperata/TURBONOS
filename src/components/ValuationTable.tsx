@@ -628,7 +628,7 @@ function ValuationTableImpl({
               </div>
             )}
 
-            {/* Selector Cable / MEP visible cuando hay bonos USD */}
+            {/* Selector MEP / CCL visible cuando hay bonos USD */}
             {(familyFilter
               ? familyFilter === "SOBERANOS" || familyFilter === "BOPREAL"
               : currencyFilter !== "ARS") &&
@@ -639,20 +639,10 @@ function ValuationTableImpl({
                   aria-label="Base de dólar para bonos USD"
                 >
                   <button
-                    id="table-fx-ccl"
-                    type="button"
-                    onClick={() => onChangeUsdPriceBasis("ccl")}
-                    className={`rounded-md px-2 py-1 font-mono font-semibold cursor-pointer ${
-                      usdPriceBasis === "ccl"
-                        ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
-                        : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-                    }`}
-                  >
-                    Cable
-                  </button>
-                  <button
                     id="table-fx-mep"
                     type="button"
+                    aria-pressed={usdPriceBasis === "mep"}
+                    title="Dólar MEP (especies D)"
                     onClick={() => onChangeUsdPriceBasis("mep")}
                     className={`rounded-md px-2 py-1 font-mono font-semibold cursor-pointer ${
                       usdPriceBasis === "mep"
@@ -661,6 +651,20 @@ function ValuationTableImpl({
                     }`}
                   >
                     MEP
+                  </button>
+                  <button
+                    id="table-fx-ccl"
+                    type="button"
+                    aria-pressed={usdPriceBasis === "ccl"}
+                    title="Dólar CCL / Cable (especies C)"
+                    onClick={() => onChangeUsdPriceBasis("ccl")}
+                    className={`rounded-md px-2 py-1 font-mono font-semibold cursor-pointer ${
+                      usdPriceBasis === "ccl"
+                        ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                        : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    CCL
                   </button>
                 </div>
               )}
