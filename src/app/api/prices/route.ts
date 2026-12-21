@@ -1,5 +1,26 @@
 import { NextResponse } from "next/server";
-import { computeQuoteMid } from "@/lib/quoteMid";
+import { formatPrimarySymbol } from "@/lib/primaryConnector";
+import { fetchPrimaryMarketData, readPrimaryEnv } from "@/lib/primaryClient";
+import {
+  normalizeBymaQuote,
+  normalizeData912Quote,
+  normalizePrimaryQuote,
+  parseBymaRows,
+  parseData912Rows,
+  type FeedTag,
+  type RawBymaRow,
+  type RawData912Quote,
+} from "@/lib/priceProviders";
+import {
+  CircuitBreaker,
+  PROVIDER_TIMEOUT_MS,
+  legacySourceLabel,
+  resolvePriceFeed,
+  type LiveSourceId,
+  type PriceProvider,
+  type PriceSnapshot,
+  type ProviderFetchResult,
+} from "@/lib/priceFeedResilience";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
@@ -24,166 +45,32 @@ const BYMA_ENDPOINTS = [
   "https://open.bymadata.com.ar/vanoms-be-core/rest/api/bymadata/free/lebacs",
 ] as const;
 
-interface RawData912Quote {
-  symbol?: string;
-  px_bid?: number | string | null;
-  px_ask?: number | string | null;
-  q_bid?: number | string | null;
-  q_ask?: number | string | null;
-  q_op?: number | string | null;
-  v?: number | string | null;
-  c?: number | string | null;
-  pct_change?: number | string | null;
-}
+/** Estado por instancia del servidor: breakers por proveedor y último snapshot válido. */
+const breakers: Record<LiveSourceId, CircuitBreaker> = {
+  PRIMARY: new CircuitBreaker(),
+  DATA912: new CircuitBreaker(),
+  BYMA: new CircuitBreaker(),
+};
+let lastKnownGood: PriceSnapshot | null = null;
 
-interface RawBymaRow {
-  symbol?: string;
-  settlementType?: string;
-  bidPrice?: number | string | null;
-  offerPrice?: number | string | null;
-  quantityBid?: number | string | null;
-  quantityOffer?: number | string | null;
-  trade?: number | string | null;
-  closingPrice?: number | string | null;
-  volume?: number | string | null;
-  volumeAmount?: number | string | null;
-  numberOfOrders?: number | string | null;
-  variation?: number | string | null;
-  imbalance?: number | string | null;
-}
+/** Consultas simultáneas máximas contra Primary (market data REST es por símbolo). */
+const PRIMARY_CONCURRENCY = 8;
+/** Timeout por símbolo: el proveedor completo igual queda acotado a PROVIDER_TIMEOUT_MS. */
+const PRIMARY_REQUEST_TIMEOUT_MS = Math.min(2_000, PROVIDER_TIMEOUT_MS);
 
-function toPositiveNumberOrNull(value: unknown): number | null {
-  if (value === null || value === undefined || value === "") return null;
-  const num = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(num) || num <= 0) return null;
-  return num;
-}
+const catalog = (bondsCatalogData as BondsCatalogFile).bonds;
+const provinciales = provincialesCatalogData as ProvincialBondItem[];
+const corporates = (corporateBondsCatalogData as { bonds: CorporateBondItem[] }).bonds;
+const catalogTickers = catalog.map((b) => b.ticker);
 
-function toFiniteNumberOrNull(value: unknown): number | null {
-  if (value === null || value === undefined || value === "") return null;
-  const num = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(num)) return null;
-  return num;
-}
-
-function computeStaleness(
-  bid: number | null,
-  ask: number | null,
-  volume: number | null,
-  operationsCount: number | null
-): { isStaleOrIlliquid: boolean; stalenessReason: MarketQuote["stalenessReason"] } {
-  if ((volume ?? 0) <= 0 && (operationsCount ?? 0) <= 0) {
-    return { isStaleOrIlliquid: true, stalenessReason: "no_volume_today" };
-  }
-  if (bid === null && ask === null) {
-    return { isStaleOrIlliquid: true, stalenessReason: "no_two_sided_book" };
-  }
-  return { isStaleOrIlliquid: false, stalenessReason: null };
-}
-
-function computeMid(
-  bid: number | null,
-  ask: number | null,
-  last: number | null
-): number | null {
-  return computeQuoteMid(bid, ask, last);
-}
-
-function normalizeQuote(raw: RawData912Quote): MarketQuote | null {
-  if (!raw.symbol || typeof raw.symbol !== "string") return null;
-  const ticker = raw.symbol.trim().toUpperCase();
-  if (!ticker) return null;
-
-  const bid = toPositiveNumberOrNull(raw.px_bid);
-  const ask = toPositiveNumberOrNull(raw.px_ask);
-  const last = toPositiveNumberOrNull(raw.c);
-  const bidSize = toPositiveNumberOrNull(raw.q_bid);
-  const askSize = toPositiveNumberOrNull(raw.q_ask);
-  const volume = toPositiveNumberOrNull(raw.v);
-  const operationsCount = toPositiveNumberOrNull(raw.q_op);
-  const pctChange = toFiniteNumberOrNull(raw.pct_change);
-  const { isStaleOrIlliquid, stalenessReason } = computeStaleness(
-    bid,
-    ask,
-    volume,
-    operationsCount
-  );
-
-  return {
-    ticker,
-    bid,
-    ask,
-    last,
-    mid: computeMid(bid, ask, last),
-    bidSize,
-    askSize,
-    volume,
-    pctChange,
-    operationsCount,
-    quoteSource: "data912",
-    isStaleOrIlliquid,
-    stalenessReason,
-  };
-}
-
-function normalizeBymaQuote(raw: RawBymaRow): MarketQuote | null {
-  if (!raw.symbol || typeof raw.symbol !== "string") return null;
-  // Preferir plazo 24hs (settlementType "2") o no especificado
-  const st = String(raw.settlementType ?? "").trim();
-  if (st && st !== "2" && st !== "24HS" && st !== "3") return null;
-  const ticker = raw.symbol.trim().toUpperCase();
-  if (!ticker) return null;
-
-  const bid = toPositiveNumberOrNull(raw.bidPrice);
-  const ask = toPositiveNumberOrNull(raw.offerPrice);
-  const last = toPositiveNumberOrNull(raw.trade) ?? toPositiveNumberOrNull(raw.closingPrice);
-  const mid = computeMid(bid, ask, last);
-  const bidSize = toPositiveNumberOrNull(raw.quantityBid);
-  const askSize = toPositiveNumberOrNull(raw.quantityOffer);
-  const nominalVolume = toPositiveNumberOrNull(raw.volume);
-  const volumeAmount = toPositiveNumberOrNull(raw.volumeAmount);
-  const refPx = last ?? mid ?? ask ?? bid;
-  // MarketQuote.volume siempre en Valor Nominal (VN); BYMA volumeAmount viene en monto efectivo
-  const volume =
-    nominalVolume ??
-    (volumeAmount !== null && refPx !== null && refPx > 0
-      ? Math.round((volumeAmount / refPx) * 100)
-      : null);
-  const operationsCount = toPositiveNumberOrNull(raw.numberOfOrders);
-  if (bid === null && ask === null && last === null) return null;
-
-  const { isStaleOrIlliquid, stalenessReason } = computeStaleness(
-    bid,
-    ask,
-    volume,
-    operationsCount
-  );
-
-  return {
-    ticker,
-    bid,
-    ask,
-    last,
-    mid,
-    bidSize,
-    askSize,
-    volume,
-    pctChange: toFiniteNumberOrNull(raw.variation),
-    operationsCount,
-    quoteSource: "bymadata",
-    isStaleOrIlliquid,
-    stalenessReason,
-  };
-}
-
-async function fetchData912Feed(url: string): Promise<RawData912Quote[]> {
+async function fetchData912Feed(url: string, signal: AbortSignal): Promise<RawData912Quote[]> {
   const response = await fetch(url, {
     headers: {
       Accept: "application/json",
       "User-Agent": "TURBONOS/1.0 (+https://turbonos.vercel.app)",
     },
     next: { revalidate: 15 },
-    signal: AbortSignal.timeout(5500),
+    signal,
   });
 
   if (!response.ok) {
@@ -191,17 +78,43 @@ async function fetchData912Feed(url: string): Promise<RawData912Quote[]> {
   }
 
   const data: unknown = await response.json();
-  if (!Array.isArray(data)) {
-    throw new Error(`Formato inesperado desde ${url}`);
-  }
-
-  return data as RawData912Quote[];
+  return parseData912Rows(data, url);
 }
 
-async function fetchBymaFallbackQuotes(): Promise<Record<string, MarketQuote>> {
-  const out: Record<string, MarketQuote> = {};
+async function fetchData912Quotes(signal: AbortSignal): Promise<ProviderFetchResult> {
   const results = await Promise.allSettled(
-    BYMA_ENDPOINTS.map(async (url) => {
+    DATA912_ENDPOINTS.map((ep) => fetchData912Feed(ep.url, signal))
+  );
+  const quotes: Record<string, MarketQuote> = {};
+  const feedByTicker: Record<string, FeedTag> = {};
+  const partialErrors: string[] = [];
+  results.forEach((result, idx) => {
+    const feed = DATA912_ENDPOINTS[idx].feed;
+    if (result.status === "fulfilled") {
+      for (const raw of result.value) {
+        const normalized = normalizeData912Quote(raw);
+        if (normalized) {
+          quotes[normalized.ticker] = normalized;
+          feedByTicker[normalized.ticker] = feed;
+        }
+      }
+    } else {
+      partialErrors.push(
+        `${feed}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`
+      );
+    }
+  });
+  if (partialErrors.length === DATA912_ENDPOINTS.length) {
+    throw new Error(partialErrors.join(" · "));
+  }
+  return { quotes, feedByTicker, partialErrors };
+}
+
+async function fetchBymaQuotes(signal: AbortSignal): Promise<ProviderFetchResult> {
+  const quotes: Record<string, MarketQuote> = {};
+  const feedByTicker: Record<string, FeedTag> = {};
+  const results = await Promise.allSettled(
+    BYMA_ENDPOINTS.map(async (url): Promise<RawBymaRow[]> => {
       const res = await fetch(url, {
         method: "POST",
         headers: {
@@ -217,94 +130,84 @@ async function fetchBymaFallbackQuotes(): Promise<Record<string, MarketQuote>> {
           "Content-Type": "application/json",
         }),
         next: { revalidate: 30 },
-        signal: AbortSignal.timeout(5500),
+        signal,
       });
-      if (!res.ok) return [];
+      if (!res.ok) throw new Error(`BYMA respondió HTTP ${res.status}`);
       const json: unknown = await res.json();
-      if (Array.isArray(json)) return json as RawBymaRow[];
-      if (json && typeof json === "object" && Array.isArray((json as { data?: unknown }).data)) {
-        return (json as { data: RawBymaRow[] }).data;
-      }
-      return [];
+      return parseBymaRows(json);
     })
   );
 
+  const errors: string[] = [];
   for (const res of results) {
-    if (res.status !== "fulfilled") continue;
+    if (res.status !== "fulfilled") {
+      errors.push(res.reason instanceof Error ? res.reason.message : String(res.reason));
+      continue;
+    }
     for (const row of res.value) {
       const normalized = normalizeBymaQuote(row);
-      if (normalized && !out[normalized.ticker]) {
-        out[normalized.ticker] = normalized;
+      if (normalized && !quotes[normalized.ticker]) {
+        quotes[normalized.ticker] = normalized;
+        feedByTicker[normalized.ticker] = "bymadata";
       }
     }
   }
-  return out;
+  if (errors.length === BYMA_ENDPOINTS.length) throw new Error(errors.join(" · "));
+  return { quotes, feedByTicker, partialErrors: errors };
+}
+
+/** Punta L1 de 24 hs desde Primary para las especies del catálogo (pesos y MEP). */
+async function fetchPrimaryQuotes(signal: AbortSignal): Promise<ProviderFetchResult> {
+  const tickers = Array.from(
+    new Set(catalog.flatMap((b) => [b.ticker, b.tickerMEP].filter((t): t is string => !!t)))
+  );
+  const quotes: Record<string, MarketQuote> = {};
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < tickers.length && !signal.aborted) {
+      const ticker = tickers[cursor++];
+      const raw = await fetchPrimaryMarketData(
+        formatPrimarySymbol(ticker, "24hs"),
+        1,
+        PRIMARY_REQUEST_TIMEOUT_MS
+      ).catch(() => null);
+      const q = raw ? normalizePrimaryQuote(ticker, raw) : null;
+      if (q) quotes[q.ticker] = q;
+    }
+  };
+  await Promise.all(Array.from({ length: PRIMARY_CONCURRENCY }, worker));
+  return { quotes };
 }
 
 export async function GET() {
-  const results = await Promise.allSettled(
-    DATA912_ENDPOINTS.map((ep) => fetchData912Feed(ep.url))
-  );
+  const providers: PriceProvider[] = [
+    { source: "PRIMARY", enabled: readPrimaryEnv() !== null, fetchQuotes: fetchPrimaryQuotes },
+    { source: "DATA912", enabled: true, fetchQuotes: fetchData912Quotes },
+    { source: "BYMA", enabled: true, fallbackOnly: true, fetchQuotes: fetchBymaQuotes },
+  ];
 
-  const quotes: Record<string, MarketQuote> = {};
-  const feedByTicker: Record<string, "arg_bonds" | "arg_notes" | "bymadata"> = {};
-  let data912Succeeded = 0;
-  const errors: string[] = [];
-
-  results.forEach((result, idx) => {
-    const feed = DATA912_ENDPOINTS[idx].feed;
-    if (result.status === "fulfilled") {
-      data912Succeeded += 1;
-      for (const raw of result.value) {
-        const normalized = normalizeQuote(raw);
-        if (normalized) {
-          quotes[normalized.ticker] = normalized;
-          feedByTicker[normalized.ticker] = feed;
-        }
-      }
-    } else {
-      errors.push(
-        result.reason instanceof Error
-          ? result.reason.message
-          : String(result.reason)
-      );
-    }
+  const feed = await resolvePriceFeed({
+    providers,
+    breakers,
+    catalogTickers,
+    lastKnownGood,
   });
+  if (feed.snapshot) lastKnownGood = feed.snapshot;
 
-  // Fallback automático a BYMA Open Data si falló algún feed de Data912 o vino vacío
-  let fallbackUsed = false;
-  let bymaCount = 0;
-  if (data912Succeeded < DATA912_ENDPOINTS.length || Object.keys(quotes).length === 0) {
-    const bymaQuotes = await fetchBymaFallbackQuotes();
-    for (const [tk, q] of Object.entries(bymaQuotes)) {
-      if (!quotes[tk]) {
-        quotes[tk] = q;
-        feedByTicker[tk] = "bymadata";
-        bymaCount += 1;
-      }
-    }
-    if (bymaCount > 0) {
-      fallbackUsed = true;
-    }
-  }
-
-  if (Object.keys(quotes).length === 0) {
+  if (!feed.ok) {
     return NextResponse.json(
       {
         error: "No se pudieron obtener cotizaciones desde Data912 ni BYMA Open Data",
-        details: errors,
+        details: feed.errors,
+        meta: feed.meta,
       },
       { status: 502 }
     );
   }
 
-  const catalog = (bondsCatalogData as BondsCatalogFile).bonds;
-  const provinciales = provincialesCatalogData as ProvincialBondItem[];
-  const corporates = (corporateBondsCatalogData as { bonds: CorporateBondItem[] }).bonds;
-
-  const catalogSet = new Set(catalog.map((b) => b.ticker));
+  const { quotes, feedByTicker, meta } = feed;
   let staleCount = 0;
-  for (const tk of catalogSet) {
+  for (const tk of new Set(catalogTickers)) {
     if (quotes[tk]?.isStaleOrIlliquid) staleCount += 1;
   }
 
@@ -317,26 +220,26 @@ export async function GET() {
     limit: 12,
   });
 
-  const source: PricesApiResponse["source"] =
-    data912Succeeded === 0 && bymaCount > 0
-      ? "bymadata"
-      : fallbackUsed && bymaCount > 0
-        ? "data912+bymadata"
-        : "data912";
+  const liveSources = feed.servedFromCache
+    ? Array.from(new Set(Object.values(feed.sourceByTicker)))
+    : meta.activeSources;
 
   const payload: PricesApiResponse = {
-    source,
-    updatedAt: new Date().toISOString(),
+    source: legacySourceLabel(liveSources),
+    updatedAt: meta.fetchedAt,
     quotes,
-    fallbackUsed,
+    fallbackUsed: feed.servedFromCache || meta.activeSources.includes("BYMA"),
     staleCount,
     uncatalogedTickers,
+    meta,
   };
 
   return NextResponse.json(payload, {
     status: 200,
     headers: {
-      "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30",
+      "Cache-Control": feed.servedFromCache
+        ? "public, s-maxage=5, stale-while-revalidate=15"
+        : "public, s-maxage=15, stale-while-revalidate=30",
     },
   });
 }

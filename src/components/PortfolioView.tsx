@@ -47,6 +47,7 @@ import {
   formatShortDateAR,
 } from "@/lib/format";
 import { NumericInput } from "./NumericInput";
+import { PortfolioBackupControls } from "./PortfolioBackupControls";
 
 interface PortfolioViewProps {
   positions: PortfolioPosition[];
@@ -278,6 +279,8 @@ export function PortfolioView({
               CSV
             </button>
           )}
+
+          <PortfolioBackupControls trades={trades} />
         </div>
       </div>
 

@@ -29,7 +29,7 @@ export interface MarketQuote {
   operationsCount?: number | null;
   /** true si la cotización no vino del feed sino que se derivó (p. ej. especie C desde la D por canje). */
   isDerived?: boolean;
-  quoteSource?: "data912" | "bymadata";
+  quoteSource?: "data912" | "bymadata" | "primary";
   /** true si la especie no tuvo operaciones/volumen hoy o no tiene puntas bid/ask. */
   isStaleOrIlliquid?: boolean;
   stalenessReason?: "no_volume_today" | "no_two_sided_book" | null;
@@ -89,12 +89,49 @@ export interface UncatalogedTickerInfo {
 }
 
 export interface PricesApiResponse {
-  source: "data912" | "bymadata" | "data912+bymadata" | "pyrofex";
+  source:
+    | "data912"
+    | "bymadata"
+    | "data912+bymadata"
+    | "pyrofex"
+    | "primary"
+    | "primary+data912"
+    | "primary+bymadata"
+    | "primary+data912+bymadata";
   updatedAt: string;
   quotes: Record<string, MarketQuote>;
   fallbackUsed?: boolean;
   staleCount?: number;
   uncatalogedTickers?: UncatalogedTickerInfo[];
+  /** Salud del feed multi-fuente. Opcional: respuestas viejas o mocks pueden no traerlo. */
+  meta?: PriceFeedMeta;
+}
+
+/** Fuentes de precios en orden de prioridad; STALE_CACHE = último snapshot válido en memoria. */
+export type PriceSourceId = "PRIMARY" | "DATA912" | "BYMA" | "STALE_CACHE";
+
+/** Estado del circuit breaker de un proveedor. */
+export type ProviderCircuitState = "CLOSED" | "OPEN" | "HALF_OPEN";
+
+export interface ProviderHealth {
+  source: PriceSourceId;
+  state: ProviderCircuitState;
+  ok: boolean;
+  tickerCount: number;
+  latencyMs?: number;
+  error?: string;
+}
+
+export interface PriceFeedMeta {
+  primarySource: PriceSourceId;
+  activeSources: PriceSourceId[];
+  degraded: boolean;
+  degradedReason?: string;
+  /** ISO del dato servido (en STALE_CACHE, la hora del snapshot guardado). */
+  fetchedAt: string;
+  /** % del catálogo configurado con precio utilizable (0 a 100). */
+  coveragePct: number;
+  providers: ProviderHealth[];
 }
 
 export interface DailySeriesPoint {
