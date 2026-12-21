@@ -11,6 +11,7 @@ import catalogFile from "@/data/bonds_catalog.json";
 import remData from "@/data/rem_defaults.json";
 import { createGlobalFromRem, getSettlementDateTPlus1, valuateBond } from "@/engine/dcfEngine";
 import { cerReferenceDate } from "@/engine/cerProjection";
+import { buildHistoricalSnapshotsFromFeeds } from "@/lib/historyBackfill";
 import { addArgBusinessDays } from "@/lib/calendarAR";
 import type { BondCatalogItem, DailyMarketSnapshot, RemDefaults } from "@/types/turbonos";
 
@@ -344,6 +345,48 @@ describe("par CER TX28 − DICP en TIR real", () => {
     expect(res.zScore).not.toBeNull();
     // Sin lo guardado solo quedan las dos ruedas posteriores al corte.
     expect(run([]).totalPoints).toBe(2);
+    expect(run([]).insufficientReason).toBeDefined();
+  });
+
+  it("el backfill del 28/12 conserva la historia de DICP al sacar el flujo del 31/12", () => {
+    const today = "2027-01-12";
+    const allDates = tradingDays("2026-11-11", 60).filter((d) => d <= today);
+    const px = (close: number, amp: number) =>
+      allDates.map((date, i) => ({ date, close: close * (1 + Math.sin(i) * amp) }));
+    const prices = { TX28: px(1430, 0.002), DICP: px(49_000, 0.004) };
+    const { snapshots } = buildHistoricalSnapshotsFromFeeds({
+      bondSeriesByTicker: { ...prices, AL30D: px(60, 0.001) },
+      embiSeries: [],
+      cerSeries,
+      catalog: Object.values(catalogByTicker),
+      referenceDate: "2026-12-28",
+    });
+    const saved = snapshots.filter((s) => s.bonds.TX28 && s.bonds.DICP);
+    expect(saved.length).toBeGreaterThanOrEqual(20);
+
+    const afterCut = {
+      ...catalogByTicker,
+      DICP: { ...DICP, cashflows: DICP.cashflows.filter((f) => f.date > "2026-12-31") },
+    };
+    expect(afterCut.DICP.cashflows).toHaveLength(DICP.cashflows.length - 1);
+    const run = (snaps: DailyMarketSnapshot[]) =>
+      pair({
+        catalogByTicker: afterCut,
+        pricesByTicker: prices,
+        cerSeries,
+        storedYieldsByTicker: storedYieldsFromSnapshots(snaps),
+      });
+
+    const res = run(snapshots);
+    const byDate = new Map(res.points.map((p) => [p.date, p.value]));
+    for (const s of saved) {
+      expect(byDate.get(s.date)).toBeCloseTo((s.bonds.TX28.yieldPct! - s.bonds.DICP.yieldPct!) * 100, 3);
+    }
+    expect(res.latestDate).toBe(today);
+    expect(res.zScore).not.toBeNull();
+    expect(res.insufficientReason).toBeUndefined();
+    // Sin el backfill el par queda sin historia.
+    expect(run([]).signal).toBe("nodata");
     expect(run([]).insufficientReason).toBeDefined();
   });
 

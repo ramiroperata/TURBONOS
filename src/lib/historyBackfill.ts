@@ -1,6 +1,7 @@
 /**
- * Reconstrucción histórica de snapshots diarios (soberanos USD, MEP, CCL y EMBI) a partir
- * de los cierres de Data912 y la serie de riesgo país de argentinadatos. Módulo puro: no
+ * Reconstrucción histórica de snapshots diarios (soberanos USD, TX28 y DICP en TIR real,
+ * MEP, CCL y EMBI) a partir de los cierres de Data912, el CER del BCRA y la serie de riesgo
+ * país de argentinadatos. Módulo puro: no
  * hace red ni escribe; lo usa scripts/backfill-history.ts.
  *
  * Las TIR salen solo de ruedas en las que los flujos del catálogo están completos (ver
@@ -8,7 +9,9 @@
  * vez que el catálogo pierde el flujo cobrado, ya no se pueden recalcular.
  */
 import {
+  CER_PAIR_TICKERS,
   catalogFlowsValidFrom,
+  cerRealYieldAtDate,
   usdYieldAtDate,
   type HistoricalPricePoint,
 } from "@/engine/relativeValueEngine";
@@ -31,8 +34,13 @@ export const BACKFILL_SOVEREIGNS_D = [
   "GD46D",
 ] as const;
 
-/** Series de precios que necesita el backfill: soberanos + AL30 en pesos y cable. */
-export const BACKFILL_FEED_TICKERS: readonly string[] = [...BACKFILL_SOVEREIGNS_D, "AL30", "AL30C"];
+/** Series de precios que necesita el backfill: soberanos, AL30 en pesos y cable, y el par CER. */
+export const BACKFILL_FEED_TICKERS: readonly string[] = [
+  ...BACKFILL_SOVEREIGNS_D,
+  "AL30",
+  "AL30C",
+  ...CER_PAIR_TICKERS,
+];
 
 /** Canje CCL/MEP admisible (%): fuera de esto, algún cierre de AL30 está mal. */
 export const CANJE_SANE_RANGE_PCT = [-15, 30] as const;
@@ -46,7 +54,7 @@ export interface HistoryBackfillStats {
   totalDates: number;
   dateMin: string | null;
   dateMax: string | null;
-  /** TIR calculadas por ticker de catálogo (AL30, GD35…). */
+  /** TIR calculadas por ticker de catálogo (AL30, GD35, TX28…). */
   yieldsByTicker: Record<string, number>;
   mepCount: number;
   cclCount: number;
@@ -113,6 +121,8 @@ export function buildHistoricalSnapshotsFromFeeds(params: {
   /** Cierres por ticker de Data912 (AL30D, GD35D…, AL30 y AL30C). */
   bondSeriesByTicker: Record<string, HistoricalPricePoint[]>;
   embiSeries: EmbiPoint[];
+  /** CER oficial diario (BCRA, serie 30). Sin CER no se generan TX28 ni DICP. */
+  cerSeries?: Array<{ date: string; value: number }>;
   catalog: BondCatalogItem[];
   /** Hoy: solo se generan ruedas anteriores. La de hoy puede estar abierta y es del cron. */
   referenceDate: string;
@@ -134,6 +144,9 @@ export function buildHistoricalSnapshotsFromFeeds(params: {
     const bond = catalog.find((b) => b.ticker === feedTicker.replace(/D$/, ""));
     return bond ? [{ feedTicker, bond, validFrom: catalogFlowsValidFrom(bond) }] : [];
   });
+
+  const cerByDate = new Map((params.cerSeries ?? []).map((p) => [p.date, p.value]));
+  const cerBonds = CER_PAIR_TICKERS.flatMap((tk) => catalog.find((b) => b.ticker === tk) ?? []);
 
   const dates = new Set<string>();
   for (const { feedTicker } of sovereigns) {
@@ -161,6 +174,18 @@ export function buildHistoricalSnapshotsFromFeeds(params: {
           volumeArsM: null,
         };
       }
+      // Solo entran con TIR válida: antes del corte, o sin CER, la rueda queda como hueco.
+      for (const bond of cerBonds) {
+        const price = closeOf(bond.ticker, date);
+        const y = price !== undefined ? cerRealYieldAtDate(bond, date, price, cerByDate) : null;
+        if (price === undefined || y === null) continue;
+        bonds[bond.ticker] = {
+          price,
+          yieldPct: Number(y.toFixed(3)),
+          spreadVsCurveBps: null,
+          volumeArsM: null,
+        };
+      }
       const snapshot: DailyMarketSnapshot = {
         date,
         capturedAt: `${date}T20:00:00.000Z`,
@@ -181,7 +206,7 @@ export function buildHistoricalSnapshotsFromFeeds(params: {
   const snapshots = kept.map((r) => r.snapshot);
 
   const yieldsByTicker: Record<string, number> = {};
-  for (const { bond } of sovereigns) {
+  for (const bond of [...sovereigns.map((s) => s.bond), ...cerBonds]) {
     yieldsByTicker[bond.ticker] = snapshots.filter((s) => (s.bonds[bond.ticker]?.yieldPct ?? null) !== null).length;
   }
 

@@ -1,5 +1,5 @@
 /**
- * Backfill del histórico diario (soberanos USD + MEP + CCL + EMBI) y estado del almacén.
+ * Backfill del histórico diario (soberanos USD, TX28, DICP, MEP, CCL y EMBI) y estado del almacén.
  *
  *   npm run history:status
  *   npm run history:backfill                              # simula: no escribe nada
@@ -26,8 +26,13 @@ import {
   readStoredSnapshots,
   upsertDailySnapshotsBatch,
 } from "@/lib/historyStore";
-import type { HistoricalPricePoint } from "@/engine/relativeValueEngine";
-import type { BondCatalogItem } from "@/types/turbonos";
+import { fetchCerHistory } from "@/lib/bcraSeries";
+import {
+  CER_PAIR_TICKERS,
+  cerHistoryWindow,
+  type HistoricalPricePoint,
+} from "@/engine/relativeValueEngine";
+import type { BondCatalogItem, DailyMarketSnapshot, DailySeriesPoint } from "@/types/turbonos";
 import {
   DATA_DIR,
   flagString,
@@ -116,6 +121,47 @@ async function fetchFeeds(): Promise<{
   return { bondSeriesByTicker, embiSeries };
 }
 
+/** CER oficial para TX28 y DICP. `error` indica por qué no hay serie. */
+async function fetchCer(
+  catalog: BondCatalogItem[],
+  today: string
+): Promise<{ cerSeries: DailySeriesPoint[]; error: string | null }> {
+  const range = cerHistoryWindow(catalog, today);
+  if (range === null) return { cerSeries: [], error: "TX28 y DICP no tienen flujos en el catálogo" };
+  try {
+    const cerSeries = await fetchCerHistory(range.desde, range.hasta);
+    return { cerSeries, error: cerSeries.length === 0 ? "respuesta vacía" : null };
+  } catch (err) {
+    return { cerSeries: [], error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Ruedas de TX28 y DICP reconstruidas, cuántas ya estaban guardadas y avisos si faltan. */
+function printCerSummary(
+  snapshots: DailyMarketSnapshot[],
+  stored: DailyMarketSnapshot[],
+  cerError: string | null
+): void {
+  console.log("\nPar CER (TIR real, CER oficial del BCRA serie 30):");
+  if (cerError !== null) console.warn(`  AVISO: falló el CER del BCRA (${cerError}).`);
+  const missing: string[] = [];
+  for (const tk of CER_PAIR_TICKERS) {
+    const withYield = (list: DailyMarketSnapshot[]) =>
+      list.filter((s) => (s.bonds[tk]?.yieldPct ?? null) !== null).map((s) => s.date);
+    const rebuilt = withYield(snapshots);
+    const already = new Set(withYield(stored));
+    if (rebuilt.length === 0) missing.push(tk);
+    const range = rebuilt.length > 0 ? ` (${rebuilt[0]} → ${rebuilt[rebuilt.length - 1]})` : "";
+    const kept = rebuilt.filter((d) => already.has(d)).length;
+    console.log(`  ${tk}: ${rebuilt.length} ruedas reconstruidas${range} · ${kept} ya guardadas, no se pisan`);
+  }
+  if (missing.length > 0) {
+    console.warn(
+      `  AVISO: sin TIR reales de ${missing.join(" y ")}. Volvé a correr antes de sacar flujos del catálogo.`
+    );
+  }
+}
+
 async function runStatus(): Promise<number> {
   printBackend();
   const stored = await readStoredSnapshots();
@@ -155,13 +201,19 @@ async function runBackfill(args: ParsedArgs): Promise<number> {
     return 2;
   }
 
-  console.log("Consultando Data912 y argentinadatos.com…");
-  const { bondSeriesByTicker, embiSeries } = await fetchFeeds();
+  console.log("Consultando Data912, argentinadatos.com y BCRA…");
+  const catalog = (readJsonFile(path.join(DATA_DIR, "bonds_catalog.json")) as { bonds: BondCatalogItem[] }).bonds;
+  const today = todayBuenosAires();
+  const [{ bondSeriesByTicker, embiSeries }, { cerSeries, error: cerError }] = await Promise.all([
+    fetchFeeds(),
+    fetchCer(catalog, today),
+  ]);
   const { snapshots, stats } = buildHistoricalSnapshotsFromFeeds({
     bondSeriesByTicker,
     embiSeries,
-    catalog: (readJsonFile(path.join(DATA_DIR, "bonds_catalog.json")) as { bonds: BondCatalogItem[] }).bonds,
-    referenceDate: todayBuenosAires(),
+    cerSeries,
+    catalog,
+    referenceDate: today,
     ...(from !== undefined ? { minDate: from } : {}),
   });
   if (snapshots.length === 0) {
@@ -184,6 +236,8 @@ async function runBackfill(args: ParsedArgs): Promise<number> {
     `MEP: ${stats.mepCount} · CCL: ${stats.cclCount} · EMBI: ${stats.embiCount} · ruedas con MEP/CCL descartado por absurdo: ${stats.skippedOutliers}\n`
   );
   printTable(Object.entries(stats.yieldsByTicker).map(([tk, n]) => ({ Bono: tk, "TIR válidas": n })));
+
+  printCerSummary(snapshots, stored.snapshots, cerError);
 
   if (!write) {
     console.log("\nSimulación (--dry-run): no se escribió nada. Para guardar, corré con --write.");
