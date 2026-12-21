@@ -77,7 +77,7 @@ function ctx(overrides: Partial<PrimaryAuctionContext> = {}): PrimaryAuctionCont
     discountCurve,
     valuationDateISO: VAL_DATE,
     executionCosts: { brokerFeeBps: 0, bymaFeeBps: 0, ivaOnBroker: false, shortBorrowTnaPct: 0, shortHorizonDays: 7 },
-    caucion: { d1Tna: 30, d7Tna: 31, d30Tna: 32, source: "data912" },
+    caucion: { d1Tna: 30, d7Tna: 31, d30Tna: 32, source: "argentinadatos" },
     ...overrides,
   };
 }
@@ -190,7 +190,7 @@ describe("2. Descalce T+1 vs T+2 y fondeo con caución", () => {
     const f = resolveAuctionFunding({
       secondarySettlement: "2026-12-18",
       auctionSettlement: defaultAuctionSettlementDate("2026-12-18"),
-      caucion: { d1Tna: 29, d7Tna: 33, d30Tna: null, source: "data912" },
+      caucion: { d1Tna: 29, d7Tna: 33, d30Tna: null, source: "argentinadatos" },
     });
     expect(defaultAuctionSettlementDate("2026-12-18")).toBe("2026-12-22");
     expect(f.days).toBe(4);
