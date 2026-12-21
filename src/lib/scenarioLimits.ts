@@ -32,6 +32,17 @@ export function inScenarioRange(field: ScenarioLimitField, v: unknown): v is num
   return v >= lo && v <= hi;
 }
 
+/**
+ * Rangos de plausibilidad de una carga del REM (scripts/update-rem.ts), más estrictos que
+ * SCENARIO_LIMITS: atrapan errores de unidad (inflación anual cargada como mensual, TNA en
+ * fracción) antes de escribir rem_defaults.json. Todo en %.
+ */
+export const REM_INPUT_LIMITS = {
+  inflationMonthlyPct: [-5, 30],
+  tamarTNA: [1, 300],
+  devalMonthlyPct: [-30, 60],
+} as const satisfies Partial<Record<ScenarioLimitField, readonly [number, number]>>;
+
 /** Valores por defecto de los supuestos que se acotan (clamp) en lugar de descartarse. */
 export const SCENARIO_DEFAULTS = {
   longEndSpreadBps: 200,

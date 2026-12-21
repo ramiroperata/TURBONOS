@@ -3,7 +3,14 @@ import bondsCatalogData from "@/data/bonds_catalog.json";
 import provincialesData from "@/data/provinciales_catalog.json";
 import corporateData from "@/data/corporate_bonds_catalog.json";
 import { resolveRecordDateLag } from "@/engine/couponCutEngine";
-import type { BaseCashFlow, BondCatalogItem, BondsCatalogFile } from "@/types/turbonos";
+import { validateAllCatalogs } from "@/lib/catalogValidation";
+import type {
+  BaseCashFlow,
+  BondCatalogItem,
+  BondsCatalogFile,
+  CorporateBondItem,
+  ProvincialBondItem,
+} from "@/types/turbonos";
 
 const sovereigns = (bondsCatalogData as BondsCatalogFile).bonds;
 
@@ -181,5 +188,17 @@ describe("integridad de provinciales y ONs", () => {
       expect(c.residualPct).toBeGreaterThan(0);
       expect(c.residualPct).toBeLessThanOrEqual(100);
     }
+  });
+});
+
+describe("validador compartido (src/lib/catalogValidation.ts)", () => {
+  it("los tres catálogos pasan las mismas reglas que usa npm run catalog:validate", () => {
+    const report = validateAllCatalogs({
+      sovereign: sovereigns,
+      provincial: provincialesData as ProvincialBondItem[],
+      corporate: (corporateData as { bonds: CorporateBondItem[] }).bonds,
+    });
+    expect(report.errors).toEqual([]);
+    expect(report.sovereignCount).toBe(sovereigns.length);
   });
 });

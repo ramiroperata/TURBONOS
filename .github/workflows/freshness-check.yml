@@ -1,0 +1,32 @@
+name: Vigencia de datos (REM y catálogo)
+
+# Alerta mensual: no corre en los PR, así un REM viejo no bloquea el CI regular.
+on:
+  schedule:
+    - cron: '0 13 10 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  freshness:
+    name: Catálogo íntegro y REM vigente
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Validar catálogos
+        run: npm run catalog:validate
+
+      - name: Vigencia del REM
+        run: npm run rem:check

@@ -130,6 +130,7 @@ import {
   upsertPortfolioPosition,
 } from "@/lib/storage";
 import { formatDateAR, formatTimeAR } from "@/lib/format";
+import { CopyCatalogTemplateButton } from "./CopyCatalogTemplateButton";
 import { GlobalScenarioPanel } from "./GlobalScenarioPanel";
 import { ValuationTable } from "./ValuationTable";
 import { BondDetailDrawer } from "./BondDetailDrawer";
@@ -1183,6 +1184,7 @@ export function TurbonosApp({
               </div>
             ))}
           </div>
+          <CopyCatalogTemplateButton tickers={uncatalogedTickers.map((u) => u.ticker)} />
         </div>
       )}
     </div>

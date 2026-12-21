@@ -8,7 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "catalog:validate": "tsx scripts/catalog-tool.ts validate",
+    "catalog:add": "tsx scripts/catalog-tool.ts add",
+    "rem:update": "tsx scripts/update-rem.ts",
+    "rem:check": "tsx scripts/update-rem.ts --check-freshness"
   },
   "dependencies": {
     "date-fns": "^4.4.0",
@@ -26,6 +30,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^4.1.12"
   }
