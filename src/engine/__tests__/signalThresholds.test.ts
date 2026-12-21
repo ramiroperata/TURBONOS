@@ -14,6 +14,7 @@ import {
 import {
   createBackupPayload,
   parseAndValidateBackup,
+  selectSettingsToRestore,
   serializeBackup,
 } from "@/lib/portfolioBackup";
 import type { StrategiesAnalytics } from "@/types/turbonos";
@@ -156,5 +157,23 @@ describe("respaldo JSON con umbrales", () => {
     raw.signalThresholds = [1, 2];
     const bad = parseAndValidateBackup(JSON.stringify(raw));
     expect(bad.ok && bad.warnings.some((w) => w.includes("formato inválido"))).toBe(true);
+  });
+
+  it("Fusionar con la casilla destildada no toca los umbrales; tildada los restaura", () => {
+    const payload = createBackupPayload({
+      portfolioTrades: [],
+      globalScenario: { discountRateUSD: 9 },
+      signalThresholds: { embiGo: 900 },
+    });
+    const res = parseAndValidateBackup(serializeBackup(payload));
+    if (!res.ok) throw new Error("backup inválido");
+    expect(selectSettingsToRestore(res.data, false)).toEqual({});
+    const on = selectSettingsToRestore(res.data, true);
+    expect(on.signalThresholds).toEqual({ embiGo: 900 });
+    expect(on.globalScenario).toBeDefined();
+    // Un respaldo sin umbrales nunca pisa los actuales, aunque la casilla esté tildada.
+    const old = parseAndValidateBackup(serializeBackup(createBackupPayload({ portfolioTrades: [] })));
+    if (!old.ok) throw new Error("backup inválido");
+    expect("signalThresholds" in selectSettingsToRestore(old.data, true)).toBe(false);
   });
 });

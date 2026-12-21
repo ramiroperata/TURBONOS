@@ -111,9 +111,7 @@ export function DistressedPanel({
     setTerms((t) => ({ ...t, [k]: v }));
   };
 
-  const exit12Idx = exitYields.findIndex((y) => Math.abs(y - 12) < 0.01);
-  const recoveryFromExit12 =
-    table.recoveryPer100Claim[exit12Idx >= 0 ? exit12Idx : 0] ?? null;
+  const recoveryFromExit12 = table.recoveryPer100Claim[table.baseExitIndex ?? 0] ?? null;
 
   return (
     <div className="space-y-4">

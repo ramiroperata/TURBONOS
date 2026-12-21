@@ -29,6 +29,8 @@ export const DEFAULT_EXIT_YIELDS = [10, 12, 14, 16];
 /** Banda de exit yields de la sensibilidad: 16% (piso) · base · 10% (techo). */
 export const EXIT_YIELD_BAND_HIGH_PCT = 16;
 export const EXIT_YIELD_BAND_LOW_PCT = 10;
+/** Exit yield de referencia del panel (el KPI "Usar canje" y la base de la banda). */
+export const HEADLINE_EXIT_YIELD_PCT = 12;
 
 /** Flujos del bono nuevo por cada 100 de reclamo: { años, monto }. */
 export function restructuredFlows(terms: RestructuringTerms): Array<{ years: number; amount: number }> {
@@ -73,6 +75,10 @@ export interface DistressedRow {
 export interface DistressedTable {
   recoveryPer100Claim: number[];
   rows: DistressedRow[];
+  /** Exit yield base de la banda: la misma que usa el KPI del panel. */
+  baseExitYieldPct: number;
+  /** Índice de la exit yield base en la lista de la tabla (null si la base viene de afuera y no está en la lista). */
+  baseExitIndex: number | null;
   /** Supuestos del canje y banda de recupero por exit yield. */
   transparency: ModelTransparency;
 }
@@ -90,6 +96,7 @@ export function computeDistressedTable(
 ): DistressedTable {
   const recoveryPer100Claim = exitYields.map((y) => recoveryValue(terms, y));
   const baseExit = resolveBaseExitYield(exitYields, baseExitYieldPct);
+  const baseIdx = exitYields.findIndex((y) => Math.abs(y - baseExit) < 0.01);
   const bandClaim = {
     low: recoveryValue(terms, Math.max(EXIT_YIELD_BAND_HIGH_PCT, baseExit)),
     base: recoveryValue(terms, baseExit),
@@ -132,16 +139,23 @@ export function computeDistressedTable(
   return {
     recoveryPer100Claim,
     rows,
+    baseExitYieldPct: baseExit,
+    baseExitIndex: baseIdx >= 0 ? baseIdx : null,
     transparency: distressedTransparency(terms, baseExit, bandClaim, rows[0]),
   };
 }
 
-/** Exit yield base: la indicada o el punto medio del rango de la tabla. */
+/**
+ * Exit yield base: la indicada; si no, la de referencia del panel (12%) cuando está en la
+ * lista; si no, la primera válida de la lista. Es la misma regla que usa el KPI
+ * "Usar canje", así la banda nunca contradice lo que se ve arriba.
+ */
 export function resolveBaseExitYield(exitYields: number[], base?: number): number {
   if (base !== undefined && Number.isFinite(base) && base > 0) return base;
   const finite = exitYields.filter((y) => Number.isFinite(y) && y > 0);
-  if (finite.length === 0) return (EXIT_YIELD_BAND_LOW_PCT + EXIT_YIELD_BAND_HIGH_PCT) / 2;
-  return (Math.min(...finite) + Math.max(...finite)) / 2;
+  if (finite.length === 0) return HEADLINE_EXIT_YIELD_PCT;
+  const headline = finite.find((y) => Math.abs(y - HEADLINE_EXIT_YIELD_PCT) < 0.01);
+  return headline ?? finite[0];
 }
 
 const pct = (v: number) => v.toLocaleString("es-AR", { maximumFractionDigits: 1 });

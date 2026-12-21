@@ -456,3 +456,27 @@ export function mergePortfolioTrades(
   merged.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   return { merged, addedCount, skippedDuplicates };
 }
+
+/** Ajustes del respaldo que se van a escribir al importar (sin operaciones). */
+export type BackupSettingsToRestore = Pick<
+  TurbonosBackupV2,
+  "globalScenario" | "tickerOverrides" | "costProfile" | "signalThresholds"
+>;
+
+/**
+ * Qué ajustes escribe una importación. Con la casilla "Restaurar también…" destildada no
+ * se toca ningún ajuste (tampoco los umbrales del semáforo), sea Fusionar o Reemplazar:
+ * el modo solo decide qué pasa con las operaciones.
+ */
+export function selectSettingsToRestore(
+  data: TurbonosBackupV2,
+  restoreSettings: boolean
+): BackupSettingsToRestore {
+  if (!restoreSettings) return {};
+  const out: BackupSettingsToRestore = {};
+  if (data.globalScenario !== undefined) out.globalScenario = data.globalScenario;
+  if (data.tickerOverrides !== undefined) out.tickerOverrides = data.tickerOverrides;
+  if (data.costProfile !== undefined) out.costProfile = data.costProfile;
+  if (data.signalThresholds !== undefined) out.signalThresholds = data.signalThresholds;
+  return out;
+}

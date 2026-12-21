@@ -33,6 +33,7 @@ import {
   rankByNetYield,
   taxTransparency,
 } from "@/engine/taxEngine";
+import { DEFAULT_ARS_FIXED_RATE_VOL_PP } from "@/engine/optionMath";
 import type { BondValuation, BondsCatalogFile, MarketQuote, RemDefaults, UstCurvePoint } from "@/types/turbonos";
 
 const catalog = (bondsCatalogData as BondsCatalogFile).bonds;
@@ -95,9 +96,9 @@ describe("Distressed: banda por exit yield", () => {
     const band = t.transparency.bands?.[0];
     expect(band).toBeDefined();
     if (!band) return;
-    expect(resolveBaseExitYield([10, 12, 14, 16])).toBe(13);
+    expect(resolveBaseExitYield([10, 12, 14, 16])).toBe(12);
     expect(band.low).toBeCloseTo(recoveryValue(DEFAULT_RESTRUCTURING, 16), 10);
-    expect(band.base).toBeCloseTo(recoveryValue(DEFAULT_RESTRUCTURING, 13), 10);
+    expect(band.base).toBeCloseTo(recoveryValue(DEFAULT_RESTRUCTURING, 12), 10);
     expect(band.high).toBeCloseTo(recoveryValue(DEFAULT_RESTRUCTURING, 10), 10);
     expect(band.low).toBeLessThan(band.base);
     expect(band.base).toBeLessThan(band.high);
@@ -106,6 +107,22 @@ describe("Distressed: banda por exit yield", () => {
     expect(row.outcomeBandPct.base).toBeLessThan(row.outcomeBandPct.high);
     expect(row.outcomeBandPct.high).toBeCloseTo(((band.high * row.claimPer100) / 100 / row.price - 1) * 100, 10);
     expect(t.transparency.assumptions.some((a) => a.startsWith("Quita"))).toBe(true);
+  });
+
+  it("la base de la banda es la misma exit yield que usa el KPI del panel", () => {
+    const t = computeDistressedTable(globals, DEFAULT_RESTRUCTURING, [10, 12, 14, 16]);
+    expect(t.baseExitYieldPct).toBe(12);
+    expect(t.baseExitIndex).toBe(1);
+    expect(t.transparency.bands?.[0].base).toBe(t.recoveryPer100Claim[1]);
+    expect(t.transparency.bands?.[0].baseLabel).toBe("Exit 12%");
+    // Si el usuario edita las exit yields y saca el 12%, KPI y banda caen juntos a la primera.
+    const edited = computeDistressedTable(globals, DEFAULT_RESTRUCTURING, [11, 13, 15, 17]);
+    expect(edited.baseExitIndex).toBe(0);
+    expect(edited.transparency.bands?.[0].base).toBe(edited.recoveryPer100Claim[0]);
+    // Base explícita fuera de la lista: se respeta y no hay índice.
+    const explicit = computeDistressedTable(globals, DEFAULT_RESTRUCTURING, [10, 12, 14, 16], 13);
+    expect(explicit.baseExitYieldPct).toBe(13);
+    expect(explicit.baseExitIndex).toBeNull();
   });
 });
 
@@ -141,6 +158,8 @@ describe("Margrabe y PUT: bandas de valor tiempo", () => {
     expect(band.low).toBeLessThanOrEqual(band.base);
     expect(band.base).toBeLessThanOrEqual(band.high);
     expect(band.base).toBeCloseTo(put?.putFloorValuePV ?? -1, 10);
+    // La base es la vol que usa la valuación (sin override disponible en pantalla).
+    expect(band.baseLabel).toBe(`Vol ${DEFAULT_ARS_FIXED_RATE_VOL_PP} pp`);
   });
 });
 
@@ -157,13 +176,13 @@ describe("Nelson-Siegel: métricas de ajuste", () => {
     expect(six.highFitErrorWarning).toBe(false);
   });
 
-  function nsBonds(n: number): ZeroCurveBond[] {
+  function nsBonds(n: number, noise = 0.002): ZeroCurveBond[] {
     const out: ZeroCurveBond[] = [];
     for (let i = 0; i < n; i++) {
       const years = 2 + i * 3;
       const flows = [];
       for (let k = 1; k <= years * 2; k++) flows.push({ t: k / 2, cf: k === years * 2 ? 103 : 3 });
-      const y = 0.09 + 0.004 * i + (i % 2 === 0 ? 0.002 : -0.002);
+      const y = 0.09 + 0.004 * i + (i % 2 === 0 ? noise : -noise);
       const price = flows.reduce((a, f) => a + f.cf * Math.exp(-y * f.t), 0);
       out.push({ ticker: `B${i}`, price, flows, duration: years * 0.8 });
     }
@@ -185,6 +204,36 @@ describe("Nelson-Siegel: métricas de ajuste", () => {
       expect(fit.rmseBps).toBe(fit.fitMetrics.rmseBps);
       expect(fit.fitMetrics.maxAbsErrorBps).toBeCloseTo(Math.max(...res.map(Math.abs)), 9);
     }
+  });
+
+  it("Globales ruidosos: RMSE > 0 dispara highFitErrorWarning y withinFitNoise", () => {
+    // Seis Globales sintéticos con ±60 pb de ruido alternado sobre una curva suave:
+    // ningún Nelson-Siegel de 3 factores puede absorber ese zigzag.
+    const noisy = nsBonds(6, 0.006);
+    const fit = fitNelsonSiegelZeroCurve(noisy);
+    if (!fit) throw new Error("sin ajuste");
+    const m = fit.fitMetrics;
+    expect(m.rmseBps).toBeGreaterThan(NS_HIGH_RMSE_BPS);
+    expect(m.highFitErrorWarning).toBe(true);
+    expect(m.lowNodeCountWarning).toBe(false);
+    expect(m.maxAbsErrorBps).toBeGreaterThanOrEqual(m.rmseBps);
+    const inside = Math.floor(m.rmseBps * 0.5);
+    const outside = Math.ceil(m.rmseBps * 1.5);
+    expect(isWithinFitNoise(inside, m.rmseBps)).toBe(true);
+    expect(isWithinFitNoise(-inside, m.rmseBps)).toBe(true);
+    expect(isWithinFitNoise(outside, m.rmseBps)).toBe(false);
+    const t = nelsonSiegelTransparency(m, [
+      { label: "Spread Ley ARG", bps: inside },
+      { label: "Spread BOPREAL", bps: outside },
+    ]);
+    expect(t.warnings.some((w) => w.includes("Error de ajuste alto"))).toBe(true);
+    const noiseWarnings = t.warnings.filter((w) => w.includes("ruido de ajuste"));
+    expect(noiseWarnings.some((w) => w.includes("Spread Ley ARG"))).toBe(true);
+    expect(noiseWarnings.some((w) => w.includes("Spread BOPREAL"))).toBe(false);
+    // La versión con poco ruido no dispara el aviso.
+    const clean = fitNelsonSiegelZeroCurve(nsBonds(6, 0.0005));
+    expect(clean?.fitMetrics.rmseBps).toBeGreaterThan(0);
+    expect(clean?.fitMetrics.highFitErrorWarning).toBe(false);
   });
 
   it("withinFitNoise cuando |spread| < RMSE", () => {
