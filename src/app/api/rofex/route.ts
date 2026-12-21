@@ -2,6 +2,7 @@ import { format, subDays } from "date-fns";
 import { NextResponse } from "next/server";
 import rofexDefaultsData from "@/data/rofex_defaults.json";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
+import { A3500_REVALIDATE_SEC } from "@/lib/bcraSeries";
 import { isArgBusinessDay } from "@/lib/calendarAR";
 import type { RofexApiResponse, RofexFutureQuote } from "@/types/turbonos";
 import { withRateLimit } from "@/lib/rateLimit";
@@ -75,7 +76,7 @@ async function fetchSpotA3500(fallback: {
         Accept: "application/json",
         "User-Agent": "TURBONOS/1.0 (+https://turbonos.vercel.app)",
       },
-      next: { revalidate: 3600 },
+      next: { revalidate: A3500_REVALIDATE_SEC },
       signal: AbortSignal.timeout(6000),
     });
 
