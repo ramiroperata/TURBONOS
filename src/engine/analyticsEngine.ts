@@ -155,7 +155,14 @@ function solveLinearSystem(A: number[][], b: number[]): number[] | null {
  * Usa grado 2 sobre ln(x + shift) con >= 5 puntos, grado 1 con 3–4 puntos, e interpolación lineal con 2.
  */
 export function fitYieldCurve(
-  items: Array<{ ticker: string; x: number; y: number; weight?: number }>
+  items: Array<{
+    ticker: string;
+    x: number;
+    y: number;
+    weight?: number;
+    /** Factor de calidad de la cotización en (0, 1] que multiplica el peso por liquidez. */
+    qualityWeight?: number;
+  }>
 ): CurveFitResult {
   const valid = items
     .filter(
@@ -195,7 +202,8 @@ export function fitYieldCurve(
     const XtWy = Array<number>(dim).fill(0);
 
     for (const pt of valid) {
-      const w = Math.max(0.25, Math.log10(10 + Math.max(0, pt.weight ?? 0)));
+      const qw = pt.qualityWeight !== undefined && pt.qualityWeight > 0 ? Math.min(1, pt.qualityWeight) : 1;
+      const w = Math.max(0.25, Math.log10(10 + Math.max(0, pt.weight ?? 0))) * qw;
       const u = Math.log(pt.x + shift);
       const phi = degree === 2 ? [1, u, u * u] : [1, u];
       for (let i = 0; i < dim; i++) {

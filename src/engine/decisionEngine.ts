@@ -1,6 +1,9 @@
+import { isUnreliableQuote } from "@/lib/quoteMid";
 import type {
   BondValuation,
   CarryTradeRow,
+  CurveCalibrationReport,
+  QuoteQuality,
   CouponCutFlow,
   CouponCutoffStatus,
   StrategiesAnalytics,
@@ -40,6 +43,8 @@ export interface StrategySignal {
   action: string;
   horizon: string;
   risk: string;
+  /** Motivo por el que una señal se degradó por calidad de cotizaciones. */
+  qualityNote?: string;
 }
 
 export interface StrategySignalInputs {
@@ -50,6 +55,22 @@ export interface StrategySignalInputs {
   canjePct: number | null;
   caucion7dTna: number | null;
   caucion30dTna: number | null;
+  /** Calidad por ticker de cotización (si falta se usa la de cada valuación). */
+  quoteQualityByTicker?: Record<string, QuoteQuality>;
+}
+
+const QUALITY_LABEL: Record<QuoteQuality["status"], string> = {
+  FRESH: "puntas activas",
+  WIDE: "puntas abiertas",
+  ONE_SIDED: "una sola punta",
+  CROSSED: "libro cruzado",
+  STALE: "sin volumen ni puntas",
+  CLOSED_REF: "precio de cierre",
+  MISSING: "sin precio",
+};
+
+function qualityText(ticker: string, q: QuoteQuality): string {
+  return `${ticker}: ${QUALITY_LABEL[q.status]}${q.reason ? ` (${q.reason})` : ""}`;
 }
 
 function median(values: number[]): number | null {
@@ -87,9 +108,19 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
   const T = SIGNAL_THRESHOLDS;
   const out: StrategySignal[] = [];
 
+  const qualityOfQuote = (quoteTicker: string): QuoteQuality | undefined =>
+    inputs.quoteQualityByTicker?.[quoteTicker] ??
+    valuations.find((v) => v.quoteTicker === quoteTicker)?.quoteQuality;
+  const valByBondTicker = new Map(valuations.map((v) => [v.bond.ticker, v]));
+  const dirtyBond = (bondTicker: string): QuoteQuality | null => {
+    const q = valByBondTicker.get(bondTicker)?.quoteQuality;
+    return q && isUnreliableQuote(q) ? q : null;
+  };
+
   const sov = valuations.filter(
     (v) =>
       v.bond.type === "HARD_DOLLAR" &&
+      !isUnreliableQuote(v.quoteQuality) &&
       !v.isAnomalousQuote &&
       v.impliedTEA !== null &&
       v.modifiedDuration !== null
@@ -156,17 +187,33 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
 
   // 4. Arbitraje de legislación
   const leg = computeLegislationSpreads({ valuations });
+  const legDirty = (r: { arg: string; ny: string }) => dirtyBond(r.arg) ?? dirtyBond(r.ny);
+  const legDirtyTicker = (r: { arg: string; ny: string }) => (dirtyBond(r.arg) ? r.arg : r.ny);
+  const blockedLegs = leg.filter((r) => r.signal !== "neutral" && legDirty(r) !== null);
   const toArg = leg
-    .filter((r) => r.signal === "to_arg")
+    .filter((r) => r.signal === "to_arg" && legDirty(r) === null)
     .sort((a, b) => (b.tirSpreadBps ?? 0) - (a.tirSpreadBps ?? 0));
   const toNy = leg
-    .filter((r) => r.signal === "to_ny")
+    .filter((r) => r.signal === "to_ny" && legDirty(r) === null)
     .sort((a, b) => (a.tirSpreadBps ?? 0) - (b.tirSpreadBps ?? 0));
   out.push({
     id: "legislacion",
     name: "Arbitraje de legislación (Ley NY vs Ley ARG)",
     family: "Valor relativo",
-    status: leg.length === 0 ? "nodata" : toArg.length > 0 || toNy.length > 0 ? "go" : "off",
+    status:
+      leg.length === 0
+        ? "nodata"
+        : toArg.length > 0 || toNy.length > 0
+          ? "go"
+          : blockedLegs.length > 0
+            ? "watch"
+            : "off",
+    qualityNote:
+      blockedLegs.length > 0
+        ? `Pares con precio no confiable: ${blockedLegs
+            .map((r) => qualityText(legDirtyTicker(r), legDirty(r)!))
+            .join("; ")}.`
+        : undefined,
     metric:
       leg.length === 0
         ? "Sin pares AL/GD"
@@ -219,6 +266,13 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
     id: "mep_especies",
     name: "Dolarizar por la especie más barata",
     family: "Valor relativo",
+    qualityNote: (() => {
+      const bad = [fx.cheapestMep, fx.priciestMep]
+        .filter((t): t is string => typeof t === "string")
+        .map((t) => ({ t, q: qualityOfQuote(t) }))
+        .filter((x): x is { t: string; q: QuoteQuality } => x.q !== undefined && isUnreliableQuote(x.q));
+      return bad.length > 0 ? `Especies con precio no confiable: ${bad.map((x) => qualityText(x.t, x.q)).join("; ")}.` : undefined;
+    })(),
     status: fx.mepRangePct === null ? "nodata" : fx.mepRangePct >= T.mepDispersionGoPct ? "go" : "off",
     metric:
       fx.mepRangePct === null ? "Pocas especies con precio" : `Rango de MEP implícito ${fmt(fx.mepRangePct, 2)}%`,
@@ -232,16 +286,35 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
   });
 
   // 7. Carry trade descubierto
-  const carry = strategies.carryRows.filter((r) => Number.isFinite(r.marginVsScenarioPct));
+  const carryAll = strategies.carryRows.filter((r) => Number.isFinite(r.marginVsScenarioPct));
+  const carryDirty = (r: CarryTradeRow) => {
+    const q = qualityOfQuote(r.quoteTicker);
+    return q && isUnreliableQuote(q) ? q : null;
+  };
+  const carry = carryAll.filter((r) => carryDirty(r) === null);
   const bestCarry: CarryTradeRow | null =
     carry.length > 0 ? carry.reduce((b, r) => (r.marginVsScenarioPct > b.marginVsScenarioPct ? r : b)) : null;
+  const blockedCarry = carryAll.filter(
+    (r) =>
+      carryDirty(r) !== null &&
+      r.marginVsScenarioPct >= T.carryMarginGoPct &&
+      (bestCarry === null || r.marginVsScenarioPct > bestCarry.marginVsScenarioPct)
+  );
   out.push({
     id: "carry",
     name: "Carry trade en pesos (descubierto)",
     family: "Pesos",
+    qualityNote:
+      blockedCarry.length > 0
+        ? `Nodos con mejor margen pero precio no confiable: ${blockedCarry
+            .map((r) => qualityText(r.quoteTicker, carryDirty(r)!))
+            .join("; ")}.`
+        : undefined,
     status:
       bestCarry === null
-        ? "nodata"
+        ? blockedCarry.length > 0
+          ? "watch"
+          : "nodata"
         : bestCarry.marginVsScenarioPct >= T.carryMarginGoPct
           ? "go"
           : bestCarry.marginVsScenarioPct >= 0
@@ -302,7 +375,7 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
 
   // 10. Apalancamiento con caución tomadora
   const fixed = valuations.filter(
-    (v) => v.bond.type === "FIXED" && !v.isAnomalousQuote && v.impliedTEA !== null && v.daysToMaturity >= 15
+    (v) => v.bond.type === "FIXED" && !isUnreliableQuote(v.quoteQuality) && !v.isAnomalousQuote && v.impliedTEA !== null && v.daysToMaturity >= 15
   );
   const bestFixed = fixed.length > 0 ? fixed.reduce((b, v) => (v.impliedTEA! > b.impliedTEA! ? v : b)) : null;
   const caucionTna = caucion30dTna ?? caucion7dTna;
@@ -327,7 +400,10 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
     risk: "Liquidación forzosa, recorte de aforos de BYMA, saltos de tasa de caución.",
   });
 
-  return out;
+  // Nunca una señal verde sobre precios no confiables: baja a "Vigilar" con el motivo.
+  return out.map((sig) =>
+    sig.qualityNote && sig.status === "go" ? { ...sig, status: "watch" as const } : sig
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -369,6 +445,8 @@ export function buildPreTradeChecklist(params: {
   minDailyVolume?: number;
   /** MEP para llevar el umbral a dólares en especies D/C (cotizan y operan en USD). */
   fxMep?: number | null;
+  /** Calibración de las curvas de descuento contra las que se compara el valor. */
+  curveCalibration?: { ars?: CurveCalibrationReport; usd?: CurveCalibrationReport };
 }): ChecklistItem[] {
   const { result, sellVal, buyVal, canjePct, isHoliday, now = new Date(), minDailyVolume = 50_000_000 } = params;
   const fxMep = params.fxMep && params.fxMep > 0 ? params.fxMep : 1500;
@@ -439,6 +517,42 @@ export function buildPreTradeChecklist(params: {
         `${buyVal.bond.ticker}: VR ${bRes !== undefined ? `${bRes.toFixed(0)}%` : "—"}, paridad ${buyVal.parityPct !== null ? buyVal.parityPct.toFixed(1) + "%" : "—"}`,
       ].join(" · ") + (cuts.length > 0 ? `. Corte cerca: ${cuts.join("; ")}.` : ". Sin cortes en los próximos 5 hábiles."),
   });
+
+  // 1b. Calidad de las cotizaciones de ambas patas
+  const legs = [sellVal, buyVal];
+  const dirtyLegs = legs.filter((v) => isUnreliableQuote(v.quoteQuality));
+  const wideLegs = legs.filter((v) => v.quoteQuality?.status === "WIDE");
+  if (dirtyLegs.length > 0) {
+    items.push({
+      id: "calidad_precio",
+      question: "¿Los precios de ambas patas son operables?",
+      status: "fail",
+      detail: `${dirtyLegs
+        .map((v) => qualityText(v.quoteTicker, v.quoteQuality!))
+        .join("; ")}. No es una señal operable hasta que haya puntas activas.`,
+    });
+  }
+  for (const v of wideLegs) {
+    const sp = v.quoteQuality?.bidAskSpreadPct ?? null;
+    items.push({
+      id: `spread_amplio_${v.quoteTicker}`,
+      question: "¿El spread bid-ask es razonable?",
+      status: "warn",
+      detail: `${v.quoteTicker}: Spread bid-ask amplio (${sp !== null ? fmt(sp * 100, 1) : "—"}%): revisar profundidad antes de cruzar puntas.`,
+    });
+  }
+  const degradedCurves = [
+    params.curveCalibration?.ars?.calibrationQuality === "DEGRADED" ? "pesos" : null,
+    params.curveCalibration?.usd?.calibrationQuality === "DEGRADED" ? "USD" : null,
+  ].filter((x): x is string => x !== null);
+  if (degradedCurves.length > 0) {
+    items.push({
+      id: "curva_degradada",
+      question: "¿La curva de comparación está bien calibrada?",
+      status: "warn",
+      detail: `Curva ${degradedCurves.join(" y ")} degradada (poca liquidez): el valor contra curva es menos confiable.`,
+    });
+  }
 
   // 2b. Corte entre CI y 24 hs: el diferencial de precios incluye un flujo, no solo tasa.
   const cutToday = [sellVal, buyVal].filter(

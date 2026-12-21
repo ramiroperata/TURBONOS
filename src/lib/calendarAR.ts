@@ -380,3 +380,22 @@ export function countArgBusinessDays(startISO: string, endISO: string): number {
   }
   return count;
 }
+
+export type MarketSessionAR = "OPEN" | "CLOSED";
+
+/** Apertura y cierre de la rueda de BYMA en minutos desde la medianoche de Buenos Aires. */
+export const MARKET_OPEN_MINUTES_AR = 11 * 60;
+export const MARKET_CLOSE_MINUTES_AR = 17 * 60;
+
+/**
+ * Estado de la rueda en Buenos Aires (UTC−3, sin horario de verano): abierta de lunes a
+ * viernes hábiles (feriados de este calendario) entre las 11:00 y las 17:00.
+ * Pura: el llamador pasa `now`.
+ */
+export function getMarketSessionAR(now: Date): MarketSessionAR {
+  const ba = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+  const iso = ba.toISOString().slice(0, 10);
+  if (!isArgBusinessDay(iso)) return "CLOSED";
+  const minutes = ba.getUTCHours() * 60 + ba.getUTCMinutes();
+  return minutes >= MARKET_OPEN_MINUTES_AR && minutes < MARKET_CLOSE_MINUTES_AR ? "OPEN" : "CLOSED";
+}

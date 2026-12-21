@@ -6,7 +6,19 @@
  *
  * Para cada τ de una grilla se resuelven los β por Gauss-Newton minimizando errores
  * de precio ponderados por 1/(P·D)² (≈ errores en TIR), y se elige el τ de menor error.
+ *
+ * Calibración robusta:
+ * - Cada observación pesa además su curveWeight (calidad de la cotización): el residuo
+ *   se multiplica por √w, es decir w entra multiplicando en JᵀWJ. curveWeight = 0 excluye.
+ * - Dos pasadas de Huber sobre el residuo en TIR (δ = 150 pb): ψ = 1 si |e| ≤ δ, δ/|e| si no.
+ * - Failsafe: con menos de 4 nodos elegibles se suman los WIDE / CLOSED_REF / ONE_SIDED
+ *   excluidos con peso 0,25 y la curva queda DEGRADED.
  */
+
+import type {
+  CurveCalibrationQuality,
+  QuoteQualityStatus,
+} from "@/types/turbonos";
 
 export interface ZeroCurveBond {
   ticker: string;
@@ -18,6 +30,11 @@ export interface ZeroCurveBond {
   duration: number;
   /** Peso relativo adicional (p. ej. por liquidez) */
   weight?: number;
+  /** Peso por calidad de cotización en [0, 1] (default 1). 0 excluye el nodo. */
+  curveWeight?: number;
+  /** Estado de la cotización, para el failsafe y los motivos de exclusión. */
+  qualityStatus?: QuoteQualityStatus;
+  qualityReason?: string;
 }
 
 export interface ZeroCurveFit {
@@ -28,7 +45,18 @@ export interface ZeroCurveFit {
   params: { beta0: number; beta1: number; beta2: number; tau: number };
   /** Error cuadrático medio en TIR (pb) */
   rmseBps: number;
+  calibrationQuality: CurveCalibrationQuality;
+  usedTickers: string[];
+  excludedTickers: Array<{ ticker: string; reason: string }>;
 }
+
+/** Umbral de Huber sobre el residuo en TIR (decimal): 150 pb. */
+export const HUBER_DELTA_YIELD = 0.015;
+/** Mínimo de nodos elegibles para no degradar la curva USD. */
+export const MIN_USD_CURVE_NODES = 4;
+/** Peso de los nodos que reingresan por el failsafe. */
+export const FAILSAFE_NODE_WEIGHT = 0.25;
+const RELAXABLE: ReadonlySet<QuoteQualityStatus> = new Set(["WIDE", "CLOSED_REF", "ONE_SIDED"]);
 
 const TAU_GRID = [0.5, 1, 1.5, 2, 3, 4, 6];
 
@@ -65,67 +93,120 @@ function modelPrice(bond: ZeroCurveBond, beta: number[], tau: number): number {
   return pv;
 }
 
+function yieldResidual(bond: ZeroCurveBond, beta: number[], tau: number): number {
+  return (modelPrice(bond, beta, tau) - bond.price) / (bond.price * Math.max(0.1, bond.duration));
+}
+
 function fitForTau(
   bonds: ZeroCurveBond[],
   tau: number,
-  start: number[]
+  start: number[],
+  baseWeights: number[]
 ): { beta: number[]; sse: number } | null {
   let beta = [...start];
-  const w = bonds.map((b) => (b.weight ?? 1) / Math.pow(b.price * Math.max(0.1, b.duration), 2));
-  for (let iter = 0; iter < 50; iter++) {
-    const JtWJ = [
-      [0, 0, 0],
-      [0, 0, 0],
-      [0, 0, 0],
-    ];
-    const JtWr = [0, 0, 0];
-    bonds.forEach((b, i) => {
-      const grad = [0, 0, 0];
-      let pv = 0;
-      for (const f of b.flows) {
-        const L = loadings(f.t, tau);
-        const s = beta[0] * L[0] + beta[1] * L[1] + beta[2] * L[2];
-        const d = f.cf * Math.exp(-s * f.t);
-        pv += d;
-        for (let k = 0; k < 3; k++) grad[k] += -f.t * L[k] * d;
-      }
-      const r = pv - b.price;
-      for (let j = 0; j < 3; j++) {
-        JtWr[j] += w[i] * grad[j] * r;
-        for (let k = 0; k < 3; k++) JtWJ[j][k] += w[i] * grad[j] * grad[k];
-      }
+  let w = baseWeights;
+  const gaussNewton = (): boolean => {
+    for (let iter = 0; iter < 50; iter++) {
+      const JtWJ = [
+        [0, 0, 0],
+        [0, 0, 0],
+        [0, 0, 0],
+      ];
+      const JtWr = [0, 0, 0];
+      bonds.forEach((b, i) => {
+        const grad = [0, 0, 0];
+        let pv = 0;
+        for (const f of b.flows) {
+          const L = loadings(f.t, tau);
+          const s = beta[0] * L[0] + beta[1] * L[1] + beta[2] * L[2];
+          const d = f.cf * Math.exp(-s * f.t);
+          pv += d;
+          for (let k = 0; k < 3; k++) grad[k] += -f.t * L[k] * d;
+        }
+        const r = pv - b.price;
+        for (let j = 0; j < 3; j++) {
+          JtWr[j] += w[i] * grad[j] * r;
+          for (let k = 0; k < 3; k++) JtWJ[j][k] += w[i] * grad[j] * grad[k];
+        }
+      });
+      // Levenberg: amortiguación leve para estabilidad con pocos bonos
+      for (let k = 0; k < 3; k++) JtWJ[k][k] *= 1 + 1e-3;
+      const step = solve3(JtWJ, JtWr.map((v) => -v));
+      if (!step || step.some((v) => !Number.isFinite(v))) return false;
+      beta = beta.map((v, k) => v + step[k]);
+      if (Math.max(...step.map(Math.abs)) < 1e-10) break;
+    }
+    return true;
+  };
+  if (!gaussNewton()) return null;
+  // Dos pasadas de Huber: baja el peso de los nodos con residuo en TIR > δ.
+  for (let pass = 0; pass < 2; pass++) {
+    w = bonds.map((b, i) => {
+      const e = Math.abs(yieldResidual(b, beta, tau));
+      const psi = Number.isFinite(e) && e > HUBER_DELTA_YIELD ? HUBER_DELTA_YIELD / e : 1;
+      return baseWeights[i] * psi;
     });
-    // Levenberg: amortiguación leve para estabilidad con pocos bonos
-    for (let k = 0; k < 3; k++) JtWJ[k][k] *= 1 + 1e-3;
-    const step = solve3(JtWJ, JtWr.map((v) => -v));
-    if (!step || step.some((v) => !Number.isFinite(v))) return null;
-    beta = beta.map((v, k) => v + step[k]);
-    if (Math.max(...step.map(Math.abs)) < 1e-10) break;
+    if (!gaussNewton()) return null;
   }
   let sse = 0;
+  let wSum = 0;
   bonds.forEach((b, i) => {
     const r = modelPrice(b, beta, tau) - b.price;
     sse += w[i] * r * r;
+    wSum += baseWeights[i] > 0 ? 1 : 0;
   });
-  return Number.isFinite(sse) ? { beta, sse } : null;
+  return Number.isFinite(sse) && wSum > 0 && beta.every(Number.isFinite) ? { beta, sse } : null;
 }
 
 /**
- * Ajusta la curva. Devuelve null con menos de 3 bonos o si ningún τ produce una
- * curva razonable (spot entre 0% y 60% en 3 meses–30 años).
+ * Ajusta la curva. Devuelve null con menos de 3 bonos utilizables (incluso tras el
+ * failsafe) o si ningún τ produce una curva razonable (spot entre 0% y 60% en
+ * 3 meses–30 años). Nunca devuelve NaN.
  */
 export function fitNelsonSiegelZeroCurve(bonds: ZeroCurveBond[]): ZeroCurveFit | null {
-  const valid = bonds.filter(
-    (b) => b.price > 0 && b.flows.length > 0 && b.flows.every((f) => f.t > 0 && f.cf >= 0)
+  const excludedTickers: Array<{ ticker: string; reason: string }> = [];
+  const wellFormed = bonds.filter((b) => {
+    const ok =
+      b.price > 0 &&
+      Number.isFinite(b.price) &&
+      b.flows.length > 0 &&
+      b.flows.every((f) => f.t > 0 && f.cf >= 0 && Number.isFinite(f.t) && Number.isFinite(f.cf));
+    if (!ok) excludedTickers.push({ ticker: b.ticker, reason: "Flujos o precio inválidos" });
+    return ok;
+  });
+  const qualityWeight = (b: ZeroCurveBond) => {
+    const cw = b.curveWeight ?? 1;
+    return Number.isFinite(cw) ? Math.min(1, Math.max(0, cw)) : 0;
+  };
+  const eligible = wellFormed.filter((b) => qualityWeight(b) > 0);
+  let degraded = eligible.length < MIN_USD_CURVE_NODES;
+  const nodes: Array<{ bond: ZeroCurveBond; q: number }> = eligible.map((b) => ({ bond: b, q: qualityWeight(b) }));
+  for (const b of wellFormed) {
+    if (qualityWeight(b) > 0) continue;
+    const canRelax = degraded && b.qualityStatus !== undefined && RELAXABLE.has(b.qualityStatus);
+    if (canRelax) {
+      nodes.push({ bond: b, q: FAILSAFE_NODE_WEIGHT });
+    } else {
+      excludedTickers.push({
+        ticker: b.ticker,
+        reason: b.qualityReason ?? `Peso de calibración 0${b.qualityStatus ? ` (${b.qualityStatus})` : ""}`,
+      });
+    }
+  }
+  if (nodes.length < 3) return null;
+  if (nodes.length < MIN_USD_CURVE_NODES) degraded = true;
+
+  const valid = nodes.map((n) => n.bond);
+  const baseWeights = nodes.map(
+    (n) => ((n.bond.weight ?? 1) * n.q) / Math.pow(n.bond.price * Math.max(0.1, n.bond.duration), 2)
   );
-  if (valid.length < 3) return null;
 
   // Arranque: tasa continua plana que reprecia el bono mediano
   const start = [Math.log(1.1), 0, 0];
 
   let best: { beta: number[]; sse: number; tau: number } | null = null;
   for (const tau of TAU_GRID) {
-    const res = fitForTau(valid, tau, start);
+    const res = fitForTau(valid, tau, start, baseWeights);
     if (!res) continue;
     let sane = true;
     for (const t of [0.25, 0.5, 1, 2, 5, 10, 20, 30]) {
@@ -140,15 +221,22 @@ export function fitNelsonSiegelZeroCurve(bonds: ZeroCurveBond[]): ZeroCurveFit |
   }
   if (!best) return null;
 
-  const { beta, tau, sse } = best;
+  const { beta, tau } = best;
   const spotCont = (t: number) => {
     const L = loadings(Math.max(1e-6, t), tau);
     return beta[0] * L[0] + beta[1] * L[1] + beta[2] * L[2];
   };
+  // RMSE en TIR sin ponderar por calidad (comparable entre corridas).
+  const rmse = Math.sqrt(
+    valid.reduce((acc, b) => acc + Math.pow(yieldResidual(b, beta, tau), 2), 0) / valid.length
+  );
   return {
     spotTeaPct: (t) => (Math.exp(spotCont(t)) - 1) * 100,
     discountFactor: (t) => (t <= 0 ? 1 : Math.exp(-spotCont(t) * t)),
     params: { beta0: beta[0], beta1: beta[1], beta2: beta[2], tau },
-    rmseBps: Math.sqrt(sse / valid.length) * 10_000,
+    rmseBps: Number.isFinite(rmse) ? rmse * 10_000 : 0,
+    calibrationQuality: degraded ? "DEGRADED" : "OK",
+    usedTickers: valid.map((b) => b.ticker),
+    excludedTickers,
   };
 }

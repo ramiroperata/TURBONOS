@@ -32,6 +32,8 @@ interface MarketPulseBarProps {
   embiBps?: number | null;
   embiSource?: string;
   usdYieldConvention: UsdYieldConvention;
+  /** Curvas principales (pesos y USD) degradadas por falta de cotizaciones limpias. */
+  degradedCurves?: Array<{ label: string; detail: string }>;
 }
 
 /**
@@ -54,6 +56,7 @@ function MarketPulseBarImpl({
   embiBps,
   embiSource,
   usdYieldConvention,
+  degradedCurves = [],
 }: MarketPulseBarProps) {
   return (
     <section
@@ -157,6 +160,18 @@ function MarketPulseBarImpl({
         sub={usdYieldConvention.toUpperCase()}
         subClass="hidden 2xl:inline"
       />
+      {degradedCurves.length > 0 && (
+        <>
+          <TickerDivider />
+          <span
+            title={degradedCurves.map((c) => `${c.label}: ${c.detail}`).join("\n")}
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--signal-warn)]"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--signal-warn)]" />
+            Curva degradada (poca liquidez)
+          </span>
+        </>
+      )}
     </section>
   );
 }

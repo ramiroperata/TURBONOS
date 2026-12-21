@@ -28,6 +28,7 @@ import {
   YAxis,
 } from "recharts";
 import type {
+  CurveCalibrationReport,
   BondCatalogItem,
   BondValuation,
   CorporateBondRow,
@@ -89,6 +90,8 @@ interface StrategiesViewProps {
   defaultExecutionPricingMode?: "executable" | "mid";
   activeSubTab?: StrategyTab;
   onChangeSubTab?: (tab: StrategyTab) => void;
+  /** Calibración de las curvas de descuento (checklist: aviso de curva degradada). */
+  curveCalibration?: { ars?: CurveCalibrationReport; usd?: CurveCalibrationReport };
 }
 
 export type StrategyTab =
@@ -166,6 +169,7 @@ export function StrategiesView({
   defaultExecutionPricingMode = "executable",
   activeSubTab,
   onChangeSubTab,
+  curveCalibration,
 }: StrategiesViewProps) {
   const [internalSubTab, setInternalSubTab] = useState<StrategyTab>("signals");
   const subTab: StrategyTab = activeSubTab ?? internalSubTab;
@@ -1404,6 +1408,7 @@ export function StrategiesView({
               buyVal={simBuyVal}
               canjePct={liveFx.canjePct}
               fxMep={liveFx.mep}
+              curveCalibration={curveCalibration}
             />
           )}
 

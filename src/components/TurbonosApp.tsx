@@ -24,6 +24,8 @@ import {
   Wallet,
 } from "lucide-react";
 import type {
+  BondType,
+  CurveCalibrationReport,
   BondCatalogItem,
   CorporateBondItem,
   DiscountCurveMode,
@@ -53,6 +55,8 @@ import type {
 } from "@/types/turbonos";
 import { usePolledJson } from "@/lib/usePolledJson";
 import { useScenarioPipeline } from "@/lib/useScenarioPipeline";
+import { getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
+import { buildQuoteQualityMap } from "@/lib/quoteMid";
 import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
 import treasuryAuctionsData from "@/data/treasury_auctions.json";
@@ -195,6 +199,7 @@ const getServerNull = () => null;
 const getServerScreenerSide = (): ScreenerSide => "buy";
 const getServerExecutionPricingMode = (): ExecutionPricingMode => "executable";
 const subscribeNoop = () => () => {};
+const getServerMarketSession = (): MarketSessionAR => "CLOSED";
 
 export function TurbonosApp({
   remDefaults,
@@ -260,6 +265,12 @@ export function TurbonosApp({
     subscribeNoop,
     () => getTodayBuenosAiresISO(),
     () => initialValuationDateISO
+  );
+  // Rueda abierta / cerrada: se reevalúa en cada render (los precios se refrescan por polling).
+  const marketSession = useSyncExternalStore(
+    subscribeNoop,
+    () => getMarketSessionAR(new Date()),
+    getServerMarketSession
   );
 
   const uiPrefs = useMemo(() => parseUiPrefs(rawUiPrefs), [rawUiPrefs]);
@@ -755,6 +766,17 @@ export function TurbonosApp({
     clearSyntheticsOverrides();
   }, []);
 
+  // Calidad de cada cotización (mismo diagnóstico para curvas, valuaciones y señales)
+  const quoteQualityByTicker = useMemo(() => {
+    const familyByTicker: Record<string, BondType> = {};
+    for (const b of catalog) {
+      for (const tk of [b.ticker, b.tickerMEP, b.tickerCCL]) {
+        if (tk) familyByTicker[tk] = b.type;
+      }
+    }
+    return buildQuoteQualityMap({ quotes, familyByTicker, marketSession });
+  }, [catalog, quotes, marketSession]);
+
   // Estructura temporal de tasas de descuento (calibrada siempre sobre Mid)
   const discountTermStructure = useMemo(
     () =>
@@ -766,6 +788,7 @@ export function TurbonosApp({
         valuationDateISO,
         usdPriceBasis,
         priceMode: "mid",
+        quoteQuality: quoteQualityByTicker,
       }),
     [
       catalog,
@@ -774,8 +797,32 @@ export function TurbonosApp({
       deferredGlobalScenario,
       valuationDateISO,
       usdPriceBasis,
+      quoteQualityByTicker,
     ]
   );
+
+  const curveCalibration = useMemo(
+    () => ({
+      ars: discountTermStructure.summary.arsCalibration,
+      usd: discountTermStructure.summary.usdCalibration,
+    }),
+    [discountTermStructure]
+  );
+
+  const degradedCurves = useMemo(() => {
+    const out: Array<{ label: string; detail: string }> = [];
+    const describe = (r: CurveCalibrationReport) =>
+      `${r.usedTickers.length} nodos (${r.usedTickers.join(", ") || "ninguno"})${
+        r.excludedTickers.length > 0
+          ? ` · excluidos: ${r.excludedTickers.map((x) => `${x.ticker} (${x.reason})`).join("; ")}`
+          : ""
+      }`;
+    if (curveCalibration.ars?.calibrationQuality === "DEGRADED")
+      out.push({ label: "Curva en pesos", detail: describe(curveCalibration.ars) });
+    if (curveCalibration.usd?.calibrationQuality === "DEGRADED")
+      out.push({ label: "Curva USD", detail: describe(curveCalibration.usd) });
+    return out;
+  }, [curveCalibration]);
 
   // Recálculo DCF Nominal 100% en cliente (base Mid; puntas Ask/Bid calculadas en paralelo)
   const valuations = useMemo(
@@ -790,6 +837,8 @@ export function TurbonosApp({
         valuationDateISO,
         usdPriceBasis,
         discountCurve: discountTermStructure,
+        quoteQualityByTicker,
+        marketSession,
       }),
     [
       catalog,
@@ -800,6 +849,8 @@ export function TurbonosApp({
       valuationDateISO,
       usdPriceBasis,
       discountTermStructure,
+      quoteQualityByTicker,
+      marketSession,
     ]
   );
 
@@ -1115,6 +1166,7 @@ export function TurbonosApp({
 
   const marketRibbon = (
     <MarketPulseBar
+      degradedCurves={degradedCurves}
       fx={liveFx}
       cerValue={headerCerValue}
       cerDate={headerCerDate}
@@ -1681,6 +1733,7 @@ export function TurbonosApp({
               activeSubTab={strategySubTab}
               onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
               onSelectBond={setSelectedTicker}
+              curveCalibration={curveCalibration}
             />
           ) : activeTab === "ALL" ? (
             <>

@@ -17,6 +17,8 @@ import {
   subArgBusinessDays,
 } from "@/lib/calendarAR";
 import { dualTimeValuePV, valueEmbeddedPut } from "@/engine/optionMath";
+import { assessQuoteQuality } from "@/lib/quoteMid";
+import { getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
 import {
   computeFlowRecordDates,
   firstBusinessDayOnOrAfter,
@@ -41,6 +43,7 @@ import type {
   ScenarioSource,
   TickerOverride,
   UsdPriceBasis,
+  QuoteQuality,
 } from "@/types/turbonos";
 
 export const DEFAULT_TARGET_REAL_RATE_PCT = 6.0;
@@ -995,6 +998,10 @@ export function valuateBond(params: {
   settlementDateISO?: string;
   usdPriceBasis?: UsdPriceBasis;
   discountCurve?: DiscountCurveResolver;
+  /** Diagnóstico ya calculado de la cotización (pipeline); si falta se calcula acá. */
+  quoteQuality?: QuoteQuality;
+  /** Estado de la rueda para calcular la calidad (default: ahora en Buenos Aires). */
+  marketSession?: MarketSessionAR;
 }): BondValuation {
   const {
     bond,
@@ -1008,6 +1015,9 @@ export function valuateBond(params: {
     usdPriceBasis = "mep",
     discountCurve,
   } = params;
+  const quoteQuality =
+    params.quoteQuality ??
+    assessQuoteQuality(quote, bond.type, params.marketSession ?? getMarketSessionAR(new Date()));
 
   const baseDateISO = valuationDateISO ?? getTodayBuenosAiresISO();
   const settlementDate = settlementDateISO ?? getSettlementDateTPlus1(baseDateISO);
@@ -1876,6 +1886,7 @@ export function valuateBond(params: {
     projectedFlows,
     exCouponFlows,
     couponCutoff,
+    quoteQuality,
     relevantMonths,
   };
 }
@@ -1893,6 +1904,9 @@ export function valuateCatalog(params: {
   valuationDateISO?: string;
   usdPriceBasis?: UsdPriceBasis;
   discountCurve?: DiscountCurveResolver;
+  /** Calidad por ticker de cotización (ver buildQuoteQualityMap). */
+  quoteQualityByTicker?: Record<string, QuoteQuality>;
+  marketSession?: MarketSessionAR;
 }): BondValuation[] {
   const {
     catalog,
@@ -1923,6 +1937,8 @@ export function valuateCatalog(params: {
       valuationDateISO,
       usdPriceBasis,
       discountCurve,
+      quoteQuality: params.quoteQualityByTicker?.[quoteTicker],
+      marketSession: params.marketSession,
     });
   });
 

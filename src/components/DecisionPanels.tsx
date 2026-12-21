@@ -6,6 +6,7 @@ import type {
   BondCatalogItem,
   BondValuation,
   CouponCutFlow,
+  CurveCalibrationReport,
   CostProfileId,
   MarketQuote,
   SwitchSimulationResult,
@@ -87,6 +88,11 @@ export function StrategySignalsBoard({ signals }: { signals: StrategySignal[] })
               </div>
               <div className="mt-1.5 font-mono text-[11px] text-slate-800">{s.metric}</div>
               <p className="mt-1 text-[11px] text-slate-600">{s.action}</p>
+              {s.qualityNote && (
+                <p className="mt-1 rounded border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-1.5 py-1 text-[11px] text-[var(--signal-warn)]">
+                  Señal en espera: {s.qualityNote}
+                </p>
+              )}
               <div className="mt-2 grid grid-cols-1 gap-0.5 text-[10px] text-slate-400">
                 <span>
                   <strong className="font-semibold text-slate-500">Gatillo:</strong> {s.trigger}
@@ -122,12 +128,15 @@ export function PreTradeChecklist({
   buyVal,
   canjePct,
   fxMep,
+  curveCalibration,
 }: {
   result: SwitchSimulationResult;
   sellVal: BondValuation;
   buyVal: BondValuation;
   canjePct: number | null;
   fxMep?: number | null;
+  /** Calibración de las curvas de descuento (avisa si están degradadas). */
+  curveCalibration?: { ars?: CurveCalibrationReport; usd?: CurveCalibrationReport };
 }) {
   const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
   const items = useMemo(
@@ -139,8 +148,9 @@ export function PreTradeChecklist({
         canjePct,
         isHoliday: isArgHoliday(getTodayBuenosAiresISO()),
         fxMep,
+        curveCalibration,
       }),
-    [result, sellVal, buyVal, canjePct, fxMep]
+    [result, sellVal, buyVal, canjePct, fxMep, curveCalibration]
   );
 
   const fails = items.filter((i) => i.status === "fail").length;
