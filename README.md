@@ -55,7 +55,7 @@ npm run rem:check                                          # sale con 1 si el RE
 
 ### Histórico diario
 
-El cron (`/api/cron/snapshot`, 18:15 de lunes a viernes) guarda una rueda por día en Redis (`turbonos:history:v2`), con retención de 520 ruedas. El backfill completa hacia atrás soberanos USD, MEP, CCL y EMBI:
+El cron (`/api/cron/snapshot`, 18:15 de lunes a viernes) guarda una rueda por día en Redis (`turbonos:history:v2`), con retención de 520 ruedas. El backfill completa hacia atrás soberanos USD, TX28 y DICP (TIR real con el CER del BCRA), MEP, CCL y EMBI:
 
 ```bash
 npm run history:status                                     # backend activo, cantidad, rango y huecos (solo lectura)

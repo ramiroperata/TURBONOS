@@ -1,4 +1,3 @@
-import { addDays, format, parseISO } from "date-fns";
 import { NextResponse } from "next/server";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import { parseData912History, parseEmbiHistory } from "@/lib/historyBackfill";
@@ -7,7 +6,7 @@ import { fetchCerHistory } from "@/lib/bcraSeries";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import type { BondCatalogItem, DailySeriesPoint } from "@/types/turbonos";
 import {
-  catalogFlowsValidFrom,
+  cerHistoryWindow,
   computeRelativeValueUniverse,
   storedYieldsFromSnapshots,
   type HistoricalPricePoint,
@@ -63,31 +62,12 @@ async function fetchEmbiHistory(): Promise<Array<{ date: string; value: number }
   }
 }
 
-/** Días corridos previos al primer corte útil: cubren el lag de 10 hábiles más feriados. */
-const CER_LOOKBACK_DAYS = 25;
-/** El BCRA publica el CER hasta el 15 del mes siguiente. */
-const CER_LOOKAHEAD_DAYS = 45;
-
-function shiftIsoDate(isoDate: string, days: number): string {
-  return format(addDays(parseISO(`${isoDate}T12:00:00`), days), "yyyy-MM-dd");
-}
-
 /** CER oficial para recalcular TX28 y DICP. Vacío si el BCRA falla: el resto sigue igual. */
-async function fetchCerForPair(
-  catalogByTicker: Record<string, BondCatalogItem>
-): Promise<DailySeriesPoint[]> {
-  const from = ["TX28", "DICP"]
-    .flatMap((tk) => {
-      const bond = catalogByTicker[tk];
-      return bond ? (catalogFlowsValidFrom(bond) ?? []) : [];
-    })
-    .sort()[0];
-  if (from === undefined) return [];
+async function fetchCerForPair(catalog: BondCatalogItem[]): Promise<DailySeriesPoint[]> {
+  const range = cerHistoryWindow(catalog, getTodayBuenosAiresISO());
+  if (range === null) return [];
   try {
-    return await fetchCerHistory(
-      shiftIsoDate(from, -CER_LOOKBACK_DAYS),
-      shiftIsoDate(getTodayBuenosAiresISO(), CER_LOOKAHEAD_DAYS)
-    );
+    return await fetchCerHistory(range.desde, range.hasta);
   } catch (err) {
     console.warn("[/api/relative-value] CER histórico no disponible:", String(err));
     return [];
@@ -104,12 +84,13 @@ async function handleGet(req: Request) {
   const tickersLoaded: string[] = [];
 
   const catalogByTicker: Record<string, BondCatalogItem> = {};
-  for (const b of (bondsCatalogData as { bonds: BondCatalogItem[] }).bonds) {
+  const catalog = (bondsCatalogData as { bonds: BondCatalogItem[] }).bonds;
+  for (const b of catalog) {
     catalogByTicker[b.ticker] = b;
   }
 
   const embiPromise = fetchEmbiHistory();
-  const cerPromise = fetchCerForPair(catalogByTicker);
+  const cerPromise = fetchCerForPair(catalog);
 
   for (let i = 0; i < RV_TICKERS.length; i += 5) {
     const batch = RV_TICKERS.slice(i, i + 5);

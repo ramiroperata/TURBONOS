@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import catalogFile from "@/data/bonds_catalog.json";
-import { catalogFlowsValidFrom, usdYieldAtDate } from "@/engine/relativeValueEngine";
+import { catalogFlowsValidFrom, cerRealYieldAtDate, usdYieldAtDate } from "@/engine/relativeValueEngine";
 import {
   BACKFILL_SOVEREIGNS_D,
   buildHistoricalSnapshotsFromFeeds,
@@ -95,6 +95,59 @@ describe("buildHistoricalSnapshotsFromFeeds", () => {
     const { snapshots, stats } = buildHistoricalSnapshotsFromFeeds({ ...feeds(), bondSeriesByTicker: {} });
     expect(snapshots).toEqual([]);
     expect(stats).toMatchObject({ totalDates: 0, dateMin: null, dateMax: null });
+  });
+});
+
+describe("TX28 y DICP en TIR real", () => {
+  const tx28 = catalog.find((b) => b.ticker === "TX28")!;
+  const dicp = catalog.find((b) => b.ticker === "DICP")!;
+  const cerDays = calendarDays("2026-06-15", "2026-12-23");
+  const closes = (close: number) => cerDays.map((date) => ({ date, close }));
+  const cerSeries = calendarDays("2026-06-01", "2027-01-15").map((date, i) => ({ date, value: 800 + i * 0.6 }));
+  const cerFeeds = () => ({
+    bondSeriesByTicker: { AL30D: closes(60), TX28: closes(1430), DICP: closes(49_000) },
+    embiSeries: [],
+    cerSeries,
+    catalog,
+    referenceDate: "2026-12-22",
+  });
+
+  it("reconstruye cada bono desde su último corte con el mismo helper que Valor Relativo", () => {
+    const { snapshots, stats } = buildHistoricalSnapshotsFromFeeds({ ...cerFeeds(), minDate: "2026-06-15" });
+    const cerByDate = new Map(cerSeries.map((p) => [p.date, p.value]));
+    for (const [bond, close, firstDate] of [
+      [tx28, 1430, "2026-11-10"],
+      [dicp, 49_000, "2026-06-30"],
+    ] as const) {
+      const withBond = snapshots.filter((s) => s.bonds[bond.ticker] !== undefined);
+      expect(withBond[0].date).toBe(firstDate);
+      expect(withBond[withBond.length - 1].date).toBe("2026-12-21");
+      expect(stats.yieldsByTicker[bond.ticker]).toBe(withBond.length);
+      for (const s of withBond) {
+        expect(s.bonds[bond.ticker].yieldPct).toBeCloseTo(cerRealYieldAtDate(bond, s.date, close, cerByDate)!, 3);
+      }
+    }
+  });
+
+  it("sin CER no genera TX28 ni DICP y los soberanos no cambian", () => {
+    const { snapshots, stats } = buildHistoricalSnapshotsFromFeeds({ ...cerFeeds(), cerSeries: [] });
+    expect(stats.yieldsByTicker).toMatchObject({ TX28: 0, DICP: 0, AL30: stats.totalDates });
+    expect(stats.dateMin).toBe("2026-07-13");
+    expect(snapshots.every((s) => !("TX28" in s.bonds) && !("DICP" in s.bonds))).toBe(true);
+  });
+
+  it("no pisa las TIR del cron y completa las que faltan", () => {
+    const { snapshots } = buildHistoricalSnapshotsFromFeeds(cerFeeds());
+    const target = snapshots.find((s) => s.date === "2026-12-10")!;
+    const cron: DailyMarketSnapshot = {
+      ...target,
+      capturedAt: "2026-12-10T21:15:00.000Z",
+      bonds: { TX28: { price: 1435, yieldPct: 9.876, spreadVsCurveBps: 12, volumeArsM: 300 } },
+    };
+    const merged = mergeStoredWithBackfill([cron], snapshots).find((s) => s.date === cron.date)!;
+    expect(merged.capturedAt).toBe(cron.capturedAt);
+    expect(merged.bonds.TX28).toEqual(cron.bonds.TX28);
+    expect(merged.bonds.DICP).toEqual(target.bonds.DICP);
   });
 });
 

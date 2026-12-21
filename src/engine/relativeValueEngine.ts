@@ -14,7 +14,7 @@
  * El par CER sigue la misma regla con TIR real: precio, flujos reales y CER oficial del
  * BCRA con el lag de 10 hábiles, con la misma cuenta que dcfEngine.
  */
-import { addMonths, format, parseISO } from "date-fns";
+import { addDays, addMonths, format, parseISO } from "date-fns";
 import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import { cerReferenceDate } from "@/engine/cerProjection";
 import {
@@ -82,6 +82,14 @@ export interface RelativeValueApiResponse {
 }
 
 const MIN_WINDOW_OBS = 20;
+
+/** Patas del par CER, medidas en TIR real. */
+export const CER_PAIR_TICKERS = ["TX28", "DICP"] as const;
+
+/** Días corridos previos al primer corte útil: cubren el lag de 10 hábiles más feriados. */
+const CER_LOOKBACK_DAYS = 25;
+/** El BCRA publica el CER hasta el 15 del mes siguiente. */
+const CER_LOOKAHEAD_DAYS = 45;
 
 /**
  * Estima la vida media de reversión (en ruedas) mediante OLS sobre:
@@ -330,6 +338,20 @@ export function usdYieldAtDate(
   if (flows.length === 0) return null;
   const y = computeImpliedTEA(flows, price);
   return y !== null && Number.isFinite(y) && y > -20 && y < 150 ? y : null;
+}
+
+/** Rango de CER oficial que hace falta para recalcular el par CER. null si no hay bonos. */
+export function cerHistoryWindow(
+  catalog: BondCatalogItem[],
+  todayISO: string
+): { desde: string; hasta: string } | null {
+  const from = CER_PAIR_TICKERS.map((tk) => catalog.find((b) => b.ticker === tk))
+    .flatMap((bond) => (bond ? (catalogFlowsValidFrom(bond) ?? []) : []))
+    .sort()[0];
+  if (from === undefined) return null;
+  const shift = (iso: string, days: number) =>
+    format(addDays(parseISO(`${iso}T12:00:00`), days), "yyyy-MM-dd");
+  return { desde: shift(from, -CER_LOOKBACK_DAYS), hasta: shift(todayISO, CER_LOOKAHEAD_DAYS) };
 }
 
 /** TIR real (%) admisible: fuera de esto, el precio o el CER de esa rueda están mal. */
