@@ -260,9 +260,15 @@ export function FamilyMonitorView({
             <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{headline}</p>
           </div>
           <div className="flex items-center gap-2">
-            <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
+            <div
+              className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
+              role="group"
+              aria-label="Base de dólar para ONs"
+            >
               <button
                 type="button"
+                aria-pressed={usdPriceBasis === "mep"}
+                title="Dólar MEP (especies D)"
                 onClick={() => onChangeUsdPriceBasis("mep")}
                 className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
                   usdPriceBasis === "mep" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
@@ -272,12 +278,14 @@ export function FamilyMonitorView({
               </button>
               <button
                 type="button"
+                aria-pressed={usdPriceBasis === "ccl"}
+                title="Dólar CCL / Cable (especies C)"
                 onClick={() => onChangeUsdPriceBasis("ccl")}
                 className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
                   usdPriceBasis === "ccl" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
                 }`}
               >
-                Cable
+                CCL
               </button>
             </div>
             <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
@@ -484,15 +492,15 @@ export function FamilyMonitorView({
           <span>
             Estás viendo precios <strong>MEP</strong> con el canje en{" "}
             <strong className="font-mono">{formatPct(canjePct, 2)}</strong>. Las TIRs del tramo
-            corto quedan cientos de pb por debajo de las de Cable: para comparar con el EMBI o entre
-            bonos, usá Cable.
+            corto quedan cientos de pb por debajo de las de CCL (Cable): para comparar con el EMBI o entre
+            bonos, usá CCL (Cable).
           </span>
           <button
             type="button"
             onClick={() => onChangeUsdPriceBasis("ccl")}
             className="rounded-md border border-amber-400 bg-[var(--surface-panel)] px-2 py-1 font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
           >
-            Ver en Cable
+            Ver en CCL
           </button>
         </div>
       )}
@@ -551,9 +559,15 @@ export function FamilyMonitorView({
           <div className="flex flex-wrap items-center gap-2">
             {(family === "SOBERANOS" || family === "BOPREAL") && (
               <>
-                <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
+                <div
+                  className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
+                  role="group"
+                  aria-label="Base de dólar para bonos USD"
+                >
                   <button
                     type="button"
+                    aria-pressed={usdPriceBasis === "mep"}
+                    title="Dólar MEP (especies D)"
                     onClick={() => onChangeUsdPriceBasis("mep")}
                     className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
                       usdPriceBasis === "mep" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
@@ -563,12 +577,14 @@ export function FamilyMonitorView({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={usdPriceBasis === "ccl"}
+                    title="Dólar CCL / Cable (especies C)"
                     onClick={() => onChangeUsdPriceBasis("ccl")}
                     className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
                       usdPriceBasis === "ccl" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
                     }`}
                   >
-                    Cable
+                    CCL
                   </button>
                 </div>
 

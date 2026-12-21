@@ -1698,6 +1698,9 @@ export function TurbonosApp({
               {...labProps}
               activeCurve={layoutBCurve}
               onChangeCurve={setLayoutBCurve}
+              usdPriceBasis={usdPriceBasis}
+              onChangeUsdPriceBasis={setUsdPriceBasis}
+              canjePct={liveFx.canjePct}
               showCurveSelector
               extraLinks={
                 !isRailLayout ? (
@@ -1845,6 +1848,8 @@ export function TurbonosApp({
                     <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                       Top Oportunidades Long (vs Ask) &amp; Short (vs Bid) ·{" "}
                       {getCurveFamilyMeta(layoutBCurve).shortLabel}
+                      {(layoutBCurve === "SOBERANOS" || layoutBCurve === "BOPREAL") &&
+                        ` (${usdPriceBasis === "mep" ? "MEP" : "CCL"})`}
                     </h2>
                   </div>
                   <div className="flex items-center gap-3 text-[11px] text-[var(--ink-muted)]">

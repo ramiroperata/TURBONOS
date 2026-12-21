@@ -2,6 +2,7 @@ import type {
   BondValuation,
   CrossCurveAnalytics,
   CurvePoint,
+  UsdPriceBasis,
 } from "@/types/turbonos";
 import { formatNumberAR } from "@/lib/format";
 
@@ -128,8 +129,14 @@ export function matchesCurveFamily(
 
 export function getCurveFamilyMeta(
   family: CurveFamilyKey,
-  fixedMetric: FixedYieldMetric = "tem"
+  fixedMetric: FixedYieldMetric = "tem",
+  usdPriceBasis?: UsdPriceBasis
 ): CurveFamilyMeta {
+  const usdBasisTag = usdPriceBasis
+    ? usdPriceBasis === "mep"
+      ? "MEP"
+      : "CCL"
+    : null;
   switch (family) {
     case "SOBERANOS":
       return {
@@ -138,8 +145,8 @@ export function getCurveFamilyMeta(
         shortLabel: "Soberanos",
         xAxisKind: "md",
         xAxisLabel: "Duración modificada (años)",
-        yieldLabel: "TIR USD (TEA)",
-        yieldShortLabel: "TIR USD",
+        yieldLabel: usdBasisTag ? `TIR USD ${usdBasisTag} (TEA)` : "TIR USD (TEA)",
+        yieldShortLabel: usdBasisTag ? `TIR ${usdBasisTag}` : "TIR USD",
         currency: "USD",
         band: 0.25,
         shockMinBps: -500,
@@ -156,8 +163,8 @@ export function getCurveFamilyMeta(
         shortLabel: "BOPREAL",
         xAxisKind: "md",
         xAxisLabel: "Duración modificada (años)",
-        yieldLabel: "TIR USD (TEA)",
-        yieldShortLabel: "TIR USD",
+        yieldLabel: usdBasisTag ? `TIR USD ${usdBasisTag} (TEA)` : "TIR USD (TEA)",
+        yieldShortLabel: usdBasisTag ? `TIR ${usdBasisTag}` : "TIR USD",
         currency: "USD",
         band: 0.25,
         shockMinBps: -400,
@@ -653,7 +660,8 @@ export function buildFamilyCurveInsights(
   family: CurveFamilyKey,
   rows: FamilyCurveRow[],
   analytics: CrossCurveAnalytics,
-  fixedMetric: FixedYieldMetric = "tem"
+  fixedMetric: FixedYieldMetric = "tem",
+  usdPriceBasis?: UsdPriceBasis
 ): CurveInsightItem[] {
   const out: CurveInsightItem[] = [];
 
@@ -693,7 +701,7 @@ export function buildFamilyCurveInsights(
     return out;
   }
 
-  const meta = getCurveFamilyMeta(family, fixedMetric);
+  const meta = getCurveFamilyMeta(family, fixedMetric, usdPriceBasis);
 
   if (rows.length >= 2) {
     const first = rows[0];
