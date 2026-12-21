@@ -6,7 +6,11 @@ import {
   parseAndValidateBackup,
   serializeBackup,
 } from "@/lib/portfolioBackup";
-import type { PortfolioTrade } from "@/types/turbonos";
+import remJson from "@/data/rem_defaults.json";
+import { parseGlobalScenario } from "@/lib/storage";
+import type { PortfolioTrade, RemDefaults } from "@/types/turbonos";
+
+const rem = remJson as RemDefaults;
 
 const trades: PortfolioTrade[] = [
   {
@@ -180,6 +184,28 @@ describe("serializeBackup / parseAndValidateBackup", () => {
     expect(res.data.portfolioTrades[0].id).toBe("imp-AL30|2026-11-03|BUY|10000|62.5");
     expect(res.data.portfolioTrades[0].fxMepAtTrade).toBe(1500);
     expect(res.warnings[0]).toContain("sin MEP histórico");
+  });
+});
+
+describe("longEndSpreadBps en el respaldo", () => {
+  it("un respaldo viejo sin la prima importa sin error y rige el default de 200 pb", () => {
+    const res = parseAndValidateBackup(payloadText({ globalScenario: { discountRateTNA: 30 } }));
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.globalScenario).toEqual({ discountRateTNA: 30 });
+    expect(res.warnings).toEqual([]);
+    const restored = parseGlobalScenario(JSON.stringify(res.data.globalScenario), rem);
+    expect(restored.longEndSpreadBps).toBe(200);
+  });
+
+  it("acepta el nombre anterior y acota fuera de rango con advertencia", () => {
+    const legacy = parseAndValidateBackup(payloadText({ globalScenario: { longTermTamarSpreadBps: 325 } }));
+    expect(legacy.ok && legacy.data.globalScenario).toEqual({ longEndSpreadBps: 325 });
+    const wild = parseAndValidateBackup(payloadText({ globalScenario: { longEndSpreadBps: 4000 } }));
+    expect(wild.ok).toBe(true);
+    if (!wild.ok) return;
+    expect(wild.data.globalScenario).toEqual({ longEndSpreadBps: 1500 });
+    expect(wild.warnings).toContain("Escenario: longEndSpreadBps acotado a 1500 pb.");
   });
 });
 

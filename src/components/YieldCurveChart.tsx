@@ -16,6 +16,7 @@ import type {
   BondValuation,
   CrossCurveAnalytics,
   CurvePoint,
+  DiscountTermStructureSummary,
   FamilyKey,
   UsdYieldConvention,
 } from "@/types/turbonos";
@@ -44,6 +45,8 @@ interface YieldCurveChartProps {
   dlMode?: "curve" | "vs_fixed";
   tamarSpotTNA?: number;
   caucion1dTna?: number | null;
+  /** Curva de descuento en pesos (market_curve): tramo líquido sólido y empalme largo punteado. */
+  arsDiscountCurve?: DiscountTermStructureSummary;
   onSelectBond: (ticker: string) => void;
 }
 
@@ -94,6 +97,7 @@ export function YieldCurveChart({
   dlMode = "curve",
   tamarSpotTNA,
   caucion1dTna,
+  arsDiscountCurve,
   onSelectBond,
 }: YieldCurveChartProps) {
   const valid = valuations.filter((v) => !v.isAnomalousQuote);
@@ -115,7 +119,10 @@ export function YieldCurveChart({
     name: string;
     color: string;
     data: ScatterDatum[];
+    /** Trazo sólido (por defecto las curvas ajustadas van punteadas). */
+    solid?: boolean;
   }> = [];
+  let spliceLegend: string | null = null;
 
   if (family === "SOBERANOS") {
     xLabel = "Modified Duration (años)";
@@ -336,6 +343,35 @@ export function YieldCurveChart({
       color: "#0F4C81",
       data: toLineData(analytics.fixedTemCurve.points),
     });
+
+    const tCut = arsDiscountCurve?.extrapolationStartDays ?? null;
+    if (arsDiscountCurve?.mode === "market_curve" && tCut !== null && tCut > 0) {
+      const maxScatterX = Math.max(
+        tCut,
+        ...lecaps.map((p) => p.x),
+        ...boncaps.map((p) => p.x)
+      );
+      const xLimit = Math.max(maxScatterX * 1.1, tCut + 180);
+      const toTem = (pts: typeof arsDiscountCurve.arsPoints) =>
+        pts.map((p) => ({
+          ticker: "",
+          label: "",
+          x: p.days,
+          y: Number(teaToTem(p.spotTeaPct).toFixed(4)),
+          z: 0,
+          series: "curve",
+        }));
+      const liquid = arsDiscountCurve.arsPoints.filter((p) => p.days <= tCut);
+      // El tramo extrapolado arranca en T_cut para que las dos líneas se toquen.
+      const extrapolated = arsDiscountCurve.arsPoints.filter(
+        (p) => p.days >= tCut && p.days <= xLimit
+      );
+      spliceLegend = `Empalme largo: TAMAR fwd + ${formatNumberAR(arsDiscountCurve.longEndSpreadBps ?? 200, 0)} pb desde ${arsDiscountCurve.lastLiquidMarketTicker ?? `${formatNumberAR(tCut, 0)} d`}`;
+      lineSeries.push(
+        { name: "Descuento ARS (líquido)", color: "var(--brand-accent)", data: toTem(liquid), solid: true },
+        { name: "Descuento ARS (empalme)", color: "var(--brand-accent)", data: toTem(extrapolated) }
+      );
+    }
   } else if (family === "CER") {
     xLabel = "Días al vencimiento";
     if (cerMode === "vs_fixed") {
@@ -639,7 +675,11 @@ export function YieldCurveChart({
                   key={ls.name}
                   name={ls.name}
                   data={ls.data}
-                  line={{ stroke: ls.color, strokeDasharray: "4 3", strokeWidth: 1.5 }}
+                  line={
+                    ls.solid
+                      ? { stroke: ls.color, strokeWidth: 1.75 }
+                      : { stroke: ls.color, strokeDasharray: "4 3", strokeWidth: 1.5 }
+                  }
                   shape={renderNoDot}
                   legendType="none"
                   tooltipType="none"
@@ -698,6 +738,16 @@ export function YieldCurveChart({
           <span className="inline-flex items-center gap-1.5">
             <span className="h-0.5 w-4 border-t-2 border-dashed border-slate-500" />
             Curva ajustada
+          </span>
+        )}
+        {spliceLegend && (
+          <span
+            className="inline-flex items-center gap-1.5 text-[var(--ink-secondary)]"
+            title="Tramo sólido: curva LECAP/BONCAP líquida. Tramo punteado: extrapolación con TAMAR forward + prima, continua en el factor de descuento."
+          >
+            <span className="h-0.5 w-3 bg-[var(--brand-accent)]" />
+            <span className="h-0.5 w-3 border-t-2 border-dashed border-[var(--brand-accent)]" />
+            {spliceLegend}
           </span>
         )}
       </div>

@@ -201,7 +201,7 @@ describe("curveEngine — market_curve splice, USD law spread & Capa 3 override"
     const scenario = {
       ...createGlobalFromRem(baseRem),
       discountCurveMode: "market_curve" as const,
-      longTermTamarSpreadBps: 200,
+      longEndSpreadBps: 200,
     };
 
     const ts = buildDiscountTermStructure({
@@ -282,7 +282,7 @@ describe("scenarioPresets & scenarioShare roundtrip", () => {
       ...applyScenarioPreset("salto_cambiario", baseRem, sampleFx),
       discountCurveMode: "fisher_real" as const,
       targetRealRatePct: 7.25,
-      longTermTamarSpreadBps: 350,
+      longEndSpreadBps: 350,
       mepBrechaTarget12mPct: 8.5,
     };
     const overrides: OverridesByTicker = {
@@ -296,7 +296,7 @@ describe("scenarioPresets & scenarioShare roundtrip", () => {
     if (jsonRes.ok) {
       expect(jsonRes.globalScenario.discountCurveMode).toBe("fisher_real");
       expect(jsonRes.globalScenario.targetRealRatePct).toBeCloseTo(7.25, 4);
-      expect(jsonRes.globalScenario.longTermTamarSpreadBps).toBe(350);
+      expect(jsonRes.globalScenario.longEndSpreadBps).toBe(350);
       expect(jsonRes.globalScenario.mepBrechaTarget12mPct).toBeCloseTo(8.5, 4);
       expect(jsonRes.overridesByTicker.AL30?.discountRateUSD).toBe(13.5);
     }

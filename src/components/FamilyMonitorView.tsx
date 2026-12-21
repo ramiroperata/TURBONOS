@@ -15,6 +15,7 @@ import type {
   BondValuation,
   CorporateBondRow,
   CrossCurveAnalytics,
+  DiscountTermStructureSummary,
   ExecutionCostConfig,
   FamilyKey,
   HistoryApiResponse,
@@ -61,6 +62,8 @@ interface FamilyMonitorViewProps {
   executionCosts?: ExecutionCostConfig;
   /** Canje CCL/MEP en % (para avisar cuando se compara en MEP con canje alto). */
   canjePct?: number | null;
+  /** Curva de descuento en pesos para superponer en LECAP/BONCAP (solo market_curve). */
+  arsDiscountCurve?: DiscountTermStructureSummary;
   onNavigateMaturities?: () => void;
   onSelectBond: (ticker: string) => void;
 }
@@ -111,6 +114,7 @@ export function FamilyMonitorView({
   historyData,
   executionCosts,
   canjePct = null,
+  arsDiscountCurve,
   onNavigateMaturities,
   onSelectBond,
 }: FamilyMonitorViewProps) {
@@ -653,6 +657,7 @@ export function FamilyMonitorView({
               dlMode={dlMode}
               tamarSpotTNA={tamarSpotTNA}
               caucion1dTna={caucion1dTna}
+              arsDiscountCurve={arsDiscountCurve}
               onSelectBond={onSelectBond}
             />
           </div>

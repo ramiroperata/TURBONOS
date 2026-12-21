@@ -633,7 +633,7 @@ export function TurbonosApp({
           discountCurveMode: "market_curve",
           marketDevalSource: globalScenario.marketDevalSource,
           targetRealRatePct: globalScenario.targetRealRatePct,
-          longTermTamarSpreadBps: globalScenario.longTermTamarSpreadBps,
+          longEndSpreadBps: globalScenario.longEndSpreadBps,
           mepBrechaTarget12mPct: globalScenario.mepBrechaTarget12mPct,
         };
         saveGlobalScenario(next, marketBaseRem, DEFAULT_APP_DISCOUNT_MODE);
@@ -645,7 +645,7 @@ export function TurbonosApp({
                 discountRateUSD: globalScenario.discountRateUSD,
                 discountCurveMode: mode,
                 targetRealRatePct: globalScenario.targetRealRatePct,
-                longTermTamarSpreadBps: globalScenario.longTermTamarSpreadBps,
+                longEndSpreadBps: globalScenario.longEndSpreadBps,
                 mepBrechaTarget12mPct: globalScenario.mepBrechaTarget12mPct,
               }
             : {
@@ -1820,6 +1820,7 @@ export function TurbonosApp({
               historyData={historyData}
               executionCosts={executionCosts}
               canjePct={liveFx.canjePct}
+              arsDiscountCurve={discountTermStructure.summary}
               onNavigateMaturities={() => navigateTo("MATURITIES")}
               onSelectBond={setSelectedTicker}
             />

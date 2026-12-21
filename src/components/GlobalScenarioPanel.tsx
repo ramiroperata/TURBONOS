@@ -23,7 +23,7 @@ import type {
   ScenarioAssumptions,
 } from "@/types/turbonos";
 import {
-  DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS,
+  DEFAULT_LONG_END_SPREAD_BPS,
   DEFAULT_TARGET_REAL_RATE_PCT,
   computeAverageTamar,
   computeCumulative12mDeval,
@@ -39,6 +39,7 @@ import {
   importScenarioJson,
 } from "@/lib/scenarioShare";
 import { formatMonthLabel, formatNumberAR, formatPct } from "@/lib/format";
+import { SCENARIO_LIMITS, clampScenarioValue } from "@/lib/scenarioLimits";
 import { NumericInput } from "./NumericInput";
 import { MacroCurveChart } from "./Charts";
 
@@ -67,6 +68,7 @@ interface GlobalScenarioPanelProps {
 }
 
 const EPS = 1e-6;
+const LONG_END_SPREAD_STEP_BPS = 25;
 
 const EMPTY_FX: LiveFxSnapshot = {
   mep: null,
@@ -121,8 +123,13 @@ function GlobalScenarioPanelImpl({
   const discountTEA = tnaToTea(globalScenario.discountRateTNA);
   const targetRealRate =
     globalScenario.targetRealRatePct ?? DEFAULT_TARGET_REAL_RATE_PCT;
-  const longTamarSpread =
-    globalScenario.longTermTamarSpreadBps ?? DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS;
+  const longEndSpread =
+    globalScenario.longEndSpreadBps ?? DEFAULT_LONG_END_SPREAD_BPS;
+  const updateLongEndSpread = (val: number) => {
+    const next = clampScenarioValue("longEndSpreadBps", val, { integer: true });
+    if (next === null) return;
+    onUpdateGlobal({ ...globalScenario, longEndSpreadBps: next });
+  };
 
   const liveBrechaPct =
     liveFx.brechaMepPct !== null && Number.isFinite(liveFx.brechaMepPct)
@@ -665,42 +672,54 @@ function GlobalScenarioPanelImpl({
             )}
 
             {activeMode === "market_curve" && (
-              <div className="rounded-lg border border-violet-200/80 bg-violet-50/40 p-3">
+              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
                 <div className="flex items-center justify-between gap-1">
                   <label
-                    htmlFor="global-tamar-spread-bps"
-                    className="text-[11px] font-semibold uppercase tracking-wider text-violet-700"
+                    htmlFor="global-long-end-spread-bps"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]"
                   >
-                    Prima s/ TAMAR
+                    Prima empalme largo (pb)
                   </label>
-                  <span className="font-mono text-[10px] text-slate-400">
-                    {DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS} pb
+                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                    def. {formatNumberAR(DEFAULT_LONG_END_SPREAD_BPS, 0)} pb
                   </span>
                 </div>
-                <div className="mt-1.5">
+                <div className="mt-1.5 flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Bajar 25 pb"
+                    onClick={() => updateLongEndSpread(longEndSpread - LONG_END_SPREAD_STEP_BPS)}
+                    className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-1.5 font-mono text-xs text-[var(--ink-secondary)] hover:bg-[var(--surface-panel)]"
+                  >
+                    −
+                  </button>
                   <NumericInput
-                    id="global-tamar-spread-bps"
-                    value={longTamarSpread}
+                    id="global-long-end-spread-bps"
+                    value={longEndSpread}
                     decimals={0}
                     onChange={(val) => {
-                      if (val !== undefined) {
-                        onUpdateGlobal({
-                          ...globalScenario,
-                          longTermTamarSpreadBps: Math.round(val),
-                        });
-                      }
+                      if (val !== undefined) updateLongEndSpread(val);
                     }}
-                    min={-500}
-                    max={2000}
-                    highlighted={
-                      Math.abs(longTamarSpread - DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS) >
-                      EPS
-                    }
+                    min={SCENARIO_LIMITS.longEndSpreadBps[0]}
+                    max={SCENARIO_LIMITS.longEndSpreadBps[1]}
+                    highlighted={Math.abs(longEndSpread - DEFAULT_LONG_END_SPREAD_BPS) > EPS}
                     className="px-2.5 py-1.5 text-sm font-semibold"
                   />
+                  <button
+                    type="button"
+                    aria-label="Subir 25 pb"
+                    onClick={() => updateLongEndSpread(longEndSpread + LONG_END_SPREAD_STEP_BPS)}
+                    className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-1.5 font-mono text-xs text-[var(--ink-secondary)] hover:bg-[var(--surface-panel)]"
+                  >
+                    +
+                  </button>
                 </div>
-                <p className="mt-1 text-[10px] text-slate-500">
-                  pb p/ empalme largo
+                <p className="mt-1 text-[10px] text-[var(--ink-muted)]">
+                  TAMAR fwd + prima desde{" "}
+                  {discountCurveSummary?.lastLiquidMarketTicker ?? "el último nodo líquido"}
+                  {discountCurveSummary?.extrapolationStartDays
+                    ? ` (${formatNumberAR(discountCurveSummary.extrapolationStartDays, 0)} d)`
+                    : ""}
                 </p>
               </div>
             )}

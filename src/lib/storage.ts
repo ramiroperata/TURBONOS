@@ -1,4 +1,8 @@
-import { inScenarioRange, isValidTickerKey } from "@/lib/scenarioLimits";
+import {
+  inScenarioRange,
+  isValidTickerKey,
+  sanitizeLongEndSpreadBps,
+} from "@/lib/scenarioLimits";
 import type {
   DiscountCurveMode,
   ExecutionCostConfig,
@@ -16,7 +20,7 @@ import type {
   SyntheticsRofexOverrides,
 } from "@/types/turbonos";
 import {
-  DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS,
+  DEFAULT_LONG_END_SPREAD_BPS,
   DEFAULT_TARGET_REAL_RATE_PCT,
   createGlobalFromRem,
   pruneTickerOverride,
@@ -165,10 +169,10 @@ export function diffGlobalScenarioToOverrides(
     overrides.targetRealRatePct = next.targetRealRatePct;
   }
   if (
-    isFiniteNum(next.longTermTamarSpreadBps) &&
-    Math.abs(next.longTermTamarSpreadBps - DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS) > EPSILON
+    isFiniteNum(next.longEndSpreadBps) &&
+    Math.abs(next.longEndSpreadBps - DEFAULT_LONG_END_SPREAD_BPS) > EPSILON
   ) {
-    overrides.longTermTamarSpreadBps = next.longTermTamarSpreadBps;
+    overrides.longEndSpreadBps = next.longEndSpreadBps;
   }
   if (isFiniteNum(next.mepBrechaTarget12mPct)) {
     overrides.mepBrechaTarget12mPct = next.mepBrechaTarget12mPct;
@@ -330,9 +334,9 @@ export function parseGlobalScenario(
       targetRealRatePct: inScenarioRange("targetRealRatePct", parsed.targetRealRatePct)
         ? parsed.targetRealRatePct
         : base.targetRealRatePct,
-      longTermTamarSpreadBps: inScenarioRange("longTermTamarSpreadBps", parsed.longTermTamarSpreadBps)
-        ? parsed.longTermTamarSpreadBps
-        : base.longTermTamarSpreadBps,
+      longEndSpreadBps:
+        sanitizeLongEndSpreadBps(parsed.longEndSpreadBps, parsed.longTermTamarSpreadBps) ??
+        base.longEndSpreadBps,
       mepBrechaTarget12mPct: inScenarioRange("mepBrechaTarget12mPct", parsed.mepBrechaTarget12mPct)
         ? parsed.mepBrechaTarget12mPct
         : undefined,

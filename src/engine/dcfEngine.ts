@@ -1,4 +1,4 @@
-import { inScenarioRange, isValidMonthKey } from "@/lib/scenarioLimits";
+import { SCENARIO_DEFAULTS, inScenarioRange, isValidMonthKey } from "@/lib/scenarioLimits";
 import {
   addMonths,
   differenceInCalendarDays,
@@ -17,6 +17,11 @@ import {
   subArgBusinessDays,
 } from "@/lib/calendarAR";
 import { dualTimeValuePV, valueEmbeddedPut } from "@/engine/optionMath";
+import {
+  DEFAULT_CER_LAG_BUSINESS_DAYS,
+  resolveCerForDate,
+  type FlowCerResolution,
+} from "@/engine/cerProjection";
 import { assessQuoteQuality } from "@/lib/quoteMid";
 import { getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
 import {
@@ -46,8 +51,13 @@ import type {
   QuoteQuality,
 } from "@/types/turbonos";
 
+export {
+  iterateCerPeriods,
+  type CerPeriodSegment,
+} from "@/engine/cerProjection";
+
 export const DEFAULT_TARGET_REAL_RATE_PCT = 6.0;
-export const DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS = 200;
+export const DEFAULT_LONG_END_SPREAD_BPS: number = SCENARIO_DEFAULTS.longEndSpreadBps;
 
 export interface DiscountCurveResolver {
   mode: DiscountCurveMode;
@@ -83,7 +93,6 @@ function getCachedSegments<T>(
   cache.set(key, built);
   return built;
 }
-const cerPeriodsCache = new Map<string, readonly CerPeriodSegment[]>();
 const monthlySegmentsCache = new Map<string, readonly MonthlySegment[]>();
 
 function parseNoon(isoDate: string): Date {
@@ -144,71 +153,21 @@ export function tamarTnaToOfficialTem(
   return Math.pow(Math.pow(1 + annual / k, k), 1 / 12) - 1;
 }
 
+/**
+ * TAMAR TNA a TEA con la capitalización oficial de la TAMAR (365/32 períodos por año):
+ * TEA = (1 + TNA / (365/32))^(365/32) − 1. Entra y sale en %.
+ */
+export function tamarTnaToTea(tnaPct: number): number {
+  const k = 365 / 32;
+  const r = Math.max(-0.99 * k, tnaPct / 100);
+  return (Math.pow(1 + r / k, k) - 1) * 100;
+}
+
 export interface MonthlySegment {
   month: string; // YYYY-MM
   days: number;
   businessDays: number;
   daysInMonth: number;
-}
-
-export interface CerPeriodSegment {
-  /** Mes calendario (YYYY-MM) cuyo IPC oficial alimenta este tramo CER */
-  ipcMonth: string;
-  /** Cantidad de días calendario en el sub-tramo */
-  days: number;
-  /** Total de días del período oficial (15 a 15) */
-  periodDays: number;
-}
-
-/**
- * Divide un intervalo (startISO, endISO] según la regla oficial del CER (Com. "A" 3507 BCRA):
- * cada tramo va del día 15 (exclusivo) al día 15 (inclusivo) del mes siguiente y capitaliza
- * el IPC del mes anterior al inicio del tramo (lag efectivo ~45 días).
- * Ejemplo: (2027-01-15, 2027-02-15] capitaliza el IPC de 2026-12.
- */
-export function iterateCerPeriods(
-  startISO: string,
-  endISO: string
-): CerPeriodSegment[] {
-  if (endISO <= startISO) return [];
-  return getCachedSegments(cerPeriodsCache, `${startISO}|${endISO}`, () =>
-    buildCerPeriods(startISO, endISO)
-  );
-}
-
-function buildCerPeriods(startISO: string, endISO: string): CerPeriodSegment[] {
-
-  let cursor = parseNoon(startISO);
-  const end = parseNoon(endISO);
-  const segments: CerPeriodSegment[] = [];
-
-  while (isBefore(cursor, end)) {
-    const year = cursor.getFullYear();
-    const month = cursor.getMonth();
-    const day = cursor.getDate();
-
-    const periodStart =
-      day < 15
-        ? new Date(year, month - 1, 15, 12, 0, 0)
-        : new Date(year, month, 15, 12, 0, 0);
-    const periodEnd =
-      day < 15
-        ? new Date(year, month, 15, 12, 0, 0)
-        : new Date(year, month + 1, 15, 12, 0, 0);
-
-    const segmentEnd = isBefore(periodEnd, end) ? periodEnd : end;
-    const days = differenceInCalendarDays(segmentEnd, cursor);
-    const periodDays = differenceInCalendarDays(periodEnd, periodStart);
-    const ipcMonth = format(subMonths(periodStart, 1), "yyyy-MM");
-
-    if (days > 0 && periodDays > 0) {
-      segments.push({ ipcMonth, days, periodDays });
-    }
-
-    cursor = segmentEnd;
-  }
-
-  return segments;
 }
 
 /**
@@ -366,7 +325,7 @@ export function createGlobalFromRem(rem: RemDefaults): ScenarioAssumptions {
     discountRateUSD: rem.defaultDiscountRateUSD,
     discountCurveMode: "flat",
     targetRealRatePct: DEFAULT_TARGET_REAL_RATE_PCT,
-    longTermTamarSpreadBps: DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS,
+    longEndSpreadBps: DEFAULT_LONG_END_SPREAD_BPS,
     mepBrechaTarget12mPct: undefined,
     monthly: rem.monthly.map((m) => ({ ...m })),
     longTerm: { ...rem.longTerm },
@@ -404,9 +363,9 @@ export function countGlobalDifferences(
     diffs += 1;
   }
   if (
-    globalScenario.longTermTamarSpreadBps !== undefined &&
+    globalScenario.longEndSpreadBps !== undefined &&
     Math.abs(
-      globalScenario.longTermTamarSpreadBps - DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS
+      globalScenario.longEndSpreadBps - DEFAULT_LONG_END_SPREAD_BPS
     ) > EPSILON
   ) {
     diffs += 1;
@@ -600,7 +559,7 @@ export function resolveEffectiveScenario(
       cleanOverride?.discountRateUSD ?? globalScenario.discountRateUSD,
     discountCurveMode: globalScenario.discountCurveMode,
     targetRealRatePct: globalScenario.targetRealRatePct,
-    longTermTamarSpreadBps: globalScenario.longTermTamarSpreadBps,
+    longEndSpreadBps: globalScenario.longEndSpreadBps,
     mepBrechaTarget12mPct: globalScenario.mepBrechaTarget12mPct,
     monthly,
     longTerm: {
@@ -798,8 +757,48 @@ export function semiannualYieldToTea(saPct: number): number {
 }
 
 /**
- * Obtiene el CER de referencia al T+1 rezagado según el lag hábil del bono,
- * escalado por el ratio entre el CER spot del escenario y el CER spot del ancla REM/BCRA.
+ * Ancla del CER cuando el REM no trae serie diaria: el CER spot del escenario a su
+ * fecha de publicación (o la del REM, o la de valuación).
+ */
+function cerFallbackAnchor(
+  rem: RemDefaults,
+  scenario: ScenarioAssumptions,
+  baseDateISO: string
+): { date: string; value: number } {
+  const date =
+    rem.cerAsOfDate && rem.cerAsOfDate <= baseDateISO
+      ? rem.cerAsOfDate
+      : rem.asOfDate && rem.asOfDate <= baseDateISO
+        ? rem.asOfDate
+        : baseDateISO;
+  return { date, value: scenario.cerCurrent };
+}
+
+/**
+ * CER aplicable a una fecha de pago o liquidación (fecha − lag hábil del bono) con
+ * la regla oficial: dato BCRA publicado si existe, escalón 16→15 si es futuro.
+ * El CER spot del escenario solo ancla cuando no hay serie diaria publicada.
+ */
+export function resolveBondCer(
+  bond: Pick<BondCatalogItem, "cerLagBusinessDays">,
+  rem: RemDefaults,
+  scenario: ScenarioAssumptions,
+  paymentDateAdjusted: string,
+  baseDateISO: string = paymentDateAdjusted
+): FlowCerResolution {
+  return resolveCerForDate(
+    paymentDateAdjusted,
+    rem,
+    (ipcMonth) => getMacroForMonth(ipcMonth, scenario).inflationMonthlyPct,
+    {
+      lagBusinessDays: bond.cerLagBusinessDays ?? DEFAULT_CER_LAG_BUSINESS_DAYS,
+      fallbackAnchor: cerFallbackAnchor(rem, scenario, baseDateISO),
+    }
+  );
+}
+
+/**
+ * CER de referencia a la liquidación (liquidación − lag hábil del bono).
  */
 export function computeCerRefAtSettlement(
   bond: BondCatalogItem,
@@ -807,29 +806,7 @@ export function computeCerRefAtSettlement(
   scenario: ScenarioAssumptions,
   settlementDate: string
 ): number {
-  const cerScale = rem.cerCurrent > 0 ? scenario.cerCurrent / rem.cerCurrent : 1;
-  const cerRefDate = subArgBusinessDays(
-    settlementDate,
-    bond.cerLagBusinessDays ?? 10
-  );
-  const cerDatesSorted = rem.cerByDate ? Object.keys(rem.cerByDate).sort() : [];
-  let cerRefAtSettlement = scenario.cerCurrent;
-  if (rem.cerByDate && cerDatesSorted.length > 0) {
-    const exact = rem.cerByDate[cerRefDate];
-    if (exact !== undefined && Number.isFinite(exact) && exact > 0) {
-      cerRefAtSettlement = exact * cerScale;
-    } else if (cerRefDate < cerDatesSorted[0]) {
-      cerRefAtSettlement = rem.cerByDate[cerDatesSorted[0]] * cerScale;
-    } else {
-      for (let i = cerDatesSorted.length - 1; i >= 0; i--) {
-        if (cerDatesSorted[i] <= cerRefDate) {
-          cerRefAtSettlement = rem.cerByDate[cerDatesSorted[i]] * cerScale;
-          break;
-        }
-      }
-    }
-  }
-  return cerRefAtSettlement;
+  return resolveBondCer(bond, rem, scenario, settlementDate).cerValue;
 }
 
 export interface BondRiskMetrics {
@@ -1065,12 +1042,6 @@ export function valuateBond(params: {
     : undefined;
 
   const relevantMonthsSet = new Set<string>();
-  const cerAnchorFallback =
-    rem.cerAsOfDate && rem.cerAsOfDate <= baseDateISO
-      ? rem.cerAsOfDate
-      : rem.asOfDate && rem.asOfDate <= baseDateISO
-        ? rem.asOfDate
-        : baseDateISO;
   const fxAnchorDate =
     rem.fxA3500AsOfDate && rem.fxA3500AsOfDate <= baseDateISO
       ? rem.fxA3500AsOfDate
@@ -1078,79 +1049,14 @@ export function valuateBond(params: {
         ? rem.asOfDate
         : baseDateISO;
 
-  const cerDatesSorted = rem.cerByDate ? Object.keys(rem.cerByDate).sort() : [];
 
   const projectCerToDate = (
     paymentDateISO: string
-  ): { projectedCer: number; lagDays: number; cerFixDate: string } => {
-    const lagDays = bond.cerLagBusinessDays ?? 10;
-    const cerFixDate = subArgBusinessDays(paymentDateISO, lagDays);
-    const cerScale = rem.cerCurrent > 0 ? scenario.cerCurrent / rem.cerCurrent : 1;
-
-    if (rem.cerByDate && cerDatesSorted.length > 0) {
-      const exact = rem.cerByDate[cerFixDate];
-      if (exact !== undefined && Number.isFinite(exact) && exact > 0) {
-        return { projectedCer: exact * cerScale, lagDays, cerFixDate };
-      }
-
-      const firstPublished = cerDatesSorted[0];
-      if (cerFixDate < firstPublished) {
-        return {
-          projectedCer: rem.cerByDate[firstPublished] * cerScale,
-          lagDays,
-          cerFixDate,
-        };
-      }
-
-      const lastPublished =
-        rem.cerLastPublishedDate &&
-        rem.cerByDate[rem.cerLastPublishedDate] !== undefined
-          ? rem.cerLastPublishedDate
-          : cerDatesSorted[cerDatesSorted.length - 1];
-
-      if (cerFixDate <= lastPublished) {
-        for (let i = cerDatesSorted.length - 1; i >= 0; i--) {
-          if (cerDatesSorted[i] <= cerFixDate) {
-            return {
-              projectedCer: rem.cerByDate[cerDatesSorted[i]] * cerScale,
-              lagDays,
-              cerFixDate,
-            };
-          }
-        }
-      }
-
-      let cerFactor = 1;
-      const periods = iterateCerPeriods(lastPublished, cerFixDate);
-      for (const seg of periods) {
-        relevantMonthsSet.add(seg.ipcMonth);
-        const macro = getMacroForMonth(seg.ipcMonth, scenario);
-        cerFactor *= Math.pow(
-          1 + macro.inflationMonthlyPct / 100,
-          seg.days / seg.periodDays
-        );
-      }
-
-      return {
-        projectedCer: rem.cerByDate[lastPublished] * cerScale * cerFactor,
-        lagDays,
-        cerFixDate,
-      };
-    }
-
-    let cerFactor = 1;
-    if (cerFixDate > cerAnchorFallback) {
-      const periods = iterateCerPeriods(cerAnchorFallback, cerFixDate);
-      for (const seg of periods) {
-        relevantMonthsSet.add(seg.ipcMonth);
-        const macro = getMacroForMonth(seg.ipcMonth, scenario);
-        cerFactor *= Math.pow(
-          1 + macro.inflationMonthlyPct / 100,
-          seg.days / seg.periodDays
-        );
-      }
-    }
-    return { projectedCer: scenario.cerCurrent * cerFactor, lagDays, cerFixDate };
+  ): { projectedCer: number; lagDays: number; cerFixDate: string; cer: FlowCerResolution } => {
+    const lagDays = bond.cerLagBusinessDays ?? DEFAULT_CER_LAG_BUSINESS_DAYS;
+    const cer = resolveBondCer(bond, rem, scenario, paymentDateISO, baseDateISO);
+    for (const m of cer.ipcMonths) relevantMonthsSet.add(m);
+    return { projectedCer: cer.cerValue, lagDays, cerFixDate: cer.cerRefDate, cer };
   };
 
   const projectA3500ToDate = (
@@ -1317,6 +1223,7 @@ export function valuateBond(params: {
     let nominalCoupon = 0;
     let nominalAmount = 0;
     let projectionDetail = "";
+    let flowCer: FlowCerResolution | undefined;
 
     if (bond.type === "FIXED") {
       nominalPrincipal = flow.amortization ?? 0;
@@ -1330,14 +1237,15 @@ export function valuateBond(params: {
       projectionDetail =
         bond.type === "BOPREAL" ? "Flujo fijo USD (BOPREAL)" : "Flujo fijo USD";
     } else if (bond.type === "CER") {
-      const { projectedCer, lagDays } = projectCerToDate(paymentDate);
+      const { projectedCer, lagDays, cer } = projectCerToDate(paymentDate);
+      flowCer = cer;
       const cerBase =
         bond.cerBase && bond.cerBase > 0 ? bond.cerBase : scenario.cerCurrent;
       const indexRatio = projectedCer / cerBase;
       nominalPrincipal = (flow.realAmortization ?? 0) * indexRatio;
       nominalCoupon = (flow.realInterest ?? 0) * indexRatio;
       nominalAmount = nominalPrincipal + nominalCoupon;
-      projectionDetail = `CER proy. ${projectedCer.toFixed(2)} (×${indexRatio.toFixed(2)} · lag ${lagDays}d)`;
+      projectionDetail = `CER ${cer.cerSource === "BCRA_PUBLISHED" ? "BCRA" : "proy. 16→15"} ${projectedCer.toFixed(2)} (×${indexRatio.toFixed(2)} · lag ${lagDays}d)`;
     } else if (bond.type === "TAMAR") {
       const spreadPct = effectiveSpreadTNA ?? 0;
       const tamarRes = projectOfficialTamarFactor(flow.date, paymentDate, spreadPct);
@@ -1351,7 +1259,8 @@ export function valuateBond(params: {
     } else if (bond.type === "DUAL_CER_TAMAR") {
       const spreadPct = effectiveSpreadTNA ?? 0;
       const amortBase = flow.amortization ?? 100;
-      const { projectedCer, lagDays } = projectCerToDate(paymentDate);
+      const { projectedCer, lagDays, cer } = projectCerToDate(paymentDate);
+      flowCer = cer;
       const cerBase =
         bond.cerBase && bond.cerBase > 0 ? bond.cerBase : scenario.cerCurrent;
       const cerRatio = projectedCer / cerBase;
@@ -1462,6 +1371,13 @@ export function valuateBond(params: {
       projectionDetail,
       discountFactor,
       presentValue,
+      ...(flowCer
+        ? {
+            cerRefDate: flowCer.cerRefDate,
+            cerValue: flowCer.cerValue,
+            cerSource: flowCer.cerSource,
+          }
+        : {}),
     };
     if (payable) {
       projectedFlows.push(projected);

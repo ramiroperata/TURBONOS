@@ -3,6 +3,7 @@ import {
   inScenarioRange,
   isValidMonthKey,
   isValidTickerKey,
+  sanitizeLongEndSpreadBps,
   type ScenarioLimitField,
 } from "@/lib/scenarioLimits";
 import { DEFAULT_EXECUTION_COSTS, parseExecutionCosts } from "@/lib/storage";
@@ -192,7 +193,6 @@ const GLOBAL_NUMERIC_FIELDS = [
   "cerCurrent",
   "fxA3500Current",
   "targetRealRatePct",
-  "longTermTamarSpreadBps",
   "mepBrechaTarget12mPct",
 ] as const satisfies readonly ScenarioLimitField[];
 
@@ -233,6 +233,19 @@ export function sanitizeGlobalScenario(
     if (v === undefined) continue;
     if (inScenarioRange(f, v)) out[f] = v;
     else warnings.push(`Escenario: ${f} fuera de rango, se descarta.`);
+  }
+  // Prima del empalme largo: se acota (no se descarta) y acepta el nombre anterior.
+  const rawSpread = raw.longEndSpreadBps ?? raw.longTermTamarSpreadBps;
+  if (rawSpread !== undefined) {
+    const spread = sanitizeLongEndSpreadBps(rawSpread);
+    if (spread === null) {
+      warnings.push("Escenario: longEndSpreadBps inválido, se usa el default de 200 pb.");
+    } else {
+      if (spread !== rawSpread) {
+        warnings.push(`Escenario: longEndSpreadBps acotado a ${spread} pb.`);
+      }
+      out.longEndSpreadBps = spread;
+    }
   }
   if (
     raw.discountCurveMode === "market_curve" ||

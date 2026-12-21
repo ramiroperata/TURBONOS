@@ -1,5 +1,5 @@
 import {
-  DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS,
+  DEFAULT_LONG_END_SPREAD_BPS,
   DEFAULT_TARGET_REAL_RATE_PCT,
   createGlobalFromRem,
 } from "@/engine/dcfEngine";
@@ -39,7 +39,7 @@ export const SCENARIO_PRESETS: ScenarioPresetDefinition[] = [
       discountRateUSD: 8.5,
       discountCurveMode: "flat",
       targetRealRatePct: 5.0,
-      longTermTamarSpreadBps: 150,
+      longEndSpreadBps: 150,
       mepBrechaTarget12mPct: 2.0,
       monthly: rem.monthly.map((pt, idx, arr) => ({
         month: pt.month,
@@ -65,7 +65,7 @@ export const SCENARIO_PRESETS: ScenarioPresetDefinition[] = [
       discountRateUSD: 12.5,
       discountCurveMode: "flat",
       targetRealRatePct: 7.0,
-      longTermTamarSpreadBps: 300,
+      longEndSpreadBps: 300,
       mepBrechaTarget12mPct: 15.0,
       monthly: rem.monthly.map((pt, idx, arr) => ({
         month: pt.month,
@@ -91,7 +91,7 @@ export const SCENARIO_PRESETS: ScenarioPresetDefinition[] = [
       discountRateUSD: 11.5,
       discountCurveMode: "flat",
       targetRealRatePct: 6.5,
-      longTermTamarSpreadBps: 250,
+      longEndSpreadBps: 250,
       mepBrechaTarget12mPct: 3.0,
       monthly: rem.monthly.map((pt, idx, arr) => {
         const deval =
@@ -137,7 +137,7 @@ export const SCENARIO_PRESETS: ScenarioPresetDefinition[] = [
       discountRateUSD: 8.2,
       discountCurveMode: "flat",
       targetRealRatePct: 5.5,
-      longTermTamarSpreadBps: 150,
+      longEndSpreadBps: 150,
       mepBrechaTarget12mPct: 1.5,
       monthly: rem.monthly.map((pt) => ({
         month: pt.month,
@@ -170,7 +170,7 @@ export function applyScenarioPreset(
     ...built,
     discountCurveMode: built.discountCurveMode ?? "flat",
     targetRealRatePct: built.targetRealRatePct ?? DEFAULT_TARGET_REAL_RATE_PCT,
-    longTermTamarSpreadBps:
-      built.longTermTamarSpreadBps ?? DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS,
+    longEndSpreadBps:
+      built.longEndSpreadBps ?? DEFAULT_LONG_END_SPREAD_BPS,
   };
 }

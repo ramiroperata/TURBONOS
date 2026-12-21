@@ -10,8 +10,9 @@ import {
   fitNelsonSiegelZeroCurve,
   type ZeroCurveBond,
 } from "@/engine/zeroCurve";
+import { projectCerIndex } from "@/engine/cerProjection";
 import {
-  DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS,
+  DEFAULT_LONG_END_SPREAD_BPS,
   DEFAULT_TARGET_REAL_RATE_PCT,
   type DiscountCurveResolver,
   computeImpliedTEA,
@@ -21,6 +22,7 @@ import {
   getSettlementDateTPlus1,
   iterateMonthlySegments,
   resolveTamarHistoricalAverage,
+  tamarTnaToTea,
   tnaToTea,
 } from "@/engine/dcfEngine";
 import { normalizeDollarLinkedPrice } from "@/engine/syntheticsEngine";
@@ -334,8 +336,8 @@ export function buildDiscountTermStructure(params: {
   const flatUsdTea = scenario.discountRateUSD;
   const targetRealRatePct =
     scenario.targetRealRatePct ?? DEFAULT_TARGET_REAL_RATE_PCT;
-  const longTermTamarSpreadBps =
-    scenario.longTermTamarSpreadBps ?? DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS;
+  const longEndSpreadBps =
+    scenario.longEndSpreadBps ?? DEFAULT_LONG_END_SPREAD_BPS;
 
   const sampleDays = [30, 90, 180, 365, 540, 730, 1095, 1825];
 
@@ -376,6 +378,10 @@ export function buildDiscountTermStructure(params: {
         mode: "flat",
         argLawSpreadBps: 0,
         maxLecapDays: 0,
+        extrapolationStartDays: null,
+        extrapolationStartDate: null,
+        lastLiquidMarketTicker: null,
+        longEndSpreadBps,
         arsPoints,
         usdNyPoints,
         usdArgPoints,
@@ -430,6 +436,10 @@ export function buildDiscountTermStructure(params: {
         mode: "fisher_real",
         argLawSpreadBps: 0,
         maxLecapDays: 0,
+        extrapolationStartDays: null,
+        extrapolationStartDate: null,
+        lastLiquidMarketTicker: null,
+        longEndSpreadBps,
         arsPoints,
         usdNyPoints,
         usdArgPoints,
@@ -533,44 +543,50 @@ export function buildDiscountTermStructure(params: {
   const arsSelection = selectCurveNodes(fixedCandidates, MIN_ARS_CURVE_NODES);
   const fixedSamples = arsSelection.nodes;
   const maxLecapDays = fixedSamples.reduce((m, n) => Math.max(m, n.x), 0);
+  const lastLiquidNode = fixedSamples.reduce<CurveNodeCandidate | null>(
+    (best, n) => (best === null || n.x > best.x ? n : best),
+    null
+  );
   const hasFixedCurve = fixedSamples.length >= 2;
   const fixedCurve = hasFixedCurve ? fitYieldCurve(fixedSamples) : null;
   const effectiveMaxLecap = hasFixedCurve ? maxLecapDays : 0;
   const spliceDateISO =
     effectiveMaxLecap > 0 ? addDaysISO(settlementDate, effectiveMaxLecap) : settlementDate;
 
+  /** Factor del tramo líquido LECAP/BONCAP (t <= T_cut). */
+  const liquidArsDiscountFactor = (days: number) => {
+    const predTea = fixedCurve ? fixedCurve.predict(Math.max(15, days)) : null;
+    const spotTeaPct =
+      predTea !== null && Number.isFinite(predTea)
+        ? Math.max(-5, Math.min(180, predTea))
+        : flatArsTea;
+    const discountFactor = 1 / Math.pow(1 + spotTeaPct / 100, days / 365);
+    return { discountFactor, spotTeaPct };
+  };
+
   const getArsDiscountFactor = (days: number, paymentDateISO: string) => {
     if (days <= 0) return { discountFactor: 1, spotTeaPct: flatArsTea };
 
     if (hasFixedCurve && fixedCurve && days <= effectiveMaxLecap) {
-      const clampedX = Math.max(15, days);
-      const predTea = fixedCurve.predict(clampedX);
-      const spotTeaPct =
-        predTea !== null && Number.isFinite(predTea)
-          ? Math.max(-5, Math.min(180, predTea))
-          : flatArsTea;
-      const discountFactor = 1 / Math.pow(1 + spotTeaPct / 100, days / 365);
-      return { discountFactor, spotTeaPct };
+      return liquidArsDiscountFactor(days);
     }
 
-    // Tramo largo: empalme continuo desde effectiveMaxLecap con forward TAMAR + prima
-    let anchorDf = 1;
-    if (hasFixedCurve && fixedCurve && effectiveMaxLecap > 0) {
-      const spliceTeaRaw = fixedCurve.predict(effectiveMaxLecap);
-      const spliceTea =
-        spliceTeaRaw !== null && Number.isFinite(spliceTeaRaw)
-          ? Math.max(-5, Math.min(180, spliceTeaRaw))
-          : flatArsTea;
-      anchorDf = 1 / Math.pow(1 + spliceTea / 100, effectiveMaxLecap / 365);
-    }
+    // Tramo largo (t > T_cut): D(t) = D_mkt(T_cut) · Π (1 + TEA(TAMAR_fwd,k + prima))^(−Δt_k/365).
+    // El ancla es exactamente el factor del tramo líquido en T_cut, así D(t) es continuo en la
+    // costura; la TAMAR se pasa a TEA con su capitalización oficial 365/32.
+    const anchorDf =
+      hasFixedCurve && fixedCurve && effectiveMaxLecap > 0
+        ? liquidArsDiscountFactor(effectiveMaxLecap).discountFactor
+        : 1;
 
     const segments = iterateMonthlySegments(spliceDateISO, paymentDateISO);
     let forwardAccum = 1;
     for (const seg of segments) {
       const macro = getMacroForMonth(seg.month, scenario);
+      // La prima suma sobre la TNA TAMAR y recién ahí se convierte a TEA (convención TAMAR + margen).
       const rFwd = Math.max(
         -0.5,
-        tnaToTea(macro.tamarTNA) / 100 + longTermTamarSpreadBps / 10_000
+        tamarTnaToTea(macro.tamarTNA + longEndSpreadBps / 100) / 100
       );
       forwardAccum *= Math.pow(1 + rFwd, seg.days / 365);
     }
@@ -687,15 +703,22 @@ export function buildDiscountTermStructure(params: {
     return { discountFactor, spotTeaPct };
   };
 
-  const arsPoints: DiscountCurveNode[] = sampleDays.map((d) => {
-    const res = getArsDiscountFactor(d, addDaysISO(settlementDate, d));
-    return {
-      days: d,
-      years: d / 365,
-      spotTeaPct: res.spotTeaPct,
-      source: hasFixedCurve && d <= effectiveMaxLecap ? "lecap" : "tamar_splice",
-    };
-  });
+  // Grilla de la curva en pesos: cada 15 días hasta 2 años, los plazos de referencia y
+  // T_cut exacto, para graficar la costura sin cortes.
+  const arsGrid = new Set<number>(sampleDays);
+  for (let d = 15; d <= 730; d += 15) arsGrid.add(d);
+  if (effectiveMaxLecap > 0) arsGrid.add(effectiveMaxLecap);
+  const arsPoints: DiscountCurveNode[] = [...arsGrid]
+    .sort((a, b) => a - b)
+    .map((d) => {
+      const res = getArsDiscountFactor(d, addDaysISO(settlementDate, d));
+      return {
+        days: d,
+        years: d / 365,
+        spotTeaPct: res.spotTeaPct,
+        source: hasFixedCurve && d <= effectiveMaxLecap ? "lecap" : "tamar_splice",
+      };
+    });
   const usdNyPoints: DiscountCurveNode[] = sampleDays.map((d) => {
     const res = getUsdDiscountFactor(d, "NY", false);
     return { days: d, years: d / 365, spotTeaPct: res.spotTeaPct, source: "usd_ny" };
@@ -707,8 +730,8 @@ export function buildDiscountTermStructure(params: {
 
   const spreadSign = argLawSpreadBps >= 0 ? "+" : "";
   const summaryLabel = hasFixedCurve
-    ? `LECAPs hasta ${effectiveMaxLecap}d + empalme TAMAR (+${longTermTamarSpreadBps} pb) · Ley ARG ${spreadSign}${Math.round(argLawSpreadBps)} pb`
-    : `Empalme TAMAR (+${longTermTamarSpreadBps} pb) · Ley ARG ${spreadSign}${Math.round(argLawSpreadBps)} pb`;
+    ? `LECAPs hasta ${effectiveMaxLecap}d + empalme TAMAR (+${longEndSpreadBps} pb) · Ley ARG ${spreadSign}${Math.round(argLawSpreadBps)} pb`
+    : `Empalme TAMAR (+${longEndSpreadBps} pb) · Ley ARG ${spreadSign}${Math.round(argLawSpreadBps)} pb`;
 
   return {
     mode: "market_curve",
@@ -720,6 +743,10 @@ export function buildDiscountTermStructure(params: {
       boprealSpreadBps,
       usdNyCurveMethod: nyZero ? "nelson_siegel" : nyRegression ? "regression" : "flat",
       maxLecapDays: effectiveMaxLecap,
+      extrapolationStartDays: effectiveMaxLecap > 0 ? effectiveMaxLecap : null,
+      extrapolationStartDate: effectiveMaxLecap > 0 ? spliceDateISO : null,
+      lastLiquidMarketTicker: effectiveMaxLecap > 0 ? (lastLiquidNode?.ticker ?? null) : null,
+      longEndSpreadBps,
       arsPoints,
       usdNyPoints,
       usdArgPoints,
@@ -745,24 +772,19 @@ function firstDayNextMonthISO(monthYYYYMM: string): string {
 }
 
 /**
- * CER de la fecha de referencia (liquidación − lag). Si esa fecha exacta no está en la
- * serie se usa el último CER publicado anterior; el CER spot (≈10 ruedas posterior a la
- * referencia) solo si no hay ningún dato previo, porque sobreestima el ratio CER y
- * subestima la TIR real.
+ * CER de la fecha de referencia (liquidación − lag) con la regla oficial: dato BCRA
+ * publicado si existe; si la fecha es posterior al último dato, escalón 16→15 con el
+ * sendero REM (la derivación de mercado no depende del escenario del usuario).
+ * Sin serie diaria cae al CER spot.
  */
 function pickCerAtDate(rem: RemDefaults, isoDate: string, fallback: number): number {
-  if (!rem.cerByDate) return fallback;
-  const direct = rem.cerByDate[isoDate];
-  if (typeof direct === "number" && Number.isFinite(direct) && direct > 0) {
-    return direct;
-  }
-  let bestDate: string | null = null;
-  for (const [d, v] of Object.entries(rem.cerByDate)) {
-    if (d <= isoDate && Number.isFinite(v) && v > 0 && (bestDate === null || d > bestDate)) {
-      bestDate = d;
-    }
-  }
-  return bestDate !== null ? rem.cerByDate[bestDate] : fallback;
+  const remInflation = (ipcMonth: string): number =>
+    rem.monthly.find((m) => m.month === ipcMonth)?.inflationMonthlyPct ??
+    (rem.monthly.length > 0 && ipcMonth < rem.monthly[0].month
+      ? rem.monthly[0].inflationMonthlyPct
+      : rem.longTerm.inflationMonthlyPct);
+  const res = projectCerIndex(isoDate, rem, remInflation);
+  return Number.isFinite(res.value) && res.value > 0 ? res.value : fallback;
 }
 
 function teaPctToApproxTnaPct(teaPct: number): number {

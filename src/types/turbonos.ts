@@ -253,7 +253,8 @@ export interface ScenarioAssumptions {
   discountCurveMode?: DiscountCurveMode;
   marketDevalSource?: MarketDevalSource;
   targetRealRatePct?: number;
-  longTermTamarSpreadBps?: number;
+  /** Prima sobre TAMAR forward del empalme largo de la curva en pesos (pb, default 200). */
+  longEndSpreadBps?: number;
   mepBrechaTarget12mPct?: number;
   monthly: MonthlyMacroPoint[];
   longTerm: LongTermAssumptions;
@@ -267,6 +268,8 @@ export interface GlobalScenarioOverrides {
   discountCurveMode?: DiscountCurveMode;
   marketDevalSource?: MarketDevalSource;
   targetRealRatePct?: number;
+  longEndSpreadBps?: number;
+  /** Nombre anterior de longEndSpreadBps: se lee para compatibilidad y no se vuelve a escribir. */
   longTermTamarSpreadBps?: number;
   mepBrechaTarget12mPct?: number;
   monthly?: Record<string, MonthlyMacroOverride>;
@@ -421,6 +424,12 @@ export interface ProjectedCashFlow {
   projectionDetail: string;
   discountFactor: number;
   presentValue: number;
+  /** CER (y pata CER de duales): fecha de referencia = pago − lag hábil. */
+  cerRefDate?: string;
+  /** CER aplicado al flujo. */
+  cerValue?: number;
+  /** Dato oficial publicado por el BCRA o proyección por escalón 16→15. */
+  cerSource?: "BCRA_PUBLISHED" | "PROJECTED_16_15";
 }
 
 export type UsdPriceBasis = "mep" | "ccl";
@@ -764,6 +773,14 @@ export interface DiscountTermStructureSummary {
   boprealSpreadBps?: number;
   usdNyCurveMethod?: "nelson_siegel" | "regression" | "flat";
   maxLecapDays: number;
+  /** Plazo (días desde liquidación) de T_cut: último nodo LECAP/BONCAP líquido. null sin curva de mercado. */
+  extrapolationStartDays?: number | null;
+  /** Fecha de T_cut (YYYY-MM-DD). */
+  extrapolationStartDate?: string | null;
+  /** Ticker del último nodo líquido incluido tras el filtro de calidad. */
+  lastLiquidMarketTicker?: string | null;
+  /** Prima del empalme largo sobre TAMAR forward (pb). */
+  longEndSpreadBps?: number;
   arsPoints: DiscountCurveNode[];
   usdNyPoints: DiscountCurveNode[];
   usdArgPoints: DiscountCurveNode[];

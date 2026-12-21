@@ -4,7 +4,8 @@ import {
   projectCumulativeInflationFactor,
   projectFxPath,
 } from "@/engine/curveEngine";
-import { getSettlementDateTPlus1, teaToTem } from "@/engine/dcfEngine";
+import { getSettlementDateTPlus1, resolveBondCer, teaToTem } from "@/engine/dcfEngine";
+import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import type {
   BondCatalogItem,
   BondValuation,
@@ -99,11 +100,20 @@ export function computeBreakevenInflationCurve(params: {
     const beiMonthlyPct =
       beiTeaPct > -95 ? (Math.pow(1 + beiTeaPct / 100, 30 / 365) - 1) * 100 : -99;
 
-    const cpiFactor = projectCumulativeInflationFactor(
-      settlementDate,
-      v.bond.maturityDate,
-      globalScenario
-    );
+    // Inflación del escenario medida como la mide el bono: CER(vto − lag) / CER(liq − lag),
+    // con la misma proyección oficial 16→15 que usa el DCF (sin lógica duplicada).
+    const cerAtSettlement = resolveBondCer(v.bond, rem, globalScenario, settlementDate).cerValue;
+    const cerAtMaturity = resolveBondCer(
+      v.bond,
+      rem,
+      globalScenario,
+      adjustFollowingBusinessDay(v.bond.maturityDate),
+      settlementDate
+    ).cerValue;
+    const cpiFactor =
+      cerAtSettlement > 0 && Number.isFinite(cerAtMaturity)
+        ? cerAtMaturity / cerAtSettlement
+        : projectCumulativeInflationFactor(settlementDate, v.bond.maturityDate, globalScenario);
     const scenarioAvgIpcMonthlyPct =
       (Math.pow(cpiFactor, 30 / v.daysToMaturity) - 1) * 100;
     const gapMonthlyPct = scenarioAvgIpcMonthlyPct - beiMonthlyPct;

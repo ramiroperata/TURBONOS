@@ -14,6 +14,7 @@ import {
 import type {
   BondValuation,
   DualOptionVolConfig,
+  ProjectedCashFlow,
   ScenarioAssumptions,
   TickerOverride,
 } from "@/types/turbonos";
@@ -31,6 +32,36 @@ import {
   formatPct,
 } from "@/lib/format";
 import { NumericInput } from "./NumericInput";
+
+/** Auditoría CER del flujo: fecha de referencia (pago − lag hábil), índice y origen. */
+function CerFlowAudit({ flow }: { flow: ProjectedCashFlow }) {
+  if (!flow.cerRefDate || flow.cerValue === undefined) return null;
+  const published = flow.cerSource === "BCRA_PUBLISHED";
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--ink-muted)]">
+      <span title="Fecha de referencia del CER: pago menos 10 días hábiles">
+        Ref. CER {formatDateAR(flow.cerRefDate)}
+      </span>
+      <span className="tabular-nums text-[var(--ink-secondary)]">
+        {formatNumberAR(flow.cerValue, 4)}
+      </span>
+      <span
+        title={
+          published
+            ? "Dato publicado por el BCRA (serie diaria)"
+            : "Proyección oficial: escalón 16→15 con la inflación del mes anterior del escenario"
+        }
+        className={`rounded border px-1 py-px font-sans font-semibold ${
+          published
+            ? "border-[var(--border-strong)] text-[var(--ink-secondary)]"
+            : "border-[var(--border-hairline)] text-[var(--ink-muted)]"
+        }`}
+      >
+        {published ? "BCRA" : "Proy. 16→15"}
+      </span>
+    </div>
+  );
+}
 import { BondFlowsChart } from "./Charts";
 
 interface BondOverridesAndFlowsProps {
@@ -1050,6 +1081,7 @@ export function BondOverridesAndFlows({
                   <td className="px-3 py-3 text-right align-top font-mono tabular-nums text-[var(--ink-muted)]">—</td>
                   <td className="px-3 py-3 align-top font-mono text-[11px] text-[var(--ink-muted)]">
                     {flow.projectionDetail}
+                    <CerFlowAudit flow={flow} />
                   </td>
                   <td className="px-3 py-3 text-right align-top font-mono tabular-nums text-[var(--ink-secondary)]">
                     {formatMoney(flow.nominalAmount, displayCurrency)}
@@ -1080,6 +1112,7 @@ export function BondOverridesAndFlows({
                   </td>
                   <td className="px-3 py-3 align-top font-mono text-[11px] text-slate-600">
                     {flow.projectionDetail}
+                    <CerFlowAudit flow={flow} />
                   </td>
                   <td className="px-3 py-3 text-right align-top">
                     <div className="font-mono font-semibold tabular-nums text-slate-900">
