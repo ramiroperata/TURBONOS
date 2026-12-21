@@ -1,9 +1,13 @@
+import { addDays, format, parseISO } from "date-fns";
 import { NextResponse } from "next/server";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import { parseData912History, parseEmbiHistory } from "@/lib/historyBackfill";
 import { readStoredSnapshots } from "@/lib/historyStore";
-import type { BondCatalogItem } from "@/types/turbonos";
+import { fetchCerHistory } from "@/lib/bcraSeries";
+import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
+import type { BondCatalogItem, DailySeriesPoint } from "@/types/turbonos";
 import {
+  catalogFlowsValidFrom,
   computeRelativeValueUniverse,
   storedYieldsFromSnapshots,
   type HistoricalPricePoint,
@@ -59,6 +63,37 @@ async function fetchEmbiHistory(): Promise<Array<{ date: string; value: number }
   }
 }
 
+/** Días corridos previos al primer corte útil: cubren el lag de 10 hábiles más feriados. */
+const CER_LOOKBACK_DAYS = 25;
+/** El BCRA publica el CER hasta el 15 del mes siguiente. */
+const CER_LOOKAHEAD_DAYS = 45;
+
+function shiftIsoDate(isoDate: string, days: number): string {
+  return format(addDays(parseISO(`${isoDate}T12:00:00`), days), "yyyy-MM-dd");
+}
+
+/** CER oficial para recalcular TX28 y DICP. Vacío si el BCRA falla: el resto sigue igual. */
+async function fetchCerForPair(
+  catalogByTicker: Record<string, BondCatalogItem>
+): Promise<DailySeriesPoint[]> {
+  const from = ["TX28", "DICP"]
+    .flatMap((tk) => {
+      const bond = catalogByTicker[tk];
+      return bond ? (catalogFlowsValidFrom(bond) ?? []) : [];
+    })
+    .sort()[0];
+  if (from === undefined) return [];
+  try {
+    return await fetchCerHistory(
+      shiftIsoDate(from, -CER_LOOKBACK_DAYS),
+      shiftIsoDate(getTodayBuenosAiresISO(), CER_LOOKAHEAD_DAYS)
+    );
+  } catch (err) {
+    console.warn("[/api/relative-value] CER histórico no disponible:", String(err));
+    return [];
+  }
+}
+
 async function handleGet(req: Request) {
   const url = new URL(req.url);
   const wParam = Number(url.searchParams.get("window"));
@@ -68,7 +103,13 @@ async function handleGet(req: Request) {
   const pricesByTicker: Record<string, HistoricalPricePoint[]> = {};
   const tickersLoaded: string[] = [];
 
+  const catalogByTicker: Record<string, BondCatalogItem> = {};
+  for (const b of (bondsCatalogData as { bonds: BondCatalogItem[] }).bonds) {
+    catalogByTicker[b.ticker] = b;
+  }
+
   const embiPromise = fetchEmbiHistory();
+  const cerPromise = fetchCerForPair(catalogByTicker);
 
   for (let i = 0; i < RV_TICKERS.length; i += 5) {
     const batch = RV_TICKERS.slice(i, i + 5);
@@ -83,12 +124,8 @@ async function handleGet(req: Request) {
     }
   }
 
-  const embiSeries = await embiPromise;
+  const [embiSeries, cerSeries] = await Promise.all([embiPromise, cerPromise]);
 
-  const catalogByTicker: Record<string, BondCatalogItem> = {};
-  for (const b of (bondsCatalogData as { bonds: BondCatalogItem[] }).bonds) {
-    catalogByTicker[b.ticker] = b;
-  }
   // TIR diarias del cron: válidas aunque haya habido pagos en el medio.
   let storedYieldsByTicker: ReturnType<typeof storedYieldsFromSnapshots> = {};
   try {
@@ -103,6 +140,7 @@ async function handleGet(req: Request) {
     windowDays,
     catalogByTicker,
     storedYieldsByTicker,
+    cerSeries,
   });
 
   const source: RelativeValueApiResponse["source"] =
@@ -120,8 +158,13 @@ async function handleGet(req: Request) {
     tickersLoaded,
   };
 
+  // Sin CER, caché corta: una caída breve del BCRA no debe dejar el par sin datos por horas.
+  const cacheControl =
+    cerSeries.length > 0
+      ? "public, s-maxage=3600, stale-while-revalidate=7200"
+      : "public, s-maxage=300, stale-while-revalidate=300";
   return NextResponse.json(payload, {
-    headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=7200" },
+    headers: { "Cache-Control": cacheControl },
   });
 }
 

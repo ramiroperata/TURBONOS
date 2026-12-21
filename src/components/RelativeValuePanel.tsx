@@ -17,7 +17,7 @@ import type {
   RelativeValueCategory,
   RelativeValueSeries,
 } from "@/engine/relativeValueEngine";
-import { formatNumberAR, formatShortDateAR } from "@/lib/format";
+import { formatAxisCompact, formatNumberAR, formatShortDateAR } from "@/lib/format";
 
 const CARD =
   "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)]";
@@ -45,6 +45,32 @@ function zTone(z: number | null): string {
   if (z >= 1.5) return "var(--signal-neg)";
   if (z <= -1.5) return "var(--signal-pos)";
   return "var(--ink-primary)";
+}
+
+/**
+ * z-score orientado para el color: en el par CER un spread de TIR alto significa que la
+ * primera pata está barata, al revés que en el resto.
+ */
+function toneZ(s: RelativeValueSeries): number | null {
+  return s.category === "cer_relative" && s.zScore !== null ? -s.zScore : s.zScore;
+}
+
+function signalBadge(s: RelativeValueSeries): { text: string; color: string; background: string } {
+  if (s.signal === "nodata" || s.signal === "neutral") {
+    return {
+      text: s.signal === "nodata" ? "Sin datos" : "Rango",
+      color: "var(--ink-secondary)",
+      background: "var(--surface-subtle)",
+    };
+  }
+  const isCer = s.category === "cer_relative";
+  const isCheap = isCer ? s.signal === "rich" : s.signal === "cheap";
+  const word = isCheap ? "barato" : "caro";
+  return {
+    text: isCer ? `${s.legs[0]} ${word}` : isCheap ? "Barato" : "Caro",
+    color: isCheap ? "var(--signal-pos)" : "var(--signal-neg)",
+    background: isCheap ? "var(--signal-pos-soft)" : "var(--signal-neg-soft)",
+  };
 }
 
 export function RelativeValuePanel() {
@@ -126,7 +152,7 @@ export function RelativeValuePanel() {
               Valor relativo con historia real · Z-scores de spreads
             </h3>
             <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
-              Series históricas reales desde Data912 y EMBI (ArgentinaDatos). Z-score causal móvil, bandas ±1σ / ±2σ y vida media de reversión.
+              Series históricas reales desde Data912, CER oficial (BCRA) y EMBI (ArgentinaDatos). Z-score causal móvil, bandas ±1σ / ±2σ y vida media de reversión.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -228,6 +254,7 @@ export function RelativeValuePanel() {
                 <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
                   {filteredSeries.map((s) => {
                     const isSel = selected?.id === s.id;
+                    const badge = signalBadge(s);
                     return (
                       <tr
                         key={s.id}
@@ -238,6 +265,11 @@ export function RelativeValuePanel() {
                       >
                         <td className="py-2 pl-2.5 pr-1.5 font-sans font-semibold text-[var(--ink-primary)]">
                           {s.label}
+                          {s.category === "cer_relative" && (
+                            <span className="block text-[10px] font-normal text-[var(--ink-rail-muted)]">
+                              {formatNumberAR(s.totalPoints, 0)} ruedas reales
+                            </span>
+                          )}
                         </td>
                         <td className="px-2 py-2 text-right text-[var(--ink-primary)]">
                           {formatUnitVal(s.currentValue, s.unit)}
@@ -247,7 +279,7 @@ export function RelativeValuePanel() {
                         </td>
                         <td
                           className="px-2 py-2 text-right font-bold"
-                          style={{ color: zTone(s.zScore) }}
+                          style={{ color: zTone(toneZ(s)) }}
                         >
                           {s.zScore !== null ? `${s.zScore > 0 ? "+" : ""}${formatNumberAR(s.zScore, 2)}σ` : "—"}
                         </td>
@@ -260,22 +292,9 @@ export function RelativeValuePanel() {
                         <td className="py-2 pl-2 pr-2.5 font-sans text-[11px]">
                           <span
                             className="inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold"
-                            style={{
-                              backgroundColor:
-                                s.signal === "cheap"
-                                  ? "rgba(52, 211, 153, 0.14)"
-                                  : s.signal === "rich"
-                                    ? "rgba(248, 113, 113, 0.14)"
-                                    : "var(--surface-subtle)",
-                              color:
-                                s.signal === "cheap"
-                                  ? "var(--signal-pos)"
-                                  : s.signal === "rich"
-                                    ? "var(--signal-neg)"
-                                    : "var(--ink-secondary)",
-                            }}
+                            style={{ backgroundColor: badge.background, color: badge.color }}
                           >
-                            {s.signal === "cheap" ? "Barato" : s.signal === "rich" ? "Caro" : "Rango"}
+                            {badge.text}
                           </span>
                         </td>
                       </tr>
@@ -296,10 +315,12 @@ export function RelativeValuePanel() {
                       </h4>
                       <p className="text-[11px] text-[var(--ink-secondary)]">
                         {selected.description} {selected.signalLabel}.
+                        {selected.category === "cer_relative" &&
+                          ` ${formatNumberAR(selected.totalPoints, 0)} ruedas reales.`}
                       </p>
                     </div>
                     <div className="text-right font-mono tabular-nums">
-                      <div className="text-lg font-bold" style={{ color: zTone(selected.zScore) }}>
+                      <div className="text-lg font-bold" style={{ color: zTone(toneZ(selected)) }}>
                         {selected.zScore !== null
                           ? `${selected.zScore > 0 ? "+" : ""}${formatNumberAR(selected.zScore, 2)}σ`
                           : "—"}
@@ -327,58 +348,68 @@ export function RelativeValuePanel() {
                       Límites ±2σ
                     </span>
                   </div>
-                  <div className="h-[290px] w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart data={chartPoints} margin={{ top: 8, right: 12, bottom: 4, left: -4 }}>
-                        <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
-                        <XAxis
-                          dataKey="date"
-                          tick={{ fill: "var(--ink-rail-muted)", fontSize: 10 }}
-                          stroke="var(--border-strong)"
-                          tickFormatter={(d: string) => formatShortDateAR(d)}
-                          minTickGap={28}
-                        />
-                        <YAxis
-                          domain={["auto", "auto"]}
-                          tick={{ fill: "var(--ink-rail-muted)", fontSize: 10 }}
-                          stroke="var(--border-strong)"
-                          tickFormatter={(v: number) =>
-                            selected.unit === "pb"
-                              ? `${formatNumberAR(v, 0)}`
-                              : selected.unit === "ratio"
-                                ? formatNumberAR(v, 2)
-                                : formatNumberAR(v, 1)
-                          }
-                        />
-                        <Tooltip
-                          contentStyle={{
-                            background: "var(--surface-elevated)",
-                            border: "1px solid var(--border-hairline)",
-                            borderRadius: 8,
-                            fontSize: 12,
-                          }}
-                          labelFormatter={(d) => formatShortDateAR(String(d))}
-                          formatter={(val, name) => {
-                            const n = Array.isArray(val) ? Number(val[0]) : Number(val);
-                            return [formatUnitVal(n, selected.unit), String(name)];
-                          }}
-                        />
-                        <Area
-                          type="monotone"
-                          dataKey="band1"
-                          name="±1σ"
-                          stroke="none"
-                          fill="var(--brand-accent)"
-                          fillOpacity={0.14}
-                          isAnimationActive={false}
-                        />
-                        <Line type="monotone" dataKey="upper2" name="+2σ" stroke="var(--signal-neg)" strokeDasharray="2 3" dot={false} strokeWidth={1.2} isAnimationActive={false} />
-                        <Line type="monotone" dataKey="lower2" name="−2σ" stroke="var(--signal-pos)" strokeDasharray="2 3" dot={false} strokeWidth={1.2} isAnimationActive={false} />
-                        <Line type="monotone" dataKey="mean" name="Media" stroke="var(--ink-secondary)" strokeDasharray="5 4" dot={false} strokeWidth={1.4} isAnimationActive={false} />
-                        <Line type="monotone" dataKey="value" name="Actual" stroke="var(--brand-accent)" dot={false} strokeWidth={2.2} isAnimationActive={false} />
-                      </ComposedChart>
-                    </ResponsiveContainer>
-                  </div>
+                  {chartPoints.length === 0 ? (
+                    <p
+                      id="rv-insufficient"
+                      className="flex h-[290px] items-center justify-center px-6 text-center text-xs text-[var(--ink-secondary)]"
+                    >
+                      {selected.insufficientReason ??
+                        "Todavía no hay ruedas suficientes para calcular la media y el z-score."}
+                    </p>
+                  ) : (
+                    <div className="h-[290px] w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <ComposedChart data={chartPoints} margin={{ top: 8, right: 12, bottom: 4, left: -4 }}>
+                          <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
+                          <XAxis
+                            dataKey="date"
+                            tick={{ fill: "var(--ink-rail-muted)", fontSize: 10 }}
+                            stroke="var(--border-strong)"
+                            tickFormatter={(d: string) => formatShortDateAR(d)}
+                            minTickGap={28}
+                          />
+                          <YAxis
+                            domain={["auto", "auto"]}
+                            tick={{ fill: "var(--ink-rail-muted)", fontSize: 10 }}
+                            stroke="var(--border-strong)"
+                            tickFormatter={(v: number) =>
+                              selected.unit === "pb"
+                                ? formatAxisCompact(v, { suffix: selected.category === "cer_relative" ? " pb" : "" })
+                                : selected.unit === "ratio"
+                                  ? formatNumberAR(v, 2)
+                                  : formatNumberAR(v, 1)
+                            }
+                          />
+                          <Tooltip
+                            contentStyle={{
+                              background: "var(--surface-elevated)",
+                              border: "1px solid var(--border-hairline)",
+                              borderRadius: 8,
+                              fontSize: 12,
+                            }}
+                            labelFormatter={(d) => formatShortDateAR(String(d))}
+                            formatter={(val, name) => {
+                              const n = Array.isArray(val) ? Number(val[0]) : Number(val);
+                              return [formatUnitVal(n, selected.unit), String(name)];
+                            }}
+                          />
+                          <Area
+                            type="monotone"
+                            dataKey="band1"
+                            name="±1σ"
+                            stroke="none"
+                            fill="var(--brand-accent)"
+                            fillOpacity={0.14}
+                            isAnimationActive={false}
+                          />
+                          <Line type="monotone" dataKey="upper2" name="+2σ" stroke="var(--signal-neg)" strokeDasharray="2 3" dot={false} strokeWidth={1.2} isAnimationActive={false} />
+                          <Line type="monotone" dataKey="lower2" name="−2σ" stroke="var(--signal-pos)" strokeDasharray="2 3" dot={false} strokeWidth={1.2} isAnimationActive={false} />
+                          <Line type="monotone" dataKey="mean" name="Media" stroke="var(--ink-secondary)" strokeDasharray="5 4" dot={false} strokeWidth={1.4} isAnimationActive={false} />
+                          <Line type="monotone" dataKey="value" name="Actual" stroke="var(--brand-accent)" dot={false} strokeWidth={2.2} isAnimationActive={false} />
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
                 </>
               )}
             </div>

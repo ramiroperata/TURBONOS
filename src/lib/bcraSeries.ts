@@ -76,6 +76,20 @@ export function parseBcraSeries(json: unknown): DailySeriesPoint[] {
     .map(([date, value]) => ({ date, value }));
 }
 
+/** Caché del CER histórico que usa Valor Relativo (1 h). */
+export const CER_HISTORY_REVALIDATE_SEC = 3600;
+
+/** CER oficial diario (serie 30) entre `desde` y `hasta`. Lanza si el BCRA falla o demora. */
+export async function fetchCerHistory(desde: string, hasta: string): Promise<DailySeriesPoint[]> {
+  const res = await fetch(buildBcraSeriesUrl(BCRA_SERIES.CER, desde, hasta), {
+    headers: { Accept: "application/json", "User-Agent": "TURBONOS/1.0" },
+    next: { revalidate: CER_HISTORY_REVALIDATE_SEC },
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!res.ok) throw new Error(`BCRA /monetarias/${BCRA_SERIES.CER} respondió HTTP ${res.status}`);
+  return parseBcraSeries(await res.json());
+}
+
 /** Último punto con fecha ≤ `onOrBefore` (o null si no hay ninguno). */
 export function lastPointOnOrBefore(series: DailySeriesPoint[], onOrBefore: string): DailySeriesPoint | null {
   for (let i = series.length - 1; i >= 0; i--) {
