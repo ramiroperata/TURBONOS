@@ -36,6 +36,7 @@ import { YieldCurveChart } from "./YieldCurveChart";
 import { HistoricalYieldChart } from "./HistoricalYieldChart";
 import { SovereignSignalsPanel } from "./SovereignSignalsPanel";
 import { DistressedPanel } from "./RiskPanels";
+import { CouponCutBadge } from "./CouponCut";
 
 interface FamilyMonitorViewProps {
   family: FamilyKey;
@@ -765,6 +766,7 @@ export function FamilyMonitorView({
                           <span className="font-mono font-bold text-slate-900">
                             {v.quoteTicker}
                           </span>
+                          <CouponCutBadge valuation={v} />
                           {v.bond.law && (family === "SOBERANOS" || family === "BOPREAL") && (
                             <span
                               className={`rounded px-1 py-0.5 font-mono text-[10px] font-semibold ${

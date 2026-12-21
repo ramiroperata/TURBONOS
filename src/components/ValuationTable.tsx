@@ -32,6 +32,7 @@ import {
   formatPct,
 } from "@/lib/format";
 import { BondTypeBadge } from "./Badges";
+import { CouponCutBadge } from "./CouponCut";
 import { CostProfileSelector } from "./CostProfileSelector";
 
 type CurrencyFilter = "ALL" | "ARS" | "USD";
@@ -215,6 +216,7 @@ const ValuationRow = memo(function ValuationRow({
             {row.quoteTicker}
           </span>
           <BondTypeBadge type={row.bond.type} />
+          <CouponCutBadge valuation={row} />
           {isCustom && (
             <span
               title="Este bono tiene ajustes puntuales guardados"

@@ -1,5 +1,5 @@
 import { addDays, format, parseISO } from "date-fns";
-import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
+import { computeFlowRecordDates } from "@/engine/couponCutEngine";
 import {
   computeBondRiskMetrics,
   computeCerRefAtSettlement,
@@ -251,9 +251,10 @@ export function buildCalculatorContext(params: {
     const realFlows: CalculatorPricingFlow[] = [];
     for (let i = 0; i < bond.cashflows.length; i++) {
       const f = bond.cashflows[i];
-      const payDate = adjustFollowingBusinessDay(f.date);
+      // Misma regla que dcfEngine: la liquidación cobra el flujo sii settlementDate <= registro.
+      const { adjustedPaymentDate: payDate, recordDate } = computeFlowRecordDates(f.date, bond);
       const days = diffCalendarDays(settlementDate, payDate);
-      if (days <= 0) continue;
+      if (days <= 0 || settlementDate > recordDate) continue;
       const principal = (f.realAmortization ?? 0) * cerRatioRef;
       const coupon = (f.realInterest ?? 0) * cerRatioRef;
       const amount = (f.realAmount ?? (f.realAmortization ?? 0) + (f.realInterest ?? 0)) * cerRatioRef;
@@ -281,9 +282,10 @@ export function buildCalculatorContext(params: {
     const dlFlows: CalculatorPricingFlow[] = [];
     for (let i = 0; i < bond.cashflows.length; i++) {
       const f = bond.cashflows[i];
-      const payDate = adjustFollowingBusinessDay(f.date);
+      // Misma regla que dcfEngine: la liquidación cobra el flujo sii settlementDate <= registro.
+      const { adjustedPaymentDate: payDate, recordDate } = computeFlowRecordDates(f.date, bond);
       const days = diffCalendarDays(settlementDate, payDate);
-      if (days <= 0) continue;
+      if (days <= 0 || settlementDate > recordDate) continue;
       const principal = (f.usdAmortization ?? f.usdAmount ?? 0) * fxSpot;
       const coupon = (f.usdInterest ?? 0) * fxSpot;
       const amount = principal + coupon;

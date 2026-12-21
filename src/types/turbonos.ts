@@ -286,6 +286,19 @@ export interface BondCatalogItem {
   fxBase?: number;
   accruedValueAtAsOf?: number;
   embeddedPut?: EmbeddedPutOption;
+  /**
+   * Días hábiles argentinos entre la fecha de registro y la fecha de pago ajustada
+   * (Following). Por defecto 1 (Caja de Valores): cobra quien tiene los títulos
+   * acreditados al cierre del día hábil anterior al pago. Cargar solo con el
+   * prospecto verificado del ticker.
+   */
+  recordDateLagBdays?: number;
+  /**
+   * Días corridos entre la fecha de registro y la fecha de pago contractual, para
+   * indentures (Ley NY, ONs) que definen el registro en días calendario. Si está
+   * presente prevalece sobre recordDateLagBdays.
+   */
+  recordDateLagCalendarDays?: number;
   notes?: string;
   cashflows: BaseCashFlow[];
 }
@@ -316,6 +329,10 @@ export interface DualPayoffBreakdown {
 export interface ProjectedCashFlow {
   date: string;
   paymentDate?: string;
+  /** Fecha de registro del flujo (ver couponCutEngine). */
+  recordDate?: string;
+  /** true si la liquidación de la valuación ya no cobra este flujo (ex-cupón). */
+  exCoupon?: boolean;
   label: string;
   daysFromSettlement: number;
   nominalPrincipal: number;
@@ -337,6 +354,41 @@ export interface RateShockResult {
   plus50: number;
   plus100: number;
   plus200: number;
+}
+
+/**
+ * Estado de corte entre Contado Inmediato (ciDate) y 24 hs (t1Date):
+ * - NONE: ningún flujo corta entre los dos plazos ni está ya ex y pendiente de pago.
+ * - CUTS_TODAY_IN_CI: ciDate <= recordDate < t1Date; CI cobra el flujo y 24 hs opera ex.
+ * - EX_COUPON_BOTH: recordDate < ciDate y el pago todavía no se hizo; ambos plazos ex.
+ */
+export type CouponCutoffStatusCode = "NONE" | "CUTS_TODAY_IN_CI" | "EX_COUPON_BOTH";
+
+export interface CouponCutFlow {
+  /** Fecha contractual del flujo (catálogo). */
+  contractualDate: string;
+  /** Fecha de pago ajustada con Following en días hábiles argentinos. */
+  adjustedPaymentDate: string;
+  /** Fecha de registro: cobra quien liquida a más tardar este día. */
+  recordDate: string;
+  /** Renta por 100 VN originales, en `currency`. null si no se pudo proyectar. */
+  interest: number | null;
+  /** Amortización por 100 VN originales, en `currency`. null si no se pudo proyectar. */
+  amortization: number | null;
+  /** Total por 100 VN originales, en `currency`. null si no se pudo proyectar. */
+  total: number | null;
+  currency: "ARS" | "USD" | null;
+  /** true si el monto sale de una proyección (CER, TAMAR, A3500) y no es fijo. */
+  isProjected: boolean;
+}
+
+export interface CouponCutoffStatus {
+  status: CouponCutoffStatusCode;
+  tradeDate: string;
+  ciDate: string;
+  t1Date: string;
+  /** Flujos afectados por el estado (vacío en NONE). */
+  cutFlows: CouponCutFlow[];
 }
 
 export interface BondValuation {
@@ -398,6 +450,13 @@ export interface BondValuation {
   embeddedOptionValuePV?: number;
   embeddedOptionKind?: "dual_time_value" | "holder_put" | null;
   projectedFlows: ProjectedCashFlow[];
+  /**
+   * Flujos con pago futuro que la liquidación ya no cobra (settlementDate > recordDate):
+   * proyectados con la misma lógica que projectedFlows pero fuera del VP.
+   */
+  exCouponFlows?: ProjectedCashFlow[];
+  /** Estado de corte entre CI (fecha de valuación) y la liquidación de la valuación. */
+  couponCutoff?: CouponCutoffStatus;
   /** Meses (YYYY-MM) relevantes para proyectar los flujos de este bono */
   relevantMonths: string[];
 }
@@ -1171,6 +1230,15 @@ export interface CollectedCashflowItem {
   amountUsd: number;
   /** Índice usado para liquidar el flujo (CER/TAMAR/A3500) */
   detail?: string;
+  /** Fecha de registro que fijó el derecho al cobro. */
+  recordDate?: string;
+  /** Fecha de pago ajustada (Following). */
+  paymentDate?: string;
+  /**
+   * true si la fecha de registro ya pasó pero el pago todavía no se acreditó: el flujo
+   * es de la tenencia (los precios ya cotizan ex) y queda como cobro a recibir.
+   */
+  pendingPayment?: boolean;
 }
 
 /** Flujo vencido que todavía no se puede liquidar porque falta el índice publicado */

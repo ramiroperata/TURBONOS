@@ -69,6 +69,7 @@ import {
 } from "@/lib/format";
 import { BondTypeBadge, SourceBadge } from "./Badges";
 import { BondCalculatorPanel } from "./BondCalculatorPanel";
+import { CouponCutBadge, CouponCutCard } from "./CouponCut";
 import { BondOverridesAndFlows } from "./BondOverridesAndFlows";
 import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
 
@@ -396,6 +397,7 @@ export function BondDetailPageClient({
                 />
               </button>
               <BondTypeBadge type={bond.type} />
+              <CouponCutBadge valuation={valuation} />
               <SourceBadge source={valuation.source} />
             </div>
 
@@ -627,6 +629,8 @@ export function BondDetailPageClient({
             </div>
           </div>
         </div>
+
+        <CouponCutCard valuation={valuation} />
 
         {/* Calculadora, Sensibilidad, Reinversión y Horizon Return */}
         <BondCalculatorPanel

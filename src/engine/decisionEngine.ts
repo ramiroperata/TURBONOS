@@ -1,7 +1,8 @@
-import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import type {
   BondValuation,
   CarryTradeRow,
+  CouponCutFlow,
+  CouponCutoffStatus,
   StrategiesAnalytics,
   SwitchSimulationResult,
 } from "@/types/turbonos";
@@ -11,6 +12,7 @@ import {
   computeLegislationSpreads,
 } from "./marketSignalsEngine";
 import type { MarketQuote } from "@/types/turbonos";
+import { computeCouponCut, isFlowPayableForSettlement, sumCutFlows } from "./couponCutEngine";
 
 /**
  * Capa de decisión: traduce las métricas que ya calcula TURBONOS en
@@ -356,11 +358,6 @@ function speciesOf(quoteTicker: string, currency: "ARS" | "USD"): "ARS" | "D" | 
   return quoteTicker.toUpperCase().endsWith("C") ? "C" : "D";
 }
 
-function nextFlowWithin(v: BondValuation, days: number): string | null {
-  const f = v.projectedFlows.find((x) => x.daysFromSettlement > 0 && x.daysFromSettlement <= days);
-  return f ? (f.paymentDate ?? f.date) : null;
-}
-
 export function buildPreTradeChecklist(params: {
   result: SwitchSimulationResult;
   sellVal: BondValuation;
@@ -401,14 +398,24 @@ export function buildPreTradeChecklist(params: {
           : `Venta en ${sSp}, compra en ${bSp}.`,
   });
 
-  // 2. Valor residual y próximo corte
-  const sNext = nextFlowWithin(sellVal, 7);
-  const bNext = nextFlowWithin(buyVal, 7);
+  // 2. Valor residual y próximo corte (fecha de registro por plazo CI / 24 hs)
+  const tradeISO = buenosAiresClock(now).isoDate;
+  const cutText = (v: BondValuation): string | null => {
+    const c = computeCouponCut(v.bond, tradeISO);
+    if (!c || c.phase === "far") return null;
+    const amt = c.includesAmortization ? "pago" : "cupón";
+    if (c.phase === "split")
+      return `${v.bond.ticker}: hoy CI todavía cobra el ${amt} del ${c.paymentDate}, 24 hs ya opera ex`;
+    if (c.phase === "ex_pending")
+      return `${v.bond.ticker}: CI y 24 hs ya operan ex (pago ${c.paymentDate})`;
+    return `${v.bond.ticker}: registro ${c.recordDate} (en ${c.bdaysToRecord} hábiles), último día con ${amt} en 24 hs ${c.h24.lastCumTradeDate} y en CI ${c.ci.lastCumTradeDate}`;
+  };
+  const cuts = [cutText(sellVal), cutText(buyVal)].filter((x): x is string => x !== null);
   // VR dinámico: amortizaciones contractuales que faltan cobrar (el residualPct del
   // catálogo queda viejo apenas pasa un corte de amortización).
   const residualOf = (v: BondValuation): number | undefined => {
-    const fut = v.bond.cashflows.filter(
-      (cf) => adjustFollowingBusinessDay(cf.date) > v.settlementDate
+    const fut = v.bond.cashflows.filter((cf) =>
+      isFlowPayableForSettlement(cf, v.settlementDate, v.bond)
     );
     const amortOf = (cf: (typeof fut)[number]) =>
       cf.realAmortization ??
@@ -425,16 +432,31 @@ export function buildPreTradeChecklist(params: {
   items.push({
     id: "residual",
     question: "¿Verifiqué valor residual y próximo corte de cupón?",
-    status: sNext || bNext ? "warn" : "ok",
+    status: cuts.length > 0 ? "warn" : "ok",
     detail:
       [
         `${sellVal.bond.ticker}: VR ${sRes !== undefined ? `${sRes.toFixed(0)}%` : "—"}, paridad ${sellVal.parityPct !== null ? sellVal.parityPct.toFixed(1) + "%" : "—"}`,
         `${buyVal.bond.ticker}: VR ${bRes !== undefined ? `${bRes.toFixed(0)}%` : "—"}, paridad ${buyVal.parityPct !== null ? buyVal.parityPct.toFixed(1) + "%" : "—"}`,
-      ].join(" · ") +
-      (sNext || bNext
-        ? `. Pago en menos de 7 días (${[sNext && `${sellVal.bond.ticker} ${sNext}`, bNext && `${buyVal.bond.ticker} ${bNext}`].filter(Boolean).join(", ")}): ojo con el corte de cupón.`
-        : "."),
+      ].join(" · ") + (cuts.length > 0 ? `. Corte cerca: ${cuts.join("; ")}.` : ". Sin cortes en los próximos 5 hábiles."),
   });
+
+  // 2b. Corte entre CI y 24 hs: el diferencial de precios incluye un flujo, no solo tasa.
+  const cutToday = [sellVal, buyVal].filter(
+    (v) => v.couponCutoff?.status === "CUTS_TODAY_IN_CI"
+  );
+  if (cutToday.length > 0) {
+    items.push({
+      id: "corte_ci_24",
+      question: "¿Hay corte de cupón entre CI y 24 hs?",
+      status: "warn",
+      detail: `${CUTOFF_CHECKLIST_WARNING} (${cutToday
+        .map((v) => {
+          const f = v.couponCutoff?.cutFlows[0];
+          return f ? `${v.bond.ticker}: registro ${f.recordDate}, pago ${f.adjustedPaymentDate}` : v.bond.ticker;
+        })
+        .join("; ")}).`,
+    });
+  }
 
   // 3. Ganancia vs costo ida y vuelta
   const frictionPct = result.totalFrictionBps / 100;
@@ -509,8 +531,19 @@ export function buildPreTradeChecklist(params: {
 // 3. Contado Inmediato vs 24 hs
 // ---------------------------------------------------------------------------
 
+export const CUTOFF_CHECKLIST_WARNING =
+  "Corte de cupón entre CI y 24 hs: el arbitraje incluye cobro de renta/amortización y riesgo de acreditación/tipo de cambio";
+
 export interface CiVs24Result {
   days: number;
+  /** true si entre CI y 24 hs corta un flujo (CUTS_TODAY_IN_CI). */
+  hasCouponCutoff: boolean;
+  /** C_cut sumado al precio 24 hs, por 100 VN en la moneda de las cotizaciones (0 sin corte). */
+  cutoffCashflow: number | null;
+  /** Hay corte pero falta proyectar o convertir C_cut: no hay señal de arbitraje. */
+  cutoffUnresolved: boolean;
+  /** Advertencias para el checklist pre-operación. */
+  warnings: string[];
   grossTnaPct: number;
   netTnaPct: number;
   caucionTnaPct: number | null;
@@ -527,9 +560,11 @@ export interface CiVs24Result {
 }
 
 /**
- * TNA implícita entre Contado Inmediato (T+0) y 24 hs (T+1):
- *   TNA_bruta = (P24 / PCI − 1) × 365 / días
- *   TNA_neta  = (P24·(1−c) / (PCI·(1+c)) − 1) × 365 / días, con c = costo por punta.
+ * TNA implícita entre Contado Inmediato (T+0) y 24 hs (T+1), ACT/365:
+ *   TNA_bruta = ((P24 + C_cut) / PCI − 1) × 365 / días
+ *   TNA_neta  = ((P24·(1−c) + C_cut) / (PCI·(1+c)) − 1) × 365 / días, con c = costo por punta.
+ * C_cut es el flujo (renta + amortización) que CI cobra y 24 hs no cuando
+ * ciDate <= registro < t1Date; 0 en días sin corte. Sin C_cut resuelto no hay dirección.
  * Si la neta supera la caución del mismo plazo conviene comprar CI y vender 24 hs.
  * Si queda por debajo, conviene vender CI, recomprar 24 hs y colocar los pesos en caución.
  * La caución no es gratis: quien toma paga tasa + costo (arancel y derechos, en pp de
@@ -550,22 +585,44 @@ export function computeCiVs24(params: {
    */
   priceCIBid?: number;
   price24Ask?: number;
+  /**
+   * Corte de cupón entre CI y 24 hs (CUTS_TODAY_IN_CI): CI cobra el flujo y 24 hs opera ex.
+   * cutCashflow es C_cut (renta + amortización) por 100 VN en la moneda de las cotizaciones;
+   * null si no se pudo proyectar o convertir.
+   */
+  hasCouponCutoff?: boolean;
+  cutCashflow?: number | null;
 }): CiVs24Result | null {
   const { priceCI, price24, days, costPerLegPct, caucionTnaPct } = params;
   const caucionCost = Math.max(0, params.caucionCostTnaPct ?? 0);
   if (!(priceCI > 0) || !(price24 > 0) || !(days >= 1)) return null;
+  const hasCouponCutoff = params.hasCouponCutoff === true;
+  const rawCut = params.cutCashflow;
+  const cutResolved =
+    !hasCouponCutoff || (rawCut !== null && rawCut !== undefined && Number.isFinite(rawCut) && rawCut >= 0);
+  const cut = hasCouponCutoff && cutResolved && rawCut !== null && rawCut !== undefined ? rawCut : 0;
   const c = Math.max(0, costPerLegPct) / 100;
   const ann = 365 / days;
-  const grossTnaPct = (price24 / priceCI - 1) * ann * 100;
-  const netTnaPct = ((price24 * (1 - c)) / (priceCI * (1 + c)) - 1) * ann * 100;
+  // Quien compra CI cobra C_cut; quien recibe 24 hs no: P24 + C_cut es comparable con PCI.
+  const grossTnaPct = ((price24 + cut) / priceCI - 1) * ann * 100;
+  const netTnaPct = ((price24 * (1 - c) + cut) / (priceCI * (1 + c)) - 1) * ann * 100;
 
-  // Para "vender CI y recomprar 24 hs", la tasa que se paga es la bruta más los costos.
+  // Para "vender CI y recomprar 24 hs", la tasa que se paga es la bruta más los costos
+  // (y el flujo cortado al que se renuncia al vender CI).
   const ciBid = params.priceCIBid && params.priceCIBid > 0 ? params.priceCIBid : priceCI;
   const t24Ask = params.price24Ask && params.price24Ask > 0 ? params.price24Ask : price24;
-  const reverseCostTnaPct = ((t24Ask * (1 + c)) / (ciBid * (1 - c)) - 1) * ann * 100;
+  const reverseCostTnaPct = ((t24Ask * (1 + c) + cut) / (ciBid * (1 - c)) - 1) * ann * 100;
   let direction: CiVs24Result["direction"] = "none";
   let spreadVsCaucionBps: number | null = null;
-  if (caucionTnaPct !== null) {
+  const warnings: string[] = [];
+  if (hasCouponCutoff) {
+    warnings.push(CUTOFF_CHECKLIST_WARNING + ".");
+    if (!cutResolved)
+      warnings.push(
+        "Falta proyectar o convertir el flujo cortado: la tasa implícita no es comparable con la caución."
+      );
+  }
+  if (caucionTnaPct !== null && cutResolved) {
     const buyEdgeBps = (netTnaPct - (caucionTnaPct + caucionCost)) * 100;
     const sellEdgeBps = (caucionTnaPct - caucionCost - reverseCostTnaPct) * 100;
     if (buyEdgeBps > 0) {
@@ -580,6 +637,10 @@ export function computeCiVs24(params: {
   }
   return {
     days,
+    hasCouponCutoff,
+    cutoffCashflow: hasCouponCutoff ? (cutResolved ? cut : null) : 0,
+    cutoffUnresolved: !cutResolved,
+    warnings,
     grossTnaPct,
     netTnaPct,
     caucionTnaPct,
@@ -606,8 +667,14 @@ export function computeCiVs24Breakevens(params: {
   caucionTnaPct: number;
   /** Costo de la caución en pp de TNA (tomadora paga +, colocadora cobra −). */
   caucionCostTnaPct?: number;
+  /** C_cut por 100 VN si CI cobra un flujo que 24 hs ya no cobra (default 0). */
+  cutCashflow?: number;
 }): CiVs24Breakevens | null {
   const { price24, days, costPerLegPct, caucionTnaPct } = params;
+  const cut =
+    params.cutCashflow !== undefined && Number.isFinite(params.cutCashflow) && params.cutCashflow > 0
+      ? params.cutCashflow
+      : 0;
   const caucionCost = Math.max(0, params.caucionCostTnaPct ?? 0);
   if (
     !(price24 > 0) ||
@@ -624,9 +691,78 @@ export function computeCiVs24Breakevens(params: {
   if (!(factor > 0) || !(placementFactor > 0) || c >= 0.5) return null;
 
   return {
-    parityPriceCI: price24 / factor,
-    maxBuyPriceCI: (price24 * (1 - c)) / ((1 + c) * fundingFactor),
-    minSellPriceCI: (price24 * (1 + c)) / ((1 - c) * placementFactor),
+    parityPriceCI: (price24 + cut) / factor,
+    maxBuyPriceCI: (price24 * (1 - c) + cut) / ((1 + c) * fundingFactor),
+    minSellPriceCI: (price24 * (1 + c) + cut) / ((1 - c) * placementFactor),
+  };
+}
+
+export interface CiVs24CutCashflow {
+  hasCouponCutoff: boolean;
+  /** C_cut por 100 VN en la moneda de las cotizaciones; null si no se pudo resolver. */
+  cutCashflow: number | null;
+  interest: number | null;
+  amortization: number | null;
+  /** Moneda original del flujo cortado. */
+  flowCurrency: "ARS" | "USD" | null;
+  /** Tipo de cambio aplicado (ARS por USD) si hubo conversión. */
+  fxApplied: number | null;
+  isProjected: boolean;
+  cutFlows: CouponCutFlow[];
+}
+
+/**
+ * Lleva el flujo cortado entre CI y 24 hs a la moneda y base (c/100 VN) de las
+ * cotizaciones. Un flujo USD de un bono hard dollar cotizado en pesos se convierte con
+ * el tipo de cambio implícito del propio par (ARS / USD, misma liquidación). Sin
+ * proyección o sin tipo de cambio devuelve cutCashflow null (no hay señal automática).
+ */
+export function resolveCiVs24CutCashflow(params: {
+  cutoff: CouponCutoffStatus | null | undefined;
+  priceCurrency: "ARS" | "USD";
+  /** ARS por USD para convertir flujos en dólares cuando se cotiza en pesos. */
+  fxArsPerUsd?: number | null;
+}): CiVs24CutCashflow {
+  const { cutoff, priceCurrency } = params;
+  const none: CiVs24CutCashflow = {
+    hasCouponCutoff: false,
+    cutCashflow: 0,
+    interest: 0,
+    amortization: 0,
+    flowCurrency: null,
+    fxApplied: null,
+    isProjected: false,
+    cutFlows: [],
+  };
+  if (!cutoff || cutoff.status !== "CUTS_TODAY_IN_CI") return none;
+  const isProjected = cutoff.cutFlows.some((f) => f.isProjected);
+  const sum = sumCutFlows(cutoff.cutFlows);
+  const unresolved: CiVs24CutCashflow = {
+    hasCouponCutoff: true,
+    cutCashflow: null,
+    interest: null,
+    amortization: null,
+    flowCurrency: sum?.currency ?? null,
+    fxApplied: null,
+    isProjected,
+    cutFlows: cutoff.cutFlows,
+  };
+  if (!sum) return unresolved;
+  let fx = 1;
+  if (sum.currency !== priceCurrency) {
+    const rate = params.fxArsPerUsd;
+    if (rate === null || rate === undefined || !(rate > 0)) return unresolved;
+    fx = sum.currency === "USD" ? rate : 1 / rate;
+  }
+  return {
+    hasCouponCutoff: true,
+    cutCashflow: sum.total * fx,
+    interest: sum.interest * fx,
+    amortization: sum.amortization * fx,
+    flowCurrency: sum.currency,
+    fxApplied: sum.currency !== priceCurrency ? fx : null,
+    isProjected,
+    cutFlows: cutoff.cutFlows,
   };
 }
 
