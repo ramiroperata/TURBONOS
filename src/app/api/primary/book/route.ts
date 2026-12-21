@@ -8,6 +8,7 @@ import {
   normalizeTickerParam,
 } from "@/lib/primaryConnector";
 import type { MarketQuote } from "@/types/turbonos";
+import { withRateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -79,7 +80,7 @@ const BOOK_CACHE_HEADERS = {
   "Cache-Control": "public, s-maxage=5, stale-while-revalidate=10",
 };
 
-export async function GET(req: Request) {
+async function handleGet(req: Request) {
   const url = new URL(req.url);
   const ticker = normalizeTickerParam(url.searchParams.get("ticker") ?? "AL30");
   if (!ticker) {
@@ -101,3 +102,6 @@ export async function GET(req: Request) {
   const fallback = buildData912FallbackBook(ticker, settlement, quote);
   return NextResponse.json(fallback, { status: 200, headers: BOOK_CACHE_HEADERS });
 }
+
+/** Rate limit por IP: 30 consultas cada 60 s (ver src/lib/rateLimit.ts). */
+export const GET = withRateLimit({ routeKey: "primary-book", limit: 30, windowSec: 60 }, handleGet);

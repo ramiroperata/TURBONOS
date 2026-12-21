@@ -144,7 +144,7 @@ import { VolumeView } from "./VolumeView";
 import { PortfolioView } from "./PortfolioView";
 import { CommandPalette } from "./CommandPalette";
 import { SettingsModal } from "./SettingsModal";
-import { ChartHeroPanels } from "./LayoutLab";
+import { ChartHeroPanels } from "./ChartHeroPanels";
 import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
 import { computeZSpreads } from "@/engine/curveAnalyticsEngine";
 import {

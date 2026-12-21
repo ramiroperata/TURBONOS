@@ -22,14 +22,14 @@ import { NumericInput } from "./NumericInput";
 import { ModelTransparencyStrip } from "./ModelTransparencyStrip";
 
 const cardClass =
-  "rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
+  "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
 const th = "px-2 py-2 text-right";
 
 function tone(v: number | null): string {
-  if (v === null) return "text-slate-400";
+  if (v === null) return "text-[var(--ink-muted)]";
   if (v > 0.02) return "text-emerald-700";
   if (v < -0.02) return "text-rose-700";
-  return "text-slate-600";
+  return "text-[var(--ink-secondary)]";
 }
 
 // ---------------------------------------------------------------------------
@@ -67,15 +67,15 @@ export function CanjeArbitragePanel({
     <section className={cardClass}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
             Arbitraje de canje (Cable ↔ MEP)
           </h3>
-          <p className="mt-0.5 text-[11px] text-slate-500">
+          <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
             Canje actual {canjePct !== null ? <strong className="font-mono">{formatPct(canjePct, 2)}</strong> : "—"}.{" "}
             {headline} Se usan solo especies con precio propio en el feed.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--ink-muted)]">
           <label className="flex items-center gap-1">
             Costo/punta
             <NumericInput
@@ -103,7 +103,7 @@ export function CanjeArbitragePanel({
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] border-collapse text-xs">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
               <th className="py-2 pl-3 pr-2 text-left">Bono</th>
               <th className={th}>C bid / ask</th>
               <th className={th}>D bid / ask</th>
@@ -113,31 +113,31 @@ export function CanjeArbitragePanel({
               <th className="py-2 pl-2 pr-3 text-right">Vol. C</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+          <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
             {res.rows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-4 text-center font-sans text-slate-400">
+                <td colSpan={7} className="py-4 text-center font-sans text-[var(--ink-muted)]">
                   No hay especies con puntas C y D en el feed.
                 </td>
               </tr>
             ) : (
               res.rows.map((r) => (
                 <tr key={r.ticker}>
-                  <td className="py-2 pl-3 pr-2 font-bold text-slate-900">{r.ticker}</td>
-                  <td className="px-2 py-2 text-right text-slate-600">
+                  <td className="py-2 pl-3 pr-2 font-bold text-[var(--ink-primary)]">{r.ticker}</td>
+                  <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">
                     {formatNumberAR(r.bidC, 2)} / {formatNumberAR(r.askC, 2)}
                   </td>
-                  <td className="px-2 py-2 text-right text-slate-600">
+                  <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">
                     {formatNumberAR(r.bidD, 2)} / {formatNumberAR(r.askD, 2)}
                   </td>
-                  <td className="px-2 py-2 text-right text-slate-800">{formatPct(r.impliedCanjePct, 2)}</td>
+                  <td className="px-2 py-2 text-right text-[var(--ink-primary)]">{formatPct(r.impliedCanjePct, 2)}</td>
                   <td className={`px-2 py-2 text-right font-semibold ${tone(r.cToDNetPct)}`}>
                     {formatPct(r.cToDNetPct, 2, true)}
                   </td>
                   <td className={`px-2 py-2 text-right font-semibold ${tone(r.dToCNetPct)}`}>
                     {formatPct(r.dToCNetPct, 2, true)}
                   </td>
-                  <td className="py-2 pl-2 pr-3 text-right text-slate-500">
+                  <td className="py-2 pl-2 pr-3 text-right text-[var(--ink-muted)]">
                     {r.volumeC !== null ? formatCompactVolume(r.volumeC) : "—"}
                   </td>
                 </tr>
@@ -146,7 +146,7 @@ export function CanjeArbitragePanel({
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[11px] text-slate-400">
+      <p className="mt-2 text-[11px] text-[var(--ink-muted)]">
         Las personas jurídicas tienen restricción cruzada de 90 días con el MLC y parking: validá antes de
         operar. Las especies C fuera de AL30C/GD30C suelen tener muy poca profundidad.
       </p>
@@ -232,28 +232,28 @@ export function NetYieldPanel({
     <section className={cardClass}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
             TIR neta de impuestos
           </h3>
-          <p className="mt-0.5 text-[11px] text-slate-500">
+          <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
             Ranking después de Ganancias y Bienes Personales según tu perfil. Aproximación del período
             fiscal 2026: validalo con tu contador.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--ink-muted)]">
+          <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5">
             {(["USD", "ARS"] as const).map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => setCurrency(c)}
-                className={`rounded-md px-2 py-0.5 font-mono font-semibold cursor-pointer ${currency === c ? "bg-white text-indigo-700 shadow-xs" : "text-slate-500"}`}
+                className={`rounded-md px-2 py-0.5 font-mono font-semibold cursor-pointer ${currency === c ? "bg-[var(--surface-panel)] text-indigo-700 shadow-xs" : "text-[var(--ink-muted)]"}`}
               >
                 {c}
               </button>
             ))}
           </div>
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+          <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5">
             {(
               [
                 ["PH", "Persona humana"],
@@ -264,7 +264,7 @@ export function NetYieldPanel({
                 key={k}
                 type="button"
                 onClick={() => setKind(k)}
-                className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${profile.kind === k ? "bg-white text-indigo-700 shadow-xs" : "text-slate-500"}`}
+                className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${profile.kind === k ? "bg-[var(--surface-panel)] text-indigo-700 shadow-xs" : "text-[var(--ink-muted)]"}`}
               >
                 {label}
               </button>
@@ -276,7 +276,7 @@ export function NetYieldPanel({
               <select
                 value={profile.bienesPersonalesPct}
                 onChange={(e) => setProfile((p) => ({ ...p, bienesPersonalesPct: Number(e.target.value) }))}
-                className="rounded border border-slate-200 bg-white px-1 py-0.5 font-mono"
+                className="rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-1 py-0.5 font-mono"
                 aria-label="Alícuota de Bienes Personales"
               >
                 <option value={0}>bajo el MNI</option>
@@ -299,7 +299,7 @@ export function NetYieldPanel({
                     caucionTreatment: e.target.value === "exenta" ? "exenta" : "escala",
                   }))
                 }
-                className="rounded border border-slate-200 bg-white px-1 py-0.5"
+                className="rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-1 py-0.5"
                 aria-label="Tratamiento de la caución en Ganancias"
               >
                 <option value="escala">por escala</option>
@@ -323,8 +323,8 @@ export function NetYieldPanel({
       <ModelTransparencyStrip transparency={taxInfo} className="mb-3" />
       <div className="max-h-[480px] overflow-auto">
         <table className="w-full min-w-[640px] border-collapse text-xs">
-          <thead className="sticky top-0 bg-white">
-            <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <thead className="sticky top-0 bg-[var(--surface-panel)]">
+            <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
               <th className="py-2 pl-3 pr-2 text-left">Instrumento</th>
               <th className="px-2 py-2 text-left">Tipo</th>
               <th className={th}>MD</th>
@@ -334,34 +334,34 @@ export function NetYieldPanel({
               <th className="py-2 pl-2 pr-3 text-right">TIR neta</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[var(--border-hairline)]">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-4 text-center text-slate-400">
+                <td colSpan={7} className="py-4 text-center text-[var(--ink-muted)]">
                   Sin instrumentos con TIR.
                 </td>
               </tr>
             ) : (
               rows.map((r) => (
                 <tr key={`${r.ticker}-${r.category}`}>
-                  <td className="py-2 pl-3 pr-2 font-mono font-bold text-slate-900">{r.ticker}</td>
-                  <td className="px-2 py-2 text-slate-600">
+                  <td className="py-2 pl-3 pr-2 font-mono font-bold text-[var(--ink-primary)]">{r.ticker}</td>
+                  <td className="px-2 py-2 text-[var(--ink-secondary)]">
                     {r.label}
-                    <span className="ml-1 text-[10px] text-slate-400">({TAX_CATEGORY_LABEL[r.category]})</span>
+                    <span className="ml-1 text-[10px] text-[var(--ink-muted)]">({TAX_CATEGORY_LABEL[r.category]})</span>
                   </td>
-                  <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-500">
+                  <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--ink-muted)]">
                     {r.modifiedDuration != null ? formatNumberAR(r.modifiedDuration, 2) : "—"}
                   </td>
-                  <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-700">
+                  <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                     {formatPct(r.grossYieldPct, 2)}
                   </td>
                   <td className={`px-2 py-2 text-[11px] ${r.taxDragPct > 0 ? "text-amber-800" : "text-emerald-700"}`}>
                     {r.treatment}
                   </td>
-                  <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-500">
+                  <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--ink-muted)]">
                     {r.taxDragBps > 0.5 ? `${formatNumberAR(r.taxDragBps, 0)} pb` : "—"}
                   </td>
-                  <td className="py-2 pl-2 pr-3 text-right font-mono font-bold tabular-nums text-slate-900">
+                  <td className="py-2 pl-2 pr-3 text-right font-mono font-bold tabular-nums text-[var(--ink-primary)]">
                     {formatPct(r.netYieldPct, 2)}
                   </td>
                 </tr>
@@ -370,7 +370,7 @@ export function NetYieldPanel({
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[11px] text-slate-400">
+      <p className="mt-2 text-[11px] text-[var(--ink-muted)]">
         Bienes Personales se resta como costo anual sobre el valor de la tenencia. Mantener caución o
         saldo líquido al 31/12 también tributa BP: conviene rotar a instrumentos exentos antes del cierre.
       </p>

@@ -343,12 +343,12 @@ export function BondDetailPageClient({
   if (!valuation) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-12 text-center">
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-[var(--ink-secondary)]">
           No se encontró el bono <span className="font-mono font-bold">{initialTicker}</span>.
         </p>
         <Link
           href="/"
-          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#0F4C81] px-4 py-2 text-xs font-semibold text-white"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[var(--brand-accent)] px-4 py-2 text-xs font-semibold text-[var(--brand-ink-on)]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Volver al Monitor
@@ -363,21 +363,21 @@ export function BondDetailPageClient({
     analytics.metricsByTicker[bond.ticker]?.spreadVsCurveBps ?? null;
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="turbonos-shell min-h-screen flex flex-col bg-[var(--surface-canvas)] text-[var(--ink-primary)]">
       {/* Header sticky limpio */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)] backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Monitor
             </Link>
 
             <div className="flex items-center gap-2">
-              <h1 className="font-mono text-lg font-bold tracking-tight text-slate-900">
+              <h1 className="font-mono text-lg font-bold tracking-tight text-[var(--ink-primary)]">
                 {valuation.quoteTicker}
               </h1>
               <button
@@ -392,7 +392,7 @@ export function BondDetailPageClient({
               >
                 <Star
                   className={`h-4 w-4 ${
-                    isFav ? "fill-amber-400 text-amber-500" : "text-slate-300"
+                    isFav ? "fill-amber-400 text-amber-500" : "text-[var(--ink-muted)]"
                   }`}
                 />
               </button>
@@ -401,30 +401,30 @@ export function BondDetailPageClient({
               <SourceBadge source={valuation.source} />
             </div>
 
-            <span className="hidden max-w-[260px] truncate text-xs text-slate-500 lg:inline">
+            <span className="hidden max-w-[260px] truncate text-xs text-[var(--ink-muted)] lg:inline">
               {bond.name}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {liveFx.mep !== null && (
-              <div className="hidden items-center gap-1 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2 py-1 font-mono text-[11px] text-slate-600 xl:flex">
-                <span className="text-slate-400">MEP</span>
-                <span className="font-semibold text-slate-800">
+              <div className="hidden items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 font-mono text-[11px] text-[var(--ink-secondary)] xl:flex">
+                <span className="text-[var(--ink-muted)]">MEP</span>
+                <span className="font-semibold text-[var(--ink-primary)]">
                   ${formatNumberAR(liveFx.mep, 0)}
                 </span>
               </div>
             )}
 
             <div
-              className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
+              className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
               role="group"
               aria-label="Precio de mercado de referencia"
             >
               {(
                 [
                   { key: "ask" as const, label: "ASK", active: "bg-emerald-600 text-white" },
-                  { key: "mid" as const, label: "MID", active: "bg-white text-slate-900 shadow-xs" },
+                  { key: "mid" as const, label: "MID", active: "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs" },
                   { key: "bid" as const, label: "BID", active: "bg-rose-600 text-white" },
                 ] as const
               ).map((m) => (
@@ -435,7 +435,7 @@ export function BondDetailPageClient({
                   className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
                     priceMode === m.key
                       ? m.active
-                      : "text-slate-500 hover:text-slate-800"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
                   {m.label}
@@ -443,15 +443,15 @@ export function BondDetailPageClient({
               ))}
             </div>
 
-            <div className="hidden items-center gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2 py-1 text-xs text-slate-600 md:flex">
-              <Calendar className="h-3.5 w-3.5 text-slate-400" />
-              <span className="text-slate-400">T+1</span>
-              <span className="font-mono font-semibold tabular-nums text-slate-800">
+            <div className="hidden items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-secondary)] md:flex">
+              <Calendar className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+              <span className="text-[var(--ink-muted)]">T+1</span>
+              <span className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
                 {formatDateAR(settlementDateISO)}
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2 py-1 text-xs">
+            <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-xs">
               <span
                 className={`h-2 w-2 rounded-full ${
                   feedError
@@ -461,10 +461,10 @@ export function BondDetailPageClient({
                       : "bg-emerald-500"
                 }`}
               />
-              <span className="font-mono text-[11px] uppercase text-slate-600">
+              <span className="font-mono text-[11px] uppercase text-[var(--ink-secondary)]">
                 {feedSource}
               </span>
-              <span className="font-mono text-[11px] tabular-nums text-slate-400">
+              <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
                 {updatedAt ? formatTimeAR(updatedAt) : "cargando…"}
               </span>
               <button
@@ -475,7 +475,7 @@ export function BondDetailPageClient({
                 }}
                 disabled={isLoadingQuotes}
                 aria-label="Actualizar cotizaciones ahora"
-                className="ml-0.5 rounded p-0.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-800 cursor-pointer disabled:opacity-50"
+                className="ml-0.5 rounded p-0.5 text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${isLoadingQuotes ? "animate-spin" : ""}`}
@@ -500,14 +500,14 @@ export function BondDetailPageClient({
 
         {/* Sub-header con identidad y puntas ejecutables */}
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-          <div className="flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:col-span-6">
+          <div className="flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:col-span-6">
             <div>
-              <div className="text-[11px] font-medium text-slate-500">
+              <div className="text-[11px] font-medium text-[var(--ink-muted)]">
                 {bond.name}
                 {bond.law ? ` · Ley ${bond.law}` : ""}
               </div>
               <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
-                <span className="font-mono text-2xl font-bold tabular-nums text-slate-900">
+                <span className="font-mono text-2xl font-bold tabular-nums text-[var(--ink-primary)]">
                   {formatMoney(
                     quote?.last ?? quote?.mid ?? null,
                     displayCurrency
@@ -520,33 +520,33 @@ export function BondDetailPageClient({
                         ? "bg-emerald-50 text-emerald-700"
                         : quote.pctChange < 0
                           ? "bg-rose-50 text-rose-700"
-                          : "bg-slate-100 text-slate-600"
+                          : "bg-[var(--surface-muted)] text-[var(--ink-secondary)]"
                     }`}
                   >
                     {formatPct(quote.pctChange, 2, true)}
                   </span>
                 )}
-                <span className="font-mono text-xs text-slate-400">
+                <span className="font-mono text-xs text-[var(--ink-muted)]">
                   Vto. {formatDateAR(bond.maturityDate)} ({valuation.daysToMaturity}d)
                 </span>
               </div>
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-slate-100 pt-2.5 font-mono text-[11px] text-slate-500">
+            <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-[var(--border-hairline)] pt-2.5 font-mono text-[11px] text-[var(--ink-muted)]">
               <span>
                 Spread{" "}
-                <strong className="text-slate-800">
+                <strong className="text-[var(--ink-primary)]">
                   {formatPct(valuation.bidAskSpreadPct, 2)}
                 </strong>
               </span>
               <span>
                 Vol.{" "}
-                <strong className="text-slate-800">
+                <strong className="text-[var(--ink-primary)]">
                   {formatCompactVolume(quote?.volume)}
                 </strong>
               </span>
               <span>
                 Mid{" "}
-                <strong className="text-slate-800">
+                <strong className="text-[var(--ink-primary)]">
                   {formatMoney(quote?.mid ?? null, displayCurrency)}
                 </strong>
               </span>
@@ -557,7 +557,7 @@ export function BondDetailPageClient({
             className={`rounded-xl border p-4 lg:col-span-3 ${
               valuation.isExecutableShort
                 ? "border-rose-300 bg-rose-50/75"
-                : "border-slate-200/90 bg-white"
+                : "border-[var(--border-hairline)] bg-[var(--surface-panel)]"
             }`}
           >
             <div className="flex items-center justify-between">
@@ -572,20 +572,20 @@ export function BondDetailPageClient({
               )}
             </div>
             <div className="mt-1.5 flex items-baseline justify-between">
-              <span className="font-mono text-lg font-bold tabular-nums text-slate-900">
+              <span className="font-mono text-lg font-bold tabular-nums text-[var(--ink-primary)]">
                 {formatMoney(quote?.bid ?? null, displayCurrency)}
               </span>
               <span
                 className={`font-mono text-sm font-bold tabular-nums ${
                   valuation.isExecutableShort
                     ? "text-rose-700"
-                    : "text-slate-500"
+                    : "text-[var(--ink-muted)]"
                 }`}
               >
                 {formatPct(valuation.shortEdgePct, 2, true)}
               </span>
             </div>
-            <div className="mt-1.5 font-mono text-[10px] text-slate-500">
+            <div className="mt-1.5 font-mono text-[10px] text-[var(--ink-muted)]">
               Prof. {formatCompactVolume(quote?.bidSize)} VN · TIR{" "}
               {formatPct(valuation.impliedTeaBid, 2)}
             </div>
@@ -595,7 +595,7 @@ export function BondDetailPageClient({
             className={`rounded-xl border p-4 lg:col-span-3 ${
               valuation.isExecutableArbitrage
                 ? "border-emerald-300 bg-emerald-50/75"
-                : "border-slate-200/90 bg-white"
+                : "border-[var(--border-hairline)] bg-[var(--surface-panel)]"
             }`}
           >
             <div className="flex items-center justify-between">
@@ -610,20 +610,20 @@ export function BondDetailPageClient({
               )}
             </div>
             <div className="mt-1.5 flex items-baseline justify-between">
-              <span className="font-mono text-lg font-bold tabular-nums text-slate-900">
+              <span className="font-mono text-lg font-bold tabular-nums text-[var(--ink-primary)]">
                 {formatMoney(quote?.ask ?? null, displayCurrency)}
               </span>
               <span
                 className={`font-mono text-sm font-bold tabular-nums ${
                   valuation.isExecutableArbitrage
                     ? "text-emerald-700"
-                    : "text-slate-500"
+                    : "text-[var(--ink-muted)]"
                 }`}
               >
                 {formatPct(valuation.longEdgePct, 2, true)}
               </span>
             </div>
-            <div className="mt-1.5 font-mono text-[10px] text-slate-500">
+            <div className="mt-1.5 font-mono text-[10px] text-[var(--ink-muted)]">
               Prof. {formatCompactVolume(quote?.askSize)} VN · TIR{" "}
               {formatPct(valuation.impliedTeaAsk, 2)}
             </div>
@@ -655,7 +655,7 @@ export function BondDetailPageClient({
         />
 
         {/* Overrides Capa 3 + Payoff Dual + Flujos Proyectados auditables */}
-        <section className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5">
+        <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5">
           <BondOverridesAndFlows
             valuation={valuation}
             globalScenario={globalScenario}

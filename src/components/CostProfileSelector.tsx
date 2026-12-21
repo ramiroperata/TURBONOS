@@ -40,7 +40,7 @@ export function CostProfileSelector({
   if (variant === "wide") {
     return (
       <div title={title}>
-        <div className="inline-flex w-full rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+        <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5">
           {(Object.keys(COST_PROFILES) as CostProfileId[]).map((id) => (
             <button
               key={id}
@@ -48,14 +48,14 @@ export function CostProfileSelector({
               type="button"
               onClick={() => select(id)}
               className={`flex-1 rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                active === id ? "bg-white text-indigo-700 shadow-xs" : "text-slate-500 hover:text-slate-800"
+                active === id ? "bg-[var(--surface-panel)] text-indigo-700 shadow-xs" : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
               }`}
             >
               {COST_PROFILES[id].label}
             </button>
           ))}
         </div>
-        <div className="mt-1 font-mono text-[10px] text-slate-400">
+        <div className="mt-1 font-mono text-[10px] text-[var(--ink-muted)]">
           {active === null ? "Personalizado · " : ""}
           {formatNumberAR(perLeg, 1)} pb por punta · ida y vuelta {formatNumberAR((perLeg * 2) / 100, 2)}%
         </div>
@@ -65,12 +65,12 @@ export function CostProfileSelector({
 
   return (
     <div
-      className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5"
+      className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5"
       role="group"
       aria-label="Perfil de costos"
       title={title}
     >
-      <span className="px-1 font-mono text-[10px] text-slate-400">Costos</span>
+      <span className="px-1 font-mono text-[10px] text-[var(--ink-muted)]">Costos</span>
       {(Object.keys(COST_PROFILES) as CostProfileId[]).map((id) => (
         <button
           key={id}
@@ -78,13 +78,13 @@ export function CostProfileSelector({
           type="button"
           onClick={() => select(id)}
           className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
-            active === id ? "bg-white text-indigo-700 shadow-xs" : "text-slate-500 hover:text-slate-800"
+            active === id ? "bg-[var(--surface-panel)] text-indigo-700 shadow-xs" : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
           }`}
         >
           {COST_PROFILES[id].label}
         </button>
       ))}
-      <span className="px-1 font-mono text-[10px] text-slate-400">{formatNumberAR(perLeg, 1)}pb</span>
+      <span className="px-1 font-mono text-[10px] text-[var(--ink-muted)]">{formatNumberAR(perLeg, 1)}pb</span>
     </div>
   );
 }

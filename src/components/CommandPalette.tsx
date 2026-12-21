@@ -247,7 +247,7 @@ export function CommandPalette({
       aria-label="Buscador rápido y comandos"
     >
       <div
-        className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px]"
+        className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[2px]"
         onClick={onClose}
       />
       <div

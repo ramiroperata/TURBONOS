@@ -38,7 +38,7 @@ import { CouponCutoffBadge } from "./CouponCut";
 import { SignalThresholdsEditor } from "./SignalThresholdsEditor";
 
 const cardClass =
-  "rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
+  "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
 
 
 const SIGNAL_STATUS_STYLE: Record<SignalStatus, { dot: string; label: string; chip: string; card: string }> = {
@@ -154,7 +154,7 @@ const CHECK_STYLE: Record<ChecklistStatus, { icon: string; tone: string }> = {
   ok: { icon: "✓", tone: "text-emerald-700 bg-emerald-50 border-emerald-200" },
   warn: { icon: "!", tone: "text-amber-800 bg-amber-50 border-amber-200" },
   fail: { icon: "✕", tone: "text-rose-700 bg-rose-50 border-rose-200" },
-  manual: { icon: "?", tone: "text-slate-600 bg-slate-50 border-slate-200" },
+  manual: { icon: "?", tone: "text-[var(--ink-secondary)] bg-[var(--surface-subtle)] border-[var(--border-hairline)]" },
 };
 
 export function PreTradeChecklist({
@@ -206,10 +206,10 @@ export function PreTradeChecklist({
     <section className={cardClass}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
             Checklist pre-operación
           </h3>
-          <p className="mt-0.5 text-[11px] text-slate-500">
+          <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
             Se revisa solo lo que la app puede medir; lo demás lo confirmás vos.
           </p>
         </div>
@@ -237,10 +237,10 @@ export function PreTradeChecklist({
                 </span>
               )}
               <div>
-                <div className={`font-semibold ${isConfirmed ? "text-slate-400 line-through" : "text-slate-800"}`}>
+                <div className={`font-semibold ${isConfirmed ? "text-[var(--ink-muted)] line-through" : "text-[var(--ink-primary)]"}`}>
                   {it.question}
                 </div>
-                <div className="text-[11px] text-slate-500">{it.detail}</div>
+                <div className="text-[11px] text-[var(--ink-muted)]">{it.detail}</div>
               </div>
             </li>
           );
@@ -548,10 +548,10 @@ export function CiVs24Calculator({
     <section className={cardClass}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
             Arbitraje de plazos: Contado Inmediato vs 24 hs
           </h3>
-          <p className="mt-0.5 text-[11px] text-slate-500">
+          <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
             Elegí un bono para cargar automáticamente su precio de mercado en 24 hs (y CI si el
             libro está abierto en Primary / BYMA). Comprás CI al ask y vendés 24 hs al bid; CI cierra a las 16 hs.
           </p>
@@ -576,7 +576,7 @@ export function CiVs24Calculator({
             onClick={() => void loadSettlementSpread(selectedTicker)}
             disabled={isRefreshingFeed}
             title="Reconsultar puntas CI / 24 hs"
-            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-[11px] font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`h-3 w-3 ${isRefreshingFeed ? "animate-spin" : ""}`} />
             Actualizar
@@ -655,16 +655,16 @@ export function CiVs24Calculator({
       )}
 
       {/* Selector de bono y accesos rápidos */}
-      <div className="mb-3 flex flex-col gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-3 flex flex-col gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <label htmlFor="ci24-bond-select" className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <label htmlFor="ci24-bond-select" className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
             Bono (ARS)
           </label>
           <select
             id="ci24-bond-select"
             value={selectedTicker}
             onChange={(e) => handleSelectTicker(e.target.value)}
-            className="min-w-[240px] max-w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs font-semibold text-slate-900 outline-none focus:border-[#0F4C81] cursor-pointer"
+            className="min-w-[240px] max-w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2.5 py-1.5 font-mono text-xs font-semibold text-[var(--ink-primary)] outline-none focus:border-[var(--brand-accent)] cursor-pointer"
           >
             {selectableBonds.length === 0 ? (
               <option value={selectedTicker}>{selectedTicker} (cargando precios…)</option>
@@ -687,7 +687,7 @@ export function CiVs24Calculator({
                 setPriceCIOverride(undefined);
                 setPrice24Override(undefined);
               }}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-[11px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
             >
               <RotateCcw className="h-3 w-3" />
               Usar mercado
@@ -707,8 +707,8 @@ export function CiVs24Calculator({
                   onClick={() => handleSelectTicker(tk)}
                   className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
                     active
-                      ? "bg-[#0F4C81] text-white shadow-xs"
-                      : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                      ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
+                      : "border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
                   {tk}
@@ -722,7 +722,7 @@ export function CiVs24Calculator({
       {/* Inputs editables */}
       <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-6">
         <label className="space-y-1">
-          <span className="flex items-center justify-between text-[10px] uppercase text-slate-400">
+          <span className="flex items-center justify-between text-[10px] uppercase text-[var(--ink-muted)]">
             <span>Precio CI (ask)</span>
             {priceCIOverride !== undefined && (
               <span className="font-semibold text-amber-600">Manual</span>
@@ -735,7 +735,7 @@ export function CiVs24Calculator({
           />
         </label>
         <label className="space-y-1">
-          <span className="flex items-center justify-between text-[10px] uppercase text-slate-400">
+          <span className="flex items-center justify-between text-[10px] uppercase text-[var(--ink-muted)]">
             <span>Precio 24 hs (bid)</span>
             {price24Override !== undefined && (
               <span className="font-semibold text-amber-600">Manual</span>
@@ -748,11 +748,11 @@ export function CiVs24Calculator({
           />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-slate-400">Días corridos</span>
+          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Días corridos</span>
           <NumericInput value={days} onChange={setDays} decimals={0} min={1} ariaLabel="Días corridos" />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-slate-400">Caución TNA</span>
+          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Caución TNA</span>
           <NumericInput
             value={caucionTna ?? undefined}
             onChange={setCaucionOverride}
@@ -762,7 +762,7 @@ export function CiVs24Calculator({
           />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-slate-400">Costo por punta</span>
+          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Costo por punta</span>
           <NumericInput
             value={costPerLegPct}
             onChange={(v) => v !== undefined && setCostPerLegPct(v)}
@@ -772,7 +772,7 @@ export function CiVs24Calculator({
           />
         </label>
         <label className="space-y-1" title="Arancel del broker y derechos de mercado de la caución, en puntos de TNA: tomar cuesta caución + costo y colocar rinde caución − costo.">
-          <span className="text-[10px] uppercase text-slate-400">Costo caución</span>
+          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Costo caución</span>
           <NumericInput
             value={caucionCostTna}
             onChange={(v) => v !== undefined && v >= 0 && setCaucionCostTna(v)}
@@ -785,9 +785,9 @@ export function CiVs24Calculator({
 
       {/* Puntas de equilibrio CI */}
       {breakevens && (
-        <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-slate-200/80 bg-slate-50/50 p-2.5 text-[11px] sm:grid-cols-3">
+        <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5 text-[11px] sm:grid-cols-3">
           <div className="flex items-baseline justify-between gap-2 sm:flex-col sm:gap-0.5">
-            <span className="text-[10px] uppercase tracking-wider text-slate-500">
+            <span className="text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
               Comprar CI conviene debajo de
             </span>
             <span className="font-mono text-xs font-bold text-emerald-700">
@@ -795,7 +795,7 @@ export function CiVs24Calculator({
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-2 sm:flex-col sm:gap-0.5">
-            <span className="text-[10px] uppercase tracking-wider text-slate-500">
+            <span className="text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
               Vender CI conviene arriba de
             </span>
             <span className="font-mono text-xs font-bold text-rose-700">
@@ -803,10 +803,10 @@ export function CiVs24Calculator({
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-2 sm:flex-col sm:gap-0.5">
-            <span className="text-[10px] uppercase tracking-wider text-slate-500">
+            <span className="text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
               24 hs mercado ({selectedTicker})
             </span>
-            <span className="font-mono text-[11px] font-medium text-slate-700">
+            <span className="font-mono text-[11px] font-medium text-[var(--ink-secondary)]">
               B {formatMoney(liveQuote24?.bid ?? null, "ARS")} · A{" "}
               {formatMoney(liveQuote24?.ask ?? null, "ARS")} · Ú{" "}
               {formatMoney(liveQuote24?.last ?? null, "ARS")}
@@ -817,16 +817,16 @@ export function CiVs24Calculator({
 
       {res && (
         <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
-          <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-            <div className="text-[10px] uppercase text-slate-400">TNA bruta</div>
-            <div className="mt-0.5 font-mono text-base font-bold text-slate-900">{formatPct(res.grossTnaPct, 2)}</div>
+          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+            <div className="text-[10px] uppercase text-[var(--ink-muted)]">TNA bruta</div>
+            <div className="mt-0.5 font-mono text-base font-bold text-[var(--ink-primary)]">{formatPct(res.grossTnaPct, 2)}</div>
           </div>
-          <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-            <div className="text-[10px] uppercase text-slate-400">TNA neta</div>
-            <div className="mt-0.5 font-mono text-base font-bold text-slate-900">{formatPct(res.netTnaPct, 2)}</div>
+          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+            <div className="text-[10px] uppercase text-[var(--ink-muted)]">TNA neta</div>
+            <div className="mt-0.5 font-mono text-base font-bold text-[var(--ink-primary)]">{formatPct(res.netTnaPct, 2)}</div>
           </div>
-          <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-            <div className="text-[10px] uppercase text-slate-400">vs caución</div>
+          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+            <div className="text-[10px] uppercase text-[var(--ink-muted)]">vs caución</div>
             <div
               className={`mt-0.5 font-mono text-base font-bold ${(res.spreadVsCaucionBps ?? 0) > 0 ? "text-emerald-700" : "text-rose-700"}`}
             >
@@ -835,9 +835,9 @@ export function CiVs24Calculator({
                 : "—"}
             </div>
           </div>
-          <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-            <div className="text-[10px] uppercase text-slate-400">Qué hacer</div>
-            <div className="mt-0.5 text-[11px] font-semibold text-slate-800">
+          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+            <div className="text-[10px] uppercase text-[var(--ink-muted)]">Qué hacer</div>
+            <div className="mt-0.5 text-[11px] font-semibold text-[var(--ink-primary)]">
               {res.cutoffUnresolved
                 ? "Sin señal: falta el flujo cortado"
                 : res.direction === "buy_ci"
@@ -856,19 +856,19 @@ export function CiVs24Calculator({
         <div className="mt-4 overflow-x-auto">
           <table className="w-full border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 <th className="py-2 pl-3 pr-2 text-left">Perfil de costos</th>
                 <th className="px-2 py-2 text-right">Costo/punta</th>
                 <th className="px-2 py-2 text-right">TNA neta</th>
                 <th className="py-2 pl-2 pr-3 text-right">vs caución</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+            <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
               {presetRows.map((p) => (
                 <tr key={p.id}>
-                  <td className="py-2 pl-3 pr-2 font-sans text-slate-700">{p.label}</td>
-                  <td className="px-2 py-2 text-right text-slate-500">{formatNumberAR(p.costPerLegPct, 2)}%</td>
-                  <td className="px-2 py-2 text-right text-slate-800">{formatPct(p.r?.netTnaPct ?? null, 2)}</td>
+                  <td className="py-2 pl-3 pr-2 font-sans text-[var(--ink-secondary)]">{p.label}</td>
+                  <td className="px-2 py-2 text-right text-[var(--ink-muted)]">{formatNumberAR(p.costPerLegPct, 2)}%</td>
+                  <td className="px-2 py-2 text-right text-[var(--ink-primary)]">{formatPct(p.r?.netTnaPct ?? null, 2)}</td>
                   <td
                     className={`py-2 pl-2 pr-3 text-right font-semibold ${(p.r?.spreadVsCaucionBps ?? 0) > 0 ? "text-emerald-700" : "text-rose-700"}`}
                   >
@@ -880,7 +880,7 @@ export function CiVs24Calculator({
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-[11px] text-slate-400">
+          <p className="mt-2 text-[11px] text-[var(--ink-muted)]">
             El mismo arbitraje que le deja tasa a una mesa institucional puede perder plata con costos
             minoristas. Hoy {autoDays === 1 ? "es 1 día corrido" : `son ${autoDays} días corridos`} hasta T+1.
           </p>

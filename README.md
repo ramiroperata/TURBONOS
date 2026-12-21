@@ -9,7 +9,7 @@ Ver el plan evolutivo completo en [`ROADMAP.md`](./ROADMAP.md).
 - **Framework:** Next.js 16 (App Router) + React 19 + TypeScript
 - **Estilos e iconografía:** Tailwind CSS v4 + `lucide-react`
 - **Visualización:** `recharts` (curva macro, comparativa Long/Short y flujos apilados Amortización/Cupón en el Drawer)
-- **Fechas y calendario AR:** `date-fns` + `src/lib/calendarAR.ts` (feriados nacionales/bancarios 2022–2030, liquidación T+1, lags de 10d/3d hábiles y ajuste *Following Business Day*)
+- **Fechas y calendario AR:** `date-fns` + `src/lib/calendarAR.ts` (tabla fija de feriados nacionales/bancarios 2022–2030 y, desde 2031, feriados de la Ley 27.399 generados por año —Pascua por Butcher-Meeus y traslados del art. 6—; liquidación T+1, lags de 10d/3d hábiles y ajuste *Following Business Day* hasta 2100)
 - **Tests:** `vitest` (suite de regresión financiera calibrada contra IAMC/BYMA)
 
 ## Arquitectura
@@ -25,6 +25,7 @@ Ver el plan evolutivo completo en [`ROADMAP.md`](./ROADMAP.md).
     - **TAMAR TNA (44):** histórico diario desde 2026-01-01 para recalcular dinámicamente el promedio aritmético real de todos los TAMAR y Duales.
     - **A3500 (5):** cotización mayorista de referencia con ancla independiente.
 - **Catálogo (`src/data/bonds_catalog.json`):** **74 instrumentos** expresados c/100 VNO (`FIXED`, `CER` incluyendo `TX31`/`CUAP`/`DIP0`/`PAP0`, `TAMAR` con `M10Y7` corregido a `+4,00%` + `TMF27`/`M30A7`/`TML27`/`TMF28`/`TMG28`, `DUAL_CER_TAMAR` incluyendo `TXMD9`/`TXMJ0`, `DUAL_TAMAR_DL`, `DOLLAR_LINKED` incluyendo `D30N7`/`TZV28`, `HARD_DOLLAR` y `BOPREAL` Series 1 y 4).
+- **Rate limit por IP (`src/lib/rateLimit.ts`):** las rutas públicas que salen a terceros responden `429` con `Retry-After` al pasar el cupo (`60/min` en `/api/prices` y `/api/settlement-spreads`; `30/min` en `primary/book`, `macro`, `rofex`, `market-extra`, `history` y `relative-value`; `/api/cron/snapshot` queda afuera). Con `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` el contador se comparte entre instancias; si Redis falla o no está, cae al contador en memoria sin cortar el endpoint. `RATE_LIMIT_SALT` (opcional) sala el hash de la IP. El poller del cliente respeta `Retry-After` sin borrar los últimos datos.
 - **Ejecutabilidad y protección de escala:** `Long = VP - Ask`, `Short = Bid - VP`, spread B/A, profundidad y flag `isAnomalousQuote` ante desvíos extremos de feed.
 
 ## Desarrollo y verificación

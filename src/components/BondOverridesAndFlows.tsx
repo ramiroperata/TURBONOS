@@ -161,16 +161,16 @@ export function BondOverridesAndFlows({
       {valuation.dualPayoff && (
         <div
           id="drawer-dual-payoff"
-          className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3"
+          className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-4 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
-              <Scale className="h-3.5 w-3.5 text-[#0F4C81]" />
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+              <Scale className="h-3.5 w-3.5 text-[var(--brand-accent)]" />
               Payoff Dual · Mejor de 2 Opciones (max)
             </h3>
-            <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-slate-700 ring-1 ring-slate-200">
+            <span className="rounded-md bg-[var(--surface-panel)] px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[var(--ink-secondary)] ring-1 ring-[var(--border-hairline)]">
               Gana{" "}
-              <strong className="text-[#0F4C81]">
+              <strong className="text-[var(--brand-accent)]">
                 {valuation.dualPayoff.winnerShortLabel}
               </strong>{" "}
               · +{formatPct(valuation.dualPayoff.advantagePct, 2)} (+
@@ -197,7 +197,7 @@ export function BondOverridesAndFlows({
                   ? "bg-teal-700 text-white"
                   : leg.shortLabel === "DL A3500"
                     ? "bg-amber-600 text-white"
-                    : "bg-[#0F4C81] text-white";
+                    : "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]";
 
               return (
                 <div
@@ -206,11 +206,11 @@ export function BondOverridesAndFlows({
                   className={`rounded-lg border p-3 transition-colors ${
                     isWinner
                       ? winnerTone
-                      : "border-slate-200/80 bg-white/80 opacity-85"
+                      : "border-[var(--border-hairline)] bg-[var(--surface-panel)] opacity-85"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-900">
+                    <span className="text-xs font-bold text-[var(--ink-primary)]">
                       {leg.title}
                     </span>
                     {isWinner ? (
@@ -221,7 +221,7 @@ export function BondOverridesAndFlows({
                         PAGA ESTA
                       </span>
                     ) : (
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">
+                      <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--ink-muted)]">
                         Respaldo
                       </span>
                     )}
@@ -229,24 +229,24 @@ export function BondOverridesAndFlows({
 
                   <div className="mt-2 flex items-baseline justify-between gap-2">
                     <div>
-                      <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                      <div className="text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
                         Flujo al vto.
                       </div>
-                      <div className="font-mono text-sm font-bold tabular-nums text-slate-900">
+                      <div className="font-mono text-sm font-bold tabular-nums text-[var(--ink-primary)]">
                         {formatMoney(leg.nominalAmount, displayCurrency)}
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                      <div className="text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
                         VP (T+1)
                       </div>
-                      <div className="font-mono text-sm font-semibold tabular-nums text-slate-800">
+                      <div className="font-mono text-sm font-semibold tabular-nums text-[var(--ink-primary)]">
                         {formatMoney(leg.presentValue, displayCurrency)}
                       </div>
                     </div>
                   </div>
 
-                  <p className="mt-2 border-t border-slate-200/70 pt-1.5 font-mono text-[10px] leading-relaxed text-slate-600">
+                  <p className="mt-2 border-t border-[var(--border-hairline)] pt-1.5 font-mono text-[10px] leading-relaxed text-[var(--ink-secondary)]">
                     {leg.detail}
                   </p>
                 </div>
@@ -257,27 +257,27 @@ export function BondOverridesAndFlows({
           {dualOption && (
             <div
               id="dual-margrabe-panel"
-              className="rounded-lg border border-sky-200/80 bg-white p-3 space-y-2.5"
+              className="rounded-lg border border-sky-200/80 bg-[var(--surface-panel)] p-3 space-y-2.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#0F4C81]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--brand-accent)]">
                   Opcionalidad Real (Margrabe · Valor Tiempo)
                 </span>
                 <button
                   type="button"
                   onClick={() => setVolConfig(DEFAULT_DUAL_VOL_CONFIG)}
-                  className="text-[10px] font-medium text-slate-500 hover:text-slate-800 hover:underline cursor-pointer"
+                  className="text-[10px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:underline cursor-pointer"
                 >
                   Restaurar vol.
                 </button>
               </div>
 
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 font-mono tabular-nums">
-                <div className="rounded-md border border-slate-200/70 bg-slate-50/70 px-2.5 py-1.5">
-                  <div className="font-sans text-[10px] text-slate-400">
+                <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-1.5">
+                  <div className="font-sans text-[10px] text-[var(--ink-muted)]">
                     Valor Intrínseco
                   </div>
-                  <div className="text-xs font-bold text-slate-900">
+                  <div className="text-xs font-bold text-[var(--ink-primary)]">
                     {formatMoney(dualOption.intrinsicPV, displayCurrency)}
                   </div>
                 </div>
@@ -291,18 +291,18 @@ export function BondOverridesAndFlows({
                   </div>
                 </div>
                 <div className="rounded-md border border-sky-200/80 bg-sky-50/60 px-2.5 py-1.5">
-                  <div className="font-sans text-[10px] text-[#0F4C81]">
+                  <div className="font-sans text-[10px] text-[var(--brand-accent)]">
                     VP Total c/ Opción
                   </div>
-                  <div className="text-xs font-bold text-[#0F4C81]">
+                  <div className="text-xs font-bold text-[var(--brand-accent)]">
                     {formatMoney(dualOption.totalOptionPV, displayCurrency)}
                   </div>
                 </div>
-                <div className="rounded-md border border-slate-200/70 bg-slate-50/70 px-2.5 py-1.5">
-                  <div className="font-sans text-[10px] text-slate-400">
+                <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-1.5">
+                  <div className="font-sans text-[10px] text-[var(--ink-muted)]">
                     Δ {dualOption.legALabel} / Δ {dualOption.legBLabel}
                   </div>
-                  <div className="text-xs font-bold text-slate-800">
+                  <div className="text-xs font-bold text-[var(--ink-primary)]">
                     {formatNumberAR(dualOption.deltaLegA, 2)} /{" "}
                     {formatNumberAR(dualOption.deltaLegB, 2)}
                   </div>
@@ -311,7 +311,7 @@ export function BondOverridesAndFlows({
 
               <div className="grid grid-cols-3 gap-2 pt-1 text-[10px]">
                 <div>
-                  <label className="block text-slate-500 mb-0.5">
+                  <label className="block text-[var(--ink-muted)] mb-0.5">
                     σ {bond.type === "DUAL_CER_TAMAR" ? "CER" : "DL"} (%)
                   </label>
                   <NumericInput
@@ -336,7 +336,7 @@ export function BondOverridesAndFlows({
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-500 mb-0.5">
+                  <label className="block text-[var(--ink-muted)] mb-0.5">
                     σ TAMAR (%)
                   </label>
                   <NumericInput
@@ -354,7 +354,7 @@ export function BondOverridesAndFlows({
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-500 mb-0.5">
+                  <label className="block text-[var(--ink-muted)] mb-0.5">
                     ρ Correlación
                   </label>
                   <NumericInput
@@ -378,7 +378,7 @@ export function BondOverridesAndFlows({
                   />
                 </div>
               </div>
-              <p className="font-mono text-[10px] text-slate-400">
+              <p className="font-mono text-[10px] text-[var(--ink-muted)]">
                 Vol. spread σ = {formatPct(dualOption.spreadVolPct, 1)} · Prob. {dualOption.legALabel} gane ={" "}
                 {formatPct(dualOption.probLegAWins * 100, 1)} · T ={" "}
                 {formatNumberAR(dualOption.yearsToMaturity, 2)}a
@@ -404,7 +404,7 @@ export function BondOverridesAndFlows({
               className={`rounded px-2 py-0.5 font-mono text-[10px] font-bold ${
                 embeddedPut.isPutInTheMoney
                   ? "bg-indigo-700 text-white"
-                  : "bg-white text-slate-600 ring-1 ring-slate-200"
+                  : "bg-[var(--surface-panel)] text-[var(--ink-secondary)] ring-1 ring-[var(--border-hairline)]"
               }`}
             >
               {embeddedPut.isPutInTheMoney
@@ -414,36 +414,36 @@ export function BondOverridesAndFlows({
           </div>
 
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 font-mono tabular-nums">
-            <div className="rounded-lg border border-indigo-100 bg-white px-2.5 py-1.5">
-              <div className="font-sans text-[10px] text-slate-400">YTM (al Vto.)</div>
-              <div className="text-xs font-bold text-slate-900">
+            <div className="rounded-lg border border-indigo-100 bg-[var(--surface-panel)] px-2.5 py-1.5">
+              <div className="font-sans text-[10px] text-[var(--ink-muted)]">YTM (al Vto.)</div>
+              <div className="text-xs font-bold text-[var(--ink-primary)]">
                 {formatPct(embeddedPut.ytmPct, 2)}
               </div>
-              <div className="text-[10px] text-slate-400">
+              <div className="text-[10px] text-[var(--ink-muted)]">
                 MD {formatNumberAR(embeddedPut.mdToMaturity, 2)}a
               </div>
             </div>
-            <div className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5">
+            <div className="rounded-lg border border-indigo-200 bg-[var(--surface-panel)] px-2.5 py-1.5">
               <div className="font-sans text-[10px] text-indigo-700">YTP (al PUT)</div>
               <div className="text-xs font-bold text-indigo-800">
                 {formatPct(embeddedPut.ytpPct, 2)}
               </div>
-              <div className="text-[10px] text-slate-400">
+              <div className="text-[10px] text-[var(--ink-muted)]">
                 MD {formatNumberAR(embeddedPut.mdToPut, 2)}a
               </div>
             </div>
             <div
-              className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 sm:col-span-2"
+              className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2.5 py-1.5 sm:col-span-2"
               title="El PUT es del tenedor: comprando hoy puede asegurarse el mayor de YTM e YTP"
             >
-              <div className="font-sans text-[10px] text-slate-400">TIR asegurable (máx. YTM/YTP)</div>
+              <div className="font-sans text-[10px] text-[var(--ink-muted)]">TIR asegurable (máx. YTM/YTP)</div>
               <div className="text-xs font-bold text-emerald-700">
                 {formatPct(embeddedPut.ytbPct, 2)}
               </div>
             </div>
-            <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2.5 py-1.5">
               <div
-                className="font-sans text-[10px] text-slate-400"
+                className="font-sans text-[10px] text-[var(--ink-muted)]"
                 title="Intrínseco forward + valor temporal (Black, vol. de tasa supuesta). Ya incluido en el VP."
               >
                 Valor opción (en VP)
@@ -451,7 +451,7 @@ export function BondOverridesAndFlows({
               <div className="text-xs font-bold text-indigo-800">
                 +{formatMoney(embeddedPut.putFloorValuePV, displayCurrency)}
               </div>
-              <div className="text-[10px] text-slate-400">
+              <div className="text-[10px] text-[var(--ink-muted)]">
                 {embeddedPut.daysToPut}d
               </div>
             </div>
@@ -465,21 +465,21 @@ export function BondOverridesAndFlows({
       )}
 
       {bond.notes && (
-        <div className="flex items-start gap-2 rounded-lg border border-sky-200/80 bg-sky-50/50 px-3 py-2.5 text-xs text-slate-700">
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F4C81]" />
+        <div className="flex items-start gap-2 rounded-lg border border-sky-200/80 bg-sky-50/50 px-3 py-2.5 text-xs text-[var(--ink-secondary)]">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--brand-accent)]" />
           <span>{bond.notes}</span>
         </div>
       )}
 
       {/* Controles de Override por Ticker (Capa 3) */}
-      <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-4 space-y-4">
+      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-4 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
-              <Layers className="h-3.5 w-3.5 text-[#0F4C81]" />
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+              <Layers className="h-3.5 w-3.5 text-[var(--brand-accent)]" />
               Overrides Puntuales · {bond.ticker} (Capa 3)
             </h3>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
               Dejá un campo vacío para heredar automáticamente del Escenario Global.
             </p>
           </div>
@@ -491,7 +491,7 @@ export function BondOverridesAndFlows({
               className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 isCustom
                   ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 cursor-pointer"
-                  : "border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed"
+                  : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)] cursor-not-allowed"
               }`}
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -502,15 +502,15 @@ export function BondOverridesAndFlows({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {isUsdBond ? (
-            <div className="rounded-lg border border-slate-200/80 bg-white p-3">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3">
               <div className="flex items-center justify-between">
                 <label
                   htmlFor="override-discount-usd"
-                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
                 >
                   Tasa Desc. USD (TEA)
                 </label>
-                <span className="font-mono text-[11px] text-slate-400">
+                <span className="font-mono text-[11px] text-[var(--ink-muted)]">
                   Global {formatNumberAR(globalScenario.discountRateUSD, 1)}%
                 </span>
               </div>
@@ -536,15 +536,15 @@ export function BondOverridesAndFlows({
               </div>
             </div>
           ) : (
-            <div className="rounded-lg border border-slate-200/80 bg-white p-3">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3">
               <div className="flex items-center justify-between">
                 <label
                   htmlFor="override-discount-tna"
-                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
                 >
                   Tasa Descuento (TNA)
                 </label>
-                <span className="font-mono text-[11px] text-slate-400">
+                <span className="font-mono text-[11px] text-[var(--ink-muted)]">
                   Global {formatNumberAR(globalScenario.discountRateTNA, 1)}%
                 </span>
               </div>
@@ -568,7 +568,7 @@ export function BondOverridesAndFlows({
                   className="px-2.5 py-1.5 text-sm"
                 />
               </div>
-              <p className="mt-1 font-mono text-[11px] text-slate-400">
+              <p className="mt-1 font-mono text-[11px] text-[var(--ink-muted)]">
                 Efectiva: {formatPct(valuation.effectiveDiscountRateTNA)} TNA (
                 {formatPct(tnaToTea(valuation.effectiveDiscountRateTNA))} TEA)
               </p>
@@ -576,15 +576,15 @@ export function BondOverridesAndFlows({
           )}
 
           {usesCer && (
-            <div className="rounded-lg border border-slate-200/80 bg-white p-3">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3">
               <div className="flex items-center justify-between">
                 <label
                   htmlFor="override-cer-current"
-                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
                 >
                   CER Vigente (override)
                 </label>
-                <span className="font-mono text-[11px] text-slate-400">
+                <span className="font-mono text-[11px] text-[var(--ink-muted)]">
                   Base {bond.cerBase ? formatNumberAR(bond.cerBase, 4) : "—"}
                 </span>
               </div>
@@ -636,15 +636,15 @@ export function BondOverridesAndFlows({
           )}
 
           {usesFx && (
-            <div className="rounded-lg border border-slate-200/80 bg-white p-3">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3">
               <div className="flex items-center justify-between">
                 <label
                   htmlFor="override-fx-current"
-                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
                 >
                   TC A3500 Vigente (override)
                 </label>
-                <span className="font-mono text-[11px] text-slate-400">
+                <span className="font-mono text-[11px] text-[var(--ink-muted)]">
                   Global ${formatNumberAR(globalScenario.fxA3500Current, 2)}
                 </span>
               </div>
@@ -670,15 +670,15 @@ export function BondOverridesAndFlows({
           )}
 
           {usesTamar && (
-            <div className="rounded-lg border border-slate-200/80 bg-white p-3">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3">
               <div className="flex items-center justify-between">
                 <label
                   htmlFor="override-spread-tna"
-                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
                 >
                   Spread s/ TAMAR (TNA %)
                 </label>
-                <span className="font-mono text-[11px] text-slate-400">
+                <span className="font-mono text-[11px] text-[var(--ink-muted)]">
                   Catálogo +{formatNumberAR((bond.spreadTNA ?? 0) * 100, 2)}%
                 </span>
               </div>
@@ -704,7 +704,7 @@ export function BondOverridesAndFlows({
               </div>
               {bond.historicalTamarAvgTNA !== undefined &&
               bond.historicalTamarObsDays !== undefined ? (
-                <p className="mt-1 font-mono text-[11px] text-slate-400">
+                <p className="mt-1 font-mono text-[11px] text-[var(--ink-muted)]">
                   TAMAR hist. BCRA:{" "}
                   {formatNumberAR(bond.historicalTamarAvgTNA, 2)}% (
                   {bond.historicalTamarObsDays}d háb.
@@ -715,7 +715,7 @@ export function BondOverridesAndFlows({
                 </p>
               ) : (
                 bond.accruedValueAtAsOf !== undefined && (
-                  <p className="mt-1 font-mono text-[11px] text-slate-400">
+                  <p className="mt-1 font-mono text-[11px] text-[var(--ink-muted)]">
                     Factor deveng. base: {formatNumberAR(bond.accruedValueAtAsOf, 2)}
                   </p>
                 )
@@ -724,8 +724,8 @@ export function BondOverridesAndFlows({
           )}
 
           {bond.type === "FIXED" && (
-            <div className="flex flex-col justify-center rounded-lg border border-slate-200/70 bg-white/70 p-3 text-xs text-slate-500">
-              <span className="font-semibold text-slate-700">
+            <div className="flex flex-col justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3 text-xs text-[var(--ink-muted)]">
+              <span className="font-semibold text-[var(--ink-secondary)]">
                 Instrumento a Tasa Fija ARS
               </span>
               <span className="mt-1">
@@ -735,8 +735,8 @@ export function BondOverridesAndFlows({
           )}
 
           {isUsdBond && (
-            <div className="flex flex-col justify-center rounded-lg border border-slate-200/70 bg-white/70 p-3 text-xs text-slate-500">
-              <span className="font-semibold text-slate-700">
+            <div className="flex flex-col justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3 text-xs text-[var(--ink-muted)]">
+              <span className="font-semibold text-[var(--ink-secondary)]">
                 {bond.type === "BOPREAL"
                   ? "BOPREAL BCRA (USD)"
                   : "Soberano Hard Dollar (USD)"}
@@ -753,7 +753,7 @@ export function BondOverridesAndFlows({
           <div className="space-y-3">
             {usesCer && (
               <div>
-                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   Override Inflación Mensual (%)
                 </span>
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
@@ -765,11 +765,11 @@ export function BondOverridesAndFlows({
                     return (
                       <div
                         key={`inf-${month}`}
-                        className="rounded-md border border-slate-200/80 bg-white p-1.5"
+                        className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1.5"
                       >
                         <label
                           htmlFor={`drawer-inf-${month}`}
-                          className="block font-mono text-[10px] font-semibold text-slate-500"
+                          className="block font-mono text-[10px] font-semibold text-[var(--ink-muted)]"
                         >
                           {formatMonthLabel(month)}
                         </label>
@@ -802,7 +802,7 @@ export function BondOverridesAndFlows({
 
             {usesTamar && (
               <div>
-                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   Override TAMAR (TNA %)
                 </span>
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
@@ -813,11 +813,11 @@ export function BondOverridesAndFlows({
                     return (
                       <div
                         key={`tamar-${month}`}
-                        className="rounded-md border border-slate-200/80 bg-white p-1.5"
+                        className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1.5"
                       >
                         <label
                           htmlFor={`drawer-tamar-${month}`}
-                          className="block font-mono text-[10px] font-semibold text-slate-500"
+                          className="block font-mono text-[10px] font-semibold text-[var(--ink-muted)]"
                         >
                           {formatMonthLabel(month)}
                         </label>
@@ -846,7 +846,7 @@ export function BondOverridesAndFlows({
 
             {usesFx && (
               <div>
-                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   Override Deval. A3500 Mensual (%)
                 </span>
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
@@ -858,11 +858,11 @@ export function BondOverridesAndFlows({
                     return (
                       <div
                         key={`deval-${month}`}
-                        className="rounded-md border border-slate-200/80 bg-white p-1.5"
+                        className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1.5"
                       >
                         <label
                           htmlFor={`drawer-deval-${month}`}
-                          className="block font-mono text-[10px] font-semibold text-slate-500"
+                          className="block font-mono text-[10px] font-semibold text-[var(--ink-muted)]"
                         >
                           {formatMonthLabel(month)}
                         </label>
@@ -899,27 +899,27 @@ export function BondOverridesAndFlows({
         {usesLongTerm && (usesCer || usesTamar || usesFx) && (
           <div
             id="drawer-long-term-overrides"
-            className="border-t border-slate-200/80 pt-3 space-y-2"
+            className="border-t border-[var(--border-hairline)] pt-3 space-y-2"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 Override Largo Plazo (&gt;12m)
               </span>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-[var(--ink-muted)]">
                 Aplica desde {longTermStartLabel} hasta el vencimiento
               </span>
             </div>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               {usesCer && (
-                <div className="rounded-lg border border-slate-200/80 bg-white p-2.5">
+                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2.5">
                   <div className="flex items-center justify-between gap-1">
                     <label
                       htmlFor="override-lt-inflation"
-                      className="text-[10px] font-semibold uppercase tracking-wider text-slate-500"
+                      className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
                     >
                       IPC LP (%/mes)
                     </label>
-                    <span className="font-mono text-[10px] text-slate-400">
+                    <span className="font-mono text-[10px] text-[var(--ink-muted)]">
                       Global{" "}
                       {formatNumberAR(
                         globalScenario.longTerm.inflationMonthlyPct,
@@ -960,15 +960,15 @@ export function BondOverridesAndFlows({
               )}
 
               {usesTamar && (
-                <div className="rounded-lg border border-slate-200/80 bg-white p-2.5">
+                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2.5">
                   <div className="flex items-center justify-between gap-1">
                     <label
                       htmlFor="override-lt-tamar"
-                      className="text-[10px] font-semibold uppercase tracking-wider text-slate-500"
+                      className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
                     >
                       TAMAR LP (TNA)
                     </label>
-                    <span className="font-mono text-[10px] text-slate-400">
+                    <span className="font-mono text-[10px] text-[var(--ink-muted)]">
                       Global{" "}
                       {formatNumberAR(globalScenario.longTerm.tamarTNA, 1)}%
                     </span>
@@ -1004,15 +1004,15 @@ export function BondOverridesAndFlows({
               )}
 
               {usesFx && (
-                <div className="rounded-lg border border-slate-200/80 bg-white p-2.5">
+                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2.5">
                   <div className="flex items-center justify-between gap-1">
                     <label
                       htmlFor="override-lt-deval"
-                      className="text-[10px] font-semibold uppercase tracking-wider text-slate-500"
+                      className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
                     >
                       Deval A3500 LP
                     </label>
-                    <span className="font-mono text-[10px] text-slate-400">
+                    <span className="font-mono text-[10px] text-[var(--ink-muted)]">
                       Global{" "}
                       {formatNumberAR(
                         globalScenario.longTerm.devalMonthlyPct,
@@ -1058,25 +1058,25 @@ export function BondOverridesAndFlows({
       {/* Gráfico y tabla de Flujos Proyectados fecha por fecha */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
-            <CalendarClock className="h-3.5 w-3.5 text-[#0F4C81]" />
+          <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+            <CalendarClock className="h-3.5 w-3.5 text-[var(--brand-accent)]" />
             Flujos Proyectados (fecha por fecha · {displayCurrency})
           </h3>
-          <span className="font-mono text-[11px] text-slate-400">
+          <span className="font-mono text-[11px] text-[var(--ink-muted)]">
             T+1: {formatDateAR(valuation.settlementDate)}
           </span>
         </div>
 
         {valuation.projectedFlows.length > 0 && (
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-3">
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
             <BondFlowsChart valuation={valuation} />
           </div>
         )}
 
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
+        <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)]">
           <table className="w-full min-w-[540px] border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 <th className="px-3 py-2.5">Fecha</th>
                 <th className="px-3 py-2.5 text-right">Días (T+1)</th>
                 <th className="px-3 py-2.5">Proyección</th>
@@ -1085,7 +1085,7 @@ export function BondOverridesAndFlows({
                 <th className="px-3 py-2.5 text-right">Valor Presente</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200/75 bg-white">
+            <tbody className="divide-y divide-[var(--border-hairline)] bg-[var(--surface-panel)]">
               {(valuation.exCouponFlows ?? []).map((flow) => (
                 <tr
                   key={`ex-${flow.date}-${flow.label}`}
@@ -1121,7 +1121,7 @@ export function BondOverridesAndFlows({
               {valuation.projectedFlows.map((flow) => (
                 <tr key={`${flow.date}-${flow.label}`}>
                   <td className="px-3 py-3 align-top">
-                    <div className="font-mono font-semibold text-slate-900">
+                    <div className="font-mono font-semibold text-[var(--ink-primary)]">
                       {formatDateAR(flow.date)}
                     </div>
                     {flow.paymentDate && flow.paymentDate !== flow.date && (
@@ -1129,33 +1129,33 @@ export function BondOverridesAndFlows({
                         Pago hábil: {formatDateAR(flow.paymentDate)}
                       </div>
                     )}
-                    <div className="mt-0.5 text-[11px] text-slate-500">
+                    <div className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
                       {flow.label}
                     </div>
                   </td>
-                  <td className="px-3 py-3 text-right align-top font-mono tabular-nums text-slate-600">
+                  <td className="px-3 py-3 text-right align-top font-mono tabular-nums text-[var(--ink-secondary)]">
                     {flow.daysFromSettlement}
                   </td>
-                  <td className="px-3 py-3 align-top font-mono text-[11px] text-slate-600">
+                  <td className="px-3 py-3 align-top font-mono text-[11px] text-[var(--ink-secondary)]">
                     {flow.projectionDetail}
                     <CerFlowAudit flow={flow} />
                   </td>
                   <td className="px-3 py-3 text-right align-top">
-                    <div className="font-mono font-semibold tabular-nums text-slate-900">
+                    <div className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
                       {formatMoney(flow.nominalAmount, displayCurrency)}
                     </div>
                     {flow.nominalPrincipal > 0.005 &&
                       flow.nominalCoupon > 0.005 && (
-                        <div className="mt-0.5 whitespace-nowrap font-mono text-[10px] tabular-nums text-slate-400">
+                        <div className="mt-0.5 whitespace-nowrap font-mono text-[10px] tabular-nums text-[var(--ink-muted)]">
                           A {formatMoney(flow.nominalPrincipal, displayCurrency)} · C{" "}
                           {formatMoney(flow.nominalCoupon, displayCurrency)}
                         </div>
                       )}
                   </td>
-                  <td className="px-3 py-3 text-right align-top font-mono tabular-nums text-slate-500">
+                  <td className="px-3 py-3 text-right align-top font-mono tabular-nums text-[var(--ink-muted)]">
                     {flow.discountFactor.toFixed(4)}
                   </td>
-                  <td className="px-3 py-3 text-right align-top font-mono font-bold tabular-nums text-[#0F4C81]">
+                  <td className="px-3 py-3 text-right align-top font-mono font-bold tabular-nums text-[var(--brand-accent)]">
                     {formatMoney(flow.presentValue, displayCurrency)}
                   </td>
                 </tr>
@@ -1165,7 +1165,7 @@ export function BondOverridesAndFlows({
                 <tr>
                   <td
                     colSpan={6}
-                    className="px-3 py-6 text-center text-slate-500"
+                    className="px-3 py-6 text-center text-[var(--ink-muted)]"
                   >
                     Sin flujos futuros posteriores a la fecha de liquidación T+1.
                   </td>
@@ -1174,17 +1174,17 @@ export function BondOverridesAndFlows({
             </tbody>
             {valuation.projectedFlows.length > 0 && (
               <tfoot>
-                <tr className="border-t border-slate-200 bg-slate-50/90 font-semibold">
-                  <td colSpan={3} className="px-3 py-2.5 text-slate-700">
+                <tr className="border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)] font-semibold">
+                  <td colSpan={3} className="px-3 py-2.5 text-[var(--ink-secondary)]">
                     Total proyectado
                   </td>
-                  <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-900">
+                  <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[var(--ink-primary)]">
                     {formatMoney(valuation.totalNominalFlow, displayCurrency)}
                   </td>
-                  <td className="px-3 py-2.5 text-right font-mono text-slate-400">
+                  <td className="px-3 py-2.5 text-right font-mono text-[var(--ink-muted)]">
                     —
                   </td>
-                  <td className="px-3 py-2.5 text-right font-mono font-bold tabular-nums text-slate-900">
+                  <td className="px-3 py-2.5 text-right font-mono font-bold tabular-nums text-[var(--ink-primary)]">
                     {formatMoney(valuation.presentValue, displayCurrency)}
                   </td>
                 </tr>

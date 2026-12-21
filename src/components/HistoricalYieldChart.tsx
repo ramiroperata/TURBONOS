@@ -20,7 +20,7 @@ import type {
 import { sliceSeriesByRange } from "@/engine/historyEngine";
 import { formatNumberAR, formatShortDateAR } from "@/lib/format";
 
-const LINE_COLORS = ["#0F172A", "#2563EB", "#0D9488", "#D97706"];
+const LINE_COLORS = ["var(--ink-primary)", "#2563EB", "#0D9488", "#D97706"];
 
 interface HistoricalYieldChartProps {
   title?: string;
@@ -100,10 +100,10 @@ export function HistoricalYieldChart({
   if (tickers.length === 0 || chartData.length === 0) return null;
 
   return (
-    <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5 space-y-3">
+    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-sm font-bold tracking-tight text-slate-900">
+          <h3 className="text-sm font-bold tracking-tight text-[var(--ink-primary)]">
             {title}
           </h3>
           <span
@@ -117,14 +117,14 @@ export function HistoricalYieldChart({
                 ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                 : snapshotDays === 0
                   ? "border-amber-300 bg-amber-50 text-amber-800"
-                  : "border-slate-200 bg-slate-50 text-slate-500"
+                  : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]"
             }`}
           >
             {provenanceText}
           </span>
         </div>
 
-        <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+        <div className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
           {(["1M", "3M", "6M", "1A"] as const).map((r) => (
             <button
               key={r}
@@ -132,8 +132,8 @@ export function HistoricalYieldChart({
               onClick={() => setRange(r)}
               className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
                 range === r
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
+                  ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
               }`}
             >
               {r}
@@ -143,14 +143,14 @@ export function HistoricalYieldChart({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+        <div className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setMode("yield")}
             className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
               mode === "yield"
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-500 hover:text-slate-800"
+                ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
             }`}
           >
             {metricLabel}
@@ -160,8 +160,8 @@ export function HistoricalYieldChart({
             onClick={() => setMode("spread")}
             className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
               mode === "spread"
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-500 hover:text-slate-800"
+                ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
             }`}
           >
             Contra su curva (pb)
@@ -181,7 +181,7 @@ export function HistoricalYieldChart({
                   className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold transition-colors cursor-pointer ${
                     isSelected
                       ? "border-transparent text-white"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                      : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                   }`}
                   style={
                     isSelected
@@ -204,12 +204,12 @@ export function HistoricalYieldChart({
           const val = lastPt?.[tk];
           const stats = statsByTicker?.[tk];
           return (
-            <span key={tk} className="inline-flex items-center gap-1.5 text-slate-700">
+            <span key={tk} className="inline-flex items-center gap-1.5 text-[var(--ink-secondary)]">
               <span
                 className="h-2 w-2 rounded-full"
                 style={{ backgroundColor: LINE_COLORS[idx % LINE_COLORS.length] }}
               />
-              <strong className="text-slate-900">{tk}</strong>
+              <strong className="text-[var(--ink-primary)]">{tk}</strong>
               {typeof val === "number" && (
                 <span>
                   {mode === "yield"
@@ -218,7 +218,7 @@ export function HistoricalYieldChart({
                 </span>
               )}
               {mode === "yield" && stats?.percentile1Y !== null && stats?.percentile1Y !== undefined && (
-                <span className="text-[10px] text-slate-400">
+                <span className="text-[10px] text-[var(--ink-muted)]">
                   (P{Math.round(stats.percentile1Y)})
                 </span>
               )}
@@ -233,19 +233,19 @@ export function HistoricalYieldChart({
             data={chartData}
             margin={{ top: 8, right: 16, left: -8, bottom: 2 }}
           >
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-hairline)" />
             <XAxis
               dataKey="date"
               minTickGap={36}
-              tick={{ fontSize: 10, fill: "#64748B", fontFamily: "var(--font-mono)" }}
+              tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
               tickLine={false}
-              axisLine={{ stroke: "#CBD5E1" }}
+              axisLine={{ stroke: "var(--border-strong)" }}
               tickFormatter={(d: string) => formatShortDateAR(d).replace(/ \d{2}$/, "")}
             />
             <YAxis
               orientation="right"
               domain={["auto", "auto"]}
-              tick={{ fontSize: 10, fill: "#64748B", fontFamily: "var(--font-mono)" }}
+              tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
               tickLine={false}
               axisLine={false}
               tickFormatter={(v: number) =>
@@ -253,14 +253,14 @@ export function HistoricalYieldChart({
               }
             />
             {mode === "spread" && (
-              <ReferenceLine y={0} stroke="#94A3B8" strokeDasharray="3 3" />
+              <ReferenceLine y={0} stroke="var(--ink-muted)" strokeDasharray="3 3" />
             )}
             <Tooltip
               content={({ active, payload, label }) => {
                 if (!active || !payload || payload.length === 0) return null;
                 return (
-                  <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md font-mono tabular-nums">
-                    <div className="font-semibold text-slate-900 mb-1">
+                  <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums">
+                    <div className="font-semibold text-[var(--ink-primary)] mb-1">
                       {formatShortDateAR(String(label))}
                     </div>
                     {payload.map((entry) => {

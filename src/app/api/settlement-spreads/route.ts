@@ -6,6 +6,7 @@ import {
   normalizePrimaryRestBook,
   normalizeTickerParam,
 } from "@/lib/primaryConnector";
+import { withRateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -133,7 +134,7 @@ async function fetchBymaSettlementLegs(ticker: string): Promise<{
   return { ci, t24 };
 }
 
-export async function GET(req: Request) {
+async function handleGet(req: Request) {
   const url = new URL(req.url);
   const ticker = normalizeTickerParam(url.searchParams.get("ticker") ?? "AL30");
   if (!ticker) {
@@ -187,3 +188,6 @@ export async function GET(req: Request) {
   };
   return NextResponse.json(payload, { status: 200, headers });
 }
+
+/** Rate limit por IP: 60 consultas cada 60 s (ver src/lib/rateLimit.ts). */
+export const GET = withRateLimit({ routeKey: "settlement-spreads", limit: 60, windowSec: 60 }, handleGet);

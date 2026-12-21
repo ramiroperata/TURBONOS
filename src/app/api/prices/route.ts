@@ -32,6 +32,7 @@ import type {
   PricesApiResponse,
   ProvincialBondItem,
 } from "@/types/turbonos";
+import { withRateLimit } from "@/lib/rateLimit";
 
 export const revalidate = 15;
 
@@ -179,7 +180,7 @@ async function fetchPrimaryQuotes(signal: AbortSignal): Promise<ProviderFetchRes
   return { quotes };
 }
 
-export async function GET() {
+async function handleGet() {
   const providers: PriceProvider[] = [
     { source: "PRIMARY", enabled: readPrimaryEnv() !== null, fetchQuotes: fetchPrimaryQuotes },
     { source: "DATA912", enabled: true, fetchQuotes: fetchData912Quotes },
@@ -243,3 +244,6 @@ export async function GET() {
     },
   });
 }
+
+/** Rate limit por IP: 60 consultas cada 60 s (ver src/lib/rateLimit.ts). */
+export const GET = withRateLimit({ routeKey: "prices", limit: 60, windowSec: 60 }, handleGet);

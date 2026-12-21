@@ -294,7 +294,7 @@ export function SyntheticsView({
       {/* 1. Bloque superior colapsable — Curva ROFEX y Spot A3500 */}
       <section
         aria-label="Curva de futuros ROFEX DLR y tipo de cambio Spot A3500"
-        className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+        className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
           <button
@@ -304,15 +304,15 @@ export function SyntheticsView({
             onClick={() => setIsCurveOpen((prev) => !prev)}
             className="group flex flex-1 items-center gap-3 text-left cursor-pointer focus:outline-none"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition-colors group-hover:text-[#0F4C81]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)] transition-colors group-hover:text-[var(--brand-accent)]">
               <SlidersHorizontal className="h-4 w-4" />
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-semibold tracking-tight text-slate-900">
+                <h2 className="text-sm font-semibold tracking-tight text-[var(--ink-primary)]">
                   Curva ROFEX (DLR) y Spot A3500
                 </h2>
-                <span className="rounded-md border border-slate-200 bg-slate-100/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-muted)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-secondary)]">
                   {rofexData.source === "matbarofex"
                     ? "A3 / Matba Rofex"
                     : "Defaults editables"}
@@ -324,29 +324,29 @@ export function SyntheticsView({
                 )}
               </div>
 
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--ink-muted)]">
                 <span>
                   A3500{" "}
-                  <strong className="font-mono font-semibold tabular-nums text-slate-800">
+                  <strong className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
                     ${formatNumberAR(appliedRofex.spotA3500, 2)}
                   </strong>{" "}
-                  <span className="font-mono text-[10px] text-slate-400">
+                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
                     ({formatDateAR(rofexData.spotA3500.date)})
                   </span>
                 </span>
-                <span className="text-slate-300">|</span>
+                <span className="text-[var(--ink-muted)]">|</span>
                 <span>
                   Contratos{" "}
-                  <strong className="font-mono font-semibold text-slate-800">
+                  <strong className="font-mono font-semibold text-[var(--ink-primary)]">
                     {curvePoints.length}
                   </strong>
                 </span>
                 {frontFuture && (
                   <>
-                    <span className="text-slate-300">|</span>
+                    <span className="text-[var(--ink-muted)]">|</span>
                     <span>
                       Front {frontFuture.symbol}{" "}
-                      <strong className="font-mono font-semibold text-slate-800">
+                      <strong className="font-mono font-semibold text-[var(--ink-primary)]">
                         ${formatNumberAR(frontFuture.midPrice, 2)}
                       </strong>{" "}
                       <span className="font-mono text-[11px] text-violet-700">
@@ -355,8 +355,8 @@ export function SyntheticsView({
                     </span>
                   </>
                 )}
-                <span className="text-slate-300">|</span>
-                <span className="font-mono text-[11px] text-slate-400">
+                <span className="text-[var(--ink-muted)]">|</span>
+                <span className="font-mono text-[11px] text-[var(--ink-muted)]">
                   Act. {formatTimeAR(rofexData.updatedAt)}
                 </span>
               </div>
@@ -368,9 +368,9 @@ export function SyntheticsView({
               id="btn-paste-rofex"
               type="button"
               onClick={() => setIsPasteOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
             >
-              <ClipboardPaste className="h-3.5 w-3.5 text-[#0F4C81]" />
+              <ClipboardPaste className="h-3.5 w-3.5 text-[var(--brand-accent)]" />
               Pegar desde Excel
             </button>
 
@@ -382,7 +382,7 @@ export function SyntheticsView({
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 appliedRofex.hasAnyOverride
                   ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 cursor-pointer"
-                  : "border-slate-200/70 bg-slate-50 text-slate-400 cursor-not-allowed"
+                  : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)] cursor-not-allowed"
               }`}
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -392,7 +392,7 @@ export function SyntheticsView({
             <button
               type="button"
               onClick={() => setIsCurveOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
             >
               {isCurveOpen ? (
                 <>
@@ -410,17 +410,17 @@ export function SyntheticsView({
         </div>
 
         {isCurveOpen && (
-          <div className="border-t border-slate-200/80 px-4 py-4 sm:px-5 space-y-4">
+          <div className="border-t border-[var(--border-hairline)] px-4 py-4 sm:px-5 space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
-              <div className="w-full max-w-xs rounded-lg border border-slate-200/80 bg-slate-50/60 p-3">
+              <div className="w-full max-w-xs rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="synth-spot-a3500"
-                    className="text-[11px] font-semibold uppercase tracking-wider text-slate-600"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]"
                   >
                     Spot Mayorista A3500 ($)
                   </label>
-                  <span className="font-mono text-[10px] text-slate-400">
+                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
                     BCRA {formatDateAR(rofexData.spotA3500.date)}
                   </span>
                 </div>
@@ -442,15 +442,15 @@ export function SyntheticsView({
                 </div>
               </div>
 
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-[var(--ink-muted)]">
                 Base T+1: <strong className="font-mono">{formatDateAR(settlementDateISO)}</strong> · Convención <strong>ACT/365</strong> · Todos los cambios se guardan en este navegador.
               </p>
             </div>
 
-            <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <div className="overflow-x-auto rounded-lg border border-[var(--border-hairline)]">
               <table className="w-full min-w-[760px] border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/90 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                     <th className="px-3 py-2">Contrato</th>
                     <th className="px-2 py-2 text-right">Vencimiento</th>
                     <th className="px-2 py-2 text-right">Días</th>
@@ -462,16 +462,16 @@ export function SyntheticsView({
                     <th className="px-3 py-2 text-right">Pase Forward Mens.</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
                   {curvePoints.map((pt) => (
-                    <tr key={pt.symbol} className="hover:bg-slate-50/80">
-                      <td className="px-3 py-1.5 font-bold text-slate-900">
+                    <tr key={pt.symbol} className="hover:bg-[var(--surface-hover)]">
+                      <td className="px-3 py-1.5 font-bold text-[var(--ink-primary)]">
                         {pt.symbol}
                       </td>
-                      <td className="px-2 py-1.5 text-right text-slate-500">
+                      <td className="px-2 py-1.5 text-right text-[var(--ink-muted)]">
                         {formatDateAR(pt.maturityDate)}
                       </td>
-                      <td className="px-2 py-1.5 text-right text-slate-500">
+                      <td className="px-2 py-1.5 text-right text-[var(--ink-muted)]">
                         {pt.days}
                       </td>
                       <td className="px-2 py-1.5 w-28 text-right">
@@ -498,19 +498,19 @@ export function SyntheticsView({
                           className="px-1.5 py-0.5 text-right text-xs font-semibold"
                         />
                       </td>
-                      <td className="px-2 py-1.5 text-right text-slate-700">
+                      <td className="px-2 py-1.5 text-right text-[var(--ink-secondary)]">
                         {formatPct(pt.directDevalPct, 2)}
                       </td>
-                      <td className="px-2 py-1.5 text-right text-slate-700">
+                      <td className="px-2 py-1.5 text-right text-[var(--ink-secondary)]">
                         {formatPct(pt.impliedTnaPct, 2)}
                       </td>
                       <td className="px-2 py-1.5 text-right font-semibold text-violet-700">
                         {formatPct(pt.impliedTeaPct, 2)}
                       </td>
-                      <td className="px-2 py-1.5 text-right text-slate-700">
+                      <td className="px-2 py-1.5 text-right text-[var(--ink-secondary)]">
                         {formatPct(pt.impliedTemPct, 2)}
                       </td>
-                      <td className="px-3 py-1.5 text-right font-semibold text-[#0F4C81]">
+                      <td className="px-3 py-1.5 text-right font-semibold text-[var(--brand-accent)]">
                         {formatPct(pt.monthlyForwardPassPct, 2)}
                       </td>
                     </tr>
@@ -525,10 +525,10 @@ export function SyntheticsView({
       {/* 2. Barra de controles de estrategia */}
       <section
         aria-label="Controles de estrategia sintética"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-5"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-5"
       >
         <div
-          className="inline-flex flex-wrap items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
+          className="inline-flex flex-wrap items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
           role="tablist"
           aria-label="Modo de sintético"
         >
@@ -543,8 +543,8 @@ export function SyntheticsView({
             }}
             className={`rounded-md px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
               mode === "SYNTHETIC_FIXED"
-                ? "bg-[#0F4C81] text-white shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
+                ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
+                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
             }`}
           >
             Sintético Tasa Fija (Long DL + Short DLR)
@@ -561,7 +561,7 @@ export function SyntheticsView({
             className={`rounded-md px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
               mode === "SYNTHETIC_DL"
                 ? "bg-amber-600 text-white shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
+                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
             }`}
           >
             Sintético Dollar-Linked (Long LECAP + Long DLR)
@@ -571,7 +571,7 @@ export function SyntheticsView({
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
           {/* Toggle Interpolado vs Contrato cercano */}
           <div
-            className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+            className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5"
             role="group"
             aria-label="Emparejamiento de futuro DLR"
           >
@@ -581,8 +581,8 @@ export function SyntheticsView({
               onClick={() => setMatchMode("interpolated")}
               className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                 matchMode === "interpolated"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
+                  ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
               }`}
             >
               Interpolado
@@ -593,8 +593,8 @@ export function SyntheticsView({
               onClick={() => setMatchMode("nearest")}
               className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                 matchMode === "nearest"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
+                  ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
               }`}
             >
               Contrato más cercano
@@ -603,7 +603,7 @@ export function SyntheticsView({
 
           {/* Toggle Ejecutables vs Mid */}
           <div
-            className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+            className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5"
             role="group"
             aria-label="Base de precios"
           >
@@ -614,7 +614,7 @@ export function SyntheticsView({
               className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                 priceBasis === "executable"
                   ? "bg-emerald-600 text-white shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
               }`}
             >
               Puntas Ejecutables
@@ -625,8 +625,8 @@ export function SyntheticsView({
               onClick={() => setPriceBasis("mid")}
               className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                 priceBasis === "mid"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
+                  ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
               }`}
             >
               Mid
@@ -634,10 +634,10 @@ export function SyntheticsView({
           </div>
 
           {/* Comisiones (bps) */}
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1">
+          <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1">
             <label
               htmlFor="synth-commission-bps"
-              className="text-[11px] font-medium text-slate-600 whitespace-nowrap"
+              className="text-[11px] font-medium text-[var(--ink-secondary)] whitespace-nowrap"
             >
               Comisión
             </label>
@@ -654,15 +654,15 @@ export function SyntheticsView({
                 className="px-1.5 py-0.5 text-right text-xs font-semibold"
               />
             </div>
-            <span className="font-mono text-[10px] text-slate-400">bps</span>
+            <span className="font-mono text-[10px] text-[var(--ink-muted)]">bps</span>
           </div>
 
           {/* Costo de la garantía ROFEX */}
           <div
-            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1"
+            className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1"
             title="La garantía inmovilizada en ROFEX resigna su rendimiento hasta el vencimiento. Poné 0% de costo si la integrás aforando el mismo bono comprado."
           >
-            <label htmlFor="synth-margin-pct" className="text-[11px] font-medium text-slate-600 whitespace-nowrap">
+            <label htmlFor="synth-margin-pct" className="text-[11px] font-medium text-[var(--ink-secondary)] whitespace-nowrap">
               Garantía
             </label>
             <div className="w-12">
@@ -678,7 +678,7 @@ export function SyntheticsView({
                 className="px-1.5 py-0.5 text-right text-xs font-semibold"
               />
             </div>
-            <span className="font-mono text-[10px] text-slate-400">% a</span>
+            <span className="font-mono text-[10px] text-[var(--ink-muted)]">% a</span>
             <div className="w-14">
               <NumericInput
                 id="synth-collateral-tna"
@@ -693,7 +693,7 @@ export function SyntheticsView({
                 ariaLabel="Costo de oportunidad de la garantía (TNA)"
               />
             </div>
-            <span className="font-mono text-[10px] text-slate-400">% TNA</span>
+            <span className="font-mono text-[10px] text-[var(--ink-muted)]">% TNA</span>
           </div>
         </div>
       </section>
@@ -701,23 +701,23 @@ export function SyntheticsView({
       {/* 3. Gráfico comparativo */}
       <section
         aria-label="Gráfico comparativo de curva directa vs sintética"
-        className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-5 space-y-3"
+        className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-5 space-y-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <BarChart3 className="h-4 w-4 text-[#0F4C81]" />
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+            <BarChart3 className="h-4 w-4 text-[var(--brand-accent)]" />
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
               {mode === "SYNTHETIC_FIXED"
                 ? "Curva LECAP / BONCAP directa vs. Sintético Tasa Fija"
                 : "Curva Dollar-Linked directa vs. Sintético Dollar-Linked"}
             </h3>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--ink-muted)]">
             <span className="inline-flex items-center gap-1.5">
               <span
                 className={`h-0.5 w-4 ${
-                  mode === "SYNTHETIC_FIXED" ? "bg-slate-600" : "bg-amber-600"
+                  mode === "SYNTHETIC_FIXED" ? "bg-[var(--ink-muted)]" : "bg-amber-600"
                 }`}
               />
               {mode === "SYNTHETIC_FIXED"
@@ -732,15 +732,15 @@ export function SyntheticsView({
             </span>
 
             {mode === "SYNTHETIC_FIXED" && (
-              <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5">
+              <div className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5">
                 <button
                   id="synth-chart-tem"
                   type="button"
                   onClick={() => setRateMetric("tem")}
                   className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold cursor-pointer ${
                     rateMetric === "tem"
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
                   TEM %
@@ -751,8 +751,8 @@ export function SyntheticsView({
                   onClick={() => setRateMetric("tea")}
                   className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold cursor-pointer ${
                     rateMetric === "tea"
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
                   TEA %
@@ -772,7 +772,7 @@ export function SyntheticsView({
                 <CartesianGrid
                   strokeDasharray="3 3"
                   vertical={false}
-                  stroke="#E2E8F0"
+                  stroke="var(--border-hairline)"
                 />
                 <XAxis
                   type="number"
@@ -780,17 +780,17 @@ export function SyntheticsView({
                   domain={["dataMin - 15", "dataMax + 15"]}
                   tick={{
                     fontSize: 11,
-                    fill: "#64748B",
+                    fill: "var(--ink-muted)",
                     fontFamily: "var(--font-mono)",
                   }}
                   tickLine={false}
-                  axisLine={{ stroke: "#CBD5E1" }}
+                  axisLine={{ stroke: "var(--border-strong)" }}
                   tickFormatter={(v: number) => `${v}d`}
                 />
                 <YAxis
                   tick={{
                     fontSize: 11,
-                    fill: "#64748B",
+                    fill: "var(--ink-muted)",
                     fontFamily: "var(--font-mono)",
                   }}
                   tickLine={false}
@@ -802,12 +802,12 @@ export function SyntheticsView({
                     if (!active || !payload || payload.length === 0) return null;
                     const p = payload[0].payload as UnifiedChartPoint;
                     return (
-                      <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md font-mono tabular-nums space-y-1">
-                        <div className="font-bold text-slate-900">
+                      <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums space-y-1">
+                        <div className="font-bold text-[var(--ink-primary)]">
                           Plazo: {p.days} días
                         </div>
                         {p.directRate !== null && (
-                          <div className="flex justify-between gap-4 text-slate-700">
+                          <div className="flex justify-between gap-4 text-[var(--ink-secondary)]">
                             <span>{p.directLabel ?? "Directo"}</span>
                             <span className="font-semibold">
                               {formatPct(p.directRate, 2)}{" "}
@@ -825,7 +825,7 @@ export function SyntheticsView({
                           </div>
                         )}
                         {p.spreadBps !== null && (
-                          <div className="flex justify-between gap-4 border-t border-slate-100 pt-1 text-[#0F4C81]">
+                          <div className="flex justify-between gap-4 border-t border-[var(--border-hairline)] pt-1 text-[var(--brand-accent)]">
                             <span>Spread neto</span>
                             <span className="font-bold">
                               {p.spreadBps > 0 ? "+" : ""}
@@ -845,7 +845,7 @@ export function SyntheticsView({
                       ? "Curva LECAP/BONCAP"
                       : "Curva DL directa"
                   }
-                  stroke={mode === "SYNTHETIC_FIXED" ? "#475569" : "#D97706"}
+                  stroke={mode === "SYNTHETIC_FIXED" ? "var(--ink-secondary)" : "#D97706"}
                   strokeWidth={2}
                   dot={{ r: 3.5 }}
                   connectNulls
@@ -857,7 +857,7 @@ export function SyntheticsView({
                   name="Sintético neto"
                   stroke="#059669"
                   strokeWidth={0}
-                  dot={{ r: 5.5, fill: "#059669", stroke: "#FFFFFF", strokeWidth: 1.5 }}
+                  dot={{ r: 5.5, fill: "#059669", stroke: "var(--surface-panel)", strokeWidth: 1.5 }}
                   activeDot={{ r: 7, fill: "#047857" }}
                   connectNulls={false}
                   isAnimationActive={false}
@@ -866,7 +866,7 @@ export function SyntheticsView({
             </ResponsiveContainer>
           </div>
         ) : (
-          <div className="flex h-[200px] items-center justify-center text-xs text-slate-400">
+          <div className="flex h-[200px] items-center justify-center text-xs text-[var(--ink-muted)]">
             No hay suficientes cotizaciones para graficar la curva en este modo.
           </div>
         )}
@@ -875,19 +875,19 @@ export function SyntheticsView({
       {/* 4. Tabla principal de oportunidades */}
       <section
         aria-label="Tabla de oportunidades sintéticas"
-        className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden"
+        className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 px-4 py-3 text-xs sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3 text-xs sm:px-5">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-slate-900">
+            <span className="font-semibold text-[var(--ink-primary)]">
               {rows.length} oportunidades evaluadas
             </span>
-            <span className="text-slate-300">|</span>
+            <span className="text-[var(--ink-muted)]">|</span>
             <span className="font-medium text-emerald-700">
               {positiveCount} con arbitraje neto positivo
             </span>
           </div>
-          <span className="text-[11px] text-slate-400">
+          <span className="text-[11px] text-[var(--ink-muted)]">
             Ordenado por Spread (bps) ↓ · Clic en una fila para calcular armado
           </span>
         </div>
@@ -895,7 +895,7 @@ export function SyntheticsView({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[980px] border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/90 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 <th className="py-2.5 pl-4 pr-2 sm:pl-5">Bono</th>
                 <th className="px-2 py-2.5 text-right">Vto</th>
                 <th className="px-2 py-2.5">Futuro DLR</th>
@@ -911,7 +911,7 @@ export function SyntheticsView({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200/75 font-mono tabular-nums">
+            <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
               {rows.map((r) => {
                 const isPositive = (r.spreadBps ?? 0) > 0;
                 const hasMismatch = r.mismatchDays !== 0;
@@ -932,32 +932,32 @@ export function SyntheticsView({
                     className={`cursor-pointer transition-colors focus:outline-none focus:bg-sky-50/70 ${
                       isPositive
                         ? "bg-emerald-50/15 hover:bg-emerald-50/40 shadow-[inset_3px_0_0_#059669]"
-                        : "bg-white hover:bg-slate-50/90"
+                        : "bg-[var(--surface-panel)] hover:bg-[var(--surface-hover)]"
                     }`}
                   >
                     <td className="py-3 pl-4 pr-2 sm:pl-5 font-sans">
-                      <div className="font-mono text-sm font-bold text-slate-900">
+                      <div className="font-mono text-sm font-bold text-[var(--ink-primary)]">
                         {r.bondTicker}
                       </div>
-                      <div className="max-w-[180px] truncate text-[10px] text-slate-500">
+                      <div className="max-w-[180px] truncate text-[10px] text-[var(--ink-muted)]">
                         {r.bondName}
                       </div>
                     </td>
 
                     <td className="px-2 py-3 text-right">
-                      <div className="text-slate-800 font-medium">
+                      <div className="text-[var(--ink-primary)] font-medium">
                         {formatDateAR(r.maturityDate)}
                       </div>
-                      <div className="text-[10px] text-slate-400">
+                      <div className="text-[10px] text-[var(--ink-muted)]">
                         {r.days} d
                       </div>
                     </td>
 
                     <td className="px-2 py-3">
-                      <div className="font-semibold text-slate-800">
+                      <div className="font-semibold text-[var(--ink-primary)]">
                         {r.futureLabel}
                       </div>
-                      <div className="text-[10px] text-slate-400">
+                      <div className="text-[10px] text-[var(--ink-muted)]">
                         {r.isInterpolated
                           ? `Ref: ${r.futureSymbol}`
                           : formatDateAR(r.futureMaturityDate)}
@@ -975,7 +975,7 @@ export function SyntheticsView({
                           {r.mismatchDays > 0 ? `+${r.mismatchDays}` : r.mismatchDays}d
                         </span>
                       ) : (
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">
+                        <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)]">
                           0d
                         </span>
                       )}
@@ -983,7 +983,7 @@ export function SyntheticsView({
 
                     <td className="px-2 py-3 text-right">
                       <div
-                        className="font-semibold text-slate-900"
+                        className="font-semibold text-[var(--ink-primary)]"
                         title={
                           r.bondPriceWasNormalized
                             ? `Cotización cruda ${formatMoney(r.bondPriceRaw, "ARS")} ÷ 100 → ${formatMoney(r.bondPriceUnit, "ARS")} por USD 1 VN`
@@ -992,7 +992,7 @@ export function SyntheticsView({
                       >
                         ${formatNumberAR(r.bondPriceUnit, 2)}
                       </div>
-                      <div className="text-[10px] text-slate-400">
+                      <div className="text-[10px] text-[var(--ink-muted)]">
                         {r.bondPriceWasNormalized
                           ? "norm. ÷100"
                           : r.mode === "SYNTHETIC_FIXED"
@@ -1003,30 +1003,30 @@ export function SyntheticsView({
                     </td>
 
                     <td className="px-2 py-3 text-right">
-                      <div className="font-semibold text-slate-900">
+                      <div className="font-semibold text-[var(--ink-primary)]">
                         ${formatNumberAR(r.futurePrice, 2)}
                       </div>
-                      <div className="text-[10px] text-slate-400">
+                      <div className="text-[10px] text-[var(--ink-muted)]">
                         {r.isInterpolated ? "interp." : r.futurePriceField}
                       </div>
                     </td>
 
                     <td className="px-2 py-3 text-right">
-                      <div className="font-bold text-slate-900">
+                      <div className="font-bold text-[var(--ink-primary)]">
                         {formatPct(r.temNetPct, 2)}{" "}
-                        <span className="text-slate-400 font-normal">/</span>{" "}
+                        <span className="text-[var(--ink-muted)] font-normal">/</span>{" "}
                         {formatPct(r.teaNetPct, 2)}
                       </div>
-                      <div className="text-[10px] text-slate-400">
+                      <div className="text-[10px] text-[var(--ink-muted)]">
                         Bruta TEA {formatPct(r.teaGrossPct, 2)}
                       </div>
                     </td>
 
                     <td className="px-2 py-3 text-right">
-                      <div className="font-semibold text-slate-800">
+                      <div className="font-semibold text-[var(--ink-primary)]">
                         {formatPct(r.benchmarkTeaPct, 2)}
                       </div>
-                      <div className="text-[10px] text-slate-400">
+                      <div className="text-[10px] text-[var(--ink-muted)]">
                         {r.benchmarkLabel}
                         {r.benchmarkDaysDiff !== null && r.benchmarkDaysDiff !== 0
                           ? ` (${r.benchmarkDaysDiff > 0 ? "+" : ""}${r.benchmarkDaysDiff}d)`
@@ -1040,14 +1040,14 @@ export function SyntheticsView({
                           className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-bold ${
                             isPositive
                               ? "bg-emerald-600 text-white shadow-xs"
-                              : "bg-slate-100 text-slate-600"
+                              : "bg-[var(--surface-muted)] text-[var(--ink-secondary)]"
                           }`}
                         >
                           {r.spreadBps > 0 ? "+" : ""}
                           {r.spreadBps} bps
                         </span>
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-[var(--ink-muted)]">—</span>
                       )}
                     </td>
                   </tr>
@@ -1058,7 +1058,7 @@ export function SyntheticsView({
                 <tr>
                   <td
                     colSpan={9}
-                    className="px-5 py-10 text-center font-sans text-sm text-slate-500"
+                    className="px-5 py-10 text-center font-sans text-sm text-[var(--ink-muted)]"
                   >
                     No hay bonos con vencimiento cubierto por la curva DLR actual o sin cotización activa.
                   </td>
@@ -1078,26 +1078,26 @@ export function SyntheticsView({
           aria-label="Pegar curva ROFEX desde Excel o Matriz"
         >
           <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[1px]"
             onClick={() => setIsPasteOpen(false)}
           />
           <div
             id="modal-paste-rofex"
-            className="relative z-10 w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-2xl space-y-4"
+            className="relative z-10 w-full max-w-lg rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-5 shadow-2xl space-y-4"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-bold text-[var(--ink-primary)]">
                   Pegar curva DLR desde Excel o Matriz
                 </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
+                <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
                   Pegá líneas con formato <strong>contrato/mes</strong> + <strong>precio</strong> (tabulaciones, coma o punto decimal).
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsPasteOpen(false)}
-                className="rounded-lg border border-slate-200 p-1 text-slate-500 hover:bg-slate-100 cursor-pointer"
+                className="rounded-lg border border-[var(--border-hairline)] p-1 text-[var(--ink-muted)] hover:bg-[var(--surface-hover)] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1109,15 +1109,15 @@ export function SyntheticsView({
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
               placeholder={"DLR/ENE27\t1.670,50\nDLR/FEB27\t1.705,00\nMAR27\t1742.50"}
-              className="w-full rounded-lg border border-slate-300 bg-slate-50 p-3 font-mono text-xs text-slate-900 focus:border-[#0F4C81] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/15"
+              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] p-3 font-mono text-xs text-[var(--ink-primary)] focus:border-[var(--brand-accent)] focus:bg-[var(--surface-panel)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]/15"
             />
 
-            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 text-xs">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-700">
+                <span className="font-semibold text-[var(--ink-secondary)]">
                   Vista previa detectada
                 </span>
-                <span className="font-mono text-[11px] font-bold text-[#0F4C81]">
+                <span className="font-mono text-[11px] font-bold text-[var(--brand-accent)]">
                   {parsedPreview.length}{" "}
                   {parsedPreview.length === 1 ? "contrato" : "contratos"}
                 </span>
@@ -1127,14 +1127,14 @@ export function SyntheticsView({
                   {parsedPreview.map((p) => (
                     <span
                       key={p.symbol}
-                      className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-700"
+                      className="rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-secondary)]"
                     >
                       {p.symbol}: <strong>${formatNumberAR(p.settlement, 2)}</strong>
                     </span>
                   ))}
                 </div>
               ) : (
-                <p className="mt-1 text-[11px] text-slate-400">
+                <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
                   Esperando datos válidos…
                 </p>
               )}
@@ -1144,7 +1144,7 @@ export function SyntheticsView({
               <button
                 type="button"
                 onClick={() => setIsPasteOpen(false)}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
               >
                 Cancelar
               </button>
@@ -1153,7 +1153,7 @@ export function SyntheticsView({
                 type="button"
                 disabled={parsedPreview.length === 0}
                 onClick={handleApplyPastedCurve}
-                className="rounded-lg bg-[#0F4C81] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3A63] disabled:opacity-40 cursor-pointer"
+                className="rounded-lg bg-[var(--brand-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--brand-ink-on)] transition-colors hover:bg-[#0B3A63] disabled:opacity-40 cursor-pointer"
               >
                 Aplicar curva ({parsedPreview.length})
               </button>

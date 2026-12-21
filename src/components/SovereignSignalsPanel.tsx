@@ -28,14 +28,14 @@ interface SovereignSignalsPanelProps {
 }
 
 const cardClass =
-  "rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
+  "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
 const thClass = "px-2 py-2 text-right";
 
 function signalLabel(s: LegislationSignal): { text: string; tone: string } {
   if (s === "to_arg") {
     return {
       text: "Sumar nominales en Ley ARG",
-      tone: "border-sky-200 bg-sky-50 text-[#0F4C81]",
+      tone: "border-sky-200 bg-sky-50 text-[var(--brand-accent)]",
     };
   }
   if (s === "to_ny") {
@@ -44,14 +44,14 @@ function signalLabel(s: LegislationSignal): { text: string; tone: string } {
       tone: "border-amber-200 bg-amber-50 text-amber-800",
     };
   }
-  return { text: "Neutral", tone: "border-slate-200 bg-slate-50 text-slate-500" };
+  return { text: "Neutral", tone: "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]" };
 }
 
 function returnTone(val: number | null): string {
-  if (val === null) return "text-slate-400";
+  if (val === null) return "text-[var(--ink-muted)]";
   if (val > 0.05) return "text-emerald-700";
   if (val < -0.05) return "text-rose-700";
-  return "text-slate-600";
+  return "text-[var(--ink-secondary)]";
 }
 
 export function SovereignSignalsPanel({
@@ -110,16 +110,16 @@ export function SovereignSignalsPanel({
       <section className={cardClass}>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
               Spread de legislación (Ley NY vs Ley ARG)
             </h3>
-            <p className="mt-0.5 text-[11px] text-slate-500">
+            <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
               Spread de TIR de Ley ARG sobre Ley NY (la señal se mide en TIR para que no dependa de
               la duration). Spread alto: vender GD y comprar AL suma nominales. Spread bajo: pasar a
               Ley NY sale barato.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--ink-muted)]">
             <label className="flex items-center gap-1">
               Ley ARG si ≥
               <NumericInput
@@ -158,7 +158,7 @@ export function SovereignSignalsPanel({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 <th className="py-2 pl-3 pr-2 text-left">Par</th>
                 <th className={thClass}>Precio AL</th>
                 <th className={thClass}>Precio GD</th>
@@ -171,10 +171,10 @@ export function SovereignSignalsPanel({
                 <th className="py-2 pl-2 pr-3 text-left">Señal</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[var(--border-hairline)]">
               {legislation.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-4 text-center text-slate-400">
+                  <td colSpan={8} className="py-4 text-center text-[var(--ink-muted)]">
                     Sin precios de pares AL/GD.
                   </td>
                 </tr>
@@ -182,8 +182,8 @@ export function SovereignSignalsPanel({
                 legislation.map((r) => {
                   const sig = signalLabel(r.signal);
                   return (
-                    <tr key={r.arg} className="hover:bg-slate-50">
-                      <td className="py-2 pl-3 pr-2 font-mono font-bold text-slate-900">
+                    <tr key={r.arg} className="hover:bg-[var(--surface-hover)]">
+                      <td className="py-2 pl-3 pr-2 font-mono font-bold text-[var(--ink-primary)]">
                         <button
                           type="button"
                           className="cursor-pointer hover:underline"
@@ -192,22 +192,22 @@ export function SovereignSignalsPanel({
                           {r.ny}/{r.arg}
                         </button>
                       </td>
-                      <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-700">
+                      <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                         {formatMoney(r.argPrice, "USD")}
                       </td>
-                      <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-700">
+                      <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                         {formatMoney(r.nyPrice, "USD")}
                       </td>
-                      <td className="px-2 py-2 text-right font-mono font-semibold tabular-nums text-slate-900">
+                      <td className="px-2 py-2 text-right font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
                         {formatPct(r.priceSpreadPct, 2, true)}
                       </td>
-                      <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-600">
+                      <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                         {r.tirSpreadBps !== null
                           ? `${r.tirSpreadBps > 0 ? "+" : ""}${Math.round(r.tirSpreadBps)} pb`
                           : "—"}
                       </td>
                       <td
-                        className="px-2 py-2 text-right font-mono tabular-nums text-slate-600"
+                        className="px-2 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]"
                         title={
                           r.percentile === null
                             ? `Hacen falta 20 ruedas reales de ambos bonos (hay ${r.historyPoints}).`
@@ -217,7 +217,7 @@ export function SovereignSignalsPanel({
                         {r.percentile !== null ? `P${Math.round(r.percentile)}` : "s/ hist."}
                       </td>
                       <td
-                        className="px-2 py-2 text-right font-mono tabular-nums text-slate-600"
+                        className="px-2 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]"
                         title={
                           r.signal === "to_ny"
                             ? `Vender ${r.arg} y comprar ${r.ny}, neto de costos`
@@ -225,7 +225,7 @@ export function SovereignSignalsPanel({
                         }
                       >
                         {formatPct(r.nominalGainPct, 2, true)}
-                        <span className="ml-1 text-[10px] text-slate-400">
+                        <span className="ml-1 text-[10px] text-[var(--ink-muted)]">
                           {r.signal === "to_ny" ? `${r.arg}→${r.ny}` : `${r.ny}→${r.arg}`}
                         </span>
                       </td>
@@ -243,7 +243,7 @@ export function SovereignSignalsPanel({
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-[11px] text-slate-400">
+        <p className="mt-2 text-[11px] text-[var(--ink-muted)]">
           GD38 y GD41 se rigen por el Indenture 2005 (CACs más exigentes), así que parte de su
           prima es contractual y no revierte. El swap a Ley ARG suma nominales a cambio de asumir
           riesgo jurisdiccional.
@@ -253,17 +253,17 @@ export function SovereignSignalsPanel({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Ratios precio vs paridad */}
         <section className={cardClass}>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
             Ratios entre nodos: precio vs paridad
           </h3>
-          <p className="mt-0.5 mb-3 text-[11px] text-slate-500">
+          <p className="mt-0.5 mb-3 text-[11px] text-[var(--ink-muted)]">
             En bonos amortizables el ratio de precios engaña: los 2029/2030 ya devolvieron capital.
             Compará siempre el ratio de paridades.
           </p>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="py-2 pl-3 pr-2 text-left">Ratio</th>
                   <th className={thClass}>Precio</th>
                   <th className={thClass}>Paridad</th>
@@ -272,26 +272,26 @@ export function SovereignSignalsPanel({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+              <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
                 {parity.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-4 text-center font-sans text-slate-400">
+                    <td colSpan={4} className="py-4 text-center font-sans text-[var(--ink-muted)]">
                       Sin datos.
                     </td>
                   </tr>
                 ) : (
                   parity.map((r) => (
                     <tr key={`${r.a}-${r.b}`}>
-                      <td className="py-2 pl-3 pr-2 font-bold text-slate-900">
+                      <td className="py-2 pl-3 pr-2 font-bold text-[var(--ink-primary)]">
                         {r.a}/{r.b}
                       </td>
-                      <td className="px-2 py-2 text-right text-slate-600">
+                      <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">
                         {formatNumberAR(r.priceRatio, 4)}
                       </td>
-                      <td className="px-2 py-2 text-right text-slate-500">
+                      <td className="px-2 py-2 text-right text-[var(--ink-muted)]">
                         {formatPct(r.parityA, 1)} / {formatPct(r.parityB, 1)}
                       </td>
-                      <td className="py-2 pl-2 pr-3 text-right font-semibold text-slate-900">
+                      <td className="py-2 pl-2 pr-3 text-right font-semibold text-[var(--ink-primary)]">
                         {formatNumberAR(r.parityRatio, 4)}
                       </td>
                     </tr>
@@ -304,10 +304,10 @@ export function SovereignSignalsPanel({
 
         {/* MEP / CCL implícito por especie */}
         <section className={cardClass}>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
             Dólar implícito por especie
           </h3>
-          <p className="mt-0.5 mb-3 text-[11px] text-slate-500">
+          <p className="mt-0.5 mb-3 text-[11px] text-[var(--ink-muted)]">
             {fxDispersion.cheapestMep && fxDispersion.priciestMep ? (
               <>
                 MEP más barato por <strong className="font-mono">{fxDispersion.cheapestMep}</strong>,
@@ -323,8 +323,8 @@ export function SovereignSignalsPanel({
           </p>
           <div className="max-h-72 overflow-auto">
             <table className="w-full border-collapse text-xs">
-              <thead className="sticky top-0 bg-white">
-                <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <thead className="sticky top-0 bg-[var(--surface-panel)]">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="py-2 pl-3 pr-2 text-left">Bono</th>
                   <th className={thClass}>MEP</th>
                   <th className={thClass}>vs med.</th>
@@ -332,17 +332,17 @@ export function SovereignSignalsPanel({
                   <th className="py-2 pl-2 pr-3 text-right">vs med.</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+              <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
                 {fxDispersion.rows.map((r) => (
                   <tr key={r.ticker}>
-                    <td className="py-1.5 pl-3 pr-2 font-bold text-slate-900">{r.ticker}</td>
-                    <td className="px-2 py-1.5 text-right text-slate-700">
+                    <td className="py-1.5 pl-3 pr-2 font-bold text-[var(--ink-primary)]">{r.ticker}</td>
+                    <td className="px-2 py-1.5 text-right text-[var(--ink-secondary)]">
                       {r.mep !== null ? formatMoney(r.mep, "ARS") : "—"}
                     </td>
                     <td className={`px-2 py-1.5 text-right ${returnTone(r.mepVsMedianPct !== null ? -r.mepVsMedianPct : null)}`}>
                       {formatPct(r.mepVsMedianPct, 2, true)}
                     </td>
-                    <td className="px-2 py-1.5 text-right text-slate-700">
+                    <td className="px-2 py-1.5 text-right text-[var(--ink-secondary)]">
                       {r.ccl !== null ? formatMoney(r.ccl, "ARS") : "—"}
                     </td>
                     <td className={`py-1.5 pl-2 pr-3 text-right ${returnTone(r.cclVsMedianPct !== null ? -r.cclVsMedianPct : null)}`}>
@@ -360,16 +360,16 @@ export function SovereignSignalsPanel({
       <section className={cardClass}>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
               Compresión a TIR objetivo
             </h3>
-            <p className="mt-0.5 text-[11px] text-slate-500">
+            <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
               Ganancia de precio si cada bono pasa a rendir la TIR objetivo (DCF exacto con
               convexidad, TEA, sin contar cupones cobrados en el camino).
               {usdYieldConvention === "sa" && " Los objetivos se miden en TEA."}
             </p>
           </div>
-          <div className="flex items-center gap-2 text-[11px] text-slate-500">
+          <div className="flex items-center gap-2 text-[11px] text-[var(--ink-muted)]">
             Objetivos
             {targets.map((t, i) => (
               <NumericInput
@@ -387,7 +387,7 @@ export function SovereignSignalsPanel({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 <th className="py-2 pl-3 pr-2 text-left">Bono</th>
                 <th className={thClass}>TIR hoy</th>
                 <th className={thClass}>MD</th>
@@ -398,18 +398,18 @@ export function SovereignSignalsPanel({
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+            <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
               {compression.map((r) => (
                 <tr
                   key={r.ticker}
-                  className="cursor-pointer hover:bg-slate-50"
+                  className="cursor-pointer hover:bg-[var(--surface-hover)]"
                   onClick={() => onSelectBond(r.ticker)}
                 >
-                  <td className="py-2 pl-3 pr-2 font-bold text-slate-900">{r.quoteTicker}</td>
-                  <td className="px-2 py-2 text-right text-slate-700">
+                  <td className="py-2 pl-3 pr-2 font-bold text-[var(--ink-primary)]">{r.quoteTicker}</td>
+                  <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">
                     {formatPct(r.currentTeaPct, 2)}
                   </td>
-                  <td className="px-2 py-2 text-right text-slate-500">
+                  <td className="px-2 py-2 text-right text-[var(--ink-muted)]">
                     {r.modifiedDuration !== null ? formatNumberAR(r.modifiedDuration, 2) : "—"}
                   </td>
                   {r.returnsPct.map((ret, i) => (

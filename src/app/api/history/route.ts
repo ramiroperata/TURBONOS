@@ -27,6 +27,7 @@ import type {
   MarketQuote,
   RemDefaults,
 } from "@/types/turbonos";
+import { withRateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -207,7 +208,7 @@ async function buildBackfillSnapshots(
   return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
 }
 
-export async function GET(req: Request) {
+async function handleGet(req: Request) {
   const url = new URL(req.url);
   const rangeParam = url.searchParams.get("range");
   const range: HistoryRange =
@@ -287,3 +288,6 @@ export async function GET(req: Request) {
     },
   });
 }
+
+/** Rate limit por IP: 30 consultas cada 60 s (ver src/lib/rateLimit.ts). */
+export const GET = withRateLimit({ routeKey: "history", limit: 30, windowSec: 60 }, handleGet);

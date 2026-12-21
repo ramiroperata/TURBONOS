@@ -12,6 +12,9 @@
   --surface-subtle: #1b232b;
   --surface-elevated: #182028;
   --surface-rail: #090c0f;
+  --surface-muted: #202a34;
+  --surface-hover: #1f2933;
+  --overlay-scrim: rgba(0, 0, 0, 0.55);
   --ink-rail: #e7ebf0;
   --ink-rail-muted: #7c8999;
   --border-hairline: #252f3a;
@@ -29,6 +32,9 @@
   --signal-neg-soft: rgba(224, 94, 94, 0.14);
   --signal-warn: #d89b3c;
   --signal-warn-soft: rgba(216, 155, 60, 0.14);
+  /* Series de datos validadas para daltonismo: Ley Arg / Ley NY (y pares análogos) */
+  --data-series-1: #c9922e;
+  --data-series-2: #4a90c8;
   --font-display: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   --font-sans-active: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono-active: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
@@ -76,71 +82,7 @@
   background-color: var(--brand-accent-hover);
 }
 
-/* Soft dark-mode surface harmonization for all 27 components in Obsidiana Mesa */
-[data-theme="obsidian"] .turbonos-shell .bg-white,
-[data-theme="obsidian"] .turbonos-shell .bg-white\/95,
-[data-theme="obsidian"] .turbonos-shell .bg-white\/80,
-[data-theme="obsidian"] .turbonos-shell .bg-white\/70 {
-  background-color: var(--surface-panel) !important;
-}
-[data-theme="obsidian"] .turbonos-shell .bg-\[\#F6F7F9\],
-[data-theme="obsidian"] .turbonos-shell .bg-slate-50,
-[data-theme="obsidian"] .turbonos-shell .bg-slate-50\/90,
-[data-theme="obsidian"] .turbonos-shell .bg-slate-50\/80,
-[data-theme="obsidian"] .turbonos-shell .bg-slate-50\/70,
-[data-theme="obsidian"] .turbonos-shell .bg-slate-50\/60,
-[data-theme="obsidian"] .turbonos-shell .bg-slate-50\/50,
-[data-theme="obsidian"] .turbonos-shell .bg-slate-50\/40 {
-  background-color: var(--surface-subtle) !important;
-}
-[data-theme="obsidian"] .turbonos-shell .bg-slate-100,
-[data-theme="obsidian"] .turbonos-shell .bg-slate-100\/90,
-[data-theme="obsidian"] .turbonos-shell .bg-slate-100\/80,
-[data-theme="obsidian"] .turbonos-shell .bg-slate-100\/70,
-[data-theme="obsidian"] .turbonos-shell .bg-slate-200 {
-  background-color: #202a34 !important;
-}
-[data-theme="obsidian"] .turbonos-shell .bg-slate-900,
-[data-theme="obsidian"] .turbonos-shell .bg-slate-800 {
-  background-color: var(--brand-accent) !important;
-  color: var(--brand-ink-on) !important;
-}
-[data-theme="obsidian"] .turbonos-shell .bg-\[\#0F4C81\] {
-  background-color: var(--brand-accent) !important;
-  color: var(--brand-ink-on) !important;
-}
-[data-theme="obsidian"] .turbonos-shell .text-\[\#0F4C81\] {
-  color: var(--brand-accent) !important;
-}
-[data-theme="obsidian"] .turbonos-shell .border-\[\#0F4C81\] {
-  border-color: var(--brand-accent) !important;
-}
-[data-theme="obsidian"] .turbonos-shell .text-slate-900,
-[data-theme="obsidian"] .turbonos-shell .text-slate-800 {
-  color: var(--ink-primary) !important;
-}
-[data-theme="obsidian"] .turbonos-shell .text-slate-700,
-[data-theme="obsidian"] .turbonos-shell .text-slate-600 {
-  color: var(--ink-secondary) !important;
-}
-[data-theme="obsidian"] .turbonos-shell .text-slate-500,
-[data-theme="obsidian"] .turbonos-shell .text-slate-400 {
-  color: var(--ink-muted) !important;
-}
-[data-theme="obsidian"] .turbonos-shell .border-slate-200,
-[data-theme="obsidian"] .turbonos-shell .border-slate-200\/90,
-[data-theme="obsidian"] .turbonos-shell .border-slate-200\/80,
-[data-theme="obsidian"] .turbonos-shell .border-slate-200\/75,
-[data-theme="obsidian"] .turbonos-shell .border-slate-200\/70,
-[data-theme="obsidian"] .turbonos-shell .border-slate-100,
-[data-theme="obsidian"] .turbonos-shell .divide-slate-200\/75 > :not(:last-child),
-[data-theme="obsidian"] .turbonos-shell .divide-slate-200\/70 > :not(:last-child),
-[data-theme="obsidian"] .turbonos-shell .divide-slate-100 > :not(:last-child) {
-  border-color: var(--border-hairline) !important;
-}
-[data-theme="obsidian"] .turbonos-shell .border-slate-300 {
-  border-color: var(--border-strong) !important;
-}
+/* Puente de colores semánticos claros (emerald, rose, amber, sky...) a Obsidiana */
 [data-theme="obsidian"] .turbonos-shell .bg-emerald-50,
 [data-theme="obsidian"] .turbonos-shell .bg-emerald-50\/80,
 [data-theme="obsidian"] .turbonos-shell .bg-emerald-50\/75,
@@ -256,12 +198,6 @@
 [data-theme="obsidian"] .turbonos-shell .border-cyan-200\/90 {
   border-color: var(--border-strong) !important;
 }
-[data-theme="obsidian"] .turbonos-shell .hover\:bg-slate-50:hover,
-[data-theme="obsidian"] .turbonos-shell .hover\:bg-slate-50\/90:hover,
-[data-theme="obsidian"] .turbonos-shell .hover\:bg-slate-50\/80:hover,
-[data-theme="obsidian"] .turbonos-shell .hover\:bg-slate-50\/70:hover,
-[data-theme="obsidian"] .turbonos-shell .hover\:bg-slate-100:hover,
-[data-theme="obsidian"] .turbonos-shell .hover\:bg-slate-200:hover,
 [data-theme="obsidian"] .turbonos-shell .hover\:bg-amber-50:hover,
 [data-theme="obsidian"] .turbonos-shell .hover\:bg-amber-100:hover,
 [data-theme="obsidian"] .turbonos-shell .hover\:bg-sky-50\/50:hover,
@@ -269,7 +205,7 @@
 [data-theme="obsidian"] .turbonos-shell .hover\:bg-sky-100:hover,
 [data-theme="obsidian"] .turbonos-shell .hover\:bg-indigo-50\/40:hover,
 [data-theme="obsidian"] .turbonos-shell .hover\:bg-emerald-50\/40:hover {
-  background-color: #1f2933 !important;
+  background-color: var(--surface-hover) !important;
 }
 [data-theme="obsidian"] .turbonos-shell input,
 [data-theme="obsidian"] .turbonos-shell select,

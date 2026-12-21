@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import remJson from "@/data/rem_defaults.json";
-import { createPoller } from "@/lib/poller";
+import { HttpError, createPoller, fetchJson, parseRetryAfterMs } from "@/lib/poller";
 import { computeQuoteMid } from "@/lib/quoteMid";
 import { parseGlobalScenario, parseOverridesByTicker } from "@/lib/storage";
 import { decodeScenarioFromUrlParam } from "@/lib/scenarioShare";
@@ -102,6 +102,104 @@ describe("poller ordenado", () => {
     await flush();
     expect(errors).toEqual([]);
     poller.stop();
+  });
+});
+
+describe("poller ante 429", () => {
+  it("respeta Retry-After antes del próximo poll y conserva los últimos datos", async () => {
+    let ticks: Array<() => void> = [];
+    let now = 0;
+    let calls = 0;
+    const applied: number[] = [];
+    const errors: unknown[] = [];
+    const poller = createPoller<number>({
+      fetcher: () => {
+        calls++;
+        if (calls === 2) return Promise.reject(new HttpError("Demasiadas consultas", 429, 30_000));
+        return Promise.resolve(calls);
+      },
+      onData: (v) => applied.push(v),
+      onError: (e) => errors.push(e),
+      intervalMs: 5_000,
+      now: () => now,
+      setIntervalFn: (fn) => {
+        ticks.push(fn);
+        return 1;
+      },
+      clearIntervalFn: () => {
+        ticks = [];
+      },
+    });
+    poller.start();
+    await flush();
+    expect(applied).toEqual([1]);
+
+    now = 5_000;
+    ticks[0](); // 429 con pausa de 30 s
+    await flush();
+    expect(errors).toHaveLength(1);
+    expect(applied).toEqual([1]); // nada se borra
+
+    for (const t of [10_000, 20_000, 34_999]) {
+      now = t;
+      ticks[0]();
+      poller.onVisibilityChange();
+      await poller.refresh();
+    }
+    expect(calls).toBe(2);
+
+    now = 35_000;
+    ticks[0]();
+    await flush();
+    expect(calls).toBe(3);
+    expect(applied).toEqual([1, 3]);
+    poller.stop();
+  });
+
+  it("un 429 sin Retry-After no agrega pausa extra", async () => {
+    let now = 0;
+    let calls = 0;
+    const poller = createPoller<number>({
+      fetcher: () => {
+        calls++;
+        return calls === 1 ? Promise.reject(new HttpError("429", 429, null)) : Promise.resolve(calls);
+      },
+      onData: () => {},
+      intervalMs: null,
+      now: () => now,
+    });
+    poller.start();
+    await flush();
+    now = 1;
+    await poller.refresh();
+    expect(calls).toBe(2);
+    poller.stop();
+  });
+
+  it("parsea Retry-After en segundos o fecha HTTP", () => {
+    expect(parseRetryAfterMs("30", 0)).toBe(30_000);
+    expect(parseRetryAfterMs(" 0 ", 0)).toBe(0);
+    expect(parseRetryAfterMs(null, 0)).toBeNull();
+    expect(parseRetryAfterMs("", 0)).toBeNull();
+    expect(parseRetryAfterMs("mañana", 0)).toBeNull();
+    const now = Date.parse("2026-12-21T12:00:00Z");
+    expect(parseRetryAfterMs("Mon, 21 Dec 2026 12:00:45 GMT", now)).toBe(45_000);
+    expect(parseRetryAfterMs("Mon, 21 Dec 2026 11:00:00 GMT", now)).toBe(0);
+  });
+
+  it("fetchJson convierte un 429 en HttpError con la pausa", async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ error: "x" }), { status: 429, headers: { "Retry-After": "12" } });
+    try {
+      const err = await fetchJson("/api/prices", new AbortController().signal).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(HttpError);
+      expect((err as HttpError).status).toBe(429);
+      expect((err as HttpError).retryAfterMs).toBe(12_000);
+      expect((err as HttpError).message).toBe("Demasiadas consultas. Reintento en 12 s.");
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });
 
