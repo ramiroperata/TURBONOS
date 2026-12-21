@@ -1199,7 +1199,93 @@ export interface CorporateBondItem {
   couponTnaPct: number;
   maturityDate: string;
   paymentsPerYear: number;
+  /** Valor residual (% del nominal). Con cronograma cargado es la suma de las amortizaciones listadas. */
   residualPct?: number;
+  isin?: string;
+  issueDate?: string;
+  /** Base de devengamiento de los cupones (por defecto 30/360). */
+  dayCount?: "30/360" | "ACT/365";
+  /** Registro en días hábiles / corridos, igual que BondCatalogItem. Cargar solo con el prospecto. */
+  recordDateLagBdays?: number;
+  recordDateLagCalendarDays?: number;
+  /**
+   * Cronograma contractual verificado (c/100 VN). Si falta, la ON se valúa como bullet
+   * con los datos de cabecera y no se ofrece en Cartera.
+   */
+  cashflows?: BaseCashFlow[];
+}
+
+export type RatingAgency = "sp" | "moodys" | "fitch";
+
+export type RatingOutlook = "Positiva" | "Estable" | "Negativa" | "En revisión";
+
+export type RatingBucket = "IG" | "BB" | "B" | "CCC_OR_BELOW" | "NR";
+
+/** Calificación soberana de largo plazo en moneda extranjera. Agencia ausente = no califica o sin verificar. */
+export interface SovereignRatings {
+  sp?: string;
+  moodys?: string;
+  fitch?: string;
+}
+
+export interface SovereignRatingInfo {
+  ratings: SovereignRatings;
+  /** Perspectiva por agencia. */
+  outlooks?: Partial<Record<RatingAgency, RatingOutlook>>;
+  /** Perspectiva mayoritaria (al menos dos agencias coinciden). */
+  outlook?: RatingOutlook;
+  /** Fecha en que se verificaron las calificaciones (YYYY-MM-DD). */
+  ratingsAsOf: string;
+}
+
+export interface EmComparablePeer extends SovereignRatingInfo {
+  country: string;
+  embiBps: number;
+  yield5yPct: number;
+  yield10yPct: number;
+  note: string;
+}
+
+export interface EmComparablesFile {
+  asOfLabel: string;
+  /** Fecha de carga de TIR y EMBI: son valores curados, no cotizaciones en vivo. */
+  yieldsAsOf: string;
+  argentina: SovereignRatingInfo;
+  peers: EmComparablePeer[];
+  ratingAnchors: Array<{ rating: string; label: string; targetTirPct: number }>;
+}
+
+export interface CompositeRating {
+  /** Escalón 1 (AAA/Aaa) a 21 (C/D); null si ninguna agencia califica. */
+  notch: number | null;
+  /** Letra equivalente en escala S&P/Fitch. */
+  label: string;
+  bucket: RatingBucket;
+}
+
+/** Comparable EM con rating de consenso y spread argentino a igual duration. */
+export interface EmPeerRow {
+  peer: EmComparablePeer;
+  composite: CompositeRating;
+  /** Duration modificada de un bono a la par a 5 años con su TIR. */
+  modifiedDuration: number;
+  /** TIR argentina interpolada en esa duration (null si la curva no llega a ese tramo). */
+  argYieldPct: number | null;
+  /** TIR argentina − TIR 5A del país, en pb. */
+  argSpreadBps: number | null;
+}
+
+export interface EmBucketSummary {
+  bucket: Exclude<RatingBucket, "NR">;
+  countries: string[];
+  count: number;
+  medianModifiedDuration: number;
+  medianYieldPct: number;
+  medianSpreadBps: number | null;
+  argYieldPct: number | null;
+  argVsMedianBps: number | null;
+  /** Verificación de ratings más antigua entre los países incluidos. */
+  ratingsAsOf: string;
 }
 
 export interface CorporateBondRow {

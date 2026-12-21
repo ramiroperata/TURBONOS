@@ -972,7 +972,7 @@ export function computeCrossCurveAnalytics(
     SOBERANOS: sovHeadline,
     BOPREAL: bopHeadline,
     PROVINCIALES: "17 bonos provinciales líquidos · cotizaciones en vivo desde Data912 (ARS / USD MEP)",
-    CORPORATES: "16 Obligaciones Negociables líquidas · spread vs UST y curva soberana Ley NY",
+    CORPORATES: "Obligaciones Negociables en USD · spread vs UST y curva soberana Ley NY",
     FIXED: fixedHeadline,
     TAMAR: tamarHeadline,
     DUAL: dualHeadline,

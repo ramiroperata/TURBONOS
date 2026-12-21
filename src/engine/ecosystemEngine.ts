@@ -1,5 +1,5 @@
-import { addMonths, format, parseISO } from "date-fns";
-import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
+import { corporateContractualCashflows } from "@/lib/corporateBonds";
+import { computeFlowRecordDates } from "@/engine/couponCutEngine";
 import {
   computeBondRiskMetrics,
   computeImpliedTEA,
@@ -10,12 +10,19 @@ import {
 } from "@/engine/dcfEngine";
 import type {
   BondValuation,
+  CompositeRating,
   CorporateBondItem,
   CorporateBondRow,
   CurveFitResult,
+  EmBucketSummary,
+  EmComparablePeer,
+  EmPeerRow,
   MarketQuote,
+  RatingAgency,
+  RatingBucket,
   RofexArbitrageRow,
   RofexContractInput,
+  SovereignRatings,
   UsdPriceBasis,
   UsdYieldConvention,
   UstCurvePoint,
@@ -68,36 +75,17 @@ export function computeSovereignUstSpreads(
   return out;
 }
 
-function buildCorporateBulletFlows(
+/** Flujos que cobra quien liquida en `settlementDate` (excluye los ex-cupón, como dcfEngine). */
+function buildCorporateFlows(
   item: CorporateBondItem,
   settlementDate: string
 ): Array<{ daysFromSettlement: number; nominalAmount: number }> {
-  const residual = item.residualPct ?? 100;
-  const freqMonths = Math.max(1, Math.round(12 / Math.max(1, item.paymentsPerYear)));
-  const couponPerPeriod = (residual * (item.couponTnaPct / 100)) / item.paymentsPerYear;
-
-  const dates: string[] = [];
-  let cursor = parseISO(`${item.maturityDate}T12:00:00`);
-  for (let i = 0; i < 60; i++) {
-    const iso = format(cursor, "yyyy-MM-dd");
-    if (iso <= settlementDate) break;
-    dates.push(iso);
-    cursor = addMonths(cursor, -freqMonths);
-  }
-  dates.reverse();
-
-  return dates
-    .map((d, idx) => {
-      const payDate = adjustFollowingBusinessDay(d);
-      const days = diffCalendarDays(settlementDate, payDate);
-      if (days <= 0) return null;
-      const isLast = idx === dates.length - 1;
-      return {
-        daysFromSettlement: days,
-        nominalAmount: couponPerPeriod + (isLast ? residual : 0),
-      };
-    })
-    .filter((f): f is { daysFromSettlement: number; nominalAmount: number } => f !== null);
+  return corporateContractualCashflows(item, settlementDate).flatMap((cf) => {
+    const { adjustedPaymentDate, recordDate } = computeFlowRecordDates(cf.date, item);
+    const days = diffCalendarDays(settlementDate, adjustedPaymentDate);
+    if (days <= 0 || settlementDate > recordDate) return [];
+    return [{ daysFromSettlement: days, nominalAmount: (cf.interest ?? 0) + (cf.amortization ?? 0) }];
+  });
 }
 
 function evalCurveAt(curve: CurveFitResult | undefined, x: number): number | null {
@@ -180,7 +168,7 @@ export function computeCorporateBondsRows(params: {
       let spreadVsSovereignNyBps: number | null = null;
 
       if (price !== null && price > 20 && price < 160) {
-        const flows = buildCorporateBulletFlows(item, settlementDate);
+        const flows = buildCorporateFlows(item, settlementDate);
         if (flows.length > 0) {
           impliedTirTeaPct = computeImpliedTEA(flows, price);
           if (impliedTirTeaPct !== null) {
@@ -324,4 +312,140 @@ export function computeRofexSyntheticComparison(params: {
       };
     })
     .filter((r): r is RofexArbitrageRow => r !== null);
+}
+
+// ---------------------------------------------------------------------------
+// Comparables EM: ratings, buckets y spread argentino a igual duration
+// ---------------------------------------------------------------------------
+
+/** Escala S&P / Fitch y Moody's, de mejor a peor. El escalón 21 agrupa C y default. */
+const NOTCH_CODES: ReadonlyArray<{ sp: readonly string[]; moodys: readonly string[] }> = [
+  { sp: ["AAA"], moodys: ["Aaa"] },
+  { sp: ["AA+"], moodys: ["Aa1"] },
+  { sp: ["AA"], moodys: ["Aa2"] },
+  { sp: ["AA-"], moodys: ["Aa3"] },
+  { sp: ["A+"], moodys: ["A1"] },
+  { sp: ["A"], moodys: ["A2"] },
+  { sp: ["A-"], moodys: ["A3"] },
+  { sp: ["BBB+"], moodys: ["Baa1"] },
+  { sp: ["BBB"], moodys: ["Baa2"] },
+  { sp: ["BBB-"], moodys: ["Baa3"] },
+  { sp: ["BB+"], moodys: ["Ba1"] },
+  { sp: ["BB"], moodys: ["Ba2"] },
+  { sp: ["BB-"], moodys: ["Ba3"] },
+  { sp: ["B+"], moodys: ["B1"] },
+  { sp: ["B"], moodys: ["B2"] },
+  { sp: ["B-"], moodys: ["B3"] },
+  { sp: ["CCC+"], moodys: ["Caa1"] },
+  { sp: ["CCC"], moodys: ["Caa2"] },
+  { sp: ["CCC-"], moodys: ["Caa3"] },
+  { sp: ["CC"], moodys: ["Ca"] },
+  { sp: ["C", "RD", "SD", "D"], moodys: ["C"] },
+];
+
+export const RATING_AGENCIES: readonly RatingAgency[] = ["sp", "moodys", "fitch"];
+
+export const EM_BUCKET_ORDER: ReadonlyArray<Exclude<RatingBucket, "NR">> = ["IG", "BB", "B", "CCC_OR_BELOW"];
+
+/** Código de la agencia → escalón 1 a 21; null si no califica (NR) o el código no existe. */
+export function ratingToNotch(agency: RatingAgency, code: string): number | null {
+  // Tolera espacios y el signo menos tipográfico (−) de los datos cargados a mano.
+  const clean = code.replace(/\s+/g, "").replace(/\u2212/g, "-");
+  const idx = NOTCH_CODES.findIndex((n) => (agency === "moodys" ? n.moodys : n.sp).includes(clean));
+  return idx >= 0 ? idx + 1 : null;
+}
+
+export function notchToBucket(notch: number | null): RatingBucket {
+  if (notch === null) return "NR";
+  if (notch <= 10) return "IG";
+  if (notch <= 13) return "BB";
+  if (notch <= 16) return "B";
+  return "CCC_OR_BELOW";
+}
+
+/**
+ * Rating de consenso: mediana con tres agencias, la más conservadora con dos, la única
+ * disponible con una y NR sin ninguna.
+ */
+export function computeCompositeRating(ratings: SovereignRatings): CompositeRating {
+  const notches = RATING_AGENCIES.flatMap((agency) => {
+    const code = ratings[agency];
+    const notch = code === undefined ? null : ratingToNotch(agency, code);
+    return notch === null ? [] : [notch];
+  }).sort((a, b) => a - b);
+  if (notches.length === 0) return { notch: null, label: "NR", bucket: "NR" };
+  const notch = notches.length === 3 ? notches[1] : notches[notches.length - 1];
+  return { notch, label: NOTCH_CODES[notch - 1].sp[0], bucket: notchToBucket(notch) };
+}
+
+/** Duration modificada de un bono a la par, cupón semestral igual a la TIR. */
+export function parBondModifiedDuration(yieldPct: number, years: number): number {
+  const y = yieldPct / 100;
+  if (Math.abs(y) < 1e-9) return years;
+  return (1 - Math.pow(1 + y / 2, -2 * years)) / y;
+}
+
+/** Interpola la curva sin extrapolar: null fuera del rango de durations con bonos. */
+function interpolateWithinCurve(curve: CurveFitResult | null | undefined, x: number): number | null {
+  if (!curve || curve.points.length < 2) return null;
+  const pts = curve.points;
+  if (x < pts[0].x || x > pts[pts.length - 1].x) return null;
+  const y = evalCurveAt(curve, x);
+  return y !== null && Number.isFinite(y) ? y : null;
+}
+
+const spreadBps = (yieldPct: number | null, refPct: number): number | null =>
+  yieldPct === null ? null : Math.round((yieldPct - refPct) * 100);
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 === 0 ? (s[m - 1] + s[m]) / 2 : s[m];
+}
+
+/** Una fila por país, con la TIR argentina interpolada en la duration de ese comparable. */
+export function computeEmPeerRows(
+  peers: EmComparablePeer[],
+  argCurve: CurveFitResult | null | undefined
+): EmPeerRow[] {
+  return peers.map((peer) => {
+    // A 10 años la duration de los comparables supera la del Global más largo: se compara a 5.
+    const modifiedDuration = parBondModifiedDuration(peer.yield5yPct, 5);
+    const argYieldPct = interpolateWithinCurve(argCurve, modifiedDuration);
+    return {
+      peer,
+      composite: computeCompositeRating(peer.ratings),
+      modifiedDuration,
+      argYieldPct,
+      argSpreadBps: spreadBps(argYieldPct, peer.yield5yPct),
+    };
+  });
+}
+
+/** Resumen de los buckets con al menos un país; las medianas llevan siempre sus países. */
+export function computeEmBucketSummaries(
+  rows: EmPeerRow[],
+  argCurve: CurveFitResult | null | undefined
+): EmBucketSummary[] {
+  return EM_BUCKET_ORDER.flatMap((bucket) => {
+    const inBucket = rows.filter((r) => r.composite.bucket === bucket);
+    const medianModifiedDuration = median(inBucket.map((r) => r.modifiedDuration));
+    const medianYieldPct = median(inBucket.map((r) => r.peer.yield5yPct));
+    if (medianModifiedDuration === null || medianYieldPct === null) return [];
+    const argYieldPct = interpolateWithinCurve(argCurve, medianModifiedDuration);
+    return [
+      {
+        bucket,
+        countries: inBucket.map((r) => r.peer.country),
+        count: inBucket.length,
+        medianModifiedDuration,
+        medianYieldPct,
+        medianSpreadBps: median(inBucket.map((r) => r.peer.embiBps)),
+        argYieldPct,
+        argVsMedianBps: spreadBps(argYieldPct, medianYieldPct),
+        ratingsAsOf: inBucket.map((r) => r.peer.ratingsAsOf).sort()[0],
+      },
+    ];
+  });
 }

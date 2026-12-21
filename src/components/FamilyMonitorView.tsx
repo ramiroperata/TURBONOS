@@ -380,8 +380,8 @@ export function FamilyMonitorView({
                         <div className="text-[10px] text-[var(--ink-muted)]">{r.item.sector}</div>
                       </td>
                       <td className="px-1.5 py-2 text-center">
-                        <span className="rounded bg-[var(--surface-muted)] px-1 py-0.5 text-[9px] font-semibold text-[var(--ink-secondary)]">
-                          {r.item.law}
+                        <span className="whitespace-nowrap rounded bg-[var(--surface-muted)] px-1 py-0.5 text-[9px] font-semibold text-[var(--ink-secondary)]">
+                          {r.item.law === "NY" ? "Ley NY" : "Ley AR"}
                         </span>
                       </td>
                       <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">{formatPct(r.item.couponTnaPct, 2)}</td>
@@ -1285,6 +1285,7 @@ export function FamilyMonitorView({
         <DistressedPanel
           valuations={valuations}
           ustCurve={ustCurve}
+          sovereignNyCurve={analytics.sovereignNyCurve}
           onSelectBond={onSelectBond}
         />
       )}

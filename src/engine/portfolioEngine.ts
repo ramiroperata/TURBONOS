@@ -1,4 +1,5 @@
 import { addDays, format, parseISO } from "date-fns";
+import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
 import { computeFlowRecordDates } from "@/engine/couponCutEngine";
 import {
   contractualAmortUnits,
@@ -77,7 +78,9 @@ function resolveSpeciesQuote(
   return { pricePer100: fallbackPx, currency: "ARS" };
 }
 
-export function familyInfo(type: BondType): { label: string; color: string } {
+/** Las ONs se valúan como HARD_DOLLAR: el subtipo las separa de los soberanos. */
+export function familyInfo(type: BondType, subType?: string): { label: string; color: string } {
+  if (type === "HARD_DOLLAR" && subType === CORPORATE_SUBTYPE) return { label: "ONs", color: "#0D9488" };
   return FAMILY_META[type] ?? { label: type, color: "#64748B" };
 }
 
@@ -164,7 +167,7 @@ export function computePortfolioAnalytics(params: {
       weightedArsYieldDen += marketValueArs;
     }
 
-    const fam = familyInfo(val.bond.type);
+    const fam = familyInfo(val.bond.type, val.bond.subType);
     const prevFam = familyTotals.get(fam.label) ?? {
       label: fam.label,
       color: fam.color,
@@ -681,7 +684,7 @@ export function computePortfolioLedgerAnalytics(params: {
       weightedArsYieldDen += marketValueArs;
     }
 
-    const fam = familyInfo(val.bond.type);
+    const fam = familyInfo(val.bond.type, val.bond.subType);
     const prevFam = familyTotals.get(fam.label) ?? {
       label: fam.label,
       color: fam.color,

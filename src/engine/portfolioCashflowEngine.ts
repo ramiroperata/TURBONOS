@@ -163,7 +163,7 @@ export function computePortfolioCashflowCalendar(
     if (!val) continue;
     const bond = val.bond;
     const currency = contractualPaymentCurrency(bond);
-    const family = familyInfo(bond.type).label;
+    const family = familyInfo(bond.type, bond.subType).label;
     const moves = movesByTicker.get(ticker) ?? emptyMoves;
     const legacy = legacyByTicker.get(ticker) ?? 0;
 
