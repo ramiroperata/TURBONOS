@@ -19,7 +19,7 @@ import {
   diffCalendarDays,
   getSettlementDateTPlus1,
 } from "@/engine/dcfEngine";
-import type { BondCatalogItem } from "@/types/turbonos";
+import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
 
 export type RelativeValueCategory =
   | "legislation"
@@ -322,9 +322,25 @@ export function usdYieldAtDate(
   return y !== null && Number.isFinite(y) && y > -20 && y < 150 ? y : null;
 }
 
+/** TIR guardadas en los snapshots diarios, por ticker de catálogo. */
+export function storedYieldsFromSnapshots(
+  snapshots: DailyMarketSnapshot[]
+): Record<string, Array<{ date: string; value: number }>> {
+  const out: Record<string, Array<{ date: string; value: number }>> = {};
+  for (const snap of snapshots) {
+    for (const [tk, b] of Object.entries(snap.bonds ?? {})) {
+      if (b?.yieldPct === null || b?.yieldPct === undefined) continue;
+      (out[tk] ??= []).push({ date: snap.date, value: b.yieldPct });
+    }
+  }
+  return out;
+}
+
 /**
- * Serie de TIR por fecha: la TIR guardada por el cron (calculada con los flujos
- * vigentes en ese momento) tiene prioridad; si no hay, se calcula del precio.
+ * Serie de TIR por fecha: la TIR guardada (calculada con los flujos vigentes en ese
+ * momento) tiene prioridad; si no hay, se calcula del precio. catalogFlowsValidFrom
+ * acota solo ese recálculo, nunca lo guardado: tras un corte de cupón, las ruedas
+ * anteriores siguen aportando su TIR.
  */
 function yieldMapFor(
   bond: BondCatalogItem | undefined,

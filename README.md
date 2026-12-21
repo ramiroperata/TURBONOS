@@ -53,6 +53,20 @@ npm run rem:check                                          # sale con 1 si el RE
 - **Specs de bonos:** tasas y márgenes en decimal como el catálogo (`couponRateAnnual: 0.295`, `spreadTNA: 0.04`); `issueTem` en % (`2.35`). Las fechas de flujo quedan contractuales (los motores aplican Following al valuar); el CLI muestra la fecha de pago Following de cada flujo.
 - `.github/workflows/freshness-check.yml` corre `catalog:validate` y `rem:check` el día 10 de cada mes (y a demanda), sin afectar el CI de los PR.
 
+### Histórico diario
+
+El cron (`/api/cron/snapshot`, 18:15 de lunes a viernes) guarda una rueda por día en Redis (`turbonos:history:v2`), con retención de 520 ruedas. El backfill completa hacia atrás soberanos USD, MEP, CCL y EMBI:
+
+```bash
+npm run history:status                                     # backend activo, cantidad, rango y huecos (solo lectura)
+npm run history:backfill                                   # simulación: muestra qué guardaría, no escribe
+npm run history:backfill -- --write                        # guarda en Upstash, solo completa huecos (se puede repetir)
+npm run history:backfill -- --write --allow-local          # guarda en .turbonos-cache/history.json
+```
+
+- Lee `UPSTASH_REDIS_REST_*` o `KV_REST_API_*` del entorno o de `.env.local` (por ejemplo, con `vercel env pull .env.local`). Sin esas variables, `--write` no escribe salvo con `--allow-local`.
+- **Correrlo antes de cada corte de cupón:** solo se puede calcular la TIR de ruedas posteriores al último pago del catálogo. Una vez actualizado el catálogo después del pago, las anteriores se pierden si no quedaron guardadas.
+
 Tests financieros y validación previa al deploy:
 
 ```bash

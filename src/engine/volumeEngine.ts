@@ -89,6 +89,7 @@ export function computeVolumeAnalytics(params: {
   let al30TotalArsM = 0;
   const al30Breakdown = { arsM: 0, mepM: 0, cclM: 0 };
   const bondRows: TopVolumeBondRow[] = [];
+  const volumeArsMByTicker: Record<string, number> = {};
 
   for (const bond of catalog) {
     const isUsdBond = bond.type === "HARD_DOLLAR" || bond.type === "BOPREAL";
@@ -112,6 +113,7 @@ export function computeVolumeAnalytics(params: {
         null;
 
       if (volArsM > 0) {
+        volumeArsMByTicker[bond.ticker] = volArsM;
         bondRows.push({
           ticker: "AL30 (ARS+D+C)",
           familyLabel: "AL30 (dólar MEP/CCL)",
@@ -151,6 +153,7 @@ export function computeVolumeAnalytics(params: {
     if (volArsM > 0) bucket.bondCount += 1;
 
     if (volArsM > 0) {
+      volumeArsMByTicker[bond.ticker] = volArsM;
       bondRows.push({
         ticker: bond.ticker,
         familyLabel: meta.label,
@@ -206,6 +209,7 @@ export function computeVolumeAnalytics(params: {
     grandTotalArsM,
     al30ShareOfGrandTotalPct,
     topBonds,
+    volumeArsMByTicker,
     headline,
   };
 }

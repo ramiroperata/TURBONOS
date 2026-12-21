@@ -188,6 +188,34 @@ const MAX_RETURN_GAP_DAYS = 5;
 /** El bono cotiza ex-cupón unos días hábiles antes del pago. */
 const EX_DATE_WINDOW_DAYS = 4;
 
+/** Percentil 5 empírico de retornos diarios (%). null con menos de MIN_REAL_POINTS_FOR_STATS. */
+function empiricalVar95(returns: number[]): number | null {
+  if (returns.length < MIN_REAL_POINTS_FOR_STATS) return null;
+  const sorted = [...returns].sort((a, b) => a - b);
+  const idx = Math.max(0, Math.floor(0.05 * (sorted.length - 1)));
+  return Number(sorted[idx].toFixed(2));
+}
+
+/**
+ * VaR 95% diario de GGAL con los retornos reales del último año (252 ruedas) guardados
+ * por el cron. Con menos de 20 observaciones rige la referencia estática.
+ */
+export function computeGgalVar95(snapshots: DailyMarketSnapshot[]): {
+  ggalVar95DailyPct: number;
+  ggalVar95IsReal: boolean;
+} {
+  const returns = [...snapshots]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-252)
+    .map((s) => s.ggalPctChange)
+    .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  const real = empiricalVar95(returns);
+  return {
+    ggalVar95DailyPct: real ?? ANCHORS.ggalVar95DailyPct,
+    ggalVar95IsReal: real !== null,
+  };
+}
+
 function crossesExDate(d0: string, d1: string, paymentDate: string): boolean {
   return paymentDate > d0 && diffCalendarDays(d1, paymentDate) <= EX_DATE_WINDOW_DAYS;
 }
@@ -218,6 +246,7 @@ export function computeHistoricalBondStats(params: {
   currentYield: number | null;
   currentVolumeArsM: number | null;
   ggalVar95DailyPct: number;
+  ggalVar95IsReal?: boolean;
   source: BondHistoryStats["source"];
   /** Fechas de pago (cupón/amortización): los retornos que cruzan un corte de cupón se descartan. */
   paymentDates?: string[];
@@ -255,12 +284,7 @@ export function computeHistoricalBondStats(params: {
     if (paymentDates.some((pd) => crossesExDate(d0, d1, pd))) continue;
     returns.push((priced[i].price / priced[i - 1].price - 1) * 100);
   }
-  let var95DailyPct: number | null = null;
-  if (returns.length >= MIN_REAL_POINTS_FOR_STATS) {
-    const sorted = [...returns].sort((a, b) => a - b);
-    const idx = Math.max(0, Math.floor(0.05 * (sorted.length - 1)));
-    var95DailyPct = Number(sorted[idx].toFixed(2));
-  }
+  const var95DailyPct = empiricalVar95(returns);
 
   const vols20 = last1Y
     .slice(-20)
@@ -289,6 +313,7 @@ export function computeHistoricalBondStats(params: {
     percentile1Y,
     var95DailyPct,
     ggalVar95DailyPct,
+    ...(params.ggalVar95IsReal !== undefined ? { ggalVar95IsReal: params.ggalVar95IsReal } : {}),
     avgVolume20dArsM,
     relativeVolume20d,
     sparkline,
@@ -319,6 +344,7 @@ export function buildHistoryPayload(params: {
   } = params;
 
   const sortedSnaps = [...snapshots].sort((a, b) => a.date.localeCompare(b.date));
+  const ggalVar = computeGgalVar95(sortedSnaps);
   const dates1Y = getTradingDatesEnding(valuationDateISO, 252);
   const volMap = new Map<string, number>();
   if (volumeAnalytics) {
@@ -379,7 +405,7 @@ export function buildHistoryPayload(params: {
       series: merged,
       currentYield,
       currentVolumeArsM: volMap.get(tk) ?? null,
-      ggalVar95DailyPct: ANCHORS.ggalVar95DailyPct,
+      ...ggalVar,
       source: pointSource,
       paymentDates: paymentDatesForHistory(val.bond, merged[0]?.date ?? valuationDateISO),
     });
@@ -415,7 +441,7 @@ export function buildHistoryPayload(params: {
     backend: sortedSnaps.length > 0 ? backend : "reference_seed",
     snapshotDays: sortedSnaps.length,
     updatedAt: new Date().toISOString(),
-    ggalVar95DailyPct: ANCHORS.ggalVar95DailyPct,
+    ...ggalVar,
     familyAvgVolume20dArsM,
     familyAvgVolumeSource,
     statsByTicker,

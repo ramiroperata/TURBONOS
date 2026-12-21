@@ -18,7 +18,11 @@ import {
 import { buildHistoryPayload, inferLastPaymentDate } from "@/engine/historyEngine";
 import { fetchLiveMacro } from "@/lib/bcraMacro";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
-import { readStoredSnapshots } from "@/lib/historyStore";
+import {
+  mergeStoredWithBackfill,
+  readStoredSnapshots,
+  storedCoversHistoryWindow,
+} from "@/lib/historyStore";
 import type {
   BondValuation,
   BondsCatalogFile,
@@ -258,17 +262,16 @@ async function handleGet(req: Request) {
     spreadByTicker[v.bond.ticker] = cross.metricsByTicker[v.bond.ticker]?.spreadVsCurveBps ?? null;
   }
 
-  let mergedSnapshots = stored.snapshots;
-  if (stored.snapshots.length < 20) {
-    const backfill = await buildBackfillSnapshots(valuations);
-    const byDate = new Map<string, DailyMarketSnapshot>();
-    for (const s of backfill) byDate.set(s.date, s);
-    for (const s of stored.snapshots) {
-      const prev = byDate.get(s.date);
-      byDate.set(s.date, prev ? { ...prev, ...s, bonds: { ...prev.bonds, ...s.bonds } } : s);
-    }
-    mergedSnapshots = Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
-  }
+  // Data912 completa la cola histórica hasta que lo guardado cubra las 252 ruedas de cada
+  // bono; en fechas solapadas siempre gana Redis. Las series se cachean 1 h.
+  const covered = storedCoversHistoryWindow(
+    stored.snapshots,
+    BACKFILL_MAP.map((m) => m.catalogTicker),
+    valuationDateISO
+  );
+  const mergedSnapshots = covered
+    ? stored.snapshots
+    : mergeStoredWithBackfill(stored.snapshots, await buildBackfillSnapshots(valuations));
 
   const payload = buildHistoryPayload({
     snapshots: mergedSnapshots,

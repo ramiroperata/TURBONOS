@@ -3,13 +3,13 @@ import { computeQuoteMid } from "@/lib/quoteMid";
 import historyAnchorsData from "@/data/history_anchors.json";
 import remDefaultsData from "@/data/rem_defaults.json";
 import type {
-  CaucionRates,
   MarketExtraApiResponse,
   MarketQuote,
   RemDefaults,
   RofexContractInput,
   UstCurvePoint,
 } from "@/types/turbonos";
+import { buildCaucionRates, fetchCaucionRows } from "@/lib/caucionesData";
 import { withRateLimit } from "@/lib/rateLimit";
 
 export const revalidate = 60;
@@ -29,8 +29,6 @@ interface RawData912Quote {
   v?: number | string | null;
   c?: number | string | null;
   pct_change?: number | string | null;
-  days_to_maturity?: number | string | null;
-  tna?: number | string | null;
 }
 
 function posOrNull(v: unknown): number | null {
@@ -71,38 +69,6 @@ function normalizeQuotes(rows: RawData912Quote[]): Record<string, MarketQuote> {
   return quotes;
 }
 
-function extractCaucion(rows: RawData912Quote[], fallbackTna: number): CaucionRates {
-  let d1: number | null = null;
-  let d7: number | null = null;
-  let d30: number | null = null;
-
-  for (const r of rows) {
-    const days = posOrNull(r.days_to_maturity);
-    const rate = posOrNull(r.tna) ?? posOrNull(r.c);
-    if (days === null || rate === null || rate > 250) continue;
-    if (days <= 3 && d1 === null) d1 = rate;
-    else if (days >= 5 && days <= 10 && d7 === null) d7 = rate;
-    else if (days >= 25 && days <= 35 && d30 === null) d30 = rate;
-  }
-
-  if (d1 !== null || d7 !== null || d30 !== null) {
-    return {
-      d1Tna: d1 ?? d7,
-      d7Tna: d7 ?? d1,
-      d30Tna: d30 ?? d7 ?? d1,
-      source: "data912",
-    };
-  }
-
-  // Fallback conservador estimado desde TAMAR - 3,0 / 2,4 / 1,8 pp
-  return {
-    d1Tna: Number(Math.max(12, fallbackTna - 3.0).toFixed(2)),
-    d7Tna: Number(Math.max(12, fallbackTna - 2.4).toFixed(2)),
-    d30Tna: Number(Math.max(12, fallbackTna - 1.8).toFixed(2)),
-    source: "estimated",
-  };
-}
-
 async function fetchJson(url: string): Promise<unknown> {
   const res = await fetch(url, {
     headers: { Accept: "application/json", "User-Agent": "TURBONOS/1.0" },
@@ -119,7 +85,7 @@ async function handleGet() {
 
   const [corpRes, caucionRes, embiRes, stocksRes] = await Promise.allSettled([
     fetchJson("https://data912.com/live/arg_corp"),
-    fetchJson("https://data912.com/live/cauciones"),
+    fetchCaucionRows({ next: { revalidate: 60 } }),
     fetchJson("https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais/ultimo"),
     fetchJson("https://data912.com/live/arg_stocks"),
   ]);
@@ -129,10 +95,10 @@ async function handleGet() {
       ? normalizeQuotes(corpRes.value as RawData912Quote[])
       : {};
 
-  const caucion =
-    caucionRes.status === "fulfilled" && Array.isArray(caucionRes.value)
-      ? extractCaucion(caucionRes.value as RawData912Quote[], fallbackTamar)
-      : extractCaucion([], fallbackTamar);
+  const caucion = buildCaucionRates(
+    caucionRes.status === "fulfilled" ? caucionRes.value : [],
+    fallbackTamar
+  );
 
   let embiBps: number | null = null;
   let embiSource: MarketExtraApiResponse["embiSource"] = "sovereign_derived";

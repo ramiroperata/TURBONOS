@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   buildRelativeValueSeries,
   computeMeanReversionHalfLife,
+  catalogFlowsValidFrom,
   computeRelativeValueUniverse,
+  storedYieldsFromSnapshots,
 } from "@/engine/relativeValueEngine";
 import catalogFile from "@/data/bonds_catalog.json";
-import type { BondCatalogItem } from "@/types/turbonos";
+import { addArgBusinessDays } from "@/lib/calendarAR";
+import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
 
 const catalogByTicker: Record<string, BondCatalogItem> = Object.fromEntries(
   (catalogFile as { bonds: BondCatalogItem[] }).bonds.map((b) => [b.ticker, b])
@@ -107,5 +110,56 @@ describe("relativeValueEngine", () => {
     expect(fly.unit).toBe("pb");
     const maxAbsZ = Math.max(...fly.points.map((p) => Math.abs(p.zScore ?? 0)));
     expect(maxAbsZ).toBeLessThan(3);
+  });
+
+  it("tras el corte del 9/1/2027 conserva las TIR guardadas de jul–dic 2026 y suma las nuevas", () => {
+    const today = "2027-01-12";
+    const stored: DailyMarketSnapshot[] = Array.from({ length: 110 }, (_, i) => ({
+      date: addArgBusinessDays("2026-07-13", i),
+      capturedAt: "2026-12-21T20:00:00.000Z",
+      mep: null,
+      ccl: null,
+      embiBps: null,
+      caucion1dTna: null,
+      ggalPctChange: null,
+      familyVolumesArsM: {},
+      bonds: {
+        GD30: { price: 60, yieldPct: 9 + Math.sin(i) * 0.1, spreadVsCurveBps: null, volumeArsM: null },
+        AL30: { price: 58, yieldPct: 10 + Math.cos(i * 1.7) * 0.2, spreadVsCurveBps: null, volumeArsM: null },
+      },
+    }));
+    expect(stored[109].date < "2027-01-01").toBe(true);
+
+    // Catálogo ya actualizado: el flujo del 9/1/2027 se cobró y no figura más.
+    const afterCut: Record<string, BondCatalogItem> = {};
+    for (const tk of ["GD30", "AL30"]) {
+      const bond = catalogByTicker[tk];
+      afterCut[tk] = { ...bond, cashflows: bond.cashflows.filter((f) => f.date > "2027-01-09") };
+      expect(catalogFlowsValidFrom(afterCut[tk])).toBe("2027-01-11");
+    }
+    const prices = (close: number) => [
+      ...stored.map((s) => ({ date: s.date, close: close + 8 })),
+      { date: "2027-01-11", close },
+      { date: today, close },
+    ];
+    const run = (snapshots: DailyMarketSnapshot[]) =>
+      computeRelativeValueUniverse({
+        pricesByTicker: { GD30D: prices(53), AL30D: prices(51.5) },
+        embiSeries: [],
+        windowDays: 120,
+        catalogByTicker: afterCut,
+        storedYieldsByTicker: storedYieldsFromSnapshots(snapshots),
+      }).find((u) => u.id === "leg-GD30-AL30");
+
+    const leg = run(stored)!;
+    expect(leg.unit).toBe("pb");
+    expect(leg.totalPoints).toBe(112);
+    expect(leg.latestDate).toBe(today);
+    expect(leg.points[0].date).toBe("2026-07-13");
+    expect(leg.points[0].value).toBeCloseTo((stored[0].bonds.AL30.yieldPct! - stored[0].bonds.GD30.yieldPct!) * 100, 3);
+    expect(leg.zScore).not.toBeNull();
+    expect(leg.halfLifeDays).not.toBeNull();
+    // Sin lo guardado no alcanza la historia: es lo que se perdería sin el backfill.
+    expect(run([])).toBeUndefined();
   });
 });
