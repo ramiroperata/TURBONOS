@@ -1,5 +1,5 @@
 {
-  "asOfLabel": "TIR y EMBI cargados a mano, sin fuente registrada: no son cotizaciones en vivo",
+  "asOfLabel": "TIR y EMBI de los países son valores orientativos, sin fuente registrada: no son cotizaciones en vivo, y el spread en pb depende de ellos",
   "yieldsAsOf": "2026-12-20",
   "argentina": {
     "ratings": {

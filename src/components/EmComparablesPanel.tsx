@@ -134,7 +134,7 @@ export function EmComparablesPanel({
             Comparables soberanos emergentes por rating
           </h3>
           <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
-            Ratings al {formatDateAR(ratingsAsOf)} · Rendimientos al {formatDateAR(EM_DATA.yieldsAsOf)}
+            Ratings verificados al {formatDateAR(ratingsAsOf)} · TIR y EMBI de referencia, cargados el {formatDateAR(EM_DATA.yieldsAsOf)}
           </p>
           <p className="text-[11px] text-[var(--ink-rail-muted)]">{EM_DATA.asOfLabel}.</p>
         </div>
