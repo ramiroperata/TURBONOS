@@ -579,7 +579,7 @@ export function LeveragePanel({
             type="button"
             onClick={() => setHaircutFactor(p.factor)}
             className={`rounded-md border px-2 py-0.5 font-semibold cursor-pointer ${
-              Math.abs(haircutFactor - p.factor) < 1e-6 ? "border-indigo-300 bg-indigo-50 text-indigo-800" : "border-slate-200 bg-white text-slate-500"
+              Math.abs(haircutFactor - p.factor) < 1e-6 ? "border-[var(--brand-accent)] bg-[var(--brand-soft)] text-[var(--brand-accent)]" : "border-slate-200 bg-white text-slate-500"
             }`}
           >
             {p.label} ({formatPct(p.factor * 100, 0)})
