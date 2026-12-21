@@ -585,27 +585,50 @@ export function BondOverridesAndFlows({
                   Base {bond.cerBase ? formatNumberAR(bond.cerBase, 4) : "—"}
                 </span>
               </div>
-              <div className="mt-1.5">
-                <NumericInput
-                  id="override-cer-current"
-                  value={currentOverride.cerCurrent}
-                  placeholder={`${globalScenario.cerCurrent.toFixed(2)} (heredado)`}
-                  allowEmpty
-                  min={1}
-                  highlighted={currentOverride.cerCurrent !== undefined}
-                  highlightTone="custom"
-                  onChange={(val) =>
-                    patchOverride((draft) => ({
-                      ...draft,
-                      cerCurrent: val,
-                    }))
-                  }
-                  className="px-2.5 py-1.5 text-sm"
-                />
-              </div>
-              <p className="mt-1 font-mono text-[11px] text-slate-400">
-                Global: {formatNumberAR(globalScenario.cerCurrent, 4)}
-              </p>
+              {valuation.cerAnchoredUntil ? (
+                <>
+                  <p
+                    className="mt-1.5 rounded-md border border-[var(--border-hairline)] px-2.5 py-1.5 text-[11px] text-[var(--ink-secondary)]"
+                    title="Con serie diaria del BCRA, las fechas publicadas usan el dato oficial y las futuras se proyectan desde el último dato con la inflación. El CER spot no mueve la valuación."
+                  >
+                    Anclado a la serie BCRA hasta {formatDateAR(valuation.cerAnchoredUntil)}. Para mover
+                    este bono, editá la inflación del escenario.
+                  </p>
+                  {currentOverride.cerCurrent !== undefined && (
+                    <button
+                      type="button"
+                      onClick={() => patchOverride((draft) => ({ ...draft, cerCurrent: undefined }))}
+                      className="mt-1 cursor-pointer text-[11px] font-semibold text-[var(--signal-warn)] underline-offset-2 hover:underline"
+                    >
+                      Override de CER guardado sin efecto: quitarlo
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="mt-1.5">
+                    <NumericInput
+                      id="override-cer-current"
+                      value={currentOverride.cerCurrent}
+                      placeholder={`${globalScenario.cerCurrent.toFixed(2)} (heredado)`}
+                      allowEmpty
+                      min={1}
+                      highlighted={currentOverride.cerCurrent !== undefined}
+                      highlightTone="custom"
+                      onChange={(val) =>
+                        patchOverride((draft) => ({
+                          ...draft,
+                          cerCurrent: val,
+                        }))
+                      }
+                      className="px-2.5 py-1.5 text-sm"
+                    />
+                  </div>
+                  <p className="mt-1 font-mono text-[11px] text-[var(--ink-muted)]">
+                    Global: {formatNumberAR(globalScenario.cerCurrent, 4)}
+                  </p>
+                </>
+              )}
             </div>
           )}
 

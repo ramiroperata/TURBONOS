@@ -5,6 +5,7 @@ import {
   cerDailyFactor,
   cerOfficialPeriod,
   cerReferenceDate,
+  cerSeriesLastPublishedDate,
   iterateCerPeriods,
   projectCerIndex,
   type CerSeriesInput,
@@ -13,11 +14,17 @@ import {
   applyLiveMacroAnchor,
   computeCerRefAtSettlement,
   createGlobalFromRem,
+  diffCalendarDays,
   resolveBondCer,
   valuateBond,
 } from "@/engine/dcfEngine";
+import { buildDiscountTermStructure } from "@/engine/curveEngine";
 import { computeBreakevenInflationCurve } from "@/engine/strategyEngine";
-import { countArgBusinessDays, isArgBusinessDay } from "@/lib/calendarAR";
+import {
+  adjustFollowingBusinessDay,
+  countArgBusinessDays,
+  isArgBusinessDay,
+} from "@/lib/calendarAR";
 import type {
   BondCatalogItem,
   BondsCatalogFile,
@@ -123,6 +130,19 @@ describe("projectCerIndex — dato publicado primero", () => {
       valuationDateISO: "2026-12-18",
     });
     const flow = val.projectedFlows[0];
+    // La UI usa esta marca para mostrar el CER spot como solo lectura (anclado al BCRA).
+    expect(val.cerAnchoredUntil).toBe("2027-01-15");
+    expect(cerSeriesLastPublishedDate({})).toBeNull();
+    // Un override de CER spot no mueve la valuación con serie publicada.
+    const withSpot = valuateBond({
+      bond: getBond("X29E7"),
+      rem,
+      globalScenario: { ...extreme, cerCurrent: extreme.cerCurrent * 1.2 },
+      quote: null,
+      priceMode: "mid",
+      valuationDateISO: "2026-12-18",
+    });
+    expect(withSpot.presentValue).toBe(val.presentValue);
     expect(flow.cerSource).toBe("BCRA_PUBLISHED");
     expect(flow.cerValue).toBe(903.1963);
     expect(flow.nominalAmount).toBeCloseTo(100 * (903.1963 / 815.4345), 6);
@@ -278,6 +298,14 @@ describe("BEI con la proyección CER oficial", () => {
       valuationDateISO: "2026-12-18",
     });
     expect(rows.length).toBeGreaterThan(0);
+    const marketTs = buildDiscountTermStructure({
+      catalog,
+      quotes,
+      rem,
+      scenario,
+      valuationDateISO: "2026-12-18",
+      overrideMode: "market_curve",
+    });
     for (const row of rows.slice(0, 3)) {
       const bond = getBond(row.ticker);
       const settle = "2026-12-21";
@@ -285,8 +313,19 @@ describe("BEI con la proyección CER oficial", () => {
       const endDate = valuations.find((v) => v.bond.ticker === row.ticker)?.projectedFlows.at(-1)?.paymentDate;
       expect(endDate).toBeDefined();
       const end = resolveBondCer(bond, rem, scenario, endDate as string, settle).cerValue;
+      // Mismo horizonte T (liquidación → pago ajustado) en ambos lados.
+      const v = valuations.find((x) => x.bond.ticker === row.ticker);
+      expect(endDate).toBe(adjustFollowingBusinessDay(bond.maturityDate));
+      expect(row.daysToMaturity).toBe(v?.daysToMaturity);
+      expect(row.daysToMaturity).toBe(diffCalendarDays(settle, endDate as string));
       const expected = (Math.pow(end / start, 30 / row.daysToMaturity) - 1) * 100;
       expect(row.scenarioAvgIpcMonthlyPct).toBeCloseTo(expected, 8);
+      const fixed = marketTs.getArsDiscountFactor(row.daysToMaturity, endDate as string).spotTeaPct;
+      expect(row.fixedRefTeaPct).toBeCloseTo(fixed, 10);
+      // BEI y escenario se expresan en TEM con la misma regla: (1 + TEA)^(30/365) − 1.
+      const scenarioTea = (Math.pow(end / start, 365 / row.daysToMaturity) - 1) * 100;
+      expect(row.scenarioAvgIpcMonthlyPct).toBeCloseTo((Math.pow(1 + scenarioTea / 100, 30 / 365) - 1) * 100, 8);
+      expect(row.beiMonthlyPct).toBeCloseTo((Math.pow(1 + row.beiTeaPct / 100, 30 / 365) - 1) * 100, 10);
     }
   });
 });

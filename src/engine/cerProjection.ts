@@ -254,3 +254,17 @@ export function resolveCerForDate(
   const p = projectCerIndex(cerRefDate, series, inflationPctForMonth, options);
   return { cerRefDate, cerValue: p.value, cerSource: p.source, ipcMonths: p.ipcMonths };
 }
+
+/**
+ * Último dato publicado de la serie diaria BCRA, o null si no hay serie. Con serie,
+ * el CER spot del escenario no mueve valuaciones: lo usa solo el ancla sin serie.
+ */
+export function cerSeriesLastPublishedDate(series: CerSeriesInput): string | null {
+  const byDate = series.cerByDate;
+  if (!byDate) return null;
+  const dates = publishedDates(byDate);
+  if (dates.length === 0) return null;
+  return series.cerLastPublishedDate && dates.includes(series.cerLastPublishedDate)
+    ? series.cerLastPublishedDate
+    : dates[dates.length - 1];
+}

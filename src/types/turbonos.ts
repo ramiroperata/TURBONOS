@@ -548,6 +548,11 @@ export interface BondValuation {
   couponCutoff?: CouponCutoffStatus;
   /** Calidad de la cotización usada para valuar (mismo diagnóstico para todas las vistas). */
   quoteQuality?: QuoteQuality;
+  /**
+   * Bonos CER y duales CER: último dato de la serie diaria BCRA (null sin serie). Con
+   * serie, el override de CER spot no cambia la valuación.
+   */
+  cerAnchoredUntil?: string | null;
   /** Meses (YYYY-MM) relevantes para proyectar los flujos de este bono */
   relevantMonths: string[];
 }

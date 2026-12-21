@@ -19,6 +19,7 @@ import {
 import { dualTimeValuePV, valueEmbeddedPut } from "@/engine/optionMath";
 import {
   DEFAULT_CER_LAG_BUSINESS_DAYS,
+  cerSeriesLastPublishedDate,
   resolveCerForDate,
   type FlowCerResolution,
 } from "@/engine/cerProjection";
@@ -1803,6 +1804,9 @@ export function valuateBond(params: {
     exCouponFlows,
     couponCutoff,
     quoteQuality,
+    ...(bond.type === "CER" || bond.type === "DUAL_CER_TAMAR"
+      ? { cerAnchoredUntil: cerSeriesLastPublishedDate(rem) }
+      : {}),
     relevantMonths,
   };
 }

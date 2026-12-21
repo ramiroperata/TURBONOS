@@ -16,7 +16,12 @@ import {
   clampScenarioValue,
   sanitizeLongEndSpreadBps,
 } from "@/lib/scenarioLimits";
-import { decodeScenarioFromUrlParam, encodeScenarioToUrlParam } from "@/lib/scenarioShare";
+import {
+  decodeScenarioFromUrlParam,
+  encodeScenarioToUrlParam,
+  importScenarioJson,
+} from "@/lib/scenarioShare";
+import { parseAndValidateBackup } from "@/lib/portfolioBackup";
 import type {
   BondsCatalogFile,
   MarketQuote,
@@ -180,5 +185,45 @@ describe("longEndSpreadBps — límites y compatibilidad", () => {
     const res = decodeScenarioFromUrlParam(param, rem, "market_curve");
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.globalScenario.longEndSpreadBps).toBe(425);
+  });
+
+  it("migración: ?sc= viejo con longTermTamarSpreadBps 350 conserva 350 (no el default 200)", () => {
+    const legacyPayload = { v: 1, global: { discountCurveMode: "market_curve", longTermTamarSpreadBps: 350 } };
+    const param = Buffer.from(JSON.stringify(legacyPayload)).toString("base64url");
+    const res = decodeScenarioFromUrlParam(param, rem, "market_curve");
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.globalScenario.longEndSpreadBps).toBe(350);
+    // Y la curva efectivamente usa 350 pb.
+    const ts = buildDiscountTermStructure({ catalog, quotes, rem, scenario: res.globalScenario, valuationDateISO: VAL_DATE });
+    expect(ts.summary.longEndSpreadBps).toBe(350);
+  });
+
+  it("migración: JSON de escenario viejo con 350 conserva 350; si trae ambos nombres gana el nuevo", () => {
+    const legacy = importScenarioJson(JSON.stringify({ v: 1, global: { longTermTamarSpreadBps: 350 } }), rem);
+    expect(legacy.ok && legacy.globalScenario.longEndSpreadBps).toBe(350);
+    const both = importScenarioJson(
+      JSON.stringify({ v: 1, global: { longTermTamarSpreadBps: 350, longEndSpreadBps: 275 } }),
+      rem
+    );
+    expect(both.ok && both.globalScenario.longEndSpreadBps).toBe(275);
+  });
+
+  it("migración: respaldo viejo con 350 llega a 350 después de restaurar", () => {
+    const backup = parseAndValidateBackup(
+      JSON.stringify({
+        schemaVersion: 2,
+        app: "TURBONOS",
+        exportedAt: "2026-12-20T00:00:00Z",
+        portfolioTrades: [],
+        globalScenario: { longTermTamarSpreadBps: 350 },
+      })
+    );
+    expect(backup.ok).toBe(true);
+    if (!backup.ok) return;
+    expect(backup.data.globalScenario).toEqual({ longEndSpreadBps: 350 });
+    // Lo que se escribe en localStorage al restaurar es ese delta; al releerlo rige 350.
+    const restored = parseGlobalScenario(JSON.stringify(backup.data.globalScenario), rem);
+    expect(restored.longEndSpreadBps).toBe(350);
   });
 });

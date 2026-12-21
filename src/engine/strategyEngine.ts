@@ -83,13 +83,16 @@ export function computeBreakevenInflationCurve(params: {
       continue;
     }
 
-    const arsRef = marketTs.getArsDiscountFactor(
-      v.daysToMaturity,
-      v.bond.maturityDate
-    );
+    // Mismo horizonte para mercado y escenario: T = días corridos de la liquidación al
+    // pago ajustado del vencimiento (v.daysToMaturity). La tasa fija se lee en (T, pago
+    // ajustado), la TIR real descuenta flujos en esas fechas y la inflación del escenario
+    // se anualiza con ese mismo T, así BEI y escenario quedan en TEM comparables.
+    const maturityPayDate = adjustFollowingBusinessDay(v.bond.maturityDate);
+    const horizonDays = v.daysToMaturity;
+    const arsRef = marketTs.getArsDiscountFactor(horizonDays, maturityPayDate);
     const fixedRefTeaPct = arsRef.spotTeaPct;
     const fixedRefSource: "fixed_curve" | "tamar_splice" =
-      maxLecapDays > 0 && v.daysToMaturity <= maxLecapDays
+      maxLecapDays > 0 && horizonDays <= maxLecapDays
         ? "fixed_curve"
         : "tamar_splice";
 
@@ -107,7 +110,7 @@ export function computeBreakevenInflationCurve(params: {
       v.bond,
       rem,
       globalScenario,
-      adjustFollowingBusinessDay(v.bond.maturityDate),
+      maturityPayDate,
       settlementDate
     ).cerValue;
     const cpiFactor =
@@ -115,7 +118,7 @@ export function computeBreakevenInflationCurve(params: {
         ? cerAtMaturity / cerAtSettlement
         : projectCumulativeInflationFactor(settlementDate, v.bond.maturityDate, globalScenario);
     const scenarioAvgIpcMonthlyPct =
-      (Math.pow(cpiFactor, 30 / v.daysToMaturity) - 1) * 100;
+      (Math.pow(cpiFactor, 30 / horizonDays) - 1) * 100;
     const gapMonthlyPct = scenarioAvgIpcMonthlyPct - beiMonthlyPct;
     const signal: BreakevenInflationRow["signal"] =
       gapMonthlyPct > 0.12
