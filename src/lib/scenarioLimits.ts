@@ -12,7 +12,8 @@ export const SCENARIO_LIMITS = {
   cerCurrent: [1, 1e7],
   fxA3500Current: [1, 1e7],
   targetRealRatePct: [-50, 100],
-  longTermTamarSpreadBps: [-5000, 5000],
+  /** Prima del empalme largo de la curva en pesos sobre TAMAR forward (pb). */
+  longEndSpreadBps: [-200, 1500],
   mepBrechaTarget12mPct: [-90, 1000],
   /** Spread sobre TAMAR/Badlar por ticker, en puntos de TNA. */
   spreadTNA: [-50, 100],
@@ -27,6 +28,32 @@ export function inScenarioRange(field: ScenarioLimitField, v: unknown): v is num
   if (typeof v !== "number" || !Number.isFinite(v)) return false;
   const [lo, hi] = SCENARIO_LIMITS[field];
   return v >= lo && v <= hi;
+}
+
+/** Valores por defecto de los supuestos que se acotan (clamp) en lugar de descartarse. */
+export const SCENARIO_DEFAULTS = {
+  longEndSpreadBps: 200,
+} as const satisfies Partial<Record<ScenarioLimitField, number>>;
+
+/**
+ * Acota un valor al rango admisible. No finito → null (rige el default o la capa inferior).
+ * Con `integer`, redondea antes de acotar.
+ */
+export function clampScenarioValue(
+  field: ScenarioLimitField,
+  v: unknown,
+  opts: { integer?: boolean } = {}
+): number | null {
+  if (typeof v !== "number" || !Number.isFinite(v)) return null;
+  const [lo, hi] = SCENARIO_LIMITS[field];
+  const x = opts.integer ? Math.round(v) : v;
+  return Math.min(hi, Math.max(lo, x));
+}
+
+/** Prima del empalme largo saneada: legado `longTermTamarSpreadBps` incluido, acotada y entera. */
+export function sanitizeLongEndSpreadBps(value: unknown, legacy?: unknown): number | null {
+  return clampScenarioValue("longEndSpreadBps", value, { integer: true }) ??
+    clampScenarioValue("longEndSpreadBps", legacy, { integer: true });
 }
 
 /** Claves de override por ticker: ticker de BYMA (evita "__proto__", "constructor"…). */

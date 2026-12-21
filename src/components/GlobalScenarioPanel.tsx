@@ -23,7 +23,7 @@ import type {
   ScenarioAssumptions,
 } from "@/types/turbonos";
 import {
-  DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS,
+  DEFAULT_LONG_END_SPREAD_BPS,
   DEFAULT_TARGET_REAL_RATE_PCT,
   computeAverageTamar,
   computeCumulative12mDeval,
@@ -38,7 +38,9 @@ import {
   exportScenarioJson,
   importScenarioJson,
 } from "@/lib/scenarioShare";
-import { formatMonthLabel, formatNumberAR, formatPct } from "@/lib/format";
+import { formatDateAR, formatMonthLabel, formatNumberAR, formatPct } from "@/lib/format";
+import { SCENARIO_LIMITS, clampScenarioValue } from "@/lib/scenarioLimits";
+import { cerSeriesLastPublishedDate } from "@/engine/cerProjection";
 import { NumericInput } from "./NumericInput";
 import { MacroCurveChart } from "./Charts";
 
@@ -67,6 +69,9 @@ interface GlobalScenarioPanelProps {
 }
 
 const EPS = 1e-6;
+const LONG_END_SPREAD_STEP_BPS = 25;
+const CER_ANCHORED_HELP =
+  "Con serie diaria del BCRA, cada fecha publicada usa el dato oficial y las futuras se proyectan desde el último dato con la inflación del escenario. El CER spot no mueve las valuaciones: para cambiarlas, editá la inflación.";
 
 const EMPTY_FX: LiveFxSnapshot = {
   mep: null,
@@ -121,8 +126,14 @@ function GlobalScenarioPanelImpl({
   const discountTEA = tnaToTea(globalScenario.discountRateTNA);
   const targetRealRate =
     globalScenario.targetRealRatePct ?? DEFAULT_TARGET_REAL_RATE_PCT;
-  const longTamarSpread =
-    globalScenario.longTermTamarSpreadBps ?? DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS;
+  const cerAnchoredUntil = cerSeriesLastPublishedDate(rem);
+  const longEndSpread =
+    globalScenario.longEndSpreadBps ?? DEFAULT_LONG_END_SPREAD_BPS;
+  const updateLongEndSpread = (val: number) => {
+    const next = clampScenarioValue("longEndSpreadBps", val, { integer: true });
+    if (next === null) return;
+    onUpdateGlobal({ ...globalScenario, longEndSpreadBps: next });
+  };
 
   const liveBrechaPct =
     liveFx.brechaMepPct !== null && Number.isFinite(liveFx.brechaMepPct)
@@ -665,42 +676,54 @@ function GlobalScenarioPanelImpl({
             )}
 
             {activeMode === "market_curve" && (
-              <div className="rounded-lg border border-violet-200/80 bg-violet-50/40 p-3">
+              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
                 <div className="flex items-center justify-between gap-1">
                   <label
-                    htmlFor="global-tamar-spread-bps"
-                    className="text-[11px] font-semibold uppercase tracking-wider text-violet-700"
+                    htmlFor="global-long-end-spread-bps"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]"
                   >
-                    Prima s/ TAMAR
+                    Prima empalme largo (pb)
                   </label>
-                  <span className="font-mono text-[10px] text-slate-400">
-                    {DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS} pb
+                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                    def. {formatNumberAR(DEFAULT_LONG_END_SPREAD_BPS, 0)} pb
                   </span>
                 </div>
-                <div className="mt-1.5">
+                <div className="mt-1.5 flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Bajar 25 pb"
+                    onClick={() => updateLongEndSpread(longEndSpread - LONG_END_SPREAD_STEP_BPS)}
+                    className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-1.5 font-mono text-xs text-[var(--ink-secondary)] hover:bg-[var(--surface-panel)]"
+                  >
+                    −
+                  </button>
                   <NumericInput
-                    id="global-tamar-spread-bps"
-                    value={longTamarSpread}
+                    id="global-long-end-spread-bps"
+                    value={longEndSpread}
                     decimals={0}
                     onChange={(val) => {
-                      if (val !== undefined) {
-                        onUpdateGlobal({
-                          ...globalScenario,
-                          longTermTamarSpreadBps: Math.round(val),
-                        });
-                      }
+                      if (val !== undefined) updateLongEndSpread(val);
                     }}
-                    min={-500}
-                    max={2000}
-                    highlighted={
-                      Math.abs(longTamarSpread - DEFAULT_LONG_TERM_TAMAR_SPREAD_BPS) >
-                      EPS
-                    }
+                    min={SCENARIO_LIMITS.longEndSpreadBps[0]}
+                    max={SCENARIO_LIMITS.longEndSpreadBps[1]}
+                    highlighted={Math.abs(longEndSpread - DEFAULT_LONG_END_SPREAD_BPS) > EPS}
                     className="px-2.5 py-1.5 text-sm font-semibold"
                   />
+                  <button
+                    type="button"
+                    aria-label="Subir 25 pb"
+                    onClick={() => updateLongEndSpread(longEndSpread + LONG_END_SPREAD_STEP_BPS)}
+                    className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-1.5 font-mono text-xs text-[var(--ink-secondary)] hover:bg-[var(--surface-panel)]"
+                  >
+                    +
+                  </button>
                 </div>
-                <p className="mt-1 text-[10px] text-slate-500">
-                  pb p/ empalme largo
+                <p className="mt-1 text-[10px] text-[var(--ink-muted)]">
+                  TAMAR fwd + prima desde{" "}
+                  {discountCurveSummary?.lastLiquidMarketTicker ?? "el último nodo líquido"}
+                  {discountCurveSummary?.extrapolationStartDays
+                    ? ` (${formatNumberAR(discountCurveSummary.extrapolationStartDays, 0)} d)`
+                    : ""}
                 </p>
               </div>
             )}
@@ -785,37 +808,68 @@ function GlobalScenarioPanelImpl({
               </p>
             </div>
 
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
               <div className="flex items-center justify-between gap-1">
                 <label
                   htmlFor="global-cer-current"
-                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]"
                 >
                   CER Vigente
                 </label>
-                <span className="font-mono text-[10px] text-slate-400">
+                <span className="font-mono text-[10px] text-[var(--ink-muted)]">
                   {formatNumberAR(rem.cerCurrent, 2)}
                 </span>
               </div>
-              <div className="mt-1.5">
-                <NumericInput
-                  id="global-cer-current"
-                  value={globalScenario.cerCurrent}
-                  onChange={(val) => {
-                    if (val !== undefined && val > 0) {
-                      onUpdateGlobal({ ...globalScenario, cerCurrent: val });
-                    }
-                  }}
-                  min={1}
-                  highlighted={
-                    Math.abs(globalScenario.cerCurrent - rem.cerCurrent) > EPS
-                  }
-                  className="px-2.5 py-1.5 text-sm font-semibold"
-                />
-              </div>
-              <p className="mt-1 text-[10px] text-slate-500">
-                CER y Dual CER/TAMAR
-              </p>
+              {cerAnchoredUntil ? (
+                <>
+                  <div
+                    id="global-cer-current"
+                    title={CER_ANCHORED_HELP}
+                    aria-readonly="true"
+                    className="mt-1.5 flex items-center justify-between rounded-md border border-[var(--border-hairline)] px-2.5 py-1.5 font-mono text-sm font-semibold tabular-nums text-[var(--ink-secondary)]"
+                  >
+                    {formatNumberAR(rem.cerCurrent, 2)}
+                    <span className="rounded border border-[var(--border-strong)] px-1 font-sans text-[9px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                      BCRA
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[10px] text-[var(--ink-muted)]" title={CER_ANCHORED_HELP}>
+                    Anclado a la serie BCRA hasta {formatDateAR(cerAnchoredUntil)}: se proyecta desde
+                    ahí con tu inflación (escalón 16→15).
+                  </p>
+                  {Math.abs(globalScenario.cerCurrent - rem.cerCurrent) > EPS && (
+                    <button
+                      type="button"
+                      onClick={() => onUpdateGlobal({ ...globalScenario, cerCurrent: rem.cerCurrent })}
+                      className="mt-1 cursor-pointer text-[10px] font-semibold text-[var(--signal-warn)] underline-offset-2 hover:underline"
+                    >
+                      Hay un CER spot guardado sin efecto: quitarlo
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="mt-1.5">
+                    <NumericInput
+                      id="global-cer-current"
+                      value={globalScenario.cerCurrent}
+                      onChange={(val) => {
+                        if (val !== undefined && val > 0) {
+                          onUpdateGlobal({ ...globalScenario, cerCurrent: val });
+                        }
+                      }}
+                      min={1}
+                      highlighted={
+                        Math.abs(globalScenario.cerCurrent - rem.cerCurrent) > EPS
+                      }
+                      className="px-2.5 py-1.5 text-sm font-semibold"
+                    />
+                  </div>
+                  <p className="mt-1 text-[10px] text-[var(--ink-muted)]">
+                    Sin serie BCRA: ancla de la proyección CER
+                  </p>
+                </>
+              )}
             </div>
 
             <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">

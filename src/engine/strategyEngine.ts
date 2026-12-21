@@ -4,7 +4,8 @@ import {
   projectCumulativeInflationFactor,
   projectFxPath,
 } from "@/engine/curveEngine";
-import { getSettlementDateTPlus1, teaToTem } from "@/engine/dcfEngine";
+import { getSettlementDateTPlus1, resolveBondCer, teaToTem } from "@/engine/dcfEngine";
+import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import type {
   BondCatalogItem,
   BondValuation,
@@ -82,13 +83,16 @@ export function computeBreakevenInflationCurve(params: {
       continue;
     }
 
-    const arsRef = marketTs.getArsDiscountFactor(
-      v.daysToMaturity,
-      v.bond.maturityDate
-    );
+    // Mismo horizonte para mercado y escenario: T = días corridos de la liquidación al
+    // pago ajustado del vencimiento (v.daysToMaturity). La tasa fija se lee en (T, pago
+    // ajustado), la TIR real descuenta flujos en esas fechas y la inflación del escenario
+    // se anualiza con ese mismo T, así BEI y escenario quedan en TEM comparables.
+    const maturityPayDate = adjustFollowingBusinessDay(v.bond.maturityDate);
+    const horizonDays = v.daysToMaturity;
+    const arsRef = marketTs.getArsDiscountFactor(horizonDays, maturityPayDate);
     const fixedRefTeaPct = arsRef.spotTeaPct;
     const fixedRefSource: "fixed_curve" | "tamar_splice" =
-      maxLecapDays > 0 && v.daysToMaturity <= maxLecapDays
+      maxLecapDays > 0 && horizonDays <= maxLecapDays
         ? "fixed_curve"
         : "tamar_splice";
 
@@ -99,13 +103,22 @@ export function computeBreakevenInflationCurve(params: {
     const beiMonthlyPct =
       beiTeaPct > -95 ? (Math.pow(1 + beiTeaPct / 100, 30 / 365) - 1) * 100 : -99;
 
-    const cpiFactor = projectCumulativeInflationFactor(
-      settlementDate,
-      v.bond.maturityDate,
-      globalScenario
-    );
+    // Inflación del escenario medida como la mide el bono: CER(vto − lag) / CER(liq − lag),
+    // con la misma proyección oficial 16→15 que usa el DCF (sin lógica duplicada).
+    const cerAtSettlement = resolveBondCer(v.bond, rem, globalScenario, settlementDate).cerValue;
+    const cerAtMaturity = resolveBondCer(
+      v.bond,
+      rem,
+      globalScenario,
+      maturityPayDate,
+      settlementDate
+    ).cerValue;
+    const cpiFactor =
+      cerAtSettlement > 0 && Number.isFinite(cerAtMaturity)
+        ? cerAtMaturity / cerAtSettlement
+        : projectCumulativeInflationFactor(settlementDate, v.bond.maturityDate, globalScenario);
     const scenarioAvgIpcMonthlyPct =
-      (Math.pow(cpiFactor, 30 / v.daysToMaturity) - 1) * 100;
+      (Math.pow(cpiFactor, 30 / horizonDays) - 1) * 100;
     const gapMonthlyPct = scenarioAvgIpcMonthlyPct - beiMonthlyPct;
     const signal: BreakevenInflationRow["signal"] =
       gapMonthlyPct > 0.12
