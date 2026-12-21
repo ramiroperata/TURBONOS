@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { fetchLiveMacro } from "@/lib/bcraMacro";
+import { withRateLimit } from "@/lib/rateLimit";
 
 export const revalidate = 43200; // 12 horas
 
-export async function GET() {
+async function handleGet() {
   const { payload, hasLiveData } = await fetchLiveMacro();
 
   return NextResponse.json(payload, {
@@ -15,3 +16,6 @@ export async function GET() {
     },
   });
 }
+
+/** Rate limit por IP: 30 consultas cada 60 s (ver src/lib/rateLimit.ts). */
+export const GET = withRateLimit({ routeKey: "macro", limit: 30, windowSec: 60 }, handleGet);

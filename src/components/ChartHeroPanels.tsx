@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Panel definitivo de Monitoreo (ex Layout B):
+ * Panel principal de Monitoreo:
  * curva interactiva multi-familia, simulador de tasa, dumbbell precio vs valor presente
  * y barras de margen frente al modelo.
  */
@@ -906,7 +906,7 @@ function CurveInsightsList({
 }
 
 /* ------------------------------------------------------------------ */
-/* Simulador de curva (panel derecho de Layout B)                       */
+/* Simulador de curva (panel derecho)                                   */
 /* ------------------------------------------------------------------ */
 
 interface CurveSimState {
@@ -983,7 +983,7 @@ function CurveSimulatorPanel({
           role="tablist"
         >
           <button
-            id="lab-b-tab-sim"
+            id="hero-tab-sim"
             type="button"
             role="tab"
             aria-selected={panelTab === "sim"}
@@ -998,7 +998,7 @@ function CurveSimulatorPanel({
             Simulador
           </button>
           <button
-            id="lab-b-tab-read"
+            id="hero-tab-read"
             type="button"
             role="tab"
             aria-selected={panelTab === "read"}
@@ -1016,7 +1016,7 @@ function CurveSimulatorPanel({
 
         {panelTab === "sim" && simulation.isActive && (
           <button
-            id="lab-b-sim-reset"
+            id="hero-sim-reset"
             type="button"
             onClick={onResetSim}
             className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[10.5px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
@@ -1045,7 +1045,7 @@ function CurveSimulatorPanel({
             </span>
             <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-[10.5px]">
               <button
-                id="lab-b-sim-mode-parallel"
+                id="hero-sim-mode-parallel"
                 type="button"
                 onClick={() => onChangeSimState({ mode: "parallel" })}
                 className={`cursor-pointer rounded px-2 py-0.5 font-semibold ${
@@ -1057,7 +1057,7 @@ function CurveSimulatorPanel({
                 Paralela
               </button>
               <button
-                id="lab-b-sim-mode-target"
+                id="hero-sim-mode-target"
                 type="button"
                 onClick={() =>
                   onChangeSimState({
@@ -1081,7 +1081,7 @@ function CurveSimulatorPanel({
             <div className="flex flex-col gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3">
               <div className="flex items-baseline justify-between gap-2">
                 <label
-                  htmlFor="lab-b-sim-slider"
+                  htmlFor="hero-sim-slider"
                   className="text-xs font-medium text-[var(--ink-secondary)]"
                 >
                   Movimiento de {meta.yieldShortLabel}
@@ -1101,7 +1101,7 @@ function CurveSimulatorPanel({
                 </span>
               </div>
               <input
-                id="lab-b-sim-slider"
+                id="hero-sim-slider"
                 type="range"
                 min={meta.shockMinBps}
                 max={meta.shockMaxBps}
@@ -1118,7 +1118,7 @@ function CurveSimulatorPanel({
                   return (
                     <button
                       key={bps}
-                      id={`lab-b-preset-${bps}`}
+                      id={`hero-preset-${bps}`}
                       type="button"
                       onClick={() => onChangeSimState({ parallelBps: bps })}
                       className={`cursor-pointer rounded border px-1 py-1 font-mono text-[10.5px] font-semibold tabular-nums transition-colors ${
@@ -1137,7 +1137,7 @@ function CurveSimulatorPanel({
             <div className="flex flex-col gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3">
               <div className="flex items-baseline justify-between gap-2">
                 <label
-                  htmlFor="lab-b-sim-target-slider"
+                  htmlFor="hero-sim-target-slider"
                   className="text-xs font-medium text-[var(--ink-secondary)]"
                 >
                   Comprimir toda la curva a
@@ -1147,7 +1147,7 @@ function CurveSimulatorPanel({
                 </span>
               </div>
               <input
-                id="lab-b-sim-target-slider"
+                id="hero-sim-target-slider"
                 type="range"
                 min={targetMin}
                 max={targetMax}
@@ -1207,7 +1207,7 @@ function CurveSimulatorPanel({
                       return (
                         <button
                           key={anchor.rating}
-                          id={`lab-b-rating-${anchor.rating.toLowerCase().replace(/[^a-z0-9]/g, "")}`}
+                          id={`hero-rating-${anchor.rating.toLowerCase().replace(/[^a-z0-9]/g, "")}`}
                           type="button"
                           onClick={() => onChangeSimState({ targetYield: anchor.targetTirPct })}
                           className={`cursor-pointer rounded border px-1 py-1 font-mono text-[10px] font-semibold tabular-nums transition-colors ${
@@ -1350,13 +1350,13 @@ function CurveSimulatorPanel({
 /* Vista definitiva de curvas y simulador en Monitoreo                  */
 /* ------------------------------------------------------------------ */
 
-interface LabBaseProps {
+interface ChartHeroBaseProps {
   valuations: BondValuation[];
   analytics: CrossCurveAnalytics;
   onSelectBond: (ticker: string) => void;
 }
 
-export interface ChartHeroPanelsProps extends LabBaseProps {
+export interface ChartHeroPanelsProps extends ChartHeroBaseProps {
   activeCurve: CurveFamilyKey;
   onChangeCurve: (next: CurveFamilyKey) => void;
   showCurveSelector?: boolean;
@@ -1468,7 +1468,7 @@ export function ChartHeroPanels({
               return (
                 <button
                   key={fam}
-                  id={`lab-b-curve-${fam.toLowerCase()}`}
+                  id={`hero-curve-${fam.toLowerCase()}`}
                   type="button"
                   aria-pressed={isActive}
                   onClick={() => onChangeCurve(fam)}
@@ -1514,7 +1514,7 @@ export function ChartHeroPanels({
                   aria-label="Métrica de tasa fija"
                 >
                   <button
-                    id="lab-b-fixed-tem"
+                    id="hero-fixed-tem"
                     type="button"
                     onClick={() => setFixedMetric("tem")}
                     className={`cursor-pointer rounded-md px-2 py-1 font-mono font-semibold ${
@@ -1526,7 +1526,7 @@ export function ChartHeroPanels({
                     TEM
                   </button>
                   <button
-                    id="lab-b-fixed-tea"
+                    id="hero-fixed-tea"
                     type="button"
                     onClick={() => setFixedMetric("tea")}
                     className={`cursor-pointer rounded-md px-2 py-1 font-mono font-semibold ${

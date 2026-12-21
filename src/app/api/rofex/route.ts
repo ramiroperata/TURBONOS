@@ -4,6 +4,7 @@ import rofexDefaultsData from "@/data/rofex_defaults.json";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { isArgBusinessDay } from "@/lib/calendarAR";
 import type { RofexApiResponse, RofexFutureQuote } from "@/types/turbonos";
+import { withRateLimit } from "@/lib/rateLimit";
 
 export const revalidate = 60;
 
@@ -192,7 +193,7 @@ async function fetchMatbaRofexFutures(): Promise<RofexFutureQuote[] | null> {
   }
 }
 
-export async function GET() {
+async function handleGet() {
   const defaults = rofexDefaultsData as RofexDefaultsFile;
   const [spotA3500, liveFutures] = await Promise.all([
     fetchSpotA3500(defaults.spotA3500),
@@ -213,3 +214,6 @@ export async function GET() {
     },
   });
 }
+
+/** Rate limit por IP: 30 consultas cada 60 s (ver src/lib/rateLimit.ts). */
+export const GET = withRateLimit({ routeKey: "rofex", limit: 30, windowSec: 60 }, handleGet);

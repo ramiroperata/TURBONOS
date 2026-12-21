@@ -193,8 +193,8 @@ export function YieldCurveChart({
       }));
 
     scatterSeries.push(
-      { name: "Ley Argentina", color: "#0F4C81", data: sovArg, showLabels: true },
-      { name: "Ley Nueva York", color: "#B45309", data: sovNy, showLabels: true },
+      { name: "Ley Argentina", color: "var(--data-series-1)", data: sovArg, showLabels: true },
+      { name: "Ley Nueva York", color: "var(--data-series-2)", data: sovNy, showLabels: true },
       { name: "BOPREAL", color: "#6D28D9", data: bops, showLabels: true }
     );
 
@@ -205,12 +205,12 @@ export function YieldCurveChart({
     lineSeries.push(
       {
         name: "Curva Ley ARG",
-        color: "#0F4C81",
+        color: "var(--data-series-1)",
         data: toLineData(analytics.sovereignArgCurve.points.map(convPt)),
       },
       {
         name: "Curva Ley NY",
-        color: "#B45309",
+        color: "var(--data-series-2)",
         data: toLineData(analytics.sovereignNyCurve.points.map(convPt)),
       }
     );
@@ -255,7 +255,7 @@ export function YieldCurveChart({
 
     scatterSeries.push(
       { name: "BOPREAL", color: "#6D28D9", data: bops, showLabels: true },
-      { name: "Tesoro Ley ARG", color: "#0F4C81", data: argRef, showLabels: true }
+      { name: "Tesoro Ley ARG", color: "var(--data-series-1)", data: argRef, showLabels: true }
     );
     const argLine = analytics.sovereignArgCurve.points
       .filter((p) => p.x <= 2.6)
@@ -266,7 +266,7 @@ export function YieldCurveChart({
       );
     lineSeries.push({
       name: "Curva Ley ARG",
-      color: "#0F4C81",
+      color: "var(--data-series-1)",
       data: toLineData(argLine),
     });
   } else if (family === "FIXED") {
@@ -304,7 +304,7 @@ export function YieldCurveChart({
       }));
 
     scatterSeries.push(
-      { name: "LECAP", color: "#0F4C81", data: lecaps, showLabels: true },
+      { name: "LECAP", color: "var(--data-series-1)", data: lecaps, showLabels: true },
       { name: "BONCAP", color: "#0284C7", data: boncaps, showLabels: true }
     );
 
@@ -349,7 +349,7 @@ export function YieldCurveChart({
 
     lineSeries.push({
       name: "Curva ajustada",
-      color: "#0F4C81",
+      color: "var(--data-series-1)",
       data: toLineData(analytics.fixedTemCurve.points),
     });
 
@@ -377,8 +377,8 @@ export function YieldCurveChart({
       );
       spliceLegend = `Empalme largo: TAMAR fwd + ${formatNumberAR(arsDiscountCurve.longEndSpreadBps ?? 200, 0)} pb desde ${arsDiscountCurve.lastLiquidMarketTicker ?? `${formatNumberAR(tCut, 0)} d`}`;
       lineSeries.push(
-        { name: "Descuento ARS (líquido)", color: "var(--brand-accent)", data: toTem(liquid), solid: true },
-        { name: "Descuento ARS (empalme)", color: "var(--brand-accent)", data: toTem(extrapolated) }
+        { name: "Descuento ARS (líquido)", color: "var(--data-series-1)", data: toTem(liquid), solid: true },
+        { name: "Descuento ARS (empalme)", color: "var(--data-series-1)", data: toTem(extrapolated) }
       );
     }
   } else if (family === "CER") {
@@ -459,7 +459,7 @@ export function YieldCurveChart({
       scatterSeries.push(
         { name: "LECER", color: "#DB2777", data: lecers, showLabels: true },
         { name: "Boncer Zero", color: "#0D9488", data: zeros, showLabels: true },
-        { name: "Con cupón", color: "#B45309", data: coupons, showLabels: true }
+        { name: "Con cupón", color: "var(--data-series-2)", data: coupons, showLabels: true }
       );
       lineSeries.push({
         name: "Curva CER",
@@ -497,12 +497,12 @@ export function YieldCurveChart({
       .filter((p): p is NonNullable<typeof p> => p !== null);
 
     scatterSeries.push(
-      { name: "TAMAR", color: "#0F172A", data: tamarPts, showLabels: true },
+      { name: "TAMAR", color: "var(--ink-primary)", data: tamarPts, showLabels: true },
       { name: "Tasa Fija (ref.)", color: "#0284C7", data: fixedRefPts }
     );
     lineSeries.push({
       name: "Curva TAMAR",
-      color: "#0F172A",
+      color: "var(--ink-primary)",
       data: toLineData(analytics.tamarCurve.points),
     });
   } else if (family === "DUAL") {
@@ -530,7 +530,7 @@ export function YieldCurveChart({
       }));
     scatterSeries.push(
       { name: "CER / TAMAR", color: "#7C3AED", data: cerDuals, showLabels: true },
-      { name: "TAMAR / DL", color: "#B45309", data: dlDuals, showLabels: true }
+      { name: "TAMAR / DL", color: "var(--data-series-2)", data: dlDuals, showLabels: true }
     );
     lineSeries.push({
       name: "Curva Dual",
@@ -560,7 +560,7 @@ export function YieldCurveChart({
         }));
       scatterSeries.push({
         name: "Spread vs Tasa Fija",
-        color: "#B45309",
+        color: "var(--data-series-2)",
         data: comp,
         showLabels: true,
       });
@@ -578,13 +578,13 @@ export function YieldCurveChart({
         }));
       scatterSeries.push({
         name: "Dólar Linked",
-        color: "#B45309",
+        color: "var(--data-series-2)",
         data: dlPts,
         showLabels: true,
       });
       lineSeries.push({
         name: "Curva DL",
-        color: "#B45309",
+        color: "var(--data-series-2)",
         data: toLineData(analytics.dlCurve.points),
       });
     }
@@ -606,7 +606,7 @@ export function YieldCurveChart({
   const hasPoints = scatterSeries.some((s) => s.data.length > 0);
   if (!hasPoints) {
     return (
-      <div className="flex h-[290px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/50 text-xs text-slate-400">
+      <div className="flex h-[290px] items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-xs text-[var(--ink-muted)]">
         Esperando cotizaciones en vivo para graficar la curva…
       </div>
     );
@@ -617,16 +617,16 @@ export function YieldCurveChart({
       <div className="h-[290px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <ScatterChart margin={{ top: 18, right: 18, bottom: 12, left: -4 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--border-hairline)" />
             <XAxis
               type="number"
               dataKey="x"
               name={xLabel}
               tickFormatter={xFormatter}
               domain={["dataMin - 0.1", "dataMax + 0.1"]}
-              tick={{ fontSize: 11, fill: "#64748B", fontFamily: "var(--font-mono)" }}
+              tick={{ fontSize: 11, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
               tickLine={false}
-              axisLine={{ stroke: "#CBD5E1" }}
+              axisLine={{ stroke: "var(--border-strong)" }}
             />
             <YAxis
               type="number"
@@ -634,36 +634,36 @@ export function YieldCurveChart({
               name={yLabel}
               tickFormatter={yFormatter}
               domain={["auto", "auto"]}
-              tick={{ fontSize: 11, fill: "#64748B", fontFamily: "var(--font-mono)" }}
+              tick={{ fontSize: 11, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
               tickLine={false}
               axisLine={false}
             />
             <ZAxis type="number" dataKey="z" range={[36, 260]} />
-            {showZeroRef && <ReferenceLine y={0} stroke="#64748B" strokeDasharray="3 3" />}
+            {showZeroRef && <ReferenceLine y={0} stroke="var(--ink-muted)" strokeDasharray="3 3" />}
             <Tooltip
-              cursor={{ strokeDasharray: "3 3", stroke: "#94A3B8" }}
+              cursor={{ strokeDasharray: "3 3", stroke: "var(--ink-muted)" }}
               content={({ active, payload }) => {
                 if (!active || !payload || payload.length === 0) return null;
                 const d = payload[0].payload as ScatterDatum | undefined;
                 if (!d || d.series === "curve") return null;
                 return (
-                  <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md">
+                  <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="font-mono font-bold text-slate-900">
+                      <span className="font-mono font-bold text-[var(--ink-primary)]">
                         {d.ticker || d.label || d.series}
                       </span>
-                      <span className="text-[10px] font-medium text-slate-500">
+                      <span className="text-[10px] font-medium text-[var(--ink-muted)]">
                         {d.series}
                       </span>
                     </div>
-                    <div className="mt-1 space-y-0.5 font-mono tabular-nums text-slate-700">
+                    <div className="mt-1 space-y-0.5 font-mono tabular-nums text-[var(--ink-secondary)]">
                       <div>
                         {xLabel}: <strong>{xFormatter(d.x)}</strong>
                       </div>
                       <div>
                         {yLabel}: <strong>{formatPct(d.y, 2)}</strong>
                       </div>
-                      {d.extra && <div className="text-[10px] text-slate-500">{d.extra}</div>}
+                      {d.extra && <div className="text-[10px] text-[var(--ink-muted)]">{d.extra}</div>}
                       {d.qualityReason && (
                         <div
                           className={`text-[10px] ${d.excluded ? "text-[var(--signal-warn)]" : "text-[var(--ink-muted)]"}`}
@@ -721,7 +721,7 @@ export function YieldCurveChart({
                     style={{
                       fontSize: 10,
                       fontWeight: 600,
-                      fill: "#334155",
+                      fill: "var(--ink-secondary)",
                       fontFamily: "var(--font-mono)",
                     }}
                   />
@@ -733,7 +733,7 @@ export function YieldCurveChart({
       </div>
 
       {/* Leyenda limpia */}
-      <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] text-slate-500">
+      <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] text-[var(--ink-muted)]">
         {scatterSeries.map((s) => (
           <span key={s.name} className="inline-flex items-center gap-1.5">
             <span
@@ -745,7 +745,7 @@ export function YieldCurveChart({
         ))}
         {lineSeries.some((l) => l.data.length > 1) && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-0.5 w-4 border-t-2 border-dashed border-slate-500" />
+            <span className="h-0.5 w-4 border-t-2 border-dashed border-[var(--ink-muted)]" />
             Curva ajustada
           </span>
         )}

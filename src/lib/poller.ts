@@ -7,6 +7,9 @@
  *   de un pedido viejo nunca pisa datos más nuevos.
  * - Con la pestaña oculta no consulta; al volver a ser visible refresca si el
  *   último dato quedó más viejo que el intervalo.
+ * - Si el servidor responde 429 con Retry-After, no vuelve a consultar (ni por
+ *   intervalo, ni por visibilidad, ni por refresco manual) hasta que pase esa pausa.
+ *   Los últimos datos buenos quedan en pantalla: onData no se llama con nada.
  */
 export interface PollerOptions<T> {
   fetcher: (signal: AbortSignal) => Promise<T>;
@@ -45,9 +48,11 @@ export function createPoller<T>(opts: PollerOptions<T>): Poller {
   let lastSuccessAt = 0;
   let timer: unknown = null;
   let stopped = true;
+  let pausedUntil = 0;
 
   const run = async (force: boolean): Promise<void> => {
     if (stopped) return;
+    if (now() < pausedUntil) return;
     if (inFlight) {
       if (!force) return;
       inFlight.abort();
@@ -62,6 +67,9 @@ export function createPoller<T>(opts: PollerOptions<T>): Poller {
       opts.onData(data);
     } catch (err) {
       if (stopped || mySeq !== seq || ctrl.signal.aborted) return;
+      if (err instanceof HttpError && err.status === 429 && err.retryAfterMs !== null) {
+        pausedUntil = now() + err.retryAfterMs;
+      }
       opts.onError?.(err);
     } finally {
       if (mySeq === seq) {
@@ -103,13 +111,51 @@ export function createPoller<T>(opts: PollerOptions<T>): Poller {
   };
 }
 
-/** fetch JSON que rechaza con HTTP != 2xx. */
+/** Error HTTP con el status y la pausa pedida por el servidor (Retry-After), si vino. */
+export class HttpError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly retryAfterMs: number | null
+  ) {
+    super(message);
+    this.name = "HttpError";
+  }
+}
+
+/**
+ * Retry-After en ms: acepta segundos ("30") o fecha HTTP. null si falta o no se entiende.
+ */
+export function parseRetryAfterMs(value: string | null, nowMs: number): number | null {
+  if (value === null) return null;
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
+  const dateMs = Date.parse(trimmed);
+  if (!Number.isFinite(dateMs)) return null;
+  return Math.max(0, dateMs - nowMs);
+}
+
+/** fetch JSON que rechaza con HTTP != 2xx (HttpError, con Retry-After si es 429). */
 export async function fetchJson<T>(
   url: string,
   signal: AbortSignal,
   init?: RequestInit
 ): Promise<T> {
   const res = await fetch(url, { ...init, signal });
-  if (!res.ok) throw new Error(`Error HTTP ${res.status} al consultar ${url}`);
+  if (!res.ok) {
+    if (res.status === 429) {
+      const retryAfterMs = parseRetryAfterMs(res.headers.get("Retry-After"), Date.now());
+      const seconds = retryAfterMs === null ? null : Math.ceil(retryAfterMs / 1000);
+      throw new HttpError(
+        seconds === null
+          ? "Demasiadas consultas. Reintento en el próximo ciclo."
+          : `Demasiadas consultas. Reintento en ${seconds} s.`,
+        429,
+        retryAfterMs
+      );
+    }
+    throw new HttpError(`Error HTTP ${res.status} al consultar ${url}`, res.status, null);
+  }
   return (await res.json()) as T;
 }

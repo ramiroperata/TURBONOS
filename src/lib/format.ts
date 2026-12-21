@@ -145,3 +145,47 @@ export function formatTimeAR(isoTimestamp: string | null): string {
   if (!isValid(date)) return "—";
   return timeFormatAR.format(date);
 }
+
+const AXIS_SCALES: ReadonlyArray<{ threshold: number; suffix: string }> = [
+  { threshold: 1_000_000_000_000, suffix: "B" },
+  { threshold: 1_000_000_000, suffix: "MM" },
+  { threshold: 1_000_000, suffix: "M" },
+  { threshold: 1_000, suffix: "k" },
+];
+
+/**
+ * Etiqueta compacta para ejes de gráficos, siempre a partir del valor en unidad base:
+ * menos de mil → entero; k = miles; M = millones; MM = miles de millones; B = billones.
+ * Coma decimal es-AR y sin ceros sobrantes ("12 M", "12,5 M"). Si el redondeo llega a
+ * 1.000 de una escala, pasa a la siguiente (999.990 → "1 M", nunca "1000 k").
+ * NaN o ±Infinity → "—".
+ */
+export function formatAxisCompact(
+  value: number,
+  options: { prefix?: string; suffix?: string; decimals?: number } = {}
+): string {
+  const { prefix = "", suffix = "", decimals = 1 } = options;
+  if (!Number.isFinite(value)) return "—";
+  const digits = Math.max(0, Math.min(6, Math.trunc(decimals)));
+  const abs = Math.abs(value);
+  const factor = 10 ** digits;
+  const roundTo = (x: number) => Math.round(x * factor) / factor;
+
+  let scaled = Math.round(abs);
+  let unit = "";
+  let useDecimals = false;
+  // De la escala más chica a la más grande: la primera que alcanza y no redondea a 1.000.
+  for (let i = AXIS_SCALES.length - 1; i >= 0; i--) {
+    const { threshold, suffix: scaleSuffix } = AXIS_SCALES[i];
+    const promotesFromBelow = unit === "" ? Math.round(abs) >= 1_000 : scaled >= 1_000;
+    if (abs < threshold && !promotesFromBelow) break;
+    scaled = roundTo(abs / threshold);
+    unit = scaleSuffix;
+    useDecimals = true;
+  }
+
+  if (scaled === 0) return `${prefix}0${suffix}`;
+  const sign = value < 0 ? "-" : "";
+  const body = useDecimals ? getNumberFormat(0, digits).format(scaled) : getNumberFormat(0, 0).format(scaled);
+  return `${sign}${prefix}${body}${unit ? ` ${unit}` : ""}${suffix}`;
+}

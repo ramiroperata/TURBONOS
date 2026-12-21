@@ -76,27 +76,27 @@ export function SyntheticsTradeDrawer({
       aria-label={`Calculadora de armado ${row.bondTicker}`}
     >
       <div
-        className="fixed inset-0 bg-slate-900/30 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[1px]"
         onClick={onClose}
       />
 
       <aside
         id="synthetics-trade-drawer"
-        className="relative z-10 flex h-full w-full max-w-xl flex-col border-l border-slate-200 bg-white shadow-2xl"
+        className="relative z-10 flex h-full w-full max-w-xl flex-col border-l border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-2xl"
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded bg-[#0F4C81]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0F4C81]">
+              <span className="inline-flex items-center gap-1 rounded bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--brand-accent)]">
                 <Calculator className="h-3 w-3" />
                 {isModeA ? "Sintético Tasa Fija" : "Sintético Dollar-Linked"}
               </span>
-              <h2 className="font-mono text-lg font-bold text-slate-900">
+              <h2 className="font-mono text-lg font-bold text-[var(--ink-primary)]">
                 {row.bondTicker} + {row.futureSymbol}
               </h2>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">
               {row.bondName} · Vto. {formatDateAR(row.maturityDate)} ({row.days} d desde T+1)
             </p>
           </div>
@@ -106,7 +106,7 @@ export function SyntheticsTradeDrawer({
             type="button"
             onClick={onClose}
             aria-label="Cerrar calculadora"
-            className="rounded-lg border border-slate-200 p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+            className="rounded-lg border border-[var(--border-hairline)] p-1.5 text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -116,26 +116,26 @@ export function SyntheticsTradeDrawer({
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
           {/* Resumen tasa y spread */}
           <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Tasa Neta (TEA)
               </div>
-              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900">
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-[var(--ink-primary)]">
                 {formatPct(row.teaNetPct, 2)}
               </div>
-              <div className="font-mono text-[10px] text-slate-500">
+              <div className="font-mono text-[10px] text-[var(--ink-muted)]">
                 TEM {formatPct(row.temNetPct, 2)}
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Benchmark
               </div>
-              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-800">
+              <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-[var(--ink-primary)]">
                 {formatPct(row.benchmarkTeaPct, 2)}
               </div>
-              <div className="truncate font-mono text-[10px] text-slate-500">
+              <div className="truncate font-mono text-[10px] text-[var(--ink-muted)]">
                 {row.benchmarkLabel}
               </div>
             </div>
@@ -144,22 +144,22 @@ export function SyntheticsTradeDrawer({
               className={`rounded-lg border p-2.5 ${
                 isPositiveSpread
                   ? "border-emerald-300 bg-emerald-50/70"
-                  : "border-slate-200/80 bg-slate-50/70"
+                  : "border-[var(--border-hairline)] bg-[var(--surface-subtle)]"
               }`}
             >
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Spread Neto
               </div>
               <div
                 className={`mt-0.5 font-mono text-base font-bold tabular-nums ${
-                  isPositiveSpread ? "text-emerald-700" : "text-slate-700"
+                  isPositiveSpread ? "text-emerald-700" : "text-[var(--ink-secondary)]"
                 }`}
               >
                 {row.spreadBps !== null
                   ? `${row.spreadBps > 0 ? "+" : ""}${row.spreadBps} bps`
                   : "—"}
               </div>
-              <div className="font-mono text-[10px] text-slate-500">
+              <div className="font-mono text-[10px] text-[var(--ink-muted)]">
                 Com. {commissionBps} bps
               </div>
             </div>
@@ -179,11 +179,11 @@ export function SyntheticsTradeDrawer({
           )}
 
           {/* Controles de monto y garantía */}
-          <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3.5 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="synth-calc-investment"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-600"
+                className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]"
               >
                 Monto a invertir (ARS)
               </label>
@@ -208,8 +208,8 @@ export function SyntheticsTradeDrawer({
                     onClick={() => setInvestmentArs(p.value)}
                     className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors cursor-pointer ${
                       investmentArs === p.value
-                        ? "border-[#0F4C81] bg-[#0F4C81] text-white"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                        ? "border-[var(--brand-accent)] bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                        : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                     }`}
                   >
                     {p.label}
@@ -221,7 +221,7 @@ export function SyntheticsTradeDrawer({
             <div>
               <label
                 htmlFor="synth-calc-margin"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-600"
+                className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]"
               >
                 Garantía A3 / ROFEX (%)
               </label>
@@ -238,7 +238,7 @@ export function SyntheticsTradeDrawer({
                   className="px-2.5 py-1.5 text-sm font-semibold"
                 />
               </div>
-              <p className="mt-1.5 text-[10px] text-slate-500">
+              <p className="mt-1.5 text-[10px] text-[var(--ink-muted)]">
                 % del nocional de futuros en USD.
               </p>
             </div>
@@ -253,37 +253,37 @@ export function SyntheticsTradeDrawer({
                   <ArrowUpRight className="h-3.5 w-3.5" />
                   Pata 1 · Comprar Bono
                 </span>
-                <span className="font-mono text-xs font-bold text-slate-900">
+                <span className="font-mono text-xs font-bold text-[var(--ink-primary)]">
                   {sizing.bondTicker}
                 </span>
               </div>
 
               <div>
-                <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                <div className="text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
                   Cantidad exacta de VN
                 </div>
                 <div
                   id="synth-calc-bond-vn"
-                  className="font-mono text-xl font-bold tabular-nums text-slate-900"
+                  className="font-mono text-xl font-bold tabular-nums text-[var(--ink-primary)]"
                 >
                   {formatNumberAR(Math.round(sizing.bondNominalVN), 0)} VN
                 </div>
               </div>
 
               <div className="space-y-1 border-t border-emerald-200/70 pt-2 font-mono text-[11px] tabular-nums">
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-[var(--ink-secondary)]">
                   <span>Precio ({row.bondPriceField}):</span>
-                  <span className="font-semibold text-slate-900">
+                  <span className="font-semibold text-[var(--ink-primary)]">
                     ${formatNumberAR(sizing.bondPriceDisplay, 2)}
                   </span>
                 </div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-[var(--ink-secondary)]">
                   <span>Unidad:</span>
                   <span>{sizing.bondPriceUnitLabel}</span>
                 </div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-[var(--ink-secondary)]">
                   <span>Desembolso bono:</span>
-                  <span className="font-semibold text-slate-900">
+                  <span className="font-semibold text-[var(--ink-primary)]">
                     {formatMoney(sizing.bondInvestmentArs, "ARS")}
                   </span>
                 </div>
@@ -303,7 +303,7 @@ export function SyntheticsTradeDrawer({
                   className={`inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider ${
                     sizing.futureDirection === "SELL"
                       ? "text-rose-800"
-                      : "text-[#0F4C81]"
+                      : "text-[var(--brand-accent)]"
                   }`}
                 >
                   {sizing.futureDirection === "SELL" ? (
@@ -313,41 +313,41 @@ export function SyntheticsTradeDrawer({
                   )}
                   Pata 2 · {sizing.futureDirection === "SELL" ? "Vender" : "Comprar"} DLR
                 </span>
-                <span className="font-mono text-xs font-bold text-slate-900">
+                <span className="font-mono text-xs font-bold text-[var(--ink-primary)]">
                   {sizing.futureSymbol}
                 </span>
               </div>
 
               <div>
-                <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                <div className="text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
                   Contratos (USD 1.000 c/u)
                 </div>
                 <div
                   id="synth-calc-contracts"
-                  className="font-mono text-xl font-bold tabular-nums text-slate-900"
+                  className="font-mono text-xl font-bold tabular-nums text-[var(--ink-primary)]"
                 >
                   {sizing.roundedContracts} contratos
                 </div>
-                <div className="font-mono text-[10px] text-slate-500">
+                <div className="font-mono text-[10px] text-[var(--ink-muted)]">
                   Exacto: {formatNumberAR(sizing.exactContracts, 2)} · Cobertura{" "}
                   {formatPct(sizing.coveragePct, 1)}
                 </div>
               </div>
 
-              <div className="space-y-1 border-t border-slate-200/80 pt-2 font-mono text-[11px] tabular-nums">
-                <div className="flex justify-between text-slate-600">
+              <div className="space-y-1 border-t border-[var(--border-hairline)] pt-2 font-mono text-[11px] tabular-nums">
+                <div className="flex justify-between text-[var(--ink-secondary)]">
                   <span>Precio futuro ({row.futurePriceField}):</span>
-                  <span className="font-semibold text-slate-900">
+                  <span className="font-semibold text-[var(--ink-primary)]">
                     ${formatNumberAR(sizing.futurePrice, 2)}
                   </span>
                 </div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-[var(--ink-secondary)]">
                   <span>Nocional cubierto:</span>
-                  <span className="font-semibold text-slate-900">
+                  <span className="font-semibold text-[var(--ink-primary)]">
                     US${formatNumberAR(sizing.coveredUsd, 0)}
                   </span>
                 </div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-[var(--ink-secondary)]">
                   <span>Residual sin cubrir:</span>
                   <span
                     id="synth-calc-residual"
@@ -385,31 +385,31 @@ export function SyntheticsTradeDrawer({
           </div>
 
           {/* Resumen de caja al vencimiento */}
-          <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1.5 font-mono text-xs tabular-nums">
-            <div className="flex justify-between text-slate-600">
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5 space-y-1.5 font-mono text-xs tabular-nums">
+            <div className="flex justify-between text-[var(--ink-secondary)]">
               <span>Nocional futuros en ARS</span>
-              <span className="font-semibold text-slate-900">
+              <span className="font-semibold text-[var(--ink-primary)]">
                 {formatMoney(sizing.futuresNotionalArs, "ARS")}
               </span>
             </div>
-            <div className="flex justify-between text-slate-600">
+            <div className="flex justify-between text-[var(--ink-secondary)]">
               <span>Comisiones estimadas (ambas patas, {commissionBps} bps)</span>
-              <span className="font-semibold text-slate-900">
+              <span className="font-semibold text-[var(--ink-primary)]">
                 {formatMoney(sizing.estimatedFeesArs, "ARS")}
               </span>
             </div>
-            <div className="flex justify-between border-t border-slate-100 pt-1.5 text-slate-600">
+            <div className="flex justify-between border-t border-[var(--border-hairline)] pt-1.5 text-[var(--ink-secondary)]">
               <span>
                 {isModeA
                   ? "Cobro final estimado (al precio futuro pactado)"
                   : "Cobro en ARS (si A3500 = futuro pactado)"}
               </span>
-              <span className="font-semibold text-slate-900">
+              <span className="font-semibold text-[var(--ink-primary)]">
                 {formatMoney(sizing.projectedFinalPayoffArs, "ARS")}
               </span>
             </div>
             {!isModeA && (
-              <div className="flex justify-between text-[#0F4C81] font-semibold">
+              <div className="flex justify-between text-[var(--brand-accent)] font-semibold">
                 <span>Exposición USD A3500 asegurada</span>
                 <span>
                   US${formatNumberAR(sizing.coveredUsd, 0)} (exacto US$
@@ -418,9 +418,9 @@ export function SyntheticsTradeDrawer({
               </div>
             )}
             {sizing.collateralCostArs > 0 && (
-              <div className="flex justify-between text-slate-600">
+              <div className="flex justify-between text-[var(--ink-secondary)]">
                 <span>Costo de oportunidad de la garantía ({formatPct(collateralTnaPct, 1)} TNA)</span>
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-[var(--ink-primary)]">
                   −{formatMoney(sizing.collateralCostArs, "ARS")}
                 </span>
               </div>
@@ -436,7 +436,7 @@ export function SyntheticsTradeDrawer({
               </span>
             </div>
             {!isModeA && sizing.projectedProfitUsd !== null && (
-              <div className="flex justify-between text-[#0F4C81] font-bold">
+              <div className="flex justify-between text-[var(--brand-accent)] font-bold">
                 <span>Resultado neto en USD (objetivo del sintético)</span>
                 <span>
                   {sizing.projectedProfitUsd >= 0 ? "+" : "−"}US$
@@ -459,7 +459,7 @@ export function SyntheticsTradeDrawer({
               onClose();
               onOpenBondDetail(row.bondTicker);
             }}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-xs font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] cursor-pointer"
           >
             <ExternalLink className="h-3.5 w-3.5" />
             Abrir análisis DCF completo de {row.bondTicker}

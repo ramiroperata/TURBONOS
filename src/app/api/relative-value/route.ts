@@ -7,6 +7,7 @@ import {
   type HistoricalPricePoint,
   type RelativeValueApiResponse,
 } from "@/engine/relativeValueEngine";
+import { withRateLimit } from "@/lib/rateLimit";
 
 export const revalidate = 3600;
 
@@ -84,7 +85,7 @@ async function fetchEmbiHistory(): Promise<Array<{ date: string; value: number }
   }
 }
 
-export async function GET(req: Request) {
+async function handleGet(req: Request) {
   const url = new URL(req.url);
   const wParam = Number(url.searchParams.get("window"));
   const windowDays = wParam === 60 || wParam === 252 ? wParam : 120;
@@ -155,3 +156,6 @@ export async function GET(req: Request) {
     headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=7200" },
   });
 }
+
+/** Rate limit por IP: 30 consultas cada 60 s (ver src/lib/rateLimit.ts). */
+export const GET = withRateLimit({ routeKey: "relative-value", limit: 30, windowSec: 60 }, handleGet);

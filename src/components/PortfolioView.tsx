@@ -39,13 +39,7 @@ import {
 } from "@/engine/portfolioEngine";
 import { computePortfolioRiskAnalysis } from "@/engine/portfolioRiskEngine";
 import { buildPortfolioCsv, triggerCsvDownload } from "@/lib/exportCsv";
-import {
-  formatDateAR,
-  formatMoney,
-  formatNumberAR,
-  formatPct,
-  formatShortDateAR,
-} from "@/lib/format";
+import { formatDateAR, formatMoney, formatNumberAR, formatPct, formatShortDateAR, formatAxisCompact } from "@/lib/format";
 import { NumericInput } from "./NumericInput";
 import { PortfolioBackupControls } from "./PortfolioBackupControls";
 
@@ -813,7 +807,7 @@ export function PortfolioView({
                   <BarChart data={risk.dv01Buckets} margin={{ top: 8, right: 12, bottom: 4, left: 0 }}>
                     <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="label" tick={{ fill: "var(--ink-rail-muted)", fontSize: 11 }} stroke="var(--border-strong)" />
-                    <YAxis width={54} tick={{ fill: "var(--ink-rail-muted)", fontSize: 11 }} stroke="var(--border-strong)" tickFormatter={(v: number) => `$${formatNumberAR(v, dv01TickDecimals)}`} />
+                    <YAxis width={54} tick={{ fill: "var(--ink-rail-muted)", fontSize: 11 }} stroke="var(--border-strong)" tickFormatter={(v: number) => maxBucketDv01 >= 1_000 ? formatAxisCompact(v, { prefix: "US$" }) : `US$${formatNumberAR(v, dv01TickDecimals)}`} />
                     <Tooltip
                       contentStyle={{
                         background: "var(--surface-elevated)",

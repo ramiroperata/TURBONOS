@@ -316,7 +316,7 @@ function tileTone(pct: number | null | undefined): string {
     !Number.isFinite(pct) ||
     Math.abs(pct) < 0.05
   ) {
-    return "border-slate-200 bg-slate-50 text-slate-700";
+    return "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)]";
   }
   if (pct >= 1.5) return "border-emerald-400 bg-emerald-100/90 text-emerald-950";
   if (pct > 0) return "border-emerald-200 bg-emerald-50/80 text-emerald-900";

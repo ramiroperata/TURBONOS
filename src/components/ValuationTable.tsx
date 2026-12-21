@@ -206,7 +206,7 @@ const ValuationRow = memo(function ValuationRow({
             className={`h-3.5 w-3.5 ${
               isFav
                 ? "fill-amber-400 text-amber-500"
-                : "text-slate-300 group-hover:text-slate-400"
+                : "text-[var(--ink-muted)] group-hover:text-[var(--ink-secondary)]"
             }`}
           />
         </button>

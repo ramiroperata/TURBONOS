@@ -2,7 +2,8 @@ import { addDays, format, parseISO } from "date-fns";
 
 /**
  * Feriados nacionales, trasladables, puentes turísticos y asuetos bancarios/BYMA
- * de la República Argentina (2022–2030).
+ * de la República Argentina (2022–2030). Tabla congelada: benchmarks y series
+ * históricas dependen de ella. Desde 2031 ver getHolidaysForYear.
  * Formato ISO: YYYY-MM-DD.
  */
 export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
@@ -242,10 +243,108 @@ const HOLIDAY_DAY_NUMS: ReadonlySet<number> = new Set(
   Array.from(ARG_HOLIDAYS_SET, isoToDayNum).filter((n) => Number.isFinite(n))
 );
 
+// ---------------------------------------------------------------------------
+// Feriados algorítmicos desde 2031 (Ley 27.399).
+//
+// Hasta 2030 manda la tabla fija de arriba (publicada, con puentes y asuetos). Desde
+// 2031 se generan por año, de forma determinística:
+// - Inamovibles: 1/1, 24/3, 2/4, 1/5, 25/5, 20/6, 9/7, 8/12 y 25/12.
+// - Religiosos móviles: lunes y martes de Carnaval (Pascua − 48 y − 47 días) y Viernes
+//   Santo (Pascua − 2), con el Domingo de Pascua por Butcher-Meeus.
+// - Trasladables (art. 6): 17/6, 17/8, 12/10 y 20/11. Martes y miércoles pasan al lunes
+//   anterior; jueves y viernes, al lunes siguiente; sábado y domingo no se trasladan.
+//
+// Los feriados puente turísticos y los asuetos bancarios (24/12 y 31/12) dependen de un
+// decreto o comunicación anual, así que después de 2030 no se asumen.
+// ---------------------------------------------------------------------------
+
+/** Primer año que se genera por algoritmo en lugar de la tabla fija. */
+export const ALGORITHMIC_HOLIDAYS_FROM_YEAR = 2031;
+
+const FIXED_TABLE_LAST_DAY = isoToDayNum(`${ALGORITHMIC_HOLIDAYS_FROM_YEAR - 1}-12-31`);
+
+const INAMOVIBLES_MMDD = ["01-01", "03-24", "04-02", "05-01", "05-25", "06-20", "07-09", "12-08", "12-25"];
+const TRASLADABLES_MMDD = ["06-17", "08-17", "10-12", "11-20"];
+
+/** Desplazamiento en días según el día de la semana (0 = domingo), art. 6 Ley 27.399. */
+const TRASLADO_OFFSET_BY_DOW: readonly number[] = [0, 0, -1, -2, 4, 3, 0];
+
+/** Domingo de Pascua (calendario gregoriano) por el algoritmo de Butcher-Meeus. */
+export function easterSundayISO(year: number): string {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${year}-${pad2(month)}-${pad2(day)}`;
+}
+
+/** Fecha efectiva de un feriado trasladable según el art. 6 de la Ley 27.399. */
+export function applyTrasladoLey27399(isoDate: string): string {
+  const n = isoToDayNum(isoDate);
+  if (!Number.isFinite(n)) return isoDate;
+  return dayNumToIso(n + TRASLADO_OFFSET_BY_DOW[dayOfWeek(n)]);
+}
+
+function generateHolidaysForYear(year: number): Set<string> {
+  const out = new Set<string>();
+  for (const mmdd of INAMOVIBLES_MMDD) out.add(`${year}-${mmdd}`);
+  const easter = isoToDayNum(easterSundayISO(year));
+  out.add(dayNumToIso(easter - 48)); // lunes de Carnaval
+  out.add(dayNumToIso(easter - 47)); // martes de Carnaval
+  out.add(dayNumToIso(easter - 2)); // Viernes Santo
+  for (const mmdd of TRASLADABLES_MMDD) out.add(applyTrasladoLey27399(`${year}-${mmdd}`));
+  return out;
+}
+
+const holidaysByYearCache = new Map<number, ReadonlySet<string>>();
+const holidayDayNumsByYearCache = new Map<number, ReadonlySet<number>>();
+
+/**
+ * Feriados de un año como fechas ISO. Hasta 2030 es la tabla fija (vacía antes de 2022);
+ * desde 2031, el generador de la Ley 27.399. Cacheado por año.
+ */
+export function getHolidaysForYear(year: number): ReadonlySet<string> {
+  const cached = holidaysByYearCache.get(year);
+  if (cached) return cached;
+  let set: Set<string>;
+  if (year >= ALGORITHMIC_HOLIDAYS_FROM_YEAR) {
+    set = generateHolidaysForYear(year);
+  } else {
+    const prefix = `${year}-`;
+    set = new Set(Array.from(ARG_HOLIDAYS_SET).filter((iso) => iso.startsWith(prefix)));
+  }
+  holidaysByYearCache.set(year, set);
+  return set;
+}
+
+function getGeneratedHolidayDayNums(year: number): ReadonlySet<number> {
+  const cached = holidayDayNumsByYearCache.get(year);
+  if (cached) return cached;
+  const set = new Set(Array.from(getHolidaysForYear(year), isoToDayNum));
+  holidayDayNumsByYearCache.set(year, set);
+  return set;
+}
+
+function isHolidayDayNum(dayNum: number): boolean {
+  if (dayNum <= FIXED_TABLE_LAST_DAY) return HOLIDAY_DAY_NUMS.has(dayNum);
+  const year = new Date(dayNum * MS_PER_DAY).getUTCFullYear();
+  return getGeneratedHolidayDayNums(year).has(dayNum);
+}
+
 function isBusinessDayNum(dayNum: number): boolean {
   const dow = dayOfWeek(dayNum);
   if (dow === 0 || dow === 6) return false;
-  return !HOLIDAY_DAY_NUMS.has(dayNum);
+  return !isHolidayDayNum(dayNum);
 }
 
 // Tabla de días hábiles acumulados: CUM[i] = hábiles en [TABLE_START, TABLE_START + i].
@@ -282,7 +381,10 @@ function toIsoDate(date: Date): string {
  * Indica si la fecha ISO corresponde a un feriado o asueto bancario/BYMA en Argentina.
  */
 export function isArgHoliday(isoDate: string): boolean {
-  return ARG_HOLIDAYS_SET.has(isoDate);
+  if (ARG_HOLIDAYS_SET.has(isoDate)) return true;
+  const year = Number(isoDate.slice(0, 4));
+  if (!Number.isInteger(year) || year < ALGORITHMIC_HOLIDAYS_FROM_YEAR) return false;
+  return getHolidaysForYear(year).has(isoDate);
 }
 
 /**

@@ -10,6 +10,7 @@ import type {
   RofexContractInput,
   UstCurvePoint,
 } from "@/types/turbonos";
+import { withRateLimit } from "@/lib/rateLimit";
 
 export const revalidate = 60;
 
@@ -112,7 +113,7 @@ async function fetchJson(url: string): Promise<unknown> {
   return res.json();
 }
 
-export async function GET() {
+async function handleGet() {
   const rem = remDefaultsData as RemDefaults;
   const fallbackTamar = rem.monthly[0]?.tamarTNA ?? 25.4;
 
@@ -172,3 +173,6 @@ export async function GET() {
     },
   });
 }
+
+/** Rate limit por IP: 30 consultas cada 60 s (ver src/lib/rateLimit.ts). */
+export const GET = withRateLimit({ routeKey: "market-extra", limit: 30, windowSec: 60 }, handleGet);

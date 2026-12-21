@@ -16,12 +16,7 @@ import type {
   MaturitiesAnalytics,
   TreasuryAuction,
 } from "@/types/turbonos";
-import {
-  formatDateAR,
-  formatMoney,
-  formatNumberAR,
-  formatShortDateAR,
-} from "@/lib/format";
+import { formatDateAR, formatMoney, formatNumberAR, formatShortDateAR, formatAxisCompact } from "@/lib/format";
 import { AuctionPanel } from "./AuctionPanel";
 import { UpcomingCouponCutsPanel, allProjectedFlows } from "./CouponCut";
 import { listUpcomingCouponCuts } from "@/engine/couponCutEngine";
@@ -100,15 +95,15 @@ export function MaturitiesView({
       <UpcomingCouponCutsPanel items={upcomingCuts} onSelectBond={onSelectBond} windowBdays={CUT_WINDOW_BDAYS} />
 
       {/* Perfil anual de vencimientos USD (2026–2046) */}
-      <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5 space-y-4">
+      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold tracking-tight text-slate-900">
+            <h2 className="text-sm font-bold tracking-tight text-[var(--ink-primary)]">
               Pagos por año (Hard Dollar + BOPREAL)
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[var(--ink-muted)]">
               {analytics.bondCount} especies con stock VNO de referencia · Total{" "}
-              <strong className="font-mono text-slate-800">
+              <strong className="font-mono text-[var(--ink-primary)]">
                 {fmtUsdM(analytics.totalCapitalUsdM + analytics.totalInterestUsdM)}
               </strong>{" "}
               (capital {fmtUsdM(analytics.totalCapitalUsdM)} · renta{" "}
@@ -117,7 +112,7 @@ export function MaturitiesView({
           </div>
 
           <div
-            className="inline-flex flex-wrap items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
+            className="inline-flex flex-wrap items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
             role="group"
             aria-label="Filtrar vencimientos por legislación"
           >
@@ -136,8 +131,8 @@ export function MaturitiesView({
                 onClick={() => onChangeLawFilter(opt.key)}
                 className={`rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer ${
                   lawFilter === opt.key
-                    ? "bg-[#0F4C81] text-white shadow-xs"
-                    : "text-slate-600 hover:bg-slate-100"
+                    ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
+                    : "text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                 }`}
               >
                 {opt.label}
@@ -155,37 +150,38 @@ export function MaturitiesView({
                   data={analytics.byYear}
                   margin={{ top: 10, right: 12, left: 0, bottom: 4 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-hairline)" />
                   <XAxis
                     dataKey="year"
-                    tick={{ fontSize: 10, fill: "#475569", fontFamily: "var(--font-mono)" }}
+                    tick={{ fontSize: 10, fill: "var(--ink-secondary)", fontFamily: "var(--font-mono)" }}
                     tickLine={false}
-                    axisLine={{ stroke: "#CBD5E1" }}
+                    axisLine={{ stroke: "var(--border-strong)" }}
                   />
                   <YAxis
-                    tick={{ fontSize: 10, fill: "#64748B", fontFamily: "var(--font-mono)" }}
+                    width={80}
+                    tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
                     tickLine={false}
                     axisLine={false}
-                    tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`}
+                    tickFormatter={(v: number) => formatAxisCompact(v * 1_000_000, { prefix: "US$" })}
                   />
                   <Tooltip
-                    cursor={{ fill: "#F1F5F9" }}
+                    cursor={{ fill: "var(--surface-subtle)" }}
                     content={({ active, payload }) => {
                       if (!active || !payload || payload.length === 0) return null;
                       const b = payload[0].payload as (typeof analytics.byYear)[number];
                       return (
-                        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md font-mono tabular-nums">
-                          <div className="font-bold text-slate-900">{b.year}</div>
+                        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums">
+                          <div className="font-bold text-[var(--ink-primary)]">{b.year}</div>
                           <div className="mt-1 space-y-0.5">
-                            <div className="flex justify-between gap-4 text-[#0F4C81]">
+                            <div className="flex justify-between gap-4 text-[var(--data-series-2)]">
                               <span>Capital</span>
                               <span className="font-bold">{fmtUsdM(b.capitalUsdM)}</span>
                             </div>
-                            <div className="flex justify-between gap-4 text-amber-700">
+                            <div className="flex justify-between gap-4 text-[var(--data-series-1)]">
                               <span>Renta</span>
                               <span className="font-bold">{fmtUsdM(b.interestUsdM)}</span>
                             </div>
-                            <div className="flex justify-between gap-4 border-t border-slate-100 pt-1 font-bold text-slate-900">
+                            <div className="flex justify-between gap-4 border-t border-[var(--border-hairline)] pt-1 font-bold text-[var(--ink-primary)]">
                               <span>Total</span>
                               <span>{fmtUsdM(b.totalUsdM)}</span>
                             </div>
@@ -198,65 +194,65 @@ export function MaturitiesView({
                     dataKey="capitalUsdM"
                     name="Capital"
                     stackId="usd"
-                    fill="#2563EB"
+                    fill="var(--data-series-2)"
                     isAnimationActive={false}
                   />
                   <Bar
                     dataKey="interestUsdM"
                     name="Renta"
                     stackId="usd"
-                    fill="#B48400"
+                    fill="var(--data-series-1)"
                     radius={[3, 3, 0, 0]}
                     isAnimationActive={false}
                   />
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            <div className="mt-1 flex items-center justify-center gap-4 text-[11px] text-slate-500">
+            <div className="mt-1 flex items-center justify-center gap-4 text-[11px] text-[var(--ink-muted)]">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-[#2563EB]" />
+                <span className="h-2.5 w-2.5 rounded-xs bg-[var(--data-series-2)]" />
                 Capital
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-[#B48400]" />
+                <span className="h-2.5 w-2.5 rounded-xs bg-[var(--data-series-1)]" />
                 Renta
               </span>
-              <span className="text-slate-400">· en millones de USD (stock ref.)</span>
+              <span className="text-[var(--ink-muted)]">· en millones de USD (stock ref.)</span>
             </div>
           </div>
 
           {/* 4 KPIs + Próximos pagos */}
           <div className="flex flex-col gap-3 lg:col-span-5">
-            <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3">
+            <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
               <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   Capital por pagar
                 </div>
-                <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-slate-900">
+                <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[var(--ink-primary)]">
                   {fmtUsdM(analytics.totalCapitalUsdM)}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   Renta por pagar
                 </div>
-                <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-slate-900">
+                <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[var(--ink-primary)]">
                   {fmtUsdM(analytics.totalInterestUsdM)}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   Próximos 12 meses
                 </div>
-                <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#0F4C81]">
+                <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[var(--brand-accent)]">
                   {fmtUsdM(analytics.next12mUsdM)}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   Último pago
                 </div>
-                <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-slate-900">
+                <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[var(--ink-primary)]">
                   {analytics.lastPaymentDate
                     ? formatShortDateAR(analytics.lastPaymentDate)
                     : "—"}
@@ -264,24 +260,24 @@ export function MaturitiesView({
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200/80 bg-white">
-              <div className="border-b border-slate-100 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)]">
+              <div className="border-b border-[var(--border-hairline)] px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Próximos pagos USD
               </div>
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-[var(--border-hairline)]">
                 {analytics.upcomingUsd.slice(0, 7).map((up) => (
                   <div
                     key={up.date}
                     className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
                   >
-                    <span className="font-mono font-semibold text-slate-900 shrink-0">
+                    <span className="font-mono font-semibold text-[var(--ink-primary)] shrink-0">
                       {formatShortDateAR(up.date)}
                     </span>
-                    <span className="font-mono font-bold tabular-nums text-slate-800 shrink-0">
+                    <span className="font-mono font-bold tabular-nums text-[var(--ink-primary)] shrink-0">
                       {fmtUsdM(up.totalUsdM)}
                     </span>
                     <span
-                      className="truncate text-right font-mono text-[10px] text-slate-500"
+                      className="truncate text-right font-mono text-[10px] text-[var(--ink-muted)]"
                       title={up.tickers.join(", ")}
                     >
                       {up.tickers.slice(0, 3).join(", ")}
@@ -305,34 +301,34 @@ export function MaturitiesView({
       )}
 
       {/* Calendario completo filtrable (74 bonos ARS + USD) */}
-      <div className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-slate-200/80 px-4 py-3 sm:px-5">
+      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] px-4 py-3 sm:px-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                <Calendar className="h-4 w-4 text-[#0F4C81]" />
+              <h3 className="flex items-center gap-1.5 text-sm font-bold text-[var(--ink-primary)]">
+                <Calendar className="h-4 w-4 text-[var(--brand-accent)]" />
                 Calendario de pagos
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[var(--ink-muted)]">
                 Mostrando {visibleRows.length} de {filteredSchedule.length} pagos futuros (catálogo completo ARS + USD)
               </p>
             </div>
 
             <div className="relative w-full sm:w-56">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-muted)]" />
               <input
                 id="calendar-search-bond"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar un bono…"
-                className="w-full rounded-lg border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-7 text-xs focus:border-[#0F4C81] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/15"
+                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] py-1.5 pl-8 pr-7 text-xs focus:border-[var(--brand-accent)] focus:bg-[var(--surface-panel)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]/15"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -345,7 +341,7 @@ export function MaturitiesView({
               id="calendar-family-select"
               value={familyFilter}
               onChange={(e) => setFamilyFilter(e.target.value)}
-              className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-[#0F4C81] focus:outline-none cursor-pointer"
+              className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2.5 py-1 text-xs font-medium text-[var(--ink-secondary)] focus:border-[var(--brand-accent)] focus:outline-none cursor-pointer"
             >
               <option value="ALL">Todas las familias</option>
               {familyOptions.map((fam) => (
@@ -355,7 +351,7 @@ export function MaturitiesView({
               ))}
             </select>
 
-            <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5">
+            <div className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5">
               {(
                 [
                   { key: "ALL" as const, label: "Todo" },
@@ -369,8 +365,8 @@ export function MaturitiesView({
                   onClick={() => setPaymentType(pt.key)}
                   className={`rounded px-2.5 py-0.5 font-medium transition-colors cursor-pointer ${
                     paymentType === pt.key
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
                   {pt.label}
@@ -383,7 +379,7 @@ export function MaturitiesView({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[740px] border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 <th className="px-4 py-2.5">Fecha hábil</th>
                 <th className="px-2 py-2.5">Bono</th>
                 <th className="px-2 py-2.5">Familia</th>
@@ -393,48 +389,48 @@ export function MaturitiesView({
                 <th className="px-4 py-2.5 text-right">Total (c/ 100 VN)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+            <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
               {visibleRows.map((row, idx) => {
                 const showDate = idx === 0 || visibleRows[idx - 1].date !== row.date;
                 return (
                   <tr
                     key={`${row.date}-${row.ticker}-${idx}`}
                     onClick={() => onSelectBond(row.ticker)}
-                    className="cursor-pointer transition-colors hover:bg-slate-50"
+                    className="cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
                   >
-                    <td className="px-4 py-2 font-semibold text-slate-900">
+                    <td className="px-4 py-2 font-semibold text-[var(--ink-primary)]">
                       {showDate ? formatShortDateAR(row.date) : ""}
                     </td>
-                    <td className="px-2 py-2 font-bold text-[#0F4C81]">
+                    <td className="px-2 py-2 font-bold text-[var(--brand-accent)]">
                       {row.ticker}
                     </td>
-                    <td className="px-2 py-2 font-sans text-slate-500">
+                    <td className="px-2 py-2 font-sans text-[var(--ink-muted)]">
                       {row.familyLabel}
                       {row.currency === "USD" && (
-                        <span className="ml-1.5 rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] text-slate-500">
+                        <span className="ml-1.5 rounded bg-[var(--surface-muted)] px-1 py-0.5 font-mono text-[9px] text-[var(--ink-muted)]">
                           Ley {row.law}
                         </span>
                       )}
                     </td>
-                    <td className="px-2 py-2 text-right text-slate-500">
+                    <td className="px-2 py-2 text-right text-[var(--ink-muted)]">
                       {formatNumberAR(row.residualPct, 2)}
                     </td>
-                    <td className="px-2 py-2 text-right text-slate-700">
+                    <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">
                       {row.couponPer100 > 0.005
                         ? formatMoney(row.couponPer100, row.currency)
                         : "—"}
                     </td>
-                    <td className="px-2 py-2 text-right text-slate-700">
+                    <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">
                       {row.amortizationPer100 > 0.005
                         ? formatMoney(row.amortizationPer100, row.currency)
                         : "—"}
                     </td>
-                    <td className="px-4 py-2 text-right font-bold text-slate-900">
+                    <td className="px-4 py-2 text-right font-bold text-[var(--ink-primary)]">
                       {formatMoney(row.totalPer100, row.currency)}
                       {row.stockAmountUsdM !== null && (
                         <span
                           title={`Equivalente stock emitido ${formatDateAR(row.contractualDate)}`}
-                          className="ml-2 font-normal text-[10px] text-slate-400"
+                          className="ml-2 font-normal text-[10px] text-[var(--ink-muted)]"
                         >
                           ({fmtUsdM(row.stockAmountUsdM)})
                         </span>
@@ -445,7 +441,7 @@ export function MaturitiesView({
               })}
               {visibleRows.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center font-sans text-slate-500">
+                  <td colSpan={7} className="px-4 py-8 text-center font-sans text-[var(--ink-muted)]">
                     No hay pagos que coincidan con los filtros seleccionados.
                   </td>
                 </tr>

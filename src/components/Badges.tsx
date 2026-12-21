@@ -12,16 +12,16 @@ export function SourceBadge({ source }: { source: ScenarioSource }) {
 
   if (source === "Global") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[#0F4C81]">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#0F4C81]" />
+      <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[var(--brand-accent)]">
+        <span className="h-1.5 w-1.5 rounded-full bg-[var(--brand-accent)]" />
         Global
       </span>
     );
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-100/90 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-slate-600">
-      <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+    <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-muted)] px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[var(--ink-secondary)]">
+      <span className="h-1.5 w-1.5 rounded-full bg-[var(--ink-muted)]" />
       REM
     </span>
   );
@@ -30,7 +30,7 @@ export function SourceBadge({ source }: { source: ScenarioSource }) {
 const BOND_TYPE_META: Record<BondType, { label: string; className: string }> = {
   FIXED: {
     label: "FIXED",
-    className: "border-slate-200 bg-slate-50 text-slate-700",
+    className: "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)]",
   },
   CER: {
     label: "CER",
@@ -46,7 +46,7 @@ const BOND_TYPE_META: Record<BondType, { label: string; className: string }> = {
   },
   DUAL_TAMAR_DL: {
     label: "DUAL DL",
-    className: "border-sky-200/90 bg-sky-50/80 text-[#0F4C81]",
+    className: "border-sky-200/90 bg-sky-50/80 text-[var(--brand-accent)]",
   },
   DOLLAR_LINKED: {
     label: "DL",

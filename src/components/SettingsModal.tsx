@@ -106,7 +106,7 @@ export function SettingsModal({
       aria-label="Estudio Visual y Configuración"
     >
       <div
-        className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px]"
+        className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[2px]"
         onClick={onClose}
       />
       <div
@@ -369,11 +369,11 @@ export function SettingsModal({
                   </div>
                 </div>
 
-                <div className="relative overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] text-slate-100">
+                <div className="relative overflow-x-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-rail)] p-3 font-mono text-[11px] text-[var(--ink-primary)]">
                   <button
                     type="button"
                     onClick={() => void handleCopySnippet()}
-                    className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded bg-slate-800 px-2 py-1 font-sans text-[10px] font-semibold text-slate-200 hover:bg-slate-700 cursor-pointer"
+                    className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded bg-[var(--brand-accent)] px-2 py-1 font-sans text-[10px] font-semibold text-[var(--brand-ink-on)] hover:bg-[var(--brand-accent-hover)] cursor-pointer"
                   >
                     {copiedSnippet ? (
                       <Check className="h-3 w-3 text-emerald-400" />

@@ -14,13 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import type { BondValuation, MonthlyMacroPoint } from "@/types/turbonos";
-import {
-  formatMoney,
-  formatMonthLabel,
-  formatNumberAR,
-  formatPct,
-  formatShortDateAR,
-} from "@/lib/format";
+import { formatMoney, formatMonthLabel, formatNumberAR, formatPct, formatShortDateAR, formatAxisCompact } from "@/lib/format";
 
 interface MacroCurveChartProps {
   monthly: MonthlyMacroPoint[];
@@ -60,13 +54,13 @@ export function MacroCurveChart({
           <CartesianGrid
             strokeDasharray="3 3"
             vertical={false}
-            stroke="#E2E8F0"
+            stroke="var(--border-hairline)"
           />
           <XAxis
             dataKey="label"
-            tick={{ fontSize: 11, fill: "#64748B", fontFamily: "var(--font-mono)" }}
+            tick={{ fontSize: 11, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
             tickLine={false}
-            axisLine={{ stroke: "#CBD5E1" }}
+            axisLine={{ stroke: "var(--border-strong)" }}
           />
           <YAxis
             yAxisId="left"
@@ -79,7 +73,7 @@ export function MacroCurveChart({
           <YAxis
             yAxisId="right"
             orientation="right"
-            tick={{ fontSize: 11, fill: "#0F4C81", fontFamily: "var(--font-mono)" }}
+            tick={{ fontSize: 11, fill: "var(--brand-accent)", fontFamily: "var(--font-mono)" }}
             tickLine={false}
             axisLine={false}
             tickFormatter={(v: number) => `${Math.round(v)}%`}
@@ -92,8 +86,8 @@ export function MacroCurveChart({
               const deval = payload.find((p) => p.dataKey === "devalMonthlyPct");
               const tamar = payload.find((p) => p.dataKey === "tamarTNA");
               return (
-                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md">
-                  <div className="font-mono font-semibold text-slate-800">
+                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md">
+                  <div className="font-mono font-semibold text-[var(--ink-primary)]">
                     {label}
                   </div>
                   <div className="mt-1 space-y-0.5 font-mono tabular-nums">
@@ -114,14 +108,14 @@ export function MacroCurveChart({
                       </div>
                     )}
                     {tamar && typeof tamar.value === "number" && (
-                      <div className="flex items-center justify-between gap-4 text-[#0F4C81]">
+                      <div className="flex items-center justify-between gap-4 text-[var(--brand-accent)]">
                         <span>TAMAR TNA</span>
                         <span className="font-semibold">
                           {formatPct(tamar.value, 2)}
                         </span>
                       </div>
                     )}
-                    <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-1 text-slate-600">
+                    <div className="flex items-center justify-between gap-4 border-t border-[var(--border-hairline)] pt-1 text-[var(--ink-secondary)]">
                       <span>Desc. ARS TNA</span>
                       <span className="font-semibold">
                         {formatPct(discountRateTNA, 2)}
@@ -135,7 +129,7 @@ export function MacroCurveChart({
           <ReferenceLine
             yAxisId="right"
             y={discountRateTNA}
-            stroke="#64748B"
+            stroke="var(--ink-muted)"
             strokeDasharray="3 4"
             strokeWidth={1.25}
           />
@@ -159,7 +153,7 @@ export function MacroCurveChart({
             stroke="#D97706"
             strokeWidth={1.75}
             strokeDasharray="4 3"
-            dot={{ r: 2.5, fill: "#FFFFFF", stroke: "#D97706", strokeWidth: 1.5 }}
+            dot={{ r: 2.5, fill: "var(--surface-panel)", stroke: "#D97706", strokeWidth: 1.5 }}
             isAnimationActive={false}
           />
           <Line
@@ -167,10 +161,10 @@ export function MacroCurveChart({
             type="monotone"
             dataKey="tamarTNA"
             name="TAMAR (TNA %)"
-            stroke="#0F4C81"
+            stroke="var(--brand-accent)"
             strokeWidth={2.25}
-            dot={{ r: 3, fill: "#FFFFFF", stroke: "#0F4C81", strokeWidth: 2 }}
-            activeDot={{ r: 5, fill: "#0F4C81" }}
+            dot={{ r: 3, fill: "var(--surface-panel)", stroke: "var(--brand-accent)", strokeWidth: 2 }}
+            activeDot={{ r: 5, fill: "var(--brand-accent)" }}
             isAnimationActive={false}
           />
         </ComposedChart>
@@ -233,7 +227,7 @@ export function UpsideComparisonChart({
 
   if (data.length === 0) {
     return (
-      <div className="flex h-[170px] items-center justify-center text-xs text-slate-400">
+      <div className="flex h-[170px] items-center justify-center text-xs text-[var(--ink-muted)]">
         No hay oportunidades ejecutables (VP &gt; Ask o Bid &gt; VP) en el escenario actual.
       </div>
     );
@@ -252,13 +246,13 @@ export function UpsideComparisonChart({
           <CartesianGrid
             strokeDasharray="3 3"
             horizontal={false}
-            stroke="#E2E8F0"
+            stroke="var(--border-hairline)"
           />
           <XAxis
             type="number"
-            tick={{ fontSize: 11, fill: "#64748B", fontFamily: "var(--font-mono)" }}
+            tick={{ fontSize: 11, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
             tickLine={false}
-            axisLine={{ stroke: "#CBD5E1" }}
+            axisLine={{ stroke: "var(--border-strong)" }}
             tickFormatter={(v: number) =>
               v < 0 ? `Short ${formatNumberAR(Math.abs(v), 1)}%` : `${formatNumberAR(v, 1)}%`
             }
@@ -270,22 +264,22 @@ export function UpsideComparisonChart({
             tick={{
               fontSize: 11,
               fontWeight: 600,
-              fill: "#0F172A",
+              fill: "var(--ink-primary)",
               fontFamily: "var(--font-mono)",
             }}
             tickLine={false}
             axisLine={false}
           />
-          <ReferenceLine x={0} stroke="#94A3B8" strokeWidth={1.25} />
+          <ReferenceLine x={0} stroke="var(--ink-muted)" strokeWidth={1.25} />
           <Tooltip
-            cursor={{ fill: "#F1F5F9" }}
+            cursor={{ fill: "var(--surface-subtle)" }}
             content={({ active, payload }) => {
               if (!active || !payload || payload.length === 0) return null;
               const row = payload[0].payload as (typeof data)[number];
               return (
-                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md">
+                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="font-mono font-bold text-slate-900">
+                    <span className="font-mono font-bold text-[var(--ink-primary)]">
                       {row.displayTicker}
                     </span>
                     <span
@@ -299,22 +293,22 @@ export function UpsideComparisonChart({
                     </span>
                   </div>
                   <div className="mt-1.5 space-y-0.5 font-mono tabular-nums">
-                    <div className="flex justify-between gap-4 text-slate-600">
+                    <div className="flex justify-between gap-4 text-[var(--ink-secondary)]">
                       <span>Bid</span>
                       <span>{formatMoney(row.bid, row.currency)}</span>
                     </div>
-                    <div className="flex justify-between gap-4 text-slate-600">
+                    <div className="flex justify-between gap-4 text-[var(--ink-secondary)]">
                       <span>Ask</span>
                       <span>{formatMoney(row.ask, row.currency)}</span>
                     </div>
-                    <div className="flex justify-between gap-4 text-slate-900">
+                    <div className="flex justify-between gap-4 text-[var(--ink-primary)]">
                       <span>Valor Presente</span>
                       <span className="font-semibold">
                         {formatMoney(row.presentValue, row.currency)}
                       </span>
                     </div>
                     <div
-                      className={`flex justify-between gap-4 border-t border-slate-100 pt-1 font-semibold ${
+                      className={`flex justify-between gap-4 border-t border-[var(--border-hairline)] pt-1 font-semibold ${
                         row.side === "LONG" ? "text-emerald-700" : "text-rose-700"
                       }`}
                     >
@@ -385,13 +379,13 @@ export function BondFlowsChart({ valuation }: BondFlowsChartProps) {
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-        <span className="font-medium text-slate-600">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
+        <span className="font-medium text-[var(--ink-secondary)]">
           Flujos Proyectados por fecha (c/ 100 VN · {currency})
         </span>
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-xs bg-[#0F4C81]" />
+            <span className="h-2.5 w-2.5 rounded-xs bg-[var(--brand-accent)]" />
             Amortización
           </span>
           {hasCoupon && (
@@ -412,45 +406,45 @@ export function BondFlowsChart({ valuation }: BondFlowsChartProps) {
             <CartesianGrid
               strokeDasharray="3 3"
               vertical={false}
-              stroke="#E2E8F0"
+              stroke="var(--border-hairline)"
             />
             <XAxis
               dataKey="dateLabel"
               tick={{
                 fontSize: 10,
-                fill: "#475569",
+                fill: "var(--ink-secondary)",
                 fontFamily: "var(--font-mono)",
               }}
               tickLine={false}
-              axisLine={{ stroke: "#CBD5E1" }}
+              axisLine={{ stroke: "var(--border-strong)" }}
             />
             <YAxis
               tick={{
                 fontSize: 10,
-                fill: "#64748B",
+                fill: "var(--ink-muted)",
                 fontFamily: "var(--font-mono)",
               }}
               tickLine={false}
               axisLine={false}
-              tickFormatter={(v: number) => `${axisPrefix}${Math.round(v)}`}
+              tickFormatter={(v: number) => formatAxisCompact(v, { prefix: axisPrefix })}
             />
             <Tooltip
-              cursor={{ fill: "#F1F5F9" }}
+              cursor={{ fill: "var(--surface-subtle)" }}
               content={({ active, payload }) => {
                 if (!active || !payload || payload.length === 0) return null;
                 const row = payload[0].payload as (typeof flowData)[number];
                 return (
-                  <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md">
-                    <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-1">
-                      <span className="font-mono font-bold text-slate-900">
+                  <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md">
+                    <div className="flex items-center justify-between gap-4 border-b border-[var(--border-hairline)] pb-1">
+                      <span className="font-mono font-bold text-[var(--ink-primary)]">
                         {row.dateLabel}
                       </span>
-                      <span className="font-mono text-[10px] text-slate-400">
+                      <span className="font-mono text-[10px] text-[var(--ink-muted)]">
                         {row.daysFromSettlement} d (T+1)
                       </span>
                     </div>
                     <div className="mt-1.5 space-y-0.5 font-mono tabular-nums">
-                      <div className="flex items-center justify-between gap-5 text-[#0F4C81]">
+                      <div className="flex items-center justify-between gap-5 text-[var(--brand-accent)]">
                         <span>Amortización</span>
                         <span className="font-semibold">
                           {formatMoney(row.nominalPrincipal, currency)}
@@ -464,13 +458,13 @@ export function BondFlowsChart({ valuation }: BondFlowsChartProps) {
                           </span>
                         </div>
                       )}
-                      <div className="flex items-center justify-between gap-5 border-t border-slate-100 pt-1 text-slate-900">
+                      <div className="flex items-center justify-between gap-5 border-t border-[var(--border-hairline)] pt-1 text-[var(--ink-primary)]">
                         <span>Flujo Nominal</span>
                         <span className="font-bold">
                           {formatMoney(row.nominalAmount, currency)}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between gap-5 text-slate-600">
+                      <div className="flex items-center justify-between gap-5 text-[var(--ink-secondary)]">
                         <span>Valor Presente</span>
                         <span className="font-semibold">
                           {formatMoney(row.presentValue, currency)}
@@ -485,7 +479,7 @@ export function BondFlowsChart({ valuation }: BondFlowsChartProps) {
               dataKey="nominalPrincipal"
               name="Amortización"
               stackId="nominal"
-              fill="#0F4C81"
+              fill="var(--brand-accent)"
               fillOpacity={0.9}
               radius={hasCoupon ? [0, 0, 0, 0] : [4, 4, 0, 0]}
               maxBarSize={44}

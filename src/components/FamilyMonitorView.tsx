@@ -81,7 +81,7 @@ function inlineBarWidth(value: number | null, maxVal: number): number {
 function shockTone(val: number): string {
   if (val > 0.05) return "text-emerald-700";
   if (val < -0.05) return "text-rose-700";
-  return "text-slate-600";
+  return "text-[var(--ink-secondary)]";
 }
 
 function forwardHeatClass(val: number, avg: number): string {
@@ -90,7 +90,7 @@ function forwardHeatClass(val: number, avg: number): string {
   if (diff >= 0.1) return "bg-emerald-100/80 text-emerald-900";
   if (diff <= -0.35) return "bg-rose-200/80 text-rose-950 font-semibold";
   if (diff <= -0.1) return "bg-rose-100/75 text-rose-900";
-  return "bg-slate-50 text-slate-700";
+  return "bg-[var(--surface-subtle)] text-[var(--ink-secondary)]";
 }
 
 export function FamilyMonitorView({
@@ -149,18 +149,18 @@ export function FamilyMonitorView({
       .sort((a, b) => (b.volMoney ?? 0) - (a.volMoney ?? 0));
 
     return (
-      <section className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5">
+      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
           <div>
-            <h2 className="text-sm font-bold text-slate-900">Bonos Provinciales</h2>
-            <p className="mt-0.5 text-xs text-slate-500">{headline}</p>
+            <h2 className="text-sm font-bold text-[var(--ink-primary)]">Bonos Provinciales</h2>
+            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{headline}</p>
           </div>
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+          <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setProvMode("ars")}
               className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
-                provMode === "ars" ? "bg-[#0F4C81] text-white" : "text-slate-600"
+                provMode === "ars" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
               }`}
             >
               ARS
@@ -169,7 +169,7 @@ export function FamilyMonitorView({
               type="button"
               onClick={() => setProvMode("mep")}
               className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
-                provMode === "mep" ? "bg-[#0F4C81] text-white" : "text-slate-600"
+                provMode === "mep" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
               }`}
             >
               USD MEP
@@ -180,7 +180,7 @@ export function FamilyMonitorView({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 <th className="py-2.5 pl-5 pr-2">Ticker</th>
                 <th className="px-2 py-2.5">Provincia</th>
                 <th className="px-2 py-2.5 text-right">Precio</th>
@@ -191,17 +191,17 @@ export function FamilyMonitorView({
                 <th className="py-2.5 pl-2 pr-5 text-right">Operado</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200/70">
+            <tbody className="divide-y divide-[var(--border-hairline)]">
               {provRows.map((row) => (
-                <tr key={row.item.ticker} className="hover:bg-slate-50/80">
+                <tr key={row.item.ticker} className="hover:bg-[var(--surface-hover)]">
                   <td className="py-2.5 pl-5 pr-2">
-                    <div className="font-mono font-bold text-slate-900">
+                    <div className="font-mono font-bold text-[var(--ink-primary)]">
                       {row.displayTicker}
                     </div>
-                    <div className="text-[11px] text-slate-500">{row.item.name}</div>
+                    <div className="text-[11px] text-[var(--ink-muted)]">{row.item.name}</div>
                   </td>
-                  <td className="px-2 py-2.5 text-slate-600">{row.item.province}</td>
-                  <td className="px-2 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900">
+                  <td className="px-2 py-2.5 text-[var(--ink-secondary)]">{row.item.province}</td>
+                  <td className="px-2 py-2.5 text-right font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
                     {formatMoney(row.price, row.currency)}
                   </td>
                   <td
@@ -210,23 +210,23 @@ export function FamilyMonitorView({
                         ? "text-emerald-700"
                         : (row.quote?.pctChange ?? 0) < 0
                           ? "text-rose-700"
-                          : "text-slate-500"
+                          : "text-[var(--ink-muted)]"
                     }`}
                   >
                     {row.quote?.pctChange != null
                       ? formatPct(row.quote.pctChange, 2, true)
                       : "—"}
                   </td>
-                  <td className="px-2 py-2.5 text-right font-mono tabular-nums text-slate-700">
+                  <td className="px-2 py-2.5 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                     {formatMoney(row.quote?.bid ?? null, row.currency)}
                   </td>
-                  <td className="px-2 py-2.5 text-right font-mono tabular-nums text-slate-700">
+                  <td className="px-2 py-2.5 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                     {formatMoney(row.quote?.ask ?? null, row.currency)}
                   </td>
-                  <td className="px-2 py-2.5 text-right font-mono tabular-nums text-slate-600">
+                  <td className="px-2 py-2.5 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                     {row.spreadPct !== null ? formatPct(row.spreadPct, 2) : "—"}
                   </td>
-                  <td className="py-2.5 pl-2 pr-5 text-right font-mono tabular-nums text-slate-700">
+                  <td className="py-2.5 pl-2 pr-5 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                     {row.volMoney !== null
                       ? `${row.currency === "USD" ? "US$" : "$"}${formatCompactVolume(row.volMoney)}`
                       : "—"}
@@ -253,19 +253,19 @@ export function FamilyMonitorView({
       }));
 
     return (
-      <section className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5">
+      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
           <div>
-            <h2 className="text-sm font-bold text-slate-900">Obligaciones Negociables (ONs)</h2>
-            <p className="mt-0.5 text-xs text-slate-500">{headline}</p>
+            <h2 className="text-sm font-bold text-[var(--ink-primary)]">Obligaciones Negociables (ONs)</h2>
+            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{headline}</p>
           </div>
           <div className="flex items-center gap-2">
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => onChangeUsdPriceBasis("mep")}
                 className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
-                  usdPriceBasis === "mep" ? "bg-[#0F4C81] text-white" : "text-slate-600"
+                  usdPriceBasis === "mep" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
                 }`}
               >
                 MEP
@@ -274,18 +274,18 @@ export function FamilyMonitorView({
                 type="button"
                 onClick={() => onChangeUsdPriceBasis("ccl")}
                 className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
-                  usdPriceBasis === "ccl" ? "bg-[#0F4C81] text-white" : "text-slate-600"
+                  usdPriceBasis === "ccl" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
                 }`}
               >
                 Cable
               </button>
             </div>
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => onChangeUsdYieldConvention("tea")}
                 className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
-                  usdYieldConvention === "tea" ? "bg-slate-800 text-white" : "text-slate-600"
+                  usdYieldConvention === "tea" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
                 }`}
               >
                 TEA
@@ -294,7 +294,7 @@ export function FamilyMonitorView({
                 type="button"
                 onClick={() => onChangeUsdYieldConvention("sa")}
                 className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
-                  usdYieldConvention === "sa" ? "bg-slate-800 text-white" : "text-slate-600"
+                  usdYieldConvention === "sa" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
                 }`}
               >
                 S.A.
@@ -308,19 +308,19 @@ export function FamilyMonitorView({
             {scatterData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <ScatterChart margin={{ top: 10, right: 16, left: -12, bottom: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border-hairline)" />
                   <XAxis
                     type="number"
                     dataKey="x"
                     name="MD"
-                    tick={{ fontSize: 10, fill: "#64748B", fontFamily: "var(--font-mono)" }}
+                    tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
                     tickFormatter={(v: number) => `${formatNumberAR(v, 1)}a`}
                   />
                   <YAxis
                     type="number"
                     dataKey="y"
                     name="TIR"
-                    tick={{ fontSize: 10, fill: "#64748B", fontFamily: "var(--font-mono)" }}
+                    tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
                     tickFormatter={(v: number) => `${formatNumberAR(v, 1)}%`}
                   />
                   <Tooltip
@@ -328,19 +328,19 @@ export function FamilyMonitorView({
                       if (!active || !payload || payload.length === 0) return null;
                       const d = payload[0].payload as (typeof scatterData)[number];
                       return (
-                        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md font-mono tabular-nums">
-                          <div className="font-bold text-slate-900">{d.ticker} · {d.issuer}</div>
+                        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums">
+                          <div className="font-bold text-[var(--ink-primary)]">{d.ticker} · {d.issuer}</div>
                           <div>MD {formatNumberAR(d.x, 2)}a · TIR {formatPct(d.y, 2)}</div>
-                          {d.ust !== null && <div className="text-slate-500">vs UST {d.ust > 0 ? "+" : ""}{d.ust} pb</div>}
+                          {d.ust !== null && <div className="text-[var(--ink-muted)]">vs UST {d.ust > 0 ? "+" : ""}{d.ust} pb</div>}
                         </div>
                       );
                     }}
                   />
-                  <Scatter name="ONs" data={scatterData} fill="#0F4C81" isAnimationActive={false} />
+                  <Scatter name="ONs" data={scatterData} fill="var(--brand-accent)" isAnimationActive={false} />
                 </ScatterChart>
               </ResponsiveContainer>
             ) : (
-              <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-slate-200 text-xs text-slate-400">
+              <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] text-xs text-[var(--ink-muted)]">
                 Sin cotizaciones en vivo de ONs desde Data912 (/live/arg_corp).
               </div>
             )}
@@ -349,7 +349,7 @@ export function FamilyMonitorView({
           <div className="overflow-x-auto lg:col-span-7">
             <table className="w-full min-w-[680px] border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="py-2 pl-2 pr-2">Ticker</th>
                   <th className="px-2 py-2">Emisor</th>
                   <th className="px-1.5 py-2 text-center">Ley</th>
@@ -361,35 +361,35 @@ export function FamilyMonitorView({
                   <th className="px-2 py-2 text-right">Op. (M)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+              <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
                 {rows.map((r) => {
                   const tir = usdYieldConvention === "sa" ? r.impliedTirSaPct : r.impliedTirTeaPct;
                   return (
-                    <tr key={r.item.ticker} className="hover:bg-slate-50">
-                      <td className="py-2 pl-2 pr-2 font-bold text-slate-900">{r.displayTicker}</td>
-                      <td className="px-2 py-2 font-sans text-slate-700">
+                    <tr key={r.item.ticker} className="hover:bg-[var(--surface-hover)]">
+                      <td className="py-2 pl-2 pr-2 font-bold text-[var(--ink-primary)]">{r.displayTicker}</td>
+                      <td className="px-2 py-2 font-sans text-[var(--ink-secondary)]">
                         <div>{r.item.issuer}</div>
-                        <div className="text-[10px] text-slate-400">{r.item.sector}</div>
+                        <div className="text-[10px] text-[var(--ink-muted)]">{r.item.sector}</div>
                       </td>
                       <td className="px-1.5 py-2 text-center">
-                        <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-semibold text-slate-600">
+                        <span className="rounded bg-[var(--surface-muted)] px-1 py-0.5 text-[9px] font-semibold text-[var(--ink-secondary)]">
                           {r.item.law}
                         </span>
                       </td>
-                      <td className="px-1.5 py-2 text-right text-slate-600">{formatPct(r.item.couponTnaPct, 2)}</td>
-                      <td className="px-1.5 py-2 text-right font-semibold text-slate-900">
+                      <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">{formatPct(r.item.couponTnaPct, 2)}</td>
+                      <td className="px-1.5 py-2 text-right font-semibold text-[var(--ink-primary)]">
                         {r.price !== null ? formatMoney(r.price, "USD") : "—"}
                       </td>
-                      <td className="px-1.5 py-2 text-right font-bold text-[#0F4C81]">
+                      <td className="px-1.5 py-2 text-right font-bold text-[var(--brand-accent)]">
                         {tir !== null ? formatPct(tir, 2) : "—"}
                       </td>
-                      <td className="px-1.5 py-2 text-right text-slate-600">
+                      <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">
                         {r.modifiedDuration !== null ? formatNumberAR(r.modifiedDuration, 2) : "—"}
                       </td>
-                      <td className="px-1.5 py-2 text-right text-slate-600">
+                      <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">
                         {r.spreadOverUstBps !== null ? `${r.spreadOverUstBps > 0 ? "+" : ""}${r.spreadOverUstBps} pb` : "—"}
                       </td>
-                      <td className="px-2 py-2 text-right text-slate-500">
+                      <td className="px-2 py-2 text-right text-[var(--ink-muted)]">
                         {r.volumeArsM !== null ? formatNumberAR(r.volumeArsM, 1) : "—"}
                       </td>
                     </tr>
@@ -490,7 +490,7 @@ export function FamilyMonitorView({
           <button
             type="button"
             onClick={() => onChangeUsdPriceBasis("ccl")}
-            className="rounded-md border border-amber-400 bg-white px-2 py-1 font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+            className="rounded-md border border-amber-400 bg-[var(--surface-panel)] px-2 py-1 font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
           >
             Ver en Cable
           </button>
@@ -530,12 +530,12 @@ export function FamilyMonitorView({
       )}
 
       {(family !== "SOBERANOS" || sovSubTab === "curve") && (
-      <section className="rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
         {/* Encabezado con titular editorial y controles nativos */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-lg font-medium tracking-tight text-slate-900">
+              <h2 className="font-display text-lg font-medium tracking-tight text-[var(--ink-primary)]">
                 {titleByFamily[family]}
               </h2>
               <span
@@ -545,18 +545,18 @@ export function FamilyMonitorView({
                 Curva Mid · Long vs Ask
               </span>
             </div>
-            <p className="mt-0.5 text-xs text-slate-600">{headline}</p>
+            <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">{headline}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {(family === "SOBERANOS" || family === "BOPREAL") && (
               <>
-                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
                   <button
                     type="button"
                     onClick={() => onChangeUsdPriceBasis("mep")}
                     className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
-                      usdPriceBasis === "mep" ? "bg-[#0F4C81] text-white" : "text-slate-600"
+                      usdPriceBasis === "mep" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
                     }`}
                   >
                     MEP
@@ -565,20 +565,20 @@ export function FamilyMonitorView({
                     type="button"
                     onClick={() => onChangeUsdPriceBasis("ccl")}
                     className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
-                      usdPriceBasis === "ccl" ? "bg-[#0F4C81] text-white" : "text-slate-600"
+                      usdPriceBasis === "ccl" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
                     }`}
                   >
                     Cable
                   </button>
                 </div>
 
-                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
                   <button
                     type="button"
                     onClick={() => onChangeUsdYieldConvention("tea")}
                     title="Convención IAMC / BYMA (TEA ACT/365)"
                     className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
-                      usdYieldConvention === "tea" ? "bg-slate-800 text-white" : "text-slate-600"
+                      usdYieldConvention === "tea" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
                     }`}
                   >
                     TEA
@@ -588,7 +588,7 @@ export function FamilyMonitorView({
                     onClick={() => onChangeUsdYieldConvention("sa")}
                     title="Convención Bloomberg / NY (Semestral)"
                     className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
-                      usdYieldConvention === "sa" ? "bg-slate-800 text-white" : "text-slate-600"
+                      usdYieldConvention === "sa" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
                     }`}
                   >
                     S.A.
@@ -598,12 +598,12 @@ export function FamilyMonitorView({
             )}
 
             {family === "CER" && (
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+              <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
                 <button
                   type="button"
                   onClick={() => setCerMode("curve")}
                   className={`rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
-                    cerMode === "curve" ? "bg-teal-700 text-white" : "text-slate-600"
+                    cerMode === "curve" ? "bg-teal-700 text-white" : "text-[var(--ink-secondary)]"
                   }`}
                 >
                   Curva
@@ -612,7 +612,7 @@ export function FamilyMonitorView({
                   type="button"
                   onClick={() => setCerMode("vs_fixed")}
                   className={`rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
-                    cerMode === "vs_fixed" ? "bg-teal-700 text-white" : "text-slate-600"
+                    cerMode === "vs_fixed" ? "bg-teal-700 text-white" : "text-[var(--ink-secondary)]"
                   }`}
                 >
                   Contra la fija
@@ -621,12 +621,12 @@ export function FamilyMonitorView({
             )}
 
             {family === "DL" && (
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+              <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
                 <button
                   type="button"
                   onClick={() => setDlMode("curve")}
                   className={`rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
-                    dlMode === "curve" ? "bg-amber-600 text-white" : "text-slate-600"
+                    dlMode === "curve" ? "bg-amber-600 text-white" : "text-[var(--ink-secondary)]"
                   }`}
                 >
                   En dólares
@@ -635,7 +635,7 @@ export function FamilyMonitorView({
                   type="button"
                   onClick={() => setDlMode("vs_fixed")}
                   className={`rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
-                    dlMode === "vs_fixed" ? "bg-amber-600 text-white" : "text-slate-600"
+                    dlMode === "vs_fixed" ? "bg-amber-600 text-white" : "text-[var(--ink-secondary)]"
                   }`}
                 >
                   Contra la fija
@@ -647,7 +647,7 @@ export function FamilyMonitorView({
 
         {/* Doble panel: Curva izquierda (5) + Tabla nativa derecha (7) */}
         <div className="grid grid-cols-1 gap-4 p-4 xl:grid-cols-12 xl:p-5">
-          <div className="rounded-xl border border-slate-200/70 bg-slate-50/40 p-3 xl:col-span-5">
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3 xl:col-span-5">
             <YieldCurveChart
               family={family}
               valuations={valuations}
@@ -665,7 +665,7 @@ export function FamilyMonitorView({
           <div className="overflow-x-auto xl:col-span-7">
             <table className="w-full min-w-[680px] border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="w-7 py-2 pl-2" />
                   <th className="py-2 pr-2">Bono</th>
                   <th className="px-1.5 py-2 text-right">
@@ -734,7 +734,7 @@ export function FamilyMonitorView({
                   <th className="py-2 pl-1.5 pr-2 text-right">Operado</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/70">
+              <tbody className="divide-y divide-[var(--border-hairline)]">
                 {familyRows.map((v) => {
                   const m = analytics.metricsByTicker[v.bond.ticker];
                   const py = primaryYield(v);
@@ -757,7 +757,7 @@ export function FamilyMonitorView({
                         <button
                           type="button"
                           aria-label={`Marcar ${v.bond.ticker} como favorito`}
-                          className="text-slate-300 hover:text-amber-500 cursor-pointer"
+                          className="text-[var(--ink-muted)] hover:text-amber-500 cursor-pointer"
                         >
                           <Star
                             className={`h-3.5 w-3.5 ${
@@ -768,7 +768,7 @@ export function FamilyMonitorView({
                       </td>
                       <td className="py-2 pr-2">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono font-bold text-slate-900">
+                          <span className="font-mono font-bold text-[var(--ink-primary)]">
                             {v.quoteTicker}
                           </span>
                           <CouponCutBadge valuation={v} />
@@ -777,7 +777,7 @@ export function FamilyMonitorView({
                               className={`rounded px-1 py-0.5 font-mono text-[10px] font-semibold ${
                                 v.bond.law === "NY"
                                   ? "bg-amber-50 text-amber-800 border border-amber-200"
-                                  : "bg-sky-50 text-[#0F4C81] border border-sky-200"
+                                  : "bg-sky-50 text-[var(--brand-accent)] border border-sky-200"
                               }`}
                             >
                               {v.bond.law}
@@ -793,7 +793,7 @@ export function FamilyMonitorView({
                               className={`rounded px-1 py-0.5 font-mono text-[10px] font-semibold border ${
                                 v.bond.indenture === "2005"
                                   ? "bg-violet-50 text-violet-800 border-violet-200"
-                                  : "bg-slate-50 text-slate-500 border-slate-200"
+                                  : "bg-[var(--surface-subtle)] text-[var(--ink-muted)] border-[var(--border-hairline)]"
                               }`}
                             >
                               {`Ind.${v.bond.indenture.slice(2)}`}
@@ -809,14 +809,14 @@ export function FamilyMonitorView({
                           )}
                         </div>
                       </td>
-                      <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                      <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                         {family === "SOBERANOS" || family === "BOPREAL"
                           ? v.modifiedDuration !== null
                             ? `${formatNumberAR(v.modifiedDuration, 2)}a`
                             : "—"
                           : v.daysToMaturity}
                       </td>
-                      <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-900">
+                      <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-primary)]">
                         {formatMoney(v.marketPrice, v.displayCurrency)}
                       </td>
                       <td
@@ -825,7 +825,7 @@ export function FamilyMonitorView({
                             ? "text-emerald-700"
                             : (v.quote?.pctChange ?? 0) < 0
                               ? "text-rose-700"
-                              : "text-slate-400"
+                              : "text-[var(--ink-muted)]"
                         }`}
                       >
                         {v.quote?.pctChange != null
@@ -833,12 +833,12 @@ export function FamilyMonitorView({
                           : "—"}
                       </td>
                       <td className="px-2 py-2 text-right">
-                        <div className="relative ml-auto w-20 overflow-hidden rounded bg-slate-100 px-1.5 py-0.5">
+                        <div className="relative ml-auto w-20 overflow-hidden rounded bg-[var(--surface-muted)] px-1.5 py-0.5">
                           <div
                             className="absolute inset-y-0 left-0 bg-sky-200/75"
                             style={{ width: `${barW}%` }}
                           />
-                          <span className="relative font-mono font-bold tabular-nums text-slate-900">
+                          <span className="relative font-mono font-bold tabular-nums text-[var(--ink-primary)]">
                             {py !== null ? formatPct(py, 2) : "—"}
                           </span>
                         </div>
@@ -846,13 +846,13 @@ export function FamilyMonitorView({
 
                       {family === "FIXED" && (
                         <>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                             {v.impliedTNA !== null ? formatPct(v.impliedTNA, 1) : "—"}
                           </td>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                             {v.impliedTEA !== null ? formatPct(v.impliedTEA, 1) : "—"}
                           </td>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-700">
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                             {m?.forwardToNextPct != null
                               ? formatPct(m.forwardToNextPct, 2)
                               : "—"}
@@ -862,15 +862,15 @@ export function FamilyMonitorView({
 
                       {family === "CER" && (
                         <>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-700">
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                             {m?.breakevenPct != null ? formatPct(m.breakevenPct, 2) : "—"}
                           </td>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                             {m?.forwardToNextPct != null
                               ? formatPct(m.forwardToNextPct, 2)
                               : "—"}
                           </td>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                             {v.parityPct !== null ? formatPct(v.parityPct, 1) : "—"}
                           </td>
                         </>
@@ -878,13 +878,13 @@ export function FamilyMonitorView({
 
                       {family === "TAMAR" && (
                         <>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums font-semibold text-slate-800">
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums font-semibold text-[var(--ink-primary)]">
                             {m?.breakevenPct != null ? formatPct(m.breakevenPct, 1) : "—"}
                           </td>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                             {formatPct((v.bond.spreadTNA ?? 0) * 100, 2)}
                           </td>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-500">
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-muted)]">
                             {formatDateAR(v.bond.maturityDate).slice(0, 5)}/
                             {v.bond.maturityDate.slice(2, 4)}
                           </td>
@@ -893,10 +893,10 @@ export function FamilyMonitorView({
 
                       {family === "DUAL" && (
                         <>
-                          <td className="px-2 py-2 text-[11px] text-slate-700">
+                          <td className="px-2 py-2 text-[11px] text-[var(--ink-secondary)]">
                             {m?.dualSwitchCondition ?? "—"}
                           </td>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-500">
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-muted)]">
                             {formatDateAR(v.bond.maturityDate)}
                           </td>
                         </>
@@ -904,7 +904,7 @@ export function FamilyMonitorView({
 
                       {family === "DL" && (
                         <>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-700">
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                             {m?.breakevenPct != null ? formatPct(m.breakevenPct, 2) : "—"}
                           </td>
                           <td
@@ -913,14 +913,14 @@ export function FamilyMonitorView({
                                 ? "text-emerald-700"
                                 : (m?.spreadVsFixedPct ?? 0) < 0
                                   ? "text-rose-700"
-                                  : "text-slate-400"
+                                  : "text-[var(--ink-muted)]"
                             }`}
                           >
                             {m?.spreadVsFixedPct != null
                               ? `${m.spreadVsFixedPct > 0 ? "+" : ""}${formatNumberAR(m.spreadVsFixedPct, 2)} pp`
                               : "—"}
                           </td>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                             {v.parityPct !== null ? formatPct(v.parityPct, 1) : "—"}
                           </td>
                         </>
@@ -928,15 +928,15 @@ export function FamilyMonitorView({
 
                       {(family === "SOBERANOS" || family === "BOPREAL") && (
                         <>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                             {v.parityPct !== null ? formatPct(v.parityPct, 1) : "—"}
                           </td>
-                          <td className="whitespace-nowrap px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                          <td className="whitespace-nowrap px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                             {ustSpreads?.[v.bond.ticker] != null
                               ? `${ustSpreads[v.bond.ticker].spreadOverUstBps > 0 ? "+" : ""}${ustSpreads[v.bond.ticker].spreadOverUstBps} pb`
                               : "—"}
                           </td>
-                          <td className="whitespace-nowrap px-1.5 py-2 text-right font-mono tabular-nums text-slate-600">
+                          <td className="whitespace-nowrap px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                             {zSpreads?.[v.bond.ticker] != null
                               ? `${zSpreads[v.bond.ticker] > 0 ? "+" : ""}${zSpreads[v.bond.ticker]} pb`
                               : "—"}
@@ -947,7 +947,7 @@ export function FamilyMonitorView({
                                 ? "font-semibold text-emerald-700"
                                 : (m?.spreadVsCurveBps ?? 0) < -25
                                   ? "font-semibold text-rose-700"
-                                  : "text-slate-600"
+                                  : "text-[var(--ink-secondary)]"
                             }`}
                           >
                             {m?.spreadVsCurveBps != null
@@ -959,12 +959,12 @@ export function FamilyMonitorView({
 
                       <td
                         className={`px-1.5 py-2 text-right font-mono font-semibold tabular-nums ${
-                          v.isExecutableArbitrage ? "text-emerald-700" : "text-slate-500"
+                          v.isExecutableArbitrage ? "text-emerald-700" : "text-[var(--ink-muted)]"
                         }`}
                       >
                         {formatPct(v.longEdgePct, 2, true)}
                       </td>
-                      <td className="py-2 pl-1.5 pr-2 text-right font-mono tabular-nums text-slate-600">
+                      <td className="py-2 pl-1.5 pr-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                         {v.tradedVolumeMoney !== null
                           ? formatCompactVolume(v.tradedVolumeMoney)
                           : "—"}
@@ -982,61 +982,61 @@ export function FamilyMonitorView({
       {/* Bloques específicos inferiores */}
       {family === "SOBERANOS" && sovSubTab === "curve" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:col-span-5">
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:col-span-5">
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
               Estadísticas Curva Soberana
             </h3>
             <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-                <div className="text-[10px] uppercase text-slate-400">TIR Mediana</div>
-                <div className="mt-0.5 font-mono text-base font-bold text-slate-900">
+              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+                <div className="text-[10px] uppercase text-[var(--ink-muted)]">TIR Mediana</div>
+                <div className="mt-0.5 font-mono text-base font-bold text-[var(--ink-primary)]">
                   {formatPct(analytics.sovereignStats.medianTirPct, 2)}
                 </div>
               </div>
-              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-                <div className="text-[10px] uppercase text-slate-400">Duration Mediana</div>
-                <div className="mt-0.5 font-mono text-base font-bold text-slate-900">
+              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+                <div className="text-[10px] uppercase text-[var(--ink-muted)]">Duration Mediana</div>
+                <div className="mt-0.5 font-mono text-base font-bold text-[var(--ink-primary)]">
                   {analytics.sovereignStats.medianDuration !== null
                     ? `${formatNumberAR(analytics.sovereignStats.medianDuration, 2)} a`
                     : "—"}
                 </div>
               </div>
-              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-                <div className="text-[10px] uppercase text-slate-400">Paridad Mediana</div>
-                <div className="mt-0.5 font-mono text-base font-bold text-slate-900">
+              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+                <div className="text-[10px] uppercase text-[var(--ink-muted)]">Paridad Mediana</div>
+                <div className="mt-0.5 font-mono text-base font-bold text-[var(--ink-primary)]">
                   {formatPct(analytics.sovereignStats.medianParityPct, 1)}
                 </div>
               </div>
-              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-                <div className="text-[10px] uppercase text-slate-400">Operado Hoy</div>
-                <div className="mt-0.5 font-mono text-base font-bold text-slate-900">
+              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+                <div className="text-[10px] uppercase text-[var(--ink-muted)]">Operado Hoy</div>
+                <div className="mt-0.5 font-mono text-base font-bold text-[var(--ink-primary)]">
                   ${formatCompactVolume(analytics.sovereignStats.totalVolumeARS)}
                 </div>
               </div>
-              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-                <div className="text-[10px] uppercase text-slate-400">Tramo Corto (&lt;2,5a)</div>
-                <div className="mt-0.5 font-mono text-base font-bold text-slate-900">
+              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+                <div className="text-[10px] uppercase text-[var(--ink-muted)]">Tramo Corto (&lt;2,5a)</div>
+                <div className="mt-0.5 font-mono text-base font-bold text-[var(--ink-primary)]">
                   {formatPct(analytics.sovereignStats.shortLegTirPct, 2)}
                 </div>
               </div>
-              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-                <div className="text-[10px] uppercase text-slate-400">Tramo Largo (≥2,5a)</div>
-                <div className="mt-0.5 font-mono text-base font-bold text-slate-900">
+              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+                <div className="text-[10px] uppercase text-[var(--ink-muted)]">Tramo Largo (≥2,5a)</div>
+                <div className="mt-0.5 font-mono text-base font-bold text-[var(--ink-primary)]">
                   {formatPct(analytics.sovereignStats.longLegTirPct, 2)}
                 </div>
               </div>
               <div
-                className="col-span-2 rounded-lg border border-slate-100 bg-slate-50/70 p-2.5"
+                className="col-span-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5"
                 title="TIR mediana del tramo largo menos la del tramo corto. Negativa = curva invertida: el roll-down resta."
               >
-                <div className="text-[10px] uppercase text-slate-400">Pendiente (largo − corto)</div>
+                <div className="text-[10px] uppercase text-[var(--ink-muted)]">Pendiente (largo − corto)</div>
                 <div
                   className={`mt-0.5 font-mono text-base font-bold ${
                     analytics.sovereignStats.longLegTirPct !== null &&
                     analytics.sovereignStats.shortLegTirPct !== null &&
                     analytics.sovereignStats.longLegTirPct < analytics.sovereignStats.shortLegTirPct
                       ? "text-rose-700"
-                      : "text-slate-900"
+                      : "text-[var(--ink-primary)]"
                   }`}
                 >
                   {analytics.sovereignStats.longLegTirPct !== null && analytics.sovereignStats.shortLegTirPct !== null
@@ -1049,13 +1049,13 @@ export function FamilyMonitorView({
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:col-span-7">
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:col-span-7">
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
               Más se movieron hoy
             </h3>
-            <div className="divide-y divide-slate-100 text-xs">
+            <div className="divide-y divide-[var(--border-hairline)] text-xs">
               {sovMovers.length === 0 ? (
-                <div className="py-4 text-center text-slate-400">
+                <div className="py-4 text-center text-[var(--ink-muted)]">
                   Sin datos de variación diaria aún.
                 </div>
               ) : (
@@ -1064,12 +1064,12 @@ export function FamilyMonitorView({
                     key={v.bond.ticker}
                     type="button"
                     onClick={() => onSelectBond(v.bond.ticker)}
-                    className="flex w-full items-center justify-between py-2 text-left hover:bg-slate-50 px-2 rounded cursor-pointer"
+                    className="flex w-full items-center justify-between py-2 text-left hover:bg-[var(--surface-hover)] px-2 rounded cursor-pointer"
                   >
-                    <span className="font-mono font-bold text-slate-900">
+                    <span className="font-mono font-bold text-[var(--ink-primary)]">
                       {v.quoteTicker}
                     </span>
-                    <span className="font-mono tabular-nums text-slate-600">
+                    <span className="font-mono tabular-nums text-[var(--ink-secondary)]">
                       {formatPct(
                         usdYieldConvention === "sa" ? v.impliedTirSA : v.impliedTEA,
                         2
@@ -1093,19 +1093,19 @@ export function FamilyMonitorView({
       )}
 
       {family === "FIXED" && forwardTickers.length >= 2 && (
-        <section className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
               Tasa entre vencimientos (Matriz Forward TEM %)
             </h3>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-[var(--ink-muted)]">
               Tasa mensual implícita de extender desde la fila hasta la columna
             </span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-[10px] font-semibold text-slate-500">
+                <tr className="border-b border-[var(--border-hairline)] text-[10px] font-semibold text-[var(--ink-muted)]">
                   <th className="py-2 pr-2 text-left">Desde \ Hasta</th>
                   {forwardTickers.slice(1).map((tk) => (
                     <th key={tk} className="px-1.5 py-2 text-center font-mono">
@@ -1114,10 +1114,10 @@ export function FamilyMonitorView({
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[var(--border-hairline)]">
                 {forwardTickers.slice(0, -1).map((fromTk) => (
                   <tr key={fromTk}>
-                    <td className="py-1.5 pr-2 font-mono font-bold text-slate-800">
+                    <td className="py-1.5 pr-2 font-mono font-bold text-[var(--ink-primary)]">
                       {fromTk}
                     </td>
                     {forwardTickers.slice(1).map((toTk) => {
@@ -1147,19 +1147,19 @@ export function FamilyMonitorView({
       )}
 
       {((family === "CER") || (family === "SOBERANOS" && sovSubTab === "risk")) && (
-        <section className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
               Si se mueve la tasa (Sensibilidad exacta de precio)
             </h3>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-[var(--ink-muted)]">
               Variación porcentual DCF incluyendo convexidad
             </span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="py-2 pl-3 pr-2 text-left">Bono</th>
                   <th className="px-2 py-2 text-right">Precio</th>
                   <th className="px-2 py-2 text-right">
@@ -1174,22 +1174,22 @@ export function FamilyMonitorView({
                   <th className="py-2 pl-2 pr-3 text-right">+200 pb</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[var(--border-hairline)]">
                 {familyRows
                   .filter((v) => v.rateShocks !== undefined)
                   .map((v) => (
                     <tr
                       key={v.bond.ticker}
                       onClick={() => onSelectBond(v.bond.ticker)}
-                      className="hover:bg-slate-50 cursor-pointer"
+                      className="hover:bg-[var(--surface-hover)] cursor-pointer"
                     >
-                      <td className="py-2 pl-3 pr-2 font-mono font-bold text-slate-900">
+                      <td className="py-2 pl-3 pr-2 font-mono font-bold text-[var(--ink-primary)]">
                         {v.quoteTicker}
                       </td>
-                      <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-700">
+                      <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                         {formatMoney(v.marketPrice, v.displayCurrency)}
                       </td>
-                      <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-700">
+                      <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                         {formatPct(
                           family === "CER"
                             ? v.realTIR
@@ -1199,7 +1199,7 @@ export function FamilyMonitorView({
                           2
                         )}
                       </td>
-                      <td className="px-2 py-2 text-right font-mono tabular-nums text-slate-600">
+                      <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                         {v.modifiedDuration !== null
                           ? formatNumberAR(v.modifiedDuration, 2)
                           : "—"}

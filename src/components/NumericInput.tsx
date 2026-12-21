@@ -109,8 +109,8 @@ export function NumericInput({
   const toneClass = highlighted
     ? highlightTone === "custom"
       ? "border-amber-400/90 bg-amber-50/70 text-amber-950 focus:border-amber-500 focus:ring-amber-500/20"
-      : "border-sky-300 bg-sky-50/60 text-[#0F4C81] focus:border-[#0F4C81] focus:ring-[#0F4C81]/20"
-    : "border-slate-200 bg-white text-slate-900 hover:border-slate-300 focus:border-[#0F4C81] focus:ring-[#0F4C81]/20";
+      : "border-sky-300 bg-sky-50/60 text-[var(--brand-accent)] focus:border-[var(--brand-accent)] focus:ring-[var(--brand-accent)]/20"
+    : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] focus:border-[var(--brand-accent)] focus:ring-[var(--brand-accent)]/20";
 
   return (
     <div className="relative flex items-center">
@@ -125,12 +125,12 @@ export function NumericInput({
         onFocus={handleFocus}
         onBlur={handleBlur}
         onChange={(e) => handleChange(e.target.value)}
-        className={`w-full rounded-md border font-mono tabular-nums transition-colors focus:outline-none focus:ring-2 placeholder:text-slate-400 ${toneClass} ${
+        className={`w-full rounded-md border font-mono tabular-nums transition-colors focus:outline-none focus:ring-2 placeholder:text-[var(--ink-muted)] ${toneClass} ${
           suffix ? "pr-6" : "pr-2"
         } ${className}`}
       />
       {suffix && (
-        <span className="pointer-events-none absolute right-2 font-mono text-[11px] text-slate-400">
+        <span className="pointer-events-none absolute right-2 font-mono text-[11px] text-[var(--ink-muted)]">
           {suffix}
         </span>
       )}

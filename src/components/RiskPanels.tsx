@@ -519,10 +519,10 @@ export function LeveragePanel({
   return (
     <section className={cardClass}>
       <div className="mb-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
           Apalancamiento con caución tomadora
         </h3>
-        <p className="mt-0.5 text-[11px] text-slate-500">
+        <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
           Tomar caución para comprar más del activo solo suma si su TEA supera el costo financiero total.
           El riesgo real no es solo la caída de precios: BYMA puede recortar aforos en picos de volatilidad.
           Solo para cuentas sofisticadas y con liquidez fuera de garantía.
@@ -531,14 +531,14 @@ export function LeveragePanel({
 
       <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4 lg:grid-cols-8">
         <label className="col-span-2 space-y-1">
-          <span className="text-[10px] uppercase text-slate-400">Activo</span>
+          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Activo</span>
           <select
             value={selected?.bond.ticker ?? ""}
             onChange={(e) => {
               setAssetTicker(e.target.value);
               setManualTea(undefined);
             }}
-            className="w-full rounded border border-slate-200 bg-white px-1.5 py-1 font-mono text-xs"
+            className="w-full rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-1.5 py-1 font-mono text-xs"
             aria-label="Activo a apalancar"
           >
             {assets.map((v) => (
@@ -549,31 +549,31 @@ export function LeveragePanel({
           </select>
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-slate-400">TEA activo</span>
+          <span className="text-[10px] uppercase text-[var(--ink-muted)]">TEA activo</span>
           <NumericInput value={assetTeaPct} onChange={setManualTea} decimals={2} suffix="%" ariaLabel="TEA del activo" />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-slate-400">Capital propio</span>
+          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Capital propio</span>
           <NumericInput value={equity} onChange={(v) => v !== undefined && v > 0 && setEquity(v)} decimals={0} ariaLabel="Capital propio" />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-slate-400">Apalancamiento</span>
+          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Apalancamiento</span>
           <NumericInput value={leverage} onChange={(v) => v !== undefined && v >= 1 && setLeverage(v)} decimals={2} suffix="x" ariaLabel="Apalancamiento" />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-slate-400">Plazo (días)</span>
+          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Plazo (días)</span>
           <NumericInput value={days} onChange={(v) => v !== undefined && v >= 1 && setDays(Math.round(v))} decimals={0} ariaLabel="Plazo de la caución" />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-slate-400">Caución TNA</span>
+          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Caución TNA</span>
           <NumericInput value={caucionTnaPct} onChange={setCaucionOverride} decimals={2} suffix="%" ariaLabel="Caución TNA" />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-slate-400">Comisión ALyC</span>
+          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Comisión ALyC</span>
           <NumericInput value={brokerTnaPct} onChange={(v) => v !== undefined && setBrokerTnaPct(v)} decimals={2} suffix="% TNA" ariaLabel="Comisión del ALyC" />
         </label>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[var(--ink-muted)]">
         <span>Aforo</span>
         {AFORO_PRESETS.map((p) => (
           <button
@@ -581,7 +581,7 @@ export function LeveragePanel({
             type="button"
             onClick={() => setHaircutFactor(p.factor)}
             className={`rounded-md border px-2 py-0.5 font-semibold cursor-pointer ${
-              Math.abs(haircutFactor - p.factor) < 1e-6 ? "border-[var(--brand-accent)] bg-[var(--brand-soft)] text-[var(--brand-accent)]" : "border-slate-200 bg-white text-slate-500"
+              Math.abs(haircutFactor - p.factor) < 1e-6 ? "border-[var(--brand-accent)] bg-[var(--brand-soft)] text-[var(--brand-accent)]" : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-muted)]"
             }`}
           >
             {p.label} ({formatPct(p.factor * 100, 0)})
@@ -590,31 +590,31 @@ export function LeveragePanel({
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-5">
-        <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-          <div className="text-[10px] uppercase text-slate-400">CFT</div>
-          <div className="mt-0.5 font-mono text-base font-bold text-slate-900">{formatPct(res.cftTnaPct, 2)} TNA</div>
+        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+          <div className="text-[10px] uppercase text-[var(--ink-muted)]">CFT</div>
+          <div className="mt-0.5 font-mono text-base font-bold text-[var(--ink-primary)]">{formatPct(res.cftTnaPct, 2)} TNA</div>
         </div>
-        <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-          <div className="text-[10px] uppercase text-slate-400">Spread vs CFT</div>
+        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+          <div className="text-[10px] uppercase text-[var(--ink-muted)]">Spread vs CFT</div>
           <div className={`mt-0.5 font-mono text-base font-bold ${tone(res.carrySpreadPct)}`}>
             {formatPct(res.carrySpreadPct, 2, true)}
           </div>
         </div>
-        <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-          <div className="text-[10px] uppercase text-slate-400">Rinde apalancado</div>
+        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+          <div className="text-[10px] uppercase text-[var(--ink-muted)]">Rinde apalancado</div>
           <div className={`mt-0.5 font-mono text-base font-bold ${tone(res.roeTeaPct - res.unleveredTeaPct)}`}>
             {formatPct(res.roeTeaPct, 2)} TEA
           </div>
-          <div className="font-mono text-[10px] text-slate-400">sin apalancar {formatPct(res.unleveredTeaPct, 2)}</div>
+          <div className="font-mono text-[10px] text-[var(--ink-muted)]">sin apalancar {formatPct(res.unleveredTeaPct, 2)}</div>
         </div>
-        <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-          <div className="text-[10px] uppercase text-slate-400">Distancia a margin call</div>
-          <div className={`mt-0.5 font-mono text-base font-bold ${res.immediateCall ? "text-rose-700" : "text-slate-900"}`}>
+        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+          <div className="text-[10px] uppercase text-[var(--ink-muted)]">Distancia a margin call</div>
+          <div className={`mt-0.5 font-mono text-base font-bold ${res.immediateCall ? "text-rose-700" : "text-[var(--ink-primary)]"}`}>
             {res.marginCallDropPct === null ? "Sin deuda" : res.immediateCall ? "Ya en margin call" : `−${formatNumberAR(res.marginCallDropPct, 2)}%`}
           </div>
         </div>
-        <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-          <div className="text-[10px] uppercase text-slate-400">Con aforo −10 pts</div>
+        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
+          <div className="text-[10px] uppercase text-[var(--ink-muted)]">Con aforo −10 pts</div>
           <div
             className={`mt-0.5 font-mono text-base font-bold ${
               res.marginCallDropStressPct !== null && res.marginCallDropStressPct <= 0 ? "text-rose-700" : "text-amber-800"
@@ -632,7 +632,7 @@ export function LeveragePanel({
       <div className="mt-4 overflow-x-auto">
         <table className="w-full border-collapse text-xs">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/80 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
               <th className="py-2 pl-3 pr-2 text-left">Apalancamiento</th>
               <th className={th}>Deuda</th>
               <th className={th}>Rinde (TEA)</th>
@@ -640,17 +640,17 @@ export function LeveragePanel({
               <th className="py-2 pl-2 pr-3 text-right">Con aforo −10</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+          <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
             {grid.map((g) => (
               <tr key={g.leverage} className={Math.abs(g.leverage - leverage) < 1e-6 ? "bg-indigo-50/40" : ""}>
-                <td className="py-2 pl-3 pr-2 font-bold text-slate-900">{formatNumberAR(g.leverage, 2)}x</td>
-                <td className="px-2 py-2 text-right text-slate-600">{formatMoney(g.borrowed, "ARS")}</td>
+                <td className="py-2 pl-3 pr-2 font-bold text-[var(--ink-primary)]">{formatNumberAR(g.leverage, 2)}x</td>
+                <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">{formatMoney(g.borrowed, "ARS")}</td>
                 <td className={`px-2 py-2 text-right font-semibold ${tone(g.roeTeaPct - g.unleveredTeaPct)}`}>{formatPct(g.roeTeaPct, 2)}</td>
-                <td className={`px-2 py-2 text-right ${g.immediateCall ? "text-rose-700 font-semibold" : "text-slate-700"}`}>
+                <td className={`px-2 py-2 text-right ${g.immediateCall ? "text-rose-700 font-semibold" : "text-[var(--ink-secondary)]"}`}>
                   {g.marginCallDropPct === null ? "—" : g.immediateCall ? "inmediato" : `−${formatNumberAR(g.marginCallDropPct, 1)}%`}
                 </td>
                 <td
-                  className={`py-2 pl-2 pr-3 text-right ${g.marginCallDropStressPct !== null && g.marginCallDropStressPct <= 0 ? "text-rose-700 font-semibold" : "text-slate-700"}`}
+                  className={`py-2 pl-2 pr-3 text-right ${g.marginCallDropStressPct !== null && g.marginCallDropStressPct <= 0 ? "text-rose-700 font-semibold" : "text-[var(--ink-secondary)]"}`}
                 >
                   {g.marginCallDropStressPct === null
                     ? "—"
@@ -662,7 +662,7 @@ export function LeveragePanel({
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-[11px] text-slate-400">
+        <p className="mt-2 text-[11px] text-[var(--ink-muted)]">
           Gasto de garantías 0,045% cada 30 días e IVA sobre comisión y gastos incluidos en el CFT. Riesgos:
           liquidación forzosa en mínimos, saltos de tasa de caución a fin de mes o en licitaciones y cupos
           máximos por especie.

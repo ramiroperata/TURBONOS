@@ -283,12 +283,12 @@ function GlobalScenarioPanelImpl({
                 </span>
               )}
               {isModified ? (
-                <span className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-[#0F4C81]">
+                <span className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-[var(--brand-accent)]">
                   Global · {diffCount} {diffCount === 1 ? "cambio" : "cambios"}
                 </span>
               ) : activeMode === "market_curve" &&
                 marketImpliedMeta?.hasLiveMarketData ? (
-                <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100/80 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                <span className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
                   IPC · TAMAR ·{" "}
                   {marketImpliedMeta.devalSourceUsed === "rofex"
                     ? "ROFEX"
@@ -297,7 +297,7 @@ function GlobalScenarioPanelImpl({
                       : "REM"}
                 </span>
               ) : (
-                <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100/80 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                <span className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
                   {rem.referenceLabel}
                 </span>
               )}
@@ -307,61 +307,61 @@ function GlobalScenarioPanelImpl({
             </div>
 
             {/* Resumen compacto visible incluso colapsado */}
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--ink-muted)]">
               <span>
                 {activeMode === "market_curve" ? (
                   <>
                     Desc.{" "}
-                    <strong className="font-mono font-semibold text-slate-800">
+                    <strong className="font-mono font-semibold text-[var(--ink-primary)]">
                       LECAPs + TAMAR
                     </strong>
                   </>
                 ) : activeMode === "fisher_real" ? (
                   <>
                     Nominal 12m{" "}
-                    <strong className="font-mono font-semibold tabular-nums text-slate-800">
+                    <strong className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
                       {formatPct(impliedFisher12mTea, 1)} TEA
                     </strong>
                   </>
                 ) : (
                   <>
                     Desc. ARS{" "}
-                    <strong className="font-mono font-semibold tabular-nums text-slate-800">
+                    <strong className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
                       {formatPct(globalScenario.discountRateTNA, 1)} TNA
                     </strong>{" "}
-                    <span className="font-mono text-[11px] text-slate-400">
+                    <span className="font-mono text-[11px] text-[var(--ink-muted)]">
                       ({formatPct(discountTEA, 1)} TEA)
                     </span>
                   </>
                 )}
               </span>
-              <span className="text-slate-300">|</span>
+              <span className="text-[var(--ink-muted)]">|</span>
               <span>
                 IPC 12m{" "}
-                <strong className="font-mono font-semibold tabular-nums text-slate-800">
+                <strong className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
                   {formatPct(inf12m, 1)}
                 </strong>
               </span>
-              <span className="text-slate-300">|</span>
+              <span className="text-[var(--ink-muted)]">|</span>
               <span>
                 TAMAR prom.{" "}
-                <strong className="font-mono font-semibold tabular-nums text-slate-800">
+                <strong className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
                   {formatPct(avgTamar, 1)}
                 </strong>
               </span>
-              <span className="text-slate-300">|</span>
+              <span className="text-[var(--ink-muted)]">|</span>
               <span>
                 Deval 12m{" "}
-                <strong className="font-mono font-semibold tabular-nums text-slate-800">
+                <strong className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
                   {formatPct(deval12m, 1)}
                 </strong>
               </span>
               {globalScenario.mepBrechaTarget12mPct !== undefined && (
                 <>
-                  <span className="text-slate-300">|</span>
+                  <span className="text-[var(--ink-muted)]">|</span>
                   <span>
                     Brecha 12m{" "}
-                    <strong className="font-mono font-semibold tabular-nums text-slate-800">
+                    <strong className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
                       {formatPct(globalScenario.mepBrechaTarget12mPct, 1)}
                     </strong>
                   </span>
@@ -379,8 +379,8 @@ function GlobalScenarioPanelImpl({
             disabled={!isModified}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
               isModified
-                ? "border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
-                : "border-slate-200/70 bg-slate-50 text-slate-400 cursor-not-allowed"
+                ? "border-[var(--border-strong)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] cursor-pointer"
+                : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)] cursor-not-allowed"
             }`}
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -390,7 +390,7 @@ function GlobalScenarioPanelImpl({
           <button
             type="button"
             onClick={() => setIsOpen((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
           >
             {isOpen ? (
               <>
@@ -409,11 +409,11 @@ function GlobalScenarioPanelImpl({
 
       {/* Cuerpo expandible */}
       {isOpen && (
-        <div className="border-t border-slate-200/80 px-4 py-4 sm:px-5 space-y-4">
+        <div className="border-t border-[var(--border-hairline)] px-4 py-4 sm:px-5 space-y-4">
           {/* Presets de mesa + Compartir / Exportar / Importar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 py-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Presets de Mesa:
               </span>
               {SCENARIO_PRESETS.map((preset) => (
@@ -431,7 +431,7 @@ function GlobalScenarioPanelImpl({
                       text: `Preset "${preset.label}" aplicado.`,
                     });
                   }}
-                  className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:border-[#0F4C81]/40 hover:bg-sky-50 hover:text-[#0F4C81] cursor-pointer"
+                  className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-[var(--brand-accent)]/40 hover:bg-sky-50 hover:text-[var(--brand-accent)] cursor-pointer"
                 >
                   {preset.label}
                 </button>
@@ -443,7 +443,7 @@ function GlobalScenarioPanelImpl({
                 id="btn-share-scenario-url"
                 type="button"
                 onClick={() => void handleShareUrl()}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
               >
                 {copiedUrl ? (
                   <>
@@ -461,7 +461,7 @@ function GlobalScenarioPanelImpl({
                 id="btn-export-scenario-json"
                 type="button"
                 onClick={handleExportJson}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
               >
                 <Download className="h-3 w-3" />
                 Exportar JSON
@@ -470,7 +470,7 @@ function GlobalScenarioPanelImpl({
                 id="btn-import-scenario-json"
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
               >
                 <Upload className="h-3 w-3" />
                 Importar JSON
@@ -498,13 +498,13 @@ function GlobalScenarioPanelImpl({
           )}
 
           {/* Selector de Estructura de Descuento */}
-          <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3 space-y-2.5">
+          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 Estructura Temporal de Tasas de Descuento
               </div>
               <div
-                className="inline-flex items-center rounded-md border border-slate-200 bg-white p-0.5 text-[11px]"
+                className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-[11px]"
                 role="group"
                 aria-label="Modo de curva de descuento"
               >
@@ -531,8 +531,8 @@ function GlobalScenarioPanelImpl({
                     }}
                     className={`rounded px-2.5 py-1 font-semibold transition-colors cursor-pointer ${
                       activeMode === m.key
-                        ? "bg-[#0F4C81] text-white"
-                        : "text-slate-600 hover:bg-slate-100"
+                        ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                        : "text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                     }`}
                   >
                     {m.label}
@@ -541,7 +541,7 @@ function GlobalScenarioPanelImpl({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
               <span>
                 {activeMode === "flat" &&
                   "Descuenta todos los flujos ARS y USD con una tasa única editable sobre sendero REM."}
@@ -551,20 +551,20 @@ function GlobalScenarioPanelImpl({
                   "Valor Absoluto: construye r_nom(t) desde tu IPC mensual y una tasa real objetivo (Ecuación de Fisher)."}
               </span>
               {discountCurveSummary && (
-                <span className="rounded bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700 ring-1 ring-slate-200">
+                <span className="rounded bg-[var(--surface-panel)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-secondary)] ring-1 ring-[var(--border-hairline)]">
                   {discountCurveSummary.summaryLabel}
                 </span>
               )}
             </div>
 
             {activeMode === "market_curve" && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2">
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="font-semibold text-slate-600">
+                  <span className="font-semibold text-[var(--ink-secondary)]">
                     Deval. implícita:
                   </span>
                   <div
-                    className="inline-flex items-center rounded-md border border-slate-200 bg-white p-0.5"
+                    className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5"
                     role="group"
                     aria-label="Fuente de devaluación implícita"
                   >
@@ -591,7 +591,7 @@ function GlobalScenarioPanelImpl({
                         className={`rounded px-2 py-0.5 font-semibold transition-colors cursor-pointer ${
                           activeDevalSource === src.key
                             ? "bg-amber-600 text-white"
-                            : "text-slate-600 hover:bg-slate-100"
+                            : "text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                         }`}
                       >
                         {src.label}
@@ -608,7 +608,7 @@ function GlobalScenarioPanelImpl({
                         ? `${marketImpliedMeta.cerCount} CER vs ${marketImpliedMeta.fixedCount} Fija`
                         : "REM fallback"}
                     </span>
-                    <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[#0F4C81]">
+                    <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[var(--brand-accent)]">
                       TAMAR:{" "}
                       {marketImpliedMeta.tamarSourceUsed === "tamar_bonds"
                         ? `${marketImpliedMeta.tamarCount} bonos TAMAR`
@@ -633,15 +633,15 @@ function GlobalScenarioPanelImpl({
           {/* Parámetros generales */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
             {activeMode === "flat" && (
-              <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
+              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
                 <div className="flex items-center justify-between gap-1">
                   <label
                     htmlFor="global-discount-tna"
-                    className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
                   >
                     Desc. ARS (TNA)
                   </label>
-                  <span className="font-mono text-[10px] text-slate-400">
+                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
                     REM {formatNumberAR(rem.defaultDiscountRateTNA, 1)}%
                   </span>
                 </div>
@@ -665,7 +665,7 @@ function GlobalScenarioPanelImpl({
                     className="px-2.5 py-1.5 text-sm font-semibold"
                   />
                 </div>
-                <p className="mt-1 font-mono text-[11px] text-slate-500">
+                <p className="mt-1 font-mono text-[11px] text-[var(--ink-muted)]">
                   TEA: {formatPct(discountTEA)}
                 </p>
               </div>
@@ -733,7 +733,7 @@ function GlobalScenarioPanelImpl({
                   >
                     Tasa Real Obj.
                   </label>
-                  <span className="font-mono text-[10px] text-slate-400">
+                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
                     {DEFAULT_TARGET_REAL_RATE_PCT.toFixed(1)}%
                   </span>
                 </div>
@@ -765,15 +765,15 @@ function GlobalScenarioPanelImpl({
               </div>
             )}
 
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
               <div className="flex items-center justify-between gap-1">
                 <label
                   htmlFor="global-discount-usd"
-                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
                 >
                   Desc. USD (TEA)
                 </label>
-                <span className="font-mono text-[10px] text-slate-400">
+                <span className="font-mono text-[10px] text-[var(--ink-muted)]">
                   REM {formatNumberAR(rem.defaultDiscountRateUSD, 1)}%
                 </span>
               </div>
@@ -797,7 +797,7 @@ function GlobalScenarioPanelImpl({
                   className="px-2.5 py-1.5 text-sm font-semibold"
                 />
               </div>
-              <p className="mt-1 text-[10px] text-slate-500">
+              <p className="mt-1 text-[10px] text-[var(--ink-muted)]">
                 {activeMode === "market_curve"
                   ? "Fallback USD si falta data"
                   : "Bonos Hard Dollar"}
@@ -868,15 +868,15 @@ function GlobalScenarioPanelImpl({
               )}
             </div>
 
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
               <div className="flex items-center justify-between gap-1">
                 <label
                   htmlFor="global-fx-a3500"
-                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
                 >
                   TC A3500
                 </label>
-                <span className="font-mono text-[10px] text-slate-400">
+                <span className="font-mono text-[10px] text-[var(--ink-muted)]">
                   ${formatNumberAR(rem.fxA3500Current, 0)}
                 </span>
               </div>
@@ -897,21 +897,21 @@ function GlobalScenarioPanelImpl({
                   className="px-2.5 py-1.5 text-sm font-semibold"
                 />
               </div>
-              <p className="mt-1 text-[10px] text-slate-500">
+              <p className="mt-1 text-[10px] text-[var(--ink-muted)]">
                 DL y Dual TAMAR/DL
               </p>
             </div>
 
             {/* Brecha MEP 12m */}
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
               <div className="flex items-center justify-between gap-1">
                 <label
                   htmlFor="global-brecha-12m"
-                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
                 >
                   Brecha 12m
                 </label>
-                <span className="font-mono text-[10px] text-slate-400">
+                <span className="font-mono text-[10px] text-[var(--ink-muted)]">
                   Hoy {formatPct(liveBrechaPct, 1)}
                 </span>
               </div>
@@ -934,21 +934,21 @@ function GlobalScenarioPanelImpl({
                   className="px-2.5 py-1.5 text-sm font-semibold"
                 />
               </div>
-              <p className="mt-1 text-[10px] text-slate-500">
+              <p className="mt-1 text-[10px] text-[var(--ink-muted)]">
                 Carry MEP / CCL
               </p>
             </div>
 
             {/* Largo plazo compacto */}
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Largo Plazo (&gt;12m)
               </div>
               <div className="mt-1.5 grid grid-cols-3 gap-1.5">
                 <div>
                   <label
                     htmlFor="global-lt-inflation"
-                    className="block text-[10px] text-slate-500"
+                    className="block text-[10px] text-[var(--ink-muted)]"
                   >
                     IPC %
                   </label>
@@ -980,7 +980,7 @@ function GlobalScenarioPanelImpl({
                 <div>
                   <label
                     htmlFor="global-lt-tamar"
-                    className="block text-[10px] text-slate-500"
+                    className="block text-[10px] text-[var(--ink-muted)]"
                   >
                     TAMAR
                   </label>
@@ -1008,7 +1008,7 @@ function GlobalScenarioPanelImpl({
                 <div>
                   <label
                     htmlFor="global-lt-deval"
-                    className="block text-[10px] text-slate-500"
+                    className="block text-[10px] text-[var(--ink-muted)]"
                   >
                     Deval %
                   </label>
@@ -1042,18 +1042,18 @@ function GlobalScenarioPanelImpl({
           </div>
 
           {/* Atajos de shift paralelo */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3.5 py-2.5">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
               Atajos de Shift Paralelo
             </span>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1 rounded-md border border-teal-200/80 bg-white px-2 py-1 text-xs">
+              <div className="inline-flex items-center gap-1 rounded-md border border-teal-200/80 bg-[var(--surface-panel)] px-2 py-1 text-xs">
                 <span className="mr-1 font-medium text-teal-800">IPC</span>
                 <button
                   id="btn-shift-inf-down"
                   type="button"
                   onClick={() => applyShift("inflationMonthlyPct", -0.5, -5, 50)}
-                  className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 cursor-pointer"
+                  className="rounded border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 cursor-pointer"
                 >
                   -0,5%
                 </button>
@@ -1061,19 +1061,19 @@ function GlobalScenarioPanelImpl({
                   id="btn-shift-inf-up"
                   type="button"
                   onClick={() => applyShift("inflationMonthlyPct", 0.5, -5, 50)}
-                  className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 cursor-pointer"
+                  className="rounded border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 cursor-pointer"
                 >
                   +0,5%
                 </button>
               </div>
 
-              <div className="inline-flex items-center gap-1 rounded-md border border-sky-200/80 bg-white px-2 py-1 text-xs">
-                <span className="mr-1 font-medium text-[#0F4C81]">TAMAR</span>
+              <div className="inline-flex items-center gap-1 rounded-md border border-sky-200/80 bg-[var(--surface-panel)] px-2 py-1 text-xs">
+                <span className="mr-1 font-medium text-[var(--brand-accent)]">TAMAR</span>
                 <button
                   id="btn-shift-tamar-down"
                   type="button"
                   onClick={() => applyShift("tamarTNA", -2.0, 0, 300)}
-                  className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-[#0F4C81] cursor-pointer"
+                  className="rounded border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-[var(--brand-accent)] cursor-pointer"
                 >
                   -200 bps
                 </button>
@@ -1081,19 +1081,19 @@ function GlobalScenarioPanelImpl({
                   id="btn-shift-tamar-up"
                   type="button"
                   onClick={() => applyShift("tamarTNA", 2.0, 0, 300)}
-                  className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-[#0F4C81] cursor-pointer"
+                  className="rounded border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-[var(--brand-accent)] cursor-pointer"
                 >
                   +200 bps
                 </button>
               </div>
 
-              <div className="inline-flex items-center gap-1 rounded-md border border-amber-200/80 bg-white px-2 py-1 text-xs">
+              <div className="inline-flex items-center gap-1 rounded-md border border-amber-200/80 bg-[var(--surface-panel)] px-2 py-1 text-xs">
                 <span className="mr-1 font-medium text-amber-800">Deval. A3500</span>
                 <button
                   id="btn-shift-deval-down"
                   type="button"
                   onClick={() => applyShift("devalMonthlyPct", -0.5, -5, 50)}
-                  className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900 cursor-pointer"
+                  className="rounded border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900 cursor-pointer"
                 >
                   -0,5%
                 </button>
@@ -1101,7 +1101,7 @@ function GlobalScenarioPanelImpl({
                   id="btn-shift-deval-up"
                   type="button"
                   onClick={() => applyShift("devalMonthlyPct", 0.5, -5, 50)}
-                  className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900 cursor-pointer"
+                  className="rounded border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900 cursor-pointer"
                 >
                   +0,5%
                 </button>
@@ -1110,15 +1110,15 @@ function GlobalScenarioPanelImpl({
           </div>
 
           {/* Gráfico interactivo de curva macro (Recharts) */}
-          <div className="rounded-lg border border-slate-200/80 bg-slate-50/40 p-3.5">
+          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3.5">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                <TrendingUp className="h-3.5 w-3.5 text-[#0F4C81]" />
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                <TrendingUp className="h-3.5 w-3.5 text-[var(--brand-accent)]" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                   Curva Macro Proyectada (12 meses)
                 </h3>
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+              <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--ink-muted)]">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-xs border border-teal-600 bg-teal-500/30" />
                   IPC mens. (%)
@@ -1128,11 +1128,11 @@ function GlobalScenarioPanelImpl({
                   Deval. A3500 (%)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-3.5 bg-[#0F4C81]" />
+                  <span className="h-0.5 w-3.5 bg-[var(--brand-accent)]" />
                   TAMAR (TNA %)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-3.5 border-t-2 border-dotted border-slate-500" />
+                  <span className="h-0.5 w-3.5 border-t-2 border-dotted border-[var(--ink-muted)]" />
                   Desc. ARS {formatPct(globalScenario.discountRateTNA, 1)}
                 </span>
               </div>
@@ -1146,34 +1146,34 @@ function GlobalScenarioPanelImpl({
           {/* Grilla mensual de 12 meses */}
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Sendero Mensual Proyectado (12 meses)
               </h3>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-[var(--ink-muted)]">
                 Cualquier edición recalcula los {catalogCount} bonos en tiempo real y se guarda en este navegador
               </span>
             </div>
 
-            <div className="macro-scroll overflow-x-auto rounded-lg border border-slate-200">
+            <div className="macro-scroll overflow-x-auto rounded-lg border border-[var(--border-hairline)]">
               <table className="w-full min-w-[920px] border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/90">
-                    <th className="sticky left-0 z-10 w-36 border-r border-slate-200 bg-slate-50 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
+                    <th className="sticky left-0 z-10 w-36 border-r border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                       Variable
                     </th>
                     {globalScenario.monthly.map((pt) => (
                       <th
                         key={pt.month}
-                        className="px-1.5 py-2 text-center font-mono text-[11px] font-semibold text-slate-600"
+                        className="px-1.5 py-2 text-center font-mono text-[11px] font-semibold text-[var(--ink-secondary)]"
                       >
                         {formatMonthLabel(pt.month)}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200/80 bg-white">
+                <tbody className="divide-y divide-[var(--border-hairline)] bg-[var(--surface-panel)]">
                   <tr>
-                    <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3 py-2.5 font-medium text-slate-700">
+                    <td className="sticky left-0 z-10 border-r border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2.5 font-medium text-[var(--ink-secondary)]">
                       Inflación mens. (%)
                     </td>
                     {globalScenario.monthly.map((pt) => {
@@ -1210,7 +1210,7 @@ function GlobalScenarioPanelImpl({
                   </tr>
 
                   <tr>
-                    <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3 py-2.5 font-medium text-slate-700">
+                    <td className="sticky left-0 z-10 border-r border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2.5 font-medium text-[var(--ink-secondary)]">
                       TAMAR (TNA %)
                     </td>
                     {globalScenario.monthly.map((pt) => {
@@ -1246,7 +1246,7 @@ function GlobalScenarioPanelImpl({
                   </tr>
 
                   <tr>
-                    <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3 py-2.5 font-medium text-slate-700">
+                    <td className="sticky left-0 z-10 border-r border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2.5 font-medium text-[var(--ink-secondary)]">
                       Deval. A3500 (%)
                     </td>
                     {globalScenario.monthly.map((pt) => {
