@@ -16,7 +16,7 @@ import {
   upsertBondsIntoCatalog,
   type CatalogBondSpec,
 } from "@/lib/catalogBuilder";
-import { validateAllCatalogs, validateBondCatalogItem } from "@/lib/catalogValidation";
+import { COUPON_TNA_MAX, validateAllCatalogs, validateBondCatalogItem } from "@/lib/catalogValidation";
 import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import type {
   BondCatalogItem,
@@ -259,5 +259,42 @@ describe("plantilla, lectura de specs y formato de archivos", () => {
     expect(serializeCorporateCatalog(corporateData as { _metadata?: Record<string, unknown>; bonds: CorporateBondItem[] })).toBe(
       read("corporate_bonds_catalog.json")
     );
+  });
+});
+
+describe("techo defensivo de couponTNA (decimal, no % como issueTem)", () => {
+  it("couponRateAnnual 5 (en %) se rechaza con mensaje de unidad; 0.05 y 0 pasan", () => {
+    const bad = buildBondCatalogItem({ ...usdStepSpec, couponRateAnnual: 5 } as CatalogBondSpec);
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.errors.join(" ")).toMatch(/decimal \(0\.05 = 5,00% TNA\).*porcentaje/);
+    expect(buildBondCatalogItem({ ...usdStepSpec, couponRateAnnual: 1 } as CatalogBondSpec).ok).toBe(false);
+    expect(buildBondCatalogItem({ ...usdStepSpec, couponRateAnnual: -0.01 } as CatalogBondSpec).ok).toBe(false);
+    expect(buildBondCatalogItem({ ...usdStepSpec, couponRateAnnual: 0.05 } as CatalogBondSpec).ok).toBe(true);
+    expect(buildBondCatalogItem({ ...usdStepSpec, couponRateAnnual: 0 } as CatalogBondSpec).ok).toBe(true);
+  });
+
+  it("EXPLICIT_FLOWS: couponTNA 5 se rechaza (antes no se validaba)", () => {
+    const flows = build(usdStepSpec).cashflows;
+    const spec = {
+      ...usdStepSpec,
+      structure: "EXPLICIT_FLOWS",
+      couponTNA: 5,
+      flows,
+    } as unknown as CatalogBondSpec;
+    const r = buildBondCatalogItem(spec);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join(" ")).toMatch(/couponTNA = 5 va en decimal/);
+    expect(buildBondCatalogItem({ ...spec, couponTNA: 0.05 } as CatalogBondSpec).ok).toBe(true);
+  });
+
+  it("catálogo existente: todos los couponTNA bajo el techo; un 5 cargado a mano se detecta", () => {
+    for (const b of catalog.bonds) {
+      if (b.couponTNA !== undefined) expect(b.couponTNA).toBeLessThan(COUPON_TNA_MAX);
+    }
+    const ao27 = catalog.bonds.find((b) => b.ticker === "AO27");
+    expect(ao27).toBeDefined();
+    if (!ao27) return;
+    expect(validateBondCatalogItem(ao27)).toEqual([]);
+    expect(validateBondCatalogItem({ ...ao27, couponTNA: 6 }).join(" ")).toMatch(/AO27: couponTNA = 6 va en decimal/);
   });
 });

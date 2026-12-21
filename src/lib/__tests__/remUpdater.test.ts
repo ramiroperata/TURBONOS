@@ -8,6 +8,7 @@ import {
   parseRemInput,
   serializeRemDefaults,
 } from "@/lib/remUpdater";
+import { REM_INPUT_LIMITS, SCENARIO_LIMITS } from "@/lib/scenarioLimits";
 import type { RemDefaults } from "@/types/turbonos";
 
 const rem = remDefaultsData as RemDefaults;
@@ -149,5 +150,80 @@ describe("checkRemFreshness", () => {
   ] as const)("%i días → %s", (n, status) => {
     const f = checkRemFreshness({ asOfDate: "2026-12-18" }, at(n));
     expect(f).toEqual({ asOfDate: "2026-12-18", ageDays: n, status });
+  });
+});
+
+describe("bordes de 0% y negativos (REM_INPUT_LIMITS)", () => {
+  const csvWith = (deval: (i: number) => string, header = "devalPct") =>
+    [`month,inflationPct,tamarTnaPct,${header}`, ...MONTHS.map((m, i) => `${m},2,25,${deval(i)}`)].join("\n");
+
+  it("REM_INPUT_LIMITS queda dentro de SCENARIO_LIMITS (lo que entra por el CLI lo acepta la app)", () => {
+    for (const [k, [lo, hi]] of Object.entries(REM_INPUT_LIMITS)) {
+      const [slo, shi] = SCENARIO_LIMITS[k as keyof typeof REM_INPUT_LIMITS];
+      expect(lo).toBeGreaterThanOrEqual(slo);
+      expect(hi).toBeLessThanOrEqual(shi);
+    }
+  });
+
+  it("devalPct en 0% exacto todos los meses pasa (tipo de cambio plano)", () => {
+    const r = parseRemInput(csvWith(() => "0"), "csv");
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.path.monthly.every((m) => m.devalMonthlyPct === 0)).toBe(true);
+  });
+
+  it("devalPct negativo en % (apreciación) pasa, y en los bordes del rango", () => {
+    expect(parseRemInput(csvWith((i) => (i % 2 ? "-1.2" : "0.8")), "csv").ok).toBe(true);
+    expect(parseRemInput(csvWith(() => "-30"), "csv").ok).toBe(true);
+    expect(parseRemInput(csvWith(() => "60"), "csv").ok).toBe(true);
+    expect(parseRemInput(csvWith(() => "-30.01"), "csv").ok).toBe(false);
+    expect(parseRemInput(csvWith(() => "60.01"), "csv").ok).toBe(false);
+  });
+
+  it("devalPct en fracción se rechaza también si es negativa, con la vía de escape por niveles", () => {
+    const r = parseRemInput(csvWith(() => "-0.01"), "csv");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join(" ")).toMatch(/fracción.*fxLevelA3500/);
+  });
+
+  it("niveles A3500: × 100 exacto, meses planos dan 0 (no −0) y apreciación da negativo", () => {
+    const E0 = 1000;
+    const levels = [1015, 1015, 1000, 1010, 1010, 1010, 1010, 1010, 1010, 1010, 1010, 1010];
+    const r = parseRemInput(csvWith((i) => String(levels[i]), "fxLevelA3500"), "csv", E0);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const d = r.path.monthly.map((m) => m.devalMonthlyPct);
+    expect(d[0]).toBe(1.5); // 1015/1000 − 1 = 0,015 → 1,5 (%), no 0,015 ni 150
+    expect(Object.is(d[1], 0)).toBe(true);
+    expect(d[2]).toBeCloseTo(-1.4778, 4);
+    expect(d[3]).toBe(1);
+    // Sendero casi plano por niveles: |d| < 0,05% no dispara la heurística de fracción.
+    const flat = parseRemInput(csvWith((i) => String(1000 + (i + 1) * 0.3), "fxLevelA3500"), "csv", E0);
+    expect(flat.ok).toBe(true);
+  });
+
+  it("niveles sin ancla: un solo error, sin repetir 'no es un número' por mes", () => {
+    const r = parseRemInput(csvWith(() => "1010", "fxLevelA3500"), "csv");
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.errors.some((e) => /ancla/.test(e))).toBe(true);
+      expect(r.errors.some((e) => /devalMonthlyPct no es un número/.test(e))).toBe(false);
+    }
+  });
+
+  it("niveles que en realidad son devaluaciones en % se rechazan por el ancla", () => {
+    const r = parseRemInput(csvWith(() => "1.5", "fxLevelA3500"), "csv", 1450);
+    expect(r.ok).toBe(false);
+  });
+
+  it("largo plazo en fracción se rechaza; 0 exacto pasa", () => {
+    const base = (lt: object) =>
+      JSON.stringify({
+        monthly: MONTHS.map((m) => ({ month: m, inflationMonthlyPct: 2, tamarTNA: 24, devalMonthlyPct: 1.3 })),
+        longTerm: lt,
+      });
+    expect(parseRemInput(base({ inflationMonthlyPct: 0.013, tamarTNA: 20, devalMonthlyPct: 1.1 }), "json").ok).toBe(false);
+    expect(parseRemInput(base({ inflationMonthlyPct: 1.3, tamarTNA: 20, devalMonthlyPct: 0.011 }), "json").ok).toBe(false);
+    expect(parseRemInput(base({ inflationMonthlyPct: 1.3, tamarTNA: 20, devalMonthlyPct: 0 }), "json").ok).toBe(true);
+    expect(parseRemInput(base({ inflationMonthlyPct: 1.3, tamarTNA: 20, devalMonthlyPct: -0.5 }), "json").ok).toBe(true);
   });
 });

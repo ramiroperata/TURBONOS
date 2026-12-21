@@ -1,6 +1,7 @@
 import { addArgBusinessDays, adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import { isValidTickerKey } from "@/lib/scenarioLimits";
 import {
+  couponTnaProblem,
   findDuplicateTickers,
   isValidIsoDate,
   validateBondCatalogItem,
@@ -245,9 +246,8 @@ function validateSpec(spec: CatalogBondSpec): string[] {
       errors.push(`${t}: una LECAP necesita finalPaymentPer100VN o issueTem (TEM de corte de la licitación).`);
     }
   } else if (spec.structure === "COUPON_SCHEDULE") {
-    if (!(Number.isFinite(spec.couponRateAnnual) && spec.couponRateAnnual >= 0 && spec.couponRateAnnual < 1)) {
-      errors.push(`${t}: couponRateAnnual va en decimal como couponTNA (0.295 = 29,50%).`);
-    }
+    const p = couponTnaProblem(spec.couponRateAnnual, "couponRateAnnual");
+    if (p) errors.push(`${t}: ${p}`);
     if (![1, 2, 4, 12].includes(spec.frequencyPerYear)) errors.push(`${t}: frecuencia inválida (1, 2, 4 o 12).`);
     if (spec.dayCount !== "ACT/365" && spec.dayCount !== "30/360") errors.push(`${t}: base inválida (ACT/365 o 30/360).`);
     if (spec.family === "TAMAR" || spec.family === "DUAL_CER_TAMAR" || spec.family === "DUAL_TAMAR_DL") {
@@ -255,6 +255,10 @@ function validateSpec(spec: CatalogBondSpec): string[] {
     }
   } else if (spec.structure === "EXPLICIT_FLOWS") {
     if (!Array.isArray(spec.flows) || spec.flows.length === 0) errors.push(`${t}: faltan los flujos.`);
+    if (spec.couponTNA !== undefined) {
+      const p = couponTnaProblem(spec.couponTNA);
+      if (p) errors.push(`${t}: ${p}`);
+    }
   } else {
     errors.push(`${t}: estructura inválida (ZERO_COUPON, COUPON_SCHEDULE o EXPLICIT_FLOWS).`);
   }

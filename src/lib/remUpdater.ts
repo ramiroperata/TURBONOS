@@ -36,7 +36,19 @@ interface RawRow {
   fxLevelA3500?: number;
 }
 
-const round4 = (v: number) => Math.round(v * 10000) / 10000;
+/** Redondeo a 4 decimales; normaliza −0 a 0 (un mes sin variación no se escribe "-0"). */
+const round4 = (v: number) => Math.round(v * 10000) / 10000 || 0;
+
+/**
+ * Umbrales de la heurística de "fracción en vez de porcentaje": si todos los valores
+ * (en módulo) quedan por debajo, y alguno no es cero, se rechaza la carga. Un sendero en
+ * 0% exacto (todo cero) pasa: es un escenario legítimo de tipo de cambio o precios planos.
+ */
+const FRACTION_HINT = {
+  inflationMonthlyPct: 0.1,
+  tamarTNA: 1,
+  devalMonthlyPct: 0.05,
+} as const;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -168,33 +180,45 @@ export function parseRemInput(rawText: string, format: RemInputFormat, fxAnchor?
   if (!usesFx && !usesDeval) errors.push("Todos los meses tienen que traer devalPct o todos fxLevelA3500.");
 
   // Errores típicos de unidad: fracciones donde se esperan porcentajes.
+  // Vale también para negativos (−0.01 como fracción de −1%), por eso se mira el módulo.
   const allAbsBelow = (vals: number[], lim: number) =>
     vals.length > 0 && vals.every((v) => Number.isFinite(v) && Math.abs(v) < lim) && vals.some((v) => v !== 0);
-  if (allAbsBelow(rows.map((r) => r.inflationPct), 0.1)) {
+  if (allAbsBelow(rows.map((r) => r.inflationPct), FRACTION_HINT.inflationMonthlyPct)) {
     errors.push("La inflación parece estar en fracción (0.025); usá porcentaje: 2.5 = 2,5% mensual.");
   }
-  if (allAbsBelow(rows.map((r) => r.tamarTnaPct), 1)) {
+  if (allAbsBelow(rows.map((r) => r.tamarTnaPct), FRACTION_HINT.tamarTNA)) {
     errors.push("La TAMAR parece estar en fracción (0.25); usá porcentaje TNA: 25 = 25% TNA.");
   }
-  if (usesDeval && allAbsBelow(rows.map((r) => r.devalPct ?? 0), 0.05)) {
-    errors.push("La devaluación parece estar en fracción (0.015); usá porcentaje: 1.5 = 1,5% mensual.");
+  // Solo con devalPct cargado: con niveles, la devaluación sale de E_m / E_{m−1} − 1 ya en %
+  // y un sendero casi plano (|d| < 0,05%) es legítimo. Esa es la vía para cargarlo.
+  if (usesDeval && allAbsBelow(rows.map((r) => r.devalPct ?? 0), FRACTION_HINT.devalMonthlyPct)) {
+    errors.push(
+      "La devaluación parece estar en fracción (0.015); usá porcentaje: 1.5 = 1,5% mensual. " +
+        "Si el sendero es de verdad casi plano (|d| < 0,05% todos los meses), cargalo con fxLevelA3500."
+    );
   }
 
   let devals: number[] = [];
+  // Si la devaluación no se pudo calcular (sin ancla o nivel inválido) ya hay un error
+  // específico: no se repite "no es un número" por cada mes.
+  let devalsComputed = true;
   if (usesFx) {
     if (!(fxAnchor !== undefined && fxAnchor > 0)) {
       errors.push("Para convertir niveles de A3500 hace falta el ancla vigente (fxA3500Current).");
+      devalsComputed = false;
     } else {
       let prev = fxAnchor;
       devals = rows.map((r, i) => {
         const e = r.fxLevelA3500 ?? Number.NaN;
         if (!(Number.isFinite(e) && e > 0)) {
           errors.push(`${r.month}: fxLevelA3500 inválido.`);
+          devalsComputed = false;
           return Number.NaN;
         }
         if (i === 0 && (e / fxAnchor > 3 || e / fxAnchor < 1 / 3)) {
           errors.push(`${r.month}: A3500 ${e} incompatible con el ancla ${fxAnchor} (¿unidad equivocada?).`);
         }
+        // Variación en PORCENTAJE (× 100), la misma unidad que devalPct: 1450 → 1471,75 = 1,5.
         const d = (e / prev - 1) * 100;
         prev = e;
         return round4(d);
@@ -214,7 +238,7 @@ export function parseRemInput(rawText: string, format: RemInputFormat, fxAnchor?
   for (const m of monthly) {
     checkRange("inflationMonthlyPct", m.inflationMonthlyPct, m.month, errors);
     checkRange("tamarTNA", m.tamarTNA, m.month, errors);
-    checkRange("devalMonthlyPct", m.devalMonthlyPct, m.month, errors);
+    if (devalsComputed) checkRange("devalMonthlyPct", m.devalMonthlyPct, m.month, errors);
   }
 
   let longTerm: LongTermAssumptions | undefined;
@@ -228,6 +252,14 @@ export function parseRemInput(rawText: string, format: RemInputFormat, fxAnchor?
     checkRange("inflationMonthlyPct", longTerm.inflationMonthlyPct, "largo plazo", errors);
     checkRange("tamarTNA", longTerm.tamarTNA, "largo plazo", errors);
     checkRange("devalMonthlyPct", longTerm.devalMonthlyPct, "largo plazo", errors);
+    // Un solo valor: misma heurística de fracción que el sendero (0 exacto pasa).
+    const looksFraction = (v: number, lim: number) => Number.isFinite(v) && v !== 0 && Math.abs(v) < lim;
+    if (looksFraction(longTerm.inflationMonthlyPct, FRACTION_HINT.inflationMonthlyPct)) {
+      errors.push(`largo plazo: la inflación (${longTerm.inflationMonthlyPct}) parece estar en fracción; usá porcentaje mensual.`);
+    }
+    if (looksFraction(longTerm.devalMonthlyPct, FRACTION_HINT.devalMonthlyPct)) {
+      errors.push(`largo plazo: la devaluación (${longTerm.devalMonthlyPct}) parece estar en fracción; usá porcentaje mensual.`);
+    }
   }
 
   if (errors.length > 0) return { ok: false, errors };

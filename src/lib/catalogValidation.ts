@@ -30,6 +30,23 @@ export function amortizationOf(bond: Pick<BondCatalogItem, "type">, cf: BaseCash
   return cf.amortization ?? 0;
 }
 
+/**
+ * Techo defensivo de couponTNA (decimal, exclusivo): 1 = 100% TNA. El catálogo más alto hoy
+ * es TY30P 0.295. Atrapa el error típico de cargar el cupón en % (5) como issueTem, en vez
+ * de en decimal (0.05).
+ */
+export const COUPON_TNA_MAX = 1;
+
+/** Problema de un cupón anual en decimal (couponTNA / couponRateAnnual), o null si es válido. */
+export function couponTnaProblem(v: unknown, field = "couponTNA"): string | null {
+  if (typeof v !== "number" || !Number.isFinite(v)) return `${field} no es un número.`;
+  if (v < 0) return `${field} = ${v} es negativo.`;
+  if (v >= COUPON_TNA_MAX) {
+    return `${field} = ${v} va en decimal (0.05 = 5,00% TNA); ${v} parece un porcentaje (como issueTem).`;
+  }
+  return null;
+}
+
 /** Problemas de un bono soberano (vacío = íntegro). */
 export function validateBondCatalogItem(bond: BondCatalogItem): string[] {
   const errors: string[] = [];
@@ -126,6 +143,11 @@ export function validateBondCatalogItem(bond: BondCatalogItem): string[] {
         errors.push(`${t}: tasa fija con flujos sin monto.`);
       }
       break;
+  }
+
+  if (bond.couponTNA !== undefined) {
+    const p = couponTnaProblem(bond.couponTNA);
+    if (p) errors.push(`${t}: ${p}`);
   }
 
   // Lag de registro
