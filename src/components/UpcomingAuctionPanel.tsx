@@ -512,7 +512,12 @@ export function UpcomingAuctionPanel({ context, valuations, onSelectBond }: Upco
               <th className="px-2 py-2 text-right">Tasa ofertada</th>
               <th className="px-2 py-2 text-right">Ref. secundario</th>
               <th className="px-2 py-2 text-right">Breakeven</th>
-              <th className="px-2 py-2 text-right">Premio / Pickup</th>
+              <th
+                className="px-2 py-2 text-right"
+                title="Contado: premio de la oferta sobre la tasa de breakeven en pb de TEA (en tasa fija, la sublínea agrega pb de TEM). Canje: pickup en % frente a vender el título entregado."
+              >
+                Premio pb TEA · Pickup canje %
+              </th>
               <th className="py-2 pl-2" aria-label="Acciones" />
             </tr>
           </thead>
@@ -845,7 +850,9 @@ function AuctionRow({
                       : "text-[var(--ink-primary)]"
                 }
               >
-                {ev.entryType === "CASH" ? fmtSignedBps(ev.premiumTeaBps) : formatPct(ev.pickupPct, 2, true)}
+                {ev.entryType === "CASH"
+                  ? `${fmtSignedBps(ev.premiumTeaBps)} TEA`
+                  : formatPct(ev.pickupPct, 2, true)}
               </strong>
             </div>
             <span className="font-mono text-[10px] tabular-nums text-[var(--ink-muted)]">
@@ -1055,7 +1062,8 @@ function AuctionCurveChart({
                         {d.kind === "auction" && (
                           <>
                             <div>
-                              Oferta vs Curva: <strong>{fmtSignedBps(d.vsCurveBps ?? null)}</strong>
+                              Oferta vs Curva (pb {family === "FIXED" ? "TEM" : "TIR real"}):{" "}
+                              <strong>{fmtSignedBps(d.vsCurveBps ?? null)}</strong>
                             </div>
                             <div>Breakeven: {d.breakeven}</div>
                           </>

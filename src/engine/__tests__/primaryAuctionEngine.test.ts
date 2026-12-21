@@ -417,6 +417,45 @@ describe("7. parsePrimaryAuctionCall", () => {
     }
   });
 
+  it("acepta margen TAMAR 0 y TIR −3,5% en CER y DL, y las valúa", () => {
+    const k = {
+      schemaVersion: 1,
+      auctionDate: "2026-12-18",
+      settlementDate: "2026-12-22",
+      items: [
+        { id: "t0", label: "TAMAR+0", mode: "NEW_ISSUE", entryType: "CASH", family: "TAMAR", maturityDate: "2027-09-30", tamarSpreadTNA: 0, bidInputMode: "RATE", bidValue: 30 },
+        { id: "cneg", label: "CER −3,5", mode: "NEW_ISSUE", entryType: "CASH", family: "CER", maturityDate: "2027-09-30", bidInputMode: "RATE", bidValue: -3.5 },
+        { id: "dneg", label: "DL −3,5", mode: "NEW_ISSUE", entryType: "CASH", family: "DOLLAR_LINKED", maturityDate: "2027-09-30", bidInputMode: "RATE", bidValue: -3.5 },
+      ],
+    };
+    const r = parsePrimaryAuctionCall(JSON.stringify(k), { catalog });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.call.items[0].tamarSpreadTNA).toBe(0);
+    for (const item of r.call.items) {
+      const ev = cash(evaluateCashAuctionItem(item, r.call, ctx()));
+      expect(Math.abs((ev.bidRate?.nativePct ?? 0) - item.bidValue)).toBeLessThan(1e-9);
+      expect(ev.warnings.some((w) => w.code === "TAMAR_SPREAD_DEFAULT")).toBe(false);
+    }
+    const cerEv = cash(evaluateCashAuctionItem(r.call.items[1], r.call, ctx()));
+    expect(cerEv.bidPricePer100).toBeGreaterThan(100);
+    const bad = { ...k, items: [{ ...k.items[0], family: "FIXED", bidValue: -1 }] };
+    expect(parsePrimaryAuctionCall(bad).ok).toBe(false);
+  });
+
+  it("unidades: comisión y margen TAMAR en %, el motor los pasa a fracción una sola vez", () => {
+    const item: PrimaryAuctionItem = {
+      id: "u", label: "u", mode: "NEW_ISSUE", entryType: "CASH", family: "TAMAR",
+      maturityDate: "2027-09-30", tamarSpreadTNA: 4, bidInputMode: "PRICE_PER_100", bidValue: 100,
+    };
+    const res = resolveAuctionInstrument(item, "2026-12-22", ctx());
+    if (!res.ok) throw new Error(res.error);
+    expect(res.instrument.bond.spreadTNA).toBe(0.04);
+    const lecapItem = reopening(lecap.ticker);
+    const ev = cash(evaluateCashAuctionItem(lecapItem, call([lecapItem], { primaryCommissionPct: 0.25 }), ctx()));
+    expect(ev.primaryCostPct).toBeCloseTo(0.25, 12);
+  });
+
   it("rechaza JSON mal formado", () => {
     expect(parsePrimaryAuctionCall("{ no es json").ok).toBe(false);
     expect(parsePrimaryAuctionCall("[]").ok).toBe(false);

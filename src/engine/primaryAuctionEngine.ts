@@ -891,6 +891,9 @@ function optionalString(v: unknown): string | undefined {
 const MODES: ReadonlySet<string> = new Set(["REOPENING", "NEW_ISSUE"]);
 const ENTRY_TYPES: ReadonlySet<string> = new Set(["CASH", "SWAP"]);
 const FAMILIES: ReadonlySet<string> = new Set(["FIXED", "CER", "TAMAR", "DOLLAR_LINKED"]);
+/** CER (TIR real) y DL (TIR en USD) pueden cotizar con tasa negativa. */
+const REAL_RATE_FAMILIES: ReadonlySet<string> = new Set(["CER", "DOLLAR_LINKED"]);
+const MIN_REAL_RATE_PCT = -50;
 const BID_MODES: ReadonlySet<string> = new Set(["PRICE_PER_100", "PRICE_PER_1000", "RATE"]);
 
 function parseItem(
@@ -923,8 +926,15 @@ function parseItem(
     errors.push(`${where}: bidValue debe ser un número.`);
   } else if (bidInputMode !== "RATE" && bidValue <= 0) {
     errors.push(`${where}: el precio ofertado tiene que ser positivo.`);
-  } else if (bidInputMode === "RATE" && (family === "CER" ? bidValue <= -50 : bidValue <= 0)) {
-    errors.push(`${where}: la tasa ofertada tiene que ser positiva.`);
+  } else if (
+    bidInputMode === "RATE" &&
+    (family !== null && REAL_RATE_FAMILIES.has(family) ? bidValue <= MIN_REAL_RATE_PCT : bidValue <= 0)
+  ) {
+    errors.push(
+      family !== null && REAL_RATE_FAMILIES.has(family)
+        ? `${where}: la tasa real ofertada tiene que ser mayor a ${MIN_REAL_RATE_PCT}%.`
+        : `${where}: la tasa ofertada tiene que ser positiva.`
+    );
   } else if (bidInputMode === "RATE" && bidValue > 500) {
     errors.push(`${where}: tasa ofertada fuera de rango.`);
   }
