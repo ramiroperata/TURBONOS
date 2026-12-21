@@ -9,6 +9,7 @@ import type {
   RofexContractInput,
   UstCurvePoint,
 } from "@/types/turbonos";
+import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { buildCaucionRates, fetchCaucionRows } from "@/lib/caucionesData";
 import { withRateLimit } from "@/lib/rateLimit";
 
@@ -97,7 +98,8 @@ async function handleGet() {
 
   const caucion = buildCaucionRates(
     caucionRes.status === "fulfilled" ? caucionRes.value : [],
-    fallbackTamar
+    fallbackTamar,
+    getTodayBuenosAiresISO()
   );
 
   let embiBps: number | null = null;

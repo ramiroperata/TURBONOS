@@ -1222,7 +1222,7 @@ export interface CaucionRates {
   d1Tna: number | null;
   d7Tna: number | null;
   d30Tna: number | null;
-  source: "data912" | "estimated";
+  source: "argentinadatos" | "estimated";
 }
 
 export interface RofexContractInput {

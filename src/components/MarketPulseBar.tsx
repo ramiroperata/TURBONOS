@@ -129,7 +129,7 @@ function MarketPulseBarImpl({
         sub={
           caucion?.d7Tna != null
             ? `7d ${formatPct(caucion.d7Tna, 1)}`
-            : caucion?.source === "data912"
+            : caucion?.source === "argentinadatos"
               ? "Live"
               : "Est."
         }

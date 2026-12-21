@@ -128,7 +128,7 @@ export async function GET(req: Request) {
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
     }).then((r) => (r.ok ? r.json() : null)),
-    fetchCaucion1dTna(),
+    fetchCaucion1dTna(valuationDateISO),
   ]);
 
   const quotes: Record<string, MarketQuote> = {

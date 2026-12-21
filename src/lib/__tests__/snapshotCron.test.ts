@@ -6,6 +6,23 @@ import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
 
 const catalog = (catalogFile as { bonds: BondCatalogItem[] }).bonds;
 const pesos = catalog.filter((b) => b.type !== "HARD_DOLLAR" && b.type !== "BOPREAL");
+const caucion = (
+  plazo: number,
+  tasaActual: number,
+  over: Partial<Record<"fechaOperacion" | "fechaActualizacion" | "fechaVencimiento", string>> & { montoContado?: number } = {}
+) => {
+  const fechaOperacion = over.fechaOperacion ?? "2026-12-22";
+  const venc = new Date(Date.parse(`${fechaOperacion}T00:00:00Z`) + plazo * 86_400_000).toISOString().slice(0, 10);
+  return {
+    plazo,
+    tasaActual,
+    montoContado: 1000,
+    fechaOperacion,
+    fechaActualizacion: "2026-12-21T21:15:15.826Z",
+    fechaVencimiento: `${venc}T00:00:00`,
+    ...over,
+  };
+};
 const withoutVolume = pesos[0].ticker;
 
 describe("/api/cron/snapshot", () => {
@@ -37,7 +54,7 @@ describe("/api/cron/snapshot", () => {
         }
         if (url.endsWith("/live/arg_bonds")) return Response.json(bonds);
         if (url.endsWith("/live/arg_stocks")) return Response.json([{ symbol: "GGAL", pct_change: -2.5 }]);
-        if (url.endsWith("/live/cauciones")) return cauciones();
+        if (url.endsWith("/finanzas/cauciones/ars")) return cauciones();
         if (url.endsWith("/riesgo-pais/ultimo")) return Response.json({ valor: 701 });
         return new Response("", { status: 503 });
       })
@@ -56,7 +73,7 @@ describe("/api/cron/snapshot", () => {
   };
 
   it("guarda la caución a 1 día y el volumen de todos los bonos operados", async () => {
-    cauciones = () => Response.json([{ days_to_maturity: 7, tna: 25 }, { days_to_maturity: 1, tna: 22.5 }]);
+    cauciones = () => Response.json([caucion(7, 25), caucion(1, 22.5)]);
     const snap = await run();
     expect(snap).toMatchObject({ date: "2026-12-21", caucion1dTna: 22.5, ggalPctChange: -2.5, embiBps: 701 });
 
@@ -73,8 +90,10 @@ describe("/api/cron/snapshot", () => {
     ["HTTP 500", () => new Response("", { status: 500 })],
     ["error de red", () => { throw new TypeError("fetch failed"); }],
     ["JSON inválido", () => new Response("<html>")],
-    ["sin plazo de 1 día", () => Response.json([{ days_to_maturity: 7, tna: 25 }])],
-    ["tasa no positiva", () => Response.json([{ days_to_maturity: 1, tna: 0 }, { days_to_maturity: 1, tna: "NaN" }])],
+    ["sin plazo de 1 día", () => Response.json([caucion(7, 25)])],
+    ["tasa no positiva", () => Response.json([caucion(1, 0), caucion(1, NaN)])],
+    ["dato de otro día", () => Response.json([caucion(1, 22, { fechaActualizacion: "2026-12-18T21:00:00Z" })])],
+    ["rueda vieja recién publicada", () => Response.json([caucion(1, 22, { fechaOperacion: "2026-12-16" })])],
   ])("sin caución válida (%s) guarda null y no aborta", async (_name, response) => {
     cauciones = response;
     const snap = await run();
@@ -84,10 +103,34 @@ describe("/api/cron/snapshot", () => {
 });
 
 describe("caucionesData", () => {
-  it("para mostrar completa plazos vecinos o estima; lo observado queda sin inventar", () => {
-    const rows = [{ days_to_maturity: "7", tna: "25" }, null, { days_to_maturity: 1, tna: 900 }];
-    expect(parseCaucionRates(rows)).toEqual({ d1: null, d7: 25, d30: null });
-    expect(buildCaucionRates(rows, 30)).toEqual({ d1Tna: 25, d7Tna: 25, d30Tna: 25, source: "data912" });
-    expect(buildCaucionRates([], 30)).toEqual({ d1Tna: 27, d7Tna: 27.6, d30Tna: 28.2, source: "estimated" });
+  it("elige la de 1 día por vencimiento hábil y, en los demás plazos, la de mayor monto", () => {
+    const rows = [
+      caucion(1, 21.5),
+      caucion(7, 20.1, { montoContado: 48 }),
+      caucion(8, 20.2, { montoContado: 100 }),
+      caucion(29, 25.9, { montoContado: 1 }),
+      caucion(31, 22, { montoContado: 200 }),
+      caucion(28, 900),
+      null,
+    ];
+    expect(parseCaucionRates(rows, "2026-12-21")).toEqual({ d1: 21.5, d7: 20.2, d30: 22 });
+  });
+
+  it("antes de un feriado largo la caución a 1 día hábil tiene más días corridos", () => {
+    // Mié 23/12 → lun 28/12: el 24 es asueto y el 25, feriado.
+    const rows = [caucion(5, 24, { fechaOperacion: "2026-12-23" }), caucion(7, 25, { fechaOperacion: "2026-12-23" })];
+    expect(parseCaucionRates(rows, "2026-12-23")).toEqual({ d1: 24, d7: 25, d30: null });
+  });
+
+  it("para mostrar completa plazos vecinos; sin datos o con datos viejos, estima", () => {
+    expect(buildCaucionRates([caucion(7, 25)], 30, "2026-12-21")).toEqual({
+      d1Tna: 25,
+      d7Tna: 25,
+      d30Tna: 25,
+      source: "argentinadatos",
+    });
+    const estimated = { d1Tna: 27, d7Tna: 27.6, d30Tna: 28.2, source: "estimated" };
+    expect(buildCaucionRates([], 30, "2026-12-21")).toEqual(estimated);
+    expect(buildCaucionRates([caucion(1, 22, { fechaOperacion: "2026-12-07" })], 30, "2026-12-14")).toEqual(estimated);
   });
 });
