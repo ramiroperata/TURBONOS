@@ -9,7 +9,7 @@ import {
   recoveryValue,
   restructuredFlows,
 } from "../distressedEngine";
-import { computeCaucionCft, computeLeverage, leverageGrid } from "../leverageEngine";
+import { computeCaucionCft, computeLeverage, leverageGrid, takerCaucionTna } from "../leverageEngine";
 
 const catalog = catalogFile.bonds as BondCatalogItem[];
 const rem = remDefaultsData as RemDefaults;
@@ -60,6 +60,11 @@ describe("leverageEngine", () => {
   };
   it("CFT suma comisión y gastos de garantía con IVA", () => {
     expect(computeCaucionCft(base)).toBeCloseTo(22 + (2 + 0.045 * (365 / 30)) * 1.21, 6);
+  });
+  it("el margen tomador se suma como tasa, sin IVA", () => {
+    expect(computeCaucionCft({ ...base, takerMarginPct: 1.5 }) - computeCaucionCft(base)).toBeCloseTo(1.5, 9);
+    expect(takerCaucionTna(22, 1.5)).toBeCloseTo(23.5, 9);
+    expect(computeLeverage({ ...base, takerMarginPct: 1.5 }).roeTeaPct).toBeLessThan(computeLeverage(base).roeTeaPct);
   });
   it("distancia a margin call según la fórmula d* = 1 − L/(A·a)", () => {
     const r = computeLeverage(base);

@@ -5,6 +5,7 @@ import {
   resolveRealizedCashflow,
   type IndexHistory,
 } from "@/engine/realizedFlowEngine";
+import { buildLotMoves, lotNominalsAtRecord } from "@/engine/tradeSettlement";
 import type {
   BondType,
   BondValuation,
@@ -366,6 +367,8 @@ export function computePortfolioLedgerAnalytics(params: {
     return best.fx;
   };
 
+  const movesByTicker = buildLotMoves(trades);
+
   // Índice de próximo flujo a procesar por lote
   const nextCfIdx = new Map<string, number>();
 
@@ -373,13 +376,16 @@ export function computePortfolioLedgerAnalytics(params: {
    * Acredita los flujos del lote cuya fecha de registro ya quedó fijada, liquidados con
    * el índice efectivamente publicado (CER/TAMAR/A3500); si falta el índice queda como
    * pendiente. El derecho al cobro es de los nominales liquidados a más tardar en la
-   * fecha de registro (la fecha de la operación se toma como fecha de liquidación):
-   * antes de aplicar una operación del día d se procesan los registros < d, y al cierre
+   * fecha de registro (misma regla que el calendario de cobros: 24 hs liquida T+1 hábil;
+   * CI y las operaciones sin plazo, en el día). El plazo solo define ese derecho: precio,
+   * costo y P&L de cada operación siguen a la fecha de concertación.
+   * Antes de aplicar una operación del día d se procesan los registros < d, y al cierre
    * los registros <= fecha de valuación. Si el pago todavía no se hizo, el flujo queda
    * como cobro a recibir (pendingPayment): los precios ya cotizan ex y la valuación DCF
    * lo excluye, así no hay doble conteo ni agujero.
    * Las amortizaciones son devolución de capital: bajan el costo del lote
-   * proporcionalmente al residual amortizado y el resultado va a P&L realizado.
+   * proporcionalmente al residual amortizado y el resultado va a P&L realizado. Los
+   * nominales abiertos sin derecho (comprados ex) no bajan costo.
    */
   const accrueCashflows = (
     key: string,
@@ -390,6 +396,7 @@ export function computePortfolioLedgerAnalytics(params: {
     const val = valByTicker.get(lot.ticker);
     if (!val) return;
     const bond = val.bond;
+    const lotMoves = movesByTicker.get(lot.ticker)?.get(lot.species) ?? [];
     const cfs = [...bond.cashflows]
       .filter((cf) => !!cf.date)
       .sort((a, b) => a.date.localeCompare(b.date));
@@ -414,9 +421,9 @@ export function computePortfolioLedgerAnalytics(params: {
       const amortUnits = contractualAmortUnits(bond, cf);
       const residualBefore = residualUnits;
       residualUnits -= amortUnits;
-      if (!(lot.openVN > 0)) continue;
+      const heldVN = lotNominalsAtRecord(lotMoves, recordDate);
+      if (!(heldVN > 0)) continue;
 
-      const heldVN = lot.openVN;
       const res = resolveRealizedCashflow(bond, cf, indexHistory);
       if (!res.ok) {
         pendingIndexCashflows.push({
@@ -444,7 +451,11 @@ export function computePortfolioLedgerAnalytics(params: {
       collectedAmortUsd += toUsd(amortAmt);
 
       if (amortAmt > 0 && amortUnits > 0 && residualBefore > 0) {
-        const frac = Math.min(1, amortUnits / residualBefore);
+        // Vendidos con derecho al cobro: su costo ya salió con la venta. Comprados ex: conservan
+        // el suyo, salvo que el bono se cancele y el lote se cierre.
+        const entitledShare =
+          residualUnits <= 1e-9 || lot.openVN <= 0 ? 1 : Math.min(1, heldVN / lot.openVN);
+        const frac = Math.min(1, amortUnits / residualBefore) * entitledShare;
         const costRemovedArs = lot.openCostArs * frac;
         const costRemovedUsd = lot.openCostUsd * frac;
         realizedPnlArs += toArs(amortAmt) - costRemovedArs;

@@ -1332,7 +1332,7 @@ export interface PortfolioAnalytics {
 
 export interface PortfolioTrade {
   id: string;
-  /** Fecha de concertación/liquidación (YYYY-MM-DD) */
+  /** Fecha de concertación (YYYY-MM-DD); la liquidación sale del plazo */
   date: string;
   side: "BUY" | "SELL";
   ticker: string;

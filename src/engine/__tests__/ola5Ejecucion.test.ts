@@ -157,6 +157,27 @@ describe("CI vs 24 hs", () => {
     expect(be1.maxBuyPriceCI).toBeLessThan(be0.maxBuyPriceCI);
     expect(be1.minSellPriceCI).toBeGreaterThan(be0.minSellPriceCI);
   });
+
+  it("el margen tomador encarece comprar CI fondeado y no toca vender CI colocando", () => {
+    const buy = { priceCI: 1000, price24: 1000.75, days: 1, costPerLegPct: 0, caucionTnaPct: 25 };
+    const buy0 = computeCiVs24(buy)!;
+    const buy1 = computeCiVs24({ ...buy, caucionTakerMarginPct: 1.5 })!;
+    expect(buy1.direction).toBe("buy_ci");
+    expect(buy0.spreadVsCaucionBps! - buy1.spreadVsCaucionBps!).toBeCloseTo(150, 6);
+    expect(computeCiVs24({ ...buy, caucionTakerMarginPct: 5 })!.direction).toBe("none");
+
+    const sell = { ...buy, price24: 1000.1 };
+    const sell1 = computeCiVs24({ ...sell, caucionTakerMarginPct: 5 })!;
+    expect(sell1.direction).toBe("sell_ci");
+    expect(sell1.spreadVsCaucionBps).toBeCloseTo(computeCiVs24(sell)!.spreadVsCaucionBps!, 9);
+
+    const be = { price24: 1000, days: 1, costPerLegPct: 0.1, caucionTnaPct: 25 };
+    const be0 = computeCiVs24Breakevens(be)!;
+    const be1 = computeCiVs24Breakevens({ ...be, caucionTakerMarginPct: 1.5 })!;
+    expect(be1.maxBuyPriceCI).toBeLessThan(be0.maxBuyPriceCI);
+    expect(be1.minSellPriceCI).toBe(be0.minSellPriceCI);
+    expect(be1.parityPriceCI).toBe(be0.parityPriceCI);
+  });
 });
 
 describe("checklist", () => {

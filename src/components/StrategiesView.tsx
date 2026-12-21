@@ -54,6 +54,7 @@ import {
   formatNumberAR,
   formatPct,
 } from "@/lib/format";
+import { useCaucionTakerMargin } from "./CaucionTakerMargin";
 import { NumericInput } from "./NumericInput";
 import { SyntheticsView } from "./SyntheticsView";
 import { CostProfileSelector } from "./CostProfileSelector";
@@ -225,6 +226,8 @@ export function StrategiesView({
     [rawSignalThresholds]
   );
 
+  const caucionTakerMarginPct = useCaucionTakerMargin();
+
   const strategySignals = useMemo(
     () =>
       computeStrategySignals({
@@ -235,9 +238,10 @@ export function StrategiesView({
         canjePct: liveFx.canjePct,
         caucion7dTna: marketExtra?.caucion.d7Tna ?? null,
         caucion30dTna: marketExtra?.caucion.d30Tna ?? null,
+        caucionTakerMarginPct,
         thresholds: signalThresholdOverrides,
       }),
-    [valuations, quotes, analytics, marketExtra, liveFx.canjePct, signalThresholdOverrides]
+    [valuations, quotes, analytics, marketExtra, liveFx.canjePct, caucionTakerMarginPct, signalThresholdOverrides]
   );
 
   const topSwitches = useMemo(
@@ -371,6 +375,7 @@ export function StrategiesView({
           quotes={quotes}
           caucion1dTna={marketExtra?.caucion.d1Tna ?? null}
           caucion7dTna={marketExtra?.caucion.d7Tna ?? null}
+          caucionSource={marketExtra?.caucion.source ?? null}
           defaultCostPerLegPct={oneWayCostBps(executionCosts) / 100}
         />
       )}
@@ -396,6 +401,7 @@ export function StrategiesView({
           valuations={valuations}
           caucion7dTna={marketExtra?.caucion.d7Tna ?? null}
           caucion30dTna={marketExtra?.caucion.d30Tna ?? null}
+          caucionSource={marketExtra?.caucion.source ?? null}
         />
       )}
 

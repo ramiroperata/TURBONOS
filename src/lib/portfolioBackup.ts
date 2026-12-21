@@ -4,6 +4,7 @@ import {
   isValidMonthKey,
   isValidTickerKey,
   sanitizeAlertRules,
+  sanitizeCaucionTakerMargin,
   sanitizeLongEndSpreadBps,
   sanitizeSignalThresholds,
   type ScenarioLimitField,
@@ -44,6 +45,8 @@ export interface TurbonosBackupV2 {
   signalThresholds?: Partial<SignalThresholds>;
   /** Reglas de alertas operativas (opcional; backups viejos no lo traen). */
   alerts?: AlertRule[];
+  /** Margen tomador de la caución en pp de TNA (opcional; backups viejos no lo traen). */
+  caucionTakerMarginPct?: number;
 }
 
 export type BackupParseResult =
@@ -57,6 +60,7 @@ export interface CreateBackupParams {
   costProfile?: ExecutionCostConfig | null;
   signalThresholds?: Partial<SignalThresholds> | null;
   alerts?: AlertRule[] | null;
+  caucionTakerMarginPct?: number | null;
   now?: Date;
 }
 
@@ -82,6 +86,8 @@ export function createBackupPayload(params: CreateBackupParams): TurbonosBackupV
     const clean = sanitizeAlertRules(params.alerts).rules;
     if (clean.length > 0) payload.alerts = clean;
   }
+  const takerMargin = sanitizeCaucionTakerMargin(params.caucionTakerMarginPct);
+  if (takerMargin !== null) payload.caucionTakerMarginPct = takerMargin;
   return payload;
 }
 
@@ -441,6 +447,17 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
     for (const w of al.warnings) warnings.push(`Alertas: ${w}`);
     if (Array.isArray(parsed.alerts)) data.alerts = al.rules;
   }
+  if (parsed.caucionTakerMarginPct !== undefined && parsed.caucionTakerMarginPct !== null) {
+    const margin = sanitizeCaucionTakerMargin(parsed.caucionTakerMarginPct);
+    if (margin === null) {
+      warnings.push("Margen tomador de la caución inválido: se ignora.");
+    } else {
+      if (margin !== parsed.caucionTakerMarginPct) {
+        warnings.push(`Margen tomador de la caución acotado a ${margin} pp.`);
+      }
+      data.caucionTakerMarginPct = margin;
+    }
+  }
   return { ok: true, data, warnings };
 }
 
@@ -486,7 +503,7 @@ export function mergePortfolioTrades(
 /** Ajustes del respaldo que se van a escribir al importar (sin operaciones). */
 export type BackupSettingsToRestore = Pick<
   TurbonosBackupV2,
-  "globalScenario" | "tickerOverrides" | "costProfile" | "signalThresholds" | "alerts"
+  "globalScenario" | "tickerOverrides" | "costProfile" | "signalThresholds" | "alerts" | "caucionTakerMarginPct"
 >;
 
 /**
@@ -505,5 +522,6 @@ export function selectSettingsToRestore(
   if (data.costProfile !== undefined) out.costProfile = data.costProfile;
   if (data.signalThresholds !== undefined) out.signalThresholds = data.signalThresholds;
   if (data.alerts !== undefined) out.alerts = data.alerts;
+  if (data.caucionTakerMarginPct !== undefined) out.caucionTakerMarginPct = data.caucionTakerMarginPct;
   return out;
 }

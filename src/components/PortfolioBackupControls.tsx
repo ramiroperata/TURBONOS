@@ -15,7 +15,10 @@ import {
 } from "@/lib/portfolioBackup";
 import {
   parseAlertRules,
+  parseCaucionTakerMargin,
   readRawAlertRules,
+  readRawCaucionTakerMargin,
+  saveCaucionTakerMargin,
   saveAlertRules,
   parseExecutionCosts,
   parseOverridesByTicker,
@@ -92,6 +95,7 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
       costProfile: rawCosts ? parseExecutionCosts(rawCosts) : null,
       signalThresholds: parseSignalThresholdOverrides(readRawSignalThresholds()),
       alerts: parseAlertRules(readRawAlertRules()),
+      caucionTakerMarginPct: parseCaucionTakerMargin(readRawCaucionTakerMargin()),
     });
     downloadJson(backupFileName(payload), serializeBackup(payload));
     setNotice(`Respaldo exportado con ${ops(trades.length)}.`);
@@ -117,7 +121,8 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
     d.tickerOverrides !== undefined ||
     d.costProfile !== undefined ||
     d.signalThresholds !== undefined ||
-    d.alerts !== undefined;
+    d.alerts !== undefined ||
+    d.caucionTakerMarginPct !== undefined;
 
   const handleConfirm = () => {
     if (!pending) return;
@@ -141,6 +146,7 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
     if (toRestore.costProfile !== undefined) saveExecutionCosts(toRestore.costProfile);
     if (toRestore.signalThresholds !== undefined) saveSignalThresholdOverrides(toRestore.signalThresholds);
     if (toRestore.alerts !== undefined) saveAlertRules(toRestore.alerts);
+    if (toRestore.caucionTakerMarginPct !== undefined) saveCaucionTakerMargin(toRestore.caucionTakerMarginPct);
     if (Object.keys(toRestore).length > 0) {
       summary += toRestore.signalThresholds !== undefined
         ? " Escenario, ajustes y umbrales del semáforo restaurados."
@@ -255,6 +261,10 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
               </dd>
               <dt className="text-[var(--ink-secondary)]">Perfil de costos</dt>
               <dd className="text-[var(--ink-primary)]">{d.costProfile ? "Sí" : "No"}</dd>
+              <dt className="text-[var(--ink-secondary)]">Margen tomador de caución</dt>
+              <dd className="text-[var(--ink-primary)]">
+                {d.caucionTakerMarginPct !== undefined ? `${formatNumberAR(d.caucionTakerMarginPct, 2)} pp` : "No"}
+              </dd>
               <dt className="text-[var(--ink-secondary)]">Umbrales del semáforo</dt>
               <dd className="text-[var(--ink-primary)]">
                 {d.signalThresholds && Object.keys(d.signalThresholds).length > 0 ? "Personalizados" : "Por defecto"}
@@ -311,7 +321,7 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
                     onChange={(e) => setRestoreSettings(e.target.checked)}
                     className="accent-[var(--brand-accent)]"
                   />
-                  Restaurar también escenario, overrides, costos, umbrales del semáforo y alertas
+                  Restaurar también escenario, overrides, costos, margen de caución, umbrales del semáforo y alertas
                 </label>
               )}
               {hasSettings(d) && restoreSettings && d.signalThresholds !== undefined && (

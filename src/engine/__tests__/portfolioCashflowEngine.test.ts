@@ -6,8 +6,8 @@ import {
   computePortfolioCashflowCalendar,
   contractualPaymentCurrency,
   eligibleNominalsAtRecord,
-  tradeSettlementDate,
 } from "@/engine/portfolioCashflowEngine";
+import { tradeSettlementDate } from "@/engine/tradeSettlement";
 import { buildPortfolioCashflowIcs } from "@/lib/icsExport";
 import { adjustFollowingBusinessDay, isArgHoliday } from "@/lib/calendarAR";
 import type {

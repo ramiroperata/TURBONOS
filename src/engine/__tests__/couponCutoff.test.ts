@@ -24,6 +24,7 @@ import type {
   BondValuation,
   LiveFxSnapshot,
   MarketQuote,
+  PortfolioTrade,
   RemDefaults,
   SwitchSimulationResult,
 } from "@/types/turbonos";
@@ -439,5 +440,71 @@ describe("cartera: sin doble conteo ni agujeros entre ex-cupón y cobrado", () =
     const got = l.collectedCashflows.find((c) => c.date === "2027-01-09");
     expect(got?.pendingPayment).toBe(false);
     expect(got?.totalAmount).toBeCloseTo(82.4, 6);
+  });
+
+  // AL30 paga el sábado 09/01/2027 (lunes 11): registro el viernes 8, 82,4 cada 1.000 VN.
+  type TradePatch = Partial<PortfolioTrade> & Pick<PortfolioTrade, "id" | "date" | "side">;
+  function book(patches: TradePatch[], valuationDateISO = "2027-01-12") {
+    const v = valuate(al30, valuationDateISO);
+    const trades: PortfolioTrade[] = patches.map((p) => ({
+      ticker: "AL30",
+      species: "mep",
+      nominalVN: 1000,
+      pricePer100: 60,
+      feePct: 0,
+      fxMepAtTrade: 1200,
+      ...p,
+    }));
+    return computePortfolioLedgerAnalytics({
+      trades,
+      legacyPositions: [],
+      valuations: [v],
+      quotes: { AL30D: quote("AL30D", 60) },
+      liveFx,
+      valuationDateISO,
+    });
+  }
+  const collected = (l: ReturnType<typeof book>) =>
+    l.collectedCashflows.filter((c) => c.date === "2027-01-09").reduce((a, c) => a + c.totalAmount, 0);
+
+  it("compra el día de registro: a 24 hs no cobra; en CI o sin plazo sí", () => {
+    const buy: TradePatch = { id: "b", date: "2027-01-08", side: "BUY" };
+    expect(collected(book([{ ...buy, settlementTerm: "24H" }]))).toBe(0);
+    expect(collected(book([{ ...buy, settlementTerm: "CI" }]))).toBeCloseTo(82.4, 6);
+    expect(collected(book([buy]))).toBeCloseTo(82.4, 6);
+    // La rueda anterior a 24 hs liquida justo en el registro.
+    expect(collected(book([{ ...buy, date: "2027-01-07", settlementTerm: "24H" }]))).toBeCloseTo(82.4, 6);
+  });
+
+  it("venta el día de registro: a 24 hs todavía cobra; en CI no", () => {
+    const buy: TradePatch = { id: "a", date: "2026-12-01", side: "BUY" };
+    const sell: TradePatch = { id: "s", date: "2027-01-08", side: "SELL" };
+    expect(collected(book([buy, { ...sell, settlementTerm: "24H" }]))).toBeCloseTo(82.4, 6);
+    expect(collected(book([buy, { ...sell, settlementTerm: "CI" }]))).toBe(0);
+  });
+
+  it("el plazo no cambia el costo de la compra ni el P&L de la venta", () => {
+    const ex = book([{ id: "b", date: "2027-01-08", side: "BUY", settlementTerm: "24H" }]);
+    expect(ex.openCostUsd).toBeCloseTo(600, 6);
+    expect(ex.realizedPnlUsd).toBeCloseTo(0, 6);
+
+    const buy: TradePatch = { id: "a", date: "2026-12-01", side: "BUY" };
+    const sell: TradePatch = { id: "s", date: "2027-01-08", side: "SELL", pricePer100: 65 };
+    const ci = book([buy, { ...sell, settlementTerm: "CI" }]);
+    const t1 = book([buy, { ...sell, settlementTerm: "24H" }]);
+    expect(ci.realizedPnlUsd).toBeCloseTo(50, 6);
+    // A 24 hs se suma solo la amortización cobrada: el costo ya salió con la venta.
+    expect(t1.realizedPnlUsd - t1.collectedAmortUsd).toBeCloseTo(50, 6);
+  });
+
+  it("lote mixto: la parte comprada ex no cobra ni baja su costo", () => {
+    const held = book([{ id: "a", date: "2026-12-01", side: "BUY" }]);
+    const mixed = book([
+      { id: "a", date: "2026-12-01", side: "BUY" },
+      { id: "b", date: "2027-01-08", side: "BUY", settlementTerm: "24H" },
+    ]);
+    expect(collected(mixed)).toBeCloseTo(82.4, 6);
+    expect(mixed.openCostUsd).toBeCloseTo(held.openCostUsd + 600, 6);
+    expect(mixed.realizedPnlUsd).toBeCloseTo(held.realizedPnlUsd, 6);
   });
 });
