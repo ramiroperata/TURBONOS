@@ -1,9 +1,11 @@
 import {
+  DEFAULT_CAUCION_TAKER_MARGIN_PCT,
   inScenarioRange,
   isValidTickerKey,
   sanitizeLongEndSpreadBps,
   sanitizeAlertHistory,
   sanitizeAlertRules,
+  sanitizeCaucionTakerMargin,
   sanitizeSignalThresholds,
 } from "@/lib/scenarioLimits";
 import type {
@@ -66,6 +68,7 @@ const SYNTHETICS_OVERRIDES_KEY = "turbonos:v1:synthetics_rofex_overrides";
 const UI_PREFS_KEY = "turbonos:v1:ui_prefs";
 const UPCOMING_AUCTION_KEY = UPCOMING_AUCTION_STORAGE_KEY;
 const SIGNAL_THRESHOLDS_KEY = "turbonos:v2:signal_thresholds";
+const CAUCION_TAKER_MARGIN_KEY = "turbonos:v2:caucion_taker_margin";
 export const ALERTS_KEY = "turbonos:v2:alerts";
 export const ALERT_HISTORY_KEY = "turbonos:v2:alert_history";
 const ALERT_DESKTOP_NOTIFY_KEY = "turbonos:v2:alert_desktop_notify";
@@ -1003,6 +1006,33 @@ export function saveSignalThresholdOverrides(overrides: Partial<SignalThresholds
     const clean = sanitizeSignalThresholds(overrides).overrides;
     if (Object.keys(clean).length === 0) window.localStorage.removeItem(SIGNAL_THRESHOLDS_KEY);
     else window.localStorage.setItem(SIGNAL_THRESHOLDS_KEY, JSON.stringify(clean));
+    emitChange();
+  } catch {
+    // Ignorar
+  }
+}
+
+/** Margen tomador de la caución (pp de TNA): sin dato guardado rige el default. */
+export function readRawCaucionTakerMargin(): string | null {
+  return readRawKey(CAUCION_TAKER_MARGIN_KEY);
+}
+
+export function parseCaucionTakerMargin(raw: string | null): number {
+  if (!raw) return DEFAULT_CAUCION_TAKER_MARGIN_PCT;
+  try {
+    return sanitizeCaucionTakerMargin(JSON.parse(raw)) ?? DEFAULT_CAUCION_TAKER_MARGIN_PCT;
+  } catch {
+    return DEFAULT_CAUCION_TAKER_MARGIN_PCT;
+  }
+}
+
+export function saveCaucionTakerMargin(value: number): void {
+  if (!isBrowser()) return;
+  const clean = sanitizeCaucionTakerMargin(value);
+  if (clean === null) return;
+  try {
+    if (clean === DEFAULT_CAUCION_TAKER_MARGIN_PCT) window.localStorage.removeItem(CAUCION_TAKER_MARGIN_KEY);
+    else window.localStorage.setItem(CAUCION_TAKER_MARGIN_KEY, JSON.stringify(clean));
     emitChange();
   } catch {
     // Ignorar

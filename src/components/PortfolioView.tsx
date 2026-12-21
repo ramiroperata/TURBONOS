@@ -34,10 +34,12 @@ import type {
   RemDefaults,
   RofexApiResponse,
   ScenarioAssumptions,
+  TradeSettlementTerm,
 } from "@/types/turbonos";
 import {
   computePortfolioLedgerAnalytics,
 } from "@/engine/portfolioEngine";
+import { tradeSettlementDate } from "@/engine/tradeSettlement";
 import { computePortfolioRiskAnalysis } from "@/engine/portfolioRiskEngine";
 import { buildPortfolioCsv, triggerCsvDownload } from "@/lib/exportCsv";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct, formatShortDateAR, formatAxisCompact } from "@/lib/format";
@@ -99,6 +101,7 @@ export function PortfolioView({
   // Estado formulario de operación
   const [tradeSide, setTradeSide] = useState<"BUY" | "SELL">("BUY");
   const [tradeDate, setTradeDate] = useState<string>(valuationDateISO);
+  const [tradeTerm, setTradeTerm] = useState<TradeSettlementTerm>("24H");
   const [ticker, setTicker] = useState("AL30");
   const [species, setSpecies] = useState<CalculatorSpecies>("mep");
   const [nominalVN, setNominalVN] = useState(10_000);
@@ -148,6 +151,9 @@ export function PortfolioView({
   const selectedVal = valuations.find((v) => v.bond.ticker === ticker);
   const defaultFxMep = tradeFxMep ?? (liveFx.mep ? Number(liveFx.mep.toFixed(2)) : 1500);
 
+  const effectiveTradeDate = /^\d{4}-\d{2}-\d{2}$/.test(tradeDate) ? tradeDate : valuationDateISO;
+  const tradeSettlesOn = tradeSettlementDate({ date: effectiveTradeDate, settlementTerm: tradeTerm });
+
   const handleAddTrade = () => {
     if (!ticker || nominalVN <= 0) return;
     const px = tradePrice ?? selectedVal?.marketPrice ?? 100;
@@ -158,7 +164,7 @@ export function PortfolioView({
         : `${trades.length + 1}`;
     onAddTrade({
       id: `${ticker}-${tradeSide}-${uid}`,
-      date: /^\d{4}-\d{2}-\d{2}$/.test(tradeDate) ? tradeDate : valuationDateISO,
+      date: effectiveTradeDate,
       side: tradeSide,
       ticker,
       species,
@@ -166,6 +172,7 @@ export function PortfolioView({
       pricePer100: px,
       feePct: Math.max(0, tradeFeePct),
       fxMepAtTrade: defaultFxMep > 0 ? defaultFxMep : 1500,
+      settlementTerm: tradeTerm,
     });
     setTradePrice(undefined);
   };
@@ -539,7 +546,7 @@ export function PortfolioView({
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
               Registrar operación (compra / venta)
             </h3>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-9">
               <div>
                 <label htmlFor="pf-trade-side" className="mb-1 block text-[10px] font-semibold uppercase text-[var(--ink-rail-muted)]">
                   Lado
@@ -565,6 +572,24 @@ export function PortfolioView({
                   onChange={(e) => setTradeDate(e.target.value)}
                   className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-2 py-1.5 font-mono text-xs text-[var(--ink-primary)]"
                 />
+              </div>
+              <div>
+                <label htmlFor="pf-trade-term" className="mb-1 block text-[10px] font-semibold uppercase text-[var(--ink-rail-muted)]">
+                  Plazo
+                </label>
+                <select
+                  id="pf-trade-term"
+                  value={tradeTerm}
+                  onChange={(e) => setTradeTerm(e.target.value as TradeSettlementTerm)}
+                  aria-describedby="pf-trade-settles"
+                  className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-2 py-1.5 text-xs text-[var(--ink-primary)]"
+                >
+                  <option value="24H">24 hs</option>
+                  <option value="CI">CI</option>
+                </select>
+                <span id="pf-trade-settles" className="mt-1 block whitespace-nowrap text-[10px] text-[var(--ink-secondary)]">
+                  Liquida: <span className="font-mono">{formatDateAR(tradeSettlesOn)}</span>
+                </span>
               </div>
               <div>
                 <label htmlFor="pf-ticker" className="mb-1 block text-[10px] font-semibold uppercase text-[var(--ink-rail-muted)]">
@@ -653,7 +678,7 @@ export function PortfolioView({
                   />
                 </div>
               </div>
-              <div className="flex items-end gap-1">
+              <div className="flex items-start gap-1 pt-[19px]">
                 <button
                   id="pf-add-btn"
                   type="button"
@@ -694,6 +719,7 @@ export function PortfolioView({
                     <thead>
                       <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                         <th className="py-2 pl-3 pr-2 text-left">Fecha</th>
+                        <th className="px-2 py-2 text-left">Plazo</th>
                         <th className="px-2 py-2 text-left">Lado</th>
                         <th className="px-2 py-2 text-left">Bono</th>
                         <th className="px-2 py-2 text-right">VN</th>
@@ -707,6 +733,12 @@ export function PortfolioView({
                       {[...trades].reverse().map((tr) => (
                         <tr key={tr.id} className="hover:bg-[var(--surface-subtle)]">
                           <td className="py-1.5 pl-3 pr-2 text-[var(--ink-secondary)]">{formatDateAR(tr.date)}</td>
+                          <td
+                            className="px-2 py-1.5 text-[var(--ink-secondary)]"
+                            title={`Liquida: ${formatDateAR(tradeSettlementDate(tr))}`}
+                          >
+                            {tr.settlementTerm === "24H" ? "24 hs" : "CI"}
+                          </td>
                           <td className="px-2 py-1.5">
                             <span
                               className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${

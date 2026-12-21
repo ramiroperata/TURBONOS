@@ -19,7 +19,7 @@
 
 import { addDays, format, parseISO } from "date-fns";
 import { familyInfo } from "@/engine/portfolioEngine";
-import { addArgBusinessDays } from "@/lib/calendarAR";
+import { buildLotMoves, lotNominalsAtRecord, type LotMove } from "@/engine/tradeSettlement";
 import type {
   BondCatalogItem,
   BondValuation,
@@ -68,23 +68,6 @@ export function isScenarioProjectedFlow(bond: BondCatalogItem, flow: ProjectedCa
   }
 }
 
-/** Fecha de liquidación de una operación: explícita, o CI = día de la operación y 24 hs = T+1 hábil. */
-export function tradeSettlementDate(
-  trade: Pick<PortfolioTrade, "date" | "settlementTerm" | "settlementDate">
-): string {
-  if (trade.settlementDate && /^\d{4}-\d{2}-\d{2}$/.test(trade.settlementDate)) {
-    return trade.settlementDate;
-  }
-  return trade.settlementTerm === "24H" ? addArgBusinessDays(trade.date, 1) : trade.date;
-}
-
-interface LotMove {
-  settlementDate: string;
-  order: number;
-  side: "BUY" | "SELL";
-  nominalVN: number;
-}
-
 /**
  * Nominales de un ticker con derecho al cobro de un flujo con registro `recordDate`:
  * suma por lote (ticker + especie) de compras menos ventas liquidadas hasta el registro,
@@ -96,14 +79,7 @@ export function eligibleNominalsAtRecord(
   recordDate: string
 ): number {
   let total = legacyNominals;
-  for (const lotMoves of moves.values()) {
-    let open = 0;
-    for (const m of lotMoves) {
-      if (m.settlementDate > recordDate) break;
-      open = m.side === "BUY" ? open + m.nominalVN : Math.max(0, open - m.nominalVN);
-    }
-    total += open;
-  }
+  for (const lotMoves of moves.values()) total += lotNominalsAtRecord(lotMoves, recordDate);
   return total;
 }
 
@@ -168,23 +144,7 @@ export function computePortfolioCashflowCalendar(
   const valByTicker = new Map(valuations.map((v) => [v.bond.ticker, v]));
 
   // Movimientos por lote (ticker → especie → operaciones ordenadas por liquidación).
-  const movesByTicker = new Map<string, Map<string, LotMove[]>>();
-  const sorted = [...trades].sort(
-    (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)
-  );
-  sorted.forEach((t, order) => {
-    if (!(t.nominalVN > 0)) return;
-    const byLot = movesByTicker.get(t.ticker) ?? new Map<string, LotMove[]>();
-    const list = byLot.get(t.species) ?? [];
-    list.push({ settlementDate: tradeSettlementDate(t), order, side: t.side, nominalVN: t.nominalVN });
-    byLot.set(t.species, list);
-    movesByTicker.set(t.ticker, byLot);
-  });
-  for (const byLot of movesByTicker.values()) {
-    for (const list of byLot.values()) {
-      list.sort((a, b) => a.settlementDate.localeCompare(b.settlementDate) || a.order - b.order);
-    }
-  }
+  const movesByTicker = buildLotMoves(trades);
 
   // Posiciones sin operaciones: solo las especies que no tienen operaciones cargadas.
   const legacyByTicker = new Map<string, number>();

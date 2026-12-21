@@ -1,3 +1,4 @@
+import { takerCaucionTna } from "@/engine/leverageEngine";
 import { isUnreliableQuote } from "@/lib/quoteMid";
 import { DEFAULT_SIGNAL_THRESHOLDS, resolveSignalThresholds } from "@/lib/scenarioLimits";
 import type {
@@ -61,6 +62,8 @@ export interface StrategySignalInputs {
   canjePct: number | null;
   caucion7dTna: number | null;
   caucion30dTna: number | null;
+  /** Puntos de TNA sobre la colocadora para tomar caución (default 0). */
+  caucionTakerMarginPct?: number;
   /** Calidad por ticker de cotización (si falta se usa la de cada valuación). */
   quoteQualityByTicker?: Record<string, QuoteQuality>;
   /** Overrides parciales de los umbrales (se validan con sanitizeSignalThresholds). */
@@ -413,7 +416,10 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
   const bestFixed = fixed.length > 0 ? fixed.reduce((b, v) => (v.impliedTEA! > b.impliedTEA! ? v : b)) : null;
   const caucionTna = caucion30dTna ?? caucion7dTna;
   const caucionDays = caucion30dTna !== null ? 30 : 7;
-  const fundingTea = caucionTna !== null ? tnaToTea(caucionTna, caucionDays) : null;
+  const fundingTea =
+    caucionTna !== null
+      ? tnaToTea(takerCaucionTna(caucionTna, inputs.caucionTakerMarginPct), caucionDays)
+      : null;
   const levSpread = bestFixed && fundingTea !== null ? bestFixed.impliedTEA! - fundingTea : null;
   out.push({
     id: "caucion",
@@ -423,8 +429,8 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
     metric:
       levSpread === null
         ? "Sin caución o Fija"
-        : `${bestFixed!.quoteTicker} ${fmt(bestFixed!.impliedTEA!)}% TEA vs caución ${fmt(fundingTea!)}% TEA (${levSpread > 0 ? "+" : ""}${fmt(levSpread)} pp)`,
-    trigger: `TEA del activo supera el costo de la caución por ≥ ${T.leverageSpreadGoPct} pp (antes de comisiones y gastos de garantía).`,
+        : `${bestFixed!.quoteTicker} ${fmt(bestFixed!.impliedTEA!)}% TEA vs caución tomadora ${fmt(fundingTea!)}% TEA (${levSpread > 0 ? "+" : ""}${fmt(levSpread)} pp)`,
+    trigger: `TEA del activo supera el costo de la caución tomadora por ≥ ${T.leverageSpreadGoPct} pp (antes de comisiones y gastos de garantía).`,
     action:
       levSpread !== null && levSpread >= T.leverageSpreadGoPct
         ? "Spread positivo, pero solo para cuentas sofisticadas: ≤ 1,5x–2x y stress de aforo antes de entrar."
@@ -705,7 +711,7 @@ export interface CiVs24Result {
   reverseCostTnaPct: number;
   /**
    * Ventaja vs caución en la dirección operable, en pb (positiva = conviene):
-   * buy_ci → neta − (caución + costo tomadora); sell_ci → (caución − costo colocadora) − costo inverso.
+   * buy_ci → neta − (colocadora + margen tomador + costo); sell_ci → (colocadora − costo) − costo inverso.
    * Sin dirección operable, la mejor de las dos (negativa).
    */
   spreadVsCaucionBps: number | null;
@@ -722,7 +728,9 @@ export interface CiVs24Result {
  * Si la neta supera la caución del mismo plazo conviene comprar CI y vender 24 hs.
  * Si queda por debajo, conviene vender CI, recomprar 24 hs y colocar los pesos en caución.
  * La caución no es gratis: quien toma paga tasa + costo (arancel y derechos, en pp de
- * TNA) y quien coloca cobra tasa − costo. Sin ese CFT los arbitrajes se sobreestiman.
+ * TNA) y quien coloca cobra tasa − costo. El margen tomador (colocadora → tomadora) solo
+ * lo paga quien toma: comprar CI fondeado. Colocar los pesos rinde la colocadora sin recargo.
+ * Sin ese CFT los arbitrajes se sobreestiman.
  */
 export function computeCiVs24(params: {
   priceCI: number;
@@ -732,6 +740,8 @@ export function computeCiVs24(params: {
   caucionTnaPct: number | null;
   /** Costo de la caución en pp de TNA (arancel + derechos de mercado). Default 0. */
   caucionCostTnaPct?: number;
+  /** Puntos de TNA sobre la colocadora para tomar caución (default 0). */
+  caucionTakerMarginPct?: number;
   /**
    * Puntas de la operación inversa: vender CI se ejecuta al bid de CI y recomprar
    * 24 hs al ask de 24. priceCI/price24 son las de comprar CI (ask CI, bid 24).
@@ -777,7 +787,7 @@ export function computeCiVs24(params: {
       );
   }
   if (caucionTnaPct !== null && cutResolved) {
-    const buyEdgeBps = (netTnaPct - (caucionTnaPct + caucionCost)) * 100;
+    const buyEdgeBps = (netTnaPct - (takerCaucionTna(caucionTnaPct, params.caucionTakerMarginPct) + caucionCost)) * 100;
     const sellEdgeBps = (caucionTnaPct - caucionCost - reverseCostTnaPct) * 100;
     if (buyEdgeBps > 0) {
       direction = "buy_ci";
@@ -821,6 +831,8 @@ export function computeCiVs24Breakevens(params: {
   caucionTnaPct: number;
   /** Costo de la caución en pp de TNA (tomadora paga +, colocadora cobra −). */
   caucionCostTnaPct?: number;
+  /** Puntos de TNA sobre la colocadora para tomar caución (default 0). */
+  caucionTakerMarginPct?: number;
   /** C_cut por 100 VN si CI cobra un flujo que 24 hs ya no cobra (default 0). */
   cutCashflow?: number;
 }): CiVs24Breakevens | null {
@@ -839,7 +851,8 @@ export function computeCiVs24Breakevens(params: {
     return null;
   }
   const factor = 1 + (caucionTnaPct / 100) * (days / 365);
-  const fundingFactor = 1 + ((caucionTnaPct + caucionCost) / 100) * (days / 365);
+  const takerTna = takerCaucionTna(caucionTnaPct, params.caucionTakerMarginPct);
+  const fundingFactor = 1 + ((takerTna + caucionCost) / 100) * (days / 365);
   const placementFactor = 1 + ((caucionTnaPct - caucionCost) / 100) * (days / 365);
   const c = Math.max(0, costPerLegPct) / 100;
   if (!(factor > 0) || !(placementFactor > 0) || c >= 0.5) return null;
