@@ -373,6 +373,21 @@ export function saveGlobalScenario(
   }
 }
 
+/** Escribe directamente los deltas del escenario global (restaurar un respaldo ya validado). */
+export function saveGlobalOverridesDelta(delta: GlobalScenarioOverrides | undefined): void {
+  if (!isBrowser()) return;
+  try {
+    if (!delta || Object.keys(delta).length === 0) {
+      window.localStorage.removeItem(GLOBAL_OVERRIDES_KEY);
+    } else {
+      window.localStorage.setItem(GLOBAL_OVERRIDES_KEY, JSON.stringify(delta));
+    }
+    emitChange();
+  } catch {
+    // Ignorar errores de cuota o modo privado
+  }
+}
+
 export function clearGlobalScenario(): void {
   if (!isBrowser()) return;
   try {

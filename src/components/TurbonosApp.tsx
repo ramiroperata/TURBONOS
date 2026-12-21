@@ -38,6 +38,7 @@ import type {
   MarketQuote,
   OverridesByTicker,
   PortfolioPosition,
+  PriceFeedMeta,
   PricesApiResponse,
   PortfolioTrade,
   PrimaryConnectorConfig,
@@ -465,6 +466,7 @@ export function TurbonosApp({
     [rawQuotes, catalog]
   );
   const [feedSource, setFeedSource] = useState<string>("data912");
+  const [feedMeta, setFeedMeta] = useState<PriceFeedMeta | null>(null);
   const [staleCount, setStaleCount] = useState<number>(0);
   const [uncatalogedTickers, setUncatalogedTickers] = useState<UncatalogedTickerInfo[]>([]);
   const [showUncataloged, setShowUncataloged] = useState<boolean>(false);
@@ -504,6 +506,7 @@ export function TurbonosApp({
   const applyPrices = useCallback((data: PricesApiResponse) => {
     setQuotes(data.quotes ?? {});
     setFeedSource(data.source ?? "data912");
+    setFeedMeta(data.meta ?? null);
     setStaleCount(data.staleCount ?? 0);
     setUncatalogedTickers(data.uncatalogedTickers ?? []);
     setUpdatedAt(data.updatedAt ?? new Date().toISOString());
@@ -1167,6 +1170,7 @@ export function TurbonosApp({
   const marketRibbon = (
     <MarketPulseBar
       degradedCurves={degradedCurves}
+      feedMeta={feedMeta}
       fx={liveFx}
       cerValue={headerCerValue}
       cerDate={headerCerDate}

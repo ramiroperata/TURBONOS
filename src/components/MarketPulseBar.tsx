@@ -6,6 +6,8 @@ import type {
   BondValuation,
   CaucionRates,
   LiveFxSnapshot,
+  PriceFeedMeta,
+  PriceSourceId,
   UsdYieldConvention,
 } from "@/types/turbonos";
 import {
@@ -34,6 +36,8 @@ interface MarketPulseBarProps {
   usdYieldConvention: UsdYieldConvention;
   /** Curvas principales (pesos y USD) degradadas por falta de cotizaciones limpias. */
   degradedCurves?: Array<{ label: string; detail: string }>;
+  /** Salud del feed de /api/prices; ausente en respuestas viejas o mocks. */
+  feedMeta?: PriceFeedMeta | null;
 }
 
 /**
@@ -57,6 +61,7 @@ function MarketPulseBarImpl({
   embiSource,
   usdYieldConvention,
   degradedCurves = [],
+  feedMeta,
 }: MarketPulseBarProps) {
   return (
     <section
@@ -160,6 +165,12 @@ function MarketPulseBarImpl({
         sub={usdYieldConvention.toUpperCase()}
         subClass="hidden 2xl:inline"
       />
+      {feedMeta && (
+        <>
+          <TickerDivider />
+          <FeedStatusBadge meta={feedMeta} />
+        </>
+      )}
       {degradedCurves.length > 0 && (
         <>
           <TickerDivider />
@@ -173,6 +184,56 @@ function MarketPulseBarImpl({
         </>
       )}
     </section>
+  );
+}
+
+const FEED_SOURCE_LABEL: Record<PriceSourceId, string> = {
+  PRIMARY: "Primary",
+  DATA912: "Data912",
+  BYMA: "BYMA",
+  STALE_CACHE: "Caché",
+};
+
+const CIRCUIT_LABEL = {
+  CLOSED: "operativo",
+  OPEN: "en pausa",
+  HALF_OPEN: "probando",
+} as const;
+
+function feedStatusTooltip(meta: PriceFeedMeta): string {
+  const lines: string[] = [];
+  if (meta.degraded && meta.degradedReason) lines.push(meta.degradedReason);
+  lines.push(
+    `Fuente principal: ${FEED_SOURCE_LABEL[meta.primarySource]} · cobertura ${formatNumberAR(meta.coveragePct, 1)}% del catálogo`
+  );
+  for (const p of meta.providers) {
+    const parts = [
+      `${FEED_SOURCE_LABEL[p.source]}: ${p.ok ? "ok" : "sin datos"} (${CIRCUIT_LABEL[p.state]})`,
+      `${formatNumberAR(p.tickerCount, 0)} especies`,
+    ];
+    if (typeof p.latencyMs === "number") parts.push(`${formatNumberAR(p.latencyMs, 0)} ms`);
+    if (p.error) parts.push(p.error);
+    lines.push(parts.join(" · "));
+  }
+  return lines.join("\n");
+}
+
+/** Fuente de precios y cobertura del catálogo; ámbar si el feed está degradado. */
+function FeedStatusBadge({ meta }: { meta: PriceFeedMeta }) {
+  const tone = meta.degraded
+    ? "border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]"
+    : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)]";
+  const dot = meta.degraded ? "bg-[var(--signal-warn)]" : "bg-[var(--signal-pos)]";
+  return (
+    <span
+      title={feedStatusTooltip(meta)}
+      aria-label={`Feed de precios: ${FEED_SOURCE_LABEL[meta.primarySource]}, cobertura ${formatNumberAR(meta.coveragePct, 0)}%${meta.degraded ? ", degradado" : ""}`}
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold ${tone}`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+      {FEED_SOURCE_LABEL[meta.primarySource]}
+      <span className="font-mono tabular-nums">{formatNumberAR(meta.coveragePct, 0)}%</span>
+    </span>
   );
 }
 

@@ -1,0 +1,311 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { FileDown, FileUp, X } from "lucide-react";
+import type { PortfolioTrade } from "@/types/turbonos";
+import {
+  backupFileName,
+  createBackupPayload,
+  mergePortfolioTrades,
+  parseAndValidateBackup,
+  sanitizeGlobalScenario,
+  serializeBackup,
+  type TurbonosBackupV2,
+} from "@/lib/portfolioBackup";
+import {
+  parseExecutionCosts,
+  parseOverridesByTicker,
+  readRawExecutionCosts,
+  readRawGlobalScenario,
+  readRawOverridesByTicker,
+  saveExecutionCosts,
+  saveGlobalOverridesDelta,
+  saveOverridesByTicker,
+  savePortfolioTrades,
+} from "@/lib/storage";
+import { formatDateAR, formatNumberAR, formatTimeAR } from "@/lib/format";
+
+type ImportMode = "merge" | "replace";
+
+interface PendingImport {
+  fileName: string;
+  data: TurbonosBackupV2;
+  warnings: string[];
+}
+
+const BTN =
+  "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]";
+
+function ops(n: number): string {
+  return `${formatNumberAR(n, 0)} ${n === 1 ? "operación" : "operaciones"}`;
+}
+
+function readStoredGlobalDelta() {
+  const raw = readRawGlobalScenario();
+  if (!raw) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return sanitizeGlobalScenario(parsed, []);
+  } catch {
+    return undefined;
+  }
+}
+
+function downloadJson(filename: string, content: string): void {
+  const blob = new Blob([content], { type: "application/json;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Exportar / importar respaldo JSON de la cartera, el escenario global, los
+ * overrides por ticker y el perfil de costos. Nada se escribe en localStorage
+ * hasta que el usuario confirma.
+ */
+export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<PendingImport | null>(null);
+  const [errors, setErrors] = useState<string[] | null>(null);
+  const [mode, setMode] = useState<ImportMode>("merge");
+  const [restoreSettings, setRestoreSettings] = useState(true);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const handleExport = () => {
+    const rawCosts = readRawExecutionCosts();
+    const payload = createBackupPayload({
+      portfolioTrades: trades,
+      globalScenario: readStoredGlobalDelta(),
+      tickerOverrides: parseOverridesByTicker(readRawOverridesByTicker()),
+      costProfile: rawCosts ? parseExecutionCosts(rawCosts) : null,
+    });
+    downloadJson(backupFileName(payload), serializeBackup(payload));
+    setNotice(`Respaldo exportado con ${ops(trades.length)}.`);
+  };
+
+  const handleFile = async (file: File) => {
+    setNotice(null);
+    setErrors(null);
+    setPending(null);
+    const text = await file.text();
+    const res = parseAndValidateBackup(text);
+    if (!res.ok) {
+      setErrors(res.errors);
+      return;
+    }
+    setMode("merge");
+    setRestoreSettings(true);
+    setPending({ fileName: file.name, data: res.data, warnings: res.warnings });
+  };
+
+  const hasSettings = (d: TurbonosBackupV2) =>
+    d.globalScenario !== undefined || d.tickerOverrides !== undefined || d.costProfile !== undefined;
+
+  const handleConfirm = () => {
+    if (!pending) return;
+    const { data } = pending;
+    let summary: string;
+    if (mode === "replace") {
+      savePortfolioTrades(data.portfolioTrades);
+      summary = `Cartera reemplazada: ${ops(data.portfolioTrades.length)}.`;
+    } else {
+      const res = mergePortfolioTrades(trades, data.portfolioTrades);
+      savePortfolioTrades(res.merged);
+      summary = `${res.addedCount === 1 ? "Se sumó" : "Se sumaron"} ${ops(res.addedCount)}${
+        res.skippedDuplicates > 0
+          ? ` (${formatNumberAR(res.skippedDuplicates, 0)} ${res.skippedDuplicates === 1 ? "repetida salteada" : "repetidas salteadas"})`
+          : ""
+      }.`;
+    }
+    if (restoreSettings && hasSettings(data)) {
+      if (data.globalScenario !== undefined) saveGlobalOverridesDelta(data.globalScenario);
+      if (data.tickerOverrides !== undefined) saveOverridesByTicker(data.tickerOverrides);
+      if (data.costProfile !== undefined) saveExecutionCosts(data.costProfile);
+      summary += " Escenario y ajustes restaurados.";
+    }
+    setPending(null);
+    setNotice(summary);
+  };
+
+  const d = pending?.data;
+  const overridesCount = d?.tickerOverrides ? Object.keys(d.tickerOverrides).length : 0;
+
+  return (
+    <>
+      <button type="button" onClick={handleExport} className={BTN}>
+        <FileDown className="h-3.5 w-3.5" />
+        Exportar respaldo (.json)
+      </button>
+      <button type="button" onClick={() => fileRef.current?.click()} className={BTN}>
+        <FileUp className="h-3.5 w-3.5" />
+        Importar respaldo
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        aria-label="Archivo de respaldo de TURBONOS"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void handleFile(file);
+        }}
+      />
+
+      {(notice || errors) && (
+        <div
+          role={errors ? "alert" : "status"}
+          className={`basis-full rounded-lg border px-3 py-2 text-[11px] ${
+            errors
+              ? "border-[var(--signal-neg)] bg-[var(--signal-neg-soft)] text-[var(--ink-primary)]"
+              : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)]"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              {errors ? (
+                <>
+                  <strong className="text-[var(--signal-neg)]">
+                    No se importó nada: el respaldo tiene errores.
+                  </strong>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                    {errors.map((err) => (
+                      <li key={err}>{err}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                notice
+              )}
+            </div>
+            <button
+              type="button"
+              aria-label="Cerrar aviso"
+              onClick={() => {
+                setErrors(null);
+                setNotice(null);
+              }}
+              className="cursor-pointer text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {pending && d && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="backup-confirm-title"
+        >
+          <div className="w-full max-w-md rounded-xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-4 shadow-[var(--shadow-popover)]">
+            <h3
+              id="backup-confirm-title"
+              className="font-display text-sm font-semibold text-[var(--ink-primary)]"
+            >
+              Confirmar importación
+            </h3>
+            <p className="mt-0.5 truncate text-[11px] text-[var(--ink-muted)]">{pending.fileName}</p>
+
+            <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+              <dt className="text-[var(--ink-secondary)]">Fecha del respaldo</dt>
+              <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                {formatDateAR(d.exportedAt.slice(0, 10))} {formatTimeAR(d.exportedAt)}
+              </dd>
+              <dt className="text-[var(--ink-secondary)]">Operaciones</dt>
+              <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                {formatNumberAR(d.portfolioTrades.length, 0)}
+              </dd>
+              <dt className="text-[var(--ink-secondary)]">Escenario global</dt>
+              <dd className="text-[var(--ink-primary)]">{d.globalScenario ? "Sí" : "No"}</dd>
+              <dt className="text-[var(--ink-secondary)]">Overrides por ticker</dt>
+              <dd className="text-[var(--ink-primary)]">
+                {overridesCount > 0 ? formatNumberAR(overridesCount, 0) : "No"}
+              </dd>
+              <dt className="text-[var(--ink-secondary)]">Perfil de costos</dt>
+              <dd className="text-[var(--ink-primary)]">{d.costProfile ? "Sí" : "No"}</dd>
+            </dl>
+
+            {pending.warnings.length > 0 && (
+              <div className="mt-3 rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-2.5 py-2 text-[11px] text-[var(--ink-primary)]">
+                <strong className="text-[var(--signal-warn)]">Advertencias</strong>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  {pending.warnings.slice(0, 8).map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                  {pending.warnings.length > 8 && (
+                    <li>…y {formatNumberAR(pending.warnings.length - 8, 0)} más.</li>
+                  )}
+                </ul>
+              </div>
+            )}
+
+            <fieldset className="mt-3 space-y-1.5 text-xs text-[var(--ink-primary)]">
+              <legend className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                Modo
+              </legend>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="radio"
+                  name="backup-mode"
+                  checked={mode === "merge"}
+                  onChange={() => setMode("merge")}
+                  className="accent-[var(--brand-accent)]"
+                />
+                Fusionar con la cartera actual
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="radio"
+                  name="backup-mode"
+                  checked={mode === "replace"}
+                  onChange={() => setMode("replace")}
+                  className="accent-[var(--brand-accent)]"
+                />
+                Reemplazar cartera actual
+              </label>
+              {hasSettings(d) && (
+                <label className="flex cursor-pointer items-center gap-2 pt-1">
+                  <input
+                    type="checkbox"
+                    checked={restoreSettings}
+                    onChange={(e) => setRestoreSettings(e.target.checked)}
+                    className="accent-[var(--brand-accent)]"
+                  />
+                  Restaurar también escenario, overrides y costos
+                </label>
+              )}
+            </fieldset>
+
+            {mode === "replace" && (
+              <p className="mt-2 text-[11px] text-[var(--signal-warn)]">
+                Se van a reemplazar las operaciones que tenés cargadas hoy ({ops(trades.length)}).
+              </p>
+            )}
+
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setPending(null)} className={BTN}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirm}
+                className="accent-solid inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
+              >
+                Importar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

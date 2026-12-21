@@ -1,0 +1,225 @@
+import { describe, expect, it } from "vitest";
+import {
+  BACKUP_MAX_BYTES,
+  createBackupPayload,
+  mergePortfolioTrades,
+  parseAndValidateBackup,
+  serializeBackup,
+} from "@/lib/portfolioBackup";
+import type { PortfolioTrade } from "@/types/turbonos";
+
+const trades: PortfolioTrade[] = [
+  {
+    id: "AL30-BUY-1",
+    date: "2026-11-03",
+    side: "BUY",
+    ticker: "AL30",
+    species: "mep",
+    nominalVN: 10_000,
+    pricePer100: 62.5,
+    feePct: 0.25,
+    fxMepAtTrade: 1450,
+    notes: "base",
+  },
+  {
+    id: "S16A7-BUY-1",
+    date: "2026-12-01",
+    side: "BUY",
+    ticker: "S16A7",
+    species: "ars",
+    nominalVN: 1_000_000,
+    pricePer100: 112.3,
+    feePct: 0.1,
+    fxMepAtTrade: 1480,
+  },
+];
+
+function payloadText(overrides: Record<string, unknown> = {}): string {
+  const base = createBackupPayload({
+    portfolioTrades: trades,
+    now: new Date("2026-12-20T22:00:00Z"),
+  });
+  return JSON.stringify({ ...base, ...overrides });
+}
+
+function withTrade(patch: Partial<Record<keyof PortfolioTrade, unknown>>): string {
+  return payloadText({ portfolioTrades: [{ ...trades[0], ...patch }] });
+}
+
+describe("serializeBackup / parseAndValidateBackup", () => {
+  it("round-trip exacto con escenario, overrides y costos", () => {
+    const payload = createBackupPayload({
+      portfolioTrades: trades,
+      globalScenario: {
+        discountRateTNA: 32,
+        discountCurveMode: "market_curve",
+        longTerm: { inflationMonthlyPct: 1.8 },
+        monthly: { "2027-01": { inflationMonthlyPct: 2.1, devalMonthlyPct: 1.5 } },
+      },
+      tickerOverrides: { TX26: { spreadTNA: 2, cerCurrent: 600 } },
+      costProfile: {
+        brokerFeeBps: 25,
+        bymaFeeBps: 1,
+        shortBorrowTnaPct: 30,
+        shortHorizonDays: 30,
+        ivaOnBroker: true,
+      },
+      now: new Date("2026-12-20T22:00:00Z"),
+    });
+    const text = serializeBackup(payload);
+    expect(text).toContain('\n  "schemaVersion": 2');
+    const res = parseAndValidateBackup(text);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data).toEqual(payload);
+    expect(res.warnings).toEqual([]);
+  });
+
+  it("JSON malformado se rechaza limpio", () => {
+    const res = parseAndValidateBackup("{ schemaVersion: 2,");
+    expect(res).toEqual({ ok: false, errors: ["El archivo no es un JSON válido."] });
+  });
+
+  it("schemaVersion distinta se rechaza", () => {
+    const res = parseAndValidateBackup(payloadText({ schemaVersion: 1 }));
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.errors[0]).toContain("Versión de respaldo no soportada (1)");
+  });
+
+  it("nominales cero o negativos se rechazan con el número de operación", () => {
+    for (const nominalVN of [0, -100]) {
+      const res = parseAndValidateBackup(withTrade({ nominalVN }));
+      expect(res.ok).toBe(false);
+      if (res.ok) continue;
+      expect(res.errors).toContain("Operación #1 (AL30): los nominales tienen que ser mayores a 0.");
+    }
+  });
+
+  it("fechas inválidas se rechazan (formato y calendario)", () => {
+    for (const date of ["03/11/2026", "2026-02-30", "2026-13-01", 20261103]) {
+      const res = parseAndValidateBackup(withTrade({ date }));
+      expect(res.ok).toBe(false);
+      if (res.ok) continue;
+      expect(res.errors[0]).toContain("fecha inválida");
+    }
+  });
+
+  it("lado, especie, precio y ticker inválidos se reportan juntos", () => {
+    const res = parseAndValidateBackup(
+      withTrade({ side: "HOLD", species: "usd", pricePer100: 0, ticker: "" })
+    );
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.errors).toEqual([
+      "Operación #1: falta el ticker.",
+      "Operación #1: tipo de operación inválido (BUY o SELL).",
+      "Operación #1: especie/moneda inválida (ars, mep o ccl).",
+      "Operación #1: el precio tiene que ser mayor a 0.",
+    ]);
+  });
+
+  it("payload mayor a 2 MB se rechaza antes de parsear", () => {
+    const big = payloadText({ padding: "x".repeat(BACKUP_MAX_BYTES) });
+    const res = parseAndValidateBackup(big);
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.errors[0]).toContain("2 MB");
+  });
+
+  it("archivo de otra app o sin operaciones se rechaza", () => {
+    const res = parseAndValidateBackup(payloadText({ app: "OTRA", portfolioTrades: null }));
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.errors).toContain("El archivo no fue generado por TURBONOS.");
+    expect(res.errors).toContain("Falta la lista de operaciones (portfolioTrades).");
+  });
+
+  it("escenario fuera de rango se acota con scenarioLimits y avisa", () => {
+    const res = parseAndValidateBackup(
+      payloadText({
+        globalScenario: {
+          discountRateTNA: 1e9,
+          cerCurrent: -5,
+          discountRateUSD: 12,
+          longTerm: { inflationMonthlyPct: 500, tamarTNA: 30 },
+          monthly: { "2027-01": { devalMonthlyPct: 999 }, "__proto__": { tamarTNA: 10 } },
+        },
+        tickerOverrides: { TX26: { spreadTNA: 900, cerCurrent: 600 }, "bad key": { spreadTNA: 1 } },
+        costProfile: { brokerFeeBps: 5000, bymaFeeBps: 1, shortBorrowTnaPct: 30, shortHorizonDays: 30 },
+      })
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.globalScenario).toEqual({
+      discountRateUSD: 12,
+      longTerm: { tamarTNA: 30 },
+    });
+    expect(res.data.tickerOverrides).toEqual({ TX26: { cerCurrent: 600 } });
+    expect(res.data.costProfile?.brokerFeeBps).toBe(200);
+    expect(res.warnings).toEqual(
+      expect.arrayContaining([
+        "Escenario: discountRateTNA fuera de rango, se descarta.",
+        "Escenario: cerCurrent fuera de rango, se descarta.",
+        "Escenario: largo plazo.inflationMonthlyPct fuera de rango, se descarta.",
+        "Escenario: 2027-01.devalMonthlyPct fuera de rango, se descarta.",
+        "Override de TX26: 1 valor(es) fuera de rango descartado(s).",
+        'Override con ticker inválido "bad key": se descarta.',
+        "Perfil de costos: brokerFeeBps fuera de rango, se ajusta.",
+      ])
+    );
+  });
+
+  it("operación sin id ni MEP se acepta con id determinístico y advertencia", () => {
+    const { id: _id, fxMepAtTrade: _fx, ...rest } = trades[0];
+    void _id;
+    void _fx;
+    const res = parseAndValidateBackup(payloadText({ portfolioTrades: [rest] }));
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.portfolioTrades[0].id).toBe("imp-AL30|2026-11-03|BUY|10000|62.5");
+    expect(res.data.portfolioTrades[0].fxMepAtTrade).toBe(1500);
+    expect(res.warnings[0]).toContain("sin MEP histórico");
+  });
+});
+
+describe("mergePortfolioTrades", () => {
+  it("deduplica por id y por clave natural, contando agregadas y salteadas", () => {
+    const incoming: PortfolioTrade[] = [
+      { ...trades[0] },
+      { ...trades[1], id: "otro-id" },
+      {
+        id: "GD30-SELL-9",
+        date: "2026-12-10",
+        side: "SELL",
+        ticker: "GD30",
+        species: "mep",
+        nominalVN: 2_000,
+        pricePer100: 65,
+        feePct: 0.25,
+        fxMepAtTrade: 1470,
+      },
+      {
+        id: "GD30-SELL-9-bis",
+        date: "2026-12-10",
+        side: "SELL",
+        ticker: "GD30",
+        species: "mep",
+        nominalVN: 2_000,
+        pricePer100: 65,
+        feePct: 0.25,
+        fxMepAtTrade: 1470,
+      },
+    ];
+    const res = mergePortfolioTrades(trades, incoming);
+    expect(res.addedCount).toBe(1);
+    expect(res.skippedDuplicates).toBe(3);
+    expect(res.merged.map((t) => t.id)).toEqual(["AL30-BUY-1", "S16A7-BUY-1", "GD30-SELL-9"]);
+  });
+
+  it("con cartera vacía agrega todo", () => {
+    const res = mergePortfolioTrades([], trades);
+    expect(res).toMatchObject({ addedCount: 2, skippedDuplicates: 0 });
+    expect(res.merged).toHaveLength(2);
+  });
+});
