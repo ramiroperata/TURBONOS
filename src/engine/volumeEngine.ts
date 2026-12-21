@@ -21,7 +21,7 @@ const FAMILY_META: Record<string, FamilyMeta> = {
   TAMAR: { key: "TAMAR", label: "TAMAR", color: "#16A34A" },
   GLOBALES: { key: "GLOBALES", label: "Globales", color: "#DB2777" },
   DUAL: { key: "DUAL", label: "Duales", color: "#9A3412" },
-  BOPREAL: { key: "BOPREAL", label: "BOPREAL", color: "#1E293B" },
+  BOPREAL: { key: "BOPREAL", label: "BOPREAL", color: "var(--data-bopreal)" },
 };
 
 function getFamilyKey(bond: BondCatalogItem): string {

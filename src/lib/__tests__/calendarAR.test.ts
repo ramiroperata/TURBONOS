@@ -224,14 +224,25 @@ describe("calendarAR · trasladables (art. 6 Ley 27.399)", () => {
     expect(isArgBusinessDay("2031-11-20")).toBe(true);
   });
 
-  it("inamovibles desde 2031 y sin puentes ni asuetos asumidos", () => {
+  it("inamovibles y asuetos bancarios 24/12 y 31/12 desde 2031, sin puentes", () => {
     const y = getHolidaysForYear(2036);
     for (const mmdd of ["01-01", "03-24", "04-02", "05-01", "05-25", "06-20", "07-09", "12-08", "12-25"]) {
       expect(y.has(`2036-${mmdd}`)).toBe(true);
     }
-    expect(y.has("2036-12-24")).toBe(false);
-    expect(y.has("2036-12-31")).toBe(false);
-    expect(y.size).toBe(16);
+    expect(y.has("2036-12-24")).toBe(true);
+    expect(y.has("2036-12-31")).toBe(true);
+    // 9 inamovibles + 3 religiosos + 4 trasladables + 2 asuetos, sin puentes turísticos.
+    expect(y.size).toBe(18);
+  });
+
+  it("los asuetos de fin de año mantienen la continuidad con la tabla 2022–2030", () => {
+    for (let year = 2022; year <= 2040; year++) {
+      expect(isArgHoliday(`${year}-12-24`)).toBe(true);
+      expect(isArgHoliday(`${year}-12-31`)).toBe(true);
+    }
+    // 24/12/2031 es miércoles y 31/12/2031 también: T+1 del 23/12 salta al 26/12.
+    expect(addArgBusinessDays("2031-12-23", 1)).toBe("2031-12-26");
+    expect(adjustFollowingBusinessDay("2031-12-31")).toBe("2032-01-02");
   });
 
   it("es determinístico y cacheado por año", () => {

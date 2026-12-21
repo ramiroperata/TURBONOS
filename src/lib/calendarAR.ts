@@ -254,8 +254,13 @@ const HOLIDAY_DAY_NUMS: ReadonlySet<number> = new Set(
 // - Trasladables (art. 6): 17/6, 17/8, 12/10 y 20/11. Martes y miércoles pasan al lunes
 //   anterior; jueves y viernes, al lunes siguiente; sábado y domingo no se trasladan.
 //
-// Los feriados puente turísticos y los asuetos bancarios (24/12 y 31/12) dependen de un
-// decreto o comunicación anual, así que después de 2030 no se asumen.
+// - Asuetos bancarios/bursátiles fijos: 24/12 y 31/12. No son feriados de la ley, pero
+//   el BCRA y BYMA los declaran inhábiles todos los años (están en toda la tabla
+//   2022–2030); asumirlos mantiene la continuidad de los lags de 10 hábiles y de las
+//   fechas de registro de los pagos de principios de enero.
+//
+// Los feriados puente turísticos dependen de un decreto anual, así que después de 2030
+// no se asumen.
 // ---------------------------------------------------------------------------
 
 /** Primer año que se genera por algoritmo en lugar de la tabla fija. */
@@ -265,6 +270,8 @@ const FIXED_TABLE_LAST_DAY = isoToDayNum(`${ALGORITHMIC_HOLIDAYS_FROM_YEAR - 1}-
 
 const INAMOVIBLES_MMDD = ["01-01", "03-24", "04-02", "05-01", "05-25", "06-20", "07-09", "12-08", "12-25"];
 const TRASLADABLES_MMDD = ["06-17", "08-17", "10-12", "11-20"];
+/** Asuetos bancarios/BYMA que se repiten todos los años (no son de la Ley 27.399). */
+const ASUETOS_BANCARIOS_MMDD = ["12-24", "12-31"];
 
 /** Desplazamiento en días según el día de la semana (0 = domingo), art. 6 Ley 27.399. */
 const TRASLADO_OFFSET_BY_DOW: readonly number[] = [0, 0, -1, -2, 4, 3, 0];
@@ -303,6 +310,7 @@ function generateHolidaysForYear(year: number): Set<string> {
   out.add(dayNumToIso(easter - 47)); // martes de Carnaval
   out.add(dayNumToIso(easter - 2)); // Viernes Santo
   for (const mmdd of TRASLADABLES_MMDD) out.add(applyTrasladoLey27399(`${year}-${mmdd}`));
+  for (const mmdd of ASUETOS_BANCARIOS_MMDD) out.add(`${year}-${mmdd}`);
   return out;
 }
 
