@@ -49,6 +49,8 @@ npm run rem:update -- --anchors-only --dry-run             # solo CER / A3500 (s
 npm run rem:check                                          # sale con 1 si el REM tiene más de 45 días (--max-days N)
 ```
 
+- **ONs (`--target corporate`):** con `amortizationSchedule`, `residualPct` y `cashflowsAfter`, el CLI genera `cashflows` y exige que las cuotas sumen el residual. `couponTnaPct` va en % (`8.25`). `recordDateLagBdays` / `recordDateLagCalendarDays` solo con el prospecto; por defecto, el hábil anterior al pago. Las ONs con cronograma se pueden cargar en Cartera; las demás se valúan como bullet.
+- **Comparables EM (`em_comparables.json`):** al revisar calificaciones, actualizar `ratings`, `outlooks`, `outlook` (mayoritaria) y `ratingsAsOf`; al cambiar TIR o EMBI, `yieldsAsOf`.
 - **Unidades del REM:** todo en %, como `rem_defaults.json` (`2.5` = 2,5%). CSV: `month,inflationPct,tamarTnaPct,devalPct` o `month,inflationPct,tamarTnaPct,fxLevelA3500` (12 meses consecutivos). Con niveles, `d_m = E_m / E_{m−1} − 1` y `E_0` = A3500 vigente.
 - **Specs de bonos:** tasas y márgenes en decimal como el catálogo (`couponRateAnnual: 0.295`, `spreadTNA: 0.04`); `issueTem` en % (`2.35`). Las fechas de flujo quedan contractuales (los motores aplican Following al valuar); el CLI muestra la fecha de pago Following de cada flujo.
 - `.github/workflows/freshness-check.yml` corre `catalog:validate` y `rem:check` el día 10 de cada mes (y a demanda), sin afectar el CI de los PR.

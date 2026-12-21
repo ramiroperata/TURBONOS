@@ -1,4 +1,5 @@
 import { resolveRecordDateLag } from "@/engine/couponCutEngine";
+import { corporateToBondCatalogItem } from "@/lib/corporateBonds";
 import type {
   BaseCashFlow,
   BondCatalogItem,
@@ -202,6 +203,23 @@ export function validateCorporateEntry(c: CorporateBondItem): string[] {
     errors.push(`${t}: residual fuera de (0, 100].`);
   }
   if (c.law !== "NY" && c.law !== "ARG") errors.push(`${t}: ley inválida.`);
+  if (!c.cashflows || errors.length > 0) return errors;
+
+  // Con cronograma: las mismas reglas que un soberano hard dollar, más la renta contra el cupón.
+  if (c.residualPct === undefined) errors.push(`${t}: con flujos cargados falta residualPct.`);
+  errors.push(...validateBondCatalogItem(corporateToBondCatalogItem(c)));
+  for (const cf of c.cashflows) {
+    if (cf.residualBefore === undefined) {
+      errors.push(`${t}: falta residualBefore el ${cf.date}.`);
+      continue;
+    }
+    const expected = (cf.residualBefore * c.couponTnaPct) / 100 / c.paymentsPerYear;
+    // El margen cubre ACT/365 y un primer cupón corto; atrapa renta cargada sobre el nominal original.
+    const isFirstCoupon = cf === c.cashflows[0] && c.issueDate !== undefined;
+    if (!isFirstCoupon && Math.abs((cf.interest ?? 0) - expected) > expected * 0.03 + 1e-6) {
+      errors.push(`${t}: la renta del ${cf.date} es ${cf.interest} y el cupón da ${expected.toFixed(4)}.`);
+    }
+  }
   return errors;
 }
 

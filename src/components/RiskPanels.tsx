@@ -10,9 +10,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import emComparablesData from "@/data/em_comparables.json";
 import historyAnchorsData from "@/data/history_anchors.json";
-import type { BondValuation, CaucionRates, UstCurvePoint } from "@/types/turbonos";
+import type { BondValuation, CaucionRates, CurveFitResult, UstCurvePoint } from "@/types/turbonos";
 import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import {
   DEFAULT_EXIT_YIELDS,
@@ -29,6 +28,7 @@ import {
   leverageGrid,
 } from "@/engine/leverageEngine";
 import { CaucionTakerBreakdown, CaucionTakerMarginField, useCaucionTakerMargin } from "./CaucionTakerMargin";
+import { EmComparablesPanel } from "./EmComparablesPanel";
 import { NumericInput } from "./NumericInput";
 
 const DEFAULT_UST_CURVE = (historyAnchorsData as { ustCurve: UstCurvePoint[] }).ustCurve;
@@ -58,10 +58,12 @@ function medianNum(vals: number[]): number | null {
 export function DistressedPanel({
   valuations,
   ustCurve,
+  sovereignNyCurve,
   onSelectBond,
 }: {
   valuations: BondValuation[];
   ustCurve?: UstCurvePoint[];
+  sovereignNyCurve?: CurveFitResult;
   onSelectBond: (ticker: string) => void;
 }) {
   const [terms, setTerms] = useState<RestructuringTerms>(DEFAULT_RESTRUCTURING);
@@ -408,64 +410,7 @@ export function DistressedPanel({
         </div>
       </section>
 
-      {/* Comparables emergentes y ratings de referencia */}
-      <section id="em-comparables-section" className={cardClass}>
-        <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-              Comparables soberanos emergentes y anclas por rating
-            </h3>
-            <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
-              {emComparablesData.asOfLabel}. Referencia para dimensionar a qué TIR podrían comprimir los soberanos si sube la nota.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 font-mono text-[11px] tabular-nums">
-            <span className="rounded border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-2 py-1 text-[var(--ink-primary)]">
-              ARG NY med.: <strong>{formatPct(argMedianNyTir, 2)}</strong>
-            </span>
-            <span className="rounded border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-2 py-1 text-[var(--ink-primary)]">
-              ARG Local med.: <strong>{formatPct(argMedianArgTir, 2)}</strong>
-            </span>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[660px] border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-                <th className="py-2 pl-3 pr-2 text-left">País</th>
-                <th className="px-2 py-2 text-left">Rating</th>
-                <th className={th}>EMBI ref.</th>
-                <th className={th}>TIR 5A</th>
-                <th className={th}>TIR 10A</th>
-                <th className={th}>Spread ARG NY vs 5A</th>
-                <th className="py-2 pl-3 pr-2 text-left">Nota</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-hairline)] tabular-nums">
-              {emComparablesData.peers.map((peer) => {
-                const spreadBps =
-                  argMedianNyTir !== null
-                    ? Math.round((argMedianNyTir - peer.yield5yPct) * 100)
-                    : null;
-                return (
-                  <tr key={peer.country} className="hover:bg-[var(--surface-subtle)]">
-                    <td className="py-2 pl-3 pr-2 font-semibold text-[var(--ink-primary)]">{peer.country}</td>
-                    <td className="px-2 py-2 font-mono text-[var(--brand-accent)]">{peer.rating}</td>
-                    <td className="px-2 py-2 text-right font-mono text-[var(--ink-secondary)]">{formatNumberAR(peer.embiBps, 0)} pb</td>
-                    <td className="px-2 py-2 text-right font-mono text-[var(--ink-primary)]">{formatPct(peer.yield5yPct, 1)}</td>
-                    <td className="px-2 py-2 text-right font-mono text-[var(--ink-secondary)]">{formatPct(peer.yield10yPct, 1)}</td>
-                    <td className={`px-2 py-2 text-right font-mono font-semibold ${spreadBps === null ? "text-[var(--ink-rail-muted)]" : spreadBps >= 0 ? "text-[var(--brand-accent)]" : "text-[var(--signal-pos)]"}`}>
-                      {spreadBps !== null ? `${spreadBps > 0 ? "+" : ""}${formatNumberAR(spreadBps, 0)} pb` : "—"}
-                    </td>
-                    <td className="py-2 pl-3 pr-2 text-[11px] text-[var(--ink-secondary)]">{peer.note}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <EmComparablesPanel argCurve={sovereignNyCurve} argMedianNyTir={argMedianNyTir} argMedianArgTir={argMedianArgTir} />
     </div>
   );
 }

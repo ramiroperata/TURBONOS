@@ -300,7 +300,7 @@ export function computePortfolioRiskAnalysis(params: {
     buildStressScenario({
       id: "embi_plus_300",
       label: "Riesgo país +300 pb",
-      description: "Suba paralela de +300 pb en TIR de Soberanos Hard Dollar y BOPREAL.",
+      description: "Suba paralela de +300 pb en TIR de Hard Dollar (soberanos y ONs) y BOPREAL.",
       holdings,
       valByTicker,
       fxMep,
@@ -312,7 +312,7 @@ export function computePortfolioRiskAnalysis(params: {
     buildStressScenario({
       id: "embi_minus_200",
       label: "Compresión riesgo país −200 pb",
-      description: "Baja paralela de −200 pb en TIR de Soberanos Hard Dollar y BOPREAL.",
+      description: "Baja paralela de −200 pb en TIR de Hard Dollar (soberanos y ONs) y BOPREAL.",
       holdings,
       valByTicker,
       fxMep,

@@ -196,6 +196,67 @@ export function couponDates(issueDate: string, maturityDate: string, frequencyPe
   return out.reverse();
 }
 
+/** ON con cronograma: la entrada de catalog:add --target corporate cuando trae amortizationSchedule. */
+export interface CorporateBondSpec extends Omit<CorporateBondItem, "residualPct" | "cashflows" | "dayCount"> {
+  residualPct: number;
+  dayCount: CatalogDayCount;
+  /** Cuotas de capital pendientes; tienen que sumar exactamente residualPct. */
+  amortizationSchedule: CatalogAmortizationStep[];
+  /** Se listan los cupones con fecha contractual posterior a esta fecha. */
+  cashflowsAfter: string;
+}
+
+export function isCorporateBondSpec(raw: unknown): raw is CorporateBondSpec {
+  return isRecord(raw) && Array.isArray(raw.amortizationSchedule);
+}
+
+/** Genera los flujos de la ON desde cupón, frecuencia y cuotas de capital, y la valida. */
+export function buildCorporateBondItem(
+  spec: CorporateBondSpec
+): { ok: true; item: CorporateBondItem } | { ok: false; errors: string[] } {
+  const { amortizationSchedule: schedule, cashflowsAfter, ...header } = spec;
+  const t = spec.ticker || "(sin ticker)";
+  const errors = validateCorporateEntry(header);
+  const freq = ([1, 2, 4, 12] as const).find((f) => f === spec.paymentsPerYear);
+  if (freq === undefined) errors.push(`${t}: frecuencia inválida (1, 2, 4 o 12).`);
+  if (spec.dayCount !== "30/360" && spec.dayCount !== "ACT/365") errors.push(`${t}: base inválida (ACT/365 o 30/360).`);
+  if (spec.couponTnaPct > 0 && spec.couponTnaPct < 0.5) {
+    errors.push(`${t}: couponTnaPct va en % (8.25 = 8,25%); ${spec.couponTnaPct} parece una fracción.`);
+  }
+  if (!isValidIsoDate(cashflowsAfter)) errors.push(`${t}: cashflowsAfter inválida (${String(cashflowsAfter)}).`);
+  if (spec.issueDate !== undefined && !isValidIsoDate(spec.issueDate)) errors.push(`${t}: emisión inválida.`);
+  if (errors.length > 0 || freq === undefined) return { ok: false, errors };
+
+  const start = spec.issueDate !== undefined && spec.issueDate > cashflowsAfter ? spec.issueDate : cashflowsAfter;
+  const dates = couponDates(start, spec.maturityDate, freq);
+  const amortByDate = new Map<string, number>();
+  for (const step of schedule) {
+    if (!dates.includes(step.date)) errors.push(`${t}: la amortización del ${step.date} no cae en una fecha de cupón pendiente.`);
+    if (!(Number.isFinite(step.amount) && step.amount > 0)) errors.push(`${t}: amortización inválida el ${step.date}.`);
+    if (amortByDate.has(step.date)) errors.push(`${t}: amortización repetida el ${step.date}.`);
+    amortByDate.set(step.date, step.amount);
+  }
+  const sum = round(schedule.reduce((a, s) => a + s.amount, 0), 6);
+  if (Math.abs(sum - spec.residualPct) > 1e-6) {
+    errors.push(`${t}: las amortizaciones suman ${sum} y el residual es ${spec.residualPct}.`);
+  }
+  if (errors.length > 0) return { ok: false, errors };
+
+  const anchorDay = Number(spec.maturityDate.slice(8, 10));
+  let residual = spec.residualPct;
+  const cashflows = dates.map((d): BaseCashFlow => {
+    const regularStart = addMonthsContractual(d, -12 / freq, anchorDay);
+    const accrualStart = spec.issueDate !== undefined && spec.issueDate > regularStart ? spec.issueDate : regularStart;
+    const interest = (spec.couponTnaPct / 100) * accrualFraction(spec.dayCount, accrualStart, d) * residual;
+    const flow = familyFlow("HARD_DOLLAR", d, round(interest, 6), amortByDate.get(d) ?? 0, residual);
+    residual = round(residual - (amortByDate.get(d) ?? 0), 6);
+    return flow;
+  });
+  const item: CorporateBondItem = { ...header, cashflows };
+  const integrity = validateCorporateEntry(item);
+  return integrity.length > 0 ? { ok: false, errors: integrity } : { ok: true, item };
+}
+
 function cerLookup(series: BuildBondOptions["cerSeries"], date: string): number | null {
   if (!series) return null;
   if (Array.isArray(series)) {
@@ -822,11 +883,15 @@ function inlineObject(o: object): string {
   // couponTnaPct se escribe siempre con decimal (9.0), como en el archivo.
   const lit = (k: string, v: unknown) =>
     k === "couponTnaPct" && typeof v === "number" && Number.isInteger(v) ? `${v}.0` : JSON.stringify(v);
-  const parts = Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}: ${lit(k, v)}`);
+  // El cronograma va un flujo por línea para que los diffs se lean.
+  const flows = (v: unknown[]) => `[\n${v.map((f) => `        ${JSON.stringify(f)}`).join(",\n")}\n      ]`;
+  const parts = Object.entries(o).map(
+    ([k, v]) => `${JSON.stringify(k)}: ${k === "cashflows" && Array.isArray(v) ? flows(v) : lit(k, v)}`
+  );
   return `{ ${parts.join(", ")} }`;
 }
 
-/** corporate_bonds_catalog.json: metadata expandida y una ON por línea. */
+/** corporate_bonds_catalog.json: metadata expandida, una ON por línea y su cronograma debajo. */
 export function serializeCorporateCatalog(file: { _metadata?: Record<string, unknown>; bonds: CorporateBondItem[] }): string {
   const meta = file._metadata
     ? `  "_metadata": ${JSON.stringify(file._metadata, null, 2).replace(/\n/g, "\n  ")},\n`

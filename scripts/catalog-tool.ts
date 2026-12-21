@@ -11,7 +11,9 @@
 import path from "node:path";
 import {
   buildBondCatalogItem,
+  buildCorporateBondItem,
   cerBaseDateFor,
+  isCorporateBondSpec,
   isPrimaryAuctionCallLike,
   parseCatalogBondSpec,
   pruneExpiredBonds,
@@ -138,7 +140,28 @@ async function runAdd(args: ParsedArgs): Promise<number> {
       const res = upsertSimpleEntries(all.provincial, entries as ProvincialBondItem[], { force, otherCatalogs: others });
       return finishSimple(res, dryRun, () => writeTextFile(FILES.provincial, serializeCatalogJson(res.entries)));
     }
-    const res = upsertSimpleEntries(all.corporate.bonds, entries as CorporateBondItem[], { force, otherCatalogs: others });
+    const corporate: CorporateBondItem[] = [];
+    const specErrors: string[] = [];
+    for (const entry of entries as CorporateBondItem[]) {
+      if (!isCorporateBondSpec(entry)) {
+        corporate.push(entry);
+        continue;
+      }
+      const built = buildCorporateBondItem(entry);
+      if (!built.ok) {
+        specErrors.push(...built.errors);
+        continue;
+      }
+      corporate.push(built.item);
+      const flows = built.item.cashflows ?? [];
+      console.log(`${built.item.ticker} · ${built.item.issuer} · ${flows.length} flujos, residual ${built.item.residualPct}`);
+    }
+    if (specErrors.length > 0) {
+      console.error(`No se escribe nada: ${specErrors.length} error(es).`);
+      for (const e of specErrors) console.error(`  · ${e}`);
+      return 1;
+    }
+    const res = upsertSimpleEntries(all.corporate.bonds, corporate, { force, otherCatalogs: others });
     return finishSimple(res, dryRun, () =>
       writeTextFile(FILES.corporate, serializeCorporateCatalog({ ...all.corporate, bonds: res.entries }))
     );

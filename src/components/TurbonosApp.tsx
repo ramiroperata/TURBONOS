@@ -60,6 +60,7 @@ import { getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
 import { buildQuoteQualityMap } from "@/lib/quoteMid";
 import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
+import { corporateBondsWithSchedule } from "@/lib/corporateBonds";
 import treasuryAuctionsData from "@/data/treasury_auctions.json";
 import outstandingUsdData from "@/data/outstanding_usd.json";
 import rofexDefaultsData from "@/data/rofex_defaults.json";
@@ -180,6 +181,8 @@ const PROVINCIALES_CATALOG = provincialesCatalogData as ProvincialBondItem[];
 const CORPORATE_BONDS_CATALOG = (
   corporateBondsCatalogData as { bonds: CorporateBondItem[] }
 ).bonds;
+/** ONs con cronograma verificado: las únicas que se pueden cargar en Cartera. */
+const CORPORATE_PORTFOLIO_CATALOG = corporateBondsWithSchedule(CORPORATE_BONDS_CATALOG);
 const TREASURY_AUCTIONS = (
   treasuryAuctionsData as { auctions: TreasuryAuction[] }
 ).auctions;
@@ -1008,6 +1011,41 @@ export function TurbonosApp({
     ]
   );
 
+  // Cartera suma las ONs a los soberanos; el resto de las vistas sigue con su propio catálogo.
+  const portfolioUniverse = useMemo(() => {
+    const corpQuotes = marketExtra?.corpQuotes ?? {};
+    return {
+      catalog: [...catalog, ...CORPORATE_PORTFOLIO_CATALOG],
+      quotes: { ...corpQuotes, ...quotes },
+      valuations: [
+        ...valuations,
+        ...valuateCatalog({
+          catalog: CORPORATE_PORTFOLIO_CATALOG,
+          rem: effectiveRem,
+          globalScenario: deferredGlobalScenario,
+          overridesByTicker: {},
+          quotes: corpQuotes,
+          priceMode: "mid",
+          valuationDateISO,
+          usdPriceBasis,
+          discountCurve: discountTermStructure,
+          marketSession,
+        }),
+      ],
+    };
+  }, [
+    catalog,
+    marketExtra,
+    quotes,
+    valuations,
+    effectiveRem,
+    deferredGlobalScenario,
+    valuationDateISO,
+    usdPriceBasis,
+    discountTermStructure,
+    marketSession,
+  ]);
+
   const effectiveEmbiBps = useMemo(() => {
     if (marketExtra?.embiBps != null) return marketExtra.embiBps;
     const nySpreads = Object.entries(ustSpreads)
@@ -1750,9 +1788,9 @@ export function TurbonosApp({
             <PortfolioView
               positions={portfolioPositions}
               trades={portfolioTrades}
-              catalog={catalog}
-              valuations={valuations}
-              quotes={quotes}
+              catalog={portfolioUniverse.catalog}
+              valuations={portfolioUniverse.valuations}
+              quotes={portfolioUniverse.quotes}
               liveFx={liveFx}
               valuationDateISO={valuationDateISO}
               rem={effectiveRem}

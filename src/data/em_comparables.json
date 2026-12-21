@@ -1,9 +1,35 @@
 {
-  "asOfLabel": "Referencia periódica editable (no es cotización en vivo)",
+  "asOfLabel": "TIR y EMBI de los países son valores orientativos, sin fuente registrada: no son cotizaciones en vivo, y el spread en pb depende de ellos",
+  "yieldsAsOf": "2026-12-20",
+  "argentina": {
+    "ratings": {
+      "sp": "B-",
+      "moodys": "B3",
+      "fitch": "B-"
+    },
+    "outlooks": {
+      "sp": "Estable",
+      "moodys": "Positiva",
+      "fitch": "Estable"
+    },
+    "outlook": "Estable",
+    "ratingsAsOf": "2026-12-21"
+  },
   "peers": [
     {
       "country": "Ecuador",
-      "rating": "CCC+",
+      "ratings": {
+        "sp": "B",
+        "moodys": "Caa1",
+        "fitch": "B-"
+      },
+      "outlooks": {
+        "sp": "Estable",
+        "moodys": "Estable",
+        "fitch": "Estable"
+      },
+      "outlook": "Estable",
+      "ratingsAsOf": "2026-12-21",
       "embiBps": 1150,
       "yield5yPct": 11.8,
       "yield10yPct": 11.2,
@@ -11,7 +37,18 @@
     },
     {
       "country": "El Salvador",
-      "rating": "B−",
+      "ratings": {
+        "sp": "B-",
+        "moodys": "B3",
+        "fitch": "B-"
+      },
+      "outlooks": {
+        "sp": "Estable",
+        "moodys": "Positiva",
+        "fitch": "Estable"
+      },
+      "outlook": "Estable",
+      "ratingsAsOf": "2026-12-21",
       "embiBps": 560,
       "yield5yPct": 9.4,
       "yield10yPct": 9.6,
@@ -19,7 +56,18 @@
     },
     {
       "country": "Egipto",
-      "rating": "B−",
+      "ratings": {
+        "sp": "B",
+        "moodys": "B3",
+        "fitch": "B"
+      },
+      "outlooks": {
+        "sp": "Estable",
+        "moodys": "Positiva",
+        "fitch": "Estable"
+      },
+      "outlook": "Estable",
+      "ratingsAsOf": "2026-12-21",
       "embiBps": 540,
       "yield5yPct": 8.9,
       "yield10yPct": 10.1,
@@ -27,7 +75,18 @@
     },
     {
       "country": "Nigeria",
-      "rating": "B−",
+      "ratings": {
+        "sp": "B",
+        "moodys": "B3",
+        "fitch": "B"
+      },
+      "outlooks": {
+        "sp": "Estable",
+        "moodys": "Positiva",
+        "fitch": "Positiva"
+      },
+      "outlook": "Positiva",
+      "ratingsAsOf": "2026-12-21",
       "embiBps": 510,
       "yield5yPct": 8.6,
       "yield10yPct": 9.5,
@@ -35,7 +94,18 @@
     },
     {
       "country": "Turquía",
-      "rating": "BB−",
+      "ratings": {
+        "sp": "BB-",
+        "moodys": "Ba3",
+        "fitch": "BB-"
+      },
+      "outlooks": {
+        "sp": "Estable",
+        "moodys": "Estable",
+        "fitch": "Estable"
+      },
+      "outlook": "Estable",
+      "ratingsAsOf": "2026-12-21",
       "embiBps": 280,
       "yield5yPct": 6.4,
       "yield10yPct": 7.2,
@@ -43,7 +113,18 @@
     },
     {
       "country": "Brasil",
-      "rating": "BB",
+      "ratings": {
+        "sp": "BB",
+        "moodys": "Ba1",
+        "fitch": "BB"
+      },
+      "outlooks": {
+        "sp": "Estable",
+        "moodys": "Estable",
+        "fitch": "Estable"
+      },
+      "outlook": "Estable",
+      "ratingsAsOf": "2026-12-21",
       "embiBps": 210,
       "yield5yPct": 5.6,
       "yield10yPct": 6.5,
