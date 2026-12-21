@@ -3,20 +3,73 @@
 import { useMemo, useState } from "react";
 import { Gavel } from "lucide-react";
 import type { BondValuation, TreasuryAuction } from "@/types/turbonos";
+import type { PrimaryAuctionContext } from "@/engine/primaryAuctionEngine";
+import { UpcomingAuctionPanel } from "./UpcomingAuctionPanel";
 import { computeAuctionAnalytics } from "@/engine/auctionEngine";
 import { formatNumberAR, formatShortDateAR } from "@/lib/format";
 
 interface AuctionPanelProps {
   auctions: TreasuryAuction[];
   valuations: BondValuation[];
+  primaryAuctionContext: PrimaryAuctionContext | null;
   onSelectBond: (ticker: string) => void;
 }
+
+type AuctionTab = "UPCOMING" | "HISTORY";
 
 export function AuctionPanel({
   auctions,
   valuations,
+  primaryAuctionContext,
   onSelectBond,
 }: AuctionPanelProps) {
+  const [tab, setTab] = useState<AuctionTab>(primaryAuctionContext ? "UPCOMING" : "HISTORY");
+  const active: AuctionTab = primaryAuctionContext ? tab : "HISTORY";
+
+  return (
+    <div className="space-y-2">
+      <div
+        className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
+        role="tablist"
+        aria-label="Licitaciones del Tesoro"
+      >
+        {(
+          [
+            ["UPCOMING", "Próxima Licitación"],
+            ["HISTORY", "Histórico de Licitaciones"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={active === id}
+            disabled={id === "UPCOMING" && !primaryAuctionContext}
+            onClick={() => setTab(id)}
+            className={`cursor-pointer rounded-md px-3 py-1 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              active === id
+                ? "bg-[var(--surface-elevated)] text-[var(--brand-accent)] shadow-[var(--shadow-card)]"
+                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {active === "UPCOMING" && primaryAuctionContext ? (
+        <UpcomingAuctionPanel context={primaryAuctionContext} valuations={valuations} onSelectBond={onSelectBond} />
+      ) : (
+        <HistoricalAuctions auctions={auctions} valuations={valuations} onSelectBond={onSelectBond} />
+      )}
+    </div>
+  );
+}
+
+function HistoricalAuctions({
+  auctions,
+  valuations,
+  onSelectBond,
+}: Omit<AuctionPanelProps, "primaryAuctionContext">) {
   const [selectedId, setSelectedId] = useState<string>(auctions[0]?.id ?? "");
 
   const activeAuction = useMemo(
@@ -32,14 +85,14 @@ export function AuctionPanel({
   if (!analytics) return null;
 
   return (
-    <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5 space-y-4">
+    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)] sm:p-5 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="flex items-center gap-2 text-sm font-bold tracking-tight text-slate-900">
-            <Gavel className="h-4 w-4 text-[#0F4C81]" />
+          <h3 className="flex items-center gap-2 text-sm font-bold tracking-tight text-[var(--ink-primary)]">
+            <Gavel className="h-4 w-4 text-[var(--brand-accent)]" />
             Última licitación del Tesoro
           </h3>
-          <p className="mt-0.5 text-xs font-medium text-slate-600">
+          <p className="mt-0.5 text-xs font-medium text-[var(--ink-secondary)]">
             {analytics.headline}
           </p>
         </div>
@@ -52,8 +105,8 @@ export function AuctionPanel({
               onClick={() => setSelectedId(a.id)}
               className={`rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
                 a.id === analytics.auction.id
-                  ? "border-[#0F4C81] bg-[#0F4C81] text-white"
-                  : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                  ? "border-[var(--brand-accent)] bg-[var(--brand-soft)] text-[var(--brand-accent)]"
+                  : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
               {a.label}
@@ -64,31 +117,31 @@ export function AuctionPanel({
 
       {/* KPIs */}
       <div className="grid grid-cols-3 gap-2.5 font-mono tabular-nums">
-        <div className="rounded-lg border border-slate-200/80 bg-slate-50/60 px-3 py-2">
-          <div className="font-sans text-[10px] uppercase tracking-wider text-slate-400">
+        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2">
+          <div className="font-sans text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
             Adjudicado
           </div>
-          <div className="text-sm font-bold text-slate-900">
+          <div className="text-sm font-bold text-[var(--ink-primary)]">
             ${formatNumberAR(analytics.auction.awardedBillionsArs, 2)} bill.
           </div>
         </div>
-        <div className="rounded-lg border border-slate-200/80 bg-slate-50/60 px-3 py-2">
-          <div className="font-sans text-[10px] uppercase tracking-wider text-slate-400">
+        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2">
+          <div className="font-sans text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
             Rollover
           </div>
           <div
             className={`text-sm font-bold ${
-              analytics.rolloverPct >= 100 ? "text-emerald-700" : "text-slate-900"
+              analytics.rolloverPct >= 100 ? "text-[var(--signal-pos)]" : "text-[var(--ink-primary)]"
             }`}
           >
             {formatNumberAR(analytics.rolloverPct, 0)}%
           </div>
         </div>
-        <div className="rounded-lg border border-slate-200/80 bg-slate-50/60 px-3 py-2">
-          <div className="font-sans text-[10px] uppercase tracking-wider text-slate-400">
+        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2">
+          <div className="font-sans text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
             Bid-to-Cover
           </div>
-          <div className="text-sm font-bold text-[#0F4C81]">
+          <div className="text-sm font-bold text-[var(--brand-accent)]">
             {formatNumberAR(analytics.bidToCover, 2)}x
           </div>
         </div>
@@ -96,7 +149,7 @@ export function AuctionPanel({
 
       {/* Barra apilada horizontal de mix */}
       <div className="space-y-1.5">
-        <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+        <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
           {analytics.mixByFamily.map((m) => (
             <div
               key={m.family}
@@ -106,7 +159,7 @@ export function AuctionPanel({
             />
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--ink-secondary)]">
           {analytics.mixByFamily.map((m) => (
             <span key={m.family} className="inline-flex items-center gap-1.5">
               <span
@@ -114,7 +167,7 @@ export function AuctionPanel({
                 style={{ backgroundColor: m.color }}
               />
               {m.label}{" "}
-              <strong className="font-mono text-slate-800">
+              <strong className="font-mono text-[var(--ink-primary)]">
                 {formatNumberAR(m.sharePct, 0)}%
               </strong>
             </span>
@@ -126,7 +179,7 @@ export function AuctionPanel({
       <div className="overflow-x-auto">
         <table className="w-full min-w-[620px] border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-slate-200 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            <tr className="border-b border-[var(--border-hairline)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
               <th className="py-2 pr-2">Instrumento</th>
               <th className="py-2 px-2 text-right">Adjudicado</th>
               <th className="py-2 px-2 text-right">Corte</th>
@@ -157,16 +210,16 @@ function FragmentGroup({
 }) {
   return (
     <>
-      <tr className="border-t border-slate-200 bg-slate-50/70">
-        <td colSpan={4} className="py-1.5 px-2 font-sans text-[11px] text-slate-600">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+      <tr className="border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
+        <td colSpan={4} className="py-1.5 px-2 font-sans text-[11px] text-[var(--ink-secondary)]">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
             <span
               className="h-2 w-2 rounded-[2px]"
               style={{ backgroundColor: group.color }}
             />
             {group.label}
           </span>
-          <span className="ml-2 font-mono text-[10px] text-slate-500">
+          <span className="ml-2 font-mono text-[10px] text-[var(--ink-muted)]">
             ${formatNumberAR(group.awardedBillionsArs, 2)} bill. ·{" "}
             {formatNumberAR(group.sharePct, 0)}% {group.rateNote}
           </span>
@@ -176,23 +229,23 @@ function FragmentGroup({
         <tr
           key={row.ticker}
           onClick={() => onSelectBond(row.ticker)}
-          className="cursor-pointer border-t border-slate-100 transition-colors hover:bg-slate-50"
+          className="cursor-pointer border-t border-[var(--border-hairline)] transition-colors hover:bg-[var(--surface-subtle)]"
         >
           <td className="py-2 pr-2 pl-4">
-            <span className="font-bold text-slate-900">{row.ticker}</span>
-            <span className="ml-2 font-sans text-[11px] text-slate-400">
+            <span className="font-bold text-[var(--ink-primary)]">{row.ticker}</span>
+            <span className="ml-2 font-sans text-[11px] text-[var(--ink-muted)]">
               {formatShortDateAR(row.maturityDate)}
             </span>
           </td>
-          <td className="py-2 px-2 text-right text-slate-700">
+          <td className="py-2 px-2 text-right text-[var(--ink-secondary)]">
             ${formatNumberAR(row.awardedBillionsArs, 2)} bill.
           </td>
-          <td className="py-2 px-2 text-right font-bold text-slate-900">
+          <td className="py-2 px-2 text-right font-bold text-[var(--ink-primary)]">
             {row.cutoffDisplayLabel}
           </td>
           <td className="py-2 pl-2 text-right">
             {row.isNew ? (
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-sans text-[10px] font-medium text-slate-500">
+              <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 font-sans text-[10px] font-medium text-[var(--ink-muted)]">
                 nueva
               </span>
             ) : row.vsMarketBps !== null ? (
@@ -200,21 +253,21 @@ function FragmentGroup({
                 <strong
                   className={
                     row.vsMarketBps > 0
-                      ? "text-emerald-700"
+                      ? "text-[var(--signal-pos)]"
                       : row.vsMarketBps < 0
-                        ? "text-rose-700"
-                        : "text-slate-600"
+                        ? "text-[var(--signal-neg)]"
+                        : "text-[var(--ink-secondary)]"
                   }
                 >
                   {row.vsMarketBps > 0 ? "+" : ""}
                   {Math.round(row.vsMarketBps)} pb
                 </strong>
-                <span className="text-[10px] text-slate-400">
+                <span className="text-[10px] text-[var(--ink-muted)]">
                   {formatNumberAR(row.secondaryRatePct ?? 0, 2)}%
                 </span>
               </span>
             ) : (
-              <span className="text-slate-400">—</span>
+              <span className="text-[var(--ink-muted)]">—</span>
             )}
           </td>
         </tr>

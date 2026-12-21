@@ -26,6 +26,7 @@ import { AuctionPanel } from "./AuctionPanel";
 import { UpcomingCouponCutsPanel, allProjectedFlows } from "./CouponCut";
 import { listUpcomingCouponCuts } from "@/engine/couponCutEngine";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
+import type { PrimaryAuctionContext } from "@/engine/primaryAuctionEngine";
 
 interface MaturitiesViewProps {
   analytics: MaturitiesAnalytics;
@@ -34,6 +35,8 @@ interface MaturitiesViewProps {
   onSelectBond: (ticker: string) => void;
   auctions?: TreasuryAuction[];
   valuations?: BondValuation[];
+  /** Insumos del comparador de la próxima licitación (null: solo histórico). */
+  primaryAuctionContext?: PrimaryAuctionContext | null;
 }
 
 type PaymentTypeFilter = "ALL" | "COUPON" | "AMORT";
@@ -53,6 +56,7 @@ export function MaturitiesView({
   onSelectBond,
   auctions,
   valuations,
+  primaryAuctionContext,
 }: MaturitiesViewProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [familyFilter, setFamilyFilter] = useState("ALL");
@@ -295,6 +299,7 @@ export function MaturitiesView({
         <AuctionPanel
           auctions={auctions}
           valuations={valuations}
+          primaryAuctionContext={primaryAuctionContext ?? null}
           onSelectBond={onSelectBond}
         />
       )}

@@ -1555,3 +1555,158 @@ export interface SyntheticTradeSizing {
   projectedProfitUsd: number | null;
 }
 
+
+// ─── Comparador de licitación primaria vs curva secundaria ───────────────────
+
+/** Reapertura de un ticker del catálogo o emisión nueva (bono sintético cupón cero). */
+export type AuctionInstrumentMode = "REOPENING" | "NEW_ISSUE";
+/** Suscripción en efectivo o por canje con precio de tabla. */
+export type AuctionEntryType = "CASH" | "SWAP";
+/** Cómo se cargó la oferta: precio c/100 VN, precio c/1.000 VN o tasa nativa. */
+export type AuctionBidInputMode = "PRICE_PER_100" | "PRICE_PER_1000" | "RATE";
+export type AuctionFamily = "FIXED" | "CER" | "TAMAR" | "DOLLAR_LINKED";
+
+export interface PrimaryAuctionItem {
+  id: string;
+  label: string;
+  mode: AuctionInstrumentMode;
+  entryType: AuctionEntryType;
+  family: AuctionFamily;
+  /** Ticker del catálogo que se reabre (REOPENING). */
+  reopeningTicker?: string;
+  /** Obligatorio en NEW_ISSUE; en REOPENING se hereda del catálogo. */
+  maturityDate?: string;
+  /** Pago final c/100 VN de una emisión nueva (default 100; en CER, en términos reales). */
+  finalPaymentPer100VN?: number;
+  /** CER base de una emisión nueva; si falta, CER(liquidación − 10 hábiles) con la regla oficial. */
+  cerBase?: number;
+  /** Margen sobre TAMAR de una emisión nueva, en % TNA (4 = 4,00%). */
+  tamarSpreadTNA?: number;
+  bidInputMode: AuctionBidInputMode;
+  /**
+   * Oferta: precio en la escala de bidInputMode o tasa nativa (%): TEM para FIXED,
+   * TIR real para CER, TEA para TAMAR y TIR en USD para DOLLAR_LINKED.
+   */
+  bidValue: number;
+  /** SWAP: ticker que se entrega. */
+  deliveredTicker?: string;
+  /** SWAP: precio de tabla del título entregado, c/100 VN. */
+  tablePricePer100VN?: number;
+}
+
+export interface PrimaryAuctionCall {
+  schemaVersion: 1;
+  title: string;
+  auctionDate: string;
+  /** Default: auctionDate + 2 días hábiles AR. */
+  settlementDate: string;
+  /** Comisión de suscripción primaria en % (0,25 = 0,25%), dentro de [0, 5]. */
+  primaryCommissionPct: number;
+  /** Override manual de la caución de fondeo (% TNA). */
+  fundingCaucionTNA?: number;
+  items: PrimaryAuctionItem[];
+}
+
+export type AuctionBenchmarkSource = "SECONDARY_ASK" | "CURVE_FALLBACK" | "CURVE_INTERPOLATED";
+export type AuctionSignal = "CONVIENE" | "NEUTRO" | "CARO";
+export type AuctionFundingSource = "MANUAL" | "CAUCION_1D" | "CAUCION_7D" | "CURVE_SHORT";
+
+export type AuctionWarningCode =
+  | "CURVE_DEGRADED"
+  | "EXTRAPOLATED"
+  | "QUOTE_WIDE"
+  | "QUOTE_FALLBACK"
+  | "NON_POSITIVE_FUNDING_DAYS"
+  | "FUNDING_CURVE_FALLBACK"
+  | "FUNDING_ESTIMATED"
+  | "COUPON_CUT"
+  | "DELIVERED_QUOTE"
+  | "TAMAR_SPREAD_DEFAULT";
+
+export interface AuctionWarning {
+  code: AuctionWarningCode;
+  message: string;
+}
+
+export interface AuctionFundingResolution {
+  /** Tasa de fondeo % TNA (ACT/365). */
+  tnaPct: number;
+  source: AuctionFundingSource;
+  /** Días corridos entre la liquidación T+1 del secundario y la de la licitación. */
+  days: number;
+  /** 1 + r · días / 365. */
+  factor: number;
+  warnings: AuctionWarning[];
+}
+
+/** Tasa nativa más sus expresiones TEA y TEM (TEM solo en FIXED). */
+export interface AuctionRateSet {
+  nativePct: number;
+  teaPct: number;
+  temPct: number | null;
+}
+
+interface AuctionEvaluationBase {
+  itemId: string;
+  label: string;
+  family: AuctionFamily;
+  mode: AuctionInstrumentMode;
+  /** Ticker reabierto o identificador sintético de la emisión nueva. */
+  ticker: string;
+  maturityDate: string;
+  /** Días corridos de la liquidación de la licitación al vencimiento ajustado. */
+  daysToMaturity: number;
+  /** Días desde la liquidación T+1 del secundario (para ubicar la oferta sobre la curva). */
+  daysFromSecondarySettlement: number;
+  bidPricePer100: number;
+  bidPricePer1000: number;
+  bidRate: AuctionRateSet | null;
+  benchmarkSource: AuctionBenchmarkSource;
+  quoteStatus: QuoteQualityStatus | null;
+  /** Precio de referencia del secundario (Ask o curva) en T+1, c/100 VN. */
+  benchmarkPricePer100: number;
+  secondaryCostPct: number;
+  primaryCostPct: number;
+  funding: AuctionFundingResolution;
+  signal: AuctionSignal;
+  warnings: AuctionWarning[];
+}
+
+export interface CashAuctionEvaluation extends AuctionEvaluationBase {
+  entryType: "CASH";
+  breakevenPricePer100: number;
+  breakevenPricePer1000: number;
+  breakevenRate: AuctionRateSet | null;
+  /** (P_be − P_lic) / P_lic, en %. */
+  pickupPricePct: number;
+  premiumNativeBps: number | null;
+  premiumTeaBps: number | null;
+  premiumTemBps: number | null;
+}
+
+export interface SwapAuctionEvaluation extends AuctionEvaluationBase {
+  entryType: "SWAP";
+  deliveredTicker: string;
+  deliveredBidPer100: number;
+  deliveredPriceSource: "SECONDARY_BID" | "CURVE_FALLBACK";
+  tablePricePer100: number;
+  /** P_B^ref llevado a la liquidación de la licitación (× factor de fondeo). */
+  benchmarkPriceAtSettlementPer100: number;
+  /** VN de B recibidos por cada VN de A entregado. */
+  ratioVN: number;
+  /** Valor de vender A en T+1 y fondearlo hasta la licitación, c/100 VN de A. */
+  saleValuePer100: number;
+  /** Pickup del canje frente a vender A, en %. */
+  pickupPct: number;
+  maxBidPricePer100: number;
+  maxBidPricePer1000: number;
+  /** Tasa mínima equivalente a P_B,max. */
+  minBidRate: AuctionRateSet | null;
+  couponCutOnDelivered: boolean;
+}
+
+export type PrimaryAuctionEvaluation = CashAuctionEvaluation | SwapAuctionEvaluation;
+
+export type PrimaryAuctionItemResult =
+  | { ok: true; evaluation: PrimaryAuctionEvaluation }
+  | { ok: false; itemId: string; label: string; error: string };
