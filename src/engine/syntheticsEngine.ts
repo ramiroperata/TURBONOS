@@ -119,7 +119,7 @@ function formatContractLabel(symbol: string, maturityDate: string): string {
 }
 
 /**
- * Normaliza precios Dollar-Linked recibidos desde Data912:
+ * Normaliza precios Dollar-Linked recibidos del feed:
  * Si el precio viene expresado cada 100 VN en ARS (ej. ~$150.000 >> spotA3500 * 10),
  * lo divide por 100 para trabajar siempre en ARS por cada USD 1 de Valor Nominal.
  */

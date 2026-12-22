@@ -9,7 +9,7 @@ import type {
   RofexContractInput,
 } from "@/types/turbonos";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
-import { buildCaucionRates, fetchCaucionRows } from "@/lib/caucionesData";
+import { buildCaucionRates, fetchCaucionRows, fetchIolCaucionRates } from "@/lib/caucionesData";
 import { isIolLive } from "@/lib/iolClient";
 import { fetchIolQuotes } from "@/lib/iolQuotes";
 import { mergeProviderQuotes } from "@/lib/priceFeedResilience";
@@ -87,13 +87,14 @@ async function handleGet() {
   const fallbackTamar = rem.monthly[0]?.tamarTNA ?? 25.4;
 
   const today = getTodayBuenosAiresISO();
-  const [corpRes, caucionRes, embiRes, stocksRes, ustRes, iolCorpRes] = await Promise.allSettled([
+  const [corpRes, caucionRes, embiRes, stocksRes, ustRes, iolCorpRes, iolCaucionRes] = await Promise.allSettled([
     fetchJson("https://data912.com/live/arg_corp"),
     fetchCaucionRows({ next: { revalidate: 60 } }),
     fetchJson("https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais/ultimo"),
     fetchJson("https://data912.com/live/arg_stocks"),
     fetchUstCurve(today),
     isIolLive() ? fetchIolQuotes("corporate") : null,
+    isIolLive() ? fetchIolCaucionRates(today) : null,
   ]);
 
   const data912Corp =
@@ -112,10 +113,14 @@ async function handleGet() {
   ]);
   const corpQuotes = corp.quotes;
 
+  if (iolCaucionRes.status === "rejected") {
+    console.warn("[market-extra] Cauciones de IOL no disponibles:", String(iolCaucionRes.reason));
+  }
   const caucion = buildCaucionRates(
     caucionRes.status === "fulfilled" ? caucionRes.value : [],
     fallbackTamar,
-    today
+    today,
+    iolCaucionRes.status === "fulfilled" ? iolCaucionRes.value : null
   );
 
   let embiBps: number | null = null;

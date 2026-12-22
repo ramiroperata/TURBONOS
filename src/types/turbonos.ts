@@ -14,7 +14,7 @@ export type ScenarioSource = "REM" | "Global" | "Custom";
 
 /**
  * Contrato normalizado de cotización por ticker.
- * Independiente del proveedor (Data912 hoy, pyRofex en el futuro).
+ * Independiente del proveedor (Primary, IOL, Data912 o BYMA).
  */
 export interface MarketQuote {
   ticker: string;
@@ -1389,7 +1389,7 @@ export interface CaucionRates {
   d1Tna: number | null;
   d7Tna: number | null;
   d30Tna: number | null;
-  source: "argentinadatos" | "estimated";
+  source: "iol" | "argentinadatos" | "estimated";
 }
 
 export interface RofexContractInput {

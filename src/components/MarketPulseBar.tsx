@@ -125,14 +125,14 @@ function MarketPulseBarImpl({
         label="Cauc. 1d"
         title={
           caucion?.d7Tna != null
-            ? `Caución 1 día (${caucion.source}) · 7 días ${formatPct(caucion.d7Tna, 2)}`
-            : `Caución 1 día (${caucion?.source ?? "est."})`
+            ? `Caución 1 día (${CAUCION_SOURCE_LABEL[caucion.source]}) · 7 días ${formatPct(caucion.d7Tna, 2)}`
+            : `Caución 1 día (${caucion ? CAUCION_SOURCE_LABEL[caucion.source] : "sin dato"})`
         }
         value={caucion?.d1Tna != null ? formatPct(caucion.d1Tna, 2) : "—"}
         sub={
           caucion?.d7Tna != null
             ? `7d ${formatPct(caucion.d7Tna, 1)}`
-            : caucion?.source === "argentinadatos"
+            : caucion && caucion.source !== "estimated"
               ? "Live"
               : "Est."
         }
@@ -189,6 +189,12 @@ function MarketPulseBarImpl({
     </section>
   );
 }
+
+const CAUCION_SOURCE_LABEL: Record<CaucionRates["source"], string> = {
+  iol: "IOL",
+  argentinadatos: "ArgentinaDatos",
+  estimated: "estimada desde TAMAR",
+};
 
 const FEED_SOURCE_LABEL: Record<PriceSourceId, string> = {
   PRIMARY: "Primary",

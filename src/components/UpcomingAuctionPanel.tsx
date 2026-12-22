@@ -458,7 +458,7 @@ export function UpcomingAuctionPanel({ context, valuations, onSelectBond }: Upco
               {call.fundingCaucionTNA !== undefined
                 ? "(manual)"
                 : liveCaucion !== null
-                  ? `(${caucion?.source === "argentinadatos" ? "en vivo" : "estimada"})`
+                  ? `(${caucion?.source === "estimated" ? "estimada" : "en vivo"})`
                   : "(sin dato)"}
             </span>
           </span>

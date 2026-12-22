@@ -1211,7 +1211,7 @@ export function TurbonosApp({
         title={
           staleCount > 0
             ? `${staleCount} especie(s) del catálogo sin rueda o sin puntas hoy`
-            : "Fuente de precios en vivo (con fallback automático a BYMA Open Data)"
+            : "Fuentes de precios, en orden de prioridad"
         }
       >
         {feedSource === "data912+bymadata"

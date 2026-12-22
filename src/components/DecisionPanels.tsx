@@ -268,7 +268,12 @@ const COST_PRESETS: Array<{ id: string; label: string; costPerLegPct: number }> 
 ];
 
 /** Costo de referencia de la caución (arancel + derechos), en pp de TNA. Editable en el panel. */
-const CI_SOURCE_LABEL: Record<string, string> = { primary: "Primary", iol: "IOL", bymadata: "BYMA" };
+const CI_SOURCE_LABEL: Record<string, string> = {
+  primary: "Primary",
+  iol: "IOL",
+  bymadata: "BYMA",
+  data912: "Data912",
+};
 
 const DEFAULT_CAUCION_COST_TNA_PCT = 0.5;
 
@@ -385,7 +390,7 @@ export function CiVs24Calculator({
       const data = (await res.json()) as SettlementSpreadResponse;
       setSettlementFeed(data);
     } catch {
-      // Mantiene fallback Data912 24hs + paridad teórica
+      // Mantiene el precio de 24 hs de la app + paridad teórica
     } finally {
       setIsRefreshingFeed(false);
     }
@@ -403,7 +408,7 @@ export function CiVs24Calculator({
         const data = (await res.json()) as SettlementSpreadResponse;
         if (!cancelled) setSettlementFeed(data);
       } catch {
-        // Mantiene fallback Data912 24hs + paridad teórica
+        // Mantiene el precio de 24 hs de la app + paridad teórica
       }
     };
     void fetchSpread();
@@ -421,6 +426,7 @@ export function CiVs24Calculator({
   const activeFeed =
     settlementFeed?.ticker === selectedTicker ? settlementFeed : null;
   const liveQuote24 = quotes[selectedTicker] ?? null;
+  const source24 = CI_SOURCE_LABEL[liveQuote24?.quoteSource ?? ""];
 
   const market24Price = useMemo(
     () =>
@@ -563,7 +569,7 @@ export function CiVs24Calculator({
           </h3>
           <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
             Elegí un bono para cargar automáticamente su precio de mercado en 24 hs (y CI si el
-            libro está abierto en Primary / BYMA). Comprás CI al ask y vendés 24 hs al bid; CI cierra a las 16 hs.
+            libro está abierto en Primary, IOL o BYMA). Comprás CI al ask y vendés 24 hs al bid; CI cierra a las 16 hs.
           </p>
         </div>
 
@@ -574,10 +580,10 @@ export function CiVs24Calculator({
             </span>
           ) : (
             <span
-              title="Data912 solo publica 24 hs y el libro CI de BYMA no devolvió puntas activas en este horario (CI opera hasta 16 hs)."
+              title="Ninguna fuente devolvió puntas de CI en este horario (CI opera de 11 a 16 hs)."
               className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800"
             >
-              24 hs en vivo (Data912) · CI en paridad teórica
+              24 hs{source24 ? ` (${source24})` : ""} · CI en paridad teórica
             </span>
           )}
           <button

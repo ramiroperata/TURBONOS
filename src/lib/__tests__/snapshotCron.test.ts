@@ -24,13 +24,21 @@ const caucion = (
   };
 };
 const withoutVolume = pesos[0].ticker;
+/** Letra que solo viene en arg_notes / lebacs. */
+const LETRA = pesos.at(-1)!.ticker;
 
 describe("/api/cron/snapshot", () => {
   let saved: DailyMarketSnapshot | null;
   let cauciones: () => Response;
+  /** Respuesta por endpoint; undefined = la normal. */
+  let feeds: Partial<Record<"arg_bonds" | "arg_notes" | "public-bonds" | "lebacs", () => Response>>;
+  let calls: string[];
 
   beforeEach(() => {
     saved = null;
+    feeds = {};
+    calls = [];
+    cauciones = () => Response.json([caucion(1, 22.5)]);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-21T21:15:00Z"));
     vi.stubEnv("CRON_SECRET", "s");
@@ -39,7 +47,7 @@ describe("/api/cron/snapshot", () => {
     const row = (symbol: string, c: number, v: number) => ({ symbol, c, px_bid: c, px_ask: c, v });
     // Volumen decreciente: los últimos quedan bien afuera del top 20
     const bonds = [
-      ...pesos.map((b, i) => row(b.ticker, 100, b.ticker === withoutVolume ? 0 : 10_000_000 - i * 10_000)),
+      ...pesos.filter((b) => b.ticker !== LETRA).map((b, i) => row(b.ticker, 100, b.ticker === withoutVolume ? 0 : 10_000_000 - i * 10_000)),
       row("AL30", 90_000, 1000),
       row("AL30D", 60, 2000),
       row("AL30C", 58, 1000),
@@ -52,7 +60,11 @@ describe("/api/cron/snapshot", () => {
           if (cmd[0] === "HSET") saved = JSON.parse(cmd[3]) as DailyMarketSnapshot;
           return Response.json({ result: cmd[0] === "HMGET" ? [null] : [] });
         }
+        calls.push(url.split("/").at(-1)!);
+        const custom = feeds[url.split("/").at(-1) as keyof typeof feeds];
+        if (custom) return custom();
         if (url.endsWith("/live/arg_bonds")) return Response.json(bonds);
+        if (url.endsWith("/live/arg_notes")) return Response.json([row(LETRA, 110, 5_000)]);
         if (url.endsWith("/live/arg_stocks")) return Response.json([{ symbol: "GGAL", pct_change: -2.5 }]);
         if (url.endsWith("/finanzas/cauciones/ars")) return cauciones();
         if (url.endsWith("/riesgo-pais/ultimo")) return Response.json({ valor: 701 });
@@ -99,6 +111,70 @@ describe("/api/cron/snapshot", () => {
     const snap = await run();
     expect(snap.caucion1dTna).toBeNull();
     expect(snap.ggalPctChange).toBe(-2.5);
+  });
+
+  describe("reintentos y respaldo de precios", () => {
+    const down = () => new Response("", { status: 503 });
+    const byma = (symbol: string, trade: number) => () =>
+      Response.json({ data: [{ symbol, settlementType: "2", bidPrice: trade - 1, offerPrice: trade + 1, trade, volume: 900 }] });
+    const count = (name: string) => calls.filter((c) => c === name).length;
+    /** Corre el cron salteando las esperas entre intentos. */
+    const get = async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      vi.setSystemTime(new Date("2026-12-21T21:15:00Z"));
+      const pending = GET(new Request("https://x/api/cron/snapshot", { headers: { authorization: "Bearer s" } }));
+      await vi.advanceTimersByTimeAsync(20_000);
+      const res = await pending;
+      return { status: res.status, body: await res.json() };
+    };
+
+    it("con Data912 sano hace un solo intento y no consulta BYMA", async () => {
+      const { status, body } = await get();
+      expect(status).toBe(200);
+      expect(body.priceSources).toEqual(["DATA912"]);
+      expect([count("arg_bonds"), count("arg_notes"), count("public-bonds")]).toEqual([1, 1, 0]);
+    });
+
+    it("una falla pasajera se recupera reintentando", async () => {
+      let n = 0;
+      feeds.arg_notes = () =>
+        ++n < 3 ? down() : Response.json([{ symbol: LETRA, c: 111, px_bid: 110, px_ask: 112, v: 10 }]);
+      const { body } = await get();
+      expect(count("arg_notes")).toBe(3);
+      expect(body.priceSources).toEqual(["DATA912"]);
+      expect(saved!.bonds[LETRA].price).toBe(111);
+    });
+
+    it.each([
+      ["caído", down],
+      ["vacío", () => Response.json([])],
+    ])("si el listado de letras sigue %s, las completa BYMA", async (_name, response) => {
+      feeds.arg_notes = response;
+      feeds.lebacs = byma(LETRA, 105);
+      const { status, body } = await get();
+      expect(status).toBe(200);
+      expect(body.priceSources).toEqual(["DATA912", "BYMA"]);
+      expect(saved!.bonds[LETRA].price).toBe(105);
+      expect(saved!.bonds[pesos[1].ticker].price).toBe(100);
+    });
+
+    it("con Data912 caído entero guarda la rueda con BYMA", async () => {
+      feeds.arg_bonds = feeds.arg_notes = down;
+      feeds["public-bonds"] = byma(pesos[1].ticker, 98);
+      feeds.lebacs = byma(LETRA, 105);
+      const { status, body } = await get();
+      expect(status).toBe(200);
+      expect(body.priceSources).toEqual(["BYMA"]);
+      expect(saved!.bonds[pesos[1].ticker].price).toBe(98);
+    });
+
+    it("sin ninguna fuente responde 502 y no pisa lo guardado", async () => {
+      feeds.arg_bonds = feeds.arg_notes = down;
+      const { status, body } = await get();
+      expect(status).toBe(502);
+      expect(body.details).toHaveLength(2);
+      expect(saved).toBeNull();
+    });
   });
 });
 

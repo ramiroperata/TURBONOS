@@ -1,11 +1,13 @@
 import { addArgBusinessDays, subArgBusinessDays } from "@/lib/calendarAR";
+import { fetchIol } from "@/lib/iolClient";
 import type { CaucionRates } from "@/types/turbonos";
 
 /**
- * Curva de cauciones colocadoras en pesos (ArgentinaDatos, tomada de IOL), compartida por
- * /api/market-extra y /api/cron/snapshot.
+ * Curva de cauciones colocadoras en pesos, compartida por /api/market-extra y
+ * /api/cron/snapshot. Con la rueda abierta sale del libro de IOL; si no, de ArgentinaDatos,
+ * que la toma de IOL.
  *
- * Después del cierre la fuente ya muestra la rueda siguiente (`fechaOperacion` = próximo
+ * ArgentinaDatos: después del cierre la fuente ya muestra la rueda siguiente (`fechaOperacion` = próximo
  * día hábil), y puede quedar congelada varios días: por eso siempre se controla la fecha.
  */
 export const CAUCIONES_ARS_URL = "https://api.argentinadatos.com/v1/finanzas/cauciones/ars";
@@ -78,28 +80,136 @@ function deepest(rows: CaucionRow[]): number | null {
   return rows.reduce<CaucionRow | null>((best, r) => (best && best.amount >= r.amount ? best : r), null)?.tna ?? null;
 }
 
+/** Plazos que cuentan como "7 días" y "30 días". */
+const TERM_RANGE = { d7: [5, 10], d30: [25, 35] } as const;
+
+function ratesFromRows(rows: CaucionRow[]): ObservedCaucionRates {
+  const term = rows.filter((r) => !isOvernight(r));
+  const inRange = ([min, max]: readonly [number, number]) =>
+    deepest(term.filter((r) => r.days >= min && r.days <= max));
+  return {
+    d1: deepest(rows.filter(isOvernight)),
+    d7: inRange(TERM_RANGE.d7),
+    d30: inRange(TERM_RANGE.d30),
+  };
+}
+
 /** Tasas vigentes para `todayISO`: solo de la rueda anterior, la de hoy o la siguiente. */
 export function parseCaucionRates(data: unknown, todayISO: string): ObservedCaucionRates {
   const from = subArgBusinessDays(todayISO, 1);
   const to = addArgBusinessDays(todayISO, 1);
-  const rows = parseRows(data).filter((r) => r.operationDate >= from && r.operationDate <= to);
-  const term = rows.filter((r) => !isOvernight(r));
-  return {
-    d1: deepest(rows.filter(isOvernight)),
-    d7: deepest(term.filter((r) => r.days >= 5 && r.days <= 10)),
-    d30: deepest(term.filter((r) => r.days >= 25 && r.days <= 35)),
-  };
+  return ratesFromRows(
+    parseRows(data).filter((r) => r.operationDate >= from && r.operationDate <= to)
+  );
 }
 
-/** Tasas para mostrar: completa plazos faltantes con vecinos y, sin datos, estima desde TAMAR. */
-export function buildCaucionRates(data: unknown, fallbackTna: number, todayISO: string): CaucionRates {
-  const { d1, d7, d30 } = parseCaucionRates(data, todayISO);
+const IOL_TERMS_TTL_MS = 10 * 60_000;
+const IOL_BOOK_TTL_MS = 60_000;
+/** Plazos que se consultan por tramo: cada uno es un pedido a IOL. */
+const IOL_TERMS_PER_RANGE = 2;
+/** Con las puntas más separadas que esto (pp), no hay una tasa de mercado. */
+const IOL_MAX_BOOK_GAP_PP = 5;
+
+interface IolCaucionTerm {
+  id: number;
+  days: number;
+  maturityDate: string;
+}
+
+function parseIolTerms(data: unknown, todayISO: string): IolCaucionTerm[] {
+  if (!Array.isArray(data)) return [];
+  const out: IolCaucionTerm[] = [];
+  for (const r of data as Array<Record<string, unknown> | null>) {
+    const id = posOrNull(r?.term_id);
+    const days = posOrNull(r?.term_days);
+    if (id === null || days === null) continue;
+    const maturityDate =
+      isoDateOrNull(r?.due_date) ??
+      new Date(Date.parse(`${todayISO}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+    out.push({ id, days, maturityDate });
+  }
+  return out;
+}
+
+/**
+ * Tasa colocadora del libro de IOL: la que consigue ya quien coloca, es decir, la más baja de
+ * las dos mejores puntas (la otra es la que paga quien toma). null sin las dos puntas.
+ */
+export function parseIolCaucionBook(data: unknown): { tna: number; amount: number } | null {
+  if (!Array.isArray(data) || data.length === 0) return null;
+  type Side = { rate?: unknown; amount?: unknown } | null | undefined;
+  type Level = { position?: unknown; bid?: Side; ask?: Side } | null;
+  const best = (data as Level[]).reduce((a, b) =>
+    (posOrNull(b?.position) ?? Infinity) < (posOrNull(a?.position) ?? Infinity) ? b : a
+  );
+  const sides = [best?.bid, best?.ask].map((s) => ({
+    tna: posOrNull(s?.rate),
+    amount: posOrNull(s?.amount),
+  }));
+  const valid = sides.filter(
+    (s): s is { tna: number; amount: number } =>
+      s.tna !== null && s.tna <= MAX_TNA_PCT && s.amount !== null
+  );
+  if (valid.length < 2 || Math.abs(valid[0].tna - valid[1].tna) > IOL_MAX_BOOK_GAP_PP) return null;
+  return valid[0].tna <= valid[1].tna ? valid[0] : valid[1];
+}
+
+/** Tasas del libro de cauciones de IOL. Solo sirve con la rueda abierta (ver `isIolLive`). */
+export async function fetchIolCaucionRates(todayISO: string): Promise<ObservedCaucionRates> {
+  const terms = parseIolTerms(
+    await fetchIol("/broker/market-data/repos/terms", { currency: "ARS" }, IOL_TERMS_TTL_MS),
+    todayISO
+  );
+  const overnightDate = addArgBusinessDays(todayISO, 1);
+  const nearest = (target: number, [min, max]: readonly [number, number]) =>
+    terms
+      .filter((t) => t.maturityDate !== overnightDate && t.days >= min && t.days <= max)
+      .sort((a, b) => Math.abs(a.days - target) - Math.abs(b.days - target))
+      .slice(0, IOL_TERMS_PER_RANGE);
+  const used = [
+    ...terms.filter((t) => t.maturityDate === overnightDate).slice(0, 1),
+    ...nearest(7, TERM_RANGE.d7),
+    ...nearest(30, TERM_RANGE.d30),
+  ];
+  const books = await Promise.allSettled(
+    used.map((t) =>
+      fetchIol(
+        "/broker/market-data/repos/quotes",
+        { term_id: String(t.id), currency: "ARS" },
+        IOL_BOOK_TTL_MS
+      )
+    )
+  );
+  const rows = books.flatMap((res, i): CaucionRow[] => {
+    const book = res.status === "fulfilled" ? parseIolCaucionBook(res.value) : null;
+    if (!book) return [];
+    const { days, maturityDate } = used[i];
+    return [{ days, ...book, operationDate: todayISO, maturityDate, updatedDate: todayISO }];
+  });
+  return ratesFromRows(rows);
+}
+
+/**
+ * Tasas para mostrar: completa plazos faltantes con vecinos y, sin datos, estima desde TAMAR.
+ * `iol` manda si trae la de 1 día; ArgentinaDatos completa los plazos que le falten.
+ */
+export function buildCaucionRates(
+  data: unknown,
+  fallbackTna: number,
+  todayISO: string,
+  iol: ObservedCaucionRates | null = null
+): CaucionRates {
+  const published = parseCaucionRates(data, todayISO);
+  const useIol = iol !== null && iol.d1 !== null;
+  const d1 = useIol ? iol.d1 : published.d1;
+  const d7 = (useIol ? iol.d7 : null) ?? published.d7;
+  const d30 = (useIol ? iol.d30 : null) ?? published.d30;
   if (d1 !== null || d7 !== null || d30 !== null) {
     return {
       d1Tna: d1 ?? d7,
       d7Tna: d7 ?? d1,
       d30Tna: d30 ?? d7 ?? d1,
-      source: "argentinadatos",
+      source: useIol ? "iol" : "argentinadatos",
     };
   }
 

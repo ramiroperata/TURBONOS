@@ -5,7 +5,7 @@ import { getMarketSessionAR } from "@/lib/calendarAR";
  *
  * Las credenciales son las de la cuenta comitente y la misma API permite operar. Por eso
  * este módulo solo hace dos cosas: el login y consultas GET a las rutas de `ALLOWED_PATH`.
- * Cualquier otra ruta (órdenes, cauciones, saldos) se rechaza antes de salir a la red.
+ * Cualquier otra ruta (órdenes, colocar o tomar cauciones, saldos) se rechaza antes de salir a la red.
  *
  * La app puede estar abierta a todos: las visitas comparten la caché (en memoria y en la CDN)
  * y `MAX_REQUESTS_PER_MIN` pone un techo a lo que cada instancia le pide a IOL.
@@ -13,7 +13,7 @@ import { getMarketSessionAR } from "@/lib/calendarAR";
 const IOL_API_URL = "https://api.iolinversiones.com";
 
 const ALLOWED_PATH =
-  /^\/broker\/(?:assets\/(?:types|panels)|market-data\/(?:screener|[A-Z0-9]{2,12}\/depth))$/;
+  /^\/broker\/(?:assets\/(?:types|panels)|market-data\/(?:screener|repos\/(?:terms|quotes)|[A-Z0-9]{2,12}\/depth))$/;
 
 /** El access_token dura 15 min: se renueva antes. */
 const TOKEN_TTL_MS = 12 * 60_000;
@@ -22,7 +22,7 @@ const REJECTED_LOGIN_PAUSE_MS = 15 * 60_000;
 const FAILED_LOGIN_PAUSE_MS = 60_000;
 const DEFAULT_RATE_LIMIT_PAUSE_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 4_000;
-/** Uso normal: unas 20 por minuto. Pasado el techo, la app usa Data912 y BYMA. */
+/** Uso normal: unas 25 por minuto. Pasado el techo, la app usa Data912 y BYMA. */
 const MAX_REQUESTS_PER_MIN = 60;
 
 interface IolEnv {
