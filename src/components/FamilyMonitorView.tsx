@@ -39,6 +39,7 @@ import type {
 } from "@/types/turbonos";
 import { YieldToWorstCell } from "./YieldToWorst";
 import { oneWayCostBps } from "@/engine/executionEngine";
+import { atPutHorizon, putHorizonNote } from "@/engine/putHorizon";
 import {
   formatCompactVolume,
   formatDateAR,
@@ -499,6 +500,7 @@ export function FamilyMonitorView({
       if (family === "CER") return v.bond.type === "CER";
       return v.bond.type === "DOLLAR_LINKED";
     })
+    .map(atPutHorizon)
     .sort((a, b) => a.daysToMaturity - b.daysToMaturity);
 
   const primaryYield = (v: BondValuation): number | null =>
@@ -915,6 +917,14 @@ export function FamilyMonitorView({
                             {v.quoteTicker}
                           </span>
                           <CouponCutBadge valuation={v} />
+                          {v.putHorizon && (
+                            <span
+                              title={putHorizonNote(v, arsYieldMetric) ?? undefined}
+                              className="whitespace-nowrap rounded border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-1 py-0.5 text-[10px] font-semibold text-[var(--ink-secondary)]"
+                            >
+                              al put {formatDateAR(v.putHorizon.date).slice(3)}
+                            </span>
+                          )}
                           {v.bond.law && (family === "SOBERANOS" || family === "BOPREAL") && (
                             <span
                               className={`rounded px-1 py-0.5 font-mono text-[10px] font-semibold ${

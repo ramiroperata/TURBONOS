@@ -55,7 +55,8 @@ import {
 } from "@/engine/curveSimulator";
 import { ArsMetricToggle } from "./ArsMetricToggle";
 import emComparablesData from "@/data/em_comparables.json";
-import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
+import { formatDateAR,
+  formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { buildLinearAxis, computeNiceTicks } from "@/lib/axisTicks";
 import { placeLabels, type LabelSide } from "@/lib/labelPlacement";
 
@@ -473,12 +474,14 @@ function FlexibleCurveChart({
   // Cada etiqueta va del lado donde no pisa a otra, según el tamaño real del gráfico.
   const plot = { width: size.width - 74, height: size.height - 60 };
   const [yLo, yHi] = yDomain;
+  const putTickers = new Map(rows.filter((r) => r.valuation.putHorizon).map((r) => [r.ticker, r.quoteTicker]));
+  const pointLabel = (ticker: string) => putTickers.get(ticker) ?? ticker;
   const labelSides =
     showLabels && plot.width > 0 && plot.height > 0 && typeof yLo === "number" && typeof yHi === "number"
       ? placeLabels(
           rows.map((r) => ({
             key: r.ticker,
-            label: r.ticker,
+            label: pointLabel(r.ticker),
             x: ((r.x - xAxis.domain[0]) / (xAxis.domain[1] - xAxis.domain[0])) * plot.width,
             y: (1 - (r.yieldPct - yLo) / (yHi - yLo)) * plot.height,
           })),
@@ -491,7 +494,7 @@ function FlexibleCurveChart({
         key={side}
         valueAccessor={(entry) => {
           const ticker = (entry.payload as CurveDatum | undefined)?.ticker ?? "";
-          return labelSides.get(ticker) === side ? ticker : "";
+          return labelSides.get(ticker) === side ? pointLabel(ticker) : "";
         }}
         position={side}
         offset={8}
@@ -715,7 +718,7 @@ function ModelEdgeBars({
     .sort((a, b) => b.edgePct - a.edgePct)
     .map((r) => ({
       ticker: r.ticker,
-      label: r.quoteTicker,
+      label: r.valuation.quoteTicker,
       edge: Number(r.edgePct.toFixed(2)),
     }));
 
@@ -875,10 +878,10 @@ function PriceValueDumbbell({
               style={{ cursor: "pointer" }}
             >
               <title>
-                {`${r.quoteTicker}: precio ${formatMoney(r.price, r.displayCurrency)} · valor presente ${formatMoney(r.pv, r.displayCurrency)} (${formatPct(r.edgePct, 2, true)})`}
+                {`${r.valuation.quoteTicker}: precio ${formatMoney(r.price, r.displayCurrency)} · valor presente ${formatMoney(r.pv, r.displayCurrency)} (${formatPct(r.edgePct, 2, true)})`}
               </title>
               <text x={0} y={y + 4} fontSize={11} fill="var(--ink-primary)" fontFamily="var(--font-mono-active)">
-                {r.quoteTicker}
+                {r.valuation.quoteTicker}
               </text>
               <line x1={X(p)} x2={X(v)} y1={y} y2={y} stroke={c} strokeWidth={3} />
               <circle cx={X(p)} cy={y} r={5} fill="var(--surface-canvas)" stroke="var(--ink-primary)" strokeWidth={2} />
@@ -1484,6 +1487,7 @@ export function ChartHeroPanels({
     () => buildFamilyCurveRows(valuations, analytics, activeCurve, fixedMetric),
     [valuations, analytics, activeCurve, fixedMetric]
   );
+  const putRow = rows.find((r) => r.valuation.putHorizon);
 
   const avgBase =
     rows.length > 0 ? rows.reduce((acc, r) => acc + r.yieldPct, 0) / rows.length : 0;
@@ -1565,7 +1569,11 @@ export function ChartHeroPanels({
           <SectionTitle
             icon={<LineChartIcon className="h-4 w-4" />}
             title={`Curva ${meta.label} · ${meta.yieldLabel} · banda ±${formatNumberAR(meta.band, meta.band < 0.2 ? 2 : 2)} pp`}
-            subtitle={meta.description}
+            subtitle={
+              putRow
+                ? `${meta.description} ${putRow.valuation.quoteTicker} va al put del ${formatDateAR(putRow.valuation.putHorizon!.date)}, no a su vencimiento de ${putRow.valuation.bond.maturityDate.slice(0, 4)}.`
+                : meta.description
+            }
             right={
               isPesoRateFamily(activeCurve) ? (
                 <ArsMetricToggle

@@ -9,6 +9,7 @@ import { isUnreliableQuote } from "@/lib/quoteMid";
 import { fitYieldCurve } from "./analyticsEngine";
 import { computeImpliedTEA, teaToSemiannualYield, type DiscountCurveResolver } from "./dcfEngine";
 import { interpolateUstYield } from "./ecosystemEngine";
+import { atPutHorizon, horizonFlows, horizonTicker } from "./putHorizon";
 
 /**
  * Analítica de curva para soberanos y tasa fija:
@@ -278,7 +279,7 @@ export function computeRollDown(
     // La curva se ajusta con todos los bonos del grupo (incluidos los que vencen antes
     // del horizonte): filtrarlos antes dejaba sin tramo corto a la curva y el roll de
     // los bonos cortos salía de una extrapolación.
-    const fitMembers = valuations.filter(
+    const fitMembers = valuations.map(atPutHorizon).filter(
       (v) =>
         g.filter(v) &&
         !v.isAnomalousQuote &&
@@ -319,13 +320,14 @@ export function computeRollDown(
       const y = v.impliedTEA!;
       const yH = y + (later - now);
       const p0 = v.marketPrice!;
-      const withRoll = priceAtYield(v.projectedFlows, horizonDays, yH);
-      const carryOnly = priceAtYield(v.projectedFlows, horizonDays, y);
+      const flows = horizonFlows(v);
+      const withRoll = priceAtYield(flows, horizonDays, yH);
+      const carryOnly = priceAtYield(flows, horizonDays, y);
       const totalPct = ((withRoll.price + withRoll.received) / p0 - 1) * 100;
       const carryPct = ((carryOnly.price + carryOnly.received) / p0 - 1) * 100;
       rows.push({
         ticker: v.bond.ticker,
-        quoteTicker: v.quoteTicker,
+        quoteTicker: horizonTicker(v),
         yearsToMaturity: t,
         yieldPct: y,
         horizonYieldPct: yH,

@@ -1,5 +1,6 @@
 import { DAYS_PER_MONTH } from "@/lib/dayCount";
 import { computeCaucionCft, DEFAULT_LEVERAGE, takerCaucionTna } from "@/engine/leverageEngine";
+import { atPutHorizon } from "@/engine/putHorizon";
 import { isUnreliableQuote } from "@/lib/quoteMid";
 import { DEFAULT_SIGNAL_THRESHOLDS, resolveSignalThresholds } from "@/lib/scenarioLimits";
 import type {
@@ -561,7 +562,7 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
   });
 
   // 10. Apalancamiento con caución tomadora
-  const fixed = valuations.filter(
+  const fixed = valuations.map(atPutHorizon).filter(
     (v) => v.bond.type === "FIXED" && !isUnreliableQuote(v.quoteQuality) && !v.isAnomalousQuote && v.impliedTEA !== null && v.daysToMaturity >= 15
   );
   const bestFixed = fixed.length > 0 ? fixed.reduce((b, v) => (v.impliedTEA! > b.impliedTEA! ? v : b)) : null;

@@ -270,7 +270,7 @@
       "embeddedPut": {
         "date": "2027-05-30",
         "strikePrice": 100,
-        "description": "Opción PUT a favor del tenedor a los 2 años de emisión (30/05/2027) a paridad 100 + cupón."
+        "description": "PUT del tenedor, por única vez: se avisa hasta el 27/05/2027 a las 15 h y el 31/05/2027 se cobra la par más el cuarto cupón."
       }
     },
     {

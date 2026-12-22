@@ -1,5 +1,6 @@
 import { DAYS_PER_MONTH } from "@/lib/dayCount";
 import { durationDays } from "@/engine/analyticsEngine";
+import { atPutHorizon } from "@/engine/putHorizon";
 import {
   addDaysISO,
   buildDiscountTermStructure,
@@ -309,7 +310,10 @@ export function computeCarryTradeTable(params: {
   });
 
   const rows: CarryTradeRow[] = [];
-  for (const v of valuations) {
+  for (const base of valuations) {
+    // El PUT fija cuántos pesos se cobran y cuándo; a 2030 el carry dependería de reinvertir cupones.
+    const v = atPutHorizon(base);
+    const endDate = v.putHorizon?.date ?? v.bond.maturityDate;
     const isArsEligible = includeAllArs
       ? v.bond.type === "FIXED" ||
         v.bond.type === "CER" ||
@@ -331,7 +335,7 @@ export function computeCarryTradeTable(params: {
 
     const fxPath = projectFxPath({
       settlementDate,
-      targetDateISO: v.bond.maturityDate,
+      targetDateISO: endDate,
       daysFromSettlement: v.daysToMaturity,
       scenario: globalScenario,
       liveFx,
@@ -356,8 +360,9 @@ export function computeCarryTradeTable(params: {
       ticker: v.bond.ticker,
       quoteTicker: v.quoteTicker,
       bondType: v.bond.type,
-      maturityDate: v.bond.maturityDate,
+      maturityDate: endDate,
       daysToMaturity: v.daysToMaturity,
+      ...(v.putHorizon ? { toPut: true } : {}),
       marketPrice: v.marketPrice,
       impliedArsTeaPct: v.impliedTEA,
       impliedArsTemPct: teaToTem(v.impliedTEA),

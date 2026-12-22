@@ -283,6 +283,7 @@ export function computeEmbeddedPutAnalysis(
     putDate: put.date,
     putPaymentDate,
     daysToPut,
+    putFlows,
     strikePrice: put.strikePrice,
     ytmPct,
     ytpPct,

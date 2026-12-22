@@ -20,6 +20,7 @@ import type {
   UsdYieldConvention,
 } from "@/types/turbonos";
 import { computeNetExecutionMetrics } from "@/engine/executionEngine";
+import { atPutHorizon, putHorizonNote } from "@/engine/putHorizon";
 import {
   matchesCurveFamily,
   type CurveFamilyKey,
@@ -241,7 +242,11 @@ const ValuationRow = memo(function ValuationRow({
         <div className="text-xs font-medium text-[var(--ink-primary)]">
           {formatDateAR(row.bond.maturityDate)}
         </div>
-        <div className="text-[10px] text-[var(--ink-muted)]">
+        <div
+          className="text-[10px] text-[var(--ink-muted)]"
+          title={putHorizonNote(row, arsYieldMetric) ?? undefined}
+        >
+          {row.putHorizon ? "put · " : ""}
           {row.daysToMaturity} d
         </div>
       </td>
@@ -291,6 +296,7 @@ const ValuationRow = memo(function ValuationRow({
         </div>
         <div className="text-[10px] uppercase text-[var(--ink-muted)]">
           {nativeYield.label}
+          {row.putHorizon ? " al put" : ""}
         </div>
       </td>
 
@@ -347,7 +353,7 @@ const ValuationRow = memo(function ValuationRow({
 });
 
 function ValuationTableImpl({
-  valuations,
+  valuations: contractualValuations,
   selectedTicker,
   screenerSide: screenerSideProp,
   onChangeScreenerSide,
@@ -365,6 +371,10 @@ function ValuationTableImpl({
   familyFilterLabel,
   onClearFamilyFilter,
 }: ValuationTableProps) {
+  const valuations = useMemo(
+    () => contractualValuations.map(atPutHorizon),
+    [contractualValuations]
+  );
   const [currencyFilter, setCurrencyFilter] = useState<CurrencyFilter>("ALL");
   const [localScreenerSide, setLocalScreenerSide] = useState<ScreenerSide>("buy");
   const screenerSide = screenerSideProp ?? localScreenerSide;
