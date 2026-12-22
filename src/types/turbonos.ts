@@ -308,6 +308,11 @@ export interface BaseCashFlow {
   isVariableCoupon?: boolean;
   isDualOption?: boolean;
   residualBefore?: number;
+  /**
+   * Inicio del devengamiento cuando el período no es el regular (primer cupón largo o corto).
+   * Si falta, el período arranca en el cupón anterior.
+   */
+  accrualStart?: string;
 }
 
 export interface EmbeddedPutOption {
@@ -1207,6 +1212,39 @@ export interface UstCurve {
   asOfDate: string;
 }
 
+/** Escalón de rescate a opción del emisor: desde `from` y hasta el siguiente, a `pricePct`% del residual. */
+export interface CorporateCallStep {
+  from: string;
+  /** Precio limpio, en % del capital residual; el interés corrido se paga aparte. */
+  pricePct: number;
+}
+
+/** Rescate a opción del emisor, según el prospecto. No incluye rescates por impuestos ni cambio de control. */
+export interface CorporateCallTerms {
+  /** Del más cercano al más lejano; el precio no sube. */
+  steps: CorporateCallStep[];
+  /** Antes del primer escalón solo se puede rescatar compensando al tenedor (Treasury + spread). */
+  makeWholeBeforeFirst?: boolean;
+  /** Preaviso mínimo en días hábiles. Si el prospecto no se leyó completo, se asume DEFAULT_CALL_NOTICE_BDAYS. */
+  minNoticeBdays?: number;
+  source: string;
+}
+
+/** Rendimiento más bajo entre llegar al vencimiento y cada rescate posible. */
+export interface YieldToWorst {
+  kind: "MATURITY" | "CALL";
+  /** Fecha de cobro del peor caso. */
+  date: string;
+  /** Precio de rescate (% del residual); null si el peor caso es el vencimiento. */
+  callPricePct: number | null;
+  daysToDate: number;
+  /** null si la pérdida anualizada queda fuera de escala. */
+  teaPct: number | null;
+  saPct: number | null;
+  /** Resultado directo (sin anualizar) sobre lo pagado. */
+  directReturnPct: number;
+}
+
 export interface CorporateBondItem {
   ticker: string;
   tickerMEP?: string;
@@ -1226,6 +1264,10 @@ export interface CorporateBondItem {
   /** Registro en días hábiles / corridos, igual que BondCatalogItem. Cargar solo con el prospecto. */
   recordDateLagBdays?: number;
   recordDateLagCalendarDays?: number;
+  /** Rescate a opción del emisor. Si falta, la cláusula no está verificada (no significa que no exista). */
+  callTerms?: CorporateCallTerms;
+  /** De dónde salió el cronograma. */
+  scheduleSource?: string;
   /**
    * Cronograma contractual verificado (c/100 VN). Si falta, la ON se valúa como bullet
    * con los datos de cabecera y no se ofrece en Cartera.
@@ -1392,6 +1434,8 @@ export interface CorporateBondRow {
   volumeArsM: number | null;
   impliedTirTeaPct: number | null;
   impliedTirSaPct: number | null;
+  /** Peor rendimiento contando rescates; null sin precio o con la cláusula sin verificar. */
+  yieldToWorst: YieldToWorst | null;
   modifiedDuration: number | null;
   /** G-spread: TIR menos el Treasury interpolado a la vida promedio, en pb. */
   spreadOverUstBps: number | null;

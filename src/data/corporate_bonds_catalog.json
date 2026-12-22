@@ -1,10 +1,10 @@
 {
   "_metadata": {
-    "description": "21 Obligaciones Negociables (ONs) corporativas argentinas en USD para comparación contra curva UST y soberana Ley NY, con el cronograma verificado contra dos fuentes. En retired van las que vencieron o se rescataron, con la fecha y la fuente.",
+    "description": "56 Obligaciones Negociables (ONs) corporativas argentinas en USD para comparación contra curva UST y soberana Ley NY. Las que tienen scheduleSource dicen de dónde salió su cronograma; callTerms trae el rescate a opción del emisor y, si falta, la cláusula no está verificada. En retired van las que vencieron o se rescataron, con la fecha y la fuente.",
     "source": "Prospectos CNV / BYMA (condiciones de referencia)"
   },
   "bonds": [
-    { "ticker": "YMCXO", "tickerMEP": "YMCXD", "tickerCCL": "YMCXC", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 8.75, "maturityDate": "2031-09-11", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP989MJBV29", "issueDate": "2024-09-11", "dayCount": "30/360", "recordDateLagCalendarDays": 1, "cashflows": [
+    { "ticker": "YMCXO", "tickerMEP": "YMCXD", "tickerCCL": "YMCXC", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 8.75, "maturityDate": "2031-09-11", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP989MJBV29", "issueDate": "2024-09-11", "dayCount": "30/360", "recordDateLagCalendarDays": 1, "callTerms": {"steps":[{"from":"2027-09-11","pricePct":104.375},{"from":"2028-09-11","pricePct":102.188},{"from":"2029-09-11","pricePct":100}],"makeWholeBeforeFirst":true,"source":"aviso de resultados de YPF"}, "cashflows": [
         {"date":"2026-09-11","interest":4.375,"amortization":0,"amount":4.375,"residualBefore":100},
         {"date":"2027-03-11","interest":4.375,"amortization":0,"amount":4.375,"residualBefore":100},
         {"date":"2027-09-11","interest":4.375,"amortization":0,"amount":4.375,"residualBefore":100},
@@ -47,7 +47,7 @@
         {"date":"2031-01-18","interest":1.615,"amortization":0,"amount":1.615,"residualBefore":34},
         {"date":"2031-07-18","interest":1.615,"amortization":34,"amount":35.615,"residualBefore":34}
       ] },
-    { "ticker": "VSCRO", "tickerMEP": "VSCRD", "tickerCCL": "VSCRC", "issuer": "Vista Energy", "sector": "Energía", "law": "ARG", "couponTnaPct": 7.65, "maturityDate": "2031-10-10", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0138120560", "dayCount": "ACT/365", "cashflows": [
+    { "ticker": "VSCRO", "tickerMEP": "VSCRD", "tickerCCL": "VSCRC", "issuer": "Vista Energy", "sector": "Energía", "law": "ARG", "couponTnaPct": 7.65, "maturityDate": "2031-10-10", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0138120560", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2024-10-10","pricePct":103},{"from":"2026-10-10","pricePct":100}],"source":"suplemento de prospecto de Vista"}, "cashflows": [
         {"date":"2026-10-10","interest":3.835479,"amortization":0,"amount":3.835479,"residualBefore":100},
         {"date":"2027-04-10","interest":3.814521,"amortization":0,"amount":3.814521,"residualBefore":100},
         {"date":"2027-10-10","interest":3.835479,"amortization":0,"amount":3.835479,"residualBefore":100},
@@ -128,7 +128,7 @@
         {"date":"2037-10-08","interest":1.33875,"amortization":0,"amount":1.33875,"residualBefore":34},
         {"date":"2038-04-08","interest":1.33875,"amortization":34,"amount":35.33875,"residualBefore":34}
       ] },
-    { "ticker": "MGCRO", "tickerMEP": "MGCRD", "tickerCCL": "MGCRC", "issuer": "Pampa Energía", "sector": "Energía", "law": "NY", "couponTnaPct": 7.75, "maturityDate": "2037-11-14", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP7464EAY25", "issueDate": "2025-11-14", "dayCount": "30/360", "recordDateLagBdays": 1, "cashflows": [
+    { "ticker": "MGCRO", "tickerMEP": "MGCRD", "tickerCCL": "MGCRC", "issuer": "Pampa Energía", "sector": "Energía", "law": "NY", "couponTnaPct": 7.75, "maturityDate": "2037-11-14", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP7464EAY25", "issueDate": "2025-11-14", "dayCount": "30/360", "recordDateLagBdays": 1, "callTerms": {"steps":[{"from":"2032-11-14","pricePct":103.875},{"from":"2033-11-14","pricePct":101.938},{"from":"2034-11-14","pricePct":100.969},{"from":"2035-11-14","pricePct":100}],"makeWholeBeforeFirst":true,"source":"aviso de resultados de Pampa"}, "cashflows": [
         {"date":"2026-11-14","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
         {"date":"2027-05-14","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
         {"date":"2027-11-14","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
@@ -153,7 +153,7 @@
         {"date":"2037-05-14","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
         {"date":"2037-11-14","interest":3.875,"amortization":100,"amount":103.875,"residualBefore":100}
       ] },
-    { "ticker": "YM34O", "tickerMEP": "YM34D", "tickerCCL": "YM34C", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 8.25, "maturityDate": "2034-01-17", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP989MJBY67", "issueDate": "2025-01-17", "dayCount": "30/360", "recordDateLagBdays": 1, "cashflows": [
+    { "ticker": "YM34O", "tickerMEP": "YM34D", "tickerCCL": "YM34C", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 8.25, "maturityDate": "2034-01-17", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP989MJBY67", "issueDate": "2025-01-17", "dayCount": "30/360", "recordDateLagBdays": 1, "callTerms": {"steps":[{"from":"2029-01-17","pricePct":104.125},{"from":"2030-01-17","pricePct":102.063},{"from":"2031-01-17","pricePct":100}],"makeWholeBeforeFirst":true,"source":"aviso de resultados de YPF"}, "cashflows": [
         {"date":"2026-07-17","interest":4.125,"amortization":0,"amount":4.125,"residualBefore":100},
         {"date":"2027-01-17","interest":4.125,"amortization":0,"amount":4.125,"residualBefore":100},
         {"date":"2027-07-17","interest":4.125,"amortization":0,"amount":4.125,"residualBefore":100},
@@ -171,7 +171,7 @@
         {"date":"2033-07-17","interest":1.65,"amortization":0,"amount":1.65,"residualBefore":40},
         {"date":"2034-01-17","interest":1.65,"amortization":40,"amount":41.65,"residualBefore":40}
       ] },
-    { "ticker": "TTCAO", "tickerMEP": "TTCAD", "tickerCCL": "TTCAC", "issuer": "Tecpetrol", "sector": "Energía", "law": "NY", "couponTnaPct": 7.625, "maturityDate": "2033-01-22", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP90187AR99", "issueDate": "2025-01-22", "dayCount": "30/360", "cashflows": [
+    { "ticker": "TTCAO", "tickerMEP": "TTCAD", "tickerCCL": "TTCAC", "issuer": "Tecpetrol", "sector": "Energía", "law": "NY", "couponTnaPct": 7.625, "maturityDate": "2033-01-22", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP90187AR99", "issueDate": "2025-01-22", "dayCount": "30/360", "callTerms": {"steps":[{"from":"2028-01-22","pricePct":103.813},{"from":"2029-01-22","pricePct":101.906},{"from":"2030-01-22","pricePct":100}],"makeWholeBeforeFirst":true,"source":"aviso de resultados de Tecpetrol"}, "cashflows": [
         {"date":"2026-07-22","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
         {"date":"2027-01-22","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
         {"date":"2027-07-22","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
@@ -187,7 +187,7 @@
         {"date":"2032-07-22","interest":1.29625,"amortization":0,"amount":1.29625,"residualBefore":34},
         {"date":"2033-01-22","interest":1.29625,"amortization":34,"amount":35.29625,"residualBefore":34}
       ] },
-    { "ticker": "VSCVO", "tickerMEP": "VSCVD", "tickerCCL": "VSCVC", "issuer": "Vista Energy", "sector": "Energía", "law": "NY", "couponTnaPct": 8.5, "maturityDate": "2033-06-10", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP9659RAB44", "issueDate": "2025-06-10", "dayCount": "30/360", "recordDateLagBdays": 1, "cashflows": [
+    { "ticker": "VSCVO", "tickerMEP": "VSCVD", "tickerCCL": "VSCVC", "issuer": "Vista Energy", "sector": "Energía", "law": "NY", "couponTnaPct": 8.5, "maturityDate": "2033-06-10", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP9659RAB44", "issueDate": "2025-06-10", "dayCount": "30/360", "recordDateLagBdays": 1, "callTerms": {"steps":[{"from":"2028-06-10","pricePct":104.25},{"from":"2029-06-10","pricePct":102.125},{"from":"2030-06-10","pricePct":100}],"makeWholeBeforeFirst":true,"source":"aviso de resultados de Vista"}, "cashflows": [
         {"date":"2026-12-10","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
         {"date":"2027-06-10","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
         {"date":"2027-12-10","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
@@ -239,7 +239,7 @@
         {"date":"2032-11-28","interest":2.3125,"amortization":0,"amount":2.3125,"residualBefore":50},
         {"date":"2033-05-28","interest":2.3125,"amortization":50,"amount":52.3125,"residualBefore":50}
       ] },
-    { "ticker": "TTCDO", "tickerMEP": "TTCDD", "tickerCCL": "TTCDC", "issuer": "Tecpetrol", "sector": "Energía", "law": "NY", "couponTnaPct": 7.625, "maturityDate": "2030-11-03", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP90187AT55", "issueDate": "2025-11-03", "dayCount": "30/360", "cashflows": [
+    { "ticker": "TTCDO", "tickerMEP": "TTCDD", "tickerCCL": "TTCDC", "issuer": "Tecpetrol", "sector": "Energía", "law": "NY", "couponTnaPct": 7.625, "maturityDate": "2030-11-03", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP90187AT55", "issueDate": "2025-11-03", "dayCount": "30/360", "callTerms": {"steps":[{"from":"2027-11-03","pricePct":103.813},{"from":"2028-11-03","pricePct":101.906},{"from":"2029-11-03","pricePct":100}],"makeWholeBeforeFirst":true,"source":"aviso de resultados de Tecpetrol"}, "cashflows": [
         {"date":"2026-11-03","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
         {"date":"2027-05-03","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
         {"date":"2027-11-03","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
@@ -305,6 +305,399 @@
         {"date":"2028-06-23","interest":4,"amortization":0,"amount":4,"residualBefore":100},
         {"date":"2028-12-23","interest":4,"amortization":0,"amount":4,"residualBefore":100},
         {"date":"2029-06-23","interest":4,"amortization":100,"amount":104,"residualBefore":100}
+      ] },
+    { "ticker": "YM44O", "tickerMEP": "YM44D", "tickerCCL": "YM44C", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 7.55, "maturityDate": "2035-06-18", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP989MJCB55", "issueDate": "2026-09-18", "dayCount": "30/360", "scheduleSource": "prensa de la colocación y Criteria; primer cupón confirmado contra Dolarito", "cashflows": [
+        {"date":"2027-06-18","interest":5.6625,"amortization":0,"amount":5.6625,"residualBefore":100,"accrualStart":"2026-09-18"},
+        {"date":"2027-12-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2028-06-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2028-12-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2029-06-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2029-12-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2030-06-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2030-12-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2031-06-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2031-12-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2032-06-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2032-12-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2033-06-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2033-12-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2034-06-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2034-12-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2035-06-18","interest":3.775,"amortization":100,"amount":103.775,"residualBefore":100}
+      ] },
+    { "ticker": "YM43O", "tickerMEP": "YM43D", "tickerCCL": "YM43C", "issuer": "YPF", "sector": "Energía", "law": "ARG", "couponTnaPct": 5.5, "maturityDate": "2030-04-14", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0156884063", "issueDate": "2026-04-14", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2027-10-14","pricePct":101},{"from":"2028-04-14","pricePct":100}],"minNoticeBdays":10,"source":"aviso de suscripción de YPF"}, "scheduleSource": "aviso de resultados de YPF", "cashflows": [
+        {"date":"2027-01-14","interest":4.143836,"amortization":0,"amount":4.143836,"residualBefore":100,"accrualStart":"2026-04-14"},
+        {"date":"2027-07-14","interest":2.727397,"amortization":0,"amount":2.727397,"residualBefore":100},
+        {"date":"2028-01-14","interest":2.772603,"amortization":0,"amount":2.772603,"residualBefore":100},
+        {"date":"2028-07-14","interest":2.742466,"amortization":0,"amount":2.742466,"residualBefore":100},
+        {"date":"2029-01-14","interest":2.772603,"amortization":0,"amount":2.772603,"residualBefore":100},
+        {"date":"2029-07-14","interest":2.727397,"amortization":0,"amount":2.727397,"residualBefore":100},
+        {"date":"2030-01-14","interest":2.772603,"amortization":0,"amount":2.772603,"residualBefore":100},
+        {"date":"2030-04-14","interest":1.356164,"amortization":100,"amount":101.356164,"residualBefore":100}
+      ] },
+    { "ticker": "YM42O", "tickerMEP": "YM42D", "tickerCCL": "YM42C", "issuer": "YPF", "sector": "Energía", "law": "ARG", "couponTnaPct": 7.0, "maturityDate": "2029-03-02", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0123407162", "issueDate": "2025-12-02", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2027-09-02","pricePct":101},{"from":"2028-03-02","pricePct":100}],"minNoticeBdays":10,"source":"aviso de suscripción de YPF"}, "scheduleSource": "aviso de resultados de YPF", "cashflows": [
+        {"date":"2026-12-02","interest":3.509589,"amortization":0,"amount":3.509589,"residualBefore":100},
+        {"date":"2027-06-02","interest":3.490411,"amortization":0,"amount":3.490411,"residualBefore":100},
+        {"date":"2027-12-02","interest":3.509589,"amortization":0,"amount":3.509589,"residualBefore":100},
+        {"date":"2028-06-02","interest":3.509589,"amortization":0,"amount":3.509589,"residualBefore":100},
+        {"date":"2028-12-02","interest":3.509589,"amortization":0,"amount":3.509589,"residualBefore":100},
+        {"date":"2029-03-02","interest":1.726027,"amortization":100,"amount":101.726027,"residualBefore":100}
+      ] },
+    { "ticker": "YM39O", "tickerMEP": "YM39D", "tickerCCL": "YM39C", "issuer": "YPF", "sector": "Energía", "law": "ARG", "couponTnaPct": 8.75, "maturityDate": "2030-07-22", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0081455617", "issueDate": "2025-07-22", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2028-07-22","pricePct":102},{"from":"2029-07-22","pricePct":101},{"from":"2030-01-22","pricePct":100}],"minNoticeBdays":10,"source":"aviso de suscripción de YPF"}, "scheduleSource": "aviso de resultados de YPF", "cashflows": [
+        {"date":"2026-07-22","interest":4.339041,"amortization":0,"amount":4.339041,"residualBefore":100},
+        {"date":"2027-01-22","interest":4.410959,"amortization":0,"amount":4.410959,"residualBefore":100},
+        {"date":"2027-07-22","interest":4.339041,"amortization":0,"amount":4.339041,"residualBefore":100},
+        {"date":"2028-01-22","interest":4.410959,"amortization":0,"amount":4.410959,"residualBefore":100},
+        {"date":"2028-07-22","interest":4.363014,"amortization":0,"amount":4.363014,"residualBefore":100},
+        {"date":"2029-01-22","interest":4.410959,"amortization":0,"amount":4.410959,"residualBefore":100},
+        {"date":"2029-07-22","interest":4.339041,"amortization":0,"amount":4.339041,"residualBefore":100},
+        {"date":"2030-01-22","interest":4.410959,"amortization":0,"amount":4.410959,"residualBefore":100},
+        {"date":"2030-07-22","interest":4.339041,"amortization":100,"amount":104.339041,"residualBefore":100}
+      ] },
+    { "ticker": "YM38O", "tickerMEP": "YM38D", "tickerCCL": "YM38C", "issuer": "YPF", "sector": "Energía", "law": "ARG", "couponTnaPct": 7.5, "maturityDate": "2027-07-22", "paymentsPerYear": 4, "residualPct": 100, "isin": "AR0419238511", "issueDate": "2025-07-22", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2027-01-22","pricePct":100}],"minNoticeBdays":10,"source":"aviso de suscripción de YPF"}, "scheduleSource": "aviso de resultados de YPF", "cashflows": [
+        {"date":"2026-07-22","interest":1.869863,"amortization":0,"amount":1.869863,"residualBefore":100},
+        {"date":"2026-10-22","interest":1.890411,"amortization":0,"amount":1.890411,"residualBefore":100},
+        {"date":"2027-01-22","interest":1.890411,"amortization":0,"amount":1.890411,"residualBefore":100},
+        {"date":"2027-04-22","interest":1.849315,"amortization":0,"amount":1.849315,"residualBefore":100},
+        {"date":"2027-07-22","interest":1.869863,"amortization":100,"amount":101.869863,"residualBefore":100}
+      ] },
+    { "ticker": "YMCIO", "tickerMEP": "YMCID", "tickerCCL": "YMCIC", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 9.0, "maturityDate": "2029-06-30", "paymentsPerYear": 2, "residualPct": 85.714286, "isin": "USP989MJBS99", "issueDate": "2021-02-12", "dayCount": "30/360", "scheduleSource": "aviso de resultados del canje 2021 (9% desde 2023)", "cashflows": [
+        {"date":"2026-12-30","interest":3.857143,"amortization":14.285714,"amount":18.142857,"residualBefore":85.714286},
+        {"date":"2027-06-30","interest":3.214286,"amortization":14.285714,"amount":17.5,"residualBefore":71.428572},
+        {"date":"2027-12-30","interest":2.571429,"amortization":14.285714,"amount":16.857143,"residualBefore":57.142858},
+        {"date":"2028-06-30","interest":1.928571,"amortization":14.285714,"amount":16.214285,"residualBefore":42.857144},
+        {"date":"2028-12-30","interest":1.285714,"amortization":14.285714,"amount":15.571428,"residualBefore":28.57143},
+        {"date":"2029-06-30","interest":0.642857,"amortization":14.285716,"amount":14.928573,"residualBefore":14.285716}
+      ] },
+    { "ticker": "YMCJO", "tickerMEP": "YMCJD", "tickerCCL": "YMCJC", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 7.0, "maturityDate": "2033-09-30", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP989MJBT72", "issueDate": "2021-02-12", "dayCount": "30/360", "scheduleSource": "aviso de resultados del canje 2021 (7% desde 2023)", "cashflows": [
+        {"date":"2026-09-30","interest":3.5,"amortization":0,"amount":3.5,"residualBefore":100},
+        {"date":"2027-03-30","interest":3.5,"amortization":0,"amount":3.5,"residualBefore":100},
+        {"date":"2027-09-30","interest":3.5,"amortization":0,"amount":3.5,"residualBefore":100},
+        {"date":"2028-03-30","interest":3.5,"amortization":0,"amount":3.5,"residualBefore":100},
+        {"date":"2028-09-30","interest":3.5,"amortization":0,"amount":3.5,"residualBefore":100},
+        {"date":"2029-03-30","interest":3.5,"amortization":0,"amount":3.5,"residualBefore":100},
+        {"date":"2029-09-30","interest":3.5,"amortization":0,"amount":3.5,"residualBefore":100},
+        {"date":"2030-03-30","interest":3.5,"amortization":0,"amount":3.5,"residualBefore":100},
+        {"date":"2030-09-30","interest":3.5,"amortization":25,"amount":28.5,"residualBefore":100},
+        {"date":"2031-03-30","interest":2.625,"amortization":0,"amount":2.625,"residualBefore":75},
+        {"date":"2031-09-30","interest":2.625,"amortization":25,"amount":27.625,"residualBefore":75},
+        {"date":"2032-03-30","interest":1.75,"amortization":0,"amount":1.75,"residualBefore":50},
+        {"date":"2032-09-30","interest":1.75,"amortization":25,"amount":26.75,"residualBefore":50},
+        {"date":"2033-03-30","interest":0.875,"amortization":0,"amount":0.875,"residualBefore":25},
+        {"date":"2033-09-30","interest":0.875,"amortization":25,"amount":25.875,"residualBefore":25}
+      ] },
+    { "ticker": "YFCJO", "tickerMEP": "YFCJD", "tickerCCL": "YFCJC", "issuer": "YPF Luz", "sector": "Energía", "law": "NY", "couponTnaPct": 7.875, "maturityDate": "2032-10-16", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP9897PAS31", "issueDate": "2024-10-16", "dayCount": "30/360", "scheduleSource": "aviso de resultados (vía buscador), prensa y Criteria", "cashflows": [
+        {"date":"2026-10-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2027-04-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2027-10-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2028-04-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2028-10-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2029-04-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2029-10-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2030-04-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2030-10-16","interest":3.9375,"amortization":33,"amount":36.9375,"residualBefore":100},
+        {"date":"2031-04-16","interest":2.638125,"amortization":0,"amount":2.638125,"residualBefore":67},
+        {"date":"2031-10-16","interest":2.638125,"amortization":33,"amount":35.638125,"residualBefore":67},
+        {"date":"2032-04-16","interest":1.33875,"amortization":0,"amount":1.33875,"residualBefore":34},
+        {"date":"2032-10-16","interest":1.33875,"amortization":34,"amount":35.33875,"residualBefore":34}
+      ] },
+    { "ticker": "TLCTO", "tickerMEP": "TLCTD", "tickerCCL": "TLCTC", "issuer": "Telecom Argentina", "sector": "Telecom", "law": "NY", "couponTnaPct": 8.5, "maturityDate": "2036-01-20", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP9028NCE96", "issueDate": "2026-01-20", "dayCount": "30/360", "scheduleSource": "prensa de la colocación y Criteria", "cashflows": [
+        {"date":"2026-07-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2027-01-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2027-07-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2028-01-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2028-07-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2029-01-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2029-07-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2030-01-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2030-07-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2031-01-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2031-07-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2032-01-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2032-07-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2033-01-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2033-07-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2034-01-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2034-07-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
+        {"date":"2035-01-20","interest":4.25,"amortization":50,"amount":54.25,"residualBefore":100},
+        {"date":"2035-07-20","interest":2.125,"amortization":0,"amount":2.125,"residualBefore":50},
+        {"date":"2036-01-20","interest":2.125,"amortization":50,"amount":52.125,"residualBefore":50}
+      ] },
+    { "ticker": "TLCWO", "tickerMEP": "TLCWD", "tickerCCL": "TLCWC", "issuer": "Telecom Argentina", "sector": "Telecom", "law": "ARG", "couponTnaPct": 6.25, "maturityDate": "2030-05-29", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0931859976", "issueDate": "2026-05-29", "dayCount": "ACT/365", "scheduleSource": "prensa de la colocación y Criteria", "cashflows": [
+        {"date":"2026-11-29","interest":3.150685,"amortization":0,"amount":3.150685,"residualBefore":100},
+        {"date":"2027-05-29","interest":3.099315,"amortization":0,"amount":3.099315,"residualBefore":100},
+        {"date":"2027-11-29","interest":3.150685,"amortization":0,"amount":3.150685,"residualBefore":100},
+        {"date":"2028-05-29","interest":3.116438,"amortization":0,"amount":3.116438,"residualBefore":100},
+        {"date":"2028-11-29","interest":3.150685,"amortization":0,"amount":3.150685,"residualBefore":100},
+        {"date":"2029-05-29","interest":3.099315,"amortization":0,"amount":3.099315,"residualBefore":100},
+        {"date":"2029-11-29","interest":3.150685,"amortization":0,"amount":3.150685,"residualBefore":100},
+        {"date":"2030-05-29","interest":3.099315,"amortization":100,"amount":103.099315,"residualBefore":100}
+      ] },
+    { "ticker": "PLC7O", "tickerMEP": "PLC7D", "tickerCCL": "PLC7C", "issuer": "Pluspetrol", "sector": "Energía", "law": "NY", "couponTnaPct": 7.55, "maturityDate": "2037-09-30", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP7924AAD02", "issueDate": "2026-06-30", "dayCount": "30/360", "scheduleSource": "asesores legales de la emisión y Criteria", "cashflows": [
+        {"date":"2027-03-30","interest":5.6625,"amortization":0,"amount":5.6625,"residualBefore":100,"accrualStart":"2026-06-30"},
+        {"date":"2027-09-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2028-03-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2028-09-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2029-03-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2029-09-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2030-03-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2030-09-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2031-03-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2031-09-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2032-03-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2032-09-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2033-03-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2033-09-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2034-03-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2034-09-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2035-03-30","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
+        {"date":"2035-09-30","interest":3.775,"amortization":33,"amount":36.775,"residualBefore":100},
+        {"date":"2036-03-30","interest":2.52925,"amortization":0,"amount":2.52925,"residualBefore":67},
+        {"date":"2036-09-30","interest":2.52925,"amortization":33,"amount":35.52925,"residualBefore":67},
+        {"date":"2037-03-30","interest":1.2835,"amortization":0,"amount":1.2835,"residualBefore":34},
+        {"date":"2037-09-30","interest":1.2835,"amortization":34,"amount":35.2835,"residualBefore":34}
+      ] },
+    { "ticker": "PLC5O", "tickerMEP": "PLC5D", "tickerCCL": "PLC5C", "issuer": "Pluspetrol", "sector": "Energía", "law": "NY", "couponTnaPct": 8.125, "maturityDate": "2031-05-18", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP7924AAC29", "issueDate": "2025-11-18", "dayCount": "30/360", "scheduleSource": "suplemento de prospecto de la Clase 6 y Criteria", "cashflows": [
+        {"date":"2026-11-18","interest":4.0625,"amortization":0,"amount":4.0625,"residualBefore":100},
+        {"date":"2027-05-18","interest":4.0625,"amortization":0,"amount":4.0625,"residualBefore":100},
+        {"date":"2027-11-18","interest":4.0625,"amortization":0,"amount":4.0625,"residualBefore":100},
+        {"date":"2028-05-18","interest":4.0625,"amortization":0,"amount":4.0625,"residualBefore":100},
+        {"date":"2028-11-18","interest":4.0625,"amortization":0,"amount":4.0625,"residualBefore":100},
+        {"date":"2029-05-18","interest":4.0625,"amortization":0,"amount":4.0625,"residualBefore":100},
+        {"date":"2029-11-18","interest":4.0625,"amortization":0,"amount":4.0625,"residualBefore":100},
+        {"date":"2030-05-18","interest":4.0625,"amortization":0,"amount":4.0625,"residualBefore":100},
+        {"date":"2030-11-18","interest":4.0625,"amortization":0,"amount":4.0625,"residualBefore":100},
+        {"date":"2031-05-18","interest":4.0625,"amortization":100,"amount":104.0625,"residualBefore":100}
+      ] },
+    { "ticker": "PLC6O", "tickerMEP": "PLC6D", "tickerCCL": "PLC6C", "issuer": "Pluspetrol", "sector": "Energía", "law": "ARG", "couponTnaPct": 6.5, "maturityDate": "2029-02-27", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0559091100", "issueDate": "2026-02-27", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2026-02-27","pricePct":103},{"from":"2027-02-27","pricePct":102},{"from":"2028-02-27","pricePct":101}],"minNoticeBdays":5,"source":"suplemento de prospecto de Pluspetrol"}, "scheduleSource": "aviso de resultados de Pluspetrol", "cashflows": [
+        {"date":"2026-11-27","interest":4.861644,"amortization":0,"amount":4.861644,"residualBefore":100,"accrualStart":"2026-02-27"},
+        {"date":"2027-05-27","interest":3.223288,"amortization":0,"amount":3.223288,"residualBefore":100},
+        {"date":"2027-11-27","interest":3.276712,"amortization":0,"amount":3.276712,"residualBefore":100},
+        {"date":"2028-05-27","interest":3.241096,"amortization":0,"amount":3.241096,"residualBefore":100},
+        {"date":"2028-11-27","interest":3.276712,"amortization":0,"amount":3.276712,"residualBefore":100},
+        {"date":"2029-02-27","interest":1.638356,"amortization":100,"amount":101.638356,"residualBefore":100}
+      ] },
+    { "ticker": "PLC2O", "tickerMEP": "PLC2D", "tickerCCL": "PLC2C", "issuer": "Pluspetrol", "sector": "Energía", "law": "ARG", "couponTnaPct": 7.5, "maturityDate": "2030-01-27", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0036431960", "issueDate": "2025-01-27", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2025-01-27","pricePct":103},{"from":"2026-09-27","pricePct":102},{"from":"2028-05-27","pricePct":101}],"minNoticeBdays":5,"source":"suplemento de prospecto de Pluspetrol"}, "scheduleSource": "aviso de resultados de Pluspetrol", "cashflows": [
+        {"date":"2026-10-27","interest":3.760274,"amortization":0,"amount":3.760274,"residualBefore":100},
+        {"date":"2027-04-27","interest":3.739726,"amortization":0,"amount":3.739726,"residualBefore":100},
+        {"date":"2027-10-27","interest":3.760274,"amortization":0,"amount":3.760274,"residualBefore":100},
+        {"date":"2028-04-27","interest":3.760274,"amortization":0,"amount":3.760274,"residualBefore":100},
+        {"date":"2028-10-27","interest":3.760274,"amortization":0,"amount":3.760274,"residualBefore":100},
+        {"date":"2029-04-27","interest":3.739726,"amortization":0,"amount":3.739726,"residualBefore":100},
+        {"date":"2029-10-27","interest":3.760274,"amortization":0,"amount":3.760274,"residualBefore":100},
+        {"date":"2030-01-27","interest":1.890411,"amortization":100,"amount":101.890411,"residualBefore":100}
+      ] },
+    { "ticker": "PLC1O", "tickerMEP": "PLC1D", "tickerCCL": "PLC1C", "issuer": "Pluspetrol", "sector": "Energía", "law": "ARG", "couponTnaPct": 6.0, "maturityDate": "2028-01-27", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0502588418", "issueDate": "2025-01-27", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2025-01-27","pricePct":103},{"from":"2026-01-27","pricePct":102},{"from":"2027-01-27","pricePct":101}],"minNoticeBdays":5,"source":"suplemento de prospecto de Pluspetrol"}, "scheduleSource": "aviso de resultados de Pluspetrol", "cashflows": [
+        {"date":"2026-10-27","interest":3.008219,"amortization":0,"amount":3.008219,"residualBefore":100},
+        {"date":"2027-04-27","interest":2.991781,"amortization":0,"amount":2.991781,"residualBefore":100},
+        {"date":"2027-10-27","interest":3.008219,"amortization":0,"amount":3.008219,"residualBefore":100},
+        {"date":"2028-01-27","interest":1.512329,"amortization":100,"amount":101.512329,"residualBefore":100}
+      ] },
+    { "ticker": "TTCEO", "tickerMEP": "TTCED", "tickerCCL": "TTCEC", "issuer": "Tecpetrol", "sector": "Energía", "law": "ARG", "couponTnaPct": 5.5, "maturityDate": "2029-05-21", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0121767674", "issueDate": "2026-05-21", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2026-05-21","pricePct":102},{"from":"2027-05-21","pricePct":101},{"from":"2028-05-21","pricePct":100}],"minNoticeBdays":5,"source":"suplemento de prospecto de Tecpetrol"}, "scheduleSource": "aviso de resultados de Tecpetrol", "cashflows": [
+        {"date":"2026-11-21","interest":2.772603,"amortization":0,"amount":2.772603,"residualBefore":100},
+        {"date":"2027-05-21","interest":2.727397,"amortization":0,"amount":2.727397,"residualBefore":100},
+        {"date":"2027-11-21","interest":2.772603,"amortization":0,"amount":2.772603,"residualBefore":100},
+        {"date":"2028-05-21","interest":2.742466,"amortization":0,"amount":2.742466,"residualBefore":100},
+        {"date":"2028-11-21","interest":2.772603,"amortization":0,"amount":2.772603,"residualBefore":100},
+        {"date":"2029-05-21","interest":2.727397,"amortization":100,"amount":102.727397,"residualBefore":100}
+      ] },
+    { "ticker": "TTCBO", "tickerMEP": "TTCBD", "tickerCCL": "TTCBC", "issuer": "Tecpetrol", "sector": "Energía", "law": "ARG", "couponTnaPct": 6.5, "maturityDate": "2027-10-16", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0152326457", "issueDate": "2025-10-16", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2026-10-16","pricePct":100}],"minNoticeBdays":5,"source":"suplemento de prospecto de Tecpetrol"}, "scheduleSource": "aviso de resultados de Tecpetrol", "cashflows": [
+        {"date":"2026-10-16","interest":3.258904,"amortization":0,"amount":3.258904,"residualBefore":100},
+        {"date":"2027-04-16","interest":3.241096,"amortization":0,"amount":3.241096,"residualBefore":100},
+        {"date":"2027-10-16","interest":3.258904,"amortization":100,"amount":103.258904,"residualBefore":100}
+      ] },
+    { "ticker": "TTC9O", "tickerMEP": "TTC9D", "tickerCCL": "TTC9C", "issuer": "Tecpetrol", "sector": "Energía", "law": "ARG", "couponTnaPct": 6.8, "maturityDate": "2029-10-24", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0482976963", "issueDate": "2024-10-24", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2024-10-24","pricePct":103},{"from":"2026-06-24","pricePct":102},{"from":"2028-02-24","pricePct":101}],"source":"suplemento de prospecto de Tecpetrol"}, "scheduleSource": "aviso de resultados de Tecpetrol", "cashflows": [
+        {"date":"2026-10-24","interest":3.409315,"amortization":0,"amount":3.409315,"residualBefore":100},
+        {"date":"2027-04-24","interest":3.390685,"amortization":0,"amount":3.390685,"residualBefore":100},
+        {"date":"2027-10-24","interest":3.409315,"amortization":0,"amount":3.409315,"residualBefore":100},
+        {"date":"2028-04-24","interest":3.409315,"amortization":0,"amount":3.409315,"residualBefore":100},
+        {"date":"2028-10-24","interest":3.409315,"amortization":0,"amount":3.409315,"residualBefore":100},
+        {"date":"2029-04-24","interest":3.390685,"amortization":0,"amount":3.390685,"residualBefore":100},
+        {"date":"2029-10-24","interest":3.409315,"amortization":100,"amount":103.409315,"residualBefore":100}
+      ] },
+    { "ticker": "VSCUO", "tickerMEP": "VSCUD", "tickerCCL": "VSCUC", "issuer": "Vista Energy", "sector": "Energía", "law": "ARG", "couponTnaPct": 7.5, "maturityDate": "2030-03-07", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0707929003", "issueDate": "2025-03-07", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2025-03-07","pricePct":100}],"source":"aviso de suscripción de Vista"}, "scheduleSource": "aviso de resultados de Vista", "cashflows": [
+        {"date":"2026-09-07","interest":3.780822,"amortization":0,"amount":3.780822,"residualBefore":100},
+        {"date":"2027-03-07","interest":3.719178,"amortization":0,"amount":3.719178,"residualBefore":100},
+        {"date":"2027-09-07","interest":3.780822,"amortization":0,"amount":3.780822,"residualBefore":100},
+        {"date":"2028-03-07","interest":3.739726,"amortization":0,"amount":3.739726,"residualBefore":100},
+        {"date":"2028-09-07","interest":3.780822,"amortization":0,"amount":3.780822,"residualBefore":100},
+        {"date":"2029-03-07","interest":3.719178,"amortization":0,"amount":3.719178,"residualBefore":100},
+        {"date":"2029-09-07","interest":3.780822,"amortization":0,"amount":3.780822,"residualBefore":100},
+        {"date":"2030-03-07","interest":3.719178,"amortization":100,"amount":103.719178,"residualBefore":100}
+      ] },
+    { "ticker": "VSCPO", "tickerMEP": "VSCPD", "tickerCCL": "VSCPC", "issuer": "Vista Energy", "sector": "Energía", "law": "ARG", "couponTnaPct": 8.0, "maturityDate": "2029-05-03", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0637277028", "issueDate": "2024-05-03", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2024-05-03","pricePct":100}],"source":"aviso de suscripción de Vista"}, "scheduleSource": "aviso de resultados de Vista", "cashflows": [
+        {"date":"2026-11-03","interest":4.032877,"amortization":0,"amount":4.032877,"residualBefore":100},
+        {"date":"2027-05-03","interest":3.967123,"amortization":0,"amount":3.967123,"residualBefore":100},
+        {"date":"2027-11-03","interest":4.032877,"amortization":25,"amount":29.032877,"residualBefore":100},
+        {"date":"2028-05-03","interest":2.991781,"amortization":25,"amount":27.991781,"residualBefore":75},
+        {"date":"2028-11-03","interest":2.016438,"amortization":25,"amount":27.016438,"residualBefore":50},
+        {"date":"2029-05-03","interest":0.991781,"amortization":25,"amount":25.991781,"residualBefore":25}
+      ] },
+    { "ticker": "VSCTO", "tickerMEP": "VSCTD", "tickerCCL": "VSCTC", "issuer": "Vista Energy", "sector": "Energía", "law": "NY", "couponTnaPct": 7.625, "maturityDate": "2035-12-10", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP9659RAA60", "issueDate": "2024-12-10", "dayCount": "30/360", "callTerms": {"steps":[{"from":"2029-12-10","pricePct":103.813},{"from":"2030-12-10","pricePct":101.906},{"from":"2031-12-10","pricePct":100.953},{"from":"2032-12-10","pricePct":100}],"makeWholeBeforeFirst":true,"source":"aviso de resultados de Vista"}, "scheduleSource": "aviso de resultados de Vista", "cashflows": [
+        {"date":"2026-12-10","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
+        {"date":"2027-06-10","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
+        {"date":"2027-12-10","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
+        {"date":"2028-06-10","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
+        {"date":"2028-12-10","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
+        {"date":"2029-06-10","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
+        {"date":"2029-12-10","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
+        {"date":"2030-06-10","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
+        {"date":"2030-12-10","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
+        {"date":"2031-06-10","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
+        {"date":"2031-12-10","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
+        {"date":"2032-06-10","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
+        {"date":"2032-12-10","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
+        {"date":"2033-06-10","interest":3.8125,"amortization":0,"amount":3.8125,"residualBefore":100},
+        {"date":"2033-12-10","interest":3.8125,"amortization":33,"amount":36.8125,"residualBefore":100},
+        {"date":"2034-06-10","interest":2.554375,"amortization":0,"amount":2.554375,"residualBefore":67},
+        {"date":"2034-12-10","interest":2.554375,"amortization":33,"amount":35.554375,"residualBefore":67},
+        {"date":"2035-06-10","interest":1.29625,"amortization":0,"amount":1.29625,"residualBefore":34},
+        {"date":"2035-12-10","interest":1.29625,"amortization":34,"amount":35.29625,"residualBefore":34}
+      ] },
+    { "ticker": "MGCOO", "tickerMEP": "MGCOD", "tickerCCL": "MGCOC", "issuer": "Pampa Energía", "sector": "Energía", "law": "NY", "couponTnaPct": 7.875, "maturityDate": "2034-12-16", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP7464EAT30", "issueDate": "2024-12-16", "dayCount": "30/360", "callTerms": {"steps":[{"from":"2029-12-16","pricePct":103.938},{"from":"2030-12-16","pricePct":101.969},{"from":"2031-12-16","pricePct":100.984},{"from":"2032-12-16","pricePct":100}],"makeWholeBeforeFirst":true,"source":"suplemento de prospecto de Pampa"}, "scheduleSource": "aviso de suscripción de Pampa", "cashflows": [
+        {"date":"2026-12-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2027-06-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2027-12-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2028-06-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2028-12-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2029-06-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2029-12-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2030-06-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2030-12-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2031-06-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2031-12-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2032-06-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2032-12-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2033-06-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2033-12-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2034-06-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
+        {"date":"2034-12-16","interest":3.9375,"amortization":100,"amount":103.9375,"residualBefore":100}
+      ] },
+    { "ticker": "MGCTO", "tickerMEP": "MGCTD", "tickerCCL": "MGCTC", "issuer": "Pampa Energía", "sector": "Energía", "law": "ARG", "couponTnaPct": 5.49, "maturityDate": "2029-04-01", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0145481872", "issueDate": "2026-04-01", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2028-12-01","pricePct":100}],"minNoticeBdays":10,"source":"suplemento de prospecto de Pampa"}, "scheduleSource": "aviso de resultados de Pampa", "cashflows": [
+        {"date":"2026-10-01","interest":2.752521,"amortization":0,"amount":2.752521,"residualBefore":100},
+        {"date":"2027-04-01","interest":2.737479,"amortization":0,"amount":2.737479,"residualBefore":100},
+        {"date":"2027-10-01","interest":2.752521,"amortization":0,"amount":2.752521,"residualBefore":100},
+        {"date":"2028-04-01","interest":2.752521,"amortization":0,"amount":2.752521,"residualBefore":100},
+        {"date":"2028-10-01","interest":2.752521,"amortization":0,"amount":2.752521,"residualBefore":100},
+        {"date":"2029-04-01","interest":2.737479,"amortization":100,"amount":102.737479,"residualBefore":100}
+      ] },
+    { "ticker": "MGCQO", "tickerMEP": "MGCQD", "tickerCCL": "MGCQC", "issuer": "Pampa Energía", "sector": "Energía", "law": "ARG", "couponTnaPct": 7.25, "maturityDate": "2028-08-06", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0519406398", "issueDate": "2025-08-06", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2028-04-06","pricePct":100}],"minNoticeBdays":10,"source":"suplemento de prospecto de Pampa"}, "scheduleSource": "aviso de resultados de Pampa", "cashflows": [
+        {"date":"2026-08-06","interest":3.595205,"amortization":0,"amount":3.595205,"residualBefore":100},
+        {"date":"2027-02-06","interest":3.654795,"amortization":0,"amount":3.654795,"residualBefore":100},
+        {"date":"2027-08-06","interest":3.595205,"amortization":0,"amount":3.595205,"residualBefore":100},
+        {"date":"2028-02-06","interest":3.654795,"amortization":0,"amount":3.654795,"residualBefore":100},
+        {"date":"2028-08-06","interest":3.615068,"amortization":100,"amount":103.615068,"residualBefore":100}
+      ] },
+    { "ticker": "LOC5O", "tickerMEP": "LOC5D", "tickerCCL": "LOC5C", "issuer": "Loma Negra", "sector": "Materiales", "law": "ARG", "couponTnaPct": 8.0, "maturityDate": "2027-07-24", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0579536985", "issueDate": "2025-07-24", "dayCount": "ACT/365", "scheduleSource": "aviso de resultados (vía buscador) y Criteria", "cashflows": [
+        {"date":"2026-07-24","interest":3.967123,"amortization":0,"amount":3.967123,"residualBefore":100},
+        {"date":"2027-01-24","interest":4.032877,"amortization":0,"amount":4.032877,"residualBefore":100},
+        {"date":"2027-07-24","interest":3.967123,"amortization":100,"amount":103.967123,"residualBefore":100}
+      ] },
+    { "ticker": "LOC6O", "tickerMEP": "LOC6D", "tickerCCL": "LOC6C", "issuer": "Loma Negra", "sector": "Materiales", "law": "ARG", "couponTnaPct": 6.5, "maturityDate": "2029-01-23", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0204516451", "dayCount": "ACT/365", "scheduleSource": "informe de ONs de Criteria (3T 2026)", "cashflows": [
+        {"date":"2026-07-23","interest":3.223288,"amortization":0,"amount":3.223288,"residualBefore":100},
+        {"date":"2027-01-23","interest":3.276712,"amortization":0,"amount":3.276712,"residualBefore":100},
+        {"date":"2027-07-23","interest":3.223288,"amortization":0,"amount":3.223288,"residualBefore":100},
+        {"date":"2028-01-23","interest":3.276712,"amortization":0,"amount":3.276712,"residualBefore":100},
+        {"date":"2028-07-23","interest":3.241096,"amortization":0,"amount":3.241096,"residualBefore":100},
+        {"date":"2029-01-23","interest":3.276712,"amortization":100,"amount":103.276712,"residualBefore":100}
+      ] },
+    { "ticker": "DNCAO", "tickerMEP": "DNCAD", "tickerCCL": "DNCAC", "issuer": "Edenor", "sector": "Utilities", "law": "NY", "couponTnaPct": 9.5, "maturityDate": "2033-04-28", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP3710FBA14", "issueDate": "2026-04-28", "dayCount": "30/360", "scheduleSource": "hecho relevante en prensa y Criteria", "cashflows": [
+        {"date":"2026-10-28","interest":4.75,"amortization":0,"amount":4.75,"residualBefore":100},
+        {"date":"2027-04-28","interest":4.75,"amortization":0,"amount":4.75,"residualBefore":100},
+        {"date":"2027-10-28","interest":4.75,"amortization":0,"amount":4.75,"residualBefore":100},
+        {"date":"2028-04-28","interest":4.75,"amortization":0,"amount":4.75,"residualBefore":100},
+        {"date":"2028-10-28","interest":4.75,"amortization":0,"amount":4.75,"residualBefore":100},
+        {"date":"2029-04-28","interest":4.75,"amortization":0,"amount":4.75,"residualBefore":100},
+        {"date":"2029-10-28","interest":4.75,"amortization":0,"amount":4.75,"residualBefore":100},
+        {"date":"2030-04-28","interest":4.75,"amortization":0,"amount":4.75,"residualBefore":100},
+        {"date":"2030-10-28","interest":4.75,"amortization":0,"amount":4.75,"residualBefore":100},
+        {"date":"2031-04-28","interest":4.75,"amortization":33.33,"amount":38.08,"residualBefore":100},
+        {"date":"2031-10-28","interest":3.166825,"amortization":0,"amount":3.166825,"residualBefore":66.67},
+        {"date":"2032-04-28","interest":3.166825,"amortization":33.33,"amount":36.496825,"residualBefore":66.67},
+        {"date":"2032-10-28","interest":1.58365,"amortization":0,"amount":1.58365,"residualBefore":33.34},
+        {"date":"2033-04-28","interest":1.58365,"amortization":33.34,"amount":34.92365,"residualBefore":33.34}
+      ] },
+    { "ticker": "DNCBO", "tickerMEP": "DNCBD", "tickerCCL": "DNCBC", "issuer": "Edenor", "sector": "Utilities", "law": "ARG", "couponTnaPct": 7.5, "maturityDate": "2029-07-03", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0585477562", "dayCount": "ACT/365", "scheduleSource": "informe de ONs de Criteria (3T 2026)", "cashflows": [
+        {"date":"2026-07-03","interest":3.719178,"amortization":0,"amount":3.719178,"residualBefore":100},
+        {"date":"2027-01-03","interest":3.780822,"amortization":0,"amount":3.780822,"residualBefore":100},
+        {"date":"2027-07-03","interest":3.719178,"amortization":0,"amount":3.719178,"residualBefore":100},
+        {"date":"2028-01-03","interest":3.780822,"amortization":0,"amount":3.780822,"residualBefore":100},
+        {"date":"2028-07-03","interest":3.739726,"amortization":0,"amount":3.739726,"residualBefore":100},
+        {"date":"2029-01-03","interest":3.780822,"amortization":0,"amount":3.780822,"residualBefore":100},
+        {"date":"2029-07-03","interest":3.719178,"amortization":100,"amount":103.719178,"residualBefore":100}
+      ] },
+    { "ticker": "DNC5O", "tickerMEP": "DNC5D", "tickerCCL": "DNC5C", "issuer": "Edenor", "sector": "Utilities", "law": "ARG", "couponTnaPct": 9.5, "maturityDate": "2028-08-05", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0674196495", "issueDate": "2024-08-05", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2024-08-05","pricePct":101.2188},{"from":"2026-01-01","pricePct":100}],"minNoticeBdays":10,"source":"aviso de suscripción de Edenor"}, "scheduleSource": "aviso de resultados de Edenor", "cashflows": [
+        {"date":"2026-08-05","interest":4.710959,"amortization":0,"amount":4.710959,"residualBefore":100},
+        {"date":"2027-02-05","interest":4.789041,"amortization":0,"amount":4.789041,"residualBefore":100},
+        {"date":"2027-08-05","interest":4.710959,"amortization":0,"amount":4.710959,"residualBefore":100},
+        {"date":"2028-02-05","interest":4.789041,"amortization":0,"amount":4.789041,"residualBefore":100},
+        {"date":"2028-08-05","interest":4.736986,"amortization":100,"amount":104.736986,"residualBefore":100}
+      ] },
+    { "ticker": "PN43O", "tickerMEP": "PN43D", "tickerCCL": "PN43C", "issuer": "Pan American Energy", "sector": "Energía", "law": "NY", "couponTnaPct": 7.75, "maturityDate": "2037-01-15", "paymentsPerYear": 2, "residualPct": 100, "isin": "USE7S78BAD49", "issueDate": "2026-01-15", "dayCount": "30/360", "scheduleSource": "prensa de la colocación y Criteria", "cashflows": [
+        {"date":"2026-07-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2027-01-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2027-07-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2028-01-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2028-07-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2029-01-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2029-07-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2030-01-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2030-07-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2031-01-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2031-07-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2032-01-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2032-07-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2033-01-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2033-07-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2034-01-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2034-07-15","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
+        {"date":"2035-01-15","interest":3.875,"amortization":33,"amount":36.875,"residualBefore":100},
+        {"date":"2035-07-15","interest":2.59625,"amortization":0,"amount":2.59625,"residualBefore":67},
+        {"date":"2036-01-15","interest":2.59625,"amortization":33,"amount":35.59625,"residualBefore":67},
+        {"date":"2036-07-15","interest":1.3175,"amortization":0,"amount":1.3175,"residualBefore":34},
+        {"date":"2037-01-15","interest":1.3175,"amortization":34,"amount":35.3175,"residualBefore":34}
+      ] },
+    { "ticker": "PN38O", "tickerMEP": "PN38D", "tickerCCL": "PN38C", "issuer": "Pan American Energy", "sector": "Energía", "law": "ARG", "couponTnaPct": 6.5, "maturityDate": "2027-08-11", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0554009248", "dayCount": "ACT/365", "scheduleSource": "informe de Moody's Local, Cbonds y Criteria", "cashflows": [
+        {"date":"2026-08-11","interest":3.223288,"amortization":0,"amount":3.223288,"residualBefore":100},
+        {"date":"2027-02-11","interest":3.276712,"amortization":0,"amount":3.276712,"residualBefore":100},
+        {"date":"2027-08-11","interest":3.223288,"amortization":100,"amount":103.223288,"residualBefore":100}
+      ] },
+    { "ticker": "PN35O", "tickerMEP": "PN35D", "tickerCCL": "PN35C", "issuer": "Pan American Energy", "sector": "Energía", "law": "ARG", "couponTnaPct": 7.0, "maturityDate": "2029-09-27", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0623274765", "dayCount": "ACT/365", "scheduleSource": "informe de ONs de Criteria (3T 2026)", "cashflows": [
+        {"date":"2026-09-27","interest":3.528767,"amortization":0,"amount":3.528767,"residualBefore":100},
+        {"date":"2027-03-27","interest":3.471233,"amortization":0,"amount":3.471233,"residualBefore":100},
+        {"date":"2027-09-27","interest":3.528767,"amortization":0,"amount":3.528767,"residualBefore":100},
+        {"date":"2028-03-27","interest":3.490411,"amortization":0,"amount":3.490411,"residualBefore":100},
+        {"date":"2028-09-27","interest":3.528767,"amortization":0,"amount":3.528767,"residualBefore":100},
+        {"date":"2029-03-27","interest":3.471233,"amortization":0,"amount":3.471233,"residualBefore":100},
+        {"date":"2029-09-27","interest":3.528767,"amortization":100,"amount":103.528767,"residualBefore":100}
+      ] },
+    { "ticker": "NPCDO", "tickerMEP": "NPCDD", "tickerCCL": "NPCDC", "issuer": "Central Puerto", "sector": "Energía", "law": "ARG", "couponTnaPct": 6.0, "maturityDate": "2030-04-30", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0670326856", "issueDate": "2026-04-30", "dayCount": "ACT/365", "scheduleSource": "aviso de suscripción (vía buscador) y Moody's Local", "cashflows": [
+        {"date":"2026-10-30","interest":3.008219,"amortization":0,"amount":3.008219,"residualBefore":100},
+        {"date":"2027-04-30","interest":2.991781,"amortization":0,"amount":2.991781,"residualBefore":100},
+        {"date":"2027-10-30","interest":3.008219,"amortization":0,"amount":3.008219,"residualBefore":100},
+        {"date":"2028-04-30","interest":3.008219,"amortization":0,"amount":3.008219,"residualBefore":100},
+        {"date":"2028-10-30","interest":3.008219,"amortization":0,"amount":3.008219,"residualBefore":100},
+        {"date":"2029-04-30","interest":2.991781,"amortization":0,"amount":2.991781,"residualBefore":100},
+        {"date":"2029-10-30","interest":3.008219,"amortization":0,"amount":3.008219,"residualBefore":100},
+        {"date":"2030-04-30","interest":2.991781,"amortization":100,"amount":102.991781,"residualBefore":100}
+      ] },
+    { "ticker": "PFC3O", "tickerMEP": "PFC3D", "tickerCCL": "PFC3C", "issuer": "Profertil", "sector": "Petroquímica", "law": "ARG", "couponTnaPct": 5.75, "maturityDate": "2029-11-08", "paymentsPerYear": 2, "residualPct": 100, "issueDate": "2026-05-08", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2029-08-10","pricePct":100}],"source":"suplemento de prospecto de Profertil"}, "scheduleSource": "aviso de resultados de Profertil", "cashflows": [
+        {"date":"2026-11-08","interest":2.89863,"amortization":0,"amount":2.89863,"residualBefore":100},
+        {"date":"2027-05-08","interest":2.85137,"amortization":0,"amount":2.85137,"residualBefore":100},
+        {"date":"2027-11-08","interest":2.89863,"amortization":0,"amount":2.89863,"residualBefore":100},
+        {"date":"2028-05-08","interest":2.867123,"amortization":0,"amount":2.867123,"residualBefore":100},
+        {"date":"2028-11-08","interest":2.89863,"amortization":0,"amount":2.89863,"residualBefore":100},
+        {"date":"2029-05-08","interest":2.85137,"amortization":0,"amount":2.85137,"residualBefore":100},
+        {"date":"2029-11-08","interest":2.89863,"amortization":100,"amount":102.89863,"residualBefore":100}
+      ] },
+    { "ticker": "CP40O", "tickerMEP": "CP40D", "tickerCCL": "CP40C", "issuer": "CGC", "sector": "Energía", "law": "ARG", "couponTnaPct": 9.5, "maturityDate": "2028-03-09", "paymentsPerYear": 4, "residualPct": 100, "issueDate": "2026-03-09", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2027-12-10","pricePct":100}],"source":"suplemento de prospecto de CGC"}, "scheduleSource": "aviso de resultados de CGC", "cashflows": [
+        {"date":"2026-09-09","interest":2.394521,"amortization":0,"amount":2.394521,"residualBefore":100},
+        {"date":"2026-12-09","interest":2.368493,"amortization":0,"amount":2.368493,"residualBefore":100},
+        {"date":"2027-03-09","interest":2.342466,"amortization":0,"amount":2.342466,"residualBefore":100},
+        {"date":"2027-06-09","interest":2.394521,"amortization":0,"amount":2.394521,"residualBefore":100},
+        {"date":"2027-09-09","interest":2.394521,"amortization":0,"amount":2.394521,"residualBefore":100},
+        {"date":"2027-12-09","interest":2.368493,"amortization":0,"amount":2.368493,"residualBefore":100},
+        {"date":"2028-03-09","interest":2.368493,"amortization":100,"amount":102.368493,"residualBefore":100}
       ] }
   ],
   "retired": [

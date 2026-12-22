@@ -37,6 +37,7 @@ import type {
   UsdYieldConvention,
   UstCurve,
 } from "@/types/turbonos";
+import { YieldToWorstCell } from "./YieldToWorst";
 import { oneWayCostBps } from "@/engine/executionEngine";
 import {
   formatCompactVolume,
@@ -336,8 +337,8 @@ export function FamilyMonitorView({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-12">
-          <div className="h-[260px] lg:col-span-4">
+        <div className="space-y-4 p-4">
+          <div className="h-[260px]">
             {scatterData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <ScatterChart margin={{ top: 10, right: 16, left: -12, bottom: 8 }}>
@@ -386,8 +387,8 @@ export function FamilyMonitorView({
             )}
           </div>
 
-          <div className="overflow-x-auto lg:col-span-8">
-            <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="py-2 pl-2 pr-2">Ticker</th>
@@ -396,6 +397,12 @@ export function FamilyMonitorView({
                   <th className="px-1.5 py-2 text-right">Cupón</th>
                   <th className="px-1.5 py-2 text-right">Precio</th>
                   <th className="px-1.5 py-2 text-right">TIR</th>
+                  <th
+                    className="px-1.5 py-2 text-right"
+                    title="La menor entre la TIR a vencimiento y la de cada rescate que el emisor puede ejercer"
+                  >
+                    Peor TIR
+                  </th>
                   <th className="px-1.5 py-2 text-right">MD</th>
                   <th className="px-1.5 py-2 text-right">vs UST</th>
                   <th className="px-2 py-2 text-right">Op. (M)</th>
@@ -435,6 +442,9 @@ export function FamilyMonitorView({
                       </td>
                       <td className="px-1.5 py-2 text-right font-bold text-[var(--brand-accent)]">
                         {tir !== null ? formatPct(tir, 2) : "—"}
+                      </td>
+                      <td className="px-1.5 py-2 text-right">
+                        <YieldToWorstCell row={r} convention={usdYieldConvention} />
                       </td>
                       <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">
                         {r.modifiedDuration !== null ? formatNumberAR(r.modifiedDuration, 2) : "—"}

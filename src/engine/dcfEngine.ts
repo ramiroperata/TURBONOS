@@ -1607,9 +1607,12 @@ export function valuateBond(params: {
   const periodMonths = inferCouponPeriodMonths(bond.cashflows);
 
   let couponFrac = 0;
+  /** Cupones por año al ritmo del que corre; en un cupón largo o corto no es el regular. */
+  let couponsPerYear = 12 / periodMonths;
   if (bond.cashflows.length > 1 && nextContractualFlow) {
-    const prevCouponDate =
-      firstFutureIdx !== undefined && firstFutureIdx > 0
+    const prevCouponDate = nextContractualFlow.accrualStart
+      ? nextContractualFlow.accrualStart
+      : firstFutureIdx !== undefined && firstFutureIdx > 0
         ? bond.cashflows[firstFutureIdx - 1].date
         : format(
             subMonths(parseNoon(nextContractualFlow.date), periodMonths),
@@ -1624,6 +1627,9 @@ export function valuateBond(params: {
     const elapsedDays = is30360
       ? diffDays30_360(prevCouponDate, settlementDate)
       : diffCalendarDays(prevCouponDate, settlementDate);
+    if (totalCouponDays > 0 && Math.abs(totalCouponDays - periodMonths * 30.4) > 20) {
+      couponsPerYear = (is30360 ? 360 : 365) / totalCouponDays;
+    }
     if (totalCouponDays > 0) {
       couponFrac = Math.min(1, Math.max(0, elapsedDays / totalCouponDays));
     }
@@ -1655,7 +1661,7 @@ export function valuateBond(params: {
       marketPrice !== null &&
       marketPrice > 0
     ) {
-      currentYieldPct = ((nextCoupon * (12 / periodMonths)) / marketPrice) * 100;
+      currentYieldPct = ((nextCoupon * couponsPerYear) / marketPrice) * 100;
     }
   } else if (bond.type === "CER") {
     const cerRefAtSettlement = computeCerRefAtSettlement(

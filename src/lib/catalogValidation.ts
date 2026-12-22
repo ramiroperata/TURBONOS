@@ -1,5 +1,6 @@
 import { resolveRecordDateLag } from "@/engine/couponCutEngine";
 import { corporateToBondCatalogItem } from "@/lib/corporateBonds";
+import { accrualFraction } from "@/lib/dayCount";
 import type {
   BaseCashFlow,
   BondCatalogItem,
@@ -192,6 +193,29 @@ export function validateProvincialEntry(p: ProvincialBondItem): string[] {
   return errors;
 }
 
+function callTermsErrors(c: CorporateBondItem): string[] {
+  const terms = c.callTerms;
+  if (!terms) return [];
+  const t = c.ticker;
+  const errors: string[] = [];
+  if (!terms.source) errors.push(`${t}: el rescate no tiene fuente.`);
+  if (terms.steps.length === 0) errors.push(`${t}: rescate sin escalones.`);
+  if (terms.minNoticeBdays !== undefined && !(Number.isInteger(terms.minNoticeBdays) && terms.minNoticeBdays >= 0)) {
+    errors.push(`${t}: preaviso de rescate inválido.`);
+  }
+  terms.steps.forEach((s, i) => {
+    const prev = terms.steps[i - 1];
+    if (!isValidIsoDate(s.from) || s.from >= c.maturityDate) errors.push(`${t}: rescate con fecha inválida (${s.from}).`);
+    if (!(isNum(s.pricePct) && s.pricePct >= 100 && s.pricePct <= 115)) {
+      errors.push(`${t}: precio de rescate fuera de [100, 115] (${s.pricePct}).`);
+    }
+    if (prev && !(s.from > prev.from && s.pricePct <= prev.pricePct)) {
+      errors.push(`${t}: los escalones de rescate van en orden y con precio que no sube.`);
+    }
+  });
+  return errors;
+}
+
 export function validateCorporateEntry(c: CorporateBondItem): string[] {
   const errors: string[] = [];
   const t = c.ticker || "(sin ticker)";
@@ -204,19 +228,23 @@ export function validateCorporateEntry(c: CorporateBondItem): string[] {
     errors.push(`${t}: residual fuera de (0, 100].`);
   }
   if (c.law !== "NY" && c.law !== "ARG") errors.push(`${t}: ley inválida.`);
+  if (errors.length === 0) errors.push(...callTermsErrors(c));
   if (!c.cashflows || errors.length > 0) return errors;
 
   // Con cronograma: las mismas reglas que un soberano hard dollar, más la renta contra el cupón.
   if (c.residualPct === undefined) errors.push(`${t}: con flujos cargados falta residualPct.`);
   errors.push(...validateBondCatalogItem(corporateToBondCatalogItem(c)));
-  for (const cf of c.cashflows) {
+  for (const [i, cf] of c.cashflows.entries()) {
     if (cf.residualBefore === undefined) {
       errors.push(`${t}: falta residualBefore el ${cf.date}.`);
       continue;
     }
-    const expected = (cf.residualBefore * c.couponTnaPct) / 100 / c.paymentsPerYear;
-    // El margen cubre ACT/365 y un primer cupón corto; atrapa renta cargada sobre el nominal original.
-    const isFirstCoupon = cf === c.cashflows[0] && c.issueDate !== undefined;
+    // El período real cubre los cupones irregulares; sin inicio conocido se supone el regular.
+    const periodStart = cf.accrualStart ?? c.cashflows[i - 1]?.date;
+    const years = periodStart ? accrualFraction(c.dayCount ?? "30/360", periodStart, cf.date) : 1 / c.paymentsPerYear;
+    const expected = ((cf.residualBefore * c.couponTnaPct) / 100) * years;
+    // El margen cubre ACT/365; atrapa renta cargada sobre el nominal original.
+    const isFirstCoupon = i === 0 && c.issueDate !== undefined && cf.accrualStart === undefined;
     if (!isFirstCoupon && Math.abs((cf.interest ?? 0) - expected) > expected * 0.03 + 1e-6) {
       errors.push(`${t}: la renta del ${cf.date} es ${cf.interest} y el cupón da ${expected.toFixed(4)}.`);
     }

@@ -1,5 +1,6 @@
 import { corporateContractualCashflows, isCorporateMatured } from "@/lib/corporateBonds";
 import { computeFlowRecordDates } from "@/engine/couponCutEngine";
+import { computeYieldToWorst } from "@/engine/yieldToWorstEngine";
 import {
   computeBondRiskMetrics,
   computeImpliedTEA,
@@ -28,6 +29,7 @@ import type {
   SovereignRatings,
   UsdPriceBasis,
   UsdYieldConvention,
+  YieldToWorst,
   UstCurve,
   UstCurvePoint,
 } from "@/types/turbonos";
@@ -207,6 +209,7 @@ export function computeCorporateBondsRows(params: {
 
       let impliedTirTeaPct: number | null = null;
       let impliedTirSaPct: number | null = null;
+      let yieldToWorst: YieldToWorst | null = null;
       let modifiedDuration: number | null = null;
       let spreadOverUstBps: number | null = null;
       let spreadVsSovereignNyBps: number | null = null;
@@ -217,6 +220,7 @@ export function computeCorporateBondsRows(params: {
         impliedTirTeaPct = computeImpliedTEA(flows, price);
         if (impliedTirTeaPct !== null) {
           impliedTirSaPct = teaToSemiannualYield(impliedTirTeaPct);
+          yieldToWorst = computeYieldToWorst(item, settlementDate, price);
           modifiedDuration = computeBondRiskMetrics(
             flows,
             price,
@@ -250,6 +254,7 @@ export function computeCorporateBondsRows(params: {
         volumeArsM,
         impliedTirTeaPct,
         impliedTirSaPct,
+        yieldToWorst,
         modifiedDuration,
         spreadOverUstBps,
         spreadVsSovereignNyBps,

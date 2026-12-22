@@ -1530,11 +1530,7 @@ export function ChartHeroPanels({
             })}
           </div>
 
-          {extraLinks && (
-            <div className="flex items-center gap-1 border-l border-[var(--border-hairline)] pl-2">
-              {extraLinks}
-            </div>
-          )}
+          {extraLinks}
         </div>
       )}
 
