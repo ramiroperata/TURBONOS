@@ -26,6 +26,12 @@ const SNAPSHOT: Record<string, number> = {
   VSCXD: 98.45, MGCRD: 97.43, YM34D: 107.55, TTCAD: 104.35, VSCVD: 105.25, IRCPD: 102.4,
   TLCPD: 104.5, TTCDD: 105.75, PLC4D: 106.25, TSC4D: 100, TSC3D: 109.65, BACGD: 107.95,
   YMCXD: 109.45, MGCMD: 107.6, TLCMD: 111.5, VSCRD: 106, IRCFD: 51.41, ARC1D: 106.1, DNC7D: 95.24,
+  YM44D: 99.4, YM43D: 99.15, YM42D: 102, YM39D: 110.5, YM38D: 103.75, YMCID: 94.98,
+  YMCJD: 100.75, YFCJD: 102.7, TLCTD: 100, TLCWD: 96.9, PLC7D: 101.5, PLC5D: 106,
+  PLC6D: 100.9, PLC2D: 103.45, PLC1D: 102.8, TTCED: 99.05, TTCBD: 103.65, TTC9D: 102,
+  VSCUD: 105.35, VSCPD: 105.9, VSCTD: 98.6, MGCOD: 100.85, MGCTD: 100, MGCQD: 108.3,
+  LOC5D: 105.65, LOC6D: 102.4, DNCAD: 90, DNCBD: 90.35, DNC5D: 103.85, PN43D: 106.6,
+  PN38D: 109.25, PN35D: 104.6, NPCDD: 96.25, PFC3D: 97.15, CP40D: 101,
 };
 
 const quote = (ticker: string, last: number): MarketQuote => ({ ticker, bid: null, ask: null, last, mid: null });
@@ -96,10 +102,12 @@ describe("ONs del catálogo en dcfEngine y cartera", () => {
       const val = valuate(bond, SNAPSHOT[bond.tickerMEP ?? ""]);
       const row = rows.find((r) => r.item.ticker === bond.ticker);
       expect(row?.impliedTirTeaPct, bond.ticker).toBeCloseTo(val.impliedTEA ?? Number.NaN, 6);
-      expect(val.impliedTEA, bond.ticker).toBeGreaterThan(0);
-      expect(val.impliedTEA, bond.ticker).toBeLessThan(14);
+      // PN38 vence en ocho meses y cotiza a 109 (punta compradora 109): rinde negativo de verdad.
+      if (bond.ticker !== "PN38O") expect(val.impliedTEA, bond.ticker).toBeGreaterThan(0);
+      // Edenor (DNCB) es la más castigada: 14,3%.
+      expect(val.impliedTEA, bond.ticker).toBeLessThan(15);
       const parity = (SNAPSHOT[bond.tickerMEP ?? ""] / (val.technicalValue ?? Number.NaN)) * 100;
-      expect(parity, bond.ticker).toBeGreaterThan(90);
+      expect(parity, bond.ticker).toBeGreaterThan(85);
       expect(parity, bond.ticker).toBeLessThan(112);
     }
   });
@@ -135,6 +143,38 @@ describe("alta de ONs con cronograma (catalog:add --target corporate)", () => {
     expect(errorsOf({ residualPct: 90 })).toMatch(/suman 100 y el residual es 90/);
     expect(errorsOf({ amortizationSchedule: [{ date: "2030-02-28", amount: 100 }] })).toMatch(/no cae en una fecha de cupón/);
     expect(errorsOf({ couponTnaPct: 0.08 })).toMatch(/va en %/);
+  });
+
+  it("cupones irregulares: primero a 9 meses y último a 3, según las fechas del aviso", () => {
+    const r = buildCorporateBondItem({
+      ...spec,
+      law: "ARG",
+      dayCount: "ACT/365",
+      issueDate: "2026-04-14",
+      maturityDate: "2028-04-14",
+      amortizationSchedule: [{ date: "2028-04-14", amount: 100 }],
+      couponSchedule: ["2027-01-14", "2027-07-14", "2028-01-14", "2028-04-14"],
+    });
+    if (!r.ok) throw new Error(r.errors.join(" "));
+    const flows = r.item.cashflows ?? [];
+    expect(flows[0].accrualStart).toBe("2026-04-14");
+    expect(flows.map((f) => f.interest)).toEqual(
+      [275, 181, 184, 91].map((days) => expect.closeTo((8 * days) / 365, 5))
+    );
+    const bad = buildCorporateBondItem({ ...spec, couponSchedule: ["2027-03-31", "2029-03-31"] });
+    expect(bad.ok ? "" : bad.errors.join(" ")).toMatch(/terminar en el vencimiento/);
+  });
+
+  it("valor técnico igual al que publica Dolarito al 21/12/2026", () => {
+    const published = { YM42O: 100.3644, YM43O: 103.7822, PLC2O: 101.1301, VSCXO: 101.5969 };
+    for (const [ticker, expected] of Object.entries(published)) {
+      const item = corporates.find((c) => c.ticker === ticker);
+      if (!item) throw new Error(`falta ${ticker}`);
+      // Concertación del viernes 18: liquida el lunes 21.
+      const val = valuate(corporateToBondCatalogItem(item, "2026-12-18"), 100, "2026-12-18");
+      expect(val.settlementDate, ticker).toBe("2026-12-21");
+      expect(val.technicalValue, ticker).toBeCloseTo(expected, 3);
+    }
   });
 
   it("el validador detecta renta que no corresponde al cupón", () => {

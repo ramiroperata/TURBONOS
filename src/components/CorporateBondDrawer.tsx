@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { computeFlowRecordDates, resolveRecordDateLag } from "@/engine/couponCutEngine";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { usdYieldLabel } from "@/engine/yieldDisplay";
+import { getSettlementDateTPlus1 } from "@/engine/dcfEngine";
 import type {
   BondCatalogItem,
   BondValuation,
@@ -20,6 +21,7 @@ import type {
 import { BondCalculatorPanel } from "./BondCalculatorPanel";
 import { CouponCutBadge, CouponCutCard } from "./CouponCut";
 import { UstCurveNote } from "./UstCurveNote";
+import { CallScenariosCard } from "./YieldToWorst";
 
 interface CorporateBondDrawerProps {
   row: CorporateBondRow;
@@ -156,6 +158,12 @@ export function CorporateBondDrawer({
             <UstCurveNote ust={ust} className="mt-3" />
           </section>
 
+          <CallScenariosCard
+            row={row}
+            settlementDate={getSettlementDateTPlus1(valuationDateISO)}
+            convention={usdYieldConvention}
+          />
+
           <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4">
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
               Condiciones de emisión
@@ -178,6 +186,9 @@ export function CorporateBondDrawer({
                 ? "Fecha de registro sin verificar en el prospecto: se usa el día hábil anterior al pago."
                 : "Fecha de registro según el prospecto de la emisión."}
             </p>
+            {item.scheduleSource && (
+              <p className="mt-1 text-[11px] text-[var(--ink-muted)]">Cronograma: {item.scheduleSource}.</p>
+            )}
           </section>
 
           <CouponCutCard valuation={valuation} />

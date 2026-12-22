@@ -1,4 +1,5 @@
 import { addArgBusinessDays, adjustFollowingBusinessDay } from "@/lib/calendarAR";
+import { accrualFraction } from "@/lib/dayCount";
 import { isValidTickerKey } from "@/lib/scenarioLimits";
 import {
   couponTnaProblem,
@@ -172,18 +173,6 @@ function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
 }
 
-function days30360(a: string, b: string): number {
-  const [y1, m1, d1raw] = a.split("-").map(Number);
-  const [y2, m2, d2raw] = b.split("-").map(Number);
-  const d1 = Math.min(d1raw, 30);
-  const d2 = d2raw === 31 && d1 === 30 ? 30 : d2raw;
-  return (y2 - y1) * 360 + (m2 - m1) * 30 + (d2 - d1);
-}
-
-function accrualFraction(dc: CatalogDayCount, a: string, b: string): number {
-  return dc === "30/360" ? days30360(a, b) / 360 : daysBetween(a, b) / 365;
-}
-
 /** Fechas de cupón contractuales (hacia atrás desde el vencimiento), posteriores a la emisión. */
 export function couponDates(issueDate: string, maturityDate: string, frequencyPerYear: CatalogFrequency): string[] {
   const step = 12 / frequencyPerYear;
@@ -205,6 +194,11 @@ export interface CorporateBondSpec extends Omit<CorporateBondItem, "residualPct"
   amortizationSchedule: CatalogAmortizationStep[];
   /** Se listan los cupones con fecha contractual posterior a esta fecha. */
   cashflowsAfter: string;
+  /**
+   * Fechas de cupón del aviso de resultados, cuando no salen de contar hacia atrás desde el
+   * vencimiento (primer cupón a 9 meses, último a 3). Pueden incluir las ya pagadas.
+   */
+  couponSchedule?: string[];
 }
 
 export function isCorporateBondSpec(raw: unknown): raw is CorporateBondSpec {
@@ -215,9 +209,15 @@ export function isCorporateBondSpec(raw: unknown): raw is CorporateBondSpec {
 export function buildCorporateBondItem(
   spec: CorporateBondSpec
 ): { ok: true; item: CorporateBondItem } | { ok: false; errors: string[] } {
-  const { amortizationSchedule: schedule, cashflowsAfter, ...header } = spec;
+  const { amortizationSchedule: schedule, cashflowsAfter, couponSchedule, ...header } = spec;
   const t = spec.ticker || "(sin ticker)";
   const errors = validateCorporateEntry(header);
+  if (couponSchedule) {
+    const ascending = couponSchedule.every((d, i) => isValidIsoDate(d) && (i === 0 || d > couponSchedule[i - 1]));
+    if (!ascending || couponSchedule[couponSchedule.length - 1] !== spec.maturityDate) {
+      errors.push(`${t}: couponSchedule tiene que ir en orden y terminar en el vencimiento.`);
+    }
+  }
   const freq = ([1, 2, 4, 12] as const).find((f) => f === spec.paymentsPerYear);
   if (freq === undefined) errors.push(`${t}: frecuencia inválida (1, 2, 4 o 12).`);
   if (spec.dayCount !== "30/360" && spec.dayCount !== "ACT/365") errors.push(`${t}: base inválida (ACT/365 o 30/360).`);
@@ -229,7 +229,8 @@ export function buildCorporateBondItem(
   if (errors.length > 0 || freq === undefined) return { ok: false, errors };
 
   const start = spec.issueDate !== undefined && spec.issueDate > cashflowsAfter ? spec.issueDate : cashflowsAfter;
-  const dates = couponDates(start, spec.maturityDate, freq);
+  const allDates = couponSchedule ?? couponDates(spec.issueDate ?? start, spec.maturityDate, freq);
+  const dates = couponSchedule ? couponSchedule.filter((d) => d > start) : couponDates(start, spec.maturityDate, freq);
   const amortByDate = new Map<string, number>();
   for (const step of schedule) {
     if (!dates.includes(step.date)) errors.push(`${t}: la amortización del ${step.date} no cae en una fecha de cupón pendiente.`);
@@ -245,13 +246,14 @@ export function buildCorporateBondItem(
 
   const anchorDay = Number(spec.maturityDate.slice(8, 10));
   let residual = spec.residualPct;
-  const cashflows = dates.map((d): BaseCashFlow => {
+  const cashflows = dates.map((d, i): BaseCashFlow => {
     const regularStart = addMonthsContractual(d, -12 / freq, anchorDay);
-    const accrualStart = spec.issueDate !== undefined && spec.issueDate > regularStart ? spec.issueDate : regularStart;
+    const accrualStart = allDates[allDates.indexOf(d) - 1] ?? spec.issueDate ?? regularStart;
     const interest = (spec.couponTnaPct / 100) * accrualFraction(spec.dayCount, accrualStart, d) * residual;
     const flow = familyFlow("HARD_DOLLAR", d, round(interest, 6), amortByDate.get(d) ?? 0, residual);
     residual = round(residual - (amortByDate.get(d) ?? 0), 6);
-    return flow;
+    // Solo el primer flujo listado necesita la marca: los demás devengan desde el anterior.
+    return i === 0 && accrualStart !== regularStart ? { ...flow, accrualStart } : flow;
   });
   const item: CorporateBondItem = { ...header, cashflows };
   const integrity = validateCorporateEntry(item);

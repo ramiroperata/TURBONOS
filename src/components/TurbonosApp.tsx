@@ -1773,24 +1773,25 @@ export function TurbonosApp({
               canjePct={liveFx.canjePct}
               showCurveSelector
               extraLinks={
-                !isRailLayout ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => navigateTo("MONITOR", "PROVINCIALES")}
-                      className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
-                    >
-                      Provinciales
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigateTo("MONITOR", "CORPORATES")}
-                      className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
-                    >
-                      ONs
-                    </button>
-                  </>
-                ) : undefined
+                // Con menú lateral hacen falta igual en el celular, donde el menú está oculto.
+                <div
+                  className={`flex items-center gap-1 border-l border-[var(--border-hairline)] pl-2 ${isRailLayout ? "lg:hidden" : ""}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => navigateTo("MONITOR", "PROVINCIALES")}
+                    className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+                  >
+                    Provinciales
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo("MONITOR", "CORPORATES")}
+                    className="shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+                  >
+                    ONs
+                  </button>
+                </div>
               }
             />
           )}
