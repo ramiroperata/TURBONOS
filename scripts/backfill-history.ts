@@ -5,6 +5,7 @@
  *   npm run history:backfill                              # simula: no escribe nada
  *   npm run history:backfill -- --write [--from YYYY-MM-DD]
  *   npm run history:backfill -- --write --allow-local     # escribe en .turbonos-cache
+ *   npm run history:backfill -- --write --ons <archivo>   # suma las ONs con los cierres bajados de IOL
  *
  * Solo completa huecos: nunca pisa lo que guardó el cron, así que se puede repetir. El
  * destino sale de KV_REST_API_* / UPSTASH_REDIS_REST_* (del entorno o de .env.local).
@@ -26,14 +27,17 @@ import {
   readCorporateSnapshotDates,
   readStoredSnapshots,
   upsertDailySnapshotsBatch,
+  writeCorporateSnapshots,
 } from "@/lib/historyStore";
+import { buildCorporateHistoryFromIol, type IolBar } from "@/lib/corporateHistory";
+import { buildTreasuryCsvUrl, parseTreasuryCurves } from "@/lib/ustCurve";
 import { fetchCerHistory } from "@/lib/bcraSeries";
 import {
   CER_PAIR_TICKERS,
   cerHistoryWindow,
   type HistoricalPricePoint,
 } from "@/engine/relativeValueEngine";
-import type { BondCatalogItem, DailyMarketSnapshot, DailySeriesPoint } from "@/types/turbonos";
+import type { BondCatalogItem, DailyMarketSnapshot, DailySeriesPoint, UstCurve } from "@/types/turbonos";
 import {
   DATA_DIR,
   flagString,
@@ -45,9 +49,9 @@ import {
   type ParsedArgs,
 } from "./cliUtils";
 
-const KNOWN_FLAGS = new Set(["dry-run", "write", "from", "allow-local", "status"]);
+const KNOWN_FLAGS = new Set(["dry-run", "write", "from", "allow-local", "status", "ons"]);
 const USAGE =
-  "Uso: backfill-history [--dry-run] | --write [--from YYYY-MM-DD] [--allow-local] | --status";
+  "Uso: backfill-history [--dry-run] | --write [--from YYYY-MM-DD] [--allow-local] [--ons barras-iol.json] | --status";
 
 /** Carga .env.local sin pisar el entorno del proceso y sin mostrar ningún valor. */
 function loadLocalEnv(): void {
@@ -191,12 +195,63 @@ async function runStatus(): Promise<number> {
   return 0;
 }
 
+async function fetchUstHistory(fromYear: number, toYear: number): Promise<UstCurve[]> {
+  const years = Array.from({ length: toYear - fromYear + 1 }, (_, i) => fromYear + i);
+  const perYear = await Promise.all(
+    years.map(async (year) => {
+      try {
+        const res = await fetch(buildTreasuryCsvUrl(year), { signal: AbortSignal.timeout(20_000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return parseTreasuryCurves(await res.text());
+      } catch (err) {
+        console.warn(`aviso: curva del Tesoro ${year} sin datos (${err instanceof Error ? err.message : String(err)}).`);
+        return [];
+      }
+    })
+  );
+  return perYear.flat();
+}
+
+/** ONs con los cierres diarios bajados de IOL. Los días que ya guardó el cron, con puntas, no se tocan. */
+async function backfillCorporates(file: string, today: string, write: boolean): Promise<number> {
+  const series = JSON.parse(fs.readFileSync(path.resolve(file), "utf8").replace(/^\uFEFF/, "")) as Array<{
+    ticker: string;
+    bars: IolBar[];
+  }>;
+  const oldest = Math.min(...series.flatMap((s) => (s.bars?.[0] ? [s.bars[0].timestamp] : [])));
+  if (!Number.isFinite(oldest)) {
+    console.error("El archivo de ONs no trae precios.");
+    return 1;
+  }
+  const ustCurves = await fetchUstHistory(new Date(oldest * 1000).getUTCFullYear(), Number(today.slice(0, 4)));
+  const history = buildCorporateHistoryFromIol({ series, ustCurves, beforeISO: today });
+  const stored = new Set(await readCorporateSnapshotDates());
+  const missing = history.filter((s) => !stored.has(s.date));
+  const entries = history.flatMap((s) => Object.values(s.species));
+  console.log(`\nONs: ${history.length} ruedas (${history[0]?.date} → ${history.at(-1)?.date}), ${missing.length} sin guardar`);
+  console.log(`  Precios: ${entries.length} · con TIR: ${entries.filter((e) => e.teaPct !== undefined).length}`);
+  if (!write) return 0;
+  const saved = await writeCorporateSnapshots(missing);
+  if (!saved.persisted) {
+    console.error(`Falló la escritura de las ONs: ${saved.error ?? "error desconocido"}. Se puede volver a correr.`);
+    return 1;
+  }
+  console.log(`  Guardadas ${missing.length} ruedas de ONs${saved.totalDays !== null ? ` (total: ${saved.totalDays})` : ""}.`);
+  return 0;
+}
+
 async function runBackfill(args: ParsedArgs): Promise<number> {
   // Ante --write y --dry-run juntos gana la opción que no escribe.
   const write = hasFlag(args, "write") && !hasFlag(args, "dry-run");
   const from = flagString(args, "from");
   if (hasFlag(args, "from") && (from === undefined || !isIsoDate(from))) {
     console.error("--from tiene que ser una fecha válida YYYY-MM-DD.");
+    return 2;
+  }
+
+  const onsFile = flagString(args, "ons");
+  if (hasFlag(args, "ons") && (onsFile === undefined || !fs.existsSync(path.resolve(onsFile)))) {
+    console.error("--ons necesita la ruta del archivo con los precios de IOL.");
     return 2;
   }
 
@@ -246,6 +301,11 @@ async function runBackfill(args: ParsedArgs): Promise<number> {
   printTable(Object.entries(stats.yieldsByTicker).map(([tk, n]) => ({ Bono: tk, "TIR válidas": n })));
 
   printCerSummary(snapshots, stored.snapshots, cerError);
+
+  if (onsFile !== undefined) {
+    const code = await backfillCorporates(onsFile, today, write);
+    if (code !== 0) return code;
+  }
 
   if (!write) {
     console.log("\nSimulación (--dry-run): no se escribió nada. Para guardar, corré con --write.");

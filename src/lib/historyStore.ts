@@ -21,6 +21,8 @@ const KV_LEGACY_KEY = "turbonos:history:v1";
 const KV_CORPORATE_HASH_KEY = "turbonos:history:corporate:v1";
 /** Retención: ~2 años de ruedas hábiles. */
 export const MAX_SNAPSHOTS = 520;
+/** Las ONs no se leen enteras en ninguna ruta, así que pueden guardar unos 4 años. */
+export const MAX_CORPORATE_SNAPSHOTS = 1040;
 /** Ruedas que necesita la vista de 1 año. */
 export const HISTORY_TARGET_SESSIONS = 252;
 /** Snapshots por comando al leer o escribir en lote (~10 KB cada uno). */
@@ -331,13 +333,14 @@ async function readKvDays(
 /** Borra los días más viejos que excedan MAX_SNAPSHOTS. Si falla, se reintenta en la próxima corrida. */
 async function trimKvSnapshots(
   kv: { url: string; token: string },
-  hashKey: string = KV_HASH_KEY
+  hashKey: string = KV_HASH_KEY,
+  maxDays = MAX_SNAPSHOTS
 ): Promise<number | null> {
   try {
     const fields = await kvCommand(kv, ["HKEYS", hashKey]);
     if (!Array.isArray(fields)) return null;
     const dates = fields.filter((f): f is string => typeof f === "string").sort();
-    const excess = dates.slice(0, Math.max(0, dates.length - MAX_SNAPSHOTS));
+    const excess = dates.slice(0, Math.max(0, dates.length - maxDays));
     if (excess.length > 0) await kvCommand(kv, ["HDEL", hashKey, ...excess]);
     return dates.length - excess.length;
   } catch (err) {
@@ -444,15 +447,26 @@ async function readLocalCorporate(): Promise<Record<string, DailyCorporateSnapsh
 
 /** Guarda las ONs de una rueda. Si el día ya estaba, queda la captura más nueva. */
 export async function writeCorporateSnapshot(snapshot: DailyCorporateSnapshot): Promise<UpsertSnapshotResult> {
+  return writeCorporateSnapshots([snapshot]);
+}
+
+/** Pisa los días que recibe: para rellenar historia, pasarle solo los que no están guardados. */
+export async function writeCorporateSnapshots(snapshots: DailyCorporateSnapshot[]): Promise<UpsertSnapshotResult> {
   const kv = getKvConfig();
   const backend: Backend = kv ? "kv_cron" : "local_store";
   try {
     if (kv) {
-      await kvCommand(kv, ["HSET", KV_CORPORATE_HASH_KEY, snapshot.date, JSON.stringify(snapshot)]);
-      return { backend, persisted: true, totalDays: await trimKvSnapshots(kv, KV_CORPORATE_HASH_KEY) };
+      for (const lote of chunk(snapshots, KV_BATCH_SIZE)) {
+        await kvCommand(kv, ["HSET", KV_CORPORATE_HASH_KEY, ...lote.flatMap((s) => [s.date, JSON.stringify(s)])]);
+      }
+      return {
+        backend,
+        persisted: true,
+        totalDays: await trimKvSnapshots(kv, KV_CORPORATE_HASH_KEY, MAX_CORPORATE_SNAPSHOTS),
+      };
     }
-    const byDate = { ...(await readLocalCorporate()), [snapshot.date]: snapshot };
-    const kept = Object.keys(byDate).sort().slice(-MAX_SNAPSHOTS);
+    const byDate = { ...(await readLocalCorporate()), ...Object.fromEntries(snapshots.map((s) => [s.date, s])) };
+    const kept = Object.keys(byDate).sort().slice(-MAX_CORPORATE_SNAPSHOTS);
     await mkdir(LOCAL_DIR, { recursive: true });
     const tmp = `${LOCAL_CORPORATE_FILE}.${process.pid}.tmp`;
     await writeFile(tmp, JSON.stringify(Object.fromEntries(kept.map((d) => [d, byDate[d]]))), "utf8");

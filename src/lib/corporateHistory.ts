@@ -1,10 +1,13 @@
+import { addMonths, format, parseISO } from "date-fns";
 import corporateCatalogData from "@/data/corporate_bonds_catalog.json";
+import { diffCalendarDays, getSettlementDateTPlus1 } from "@/engine/dcfEngine";
 import { computeCorporateBondsRows } from "@/engine/ecosystemEngine";
 import { MIN_DAYS_TO_ANNUALIZE } from "@/engine/yieldToWorstEngine";
+import { adjustFollowingBusinessDay, isArgBusinessDay } from "@/lib/calendarAR";
 import { writeCorporateSnapshot, type UpsertSnapshotResult } from "@/lib/historyStore";
 import { normalizeData912Quote, type RawData912Quote } from "@/lib/priceProviders";
 import { fetchData912Rows, type FeedFetchOptions } from "@/lib/publicPriceFeeds";
-import { fetchUstCurve } from "@/lib/ustCurve";
+import { STATIC_UST_CURVE, fetchUstCurve } from "@/lib/ustCurve";
 import type {
   CorporateBondItem,
   CorporateSnapshotEntry,
@@ -29,10 +32,11 @@ function valuedEntries(
   basis: "mep" | "ccl",
   quotes: Record<string, MarketQuote>,
   ust: UstCurve,
-  dateISO: string
+  dateISO: string,
+  bonds: CorporateBondItem[] = catalog
 ): Record<string, Pick<CorporateSnapshotEntry, "price" | "teaPct" | "worstTeaPct" | "ustSpreadBps" | "duration">> {
   const speciesOf = (item: CorporateBondItem) => (basis === "mep" ? item.tickerMEP : item.tickerCCL);
-  const items = catalog.filter((item) => quotes[speciesOf(item) ?? ""] !== undefined);
+  const items = bonds.filter((item) => quotes[speciesOf(item) ?? ""] !== undefined);
   const species = Object.fromEntries(items.map((item) => [speciesOf(item)!, quotes[speciesOf(item)!]]));
   const rows = computeCorporateBondsRows({
     catalog: items,
@@ -102,6 +106,93 @@ export function buildCorporateSnapshot(params: {
     ustAsOf: ust.source === "US_TREASURY_OFFICIAL" ? ust.asOfDate : null,
     species,
   };
+}
+
+/** Barra de `GET /broker/market-data/{symbol}/bars` de IOL. */
+export interface IolBar {
+  timestamp: number;
+  close: number;
+  volume: number;
+}
+
+/**
+ * Cierre y nominales de cada rueda. IOL trae una barra por día, salvo los últimos dos, que vienen
+ * con el intradiario: la última barra ya tiene el cierre y el volumen del día completo. Las barras
+ * sin volumen repiten el cierre anterior y alguna viene con precio 0: no son una rueda operada.
+ */
+export function dailyClosesFromIolBars(bars: IolBar[]): Map<string, { close: number; volume: number }> {
+  const lastBar = new Map<string, IolBar>();
+  for (const bar of bars) {
+    if (!Number.isFinite(bar?.timestamp)) continue;
+    // Argentina es UTC−3 todo el año.
+    const date = new Date((bar.timestamp - 3 * 3600) * 1000).toISOString().slice(0, 10);
+    const prev = lastBar.get(date);
+    if (!prev || bar.timestamp >= prev.timestamp) lastBar.set(date, bar);
+  }
+  return new Map(
+    [...lastBar]
+      .filter(([date, b]) => b.close > 0 && b.volume > 0 && isArgBusinessDay(date))
+      .map(([date, b]) => [date, { close: b.close, volume: b.volume }])
+  );
+}
+
+/**
+ * Primera liquidación con los flujos completos. El cronograma de una ON puede empezar después de
+ * la emisión: antes del cupón previo al primero cargado, el precio incluía un pago que no figura.
+ */
+export function corporateFlowsValidFrom(item: CorporateBondItem): string | null {
+  const first = item.cashflows?.[0];
+  if (!first) return null;
+  if (first.accrualStart) return first.accrualStart;
+  const months = Math.max(1, Math.round(12 / Math.max(1, item.paymentsPerYear)));
+  const prev = format(addMonths(parseISO(`${first.date}T12:00:00`), -months), "yyyy-MM-dd");
+  return item.issueDate && item.issueDate > prev ? item.issueDate : adjustFollowingBusinessDay(prev);
+}
+
+/** Ruedas anteriores a `beforeISO` reconstruidas con los cierres de IOL. Sin puntas: IOL no las archiva. */
+export function buildCorporateHistoryFromIol(params: {
+  series: Array<{ ticker: string; bars: IolBar[] }>;
+  /** Curvas del Tesoro ordenadas por fecha. Cada rueda usa la última publicada hasta ese día. */
+  ustCurves: UstCurve[];
+  beforeISO: string;
+}): DailyCorporateSnapshot[] {
+  const { series, ustCurves, beforeISO } = params;
+  const known = new Set(catalog.flatMap((item) => [item.tickerMEP, item.tickerCCL]));
+  const byDate = new Map<string, Record<string, MarketQuote>>();
+  for (const { ticker, bars } of series) {
+    if (!known.has(ticker)) continue;
+    for (const [date, { close, volume }] of dailyClosesFromIolBars(bars ?? [])) {
+      if (date >= beforeISO) continue;
+      const quotes = byDate.get(date) ?? {};
+      const quote = normalizeData912Quote({ symbol: ticker, c: close, v: volume });
+      if (quote) quotes[ticker] = quote;
+      byDate.set(date, quotes);
+    }
+  }
+  return [...byDate]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, quotes]) => {
+      const settle = getSettlementDateTPlus1(date);
+      const valuable = catalog.filter((item) => {
+        const validFrom = corporateFlowsValidFrom(item);
+        return validFrom !== null && settle >= validFrom;
+      });
+      // Más de una semana sin curva es un hueco en los datos del Tesoro, no un feriado.
+      const latest = ustCurves.filter((c) => c.asOfDate <= date).at(-1);
+      const ust = latest && diffCalendarDays(latest.asOfDate, date) <= 7 ? latest : STATIC_UST_CURVE;
+      const valued = {
+        ...valuedEntries("mep", quotes, ust, date, valuable),
+        ...valuedEntries("ccl", quotes, ust, date, valuable),
+      };
+      return {
+        date,
+        capturedAt: `${date}T20:00:00.000Z`,
+        ustAsOf: ust === STATIC_UST_CURVE ? null : ust.asOfDate,
+        species: Object.fromEntries(
+          Object.values(quotes).map((q) => [q.ticker, { last: q.last!, volume: q.volume!, ...valued[q.ticker] }])
+        ),
+      };
+    });
 }
 
 export type CorporateCaptureResult =

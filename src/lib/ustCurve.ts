@@ -44,19 +44,24 @@ function isUsable(points: UstCurvePoint[]): boolean {
  * Tesoro agregue u omita nodos; las celdas vacías se saltean.
  */
 export function parseTreasuryCurve(csv: string): UstCurve | null {
+  return parseTreasuryCurves(csv).at(-1) ?? null;
+}
+
+/** Todas las ruedas utilizables del CSV anual, de la más vieja a la más nueva. */
+export function parseTreasuryCurves(csv: string): UstCurve[] {
   const [header, ...lines] = csv.trim().split(/\r?\n/);
   const split = (line: string) => line.split(",").map((c) => c.replace(/"/g, "").trim());
   const cols = split(header);
   const dateCol = cols.indexOf("Date");
-  if (dateCol < 0) return null;
+  if (dateCol < 0) return [];
   const tenors = cols.map(parseTenor);
 
-  let latest: UstCurve | null = null;
+  const curves = new Map<string, UstCurve>();
   for (const line of lines) {
     const cells = split(line);
     const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(cells[dateCol] ?? "");
     const asOfDate = m ? `${m[3]}-${m[1]}-${m[2]}` : "";
-    if (!isValidIsoDate(asOfDate) || (latest && asOfDate <= latest.asOfDate)) continue;
+    if (!isValidIsoDate(asOfDate) ) continue;
     const points = tenors
       .flatMap((tenor, i) => {
         const cell = cells[i] ?? "";
@@ -64,9 +69,9 @@ export function parseTreasuryCurve(csv: string): UstCurve | null {
         return tenor && cell !== "" && yieldPct > -2 && yieldPct < 25 ? [{ ...tenor, yieldPct }] : [];
       })
       .sort((a, b) => a.years - b.years);
-    if (isUsable(points)) latest = { points, source: "US_TREASURY_OFFICIAL", asOfDate };
+    if (isUsable(points)) curves.set(asOfDate, { points, source: "US_TREASURY_OFFICIAL", asOfDate });
   }
-  return latest;
+  return [...curves.values()].sort((a, b) => a.asOfDate.localeCompare(b.asOfDate));
 }
 
 async function fetchYear(year: number): Promise<UstCurve | null> {

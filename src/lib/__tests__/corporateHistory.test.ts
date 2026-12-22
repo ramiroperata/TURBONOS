@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildCorporateSnapshot, captureCorporateSnapshot } from "@/lib/corporateHistory";
+import {
+  buildCorporateHistoryFromIol,
+  buildCorporateSnapshot,
+  captureCorporateSnapshot,
+  dailyClosesFromIolBars,
+} from "@/lib/corporateHistory";
 import { STATIC_UST_CURVE } from "@/lib/ustCurve";
 
 const official = { ...STATIC_UST_CURVE, source: "US_TREASURY_OFFICIAL" as const, asOfDate: "2026-12-21" };
@@ -73,12 +78,12 @@ describe("captureCorporateSnapshot", () => {
     return captureCorporateSnapshot("2026-12-22", { init: {} }).then((result) => ({ result, commands }));
   };
 
-  it("escribe en su propio hash y recorta a 520 ruedas", async () => {
-    const dates = Array.from({ length: 521 }, (_, i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10));
+  it("escribe en su propio hash y recorta a 1.040 ruedas", async () => {
+    const dates = Array.from({ length: 1041 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10));
     const { result, commands } = await capture(() => Response.json([row("YM34D", 108.9, 108.85, 108.95)]), dates);
-    expect(result).toMatchObject({ ok: true, speciesCaptured: 1, yieldsCaptured: 1, totalDays: 520 });
+    expect(result).toMatchObject({ ok: true, speciesCaptured: 1, yieldsCaptured: 1, totalDays: 1040 });
     expect(commands[0].slice(0, 3)).toEqual(["HSET", "turbonos:history:corporate:v1", "2026-12-22"]);
-    expect(commands.at(-1)).toEqual(["HDEL", "turbonos:history:corporate:v1", "2025-01-01"]);
+    expect(commands.at(-1)).toEqual(["HDEL", "turbonos:history:corporate:v1", "2024-01-01"]);
   });
 
   it.each([
@@ -88,5 +93,50 @@ describe("captureCorporateSnapshot", () => {
     const { result, commands } = await capture(corp);
     expect(result.ok).toBe(false);
     expect(commands).toEqual([]);
+  });
+});
+
+describe("historia desde IOL", () => {
+  const bar = (iso: string, close: number, volume: number) => ({ timestamp: Date.parse(iso) / 1000, close, volume });
+
+  it("toma el cierre del día y descarta barras sin operaciones, sin precio o de feriado", () => {
+    const closes = dailyClosesFromIolBars([
+      bar("2026-12-16T20:00:00Z", 108.55, 800),
+      bar("2026-12-17T04:00:00Z", 108.55, 0), // repite el cierre anterior
+      bar("2026-12-18T14:00:00Z", 108, 50),
+      bar("2026-12-18T20:00:29Z", 108.85, 900),
+      bar("2026-12-21T20:00:00Z", 0, 10),
+      bar("2026-12-25T20:00:00Z", 109, 10),
+    ]);
+    expect([...closes]).toEqual([
+      ["2026-12-16", { close: 108.55, volume: 800 }],
+      ["2026-12-18", { close: 108.85, volume: 900 }],
+    ]);
+  });
+
+  it("valúa con la curva de esa fecha y no inventa TIR antes del cronograma cargado", () => {
+    const history = buildCorporateHistoryFromIol({
+      series: [
+        { ticker: "AL30D", bars: [bar("2026-12-18T20:00:00Z", 52.3, 100)] },
+        {
+          ticker: "YMCXD",
+          bars: [
+            bar("2025-06-10T20:00:00Z", 104, 100),
+            bar("2026-12-18T20:00:00Z", 108.85, 100),
+            bar("2026-12-22T20:00:00Z", 110, 100),
+          ],
+        },
+      ],
+      ustCurves: [{ ...official, asOfDate: "2026-12-17" }, official],
+      beforeISO: "2026-12-22",
+    });
+    expect(history.map((h) => [h.date, h.ustAsOf])).toEqual([
+      ["2025-06-10", null],
+      ["2026-12-18", "2026-12-17"],
+    ]);
+    expect(history[0].species).toEqual({ YMCXD: { last: 104, volume: 100 } });
+    expect(Object.keys(history[1].species)).toEqual(["YMCXD"]);
+    expect(history[1].species.YMCXD.teaPct).toBeGreaterThan(5);
+    expect(history[1].species.YMCXD.ustSpreadBps).toBeTypeOf("number");
   });
 });
