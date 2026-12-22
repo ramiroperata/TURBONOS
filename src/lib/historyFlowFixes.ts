@@ -1,6 +1,6 @@
 import bondsCatalog from "@/data/bonds_catalog.json";
 import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
-import { computeImpliedTEA, diffCalendarDays, getSettlementDateTPlus1 } from "@/engine/dcfEngine";
+import { computeImpliedTEA, diffCalendarDays, getSettlementDateTPlus1, teaToTem } from "@/engine/dcfEngine";
 import { contractualUsdFlows } from "@/lib/sovereignUsdTerms";
 import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
 
@@ -20,8 +20,11 @@ import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
  * spreads viejos no son comparables con los nuevos y se dejan de mostrar.
  * Además, ocho bonos tenían mal el CER base (el de 10 días hábiles antes de la emisión): los del
  * canje 2005, TX31, TZXM8 y TZXM9. Su TIR real salía entre 0,1 y 0,5 puntos baja.
+ *
+ * Revisión 5: TY30P se guardaba con la tasa a su vencimiento de 2030 y ahora va al PUT de mayo de
+ * 2027. Se recalcula desde el precio guardado. Su spread, si está, ya se había medido al PUT.
  */
-export const FLOWS_REVISION = 4;
+export const FLOWS_REVISION = 5;
 const RESPREAD_TICKERS = /^((AL|AE|GD|AO|AN)\d{2}|TX26|TX28|TX31|DICP|DIP0|PARP|PAP0|CUAP)$/;
 const OLD_TO_NEW_FLOWS = 1.40203595 / 1.2699367;
 const DISCOUNT_ARS_TICKERS = ["DICP", "DIP0"] as const;
@@ -76,6 +79,29 @@ const CER_BASE_FIXES: Record<string, { old: number; right: number }> = {
   TZXM8: { old: 723.06, right: 725.2064 },
   TZXM9: { old: 723.06, right: 725.2064 },
 };
+
+/**
+ * TY30P: cupones de 29,5% TNA (30/360, emisión 4/6/2025) hasta el PUT, donde se suma la par.
+ * Van acá porque el catálogo pierde cada cupón después de pagarlo.
+ */
+const TY30P_PUT_FLOWS = [
+  { date: "2025-11-30", amount: (29.5 * 176) / 360 },
+  { date: "2026-05-30", amount: 14.75 },
+  { date: "2026-11-30", amount: 14.75 },
+  { date: "2027-05-30", amount: 114.75 },
+].map((f) => ({ payDate: adjustFollowingBusinessDay(f.date), amount: f.amount }));
+
+/** TEM al PUT de TY30P con el precio de cierre guardado. */
+export function ty30pPutTem(date: string, price: number | null): number | null {
+  if (price === null || !(price > 0)) return null;
+  const settle = getSettlementDateTPlus1(date);
+  const flows = TY30P_PUT_FLOWS.map((f) => ({
+    daysFromSettlement: diffCalendarDays(settle, f.payDate),
+    nominalAmount: f.amount,
+  })).filter((f) => f.daysFromSettlement > 0);
+  const tea = flows.length > 0 ? computeImpliedTEA(flows, price) : null;
+  return tea !== null && Number.isFinite(tea) ? Number(teaToTem(tea).toFixed(4)) : null;
+}
 
 /** TIR real con el CER base correcto, a partir de la guardada: el precio real escala con la base. */
 export function correctCerBaseYield(ticker: string, date: string, oldYieldPct: number): number | null {
@@ -168,10 +194,14 @@ export function upgradeStoredSnapshot(raw: unknown): unknown {
   };
   if (revision < 2) fix(DISCOUNT_ARS_TICKERS, (_, date, y) => correctDiscountArsYield(date, y));
   if (revision < 3) fix(FIXED_USD_BONDS.map((b) => b.ticker), correctUsdYield);
-  fix(Object.keys(CER_BASE_FIXES), correctCerBaseYield);
-  for (const tk of Object.keys(bonds)) {
-    if (RESPREAD_TICKERS.test(tk) && bonds[tk]) bonds[tk] = { ...bonds[tk], spreadVsCurveBps: null };
+  if (revision < 4) {
+    fix(Object.keys(CER_BASE_FIXES), correctCerBaseYield);
+    for (const tk of Object.keys(bonds)) {
+      if (RESPREAD_TICKERS.test(tk) && bonds[tk]) bonds[tk] = { ...bonds[tk], spreadVsCurveBps: null };
+    }
   }
+  const ty30p = bonds.TY30P;
+  if (ty30p) bonds.TY30P = { ...ty30p, yieldPct: ty30pPutTem(snap.date, ty30p.price) };
   return { ...snap, bonds };
 }
 

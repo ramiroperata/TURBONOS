@@ -1,5 +1,6 @@
 import { addDays, format, parseISO } from "date-fns";
 import { computeFlowRecordDates } from "@/engine/couponCutEngine";
+import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import {
   computeBondRiskMetrics,
   computeCerRefAtSettlement,
@@ -55,6 +56,8 @@ export interface CalculatorContext {
   annualizedNextCoupon: number | null;
   marketPriceForSpecies: number;
   hasLiveQuote: boolean;
+  /** Hay un PUT del tenedor por delante; `active` si los flujos terminan ahí. */
+  putHorizon?: { date: string; active: boolean } | null;
 }
 
 function addDaysISO(isoDate: string, days: number): string {
@@ -143,6 +146,29 @@ function solveImpliedTeaForPricingFlows(
   );
 }
 
+/** Flujos si el tenedor ejerce el PUT: los cupones hasta esa fecha y el strike. */
+function flowsToPut(
+  flows: CalculatorPricingFlow[],
+  put: { date: string; strikePrice: number },
+  paymentDate: string,
+  days: number
+): CalculatorPricingFlow[] {
+  const coupon = flows.find((f) => f.date === put.date);
+  const principal = put.strikePrice;
+  return [
+    ...flows.filter((f) => f.date < put.date),
+    {
+      date: put.date,
+      paymentDate: coupon?.paymentDate ?? paymentDate,
+      daysFromSettlement: coupon?.daysFromSettlement ?? days,
+      amount: principal + (coupon?.coupon ?? 0),
+      principal,
+      coupon: coupon?.coupon ?? 0,
+      label: coupon ? "Put (par) + Renta" : "Put (par)",
+    },
+  ];
+}
+
 /**
  * Construye el contexto de cálculo exacto y consistente con dcfEngine.ts
  * para cualquiera de los 8 tipos de bono y especie seleccionada (MEP / CCL / ARS).
@@ -155,6 +181,8 @@ export function buildCalculatorContext(params: {
   species: CalculatorSpecies;
   quotes: Record<string, MarketQuote>;
   liveFx: LiveFxSnapshot;
+  /** En bonos en pesos con PUT del tenedor por delante: medir hasta el PUT (por defecto) o al vencimiento. */
+  toPut?: boolean;
 }): CalculatorContext {
   const {
     valuation,
@@ -164,6 +192,7 @@ export function buildCalculatorContext(params: {
     species,
     quotes,
     liveFx,
+    toPut = true,
   } = params;
 
   const { bond, settlementDate } = valuation;
@@ -327,6 +356,18 @@ export function buildCalculatorContext(params: {
         : null;
   }
 
+  const put = bond.type === "FIXED" ? bond.embeddedPut : undefined;
+  const putPaymentDate = put ? adjustFollowingBusinessDay(put.date) : null;
+  const daysToPut = putPaymentDate ? diffCalendarDays(settlementDate, putPaymentDate) : 0;
+  const putHorizon =
+    put && putPaymentDate && daysToPut > 0
+      ? { date: put.date, active: toPut }
+      : null;
+  if (put && putPaymentDate && putHorizon?.active) {
+    pricingFlows = flowsToPut(pricingFlows, put, putPaymentDate, daysToPut);
+    nominalFlows = pricingFlows;
+  }
+
   const quote = quotes[quoteTicker];
   const rawQuotePrice = selectMarketPrice(quote ?? null, priceModeOf(valuation)).price;
   const fallbackPv = valuation.presentValue * (fxApplied ?? 1);
@@ -353,6 +394,7 @@ export function buildCalculatorContext(params: {
     annualizedNextCoupon,
     marketPriceForSpecies,
     hasLiveQuote: isReasonable,
+    putHorizon,
   };
 }
 
@@ -516,7 +558,7 @@ export function computeCalculatorSnapshot(params: {
     fxApplied: context.fxApplied,
     yieldMode: context.yieldMode,
     yieldConvention: effectiveConvention,
-    yieldLabel: getYieldLabel(context.yieldMode, effectiveConvention),
+    yieldLabel: `${getYieldLabel(context.yieldMode, effectiveConvention)}${context.putHorizon?.active ? " al put" : ""}`,
     pricePer100,
     yieldSolved,
     yieldTeaPct,
@@ -708,7 +750,9 @@ export function computeReinvestmentScenarios(params: {
   }
 
   const baseLabel = isBullet
-    ? "pago único al vto."
+    ? snapshot.yieldLabel.endsWith(" al put")
+      ? "pago único al put"
+      : "pago único al vto."
     : `lo ponés al ${snapshot.displayYieldPct.toLocaleString("es-AR", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,

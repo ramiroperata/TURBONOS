@@ -14,6 +14,7 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
+import { atPutHorizon } from "@/engine/putHorizon";
 import { sideYieldForBond } from "@/engine/yieldDisplay";
 import type {
   BondCatalogItem,
@@ -133,8 +134,11 @@ export function BondDetailDrawer({
   if (!valuation) return null;
 
   const { bond, displayCurrency, quote } = valuation;
-  const sideYield = (teaPct: number | null) =>
-    sideYieldForBond(bond.type, teaPct, usdYieldConvention, arsYieldMetric);
+  const rated = atPutHorizon(valuation);
+  const sideYield = (teaPct: number | null) => {
+    const side = sideYieldForBond(bond.type, teaPct, usdYieldConvention, arsYieldMetric);
+    return rated.putHorizon ? { ...side, label: `${side.label} al put` } : side;
+  };
   const isCustom = valuation.source === "Custom";
   const netExec = computeNetExecutionMetrics(valuation, executionCosts);
 
@@ -173,6 +177,9 @@ export function BondDetailDrawer({
               {bond.name} · Vto. {formatDateAR(bond.maturityDate)} (
               {valuation.daysToMaturity} días desde T+1{" "}
               {formatDateAR(valuation.settlementDate)})
+              {rated.putHorizon
+                ? ` · Put ${formatDateAR(rated.putHorizon.date)} (${rated.daysToMaturity} días)`
+                : ""}
               {bond.law ? ` · Ley ${bond.law}` : ""}
             </p>
           </div>
@@ -335,7 +342,7 @@ export function BondDetailDrawer({
                 </span>
               </div>
               <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-[var(--ink-muted)]">
-                <span>{sideYield(valuation.impliedTeaBid).label} Bid {formatPct(sideYield(valuation.impliedTeaBid).value, 2)}</span>
+                <span>{sideYield(rated.impliedTeaBid).label} Bid {formatPct(sideYield(rated.impliedTeaBid).value, 2)}</span>
                 <span>
                   Rotar neto:{" "}
                   <strong
@@ -411,7 +418,7 @@ export function BondDetailDrawer({
                 </span>
               </div>
               <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-[var(--ink-muted)]">
-                <span>{sideYield(valuation.impliedTeaAsk).label} Ask {formatPct(sideYield(valuation.impliedTeaAsk).value, 2)}</span>
+                <span>{sideYield(rated.impliedTeaAsk).label} Ask {formatPct(sideYield(rated.impliedTeaAsk).value, 2)}</span>
                 <span>
                   Edge {formatMoney(valuation.longEdge, displayCurrency, true)}
                 </span>

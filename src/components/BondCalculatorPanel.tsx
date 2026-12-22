@@ -215,6 +215,7 @@ function BondCalculatorInner({
   const [horizonDays, setHorizonDays] = useState<number>(() =>
     Math.min(90, Math.max(15, valuation.daysToMaturity || 90))
   );
+  const [toPut, setToPut] = useState(true);
   const [customTargetPrice, setCustomTargetPrice] = useState<number | null>(
     null
   );
@@ -235,8 +236,9 @@ function BondCalculatorInner({
         species,
         quotes,
         liveFx,
+        toPut,
       }),
-    [valuation, rem, globalScenario, tickerOverride, species, quotes, liveFx]
+    [valuation, rem, globalScenario, tickerOverride, species, quotes, liveFx, toPut]
   );
 
   const snapshot = useMemo(
@@ -712,6 +714,36 @@ function BondCalculatorInner({
               />
             )}
 
+            {context.putHorizon && (
+              <div
+                className="flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px] font-semibold"
+                role="group"
+                aria-label="Hasta cuándo se mide la tasa"
+              >
+                {[
+                  { value: true, label: `Al put ${formatDateAR(context.putHorizon.date).slice(3)}` },
+                  { value: false, label: `A vencimiento ${bond.maturityDate.slice(0, 4)}` },
+                ].map((o) => (
+                  <button
+                    key={o.label}
+                    type="button"
+                    aria-pressed={toPut === o.value}
+                    onClick={() => {
+                      setToPut(o.value);
+                      if (customInput?.mode === "yield") setCustomInput(null);
+                    }}
+                    className={`cursor-pointer rounded px-2 py-0.5 transition-colors ${
+                      toPut === o.value
+                        ? "bg-[var(--brand-soft)] text-[var(--brand-accent)]"
+                        : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {isSimulated && (
               <button
                 id="btn-calc-reset-market"
@@ -915,7 +947,7 @@ function BondCalculatorInner({
             <div className="text-[10px] text-[var(--ink-muted)]">DV01</div>
             <div className="font-mono text-sm font-bold tabular-nums text-[var(--ink-primary)]">
               {snapshot.dv01 !== null
-                ? formatMoney(snapshot.dv01, currency, false, smallDecimals)
+                ? formatMoney(snapshot.dv01, currency, false, Math.abs(snapshot.dv01) < 0.1 ? 4 : smallDecimals)
                 : "—"}
             </div>
           </div>
@@ -1602,7 +1634,7 @@ function BondCalculatorInner({
           statsByTicker={
             bondHistoryStats ? { [bond.ticker]: bondHistoryStats } : undefined
           }
-          metricLabel={historyDisplay.label}
+          metricLabel={context.putHorizon ? `${historyDisplay.label} al put` : historyDisplay.label}
           storedUnit={historyDisplay.storedUnit}
           displayUnit={historyDisplay.displayUnit}
           singleMode

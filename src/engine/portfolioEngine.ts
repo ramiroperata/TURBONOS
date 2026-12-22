@@ -6,6 +6,7 @@ import {
   resolveRealizedCashflow,
   type IndexHistory,
 } from "@/engine/realizedFlowEngine";
+import { atPutHorizon } from "@/engine/putHorizon";
 import { buildLotMoves, lotNominalsAtRecord } from "@/engine/tradeSettlement";
 import type {
   BondType,
@@ -146,8 +147,9 @@ export function computePortfolioAnalytics(params: {
       hasAnyCost = true;
     }
 
-    const md = val.modifiedDuration;
-    const dv01Native = val.dv01 !== null ? (position.nominalVN / 100) * val.dv01 : 0;
+    const rated = atPutHorizon(val);
+    const md = rated.modifiedDuration;
+    const dv01Native = rated.dv01 !== null ? (position.nominalVN / 100) * rated.dv01 : 0;
     const dv01Usd = isUsdBond ? dv01Native : fxMep > 0 ? dv01Native / fxMep : 0;
     const dv01Ars = isUsdBond ? dv01Native * fxMep : dv01Native;
     totalDv01Ars += dv01Ars;
@@ -158,12 +160,12 @@ export function computePortfolioAnalytics(params: {
       weightedMdDen += marketValueArs;
     }
 
-    const native = nativeYieldFor(val);
-    if (isUsdBond && val.impliedTEA !== null && marketValueArs > 0) {
-      weightedUsdYieldNum += val.impliedTEA * marketValueArs;
+    const native = nativeYieldFor(rated);
+    if (isUsdBond && rated.impliedTEA !== null && marketValueArs > 0) {
+      weightedUsdYieldNum += rated.impliedTEA * marketValueArs;
       weightedUsdYieldDen += marketValueArs;
-    } else if (!isUsdBond && val.impliedTEA !== null && marketValueArs > 0) {
-      weightedArsYieldNum += val.impliedTEA * marketValueArs;
+    } else if (!isUsdBond && rated.impliedTEA !== null && marketValueArs > 0) {
+      weightedArsYieldNum += rated.impliedTEA * marketValueArs;
       weightedArsYieldDen += marketValueArs;
     }
 
@@ -663,8 +665,9 @@ export function computePortfolioLedgerAnalytics(params: {
       unrealizedPnlUsd += hUnrealUsd ?? 0;
     }
 
-    const md = val.modifiedDuration;
-    const dv01Native = val.dv01 !== null ? (lot.openVN / 100) * val.dv01 : 0;
+    const rated = atPutHorizon(val);
+    const md = rated.modifiedDuration;
+    const dv01Native = rated.dv01 !== null ? (lot.openVN / 100) * rated.dv01 : 0;
     const dv01Usd = isUsdBond ? dv01Native : fxMepNow > 0 ? dv01Native / fxMepNow : 0;
     const dv01Ars = isUsdBond ? dv01Native * fxMepNow : dv01Native;
     totalDv01Ars += dv01Ars;
@@ -675,12 +678,12 @@ export function computePortfolioLedgerAnalytics(params: {
       weightedMdDen += marketValueArs;
     }
 
-    const native = nativeYieldFor(val);
-    if (isUsdBond && val.impliedTEA !== null && marketValueArs > 0) {
-      weightedUsdYieldNum += val.impliedTEA * marketValueArs;
+    const native = nativeYieldFor(rated);
+    if (isUsdBond && rated.impliedTEA !== null && marketValueArs > 0) {
+      weightedUsdYieldNum += rated.impliedTEA * marketValueArs;
       weightedUsdYieldDen += marketValueArs;
-    } else if (!isUsdBond && val.impliedTEA !== null && marketValueArs > 0) {
-      weightedArsYieldNum += val.impliedTEA * marketValueArs;
+    } else if (!isUsdBond && rated.impliedTEA !== null && marketValueArs > 0) {
+      weightedArsYieldNum += rated.impliedTEA * marketValueArs;
       weightedArsYieldDen += marketValueArs;
     }
 

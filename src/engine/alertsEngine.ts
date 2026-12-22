@@ -12,6 +12,7 @@
  * (TIR_A − TIR_B) × 10.000 con tasas en decimal.
  */
 
+import { atPutHorizon } from "@/engine/putHorizon";
 import { computeQuoteMid } from "@/lib/quoteMid";
 import type {
   AlertRule,
@@ -88,9 +89,9 @@ function finite(x: number | null | undefined): number | null {
 export function bondMetricValue(v: BondValuation, metric: BondAlertMetric): number | null {
   switch (metric) {
     case "TIR":
-      return finite(v.impliedTEA);
+      return finite(atPutHorizon(v).impliedTEA);
     case "TEM":
-      return finite(v.impliedTEM);
+      return finite(atPutHorizon(v).impliedTEM);
     case "PRICE_MID": {
       const q = v.quote;
       const mid = q ? (finite(q.mid) ?? computeQuoteMid(q.bid, q.ask, q.last)) : null;
@@ -107,8 +108,8 @@ export function bondMetricValue(v: BondValuation, metric: BondAlertMetric): numb
 
 /** Spread entre dos bonos en pb de TIR: (TIR_A − TIR_B) × 100 con TIR en %. */
 export function pairSpreadBps(a: BondValuation, b: BondValuation): number | null {
-  const ta = finite(a.impliedTEA);
-  const tb = finite(b.impliedTEA);
+  const ta = finite(atPutHorizon(a).impliedTEA);
+  const tb = finite(atPutHorizon(b).impliedTEA);
   return ta === null || tb === null ? null : (ta - tb) * 100;
 }
 

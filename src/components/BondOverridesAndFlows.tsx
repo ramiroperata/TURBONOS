@@ -24,6 +24,7 @@ import {
   computeEmbeddedPutAnalysis,
   priceDualOptionMargrabe,
 } from "@/engine/optionsEngine";
+import { atPutHorizon } from "@/engine/putHorizon";
 import {
   formatDateAR,
   formatMoney,
@@ -100,6 +101,8 @@ export function BondOverridesAndFlows({
     () => priceDualOptionMargrabe(valuation, volConfig),
     [valuation, volConfig]
   );
+  const horizonView = atPutHorizon(valuation);
+  const effectiveMd = horizonView.putHorizon ? horizonView.modifiedDuration : null;
   const embeddedPut = useMemo(
     () => computeEmbeddedPutAnalysis(valuation),
     [valuation]
@@ -436,6 +439,11 @@ export function BondOverridesAndFlows({
               </div>
               <div className="text-[10px] text-[var(--ink-muted)]">
                 MD {formatNumberAR(embeddedPut.mdToPut, 2)}a
+                {effectiveMd !== null && (
+                  <span title="Duration efectiva: cuánto cambia el valor, con la opción, si se mueve la curva. Es la que usa Cartera.">
+                    {" "}· efectiva {formatNumberAR(effectiveMd, 2)}a
+                  </span>
+                )}
               </div>
             </div>
             <div
@@ -464,7 +472,7 @@ export function BondOverridesAndFlows({
           </div>
 
           {embeddedPut.description && (
-            <p className="text-[11px] text-indigo-900/80">{embeddedPut.description}</p>
+            <p className="text-[11px] text-[var(--ink-secondary)]">{embeddedPut.description}</p>
           )}
           {embeddedPut.transparency && <ModelTransparencyStrip transparency={embeddedPut.transparency} />}
         </div>

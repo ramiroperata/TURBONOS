@@ -1,4 +1,5 @@
 import { computeImpliedTEA } from "@/engine/dcfEngine";
+import { atPutHorizon, horizonFlows } from "@/engine/putHorizon";
 import type {
   BondCatalogItem,
   BondValuation,
@@ -147,7 +148,7 @@ function computeYieldAtPrice(
     }
     return val.usdOfficialTIR;
   }
-  return computeImpliedTEA(val.projectedFlows, price);
+  return computeImpliedTEA(horizonFlows(val), price);
 }
 
 export function simulateBondSwitch(params: {
@@ -158,7 +159,9 @@ export function simulateBondSwitch(params: {
   liveFx: LiveFxSnapshot;
   sizingMode: SwitchSizingMode;
 }): SwitchSimulationResult | null {
-  const { sellVal, buyVal, nominalSellVN, costs, liveFx, sizingMode } = params;
+  const { nominalSellVN, costs, liveFx, sizingMode } = params;
+  const sellVal = atPutHorizon(params.sellVal);
+  const buyVal = atPutHorizon(params.buyVal);
 
   const sellBidGross =
     sellVal.quote?.bid !== null &&
@@ -252,7 +255,7 @@ export function simulateBondSwitch(params: {
     sameFamily
       ? computeYieldAtPrice(val, price)
       : price > 0
-        ? computeImpliedTEA(val.projectedFlows, price)
+        ? computeImpliedTEA(horizonFlows(val), price)
         : null;
   const sellYieldGross = yieldAt(sellVal, sellBidGross);
   // Vender neto de comisión equivale a salir a un precio menor, es decir, a

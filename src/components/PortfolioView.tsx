@@ -40,6 +40,7 @@ import {
   computePortfolioLedgerAnalytics,
 } from "@/engine/portfolioEngine";
 import { tradeSettlementDate } from "@/engine/tradeSettlement";
+import { PutCashflowNote } from "./PutCashflowNote";
 import { computePortfolioRiskAnalysis } from "@/engine/portfolioRiskEngine";
 import { buildPortfolioCsv, triggerCsvDownload } from "@/lib/exportCsv";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct, formatShortDateAR, formatAxisCompact } from "@/lib/format";
@@ -517,6 +518,7 @@ export function PortfolioView({
                 </div>
               </div>
             </div>
+            <PutCashflowNote tickers={ledger.holdings.map((h) => h.position.ticker)} valuations={valuations} />
             <div className="max-h-[280px] overflow-y-auto divide-y divide-[var(--border-hairline)] text-xs">
               {ledger.upcomingCashflows.slice(0, 14).map((cf) => (
                 <div key={`${cf.date}-${cf.ticker}-${cf.currency}`} className="flex items-center justify-between py-2">

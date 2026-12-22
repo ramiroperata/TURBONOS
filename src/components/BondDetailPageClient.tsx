@@ -22,6 +22,7 @@ import {
   RefreshCw,
   Star,
 } from "lucide-react";
+import { atPutHorizon } from "@/engine/putHorizon";
 import { sideYieldForBond } from "@/engine/yieldDisplay";
 import type {
   BondCatalogItem,
@@ -396,8 +397,11 @@ export function BondDetailPageClient({
   }
 
   const { bond, displayCurrency, quote } = valuation;
-  const sideYield = (teaPct: number | null) =>
-    sideYieldForBond(bond.type, teaPct, usdYieldConvention, arsYieldMetric);
+  const rated = atPutHorizon(valuation);
+  const sideYield = (teaPct: number | null) => {
+    const side = sideYieldForBond(bond.type, teaPct, usdYieldConvention, arsYieldMetric);
+    return rated.putHorizon ? { ...side, label: `${side.label} al put` } : side;
+  };
   const isFav = favorites.has(bond.ticker);
   const spreadVsCurveBps =
     analytics.metricsByTicker[bond.ticker]?.spreadVsCurveBps ?? null;
@@ -544,7 +548,10 @@ export function BondDetailPageClient({
             <div>
               <div className="text-[11px] font-medium text-[var(--ink-muted)]">
                 {bond.name}
-                {bond.law ? ` · Ley ${bond.law}` : ""}
+                {rated.putHorizon
+                ? ` · Put ${formatDateAR(rated.putHorizon.date)} (${rated.daysToMaturity} días)`
+                : ""}
+              {bond.law ? ` · Ley ${bond.law}` : ""}
               </div>
               <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
                 <span className="font-mono text-2xl font-bold tabular-nums text-[var(--ink-primary)]">
@@ -568,6 +575,8 @@ export function BondDetailPageClient({
                 )}
                 <span className="font-mono text-xs text-[var(--ink-muted)]">
                   Vto. {formatDateAR(bond.maturityDate)} ({valuation.daysToMaturity}d)
+                  {rated.putHorizon &&
+                    ` · Put ${formatDateAR(rated.putHorizon.date)} (${rated.daysToMaturity}d)`}
                 </span>
               </div>
             </div>
@@ -634,8 +643,8 @@ export function BondDetailPageClient({
               </span>
             </div>
             <div className="mt-1.5 font-mono text-[10px] text-[var(--ink-muted)]">
-              Prof. {formatCompactVolume(quote?.bidSize)} VN · {sideYield(valuation.impliedTeaBid).label}{" "}
-              {formatPct(sideYield(valuation.impliedTeaBid).value, 2)}
+              Prof. {formatCompactVolume(quote?.bidSize)} VN · {sideYield(rated.impliedTeaBid).label}{" "}
+              {formatPct(sideYield(rated.impliedTeaBid).value, 2)}
             </div>
           </div>
 
@@ -680,8 +689,8 @@ export function BondDetailPageClient({
               </span>
             </div>
             <div className="mt-1.5 font-mono text-[10px] text-[var(--ink-muted)]">
-              Prof. {formatCompactVolume(quote?.askSize)} VN · {sideYield(valuation.impliedTeaAsk).label}{" "}
-              {formatPct(sideYield(valuation.impliedTeaAsk).value, 2)}
+              Prof. {formatCompactVolume(quote?.askSize)} VN · {sideYield(rated.impliedTeaAsk).label}{" "}
+              {formatPct(sideYield(rated.impliedTeaAsk).value, 2)}
             </div>
           </div>
         </div>
