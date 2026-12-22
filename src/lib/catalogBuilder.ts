@@ -820,6 +820,9 @@ export function parseCatalogBondSpec(raw: unknown): { ok: true; spec: CatalogBon
   if (isRecord(raw.embeddedPut) && isValidIsoDate(raw.embeddedPut.date) && optNum(raw.embeddedPut.strikePrice) !== undefined) {
     base.embeddedPut = {
       date: raw.embeddedPut.date,
+      ...(isValidIsoDate(raw.embeddedPut.exerciseDeadline)
+        ? { exerciseDeadline: raw.embeddedPut.exerciseDeadline }
+        : {}),
       strikePrice: optNum(raw.embeddedPut.strikePrice) ?? 100,
       ...(optStr(raw.embeddedPut.description) ? { description: optStr(raw.embeddedPut.description) } : {}),
     };

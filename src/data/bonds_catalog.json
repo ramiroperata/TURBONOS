@@ -269,6 +269,7 @@
       ],
       "embeddedPut": {
         "date": "2027-05-30",
+        "exerciseDeadline": "2027-05-27",
         "strikePrice": 100,
         "description": "Opción PUT a favor del tenedor a los 2 años de emisión (30/05/2027) a paridad 100 + cupón."
       }

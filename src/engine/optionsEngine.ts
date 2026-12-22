@@ -280,6 +280,7 @@ export function computeEmbeddedPutAnalysis(
 
   return {
     transparency,
+    putFlows,
     putDate: put.date,
     putPaymentDate,
     daysToPut,

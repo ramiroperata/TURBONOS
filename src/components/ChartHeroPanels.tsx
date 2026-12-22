@@ -49,13 +49,14 @@ import {
   type CurveFamilyKey,
   type CurveSimMode,
   type CurveSimulationResult,
+  type CurveRowPut,
   type FamilyCurveRow,
   type FixedYieldMetric,
   type SimulatedBondResult,
 } from "@/engine/curveSimulator";
 import { ArsMetricToggle } from "./ArsMetricToggle";
 import emComparablesData from "@/data/em_comparables.json";
-import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
+import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { buildLinearAxis, computeNiceTicks } from "@/lib/axisTicks";
 import { placeLabels, type LabelSide } from "@/lib/labelPlacement";
 
@@ -161,6 +162,7 @@ interface CurveDatum {
   quoteTicker?: string;
   group?: "NY" | "ARG" | "SINGLE";
   price?: number;
+  baseYieldPct?: number;
   simYieldPct?: number;
   simPrice?: number | null;
   priceChangePct?: number | null;
@@ -169,7 +171,11 @@ interface CurveDatum {
   edgePct?: number;
   currency?: "ARS" | "USD";
   isSimulated?: boolean;
+  put?: CurveRowPut;
 }
+
+/** Nombre del punto en el gráfico: aclara cuando está en la fecha del PUT y no al vencimiento. */
+const pointLabel = (r: FamilyCurveRow) => (r.put?.plotted ? `${r.ticker} (put)` : r.ticker);
 
 function fitLine(
   points: Array<{ x: number; y: number }>,
@@ -250,10 +256,27 @@ function FlexibleCurveTooltip({
         {groupTag}
       </div>
       <div className="grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5 tabular-nums">
-        <span className="text-[var(--ink-secondary)]">{meta.yieldShortLabel}</span>
-        <span className="text-right text-[var(--ink-primary)]">
-          {formatPct(d.y ?? null, 2)}
+        <span className="text-[var(--ink-secondary)]">
+          {meta.yieldShortLabel}
+          {d.put ? (d.put.plotted ? " al put" : " al vencimiento") : ""}
         </span>
+        <span className="text-right text-[var(--ink-primary)]">
+          {formatPct((d.isSimulated ? d.baseYieldPct : d.y) ?? null, 2)}
+        </span>
+        {d.put && (
+          <>
+            <span className="text-[var(--ink-secondary)]">
+              {meta.yieldShortLabel} {d.put.plotted ? "al vencimiento" : "al put"}
+            </span>
+            <span className="text-right text-[var(--ink-primary)]">
+              {formatPct(d.put.plotted ? d.put.yieldToMaturityPct : d.put.yieldToPutPct, 2)}
+            </span>
+            <span className="text-[var(--ink-secondary)]">Pago del put</span>
+            <span className="text-right text-[var(--ink-primary)]">
+              {formatDateAR(d.put.paymentDate)}
+            </span>
+          </>
+        )}
         {hasSim && (
           <>
             <span className="text-[var(--brand-accent)]">Simulada</span>
@@ -363,6 +386,7 @@ function FlexibleCurveChart({
       spreadBps: r.spreadBps,
       edgePct: r.edgePct,
       currency: r.displayCurrency,
+      put: r.put,
     };
   };
 
@@ -412,6 +436,8 @@ function FlexibleCurveChart({
       edgePct: it.row.edgePct,
       currency: it.row.displayCurrency,
       isSimulated: true,
+      baseYieldPct: it.baseYieldPct,
+      put: it.row.put,
     }));
   }, [simulation, simActive]);
 
@@ -478,20 +504,21 @@ function FlexibleCurveChart({
       ? placeLabels(
           rows.map((r) => ({
             key: r.ticker,
-            label: r.ticker,
+            label: pointLabel(r),
             x: ((r.x - xAxis.domain[0]) / (xAxis.domain[1] - xAxis.domain[0])) * plot.width,
             y: (1 - (r.yieldPct - yLo) / (yHi - yLo)) * plot.height,
           })),
           plot
         )
       : new Map<string, LabelSide>();
+  const labelByTicker = new Map(rows.map((r) => [r.ticker, pointLabel(r)]));
   const renderLabels = () =>
     LABEL_SIDES.map((side) => (
       <LabelList
         key={side}
         valueAccessor={(entry) => {
           const ticker = (entry.payload as CurveDatum | undefined)?.ticker ?? "";
-          return labelSides.get(ticker) === side ? ticker : "";
+          return labelSides.get(ticker) === side ? (labelByTicker.get(ticker) ?? ticker) : "";
         }}
         position={side}
         offset={8}
@@ -1357,7 +1384,7 @@ function CurveSimulatorPanel({
                         {it.row.quoteTicker}
                       </span>
                       <span className="block font-mono text-[10.5px] tabular-nums text-[var(--ink-secondary)]">
-                        {formatNumberAR(it.baseYieldPct, yDec)}%
+                        {formatNumberAR(it.baseYieldPct, yDec)}%{it.row.put?.plotted ? " al put" : ""}
                         {simulation.isActive && (
                           <span className="text-[var(--brand-accent)]">
                             {" "}→ {formatNumberAR(it.simulatedYieldPct, yDec)}%

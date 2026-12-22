@@ -7,6 +7,7 @@ import type {
 } from "@/types/turbonos";
 import { formatNumberAR } from "@/lib/format";
 import { durationDays } from "./analyticsEngine";
+import { computeEmbeddedPutAnalysis } from "./optionsEngine";
 import { ARS_METRIC_LABEL, teaToUnit, unitToTea } from "./yieldDisplay";
 
 export type CurveFamilyKey =
@@ -49,6 +50,17 @@ export interface CurveFamilyMeta {
   description: string;
 }
 
+/** PUT del tenedor todavía ejercible. Las tasas van en la unidad que muestra el gráfico. */
+export interface CurveRowPut {
+  /** true: el punto está en la fecha del PUT; false: en el vencimiento. */
+  plotted: boolean;
+  paymentDate: string;
+  daysToPut: number;
+  yieldToPutPct: number;
+  yieldToMaturityPct: number;
+  flows: Array<{ daysFromSettlement: number; nominalAmount: number }>;
+}
+
 export interface FamilyCurveRow {
   ticker: string;
   quoteTicker: string;
@@ -65,6 +77,7 @@ export interface FamilyCurveRow {
   modifiedDuration: number | null;
   daysToMaturity: number;
   valuation: BondValuation;
+  put?: CurveRowPut;
 }
 
 export interface SimulatedBondResult {
@@ -341,6 +354,27 @@ function nominalYield(
   return v.impliedTEA !== null ? teaToUnit(v.impliedTEA, unit) : null;
 }
 
+/**
+ * PUT de un bono a tasa fija (TY30P) mientras se pueda ejercer. El punto va a la fecha del PUT
+ * si el modelo espera que se ejerza; si conviene seguir, queda en el vencimiento. Pasado el
+ * último día de aviso el bono ya no tiene PUT y es uno más a vencimiento.
+ */
+function liveFixedPut(v: BondValuation, metric?: FixedYieldMetric): CurveRowPut | undefined {
+  const option = v.bond.embeddedPut;
+  if (!option || v.settlementDate > (option.exerciseDeadline ?? option.date)) return undefined;
+  const put = computeEmbeddedPutAnalysis(v);
+  if (!put || put.ytpPct === null || v.impliedTEA === null) return undefined;
+  const unit = pesoUnit("FIXED", metric);
+  return {
+    plotted: put.isPutInTheMoney,
+    paymentDate: put.putPaymentDate,
+    daysToPut: put.daysToPut,
+    yieldToPutPct: teaToUnit(put.ytpPct, unit),
+    yieldToMaturityPct: teaToUnit(v.impliedTEA, unit),
+    flows: put.putFlows,
+  };
+}
+
 export function buildFamilyCurveRows(
   valuations: BondValuation[],
   analytics: CrossCurveAnalytics,
@@ -356,6 +390,7 @@ export function buildFamilyCurveRows(
     let group: "NY" | "ARG" | "SINGLE" = "SINGLE";
     let x: number | null = null;
     let yieldPct: number | null = null;
+    let put: CurveRowPut | undefined;
 
     if (family === "SOBERANOS") {
       if (v.bond.law !== "NY" && v.bond.law !== "ARG") continue;
@@ -366,8 +401,9 @@ export function buildFamilyCurveRows(
       x = v.modifiedDuration;
       yieldPct = v.impliedTEA;
     } else if (family === "FIXED") {
-      x = v.daysToMaturity;
-      yieldPct = nominalYield(v, family, fixedMetric);
+      put = liveFixedPut(v, fixedMetric);
+      x = put?.plotted ? put.daysToPut : v.daysToMaturity;
+      yieldPct = put?.plotted ? put.yieldToPutPct : nominalYield(v, family, fixedMetric);
     } else if (family === "CER") {
       x = durationDays(v);
       yieldPct = v.realTIR;
@@ -410,6 +446,7 @@ export function buildFamilyCurveRows(
       modifiedDuration: v.modifiedDuration,
       daysToMaturity: v.daysToMaturity,
       valuation: v,
+      ...(put ? { put } : {}),
     });
   }
 
@@ -417,7 +454,7 @@ export function buildFamilyCurveRows(
 }
 
 export function priceFlowsAtNominalTea(
-  v: BondValuation,
+  v: { projectedFlows: Array<{ daysFromSettlement: number; nominalAmount: number }> },
   nominalTeaPct: number
 ): number | null {
   const r = nominalTeaPct / 100;
@@ -510,6 +547,37 @@ export function repriceBondAtNativeYield(
   return null;
 }
 
+/**
+ * Precio simulado de una fila. Con un PUT vigente el tenedor elige lo que más vale: si las
+ * tasas suben, el rescate pone el piso; si bajan, conviene quedarse hasta el vencimiento.
+ */
+function simulatedRowPrice(
+  row: FamilyCurveRow,
+  family: CurveFamilyKey,
+  mode: CurveSimMode,
+  value: number,
+  simulatedYieldPct: number,
+  fixedMetric?: FixedYieldMetric
+): number | null {
+  if (!row.put) {
+    return repriceBondAtNativeYield(row.valuation, family, simulatedYieldPct, fixedMetric);
+  }
+  const shifted = (basePct: number) =>
+    Math.max(-50, mode === "parallel" ? basePct + value / 100 : value);
+  const toMaturity = repriceBondAtNativeYield(
+    row.valuation,
+    family,
+    shifted(row.put.yieldToMaturityPct),
+    fixedMetric
+  );
+  const toPut = priceFlowsAtNominalTea(
+    { projectedFlows: row.put.flows },
+    unitToTea(shifted(row.put.yieldToPutPct), pesoUnit(family, fixedMetric))
+  );
+  if (toMaturity === null || toPut === null) return toMaturity ?? toPut;
+  return Math.max(toMaturity, toPut);
+}
+
 export function simulateCurve(
   rows: FamilyCurveRow[],
   family: CurveFamilyKey,
@@ -535,9 +603,11 @@ export function simulateCurve(
       };
     }
 
-    const simulatedPrice = repriceBondAtNativeYield(
-      row.valuation,
+    const simulatedPrice = simulatedRowPrice(
+      row,
       family,
+      mode,
+      value,
       simulatedYieldPct,
       fixedMetric
     );

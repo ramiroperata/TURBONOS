@@ -328,6 +328,8 @@ export interface BaseCashFlow {
 
 export interface EmbeddedPutOption {
   date: string;
+  /** Último día para avisar que se ejerce (YYYY-MM-DD). Sin dato se usa `date`. */
+  exerciseDeadline?: string;
   strikePrice: number;
   description?: string;
 }
@@ -940,6 +942,8 @@ export interface DualOptionPricing {
 }
 
 export interface EmbeddedPutAnalysis {
+  /** Flujos que cobra el tenedor si ejerce: cupones hasta el PUT más el strike. */
+  putFlows: Array<{ daysFromSettlement: number; nominalAmount: number }>;
   putDate: string;
   putPaymentDate: string;
   daysToPut: number;
