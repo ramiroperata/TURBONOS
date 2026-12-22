@@ -2,15 +2,28 @@ import { describe, expect, it } from "vitest";
 import emComparablesData from "@/data/em_comparables.json";
 import {
   RATING_AGENCIES,
+  bulletModifiedDuration,
   computeCompositeRating,
   computeEmBucketSummaries,
   computeEmPeerRows,
   notchToBucket,
   parBondModifiedDuration,
   ratingToNotch,
+  resolveEmbi,
+  resolveUst5y,
+  semiannualToTeaPct,
 } from "@/engine/ecosystemEngine";
 import { isValidIsoDate } from "@/lib/catalogValidation";
-import type { CurveFitResult, EmComparablePeer, EmComparablesFile, SovereignRatings } from "@/types/turbonos";
+import { BCRP_EMBIG_SERIES } from "@/lib/emLiveData";
+import { STATIC_UST_CURVE } from "@/lib/ustCurve";
+import type {
+  CurveFitResult,
+  EmComparablePeer,
+  EmComparablesFile,
+  EmLiveData,
+  SourcedValue,
+  SovereignRatings,
+} from "@/types/turbonos";
 
 const data = emComparablesData as EmComparablesFile;
 
@@ -23,14 +36,39 @@ const flatCurve = (y: number, from = 0.5, to = 8): CurveFitResult => ({
   spreadBpsByTicker: {},
 });
 
-const peer = (country: string, ratings: SovereignRatings, yieldPct: number, embiBps = 300): EmComparablePeer => ({
+const UST: SourcedValue = { value: 4.8, asOf: "2026-12-18", source: "UST", live: false };
+
+/** Eurobono de MD 4 con la TEA pedida. */
+const peer = (country: string, ratings: SovereignRatings, teaPct: number, embiBps: number | null = 300): EmComparablePeer => ({
   country,
   ratings,
   ratingsAsOf: "2026-12-21",
   embiBps,
-  yield5yPct: yieldPct,
-  yield10yPct: yieldPct,
+  embiSource: "Fuente EMBI",
+  embiAsOf: "2026-12-17",
+  yieldMethod: "EUROBOND",
+  yieldUsdPct: (Math.sqrt(1 + teaPct / 100) - 1) * 200,
+  yieldsSource: `Fuente ${country}`,
+  yieldsAsOf: "2026-12-17",
+  instrument: { name: "test", couponPct: 7, maturityDate: "2031-12-17", modifiedDuration: 4 },
   note: "",
+});
+
+const derivedPeer = (embiBps: number | null): EmComparablePeer => ({
+  country: "Derivado",
+  ratings: { sp: "BB" },
+  ratingsAsOf: "2026-12-21",
+  embiBps,
+  embiSource: "Fuente EMBI",
+  embiAsOf: "2026-12-17",
+  embigSeries: "SERIE",
+  yieldMethod: "UST_PLUS_EMBIG",
+  note: "",
+});
+
+const liveData = (value: number, asOf: string): EmLiveData => ({
+  updatedAt: "2026-12-21T12:00:00Z",
+  embig: { SERIE: { value, asOf } },
 });
 
 describe("ratingToNotch", () => {
@@ -95,20 +133,44 @@ describe("spread de Argentina contra la mediana del bucket", () => {
 
   it("10,50% − 7,20% = +330 pb, con sus países y sin buckets vacíos ni NR", () => {
     const curve = flatCurve(10.5);
-    const summaries = computeEmBucketSummaries(computeEmPeerRows(peers, curve), curve);
+    const summaries = computeEmBucketSummaries(computeEmPeerRows(peers, UST, null, curve), curve);
     expect(summaries.map((s) => s.bucket)).toEqual(["BB", "B"]);
     expect(summaries[0]).toMatchObject({ countries: ["A", "B"], count: 2, medianSpreadBps: 250, argVsMedianBps: 330 });
     expect(summaries[0].medianYieldPct).toBeCloseTo(7.2, 10);
     expect(summaries[0].ratingsAsOf).toBe("2026-12-21");
   });
 
-  it("interpola la curva en la duration mediana", () => {
+  it("interpola la curva en la duration del comparable", () => {
     const curve: CurveFitResult = { ...flatCurve(0), points: [{ x: 2, y: 8 }, { x: 6, y: 12 }] };
-    const rows = computeEmPeerRows([peers[0]], curve);
-    const md = parBondModifiedDuration(7, 5);
-    expect(md).toBeCloseTo(4.158, 3);
-    expect(rows[0].argYieldPct).toBeCloseTo(6 + md, 10);
-    expect(rows[0].argSpreadBps).toBe(Math.round((md - 1) * 100));
+    const [row] = computeEmPeerRows([peers[0]], UST, null, curve);
+    expect(row.argYieldPct).toBeCloseTo(10, 10);
+    expect(row.argSpreadBps).toBe(300);
+  });
+
+  it("informa fuentes, rango de fechas y qué países son derivados", () => {
+    const curve = flatCurve(10.5);
+    const mixed = [peers[0], { ...peers[1], yieldsAsOf: "2026-12-15" }, derivedPeer(200)];
+    const [bb] = computeEmBucketSummaries(computeEmPeerRows(mixed, UST, null, curve), curve);
+    expect(bb).toMatchObject({
+      derivedCountries: ["Derivado"],
+      sources: ["Fuente A", "Fuente B", "UST + Fuente EMBI"],
+      oldestAsOf: "2026-12-15",
+      newestAsOf: "2026-12-17",
+    });
+  });
+
+  it("un país sin EMBI no entra en la mediana de EMBI pero sí en la de TIR", () => {
+    const curve = flatCurve(10.5);
+    const mixed = [peers[0], { ...peers[1], embiBps: null }];
+    const [bb] = computeEmBucketSummaries(computeEmPeerRows(mixed, UST, null, curve), curve);
+    expect(bb).toMatchObject({ count: 2, medianSpreadBps: 200, embiCountries: ["A"] });
+  });
+
+  it("un derivado sin EMBI queda sin TIR ni spread, y fuera del resumen", () => {
+    const curve = flatCurve(10.5);
+    const rows = computeEmPeerRows([derivedPeer(null)], UST, null, curve);
+    expect(rows[0]).toMatchObject({ embi: null, tir: null, modifiedDuration: null, argSpreadBps: null });
+    expect(computeEmBucketSummaries(rows, curve)).toEqual([]);
   });
 
   it.each([
@@ -116,7 +178,7 @@ describe("spread de Argentina contra la mediana del bucket", () => {
     ["curva vacía", { ...flatCurve(10), points: [] }],
     ["curva que no llega a ese tramo", flatCurve(10, 0.5, 3)],
   ])("%s → null", (_label, curve) => {
-    const rows = computeEmPeerRows(peers, curve);
+    const rows = computeEmPeerRows(peers, UST, null, curve);
     expect(rows.every((r) => r.argSpreadBps === null)).toBe(true);
     for (const s of computeEmBucketSummaries(rows, curve)) {
       expect(s.argVsMedianBps).toBeNull();
@@ -142,7 +204,59 @@ describe("dataset de comparables EM", () => {
     expect(votes.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("los rendimientos curados llevan su propia fecha", () => {
-    expect(isValidIsoDate(data.yieldsAsOf)).toBe(true);
+  it.each(data.peers.map((p) => [p.country, p] as const))("%s: EMBI y TIR con fuente y fecha", (_country, p) => {
+    if (p.embiBps !== null) {
+      expect(p.embiSource).toBeTruthy();
+      expect(isValidIsoDate(p.embiAsOf)).toBe(true);
+    }
+    if (p.yieldMethod === "EUROBOND") {
+      expect(p.yieldsSource).toBeTruthy();
+      expect(isValidIsoDate(p.yieldsAsOf)).toBe(true);
+      expect(isValidIsoDate(p.instrument.maturityDate)).toBe(true);
+    } else {
+      expect(BCRP_EMBIG_SERIES.map((s) => s.code)).toContain(p.embigSeries);
+    }
+    expect(computeEmPeerRows([p], resolveUst5y(STATIC_UST_CURVE), null, null)[0].tir).not.toBeNull();
+  });
+});
+
+describe("TIR y EMBI con procedencia", () => {
+  it("semestral a TEA: 8% → 8,16%", () => {
+    expect(semiannualToTeaPct(8)).toBeCloseTo(8.16, 10);
+  });
+
+  it("duration de un bullet: coincide con la fórmula a la par y es null si venció", () => {
+    // 2026→2031 tiene un bisiesto: 5 años de 365,25 días con error de horas.
+    expect(bulletModifiedDuration(7, 7, "2031-12-17", "2026-12-17")).toBeCloseTo(parBondModifiedDuration(7, 5), 2);
+    expect(bulletModifiedDuration(7, 7, "2026-12-17", "2026-12-17")).toBeNull();
+  });
+
+  it("derivada: Treasury + EMBIG, en TEA, con el corte del componente más viejo", () => {
+    const [row] = computeEmPeerRows([derivedPeer(200)], UST, null, null);
+    expect(row.tir?.value).toBeCloseTo(semiannualToTeaPct(6.8), 10);
+    expect(row.tir).toMatchObject({ asOf: "2026-12-17", source: "UST + Fuente EMBI", live: false });
+    expect(row.modifiedDuration).toBeCloseTo(parBondModifiedDuration(6.8, 5), 10);
+  });
+
+  it("el vivo reemplaza al guardado y arrastra su fuente y fecha", () => {
+    const live = liveData(180, "2026-12-18");
+    const ust = resolveUst5y({
+      points: [{ years: 3, label: "3Y", yieldPct: 4.9 }, { years: 7, label: "7Y", yieldPct: 5.1 }],
+      source: "US_TREASURY_OFFICIAL",
+      asOfDate: "2026-12-21",
+    });
+    expect(ust).toMatchObject({ asOf: "2026-12-21", live: true });
+    expect(ust.value).toBeCloseTo(5, 10);
+    const [row] = computeEmPeerRows([derivedPeer(200)], ust, live, null);
+    expect(row.embi).toEqual({ value: 180, asOf: "2026-12-18", source: "BCRP (EMBIG)", live: true });
+    expect(row.tir?.value).toBeCloseTo(semiannualToTeaPct(6.8), 10);
+    expect(row.tir?.live).toBe(true);
+  });
+
+  it("sin API, o con un vivo más viejo, queda el guardado", () => {
+    const stored = { value: 200, asOf: "2026-12-17", source: "Fuente EMBI", live: false };
+    expect(resolveEmbi(derivedPeer(200), null)).toEqual(stored);
+    expect(resolveEmbi(derivedPeer(200), liveData(180, "2026-12-10"))).toEqual(stored);
+    expect(resolveUst5y(STATIC_UST_CURVE)).toMatchObject({ asOf: STATIC_UST_CURVE.asOfDate, live: false });
   });
 });

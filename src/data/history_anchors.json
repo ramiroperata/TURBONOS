@@ -1,19 +1,25 @@
 {
   "_metadata": {
-    "description": "Anclas históricas de referencia (1A), curva UST, futuros ROFEX base y volumen promedio 20 ruedas para bootstrap cuando el KV/Cron aún no acumuló 252 ruedas.",
+    "description": "Anclas históricas de referencia (1A), curva UST de respaldo (par oficial del Tesoro de EE.UU. a la fecha ustCurveAsOf), futuros ROFEX base y volumen promedio 20 ruedas para bootstrap cuando el KV/Cron aún no acumuló 252 ruedas.",
     "ggalNote": "VaR 95% diario de referencia para GGAL (-4,2%)."
   },
   "ggalVar95DailyPct": -4.2,
+  "ustCurveAsOf": "2026-12-21",
   "ustCurve": [
-    { "years": 0.5, "label": "6M", "yieldPct": 4.18 },
-    { "years": 1, "label": "1Y", "yieldPct": 4.12 },
-    { "years": 2, "label": "2Y", "yieldPct": 4.15 },
-    { "years": 3, "label": "3Y", "yieldPct": 4.2 },
-    { "years": 5, "label": "5Y", "yieldPct": 4.31 },
-    { "years": 7, "label": "7Y", "yieldPct": 4.42 },
-    { "years": 10, "label": "10Y", "yieldPct": 4.52 },
-    { "years": 20, "label": "20Y", "yieldPct": 4.79 },
-    { "years": 30, "label": "30Y", "yieldPct": 4.74 }
+    { "years": 0.083333, "label": "1M", "yieldPct": 4.31 },
+    { "years": 0.125, "label": "1.5M", "yieldPct": 4.38 },
+    { "years": 0.166667, "label": "2M", "yieldPct": 4.45 },
+    { "years": 0.25, "label": "3M", "yieldPct": 4.45 },
+    { "years": 0.333333, "label": "4M", "yieldPct": 4.54 },
+    { "years": 0.5, "label": "6M", "yieldPct": 4.65 },
+    { "years": 1, "label": "1Y", "yieldPct": 4.76 },
+    { "years": 2, "label": "2Y", "yieldPct": 4.86 },
+    { "years": 3, "label": "3Y", "yieldPct": 4.86 },
+    { "years": 5, "label": "5Y", "yieldPct": 4.86 },
+    { "years": 7, "label": "7Y", "yieldPct": 4.93 },
+    { "years": 10, "label": "10Y", "yieldPct": 5.02 },
+    { "years": 20, "label": "20Y", "yieldPct": 5.44 },
+    { "years": 30, "label": "30Y", "yieldPct": 5.41 }
   ],
   "rofexContracts": [
     { "symbol": "DLR/ENE27", "label": "Ene 27", "expiryDate": "2027-01-29", "price": 1662 },

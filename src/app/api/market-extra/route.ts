@@ -7,16 +7,15 @@ import type {
   MarketQuote,
   RemDefaults,
   RofexContractInput,
-  UstCurvePoint,
 } from "@/types/turbonos";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { buildCaucionRates, fetchCaucionRows } from "@/lib/caucionesData";
 import { withRateLimit } from "@/lib/rateLimit";
+import { STATIC_UST_CURVE, fetchUstCurve } from "@/lib/ustCurve";
 
 export const revalidate = 60;
 
 const ANCHORS = historyAnchorsData as {
-  ustCurve: UstCurvePoint[];
   rofexContracts: RofexContractInput[];
 };
 
@@ -84,11 +83,13 @@ async function handleGet() {
   const rem = remDefaultsData as RemDefaults;
   const fallbackTamar = rem.monthly[0]?.tamarTNA ?? 25.4;
 
-  const [corpRes, caucionRes, embiRes, stocksRes] = await Promise.allSettled([
+  const today = getTodayBuenosAiresISO();
+  const [corpRes, caucionRes, embiRes, stocksRes, ustRes] = await Promise.allSettled([
     fetchJson("https://data912.com/live/arg_corp"),
     fetchCaucionRows({ next: { revalidate: 60 } }),
     fetchJson("https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais/ultimo"),
     fetchJson("https://data912.com/live/arg_stocks"),
+    fetchUstCurve(today),
   ]);
 
   const corpQuotes =
@@ -99,7 +100,7 @@ async function handleGet() {
   const caucion = buildCaucionRates(
     caucionRes.status === "fulfilled" ? caucionRes.value : [],
     fallbackTamar,
-    getTodayBuenosAiresISO()
+    today
   );
 
   let embiBps: number | null = null;
@@ -125,8 +126,7 @@ async function handleGet() {
     caucion,
     embiBps,
     embiSource,
-    ustCurve: ANCHORS.ustCurve,
-    ustSource: "reference",
+    ust: ustRes.status === "fulfilled" ? ustRes.value : STATIC_UST_CURVE,
     corpQuotes,
     corpSource: Object.keys(corpQuotes).length > 0 ? "data912" : "empty",
     ggalPctChange,

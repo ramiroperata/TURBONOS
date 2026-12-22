@@ -15,6 +15,9 @@ import type {
   CorporateBondRow,
   CurveFitResult,
   EmBucketSummary,
+  EmLiveData,
+  EmbiQuote,
+  SourcedValue,
   EmComparablePeer,
   EmPeerRow,
   MarketQuote,
@@ -25,6 +28,7 @@ import type {
   SovereignRatings,
   UsdPriceBasis,
   UsdYieldConvention,
+  UstCurve,
   UstCurvePoint,
 } from "@/types/turbonos";
 
@@ -66,7 +70,9 @@ export function computeSovereignUstSpreads(
       val.modifiedDuration !== null && val.modifiedDuration > 0
         ? val.modifiedDuration
         : Math.max(0.25, val.daysToMaturity / 365);
-    const ustYieldPct = interpolateUstYield(ustCurve, yrs);
+    // El Treasury se publica semestral: se compara en la misma convención que la TIR del bono.
+    const ustSa = interpolateUstYield(ustCurve, yrs);
+    const ustYieldPct = usdYieldConvention === "sa" ? ustSa : semiannualToTeaPct(ustSa);
     out[val.bond.ticker] = {
       ustYieldPct: Number(ustYieldPct.toFixed(2)),
       spreadOverUstBps: Math.round((bondYield - ustYieldPct) * 100),
@@ -184,10 +190,7 @@ export function computeCorporateBondsRows(params: {
             // Los rendimientos del Tesoro de EE.UU. son semestrales (bond-equivalent):
             // se comparan en la misma convención que la TIR de la ON.
             const ustSa = interpolateUstYield(ustCurve, yrs);
-            const ust =
-              usdYieldConvention === "sa"
-                ? ustSa
-                : (Math.pow(1 + ustSa / 200, 2) - 1) * 100;
+            const ust = usdYieldConvention === "sa" ? ustSa : semiannualToTeaPct(ustSa);
             spreadOverUstBps = Math.round((refYield - ust) * 100);
 
             const sovNy = evalCurveAt(sovereignNyCurve, yrs);
@@ -404,36 +407,135 @@ function median(values: number[]): number | null {
   return s.length % 2 === 0 ? (s[m - 1] + s[m]) / 2 : s[m];
 }
 
+/** Pasa una TIR con capitalización semestral (convención USD) a TEA, como la curva argentina. */
+export function semiannualToTeaPct(yieldPct: number): number {
+  return (Math.pow(1 + yieldPct / 200, 2) - 1) * 100;
+}
+
+/** Duration modificada de un bullet semestral en una fecha dada; null si ya venció. */
+export function bulletModifiedDuration(
+  yieldPct: number,
+  couponPct: number,
+  maturityISO: string,
+  asOfISO: string
+): number | null {
+  const periods = ((Date.parse(maturityISO) - Date.parse(asOfISO)) / 86_400_000 / 365.25) * 2;
+  if (!(periods > 0)) return null;
+  const y = yieldPct / 200;
+  let pv = 0;
+  let weighted = 0;
+  for (let t = periods; t > 1e-9; t -= 1) {
+    const flow = couponPct / 2 + (t === periods ? 100 : 0);
+    const value = flow / Math.pow(1 + y, t);
+    pv += value;
+    weighted += (value * t) / 2;
+  }
+  return weighted / pv / (1 + y);
+}
+
+/** Gana el dato en vivo, salvo que el guardado tenga un corte posterior. */
+function pickLatest(live: SourcedValue | null, stored: SourcedValue | null): SourcedValue | null {
+  if (!live || !stored) return live ?? stored;
+  return live.asOf >= stored.asOf ? live : stored;
+}
+
+export function resolveEmbi(quote: EmbiQuote, live: EmLiveData | null): SourcedValue | null {
+  const fromApi = quote.embigSeries ? live?.embig[quote.embigSeries] : undefined;
+  const stored =
+    quote.embiBps !== null && quote.embiSource && quote.embiAsOf
+      ? { value: quote.embiBps, asOf: quote.embiAsOf, source: quote.embiSource, live: false }
+      : null;
+  return pickLatest(fromApi ? { ...fromApi, source: "BCRP (EMBIG)", live: true } : null, stored);
+}
+
+/** Nodo a 5 años de la curva UST, como dato con procedencia. */
+export function resolveUst5y(ust: UstCurve): SourcedValue {
+  return {
+    value: interpolateUstYield(ust.points, 5),
+    asOf: ust.asOfDate,
+    source: "U.S. Treasury (curva par)",
+    live: ust.source === "US_TREASURY_OFFICIAL",
+  };
+}
+
+/** TIR del país: eurobono puntual o, sin cotización propia, Treasury a 5 años + EMBIG. */
+function resolvePeerYield(
+  peer: EmComparablePeer,
+  embi: SourcedValue | null,
+  ust: SourcedValue
+): Pick<EmPeerRow, "tir" | "derivedFrom" | "modifiedDuration"> {
+  if (peer.yieldMethod === "EUROBOND") {
+    const { couponPct, maturityDate, modifiedDuration } = peer.instrument;
+    return {
+      tir: {
+        value: semiannualToTeaPct(peer.yieldUsdPct),
+        asOf: peer.yieldsAsOf,
+        source: peer.yieldsSource,
+        live: false,
+      },
+      derivedFrom: null,
+      modifiedDuration:
+        modifiedDuration ??
+        bulletModifiedDuration(peer.yieldUsdPct, couponPct, maturityDate, peer.yieldsAsOf),
+    };
+  }
+  if (!embi) return { tir: null, derivedFrom: null, modifiedDuration: null };
+  const semiannual = ust.value + embi.value / 100;
+  return {
+    tir: {
+      value: semiannualToTeaPct(semiannual),
+      // El corte es el del componente más viejo.
+      asOf: ust.asOf < embi.asOf ? ust.asOf : embi.asOf,
+      source: `${ust.source} + ${embi.source}`,
+      live: ust.live && embi.live,
+    },
+    derivedFrom: { ust, embi },
+    modifiedDuration: parBondModifiedDuration(semiannual, 5),
+  };
+}
+
 /** Una fila por país, con la TIR argentina interpolada en la duration de ese comparable. */
 export function computeEmPeerRows(
   peers: EmComparablePeer[],
+  ust: SourcedValue,
+  live: EmLiveData | null,
   argCurve: CurveFitResult | null | undefined
 ): EmPeerRow[] {
   return peers.map((peer) => {
-    // A 10 años la duration de los comparables supera la del Global más largo: se compara a 5.
-    const modifiedDuration = parBondModifiedDuration(peer.yield5yPct, 5);
-    const argYieldPct = interpolateWithinCurve(argCurve, modifiedDuration);
+    const embi = resolveEmbi(peer, live);
+    const resolved = resolvePeerYield(peer, embi, ust);
+    const argYieldPct =
+      resolved.modifiedDuration === null ? null : interpolateWithinCurve(argCurve, resolved.modifiedDuration);
     return {
       peer,
       composite: computeCompositeRating(peer.ratings),
-      modifiedDuration,
+      embi,
+      ...resolved,
       argYieldPct,
-      argSpreadBps: spreadBps(argYieldPct, peer.yield5yPct),
+      argSpreadBps: resolved.tir ? spreadBps(argYieldPct, resolved.tir.value) : null,
     };
   });
 }
 
-/** Resumen de los buckets con al menos un país; las medianas llevan siempre sus países. */
+/** Resumen de los buckets con al menos un país con TIR; las medianas llevan siempre sus países. */
 export function computeEmBucketSummaries(
   rows: EmPeerRow[],
   argCurve: CurveFitResult | null | undefined
 ): EmBucketSummary[] {
   return EM_BUCKET_ORDER.flatMap((bucket) => {
-    const inBucket = rows.filter((r) => r.composite.bucket === bucket);
+    const inBucket = rows.flatMap((r) =>
+      r.composite.bucket === bucket && r.tir && r.modifiedDuration !== null
+        ? [{ ...r, tir: r.tir, modifiedDuration: r.modifiedDuration }]
+        : []
+    );
+    const withEmbi = rows.flatMap((r) =>
+      r.composite.bucket === bucket && r.embi ? [{ country: r.peer.country, bps: r.embi.value }] : []
+    );
     const medianModifiedDuration = median(inBucket.map((r) => r.modifiedDuration));
-    const medianYieldPct = median(inBucket.map((r) => r.peer.yield5yPct));
+    const medianYieldPct = median(inBucket.map((r) => r.tir.value));
     if (medianModifiedDuration === null || medianYieldPct === null) return [];
     const argYieldPct = interpolateWithinCurve(argCurve, medianModifiedDuration);
+    const cuts = inBucket.map((r) => r.tir.asOf).sort();
     return [
       {
         bucket,
@@ -441,9 +543,14 @@ export function computeEmBucketSummaries(
         count: inBucket.length,
         medianModifiedDuration,
         medianYieldPct,
-        medianSpreadBps: median(inBucket.map((r) => r.peer.embiBps)),
+        medianSpreadBps: median(withEmbi.map((r) => r.bps)),
+        embiCountries: withEmbi.map((r) => r.country),
         argYieldPct,
         argVsMedianBps: spreadBps(argYieldPct, medianYieldPct),
+        derivedCountries: inBucket.filter((r) => r.derivedFrom).map((r) => r.peer.country),
+        sources: [...new Set(inBucket.map((r) => r.tir.source))],
+        oldestAsOf: cuts[0],
+        newestAsOf: cuts[cuts.length - 1],
         ratingsAsOf: inBucket.map((r) => r.peer.ratingsAsOf).sort()[0],
       },
     ];

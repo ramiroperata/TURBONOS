@@ -1,6 +1,4 @@
 {
-  "asOfLabel": "TIR y EMBI de los países son valores orientativos, sin fuente registrada: no son cotizaciones en vivo, y el spread en pb depende de ellos",
-  "yieldsAsOf": "2026-12-20",
   "argentina": {
     "ratings": {
       "sp": "B-",
@@ -13,7 +11,11 @@
       "fitch": "Estable"
     },
     "outlook": "Estable",
-    "ratingsAsOf": "2026-12-21"
+    "ratingsAsOf": "2026-12-21",
+    "embiBps": 805,
+    "embiSource": "BCRP (EMBIG)",
+    "embiAsOf": "2026-12-18",
+    "embigSeries": "PD43664XD"
   },
   "peers": [
     {
@@ -30,9 +32,11 @@
       },
       "outlook": "Estable",
       "ratingsAsOf": "2026-12-21",
-      "embiBps": 1150,
-      "yield5yPct": 11.8,
-      "yield10yPct": 11.2,
+      "embiBps": 549,
+      "embiSource": "BCRP (EMBIG)",
+      "embiAsOf": "2026-12-18",
+      "embigSeries": "PD43666XD",
+      "yieldMethod": "UST_PLUS_EMBIG",
       "note": "Riesgo político/fiscal similar en tramo especulativo"
     },
     {
@@ -49,9 +53,20 @@
       },
       "outlook": "Estable",
       "ratingsAsOf": "2026-12-21",
-      "embiBps": 560,
-      "yield5yPct": 9.4,
-      "yield10yPct": 9.6,
+      "embiBps": 355,
+      "embiSource": "Datulis (EMBI Global Diversified, J.P. Morgan)",
+      "embiAsOf": "2026-12-17",
+      "yieldMethod": "EUROBOND",
+      "yieldUsdPct": 7.63,
+      "yieldsSource": "BondTerminal (yield to worst)",
+      "yieldsAsOf": "2026-12-17",
+      "instrument": {
+        "name": "9,25% abr-2030",
+        "isin": "USP01012CF16",
+        "couponPct": 9.25,
+        "maturityDate": "2030-04-17",
+        "modifiedDuration": 2.0
+      },
       "note": "Programa fiscal y reperfilamiento reciente"
     },
     {
@@ -68,9 +83,17 @@
       },
       "outlook": "Estable",
       "ratingsAsOf": "2026-12-21",
-      "embiBps": 540,
-      "yield5yPct": 8.9,
-      "yield10yPct": 10.1,
+      "embiBps": null,
+      "yieldMethod": "EUROBOND",
+      "yieldUsdPct": 8.64,
+      "yieldsSource": "BondTerminal (yield to worst)",
+      "yieldsAsOf": "2026-12-17",
+      "instrument": {
+        "name": "7,0529% ene-2032",
+        "isin": "XS2079842642",
+        "couponPct": 7.0529,
+        "maturityDate": "2032-01-15"
+      },
       "note": "Respaldo bilateral / FMI en consolidación"
     },
     {
@@ -87,9 +110,16 @@
       },
       "outlook": "Positiva",
       "ratingsAsOf": "2026-12-21",
-      "embiBps": 510,
-      "yield5yPct": 8.6,
-      "yield10yPct": 9.5,
+      "embiBps": null,
+      "yieldMethod": "EUROBOND",
+      "yieldUsdPct": 8.257,
+      "yieldsSource": "DMO Nigeria",
+      "yieldsAsOf": "2026-12-16",
+      "instrument": {
+        "name": "7,875% feb-2032",
+        "couponPct": 7.875,
+        "maturityDate": "2032-02-16"
+      },
       "note": "Reformas monetarias y acceso a mercado"
     },
     {
@@ -106,9 +136,16 @@
       },
       "outlook": "Estable",
       "ratingsAsOf": "2026-12-21",
-      "embiBps": 280,
-      "yield5yPct": 6.4,
-      "yield10yPct": 7.2,
+      "embiBps": null,
+      "yieldMethod": "EUROBOND",
+      "yieldUsdPct": 7.72,
+      "yieldsSource": "BondTerminal (yield to worst)",
+      "yieldsAsOf": "2026-12-17",
+      "instrument": {
+        "name": "7,125% feb-2032",
+        "couponPct": 7.125,
+        "maturityDate": "2032-02-12"
+      },
       "note": "Referente de compresión con ortodoxia sostenida"
     },
     {
@@ -125,9 +162,11 @@
       },
       "outlook": "Estable",
       "ratingsAsOf": "2026-12-21",
-      "embiBps": 210,
-      "yield5yPct": 5.6,
-      "yield10yPct": 6.5,
+      "embiBps": 206,
+      "embiSource": "BCRP (EMBIG)",
+      "embiAsOf": "2026-12-18",
+      "embigSeries": "PD43665XD",
+      "yieldMethod": "UST_PLUS_EMBIG",
       "note": "Ancla regional grado sub-inversión alto"
     }
   ],

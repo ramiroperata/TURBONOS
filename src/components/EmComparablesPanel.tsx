@@ -17,14 +17,22 @@ import {
   computeCompositeRating,
   computeEmBucketSummaries,
   computeEmPeerRows,
+  resolveEmbi,
+  resolveUst5y,
 } from "@/engine/ecosystemEngine";
 import { formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
+import { usePolledJson } from "@/lib/usePolledJson";
 import type {
   CurveFitResult,
+  EmBucketSummary,
   EmComparablesFile,
+  EmLiveData,
+  EmPeerRow,
   RatingAgency,
   RatingBucket,
+  SourcedValue,
   SovereignRatingInfo,
+  UstCurve,
 } from "@/types/turbonos";
 
 const EM_DATA = emComparablesData as EmComparablesFile;
@@ -38,6 +46,9 @@ const BUCKET_LABEL: Record<RatingBucket, string> = {
   CCC_OR_BELOW: "CCC",
   NR: "NR",
 };
+
+/** Son datos de cierre: alcanza con volver a consultar cada media hora. */
+const LIVE_POLL_MS = 30 * 60 * 1000;
 
 const formatBps = (bps: number | null) =>
   bps === null ? "—" : `${bps > 0 ? "+" : ""}${formatNumberAR(bps, 0)} pb`;
@@ -61,6 +72,28 @@ function outlookDetail(info: SovereignRatingInfo): string {
     const outlook = info.outlooks?.[a];
     return `${AGENCY_LABEL[a]}: ${code}${outlook ? ` (${outlook.toLowerCase()})` : ""}`;
   }).join(" · ");
+}
+
+/** Fuente y fecha de corte de un dato. */
+function sourceLine(v: SourcedValue): string {
+  return `${v.source} · ${formatDateAR(v.asOf)}`;
+}
+
+function tirDetail(r: EmPeerRow): string {
+  if (r.derivedFrom) {
+    const { ust, embi } = r.derivedFrom;
+    return `Aproximada, no es la cotización de un eurobono: Treasury a 5 años ${formatPct(ust.value, 2)} (${sourceLine(ust)}) + EMBIG ${formatNumberAR(embi.value, 0)} pb (${sourceLine(embi)})`;
+  }
+  if (r.peer.yieldMethod === "EUROBOND") {
+    return `Eurobono ${r.peer.instrument.name}: ${formatPct(r.peer.yieldUsdPct, 2)} semestral según ${r.peer.yieldsSource}, al ${formatDateAR(r.peer.yieldsAsOf)}`;
+  }
+  return "Sin dato verificable";
+}
+
+function cutLabel(s: EmBucketSummary): string {
+  return s.oldestAsOf === s.newestAsOf
+    ? formatDateAR(s.oldestAsOf)
+    : `${formatDateAR(s.oldestAsOf)} a ${formatDateAR(s.newestAsOf)}`;
 }
 
 function SegmentedButton({
@@ -91,19 +124,31 @@ const segmentedClass =
 
 /** Comparables soberanos EM: ratings por agencia, bucket de consenso y spread argentino en pb. */
 export function EmComparablesPanel({
+  ust,
   argCurve,
   argMedianNyTir,
   argMedianArgTir,
 }: {
+  ust: UstCurve;
   argCurve?: CurveFitResult;
   argMedianNyTir: number | null;
   argMedianArgTir: number | null;
 }) {
   const [bucketFilter, setBucketFilter] = useState<RatingBucket | "ALL">("ALL");
 
+  const [live, setLive] = useState<EmLiveData | null>(null);
+  usePolledJson<EmLiveData>("/api/em-comparables", {
+    intervalMs: LIVE_POLL_MS,
+    onData: (data) => {
+      if (data?.embig) setLive(data);
+    },
+  });
+
+  const ust5y = useMemo(() => resolveUst5y(ust), [ust]);
+  const argEmbi = useMemo(() => resolveEmbi(EM_DATA.argentina, live), [live]);
   const rows = useMemo(
-    () => computeEmPeerRows(EM_DATA.peers, argCurve),
-    [argCurve]
+    () => computeEmPeerRows(EM_DATA.peers, ust5y, live, argCurve),
+    [argCurve, live, ust5y]
   );
   const summaries = useMemo(() => computeEmBucketSummaries(rows, argCurve), [rows, argCurve]);
   const visibleRows = rows.filter((r) => bucketFilter === "ALL" || r.composite.bucket === bucketFilter);
@@ -113,14 +158,23 @@ export function EmComparablesPanel({
   const argComposite = computeCompositeRating(argentina.ratings);
   const ratingsAsOf = [argentina, ...EM_DATA.peers].map((p) => p.ratingsAsOf).sort()[0];
 
-  const scatterData = visibleRows.map((r) => ({
-    country: r.peer.country,
-    bucket: BUCKET_LABEL[r.composite.bucket],
-    detail: outlookDetail(r.peer),
-    x: Number(r.modifiedDuration.toFixed(2)),
-    peerYield: r.peer.yield5yPct,
-    spread: r.argSpreadBps,
-  }));
+  const scatterData = visibleRows.flatMap((r) =>
+    r.tir && r.modifiedDuration !== null
+      ? [
+          {
+            country: r.peer.country,
+            bucket: BUCKET_LABEL[r.composite.bucket],
+            detail: outlookDetail(r.peer),
+            source: tirDetail(r),
+            x: Number(r.modifiedDuration.toFixed(2)),
+            peerYield: r.tir.value,
+            spread: r.argSpreadBps,
+          },
+        ]
+      : []
+  );
+  const embigRows = rows.filter((r) => r.peer.embigSeries);
+  const embigLive = embigRows.length > 0 && embigRows.every((r) => r.embi?.live);
   const argLine = (argCurve?.points ?? []).map((p) => ({ x: p.x, argYield: p.y }));
 
   return (
@@ -134,9 +188,14 @@ export function EmComparablesPanel({
             Comparables soberanos emergentes por rating
           </h3>
           <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
-            Ratings verificados al {formatDateAR(ratingsAsOf)} · TIR y EMBI de referencia, cargados el {formatDateAR(EM_DATA.yieldsAsOf)}
+            Ratings verificados al {formatDateAR(ratingsAsOf)} · TIR en TEA, cada una con su fuente y fecha de corte
           </p>
-          <p className="text-[11px] text-[var(--ink-rail-muted)]">{EM_DATA.asOfLabel}.</p>
+          <p className="text-[11px] text-[var(--ink-rail-muted)]">
+            {embigLive
+              ? "EMBIG diario del BCRP."
+              : "La API del BCRP no respondió: se muestra el último EMBIG guardado, con su fecha."}{" "}
+            ≈ marca una TIR aproximada como Treasury a 5 años ({formatPct(ust5y.value, 2)} al {formatDateAR(ust5y.asOf)}) + EMBIG, no la cotización de un eurobono.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
           <span
@@ -145,6 +204,14 @@ export function EmComparablesPanel({
           >
             Argentina <BucketBadge bucket={argComposite.bucket} /> {agencyRatings(argentina)}
           </span>
+          {argEmbi && (
+            <span
+              title={sourceLine(argEmbi)}
+              className="rounded border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-2 py-1 text-[var(--ink-primary)]"
+            >
+              EMBI ARG: <strong>{formatNumberAR(argEmbi.value, 0)} pb</strong> al {formatDateAR(argEmbi.asOf)}
+            </span>
+          )}
           <span className="rounded border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-2 py-1 text-[var(--ink-primary)]">
             ARG NY med.: <strong>{formatPct(argMedianNyTir, 2)}</strong>
           </span>
@@ -167,7 +234,7 @@ export function EmComparablesPanel({
         </div>
       </div>
 
-      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-2">
         {visibleSummaries.map((s) => (
           <div
             key={s.bucket}
@@ -183,10 +250,17 @@ export function EmComparablesPanel({
               </strong>
             </div>
             <div className="mt-1 font-mono text-[11px] tabular-nums text-[var(--ink-primary)]">
-              TIR 5A {formatPct(s.medianYieldPct, 2)} · MD {formatNumberAR(s.medianModifiedDuration, 2)} · EMBI{" "}
-              {s.medianSpreadBps === null ? "—" : `${formatNumberAR(s.medianSpreadBps, 0)} pb`}
+              TIR {formatPct(s.medianYieldPct, 2)} · MD {formatNumberAR(s.medianModifiedDuration, 2)} · EMBI{" "}
+              {s.medianSpreadBps === null
+                ? "—"
+                : `${formatNumberAR(s.medianSpreadBps, 0)} pb (${s.embiCountries.join(", ")})`}
             </div>
-            <div className="mt-0.5 text-[11px] text-[var(--ink-rail-muted)]">{s.countries.join(", ")}</div>
+            <div className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+              {s.countries.map((c) => (s.derivedCountries.includes(c) ? `${c} ≈` : c)).join(", ")}
+            </div>
+            <div className="mt-0.5 text-[11px] text-[var(--ink-rail-muted)]">
+              TIR al {cutLabel(s)} · Fuentes: {s.sources.join("; ")}
+            </div>
           </div>
         ))}
       </div>
@@ -234,8 +308,9 @@ export function EmComparablesPanel({
                           {point.country} · {point.bucket}
                         </div>
                         <div className="text-[var(--ink-secondary)]">{point.detail}</div>
+                        <div className="max-w-[320px] text-[var(--ink-secondary)]">{point.source}</div>
                         <div className="font-mono tabular-nums">
-                          TIR {formatPct(point.peerYield, 1)} · MD {formatNumberAR(point.x, 2)} · ARG {formatBps(point.spread)}
+                          TIR {formatPct(point.peerYield, 2)} · MD {formatNumberAR(point.x, 2)} · ARG {formatBps(point.spread)}
                         </div>
                       </div>
                     );
@@ -270,9 +345,8 @@ export function EmComparablesPanel({
                 <th className="py-2 pl-3 pr-2 text-left">País</th>
                 <th className="px-2 py-2 text-left">S&amp;P / Moody&apos;s / Fitch</th>
                 <th className="px-2 py-2 text-left">Perspectiva</th>
-                <th className="px-2 py-2 text-right">EMBI ref.</th>
-                <th className="px-2 py-2 text-right">TIR 5A</th>
-                <th className="px-2 py-2 text-right">TIR 10A</th>
+                <th className="px-2 py-2 text-right">EMBI</th>
+                <th className="px-2 py-2 text-right">TIR (TEA)</th>
                 <th className="px-2 py-2 text-right">MD</th>
                 <th className="px-2 py-2 text-right" title="Curva argentina Ley NY interpolada en la misma duration">
                   ARG NY vs país
@@ -292,10 +366,27 @@ export function EmComparablesPanel({
                   <td className="px-2 py-2 text-[var(--ink-secondary)]" title={outlookDetail(r.peer)}>
                     {r.peer.outlook ?? "—"}
                   </td>
-                  <td className="px-2 py-2 whitespace-nowrap text-right font-mono text-[var(--ink-secondary)]">{formatNumberAR(r.peer.embiBps, 0)} pb</td>
-                  <td className="px-2 py-2 text-right font-mono text-[var(--ink-primary)]">{formatPct(r.peer.yield5yPct, 1)}</td>
-                  <td className="px-2 py-2 text-right font-mono text-[var(--ink-secondary)]">{formatPct(r.peer.yield10yPct, 1)}</td>
-                  <td className="px-2 py-2 text-right font-mono text-[var(--ink-secondary)]">{formatNumberAR(r.modifiedDuration, 2)}</td>
+                  <td className="px-2 py-2 text-right" title={r.embi ? sourceLine(r.embi) : undefined}>
+                    <div className="whitespace-nowrap font-mono text-[var(--ink-primary)]">
+                      {r.embi ? `${formatNumberAR(r.embi.value, 0)} pb` : "—"}
+                    </div>
+                    <div className="text-[10px] text-[var(--ink-rail-muted)]">
+                      {r.embi ? `${r.embi.source.split(" (")[0]} ${formatDateAR(r.embi.asOf)}` : "Sin fuente verificada"}
+                    </div>
+                  </td>
+                  <td className="px-2 py-2 text-right" title={tirDetail(r)}>
+                    <div className="whitespace-nowrap font-mono text-[var(--ink-primary)]">
+                      {r.tir ? `${r.derivedFrom ? "≈ " : ""}${formatPct(r.tir.value, 2)}` : "—"}
+                    </div>
+                    <div className="text-[10px] text-[var(--ink-rail-muted)]">
+                      {r.tir
+                        ? `${r.peer.yieldMethod === "EUROBOND" ? `${r.peer.instrument.name} · ${r.peer.yieldsSource}` : "UST 5A + EMBIG"} ${formatDateAR(r.tir.asOf)}`
+                        : "Sin fuente verificada"}
+                    </div>
+                  </td>
+                  <td className="px-2 py-2 text-right font-mono text-[var(--ink-secondary)]">
+                    {r.modifiedDuration === null ? "—" : formatNumberAR(r.modifiedDuration, 2)}
+                  </td>
                   <td className="px-2 py-2 whitespace-nowrap text-right font-mono font-semibold text-[var(--brand-accent)]">{formatBps(r.argSpreadBps)}</td>
                   <td className="py-2 pl-3 pr-2 text-[11px] text-[var(--ink-secondary)]">{r.peer.note}</td>
                 </tr>

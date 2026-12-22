@@ -1189,6 +1189,14 @@ export interface UstCurvePoint {
   yieldPct: number;
 }
 
+/** Curva par del Tesoro de EE.UU. con su procedencia. */
+export interface UstCurve {
+  points: UstCurvePoint[];
+  source: "US_TREASURY_OFFICIAL" | "STATIC_FALLBACK";
+  /** Rueda a la que corresponde la curva (YYYY-MM-DD). */
+  asOfDate: string;
+}
+
 export interface CorporateBondItem {
   ticker: string;
   tickerMEP?: string;
@@ -1238,21 +1246,67 @@ export interface SovereignRatingInfo {
   ratingsAsOf: string;
 }
 
-export interface EmComparablePeer extends SovereignRatingInfo {
+/** EMBI con su fuente y fecha de corte. Sin dato verificable: embiBps null. */
+export interface EmbiQuote {
+  embiBps: number | null;
+  embiSource?: string;
+  embiAsOf?: string;
+  /** Serie diaria EMBIG del BCRP que actualiza el valor en vivo. */
+  embigSeries?: string;
+}
+
+/** Eurobono puntual del que sale la TIR. */
+export interface EmYieldInstrument {
+  name: string;
+  isin?: string;
+  couponPct: number;
+  maturityDate: string;
+  /** Duration publicada por la fuente; sin ella se calcula como bullet semestral. */
+  modifiedDuration?: number;
+}
+
+interface EmPeerBase extends SovereignRatingInfo, EmbiQuote {
   country: string;
-  embiBps: number;
-  yield5yPct: number;
-  yield10yPct: number;
   note: string;
 }
 
+export type EmComparablePeer = EmPeerBase &
+  (
+    | {
+        yieldMethod: "EUROBOND";
+        /** TIR en USD con capitalización semestral, como la publica la fuente. */
+        yieldUsdPct: number;
+        yieldsSource: string;
+        yieldsAsOf: string;
+        instrument: EmYieldInstrument;
+      }
+    /** Sin cotización propia: TIR aproximada como Treasury a 5 años + EMBIG. */
+    | { yieldMethod: "UST_PLUS_EMBIG" }
+  );
+
 export interface EmComparablesFile {
-  asOfLabel: string;
-  /** Fecha de carga de TIR y EMBI: son valores curados, no cotizaciones en vivo. */
-  yieldsAsOf: string;
-  argentina: SovereignRatingInfo;
+  argentina: SovereignRatingInfo & EmbiQuote;
   peers: EmComparablePeer[];
   ratingAnchors: Array<{ rating: string; label: string; targetTirPct: number }>;
+}
+
+export interface DatedValue {
+  value: number;
+  /** YYYY-MM-DD */
+  asOf: string;
+}
+
+/** Respuesta de /api/em-comparables: solo lo que respondió en vivo. */
+export interface EmLiveData {
+  updatedAt: string;
+  /** Último EMBIG publicado por código de serie del BCRP. */
+  embig: Record<string, DatedValue>;
+}
+
+/** Dato con procedencia; live = llegó de la API en esta sesión. */
+export interface SourcedValue extends DatedValue {
+  source: string;
+  live: boolean;
 }
 
 export interface CompositeRating {
@@ -1267,23 +1321,36 @@ export interface CompositeRating {
 export interface EmPeerRow {
   peer: EmComparablePeer;
   composite: CompositeRating;
-  /** Duration modificada de un bono a la par a 5 años con su TIR. */
-  modifiedDuration: number;
+  embi: SourcedValue | null;
+  /** TIR en TEA, comparable con la curva argentina. Null si no hay dato verificable. */
+  tir: SourcedValue | null;
+  /** Fecha del Treasury y del EMBIG cuando la TIR es derivada. */
+  derivedFrom: { ust: SourcedValue; embi: SourcedValue } | null;
+  modifiedDuration: number | null;
   /** TIR argentina interpolada en esa duration (null si la curva no llega a ese tramo). */
   argYieldPct: number | null;
-  /** TIR argentina − TIR 5A del país, en pb. */
+  /** TIR argentina − TIR del país, en pb. */
   argSpreadBps: number | null;
 }
 
 export interface EmBucketSummary {
   bucket: Exclude<RatingBucket, "NR">;
+  /** Países con TIR verificada, los que entran en la mediana. */
   countries: string[];
   count: number;
   medianModifiedDuration: number;
   medianYieldPct: number;
   medianSpreadBps: number | null;
+  /** Países con EMBI, los que entran en medianSpreadBps. */
+  embiCountries: string[];
   argYieldPct: number | null;
   argVsMedianBps: number | null;
+  /** Países cuya TIR es Treasury + EMBIG y no un eurobono. */
+  derivedCountries: string[];
+  sources: string[];
+  /** Corte más viejo y más nuevo de las TIR incluidas. */
+  oldestAsOf: string;
+  newestAsOf: string;
   /** Verificación de ratings más antigua entre los países incluidos. */
   ratingsAsOf: string;
 }
@@ -1342,8 +1409,7 @@ export interface MarketExtraApiResponse {
   caucion: CaucionRates;
   embiBps: number | null;
   embiSource: "argentinadatos" | "sovereign_derived";
-  ustCurve: UstCurvePoint[];
-  ustSource: "live" | "reference";
+  ust: UstCurve;
   corpQuotes: Record<string, MarketQuote>;
   corpSource: "data912" | "empty";
   ggalPctChange: number | null;

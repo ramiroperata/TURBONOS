@@ -88,6 +88,7 @@ import {
   computeCorporateBondsRows,
   computeSovereignUstSpreads,
 } from "@/engine/ecosystemEngine";
+import { STATIC_UST_CURVE } from "@/lib/ustCurve";
 import { decodeScenarioFromUrlParam } from "@/lib/scenarioShare";
 import {
   DEFAULT_APP_DISCOUNT_MODE,
@@ -976,18 +977,19 @@ export function TurbonosApp({
     [catalog, quotes, liveFx]
   );
 
+  const ust = marketExtra?.ust ?? STATIC_UST_CURVE;
   const ustSpreads = useMemo(
     () =>
       computeSovereignUstSpreads(
         valuations,
-        marketExtra?.ustCurve ?? [],
+        ust.points,
         usdYieldConvention
       ),
-    [valuations, marketExtra, usdYieldConvention]
+    [valuations, ust, usdYieldConvention]
   );
   const zSpreads = useMemo(
-    () => computeZSpreads(valuations, marketExtra?.ustCurve ?? []),
-    [valuations, marketExtra]
+    () => computeZSpreads(valuations, ust.points),
+    [valuations, ust]
   );
 
   const corporateRows = useMemo(
@@ -995,7 +997,7 @@ export function TurbonosApp({
       computeCorporateBondsRows({
         catalog: CORPORATE_BONDS_CATALOG,
         corpQuotes: marketExtra?.corpQuotes ?? {},
-        ustCurve: marketExtra?.ustCurve ?? [],
+        ustCurve: ust.points,
         sovereignNyCurve: analytics.sovereignNyCurve,
         usdPriceBasis,
         usdYieldConvention,
@@ -1005,6 +1007,7 @@ export function TurbonosApp({
     [
       liveFx.mep,
       marketExtra,
+      ust,
       analytics.sovereignNyCurve,
       usdPriceBasis,
       usdYieldConvention,
@@ -1926,7 +1929,7 @@ export function TurbonosApp({
               onToggleFavorite={handleToggleFavorite}
               tamarSpotTNA={headerTamarValue}
               caucion1dTna={marketExtra?.caucion.d1Tna}
-              ustCurve={marketExtra?.ustCurve}
+              ust={ust}
               ustSpreads={ustSpreads}
               zSpreads={zSpreads}
               corporateRows={corporateRows}
