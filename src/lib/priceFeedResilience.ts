@@ -20,10 +20,11 @@ export const PROVIDER_TIMEOUT_MS = 4_500;
 export type LiveSourceId = Exclude<PriceSourceId, "STALE_CACHE">;
 
 /** Orden de prioridad de las fuentes en vivo. */
-export const SOURCE_PRIORITY: readonly LiveSourceId[] = ["PRIMARY", "DATA912", "BYMA"];
+export const SOURCE_PRIORITY: readonly LiveSourceId[] = ["PRIMARY", "IOL", "DATA912", "BYMA"];
 
 export const SOURCE_LABEL: Record<PriceSourceId, string> = {
   PRIMARY: "Primary",
+  IOL: "IOL",
   DATA912: "Data912",
   BYMA: "BYMA",
   STALE_CACHE: "Caché",
@@ -133,7 +134,7 @@ function defaultFeedTag(source: LiveSourceId): FeedTag {
 
 /**
  * Completa volumen, operaciones, variación y tamaños que la fuente ganadora no
- * informa (Primary no trae volumen) sin tocar precios. Recalcula la marca de
+ * informa (Primary e IOL no traen volumen) sin tocar precios. Recalcula la marca de
  * iliquidez con los datos completados.
  */
 function enrichMissingFields(base: MarketQuote, lower: MarketQuote): MarketQuote {
@@ -156,7 +157,7 @@ function enrichMissingFields(base: MarketQuote, lower: MarketQuote): MarketQuote
 }
 
 /**
- * Fusión priorizada por ticker (PRIMARY > DATA912 > BYMA): una fuente de menor
+ * Fusión priorizada por ticker (PRIMARY > IOL > DATA912 > BYMA): una fuente de menor
  * prioridad solo rellena tickers ausentes o sin precio utilizable; nunca pisa
  * el precio de una fuente superior.
  */
@@ -172,7 +173,7 @@ export function mergeProviderQuotes(
   const quotes: Record<string, MarketQuote> = {};
   const feedByTicker: Record<string, FeedTag> = {};
   const sourceByTicker: Record<string, LiveSourceId> = {};
-  const contribution: Record<LiveSourceId, number> = { PRIMARY: 0, DATA912: 0, BYMA: 0 };
+  const contribution: Record<LiveSourceId, number> = { PRIMARY: 0, IOL: 0, DATA912: 0, BYMA: 0 };
 
   for (const res of ordered) {
     for (const [ticker, q] of Object.entries(res.quotes)) {
@@ -479,25 +480,17 @@ export async function resolvePriceFeed(
   };
 }
 
-/** Rótulo legado de `source` en /api/prices según las fuentes que aportaron precio. */
-export function legacySourceLabel(
-  activeSources: readonly PriceSourceId[]
-):
-  | "data912"
-  | "bymadata"
-  | "data912+bymadata"
-  | "primary"
-  | "primary+data912"
-  | "primary+bymadata"
-  | "primary+data912+bymadata" {
-  const p = activeSources.includes("PRIMARY");
-  const d = activeSources.includes("DATA912");
-  const b = activeSources.includes("BYMA");
-  if (p && d && b) return "primary+data912+bymadata";
-  if (p && d) return "primary+data912";
-  if (p && b) return "primary+bymadata";
-  if (p) return "primary";
-  if (d && b) return "data912+bymadata";
-  if (b) return "bymadata";
-  return "data912";
+/** Rótulo de `source` en /api/prices según las fuentes que aportaron precio. */
+export function legacySourceLabel(activeSources: readonly PriceSourceId[]): string {
+  const names: Record<LiveSourceId, string> = {
+    PRIMARY: "primary",
+    IOL: "iol",
+    DATA912: "data912",
+    BYMA: "bymadata",
+  };
+  return (
+    SOURCE_PRIORITY.filter((s) => activeSources.includes(s))
+      .map((s) => names[s])
+      .join("+") || "data912"
+  );
 }

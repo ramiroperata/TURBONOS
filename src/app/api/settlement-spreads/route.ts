@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { computeQuoteMid } from "@/lib/quoteMid";
+import { readIolEnv } from "@/lib/iolClient";
+import { fetchIolBook } from "@/lib/iolQuotes";
 import { fetchPrimaryMarketData } from "@/lib/primaryClient";
 import {
   formatPrimarySymbol,
@@ -19,7 +21,7 @@ export interface SettlementLegQuote {
 
 export interface SettlementSpreadResponse {
   ticker: string;
-  source: "primary" | "bymadata" | "data912_24hs_only";
+  source: "primary" | "iol" | "bymadata" | "data912_24hs_only";
   updatedAt: string;
   hasLiveCI: boolean;
   ci: SettlementLegQuote | null;
@@ -80,6 +82,21 @@ async function fetchPrimarySettlementLegs(ticker: string): Promise<{
   const t24 = t24Res.status === "fulfilled" ? t24Res.value : null;
   if (!ci) return null;
   return { ci, t24 };
+}
+
+async function fetchIolSettlementLegs(ticker: string): Promise<{
+  ci: SettlementLegQuote | null;
+  t24: SettlementLegQuote | null;
+} | null> {
+  if (!readIolEnv()) return null;
+  const fetchLeg = async (settlement: "CI" | "24hs") => {
+    const book = await fetchIolBook(ticker, settlement);
+    return book ? buildLeg(book.bids[0]?.price ?? null, book.asks[0]?.price ?? null, null) : null;
+  };
+  const [ciRes, t24Res] = await Promise.allSettled([fetchLeg("CI"), fetchLeg("24hs")]);
+  const ci = ciRes.status === "fulfilled" ? ciRes.value : null;
+  const t24 = t24Res.status === "fulfilled" ? t24Res.value : null;
+  return ci ? { ci, t24 } : null;
 }
 
 const BYMA_ENDPOINTS = [
@@ -158,7 +175,20 @@ async function handleGet(req: Request) {
       return NextResponse.json(payload, { status: 200, headers });
     }
   } catch {
-    // Fallback a BYMA Open Data
+    // Sigue con IOL
+  }
+
+  const iol = await fetchIolSettlementLegs(ticker);
+  if (iol) {
+    const payload: SettlementSpreadResponse = {
+      ticker,
+      source: "iol",
+      updatedAt: new Date().toISOString(),
+      hasLiveCI: true,
+      ci: iol.ci,
+      t24: iol.t24,
+    };
+    return NextResponse.json(payload, { status: 200, headers });
   }
 
   try {

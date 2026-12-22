@@ -189,6 +189,7 @@ function MarketPulseBarImpl({
 
 const FEED_SOURCE_LABEL: Record<PriceSourceId, string> = {
   PRIMARY: "Primary",
+  IOL: "IOL",
   DATA912: "Data912",
   BYMA: "BYMA",
   STALE_CACHE: "Caché",

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { formatPrimarySymbol } from "@/lib/primaryConnector";
+import { readIolEnv } from "@/lib/iolClient";
+import { fetchIolQuotes } from "@/lib/iolQuotes";
 import { fetchPrimaryMarketData, readPrimaryEnv } from "@/lib/primaryClient";
 import {
   normalizeBymaQuote,
@@ -49,6 +51,7 @@ const BYMA_ENDPOINTS = [
 /** Estado por instancia del servidor: breakers por proveedor y último snapshot válido. */
 const breakers: Record<LiveSourceId, CircuitBreaker> = {
   PRIMARY: new CircuitBreaker(),
+  IOL: new CircuitBreaker(),
   DATA912: new CircuitBreaker(),
   BYMA: new CircuitBreaker(),
 };
@@ -183,6 +186,7 @@ async function fetchPrimaryQuotes(signal: AbortSignal): Promise<ProviderFetchRes
 async function handleGet() {
   const providers: PriceProvider[] = [
     { source: "PRIMARY", enabled: readPrimaryEnv() !== null, fetchQuotes: fetchPrimaryQuotes },
+    { source: "IOL", enabled: readIolEnv() !== null, fetchQuotes: () => fetchIolQuotes("public") },
     { source: "DATA912", enabled: true, fetchQuotes: fetchData912Quotes },
     { source: "BYMA", enabled: true, fallbackOnly: true, fetchQuotes: fetchBymaQuotes },
   ];

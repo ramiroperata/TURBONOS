@@ -478,7 +478,9 @@ export function BondDetailDrawer({
                     <span className="rounded border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-secondary)]">
                       {bookData.source === "primary_live"
                         ? "Primary vivo"
-                        : `Data912 L1 · ${bookData.settlement}`}
+                        : bookData.source === "iol_live"
+                          ? `IOL vivo · ${bookData.settlement}`
+                          : `Data912 L1 · ${bookData.settlement}`}
                     </span>
                   )}
                 </div>

@@ -29,7 +29,7 @@ export interface MarketQuote {
   operationsCount?: number | null;
   /** true si la cotización no vino del feed sino que se derivó (p. ej. especie C desde la D por canje). */
   isDerived?: boolean;
-  quoteSource?: "data912" | "bymadata" | "primary";
+  quoteSource?: "data912" | "bymadata" | "primary" | "iol";
   /** true si la especie no tuvo operaciones/volumen hoy o no tiene puntas bid/ask. */
   isStaleOrIlliquid?: boolean;
   stalenessReason?: "no_volume_today" | "no_two_sided_book" | null;
@@ -89,15 +89,8 @@ export interface UncatalogedTickerInfo {
 }
 
 export interface PricesApiResponse {
-  source:
-    | "data912"
-    | "bymadata"
-    | "data912+bymadata"
-    | "pyrofex"
-    | "primary"
-    | "primary+data912"
-    | "primary+bymadata"
-    | "primary+data912+bymadata";
+  /** Fuentes que aportaron precio, unidas con "+" en orden de prioridad (ej. "iol+data912"). */
+  source: string;
   updatedAt: string;
   quotes: Record<string, MarketQuote>;
   fallbackUsed?: boolean;
@@ -108,7 +101,7 @@ export interface PricesApiResponse {
 }
 
 /** Fuentes de precios en orden de prioridad; STALE_CACHE = último snapshot válido en memoria. */
-export type PriceSourceId = "PRIMARY" | "DATA912" | "BYMA" | "STALE_CACHE";
+export type PriceSourceId = "PRIMARY" | "IOL" | "DATA912" | "BYMA" | "STALE_CACHE";
 
 /** Estado del circuit breaker de un proveedor. */
 export type ProviderCircuitState = "CLOSED" | "OPEN" | "HALF_OPEN";
@@ -1427,7 +1420,7 @@ export interface MarketExtraApiResponse {
   embiSource: "argentinadatos" | "sovereign_derived";
   ust: UstCurve;
   corpQuotes: Record<string, MarketQuote>;
-  corpSource: "data912" | "empty";
+  corpSource: "iol" | "data912" | "empty";
   ggalPctChange: number | null;
   rofexContracts: RofexContractInput[];
   rofexSource: "live" | "reference";
@@ -1613,7 +1606,7 @@ export interface PrimaryOrderBook {
   settlement: "CI" | "24hs";
   /** Liquidación pedida; difiere de settlement cuando el fallback no la tiene. */
   requestedSettlement: "CI" | "24hs";
-  source: "primary_live" | "data912_l1";
+  source: "primary_live" | "iol_live" | "data912_l1";
   updatedAt: string;
   last: number | null;
   bids: OrderBookLevel[];
