@@ -126,6 +126,35 @@ export function normalizeIolRow(raw: unknown): MarketQuote | null {
   };
 }
 
+/**
+ * El screener no trae la hora de cada precio, así que un feed congelado llega como si fuera
+ * actual. Se detecta por panel: con la rueda abierta, un listado entero sin un solo cambio de
+ * punta, tamaño o volumen durante este tiempo no es un mercado quieto. Por especie no se
+ * puede: un bono poco operado mantiene las mismas órdenes, vigentes, durante horas.
+ */
+export const IOL_FROZEN_AFTER_MS = 5 * 60_000;
+
+const panelWatch = new Map<string, { content: string; changedAt: number; seenAt: number }>();
+
+/** Lanza si el panel lleva `IOL_FROZEN_AFTER_MS` sin cambios: la fusión pasa a la fuente siguiente. */
+function assertPanelMoving(panel: string, rows: unknown[], nowMs: number): void {
+  const content = JSON.stringify(rows);
+  const prev = panelWatch.get(panel);
+  // Un hueco largo sin mirar (instancia inactiva u otra rueda) no prueba que esté congelado.
+  const watched = prev !== undefined && nowMs - prev.seenAt < IOL_FROZEN_AFTER_MS;
+  const changedAt = watched && prev.content === content ? prev.changedAt : nowMs;
+  panelWatch.set(panel, { content, changedAt, seenAt: nowMs });
+  const stillMs = nowMs - changedAt;
+  if (stillMs >= IOL_FROZEN_AFTER_MS) {
+    throw new Error(`precios congelados hace ${Math.floor(stillMs / 60_000)} min`);
+  }
+}
+
+/** Reset del estado del módulo (tests). */
+export function __resetIolPanelWatch(): void {
+  panelWatch.clear();
+}
+
 /** Puntas y último de 24 hs de todos los paneles del grupo. */
 export async function fetchIolQuotes(group: IolGroup): Promise<ProviderFetchResult> {
   const panels = (await discoverPanels()).filter((p) => p.group === group);
@@ -135,13 +164,16 @@ export async function fetchIolQuotes(group: IolGroup): Promise<ProviderFetchResu
   }
   const used = panels.slice(0, MAX_PANELS);
   const results = await Promise.allSettled(
-    used.map((p) =>
-      fetchIol(
+    used.map(async (p) => {
+      const data = await fetchIol(
         "/broker/market-data/screener",
         { country: "AR", asset_type: p.assetType, panel: p.panel, term: TERM["24hs"] },
         QUOTES_TTL_MS
-      )
-    )
+      );
+      const rows: unknown[] = Array.isArray(data) ? data : [];
+      if (rows.length > 0) assertPanelMoving(p.panel, rows, Date.now());
+      return rows;
+    })
   );
   const quotes: Record<string, MarketQuote> = {};
   const partialErrors: string[] = [];
@@ -150,7 +182,7 @@ export async function fetchIolQuotes(group: IolGroup): Promise<ProviderFetchResu
       partialErrors.push(`${used[i].panel}: ${res.reason instanceof Error ? res.reason.message : res.reason}`);
       return;
     }
-    for (const raw of Array.isArray(res.value) ? res.value : []) {
+    for (const raw of res.value) {
       const q = normalizeIolRow(raw);
       if (q) quotes[q.ticker] = q;
     }

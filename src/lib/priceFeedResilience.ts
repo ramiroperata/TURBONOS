@@ -1,4 +1,5 @@
 import { computeStaleness, type FeedTag } from "@/lib/priceProviders";
+import { hasTwoSidedBook } from "@/lib/quoteMid";
 import type {
   MarketQuote,
   PriceFeedMeta,
@@ -157,9 +158,21 @@ function enrichMissingFields(base: MarketQuote, lower: MarketQuote): MarketQuote
 }
 
 /**
+ * true si `current` (fuente superior) tiene el libro incompleto o cruzado y `lower` trae las
+ * dos puntas. No reemplaza si la única punta de `current` contradice a `lower` (p. ej. un
+ * bid por encima del ask ajeno): el mercado se movió y el libro completo es el viejo.
+ */
+function shouldReplaceIncomplete(current: MarketQuote, lower: MarketQuote): boolean {
+  if (hasTwoSidedBook(current) || !hasTwoSidedBook(lower)) return false;
+  if (current.bid !== null && current.ask === null) return current.bid <= lower.ask!;
+  if (current.ask !== null && current.bid === null) return current.ask >= lower.bid!;
+  return true;
+}
+
+/**
  * Fusión priorizada por ticker (PRIMARY > IOL > DATA912 > BYMA): una fuente de menor
- * prioridad solo rellena tickers ausentes o sin precio utilizable; nunca pisa
- * el precio de una fuente superior.
+ * prioridad rellena tickers ausentes o sin precio utilizable y reemplaza libros
+ * incompletos o cruzados; nunca pisa un libro sano de una fuente superior.
  */
 export function mergeProviderQuotes(
   results: ProviderQuotes[],
@@ -178,7 +191,7 @@ export function mergeProviderQuotes(
   for (const res of ordered) {
     for (const [ticker, q] of Object.entries(res.quotes)) {
       const current = quotes[ticker];
-      if (hasUsableQuote(current)) {
+      if (hasUsableQuote(current) && !shouldReplaceIncomplete(current, q)) {
         quotes[ticker] = enrichMissingFields(current, q);
         continue;
       }
@@ -186,8 +199,10 @@ export function mergeProviderQuotes(
       quotes[ticker] = q;
       feedByTicker[ticker] = res.feedByTicker?.[ticker] ?? defaultFeedTag(res.source);
       sourceByTicker[ticker] = res.source;
-      if (hasUsableQuote(q)) contribution[res.source] += 1;
     }
+  }
+  for (const [ticker, source] of Object.entries(sourceByTicker)) {
+    if (hasUsableQuote(quotes[ticker])) contribution[source] += 1;
   }
   return { quotes, feedByTicker, sourceByTicker, contribution };
 }

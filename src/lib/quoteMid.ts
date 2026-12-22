@@ -27,6 +27,11 @@ export function computeQuoteMid(
   return last ?? ask ?? bid ?? null;
 }
 
+/** Libro completo y sano: las dos puntas y sin cruzar. */
+export function hasTwoSidedBook(q: { bid: number | null; ask: number | null } | null | undefined): boolean {
+  return !!q && q.bid !== null && q.ask !== null && q.bid > 0 && q.bid < q.ask;
+}
+
 // ---------------------------------------------------------------------------
 // Calidad de cotizaciones (QuoteQuality)
 // ---------------------------------------------------------------------------

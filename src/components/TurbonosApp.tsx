@@ -24,7 +24,6 @@ import {
   Wallet,
 } from "lucide-react";
 import type {
-  BondType,
   CurveCalibrationReport,
   BondCatalogItem,
   CorporateBondsFile,
@@ -59,7 +58,6 @@ import { mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
 import { usePolledJson } from "@/lib/usePolledJson";
 import { useScenarioPipeline } from "@/lib/useScenarioPipeline";
 import { getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
-import { buildQuoteQualityMap } from "@/lib/quoteMid";
 import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
 import { CORPORATE_SUBTYPE, corporateBondsWithSchedule, isCorporateMatured, listRetiredCorporates } from "@/lib/corporateBonds";
@@ -493,6 +491,7 @@ export function TurbonosApp({
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
 
   const {
+    quoteQualityByTicker,
     appliedRofex,
     marketImpliedCurves,
     marketBaseRem,
@@ -506,6 +505,7 @@ export function TurbonosApp({
     rofexData,
     syntheticsOverrides,
     valuationDateISO,
+    marketSession,
   });
 
   // Los motores de valuación corren sobre versiones diferidas de los inputs que
@@ -685,6 +685,7 @@ export function TurbonosApp({
         valuationDateISO,
         priceMode: "mid",
         devalSource: source,
+        quoteQuality: quoteQualityByTicker,
       });
       const nextMarketBase: RemDefaults = nextCurves.meta.hasLiveMarketData
         ? {
@@ -718,6 +719,7 @@ export function TurbonosApp({
       effectiveRem,
       appliedRofex,
       valuationDateISO,
+      quoteQualityByTicker,
       globalScenario,
     ]
   );
@@ -784,17 +786,6 @@ export function TurbonosApp({
   const handleResetSyntheticsOverrides = useCallback(() => {
     clearSyntheticsOverrides();
   }, []);
-
-  // Calidad de cada cotización (mismo diagnóstico para curvas, valuaciones y señales)
-  const quoteQualityByTicker = useMemo(() => {
-    const familyByTicker: Record<string, BondType> = {};
-    for (const b of catalog) {
-      for (const tk of [b.ticker, b.tickerMEP, b.tickerCCL]) {
-        if (tk) familyByTicker[tk] = b.type;
-      }
-    }
-    return buildQuoteQualityMap({ quotes, familyByTicker, marketSession });
-  }, [catalog, quotes, marketSession]);
 
   // Estructura temporal de tasas de descuento (calibrada siempre sobre Mid)
   const discountTermStructure = useMemo(
@@ -950,11 +941,13 @@ export function TurbonosApp({
         customTargetFx12m: carryCustomTargetFx12m,
         usdPriceBasis,
         priceMode: "mid",
+        quoteQuality: quoteQualityByTicker,
       }),
     [
       valuations,
       catalog,
       quotes,
+      quoteQualityByTicker,
       effectiveRem,
       deferredGlobalScenario,
       liveFx,
@@ -1211,7 +1204,7 @@ export function TurbonosApp({
         title={
           staleCount > 0
             ? `${staleCount} especie(s) del catálogo sin rueda o sin puntas hoy`
-            : "Fuente de precios en vivo (con fallback automático a BYMA Open Data)"
+            : "Fuentes de precios, en orden de prioridad"
         }
       >
         {feedSource === "data912+bymadata"

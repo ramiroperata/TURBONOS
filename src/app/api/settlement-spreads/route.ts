@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { computeQuoteMid } from "@/lib/quoteMid";
+import { computeQuoteMid, hasTwoSidedBook } from "@/lib/quoteMid";
 import { isIolLive } from "@/lib/iolClient";
 import { fetchIolBook } from "@/lib/iolQuotes";
 import { fetchPrimaryMarketData } from "@/lib/primaryClient";
@@ -161,53 +161,33 @@ async function handleGet(req: Request) {
     "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30",
   };
 
-  try {
-    const primary = await fetchPrimarySettlementLegs(ticker);
-    if (primary?.ci) {
-      const payload: SettlementSpreadResponse = {
+  // Gana la primera fuente con las dos puntas de CI. Si ninguna las tiene, la primera con algo.
+  const sources = [
+    { source: "primary" as const, fetchLegs: fetchPrimarySettlementLegs },
+    { source: "iol" as const, fetchLegs: fetchIolSettlementLegs },
+    { source: "bymadata" as const, fetchLegs: fetchBymaSettlementLegs },
+  ];
+  let found: SettlementSpreadResponse | null = null;
+  for (const { source, fetchLegs } of sources) {
+    // Una fuente caída no corta la búsqueda: sigue la próxima.
+    const legs = await fetchLegs(ticker).catch(() => null);
+    if (!legs?.ci) continue;
+    const complete = hasTwoSidedBook(legs.ci);
+    if (complete || !found) {
+      found = {
         ticker,
-        source: "primary",
+        source,
         updatedAt: new Date().toISOString(),
         hasLiveCI: true,
-        ci: primary.ci,
-        t24: primary.t24,
+        ci: legs.ci,
+        t24: legs.t24,
       };
-      return NextResponse.json(payload, { status: 200, headers });
     }
-  } catch {
-    // Sigue con IOL
+    if (complete) break;
   }
+  if (found) return NextResponse.json(found, { status: 200, headers });
 
-  const iol = await fetchIolSettlementLegs(ticker);
-  if (iol) {
-    const payload: SettlementSpreadResponse = {
-      ticker,
-      source: "iol",
-      updatedAt: new Date().toISOString(),
-      hasLiveCI: true,
-      ci: iol.ci,
-      t24: iol.t24,
-    };
-    return NextResponse.json(payload, { status: 200, headers });
-  }
-
-  try {
-    const byma = await fetchBymaSettlementLegs(ticker);
-    if (byma?.ci) {
-      const payload: SettlementSpreadResponse = {
-        ticker,
-        source: "bymadata",
-        updatedAt: new Date().toISOString(),
-        hasLiveCI: true,
-        ci: byma.ci,
-        t24: byma.t24,
-      };
-      return NextResponse.json(payload, { status: 200, headers });
-    }
-  } catch {
-    // Fallback a modo 24hs Data912 + paridad CI
-  }
-
+  // Ninguna fuente trajo CI: el panel usa 24 hs de /api/prices + paridad CI.
   const payload: SettlementSpreadResponse = {
     ticker,
     source: "data912_24hs_only",

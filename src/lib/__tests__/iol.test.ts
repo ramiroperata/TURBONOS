@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isAuthorized } from "@/lib/appAccess";
 import { __resetIolClient, fetchIol, isIolLive, readIolEnv } from "@/lib/iolClient";
-import { fetchIolBook, fetchIolQuotes, normalizeIolRow } from "@/lib/iolQuotes";
+import {
+  __resetIolPanelWatch,
+  fetchIolBook,
+  fetchIolQuotes,
+  IOL_FROZEN_AFTER_MS,
+  normalizeIolRow,
+} from "@/lib/iolQuotes";
+import { buildCaucionRates, fetchIolCaucionRates, parseIolCaucionBook } from "@/lib/caucionesData";
+import { GET as getSettlementSpreads } from "@/app/api/settlement-spreads/route";
 
 const row = (symbol: string, bid: number | null, ask: number | null, last: number | null) => ({
   instrument: { symbol, name: symbol, market: "BCBA", currency: "ARS" },
@@ -42,6 +50,7 @@ const ok = (data: unknown) => Response.json({ data, error: null });
 
 beforeEach(() => {
   __resetIolClient();
+  __resetIolPanelWatch();
   override = () => null;
   calls = [];
   vi.stubEnv("IOL_USERNAME", "usuario");
@@ -104,6 +113,9 @@ describe("solo lectura de precios", () => {
       "/broker/orders",
       "/broker/orders/estimate",
       "/broker/repos",
+      "/broker/repos/estimate",
+      "/broker/market-data/repos",
+      "/broker/market-data/repos/terms/1",
       "/broker/accounts/AR/balances",
       "/broker/mutual-funds/subscriptions",
       "/broker/market-data/../orders",
@@ -291,5 +303,174 @@ describe("isAuthorized", () => {
     for (const h of [null, "", "Bearer clave", "Basic", "Basic %%%", basic("clave"), basic("a:"), basic("a:clav"), basic("a:clavex"), basic("a:claveclave")]) {
       expect(isAuthorized(h, "clave")).toBe(false);
     }
+  });
+});
+
+describe("precios congelados", () => {
+  const STEP_MS = 60_000;
+  let bid = 100;
+  const { lecaps, boncaps } = SCREENER;
+  afterEach(() => {
+    Object.assign(SCREENER, { lecaps, boncaps });
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-21T15:00:00Z"));
+    bid = 100;
+    override = (url) =>
+      url.searchParams.get("panel") === "todosbonos" && url.pathname.endsWith("/screener")
+        ? ok([row("AL30", bid, 101, 100.5)])
+        : null;
+  });
+  const advance = (ms: number) => vi.setSystemTime(Date.now() + ms);
+  /** Consulta una vez por minuto; las letras se mueven siempre para aislar el panel de bonos. */
+  const poll = async (minutes: number, moving = false) => {
+    let res = await fetchIolQuotes("public");
+    for (let i = 0; i < minutes; i++) {
+      advance(STEP_MS);
+      if (moving) bid += 0.01;
+      SCREENER.lecaps = [row("S16F7", 110, 111, 110 + i / 100)];
+      SCREENER.boncaps = [row("T30J7", 120, 121, 120 + i / 100)];
+      res = await fetchIolQuotes("public");
+    }
+    return res;
+  };
+
+  it("un panel sin ningún cambio durante 5 minutos se descarta y avisa; el resto sigue", async () => {
+    const before = await poll(IOL_FROZEN_AFTER_MS / STEP_MS - 1);
+    expect(before.quotes.AL30).toBeDefined();
+    expect(before.partialErrors).toEqual([]);
+
+    advance(STEP_MS);
+    SCREENER.lecaps = [row("S16F7", 110, 111, 115)];
+    SCREENER.boncaps = [row("T30J7", 120, 121, 125)];
+    const frozen = await fetchIolQuotes("public");
+    expect(frozen.quotes.AL30).toBeUndefined();
+    expect(Object.keys(frozen.quotes).sort()).toEqual(["S16F7", "T30J7"]);
+    expect(frozen.partialErrors).toEqual(["todosbonos: precios congelados hace 5 min"]);
+  });
+
+  it("vuelve solo en cuanto cambia un precio", async () => {
+    expect((await poll(6)).quotes.AL30).toBeUndefined();
+    bid = 100.05;
+    advance(STEP_MS);
+    expect((await fetchIolQuotes("public")).quotes.AL30.bid).toBe(100.05);
+  });
+
+  it("un mercado que se mueve nunca se marca", async () => {
+    expect((await poll(12, true)).partialErrors).toEqual([]);
+  });
+
+  it("un hueco sin consultas no cuenta como congelado", async () => {
+    await fetchIolQuotes("public");
+    advance(30 * 60_000);
+    expect((await fetchIolQuotes("public")).quotes.AL30).toBeDefined();
+  });
+});
+
+describe("cauciones", () => {
+  const level = (position: number, colocador: number, tomador: number, amount = 1000) => ({
+    position,
+    bid: { rate: colocador, amount },
+    ask: { rate: tomador, amount },
+  });
+  const TERMS = [
+    { term_id: 1, term_days: 1, due_date: "2026-12-22T00:00:00" },
+    { term_id: 2, term_days: 7, due_date: "2026-12-28" },
+    { term_id: 3, term_days: 8, due_date: "2026-12-29" },
+    { term_id: 4, term_days: 10, due_date: "2026-12-31" },
+    { term_id: 5, term_days: 30, due_date: "2027-01-20" },
+    { term_id: 6, term_days: 90, due_date: "2027-03-21" },
+  ];
+  let books: Record<string, unknown>;
+
+  beforeEach(() => {
+    books = {
+      "1": [level(2, 24, 21), level(1, 23, 22.5)],
+      "2": [level(1, 24, 23, 10)],
+      "3": [level(1, 25, 24, 5000)],
+      "5": [level(1, 27, 26)],
+    };
+    override = (url) => {
+      if (url.pathname.endsWith("/repos/terms")) return ok(TERMS);
+      if (url.pathname.endsWith("/repos/quotes")) return ok(books[url.searchParams.get("term_id")!] ?? []);
+      return null;
+    };
+  });
+  const DATE = "2026-12-21";
+
+  it("toma la colocadora de la mejor posición y, entre plazos parecidos, la de mayor monto", async () => {
+    expect(await fetchIolCaucionRates(DATE)).toEqual({ d1: 22.5, d7: 24, d30: 26 });
+    const asked = calls.filter((c) => c.url.pathname.endsWith("/repos/quotes"));
+    expect(asked.map((c) => c.url.searchParams.get("term_id")).sort()).toEqual(["1", "2", "3", "5"]);
+    expect(asked.every((c) => c.method === "GET")).toBe(true);
+  });
+
+  it("sin las dos puntas, con puntas muy separadas o con tasas rotas no hay tasa", () => {
+    expect(parseIolCaucionBook([level(1, 23, 22.5)])).toEqual({ tna: 22.5, amount: 1000 });
+    expect(parseIolCaucionBook([{ position: 1, bid: { rate: 23, amount: 10 }, ask: null }])).toBeNull();
+    expect(parseIolCaucionBook([level(1, 23, 22.5, 0)])).toBeNull();
+    expect(parseIolCaucionBook([level(1, 23, 1)])).toBeNull();
+    expect(parseIolCaucionBook([level(1, 900, 899)])).toBeNull();
+    expect(parseIolCaucionBook([])).toBeNull();
+    expect(parseIolCaucionBook(null)).toBeNull();
+  });
+
+  it("si falla el libro de un plazo, los demás quedan", async () => {
+    const base = override;
+    override = (url, init) =>
+      url.searchParams.get("term_id") === "5" ? new Response("", { status: 500 }) : base(url, init);
+    expect(await fetchIolCaucionRates(DATE)).toEqual({ d1: 22.5, d7: 24, d30: null });
+  });
+
+  it("IOL manda si trae la de 1 día y ArgentinaDatos completa; si no, queda ArgentinaDatos", () => {
+    const published = [1, 7, 30].map((days) => ({
+      plazo: days,
+      tasaActual: 30 + days / 10,
+      montoContado: 1000,
+      fechaOperacion: DATE,
+      fechaVencimiento: new Date(Date.parse(DATE) + days * 86_400_000).toISOString(),
+    }));
+    expect(buildCaucionRates(published, 25, DATE, { d1: 22.5, d7: 24, d30: null })).toEqual({
+      d1Tna: 22.5, d7Tna: 24, d30Tna: 33, source: "iol",
+    });
+    const fromPublished = { d1Tna: 30.1, d7Tna: 30.7, d30Tna: 33, source: "argentinadatos" };
+    expect(buildCaucionRates(published, 25, DATE, { d1: null, d7: 24, d30: null })).toEqual(fromPublished);
+    expect(buildCaucionRates(published, 25, DATE, null)).toEqual(fromPublished);
+  });
+});
+
+describe("CI vs 24 hs", () => {
+  const spreads = async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-21T15:00:00Z"));
+    const res = await getSettlementSpreads(new Request("https://x/api/settlement-spreads?ticker=AL30"));
+    return res.json();
+  };
+  const withBooks = (asks: unknown[], byma: unknown[]) => {
+    override = (url) => {
+      if (url.pathname.endsWith("/depth")) return ok({ bids: [{ price: 100, size: 1 }], asks });
+      if (url.pathname.endsWith("/public-bonds")) return Response.json({ data: byma });
+      if (url.pathname.endsWith("/lebacs")) return Response.json({ data: [] });
+      return null;
+    };
+  };
+  const bymaCi = { symbol: "AL30", settlementType: "1", bidPrice: 99.9, offerPrice: 100.1 };
+
+  it("con las dos puntas de IOL no consulta BYMA", async () => {
+    withBooks([{ price: 100.2, size: 1 }], [bymaCi]);
+    expect(await spreads()).toMatchObject({ source: "iol", ci: { bid: 100, ask: 100.2 } });
+    expect(calls.some((c) => c.url.pathname.endsWith("/public-bonds"))).toBe(false);
+  });
+
+  it("con una sola punta en IOL usa las dos de BYMA", async () => {
+    withBooks([], [bymaCi]);
+    expect(await spreads()).toMatchObject({ source: "bymadata", ci: { bid: 99.9, ask: 100.1 } });
+  });
+
+  it("si BYMA tampoco las tiene, queda la punta de IOL", async () => {
+    withBooks([], []);
+    expect(await spreads()).toMatchObject({ source: "iol", hasLiveCI: true, ci: { bid: 100, ask: null } });
   });
 });

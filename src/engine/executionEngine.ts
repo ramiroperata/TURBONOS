@@ -77,7 +77,7 @@ export function computeNetExecutionMetrics(
       ? (pv / effectiveAsk - 1) * 100
       : null;
   const isNetLongExecutable =
-    !valuation.isAnomalousQuote && netLongEdge !== null && netLongEdge > 0;
+    !valuation.isAnomalousQuote && !valuation.isExtrapolatedValue && netLongEdge !== null && netLongEdge > 0;
 
   const netRotateEdge =
     effectiveBidRotate !== null ? effectiveBidRotate - pv : null;
@@ -86,7 +86,7 @@ export function computeNetExecutionMetrics(
       ? ((effectiveBidRotate - pv) / bid) * 100
       : null;
   const isNetRotateExecutable =
-    !valuation.isAnomalousQuote && netRotateEdge !== null && netRotateEdge > 0;
+    !valuation.isAnomalousQuote && !valuation.isExtrapolatedValue && netRotateEdge !== null && netRotateEdge > 0;
 
   const borrowCostPct =
     (Math.max(0, costs.shortBorrowTnaPct) * Math.max(1, costs.shortHorizonDays)) /
@@ -96,7 +96,7 @@ export function computeNetExecutionMetrics(
       ? ((bid * (1 - 2 * feeFrac) - pv) / bid) * 100 - borrowCostPct
       : null;
   const isNetShortExecutable =
-    !valuation.isAnomalousQuote &&
+    !valuation.isAnomalousQuote && !valuation.isExtrapolatedValue &&
     netShortWithBorrowPct !== null &&
     netShortWithBorrowPct > 0;
 
@@ -379,6 +379,7 @@ export function findTopIntraFamilySwitches(
   for (const v of valuations) {
     if (
       v.isAnomalousQuote ||
+      v.isExtrapolatedValue ||
       !v.quote?.bid ||
       v.quote.bid <= 0 ||
       !v.quote?.ask ||

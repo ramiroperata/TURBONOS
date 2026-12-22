@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { subArgBusinessDays } from "@/lib/calendarAR";
+import { serializableSnapshot, upgradeStoredSnapshot } from "@/lib/historyFlowFixes";
 import type { DailyMarketSnapshot, DailySnapshotBondEntry } from "@/types/turbonos";
 
 /**
@@ -61,6 +62,10 @@ function normalizeSnapshot(item: unknown): DailyMarketSnapshot | null {
     bonds: snap.bonds && typeof snap.bonds === "object" ? snap.bonds : {},
   };
 }
+
+/** Igual que normalizeSnapshots, para lo que viene del almacenamiento (puede ser viejo). */
+const parseStored = (raw: unknown): DailyMarketSnapshot[] =>
+  normalizeSnapshots(Array.isArray(raw) ? raw.map(upgradeStoredSnapshot) : raw);
 
 /** Normaliza, deduplica por fecha (gana el último) y recorta a los últimos MAX_SNAPSHOTS días. */
 export function normalizeSnapshots(raw: unknown): DailyMarketSnapshot[] {
@@ -122,7 +127,7 @@ async function readKvSnapshots(kv: { url: string; token: string }): Promise<Dail
     }
   }
   // Los días del hash se agregan después: ante duplicados ganan sobre el formato viejo.
-  return normalizeSnapshots(items);
+  return parseStored(items);
 }
 
 export async function readStoredSnapshots(): Promise<StoredSnapshotsResult> {
@@ -140,7 +145,7 @@ export async function readStoredSnapshots(): Promise<StoredSnapshotsResult> {
     const content = await readFile(LOCAL_FILE, "utf8");
     return {
       backend: "local_store",
-      snapshots: normalizeSnapshots(JSON.parse(content)),
+      snapshots: parseStored(JSON.parse(content)),
       readOk: true,
     };
   } catch (err) {
@@ -312,7 +317,7 @@ async function readKvDays(
     }
   }
   const wanted = new Set(dates);
-  return normalizeSnapshots(items).filter((s) => wanted.has(s.date));
+  return parseStored(items).filter((s) => wanted.has(s.date));
 }
 
 /** Borra los días más viejos que excedan MAX_SNAPSHOTS. Si falla, se reintenta en la próxima corrida. */
@@ -361,7 +366,7 @@ export async function upsertDailySnapshotsBatch(
         await kvCommand(kv, [
           "HSET",
           KV_HASH_KEY,
-          ...lote.flatMap((s) => [s.date, JSON.stringify(s)]),
+          ...lote.flatMap((s) => [s.date, JSON.stringify(serializableSnapshot(s))]),
         ]);
         written += lote.length;
       }
@@ -391,7 +396,7 @@ export async function upsertDailySnapshotsBatch(
   try {
     await mkdir(LOCAL_DIR, { recursive: true });
     const tmp = `${LOCAL_FILE}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify(next), "utf8");
+    await writeFile(tmp, JSON.stringify(next.map(serializableSnapshot)), "utf8");
     await rename(tmp, LOCAL_FILE); // escritura atómica
     return { backend: "local_store", persisted: true, totalDays: next.length, written: toWrite.length };
   } catch (err) {

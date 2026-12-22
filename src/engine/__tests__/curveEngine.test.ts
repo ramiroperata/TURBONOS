@@ -75,7 +75,9 @@ describe("curveEngine — empalme largo continuo en T_cut", () => {
     expect(ts.summary.extrapolationStartDays).toBe(ts.summary.maxLecapDays);
     expect(ts.summary.extrapolationStartDate).toBe(addDays(SETTLE, tCut));
     expect(ts.summary.lastLiquidMarketTicker).toMatch(/^[ST]\d{2}[A-Z]\d$/);
-    expect(ts.summary.longEndSpreadBps).toBe(200);
+    // En su valor por defecto el escenario no ajusta nada: rige la prima de mercado.
+    expect(ts.summary.marketLongEndSpreadBps).not.toBeNull();
+    expect(ts.summary.longEndSpreadBps).toBe(ts.summary.marketLongEndSpreadBps);
     expect(ts.summary.arsPoints.some((p) => p.days === tCut && p.source === "lecap")).toBe(true);
   });
 
@@ -109,7 +111,10 @@ describe("curveEngine — empalme largo continuo en T_cut", () => {
     const t2 = buildDiscountTermStructure({ catalog, quotes, rem, scenario: flat, valuationDateISO: VAL_DATE });
     const cut = t2.summary.extrapolationStartDays ?? 0;
     const ratio = df(t2 as ReturnType<typeof build>, cut + 1) / df(t2 as ReturnType<typeof build>, cut);
-    expect(ratio).toBeCloseTo(Math.pow(1 + tamarTnaToTea(31) / 100, -1 / 365), 12);
+    // 300 en el escenario son 100 pb sobre la prima de mercado.
+    const effective = (t2.summary.marketLongEndSpreadBps ?? 0) + 100;
+    expect(t2.summary.longEndSpreadBps).toBe(effective);
+    expect(ratio).toBeCloseTo(Math.pow(1 + tamarTnaToTea(28 + effective / 100) / 100, -1 / 365), 12);
   });
 
   it("subir la prima de 200 a 400 pb sube el tramo largo y deja idéntico t <= T_cut", () => {
@@ -126,10 +131,18 @@ describe("curveEngine — empalme largo continuo en T_cut", () => {
     }
   });
 
-  it("sin prima en el escenario usa el default de 200 pb", () => {
+  it("sin prima en el escenario usa la de mercado, igual que con el valor por defecto", () => {
     const def = build(undefined);
-    expect(def.summary.longEndSpreadBps).toBe(DEFAULT_LONG_END_SPREAD_BPS);
+    expect(def.summary.longEndSpreadBps).toBe(ts.summary.marketLongEndSpreadBps);
     expect(df(def, 1500)).toBe(df(ts, 1500));
+  });
+
+  it("sin TAMAR posteriores a T_cut no hay prima de mercado y rige el default de 200 pb", () => {
+    const noTamar = Object.fromEntries(Object.entries(quotes).filter(([tk]) => !/^(TM|M\d)/.test(tk)));
+    const scenario: ScenarioAssumptions = { ...createGlobalFromRem(rem), discountCurveMode: "market_curve" };
+    const res = buildDiscountTermStructure({ catalog, quotes: noTamar, rem, scenario, valuationDateISO: VAL_DATE });
+    expect(res.summary.marketLongEndSpreadBps).toBeNull();
+    expect(res.summary.longEndSpreadBps).toBe(DEFAULT_LONG_END_SPREAD_BPS);
   });
 
   it("T_cut se mueve al excluir por calidad el último nodo líquido", () => {
@@ -194,9 +207,9 @@ describe("longEndSpreadBps — límites y compatibilidad", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.globalScenario.longEndSpreadBps).toBe(350);
-    // Y la curva efectivamente usa 350 pb.
+    // Y la curva suma esos 150 pb sobre la prima de mercado.
     const ts = buildDiscountTermStructure({ catalog, quotes, rem, scenario: res.globalScenario, valuationDateISO: VAL_DATE });
-    expect(ts.summary.longEndSpreadBps).toBe(350);
+    expect(ts.summary.longEndSpreadBps).toBe((ts.summary.marketLongEndSpreadBps ?? 0) + 150);
   });
 
   it("migración: JSON de escenario viejo con 350 conserva 350; si trae ambos nombres gana el nuevo", () => {

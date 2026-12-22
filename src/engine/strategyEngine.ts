@@ -15,6 +15,7 @@ import type {
   LiveFxSnapshot,
   MarketQuote,
   PriceMode,
+  QuoteQuality,
   RemDefaults,
   ScenarioAssumptions,
   StrategiesAnalytics,
@@ -47,6 +48,7 @@ export function computeBreakevenInflationCurve(params: {
   valuationDateISO: string;
   usdPriceBasis?: UsdPriceBasis;
   priceMode?: PriceMode;
+  quoteQuality?: Record<string, QuoteQuality>;
 }): BreakevenInflationRow[] {
   const {
     valuations,
@@ -69,6 +71,7 @@ export function computeBreakevenInflationCurve(params: {
     usdPriceBasis,
     priceMode,
     overrideMode: "market_curve",
+    quoteQuality: params.quoteQuality,
   });
   const maxLecapDays = marketTs.summary.maxLecapDays;
 
@@ -154,6 +157,7 @@ export function computeImpliedDevaluationCurve(params: {
   valuationDateISO: string;
   usdPriceBasis?: UsdPriceBasis;
   priceMode?: PriceMode;
+  quoteQuality?: Record<string, QuoteQuality>;
 }): ImpliedDevalRow[] {
   const {
     valuations,
@@ -176,6 +180,7 @@ export function computeImpliedDevaluationCurve(params: {
     usdPriceBasis,
     priceMode,
     overrideMode: "market_curve",
+    quoteQuality: params.quoteQuality,
   });
   const maxLecapDays = marketTs.summary.maxLecapDays;
   const spotA3500 = globalScenario.fxA3500Current;
@@ -369,6 +374,7 @@ export function computeStrategiesAnalytics(params: {
   customTargetFx12m?: number | null;
   usdPriceBasis?: UsdPriceBasis;
   priceMode?: PriceMode;
+  quoteQuality?: Record<string, QuoteQuality>;
 }): StrategiesAnalytics {
   const beiRows = computeBreakevenInflationCurve(params);
   const devalRows = computeImpliedDevaluationCurve(params);

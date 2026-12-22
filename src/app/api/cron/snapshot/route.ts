@@ -1,5 +1,4 @@
 import { timingSafeEqual } from "node:crypto";
-import { computeQuoteMid } from "@/lib/quoteMid";
 import { NextResponse } from "next/server";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import remDefaultsData from "@/data/rem_defaults.json";
@@ -19,32 +18,29 @@ import { fetchCaucion1dTna } from "@/lib/caucionesData";
 import { getPrimaryYieldForBond } from "@/engine/historyEngine";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import { upsertDailySnapshot } from "@/lib/historyStore";
+import { resolvePriceFeed } from "@/lib/priceFeedResilience";
+import { fetchBymaQuotes, fetchData912Quotes, fetchData912Rows } from "@/lib/publicPriceFeeds";
 import type {
   BondsCatalogFile,
   DailyMarketSnapshot,
   DailySnapshotBondEntry,
-  MarketQuote,
   RemDefaults,
 } from "@/types/turbonos";
 
 export const dynamic = "force-dynamic";
+/** Alcanza para agotar los reintentos de Data912, el respaldo de BYMA y el ancla del BCRA. */
+export const maxDuration = 60;
 
-interface RawData912Quote {
-  symbol?: string;
-  px_bid?: number | string | null;
-  px_ask?: number | string | null;
-  q_bid?: number | string | null;
-  q_ask?: number | string | null;
-  q_op?: number | string | null;
-  v?: number | string | null;
-  c?: number | string | null;
-  pct_change?: number | string | null;
-}
+/** La rueda del día no se puede volver a pedir mañana: tres intentos antes de ir a BYMA. */
+const DATA912_OPTIONS = {
+  init: { cache: "no-store" as const },
+  retryDelaysMs: [2_000, 4_000],
+  attemptTimeoutMs: 6_000,
+};
+/** Mayor que los tres intentos juntos (24 s), para no perder el feed que sí respondió. */
+const PROVIDER_BUDGET_MS = 26_000;
 
-function posOrNull(v: unknown): number | null {
-  const n = typeof v === "number" ? v : Number(v);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
+const catalog = (bondsCatalogData as BondsCatalogFile).bonds;
 
 function finOrNull(v: unknown): number | null {
   const n = typeof v === "number" ? v : Number(v);
@@ -57,42 +53,6 @@ function isValidBearerToken(authHeader: string | null, secret: string): boolean 
   const received = Buffer.from(authHeader, "utf8");
   if (expected.length !== received.length) return false;
   return timingSafeEqual(expected, received);
-}
-
-async function fetchJsonArray(url: string): Promise<RawData912Quote[]> {
-  const res = await fetch(url, {
-    headers: { Accept: "application/json", "User-Agent": "TURBONOS/1.0" },
-    cache: "no-store",
-    signal: AbortSignal.timeout(7000),
-  });
-  if (!res.ok) throw new Error(`${url} HTTP ${res.status}`);
-  const data: unknown = await res.json();
-  return Array.isArray(data) ? (data as RawData912Quote[]) : [];
-}
-
-function normalizeMap(rows: RawData912Quote[]): Record<string, MarketQuote> {
-  const out: Record<string, MarketQuote> = {};
-  for (const r of rows) {
-    if (!r.symbol || typeof r.symbol !== "string") continue;
-    const ticker = r.symbol.trim().toUpperCase();
-    const bid = posOrNull(r.px_bid);
-    const ask = posOrNull(r.px_ask);
-    const last = posOrNull(r.c);
-    const mid = computeQuoteMid(bid, ask, last);
-    out[ticker] = {
-      ticker,
-      bid,
-      ask,
-      last,
-      mid,
-      bidSize: posOrNull(r.q_bid),
-      askSize: posOrNull(r.q_ask),
-      volume: posOrNull(r.v),
-      pctChange: finOrNull(r.pct_change),
-      operationsCount: posOrNull(r.q_op),
-    };
-  }
-  return out;
 }
 
 export async function GET(req: Request) {
@@ -120,27 +80,49 @@ export async function GET(req: Request) {
     });
   }
 
-  const [bondsRes, notesRes, stocksRes, embiRes, caucionRes] = await Promise.allSettled([
-    fetchJsonArray("https://data912.com/live/arg_bonds"),
-    fetchJsonArray("https://data912.com/live/arg_notes"),
-    fetchJsonArray("https://data912.com/live/arg_stocks"),
-    fetch("https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais/ultimo", {
-      cache: "no-store",
-      signal: AbortSignal.timeout(5000),
-    }).then((r) => (r.ok ? r.json() : null)),
-    fetchCaucion1dTna(valuationDateISO),
+  const [feed, [stocksRes, embiRes, caucionRes]] = await Promise.all([
+    // BYMA entra solo si Data912 falló o respondió en parte.
+    resolvePriceFeed({
+      providers: [
+        {
+          source: "DATA912",
+          enabled: true,
+          fetchQuotes: (signal) => fetchData912Quotes(signal, DATA912_OPTIONS),
+        },
+        {
+          source: "BYMA",
+          enabled: true,
+          fallbackOnly: true,
+          fetchQuotes: (signal) =>
+            fetchBymaQuotes(signal, { init: { cache: "no-store" }, attemptTimeoutMs: 7_000 }),
+        },
+      ],
+      breakers: {},
+      catalogTickers: catalog.map((b) => b.ticker),
+      lastKnownGood: null,
+      timeoutMs: PROVIDER_BUDGET_MS,
+    }),
+    Promise.allSettled([
+      fetchData912Rows("https://data912.com/live/arg_stocks", DATA912_OPTIONS),
+      fetch("https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais/ultimo", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      }).then((r) => (r.ok ? r.json() : null)),
+      fetchCaucion1dTna(valuationDateISO),
+    ]),
   ]);
 
-  const quotes: Record<string, MarketQuote> = {
-    ...(bondsRes.status === "fulfilled" ? normalizeMap(bondsRes.value) : {}),
-    ...(notesRes.status === "fulfilled" ? normalizeMap(notesRes.value) : {}),
-  };
-
-  if (Object.keys(quotes).length === 0) {
+  if (!feed.ok) {
+    console.error("[cron/snapshot] Rueda sin guardar:", feed.errors.join(" · "));
     return NextResponse.json(
-      { ok: false, error: "No live quotes available from Data912" },
+      { ok: false, error: "No live quotes available from Data912 or BYMA", details: feed.errors },
       { status: 502 }
     );
+  }
+  const { quotes } = feed;
+  const { activeSources: priceSources, coveragePct } = feed.meta;
+  if (feed.errors.length > 0) {
+    console.warn(`[cron/snapshot] Cobertura ${coveragePct}%:`, feed.errors.join(" · "));
   }
 
   let ggalPctChange: number | null = null;
@@ -157,7 +139,6 @@ export async function GET(req: Request) {
     if (v !== null && v > 0) embiBps = Math.round(v);
   }
 
-  const catalog = (bondsCatalogData as BondsCatalogFile).bonds;
   // Mismo ancla macro en vivo (CER, TAMAR y A3500 del BCRA) que usa la app: con el
   // REM estático las TIR reales guardadas se sesgarían cada mes que envejece el archivo.
   const { payload: macro } = await fetchLiveMacro(valuationDateISO);
@@ -215,6 +196,8 @@ export async function GET(req: Request) {
         ok: false,
         date: snapshot.date,
         bondsCaptured: Object.keys(bonds).length,
+        priceSources,
+        coveragePct,
         macroSource: macro.source ?? "fallback",
         ...saved,
       },
@@ -226,6 +209,8 @@ export async function GET(req: Request) {
     ok: true,
     date: snapshot.date,
     bondsCaptured: Object.keys(bonds).length,
+    priceSources,
+    coveragePct,
     macroSource: macro.source ?? "fallback",
     ...saved,
   });

@@ -42,7 +42,7 @@ function pickRefPrice(quote: MarketQuote | undefined): number | null {
 }
 
 /**
- * Calcula MEP, CCL, Canje (%) y Brechas (%) en vivo desde Data912 (AL30 -> fallback GD30).
+ * Calcula MEP, CCL, Canje (%) y Brechas (%) con los precios en vivo (AL30 -> fallback GD30).
  */
 export function computeLiveFxSnapshot(
   quotes: Record<string, MarketQuote>,
@@ -980,7 +980,7 @@ export function computeCrossCurveAnalytics(
   const headlinesByFamily: Record<FamilyKey, string> = {
     SOBERANOS: sovHeadline,
     BOPREAL: bopHeadline,
-    PROVINCIALES: "17 bonos provinciales líquidos · cotizaciones en vivo desde Data912 (ARS / USD MEP)",
+    PROVINCIALES: "17 bonos provinciales líquidos · cotizaciones en vivo (ARS / USD MEP)",
     CORPORATES: "Obligaciones Negociables en USD · spread vs UST y curva soberana Ley NY",
     FIXED: fixedHeadline,
     TAMAR: tamarHeadline,

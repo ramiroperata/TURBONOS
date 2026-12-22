@@ -172,6 +172,57 @@ describe("mergeProviderQuotes", () => {
   });
 });
 
+describe("mergeProviderQuotes: libro incompleto de la fuente superior", () => {
+  const full = q("TX28", 100.1, { bid: 100, ask: 100.2, volume: 7_000 });
+  const mergeWith = (over: Partial<MarketQuote>, lower: MarketQuote = full) =>
+    mergeProviderQuotes([
+      { source: "IOL", quotes: { TX28: q("TX28", 100, { volume: null, ...over }) } },
+      { source: "DATA912", quotes: { TX28: lower } },
+    ]);
+
+  it.each([
+    ["solo punta compradora", { bid: 100, ask: null }],
+    ["solo punta vendedora", { bid: null, ask: 100.3 }],
+    ["solo último", { bid: null, ask: null, last: 97 }],
+    ["cruzado", { bid: 101, ask: 100 }],
+    ["bid igual al ask", { bid: 100, ask: 100 }],
+  ])("%s: usa el libro completo de Data912", (_name, over) => {
+    const merged = mergeWith(over);
+    expect(merged.quotes.TX28).toEqual(full);
+    expect(merged.sourceByTicker.TX28).toBe("DATA912");
+    expect(merged.contribution).toEqual({ PRIMARY: 0, IOL: 0, DATA912: 1, BYMA: 0 });
+  });
+
+  it("con el libro sano de IOL no cambia nada, aunque Data912 difiera", () => {
+    const merged = mergeWith({ bid: 101, ask: 101.4 });
+    expect(merged.quotes.TX28).toMatchObject({ bid: 101, ask: 101.4, volume: 7_000 });
+    expect(merged.sourceByTicker.TX28).toBe("IOL");
+  });
+
+  it.each([
+    ["bid de IOL por encima del ask ajeno", { bid: 100.5, ask: null }],
+    ["ask de IOL por debajo del bid ajeno", { bid: null, ask: 99.5 }],
+  ])("si la punta de IOL contradice a Data912 (%s) se queda con IOL", (_name, over) => {
+    const merged = mergeWith(over);
+    expect(merged.quotes.TX28).toMatchObject(over);
+    expect(merged.sourceByTicker.TX28).toBe("IOL");
+  });
+
+  it("si Data912 tampoco tiene las dos puntas, se queda con IOL", () => {
+    const merged = mergeWith({ bid: 100, ask: null }, q("TX28", 100, { ask: null }));
+    expect(merged.sourceByTicker.TX28).toBe("IOL");
+  });
+
+  it("un reemplazo se puede completar: BYMA mejora a Data912 si los dos anteriores fallan", () => {
+    const merged = mergeProviderQuotes([
+      { source: "IOL", quotes: { TX28: q("TX28", 100, { ask: null }) } },
+      { source: "DATA912", quotes: { TX28: q("TX28", 100, { bid: null }) } },
+      { source: "BYMA", quotes: { TX28: full } },
+    ]);
+    expect(merged.sourceByTicker.TX28).toBe("BYMA");
+  });
+});
+
 describe("resolvePriceFeed: contingencias", () => {
   const catalog = ["AL30", "GD30", "S16A7", "TX26"];
 

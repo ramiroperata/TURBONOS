@@ -14,7 +14,7 @@ export type ScenarioSource = "REM" | "Global" | "Custom";
 
 /**
  * Contrato normalizado de cotización por ticker.
- * Independiente del proveedor (Data912 hoy, pyRofex en el futuro).
+ * Independiente del proveedor (Primary, IOL, Data912 o BYMA).
  */
 export interface MarketQuote {
   ticker: string;
@@ -505,6 +505,8 @@ export interface BondValuation {
   isExecutableArbitrage: boolean;
   isExecutableShort: boolean;
   isAnomalousQuote?: boolean;
+  /** Valor contra una curva extrapolada: el desvío es informativo, no operable. */
+  isExtrapolatedValue?: boolean;
   totalNominalFlow: number;
   daysToMaturity: number;
   impliedTEA: number | null;
@@ -788,8 +790,15 @@ export interface DiscountTermStructureSummary {
   extrapolationStartDate?: string | null;
   /** Ticker del último nodo líquido incluido tras el filtro de calidad. */
   lastLiquidMarketTicker?: string | null;
-  /** Prima del empalme largo sobre TAMAR forward (pb). */
+  /** Prima efectiva del empalme largo sobre TAMAR forward (pb): mercado + ajuste del escenario. */
   longEndSpreadBps?: number;
+  /** Prima de mercado entre T_cut y el último TAMAR (pb). null si no hay con qué inferirla. */
+  marketLongEndSpreadBps?: number | null;
+  /** Prima efectiva después del último TAMAR, según los duales CER/TAMAR (pb). */
+  longEndFarSpreadBps?: number | null;
+  longEndFarFrom?: string | null;
+  /** Bonos que fijan el tramo largo en pesos: casi no muestran upside propio. */
+  longEndAnchorTickers?: string[];
   arsPoints: DiscountCurveNode[];
   usdNyPoints: DiscountCurveNode[];
   usdArgPoints: DiscountCurveNode[];
@@ -1389,7 +1398,7 @@ export interface CaucionRates {
   d1Tna: number | null;
   d7Tna: number | null;
   d30Tna: number | null;
-  source: "argentinadatos" | "estimated";
+  source: "iol" | "argentinadatos" | "estimated";
 }
 
 export interface RofexContractInput {
