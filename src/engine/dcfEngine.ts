@@ -79,6 +79,8 @@ export interface DiscountCurveResolver {
     law?: string,
     isBopreal?: boolean
   ) => { discountFactor: number; spotTeaPct: number };
+  /** Bonos cuyo plazo queda más allá del último nodo bien cotizado de su curva. */
+  extrapolatedTickers?: readonly string[];
 }
 
 const EPSILON = 1e-6;
@@ -1561,10 +1563,12 @@ export function valuateBond(params: {
       : null;
 
   const netEdgeARS = longEdge;
+  // Un desvío contra una curva extrapolada se muestra, pero no como operación.
+  const isExtrapolatedValue = discountCurve?.extrapolatedTickers?.includes(bond.ticker) ?? false;
   const isExecutableArbitrage =
-    !isAnomalousQuote && longEdge !== null && longEdge > 0;
+    !isAnomalousQuote && !isExtrapolatedValue && longEdge !== null && longEdge > 0;
   const isExecutableShort =
-    !isAnomalousQuote && shortEdge !== null && shortEdge > 0;
+    !isAnomalousQuote && !isExtrapolatedValue && shortEdge !== null && shortEdge > 0;
 
   const impliedTEA =
     marketPrice !== null
@@ -1831,6 +1835,7 @@ export function valuateBond(params: {
     isExecutableArbitrage,
     isExecutableShort,
     isAnomalousQuote,
+    isExtrapolatedValue,
     totalNominalFlow,
     daysToMaturity,
     impliedTEA,

@@ -596,7 +596,7 @@
       "law": "ARG",
       "maturityDate": "2033-12-31",
       "cerBase": 1.4666,
-      "capitalizationFactor": 1.40203595,
+      "capitalizationFactor": 1.2699367,
       "cerLagBusinessDays": 10,
       "couponTNA": 0.0583,
       "residualPct": 75,
@@ -605,93 +605,93 @@
       "cashflows": [
         {
           "date": "2026-12-31",
-          "realInterest": 3.0652,
-          "realAmortization": 7.0102,
-          "realAmount": 10.0754
+          "realInterest": 2.7764,
+          "realAmortization": 6.3497,
+          "realAmount": 9.1261
         },
         {
           "date": "2027-06-30",
-          "realInterest": 2.8609,
-          "realAmortization": 7.0102,
-          "realAmount": 9.8711
+          "realInterest": 2.5913,
+          "realAmortization": 6.3497,
+          "realAmount": 8.941
         },
         {
           "date": "2027-12-31",
-          "realInterest": 2.6565,
-          "realAmortization": 7.0102,
-          "realAmount": 9.6667
+          "realInterest": 2.4062,
+          "realAmortization": 6.3497,
+          "realAmount": 8.7559
         },
         {
           "date": "2028-06-30",
-          "realInterest": 2.4522,
-          "realAmortization": 7.0102,
-          "realAmount": 9.4624
+          "realInterest": 2.2211,
+          "realAmortization": 6.3497,
+          "realAmount": 8.5708
         },
         {
           "date": "2028-12-31",
-          "realInterest": 2.2478,
-          "realAmortization": 7.0102,
-          "realAmount": 9.258
+          "realInterest": 2.036,
+          "realAmortization": 6.3497,
+          "realAmount": 8.3857
         },
         {
           "date": "2029-06-30",
-          "realInterest": 2.0435,
-          "realAmortization": 7.0102,
-          "realAmount": 9.0537
+          "realInterest": 1.8509,
+          "realAmortization": 6.3497,
+          "realAmount": 8.2006
         },
         {
           "date": "2029-12-31",
-          "realInterest": 1.8391,
-          "realAmortization": 7.0102,
-          "realAmount": 8.8493
+          "realInterest": 1.6658,
+          "realAmortization": 6.3497,
+          "realAmount": 8.0155
         },
         {
           "date": "2030-06-30",
-          "realInterest": 1.6348,
-          "realAmortization": 7.0102,
-          "realAmount": 8.645
+          "realInterest": 1.4807,
+          "realAmortization": 6.3497,
+          "realAmount": 7.8304
         },
         {
           "date": "2030-12-31",
-          "realInterest": 1.4304,
-          "realAmortization": 7.0102,
-          "realAmount": 8.4406
+          "realInterest": 1.2957,
+          "realAmortization": 6.3497,
+          "realAmount": 7.6454
         },
         {
           "date": "2031-06-30",
-          "realInterest": 1.2261,
-          "realAmortization": 7.0102,
-          "realAmount": 8.2363
+          "realInterest": 1.1106,
+          "realAmortization": 6.3497,
+          "realAmount": 7.4603
         },
         {
           "date": "2031-12-31",
-          "realInterest": 1.0217,
-          "realAmortization": 7.0102,
-          "realAmount": 8.0319
+          "realInterest": 0.9255,
+          "realAmortization": 6.3497,
+          "realAmount": 7.2752
         },
         {
           "date": "2032-06-30",
-          "realInterest": 0.8174,
-          "realAmortization": 7.0102,
-          "realAmount": 7.8276
+          "realInterest": 0.7404,
+          "realAmortization": 6.3497,
+          "realAmount": 7.0901
         },
         {
           "date": "2032-12-31",
-          "realInterest": 0.613,
-          "realAmortization": 7.0102,
-          "realAmount": 7.6232
+          "realInterest": 0.5553,
+          "realAmortization": 6.3497,
+          "realAmount": 6.905
         },
         {
           "date": "2033-06-30",
-          "realInterest": 0.4087,
-          "realAmortization": 7.0102,
-          "realAmount": 7.4189
+          "realInterest": 0.3702,
+          "realAmortization": 6.3497,
+          "realAmount": 6.7199
         },
         {
           "date": "2033-12-31",
-          "realInterest": 0.2043,
-          "realAmortization": 7.0102,
-          "realAmount": 7.2145
+          "realInterest": 0.1851,
+          "realAmortization": 6.3497,
+          "realAmount": 6.5348
         }
       ]
     },
@@ -1200,7 +1200,7 @@
       "law": "ARG",
       "maturityDate": "2033-12-31",
       "cerBase": 1.4666,
-      "capitalizationFactor": 1.40203595,
+      "capitalizationFactor": 1.2699367,
       "cerLagBusinessDays": 10,
       "couponTNA": 0.0583,
       "residualPct": 75,
@@ -1209,93 +1209,93 @@
       "cashflows": [
         {
           "date": "2026-12-31",
-          "realInterest": 3.0652,
-          "realAmortization": 7.0102,
-          "realAmount": 10.0754
+          "realInterest": 2.7764,
+          "realAmortization": 6.3497,
+          "realAmount": 9.1261
         },
         {
           "date": "2027-06-30",
-          "realInterest": 2.8609,
-          "realAmortization": 7.0102,
-          "realAmount": 9.8711
+          "realInterest": 2.5913,
+          "realAmortization": 6.3497,
+          "realAmount": 8.941
         },
         {
           "date": "2027-12-31",
-          "realInterest": 2.6565,
-          "realAmortization": 7.0102,
-          "realAmount": 9.6667
+          "realInterest": 2.4062,
+          "realAmortization": 6.3497,
+          "realAmount": 8.7559
         },
         {
           "date": "2028-06-30",
-          "realInterest": 2.4522,
-          "realAmortization": 7.0102,
-          "realAmount": 9.4624
+          "realInterest": 2.2211,
+          "realAmortization": 6.3497,
+          "realAmount": 8.5708
         },
         {
           "date": "2028-12-31",
-          "realInterest": 2.2478,
-          "realAmortization": 7.0102,
-          "realAmount": 9.258
+          "realInterest": 2.036,
+          "realAmortization": 6.3497,
+          "realAmount": 8.3857
         },
         {
           "date": "2029-06-30",
-          "realInterest": 2.0435,
-          "realAmortization": 7.0102,
-          "realAmount": 9.0537
+          "realInterest": 1.8509,
+          "realAmortization": 6.3497,
+          "realAmount": 8.2006
         },
         {
           "date": "2029-12-31",
-          "realInterest": 1.8391,
-          "realAmortization": 7.0102,
-          "realAmount": 8.8493
+          "realInterest": 1.6658,
+          "realAmortization": 6.3497,
+          "realAmount": 8.0155
         },
         {
           "date": "2030-06-30",
-          "realInterest": 1.6348,
-          "realAmortization": 7.0102,
-          "realAmount": 8.645
+          "realInterest": 1.4807,
+          "realAmortization": 6.3497,
+          "realAmount": 7.8304
         },
         {
           "date": "2030-12-31",
-          "realInterest": 1.4304,
-          "realAmortization": 7.0102,
-          "realAmount": 8.4406
+          "realInterest": 1.2957,
+          "realAmortization": 6.3497,
+          "realAmount": 7.6454
         },
         {
           "date": "2031-06-30",
-          "realInterest": 1.2261,
-          "realAmortization": 7.0102,
-          "realAmount": 8.2363
+          "realInterest": 1.1106,
+          "realAmortization": 6.3497,
+          "realAmount": 7.4603
         },
         {
           "date": "2031-12-31",
-          "realInterest": 1.0217,
-          "realAmortization": 7.0102,
-          "realAmount": 8.0319
+          "realInterest": 0.9255,
+          "realAmortization": 6.3497,
+          "realAmount": 7.2752
         },
         {
           "date": "2032-06-30",
-          "realInterest": 0.8174,
-          "realAmortization": 7.0102,
-          "realAmount": 7.8276
+          "realInterest": 0.7404,
+          "realAmortization": 6.3497,
+          "realAmount": 7.0901
         },
         {
           "date": "2032-12-31",
-          "realInterest": 0.613,
-          "realAmortization": 7.0102,
-          "realAmount": 7.6232
+          "realInterest": 0.5553,
+          "realAmortization": 6.3497,
+          "realAmount": 6.905
         },
         {
           "date": "2033-06-30",
-          "realInterest": 0.4087,
-          "realAmortization": 7.0102,
-          "realAmount": 7.4189
+          "realInterest": 0.3702,
+          "realAmortization": 6.3497,
+          "realAmount": 6.7199
         },
         {
           "date": "2033-12-31",
-          "realInterest": 0.2043,
-          "realAmortization": 7.0102,
-          "realAmount": 7.2145
+          "realInterest": 0.1851,
+          "realAmortization": 6.3497,
+          "realAmount": 6.5348
         }
       ]
     },

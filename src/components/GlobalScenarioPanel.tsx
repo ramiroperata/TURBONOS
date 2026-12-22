@@ -134,6 +134,8 @@ function GlobalScenarioPanelImpl({
   const longEndSpreadOffset = marketLongEndSpread - DEFAULT_LONG_END_SPREAD_BPS;
   const longEndSpread =
     (globalScenario.longEndSpreadBps ?? DEFAULT_LONG_END_SPREAD_BPS) + longEndSpreadOffset;
+  const farSpread = discountCurveSummary?.longEndFarSpreadBps ?? null;
+  const farFrom = discountCurveSummary?.longEndFarFrom ?? null;
   const updateLongEndSpread = (val: number) => {
     const next = clampScenarioValue("longEndSpreadBps", val - longEndSpreadOffset, { integer: true });
     if (next === null) return;
@@ -724,6 +726,9 @@ function GlobalScenarioPanelImpl({
                   {discountCurveSummary?.lastLiquidMarketTicker ?? "el último nodo líquido"}
                   {discountCurveSummary?.extrapolationStartDays
                     ? ` (${formatNumberAR(discountCurveSummary.extrapolationStartDays, 0)} d)`
+                    : ""}
+                  {farSpread !== null && farFrom !== null
+                    ? `; ${formatNumberAR(farSpread, 0)} pb desde el ${formatDateAR(farFrom)}`
                     : ""}
                   {discountCurveSummary?.longEndAnchorTickers?.length
                     ? `. Calibrada con ${discountCurveSummary.longEndAnchorTickers.join(", ")}: definen este tramo, así que casi no muestran upside propio.`

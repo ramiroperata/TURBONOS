@@ -54,11 +54,13 @@ export const FAIR_REM = buildRem(FAIR_DATE);
 export interface MarketTruth {
   /** Prima verdadera sobre TAMAR en todos los plazos (pb). */
   spreadBps: number;
+  /** Prima verdadera después de una fecha, si el mercado cambia de escalón. */
+  far?: { from: string; spreadBps: number };
   /** Diferencia de la verdad contra el REM, por mes (idx) y para el largo plazo ("LT"). */
   shift?: (idx: number | "LT") => Partial<Omit<MonthlyMacroPoint, "month">>;
 }
 
-export function buildFairMarket({ spreadBps, shift }: MarketTruth) {
+export function buildFairMarket({ spreadBps, far, shift }: MarketTruth) {
   const rem = FAIR_REM;
   const settle = getSettlementDateTPlus1(FAIR_DATE);
   const base = createGlobalFromRem(rem);
@@ -81,10 +83,15 @@ export function buildFairMarket({ spreadBps, shift }: MarketTruth) {
     getArsDiscountFactor: (days, payISO) => {
       let growth = 1;
       if (days > 0) {
-        for (const s of iterateMonthlySegments(settle, payISO)) {
-          const tna = getMacroForMonth(s.month, truth).tamarTNA + spreadBps / 100;
-          growth *= Math.pow(1 + tamarTnaToTea(tna) / 100, s.days / 365);
-        }
+        const accrue = (fromISO: string, toISO: string, bps: number) => {
+          for (const s of iterateMonthlySegments(fromISO, toISO)) {
+            const tna = getMacroForMonth(s.month, truth).tamarTNA + bps / 100;
+            growth *= Math.pow(1 + tamarTnaToTea(tna) / 100, s.days / 365);
+          }
+        };
+        const split = far && payISO > far.from ? far.from : payISO;
+        accrue(settle, split, spreadBps);
+        if (far && payISO > far.from) accrue(far.from, payISO, far.spreadBps);
       }
       return { discountFactor: 1 / growth, spotTeaPct: 0 };
     },
@@ -115,11 +122,13 @@ const quoteAt = (ticker: string, p: number): MarketQuote => ({
 /** Corre el mismo camino que la app (senderos implícitos → curva → valuación) sobre esos precios. */
 export function runModel(
   mids: Record<string, number>,
-  edit?: (implied: ScenarioAssumptions) => ScenarioAssumptions
+  edit?: (implied: ScenarioAssumptions) => ScenarioAssumptions,
+  /** Cambios a la cotización de un ticker (p. ej. sin volumen o con puntas abiertas). */
+  quoteEdits: Record<string, Partial<MarketQuote>> = {}
 ) {
   const rem = FAIR_REM;
   const quotes: Record<string, MarketQuote> = {};
-  for (const [tk, p] of Object.entries(mids)) quotes[tk] = quoteAt(tk, p);
+  for (const [tk, p] of Object.entries(mids)) quotes[tk] = { ...quoteAt(tk, p), ...quoteEdits[tk] };
   const familyByTicker: Record<string, BondType> = {};
   for (const b of CATALOG) for (const tk of [b.ticker, b.tickerMEP, b.tickerCCL]) if (tk) familyByTicker[tk] = b.type;
   const quoteQuality = buildQuoteQualityMap({ quotes, familyByTicker, marketSession: "OPEN" });

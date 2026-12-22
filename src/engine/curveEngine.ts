@@ -1,7 +1,11 @@
 import { addDays, addMonths, format, parseISO } from "date-fns";
 import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import { fitYieldCurve } from "@/engine/analyticsEngine";
-import { calibrateArsMarket, nominalArsDiscountFactor } from "@/engine/arsCurveCalibration";
+import {
+  calibrateArsMarket,
+  nominalArsDiscountFactor,
+  type LongEndSpread,
+} from "@/engine/arsCurveCalibration";
 import { curveSamplePrice } from "@/engine/curveNodes";
 import { fitNelsonSiegelZeroCurve, type ZeroCurveBond } from "@/engine/zeroCurve";
 import {
@@ -401,10 +405,14 @@ export function buildDiscountTermStructure(params: {
   const effectiveMaxLecap = liquid.cutDays;
   // El escenario guarda la prima como ajuste sobre la de mercado: en su valor por defecto
   // rige la inferida, y subirla 100 pb son 100 pb más que el mercado de hoy.
-  const longEndSpreadBps =
-    (arsMarket.marketLongEndSpreadBps ?? DEFAULT_LONG_END_SPREAD_BPS) +
-    scenarioLongEndSpreadBps -
-    DEFAULT_LONG_END_SPREAD_BPS;
+  const longEndAdjustmentBps = scenarioLongEndSpreadBps - DEFAULT_LONG_END_SPREAD_BPS;
+  const marketLongEnd = arsMarket.marketLongEndSpread;
+  const longEndSpread: LongEndSpread = {
+    nearBps: (marketLongEnd?.nearBps ?? DEFAULT_LONG_END_SPREAD_BPS) + longEndAdjustmentBps,
+    farBps: (marketLongEnd?.farBps ?? DEFAULT_LONG_END_SPREAD_BPS) + longEndAdjustmentBps,
+    farFrom: marketLongEnd?.farFrom ?? null,
+  };
+  const longEndSpreadBps = longEndSpread.nearBps;
 
   const getArsDiscountFactor = (
     days: number,
@@ -415,7 +423,7 @@ export function buildDiscountTermStructure(params: {
     const nominal = nominalArsDiscountFactor(
       liquid,
       scenario,
-      longEndSpreadBps,
+      longEndSpread,
       flatArsTea,
       days,
       paymentDateISO
@@ -572,6 +580,7 @@ export function buildDiscountTermStructure(params: {
     mode: "market_curve",
     getArsDiscountFactor,
     getUsdDiscountFactor,
+    extrapolatedTickers: arsMarket.extrapolatedTickers,
     summary: {
       mode: "market_curve",
       argLawSpreadBps,
@@ -582,7 +591,9 @@ export function buildDiscountTermStructure(params: {
       extrapolationStartDate: effectiveMaxLecap > 0 ? liquid.cutDate : null,
       lastLiquidMarketTicker: liquid.lastTicker,
       longEndSpreadBps,
-      marketLongEndSpreadBps: arsMarket.marketLongEndSpreadBps,
+      marketLongEndSpreadBps: marketLongEnd?.nearBps ?? null,
+      longEndFarSpreadBps: longEndSpread.farFrom ? longEndSpread.farBps : null,
+      longEndFarFrom: longEndSpread.farFrom,
       longEndAnchorTickers: arsMarket.longEndAnchorTickers,
       arsPoints,
       usdNyPoints,

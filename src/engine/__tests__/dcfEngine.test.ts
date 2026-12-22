@@ -156,7 +156,7 @@ describe("dcfEngine — CER lag 45d and forward cerByDate", () => {
     expect(expectedCer).toBeDefined();
     expect(expectedCer).toBeLessThan(903.1963);
     expect(firstFlow.nominalAmount).toBeCloseTo(
-      10.0754 * (expectedCer / dicp.cerBase!),
+      9.1261 * (expectedCer / dicp.cerBase!),
       3
     );
   });

@@ -19,10 +19,10 @@ Ver el plan evolutivo completo en [`ROADMAP.md`](./ROADMAP.md).
   2. **Global editable (`src/lib/storage.ts`):** persiste **solo los deltas/overrides** en `localStorage` (`turbonos:v2:global_overrides`) sin congelar nunca CER, TAMAR spot ni A3500.
   3. **Override por ticker (`overridesByTicker`):** ajustes puntuales desde el panel lateral (Drawer), con botón **Limpiar override**.
 - **Curva de mercado en pesos (`src/engine/arsCurveCalibration.ts`):** una sola calibración sobre mid para extraer los senderos implícitos y para descontar.
-  - **Nominal:** LECAP/BONCAP hasta el último nodo líquido (T_cut); después, TAMAR forward más una prima. El nivel largo de TAMAR y la prima se resuelven juntos para repreciar los TAMAR posteriores a T_cut y el BONTE a tasa fija. Esos bonos definen el tramo, así que casi no muestran upside propio.
+  - **Nominal:** LECAP/BONCAP hasta el último nodo líquido (T_cut); después, TAMAR forward más una prima. El nivel largo de TAMAR y la prima se resuelven juntos para repreciar los TAMAR posteriores a T_cut y el BONTE a tasa fija. Esos bonos definen el tramo, así que casi no muestran upside propio. Después del último TAMAR rige un segundo escalón de prima, común a todos, que sale de los duales CER/TAMAR.
   - **CER y dólar linked:** cada uno se compara contra su propia curva (`spreadCurve.ts`), un spread suave sobre nominal × índice REM. De ahí salen la inflación y la devaluación implícitas.
-  - **Prima del escenario (`longEndSpreadBps`):** es un ajuste sobre la de mercado. 200 (el default) es sin ajuste; 300 son 100 pb más que el mercado. Sin TAMAR largos cotizando rige 200 pb.
-  - **Límite conocido:** un salto brusco esperado del dólar oficial en pocos meses no entra en una curva suave, y los dólar linked cortos pueden mostrar desvíos de hasta ~3%.
+  - **Prima del escenario (`longEndSpreadBps`):** es un ajuste sobre la de mercado. 200 (el default) es sin ajuste; 300 son 100 pb más que el mercado. Sin TAMAR largos cotizando se usa la prima que LECAP ya paga sobre TAMAR antes de T_cut; sin ningún TAMAR, 200 pb.
+  - **Límites conocidos:** más allá de PARP la única referencia es CUAP, casi sin operaciones: su desvío es contra una curva extrapolada. Los CER y dólar linked que vencen después del último nodo bien cotizado se marcan "Curva extrapolada" y no figuran como ejecutables ni en las rotaciones. Un salto brusco esperado del dólar oficial en pocos meses no entra en una curva suave, y los dólar linked cortos pueden mostrar desvíos de hasta ~3%.
   - **Control permanente (`marketConsistency.test.ts`):** en un mercado sintético sin arbitrajes ningún bono puede aparecer barato ni caro, y uno desarbitrado a propósito tiene que verse.
 - **Endpoints livianos cacheados:**
   - `GET /api/prices` (`revalidate = 15`): consulta `https://data912.com/live/arg_bonds` y `arg_notes`, normalizando a `{ source: "data912", updatedAt, quotes }` (incluye `pctChange`, `operationsCount` y protección ante libro cruzado).
@@ -66,7 +66,7 @@ npm run rem:check                                          # sale con 1 si el RE
 
 ### Histórico diario
 
-El cron (`/api/cron/snapshot`, 18:15 de lunes a viernes) guarda una rueda por día en Redis (`turbonos:history:v2`), con retención de 520 ruedas. Los precios salen de Data912 (tres intentos) y, si falla entero o en parte, BYMA completa; la respuesta informa `priceSources` y `coveragePct`. El backfill completa hacia atrás soberanos USD, TX28 y DICP (TIR real con el CER del BCRA), MEP, CCL y EMBI:
+El cron (`/api/cron/snapshot`, 18:15 de lunes a viernes) guarda una rueda por día en Redis (`turbonos:history:v2`), con retención de 520 ruedas. Los precios salen de Data912 (tres intentos) y, si falla entero o en parte, BYMA completa; la respuesta informa `priceSources` y `coveragePct`. El backfill completa hacia atrás soberanos USD, TX28 y DICP (TIR real con el CER del BCRA), MEP, CCL y EMBI. Las TIR de DICP y DIP0 guardadas antes de corregir sus flujos se recalculan al leerlas (`historyFlowFixes.ts`):
 
 ```bash
 npm run history:status                                     # backend activo, cantidad, rango y huecos (solo lectura)

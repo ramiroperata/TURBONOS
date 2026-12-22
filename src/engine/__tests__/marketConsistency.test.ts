@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildFairMarket, CATALOG, FAIR_DATE, FAIR_REM, runModel, type MarketTruth } from "@/engine/__tests__/helpers/fairMarket";
+import { computeNetExecutionMetrics, findTopIntraFamilySwitches } from "@/engine/executionEngine";
 import { createGlobalFromRem, valuateBond, type DiscountCurveResolver } from "@/engine/dcfEngine";
+import { DEFAULT_EXECUTION_COSTS } from "@/lib/storage";
 import type { BondValuation } from "@/types/turbonos";
 
 /**
@@ -45,6 +47,26 @@ describe("mercado justo: ningún bono en pesos aparece barato ni caro", () => {
     });
   }
 
+  // Lo que mostró el cierre real del 21/12/2026: los TAMAR largos pagan una prima muy alta y
+  // los duales que vencen después, otra más baja. Con tope en 1.500 pb y un solo escalón, los
+  // duales largos salían hasta 9% caros.
+  it.each([
+    [1700, 1100],
+    [1800, 600],
+    [300, 900],
+  ])("prima de %i pb hasta el último TAMAR y %i después", (near, far) => {
+    const from = "2028-08-31";
+    const { mids } = buildFairMarket({ spreadBps: near, far: { from, spreadBps: far } });
+    const { byTicker, curve } = runModel(mids);
+    const off = Object.values(byTicker)
+      .filter((v) => !(Math.abs(upside(v)) < 2 * tolerance(v)))
+      .map((v) => `${v.bond.ticker} ${upside(v).toFixed(2)}`);
+    expect(off).toEqual([]);
+    expect(curve.summary.longEndFarFrom).toBe(from);
+    expect(Math.abs((curve.summary.marketLongEndSpreadBps ?? NaN) - near)).toBeLessThan(40);
+    expect(Math.abs((curve.summary.longEndFarSpreadBps ?? NaN) - far)).toBeLessThan(80);
+  });
+
   it("un CER con su CER ya publicado vale lo que diga la curva a tasa fija", () => {
     const { mids } = buildFairMarket({ spreadBps: 200, shift: TRUTHS["pico de inflación de 4 meses y largo más bajo"] });
     expect(Math.abs(upside(runModel(mids).byTicker.X29E7))).toBeLessThan(0.05);
@@ -55,18 +77,52 @@ describe("un desarbitraje real se sigue viendo, y en el bono que corresponde", (
   const { mids } = buildFairMarket({ spreadBps: 200, shift: TRUTHS["inflación 0,5 pp más alta"] });
   const fair = runModel(mids).byTicker;
 
+  // CUAP (19 años) no tiene vecinos: 25 pb de TIR en la punta de la curva son 2,5% de precio.
   it.each(["T30J7", "TZX27", "TZXD8", "TX28", "TX31", "DICP", "PARP", "CUAP", "TML27", "TXMJ9", "TZV28"])(
-    "%s 2%% más barato aparece barato",
+    "%s 2 % más barato aparece barato",
     (ticker) => {
       const res = runModel({ ...mids, [ticker]: mids[ticker] * 0.98 }).byTicker;
       expect(upside(res[ticker]) - upside(fair[ticker])).toBeGreaterThan(1.1);
       const spill = Object.values(res)
         .filter((v) => v.bond.ticker !== ticker)
-        .filter((v) => Math.abs(upside(v) - upside(fair[v.bond.ticker])) > (tolerance(v) > 1 ? 1.8 : 1.3))
+        .filter((v) => Math.abs(upside(v) - upside(fair[v.bond.ticker])) > (tolerance(v) > 1 ? 2.5 : 1.3))
         .map((v) => `${v.bond.ticker} ${upside(v).toFixed(2)}`);
       expect(spill).toEqual([]);
     }
   );
+});
+
+describe("bonos sin referencia a su plazo", () => {
+  const { mids } = buildFairMarket({ spreadBps: 200 });
+  const rich = { ...mids, CUAP: mids.CUAP * 1.25 };
+  const thin = { CUAP: { volume: 2e4, operationsCount: 5 } };
+  const costs = DEFAULT_EXECUTION_COSTS;
+  const switches = (res: ReturnType<typeof runModel>) =>
+    findTopIntraFamilySwitches(Object.values(res.byTicker), costs, { mep: 1600, ccl: 1700, a3500: 1600 } as never, 50)
+      .map((s) => JSON.stringify(s))
+      .filter((s) => s.includes("CUAP")).length;
+
+  it("CUAP sin volumen y caro contra la extrapolación se informa, pero no como operación", () => {
+    const res = runModel(rich, undefined, thin);
+    const v = res.byTicker.CUAP;
+    expect(v.shortEdgePct).toBeGreaterThan(5);
+    expect(v.isExtrapolatedValue).toBe(true);
+    expect(v.isExecutableShort).toBe(false);
+    const net = computeNetExecutionMetrics(v, costs);
+    expect([net.isNetRotateExecutable, net.isNetShortExecutable]).toEqual([false, false]);
+    expect(switches(res)).toBe(0);
+    // Control: sin la marca, el ranking de rotaciones sí lo proponía.
+    const unmarked = { ...res, byTicker: { ...res.byTicker, CUAP: { ...v, isExtrapolatedValue: false } } };
+    expect(switches(unmarked)).toBeGreaterThan(0);
+    // Los que sí tienen referencia no cambian.
+    expect(res.byTicker.PARP.isExtrapolatedValue).toBe(false);
+  });
+
+  it("si CUAP opera bien, él mismo define la punta y se puede operar", () => {
+    const v = runModel({ ...mids, CUAP: mids.CUAP * 1.04 }).byTicker.CUAP;
+    expect(v.isExtrapolatedValue).toBe(false);
+    expect(v.isExecutableShort).toBe(true);
+  });
 });
 
 describe("ruido de precios", () => {
@@ -87,7 +143,7 @@ describe("ruido de precios", () => {
     for (const tk of ["TX28", "TX31", "DICP", "TY30P", "TZVD8"]) expect(rms(samples[tk])).toBeLessThan(0.3);
     expect(rms(samples.PARP)).toBeLessThan(0.5);
     expect(rms(samples.CUAP)).toBeLessThan(1.2);
-  });
+  }, 20_000); // 25 calibraciones completas: ~1,3 s sin carga
 });
 
 describe("los supuestos del usuario siguen moviendo el valor", () => {
@@ -124,13 +180,24 @@ describe("los supuestos del usuario siguen moviendo el valor", () => {
 });
 
 describe("mercados incompletos", () => {
-  it("sin BONTE ni TAMAR largos sigue valuando, con la prima por defecto", () => {
-    const { mids } = buildFairMarket({ spreadBps: 200 });
+  it("sin BONTE ni TAMAR largos usa la prima que LECAP ya paga sobre TAMAR", () => {
+    const { mids } = buildFairMarket({ spreadBps: 400 });
     const rest = Object.fromEntries(Object.entries(mids).filter(([tk]) => !["TY30P", "TMF28", "TMG28"].includes(tk)));
     const { byTicker, curve } = runModel(rest);
-    expect(curve.summary.marketLongEndSpreadBps).toBeNull();
+    expect(Math.abs((curve.summary.marketLongEndSpreadBps ?? NaN) - 400)).toBeLessThan(20);
+    expect(curve.summary.longEndFarFrom).toBeNull();
     expect(curve.summary.longEndAnchorTickers).toEqual([]);
     for (const tk of ["TX28", "TX31", "DICP"]) expect(Math.abs(upside(byTicker[tk]))).toBeLessThan(0.5);
+  });
+
+  it("sin ningún TAMAR rige la prima por defecto", () => {
+    const { mids } = buildFairMarket({ spreadBps: 200 });
+    const rest = Object.fromEntries(
+      Object.entries(mids).filter(([tk]) => CATALOG.find((b) => b.ticker === tk)?.type !== "TAMAR")
+    );
+    const { curve } = runModel(rest);
+    expect(curve.summary.marketLongEndSpreadBps).toBeNull();
+    expect(curve.summary.longEndSpreadBps).toBe(200);
   });
 
   it("con un solo CER o sin tasa fija no inventa curvas propias ni devuelve NaN", () => {

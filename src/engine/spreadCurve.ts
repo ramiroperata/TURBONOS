@@ -28,6 +28,7 @@ export interface SpreadCurveFit {
   spreadAt: (t: number) => number;
   /** Spread acumulado s(t)·t: el factor de descuento de la curva es referencia × e^(−acumulado). */
   cumulativeAt: (t: number) => number;
+  /** τ del mejor ajuste individual; la curva es el promedio ponderado de la grilla. */
   tau: number;
   usedTickers: string[];
 }
@@ -125,21 +126,25 @@ export function fitSpreadCurve(nodes: SpreadCurveNode[]): SpreadCurveFit | null 
       n.flows.some((f) => f.pv0 > 0)
   );
   if (valid.length === 0) return null;
-  let best: { beta: number[]; cost: number; tau: number } | null = null;
-  for (const tau of TAU_GRID) {
+  const fits = TAU_GRID.flatMap((tau) => {
     const res = fitForTau(valid, tau);
-    if (res && (!best || res.cost < best.cost)) best = { ...res, tau };
-  }
-  if (!best) return null;
-  const { beta, tau } = best;
-  const spreadAt = (t: number) => {
-    const L = loadings(Math.max(1e-6, t), tau);
-    return beta[0] * L[0] + beta[1] * L[1] + beta[2] * L[2];
-  };
+    return res ? [{ ...res, tau }] : [];
+  });
+  if (fits.length === 0) return null;
+  // Promedio por verosimilitud en vez de elegir un solo τ: con dos τ casi empatados, un
+  // cambio mínimo de precio hacía saltar la curva de uno a otro y movía varios puntos la cola.
+  const best = fits.reduce((a, b) => (b.cost < a.cost ? b : a));
+  const raw = fits.map((f) => Math.exp((best.cost - f.cost) / 2));
+  const total = raw.reduce((a, w) => a + w, 0);
+  const spreadAt = (t: number) =>
+    fits.reduce((acc, { beta, tau }, i) => {
+      const L = loadings(Math.max(1e-6, t), tau);
+      return acc + (raw[i] / total) * (beta[0] * L[0] + beta[1] * L[1] + beta[2] * L[2]);
+    }, 0);
   return {
     spreadAt,
     cumulativeAt: (t) => (t <= 0 ? 0 : spreadAt(t) * t),
-    tau,
+    tau: best.tau,
     usedTickers: valid.map((n) => n.ticker),
   };
 }

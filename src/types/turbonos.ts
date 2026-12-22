@@ -505,6 +505,8 @@ export interface BondValuation {
   isExecutableArbitrage: boolean;
   isExecutableShort: boolean;
   isAnomalousQuote?: boolean;
+  /** Valor contra una curva extrapolada: el desvío es informativo, no operable. */
+  isExtrapolatedValue?: boolean;
   totalNominalFlow: number;
   daysToMaturity: number;
   impliedTEA: number | null;
@@ -790,8 +792,11 @@ export interface DiscountTermStructureSummary {
   lastLiquidMarketTicker?: string | null;
   /** Prima efectiva del empalme largo sobre TAMAR forward (pb): mercado + ajuste del escenario. */
   longEndSpreadBps?: number;
-  /** Prima inferida de los TAMAR posteriores a T_cut (pb). null si no hay con qué inferirla. */
+  /** Prima de mercado entre T_cut y el último TAMAR (pb). null si no hay con qué inferirla. */
   marketLongEndSpreadBps?: number | null;
+  /** Prima efectiva después del último TAMAR, según los duales CER/TAMAR (pb). */
+  longEndFarSpreadBps?: number | null;
+  longEndFarFrom?: string | null;
   /** Bonos que fijan el tramo largo en pesos: casi no muestran upside propio. */
   longEndAnchorTickers?: string[];
   arsPoints: DiscountCurveNode[];

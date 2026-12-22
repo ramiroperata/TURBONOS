@@ -584,6 +584,14 @@ export function BondDetailPageClient({
                 <ArrowDownRight className="h-3.5 w-3.5" />
                 Shortear (@ Bid)
               </span>
+              {valuation.isExtrapolatedValue && (valuation.shortEdge ?? 0) > 0 && (
+                <span
+                  title="Vence después del último bono bien cotizado de su curva: el desvío es contra una extrapolación, no una oportunidad."
+                  className="rounded border border-[var(--border-hairline)] px-1.5 py-0.5 font-mono text-[9px] font-bold text-[var(--ink-muted)]"
+                >
+                  CURVA EXTRAPOLADA
+                </span>
+              )}
               {valuation.isExecutableShort && (
                 <span className="rounded bg-rose-600 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
                   EJECUTABLE
@@ -622,6 +630,14 @@ export function BondDetailPageClient({
                 <ArrowUpRight className="h-3.5 w-3.5" />
                 Comprar (@ Ask)
               </span>
+              {valuation.isExtrapolatedValue && (valuation.longEdge ?? 0) > 0 && (
+                <span
+                  title="Vence después del último bono bien cotizado de su curva: el desvío es contra una extrapolación, no una oportunidad."
+                  className="rounded border border-[var(--border-hairline)] px-1.5 py-0.5 font-mono text-[9px] font-bold text-[var(--ink-muted)]"
+                >
+                  CURVA EXTRAPOLADA
+                </span>
+              )}
               {valuation.isExecutableArbitrage && (
                 <span className="rounded bg-emerald-600 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
                   EJECUTABLE

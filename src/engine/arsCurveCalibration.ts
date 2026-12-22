@@ -7,6 +7,7 @@
  * 3. Tramo largo: nivel de TAMAR a largo plazo y prima sobre TAMAR, resueltos en conjunto
  *    para repreciar los TAMAR posteriores a T_cut (que identifican la prima: el nivel de la
  *    tasa se cancela entre cupón y descuento) y el BONTE a tasa fija (que identifica el nivel).
+ *    Después del último TAMAR rige un segundo escalón de prima, el de los duales CER/TAMAR.
  * 4. Curvas propias de CER y de dólar linked, como spread suave sobre (nominal × índice REM).
  *    De ahí salen la inflación y la devaluación implícitas.
  *
@@ -50,7 +51,6 @@ import {
 import { fitSpreadCurve, type SpreadCurveFit, type SpreadCurveNode } from "@/engine/spreadCurve";
 import { FAILSAFE_NODE_WEIGHT } from "@/engine/zeroCurve";
 import { normalizeDollarLinkedPrice } from "@/engine/syntheticsEngine";
-import { SCENARIO_LIMITS } from "@/lib/scenarioLimits";
 import type {
   BondCatalogItem,
   CurveCalibrationReport,
@@ -75,6 +75,16 @@ export interface LiquidArsCurve {
   report: CurveCalibrationReport;
 }
 
+/** Prima sobre TAMAR en el tramo largo, en dos escalones. */
+export interface LongEndSpread {
+  /** Desde T_cut hasta el último TAMAR que cotiza (pb). */
+  nearBps: number;
+  /** Desde ahí en adelante (pb). */
+  farBps: number;
+  /** Fecha del cambio de escalón; null = un solo escalón. */
+  farFrom: string | null;
+}
+
 export type TamarSource = "tamar_bonds" | "fixed_proxy" | "rem";
 
 export interface ArsMarketCalibration {
@@ -82,10 +92,15 @@ export interface ArsMarketCalibration {
   /** Senderos implícitos (dólar linked como fuente de devaluación). */
   monthly: MonthlyMacroPoint[];
   longTerm: LongTermAssumptions;
-  /** Prima sobre TAMAR en el tramo largo, inferida de los TAMAR posteriores a T_cut (pb). null sin nodos. */
-  marketLongEndSpreadBps: number | null;
+  /** Prima sobre TAMAR en el tramo largo, inferida del mercado. null sin bonos TAMAR. */
+  marketLongEndSpread: LongEndSpread | null;
   /** Bonos que fijan el tramo largo: casi no muestran upside propio. */
   longEndAnchorTickers: string[];
+  /**
+   * CER y dólar linked que vencen después del último nodo bien cotizado de su curva: su valor
+   * es una extrapolación, así que el desvío no es una oportunidad operable.
+   */
+  extrapolatedTickers: string[];
   /**
    * Corrección del descuento nominal para un flujo indexado: hace que el flujo proyectado con
    * los senderos implícitos valga lo que vale en la curva propia del índice.
@@ -106,15 +121,26 @@ export interface ArsCalibrationInput {
 
 /** Desvíos esperables de las incógnitas del tramo largo, y de sus precios. */
 const LONG_TAMAR_PRIOR_SD_PP = 5;
-const LONG_SPREAD_PRIOR_SD_BPS = 200;
+const LONG_SPREAD_PRIOR_SD_BPS = 400;
+/** Ventana previa a T_cut donde se observa la prima de LECAP sobre TAMAR (días). */
+const SPLICE_WINDOW_DAYS = 120;
+/** Rango admisible de la prima de mercado (pb). Más amplio que el del ajuste manual. */
+const MARKET_SPREAD_RANGE_BPS = [-1000, 4000] as const;
 const TAMAR_PRICE_SD = 0.0015;
 const FIXED_LONG_PRICE_SD = 0.0025;
+/** Peso de cotización desde el que un nodo define la curva a su plazo. */
+const GOOD_NODE_QUALITY = 0.5;
+const MAX_LONG_END_PASSES = 6;
+const LONG_END_TOLERANCE_BPS = 5;
+/** Los duales incluyen una opción cuyo valor depende de la volatilidad supuesta. */
+const DUAL_PRICE_SD = 0.01;
 /** Mínimo de nodos CER / DL para derivar un sendero implícito. */
 const MIN_INDEXED_NODES = 2;
 /** Un precio a menos de la mitad o más del doble de su referencia es un dato roto, no un spread. */
 const MAX_PRICE_TO_REFERENCE = 2;
 const LT_WINDOW_DAYS = 730;
 
+const flatSpread = (bps: number): LongEndSpread => ({ nearBps: bps, farBps: bps, farFrom: null });
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const round = (v: number, decimals: number) => Math.round(v * 10 ** decimals) / 10 ** decimals;
 const addDaysISO = (iso: string, days: number) =>
@@ -180,7 +206,7 @@ function fitLiquidArsCurve(
 export function nominalArsDiscountFactor(
   liquid: LiquidArsCurve,
   scenario: ScenarioAssumptions,
-  spreadBps: number,
+  spread: LongEndSpread,
   fallbackTeaPct: number,
   days: number,
   paymentDateISO: string
@@ -190,9 +216,17 @@ export function nominalArsDiscountFactor(
     Math.pow(1 + (liquid.teaAt?.(d) ?? fallbackTeaPct) / 100, -d / 365);
   if (liquid.teaAt && days <= liquid.cutDays) return liquidDf(days);
   let accum = 1;
-  for (const seg of iterateMonthlySegments(liquid.cutDate, paymentDateISO)) {
-    const tna = getMacroForMonth(seg.month, scenario).tamarTNA + spreadBps / 100;
-    accum *= Math.pow(1 + Math.max(-0.5, tamarTnaToTea(tna) / 100), seg.days / 365);
+  const accrue = (fromISO: string, toISO: string, spreadBps: number) => {
+    for (const seg of iterateMonthlySegments(fromISO, toISO)) {
+      const tna = getMacroForMonth(seg.month, scenario).tamarTNA + spreadBps / 100;
+      accum *= Math.pow(1 + Math.max(-0.5, tamarTnaToTea(tna) / 100), seg.days / 365);
+    }
+  };
+  if (spread.farFrom && paymentDateISO > spread.farFrom) {
+    accrue(liquid.cutDate, spread.farFrom, spread.nearBps);
+    accrue(spread.farFrom, paymentDateISO, spread.farBps);
+  } else {
+    accrue(liquid.cutDate, paymentDateISO, spread.nearBps);
   }
   return (liquid.cutDays > 0 ? liquidDf(liquid.cutDays) : 1) / accum;
 }
@@ -205,6 +239,7 @@ interface IndexedCurve {
   knownDays: number;
   count: number;
   maxDays: number;
+  extrapolated: string[];
 }
 
 /** Ventana (días desde liquidación) de cada mes del escenario. */
@@ -357,8 +392,9 @@ function calibrate(input: ArsCalibrationInput): ArsMarketCalibration {
       liquid,
       monthly: rem.monthly.map((pt) => ({ ...pt })),
       longTerm: { ...rem.longTerm },
-      marketLongEndSpreadBps: null,
+      marketLongEndSpread: null,
       longEndAnchorTickers: [],
+      extrapolatedTickers: [],
       indexationBasis: () => 1,
       counts: { fixed: liquid.nodeCount, cer: 0, dl: 0, tamar: 0 },
       sources: { inflation: "rem", tamar: "rem", deval: "rem" },
@@ -385,10 +421,17 @@ function calibrate(input: ArsCalibrationInput): ArsMarketCalibration {
       longTerm: { ...base.longTerm, tamarTNA: longTermTna },
     };
   };
-  const resolverFor = (scenario: ScenarioAssumptions, spreadBps: number): DiscountCurveResolver => ({
+  const resolverFor = (
+    scenario: ScenarioAssumptions,
+    longEnd: LongEndSpread,
+    indexedDf?: (index: ArsIndexation, days: number, paymentDateISO: string) => number
+  ): DiscountCurveResolver => ({
     mode: "market_curve",
-    getArsDiscountFactor: (days, paymentDateISO) => ({
-      discountFactor: nominalArsDiscountFactor(liquid, scenario, spreadBps, 0, days, paymentDateISO),
+    getArsDiscountFactor: (days, paymentDateISO, index) => ({
+      discountFactor:
+        index && indexedDf
+          ? indexedDf(index, days, paymentDateISO)
+          : nominalArsDiscountFactor(liquid, scenario, longEnd, 0, days, paymentDateISO),
       spotTeaPct: 0,
     }),
     getUsdDiscountFactor: () => ({ discountFactor: 1, spotTeaPct: 0 }),
@@ -415,15 +458,36 @@ function calibrate(input: ArsCalibrationInput): ArsMarketCalibration {
     if (days <= liquid.cutDays || weight <= 0 || !sample) return [];
     return [{ bond, price: sample.price, weight, sd: isLongTamar ? TAMAR_PRICE_SD : FIXED_LONG_PRICE_SD }];
   });
-  const [spreadMin, spreadMax] = SCENARIO_LIMITS.longEndSpreadBps;
+  const [spreadMin, spreadMax] = MARKET_SPREAD_RANGE_BPS;
+  // Punto de partida de la prima: la que LECAP ya paga sobre TAMAR en los meses previos a T_cut.
+  const spreadPrior = ((): number => {
+    if (tamar.source !== "tamar_bonds") return DEFAULT_LONG_END_SPREAD_BPS;
+    const start = Math.max(0, liquid.cutDays - SPLICE_WINDOW_DAYS);
+    const df = (days: number) =>
+      nominalArsDiscountFactor(liquid, base, flatSpread(0), 0, days, addDaysISO(settlementDate, days));
+    const years = (liquid.cutDays - start) / 365;
+    const lecapTna = teaPctToTamarTna((Math.pow(df(start) / df(liquid.cutDays), 1 / years) - 1) * 100);
+    const path = tamarScenario(tamar.longTermPrior);
+    const segments = iterateMonthlySegments(addDaysISO(settlementDate, start), liquid.cutDate);
+    const tamarTna =
+      segments.reduce((acc, seg) => acc + getMacroForMonth(seg.month, path).tamarTNA * seg.days, 0) /
+      segments.reduce((acc, seg) => acc + seg.days, 0);
+    const bps = (lecapTna - tamarTna) * 100;
+    return Number.isFinite(bps) ? clamp(bps, spreadMin, spreadMax) : DEFAULT_LONG_END_SPREAD_BPS;
+  })();
   let longTna = tamar.longTermPrior;
-  let spread: number = DEFAULT_LONG_END_SPREAD_BPS;
+  let spread = spreadPrior;
   let anchors: string[] = [];
-  let spreadIdentified = false;
-  if (longNodes.length > 0) {
+  let farStep: { bps: number; from: string } | null = null;
+  const withFar = (nearBps: number): LongEndSpread =>
+    farStep ? { nearBps, farBps: farStep.bps, farFrom: farStep.from } : flatSpread(nearBps);
+  // Con bonos TAMAR hay prima observada en la costura aunque no cotice ninguno largo.
+  const spreadIdentified = tamar.source === "tamar_bonds";
+  const fitNearAndLevel = () => {
+    if (longNodes.length === 0) return;
     const residuals = (tna: number, bps: number) => {
       const scenario = tamarScenario(tna);
-      const curve = resolverFor(scenario, bps);
+      const curve = resolverFor(scenario, withFar(bps));
       return longNodes.map((n) => Math.log(value(n.bond, scenario, curve).presentValue / n.price) / n.sd);
     };
     const usable = residuals(longTna, spread).map(
@@ -441,7 +505,7 @@ function calibrate(input: ArsCalibrationInput): ArsMarketCalibration {
       let b = 0;
       let c = pS;
       let gT = pT * (longTna - tamar.longTermPrior);
-      let gS = pS * (spread - DEFAULT_LONG_END_SPREAD_BPS);
+      let gS = pS * (spread - spreadPrior);
       longNodes.forEach((n, i) => {
         if (!usable[i] || !Number.isFinite(r0[i] + rT[i] + rS[i])) return;
         const jT = (rT[i] - r0[i]) / 0.5;
@@ -461,12 +525,16 @@ function calibrate(input: ArsCalibrationInput): ArsMarketCalibration {
       if (Math.abs(stepT) < 0.005 && Math.abs(stepS) < 0.5) break;
     }
     anchors = longNodes.filter((_, i) => usable[i]).map((n) => n.bond.ticker);
-    spreadIdentified = longNodes.some((n, i) => usable[i] && n.bond.type === "TAMAR");
-  }
-  longTna = round(longTna, 2);
-  spread = Math.round(spread);
-  const reference = tamarScenario(longTna);
-  const referenceCurve = resolverFor(reference, spread);
+    longTna = round(longTna, 2);
+    spread = Math.round(spread);
+  };
+  fitNearAndLevel();
+  let reference = tamarScenario(longTna);
+  const lastTamarMaturity = longNodes
+    .filter((n) => n.bond.type === "TAMAR" && anchors.includes(n.bond.ticker))
+    .map((n) => adjustFollowingBusinessDay(n.bond.maturityDate))
+    .sort()
+    .pop();
 
   // --- Curvas propias de los indexados -------------------------------------------------
   // Los flujos se proyectan con el índice REM y se descuentan con la nominal: el spread que
@@ -481,7 +549,12 @@ function calibrate(input: ArsCalibrationInput): ArsMarketCalibration {
   const a3500KnownDays = Math.max(0, a3500PayDays(a3500AnchorDate(rem, valuationDateISO)));
   const openYears = (days: number, knownDays: number) => Math.max(0, days - knownDays) / 365;
 
-  const fitIndexed = (type: "CER" | "DOLLAR_LINKED", knownDays: number): IndexedCurve => {
+  const fitIndexed = (
+    type: "CER" | "DOLLAR_LINKED",
+    knownDays: number,
+    longEnd: LongEndSpread
+  ): IndexedCurve => {
+    const referenceCurve = resolverFor(reference, longEnd);
     const nodes: Array<SpreadCurveNode & { quality: number; maxDays: number }> = [];
     for (const bond of catalog) {
       if (bond.type !== type) continue;
@@ -511,10 +584,71 @@ function calibrate(input: ArsCalibrationInput): ArsMarketCalibration {
     const fit = used.length >= MIN_INDEXED_NODES ? fitSpreadCurve(used) : null;
     const maxDays = Math.max(0, ...used.map((n) => n.maxDays));
     const cumulative = (days: number) => fit?.cumulativeAt(openYears(days, knownDays)) ?? 0;
-    return { fit, cumulative, knownDays, count: used.length, maxDays };
+    const lastGoodDays = Math.max(0, ...nodes.filter((n) => n.quality >= GOOD_NODE_QUALITY).map((n) => n.maxDays));
+    const extrapolated = catalog
+      .filter((b) => b.type === type && daysTo(adjustFollowingBusinessDay(b.maturityDate)) > lastGoodDays)
+      .map((b) => b.ticker);
+    return { fit, cumulative, knownDays, count: used.length, maxDays, extrapolated: lastGoodDays > 0 ? extrapolated : [] };
   };
-  const cer = fitIndexed("CER", cerKnownDays);
-  const dl = fitIndexed("DOLLAR_LINKED", a3500KnownDays);
+
+  // Segundo escalón de la prima: lo que pagan los duales CER/TAMAR que vencen después del
+  // último TAMAR. Es un solo número para todos, así que las diferencias entre ellos se
+  // conservan. Su pata CER vale según la curva real, que no depende de esta incógnita.
+  const solveLongEnd = (): LongEndSpread => {
+    if (!lastTamarMaturity) return flatSpread(spread);
+    const duals = catalog.flatMap((bond) => {
+      if (bond.type !== "DUAL_CER_TAMAR" || bond.maturityDate <= lastTamarMaturity) return [];
+      const weight = qualityWeight(bond.ticker);
+      const sample = curveSamplePrice(quotes[bond.ticker], priceMode);
+      return weight > 0 && sample ? [{ bond, weight, price: sample.price }] : [];
+    });
+    const at = (farBps: number): LongEndSpread => ({ nearBps: spread, farBps, farFrom: lastTamarMaturity });
+    if (duals.length === 0) return at(Math.round(spreadPrior));
+    const start = at(farStep?.bps ?? spreadPrior);
+    const cerStart = fitIndexed("CER", cerKnownDays, start);
+    const cerDf = (_index: ArsIndexation, days: number, paymentDateISO: string) =>
+      nominalArsDiscountFactor(liquid, reference, start, 0, days, paymentDateISO) *
+      Math.exp(-cerStart.cumulative(days));
+    const residuals = (farBps: number) => {
+      const curve = resolverFor(reference, at(farBps), cerDf);
+      return duals.map((d) => Math.log(value(d.bond, reference, curve).presentValue / d.price) / DUAL_PRICE_SD);
+    };
+    let far = farStep?.bps ?? spreadPrior;
+    for (let iter = 0; iter < 6; iter++) {
+      const r0 = residuals(far);
+      const r1 = residuals(far + 50);
+      let a = 1 / LONG_SPREAD_PRIOR_SD_BPS ** 2;
+      let g = a * (far - spreadPrior);
+      duals.forEach((d, i) => {
+        const j = (r1[i] - r0[i]) / 50;
+        if (!Number.isFinite(j) || Math.abs(r0[i] * DUAL_PRICE_SD) > Math.log(MAX_PRICE_TO_REFERENCE)) return;
+        a += d.weight * j * j;
+        g += d.weight * j * r0[i];
+      });
+      const step = clamp(-g / a, -500, 500);
+      far = clamp(far + step, spreadMin, spreadMax);
+      if (Math.abs(step) < 0.5) break;
+    }
+    return at(Math.round(far));
+  };
+  // El BONTE vence después del último TAMAR: su precio mezcla el nivel con las dos primas. Se
+  // alterna entre (nivel, prima cercana) y prima lejana hasta que las tres sean coherentes.
+  let longEnd = solveLongEnd();
+  for (let pass = 0; pass < MAX_LONG_END_PASSES && longEnd.farFrom; pass++) {
+    const before = { tna: longTna, near: spread, far: longEnd.farBps };
+    farStep = { bps: longEnd.farBps, from: longEnd.farFrom };
+    fitNearAndLevel();
+    reference = tamarScenario(longTna);
+    longEnd = solveLongEnd();
+    const moved = Math.max(
+      Math.abs(longEnd.farBps - before.far),
+      Math.abs(spread - before.near),
+      Math.abs(longTna - before.tna) * 100
+    );
+    if (moved < LONG_END_TOLERANCE_BPS) break;
+  }
+  const cer = fitIndexed("CER", cerKnownDays, longEnd);
+  const dl = fitIndexed("DOLLAR_LINKED", a3500KnownDays, longEnd);
 
   /**
    * Tasa mensual implícita: la del REM corregida por el spread acumulado de la curva propia
@@ -601,8 +735,9 @@ function calibrate(input: ArsCalibrationInput): ArsMarketCalibration {
     liquid,
     monthly,
     longTerm,
-    marketLongEndSpreadBps: spreadIdentified ? spread : null,
+    marketLongEndSpread: spreadIdentified ? longEnd : null,
     longEndAnchorTickers: anchors,
+    extrapolatedTickers: [...cer.extrapolated, ...dl.extrapolated],
     indexationBasis,
     counts: { fixed: liquid.nodeCount, cer: cer.count, dl: dl.count, tamar: tamar.sampleCount },
     sources: {
