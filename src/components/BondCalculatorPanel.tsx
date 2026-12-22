@@ -31,6 +31,7 @@ import type {
   SensitivityMode,
   TickerOverride,
   UsdPriceBasis,
+  ArsYieldMetric,
   UsdYieldConvention,
 } from "@/types/turbonos";
 import {
@@ -50,6 +51,8 @@ import {
   formatShortDateAR,
 } from "@/lib/format";
 import { NumericInput } from "./NumericInput";
+import { historyDisplayForType, isArsNominalType } from "@/engine/yieldDisplay";
+import { ArsMetricToggle } from "./ArsMetricToggle";
 import { HistoricalYieldChart } from "./HistoricalYieldChart";
 
 interface BondCalculatorPanelProps {
@@ -63,6 +66,8 @@ interface BondCalculatorPanelProps {
   usdPriceBasis?: UsdPriceBasis;
   usdYieldConvention: UsdYieldConvention;
   onChangeUsdYieldConvention?: (conv: UsdYieldConvention) => void;
+  arsYieldMetric?: ArsYieldMetric;
+  onChangeArsYieldMetric?: (metric: ArsYieldMetric) => void;
   spreadVsCurveBps?: number | null;
   bondHistoryStats?: BondHistoryStats | null;
   bondHistorySeries?: HistoricalPoint[];
@@ -178,6 +183,8 @@ function BondCalculatorInner({
   usdPriceBasis = "mep",
   usdYieldConvention,
   onChangeUsdYieldConvention,
+  arsYieldMetric = "tna",
+  onChangeArsYieldMetric,
   spreadVsCurveBps = null,
   bondHistoryStats = null,
   bondHistorySeries,
@@ -249,8 +256,9 @@ function BondCalculatorInner({
               },
         nominalVN,
         usdYieldConvention: effectiveConvention,
+        arsYieldMetric,
       }),
-    [context, customInput, nominalVN, effectiveConvention]
+    [context, customInput, nominalVN, effectiveConvention, arsYieldMetric]
   );
 
   const sensitivityRows = useMemo(
@@ -288,6 +296,7 @@ function BondCalculatorInner({
   );
 
   const isSimulated = customInput !== null;
+  const historyDisplay = historyDisplayForType(bond.type, effectiveConvention, arsYieldMetric);
   const currency = snapshot.currency;
   const priceDecimals = currency === "USD" ? 2 : 2;
   const smallDecimals = currency === "USD" ? 4 : 2;
@@ -682,7 +691,7 @@ function BondCalculatorInner({
                       : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
-                  IAMC TEA
+                  TEA (IAMC)
                 </button>
                 <button
                   id="calc-conv-sa"
@@ -694,9 +703,20 @@ function BondCalculatorInner({
                       : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
-                  Bloomberg S.A.
+                  Semestral (Bloomberg)
                 </button>
               </div>
+            )}
+
+            {onChangeArsYieldMetric && isArsNominalType(bond.type) && currency === "ARS" && (
+              <ArsMetricToggle
+                value={arsYieldMetric}
+                onChange={(m) => {
+                  onChangeArsYieldMetric(m);
+                  if (customInput?.mode === "yield") setCustomInput(null);
+                }}
+                idPrefix="calc-ars"
+              />
             )}
 
             {isSimulated && (
@@ -945,6 +965,22 @@ function BondCalculatorInner({
                 {formatPct(snapshot.yieldSolved ? snapshot.temPct : null, 2)}
               </strong>
             </span>
+            {isArsNominalType(bond.type) && currency === "ARS" && (
+              <>
+                <span>
+                  TNA:{" "}
+                  <strong className="text-[var(--ink-secondary)]">
+                    {formatPct(snapshot.yieldSolved ? snapshot.tnaPct : null, 2)}
+                  </strong>
+                </span>
+                <span>
+                  TEA:{" "}
+                  <strong className="text-[var(--ink-secondary)]">
+                    {formatPct(snapshot.yieldSolved ? snapshot.yieldTeaPct : null, 2)}
+                  </strong>
+                </span>
+              </>
+            )}
             {snapshot.currentYieldPct !== null && (
               <span>
                 CY:{" "}
@@ -956,7 +992,7 @@ function BondCalculatorInner({
           </div>
           {isUsdBond && (
             <span className="font-mono text-[10px] text-[var(--ink-muted)]">
-              TEA {formatPct(snapshot.yieldSolved ? snapshot.yieldTeaPct : null, 2)} · S.A.{" "}
+              TEA {formatPct(snapshot.yieldSolved ? snapshot.yieldTeaPct : null, 2)} · Semestral{" "}
               {formatPct(snapshot.yieldSolved ? snapshot.yieldSaPct : null, 2)}
             </span>
           )}
@@ -1219,7 +1255,7 @@ function BondCalculatorInner({
                 <tr className="border-b border-[var(--border-hairline)] text-[10px] font-sans font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   {sensitivityMode === "yield" ? (
                     <>
-                      <th className="py-1.5 px-2 text-left">TIR</th>
+                      <th className="py-1.5 px-2 text-left">{snapshot.yieldLabel}</th>
                       <th className="py-1.5 px-2">Precio</th>
                       <th className="py-1.5 px-2">Según aprox.</th>
                       <th className="py-1.5 px-2">
@@ -1230,7 +1266,7 @@ function BondCalculatorInner({
                     <>
                       <th className="py-1.5 px-2 text-left">Precio</th>
                       <th className="py-1.5 px-2">Δ %</th>
-                      <th className="py-1.5 px-2">TIR</th>
+                      <th className="py-1.5 px-2">{snapshot.yieldLabel}</th>
                       <th className="py-1.5 px-2">Δ pb</th>
                       <th className="py-1.5 px-2">
                         Resultado s/ {formatCompactNominal(snapshot.nominalVN)}
@@ -1574,15 +1610,9 @@ function BondCalculatorInner({
           }
           backend={historyBackend}
           snapshotDays={historySnapshotDays}
-          metricLabel={
-            bond.type === "FIXED"
-              ? "TEM"
-              : bond.type === "CER"
-                ? "TIR Real"
-                : bond.type === "DOLLAR_LINKED"
-                  ? "TIR A3500"
-                  : "TIR TEA"
-          }
+          metricLabel={historyDisplay.label}
+          storedUnit={historyDisplay.storedUnit}
+          displayUnit={historyDisplay.displayUnit}
           singleMode
           defaultRange="3M"
         />

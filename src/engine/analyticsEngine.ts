@@ -1,5 +1,7 @@
 import { valuateBond } from "@/engine/dcfEngine";
+import { ARS_METRIC_LABEL, teaToUnit } from "@/engine/yieldDisplay";
 import type {
+  ArsYieldMetric,
   BondValuation,
   CrossCurveAnalytics,
   CrossCurveBondMetrics,
@@ -13,6 +15,7 @@ import type {
   RemDefaults,
   ScenarioAssumptions,
   SovereignCurveStats,
+  UsdYieldConvention,
 } from "@/types/turbonos";
 
 function median(values: number[]): number | null {
@@ -574,8 +577,12 @@ export function computeCrossCurveAnalytics(
   rem: RemDefaults,
   globalScenario: ScenarioAssumptions,
   valuationDateISO: string,
-  quotes?: Record<string, MarketQuote>
+  quotes?: Record<string, MarketQuote>,
+  /** Unidades de los titulares. Las curvas y métricas no cambian. */
+  display: { usd?: UsdYieldConvention; ars?: ArsYieldMetric } = {}
 ): CrossCurveAnalytics {
+  const usdUnit = display.usd ?? "tea";
+  const usdUnitText = usdUnit === "sa" ? "semestral" : "TEA";
   const valid = valuations.filter((v) => !v.isAnomalousQuote);
 
   const fixedVals = valid.filter((v) => v.bond.type === "FIXED");
@@ -888,24 +895,25 @@ export function computeCrossCurveAnalytics(
   const sovCount = sovVals.filter((v) => v.quote?.pctChange != null).length;
   const sovHeadline =
     sovereignStats.medianTirPct !== null
-      ? `TIR mediana ${fmtNumES(sovereignStats.medianTirPct, 2)}% · Spread Ley ARG/NY ${medianLegislationSpreadBps !== null ? `${Math.round(medianLegislationSpreadBps)} pb` : "—"}${sovCount > 0 ? ` · subieron ${sovUp} de ${sovCount}` : ""}`
+      ? `TIR mediana ${fmtNumES(teaToUnit(sovereignStats.medianTirPct, usdUnit), 2)}% ${usdUnitText} · Spread Ley ARG/NY ${medianLegislationSpreadBps !== null ? `${Math.round(medianLegislationSpreadBps)} pb` : "—"}${sovCount > 0 ? ` · subieron ${sovUp} de ${sovCount}` : ""}`
       : "Cargando cotizaciones soberanas en vivo…";
 
   const bopTirs = boprealVals
     .filter((v) => v.impliedTEA !== null)
-    .map((v) => v.impliedTEA!);
+    .map((v) => teaToUnit(v.impliedTEA!, usdUnit));
   const bopHeadline =
     bopTirs.length > 0
-      ? `Rinden entre ${fmtNumES(Math.min(...bopTirs), 2)}% y ${fmtNumES(Math.max(...bopTirs), 2)}% TEA · comparados contra curva Tesoro Ley ARG`
+      ? `Rinden entre ${fmtNumES(Math.min(...bopTirs), 2)}% y ${fmtNumES(Math.max(...bopTirs), 2)}% ${usdUnitText} · comparados contra curva Tesoro Ley ARG`
       : "Cargando cotizaciones BOPREAL en vivo…";
 
-  const fixedTems = fixedZeros
-    .filter((v) => v.impliedTEM !== null)
-    .map((v) => v.impliedTEM!);
+  const fixedUnit = display.ars ?? "tem";
+  const fixedRates = fixedZeros
+    .filter((v) => v.impliedTEA !== null)
+    .map((v) => teaToUnit(v.impliedTEA!, fixedUnit));
   const fixedUp = fixedZeros.filter((v) => (v.quote?.pctChange ?? 0) > 0).length;
   const fixedHeadline =
-    fixedTems.length > 0
-      ? `Curva en ${fmtNumES(Math.min(...fixedTems), 2)}%–${fmtNumES(Math.max(...fixedTems), 2)}% TEM · subieron ${fixedUp} de ${fixedZeros.length} letras`
+    fixedRates.length > 0
+      ? `Curva en ${fmtNumES(Math.min(...fixedRates), 2)}%–${fmtNumES(Math.max(...fixedRates), 2)}% ${ARS_METRIC_LABEL[fixedUnit]} · subieron ${fixedUp} de ${fixedZeros.length} letras`
       : "Cargando curva de LECAP y BONCAP en vivo…";
 
   const cerComp = cerVals.filter(
@@ -924,9 +932,10 @@ export function computeCrossCurveAnalytics(
         ? `Tramo largo rinde ${fmtNumES(median(cerLongTirs) ?? 0, 2)}% real sobre CER`
         : "Cargando curva CER en vivo…";
 
+  const tamarUnit = display.ars ?? "tea";
   const tamarTirs = tamarVals
     .filter((v) => v.impliedTEA !== null)
-    .map((v) => v.impliedTEA!);
+    .map((v) => teaToUnit(v.impliedTEA!, tamarUnit));
   const tamarBe = tamarVals
     .map((v) => ({
       tk: v.bond.ticker,
@@ -936,7 +945,7 @@ export function computeCrossCurveAnalytics(
     .slice(0, 3);
   const tamarHeadline =
     tamarTirs.length > 0
-      ? `Rinden entre ${fmtNumES(Math.min(...tamarTirs), 1)}% y ${fmtNumES(Math.max(...tamarTirs), 1)}% TEA${tamarBe.length > 0 ? ` · empate fija: ${tamarBe.map((x) => `${x.tk} ${fmtNumES(x.be, 1)}%`).join(" / ")}` : ""}`
+      ? `Rinden entre ${fmtNumES(Math.min(...tamarTirs), 1)}% y ${fmtNumES(Math.max(...tamarTirs), 1)}% ${ARS_METRIC_LABEL[tamarUnit]}${tamarBe.length > 0 ? ` · empate fija: ${tamarBe.map((x) => `${x.tk} ${fmtNumES(x.be, 1)}%`).join(" / ")}` : ""}`
       : "Cargando curva TAMAR en vivo…";
 
   const cerDualBe = dualVals

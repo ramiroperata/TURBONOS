@@ -11,7 +11,17 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { ArsMetricToggle } from "./ArsMetricToggle";
+import {
+  ARS_METRICS,
+  ARS_METRIC_LABEL,
+  displayYieldForBond,
+  historyDisplayForType,
+  teaToUnit,
+  usdYieldLabel,
+} from "@/engine/yieldDisplay";
 import type {
+  ArsYieldMetric,
   BondValuation,
   CorporateBondRow,
   CrossCurveAnalytics,
@@ -50,8 +60,10 @@ interface FamilyMonitorViewProps {
   provinciales: ProvincialBondItem[];
   usdPriceBasis: UsdPriceBasis;
   usdYieldConvention: UsdYieldConvention;
+  arsYieldMetric: ArsYieldMetric;
   onChangeUsdPriceBasis: (basis: UsdPriceBasis) => void;
   onChangeUsdYieldConvention: (conv: UsdYieldConvention) => void;
+  onChangeArsYieldMetric: (metric: ArsYieldMetric) => void;
   favorites: Set<string>;
   onToggleFavorite: (ticker: string) => void;
   tamarSpotTNA: number;
@@ -106,8 +118,10 @@ export function FamilyMonitorView({
   provinciales,
   usdPriceBasis,
   usdYieldConvention,
+  arsYieldMetric,
   onChangeUsdPriceBasis,
   onChangeUsdYieldConvention,
+  onChangeArsYieldMetric,
   favorites,
   onToggleFavorite,
   tamarSpotTNA,
@@ -315,7 +329,7 @@ export function FamilyMonitorView({
                   usdYieldConvention === "sa" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
                 }`}
               >
-                S.A.
+                Semestral
               </button>
             </div>
           </div>
@@ -467,15 +481,20 @@ export function FamilyMonitorView({
     })
     .sort((a, b) => a.daysToMaturity - b.daysToMaturity);
 
-  const primaryYield = (v: BondValuation): number | null => {
-    if (family === "SOBERANOS" || family === "BOPREAL") {
-      return usdYieldConvention === "sa" ? v.impliedTirSA : v.impliedTEA;
-    }
-    if (family === "FIXED") return v.impliedTEM;
-    if (family === "CER") return v.realTIR;
-    if (family === "DL") return v.usdOfficialTIR;
-    return v.impliedTEA;
-  };
+  const primaryYield = (v: BondValuation): number | null =>
+    displayYieldForBond(v, usdYieldConvention, arsYieldMetric).value;
+  const isPesoRate = family === "FIXED" || family === "TAMAR" || family === "DUAL";
+  const secondaryArsMetrics = ARS_METRICS.filter((m) => m !== arsYieldMetric);
+  const inUsdUnit = (teaPct: number | null) =>
+    teaPct === null ? null : teaToUnit(teaPct, usdYieldConvention);
+  const sovMedianTir = inUsdUnit(analytics.sovereignStats.medianTirPct);
+  const sovShortTir = inUsdUnit(analytics.sovereignStats.shortLegTirPct);
+  const sovLongTir = inUsdUnit(analytics.sovereignStats.longLegTirPct);
+  const historyDisplay = historyDisplayForType(
+    familyRows[0]?.bond.type ?? "HARD_DOLLAR",
+    usdYieldConvention,
+    arsYieldMetric
+  );
 
   const maxPrimaryYield = Math.max(
     0.01,
@@ -648,10 +667,18 @@ export function FamilyMonitorView({
                       usdYieldConvention === "sa" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
                     }`}
                   >
-                    S.A.
+                    Semestral
                   </button>
                 </div>
               </>
+            )}
+
+            {isPesoRate && (
+              <ArsMetricToggle
+                value={arsYieldMetric}
+                onChange={onChangeArsYieldMetric}
+                idPrefix="family-ars"
+              />
             )}
 
             {family === "CER" && (
@@ -710,6 +737,7 @@ export function FamilyMonitorView({
               valuations={valuations}
               analytics={analytics}
               usdYieldConvention={usdYieldConvention}
+              arsYieldMetric={arsYieldMetric}
               cerMode={cerMode}
               dlMode={dlMode}
               tamarSpotTNA={tamarSpotTNA}
@@ -732,24 +760,25 @@ export function FamilyMonitorView({
                   <th className="px-1.5 py-2 text-right">Precio</th>
                   <th className="px-1.5 py-2 text-right">Var.</th>
                   <th className="px-2 py-2 text-right">
-                    {family === "FIXED"
-                      ? "TEM"
+                    {isPesoRate
+                      ? `${ARS_METRIC_LABEL[arsYieldMetric]}${family === "FIXED" ? "" : " proy."}`
                       : family === "CER"
                         ? "TIR Real"
                         : family === "DL"
-                          ? "En USD"
-                          : family === "SOBERANOS" || family === "BOPREAL"
-                            ? usdYieldConvention === "sa"
-                              ? "TIR S.A."
-                              : "TIR TEA"
-                            : "TEA proy."}
+                          ? "TIR A3500"
+                          : usdYieldLabel(usdYieldConvention)}
                   </th>
 
                   {family === "FIXED" && (
                     <>
-                      <th className="px-1.5 py-2 text-right">TNA</th>
-                      <th className="px-1.5 py-2 text-right">TEA</th>
-                      <th className="px-1.5 py-2 text-right">Entre vtos</th>
+                      {secondaryArsMetrics.map((m) => (
+                        <th key={m} className="px-1.5 py-2 text-right">
+                          {ARS_METRIC_LABEL[m]}
+                        </th>
+                      ))}
+                      <th className="px-1.5 py-2 text-right" title="Tasa implícita hasta el próximo vencimiento, en TEM">
+                        Entre vtos (TEM)
+                      </th>
                     </>
                   )}
                   {family === "CER" && (
@@ -904,12 +933,16 @@ export function FamilyMonitorView({
 
                       {family === "FIXED" && (
                         <>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
-                            {v.impliedTNA !== null ? formatPct(v.impliedTNA, 1) : "—"}
-                          </td>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
-                            {v.impliedTEA !== null ? formatPct(v.impliedTEA, 1) : "—"}
-                          </td>
+                          {secondaryArsMetrics.map((metric) => (
+                            <td
+                              key={metric}
+                              className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]"
+                            >
+                              {v.impliedTEA !== null
+                                ? formatPct(teaToUnit(v.impliedTEA, metric), metric === "tem" ? 2 : 1)
+                                : "—"}
+                            </td>
+                          ))}
                           <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                             {m?.forwardToNextPct != null
                               ? formatPct(m.forwardToNextPct, 2)
@@ -1046,9 +1079,9 @@ export function FamilyMonitorView({
             </h3>
             <div className="grid grid-cols-2 gap-2.5 text-xs">
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
-                <div className="text-[10px] uppercase text-[var(--ink-muted)]">TIR Mediana</div>
+                <div className="text-[10px] uppercase text-[var(--ink-muted)]">{usdYieldLabel(usdYieldConvention)} mediana</div>
                 <div className="mt-0.5 font-mono text-base font-bold text-[var(--ink-primary)]">
-                  {formatPct(analytics.sovereignStats.medianTirPct, 2)}
+                  {formatPct(sovMedianTir, 2)}
                 </div>
               </div>
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
@@ -1074,13 +1107,13 @@ export function FamilyMonitorView({
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
                 <div className="text-[10px] uppercase text-[var(--ink-muted)]">Tramo Corto (&lt;2,5a)</div>
                 <div className="mt-0.5 font-mono text-base font-bold text-[var(--ink-primary)]">
-                  {formatPct(analytics.sovereignStats.shortLegTirPct, 2)}
+                  {formatPct(sovShortTir, 2)}
                 </div>
               </div>
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
                 <div className="text-[10px] uppercase text-[var(--ink-muted)]">Tramo Largo (≥2,5a)</div>
                 <div className="mt-0.5 font-mono text-base font-bold text-[var(--ink-primary)]">
-                  {formatPct(analytics.sovereignStats.longLegTirPct, 2)}
+                  {formatPct(sovLongTir, 2)}
                 </div>
               </div>
               <div
@@ -1090,17 +1123,17 @@ export function FamilyMonitorView({
                 <div className="text-[10px] uppercase text-[var(--ink-muted)]">Pendiente (largo − corto)</div>
                 <div
                   className={`mt-0.5 font-mono text-base font-bold ${
-                    analytics.sovereignStats.longLegTirPct !== null &&
-                    analytics.sovereignStats.shortLegTirPct !== null &&
-                    analytics.sovereignStats.longLegTirPct < analytics.sovereignStats.shortLegTirPct
+                    sovLongTir !== null &&
+                    sovShortTir !== null &&
+                    sovLongTir < sovShortTir
                       ? "text-rose-700"
                       : "text-[var(--ink-primary)]"
                   }`}
                 >
-                  {analytics.sovereignStats.longLegTirPct !== null && analytics.sovereignStats.shortLegTirPct !== null
-                    ? `${analytics.sovereignStats.longLegTirPct >= analytics.sovereignStats.shortLegTirPct ? "+" : ""}${Math.round(
-                        (analytics.sovereignStats.longLegTirPct - analytics.sovereignStats.shortLegTirPct) * 100
-                      )} pb${analytics.sovereignStats.longLegTirPct < analytics.sovereignStats.shortLegTirPct ? " · invertida" : ""}`
+                  {sovLongTir !== null && sovShortTir !== null
+                    ? `${sovLongTir >= sovShortTir ? "+" : ""}${Math.round(
+                        (sovLongTir - sovShortTir) * 100
+                      )} pb${sovLongTir < sovShortTir ? " · invertida" : ""}`
                     : "—"}
                 </div>
               </div>
@@ -1221,7 +1254,7 @@ export function FamilyMonitorView({
                   <th className="py-2 pl-3 pr-2 text-left">Bono</th>
                   <th className="px-2 py-2 text-right">Precio</th>
                   <th className="px-2 py-2 text-right">
-                    {family === "CER" ? "TIR Real" : "TIR"}
+                    {family === "CER" ? "TIR Real" : usdYieldLabel(usdYieldConvention)}
                   </th>
                   <th className="px-2 py-2 text-right">Duration</th>
                   <th className="px-2 py-2 text-right">−200 pb</th>
@@ -1343,15 +1376,9 @@ export function FamilyMonitorView({
             statsByTicker={historyData.statsByTicker}
             backend={historyData.backend}
             snapshotDays={historyData.snapshotDays}
-            metricLabel={
-              family === "FIXED"
-                ? "TEM"
-                : family === "CER"
-                  ? "TIR Real"
-                  : family === "DL"
-                    ? "En USD"
-                    : "TIR TEA"
-            }
+            metricLabel={historyDisplay.label}
+            storedUnit={historyDisplay.storedUnit}
+            displayUnit={historyDisplay.displayUnit}
             defaultRange="3M"
           />
         )}

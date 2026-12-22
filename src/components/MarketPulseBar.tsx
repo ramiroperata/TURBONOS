@@ -2,7 +2,9 @@
 
 import { memo, useState } from "react";
 import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
+import { ARS_METRIC_LABEL, displayYieldForBond, usdYieldLabel } from "@/engine/yieldDisplay";
 import type {
+  ArsYieldMetric,
   BondValuation,
   CaucionRates,
   LiveFxSnapshot,
@@ -63,6 +65,7 @@ function MarketPulseBarImpl({
   degradedCurves = [],
   feedMeta,
 }: MarketPulseBarProps) {
+  const usdUnitText = usdYieldConvention === "sa" ? "semestral" : "TEA";
   return (
     <section
       aria-label="Indicadores macro y cambiarios en vivo"
@@ -156,13 +159,13 @@ function MarketPulseBarImpl({
       <TickerDivider />
       <TickerItem
         label="ARG/NY"
-        title={`Spread mediana Ley Argentina vs Ley Nueva York (${usdYieldConvention.toUpperCase()})`}
+        title={`Spread mediana Ley Argentina vs Ley Nueva York (${usdUnitText})`}
         value={
           medianLegislationSpreadBps !== null
             ? `${medianLegislationSpreadBps > 0 ? "+" : ""}${Math.round(medianLegislationSpreadBps)} pb`
             : "—"
         }
-        sub={usdYieldConvention.toUpperCase()}
+        sub={usdUnitText}
         subClass="hidden 2xl:inline"
       />
       {feedMeta && (
@@ -328,6 +331,7 @@ function tileTone(pct: number | null | undefined): string {
 interface DailyHeatmapPanelProps {
   valuations: BondValuation[];
   usdYieldConvention: UsdYieldConvention;
+  arsYieldMetric: ArsYieldMetric;
   onOpenDetail: (ticker: string) => void;
   defaultOpen?: boolean;
 }
@@ -338,6 +342,7 @@ interface DailyHeatmapPanelProps {
 function DailyHeatmapPanelImpl({
   valuations,
   usdYieldConvention,
+  arsYieldMetric,
   onOpenDetail,
   defaultOpen = false,
 }: DailyHeatmapPanelProps) {
@@ -356,22 +361,8 @@ function DailyHeatmapPanelImpl({
   const activeBond =
     byTicker.get(selectedTicker) ?? sovTiles[0] ?? fixedTiles[0] ?? null;
 
-  const displayYieldFor = (
-    v: BondValuation
-  ): { label: string; value: number | null } => {
-    if (v.bond.type === "HARD_DOLLAR" || v.bond.type === "BOPREAL") {
-      return usdYieldConvention === "sa"
-        ? { label: "TIR S.A.", value: v.impliedTirSA }
-        : { label: "TIR TEA", value: v.impliedTEA };
-    }
-    if (v.bond.type === "FIXED") {
-      return { label: "TEM", value: v.impliedTEM };
-    }
-    if (v.bond.type === "CER") {
-      return { label: "TIR Real", value: v.realTIR };
-    }
-    return { label: "TEA", value: v.impliedTEA };
-  };
+  const displayYieldFor = (v: BondValuation) =>
+    displayYieldForBond(v, usdYieldConvention, arsYieldMetric);
 
   return (
     <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[var(--shadow-card)]">
@@ -395,7 +386,7 @@ function DailyHeatmapPanelImpl({
           <div className="space-y-2.5 lg:col-span-9">
             <div>
               <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                Soberanos en dólares ({usdYieldConvention === "sa" ? "S.A." : "TEA"})
+                Soberanos en dólares · {usdYieldLabel(usdYieldConvention)}
               </div>
               <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
                 {sovTiles.map((v) => {
@@ -430,7 +421,7 @@ function DailyHeatmapPanelImpl({
 
             <div>
               <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                LECAP y BONCAP (TEM)
+                LECAP y BONCAP ({ARS_METRIC_LABEL[arsYieldMetric]})
               </div>
               <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
                 {fixedTiles.map((v) => {
@@ -451,8 +442,8 @@ function DailyHeatmapPanelImpl({
                         {v.bond.ticker}
                       </div>
                       <div className="mt-0.5 font-mono text-[10px] tabular-nums opacity-85">
-                        {v.impliedTEM !== null
-                          ? `${formatNumberAR(v.impliedTEM, 2)}%`
+                        {displayYieldFor(v).value !== null
+                          ? `${formatNumberAR(displayYieldFor(v).value!, arsYieldMetric === "tem" ? 2 : 1)}%`
                           : `${v.daysToMaturity}d`}
                       </div>
                       <div className="font-mono text-[10px] font-semibold tabular-nums">

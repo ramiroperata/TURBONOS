@@ -113,7 +113,7 @@ describe("switch", () => {
       liveFx,
       sizingMode: "cash_neutral",
     })!;
-    expect(r.yieldMetricLabel).toBe("TIR TEA");
+    expect(r.yieldMetricLabel).toBe("TIR (TEA)");
     const sellTea = computeImpliedTEA(sellVal.projectedFlows, r.sellBidGross)!;
     const buyTea = computeImpliedTEA(buyVal.projectedFlows, r.buyAskGross)!;
     expect(r.yieldPickupGrossBps!).toBeCloseTo((buyTea - sellTea) * 100, 6);

@@ -16,8 +16,10 @@ import type {
   HistoricalPoint,
   HistoryApiResponse,
   HistoryRange,
+  YieldUnit,
 } from "@/types/turbonos";
 import { sliceSeriesByRange } from "@/engine/historyEngine";
+import { teaToUnit, unitToTea } from "@/engine/yieldDisplay";
 import { formatNumberAR, formatShortDateAR } from "@/lib/format";
 
 const LINE_COLORS = ["var(--ink-primary)", "#2563EB", "#0D9488", "#D97706"];
@@ -31,6 +33,9 @@ interface HistoricalYieldChartProps {
   backend: HistoryApiResponse["backend"];
   snapshotDays: number;
   metricLabel: string;
+  /** Unidad en que está guardada la serie y unidad en que se muestra. */
+  storedUnit?: YieldUnit;
+  displayUnit?: YieldUnit;
   singleMode?: boolean;
   defaultRange?: HistoryRange;
 }
@@ -44,6 +49,8 @@ export function HistoricalYieldChart({
   backend,
   snapshotDays,
   metricLabel,
+  storedUnit = "tea",
+  displayUnit = storedUnit,
   singleMode = false,
   defaultRange = "3M",
 }: HistoricalYieldChartProps) {
@@ -81,14 +88,18 @@ export function HistoricalYieldChart({
       const sliced = sliceSeriesByRange(seriesByTicker[tk] ?? [], range);
       for (const pt of sliced) {
         const row = byDate.get(pt.date) ?? { date: pt.date };
-        row[tk] = mode === "yield" ? pt.yieldPct : pt.spreadVsCurveBps;
+        const shownYield =
+          pt.yieldPct === null || storedUnit === displayUnit
+            ? pt.yieldPct
+            : teaToUnit(unitToTea(pt.yieldPct, storedUnit), displayUnit);
+        row[tk] = mode === "yield" ? shownYield : pt.spreadVsCurveBps;
         byDate.set(pt.date, row);
       }
     }
     return Array.from(byDate.values()).sort((a, b) =>
       String(a.date).localeCompare(String(b.date))
     );
-  }, [activeTickers, seriesByTicker, range, mode]);
+  }, [activeTickers, seriesByTicker, range, mode, storedUnit, displayUnit]);
 
   const provenanceText =
     backend === "kv_cron" && snapshotDays > 0

@@ -1,10 +1,12 @@
 import type {
+  ArsYieldMetric,
   BondValuation,
   CrossCurveAnalytics,
   CurvePoint,
   UsdPriceBasis,
 } from "@/types/turbonos";
 import { formatNumberAR } from "@/lib/format";
+import { ARS_METRIC_LABEL, teaToUnit, unitToTea } from "./yieldDisplay";
 
 export type CurveFamilyKey =
   | "SOBERANOS"
@@ -15,7 +17,7 @@ export type CurveFamilyKey =
   | "DUAL"
   | "DL";
 
-export type FixedYieldMetric = "tem" | "tea";
+export type FixedYieldMetric = ArsYieldMetric;
 
 export type CurveSimMode = "parallel" | "target";
 
@@ -127,9 +129,33 @@ export function matchesCurveFamily(
   }
 }
 
+/** Bandas y shocks cuando la curva se muestra en tasa mensual. */
+const MONTHLY_RATE_SHOCKS = {
+  band: 0.1,
+  shockMinBps: -150,
+  shockMaxBps: 150,
+  shockStepBps: 5,
+  shockPresetsBps: [-100, -50, -25, -10, 0, 50],
+};
+
+/** Familias que rinden una tasa nominal en pesos y admiten TNA / TEM / TEA. */
+export function isPesoRateFamily(family: CurveFamilyKey): boolean {
+  return family === "FIXED" || family === "TAMAR" || family === "DUAL";
+}
+
+/** Sin métrica explícita, cada familia usa la unidad en que se ajusta su curva. */
+function pesoUnit(family: CurveFamilyKey, metric?: FixedYieldMetric): FixedYieldMetric {
+  return metric ?? (family === "FIXED" ? "tem" : "tea");
+}
+
+/** true si la curva se muestra en TEM, donde los movimientos relevantes son de pocos pb. */
+export function isMonthlyRate(family: CurveFamilyKey, metric?: FixedYieldMetric): boolean {
+  return isPesoRateFamily(family) && pesoUnit(family, metric) === "tem";
+}
+
 export function getCurveFamilyMeta(
   family: CurveFamilyKey,
-  fixedMetric: FixedYieldMetric = "tem",
+  fixedMetric?: FixedYieldMetric,
   usdPriceBasis?: UsdPriceBasis
 ): CurveFamilyMeta {
   const usdBasisTag = usdPriceBasis
@@ -174,42 +200,32 @@ export function getCurveFamilyMeta(
         description:
           "Curva de bonos BCRA en dólares. Sensible a compresión de riesgo soberano y canje.",
       };
-    case "FIXED":
-      return fixedMetric === "tea"
-        ? {
-            key: "FIXED",
-            label: "Tasa Fija",
-            shortLabel: "Tasa Fija",
-            xAxisKind: "days",
-            xAxisLabel: "Plazo al vencimiento (días)",
-            yieldLabel: "TEA nominal",
-            yieldShortLabel: "TEA",
-            currency: "ARS",
-            band: 1.0,
-            shockMinBps: -1000,
-            shockMaxBps: 500,
-            shockStepBps: 50,
-            shockPresetsBps: [-500, -300, -200, -100, 0, 200],
-            description:
-              "LECAPs y BONCAPs en pesos. Alterná entre TEM y TEA para evaluar compresión de tasa.",
-          }
-        : {
-            key: "FIXED",
-            label: "Tasa Fija",
-            shortLabel: "Tasa Fija",
-            xAxisKind: "days",
-            xAxisLabel: "Plazo al vencimiento (días)",
-            yieldLabel: "TEM mensual",
-            yieldShortLabel: "TEM",
-            currency: "ARS",
-            band: 0.1,
-            shockMinBps: -150,
-            shockMaxBps: 150,
-            shockStepBps: 5,
-            shockPresetsBps: [-100, -50, -25, -10, 0, 50],
-            description:
-              "LECAPs y BONCAPs en pesos. Alterná entre TEM y TEA para evaluar compresión de tasa.",
-          };
+    case "FIXED": {
+      const unit = pesoUnit(family, fixedMetric);
+      return {
+        key: "FIXED",
+        label: "Tasa Fija",
+        shortLabel: "Tasa Fija",
+        xAxisKind: "days",
+        xAxisLabel: "Plazo al vencimiento (días)",
+        yieldLabel:
+          unit === "tna" ? "TNA (12 × TEM)" : unit === "tea" ? "TEA nominal" : "TEM mensual",
+        yieldShortLabel: ARS_METRIC_LABEL[unit],
+        currency: "ARS",
+        ...(unit === "tem"
+          ? MONTHLY_RATE_SHOCKS
+          : {
+              // En TNA la banda es la misma que en TEM (0,1 pp), por 12.
+              band: unit === "tna" ? 1.2 : 1.0,
+              shockMinBps: -1000,
+              shockMaxBps: 500,
+              shockStepBps: 50,
+              shockPresetsBps: [-500, -300, -200, -100, 0, 200],
+            }),
+        description:
+          "LECAPs y BONCAPs en pesos. Alterná entre TNA, TEM y TEA: es la misma tasa en otra unidad.",
+      };
+    }
     case "CER":
       return {
         key: "CER",
@@ -235,14 +251,18 @@ export function getCurveFamilyMeta(
         shortLabel: "TAMAR",
         xAxisKind: "days",
         xAxisLabel: "Plazo al vencimiento (días)",
-        yieldLabel: "TIR Implícita (TEA)",
-        yieldShortLabel: "TEA",
+        yieldLabel: `${ARS_METRIC_LABEL[pesoUnit(family, fixedMetric)]} proyectada`,
+        yieldShortLabel: ARS_METRIC_LABEL[pesoUnit(family, fixedMetric)],
         currency: "ARS",
-        band: 0.75,
-        shockMinBps: -800,
-        shockMaxBps: 400,
-        shockStepBps: 50,
-        shockPresetsBps: [-500, -300, -200, -100, 0, 200],
+        ...(isMonthlyRate(family, fixedMetric)
+          ? MONTHLY_RATE_SHOCKS
+          : {
+              band: 0.75,
+              shockMinBps: -800,
+              shockMaxBps: 400,
+              shockStepBps: 50,
+              shockPresetsBps: [-500, -300, -200, -100, 0, 200],
+            }),
         description:
           "Bonos a tasa variable TAMAR según el sendero proyectado del escenario activo.",
       };
@@ -253,14 +273,18 @@ export function getCurveFamilyMeta(
         shortLabel: "Duales",
         xAxisKind: "days",
         xAxisLabel: "Plazo al vencimiento (días)",
-        yieldLabel: "TIR Implícita (TEA)",
-        yieldShortLabel: "TEA",
+        yieldLabel: `${ARS_METRIC_LABEL[pesoUnit(family, fixedMetric)]} proyectada`,
+        yieldShortLabel: ARS_METRIC_LABEL[pesoUnit(family, fixedMetric)],
         currency: "ARS",
-        band: 0.75,
-        shockMinBps: -800,
-        shockMaxBps: 400,
-        shockStepBps: 50,
-        shockPresetsBps: [-500, -300, -200, -100, 0, 200],
+        ...(isMonthlyRate(family, fixedMetric)
+          ? MONTHLY_RATE_SHOCKS
+          : {
+              band: 0.75,
+              shockMinBps: -800,
+              shockMaxBps: 400,
+              shockStepBps: 50,
+              shockPresetsBps: [-500, -300, -200, -100, 0, 200],
+            }),
         description:
           "Bonos duales valuados según la pata ganadora bajo los supuestos vigentes.",
       };
@@ -286,27 +310,41 @@ export function getCurveFamilyMeta(
 }
 
 /**
- * El spread vs curva de tasa fija se mide sobre la curva de TEM. Si el gráfico muestra
- * TEA, el spread se pasa a pb de TEA: TEA(TEM) − TEA(TEM − spread). Mostrar pb de TEM
- * junto a TIRs en TEA lo subestimaba ~12 veces.
+ * El spread vs curva se mide en la unidad del ajuste (TEM en tasa fija, TEA en TAMAR y
+ * duales). Si el gráfico muestra otra, se pasa a pb de esa unidad: f(tasa) − f(tasa − spread).
+ * Mostrar pb de TEM junto a TIRs en TEA lo subestimaba ~12 veces.
  */
 function spreadInDisplayedMetric(
   v: BondValuation,
-  spreadTemBps: number | null,
-  metric: FixedYieldMetric
+  spreadBps: number | null,
+  family: CurveFamilyKey,
+  metric?: FixedYieldMetric
 ): number | null {
-  if (spreadTemBps === null || v.bond.type !== "FIXED" || metric === "tem") return spreadTemBps;
-  const tem = v.impliedTEM;
-  if (tem === null) return null;
-  const teaOf = (temPct: number) => (Math.pow(1 + temPct / 100, 365 / 30) - 1) * 100;
-  return (teaOf(tem) - teaOf(tem - spreadTemBps / 100)) * 100;
+  if (spreadBps === null || !isPesoRateFamily(family)) return spreadBps;
+  const fitUnit = pesoUnit(family);
+  const unit = pesoUnit(family, metric);
+  if (unit === fitUnit) return spreadBps;
+  if (v.impliedTEA === null) return null;
+  const onCurveTea = unitToTea(teaToUnit(v.impliedTEA, fitUnit) - spreadBps / 100, fitUnit);
+  return (teaToUnit(v.impliedTEA, unit) - teaToUnit(onCurveTea, unit)) * 100;
+}
+
+/** Tasa nominal en pesos del bono en la unidad mostrada. */
+function nominalYield(
+  v: BondValuation,
+  family: CurveFamilyKey,
+  metric?: FixedYieldMetric
+): number | null {
+  const unit = pesoUnit(family, metric);
+  if (unit === "tem" && v.impliedTEM !== null) return v.impliedTEM;
+  return v.impliedTEA !== null ? teaToUnit(v.impliedTEA, unit) : null;
 }
 
 export function buildFamilyCurveRows(
   valuations: BondValuation[],
   analytics: CrossCurveAnalytics,
   family: CurveFamilyKey,
-  fixedMetric: FixedYieldMetric = "tem"
+  fixedMetric?: FixedYieldMetric
 ): FamilyCurveRow[] {
   const rows: FamilyCurveRow[] = [];
 
@@ -328,13 +366,13 @@ export function buildFamilyCurveRows(
       yieldPct = v.impliedTEA;
     } else if (family === "FIXED") {
       x = v.daysToMaturity;
-      yieldPct = fixedMetric === "tem" ? v.impliedTEM : v.impliedTEA;
+      yieldPct = nominalYield(v, family, fixedMetric);
     } else if (family === "CER") {
       x = v.daysToMaturity;
       yieldPct = v.realTIR;
     } else if (family === "TAMAR" || family === "DUAL") {
       x = v.daysToMaturity;
-      yieldPct = v.impliedTEA;
+      yieldPct = nominalYield(v, family, fixedMetric);
     } else if (family === "DL") {
       x = v.daysToMaturity;
       yieldPct = v.usdOfficialTIR;
@@ -365,7 +403,8 @@ export function buildFamilyCurveRows(
       spreadBps: spreadInDisplayedMetric(
         v,
         analytics.metricsByTicker[v.bond.ticker]?.spreadVsCurveBps ?? null,
-        family === "FIXED" ? fixedMetric : "tem"
+        family,
+        fixedMetric
       ),
       modifiedDuration: v.modifiedDuration,
       daysToMaturity: v.daysToMaturity,
@@ -394,14 +433,14 @@ export function priceFlowsAtNominalTea(
 
 /**
  * Convierte la tasa nativa objetivo a TEA nominal para descontar `projectedFlows`,
- * usando la inversa exacta de `teaToTem` para Tasa Fija y la identidad exacta de Fisher
+ * usando la inversa exacta de la unidad mostrada en Tasa Fija, TAMAR y Duales y la identidad exacta de Fisher
  * para CER y Dólar Linked (manteniendo inflación / devaluación implícita del escenario).
  */
 export function repriceBondAtNativeYield(
   v: BondValuation,
   family: CurveFamilyKey,
   targetNativeYieldPct: number,
-  fixedMetric: FixedYieldMetric = "tem"
+  fixedMetric?: FixedYieldMetric
 ): number | null {
   if (!Number.isFinite(targetNativeYieldPct)) return null;
   const clampedTarget = Math.max(-50, targetNativeYieldPct);
@@ -409,25 +448,12 @@ export function repriceBondAtNativeYield(
   let nominalTeaPct: number | null = null;
   let baseNativePct: number | null = null;
 
-  if (
-    family === "SOBERANOS" ||
-    family === "BOPREAL" ||
-    family === "TAMAR" ||
-    family === "DUAL"
-  ) {
+  if (family === "SOBERANOS" || family === "BOPREAL") {
     baseNativePct = v.impliedTEA;
     nominalTeaPct = clampedTarget;
-  } else if (family === "FIXED") {
-    if (fixedMetric === "tem") {
-      baseNativePct = v.impliedTEM;
-      const rTem = clampedTarget / 100;
-      if (rTem > -0.95) {
-        nominalTeaPct = (Math.pow(1 + rTem, 365 / 30) - 1) * 100;
-      }
-    } else {
-      baseNativePct = v.impliedTEA;
-      nominalTeaPct = clampedTarget;
-    }
+  } else if (isPesoRateFamily(family)) {
+    baseNativePct = nominalYield(v, family, fixedMetric);
+    nominalTeaPct = unitToTea(clampedTarget, pesoUnit(family, fixedMetric));
   } else if (family === "CER") {
     baseNativePct = v.realTIR;
     if (
@@ -469,9 +495,10 @@ export function repriceBondAtNativeYield(
     baseNativePct !== null
   ) {
     const delta =
-      family === "FIXED" && fixedMetric === "tem"
-        ? (Math.pow(1 + clampedTarget / 100, 365 / 30) -
-            Math.pow(1 + baseNativePct / 100, 365 / 30))
+      isPesoRateFamily(family)
+        ? (unitToTea(clampedTarget, pesoUnit(family, fixedMetric)) -
+            unitToTea(baseNativePct, pesoUnit(family, fixedMetric))) /
+          100
         : (clampedTarget - baseNativePct) / 100;
     const conv = v.convexity ?? 0;
     const px =
@@ -487,7 +514,7 @@ export function simulateCurve(
   family: CurveFamilyKey,
   mode: CurveSimMode,
   value: number,
-  fixedMetric: FixedYieldMetric = "tem"
+  fixedMetric?: FixedYieldMetric
 ): CurveSimulationResult {
   const isActive = mode === "target" ? rows.length > 0 : Math.abs(value) >= 0.5;
 
@@ -573,9 +600,12 @@ export function simulateCurve(
 export function getFittedCurveLines(
   analytics: CrossCurveAnalytics,
   family: CurveFamilyKey,
-  fixedMetric: FixedYieldMetric = "tem"
+  fixedMetric?: FixedYieldMetric
 ): FittedCurveLines {
   const meta = getCurveFamilyMeta(family, fixedMetric);
+  const unit = pesoUnit(family, fixedMetric);
+  const fromTea = (points: CurvePoint[]) =>
+    unit === "tea" ? points : points.map((p) => ({ x: p.x, y: teaToUnit(p.y, unit) }));
   switch (family) {
     case "SOBERANOS":
       return {
@@ -594,11 +624,12 @@ export function getFittedCurveLines(
     case "FIXED":
       return {
         primary:
-          fixedMetric === "tem"
+          unit === "tem"
             ? analytics.fixedTemCurve.points
-            : analytics.fixedTeaCurve.points,
-        primaryLabel:
-          fixedMetric === "tem" ? "Curva Tasa Fija (TEM)" : "Curva Tasa Fija (TEA)",
+            : unit === "tea"
+              ? analytics.fixedTeaCurve.points
+              : analytics.fixedTemCurve.points.map((p) => ({ x: p.x, y: p.y * 12 })),
+        primaryLabel: `Curva Tasa Fija (${ARS_METRIC_LABEL[unit]})`,
         band: meta.band,
       };
     case "CER":
@@ -609,13 +640,13 @@ export function getFittedCurveLines(
       };
     case "TAMAR":
       return {
-        primary: analytics.tamarCurve.points,
+        primary: fromTea(analytics.tamarCurve.points),
         primaryLabel: "Curva TAMAR",
         band: meta.band,
       };
     case "DUAL":
       return {
-        primary: analytics.dualCurve.points,
+        primary: fromTea(analytics.dualCurve.points),
         primaryLabel: "Curva Duales",
         band: meta.band,
       };
@@ -660,7 +691,7 @@ export function buildFamilyCurveInsights(
   family: CurveFamilyKey,
   rows: FamilyCurveRow[],
   analytics: CrossCurveAnalytics,
-  fixedMetric: FixedYieldMetric = "tem",
+  fixedMetric?: FixedYieldMetric,
   usdPriceBasis?: UsdPriceBasis
 ): CurveInsightItem[] {
   const out: CurveInsightItem[] = [];

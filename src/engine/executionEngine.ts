@@ -242,8 +242,8 @@ export function simulateBondSwitch(params: {
       ? "TIR Real"
       : sellVal.bond.type === "DOLLAR_LINKED"
         ? "TIR A3500"
-        : "TIR TEA"
-    : "TIR TEA";
+        : "TIR (TEA)"
+    : "TIR (TEA)";
 
   // Misma familia: métrica propia (TIR real en CER, TIR A3500 en DL). Entre
   // familias distintas ambas patas en TEA nominal de los flujos proyectados: restar

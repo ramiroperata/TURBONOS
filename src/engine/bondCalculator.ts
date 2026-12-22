@@ -7,10 +7,16 @@ import {
   diffCalendarDays,
   resolveEffectiveScenario,
   selectMarketPrice,
-  semiannualYieldToTea,
   teaToSemiannualYield,
   teaToTem,
 } from "@/engine/dcfEngine";
+import {
+  ARS_METRIC_LABEL,
+  isArsNominalType,
+  teaToUnit,
+  unitToTea,
+  usdYieldLabel,
+} from "@/engine/yieldDisplay";
 import type {
   BondCalculatorSnapshot,
   BondCatalogItem,
@@ -29,7 +35,9 @@ import type {
   SensitivityMode,
   SensitivityRow,
   TickerOverride,
+  ArsYieldMetric,
   UsdYieldConvention,
+  YieldUnit,
 } from "@/types/turbonos";
 
 export interface CalculatorContext {
@@ -98,11 +106,12 @@ export function getSpeciesQuoteTicker(
 
 export function getYieldLabel(
   yieldMode: "tea" | "real_cer" | "usd_a3500",
-  convention: UsdYieldConvention
+  convention: YieldUnit
 ): string {
   if (yieldMode === "real_cer") return "TIR Real (CER + %)";
   if (yieldMode === "usd_a3500") return "TIR A3500 (%)";
-  return convention === "sa" ? "TIR S.A. (%)" : "TIR TEA (%)";
+  if (convention === "tna" || convention === "tem") return `${ARS_METRIC_LABEL[convention]} (%)`;
+  return `${usdYieldLabel(convention)} %`;
 }
 
 /**
@@ -434,14 +443,18 @@ export function computeCalculatorSnapshot(params: {
     | { inputMode: "yield"; displayYieldPct: number };
   nominalVN: number;
   usdYieldConvention: UsdYieldConvention;
+  /** Unidad para tasa fija, TAMAR y duales cotizados en pesos. */
+  arsYieldMetric?: ArsYieldMetric;
 }): BondCalculatorSnapshot {
-  const { context, input, nominalVN, usdYieldConvention } = params;
+  const { context, input, nominalVN, usdYieldConvention, arsYieldMetric = "tea" } = params;
   const safeNominal = Math.max(0, Number.isFinite(nominalVN) ? nominalVN : 0);
   const isUsdConventionApplicable =
     context.bond.type === "HARD_DOLLAR" || context.bond.type === "BOPREAL";
-  const effectiveConvention: UsdYieldConvention = isUsdConventionApplicable
+  const effectiveConvention: YieldUnit = isUsdConventionApplicable
     ? usdYieldConvention
-    : "tea";
+    : isArsNominalType(context.bond.type) && context.currency === "ARS"
+      ? arsYieldMetric
+      : "tea";
 
   let pricePer100: number;
   let yieldTeaPct: number;
@@ -454,10 +467,7 @@ export function computeCalculatorSnapshot(params: {
     yieldSolved = solved !== null && Number.isFinite(solved);
     yieldTeaPct = yieldSolved ? solved! : 0;
   } else {
-    const targetTea =
-      effectiveConvention === "sa"
-        ? semiannualYieldToTea(input.displayYieldPct)
-        : input.displayYieldPct;
+    const targetTea = unitToTea(input.displayYieldPct, effectiveConvention);
     yieldTeaPct = Math.max(-95, Math.min(500, targetTea));
     pricePer100 = Math.max(
       0.0001,
@@ -466,8 +476,7 @@ export function computeCalculatorSnapshot(params: {
   }
 
   const yieldSaPct = teaToSemiannualYield(yieldTeaPct);
-  const displayYieldPct =
-    effectiveConvention === "sa" ? yieldSaPct : yieldTeaPct;
+  const displayYieldPct = teaToUnit(yieldTeaPct, effectiveConvention);
   const temPct = teaToTem(yieldTeaPct);
   const tnaPct = temPct * 12;
 
@@ -544,7 +553,7 @@ export function computeSensitivityGrid(params: {
   const { snapshot, pricingFlows, mode, stepBps, stepPricePct } = params;
   if (!snapshot.yieldSolved) return [];
   const md = snapshot.modifiedDuration ?? 0;
-  const isSa = snapshot.yieldConvention === "sa";
+  const unit = snapshot.yieldConvention;
   const rows: SensitivityRow[] = [];
 
   for (let k = -4; k <= 4; k++) {
@@ -553,9 +562,7 @@ export function computeSensitivityGrid(params: {
       const safeStep = Math.max(1, Number.isFinite(stepBps) ? stepBps : 100);
       const deltaBps = k * safeStep;
       const scenarioDisplayYield = snapshot.displayYieldPct + deltaBps / 100;
-      const rawTea = isSa
-        ? semiannualYieldToTea(scenarioDisplayYield)
-        : scenarioDisplayYield;
+      const rawTea = unitToTea(scenarioDisplayYield, unit);
       const scenarioTeaPct = Math.max(-95, rawTea);
       const exactPrice = isBase
         ? snapshot.pricePer100
@@ -578,7 +585,7 @@ export function computeSensitivityGrid(params: {
         isBase,
         deltaBps,
         deltaPricePct: pnlPct,
-        yieldPct: isSa ? teaToSemiannualYield(scenarioTeaPct) : scenarioTeaPct,
+        yieldPct: teaToUnit(scenarioTeaPct, unit),
         yieldTeaPct: scenarioTeaPct,
         exactPrice,
         approxPrice,
@@ -599,9 +606,7 @@ export function computeSensitivityGrid(params: {
       const scenarioTeaPct =
         solveImpliedTeaForPricingFlows(pricingFlows, exactPrice) ??
         snapshot.yieldTeaPct;
-      const scenarioDisplayYield = isSa
-        ? teaToSemiannualYield(scenarioTeaPct)
-        : scenarioTeaPct;
+      const scenarioDisplayYield = teaToUnit(scenarioTeaPct, unit);
       const deltaBps = (scenarioDisplayYield - snapshot.displayYieldPct) * 100;
       const deltaTeaDecimal = (scenarioTeaPct - snapshot.yieldTeaPct) / 100;
       const approxPrice = Math.max(
@@ -653,7 +658,13 @@ export function computeReinvestmentScenarios(params: {
     snapshot.currency === "USD" ||
     snapshot.fxApplied !== null;
 
-  const presets = usesLowRates ? [0, 2, 4, 6] : [0, 15, 25, 35];
+  // En pesos las tasas de reinversión se leen en la misma unidad que la TIR mostrada.
+  const presetUnit: YieldUnit = snapshot.yieldConvention === "sa" ? "tea" : snapshot.yieldConvention;
+  const presets = usesLowRates
+    ? [0, 2, 4, 6]
+    : presetUnit === "tem"
+      ? [0, 1, 2, 3]
+      : [0, 15, 25, 35];
   const calcRow = (
     rPct: number,
     label: string,
@@ -670,10 +681,7 @@ export function computeReinvestmentScenarios(params: {
       terminalValuePer100 > 0
         ? (Math.pow(terminalValuePer100 / 100, 365 / T) - 1) * 100
         : -100;
-    const realizedYieldPct =
-      snapshot.yieldConvention === "sa"
-        ? teaToSemiannualYield(teaRealized)
-        : teaRealized;
+    const realizedYieldPct = teaToUnit(teaRealized, snapshot.yieldConvention);
 
     return {
       label,
@@ -687,10 +695,11 @@ export function computeReinvestmentScenarios(params: {
   const rows: ReinvestmentRow[] = [];
   if (!isBullet) {
     for (const rate of presets) {
-      if (Math.abs(rate - snapshot.yieldTeaPct) < 0.15) continue;
+      const rateTea = unitToTea(rate, presetUnit);
+      if (Math.abs(rateTea - snapshot.yieldTeaPct) < 0.15) continue;
       rows.push(
         calcRow(
-          rate,
+          rateTea,
           rate === 0 ? "lo guardás" : `lo ponés al ${rate}%`,
           false
         )
@@ -850,9 +859,7 @@ export function computeHorizonReturn(params: {
       indexGrowth !== null ? computeImpliedTEA(shifted, effectiveTarget / indexGrowth) : null;
     if (rawExitTea !== null) {
       exitImpliedYieldPct =
-        snapshot.yieldConvention === "sa"
-          ? teaToSemiannualYield(rawExitTea)
-          : rawExitTea;
+        teaToUnit(rawExitTea, snapshot.yieldConvention);
     }
   }
 

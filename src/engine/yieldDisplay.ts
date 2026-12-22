@@ -1,0 +1,125 @@
+import type {
+  ArsYieldMetric,
+  BondType,
+  BondValuation,
+  UsdYieldConvention,
+  YieldUnit,
+} from "@/types/turbonos";
+import { semiannualYieldToTea, teaToSemiannualYield, teaToTem } from "./dcfEngine";
+
+/**
+ * Unidades en que se muestra una misma tasa. El motor calcula y compara siempre en TEA;
+ * esto es solo presentación. TNA = 12 × TEM, igual que `impliedTNA` (Secretaría de Finanzas).
+ */
+export function teaToUnit(teaPct: number, unit: YieldUnit): number {
+  switch (unit) {
+    case "tem":
+      return teaToTem(teaPct);
+    case "tna":
+      return teaToTem(teaPct) * 12;
+    case "sa":
+      return teaToSemiannualYield(teaPct);
+    default:
+      return teaPct;
+  }
+}
+
+/** Inversa de `teaToUnit`. */
+export function unitToTea(valuePct: number, unit: YieldUnit): number {
+  switch (unit) {
+    case "tem":
+    case "tna": {
+      const tem = (unit === "tna" ? valuePct / 12 : valuePct) / 100;
+      return tem <= -0.95 ? -99 : (Math.pow(1 + tem, 365 / 30) - 1) * 100;
+    }
+    case "sa":
+      return semiannualYieldToTea(valuePct);
+    default:
+      return valuePct;
+  }
+}
+
+export const ARS_METRICS: ArsYieldMetric[] = ["tna", "tem", "tea"];
+
+export const ARS_METRIC_LABEL: Record<ArsYieldMetric, string> = {
+  tna: "TNA",
+  tem: "TEM",
+  tea: "TEA",
+};
+
+export function usdYieldLabel(convention: UsdYieldConvention): string {
+  return convention === "sa" ? "TIR (semestral)" : "TIR (TEA)";
+}
+
+/** Tipos que rinden una tasa nominal en pesos: los únicos a los que aplica TNA / TEM / TEA. */
+export function isArsNominalType(type: BondType): boolean {
+  return (
+    type === "FIXED" ||
+    type === "TAMAR" ||
+    type === "DUAL_CER_TAMAR" ||
+    type === "DUAL_TAMAR_DL"
+  );
+}
+
+/** Tasa principal de un bono con su etiqueta corta, en la unidad elegida para su moneda. */
+export function displayYieldForBond(
+  v: BondValuation,
+  usdConvention: UsdYieldConvention,
+  arsMetric: ArsYieldMetric
+): { value: number | null; label: string } {
+  if (isArsNominalType(v.bond.type)) {
+    return {
+      value: v.impliedTEA !== null ? teaToUnit(v.impliedTEA, arsMetric) : null,
+      label: ARS_METRIC_LABEL[arsMetric],
+    };
+  }
+  if (v.bond.type === "CER") return { value: v.realTIR, label: "TIR Real" };
+  if (v.bond.type === "DOLLAR_LINKED") return { value: v.usdOfficialTIR, label: "TIR A3500" };
+  return {
+    value: usdConvention === "sa" ? v.impliedTirSA : v.impliedTEA,
+    label: usdYieldLabel(usdConvention),
+  };
+}
+
+/**
+ * TIR de una punta (bid o ask), que el motor da en TEA nominal. CER y dólar linked quedan en
+ * TEA porque la punta incluye la inflación o la devaluación proyectada: no es su TIR real.
+ */
+export function sideYieldForBond(
+  type: BondType,
+  teaPct: number | null,
+  usdConvention: UsdYieldConvention,
+  arsMetric: ArsYieldMetric
+): { value: number | null; label: string } {
+  if (isArsNominalType(type)) {
+    return {
+      value: teaPct !== null ? teaToUnit(teaPct, arsMetric) : null,
+      label: ARS_METRIC_LABEL[arsMetric],
+    };
+  }
+  const unit = type === "HARD_DOLLAR" || type === "BOPREAL" ? usdConvention : "tea";
+  return { value: teaPct !== null ? teaToUnit(teaPct, unit) : null, label: usdYieldLabel(unit) };
+}
+
+/**
+ * Etiqueta y conversión para los históricos, que se guardan en TEM (tasa fija), TIR real (CER),
+ * TIR A3500 (dólar linked) y TEA (el resto).
+ */
+export function historyDisplayForType(
+  type: BondType,
+  usdConvention: UsdYieldConvention,
+  arsMetric: ArsYieldMetric
+): { label: string; storedUnit: YieldUnit; displayUnit: YieldUnit } {
+  if (type === "CER") return { label: "TIR Real", storedUnit: "tea", displayUnit: "tea" };
+  if (type === "DOLLAR_LINKED") {
+    return { label: "TIR A3500", storedUnit: "tea", displayUnit: "tea" };
+  }
+  if (isArsNominalType(type)) {
+    return {
+      label: type === "FIXED" ? ARS_METRIC_LABEL[arsMetric] : `${ARS_METRIC_LABEL[arsMetric]} proyectada`,
+      storedUnit: type === "FIXED" ? "tem" : "tea",
+      displayUnit: arsMetric,
+    };
+  }
+  return { label: usdYieldLabel(usdConvention), storedUnit: "tea", displayUnit: usdConvention };
+}

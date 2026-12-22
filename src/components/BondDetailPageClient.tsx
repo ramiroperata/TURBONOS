@@ -21,6 +21,7 @@ import {
   RefreshCw,
   Star,
 } from "lucide-react";
+import { sideYieldForBond } from "@/engine/yieldDisplay";
 import type {
   BondCatalogItem,
   CalculatorSpecies,
@@ -33,6 +34,7 @@ import type {
   RofexApiResponse,
   TickerOverride,
   UsdPriceBasis,
+  ArsYieldMetric,
   UsdYieldConvention,
 } from "@/types/turbonos";
 import {
@@ -133,6 +135,7 @@ export function BondDetailPageClient({
   const [historyData, setHistoryData] = useState<HistoryApiResponse | null>(null);
   const [usdYieldConvention, setUsdYieldConvention] =
     useState<UsdYieldConvention>("tea");
+  const [arsYieldMetric, setArsYieldMetric] = useState<ArsYieldMetric>("tna");
   const [rawQuotes, setQuotes] = useState<Record<string, MarketQuote>>({});
   // Completa especies C (Cable) sin cotización derivándolas de la D por canje.
   const quotes = useMemo(
@@ -358,6 +361,8 @@ export function BondDetailPageClient({
   }
 
   const { bond, displayCurrency, quote } = valuation;
+  const sideYield = (teaPct: number | null) =>
+    sideYieldForBond(bond.type, teaPct, usdYieldConvention, arsYieldMetric);
   const isFav = favorites.has(bond.ticker);
   const spreadVsCurveBps =
     analytics.metricsByTicker[bond.ticker]?.spreadVsCurveBps ?? null;
@@ -586,8 +591,8 @@ export function BondDetailPageClient({
               </span>
             </div>
             <div className="mt-1.5 font-mono text-[10px] text-[var(--ink-muted)]">
-              Prof. {formatCompactVolume(quote?.bidSize)} VN · TIR{" "}
-              {formatPct(valuation.impliedTeaBid, 2)}
+              Prof. {formatCompactVolume(quote?.bidSize)} VN · {sideYield(valuation.impliedTeaBid).label}{" "}
+              {formatPct(sideYield(valuation.impliedTeaBid).value, 2)}
             </div>
           </div>
 
@@ -624,8 +629,8 @@ export function BondDetailPageClient({
               </span>
             </div>
             <div className="mt-1.5 font-mono text-[10px] text-[var(--ink-muted)]">
-              Prof. {formatCompactVolume(quote?.askSize)} VN · TIR{" "}
-              {formatPct(valuation.impliedTeaAsk, 2)}
+              Prof. {formatCompactVolume(quote?.askSize)} VN · {sideYield(valuation.impliedTeaAsk).label}{" "}
+              {formatPct(sideYield(valuation.impliedTeaAsk).value, 2)}
             </div>
           </div>
         </div>
@@ -644,6 +649,8 @@ export function BondDetailPageClient({
           usdPriceBasis={usdPriceBasis}
           usdYieldConvention={usdYieldConvention}
           onChangeUsdYieldConvention={setUsdYieldConvention}
+          arsYieldMetric={arsYieldMetric}
+          onChangeArsYieldMetric={setArsYieldMetric}
           spreadVsCurveBps={spreadVsCurveBps}
           bondHistoryStats={historyData?.statsByTicker[bond.ticker] ?? null}
           bondHistorySeries={historyData?.seriesByTicker[bond.ticker]}
