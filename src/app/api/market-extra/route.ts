@@ -10,7 +10,7 @@ import type {
 } from "@/types/turbonos";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { buildCaucionRates, fetchCaucionRows } from "@/lib/caucionesData";
-import { readIolEnv } from "@/lib/iolClient";
+import { isIolLive } from "@/lib/iolClient";
 import { fetchIolQuotes } from "@/lib/iolQuotes";
 import { mergeProviderQuotes } from "@/lib/priceFeedResilience";
 import { withRateLimit } from "@/lib/rateLimit";
@@ -93,7 +93,7 @@ async function handleGet() {
     fetchJson("https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais/ultimo"),
     fetchJson("https://data912.com/live/arg_stocks"),
     fetchUstCurve(today),
-    readIolEnv() ? fetchIolQuotes("corporate") : null,
+    isIolLive() ? fetchIolQuotes("corporate") : null,
   ]);
 
   const data912Corp =

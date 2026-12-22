@@ -1,3 +1,5 @@
+import { getMarketSessionAR } from "@/lib/calendarAR";
+
 /**
  * Cliente de la API de IOL (https://api.iolinversiones.com) limitado a precios.
  *
@@ -46,6 +48,14 @@ export function readIolEnv(): IolEnv | null {
   const password = process.env.IOL_PASSWORD;
   if (!username || !password) return null;
   return { username, password };
+}
+
+/**
+ * IOL configurado y con la rueda abierta. Fuera de rueda IOL devuelve las órdenes que
+ * quedaron en el libro, con puntas muy abiertas; Data912 conserva las del cierre.
+ */
+export function isIolLive(now: Date = new Date()): boolean {
+  return readIolEnv() !== null && getMarketSessionAR(now) === "OPEN";
 }
 
 async function postToken(body: Record<string, string>): Promise<Response> {

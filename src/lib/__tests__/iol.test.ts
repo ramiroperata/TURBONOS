@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isAuthorized } from "@/lib/appAccess";
-import { __resetIolClient, fetchIol, readIolEnv } from "@/lib/iolClient";
+import { __resetIolClient, fetchIol, isIolLive, readIolEnv } from "@/lib/iolClient";
 import { fetchIolBook, fetchIolQuotes, normalizeIolRow } from "@/lib/iolQuotes";
 
 const row = (symbol: string, bid: number | null, ask: number | null, last: number | null) => ({
@@ -73,6 +73,18 @@ afterEach(() => {
 const logins = () => calls.filter((c) => c.url.pathname === "/auth/token");
 
 describe("activación", () => {
+  it("se usa solo con la rueda abierta", () => {
+    const at = (time: string) => isIolLive(new Date(`${time}:00-03:00`));
+    expect(at("2026-12-21T10:59")).toBe(false);
+    expect(at("2026-12-21T11:00")).toBe(true);
+    expect(at("2026-12-21T16:59")).toBe(true);
+    expect(at("2026-12-21T17:00")).toBe(false);
+    expect(at("2026-12-20T12:00")).toBe(false);
+    expect(at("2026-12-25T12:00")).toBe(false);
+    vi.stubEnv("IOL_PASSWORD", "");
+    expect(at("2026-12-21T12:00")).toBe(false);
+  });
+
   it("alcanza con las credenciales: la contraseña de la app es opcional", () => {
     vi.stubEnv("APP_PASSWORD", "");
     expect(readIolEnv()).not.toBeNull();

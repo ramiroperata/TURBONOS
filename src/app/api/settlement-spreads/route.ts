@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { computeQuoteMid } from "@/lib/quoteMid";
-import { readIolEnv } from "@/lib/iolClient";
+import { isIolLive } from "@/lib/iolClient";
 import { fetchIolBook } from "@/lib/iolQuotes";
 import { fetchPrimaryMarketData } from "@/lib/primaryClient";
 import {
@@ -88,7 +88,7 @@ async function fetchIolSettlementLegs(ticker: string): Promise<{
   ci: SettlementLegQuote | null;
   t24: SettlementLegQuote | null;
 } | null> {
-  if (!readIolEnv()) return null;
+  if (!isIolLive()) return null;
   const fetchLeg = async (settlement: "CI" | "24hs") => {
     const book = await fetchIolBook(ticker, settlement);
     return book ? buildLeg(book.bids[0]?.price ?? null, book.asks[0]?.price ?? null, null) : null;
