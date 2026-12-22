@@ -27,6 +27,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { buildBarAxis } from "@/lib/axisTicks";
 import type {
   CurveCalibrationReport,
   BondCatalogItem,
@@ -92,6 +93,8 @@ interface StrategiesViewProps {
   onChangeCustomTargetFx12m: (val: number | null) => void;
   onSelectBond: (ticker: string) => void;
   marketExtra?: MarketExtraApiResponse | null;
+  /** Riesgo país publicado o, sin él, la estimación en vivo. */
+  embiBps?: number | null;
   valuationDateISO?: string;
   /** ONs corporativas con TIR (para el ranking de TIR neta). */
   corporateRows?: CorporateBondRow[];
@@ -172,6 +175,7 @@ export function StrategiesView({
   onChangeCustomTargetFx12m,
   onSelectBond,
   marketExtra = null,
+  embiBps = null,
   valuationDateISO = new Date().toISOString().slice(0, 10),
   corporateRows = [],
   defaultExecutionPricingMode = "executable",
@@ -217,6 +221,15 @@ export function StrategiesView({
     });
   }, [valuations, sellTicker, buyTicker, nominalSellVN, executionCosts, liveFx, sizingMode]);
 
+  const beiAxis = useMemo(
+    () => buildBarAxis(analytics.beiRows.slice(0, 16).flatMap((r) => [r.beiMonthlyPct, r.scenarioAvgIpcMonthlyPct])),
+    [analytics]
+  );
+  const devalAxis = useMemo(
+    () => buildBarAxis(analytics.devalRows.flatMap((r) => [r.impliedDevalMonthlyPct, r.scenarioAvgDevalMonthlyPct])),
+    [analytics]
+  );
+
   const simSellVal = valuations.find((v) => v.bond.ticker === sellTicker) ?? null;
   const simBuyVal = valuations.find((v) => v.bond.ticker === buyTicker) ?? null;
 
@@ -234,14 +247,16 @@ export function StrategiesView({
         valuations,
         quotes: quotes ?? {},
         strategies: analytics,
-        embiBps: marketExtra?.embiBps ?? null,
+        embiBps,
+        embiIsEstimate: marketExtra?.embiBps == null,
         canjePct: liveFx.canjePct,
         caucion7dTna: marketExtra?.caucion.d7Tna ?? null,
         caucion30dTna: marketExtra?.caucion.d30Tna ?? null,
         caucionTakerMarginPct,
         thresholds: signalThresholdOverrides,
+        costPerLegPct: oneWayCostBps(executionCosts) / 100,
       }),
-    [valuations, quotes, analytics, marketExtra, liveFx.canjePct, caucionTakerMarginPct, signalThresholdOverrides]
+    [valuations, quotes, analytics, marketExtra, embiBps, liveFx.canjePct, caucionTakerMarginPct, signalThresholdOverrides, executionCosts]
   );
 
   const topSwitches = useMemo(
@@ -473,7 +488,9 @@ export function StrategiesView({
                       }}
                       tickLine={false}
                       axisLine={false}
-                      tickFormatter={(v: number) => `${formatNumberAR(v, 1)}%`}
+                      domain={beiAxis.domain}
+                      ticks={beiAxis.ticks}
+                      tickFormatter={(v: number) => `${formatNumberAR(v, beiAxis.decimals)}%`}
                     />
                     <Tooltip
                       content={({ active, payload }) => {
@@ -660,7 +677,9 @@ export function StrategiesView({
                       }}
                       tickLine={false}
                       axisLine={false}
-                      tickFormatter={(v: number) => `${formatNumberAR(v, 1)}%`}
+                      domain={devalAxis.domain}
+                      ticks={devalAxis.ticks}
+                      tickFormatter={(v: number) => `${formatNumberAR(v, devalAxis.decimals)}%`}
                     />
                     <Tooltip
                       content={({ active, payload }) => {

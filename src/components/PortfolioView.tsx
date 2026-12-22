@@ -324,7 +324,7 @@ export function PortfolioView({
           </div>
           <div className="mt-1 text-lg font-bold" style={{ color: pnlColor(ledger.totalPnlUsd) }}>
             {ledger.openCostUsd > 0 || ledger.realizedPnlUsd !== 0 || totalCollectedUsd > 0
-              ? `${ledger.totalPnlUsd >= 0 ? "+" : ""}US$${formatNumberAR(ledger.totalPnlUsd, 0)}`
+              ? formatMoney(ledger.totalPnlUsd, "USD", true, 0)
               : "—"}
           </div>
           <div className="font-sans text-[10px] text-[var(--ink-secondary)]">
@@ -340,7 +340,7 @@ export function PortfolioView({
             style={{ color: pnlColor(ledger.realizedPnlUsd) }}
             title="Ventas y amortizaciones cobradas contra su costo proporcional"
           >
-            Real. {ledger.realizedPnlUsd >= 0 ? "+" : ""}US${formatNumberAR(ledger.realizedPnlUsd, 0)}
+            Real. {formatMoney(ledger.realizedPnlUsd, "USD", true, 0)}
           </div>
           <div className="text-[10.5px] text-[var(--ink-secondary)]">
             Cup. US${formatNumberAR(ledger.collectedCouponsUsd, 0)}
@@ -462,12 +462,12 @@ export function PortfolioView({
                         </td>
                         <td className="px-1.5 py-2 text-right" style={{ color: pnlColor(h.unrealizedPnlArs) }}>
                           {h.unrealizedPnlArs !== null
-                            ? `${h.unrealizedPnlArs >= 0 ? "+" : ""}$${formatNumberAR(h.unrealizedPnlArs, 0)}`
+                            ? formatMoney(h.unrealizedPnlArs, "ARS", true, 0)
                             : "—"}
                         </td>
                         <td className="px-1.5 py-2 text-right font-semibold" style={{ color: pnlColor(h.unrealizedPnlUsd) }}>
                           {h.unrealizedPnlUsd !== null
-                            ? `${h.unrealizedPnlUsd >= 0 ? "+" : ""}US$${formatNumberAR(h.unrealizedPnlUsd, 0)}`
+                            ? formatMoney(h.unrealizedPnlUsd, "USD", true, 0)
                             : "—"}
                           {h.unrealizedPnlUsdPct !== null && (
                             <span className="block text-[10px]">
@@ -951,10 +951,10 @@ export function PortfolioView({
                       <tr key={sc.id} title={sc.description}>
                         <td className="py-2 pl-3 pr-2 font-sans font-semibold text-[var(--ink-primary)]">{sc.label}</td>
                         <td className="px-2 py-2 text-right" style={{ color: pnlColor(sc.pnlArs) }}>
-                          {sc.pnlArs >= 0 ? "+" : ""}${formatNumberAR(sc.pnlArs, 0)}
+                          {formatMoney(sc.pnlArs, "ARS", true, 0)}
                         </td>
                         <td className="px-2 py-2 text-right" style={{ color: pnlColor(sc.pnlUsd) }}>
-                          {sc.pnlUsd >= 0 ? "+" : ""}US${formatNumberAR(sc.pnlUsd, 0)}
+                          {formatMoney(sc.pnlUsd, "USD", true, 0)}
                         </td>
                         <td className="px-2 py-2 text-right font-bold" style={{ color: pnlColor(sc.pnlPct) }}>
                           {formatPct(sc.pnlPct, 2, true)}
@@ -990,7 +990,8 @@ export function PortfolioView({
                     : "Sin pata en pesos"}
                 </div>
                 <p className="mt-1 text-[11px] text-[var(--ink-secondary)]">
-                  Exposición en ARS sin indexación FX: US${formatNumberAR(risk.hedges.arsExposureUsdEq, 0)} eq.
+                  Exposición en pesos que no acompaña al dólar (de los duales con pata dólar, solo la
+                  parte sin cubrir): US${formatNumberAR(risk.hedges.arsExposureUsdEq, 0)} eq.
                   {risk.hedges.dlrSymbol && risk.hedges.dlrPrice
                     ? ` vía ${risk.hedges.dlrSymbol} ($${formatNumberAR(risk.hedges.dlrPrice, 1)}).`
                     : "."}
@@ -1006,7 +1007,7 @@ export function PortfolioView({
                     : "—"}
                 </div>
                 <p className="mt-1 text-[11px] text-[var(--ink-secondary)]">
-                  Equivalente nominal para neutralizar duración USD (el short local es ilíquido; preferí rotación interna).
+                  Bono líquido de duration parecida que neutraliza la tuya (el short local es ilíquido; preferí rotación interna).
                 </p>
               </div>
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3">

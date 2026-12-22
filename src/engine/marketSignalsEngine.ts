@@ -4,6 +4,7 @@ import type {
   HistoricalPoint,
   MarketQuote,
 } from "@/types/turbonos";
+import { hasTwoSidedBook, isUnreliableQuote } from "@/lib/quoteMid";
 import { priceChangeAtYield } from "./dcfEngine";
 
 /**
@@ -134,8 +135,19 @@ export interface LegislationSpreadRow {
   percentile: number | null;
   historyPoints: number;
   signal: LegislationSignal;
-  /** Ganancia de nominales del swap sugerido, neta de costos por punta (en %). */
+  /**
+   * Ganancia de nominales del swap sugerido, neta de costos por punta (en %). Vende a la
+   * punta compradora y compra a la vendedora; sin libro completo usa el precio de referencia.
+   */
   nominalGainPct: number | null;
+  /** Alguna de las dos patas no tiene un precio operable: el spread es informativo. */
+  isUnreliable: boolean;
+}
+
+/** Precio al que se puede vender (bid) o comprar (ask); sin libro sano, el de referencia. */
+function executablePrice(v: BondValuation, side: "sell" | "buy"): number | null {
+  if (v.quote && hasTwoSidedBook(v.quote)) return side === "sell" ? v.quote.bid : v.quote.ask;
+  return v.marketPrice;
 }
 
 /**
@@ -203,6 +215,7 @@ export function computeLegislationSpreads(params: {
         ? (hist.filter((x) => x < tirSpreadBps).length / hist.length) * 100
         : null;
 
+    const isUnreliable = isUnreliableQuote(a.quoteQuality) || isUnreliableQuote(n.quoteQuality);
     const signal: LegislationSignal =
       tirSpreadBps === null
         ? "neutral"
@@ -214,8 +227,8 @@ export function computeLegislationSpreads(params: {
 
     const nominalGainPct =
       signal === "to_ny"
-        ? netNominalSwapGainPct(pa, pn, costPerLegPct)
-        : netNominalSwapGainPct(pn, pa, costPerLegPct);
+        ? netNominalSwapGainPct(executablePrice(a, "sell") ?? pa, executablePrice(n, "buy") ?? pn, costPerLegPct)
+        : netNominalSwapGainPct(executablePrice(n, "sell") ?? pn, executablePrice(a, "buy") ?? pa, costPerLegPct);
 
     rows.push({
       arg,
@@ -228,6 +241,7 @@ export function computeLegislationSpreads(params: {
       historyPoints: hist.length,
       signal,
       nominalGainPct,
+      isUnreliable,
     });
   }
   return rows;
@@ -308,6 +322,10 @@ export interface ImpliedFxRow {
   cclVsMedianPct: number | null;
   /** Volumen operado en pesos de la especie ARS (para juzgar si el precio es ejecutable). */
   volumeArs: number | null;
+  /** Pesos que se pagan hoy por cada dólar: compra al ask en pesos y vende al bid en D. */
+  mepBuy: number | null;
+  /** Pesos que se cobran hoy por cada dólar: compra al ask en D y vende al bid en pesos. */
+  mepSell: number | null;
 }
 
 export interface ImpliedFxDispersion {
@@ -318,8 +336,16 @@ export interface ImpliedFxDispersion {
   priciestMep: string | null;
   cheapestCcl: string | null;
   priciestCcl: string | null;
-  /** Diferencia entre el MEP más caro y el más barato (en %). */
+  /** Diferencia entre el MEP más caro y el más barato (en %), a precios de referencia. */
   mepRangePct: number | null;
+  /** Especie con el dólar MEP más barato para comprar a puntas reales. */
+  bestBuyMep: { ticker: string; mep: number } | null;
+  /** Especie que mejor paga el dólar MEP a puntas reales. */
+  bestSellMep: { ticker: string; mep: number } | null;
+  /** Cuánto se ahorra comprando por la más barata en vez de AL30 (en %), a puntas reales. */
+  buySavingVsAl30Pct: number | null;
+  /** Resultado bruto de comprar por la más barata y vender por la que mejor paga (en %). */
+  roundTripPct: number | null;
 }
 
 /**
@@ -346,7 +372,18 @@ export function computeImpliedFxDispersion(
     if (mep === null && ccl === null) continue;
     const volumeArs =
       qArs?.volume !== null && qArs?.volume !== undefined ? (qArs.volume * pArs) / 100 : null;
-    rows.push({ ticker: bond.ticker, mep, ccl, mepVsMedianPct: null, cclVsMedianPct: null, volumeArs });
+    const bookArs = hasTwoSidedBook(qArs) ? qArs! : null;
+    const bookD = qD && !qD.isDerived && hasTwoSidedBook(qD) ? qD : null;
+    rows.push({
+      ticker: bond.ticker,
+      mep,
+      ccl,
+      mepVsMedianPct: null,
+      cclVsMedianPct: null,
+      volumeArs,
+      mepBuy: bookArs && bookD ? bookArs.ask! / bookD.bid! : null,
+      mepSell: bookArs && bookD ? bookArs.bid! / bookD.ask! : null,
+    });
   }
 
   // Descartar valores absurdos (feeds cruzados o desactualizados): ±15% de la mediana bruta.
@@ -375,7 +412,17 @@ export function computeImpliedFxDispersion(
   const mepRangePct =
     mepVals.length >= 2 ? (Math.max(...mepVals) / Math.min(...mepVals) - 1) * 100 : null;
 
+  const buyable = clean.filter((r) => r.mep !== null && r.mepBuy !== null);
+  const bestBuy = buyable.length > 0 ? buyable.reduce((b, r) => (r.mepBuy! < b.mepBuy! ? r : b)) : null;
+  const sellable = clean.filter((r) => r.mep !== null && r.mepSell !== null);
+  const bestSell = sellable.length > 0 ? sellable.reduce((b, r) => (r.mepSell! > b.mepSell! ? r : b)) : null;
+  const al30Buy = buyable.find((r) => r.ticker === "AL30")?.mepBuy ?? null;
+
   return {
+    bestBuyMep: bestBuy ? { ticker: bestBuy.ticker, mep: bestBuy.mepBuy! } : null,
+    bestSellMep: bestSell ? { ticker: bestSell.ticker, mep: bestSell.mepSell! } : null,
+    buySavingVsAl30Pct: bestBuy && al30Buy !== null ? (1 - bestBuy.mepBuy! / al30Buy) * 100 : null,
+    roundTripPct: bestBuy && bestSell ? (bestSell.mepSell! / bestBuy.mepBuy! - 1) * 100 : null,
     rows: clean.sort((a, b) => (a.mep ?? Infinity) - (b.mep ?? Infinity)),
     medianMep,
     medianCcl,

@@ -55,6 +55,23 @@ export function interpolateUstYield(
   return last.yieldPct;
 }
 
+/**
+ * Vida promedio (años) ponderada por capital: el plazo con el que se lee el Treasury en un
+ * G-spread. En un bullet es el vencimiento; en un amortizable, el plazo medio de devolución.
+ */
+export function weightedAverageLife(
+  flows: Array<{ daysFromSettlement: number; principal: number }>
+): number | null {
+  let principal = 0;
+  let weighted = 0;
+  for (const f of flows) {
+    if (f.daysFromSettlement <= 0 || !(f.principal > 0)) continue;
+    principal += f.principal;
+    weighted += (f.principal * f.daysFromSettlement) / 365;
+  }
+  return principal > 0 ? weighted / principal : null;
+}
+
 export function computeSovereignUstSpreads(
   valuations: BondValuation[],
   ustCurve: UstCurvePoint[],
@@ -67,9 +84,9 @@ export function computeSovereignUstSpreads(
       usdYieldConvention === "sa" ? val.impliedTirSA : val.impliedTEA;
     if (bondYield === null || val.isAnomalousQuote) continue;
     const yrs =
-      val.modifiedDuration !== null && val.modifiedDuration > 0
-        ? val.modifiedDuration
-        : Math.max(0.25, val.daysToMaturity / 365);
+      weightedAverageLife(
+        val.projectedFlows.map((f) => ({ daysFromSettlement: f.daysFromSettlement, principal: f.nominalPrincipal }))
+      ) ?? Math.max(0.25, val.daysToMaturity / 365);
     // El Treasury se publica semestral: se compara en la misma convención que la TIR del bono.
     const ustSa = interpolateUstYield(ustCurve, yrs);
     const ustYieldPct = usdYieldConvention === "sa" ? ustSa : semiannualToTeaPct(ustSa);
@@ -85,14 +102,18 @@ export function computeSovereignUstSpreads(
 function buildCorporateFlows(
   item: CorporateBondItem,
   settlementDate: string
-): { flows: Array<{ daysFromSettlement: number; nominalAmount: number }>; residual: number } {
+): {
+  flows: Array<{ daysFromSettlement: number; nominalAmount: number; principal: number }>;
+  residual: number;
+} {
   let residual = 0;
   const flows = corporateContractualCashflows(item, settlementDate).flatMap((cf) => {
     const { adjustedPaymentDate, recordDate } = computeFlowRecordDates(cf.date, item);
     const days = diffCalendarDays(settlementDate, adjustedPaymentDate);
     if (days <= 0 || settlementDate > recordDate) return [];
     residual += cf.amortization ?? 0;
-    return [{ daysFromSettlement: days, nominalAmount: (cf.interest ?? 0) + (cf.amortization ?? 0) }];
+    const principal = cf.amortization ?? 0;
+    return [{ daysFromSettlement: days, nominalAmount: (cf.interest ?? 0) + principal, principal }];
   });
   return { flows, residual };
 }
@@ -111,6 +132,9 @@ function evalCurveAt(curve: CurveFitResult | undefined, x: number): number | nul
   }
   return null;
 }
+
+/** Spread bid-ask máximo para tomar el punto medio de una ON; por encima manda el último operado. */
+const CORPORATE_MAX_BOOK_SPREAD = 0.035;
 
 export function computeCorporateBondsRows(params: {
   catalog: CorporateBondItem[];
@@ -148,9 +172,19 @@ export function computeCorporateBondsRows(params: {
         corpQuotes[item.ticker] ??
         null;
       const displayTicker = quote?.ticker ?? preferredTicker;
-      const price = quote?.last ?? quote?.mid ?? quote?.ask ?? quote?.bid ?? null;
       const bid = quote?.bid ?? null;
       const ask = quote?.ask ?? null;
+      const bookSpread =
+        bid !== null && ask !== null && bid > 0 && ask > bid ? (ask - bid) / ((ask + bid) / 2) : null;
+      // Con puntas razonables manda el punto medio: el último puede ser de hace horas o días.
+      const hasTightBook = bookSpread !== null && bookSpread <= CORPORATE_MAX_BOOK_SPREAD;
+      const price = (hasTightBook ? quote?.mid : quote?.last) ?? quote?.last ?? quote?.mid ?? null;
+      const priceWarning =
+        price === null || hasTightBook
+          ? null
+          : bookSpread === null
+            ? "Sin las dos puntas: precio del último operado"
+            : `Puntas abiertas (${(bookSpread * 100).toFixed(1).replace(".", ",")}%): precio del último operado`;
       const spreadPct =
         bid !== null && ask !== null && ask > 0
           ? ((ask - bid) / ask) * 100
@@ -190,14 +224,15 @@ export function computeCorporateBondsRows(params: {
           ).modifiedDuration;
           const refYield =
             usdYieldConvention === "sa" ? impliedTirSaPct : impliedTirTeaPct;
-          const yrs = modifiedDuration ?? Math.max(0.25, flows[flows.length - 1].daysFromSettlement / 365);
+          const yrs = weightedAverageLife(flows) ?? Math.max(0.25, flows[flows.length - 1].daysFromSettlement / 365);
           // Los rendimientos del Tesoro de EE.UU. son semestrales (bond-equivalent):
           // se comparan en la misma convención que la TIR de la ON.
           const ustSa = interpolateUstYield(ustCurve, yrs);
           const ust = usdYieldConvention === "sa" ? ustSa : semiannualToTeaPct(ustSa);
           spreadOverUstBps = Math.round((refYield - ust) * 100);
 
-          const sovNy = evalCurveAt(sovereignNyCurve, yrs);
+          // La curva soberana está en duration: se la lee a la duration de la ON.
+          const sovNy = evalCurveAt(sovereignNyCurve, modifiedDuration ?? yrs);
           if (sovNy !== null) {
             spreadVsSovereignNyBps = Math.round((impliedTirTeaPct - sovNy) * 100);
           }
@@ -218,6 +253,7 @@ export function computeCorporateBondsRows(params: {
         modifiedDuration,
         spreadOverUstBps,
         spreadVsSovereignNyBps,
+        priceWarning,
       };
     })
     .sort((a, b) => (b.volumeArsM ?? 0) - (a.volumeArsM ?? 0));

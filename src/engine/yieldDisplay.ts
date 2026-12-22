@@ -121,5 +121,6 @@ export function historyDisplayForType(
       displayUnit: arsMetric,
     };
   }
-  return { label: usdYieldLabel(usdConvention), storedUnit: "tea", displayUnit: usdConvention };
+  // Los cierres se guardan siempre en MEP, aunque la pantalla esté en cable.
+  return { label: `${usdYieldLabel(usdConvention)} MEP`, storedUnit: "tea", displayUnit: usdConvention };
 }

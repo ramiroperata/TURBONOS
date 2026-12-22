@@ -1,4 +1,4 @@
-import { takerCaucionTna } from "@/engine/leverageEngine";
+import { computeCaucionCft, DEFAULT_LEVERAGE, takerCaucionTna } from "@/engine/leverageEngine";
 import { isUnreliableQuote } from "@/lib/quoteMid";
 import { DEFAULT_SIGNAL_THRESHOLDS, resolveSignalThresholds } from "@/lib/scenarioLimits";
 import type {
@@ -59,6 +59,8 @@ export interface StrategySignalInputs {
   quotes: Record<string, MarketQuote>;
   strategies: StrategiesAnalytics;
   embiBps: number | null;
+  /** El riesgo país es la estimación en vivo de la app, no el dato publicado. */
+  embiIsEstimate?: boolean;
   canjePct: number | null;
   caucion7dTna: number | null;
   caucion30dTna: number | null;
@@ -68,6 +70,8 @@ export interface StrategySignalInputs {
   quoteQualityByTicker?: Record<string, QuoteQuality>;
   /** Overrides parciales de los umbrales (se validan con sanitizeSignalThresholds). */
   thresholds?: Partial<SignalThresholds>;
+  /** Costo por punta (%) de los swaps entre bonos; el mismo que usan los paneles. */
+  costPerLegPct?: number;
 }
 
 const QUALITY_LABEL: Record<QuoteQuality["status"], string> = {
@@ -131,14 +135,14 @@ export function signalThresholdLabel(id: string, T: SignalThresholds): string {
     case "canje":
       return `Alto ≥ ${fmt(T.canjeHighPct, 2)}% · Bajo ≤ ${fmt(T.canjeLowPct, 2)}%`;
     case "mep_especies":
-      return `Rango de MEP ≥ ${fmt(T.mepDispersionGoPct, 2)}%`;
+      return `Ahorro vs AL30 ≥ ${fmt(T.mepDispersionGoPct, 2)}%`;
     case "carry":
       return `Margen vs escenario ≥ ${fmt(T.carryMarginGoPct)} pp`;
     case "caucion":
       return `Spread vs caución ≥ ${fmt(T.leverageSpreadGoPct)} pp`;
     case "cer_fija":
     case "dl":
-      return `Ventaja al vencimiento ≥ ${fmt(T.rotationMinEdgePct)}% en 2 o más plazos`;
+      return `Ventaja al vencimiento ≥ ${fmt(T.rotationMinEdgePct)}% en 2 o más plazos de hasta 2 años`;
     default:
       return "Escenario vs mercado (sin umbral fijo)";
   }
@@ -147,6 +151,7 @@ export function signalThresholdLabel(id: string, T: SignalThresholds): string {
 interface RotationVote {
   ticker: string;
   maturityDate: string;
+  daysToMaturity: number;
   /** Ventaja acumulada hasta el vencimiento (%), siempre positiva. */
   edgePct: number;
 }
@@ -198,7 +203,12 @@ function tallyRotation(
     if (!votes || r.side === null) continue;
     const prev = best[r.side].get(r.maturityDate);
     if (!prev || edgePct > prev.edgePct) {
-      best[r.side].set(r.maturityDate, { ticker: r.ticker, maturityDate: r.maturityDate, edgePct });
+      best[r.side].set(r.maturityDate, {
+        ticker: r.ticker,
+        maturityDate: r.maturityDate,
+        daysToMaturity: r.daysToMaturity,
+        edgePct,
+      });
     }
   }
   const sorted = (m: Map<string, RotationVote>) => [...m.values()].sort((a, b) => b.edgePct - a.edgePct);
@@ -210,9 +220,16 @@ function tallyRotation(
   };
 }
 
-/** Un lado gana si junta al menos 2 plazos y más del doble que el otro. */
+/**
+ * Plazo hasta el que un voto cuenta para dar la señal. Más allá, la inflación y el dólar salen
+ * del supuesto de largo plazo del escenario y casi no hay tasa fija contra la cual comparar.
+ */
+const ROTATION_SIGNAL_MAX_DAYS = 730;
+
+/** Un lado gana si junta al menos 2 plazos de hasta 2 años y más del doble que el otro. */
 function isClearRotation(side: RotationVote[], other: RotationVote[]): boolean {
-  return side.length >= 2 && side.length > other.length * 2;
+  const near = side.filter((v) => v.daysToMaturity <= ROTATION_SIGNAL_MAX_DAYS);
+  return near.length >= 2 && side.length > other.length * 2;
 }
 
 function rotationStatus(tally: RotationTally, clear: boolean, anyVote: boolean): SignalStatus {
@@ -267,7 +284,7 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
     family: "Direccional",
     status:
       embiBps === null ? "nodata" : embiBps >= T.embiGo ? "go" : embiBps >= T.embiOff ? "watch" : "off",
-    metric: embiBps === null ? "EMBI sin dato" : `EMBI ${Math.round(embiBps)} pb`,
+    metric: embiBps === null ? "EMBI sin dato" : `EMBI ${Math.round(embiBps)} pb${inputs.embiIsEstimate ? " (estimado en vivo)" : ""}`,
     trigger: `Entrar con EMBI ≥ ${T.embiGo} pb; con < ${T.embiOff} pb el potencial se agota y queda carry.`,
     action:
       embiBps !== null && embiBps >= T.embiGo
@@ -318,7 +335,7 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
   });
 
   // 4. Arbitraje de legislación
-  const leg = computeLegislationSpreads({ valuations });
+  const leg = computeLegislationSpreads({ valuations, costPerLegPct: inputs.costPerLegPct });
   const legDirty = (r: { arg: string; ny: string }) => dirtyBond(r.arg) ?? dirtyBond(r.ny);
   const legDirtyTicker = (r: { arg: string; ny: string }) => (dirtyBond(r.arg) ? r.arg : r.ny);
   const blockedLegs = leg.filter((r) => r.signal !== "neutral" && legDirty(r) !== null);
@@ -340,8 +357,9 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
           : blockedLegs.length > 0
             ? "watch"
             : "off",
+    // Un par con precio malo no frena la señal de otro que cotiza bien.
     qualityNote:
-      blockedLegs.length > 0
+      blockedLegs.length > 0 && toArg.length === 0 && toNy.length === 0
         ? `Pares con precio no confiable: ${blockedLegs
             .map((r) => qualityText(legDirtyTicker(r), legDirty(r)!))
             .join("; ")}.`
@@ -351,7 +369,7 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
         ? "Sin pares AL/GD"
         : leg
             .map((r) =>
-              `${r.arg}−${r.ny} ${r.tirSpreadBps !== null ? `${Math.round(r.tirSpreadBps)} pb` : "—"}`
+              `${r.arg}−${r.ny} ${r.tirSpreadBps !== null ? `${Math.round(r.tirSpreadBps)} pb` : "—"}${legDirty(r) !== null ? " (no operable)" : ""}`
             )
             .join(" · "),
     trigger: `Spread de TIR ARG − NY ≥ ${LEGISLATION_THRESHOLDS.toArgBps} pb: sumar nominales en Ley ARG. ≤ ${LEGISLATION_THRESHOLDS.toNyBps} pb: pasar a Ley NY.`,
@@ -391,7 +409,7 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
     risk: "Restricciones cambiarias (90 días cruzados y parking para personas jurídicas), poca profundidad en especies C.",
   });
 
-  // 6. Dispersión de MEP implícito
+  // 6. Dólar MEP más barato, a puntas reales
   const usdCatalog = valuations.map((v) => v.bond);
   const fx = computeImpliedFxDispersion(quotes, usdCatalog);
   out.push({
@@ -399,20 +417,25 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
     name: "Dolarizar por la especie más barata",
     family: "Valor relativo",
     qualityNote: (() => {
-      const bad = [fx.cheapestMep, fx.priciestMep]
+      const bad = [fx.bestBuyMep?.ticker]
         .filter((t): t is string => typeof t === "string")
         .map((t) => ({ t, q: qualityOfQuote(t) }))
         .filter((x): x is { t: string; q: QuoteQuality } => x.q !== undefined && isUnreliableQuote(x.q));
       return bad.length > 0 ? `Especies con precio no confiable: ${bad.map((x) => qualityText(x.t, x.q)).join("; ")}.` : undefined;
     })(),
-    status: fx.mepRangePct === null ? "nodata" : fx.mepRangePct >= T.mepDispersionGoPct ? "go" : "off",
+    status:
+      fx.buySavingVsAl30Pct === null ? "nodata" : fx.buySavingVsAl30Pct >= T.mepDispersionGoPct ? "go" : "off",
     metric:
-      fx.mepRangePct === null ? "Pocas especies con precio" : `Rango de MEP implícito ${fmt(fx.mepRangePct, 2)}%`,
-    trigger: `Diferencia ≥ ${T.mepDispersionGoPct}% entre el MEP más caro y el más barato.`,
+      fx.bestBuyMep === null || fx.buySavingVsAl30Pct === null
+        ? "Pocas especies con puntas"
+        : `MEP más barato $${fmt(fx.bestBuyMep.mep, 2)} por ${fx.bestBuyMep.ticker} (${fmt(fx.buySavingVsAl30Pct, 2)}% menos que AL30)`,
+    trigger: `Comprar al ask en pesos y vender al bid en D sale ≥ ${T.mepDispersionGoPct}% más barato que por AL30.`,
     action:
-      fx.cheapestMep && fx.priciestMep
-        ? `Comprar dólares por ${fx.cheapestMep}, venderlos por ${fx.priciestMep} (chequear volumen).`
-        : "—",
+      fx.bestBuyMep === null || fx.buySavingVsAl30Pct === null
+        ? "—"
+        : fx.buySavingVsAl30Pct >= T.mepDispersionGoPct
+          ? `Comprar dólares por ${fx.bestBuyMep.ticker} en vez de AL30 (chequear volumen).`
+          : "AL30 ya da un dólar casi tan barato como cualquier otra especie: no vale la pena cambiar de bono.",
     horizon: "Intradiario",
     risk: "Legging risk y especies con poco volumen.",
   });
@@ -485,12 +508,12 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
       strategies.beiRows.length === 0
         ? "Sin breakevens"
         : `${cerVotes.indexed.length} plazos favorecen CER · ${cerVotes.fixed.length} favorecen Fija (de ${cerVotes.eligible} con precio confiable)`,
-    trigger: `Inflación del escenario vs breakeven de mercado (Fisher): ventaja al vencimiento ≥ ${fmt(T.rotationMinEdgePct)}% en al menos 2 plazos, y del mismo lado.`,
+    trigger: `Inflación del escenario vs breakeven de mercado (Fisher): ventaja al vencimiento ≥ ${fmt(T.rotationMinEdgePct)}% en al menos 2 plazos de hasta 2 años, y del mismo lado.`,
     action:
       cerLead.length === 0
         ? "La diferencia no cubre costos y ruido de precios en ningún plazo: no rotar."
         : !cerClear
-          ? `Sin un lado claro: ${rotationList([...cerVotes.indexed, ...cerVotes.fixed])}. Mirá la tabla de breakevens antes de rotar.`
+          ? `Sin un lado claro hasta 2 años: ${rotationList([...cerVotes.indexed, ...cerVotes.fixed])}. Mirá la tabla de breakevens antes de rotar.`
           : cerLead === cerVotes.indexed
             ? `El escenario espera más inflación que la que paga la Fija: CER en ${rotationList(cerLead)}.`
             : `El breakeven exige más inflación que la del escenario: Tasa Fija en los plazos de ${rotationList(cerLead)}.`,
@@ -515,7 +538,7 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
       strategies.devalRows.length === 0
         ? "Sin bonos DL"
         : `${dlVotes.indexed.length} plazos favorecen DL · ${dlVotes.fixed.length} favorecen Fija (de ${dlVotes.eligible} con precio confiable)`,
-    trigger: `Devaluación del escenario mayor a la implícita (Fija vs DL): ventaja al vencimiento ≥ ${fmt(T.rotationMinEdgePct)}% en al menos 2 plazos, y del mismo lado.`,
+    trigger: `Devaluación del escenario mayor a la implícita (Fija vs DL): ventaja al vencimiento ≥ ${fmt(T.rotationMinEdgePct)}% en al menos 2 plazos de hasta 2 años, y del mismo lado.`,
     action: dlClear
       ? `La devaluación implícita luce baja: cubrirse con ${rotationList(dlVotes.indexed)}.`
       : dlVotes.indexed.length > 0
@@ -536,7 +559,15 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
   const caucionDays = caucion30dTna !== null ? 30 : 7;
   const fundingTea =
     caucionTna !== null
-      ? tnaToTea(takerCaucionTna(caucionTna, inputs.caucionTakerMarginPct), caucionDays)
+      ? tnaToTea(
+          computeCaucionCft({
+            caucionTnaPct: caucionTna,
+            takerMarginPct: inputs.caucionTakerMarginPct,
+            brokerTnaPct: DEFAULT_LEVERAGE.brokerTnaPct,
+            guaranteeFeePct30d: DEFAULT_LEVERAGE.guaranteeFeePct30d,
+          }),
+          caucionDays
+        )
       : null;
   const levSpread = bestFixed && fundingTea !== null ? bestFixed.impliedTEA! - fundingTea : null;
   out.push({
@@ -547,8 +578,8 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
     metric:
       levSpread === null
         ? "Sin caución o Fija"
-        : `${bestFixed!.quoteTicker} ${fmt(bestFixed!.impliedTEA!)}% TEA vs caución tomadora ${fmt(fundingTea!)}% TEA (${levSpread > 0 ? "+" : ""}${fmt(levSpread)} pp)`,
-    trigger: `TEA del activo supera el costo de la caución tomadora por ≥ ${T.leverageSpreadGoPct} pp (antes de comisiones y gastos de garantía).`,
+        : `${bestFixed!.quoteTicker} ${fmt(bestFixed!.impliedTEA!)}% TEA vs costo total de caución ${fmt(fundingTea!)}% TEA (${levSpread > 0 ? "+" : ""}${fmt(levSpread)} pp)`,
+    trigger: `TEA del activo supera el costo total de la caución (tasa tomadora, comisión, garantía e IVA) por ≥ ${T.leverageSpreadGoPct} pp.`,
     action:
       levSpread !== null && levSpread >= T.leverageSpreadGoPct
         ? "Spread positivo, pero solo para cuentas sofisticadas: ≤ 1,5x–2x y stress de aforo antes de entrar."
@@ -636,7 +667,7 @@ export function buildPreTradeChecklist(params: {
       sSp !== "ARS" && bSp !== "ARS" && sSp !== bSp
         ? `Mezclás especie ${sSp} con ${bSp}: la diferencia de TIR incluye el canje.`
         : usdInvolved && (sSp === "D" || bSp === "D") && canjePct !== null && canjePct > 2
-          ? `TIRs en MEP con canje ${canjePct.toFixed(2)}%: no las compares con el EMBI.`
+          ? `TIRs en MEP con canje ${fmt(canjePct, 2)}%: no las compares con el EMBI.`
           : `Venta en ${sSp}, compra en ${bSp}.`,
   });
 
@@ -677,8 +708,8 @@ export function buildPreTradeChecklist(params: {
     status: cuts.length > 0 ? "warn" : "ok",
     detail:
       [
-        `${sellVal.bond.ticker}: VR ${sRes !== undefined ? `${sRes.toFixed(0)}%` : "—"}, paridad ${sellVal.parityPct !== null ? sellVal.parityPct.toFixed(1) + "%" : "—"}`,
-        `${buyVal.bond.ticker}: VR ${bRes !== undefined ? `${bRes.toFixed(0)}%` : "—"}, paridad ${buyVal.parityPct !== null ? buyVal.parityPct.toFixed(1) + "%" : "—"}`,
+        `${sellVal.bond.ticker}: VR ${sRes !== undefined ? `${sRes.toFixed(0)}%` : "—"}, paridad ${sellVal.parityPct !== null ? `${fmt(sellVal.parityPct, 1)}%` : "—"}`,
+        `${buyVal.bond.ticker}: VR ${bRes !== undefined ? `${bRes.toFixed(0)}%` : "—"}, paridad ${buyVal.parityPct !== null ? `${fmt(buyVal.parityPct, 1)}%` : "—"}`,
       ].join(" · ") + (cuts.length > 0 ? `. Corte cerca: ${cuts.join("; ")}.` : ". Sin cortes en los próximos 5 hábiles."),
   });
 
@@ -742,7 +773,7 @@ export function buildPreTradeChecklist(params: {
     id: "costos",
     question: "¿La ganancia supera el costo total ida y vuelta?",
     status: result.netPvGainPct <= 0 ? "fail" : result.netPvGainPct < frictionPct ? "warn" : "ok",
-    detail: `Ganancia neta de valor ${result.netPvGainPct.toFixed(2)}% vs fricción ${frictionPct.toFixed(2)}% (comisiones + derechos + bid-ask).${
+    detail: `Ganancia neta de valor ${fmt(result.netPvGainPct, 2)}% vs fricción ${fmt(frictionPct, 2)}% (comisiones + derechos + bid-ask).${
       result.yieldPickupNetBps !== null ? ` Pickup neto ${Math.round(result.yieldPickupNetBps)} pb.` : ""
     }`,
   });

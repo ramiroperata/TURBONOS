@@ -84,16 +84,11 @@ export function VolumeView({
                   <th className="py-2 pr-2 text-left">Familia</th>
                   <th className="py-2 px-2 text-right">Miles de M $</th>
                   <th className="py-2 px-2 text-right">Share</th>
-                  <th
-                    className="py-2 pl-2 text-right"
-                    title={
-                      familyAvgIsReference
-                        ? "Promedio de referencia estático: todavía no hay 5 ruedas reales guardadas."
-                        : "Promedio real de las últimas 20 ruedas guardadas."
-                    }
-                  >
-                    × normal{familyAvgIsReference ? " (ref.)" : ""}
-                  </th>
+                  {!familyAvgIsReference && (
+                    <th className="py-2 pl-2 text-right" title="Contra el promedio real de las últimas 20 ruedas guardadas.">
+                      × normal
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
@@ -114,9 +109,11 @@ export function VolumeView({
                     <td className="py-2 px-2 text-right text-[var(--ink-muted)]">
                       {formatPct(fam.shareExAl30Pct, 1)}
                     </td>
-                    <td className="py-2 pl-2 text-right text-[var(--ink-secondary)] font-semibold">
-                      {fmtRelVol(fam.volumeArsM, familyAvgVolume20d?.[fam.key])}
-                    </td>
+                    {!familyAvgIsReference && (
+                      <td className="py-2 pl-2 text-right text-[var(--ink-secondary)] font-semibold">
+                        {fmtRelVol(fam.volumeArsM, familyAvgVolume20d?.[fam.key])}
+                      </td>
+                    )}
                   </tr>
                 ))}
 
@@ -126,7 +123,7 @@ export function VolumeView({
                     {formatNumberAR(analytics.totalExAl30ArsM / 1000, 0)}
                   </td>
                   <td className="py-2 px-2 text-right">100,0%</td>
-                  <td className="py-2 pl-2 text-right text-[var(--ink-muted)]">—</td>
+                  {!familyAvgIsReference && <td className="py-2 pl-2 text-right text-[var(--ink-muted)]">—</td>}
                 </tr>
 
                 <tr className="bg-[var(--surface-muted)]">
@@ -147,9 +144,11 @@ export function VolumeView({
                   <td className="py-2 px-2 text-right text-[11px] text-[var(--ink-muted)] align-top">
                     {formatPct(analytics.al30ShareOfGrandTotalPct, 1)} tot.
                   </td>
-                  <td className="py-2 pl-2 text-right text-[var(--ink-secondary)] font-semibold align-top">
-                    {fmtRelVol(analytics.al30TotalArsM, familyAvgVolume20d?.AL30)}
-                  </td>
+                  {!familyAvgIsReference && (
+                    <td className="py-2 pl-2 text-right text-[var(--ink-secondary)] font-semibold align-top">
+                      {fmtRelVol(analytics.al30TotalArsM, familyAvgVolume20d?.AL30)}
+                    </td>
+                  )}
                 </tr>
               </tbody>
             </table>
@@ -206,10 +205,10 @@ export function VolumeView({
               </ResponsiveContainer>
             </div>
             <p className="mt-1 text-center text-[11px] text-[var(--ink-muted)]">
-              Nota: AL30 se separa explícitamente porque concentra operatoria cambiaria MEP/CCL. Relativo × normal calculado contra promedio de 20 ruedas
+              Nota: AL30 se separa explícitamente porque concentra operatoria cambiaria MEP/CCL.
               {familyAvgIsReference
-                ? " (por ahora es un promedio de referencia, no snapshots reales)."
-                : " reales."}
+                ? " La comparación contra un día normal aparece cuando haya 5 ruedas guardadas."
+                : " Relativo × normal: contra el promedio real de las últimas 20 ruedas."}
             </p>
           </div>
         </div>
@@ -241,7 +240,7 @@ export function VolumeView({
               <th className="px-2 py-2.5">Familia</th>
               <th className="px-2 py-2.5 text-right">Operado ARS (M)</th>
               <th className="px-2 py-2.5 text-right">Eq. USD (M)</th>
-              <th className="px-2 py-2.5 text-right">× normal</th>
+              {!familyAvgIsReference && <th className="px-2 py-2.5 text-right">× normal</th>}
               <th className="px-2 py-2.5 text-right">Var. hoy</th>
               <th className="px-4 py-2.5 text-right">Operaciones</th>
             </tr>
@@ -276,9 +275,11 @@ export function VolumeView({
                       ? `US$${formatNumberAR(row.volumeUsdM, 1)} M`
                       : "—"}
                   </td>
-                  <td className="px-2 py-2 text-right font-semibold text-[var(--ink-secondary)]">
-                    {fmtRelVol(row.volumeArsM, avgVol)}
-                  </td>
+                  {!familyAvgIsReference && (
+                    <td className="px-2 py-2 text-right font-semibold text-[var(--ink-secondary)]">
+                      {fmtRelVol(row.volumeArsM, avgVol)}
+                    </td>
+                  )}
                   <td
                     className={`px-2 py-2 text-right font-semibold ${
                       (row.pctChange ?? 0) > 0

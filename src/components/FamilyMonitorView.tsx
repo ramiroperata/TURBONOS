@@ -20,6 +20,7 @@ import {
   teaToUnit,
   usdYieldLabel,
 } from "@/engine/yieldDisplay";
+import { isDimmedQuote, QuoteQualityBadge } from "./QuoteQualityBadge";
 import type {
   ArsYieldMetric,
   BondValuation,
@@ -336,7 +337,7 @@ export function FamilyMonitorView({
         </div>
 
         <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-12">
-          <div className="h-[260px] lg:col-span-5">
+          <div className="h-[260px] lg:col-span-4">
             {scatterData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <ScatterChart margin={{ top: 10, right: 16, left: -12, bottom: 8 }}>
@@ -385,7 +386,7 @@ export function FamilyMonitorView({
             )}
           </div>
 
-          <div className="overflow-x-auto lg:col-span-7">
+          <div className="overflow-x-auto lg:col-span-8">
             <table className="w-full min-w-[680px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
@@ -426,6 +427,11 @@ export function FamilyMonitorView({
                       <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">{formatPct(r.item.couponTnaPct, 2)}</td>
                       <td className="px-1.5 py-2 text-right font-semibold text-[var(--ink-primary)]">
                         {r.price !== null ? formatMoney(r.price, "USD") : "—"}
+                        {r.price !== null && r.priceWarning && (
+                          <span title={r.priceWarning} aria-label={r.priceWarning} className="ml-1 text-[var(--signal-warn)]">
+                            ≈
+                          </span>
+                        )}
                       </td>
                       <td className="px-1.5 py-2 text-right font-bold text-[var(--brand-accent)]">
                         {tir !== null ? formatPct(tir, 2) : "—"}
@@ -729,9 +735,9 @@ export function FamilyMonitorView({
           </div>
         </div>
 
-        {/* Doble panel: Curva izquierda (5) + Tabla nativa derecha (7) */}
+        {/* Doble panel: Curva izquierda (4) + Tabla nativa derecha (8) */}
         <div className="grid grid-cols-1 gap-4 p-4 xl:grid-cols-12 xl:p-5">
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3 xl:col-span-5">
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3 xl:col-span-4">
             <YieldCurveChart
               family={family}
               valuations={valuations}
@@ -747,7 +753,7 @@ export function FamilyMonitorView({
             />
           </div>
 
-          <div className="overflow-x-auto xl:col-span-7">
+          <div className="overflow-x-auto xl:col-span-8">
             {(family === "SOBERANOS" || family === "BOPREAL") && <UstCurveNote ust={ust} className="mb-1.5" />}
             <table className="w-full min-w-[680px] border-collapse text-left text-xs">
               <thead>
@@ -811,7 +817,7 @@ export function FamilyMonitorView({
                   {(family === "SOBERANOS" || family === "BOPREAL") && (
                     <>
                       <th className="px-1.5 py-2 text-right">Par.</th>
-                      <th className="px-1.5 py-2 text-right" title="TIR menos el Treasury interpolado a la duration">vs UST</th>
+                      <th className="px-1.5 py-2 text-right" title="G-spread: TIR menos el Treasury interpolado a la vida promedio del bono">vs UST</th>
                       <th className="px-1.5 py-2 text-right" title="Spread constante sobre la curva UST cero cupón, flujo por flujo">Z-spread</th>
                       <th className="px-1.5 py-2 text-right">vs Curva</th>
                     </>
@@ -894,6 +900,7 @@ export function FamilyMonitorView({
                               ≈
                             </span>
                           )}
+                          {isDimmedQuote(v.quoteQuality) && <QuoteQualityBadge quality={v.quoteQuality} />}
                         </div>
                       </td>
                       <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">

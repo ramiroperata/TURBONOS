@@ -151,7 +151,7 @@ import { CommandPalette } from "./CommandPalette";
 import { SettingsModal } from "./SettingsModal";
 import { ChartHeroPanels } from "./ChartHeroPanels";
 import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
-import { computeZSpreads } from "@/engine/curveAnalyticsEngine";
+import { computeZSpreads, estimateCountryRisk } from "@/engine/curveAnalyticsEngine";
 import {
   getCurveFamilyMeta,
   matchesCurveFamily,
@@ -992,8 +992,8 @@ export function TurbonosApp({
     [valuations, ust, usdYieldConvention]
   );
   const zSpreads = useMemo(
-    () => computeZSpreads(valuations, ust.points),
-    [valuations, ust]
+    () => computeZSpreads(valuations, ust.points, usdYieldConvention),
+    [valuations, ust, usdYieldConvention]
   );
 
   const corporateRows = useMemo(
@@ -1059,16 +1059,19 @@ export function TurbonosApp({
     marketSession,
   ]);
 
-  const effectiveEmbiBps = useMemo(() => {
-    if (marketExtra?.embiBps != null) return marketExtra.embiBps;
-    const nySpreads = Object.entries(ustSpreads)
-      .filter(([tk]) => tk.startsWith("GD"))
-      .map(([, s]) => s.spreadOverUstBps)
-      .filter((x) => Number.isFinite(x) && x > 0);
-    if (nySpreads.length === 0) return null;
-    nySpreads.sort((a, b) => a - b);
-    return nySpreads[Math.floor(nySpreads.length / 2)];
-  }, [marketExtra, ustSpreads]);
+  const countryRisk = useMemo(
+    () =>
+      estimateCountryRisk({
+        valuations,
+        quotes,
+        ustCurve: ust.points,
+        outstandingUsdM: outstandingUsdData.vnoUsdM,
+        quoteQualityByTicker,
+      }),
+    [valuations, quotes, ust, quoteQualityByTicker]
+  );
+  /** El publicado manda; sin él, la estimación en vivo. */
+  const effectiveEmbiBps = marketExtra?.embiBps ?? countryRisk?.bps ?? null;
 
   const alertMarketMetrics = useMemo<AlertMarketMetrics>(
     () => ({
@@ -1316,7 +1319,8 @@ export function TurbonosApp({
       }
       caucion={marketExtra?.caucion}
       embiBps={effectiveEmbiBps}
-      embiSource={marketExtra?.embiSource}
+      embiIsPublished={marketExtra?.embiBps != null}
+      countryRisk={countryRisk}
       usdYieldConvention={usdYieldConvention}
     />
   );
@@ -1869,6 +1873,7 @@ export function TurbonosApp({
               onChangeIncludeAllArs={setCarryIncludeAllArs}
               onChangeCustomTargetFx12m={setCarryCustomTargetFx12m}
               marketExtra={marketExtra}
+              embiBps={effectiveEmbiBps}
               valuationDateISO={valuationDateISO}
               corporateRows={corporateRows}
               defaultExecutionPricingMode={executionPricingMode}

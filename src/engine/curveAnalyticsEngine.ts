@@ -1,5 +1,13 @@
-import type { BondValuation, UstCurvePoint } from "@/types/turbonos";
+import type {
+  BondValuation,
+  MarketQuote,
+  QuoteQuality,
+  UsdYieldConvention,
+  UstCurvePoint,
+} from "@/types/turbonos";
+import { isUnreliableQuote } from "@/lib/quoteMid";
 import { fitYieldCurve } from "./analyticsEngine";
+import { teaToSemiannualYield } from "./dcfEngine";
 import { interpolateUstYield } from "./ecosystemEngine";
 
 /**
@@ -51,21 +59,25 @@ function zeroAt(zero: Array<{ years: number; zeroTeaPct: number }>, years: numbe
 }
 
 /**
- * Spread constante s (en pb, TEA) tal que Σ CF_i / (1 + z(t_i) + s)^t_i = precio.
+ * Spread constante s (en pb) tal que Σ CF_i / (1 + z(t_i) + s)^t_i = precio.
  * A diferencia del spread simple contra un solo Treasury, descuenta cada flujo contra su nodo.
+ * Con "sa" la curva y el spread capitalizan por semestre, la convención de Nueva York.
  */
 export function computeZSpreadBps(
   flows: Array<{ daysFromSettlement: number; nominalAmount: number }>,
   price: number,
-  zero: Array<{ years: number; zeroTeaPct: number }>
+  zero: Array<{ years: number; zeroTeaPct: number }>,
+  convention: UsdYieldConvention = "tea"
 ): number | null {
   const fut = flows.filter((f) => f.daysFromSettlement > 0 && f.nominalAmount > 0);
   if (!(price > 0) || fut.length === 0 || zero.length === 0) return null;
   const pv = (s: number) =>
     fut.reduce((acc, f) => {
       const t = f.daysFromSettlement / 365;
-      const r = zeroAt(zero, t) / 100 + s;
-      return acc + f.nominalAmount / Math.pow(1 + r, t);
+      const z = zeroAt(zero, t);
+      return convention === "sa"
+        ? acc + f.nominalAmount / Math.pow(1 + (teaToSemiannualYield(z) / 100 + s) / 2, 2 * t)
+        : acc + f.nominalAmount / Math.pow(1 + z / 100 + s, t);
     }, 0);
   let lo = -0.05;
   let hi = 5;
@@ -80,7 +92,8 @@ export function computeZSpreadBps(
 
 export function computeZSpreads(
   valuations: BondValuation[],
-  ustCurve: UstCurvePoint[]
+  ustCurve: UstCurvePoint[],
+  convention: UsdYieldConvention = "tea"
 ): Record<string, number> {
   const zero = bootstrapUstZeroCurve(ustCurve);
   const out: Record<string, number> = {};
@@ -88,10 +101,58 @@ export function computeZSpreads(
   for (const v of valuations) {
     if (v.bond.type !== "HARD_DOLLAR" && v.bond.type !== "BOPREAL") continue;
     if (v.isAnomalousQuote || v.marketPrice === null) continue;
-    const z = computeZSpreadBps(v.projectedFlows, v.marketPrice, zero);
+    const z = computeZSpreadBps(v.projectedFlows, v.marketPrice, zero, convention);
     if (z !== null) out[v.bond.ticker] = z;
   }
   return out;
+}
+
+export interface CountryRiskEstimate {
+  bps: number;
+  /** Globales que entraron, con su Z-spread y su peso. */
+  members: Array<{ ticker: string; zSpreadBps: number; weightPct: number }>;
+}
+
+/** Con menos Globales que estos, un solo precio malo mueve el promedio: no se estima. */
+const MIN_COUNTRY_RISK_MEMBERS = 3;
+
+/**
+ * Riesgo país en vivo con la receta del EMBI: promedio de los Z-spreads semestrales de los
+ * Globales Ley NY sobre la curva cero del Tesoro, ponderado por valor de mercado
+ * (VN en circulación × precio cable). Usa siempre la especie C, aunque la app muestre MEP,
+ * y deja afuera los precios no operables.
+ */
+export function estimateCountryRisk(params: {
+  valuations: BondValuation[];
+  quotes: Record<string, MarketQuote>;
+  ustCurve: UstCurvePoint[];
+  outstandingUsdM: Record<string, number>;
+  quoteQualityByTicker?: Record<string, QuoteQuality>;
+}): CountryRiskEstimate | null {
+  const zero = bootstrapUstZeroCurve(params.ustCurve);
+  const members: Array<{ ticker: string; zSpreadBps: number; value: number }> = [];
+  for (const v of params.valuations) {
+    const { bond } = v;
+    if (bond.type !== "HARD_DOLLAR" || bond.law !== "NY" || !bond.tickerCCL) continue;
+    const quote = params.quotes[bond.tickerCCL];
+    if (!quote || quote.isDerived || isUnreliableQuote(params.quoteQualityByTicker?.[bond.tickerCCL])) continue;
+    const price = quote.mid ?? quote.last;
+    const vn = params.outstandingUsdM[bond.ticker];
+    if (!price || !(vn > 0)) continue;
+    const zSpreadBps = computeZSpreadBps(v.projectedFlows, price, zero, "sa");
+    if (zSpreadBps === null) continue;
+    members.push({ ticker: bond.ticker, zSpreadBps, value: vn * price });
+  }
+  if (members.length < MIN_COUNTRY_RISK_MEMBERS) return null;
+  const total = members.reduce((s, m) => s + m.value, 0);
+  return {
+    bps: Math.round(members.reduce((s, m) => s + m.zSpreadBps * m.value, 0) / total),
+    members: members.map((m) => ({
+      ticker: m.ticker,
+      zSpreadBps: m.zSpreadBps,
+      weightPct: (m.value / total) * 100,
+    })),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -111,7 +172,12 @@ export interface RollDownRow {
   carryPct: number;
   /** Parte que viene de deslizarse por la curva (negativa en curvas invertidas). */
   rollDownPct: number;
+  /** La curva cambia tanto en ese tramo que el roll depende más del ajuste que del bono. */
+  isSteepSegment: boolean;
 }
+
+/** Cambio de TIR de la curva en el horizonte a partir del cual el roll es solo orientativo. */
+const STEEP_ROLL_PP = 2.5;
 
 function priceAtYield(
   flows: Array<{ daysFromSettlement: number; nominalAmount: number }>,
@@ -157,6 +223,7 @@ export function computeRollDown(
       (v) =>
         g.filter(v) &&
         !v.isAnomalousQuote &&
+        !isUnreliableQuote(v.quoteQuality) &&
         v.impliedTEA !== null &&
         v.marketPrice !== null &&
         v.marketPrice > 0 &&
@@ -201,6 +268,7 @@ export function computeRollDown(
         totalPct,
         carryPct,
         rollDownPct: totalPct - carryPct,
+        isSteepSegment: Math.abs(later - now) > STEEP_ROLL_PP,
       });
     }
   }
@@ -273,6 +341,7 @@ export function buildStructures(
     .filter(
       (v) =>
         !v.isAnomalousQuote &&
+        !isUnreliableQuote(v.quoteQuality) &&
         v.modifiedDuration !== null &&
         v.modifiedDuration > 0 &&
         v.impliedTEA !== null &&

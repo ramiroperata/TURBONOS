@@ -1,5 +1,6 @@
 "use client";
 
+import { buildLinearAxis } from "@/lib/axisTicks";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   Calculator,
@@ -301,7 +302,7 @@ function BondCalculatorInner({
       sensitivityRows.map((row) => ({
         xLabel:
           sensitivityMode === "yield"
-            ? `${formatNumberAR(row.yieldPct, 1)}%`
+            ? `${formatNumberAR(row.yieldPct, 2)}%`
             : `${row.deltaPricePct > 0 ? "+" : ""}${formatNumberAR(row.deltaPricePct, 0)}%`,
         exactPrice: Number(row.exactPrice.toFixed(2)),
         approxPrice: Number(row.approxPrice.toFixed(2)),
@@ -320,17 +321,14 @@ function BondCalculatorInner({
     [snapshot.payback.bars]
   );
 
-  const yDomain = useMemo(() => {
-    if (chartData.length === 0) return [0, 100] as [number, number];
+  const yAxis = useMemo(() => {
     const values = chartData.flatMap((d) =>
       sensitivityMode === "yield"
         ? [d.exactPrice, d.approxPrice]
         : [d.exactPrice]
     );
-    const minVal = Math.min(...values);
-    const maxVal = Math.max(...values);
-    const pad = Math.max(0.25, (maxVal - minVal) * 0.12);
-    return [Math.max(0, minVal - pad), maxVal + pad] as [number, number];
+    const span = values.length > 0 ? Math.max(...values) - Math.min(...values) : 0;
+    return buildLinearAxis(values, { pad: Math.max(0.25, span * 0.12), min: 0 });
   }, [chartData, sensitivityMode]);
 
   const sortedCatalog = useMemo(
@@ -1140,7 +1138,8 @@ function BondCalculatorInner({
                   />
                   <YAxis
                     orientation="right"
-                    domain={yDomain}
+                    domain={yAxis.domain}
+                    ticks={yAxis.ticks}
                     tick={{
                       fontSize: 10,
                       fill: "var(--ink-muted)",
@@ -1148,7 +1147,7 @@ function BondCalculatorInner({
                     }}
                     tickLine={false}
                     axisLine={false}
-                    tickFormatter={(v: number) => formatNumberAR(v, 0)}
+                    tickFormatter={(v: number) => formatNumberAR(v, yAxis.decimals)}
                   />
                   <Tooltip
                     content={({ active, payload }) => {
@@ -1596,7 +1595,7 @@ function BondCalculatorInner({
 
       {bondHistorySeries && (
         <HistoricalYieldChart
-          title={`Histórico · ${valuation.quoteTicker}`}
+          title={`Histórico · ${bond.tickerMEP ?? valuation.quoteTicker}`}
           tickers={[bond.ticker]}
           defaultSelected={[bond.ticker]}
           seriesByTicker={{ [bond.ticker]: bondHistorySeries }}

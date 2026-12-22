@@ -6,6 +6,7 @@ import type {
   RofexApiResponse,
   ScenarioAssumptions,
 } from "@/types/turbonos";
+import { isUnreliableQuote } from "@/lib/quoteMid";
 import { repriceBondAtNativeYield } from "./curveSimulator";
 import { tamarTnaToTea, valuateBond } from "./dcfEngine";
 import { dualTimeValuePV } from "./optionMath";
@@ -335,6 +336,9 @@ function tamarLegRatio(
   return Math.pow(perYear, Math.max(0, days - TAMAR_FIXING_LAG_DAYS) / 365) * discountRatio;
 }
 
+/** Salto cambiario con el que se mide cuánto cubre la pata dólar de un dual (igual al estrés). */
+const FX_HEDGE_SHOCK = 0.3;
+
 /**
  * P&L relativo de un dual cuando cada pata cambia de valor: vuelve a valuar el máximo entre
  * las dos patas, con el valor temporal de la opción.
@@ -513,7 +517,13 @@ export function computePortfolioRiskAnalysis(params: {
     ) {
       fxExposureArs += h.marketValueArs;
     } else {
-      pureArsExposureArs += h.marketValueArs;
+      // Un dual con pata dólar se cubre solo en parte: cuenta lo que no acompaña al salto.
+      const covered =
+        v.bond.type === "DUAL_TAMAR_DL"
+          ? Math.min(1, Math.max(0, dualShockPct(v, 1 + FX_HEDGE_SHOCK, 1) / FX_HEDGE_SHOCK))
+          : 0;
+      fxExposureArs += h.marketValueArs * covered;
+      pureArsExposureArs += h.marketValueArs * (1 - covered);
     }
 
     // Cada factor con su propia cobertura: un DV01 nominal no se neutraliza con un
@@ -535,25 +545,40 @@ export function computePortfolioRiskAnalysis(params: {
       ? Math.round(pureArsExposureArs / (dlrPrice * 1000))
       : 0;
 
-  const pickLiquid = (predicate: (v: BondValuation) => boolean, preferred: string[]) => {
-    for (const tk of preferred) {
-      const hit = valByTicker.get(tk);
-      if (hit && hit.dv01 && hit.dv01 > 0 && predicate(hit)) return hit;
-    }
-    return valuations
-      .filter((v) => predicate(v) && v.dv01 !== null && v.dv01 > 0 && !v.isAnomalousQuote)
-      .sort((a, b) => (b.tradedVolumeMoney ?? 0) - (a.tradedVolumeMoney ?? 0))[0] ?? null;
+  /**
+   * Bono para neutralizar el DV01 de una familia: el de duration más parecida a la de la
+   * tenencia entre la mitad más operada, para no cubrir un plazo con otro. Prefiere uno que
+   * no esté en cartera.
+   */
+  const pickHedge = (types: Array<BondValuation["bond"]["type"]>): BondValuation | null => {
+    const inFamily = (v: BondValuation | undefined): boolean => !!v && types.includes(v.bond.type);
+    const liquidFirst = valuations
+      .filter(
+        (v) =>
+          inFamily(v) &&
+          !v.bond.embeddedPut &&
+          v.dv01 !== null &&
+          v.dv01 > 0 &&
+          v.modifiedDuration !== null &&
+          !v.isAnomalousQuote &&
+          !isUnreliableQuote(v.quoteQuality)
+      )
+      .sort((a, b) => (b.tradedVolumeMoney ?? 0) - (a.tradedVolumeMoney ?? 0));
+    const liquid = liquidFirst.slice(0, Math.max(3, Math.ceil(liquidFirst.length / 2)));
+    const held = holdings.filter((h) => inFamily(valByTicker.get(h.position.ticker)) && h.dv01Ars > 0);
+    const totalDv01 = held.reduce((s, h) => s + h.dv01Ars, 0);
+    if (totalDv01 <= 0 || liquid.length === 0) return liquid[0] ?? null;
+    const target = held.reduce((s, h) => s + (h.modifiedDuration ?? 0) * h.dv01Ars, 0) / totalDv01;
+    const heldTickers = new Set(held.map((h) => h.position.ticker));
+    const notHeld = liquid.filter((v) => !heldTickers.has(v.bond.ticker));
+    return (notHeld.length > 0 ? notHeld : liquid).reduce((best, v) =>
+      Math.abs(v.modifiedDuration! - target) < Math.abs(best.modifiedDuration! - target) ? v : best
+    );
   };
 
-  const usdRef = pickLiquid(
-    (v) => v.bond.type === "HARD_DOLLAR",
-    ["GD30", "AL30", "GD35"]
-  );
-  const arsRef = pickLiquid(
-    (v) => v.bond.type === "FIXED" && !v.bond.embeddedPut,
-    ["T15E7", "T30J7", "T31Y7"]
-  );
-  const cerRef = pickLiquid((v) => v.bond.type === "CER", ["TZX27", "TX28", "TZXD7"]);
+  const usdRef = pickHedge(["HARD_DOLLAR", "BOPREAL"]);
+  const arsRef = pickHedge(["FIXED"]);
+  const cerRef = pickHedge(["CER"]);
   const cerDv01RefNominalVN =
     cerRef && cerRef.dv01 && cerDv01 > 0
       ? Math.round((cerDv01 / cerRef.dv01) * 100)

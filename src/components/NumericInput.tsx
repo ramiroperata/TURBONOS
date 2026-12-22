@@ -112,6 +112,11 @@ export function NumericInput({
       : "border-sky-300 bg-sky-50/60 text-[var(--brand-accent)] focus:border-[var(--brand-accent)] focus:ring-[var(--brand-accent)]/20"
     : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] focus:border-[var(--brand-accent)] focus:ring-[var(--brand-accent)]/20";
 
+  // Tailwind no resuelve por orden dos clases del mismo tipo: el ancho y el aire propios
+  // solo van cuando quien lo usa no trae los suyos.
+  const widthClass = /(?:^|\s)w-/.test(className) ? "" : "w-full";
+  const paddingClass = /(?:^|\s)px?-/.test(className) ? "" : `py-1 pl-1.5 text-xs ${suffix ? "pr-6" : "pr-1.5"}`;
+
   return (
     <div className="relative flex items-center">
       <input
@@ -125,9 +130,7 @@ export function NumericInput({
         onFocus={handleFocus}
         onBlur={handleBlur}
         onChange={(e) => handleChange(e.target.value)}
-        className={`w-full rounded-md border font-mono tabular-nums transition-colors focus:outline-none focus:ring-2 placeholder:text-[var(--ink-muted)] ${toneClass} ${
-          suffix ? "pr-6" : "pr-2"
-        } ${className}`}
+        className={`${widthClass} rounded-md border font-mono tabular-nums transition-colors focus:outline-none focus:ring-2 placeholder:text-[var(--ink-muted)] ${toneClass} ${paddingClass} ${className}`}
       />
       {suffix && (
         <span className="pointer-events-none absolute right-2 font-mono text-[11px] text-[var(--ink-muted)]">
