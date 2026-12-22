@@ -106,6 +106,12 @@ export function BondOverridesAndFlows({
   );
 
   const currentOverride: TickerOverride = tickerOverride ?? {};
+  // Con curva de mercado la tasa que hereda el bono es la de su plazo, no la plana del escenario.
+  const usesMarketCurve =
+    valuation.discountCurveModeUsed !== undefined && valuation.discountCurveModeUsed !== "flat";
+  const inheritedLabel = usesMarketCurve ? "Curva" : "Global";
+  const inheritedDiscountUSD = usesMarketCurve ? valuation.effectiveDiscountRateTEA : globalScenario.discountRateUSD;
+  const inheritedDiscountTNA = usesMarketCurve ? valuation.effectiveDiscountRateTNA : globalScenario.discountRateTNA;
   const globalMonthMap = new Map(globalScenario.monthly.map((m) => [m.month, m]));
   const editableMonths = valuation.relevantMonths.filter((m) =>
     globalMonthMap.has(m)
@@ -511,14 +517,14 @@ export function BondOverridesAndFlows({
                   Tasa Desc. USD (TEA)
                 </label>
                 <span className="font-mono text-[11px] text-[var(--ink-muted)]">
-                  Global {formatNumberAR(globalScenario.discountRateUSD, 1)}%
+                  {inheritedLabel} {formatNumberAR(inheritedDiscountUSD, 1)}%
                 </span>
               </div>
               <div className="mt-1.5">
                 <NumericInput
                   id="override-discount-usd"
                   value={currentOverride.discountRateUSD}
-                  placeholder={`${globalScenario.discountRateUSD.toFixed(1)} (heredada)`}
+                  placeholder={`${formatNumberAR(inheritedDiscountUSD, 1)} (heredada)`}
                   allowEmpty
                   min={0}
                   max={100}
@@ -545,14 +551,14 @@ export function BondOverridesAndFlows({
                   Tasa Descuento (TNA)
                 </label>
                 <span className="font-mono text-[11px] text-[var(--ink-muted)]">
-                  Global {formatNumberAR(globalScenario.discountRateTNA, 1)}%
+                  {inheritedLabel} {formatNumberAR(inheritedDiscountTNA, 1)}%
                 </span>
               </div>
               <div className="mt-1.5">
                 <NumericInput
                   id="override-discount-tna"
                   value={currentOverride.discountRateTNA}
-                  placeholder={`${globalScenario.discountRateTNA.toFixed(1)} (heredada)`}
+                  placeholder={`${formatNumberAR(inheritedDiscountTNA, 1)} (heredada)`}
                   allowEmpty
                   min={0}
                   max={300}

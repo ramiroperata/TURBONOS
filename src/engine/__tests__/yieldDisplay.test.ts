@@ -72,7 +72,7 @@ describe("yieldDisplay", () => {
     expect(historyDisplayForType("FIXED", "tea", "tna")).toMatchObject({ storedUnit: "tem", displayUnit: "tna" });
     expect(historyDisplayForType("TAMAR", "tea", "tna")).toMatchObject({ storedUnit: "tea", displayUnit: "tna" });
     expect(historyDisplayForType("HARD_DOLLAR", "sa", "tna")).toMatchObject({
-      label: "TIR (semestral)",
+      label: "TIR (semestral) MEP",
       displayUnit: "sa",
     });
   });

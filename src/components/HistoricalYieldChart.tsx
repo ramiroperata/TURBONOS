@@ -213,7 +213,7 @@ export function HistoricalYieldChart({
                   onClick={() => toggleTicker(tk)}
                   className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold transition-colors cursor-pointer ${
                     isSelected
-                      ? "border-transparent text-white"
+                      ? "border-transparent text-[var(--surface-canvas)]"
                       : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                   }`}
                   style={
@@ -261,9 +261,10 @@ export function HistoricalYieldChart({
         })}
       </div>
 
-      {chartData.length === 0 ? (
+      {chartData.length < 2 ? (
         <p className="rounded-lg border border-dashed border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-10 text-center text-xs text-[var(--ink-secondary)]">
-          Todavía no hay cierres guardados para {activeTickers.join(", ")}. El gráfico se arma con cada
+          Todavía no hay cierres guardados para {activeTickers.join(", ")}
+          {chartData.length === 1 ? ": arriba está el dato de hoy" : ""}. El gráfico se arma con cada
           cierre diario.
         </p>
       ) : (
@@ -277,7 +278,7 @@ export function HistoricalYieldChart({
               <XAxis
                 dataKey="ts"
                 type="number"
-                domain={chartData.length > 1 ? ["dataMin", "dataMax"] : [(v: number) => v - DAY_MS, (v: number) => v + DAY_MS]}
+                domain={["dataMin", "dataMax"]}
                 ticks={timeTicks}
                 minTickGap={36}
                 tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}

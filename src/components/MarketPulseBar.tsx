@@ -1,5 +1,6 @@
 "use client";
 
+import type { CountryRiskEstimate } from "@/engine/curveAnalyticsEngine";
 import { memo, useState } from "react";
 import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
 import { ARS_METRIC_LABEL, displayYieldForBond, usdYieldLabel } from "@/engine/yieldDisplay";
@@ -34,7 +35,9 @@ interface MarketPulseBarProps {
   medianLegislationSpreadBps: number | null;
   caucion?: CaucionRates | null;
   embiBps?: number | null;
-  embiSource?: string;
+  /** true si embiBps es el dato publicado; false si es la estimación en vivo. */
+  embiIsPublished?: boolean;
+  countryRisk?: CountryRiskEstimate | null;
   usdYieldConvention: UsdYieldConvention;
   /** Curvas principales (pesos y USD) degradadas por falta de cotizaciones limpias. */
   degradedCurves?: Array<{ label: string; detail: string }>;
@@ -60,7 +63,8 @@ function MarketPulseBarImpl({
   medianLegislationSpreadBps,
   caucion,
   embiBps,
-  embiSource,
+  embiIsPublished = false,
+  countryRisk = null,
   usdYieldConvention,
   degradedCurves = [],
   feedMeta,
@@ -151,10 +155,20 @@ function MarketPulseBarImpl({
       <TickerDivider />
       <TickerItem
         label="EMBI"
-        title={`Riesgo País (${embiSource === "argentinadatos" ? "EMBI ArgentinaDatos" : "Referencia soberana"})`}
+        title={[
+          embiIsPublished
+            ? "Riesgo país publicado (EMBI, ArgentinaDatos): un dato por día."
+            : "Sin dato publicado: se muestra la estimación en vivo.",
+          countryRisk
+            ? `En vivo ${countryRisk.bps} pb: Z-spread semestral de los Globales en cable, ponderado por valor de mercado. ${countryRisk.members
+                .map((m) => `${m.ticker} ${m.zSpreadBps} pb (${Math.round(m.weightPct)}%)`)
+                .join(", ")}.`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" ")}
         value={embiBps != null ? `${Math.round(embiBps)} pb` : "—"}
-        sub={embiSource === "argentinadatos" ? "EMBI" : "Ref."}
-        subClass="hidden 2xl:inline"
+        sub={embiIsPublished ? (countryRisk ? `en vivo ${countryRisk.bps}` : "publicado") : "en vivo"}
       />
       <TickerDivider />
       <TickerItem

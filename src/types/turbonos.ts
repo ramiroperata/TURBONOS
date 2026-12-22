@@ -1393,7 +1393,10 @@ export interface CorporateBondRow {
   impliedTirTeaPct: number | null;
   impliedTirSaPct: number | null;
   modifiedDuration: number | null;
+  /** G-spread: TIR menos el Treasury interpolado a la vida promedio, en pb. */
   spreadOverUstBps: number | null;
+  /** Motivo por el que el precio no es un punto medio con puntas activas; null si lo es. */
+  priceWarning: string | null;
   spreadVsSovereignNyBps: number | null;
 }
 

@@ -26,6 +26,7 @@ import { teaToSemiannualYield } from "@/engine/dcfEngine";
 import { ARS_METRIC_LABEL, teaToUnit, unitToTea, usdYieldLabel } from "@/engine/yieldDisplay";
 import { formatCompactVolume, formatNumberAR, formatPct } from "@/lib/format";
 import { buildLinearAxis } from "@/lib/axisTicks";
+import { placeLabels, type LabelSide } from "@/lib/labelPlacement";
 import { ModelTransparencyStrip } from "./ModelTransparencyStrip";
 import { nelsonSiegelTransparency } from "@/engine/zeroCurve";
 
@@ -58,6 +59,10 @@ interface YieldCurveChartProps {
 }
 
 const renderNoDot = () => <g />;
+
+/** Área útil del gráfico en el ancho de escritorio más chico: ahí se decide qué etiquetas entran. */
+const PLOT_PX = { width: 300, height: 228 };
+const LABEL_SIDES: LabelSide[] = ["top", "bottom", "right", "left"];
 
 interface DotShapeProps {
   cx?: number;
@@ -625,6 +630,25 @@ export function YieldCurveChart({
     [...scatterSeries, ...lineSeries].flatMap((s) => s.data.map((d) => d.x)),
     { pad: 0.1 }
   );
+  const yValues = [...scatterSeries, ...lineSeries].flatMap((l) => l.data.map((d) => d.y));
+  const ySpan = yValues.length > 0 ? Math.max(...yValues) - Math.min(...yValues) : 0;
+  const yAxis = buildLinearAxis(showZeroRef ? [...yValues, 0] : yValues, { pad: Math.max(0.1, ySpan * 0.08) });
+  const toPx = (v: number, [lo, hi]: [number, number], size: number) => ((v - lo) / (hi - lo)) * size;
+  const labelKey = (seriesName: string, d: ScatterDatum) => `${seriesName}|${d.ticker}`;
+  const labelSides = placeLabels(
+    scatterSeries.flatMap((l) =>
+      l.data.map((d) => ({
+        z: d.z,
+        key: labelKey(l.name, d),
+        label: l.showLabels ? d.label : "",
+        x: toPx(d.x, xAxis.domain, PLOT_PX.width),
+        y: PLOT_PX.height - toPx(d.y, yAxis.domain, PLOT_PX.height),
+      }))
+    )
+      // Los más operados eligen primero: si alguna etiqueta no entra, que no sea la suya.
+      .sort((a, b) => b.z - a.z),
+    PLOT_PX
+  );
   const hasPoints = scatterSeries.some((s) => s.data.length > 0);
   if (!hasPoints) {
     return (
@@ -656,7 +680,8 @@ export function YieldCurveChart({
               dataKey="y"
               name={yLabel}
               tickFormatter={yFormatter}
-              domain={["auto", "auto"]}
+              domain={yAxis.domain}
+              ticks={yAxis.ticks}
               tick={{ fontSize: 11, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
               tickLine={false}
               axisLine={false}
@@ -736,19 +761,24 @@ export function YieldCurveChart({
                   if (tk) onSelectBond(tk);
                 }}
               >
-                {s.showLabels && (
-                  <LabelList
-                    dataKey="label"
-                    position="top"
-                    offset={6}
-                    style={{
-                      fontSize: 10,
-                      fontWeight: 600,
-                      fill: "var(--ink-secondary)",
-                      fontFamily: "var(--font-mono)",
-                    }}
-                  />
-                )}
+                {s.showLabels &&
+                  LABEL_SIDES.map((side) => (
+                    <LabelList
+                      key={side}
+                      valueAccessor={(entry) => {
+                        const d = entry.payload as ScatterDatum | undefined;
+                        return d && labelSides.get(labelKey(s.name, d)) === side ? d.label : "";
+                      }}
+                      position={side}
+                      offset={6}
+                      style={{
+                        fontSize: 10,
+                        fontWeight: 600,
+                        fill: "var(--ink-secondary)",
+                        fontFamily: "var(--font-mono)",
+                      }}
+                    />
+                  ))}
               </Scatter>
             ))}
           </ScatterChart>

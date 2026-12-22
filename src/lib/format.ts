@@ -132,8 +132,11 @@ export function formatPct(
   showSign = false
 ): string {
   if (value === null || !Number.isFinite(value)) return "—";
-  const sign = showSign && value > 0 ? "+" : value < 0 ? "-" : "";
-  return `${sign}${formatNumberAR(Math.abs(value), decimals)}%`;
+  const digits = formatNumberAR(Math.abs(value), decimals);
+  // Lo que redondea a cero va sin signo: "-0,00%" no dice nada.
+  const isZero = !/[1-9]/.test(digits);
+  const sign = isZero ? "" : value < 0 ? "-" : showSign ? "+" : "";
+  return `${sign}${digits}%`;
 }
 
 /**

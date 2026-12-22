@@ -21,7 +21,7 @@ const FIELDS: Array<{ key: keyof SignalThresholds; label: string; unit: string; 
   { key: "slopeExtremeBps", label: "Pendiente extrema", unit: "pb", group: "Curve trade USD" },
   { key: "canjeHighPct", label: "Canje alto", unit: "%", group: "Canje C ↔ D" },
   { key: "canjeLowPct", label: "Canje bajo", unit: "%", group: "Canje C ↔ D" },
-  { key: "mepDispersionGoPct", label: "Dispersión de MEP", unit: "%", group: "MEP por especie" },
+  { key: "mepDispersionGoPct", label: "Ahorro vs AL30", unit: "%", group: "MEP por especie" },
   { key: "carryMarginGoPct", label: "Margen de carry", unit: "pp", group: "Carry en pesos" },
   { key: "leverageSpreadGoPct", label: "Spread vs caución", unit: "pp", group: "Apalancamiento" },
   { key: "rotationMinEdgePct", label: "Ventaja mínima al vencimiento", unit: "%", group: "CER y DL vs tasa fija" },

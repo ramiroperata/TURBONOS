@@ -71,7 +71,11 @@ export function CurvePortfolioPanel({
             <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
               Si la curva no se mueve, cada bono rinde su propia TIR (carry) más lo que gana o pierde al
               deslizarse a un plazo más corto (roll-down). En una curva invertida, como la soberana en dólares,
-              el roll-down resta; en una curva positiva suma. No reinvierte cupones.
+              el roll-down resta; en una curva positiva suma. No reinvierte cupones. Quedan afuera los bonos con
+              puntas muy abiertas.
+              {rollRows.some((r) => r.isSteepSegment)
+                ? " ≈ marca un roll orientativo: la curva cambia más de 2,5 puntos en ese tramo y el número depende del ajuste."
+                : ""}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -134,7 +138,7 @@ export function CurvePortfolioPanel({
                     <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">{formatPct(r.yieldPct, 2)}</td>
                     <td className="px-2 py-2 text-right text-[var(--ink-muted)]">{formatPct(r.horizonYieldPct, 2)}</td>
                     <td className={`px-2 py-2 text-right ${tone(r.carryPct)}`}>{formatPct(r.carryPct, 2, true)}</td>
-                    <td className={`px-2 py-2 text-right font-semibold ${tone(r.rollDownPct)}`}>{formatPct(r.rollDownPct, 2, true)}</td>
+                    <td className={`px-2 py-2 text-right font-semibold ${tone(r.rollDownPct)}`}>{r.isSteepSegment ? "≈ " : ""}{formatPct(r.rollDownPct, 2, true)}</td>
                     <td className={`py-2 pl-2 pr-3 text-right font-bold ${tone(r.totalPct)}`}>{formatPct(r.totalPct, 2, true)}</td>
                   </tr>
                 ))

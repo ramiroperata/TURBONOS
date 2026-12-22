@@ -6,7 +6,7 @@ import { parseTreasuryCurve } from "@/lib/ustCurve";
 import { bootstrapUstZeroCurve, computeZSpreads } from "../curveAnalyticsEngine";
 import { createGlobalFromRem, valuateCatalog } from "../dcfEngine";
 import { computeImpliedDefaultAnalysis } from "../defaultProbabilityEngine";
-import { computeSovereignUstSpreads, interpolateUstYield, semiannualToTeaPct } from "../ecosystemEngine";
+import { computeSovereignUstSpreads, interpolateUstYield, semiannualToTeaPct, weightedAverageLife } from "../ecosystemEngine";
 import { OLD_STATIC_UST, TREASURY_CSV } from "./fixtures/ustCurves";
 
 const OFFICIAL: UstCurvePoint[] = parseTreasuryCurve(TREASURY_CSV)?.points ?? [];
@@ -26,12 +26,13 @@ const vals = valuateCatalog({
 const TICKERS = ["GD30", "GD35", "GD38", "GD41"];
 
 describe("curva fija vieja vs curva oficial del 21/12/2026", () => {
-  it("el spread baja exactamente lo que subió el Treasury en esa duration", () => {
+  it("el spread baja exactamente lo que subió el Treasury a la vida promedio del bono", () => {
     const before = computeSovereignUstSpreads(vals, OLD_STATIC_UST, "sa");
     const after = computeSovereignUstSpreads(vals, OFFICIAL, "sa");
     for (const t of TICKERS) {
-      const md = vals.find((v) => v.bond.ticker === t)?.modifiedDuration ?? 0;
-      const ustMoveBps = (interpolateUstYield(OFFICIAL, md) - interpolateUstYield(OLD_STATIC_UST, md)) * 100;
+      const flows = vals.find((v) => v.bond.ticker === t)!.projectedFlows;
+      const life = weightedAverageLife(flows.map((f) => ({ ...f, principal: f.nominalPrincipal })))!;
+      const ustMoveBps = (interpolateUstYield(OFFICIAL, life) - interpolateUstYield(OLD_STATIC_UST, life)) * 100;
       expect(ustMoveBps).toBeGreaterThan(50);
       expect(Math.abs(before[t].spreadOverUstBps - after[t].spreadOverUstBps - ustMoveBps)).toBeLessThanOrEqual(1);
     }

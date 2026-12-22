@@ -40,3 +40,15 @@ export function buildLinearAxis(
   const decimals = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
   return { domain: [lo, hi], ticks, decimals };
 }
+
+/** Eje de barras: parte de cero y termina en una marca redonda, con las etiquetas exactas. */
+export function buildBarAxis(values: Array<number | null | undefined>, targetCount = 5): LinearAxisScale {
+  const finite = values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  const ticks = computeNiceTicks(Math.min(0, ...finite), Math.max(1e-6, ...finite), targetCount);
+  const step = ticks.length > 1 ? ticks[1] - ticks[0] : 1;
+  return {
+    domain: [ticks[0], ticks[ticks.length - 1]],
+    ticks,
+    decimals: Math.max(0, -Math.floor(Math.log10(step) + 1e-9)),
+  };
+}

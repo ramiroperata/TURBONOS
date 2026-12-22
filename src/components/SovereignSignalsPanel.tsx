@@ -15,6 +15,7 @@ import {
   computeTargetYieldCompression,
   type LegislationSignal,
 } from "@/engine/marketSignalsEngine";
+import { isUnreliableQuote } from "@/lib/quoteMid";
 import { NumericInput } from "./NumericInput";
 
 interface SovereignSignalsPanelProps {
@@ -87,6 +88,11 @@ export function SovereignSignalsPanel({
     [valuations, targets]
   );
 
+  const unreliableTickers = useMemo(
+    () => new Set(valuations.filter((v) => isUnreliableQuote(v.quoteQuality)).map((v) => v.bond.ticker)),
+    [valuations]
+  );
+
   const usdCatalog = useMemo(
     () =>
       valuations
@@ -149,7 +155,7 @@ export function SovereignSignalsPanel({
                 onChange={(v) => v !== undefined && setCostPerLegPct(v)}
                 decimals={3}
                 suffix="%"
-                className="w-16"
+                className="w-20"
                 ariaLabel="Costo por punta"
               />
             </label>
@@ -230,11 +236,20 @@ export function SovereignSignalsPanel({
                         </span>
                       </td>
                       <td className="py-2 pl-2 pr-3">
-                        <span
-                          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${sig.tone}`}
-                        >
-                          {sig.text}
-                        </span>
+                        {r.isUnreliable ? (
+                          <span
+                            title="Una de las dos especies tiene puntas muy abiertas o sin actividad: el spread no se puede operar."
+                            className="rounded-md border border-[var(--border-hairline)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)]"
+                          >
+                            Precio no operable
+                          </span>
+                        ) : (
+                          <span
+                            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${sig.tone}`}
+                          >
+                            {sig.text}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -308,14 +323,16 @@ export function SovereignSignalsPanel({
             Dólar implícito por especie
           </h3>
           <p className="mt-0.5 mb-3 text-[11px] text-[var(--ink-muted)]">
-            {fxDispersion.cheapestMep && fxDispersion.priciestMep ? (
+            {fxDispersion.bestBuyMep && fxDispersion.bestSellMep ? (
               <>
-                MEP más barato por <strong className="font-mono">{fxDispersion.cheapestMep}</strong>,
-                más caro por <strong className="font-mono">{fxDispersion.priciestMep}</strong>
-                {fxDispersion.mepRangePct !== null && (
-                  <> (rango {formatPct(fxDispersion.mepRangePct, 2)})</>
-                )}
-                . Comprá dólares por el más barato y vendelos por el más caro; mirá el volumen antes.
+                A puntas reales, el dólar más barato se compra por{" "}
+                <strong className="font-mono">{fxDispersion.bestBuyMep.ticker}</strong> a{" "}
+                {formatMoney(fxDispersion.bestBuyMep.mep, "ARS")} y el que mejor se vende es por{" "}
+                <strong className="font-mono">{fxDispersion.bestSellMep.ticker}</strong> a{" "}
+                {formatMoney(fxDispersion.bestSellMep.mep, "ARS")}.{" "}
+                {(fxDispersion.roundTripPct ?? 0) > 0
+                  ? `Comprar y vender deja ${formatPct(fxDispersion.roundTripPct, 2, true)} antes de las cuatro comisiones.`
+                  : "Comprar por una y vender por otra no deja ganancia."}
               </>
             ) : (
               "Sin suficientes especies con precio para comparar."
@@ -327,6 +344,9 @@ export function SovereignSignalsPanel({
                 <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="py-2 pl-3 pr-2 text-left">Bono</th>
                   <th className={thClass}>MEP</th>
+                  <th className={thClass} title="Pesos por dólar comprando hoy: ask en pesos sobre bid en D">
+                    A comprar
+                  </th>
                   <th className={thClass}>vs med.</th>
                   <th className={thClass}>CCL</th>
                   <th className="py-2 pl-2 pr-3 text-right">vs med.</th>
@@ -338,6 +358,9 @@ export function SovereignSignalsPanel({
                     <td className="py-1.5 pl-3 pr-2 font-bold text-[var(--ink-primary)]">{r.ticker}</td>
                     <td className="px-2 py-1.5 text-right text-[var(--ink-secondary)]">
                       {r.mep !== null ? formatMoney(r.mep, "ARS") : "—"}
+                    </td>
+                    <td className="px-2 py-1.5 text-right text-[var(--ink-primary)]">
+                      {r.mepBuy !== null ? formatMoney(r.mepBuy, "ARS") : "—"}
                     </td>
                     <td className={`px-2 py-1.5 text-right ${returnTone(r.mepVsMedianPct !== null ? -r.mepVsMedianPct : null)}`}>
                       {formatPct(r.mepVsMedianPct, 2, true)}
@@ -402,10 +425,11 @@ export function SovereignSignalsPanel({
               {compression.map((r) => (
                 <tr
                   key={r.ticker}
-                  className="cursor-pointer hover:bg-[var(--surface-hover)]"
+                  title={unreliableTickers.has(r.ticker) ? "Puntas muy abiertas: la TIR de partida no es operable." : undefined}
+                  className={`cursor-pointer hover:bg-[var(--surface-hover)] ${unreliableTickers.has(r.ticker) ? "opacity-50" : ""}`}
                   onClick={() => onSelectBond(r.ticker)}
                 >
-                  <td className="py-2 pl-3 pr-2 font-bold text-[var(--ink-primary)]">{r.quoteTicker}</td>
+                  <td className="py-2 pl-3 pr-2 font-bold text-[var(--ink-primary)]">{unreliableTickers.has(r.ticker) ? "≈ " : ""}{r.quoteTicker}</td>
                   <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">
                     {formatPct(r.currentTeaPct, 2)}
                   </td>

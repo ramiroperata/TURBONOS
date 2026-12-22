@@ -188,11 +188,18 @@ export function buildQuoteQualityMap(params: {
   return out;
 }
 
-/** Estados sobre los que no se emite una señal accionable. */
+/**
+ * Cotizaciones sobre las que no se emite una señal accionable: las de estado no confiable y
+ * las de puntas tan abiertas (> 8%) que el punto medio no es un precio que alguien ofrezca.
+ */
 export function isUnreliableQuote(q: QuoteQuality | null | undefined): boolean {
   return (
     q !== null &&
     q !== undefined &&
-    (q.status === "STALE" || q.status === "CROSSED" || q.status === "ONE_SIDED" || q.status === "MISSING")
+    (q.status === "STALE" ||
+      q.status === "CROSSED" ||
+      q.status === "ONE_SIDED" ||
+      q.status === "MISSING" ||
+      (q.bidAskSpreadPct !== null && q.bidAskSpreadPct > QUOTE_SPREAD_HARD_CUT))
   );
 }
