@@ -46,7 +46,6 @@ beforeEach(() => {
   calls = [];
   vi.stubEnv("IOL_USERNAME", "usuario");
   vi.stubEnv("IOL_PASSWORD", "clave");
-  vi.stubEnv("APP_PASSWORD", "acceso");
   vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
     const url = new URL(input);
     calls.push({
@@ -74,8 +73,13 @@ afterEach(() => {
 const logins = () => calls.filter((c) => c.url.pathname === "/auth/token");
 
 describe("activación", () => {
-  it("sin APP_PASSWORD no se activa ni consulta, aunque haya credenciales", async () => {
+  it("alcanza con las credenciales: la contraseña de la app es opcional", () => {
     vi.stubEnv("APP_PASSWORD", "");
+    expect(readIolEnv()).not.toBeNull();
+  });
+
+  it("sin credenciales no se activa ni consulta", async () => {
+    vi.stubEnv("IOL_PASSWORD", "");
     expect(readIolEnv()).toBeNull();
     await expect(fetchIolQuotes("public")).rejects.toThrow("IOL no configurado");
     expect(calls).toHaveLength(0);
@@ -201,6 +205,11 @@ describe("libro", () => {
     expect(calls.at(-1)!.url.searchParams.get("term")).toBe("T0");
   });
 
+  it("no consulta especies fuera del catálogo", async () => {
+    expect(await fetchIolBook("ZZZZ9", "24hs")).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
   it("libro vacío devuelve null", async () => {
     override = (url) => (url.pathname.endsWith("/depth") ? ok({ bids: [], asks: [] }) : null);
     expect(await fetchIolBook("AL30", "24hs")).toBeNull();
@@ -235,6 +244,16 @@ describe("sesión", () => {
     override = (url) => (url.pathname.endsWith("/depth") ? new Response("", { status: 401 }) : null);
     await expect(depth()).rejects.toThrow("401");
     expect(logins()).toHaveLength(2);
+  });
+
+  it("no pasa de 60 consultas por minuto, aunque entren muchas visitas", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    override = (url) => (url.pathname.endsWith("/depth") ? ok({}) : null);
+    const results = await Promise.allSettled(Array.from({ length: 80 }, depth));
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(60);
+    expect(calls.filter((c) => c.method === "GET")).toHaveLength(60);
+    vi.setSystemTime(Date.now() + 61_000);
+    await expect(depth()).resolves.toEqual({});
   });
 
   it("un 429 frena las consultas el tiempo que pide IOL", async () => {

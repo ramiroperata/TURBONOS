@@ -1,3 +1,6 @@
+import bondsCatalogData from "@/data/bonds_catalog.json";
+import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
+import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import { fetchIol } from "@/lib/iolClient";
 import { formatPrimarySymbol } from "@/lib/primaryConnector";
 import type { ProviderFetchResult } from "@/lib/priceFeedResilience";
@@ -26,6 +29,17 @@ const PUBLIC_RE = /\bbonos?\b|\bletras?\b|publico/;
 const ALL_RE = /^(todos|todas|todo|all)\b/;
 
 const TERM = { CI: "T0", "24hs": "T1" } as const;
+
+/** Especies del catálogo: las únicas por las que se consulta el libro. */
+const BOOK_TICKERS = new Set(
+  (
+    [
+      ...bondsCatalogData.bonds,
+      ...corporateBondsCatalogData.bonds,
+      ...provincialesCatalogData,
+    ] as Array<{ ticker: string; tickerMEP?: string; tickerCCL?: string }>
+  ).flatMap((b) => [b.ticker, b.tickerMEP, b.tickerCCL])
+);
 
 interface IdName {
   id: string;
@@ -157,11 +171,12 @@ function parseLevels(raw: unknown, best: "highest" | "lowest"): OrderBookLevel[]
   return levels.slice(0, 5);
 }
 
-/** Libro de hasta 5 puntas. null si la especie no tiene ninguna en ese plazo. */
+/** Libro de hasta 5 puntas. null si la especie no es del catálogo o no tiene puntas en ese plazo. */
 export async function fetchIolBook(
   ticker: string,
   settlement: "CI" | "24hs"
 ): Promise<PrimaryOrderBook | null> {
+  if (!BOOK_TICKERS.has(ticker)) return null;
   const data = (await fetchIol(
     `/broker/market-data/${ticker}/depth`,
     { market: "BCBA", term: TERM[settlement] },

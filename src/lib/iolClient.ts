@@ -5,8 +5,8 @@
  * este módulo solo hace dos cosas: el login y consultas GET a las rutas de `ALLOWED_PATH`.
  * Cualquier otra ruta (órdenes, cauciones, saldos) se rechaza antes de salir a la red.
  *
- * IOL se activa solo si además hay APP_PASSWORD: sin acceso con contraseña (src/proxy.ts)
- * cualquiera con el link vería datos de mercado que IOL no permite retransmitir.
+ * La app puede estar abierta a todos: las visitas comparten la caché (en memoria y en la CDN)
+ * y `MAX_REQUESTS_PER_MIN` pone un techo a lo que cada instancia le pide a IOL.
  */
 const IOL_API_URL = "https://api.iolinversiones.com";
 
@@ -20,6 +20,8 @@ const REJECTED_LOGIN_PAUSE_MS = 15 * 60_000;
 const FAILED_LOGIN_PAUSE_MS = 60_000;
 const DEFAULT_RATE_LIMIT_PAUSE_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 4_000;
+/** Uso normal: unas 20 por minuto. Pasado el techo, la app usa Data912 y BYMA. */
+const MAX_REQUESTS_PER_MIN = 60;
 
 interface IolEnv {
   username: string;
@@ -36,12 +38,13 @@ let tokenState: TokenState | null = null;
 let loginInFlight: Promise<string> | null = null;
 let loginPausedUntil = 0;
 let requestsPausedUntil = 0;
+let budget = { windowStart: 0, used: 0 };
 const cache = new Map<string, { expiresAt: number; value: Promise<unknown> }>();
 
 export function readIolEnv(): IolEnv | null {
   const username = process.env.IOL_USERNAME?.trim();
   const password = process.env.IOL_PASSWORD;
-  if (!username || !password || !process.env.APP_PASSWORD) return null;
+  if (!username || !password) return null;
   return { username, password };
 }
 
@@ -116,10 +119,18 @@ async function getToken(env: IolEnv): Promise<string> {
   return loginInFlight;
 }
 
+function spendBudget(): void {
+  const now = Date.now();
+  if (now - budget.windowStart >= 60_000) budget = { windowStart: now, used: 0 };
+  if (budget.used >= MAX_REQUESTS_PER_MIN) throw new Error("tope propio de consultas por minuto");
+  budget.used += 1;
+}
+
 async function request(env: IolEnv, url: string): Promise<unknown> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await getToken(env);
     if (Date.now() < requestsPausedUntil) throw new Error("en pausa por límite de consultas");
+    spendBudget();
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       cache: "no-store",
@@ -175,5 +186,6 @@ export function __resetIolClient(): void {
   loginInFlight = null;
   loginPausedUntil = 0;
   requestsPausedUntil = 0;
+  budget = { windowStart: 0, used: 0 };
   cache.clear();
 }
