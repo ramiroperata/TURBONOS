@@ -17,10 +17,12 @@ import type {
   PortfolioPosition,
   PrimaryConnectorConfig,
   UsdPriceBasis,
+  ArsYieldMetric,
   UsdYieldConvention,
 } from "@/types/turbonos";
 import type { ExecutionPricingMode, UiLayout, UiPrefs } from "@/lib/storage";
 import { generatePyRofexBridgeSnippet } from "@/lib/primaryConnector";
+import { ArsMetricToggle } from "./ArsMetricToggle";
 import { CostProfileSelector } from "./CostProfileSelector";
 
 interface SettingsModalProps {
@@ -30,6 +32,8 @@ interface SettingsModalProps {
   executionPricingMode?: ExecutionPricingMode;
   usdPriceBasis: UsdPriceBasis;
   usdYieldConvention: UsdYieldConvention;
+  arsYieldMetric: ArsYieldMetric;
+  onChangeArsYieldMetric: (metric: ArsYieldMetric) => void;
   primaryConfig: PrimaryConnectorConfig;
   positions: PortfolioPosition[];
   catalog: BondCatalogItem[];
@@ -49,6 +53,8 @@ export function SettingsModal({
   executionPricingMode = "executable",
   usdPriceBasis,
   usdYieldConvention,
+  arsYieldMetric,
+  onChangeArsYieldMetric,
   primaryConfig,
   positions,
   catalog,
@@ -242,13 +248,13 @@ export function SettingsModal({
 
               <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-2">
                 <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  Convención TIR USD
+                  Tasa en dólares
                 </div>
                 <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-xs">
                   {(
                     [
-                      { key: "tea" as const, label: "TEA ACT/365 (IAMC)" },
-                      { key: "sa" as const, label: "Semestral (Bloomberg / NY)" },
+                      { key: "tea" as const, label: "TIR (TEA) · IAMC" },
+                      { key: "sa" as const, label: "TIR (semestral) · Bloomberg" },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -265,6 +271,22 @@ export function SettingsModal({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-3">
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                    Tasa en pesos
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                    Tasa fija, TAMAR y duales. CER sigue en TIR real y dólar linked en TIR A3500.
+                  </p>
+                </div>
+                <ArsMetricToggle
+                  value={arsYieldMetric}
+                  onChange={onChangeArsYieldMetric}
+                  idPrefix="settings-ars"
+                />
               </div>
 
               <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-3">

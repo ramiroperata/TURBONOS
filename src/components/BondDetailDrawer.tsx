@@ -14,6 +14,7 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
+import { sideYieldForBond } from "@/engine/yieldDisplay";
 import type {
   BondCatalogItem,
   BondHistoryStats,
@@ -28,6 +29,7 @@ import type {
   ScenarioAssumptions,
   TickerOverride,
   UsdPriceBasis,
+  ArsYieldMetric,
   UsdYieldConvention,
 } from "@/types/turbonos";
 import { computeNetExecutionMetrics } from "@/engine/executionEngine";
@@ -60,6 +62,8 @@ interface BondDetailDrawerProps {
   usdPriceBasis?: UsdPriceBasis;
   usdYieldConvention?: UsdYieldConvention;
   onChangeUsdYieldConvention?: (conv: UsdYieldConvention) => void;
+  arsYieldMetric?: ArsYieldMetric;
+  onChangeArsYieldMetric?: (metric: ArsYieldMetric) => void;
   onSelectBond: (ticker: string) => void;
   onUpdateOverride: (
     ticker: string,
@@ -90,6 +94,8 @@ export function BondDetailDrawer({
   usdPriceBasis = "mep",
   usdYieldConvention = "tea",
   onChangeUsdYieldConvention,
+  arsYieldMetric = "tna",
+  onChangeArsYieldMetric,
   onSelectBond,
   onUpdateOverride,
   onClearOverride,
@@ -132,6 +138,8 @@ export function BondDetailDrawer({
   if (!valuation) return null;
 
   const { bond, displayCurrency, quote } = valuation;
+  const sideYield = (teaPct: number | null) =>
+    sideYieldForBond(bond.type, teaPct, usdYieldConvention, arsYieldMetric);
   const isCustom = valuation.source === "Custom";
   const netExec = computeNetExecutionMetrics(valuation, executionCosts);
 
@@ -332,7 +340,7 @@ export function BondDetailDrawer({
                 </span>
               </div>
               <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-[var(--ink-muted)]">
-                <span>TIR Bid {formatPct(valuation.impliedTeaBid, 2)}</span>
+                <span>{sideYield(valuation.impliedTeaBid).label} Bid {formatPct(sideYield(valuation.impliedTeaBid).value, 2)}</span>
                 <span>
                   Rotar neto:{" "}
                   <strong
@@ -408,7 +416,7 @@ export function BondDetailDrawer({
                 </span>
               </div>
               <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-[var(--ink-muted)]">
-                <span>TIR Ask {formatPct(valuation.impliedTeaAsk, 2)}</span>
+                <span>{sideYield(valuation.impliedTeaAsk).label} Ask {formatPct(sideYield(valuation.impliedTeaAsk).value, 2)}</span>
                 <span>
                   Edge {formatMoney(valuation.longEdge, displayCurrency, true)}
                 </span>
@@ -554,6 +562,8 @@ export function BondDetailDrawer({
               usdPriceBasis={usdPriceBasis}
               usdYieldConvention={usdYieldConvention}
               onChangeUsdYieldConvention={onChangeUsdYieldConvention}
+              arsYieldMetric={arsYieldMetric}
+              onChangeArsYieldMetric={onChangeArsYieldMetric}
               spreadVsCurveBps={spreadVsCurveBps}
               bondHistoryStats={bondHistoryStats}
               bondHistorySeries={bondHistorySeries}

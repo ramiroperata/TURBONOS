@@ -41,6 +41,8 @@ import {
   buildFamilyCurveRows,
   buildSimulatedCurveLine,
   getCurveFamilyMeta,
+  isMonthlyRate,
+  isPesoRateFamily,
   getFittedCurveLines,
   matchesCurveFamily,
   simulateCurve,
@@ -51,6 +53,7 @@ import {
   type FixedYieldMetric,
   type SimulatedBondResult,
 } from "@/engine/curveSimulator";
+import { ArsMetricToggle } from "./ArsMetricToggle";
 import emComparablesData from "@/data/em_comparables.json";
 import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 
@@ -196,7 +199,7 @@ function fitLine(
 function formatShockLabel(bps: number, family: CurveFamilyKey, fixedMetric: FixedYieldMetric): string {
   const sign = bps > 0 ? "+" : bps < 0 ? "−" : "";
   const abs = Math.abs(bps);
-  if (family === "FIXED" && fixedMetric === "tem") {
+  if (isMonthlyRate(family, fixedMetric)) {
     return `${sign}${formatNumberAR(abs / 100, abs % 10 === 0 ? 1 : 2)} pp`;
   }
   return `${sign}${formatNumberAR(abs, 0)} pb`;
@@ -206,7 +209,7 @@ function formatShortShock(bps: number, family: CurveFamilyKey, fixedMetric: Fixe
   if (bps === 0) return "0";
   const sign = bps > 0 ? "+" : "−";
   const abs = Math.abs(bps);
-  if (family === "FIXED" && fixedMetric === "tem") {
+  if (isMonthlyRate(family, fixedMetric)) {
     return `${sign}${formatNumberAR(abs / 100, abs % 10 === 0 ? 1 : 2)}`;
   }
   return `${sign}${abs}`;
@@ -222,7 +225,7 @@ function FlexibleCurveTooltip({
   active?: boolean;
   payload?: Array<{ payload: CurveDatum }>;
   family: CurveFamilyKey;
-  fixedMetric: FixedYieldMetric;
+  fixedMetric?: FixedYieldMetric;
   usdPriceBasis?: UsdPriceBasis;
 }) {
   const d =
@@ -321,7 +324,7 @@ function FlexibleCurveChart({
   family,
   rows,
   analytics,
-  fixedMetric = "tem",
+  fixedMetric,
   usdPriceBasis,
   simulation = null,
   height,
@@ -478,7 +481,7 @@ function FlexibleCurveChart({
 
   const primaryColor = isDualLaw ? NY_COLOR : SINGLE_CURVE_COLOR;
   const showLabels = rows.length <= 18;
-  const yDecimals = family === "FIXED" && fixedMetric === "tem" ? 2 : 1;
+  const yDecimals = isMonthlyRate(family, fixedMetric) ? 2 : 1;
 
   return (
     <div style={{ height }} className="w-full">
@@ -893,7 +896,7 @@ function CurveInsightsList({
   family,
   rows,
   analytics,
-  fixedMetric = "tem",
+  fixedMetric,
   usdPriceBasis,
 }: {
   family: CurveFamilyKey;
@@ -985,18 +988,18 @@ function CurveSimulatorPanel({
   const avgBase = simulation.avgBaseYieldPct ?? 0;
   const minCurveY = rows.length > 0 ? Math.min(...rows.map((r) => r.yieldPct)) : 0;
   const maxCurveY = rows.length > 0 ? Math.max(...rows.map((r) => r.yieldPct)) : 15;
-  const targetStep = family === "FIXED" && fixedMetric === "tem" ? 0.05 : 0.25;
+  const targetStep = isMonthlyRate(family, fixedMetric) ? 0.05 : 0.25;
   const targetMin =
-    family === "FIXED" && fixedMetric === "tem"
+    isMonthlyRate(family, fixedMetric)
       ? Math.max(0, Number((minCurveY - 1.5).toFixed(2)))
       : Math.max(-2, Math.floor(minCurveY - 5));
   const targetMax =
-    family === "FIXED" && fixedMetric === "tem"
+    isMonthlyRate(family, fixedMetric)
       ? Number((maxCurveY + 1.5).toFixed(2))
       : Math.ceil(maxCurveY + 4);
   const currentTarget =
     simState.targetYield ??
-    Number(avgBase.toFixed(family === "FIXED" && fixedMetric === "tem" ? 2 : 1));
+    Number(avgBase.toFixed(isMonthlyRate(family, fixedMetric) ? 2 : 1));
 
   const rankedItems = useMemo(() => {
     const copy = [...simulation.items];
@@ -1006,7 +1009,7 @@ function CurveSimulatorPanel({
     return copy;
   }, [simulation]);
 
-  const yDec = family === "FIXED" && fixedMetric === "tem" ? 2 : 1;
+  const yDec = isMonthlyRate(family, fixedMetric) ? 2 : 1;
 
   return (
     <aside
@@ -1201,21 +1204,21 @@ function CurveSimulatorPanel({
                   { label: "Media", value: avgBase },
                   {
                     label:
-                      family === "FIXED" && fixedMetric === "tem"
+                      isMonthlyRate(family, fixedMetric)
                         ? "−0,5 pp"
                         : "−100 pb",
                     value:
                       avgBase -
-                      (family === "FIXED" && fixedMetric === "tem" ? 0.5 : 1),
+                      (isMonthlyRate(family, fixedMetric) ? 0.5 : 1),
                   },
                   {
                     label:
-                      family === "FIXED" && fixedMetric === "tem"
+                      isMonthlyRate(family, fixedMetric)
                         ? "−1,0 pp"
                         : "−200 pb",
                     value:
                       avgBase -
-                      (family === "FIXED" && fixedMetric === "tem" ? 1.0 : 2),
+                      (isMonthlyRate(family, fixedMetric) ? 1.0 : 2),
                   },
                 ].map((opt) => {
                   const clamped = Math.max(
@@ -1397,6 +1400,8 @@ interface ChartHeroBaseProps {
 export interface ChartHeroPanelsProps extends ChartHeroBaseProps {
   activeCurve: CurveFamilyKey;
   onChangeCurve: (next: CurveFamilyKey) => void;
+  arsYieldMetric: FixedYieldMetric;
+  onChangeArsYieldMetric: (metric: FixedYieldMetric) => void;
   usdPriceBasis?: UsdPriceBasis;
   onChangeUsdPriceBasis?: (basis: UsdPriceBasis) => void;
   canjePct?: number | null;
@@ -1410,13 +1415,14 @@ export function ChartHeroPanels({
   onSelectBond,
   activeCurve,
   onChangeCurve,
+  arsYieldMetric: fixedMetric,
+  onChangeArsYieldMetric,
   usdPriceBasis = "ccl",
   onChangeUsdPriceBasis,
   canjePct = null,
   showCurveSelector = true,
   extraLinks,
 }: ChartHeroPanelsProps) {
-  const [fixedMetric, setFixedMetric] = useState<FixedYieldMetric>("tem");
   const [simByKey, setSimByKey] = useState<Record<string, CurveSimState>>({});
 
   const simKey = `${activeCurve}:${fixedMetric}`;
@@ -1492,7 +1498,7 @@ export function ChartHeroPanels({
       base.push({
         label:
           simulation.mode === "target"
-            ? `Objetivo ${formatPct(activeSimValue, activeCurve === "FIXED" && fixedMetric === "tem" ? 2 : 1)}`
+            ? `Objetivo ${formatPct(activeSimValue, isMonthlyRate(activeCurve, fixedMetric) ? 2 : 1)}`
             : `Simulada (${formatShockLabel(simState.parallelBps, activeCurve, fixedMetric)})`,
         color: SIM_COLOR,
         shape: "dashed",
@@ -1557,37 +1563,12 @@ export function ChartHeroPanels({
             title={`Curva ${meta.label} · ${meta.yieldLabel} · banda ±${formatNumberAR(meta.band, meta.band < 0.2 ? 2 : 2)} pp`}
             subtitle={meta.description}
             right={
-              activeCurve === "FIXED" ? (
-                <div
-                  className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]"
-                  role="group"
-                  aria-label="Métrica de tasa fija"
-                >
-                  <button
-                    id="hero-fixed-tem"
-                    type="button"
-                    onClick={() => setFixedMetric("tem")}
-                    className={`cursor-pointer rounded-md px-2 py-1 font-mono font-semibold ${
-                      fixedMetric === "tem"
-                        ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
-                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                    }`}
-                  >
-                    TEM
-                  </button>
-                  <button
-                    id="hero-fixed-tea"
-                    type="button"
-                    onClick={() => setFixedMetric("tea")}
-                    className={`cursor-pointer rounded-md px-2 py-1 font-mono font-semibold ${
-                      fixedMetric === "tea"
-                        ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
-                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                    }`}
-                  >
-                    TEA
-                  </button>
-                </div>
+              isPesoRateFamily(activeCurve) ? (
+                <ArsMetricToggle
+                  value={fixedMetric}
+                  onChange={onChangeArsYieldMetric}
+                  idPrefix="hero-ars"
+                />
               ) : isUsdCurve && onChangeUsdPriceBasis ? (
                 <div
                   className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]"

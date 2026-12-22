@@ -429,6 +429,11 @@ export type UsdPriceBasis = "mep" | "ccl";
 
 export type UsdYieldConvention = "tea" | "sa";
 
+/** Unidad en que se muestran las tasas nominales en pesos (tasa fija, TAMAR y duales). */
+export type ArsYieldMetric = "tna" | "tem" | "tea";
+
+export type YieldUnit = UsdYieldConvention | ArsYieldMetric;
+
 export interface RateShockResult {
   minus200: number;
   minus100: number;
@@ -698,7 +703,7 @@ export interface BondCalculatorSnapshot {
   currency: "ARS" | "USD";
   fxApplied: number | null;
   yieldMode: "tea" | "real_cer" | "usd_a3500";
-  yieldConvention: UsdYieldConvention;
+  yieldConvention: YieldUnit;
   yieldLabel: string;
   pricePer100: number;
   /**

@@ -10,7 +10,8 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import type { BondValuation, FamilyKey } from "@/types/turbonos";
+import { displayYieldForBond } from "@/engine/yieldDisplay";
+import type { ArsYieldMetric, BondValuation, FamilyKey, UsdYieldConvention } from "@/types/turbonos";
 import type { UiLayout } from "@/lib/storage";
 import { formatMoney, formatPct } from "@/lib/format";
 
@@ -27,6 +28,8 @@ export interface CommandPaletteAction {
 interface CommandPaletteProps {
   isOpen: boolean;
   valuations: BondValuation[];
+  usdYieldConvention: UsdYieldConvention;
+  arsYieldMetric: ArsYieldMetric;
   onClose: () => void;
   onSelectBond: (ticker: string) => void;
   onNavigateMonitor: (family: "ALL" | FamilyKey) => void;
@@ -39,7 +42,7 @@ const MONITOR_ITEMS: Array<{ key: "ALL" | FamilyKey; label: string; desc: string
   { key: "ALL", label: "Todos los bonos (DCF)", desc: "Tabla maestra valuada" },
   { key: "SOBERANOS", label: "Soberanos Hard Dollar", desc: "Curva AL/AE/GD, Señales y Distressed" },
   { key: "BOPREAL", label: "BOPREAL (BCRA)", desc: "Series 1–4 vs Ley ARG" },
-  { key: "FIXED", label: "Tasa Fija (LECAP / BONCAP)", desc: "Curva TEM y Matriz Forward" },
+  { key: "FIXED", label: "Tasa Fija (LECAP / BONCAP)", desc: "Curva TNA / TEM / TEA y Matriz Forward" },
   { key: "CER", label: "CER (LECER / BONCER)", desc: "TIR real y empate vs fija" },
   { key: "TAMAR", label: "TAMAR", desc: "Tasa flotante vs curva fija" },
   { key: "DUAL", label: "Duales", desc: "CER/TAMAR y TAMAR/DL" },
@@ -65,6 +68,8 @@ const STRATEGY_ITEMS: Array<{ key: string; label: string; desc: string }> = [
 export function CommandPalette({
   isOpen,
   valuations,
+  usdYieldConvention,
+  arsYieldMetric,
   onClose,
   onSelectBond,
   onNavigateMonitor,
@@ -88,12 +93,8 @@ export function CommandPalette({
     const actions: CommandPaletteAction[] = [];
 
     for (const v of valuations) {
-      const y =
-        v.bond.type === "FIXED"
-          ? `TEM ${formatPct(v.impliedTEM, 2)}`
-          : v.bond.type === "CER"
-            ? `Real ${formatPct(v.realTIR, 2)}`
-            : `TEA ${formatPct(v.impliedTEA, 2)}`;
+      const shown = displayYieldForBond(v, usdYieldConvention, arsYieldMetric);
+      const y = `${shown.label} ${formatPct(shown.value, 2)}`;
       actions.push({
         id: `bond-${v.bond.ticker}`,
         group: "Bonos",
@@ -175,6 +176,8 @@ export function CommandPalette({
 
     return actions;
   }, [
+    usdYieldConvention,
+    arsYieldMetric,
     valuations,
     onSelectBond,
     onNavigateMonitor,

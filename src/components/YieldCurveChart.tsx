@@ -13,6 +13,7 @@ import {
   ZAxis,
 } from "recharts";
 import type {
+  ArsYieldMetric,
   BondValuation,
   CrossCurveAnalytics,
   CurvePoint,
@@ -20,7 +21,8 @@ import type {
   FamilyKey,
   UsdYieldConvention,
 } from "@/types/turbonos";
-import { teaToSemiannualYield, teaToTem } from "@/engine/dcfEngine";
+import { teaToSemiannualYield } from "@/engine/dcfEngine";
+import { ARS_METRIC_LABEL, teaToUnit, unitToTea, usdYieldLabel } from "@/engine/yieldDisplay";
 import { formatCompactVolume, formatNumberAR, formatPct } from "@/lib/format";
 import { ModelTransparencyStrip } from "./ModelTransparencyStrip";
 import { nelsonSiegelTransparency } from "@/engine/zeroCurve";
@@ -43,6 +45,7 @@ interface YieldCurveChartProps {
   valuations: BondValuation[];
   analytics: CrossCurveAnalytics;
   usdYieldConvention: UsdYieldConvention;
+  arsYieldMetric: ArsYieldMetric;
   cerMode?: "curve" | "vs_fixed";
   dlMode?: "curve" | "vs_fixed";
   tamarSpotTNA?: number;
@@ -95,6 +98,7 @@ export function YieldCurveChart({
   valuations,
   analytics,
   usdYieldConvention,
+  arsYieldMetric,
   cerMode = "curve",
   dlMode = "curve",
   tamarSpotTNA,
@@ -104,10 +108,16 @@ export function YieldCurveChart({
 }: YieldCurveChartProps) {
   const valid = valuations.filter((v) => !v.isAnomalousQuote);
 
+  const arsLabel = ARS_METRIC_LABEL[arsYieldMetric];
+  const inArsUnit = (teaPct: number) => teaToUnit(teaPct, arsYieldMetric);
+  const teaCurveLine = (points: CurvePoint[]) =>
+    toLineData(points.map((p) => ({ x: p.x, y: inArsUnit(p.y) })));
+
   let xLabel = "Días al vto.";
   let yLabel = "%";
   let xFormatter = (v: number) => `${Math.round(v)}d`;
-  const yFormatter = (v: number) => `${formatNumberAR(v, 1)}%`;
+  const monthlyAxis = arsYieldMetric === "tem" && family === "FIXED";
+  const yFormatter = (v: number) => `${formatNumberAR(v, monthlyAxis ? 2 : 1)}%`;
   let showZeroRef = false;
 
   const scatterSeries: Array<{
@@ -135,7 +145,7 @@ export function YieldCurveChart({
 
   if (family === "SOBERANOS") {
     xLabel = "Modified Duration (años)";
-    yLabel = usdYieldConvention === "sa" ? "TIR S.A. %" : "TIR TEA %";
+    yLabel = `${usdYieldLabel(usdYieldConvention)} %`;
     xFormatter = (v: number) => `${formatNumberAR(v, 1)}a`;
 
     const sovArg = valid
@@ -216,7 +226,7 @@ export function YieldCurveChart({
     );
   } else if (family === "BOPREAL") {
     xLabel = "Modified Duration (años)";
-    yLabel = usdYieldConvention === "sa" ? "TIR S.A. %" : "TIR TEA %";
+    yLabel = `${usdYieldLabel(usdYieldConvention)} %`;
     xFormatter = (v: number) => `${formatNumberAR(v, 1)}a`;
 
     const bops = valid
@@ -271,19 +281,19 @@ export function YieldCurveChart({
     });
   } else if (family === "FIXED") {
     xLabel = "Días al vencimiento";
-    yLabel = "TEM %";
+    yLabel = `${arsLabel} %`;
     const lecaps = valid
       .filter(
         (v) =>
           v.bond.type === "FIXED" &&
           v.bond.subType === "LECAP" &&
-          v.impliedTEM !== null
+          v.impliedTEA !== null
       )
       .map((v) => ({
         ticker: v.bond.ticker,
         label: v.bond.ticker,
         x: v.daysToMaturity,
-        y: Number(v.impliedTEM!.toFixed(2)),
+        y: Number(inArsUnit(v.impliedTEA!).toFixed(2)),
         z: Math.max(40, Math.log10(10 + (v.tradedVolumeMoney ?? 0)) * 20),
         series: "LECAP",
       }));
@@ -292,13 +302,13 @@ export function YieldCurveChart({
         (v) =>
           v.bond.type === "FIXED" &&
           v.bond.subType === "BONCAP" &&
-          v.impliedTEM !== null
+          v.impliedTEA !== null
       )
       .map((v) => ({
         ticker: v.bond.ticker,
         label: v.bond.ticker,
         x: v.daysToMaturity,
-        y: Number(v.impliedTEM!.toFixed(2)),
+        y: Number(inArsUnit(v.impliedTEA!).toFixed(2)),
         z: Math.max(40, Math.log10(10 + (v.tradedVolumeMoney ?? 0)) * 20),
         series: "BONCAP",
       }));
@@ -311,16 +321,17 @@ export function YieldCurveChart({
     if (tamarSpotTNA !== undefined && tamarSpotTNA > 0) {
       const tamarTea = (Math.pow(1 + tamarSpotTNA / 100 / 12, 12) - 1) * 100;
       scatterSeries.push({
-        name: "TAMAR (TEM eq.)",
+        name: `TAMAR (${arsLabel} eq.)`,
         color: "#D97706",
         data: [
           {
             ticker: "",
             label: "TAMAR",
             x: 30,
-            y: Number(teaToTem(tamarTea).toFixed(2)),
+            y: Number(inArsUnit(tamarTea).toFixed(2)),
             z: 60,
             series: "Referencia TAMAR",
+            extra: `BCRA: ${formatPct(tamarSpotTNA, 1)} TNA`,
           },
         ],
         showLabels: true,
@@ -330,14 +341,14 @@ export function YieldCurveChart({
     if (caucion1dTna !== undefined && caucion1dTna !== null && caucion1dTna > 0) {
       const caucionTea = (Math.pow(1 + caucion1dTna / 100 / 365, 365) - 1) * 100;
       scatterSeries.push({
-        name: "Caución 1d (TEM eq.)",
+        name: `Caución 1d (${arsLabel} eq.)`,
         color: "#7C3AED",
         data: [
           {
             ticker: "",
             label: "Caución",
             x: 1,
-            y: Number(teaToTem(caucionTea).toFixed(2)),
+            y: Number(inArsUnit(caucionTea).toFixed(2)),
             z: 55,
             series: "Caución 1d TNA",
             extra: `${formatPct(caucion1dTna, 1)} TNA`,
@@ -350,7 +361,9 @@ export function YieldCurveChart({
     lineSeries.push({
       name: "Curva ajustada",
       color: "var(--data-series-1)",
-      data: toLineData(analytics.fixedTemCurve.points),
+      data: toLineData(
+        analytics.fixedTemCurve.points.map((p) => ({ x: p.x, y: inArsUnit(unitToTea(p.y, "tem")) }))
+      ),
     });
 
     const tCut = arsDiscountCurve?.extrapolationStartDays ?? null;
@@ -361,12 +374,12 @@ export function YieldCurveChart({
         ...boncaps.map((p) => p.x)
       );
       const xLimit = Math.max(maxScatterX * 1.1, tCut + 180);
-      const toTem = (pts: typeof arsDiscountCurve.arsPoints) =>
+      const toArsUnit = (pts: typeof arsDiscountCurve.arsPoints) =>
         pts.map((p) => ({
           ticker: "",
           label: "",
           x: p.days,
-          y: Number(teaToTem(p.spotTeaPct).toFixed(4)),
+          y: Number(inArsUnit(p.spotTeaPct).toFixed(4)),
           z: 0,
           series: "curve",
         }));
@@ -377,8 +390,8 @@ export function YieldCurveChart({
       );
       spliceLegend = `Empalme largo: TAMAR fwd + ${formatNumberAR(arsDiscountCurve.longEndSpreadBps ?? 200, 0)} pb desde ${arsDiscountCurve.lastLiquidMarketTicker ?? `${formatNumberAR(tCut, 0)} d`}`;
       lineSeries.push(
-        { name: "Descuento ARS (líquido)", color: "var(--data-series-1)", data: toTem(liquid), solid: true },
-        { name: "Descuento ARS (empalme)", color: "var(--data-series-1)", data: toTem(extrapolated) }
+        { name: "Descuento ARS (líquido)", color: "var(--data-series-1)", data: toArsUnit(liquid), solid: true },
+        { name: "Descuento ARS (empalme)", color: "var(--data-series-1)", data: toArsUnit(extrapolated) }
       );
     }
   } else if (family === "CER") {
@@ -469,14 +482,14 @@ export function YieldCurveChart({
     }
   } else if (family === "TAMAR") {
     xLabel = "Días al vencimiento";
-    yLabel = "TEA Proyectada %";
+    yLabel = `${arsLabel} proyectada %`;
     const tamarPts = valid
       .filter((v) => v.bond.type === "TAMAR" && v.impliedTEA !== null)
       .map((v) => ({
         ticker: v.bond.ticker,
         label: v.bond.ticker,
         x: v.daysToMaturity,
-        y: Number(v.impliedTEA!.toFixed(2)),
+        y: Number(inArsUnit(v.impliedTEA!).toFixed(2)),
         z: 75,
         series: "TAMAR",
       }));
@@ -489,7 +502,7 @@ export function YieldCurveChart({
           ticker: "",
           label: "",
           x: v.daysToMaturity,
-          y: Number(pred.toFixed(2)),
+          y: Number(inArsUnit(pred).toFixed(2)),
           z: 40,
           series: "Curva Fija equiv.",
         };
@@ -503,18 +516,18 @@ export function YieldCurveChart({
     lineSeries.push({
       name: "Curva TAMAR",
       color: "var(--ink-primary)",
-      data: toLineData(analytics.tamarCurve.points),
+      data: teaCurveLine(analytics.tamarCurve.points),
     });
   } else if (family === "DUAL") {
     xLabel = "Días al vencimiento";
-    yLabel = "TEA Proyectada %";
+    yLabel = `${arsLabel} proyectada %`;
     const cerDuals = valid
       .filter((v) => v.bond.type === "DUAL_CER_TAMAR" && v.impliedTEA !== null)
       .map((v) => ({
         ticker: v.bond.ticker,
         label: v.bond.ticker,
         x: v.daysToMaturity,
-        y: Number(v.impliedTEA!.toFixed(2)),
+        y: Number(inArsUnit(v.impliedTEA!).toFixed(2)),
         z: 75,
         series: "Dual CER/TAMAR",
       }));
@@ -524,7 +537,7 @@ export function YieldCurveChart({
         ticker: v.bond.ticker,
         label: v.bond.ticker,
         x: v.daysToMaturity,
-        y: Number(v.impliedTEA!.toFixed(2)),
+        y: Number(inArsUnit(v.impliedTEA!).toFixed(2)),
         z: 75,
         series: "Dual TAMAR/DL",
       }));
@@ -535,7 +548,7 @@ export function YieldCurveChart({
     lineSeries.push({
       name: "Curva Dual",
       color: "#7C3AED",
-      data: toLineData(analytics.dualCurve.points),
+      data: teaCurveLine(analytics.dualCurve.points),
     });
   } else if (family === "DL") {
     xLabel = "Días al vencimiento";
@@ -565,7 +578,7 @@ export function YieldCurveChart({
         showLabels: true,
       });
     } else {
-      yLabel = "TIR en dólares (A3500) %";
+      yLabel = "TIR A3500 %";
       const dlPts = valid
         .filter((v) => v.bond.type === "DOLLAR_LINKED" && v.usdOfficialTIR !== null)
         .map((v) => ({

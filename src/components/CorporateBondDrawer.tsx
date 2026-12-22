@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { X } from "lucide-react";
 import { computeFlowRecordDates, resolveRecordDateLag } from "@/engine/couponCutEngine";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
+import { usdYieldLabel } from "@/engine/yieldDisplay";
 import type {
   BondCatalogItem,
   BondValuation,
@@ -145,7 +146,7 @@ export function CorporateBondDrawer({
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
               <Stat label="Último" value={formatMoney(row.price, "USD")} />
               <Stat label="Compra / Venta" value={`${formatNumberAR(row.bid, 2)} / ${formatNumberAR(row.ask, 2)}`} />
-              <Stat label={usdYieldConvention === "sa" ? "TIR S.A. al último" : "TIR (TEA) al último"} value={formatPct(tir, 2)} />
+              <Stat label={`${usdYieldLabel(usdYieldConvention)} al último`} value={formatPct(tir, 2)} />
               <Stat label="Duration mod." value={row.modifiedDuration === null ? "—" : `${formatNumberAR(row.modifiedDuration, 2)} años`} />
               <Stat label="Paridad" value={formatPct(parity, 2)} />
               <Stat label="Valor técnico" value={formatMoney(technicalValue, "USD")} />

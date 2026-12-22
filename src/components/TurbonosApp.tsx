@@ -52,6 +52,7 @@ import type {
   TreasuryAuction,
   UncatalogedTickerInfo,
   UsdPriceBasis,
+  ArsYieldMetric,
   UsdYieldConvention,
 } from "@/types/turbonos";
 import { mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
@@ -308,6 +309,7 @@ export function TurbonosApp({
   const [usdPriceBasis, setUsdPriceBasis] = useState<UsdPriceBasis>("ccl");
   const [usdYieldConvention, setUsdYieldConvention] =
     useState<UsdYieldConvention>("tea");
+  const [arsYieldMetric, setArsYieldMetric] = useState<ArsYieldMetric>("tna");
   const [carryFxBasis, setCarryFxBasis] = useState<StrategyFxBasis>("mep");
   const [carryIncludeAllArs, setCarryIncludeAllArs] = useState(false);
   const [carryCustomTargetFx12m, setCarryCustomTargetFx12m] = useState<
@@ -919,9 +921,18 @@ export function TurbonosApp({
         effectiveRem,
         deferredGlobalScenario,
         valuationDateISO,
-        quotes
+        quotes,
+        { usd: usdYieldConvention, ars: arsYieldMetric }
       ),
-    [valuations, effectiveRem, deferredGlobalScenario, valuationDateISO, quotes]
+    [
+      valuations,
+      effectiveRem,
+      deferredGlobalScenario,
+      valuationDateISO,
+      quotes,
+      usdYieldConvention,
+      arsYieldMetric,
+    ]
   );
 
   const strategiesAnalytics = useMemo(
@@ -1758,6 +1769,8 @@ export function TurbonosApp({
               {...labProps}
               activeCurve={layoutBCurve}
               onChangeCurve={setLayoutBCurve}
+              arsYieldMetric={arsYieldMetric}
+              onChangeArsYieldMetric={setArsYieldMetric}
               usdPriceBasis={usdPriceBasis}
               onChangeUsdPriceBasis={setUsdPriceBasis}
               canjePct={liveFx.canjePct}
@@ -1883,6 +1896,7 @@ export function TurbonosApp({
                 favorites={favorites}
                 onToggleFavorite={handleToggleFavorite}
                 usdYieldConvention={usdYieldConvention}
+                arsYieldMetric={arsYieldMetric}
                 usdPriceBasis={usdPriceBasis}
                 onChangeUsdPriceBasis={setUsdPriceBasis}
                 executionCosts={executionCosts}
@@ -1894,6 +1908,7 @@ export function TurbonosApp({
               <DailyHeatmapPanel
                 valuations={layoutBFilteredValuations}
                 usdYieldConvention={usdYieldConvention}
+                arsYieldMetric={arsYieldMetric}
                 onOpenDetail={setSelectedTicker}
                 defaultOpen={false}
               />
@@ -1941,6 +1956,8 @@ export function TurbonosApp({
               provinciales={PROVINCIALES_CATALOG}
               usdPriceBasis={usdPriceBasis}
               usdYieldConvention={usdYieldConvention}
+              arsYieldMetric={arsYieldMetric}
+              onChangeArsYieldMetric={setArsYieldMetric}
               onChangeUsdPriceBasis={setUsdPriceBasis}
               onChangeUsdYieldConvention={setUsdYieldConvention}
               favorites={favorites}
@@ -1997,6 +2014,8 @@ export function TurbonosApp({
         historySnapshotDays={historyData?.snapshotDays ?? 0}
         usdPriceBasis={usdPriceBasis}
         usdYieldConvention={usdYieldConvention}
+        arsYieldMetric={arsYieldMetric}
+        onChangeArsYieldMetric={setArsYieldMetric}
         onChangeUsdYieldConvention={setUsdYieldConvention}
         onSelectBond={setSelectedTicker}
         onUpdateOverride={handleUpdateOverride}
@@ -2028,6 +2047,8 @@ export function TurbonosApp({
       <CommandPalette
         isOpen={isCmdkOpen}
         valuations={[...valuations, ...corporateValuations]}
+        usdYieldConvention={usdYieldConvention}
+        arsYieldMetric={arsYieldMetric}
         onClose={() => setIsCmdkOpen(false)}
         onSelectBond={(ticker) => {
           setSelectedTicker(ticker);
@@ -2059,6 +2080,8 @@ export function TurbonosApp({
         executionPricingMode={executionPricingMode}
         usdPriceBasis={usdPriceBasis}
         usdYieldConvention={usdYieldConvention}
+        arsYieldMetric={arsYieldMetric}
+        onChangeArsYieldMetric={setArsYieldMetric}
         primaryConfig={primaryConfig}
         positions={portfolioPositions}
         catalog={catalog}

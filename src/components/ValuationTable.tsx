@@ -11,7 +11,9 @@ import {
   Star,
   X,
 } from "lucide-react";
+import { displayYieldForBond } from "@/engine/yieldDisplay";
 import type {
+  ArsYieldMetric,
   BondValuation,
   ExecutionCostConfig,
   UsdPriceBasis,
@@ -62,35 +64,12 @@ interface ValuationTableProps {
   usdPriceBasis?: UsdPriceBasis;
   onChangeUsdPriceBasis?: (basis: UsdPriceBasis) => void;
   usdYieldConvention?: UsdYieldConvention;
+  arsYieldMetric?: ArsYieldMetric;
   executionCosts?: ExecutionCostConfig;
   onChangeExecutionCosts?: (next: ExecutionCostConfig) => void;
   familyFilter?: CurveFamilyKey | null;
   familyFilterLabel?: string;
   onClearFamilyFilter?: () => void;
-}
-
-function getNativeYield(
-  v: BondValuation,
-  usdYieldConvention: UsdYieldConvention
-): { value: number | null; label: string } {
-  switch (v.bond.type) {
-    case "FIXED":
-      return { value: v.impliedTEM, label: "TEM" };
-    case "CER":
-      return { value: v.realTIR, label: "Real" };
-    case "DOLLAR_LINKED":
-      return { value: v.usdOfficialTIR, label: "USD" };
-    case "HARD_DOLLAR":
-    case "BOPREAL":
-      return usdYieldConvention === "sa"
-        ? { value: v.impliedTirSA, label: "S.A." }
-        : { value: v.impliedTEA, label: "TEA" };
-    case "TAMAR":
-    case "DUAL_CER_TAMAR":
-    case "DUAL_TAMAR_DL":
-    default:
-      return { value: v.impliedTEA, label: "TEA" };
-  }
 }
 
 interface ValuationRowProps {
@@ -101,6 +80,7 @@ interface ValuationRowProps {
   useNetCosts: boolean;
   screenerSide: ScreenerSide;
   usdYieldConvention: UsdYieldConvention;
+  arsYieldMetric: ArsYieldMetric;
   onSelectBond: (ticker: string) => void;
   onToggleFavorite?: (ticker: string) => void;
 }
@@ -117,6 +97,7 @@ const ValuationRow = memo(function ValuationRow({
   useNetCosts,
   screenerSide,
   usdYieldConvention,
+  arsYieldMetric,
   onSelectBond,
   onToggleFavorite,
 }: ValuationRowProps) {
@@ -129,7 +110,7 @@ const ValuationRow = memo(function ValuationRow({
   const isCustom = row.source === "Custom";
   const isWideSpread =
     row.bidAskSpreadPct !== null && row.bidAskSpreadPct >= 1;
-  const nativeYield = getNativeYield(row, usdYieldConvention);
+  const nativeYield = displayYieldForBond(row, usdYieldConvention, arsYieldMetric);
 
   const activeEdgePct =
     screenerSide === "sell"
@@ -377,6 +358,7 @@ function ValuationTableImpl({
   usdPriceBasis = "ccl",
   onChangeUsdPriceBasis,
   usdYieldConvention = "tea",
+  arsYieldMetric = "tna",
   executionCosts = DEFAULT_EXECUTION_COSTS,
   onChangeExecutionCosts,
   familyFilter = null,
@@ -490,7 +472,7 @@ function ValuationTableImpl({
       const getVal = (item: BondValuation): number | null => {
         if (activeSortKey === "ask") return item.quote?.ask ?? item.marketPrice ?? null;
         if (activeSortKey === "nativeYield") {
-          return getNativeYield(item, usdYieldConvention).value;
+          return displayYieldForBond(item, usdYieldConvention, arsYieldMetric).value;
         }
         if (useNetCosts && activeSortKey === "longEdgePct") {
           return netByTicker.get(item.bond.ticker)?.netLongEdgePct ?? null;
@@ -526,6 +508,7 @@ function ValuationTableImpl({
     activeSortKey,
     activeSortDir,
     usdYieldConvention,
+  arsYieldMetric,
   ]);
 
   const arsCount = valuations.filter((v) => v.displayCurrency === "ARS").length;
@@ -990,6 +973,7 @@ function ValuationTableImpl({
                 useNetCosts={useNetCosts}
                 screenerSide={screenerSide}
                 usdYieldConvention={usdYieldConvention}
+                arsYieldMetric={arsYieldMetric}
                 onSelectBond={onSelectBond}
                 onToggleFavorite={onToggleFavorite}
               />
