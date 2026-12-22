@@ -103,11 +103,11 @@ describe("lectura y escritura del histórico", () => {
   });
   const stored = async () => (await readStoredSnapshots()).snapshots[0].bonds;
 
-  it("corrige DICP al leer y no toca precio, volumen ni otros bonos", async () => {
+  it("corrige DICP al leer; en TX28 sólo descarta el spread medido con la curva vieja", async () => {
     const bonds = await stored();
     expect(bonds.DICP.yieldPct).toBeCloseTo(12.2, 0);
     expect(bonds.DICP).toMatchObject({ price: 49680, volumeArsM: 5, spreadVsCurveBps: null });
-    expect(bonds.TX28).toEqual(day(16.4).bonds.TX28);
+    expect(bonds.TX28).toEqual({ ...day(16.4).bonds.TX28, spreadVsCurveBps: null });
   });
 
   it("lo guardado con los flujos nuevos no se vuelve a corregir", async () => {
@@ -126,7 +126,8 @@ describe("lectura y escritura del histórico", () => {
     for (const raw of [null, 3, "x", {}, { date: "2026-12-18" }]) expect(upgradeStoredSnapshot(raw)).toBe(raw);
     const noYield = day(1);
     noYield.bonds.DICP.yieldPct = null;
-    expect(upgradeStoredSnapshot(noYield)).toEqual(noYield);
+    const { bonds } = upgradeStoredSnapshot(noYield) as DailyMarketSnapshot;
+    expect(bonds.DICP).toEqual({ ...noYield.bonds.DICP, spreadVsCurveBps: null });
     expect(mergeDailySnapshots(undefined, noYield, "CRON_WINS")).toBe(noYield);
   });
 });
@@ -162,6 +163,15 @@ describe("TIR de AE38, GD38 y GD46 guardadas con los flujos viejos", () => {
     expect(bonds.DICP.yieldPct).toBe(12.15);
     expect(bonds.GD38.yieldPct!).toBeGreaterThan(11.5);
     expect(bonds.GD38.spreadVsCurveBps).toBeNull();
-    expect(bonds.GD30).toEqual(snap.bonds.GD30);
+    expect(bonds.GD30).toEqual({ ...snap.bonds.GD30, spreadVsCurveBps: null });
+  });
+  it("lo guardado en la revisión 3 conserva todas las TIR y pierde sólo los spreads no comparables", () => {
+    const snap = { ...day(12.15), flowsRevision: 3 };
+    snap.bonds.GD38 = { price: 77.5, yieldPct: 11.8, spreadVsCurveBps: 5, volumeArsM: 1 };
+    snap.bonds.S29E7 = { price: 108, yieldPct: 2.3, spreadVsCurveBps: 4, volumeArsM: 1 };
+    const { bonds } = upgradeStoredSnapshot(snap) as DailyMarketSnapshot;
+    expect(bonds.DICP.yieldPct).toBe(12.15);
+    expect(bonds.GD38).toMatchObject({ yieldPct: 11.8, spreadVsCurveBps: null });
+    expect(bonds.S29E7).toEqual(snap.bonds.S29E7);
   });
 });

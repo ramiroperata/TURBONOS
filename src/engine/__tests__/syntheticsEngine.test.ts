@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import rofexFixture from "./fixtures/rofex_curve.json";
 import rofexDefaults from "@/data/rofex_defaults.json";
 import {
   ROFEX_CONTRACT_SIZE_USD,
@@ -75,7 +76,7 @@ describe("syntheticsEngine", () => {
   });
 
   it("computes DLR curve implied deval, TNA, TEA, TEM, and forward pass", () => {
-    const curve = computeRofexCurveMetrics(rofexDefaults.futures, SPOT, SETTLEMENT);
+    const curve = computeRofexCurveMetrics(rofexFixture.futures, SPOT, SETTLEMENT);
     expect(curve.length).toBe(12);
     expect(curve[0].symbol).toBe("DLR/ENE27");
     expect(curve[0].directDevalPct).toBeCloseTo((1662 / SPOT - 1) * 100, 3);
@@ -86,8 +87,15 @@ describe("syntheticsEngine", () => {
     expect(curve[1].monthlyForwardPassPct!).toBeLessThan(5);
   });
 
-  it("computes Mode A (Synthetic Fixed ARS) with exact match vs interpolated and commission drag", () => {
+  it("el respaldo son cierres sin puntas: se usa el ajuste y la curva sube con el plazo", () => {
     const curve = computeRofexCurveMetrics(rofexDefaults.futures, SPOT, SETTLEMENT);
+    expect(curve.length).toBeGreaterThanOrEqual(6);
+    for (const f of rofexDefaults.futures) expect([f.bid, f.ask]).toEqual([null, null]);
+    for (let i = 1; i < curve.length; i++) expect(curve[i].settlement).toBeGreaterThan(curve[i - 1].settlement);
+  });
+
+  it("computes Mode A (Synthetic Fixed ARS) with exact match vs interpolated and commission drag", () => {
+    const curve = computeRofexCurveMetrics(rofexFixture.futures, SPOT, SETTLEMENT);
     const fixedBench = buildFixedBenchmarkCurve({
       catalog: SAMPLE_CATALOG,
       quotes: SAMPLE_QUOTES,
@@ -139,7 +147,7 @@ describe("syntheticsEngine", () => {
   });
 
   it("computes Mode B (Synthetic Dollar-Linked) and trade sizing with USD 1,000 contracts", () => {
-    const curve = computeRofexCurveMetrics(rofexDefaults.futures, SPOT, SETTLEMENT);
+    const curve = computeRofexCurveMetrics(rofexFixture.futures, SPOT, SETTLEMENT);
     const dlBench = buildDollarLinkedBenchmarkCurve({
       catalog: SAMPLE_CATALOG,
       quotes: SAMPLE_QUOTES,
@@ -195,7 +203,7 @@ describe("syntheticsEngine", () => {
     expect(pasted[3].symbol).toBe("DLR/ABR27");
     expect(pasted[3].settlement).toBeCloseTo(1780, 2);
 
-    const applied = applyRofexOverrides(rofexDefaults.futures, SPOT, {
+    const applied = applyRofexOverrides(rofexFixture.futures, SPOT, {
       spotA3500: 1650,
       pricesBySymbol: { "DLR/ENE27": 1680 },
     });

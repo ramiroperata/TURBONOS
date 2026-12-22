@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import type { DiscountCurveResolver } from "@/engine/dcfEngine";
 import type { BondValuation } from "@/types/turbonos";
 import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { buildStructures, computeRollDown } from "@/engine/curveAnalyticsEngine";
@@ -33,9 +34,12 @@ const STRUCTURE_INFO: Record<"bullet" | "barbell" | "ladder", { name: string; wh
 
 export function CurvePortfolioPanel({
   valuations,
+  marketCurve,
   onSelectBond,
 }: {
   valuations: BondValuation[];
+  /** Curva de mercado: los soberanos se deslizan flujo por flujo sobre ella. */
+  marketCurve?: DiscountCurveResolver;
   onSelectBond: (ticker: string) => void;
 }) {
   const [horizonDays, setHorizonDays] = useState<number>(180);
@@ -43,7 +47,7 @@ export function CurvePortfolioPanel({
   const [targetDuration, setTargetDuration] = useState<number>(3);
   const [law, setLaw] = useState<"ALL" | "NY" | "ARG">("ALL");
 
-  const roll = useMemo(() => computeRollDown(valuations, horizonDays), [valuations, horizonDays]);
+  const roll = useMemo(() => computeRollDown(valuations, horizonDays, marketCurve), [valuations, horizonDays, marketCurve]);
   const rollRows = roll.filter((r) => {
     const v = valuations.find((x) => x.bond.ticker === r.ticker);
     return group === "USD" ? v?.bond.type === "HARD_DOLLAR" : v?.bond.type === "FIXED";
@@ -70,9 +74,11 @@ export function CurvePortfolioPanel({
             </h3>
             <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
               Si la curva no se mueve, cada bono rinde su propia TIR (carry) más lo que gana o pierde al
-              deslizarse a un plazo más corto (roll-down). En una curva invertida, como la soberana en dólares,
-              el roll-down resta; en una curva positiva suma. No reinvierte cupones. Quedan afuera los bonos con
-              puntas muy abiertas.
+              deslizarse a un plazo más corto (roll-down).{" "}
+              {group === "USD"
+                ? "Cada pago se descuenta al horizonte con la curva de hoy. La prima de los Bonares por el cambio de gobierno queda en su fecha, diciembre de 2027: se acerca con el paso del tiempo."
+                : "En una curva positiva el roll-down suma; en una invertida resta."}{" "}
+              No reinvierte cupones. Quedan afuera los bonos con puntas muy abiertas.
               {rollRows.some((r) => r.isSteepSegment)
                 ? " ≈ marca un roll orientativo: la curva cambia más de 2,5 puntos en ese tramo y el número depende del ajuste."
                 : ""}

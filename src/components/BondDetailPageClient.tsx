@@ -277,6 +277,25 @@ export function BondDetailPageClient({
     ]
   );
 
+  // La curva de mercado hace falta aunque el usuario descuente con tasa fija o Fisher.
+  const marketTermStructure = useMemo(
+    () =>
+      discountTermStructure.mode === "market_curve"
+        ? discountTermStructure
+        : buildDiscountTermStructure({
+            catalog,
+            quotes,
+            rem: effectiveRem,
+            scenario: globalScenario,
+            valuationDateISO,
+            usdPriceBasis,
+            priceMode: "mid",
+            overrideMode: "market_curve",
+            quoteQuality: quoteQualityByTicker,
+          }),
+    [discountTermStructure, catalog, quotes, effectiveRem, globalScenario, valuationDateISO, usdPriceBasis, quoteQualityByTicker]
+  );
+
   const valuations = useMemo(
     () =>
       valuateCatalog({
@@ -319,9 +338,11 @@ export function BondDetailPageClient({
         effectiveRem,
         globalScenario,
         valuationDateISO,
-        quotes
+        quotes,
+        {},
+        marketTermStructure
       ),
-    [valuations, effectiveRem, globalScenario, valuationDateISO, quotes]
+    [valuations, effectiveRem, globalScenario, valuationDateISO, quotes, marketTermStructure]
   );
 
   const valuation = useMemo(

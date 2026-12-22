@@ -318,14 +318,14 @@ describe("BEI con la proyección CER oficial", () => {
       expect(endDate).toBe(adjustFollowingBusinessDay(bond.maturityDate));
       expect(row.daysToMaturity).toBe(v?.daysToMaturity);
       expect(row.daysToMaturity).toBe(diffCalendarDays(settle, endDate as string));
-      const expected = (Math.pow(end / start, 30 / row.daysToMaturity) - 1) * 100;
+      const expected = (Math.pow(end / start, 365 / 12 / row.daysToMaturity) - 1) * 100;
       expect(row.scenarioAvgIpcMonthlyPct).toBeCloseTo(expected, 8);
       const fixed = marketTs.getArsDiscountFactor(row.daysToMaturity, endDate as string).spotTeaPct;
       expect(row.fixedRefTeaPct).toBeCloseTo(fixed, 10);
-      // BEI y escenario se expresan en TEM con la misma regla: (1 + TEA)^(30/365) − 1.
+      // BEI y escenario se expresan en TEM con la misma regla: (1 + TEA)^(1/12) − 1.
       const scenarioTea = (Math.pow(end / start, 365 / row.daysToMaturity) - 1) * 100;
-      expect(row.scenarioAvgIpcMonthlyPct).toBeCloseTo((Math.pow(1 + scenarioTea / 100, 30 / 365) - 1) * 100, 8);
-      expect(row.beiMonthlyPct).toBeCloseTo((Math.pow(1 + row.beiTeaPct / 100, 30 / 365) - 1) * 100, 10);
+      expect(row.scenarioAvgIpcMonthlyPct).toBeCloseTo((Math.pow(1 + scenarioTea / 100, 1 / 12) - 1) * 100, 8);
+      expect(row.beiMonthlyPct).toBeCloseTo((Math.pow(1 + row.beiTeaPct / 100, 1 / 12) - 1) * 100, 10);
     }
   });
 });

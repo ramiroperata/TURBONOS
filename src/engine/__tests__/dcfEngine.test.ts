@@ -457,9 +457,10 @@ describe("dcfEngine — Phase 2 risk metrics, CER real TIR, rate shocks & CCL ba
   });
 
   it("verifies teaToTem conversion and positive convexity in rateShocks", () => {
-    const teaFor3PctTem30_365 = (Math.pow(1.03, 365 / 30) - 1) * 100;
-    expect(teaToTem(teaFor3PctTem30_365)).toBeCloseTo(3.0, 6);
-    expect(teaToTem(42.5761)).toBeCloseTo(2.9583, 3);
+    expect(teaToTem((Math.pow(1.03, 12) - 1) * 100)).toBeCloseTo(3.0, 6);
+    // Cortes de la licitación del 11/12/2026: S16A7 y S31G7, TEM y TIREA publicadas por Economía.
+    expect(teaToTem(32.3)).toBeCloseTo(2.36, 2);
+    expect(teaToTem(36.07)).toBeCloseTo(2.6, 2);
 
     const al35 = getBond("AL35");
     const val = valuateBond({

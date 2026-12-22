@@ -1,9 +1,13 @@
+import { DAYS_PER_MONTH } from "@/lib/dayCount";
+import { durationDays } from "@/engine/analyticsEngine";
 import {
+  addDaysISO,
   buildDiscountTermStructure,
   projectA3500Factor,
   projectCumulativeInflationFactor,
   projectFxPath,
 } from "@/engine/curveEngine";
+import { isCerFixed } from "@/engine/cerProjection";
 import { getSettlementDateTPlus1, resolveBondCer, teaToTem } from "@/engine/dcfEngine";
 import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import type {
@@ -49,6 +53,8 @@ export function computeBreakevenInflationCurve(params: {
   usdPriceBasis?: UsdPriceBasis;
   priceMode?: PriceMode;
   quoteQuality?: Record<string, QuoteQuality>;
+  /** Sendero contra el que se compara el mercado. Por defecto, el escenario. */
+  expectations?: ScenarioAssumptions;
 }): BreakevenInflationRow[] {
   const {
     valuations,
@@ -59,6 +65,7 @@ export function computeBreakevenInflationCurve(params: {
     valuationDateISO,
     usdPriceBasis = "mep",
     priceMode = "mid",
+    expectations = globalScenario,
   } = params;
 
   const settlementDate = getSettlementDateTPlus1(valuationDateISO);
@@ -86,13 +93,17 @@ export function computeBreakevenInflationCurve(params: {
       continue;
     }
 
-    // Mismo horizonte para mercado y escenario: T = días corridos de la liquidación al
-    // pago ajustado del vencimiento (v.daysToMaturity). La tasa fija se lee en (T, pago
-    // ajustado), la TIR real descuenta flujos en esas fechas y la inflación del escenario
-    // se anualiza con ese mismo T, así BEI y escenario quedan en TEM comparables.
+    // Mismo horizonte para mercado y escenario: T = días corridos de la liquidación al pago
+    // ajustado del vencimiento, o la duration si el bono paga cupones o amortiza (TX28 vence
+    // en 2028 pero devuelve la mitad antes: a su vencimiento se lo comparaba con una tasa de
+    // un plazo que no tiene). La tasa fija se lee en T y la inflación se anualiza con ese T.
     const maturityPayDate = adjustFollowingBusinessDay(v.bond.maturityDate);
-    const horizonDays = v.daysToMaturity;
-    const arsRef = marketTs.getArsDiscountFactor(horizonDays, maturityPayDate);
+    const horizonDays = durationDays(v);
+    const horizonDate =
+      horizonDays === v.daysToMaturity
+        ? maturityPayDate
+        : adjustFollowingBusinessDay(addDaysISO(settlementDate, horizonDays));
+    const arsRef = marketTs.getArsDiscountFactor(horizonDays, horizonDate);
     const fixedRefTeaPct = arsRef.spotTeaPct;
     const fixedRefSource: "fixed_curve" | "tamar_splice" =
       maxLecapDays > 0 && horizonDays <= maxLecapDays
@@ -104,27 +115,29 @@ export function computeBreakevenInflationCurve(params: {
     const beiTeaPct =
       ((1 + fixedRefTeaPct / 100) / (1 + v.realTIR / 100) - 1) * 100;
     const beiMonthlyPct =
-      beiTeaPct > -95 ? (Math.pow(1 + beiTeaPct / 100, 30 / 365) - 1) * 100 : -99;
+      beiTeaPct > -95 ? (Math.pow(1 + beiTeaPct / 100, 1 / 12) - 1) * 100 : -99;
 
-    // Inflación del escenario medida como la mide el bono: CER(vto − lag) / CER(liq − lag),
+    // Inflación esperada medida como la mide el bono: CER(vto − lag) / CER(liq − lag),
     // con la misma proyección oficial 16→15 que usa el DCF (sin lógica duplicada).
-    const cerAtSettlement = resolveBondCer(v.bond, rem, globalScenario, settlementDate).cerValue;
+    const cerAtSettlement = resolveBondCer(v.bond, rem, expectations, settlementDate).cerValue;
     const cerAtMaturity = resolveBondCer(
       v.bond,
       rem,
-      globalScenario,
-      maturityPayDate,
+      expectations,
+      horizonDate,
       settlementDate
     ).cerValue;
     const cpiFactor =
       cerAtSettlement > 0 && Number.isFinite(cerAtMaturity)
         ? cerAtMaturity / cerAtSettlement
-        : projectCumulativeInflationFactor(settlementDate, v.bond.maturityDate, globalScenario);
+        : projectCumulativeInflationFactor(settlementDate, horizonDate, expectations);
     const scenarioAvgIpcMonthlyPct =
-      (Math.pow(cpiFactor, 30 / horizonDays) - 1) * 100;
+      (Math.pow(cpiFactor, DAYS_PER_MONTH / horizonDays) - 1) * 100;
     const gapMonthlyPct = scenarioAvgIpcMonthlyPct - beiMonthlyPct;
-    const signal: BreakevenInflationRow["signal"] =
-      gapMonthlyPct > 0.12
+    const cerFixed = isCerFixed(maturityPayDate, rem, v.bond.cerLagBusinessDays);
+    const signal: BreakevenInflationRow["signal"] = cerFixed
+      ? "NEUTRAL"
+      : gapMonthlyPct > 0.12
         ? "CER"
         : gapMonthlyPct < -0.12
           ? "FIXED"
@@ -134,6 +147,7 @@ export function computeBreakevenInflationCurve(params: {
       ticker: v.bond.ticker,
       maturityDate: v.bond.maturityDate,
       daysToMaturity: v.daysToMaturity,
+      horizonDays,
       realTirPct: v.realTIR,
       fixedRefTeaPct,
       fixedRefSource,
@@ -142,10 +156,11 @@ export function computeBreakevenInflationCurve(params: {
       scenarioAvgIpcMonthlyPct,
       gapMonthlyPct,
       signal,
+      cerFixed,
     });
   }
 
-  return rows.sort((a, b) => a.daysToMaturity - b.daysToMaturity);
+  return rows.sort((a, b) => a.horizonDays - b.horizonDays);
 }
 
 export function computeImpliedDevaluationCurve(params: {
@@ -158,6 +173,8 @@ export function computeImpliedDevaluationCurve(params: {
   usdPriceBasis?: UsdPriceBasis;
   priceMode?: PriceMode;
   quoteQuality?: Record<string, QuoteQuality>;
+  /** Sendero contra el que se compara el mercado. Por defecto, el escenario. */
+  expectations?: ScenarioAssumptions;
 }): ImpliedDevalRow[] {
   const {
     valuations,
@@ -168,6 +185,7 @@ export function computeImpliedDevaluationCurve(params: {
     valuationDateISO,
     usdPriceBasis = "mep",
     priceMode = "mid",
+    expectations = globalScenario,
   } = params;
 
   const settlementDate = getSettlementDateTPlus1(valuationDateISO);
@@ -212,7 +230,7 @@ export function computeImpliedDevaluationCurve(params: {
       ((1 + arsRefTeaPct / 100) / (1 + v.usdOfficialTIR / 100) - 1) * 100;
     const impliedDevalMonthlyPct =
       impliedDevalTeaPct > -95
-        ? (Math.pow(1 + impliedDevalTeaPct / 100, 30 / 365) - 1) * 100
+        ? (Math.pow(1 + impliedDevalTeaPct / 100, 1 / 12) - 1) * 100
         : -99;
     const impliedFxAtMaturity =
       impliedDevalTeaPct > -95
@@ -222,11 +240,11 @@ export function computeImpliedDevaluationCurve(params: {
     const scenarioFxFactor = projectA3500Factor(
       settlementDate,
       v.bond.maturityDate,
-      globalScenario
+      expectations
     );
     const scenarioFxAtMaturity = spotA3500 * scenarioFxFactor;
     const scenarioAvgDevalMonthlyPct =
-      (Math.pow(scenarioFxFactor, 30 / v.daysToMaturity) - 1) * 100;
+      (Math.pow(scenarioFxFactor, DAYS_PER_MONTH / v.daysToMaturity) - 1) * 100;
     const gapMonthlyPct = scenarioAvgDevalMonthlyPct - impliedDevalMonthlyPct;
     const signal: ImpliedDevalRow["signal"] =
       gapMonthlyPct > 0.12
@@ -375,12 +393,22 @@ export function computeStrategiesAnalytics(params: {
   usdPriceBasis?: UsdPriceBasis;
   priceMode?: PriceMode;
   quoteQuality?: Record<string, QuoteQuality>;
+  /**
+   * Comparar el mercado con el REM en vez del escenario. Hace falta cuando el escenario es el
+   * que descuentan los propios precios: ahí la diferencia da cero por construcción.
+   */
+  compareWithRem?: boolean;
 }): StrategiesAnalytics {
-  const beiRows = computeBreakevenInflationCurve(params);
-  const devalRows = computeImpliedDevaluationCurve(params);
+  const expectations: ScenarioAssumptions = params.compareWithRem
+    ? { ...params.globalScenario, monthly: params.rem.monthly, longTerm: params.rem.longTerm }
+    : params.globalScenario;
+  const benchmark = params.compareWithRem ? "rem" : "scenario";
+  const benchmarkText = params.compareWithRem ? "con la inflación del REM" : "en tu escenario";
+  const beiRows = computeBreakevenInflationCurve({ ...params, expectations });
+  const devalRows = computeImpliedDevaluationCurve({ ...params, expectations });
   const carryRes = computeCarryTradeTable({
     valuations: params.valuations,
-    globalScenario: params.globalScenario,
+    globalScenario: expectations,
     liveFx: params.liveFx,
     valuationDateISO: params.valuationDateISO,
     fxBasis: params.fxBasis,
@@ -388,18 +416,19 @@ export function computeStrategiesAnalytics(params: {
     customTargetFx12m: params.customTargetFx12m,
   });
 
-  const cerWins = beiRows.filter((r) => r.signal === "CER").length;
-  const medBei = median(beiRows.map((r) => r.beiMonthlyPct));
+  const openBei = beiRows.filter((r) => !r.cerFixed);
+  const cerWins = openBei.filter((r) => r.signal === "CER").length;
+  const medBei = median(openBei.map((r) => r.beiMonthlyPct));
   const headlineBei =
-    beiRows.length > 0 && medBei !== null
-      ? `Inflación implícita mediana en ${fmtNumES(medBei, 2)}%/m · ${cerWins} de ${beiRows.length} CER superan a la fija en tu escenario`
+    openBei.length > 0 && medBei !== null
+      ? `Inflación implícita mediana en ${fmtNumES(medBei, 2)}%/m · ${cerWins} de ${openBei.length} CER le ganan a la fija ${benchmarkText}`
       : "Sin suficientes cotizaciones CER y tasa fija para calcular BEI.";
 
   const dlWins = devalRows.filter((r) => r.signal === "DL").length;
   const medDeval = median(devalRows.map((r) => r.impliedDevalMonthlyPct));
   const headlineDeval =
     devalRows.length > 0 && medDeval !== null
-      ? `Devaluación implícita mediana en ${fmtNumES(medDeval, 2)}%/m · ${dlWins} de ${devalRows.length} DL superan a la fija en tu escenario`
+      ? `Devaluación implícita mediana en ${fmtNumES(medDeval, 2)}%/m · ${dlWins} de ${devalRows.length} DL le ganan a la fija ${params.compareWithRem ? "con el dólar del REM" : "en tu escenario"}`
       : "Sin suficientes cotizaciones Dollar Linked para calcular devaluación implícita.";
 
   const fxLabel =
@@ -416,6 +445,7 @@ export function computeStrategiesAnalytics(params: {
     : `Cargando oportunidades de carry trade en ${fxLabel}…`;
 
   return {
+    benchmark,
     beiRows,
     devalRows,
     carryRows: carryRes.rows,

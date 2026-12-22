@@ -7,7 +7,7 @@ import type {
 } from "@/types/turbonos";
 import { isUnreliableQuote } from "@/lib/quoteMid";
 import { fitYieldCurve } from "./analyticsEngine";
-import { teaToSemiannualYield } from "./dcfEngine";
+import { computeImpliedTEA, teaToSemiannualYield, type DiscountCurveResolver } from "./dcfEngine";
 import { interpolateUstYield } from "./ecosystemEngine";
 
 /**
@@ -198,14 +198,73 @@ function priceAtYield(
   return { price, received };
 }
 
+type UsdMarketCurve = Pick<DiscountCurveResolver, "getUsdDiscountFactor" | "getUsdHorizonDiscountFactor">;
+
 /**
- * Retorno esperado a `horizonDays` con curva estática (Ilmanen; Tuckman y Serrat):
- * el bono conserva su spread contra la curva ajustada de su grupo y se desliza a un plazo más corto.
- * Grupos: soberanos Ley NY, soberanos Ley ARG y tasa fija (LECAP/BONCAP).
+ * Roll-down de un soberano flujo por flujo. El bono conserva el spread que hoy lo hace valer lo
+ * que cotiza, y al horizonte cada pago se descuenta con la misma curva a un plazo más corto. La
+ * prima de la Ley ARG se conserva por fecha: el cambio de gobierno se acerca, no se corre.
+ */
+function rollByFlows(v: BondValuation, horizonDays: number, curve: UsdMarketCurve): RollDownRow | null {
+  const horizonDf = curve.getUsdHorizonDiscountFactor;
+  const price = v.marketPrice!;
+  const y = v.impliedTEA!;
+  if (!horizonDf) return null;
+  const flows = v.projectedFlows.filter((f) => f.daysFromSettlement > 0 && f.nominalAmount > 0);
+  const today = flows.map((f) => ({
+    t: f.daysFromSettlement / 365,
+    pv: f.nominalAmount * curve.getUsdDiscountFactor(f.daysFromSettlement, v.bond.law, false).discountFactor,
+  }));
+  const pvAt = (z: number) => today.reduce((s, f) => s + f.pv * Math.exp(-z * f.t), 0);
+  let lo = -1;
+  let hi = 2;
+  if (pvAt(lo) < price || pvAt(hi) > price) return null;
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (pvAt(mid) > price) lo = mid;
+    else hi = mid;
+  }
+  const z = (lo + hi) / 2;
+  let received = 0;
+  let later = 0;
+  const left: Array<{ daysFromSettlement: number; nominalAmount: number }> = [];
+  for (const f of flows) {
+    if (f.daysFromSettlement <= horizonDays) {
+      received += f.nominalAmount;
+      continue;
+    }
+    const days = f.daysFromSettlement - horizonDays;
+    left.push({ daysFromSettlement: days, nominalAmount: f.nominalAmount });
+    later += f.nominalAmount * horizonDf(f.daysFromSettlement, horizonDays, v.bond.law, false) * Math.exp((-z * days) / 365);
+  }
+  const horizonYieldPct = later > 0 ? computeImpliedTEA(left, later) : null;
+  if (horizonYieldPct === null) return null;
+  const carryOnly = priceAtYield(flows, horizonDays, y);
+  const totalPct = ((later + received) / price - 1) * 100;
+  const carryPct = ((carryOnly.price + carryOnly.received) / price - 1) * 100;
+  return {
+    ticker: v.bond.ticker,
+    quoteTicker: v.quoteTicker,
+    yearsToMaturity: v.daysToMaturity / 365,
+    yieldPct: y,
+    horizonYieldPct,
+    totalPct,
+    carryPct,
+    rollDownPct: totalPct - carryPct,
+    isSteepSegment: false,
+  };
+}
+
+/**
+ * Retorno esperado a `horizonDays` con curva estática (Ilmanen; Tuckman y Serrat): el bono
+ * conserva su spread contra la curva y se desliza a un plazo más corto. Los soberanos van flujo
+ * por flujo sobre la curva cero cupón de mercado; la tasa fija, sobre la curva ajustada.
+ * Sin curva de mercado en dólares, los soberanos también usan la curva ajustada de su ley.
  */
 export function computeRollDown(
   valuations: BondValuation[],
-  horizonDays: number
+  horizonDays: number,
+  marketCurve?: UsdMarketCurve
 ): RollDownRow[] {
   const groups: Array<{ key: string; filter: (v: BondValuation) => boolean }> = [
     { key: "NY", filter: (v) => v.bond.type === "HARD_DOLLAR" && v.bond.law === "NY" },
@@ -246,6 +305,11 @@ export function computeRollDown(
     const minX = Math.min(...fitMembers.map(xOf));
     const members = fitMembers.filter((v) => v.daysToMaturity > horizonDays);
     for (const v of members) {
+      if (g.key !== "FIXED" && marketCurve?.getUsdHorizonDiscountFactor) {
+        const row = rollByFlows(v, horizonDays, marketCurve);
+        if (row) rows.push(row);
+        continue;
+      }
       const t = v.daysToMaturity / 365;
       const x = xOf(v);
       const now = curve.predict(x);
@@ -329,7 +393,7 @@ function summarize(kind: StructureResult["kind"], legs: Array<{ v: BondValuation
 
 /**
  * Tres formas de llegar a una duration objetivo con los bonos elegibles:
- * - Bullet: el bono más cercano a la duration objetivo.
+ * - Bullet: los dos bonos vecinos a la duration objetivo, ponderados para igualarla.
  * - Barbell: el más corto y el más largo, ponderados para igualar la duration.
  * - Ladder: pesos iguales en todos los vencimientos (su duration es la que resulte).
  */
@@ -352,10 +416,18 @@ export function buildStructures(
   if (elig.length === 0) return [];
   const out: StructureResult[] = [];
 
-  const bullet = elig.reduce((b, v) =>
-    Math.abs(v.modifiedDuration! - targetDuration) < Math.abs(b.modifiedDuration! - targetDuration) ? v : b
-  );
-  out.push(summarize("bullet", [{ v: bullet, w: 1 }]));
+  // Los dos bonos que rodean la duration buscada, ponderados para dar justo esa duration.
+  const above = elig.findIndex((v) => v.modifiedDuration! >= targetDuration);
+  if (above <= 0) {
+    out.push(summarize("bullet", [{ v: above === 0 ? elig[0] : elig[elig.length - 1], w: 1 }]));
+  } else {
+    const [short, long] = [elig[above - 1], elig[above]];
+    const wLong =
+      (targetDuration - short.modifiedDuration!) / (long.modifiedDuration! - short.modifiedDuration!);
+    out.push(
+      summarize("bullet", [{ v: short, w: 1 - wLong }, { v: long, w: wLong }].filter((x) => x.w > 0.0001))
+    );
+  }
 
   if (elig.length >= 2) {
     const s = elig[0];

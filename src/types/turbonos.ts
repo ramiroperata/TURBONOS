@@ -187,8 +187,19 @@ export interface RemDefaults {
    * vivo (CER), así que la antigüedad de las expectativas se mide con este campo.
    */
   remSurveyDate?: string;
+  /** Cuándo publicó el BCRA ese relevamiento. */
+  remPublishedDate?: string;
+  /** De dónde sale cada tramo del sendero. */
+  methodology?: string;
   cerCurrent: number;
   fxA3500Current: number;
+  /** Última TAMAR observada (TNA %). El sendero mensual es expectativa; esto es dato. */
+  tamarCurrent?: number;
+  /**
+   * IPC de meses anteriores al sendero (YYYY-MM → % mensual): el publicado por el INDEC o, si
+   * todavía no salió, el que esperaba el REM. El CER de hoy capitaliza el de hace uno o dos meses.
+   */
+  ipcByMonth?: Record<string, number>;
   cerAsOfDate?: string;
   tamarAsOfDate?: string;
   fxA3500AsOfDate?: string;
@@ -622,6 +633,10 @@ export interface CrossCurveBondMetrics {
   dualSwitchCondition?: string;
   dualSwitchThresholdPct?: number | null;
   legislationSpreadBps?: number | null;
+  /** TAMAR y duales: margen sobre TAMAR que paga el precio de hoy (TNA, %). */
+  marketMarginPct?: number | null;
+  /** Duales CER/TAMAR: TIR real si al vencimiento paga la pata CER. */
+  cerLegRealPct?: number | null;
 }
 
 export interface SovereignCurveStats {
@@ -785,6 +800,8 @@ export interface DiscountCurveNode {
 export interface DiscountTermStructureSummary {
   mode: DiscountCurveMode;
   argLawSpreadBps: number;
+  /** Prima anual de la Ley ARG sobre la curva NY antes y después del cambio de gobierno (pb). */
+  argLawStep?: { date: string; beforeBps: number; afterBps: number } | null;
   /** z-spread de BOPREAL sobre la curva NY (solo en market_curve) */
   boprealSpreadBps?: number;
   usdNyCurveMethod?: "nelson_siegel" | "regression" | "flat";
@@ -829,6 +846,8 @@ export interface BreakevenInflationRow {
   ticker: string;
   maturityDate: string;
   daysToMaturity: number;
+  /** Plazo al que se compara: el vencimiento, o la duration si el bono paga cupones. */
+  horizonDays: number;
   realTirPct: number;
   fixedRefTeaPct: number;
   fixedRefSource: "fixed_curve" | "tamar_splice";
@@ -837,6 +856,8 @@ export interface BreakevenInflationRow {
   scenarioAvgIpcMonthlyPct: number;
   gapMonthlyPct: number;
   signal: "CER" | "FIXED" | "NEUTRAL";
+  /** El CER del pago final ya se conoce: la implícita no es una expectativa. */
+  cerFixed: boolean;
 }
 
 export interface ImpliedDevalRow {
@@ -874,6 +895,8 @@ export interface CarryTradeRow {
 }
 
 export interface StrategiesAnalytics {
+  /** Contra qué se compara el mercado: el REM o el escenario cargado por el usuario. */
+  benchmark: "rem" | "scenario";
   beiRows: BreakevenInflationRow[];
   devalRows: ImpliedDevalRow[];
   carryRows: CarryTradeRow[];

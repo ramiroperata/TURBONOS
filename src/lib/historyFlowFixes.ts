@@ -13,8 +13,13 @@ import type { DailyMarketSnapshot } from "@/types/turbonos";
  * Revisión 3: AE38 y GD38 tenían las 22 cuotas corridas seis meses (la primera es el 9/7/2027
  * y la última el 9/1/2038, Decreto 701/2020): la TIR salía entre 0,5 y 0,7 puntos baja. GD46
  * tenía los dos cupones de 2028 al 4,25% en lugar de 4,375%.
+ *
+ * Revisión 4: cambió cómo se mide el spread contra la curva. Los soberanos en dólares se
+ * comparan flujo por flujo con la curva de su ley, y los CER con cupón, por duration. Los
+ * spreads viejos no son comparables con los nuevos y se dejan de mostrar. La TIR no cambia.
  */
-export const FLOWS_REVISION = 3;
+export const FLOWS_REVISION = 4;
+const RESPREAD_TICKERS = /^((AL|AE|GD|AO|AN)\d{2}|TX26|TX28|TX31|DICP|DIP0|PARP|PAP0|CUAP)$/;
 const OLD_TO_NEW_FLOWS = 1.40203595 / 1.2699367;
 const DISCOUNT_ARS_TICKERS = ["DICP", "DIP0"] as const;
 const DISCOUNT_ARS_COUPON = 0.0583;
@@ -111,7 +116,10 @@ export function upgradeStoredSnapshot(raw: unknown): unknown {
     }
   };
   if (revision < 2) fix(DISCOUNT_ARS_TICKERS, (_, date, y) => correctDiscountArsYield(date, y));
-  fix(FIXED_USD_BONDS.map((b) => b.ticker), correctUsdYield);
+  if (revision < 3) fix(FIXED_USD_BONDS.map((b) => b.ticker), correctUsdYield);
+  for (const tk of Object.keys(bonds)) {
+    if (RESPREAD_TICKERS.test(tk) && bonds[tk]) bonds[tk] = { ...bonds[tk], spreadVsCurveBps: null };
+  }
   return { ...snap, bonds };
 }
 

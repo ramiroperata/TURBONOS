@@ -37,6 +37,8 @@ export interface SpreadCurveFit {
 const PRICE_NOISE = 0.0015;
 /** Dispersión de spread propia de cada bono: 25 pb. */
 const YIELD_NOISE = 0.0025;
+/** Varianza esperable del error relativo de precio de un bono con esa duration. */
+export const spreadNodeVariance = (duration: number) => PRICE_NOISE ** 2 + (YIELD_NOISE * duration) ** 2;
 /** Residuos por encima de este múltiplo de su desvío esperable pesan menos (Huber). */
 const HUBER_K = 2;
 const PRIOR_SD = [0.5, 0.15, 0.15] as const;
@@ -94,7 +96,7 @@ function fitForTau(nodes: SpreadCurveNode[], tau: number): { beta: number[]; cos
     for (const node of nodes) {
       const { residual, duration, grad } = evalNode(node, beta, tau);
       if (!Number.isFinite(residual)) return null;
-      const variance = PRICE_NOISE ** 2 + (YIELD_NOISE * duration) ** 2;
+      const variance = spreadNodeVariance(duration);
       const z = Math.abs(residual) / Math.sqrt(variance);
       const huber = z > HUBER_K ? HUBER_K / z : 1;
       const w = ((node.weight ?? 1) * huber) / variance;

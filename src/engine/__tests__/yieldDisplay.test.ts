@@ -48,7 +48,7 @@ describe("yieldDisplay", () => {
   });
 
   it("usa TNA = 12 × TEM y 9% TEA = 8,81% semestral", () => {
-    expect(teaToUnit(30, "tna")).toBeCloseTo(((1.3 ** (30 / 365) - 1) * 100) * 12, 10);
+    expect(teaToUnit(30, "tna")).toBeCloseTo(((1.3 ** (1 / 12) - 1) * 100) * 12, 10);
     expect(teaToUnit(9, "sa")).toBeCloseTo(8.806, 3);
   });
 
