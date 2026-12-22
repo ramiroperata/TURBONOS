@@ -28,6 +28,12 @@ describe("peor TIR con rescate anticipado", () => {
     expect(computeYieldToWorst(bond(), SETTLE, 105)).toBeNull();
   });
 
+  it("verificada sin rescate a opción: la peor TIR es la del vencimiento", () => {
+    const b = bond(terms([]));
+    expect(computeCallScenarios(b, SETTLE, 110)).toHaveLength(1);
+    expect(computeYieldToWorst(b, SETTLE, 110)).toMatchObject({ kind: "MATURITY", date: "2028-12-22" });
+  });
+
   it("sobre la par manda el rescate; bajo la par, el vencimiento", () => {
     const b = bond(terms([["2027-12-22", 100]]));
     const above = computeYieldToWorst(b, SETTLE, 104);
@@ -104,6 +110,9 @@ describe("cláusulas del catálogo", () => {
     expect(errors(terms([["2027-12-22", 98]]))).toMatch(/fuera de \[100, 115\]/);
     expect(errors(terms([["2027-12-22", 100], ["2027-06-22", 101]]))).toMatch(/van en orden/);
     expect(errors(terms([["2029-12-22", 100]]))).toMatch(/fecha inválida/);
+    expect(errors(terms([]))).toBe("");
+    expect(errors(terms([], { makeWholeBeforeFirst: true }))).toMatch(/sin escalones/);
+    expect(errors(terms([], { minNoticeBdays: 10 }))).toMatch(/sin escalones/);
     expect(errors({ ...terms([["2027-12-22", 100]]), source: "" })).toMatch(/no tiene fuente/);
   });
 });

@@ -177,6 +177,15 @@ describe("alta de ONs con cronograma (catalog:add --target corporate)", () => {
     }
   });
 
+  it("el validador rechaza un cupón en la fecha de emisión", () => {
+    const item = corporates.find((c) => c.ticker === "DNCBO");
+    if (!item?.cashflows) throw new Error("falta DNCBO");
+    expect(item.cashflows[0].date).toBe("2027-01-03");
+    const phantom = { ...item.cashflows[0], date: "2026-07-03", interest: 3.719178, amount: 3.719178 };
+    const errors = validateCorporateEntry({ ...item, cashflows: [phantom, ...item.cashflows] });
+    expect(errors.join(" ")).toMatch(/no es posterior a la emisión/);
+  });
+
   it("el validador detecta renta que no corresponde al cupón", () => {
     const r = buildCorporateBondItem(spec);
     if (!r.ok) throw new Error(r.errors.join(" "));

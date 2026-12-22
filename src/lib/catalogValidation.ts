@@ -199,7 +199,10 @@ function callTermsErrors(c: CorporateBondItem): string[] {
   const t = c.ticker;
   const errors: string[] = [];
   if (!terms.source) errors.push(`${t}: el rescate no tiene fuente.`);
-  if (terms.steps.length === 0) errors.push(`${t}: rescate sin escalones.`);
+  // Sin escalones = verificado que no hay rescate a opción: no puede traer condiciones de uno.
+  if (terms.steps.length === 0 && (terms.makeWholeBeforeFirst || terms.minNoticeBdays !== undefined)) {
+    errors.push(`${t}: rescate sin escalones pero con condiciones.`);
+  }
   if (terms.minNoticeBdays !== undefined && !(Number.isInteger(terms.minNoticeBdays) && terms.minNoticeBdays >= 0)) {
     errors.push(`${t}: preaviso de rescate inválido.`);
   }
@@ -234,6 +237,9 @@ export function validateCorporateEntry(c: CorporateBondItem): string[] {
   // Con cronograma: las mismas reglas que un soberano hard dollar, más la renta contra el cupón.
   if (c.residualPct === undefined) errors.push(`${t}: con flujos cargados falta residualPct.`);
   errors.push(...validateBondCatalogItem(corporateToBondCatalogItem(c)));
+  if (c.issueDate && c.cashflows[0]?.date <= c.issueDate) {
+    errors.push(`${t}: el primer cupón (${c.cashflows[0].date}) no es posterior a la emisión.`);
+  }
   for (const [i, cf] of c.cashflows.entries()) {
     if (cf.residualBefore === undefined) {
       errors.push(`${t}: falta residualBefore el ${cf.date}.`);
