@@ -26,6 +26,7 @@ import {
   computeLeverage,
   leverageGrid,
 } from "@/engine/leverageEngine";
+import { atPutHorizon, horizonTicker } from "@/engine/putHorizon";
 import { CaucionTakerBreakdown, CaucionTakerMarginField, useCaucionTakerMargin } from "./CaucionTakerMargin";
 import { EmComparablesPanel } from "./EmComparablesPanel";
 import { NumericInput } from "./NumericInput";
@@ -431,6 +432,7 @@ export function LeveragePanel({
   const assets = useMemo(
     () =>
       valuations
+        .map(atPutHorizon)
         .filter((v) => v.bond.type === "FIXED" && !v.isAnomalousQuote && v.impliedTEA !== null && v.daysToMaturity >= 15)
         .sort((a, b) => a.daysToMaturity - b.daysToMaturity),
     [valuations]
@@ -491,7 +493,7 @@ export function LeveragePanel({
           >
             {assets.map((v) => (
               <option key={v.bond.ticker} value={v.bond.ticker}>
-                {v.quoteTicker} · {formatPct(v.impliedTEA, 1)} TEA
+                {horizonTicker(v)} · {formatPct(v.impliedTEA, 1)} TEA
               </option>
             ))}
           </select>

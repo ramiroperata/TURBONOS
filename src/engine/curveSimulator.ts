@@ -7,6 +7,7 @@ import type {
 } from "@/types/turbonos";
 import { formatNumberAR } from "@/lib/format";
 import { durationDays } from "./analyticsEngine";
+import { atPutHorizon, horizonTicker } from "./putHorizon";
 import { ARS_METRIC_LABEL, teaToUnit, unitToTea } from "./yieldDisplay";
 
 export type CurveFamilyKey =
@@ -349,8 +350,9 @@ export function buildFamilyCurveRows(
 ): FamilyCurveRow[] {
   const rows: FamilyCurveRow[] = [];
 
-  for (const v of valuations) {
-    if (v.isAnomalousQuote || !matchesCurveFamily(v, family)) continue;
+  for (const base of valuations) {
+    if (base.isAnomalousQuote || !matchesCurveFamily(base, family)) continue;
+    const v = atPutHorizon(base);
     if (v.marketPrice === null || v.marketPrice <= 0) continue;
 
     let group: "NY" | "ARG" | "SINGLE" = "SINGLE";
@@ -391,7 +393,7 @@ export function buildFamilyCurveRows(
 
     rows.push({
       ticker: v.bond.ticker,
-      quoteTicker: v.quoteTicker,
+      quoteTicker: horizonTicker(v),
       name: v.bond.name,
       family,
       group,
@@ -420,11 +422,25 @@ export function priceFlowsAtNominalTea(
   v: BondValuation,
   nominalTeaPct: number
 ): number | null {
+  if (v.putHorizon && v.impliedTEA !== null) {
+    // El tenedor elige: cobrar al PUT, o seguir a vencimiento si la baja de tasas lo hace valer más.
+    const toPut = presentValueAtTea(v.putHorizon.flows, nominalTeaPct);
+    const holdRate = Math.max(v.effectiveDiscountRateTEA, v.putHorizon.maturityTeaPct ?? 0);
+    const hold = presentValueAtTea(v.projectedFlows, holdRate + nominalTeaPct - v.impliedTEA);
+    return toPut !== null && hold !== null ? Math.max(toPut, hold) : toPut;
+  }
+  return presentValueAtTea(v.projectedFlows, nominalTeaPct);
+}
+
+function presentValueAtTea(
+  flows: Array<{ daysFromSettlement: number; nominalAmount: number }>,
+  nominalTeaPct: number
+): number | null {
   const r = nominalTeaPct / 100;
   if (!Number.isFinite(r) || r <= -0.95) return null;
   let sum = 0;
   let hasPositiveFlow = false;
-  for (const f of v.projectedFlows) {
+  for (const f of flows) {
     if (f.daysFromSettlement <= 0) continue;
     hasPositiveFlow = true;
     sum += f.nominalAmount / Math.pow(1 + r, f.daysFromSettlement / 365);

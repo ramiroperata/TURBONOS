@@ -18,6 +18,7 @@ import {
   type TaxProfile,
 } from "@/engine/taxEngine";
 import { tnaToTea } from "@/engine/decisionEngine";
+import { atPutHorizon } from "@/engine/putHorizon";
 import { NumericInput } from "./NumericInput";
 import { ModelTransparencyStrip } from "./ModelTransparencyStrip";
 
@@ -172,8 +173,9 @@ export function NetYieldPanel({
 
   const inputs = useMemo<NetYieldRowInput[]>(() => {
     const out: NetYieldRowInput[] = [];
-    for (const v of valuations) {
-      if (v.isAnomalousQuote) continue;
+    for (const base of valuations) {
+      if (base.isAnomalousQuote) continue;
+      const v = atPutHorizon(base);
       const isUsd = v.bond.type === "HARD_DOLLAR" || v.bond.type === "BOPREAL";
       if (currency === "USD" && isUsd && v.impliedTEA !== null) {
         out.push({
@@ -188,7 +190,7 @@ export function NetYieldPanel({
       if (currency === "ARS" && v.bond.type === "FIXED" && v.impliedTEA !== null && v.daysToMaturity >= 15) {
         out.push({
           ticker: v.quoteTicker,
-          label: v.bond.subType === "BONCAP" ? "BONCAP" : "LECAP",
+          label: v.putHorizon ? "BONTE al put" : (v.bond.subType ?? "LECAP"),
           currency: "ARS",
           category: "titulo_publico",
           grossYieldPct: v.impliedTEA,

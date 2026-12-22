@@ -983,7 +983,7 @@ export function StrategiesView({
                       ...row,
                       cushionPct: (row.breakevenFx / row.projectedFxAtMaturity - 1) * 100,
                     }))}
-                    margin={{ top: 10, right: 16, left: 4, bottom: 4 }}
+                    margin={{ top: 20, right: 16, left: 4, bottom: 4 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -1111,6 +1111,14 @@ export function StrategiesView({
                     </td>
                     <td className="px-2 py-2.5 text-right text-[var(--ink-secondary)]">
                       {formatDateAR(row.maturityDate)}
+                      {row.toPut && (
+                        <span
+                          title="Fecha en que el tenedor puede pedir la par más el cupón (put). Es la salida con monto cierto; el vencimiento final es posterior."
+                          className="ml-1 text-[10px] text-[var(--ink-muted)]"
+                        >
+                          put
+                        </span>
+                      )}
                     </td>
                     <td className="px-2 py-2.5 text-right text-[var(--ink-muted)]">
                       {row.daysToMaturity}

@@ -525,6 +525,15 @@ export interface BondValuation {
   isExtrapolatedValue?: boolean;
   totalNominalFlow: number;
   daysToMaturity: number;
+  /** Presente cuando plazo, tasa y duration están medidos al PUT del tenedor (ver putHorizon.ts). */
+  putHorizon?: {
+    date: string;
+    flows: Array<{ daysFromSettlement: number; nominalAmount: number }>;
+    maturityTeaPct: number | null;
+    maturityDays: number;
+    /** Con la curva del escenario, el día del PUT seguir vale menos que el strike. */
+    exerciseExpected: boolean;
+  };
   impliedTEA: number | null;
   impliedTeaAsk: number | null;
   impliedTeaBid: number | null;
@@ -882,6 +891,8 @@ export interface CarryTradeRow {
   bondType: BondType;
   maturityDate: string;
   daysToMaturity: number;
+  /** El plazo y la fecha son los del PUT del tenedor, no los del vencimiento final. */
+  toPut?: boolean;
   marketPrice: number;
   impliedArsTeaPct: number;
   impliedArsTemPct: number;
@@ -943,6 +954,8 @@ export interface EmbeddedPutAnalysis {
   putDate: string;
   putPaymentDate: string;
   daysToPut: number;
+  /** Cobros si se ejerce: los cupones hasta el PUT y el strike. */
+  putFlows: Array<{ daysFromSettlement: number; nominalAmount: number }>;
   strikePrice: number;
   ytmPct: number | null;
   ytpPct: number | null;

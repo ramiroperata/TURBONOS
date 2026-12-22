@@ -1,5 +1,6 @@
 import { computeImpliedTEA, valuateBond, type DiscountCurveResolver } from "@/engine/dcfEngine";
 import { computeFloatingMargins } from "@/engine/floatingMarginEngine";
+import { atPutHorizon } from "@/engine/putHorizon";
 import { ARS_METRIC_LABEL, teaToUnit } from "@/engine/yieldDisplay";
 import type {
   ArsYieldMetric,
@@ -805,6 +806,11 @@ export function computeCrossCurveAnalytics(
 
     if (v.bond.type === "FIXED") {
       spreadVsCurveBps = fixedTemCurve.spreadBpsByTicker[tk] ?? null;
+      const atPut = atPutHorizon(v);
+      if (atPut.putHorizon && atPut.impliedTEM !== null && atPut.daysToMaturity <= maxFixedDays) {
+        const curveTem = fixedTemCurve.predict(atPut.daysToMaturity);
+        if (curveTem !== null) spreadVsCurveBps = (atPut.impliedTEM - curveTem) * 100;
+      }
       forwardToNextPct = lecapForwards.consecutiveForwardByTicker[tk] ?? null;
     } else if (v.bond.type === "CER") {
       spreadVsCurveBps = cerRealCurve.spreadBpsByTicker[tk] ?? null;

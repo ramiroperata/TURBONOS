@@ -25,6 +25,7 @@ import type {
 } from "@/types/turbonos";
 import { durationDays, isNewBonar } from "@/engine/analyticsEngine";
 import { teaToSemiannualYield } from "@/engine/dcfEngine";
+import { atPutHorizon, horizonTicker, putHorizonNote } from "@/engine/putHorizon";
 import { ARS_METRIC_LABEL, teaToUnit, unitToTea, usdYieldLabel } from "@/engine/yieldDisplay";
 import { formatCompactVolume, formatNumberAR, formatPct } from "@/lib/format";
 import { buildLinearAxis } from "@/lib/axisTicks";
@@ -342,6 +343,22 @@ export function YieldCurveChart({
       { name: "LECAP", color: "var(--data-series-1)", data: lecaps, showLabels: true },
       { name: "BONCAP", color: "#0284C7", data: boncaps, showLabels: true }
     );
+
+    const puttable = valid
+      .map(atPutHorizon)
+      .filter((v) => v.bond.type === "FIXED" && v.putHorizon && v.impliedTEA !== null)
+      .map((v) => ({
+        ticker: v.bond.ticker,
+        label: horizonTicker(v),
+        x: v.daysToMaturity,
+        y: Number(inArsUnit(v.impliedTEA!).toFixed(2)),
+        z: Math.max(40, Math.log10(10 + (v.tradedVolumeMoney ?? 0)) * 20),
+        series: "BONTE al put",
+        extra: putHorizonNote(v, arsYieldMetric) ?? undefined,
+      }));
+    if (puttable.length > 0) {
+      scatterSeries.push({ name: `${puttable.map((p) => p.ticker).join(", ")} al put`, color: "#DB2777", data: puttable, showLabels: true });
+    }
 
     if (tamarSpotTNA !== undefined && tamarSpotTNA > 0) {
       const tamarTea = (Math.pow(1 + tamarSpotTNA / 100 / 12, 12) - 1) * 100;
@@ -747,7 +764,7 @@ export function YieldCurveChart({
                       <div>
                         {yLabel}: <strong>{formatPct(d.y, 2)}</strong>
                       </div>
-                      {d.extra && <div className="text-[10px] text-[var(--ink-muted)]">{d.extra}</div>}
+                      {d.extra && <div className="max-w-[260px] text-[10px] text-[var(--ink-muted)]">{d.extra}</div>}
                       {d.qualityReason && (
                         <div
                           className={`text-[10px] ${d.excluded ? "text-[var(--signal-warn)]" : "text-[var(--ink-muted)]"}`}
