@@ -65,6 +65,33 @@ function liveTodayPoint(
   return { date: dateISO, price: val.marketPrice, yieldPct, spreadVsCurveBps, volumeArsM: null, isReal: false };
 }
 
+/**
+ * Pone en la serie la valuación que muestra la app en lugar del punto de hoy del servidor, que
+ * puede tener unos minutos y otro escenario. No toca cierres guardados. Quedan afuera TAMAR y
+ * duales, cuya serie se guarda con la TAMAR del REM, y los bonos en USD cuando se mira CCL.
+ */
+export function withAppValuationToday(
+  history: HistoryApiResponse,
+  valuations: BondValuation[],
+  spreadByTicker: Record<string, number | null>,
+  valuationDateISO: string,
+  usdPriceBasis: "mep" | "ccl"
+): HistoryApiResponse {
+  const seriesByTicker = { ...history.seriesByTicker };
+  for (const v of valuations) {
+    const { ticker, type } = v.bond;
+    const series = seriesByTicker[ticker];
+    if (!series || type === "TAMAR" || type === "DUAL_CER_TAMAR" || type === "DUAL_TAMAR_DL") continue;
+    if ((type === "HARD_DOLLAR" || type === "BOPREAL") && usdPriceBasis !== "mep") continue;
+    const last = series[series.length - 1];
+    if (last && (last.date > valuationDateISO || (last.date === valuationDateISO && last.isReal !== false))) continue;
+    const live = liveTodayPoint(v, valuationDateISO, spreadByTicker[ticker] ?? null);
+    if (!live) continue;
+    seriesByTicker[ticker] = [...(last?.date === valuationDateISO ? series.slice(0, -1) : series), live];
+  }
+  return { ...history, seriesByTicker };
+}
+
 export function sliceSeriesByRange(
   series: HistoricalPoint[],
   range: HistoryRange,

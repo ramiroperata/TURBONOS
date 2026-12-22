@@ -17,3 +17,10 @@ function daysActual(a: string, b: string): number {
 export function accrualFraction(dayCount: CouponDayCount, a: string, b: string): number {
   return dayCount === "30/360" ? days30360(a, b) / 360 : daysActual(a, b) / 365;
 }
+
+/**
+ * Días de un mes promedio (365/12). Con este mes, TEM = (1 + TEA)^(1/12) − 1, que es como la
+ * publica la Secretaría de Finanzas: corte del 11/12/2026, 2,36% TEM ↔ 32,30% TIREA y
+ * 2,60% ↔ 36,07%. Con 30/365 la misma letra daba 3 pb menos por mes.
+ */
+export const DAYS_PER_MONTH = 365 / 12;

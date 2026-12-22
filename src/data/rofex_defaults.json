@@ -1,6 +1,6 @@
 {
   "_metadata": {
-    "description": "Curva semilla editable de futuros DLR (A3 / Matba Rofex) y tipo de cambio spot A3500 de referencia para el módulo Sintéticos (DL + ROFEX).",
+    "description": "Respaldo para cuando A3 no responde: cierres de futuros DLR del 18/12/2026 (A3 Mercados, publicados por Petrini Valores) y A3500 de esa rueda. Sin puntas: el cierre no las trae. Septiembre y octubre de 2027 operaron menos de USD 0,1 millones, así que su precio es poco representativo.",
     "asOfDate": "2026-12-18",
     "contractSizeUSD": 1000
   },
@@ -9,17 +9,16 @@
     "date": "2026-12-18"
   },
   "futures": [
-    { "symbol": "DLR/ENE27", "maturityDate": "2027-01-29", "bid": 1660, "ask": 1664, "last": 1662, "settlement": 1662 },
-    { "symbol": "DLR/FEB27", "maturityDate": "2027-02-26", "bid": 1694, "ask": 1698, "last": 1696, "settlement": 1696 },
-    { "symbol": "DLR/MAR27", "maturityDate": "2027-03-31", "bid": 1732, "ask": 1738, "last": 1735, "settlement": 1735 },
-    { "symbol": "DLR/ABR27", "maturityDate": "2027-04-30", "bid": 1768, "ask": 1774, "last": 1771, "settlement": 1771 },
-    { "symbol": "DLR/MAY27", "maturityDate": "2027-05-31", "bid": 1806, "ask": 1812, "last": 1809, "settlement": 1809 },
-    { "symbol": "DLR/JUN27", "maturityDate": "2027-06-30", "bid": 1842, "ask": 1850, "last": 1846, "settlement": 1846 },
-    { "symbol": "DLR/JUL27", "maturityDate": "2027-07-30", "bid": 1878, "ask": 1886, "last": 1882, "settlement": 1882 },
-    { "symbol": "DLR/AGO27", "maturityDate": "2027-08-31", "bid": 1918, "ask": 1926, "last": 1922, "settlement": 1922 },
-    { "symbol": "DLR/SEP27", "maturityDate": "2027-09-30", "bid": 1955, "ask": 1965, "last": 1960, "settlement": 1960 },
-    { "symbol": "DLR/OCT27", "maturityDate": "2027-10-29", "bid": 1993, "ask": 2003, "last": 1998, "settlement": 1998 },
-    { "symbol": "DLR/NOV27", "maturityDate": "2027-11-30", "bid": 2034, "ask": 2044, "last": 2039, "settlement": 2039 },
-    { "symbol": "DLR/DIC27", "maturityDate": "2027-12-30", "bid": 2075, "ask": 2085, "last": 2080, "settlement": 2080 }
+    { "symbol": "DLR/ENE27", "maturityDate": "2027-01-29", "bid": null, "ask": null, "last": 1665.5, "settlement": 1665.5 },
+    { "symbol": "DLR/FEB27", "maturityDate": "2027-02-26", "bid": null, "ask": null, "last": 1696.5, "settlement": 1696.5 },
+    { "symbol": "DLR/MAR27", "maturityDate": "2027-03-31", "bid": null, "ask": null, "last": 1733.5, "settlement": 1733.5 },
+    { "symbol": "DLR/ABR27", "maturityDate": "2027-04-30", "bid": null, "ask": null, "last": 1770, "settlement": 1770 },
+    { "symbol": "DLR/MAY27", "maturityDate": "2027-05-31", "bid": null, "ask": null, "last": 1806, "settlement": 1806 },
+    { "symbol": "DLR/JUN27", "maturityDate": "2027-06-30", "bid": null, "ask": null, "last": 1844, "settlement": 1844 },
+    { "symbol": "DLR/JUL27", "maturityDate": "2027-07-30", "bid": null, "ask": null, "last": 1872, "settlement": 1872 },
+    { "symbol": "DLR/AGO27", "maturityDate": "2027-08-31", "bid": null, "ask": null, "last": 1915, "settlement": 1915 },
+    { "symbol": "DLR/SEP27", "maturityDate": "2027-09-30", "bid": null, "ask": null, "last": 1985, "settlement": 1985 },
+    { "symbol": "DLR/OCT27", "maturityDate": "2027-10-29", "bid": null, "ask": null, "last": 2062, "settlement": 2062 },
+    { "symbol": "DLR/NOV27", "maturityDate": "2027-11-30", "bid": null, "ask": null, "last": 2155, "settlement": 2155 }
   ]
 }

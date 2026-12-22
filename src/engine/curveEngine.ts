@@ -1,3 +1,4 @@
+import { DAYS_PER_MONTH } from "@/lib/dayCount";
 import { addDays, addMonths, format, parseISO } from "date-fns";
 import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import { fitYieldCurve } from "@/engine/analyticsEngine";
@@ -7,6 +8,7 @@ import {
   type LongEndSpread,
 } from "@/engine/arsCurveCalibration";
 import { curveSamplePrice } from "@/engine/curveNodes";
+import { fitArgLawCurve, NEXT_GOVERNMENT_DATE } from "@/engine/argLawCurve";
 import { fitNelsonSiegelZeroCurve, type ZeroCurveBond } from "@/engine/zeroCurve";
 import {
   DEFAULT_LONG_END_SPREAD_BPS,
@@ -49,7 +51,7 @@ export {
   type CurveNodeCandidate,
 } from "@/engine/curveNodes";
 
-function addDaysISO(isoDate: string, days: number): string {
+export function addDaysISO(isoDate: string, days: number): string {
   return format(addDays(parseISO(`${isoDate}T12:00:00`), days), "yyyy-MM-dd");
 }
 
@@ -490,13 +492,25 @@ export function buildDiscountTermStructure(params: {
     }
     return ((lo + hi) / 2) * 10_000;
   };
-  const groupSpread = (pred: (b: UsdCurveBond) => boolean): number | null =>
+  // Ley ARG con curva propia y escalón en el cambio de gobierno (ver argLawCurve).
+  const nyDiscount = (t: number) => Math.pow(1 + nyTeaAt(Math.max(0.25, t)) / 100, -t);
+  const argLaw = hasUsdNyCurve
+    ? fitArgLawCurve(
+        usdBonds
+          .filter((b) => b.law === "ARG" && !b.isBopreal)
+          .map((b) => ({ ticker: b.ticker, price: b.price, flows: b.flows, weight: b.curveWeight })),
+        nyDiscount,
+        diffCalendarDays(settlementDate, NEXT_GOVERNMENT_DATE) / 365
+      )
+    : null;
+
+  const groupSpread = (pred: (b: UsdCurveBond) => boolean, minBps = -Infinity): number | null =>
     hasUsdNyCurve
       ? median(
           usdBonds
             .filter((b) => pred(b) && (b.curveWeight === undefined || b.curveWeight > 0))
             .map(zSpreadBps)
-            .filter((z): z is number => z !== null)
+            .filter((z): z is number => z !== null && z >= minBps)
         )
       : null;
 
@@ -518,14 +532,12 @@ export function buildDiscountTermStructure(params: {
     groupSpread((b) => b.law === "ARG" && !b.isBopreal) ?? median(legSpreadsBps);
   const argLawSpreadBps =
     rawArgSpread !== null ? Math.max(-200, Math.min(600, rawArgSpread)) : 120;
-  const rawBoprealSpread = groupSpread((b) => b.isBopreal);
-  // BOPREAL es riesgo BCRA, no soberano Ley ARG. Su precio incluye el rescate anticipado
-  // en pesos para impuestos (Serie 1), que puede llevar la TIR a negativa: un z-spread
-  // por debajo de −100 pb refleja esa opción, no crédito, y entonces se usa la curva NY.
+  // BOPREAL es riesgo BCRA, no soberano Ley ARG. El precio de la Serie 1 incluye el rescate
+  // anticipado en pesos para impuestos, que puede llevar la TIR a negativa: un z-spread por
+  // debajo de −100 pb refleja esa opción, no crédito, y queda fuera del nivel del grupo.
+  const rawBoprealSpread = groupSpread((b) => b.isBopreal, -100);
   const boprealSpreadBps =
-    rawBoprealSpread !== null && rawBoprealSpread >= -100 && rawBoprealSpread <= 600
-      ? rawBoprealSpread
-      : 0;
+    rawBoprealSpread !== null && rawBoprealSpread <= 600 ? rawBoprealSpread : 0;
 
   const getUsdDiscountFactor = (
     days: number,
@@ -535,14 +547,32 @@ export function buildDiscountTermStructure(params: {
     if (days <= 0) return { discountFactor: 1, spotTeaPct: flatUsdTea };
     const years = days / 365;
     const nyTea = nyTeaAt(Math.max(0.25, years));
-    const spreadBps =
-      isBopreal === true ? boprealSpreadBps : law === "ARG" ? argLawSpreadBps : 0;
+    // Spread continuo acumulado sobre la curva NY.
+    const cumulative =
+      isBopreal === true
+        ? (boprealSpreadBps / 10_000) * years
+        : law === "ARG"
+          ? (argLaw?.cumulativeAt(years) ?? (argLawSpreadBps / 10_000) * years)
+          : 0;
     const spotTeaPct =
-      spreadBps !== 0
-        ? clampNum((Math.exp(Math.log(1 + nyTea / 100) + spreadBps / 10_000) - 1) * 100, 2, 45)
+      cumulative !== 0
+        ? clampNum((Math.exp(Math.log(1 + nyTea / 100) + cumulative / years) - 1) * 100, -10, 60)
         : nyTea;
     const discountFactor = 1 / Math.pow(1 + spotTeaPct / 100, years);
     return { discountFactor, spotTeaPct };
+  };
+
+  /**
+   * Descuento entre el horizonte y un pago si las curvas no se mueven: la de NY se conserva
+   * por plazo, y la prima de la Ley ARG por fecha, porque depende de un cambio de gobierno.
+   */
+  const getUsdHorizonDiscountFactor = (days: number, horizonDays: number, law?: string, isBopreal?: boolean) => {
+    if (days <= horizonDays) return 1;
+    if (law !== "ARG" || isBopreal === true || !argLaw) {
+      return getUsdDiscountFactor(days - horizonDays, law, isBopreal).discountFactor;
+    }
+    const premium = argLaw.cumulativeAt(days / 365) - argLaw.cumulativeAt(horizonDays / 365);
+    return nyDiscount((days - horizonDays) / 365) * Math.exp(-premium);
   };
 
   // Grilla de la curva en pesos: cada 15 días hasta 2 años, los plazos de referencia y
@@ -580,10 +610,20 @@ export function buildDiscountTermStructure(params: {
     mode: "market_curve",
     getArsDiscountFactor,
     getUsdDiscountFactor,
+    ...(hasUsdNyCurve ? { getUsdHorizonDiscountFactor } : {}),
     extrapolatedTickers: arsMarket.extrapolatedTickers,
     summary: {
       mode: "market_curve",
       argLawSpreadBps,
+      argLawStep:
+        argLaw?.stepYears != null && argLaw.beforeStep !== null
+          ? {
+              date: NEXT_GOVERNMENT_DATE,
+              beforeBps: argLaw.beforeStep * 10_000,
+              // Ritmo del primer año después del cambio.
+              afterBps: (argLaw.cumulativeAt(argLaw.stepYears + 1) - argLaw.cumulativeAt(argLaw.stepYears)) * 10_000,
+            }
+          : null,
       boprealSpreadBps,
       usdNyCurveMethod: nyZero ? "nelson_siegel" : nyRegression ? "regression" : "flat",
       maxLecapDays: effectiveMaxLecap,
@@ -706,7 +746,7 @@ export function deriveMarketImpliedMacroCurves(params: {
       const curr = nodes[i];
       const dd = curr.days - prev.days;
       if (dd > 0 && prev.price > 0 && curr.price > 0) {
-        segRates.push(Math.pow(curr.price / prev.price, 30 / dd) - 1);
+        segRates.push(Math.pow(curr.price / prev.price, DAYS_PER_MONTH / dd) - 1);
       }
     }
     const tailSlice = segRates.slice(-3);
@@ -719,7 +759,7 @@ export function deriveMarketImpliedMacroCurves(params: {
       if (days <= 0) return Math.log(fxSpot);
       const last = nodes[nodes.length - 1];
       if (days >= last.days) {
-        return Math.log(last.price) + ((days - last.days) / 30) * Math.log(1 + Math.max(-0.5, tailMonthlyRate));
+        return Math.log(last.price) + ((days - last.days) / DAYS_PER_MONTH) * Math.log(1 + Math.max(-0.5, tailMonthlyRate));
       }
       for (let i = 1; i < nodes.length; i++) {
         const p0 = nodes[i - 1];
@@ -744,7 +784,7 @@ export function deriveMarketImpliedMacroCurves(params: {
         dEnd = dStart + 30;
       }
       const logRatio = evalLogFx(dEnd) - evalLogFx(dStart);
-      const monthlyPct = (Math.exp((logRatio * 30) / (dEnd - dStart)) - 1) * 100;
+      const monthlyPct = (Math.exp((logRatio * DAYS_PER_MONTH) / (dEnd - dStart)) - 1) * 100;
       impliedDevalMonthly.push(roundTo(clampNum(monthlyPct, -2, 20), 2));
     });
 

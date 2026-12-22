@@ -1,3 +1,4 @@
+import { DAYS_PER_MONTH } from "@/lib/dayCount";
 import { differenceInCalendarDays, parseISO } from "date-fns";
 import { addArgBusinessDays, isArgBusinessDay } from "@/lib/calendarAR";
 import type {
@@ -286,7 +287,7 @@ export function computeRofexCurveMetrics(
     const directDevalPct = (ratio - 1) * 100;
     const impliedTnaPct = (ratio - 1) * (365 / days) * 100;
     const impliedTeaPct = (Math.pow(ratio, 365 / days) - 1) * 100;
-    const impliedTemPct = (Math.pow(ratio, 30 / days) - 1) * 100;
+    const impliedTemPct = (Math.pow(ratio, DAYS_PER_MONTH / days) - 1) * 100;
 
     let monthlyForwardPassPct: number | null = null;
     if (points.length === 0) {
@@ -296,7 +297,7 @@ export function computeRofexCurveMetrics(
       const deltaDays = days - prev.days;
       if (deltaDays > 0 && prev.midPrice > 0) {
         monthlyForwardPassPct =
-          (Math.pow(midPrice / prev.midPrice, 30 / deltaDays) - 1) * 100;
+          (Math.pow(midPrice / prev.midPrice, DAYS_PER_MONTH / deltaDays) - 1) * 100;
       }
     }
 
@@ -491,7 +492,7 @@ export function buildFixedBenchmarkCurve(params: {
       days: flow.days,
       maturityDate: flow.maturityDate,
       teaPct: (Math.pow(ratio, 365 / flow.days) - 1) * 100,
-      temPct: (Math.pow(ratio, 30 / flow.days) - 1) * 100,
+      temPct: (Math.pow(ratio, DAYS_PER_MONTH / flow.days) - 1) * 100,
       priceUnit: q.price,
     });
   }
@@ -530,7 +531,7 @@ export function buildDollarLinkedBenchmarkCurve(params: {
       days: flow.days,
       maturityDate: flow.maturityDate,
       teaPct: (Math.pow(ratio, 365 / flow.days) - 1) * 100,
-      temPct: (Math.pow(ratio, 30 / flow.days) - 1) * 100,
+      temPct: (Math.pow(ratio, DAYS_PER_MONTH / flow.days) - 1) * 100,
       priceUnit: pricePerUsdVN,
     });
   }
@@ -653,11 +654,11 @@ export function computeSyntheticFixedOpportunities(params: {
     if (ratioGross <= 0 || ratioNet <= 0) continue;
 
     const teaGrossPct = (Math.pow(ratioGross, 365 / flow.days) - 1) * 100;
-    const temGrossPct = (Math.pow(ratioGross, 30 / flow.days) - 1) * 100;
+    const temGrossPct = (Math.pow(ratioGross, DAYS_PER_MONTH / flow.days) - 1) * 100;
     const tnaGrossPct = (ratioGross - 1) * (365 / flow.days) * 100;
 
     const teaNetPct = (Math.pow(ratioNet, 365 / flow.days) - 1) * 100;
-    const temNetPct = (Math.pow(ratioNet, 30 / flow.days) - 1) * 100;
+    const temNetPct = (Math.pow(ratioNet, DAYS_PER_MONTH / flow.days) - 1) * 100;
     const tnaNetPct = (ratioNet - 1) * (365 / flow.days) * 100;
 
     const bench = interpolateCurveRate(fixedBenchmark, flow.days);
@@ -774,11 +775,11 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
     if (ratioGross <= 0 || ratioNet <= 0) continue;
 
     const teaGrossPct = (Math.pow(ratioGross, 365 / flow.days) - 1) * 100;
-    const temGrossPct = (Math.pow(ratioGross, 30 / flow.days) - 1) * 100;
+    const temGrossPct = (Math.pow(ratioGross, DAYS_PER_MONTH / flow.days) - 1) * 100;
     const tnaGrossPct = (ratioGross - 1) * (365 / flow.days) * 100;
 
     const teaNetPct = (Math.pow(ratioNet, 365 / flow.days) - 1) * 100;
-    const temNetPct = (Math.pow(ratioNet, 30 / flow.days) - 1) * 100;
+    const temNetPct = (Math.pow(ratioNet, DAYS_PER_MONTH / flow.days) - 1) * 100;
     const tnaNetPct = (ratioNet - 1) * (365 / flow.days) * 100;
 
     const nearestDl =

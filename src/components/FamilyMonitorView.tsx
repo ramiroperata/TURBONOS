@@ -87,6 +87,9 @@ interface FamilyMonitorViewProps {
   onSelectBond: (ticker: string) => void;
 }
 
+const MARGIN_HELP =
+  "Margen sobre TAMAR que paga el precio de hoy (TNA), con la última TAMAR publicada constante. En duales, el de la pata TAMAR.";
+
 type SovereignSubTab = "curve" | "signals" | "risk" | "history";
 
 /** Con canje por encima de este umbral, comparar TIRs en MEP distorsiona la lectura vs EMBI. */
@@ -142,6 +145,7 @@ export function FamilyMonitorView({
 }: FamilyMonitorViewProps) {
   const [cerMode, setCerMode] = useState<"curve" | "vs_fixed">("curve");
   const [dlMode, setDlMode] = useState<"curve" | "vs_fixed">("curve");
+  const [floatingMode, setFloatingMode] = useState<"curve" | "margin">("margin");
   const [provMode, setProvMode] = useState<"ars" | "mep">("ars");
   const [sovSubTab, setSovSubTab] = useState<SovereignSubTab>("curve");
 
@@ -555,6 +559,9 @@ export function FamilyMonitorView({
     DL: "Curva Dólar Linked (A3500)",
   };
 
+  // Demasiadas columnas para dos tercios de una pantalla de 1.440 px.
+  const wideTable = family === "SOBERANOS" || family === "BOPREAL" || family === "DUAL";
+
   const showMepWarning =
     (family === "SOBERANOS" || family === "BOPREAL") &&
     usdPriceBasis === "mep" &&
@@ -689,6 +696,35 @@ export function FamilyMonitorView({
               </>
             )}
 
+            {(family === "TAMAR" || family === "DUAL") && (
+              <div
+                role="group"
+                aria-label="Qué muestra el gráfico"
+                className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
+              >
+                {(
+                  [
+                    ["margin", "Margen"],
+                    ["curve", "Tasa proyectada"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={floatingMode === k}
+                    onClick={() => setFloatingMode(k)}
+                    className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+                      floatingMode === k
+                        ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                        : "text-[var(--ink-secondary)]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {isPesoRate && (
               <ArsMetricToggle
                 value={arsYieldMetric}
@@ -745,9 +781,9 @@ export function FamilyMonitorView({
           </div>
         </div>
 
-        {/* Doble panel: Curva izquierda (4) + Tabla nativa derecha (8) */}
-        <div className="grid grid-cols-1 gap-4 p-4 xl:grid-cols-12 xl:p-5">
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3 xl:col-span-4">
+        {/* Curva a la izquierda (4) y tabla a la derecha (8); con tablas anchas, recién desde 2xl */}
+        <div className={`grid grid-cols-1 gap-4 p-4 xl:p-5 ${wideTable ? "2xl:grid-cols-12" : "xl:grid-cols-12"}`}>
+          <div className={`rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3 ${wideTable ? "2xl:col-span-4" : "xl:col-span-4"}`}>
             <YieldCurveChart
               family={family}
               valuations={valuations}
@@ -756,6 +792,7 @@ export function FamilyMonitorView({
               arsYieldMetric={arsYieldMetric}
               cerMode={cerMode}
               dlMode={dlMode}
+              floatingMode={floatingMode}
               tamarSpotTNA={tamarSpotTNA}
               caucion1dTna={caucion1dTna}
               arsDiscountCurve={arsDiscountCurve}
@@ -763,7 +800,7 @@ export function FamilyMonitorView({
             />
           </div>
 
-          <div className="overflow-x-auto xl:col-span-8">
+          <div className={`overflow-x-auto ${wideTable ? "2xl:col-span-8" : "xl:col-span-8"}`}>
             {(family === "SOBERANOS" || family === "BOPREAL") && <UstCurveNote ust={ust} className="mb-1.5" />}
             <table className="w-full min-w-[680px] border-collapse text-left text-xs">
               <thead>
@@ -807,13 +844,16 @@ export function FamilyMonitorView({
                   {family === "TAMAR" && (
                     <>
                       <th className="px-1.5 py-2 text-right">Empate</th>
-                      <th className="px-1.5 py-2 text-right">Margen</th>
+                      <th className="px-1.5 py-2 text-right" title={MARGIN_HELP}>Margen</th>
+                      <th className="px-1.5 py-2 text-right" title="Margen fijo sobre TAMAR con el que se emitió">Emisión</th>
                       <th className="px-1.5 py-2 text-right">Vence</th>
                     </>
                   )}
                   {family === "DUAL" && (
                     <>
-                      <th className="px-2 py-2">Paga por TAMAR salvo que…</th>
+                      <th className="px-1.5 py-2 text-right" title={MARGIN_HELP}>Margen</th>
+                      <th className="px-1.5 py-2 text-right" title="TIR real sobre CER si al vencimiento paga la pata CER">TIR CER</th>
+                      <th className="whitespace-nowrap px-2 py-2">Paga por TAMAR salvo que…</th>
                       <th className="px-1.5 py-2 text-right">Vence</th>
                     </>
                   )}
@@ -829,7 +869,7 @@ export function FamilyMonitorView({
                       <th className="px-1.5 py-2 text-right">Par.</th>
                       <th className="px-1.5 py-2 text-right" title="G-spread: TIR menos el Treasury interpolado a la vida promedio del bono">vs UST</th>
                       <th className="px-1.5 py-2 text-right" title="Spread constante sobre la curva UST cero cupón, flujo por flujo">Z-spread</th>
-                      <th className="px-1.5 py-2 text-right">vs Curva</th>
+                      <th className="px-1.5 py-2 text-right" title="TIR del bono menos la que tendría si cada pago se descontara con la curva de su ley. Positivo: rinde más que la curva.">vs Curva</th>
                     </>
                   )}
 
@@ -989,7 +1029,10 @@ export function FamilyMonitorView({
                           <td className="px-1.5 py-2 text-right font-mono tabular-nums font-semibold text-[var(--ink-primary)]">
                             {m?.breakevenPct != null ? formatPct(m.breakevenPct, 1) : "—"}
                           </td>
-                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
+                          <td className="px-1.5 py-2 text-right font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
+                            {m?.marketMarginPct != null ? formatPct(m.marketMarginPct, 2, true) : "—"}
+                          </td>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-muted)]">
                             {formatPct((v.bond.spreadTNA ?? 0) * 100, 2)}
                           </td>
                           <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-muted)]">
@@ -1001,7 +1044,13 @@ export function FamilyMonitorView({
 
                       {family === "DUAL" && (
                         <>
-                          <td className="px-2 py-2 text-[11px] text-[var(--ink-secondary)]">
+                          <td className="px-1.5 py-2 text-right font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
+                            {m?.marketMarginPct != null ? formatPct(m.marketMarginPct, 2, true) : "—"}
+                          </td>
+                          <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
+                            {m?.cerLegRealPct != null ? formatPct(m.cerLegRealPct, 2) : "—"}
+                          </td>
+                          <td className="whitespace-nowrap px-2 py-2 text-[11px] text-[var(--ink-secondary)]">
                             {m?.dualSwitchCondition ?? "—"}
                           </td>
                           <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-muted)]">
@@ -1391,7 +1440,9 @@ export function FamilyMonitorView({
             defaultSelected={familyRows.slice(0, 2).map((v) => v.bond.ticker)}
             seriesByTicker={historyData.seriesByTicker}
             statsByTicker={historyData.statsByTicker}
-            metricLabel={historyDisplay.label}
+            metricLabel={
+              family === "TAMAR" || family === "DUAL" ? `${historyDisplay.label} con TAMAR del REM` : historyDisplay.label
+            }
             storedUnit={historyDisplay.storedUnit}
             displayUnit={historyDisplay.displayUnit}
             defaultRange="3M"

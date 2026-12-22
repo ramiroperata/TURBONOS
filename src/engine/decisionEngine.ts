@@ -1,3 +1,4 @@
+import { DAYS_PER_MONTH } from "@/lib/dayCount";
 import { computeCaucionCft, DEFAULT_LEVERAGE, takerCaucionTna } from "@/engine/leverageEngine";
 import { isUnreliableQuote } from "@/lib/quoteMid";
 import { DEFAULT_SIGNAL_THRESHOLDS, resolveSignalThresholds } from "@/lib/scenarioLimits";
@@ -174,6 +175,8 @@ function tallyRotation(
     ticker: string;
     maturityDate: string;
     daysToMaturity: number;
+    /** Plazo económico (duration) si el bono paga cupones; si falta, el vencimiento. */
+    horizonDays?: number;
     gapMonthlyPct: number;
     side: "indexed" | "fixed" | null;
   }>,
@@ -185,7 +188,8 @@ function tallyRotation(
   const discarded: string[] = [];
   for (const r of rows) {
     const v = valByTicker.get(r.ticker);
-    const edgePct = (Math.pow(1 + Math.abs(r.gapMonthlyPct) / 100, r.daysToMaturity / 30) - 1) * 100;
+    const days = r.horizonDays ?? r.daysToMaturity;
+    const edgePct = (Math.pow(1 + Math.abs(r.gapMonthlyPct) / 100, days / DAYS_PER_MONTH) - 1) * 100;
     const votes = r.side !== null && edgePct >= minEdgePct;
     if (v && (v.isAnomalousQuote || v.isExtrapolatedValue || isUnreliableQuote(v.quoteQuality))) {
       if (votes) {
@@ -206,7 +210,7 @@ function tallyRotation(
       best[r.side].set(r.maturityDate, {
         ticker: r.ticker,
         maturityDate: r.maturityDate,
-        daysToMaturity: r.daysToMaturity,
+        daysToMaturity: days,
         edgePct,
       });
     }
@@ -239,8 +243,10 @@ function rotationStatus(tally: RotationTally, clear: boolean, anyVote: boolean):
   return tally.eligible === 0 ? "nodata" : "off";
 }
 
+/** Los plazos que dan la señal primero: la ventaja acumulada de un bono a 10 años no es comparable. */
 function rotationList(votes: RotationVote[]): string {
-  return votes
+  const near = votes.filter((v) => v.daysToMaturity <= ROTATION_SIGNAL_MAX_DAYS);
+  return (near.length > 0 ? near : votes)
     .slice(0, 3)
     .map((v) => `${v.ticker} (${fmt(v.edgePct)}%)`)
     .join(", ");
@@ -440,6 +446,10 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
     risk: "Legging risk y especies con poco volumen.",
   });
 
+  // Con el escenario de mercado, la referencia es el REM (ver compareWithRem).
+  const ofRef = strategies.benchmark === "rem" ? "del REM" : "del escenario";
+  const refCap = strategies.benchmark === "rem" ? "El REM" : "El escenario";
+
   // 7. Carry trade descubierto
   const carryAll = strategies.carryRows.filter(
     (r) => Number.isFinite(r.marginVsScenarioPct) && !(r.daysToMaturity > CARRY_MAX_DAYS)
@@ -481,11 +491,11 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
       bestCarry === null
         ? "Sin tasa fija con precio"
         : `${bestCarry.quoteTicker}: dólar de equilibrio $${fmt(bestCarry.breakevenFx, 0)} (${fmt(bestCarry.cushionVsSpotPct)}% sobre spot)`,
-    trigger: `El dólar de equilibrio supera al dólar proyectado del escenario por ≥ ${T.carryMarginGoPct}%, en plazos de hasta 12 meses.`,
+    trigger: `El dólar de equilibrio supera al dólar proyectado ${ofRef} por ≥ ${T.carryMarginGoPct}%, en plazos de hasta 12 meses.`,
     action:
       bestCarry !== null && bestCarry.marginVsScenarioPct >= 0
-        ? `Mejor nodo ${bestCarry.quoteTicker}: margen ${fmt(bestCarry.marginVsScenarioPct)}% vs escenario. Definí stop contra el dólar de equilibrio.`
-        : "El escenario proyecta un dólar por encima del equilibrio: no conviene salir del dólar.",
+        ? `Mejor nodo ${bestCarry.quoteTicker}: margen ${fmt(bestCarry.marginVsScenarioPct)}% contra el dólar ${ofRef}. Definí stop contra el dólar de equilibrio.`
+        : `${refCap} proyecta un dólar por encima del equilibrio: no conviene salir del dólar.`,
     horizon: "1 a 12 meses",
     risk: "Salto discreto del dólar financiero.",
   });
@@ -508,15 +518,15 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
       strategies.beiRows.length === 0
         ? "Sin breakevens"
         : `${cerVotes.indexed.length} plazos favorecen CER · ${cerVotes.fixed.length} favorecen Fija (de ${cerVotes.eligible} con precio confiable)`,
-    trigger: `Inflación del escenario vs breakeven de mercado (Fisher): ventaja al vencimiento ≥ ${fmt(T.rotationMinEdgePct)}% en al menos 2 plazos de hasta 2 años, y del mismo lado.`,
+    trigger: `Inflación ${ofRef} vs breakeven de mercado (Fisher): ventaja al vencimiento ≥ ${fmt(T.rotationMinEdgePct)}% en al menos 2 plazos de hasta 2 años, y del mismo lado.`,
     action:
       cerLead.length === 0
         ? "La diferencia no cubre costos y ruido de precios en ningún plazo: no rotar."
         : !cerClear
           ? `Sin un lado claro hasta 2 años: ${rotationList([...cerVotes.indexed, ...cerVotes.fixed])}. Mirá la tabla de breakevens antes de rotar.`
           : cerLead === cerVotes.indexed
-            ? `El escenario espera más inflación que la que paga la Fija: CER en ${rotationList(cerLead)}.`
-            : `El breakeven exige más inflación que la del escenario: Tasa Fija en los plazos de ${rotationList(cerLead)}.`,
+            ? `${refCap} espera más inflación que la que paga la Fija: CER en ${rotationList(cerLead)}.`
+            : `El breakeven exige más inflación que la ${ofRef}: Tasa Fija en los plazos de ${rotationList(cerLead)}.`,
     horizon: "3 a 18 meses",
     risk: "Desinflación rápida (golpea CER) o rebrote (golpea Fija).",
   });
@@ -538,7 +548,7 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
       strategies.devalRows.length === 0
         ? "Sin bonos DL"
         : `${dlVotes.indexed.length} plazos favorecen DL · ${dlVotes.fixed.length} favorecen Fija (de ${dlVotes.eligible} con precio confiable)`,
-    trigger: `Devaluación del escenario mayor a la implícita (Fija vs DL): ventaja al vencimiento ≥ ${fmt(T.rotationMinEdgePct)}% en al menos 2 plazos de hasta 2 años, y del mismo lado.`,
+    trigger: `Devaluación ${ofRef} mayor a la implícita (Fija vs DL): ventaja al vencimiento ≥ ${fmt(T.rotationMinEdgePct)}% en al menos 2 plazos de hasta 2 años, y del mismo lado.`,
     action: dlClear
       ? `La devaluación implícita luce baja: cubrirse con ${rotationList(dlVotes.indexed)}.`
       : dlVotes.indexed.length > 0

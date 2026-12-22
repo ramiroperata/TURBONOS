@@ -7,6 +7,7 @@
  * instrumento, se busca numéricamente la tasa o el precio y se aplican las fórmulas de
  * breakeven y pickup.
  */
+import { DAYS_PER_MONTH } from "@/lib/dayCount";
 import { formatTamarPlusSpread } from "@/engine/curveNodes";
 import type {
   AuctionBenchmarkSource,
@@ -279,7 +280,7 @@ function singleFixedFlow(
   return { finalPayment, days };
 }
 
-/** LECAP: TEM = (F/P)^(30/d) − 1 y TEA = (F/P)^(365/d) − 1, en %. */
+/** LECAP: TEM = (F/P)^((365/12)/d) − 1 y TEA = (F/P)^(365/d) − 1, en %. */
 export function fixedRatesFromPrice(
   finalPayment: number,
   price: number,
@@ -287,18 +288,18 @@ export function fixedRatesFromPrice(
 ): { temPct: number; teaPct: number } {
   const ratio = finalPayment / price;
   return {
-    temPct: (Math.pow(ratio, 30 / days) - 1) * 100,
+    temPct: (Math.pow(ratio, DAYS_PER_MONTH / days) - 1) * 100,
     teaPct: (Math.pow(ratio, 365 / days) - 1) * 100,
   };
 }
 
 /** LECAP: P = F / (1 + TEM)^(d/30). */
 export function fixedPriceFromTem(finalPayment: number, temPct: number, days: number): number {
-  return finalPayment / Math.pow(1 + temPct / 100, days / 30);
+  return finalPayment / Math.pow(1 + temPct / 100, days / DAYS_PER_MONTH);
 }
 
 export function temToTea(temPct: number): number {
-  return (Math.pow(1 + temPct / 100, 365 / 30) - 1) * 100;
+  return (Math.pow(1 + temPct / 100, 12) - 1) * 100;
 }
 
 function rateSetFromNative(family: AuctionFamily, nativePct: number): AuctionRateSet {

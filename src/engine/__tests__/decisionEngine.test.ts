@@ -30,7 +30,8 @@ function q(ticker: string, px: number, volume: number | null = 1_000_000): Marke
 }
 
 const emptyStrategies: StrategiesAnalytics = {
-  beiRows: [],
+  benchmark: "scenario",
+      beiRows: [],
   devalRows: [],
   carryRows: [],
   fxBasis: "mep",

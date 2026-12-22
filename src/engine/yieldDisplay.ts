@@ -30,7 +30,7 @@ export function unitToTea(valuePct: number, unit: YieldUnit): number {
     case "tem":
     case "tna": {
       const tem = (unit === "tna" ? valuePct / 12 : valuePct) / 100;
-      return tem <= -0.95 ? -99 : (Math.pow(1 + tem, 365 / 30) - 1) * 100;
+      return tem <= -0.95 ? -99 : (Math.pow(1 + tem, 12) - 1) * 100;
     }
     case "sa":
       return semiannualYieldToTea(valuePct);

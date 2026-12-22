@@ -79,6 +79,13 @@ export interface DiscountCurveResolver {
     law?: string,
     isBopreal?: boolean
   ) => { discountFactor: number; spotTeaPct: number };
+  /** Factor de descuento desde el horizonte hasta un pago, con las curvas quietas (sólo curva de mercado). */
+  getUsdHorizonDiscountFactor?: (
+    daysFromSettlement: number,
+    horizonDays: number,
+    law?: string,
+    isBopreal?: boolean
+  ) => number;
   /** Bonos cuyo plazo queda más allá del último nodo bien cotizado de su curva. */
   extrapolatedTickers?: readonly string[];
 }
@@ -254,8 +261,15 @@ export function applyLiveMacroAnchor(
   }
 
   const remSurveyDate = rem.remSurveyDate ?? rem.asOfDate;
+  // Los meses que salen de la ventana siguen haciendo falta: el CER va uno o dos meses atrás.
+  const ipcByMonth = {
+    ...Object.fromEntries(
+      rem.monthly.filter((m) => m.month < currentMonth).map((m) => [m.month, m.inflationMonthlyPct])
+    ),
+    ...rem.ipcByMonth,
+  };
   if (!macro) {
-    return { ...rem, remSurveyDate, monthly };
+    return { ...rem, remSurveyDate, ipcByMonth, monthly };
   }
 
   if (monthly.length > 0) {
@@ -264,7 +278,9 @@ export function applyLiveMacroAnchor(
 
   return {
     ...rem,
+    ipcByMonth,
     cerCurrent: macro.cer.value,
+    tamarCurrent: macro.tamarTNA.value,
     fxA3500Current: macro.fxA3500?.value ?? rem.fxA3500Current,
     cerAsOfDate: macro.cer.date,
     tamarAsOfDate: macro.tamarTNA.date,
@@ -702,9 +718,6 @@ export function computeImpliedTEA(
 }
 
 /**
- * Convierte TEA (%) a TEM base 30/365 (%).
- */
-/**
  * Promedio TAMAR ya observado para un bono, hasta `fixEnd` (fecha de pago − rezago).
  * Con serie BCRA que cubre toda la ventana usa solo la serie; si no, extiende el promedio
  * estático del catálogo con las observaciones en vivo posteriores a su fecha de corte,
@@ -744,10 +757,11 @@ export function resolveTamarHistoricalAverage(
   };
 }
 
+/** Convierte TEA (%) a TEM (%), con la convención oficial TEM = (1 + TEA)^(1/12) − 1. */
 export function teaToTem(teaPct: number): number {
   const r = teaPct / 100;
   if (r <= -0.99) return -99;
-  return (Math.pow(1 + r, 30 / 365) - 1) * 100;
+  return (Math.pow(1 + r, 1 / 12) - 1) * 100;
 }
 
 /**
@@ -785,6 +799,13 @@ function cerFallbackAnchor(
   return { date, value: scenario.cerCurrent };
 }
 
+/** IPC de un mes: el conocido si es anterior al sendero del escenario; si no, el del escenario. */
+function ipcForMonth(month: string, rem: RemDefaults, scenario: ScenarioAssumptions): number {
+  const first = scenario.monthly[0]?.month;
+  const known = first !== undefined && month < first ? rem.ipcByMonth?.[month] : undefined;
+  return known ?? getMacroForMonth(month, scenario).inflationMonthlyPct;
+}
+
 /**
  * CER aplicable a una fecha de pago o liquidación (fecha − lag hábil del bono) con
  * la regla oficial: dato BCRA publicado si existe, escalón 16→15 si es futuro.
@@ -800,10 +821,13 @@ export function resolveBondCer(
   return resolveCerForDate(
     paymentDateAdjusted,
     rem,
-    (ipcMonth) => getMacroForMonth(ipcMonth, scenario).inflationMonthlyPct,
+    (ipcMonth) => ipcForMonth(ipcMonth, rem, scenario),
     {
       lagBusinessDays: bond.cerLagBusinessDays ?? DEFAULT_CER_LAG_BUSINESS_DAYS,
-      fallbackAnchor: cerFallbackAnchor(rem, scenario, baseDateISO),
+      fallbackAnchor: {
+        ...cerFallbackAnchor(rem, scenario, baseDateISO),
+        ipcByMonth: rem.ipcByMonth,
+      },
     }
   );
 }
@@ -1584,8 +1608,7 @@ export function valuateBond(params: {
       : null;
 
   const impliedTEM = impliedTEA !== null ? teaToTem(impliedTEA) : null;
-  // Convención de mercado de LECAP/BONCAP (Secretaría de Finanzas): TEM = (1+TEA)^(30/365) − 1
-  // y TNA = 12 × TEM. No es la TNA con capitalización mensual de tnaToTea (difiere ~365/360).
+  // Convención de mercado de LECAP/BONCAP (Secretaría de Finanzas): TEM = (1+TEA)^(1/12) − 1 y TNA = 12 × TEM.
   const impliedTNA = impliedTEM !== null ? impliedTEM * 12 : null;
   const impliedTirSA =
     impliedTEA !== null ? teaToSemiannualYield(impliedTEA) : null;

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { computeQuoteMid } from "@/lib/quoteMid";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import remDefaultsData from "@/data/rem_defaults.json";
+import { buildDiscountTermStructure } from "@/engine/curveEngine";
 import {
   computeCrossCurveAnalytics,
   computeLiveFxSnapshot,
@@ -254,7 +255,24 @@ async function handleGet(req: Request) {
     usdPriceBasis: "mep",
   });
   const liveFx = computeLiveFxSnapshot(quotes, rem.fxA3500Current);
-  const cross = computeCrossCurveAnalytics(valuations, rem, globalScenario, valuationDateISO, quotes);
+  const marketCurve = buildDiscountTermStructure({
+    catalog,
+    quotes,
+    rem,
+    scenario: globalScenario,
+    valuationDateISO,
+    usdPriceBasis: "mep",
+    overrideMode: "market_curve",
+  });
+  const cross = computeCrossCurveAnalytics(
+    valuations,
+    rem,
+    globalScenario,
+    valuationDateISO,
+    quotes,
+    {},
+    marketCurve
+  );
   const volumeAnalytics = computeVolumeAnalytics({ catalog, quotes, liveFx });
 
   const spreadByTicker: Record<string, number | null> = {};

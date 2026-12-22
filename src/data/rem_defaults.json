@@ -1,27 +1,35 @@
 {
   "asOfDate": "2026-12-18",
-  "referenceLabel": "REM BCRA — Diciembre 2026 (Mediana)",
+  "referenceLabel": "REM BCRA — Noviembre 2026 (mediana)",
+  "remSurveyDate": "2026-11-30",
+  "remPublishedDate": "2026-12-04",
+  "methodology": "Medianas del total de participantes. Hasta mayo de 2027 son los meses que releva el BCRA; de junio a noviembre, el ritmo parejo que completa la inflación a 12 meses (23,5%) y el dólar de noviembre de 2027 ($2.008,26), y la TAMAR en línea recta hacia la de diciembre de 2027 (22,45%). Largo plazo: inflación de 2028 (17,05%) y TAMAR de diciembre de 2027. El REM no releva dólar para 2028: 1,2% mensual es un supuesto propio.",
   "cerCurrent": 891.1316,
   "fxA3500Current": 1622.943,
+  "tamarCurrent": 25.35,
+  "ipcByMonth": {
+    "2026-10": 2.2,
+    "2026-11": 1.5
+  },
   "defaultDiscountRateTNA": 28.0,
   "defaultDiscountRateUSD": 10.0,
   "monthly": [
-    { "month": "2026-12", "inflationMonthlyPct": 2.2, "tamarTNA": 25.8, "devalMonthlyPct": 1.6 },
-    { "month": "2027-01", "inflationMonthlyPct": 2.1, "tamarTNA": 25.5, "devalMonthlyPct": 1.5 },
-    { "month": "2027-02", "inflationMonthlyPct": 2.0, "tamarTNA": 25.0, "devalMonthlyPct": 1.5 },
-    { "month": "2027-03", "inflationMonthlyPct": 2.0, "tamarTNA": 24.5, "devalMonthlyPct": 1.4 },
-    { "month": "2027-04", "inflationMonthlyPct": 1.9, "tamarTNA": 24.0, "devalMonthlyPct": 1.4 },
-    { "month": "2027-05", "inflationMonthlyPct": 1.8, "tamarTNA": 23.5, "devalMonthlyPct": 1.4 },
-    { "month": "2027-06", "inflationMonthlyPct": 1.8, "tamarTNA": 23.0, "devalMonthlyPct": 1.3 },
-    { "month": "2027-07", "inflationMonthlyPct": 1.7, "tamarTNA": 22.8, "devalMonthlyPct": 1.3 },
-    { "month": "2027-08", "inflationMonthlyPct": 1.7, "tamarTNA": 22.5, "devalMonthlyPct": 1.3 },
-    { "month": "2027-09", "inflationMonthlyPct": 1.6, "tamarTNA": 22.2, "devalMonthlyPct": 1.2 },
-    { "month": "2027-10", "inflationMonthlyPct": 1.6, "tamarTNA": 22.0, "devalMonthlyPct": 1.2 },
-    { "month": "2027-11", "inflationMonthlyPct": 1.5, "tamarTNA": 21.8, "devalMonthlyPct": 1.2 }
+    { "month": "2026-12", "inflationMonthlyPct": 1.94, "tamarTNA": 24.0, "devalMonthlyPct": 1.79 },
+    { "month": "2027-01", "inflationMonthlyPct": 1.8, "tamarTNA": 24.08, "devalMonthlyPct": 1.79 },
+    { "month": "2027-02", "inflationMonthlyPct": 1.7, "tamarTNA": 23.93, "devalMonthlyPct": 1.79 },
+    { "month": "2027-03", "inflationMonthlyPct": 1.8, "tamarTNA": 23.8, "devalMonthlyPct": 1.62 },
+    { "month": "2027-04", "inflationMonthlyPct": 1.7, "tamarTNA": 23.67, "devalMonthlyPct": 1.66 },
+    { "month": "2027-05", "inflationMonthlyPct": 1.6, "tamarTNA": 23.5, "devalMonthlyPct": 1.79 },
+    { "month": "2027-06", "inflationMonthlyPct": 1.79, "tamarTNA": 23.35, "devalMonthlyPct": 2.22 },
+    { "month": "2027-07", "inflationMonthlyPct": 1.79, "tamarTNA": 23.2, "devalMonthlyPct": 2.22 },
+    { "month": "2027-08", "inflationMonthlyPct": 1.79, "tamarTNA": 23.05, "devalMonthlyPct": 2.22 },
+    { "month": "2027-09", "inflationMonthlyPct": 1.79, "tamarTNA": 22.9, "devalMonthlyPct": 2.22 },
+    { "month": "2027-10", "inflationMonthlyPct": 1.79, "tamarTNA": 22.75, "devalMonthlyPct": 2.22 },
+    { "month": "2027-11", "inflationMonthlyPct": 1.79, "tamarTNA": 22.6, "devalMonthlyPct": 2.22 }
   ],
   "longTerm": {
-    "inflationMonthlyPct": 1.4,
-    "tamarTNA": 21.0,
+    "inflationMonthlyPct": 1.32,
+    "tamarTNA": 22.45,
     "devalMonthlyPct": 1.2
   }
 }

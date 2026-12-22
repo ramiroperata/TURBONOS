@@ -100,13 +100,13 @@ describe("mergeRemDefaults", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.nextRem.monthly).toEqual(rem.monthly);
-    expect(r.nextRem.remSurveyDate).toBe(rem.asOfDate);
+    expect(r.nextRem.remSurveyDate).toBe(rem.remSurveyDate);
     const fields = r.diffSummary.map((d) => d.field);
-    expect(fields).toEqual(["asOfDate", "remSurveyDate", "cerCurrent", "cerAsOfDate", "fxA3500Current", "fxA3500AsOfDate", "tamarAsOfDate"]);
+    expect(fields).toEqual(["asOfDate", "cerCurrent", "cerAsOfDate", "fxA3500Current", "fxA3500AsOfDate", "tamarCurrent", "tamarAsOfDate"]);
     expect(r.diffSummary.find((d) => d.field === "cerCurrent")).toEqual({ field: "cerCurrent", before: 891.1316, after: 905.4321 });
     expect(r.notes.some((n) => n.includes("TAMAR spot"))).toBe(true);
     // La vigencia sigue midiendo el relevamiento, no el ancla.
-    expect(checkRemFreshness(r.nextRem, "2027-01-05").asOfDate).toBe(rem.asOfDate);
+    expect(checkRemFreshness(r.nextRem, "2027-01-05").asOfDate).toBe(rem.remSurveyDate);
   });
 
   it("sendero completo + anclas: diff por mes y remSurveyDate nuevo", () => {
@@ -122,7 +122,7 @@ describe("mergeRemDefaults", () => {
     expect(r.nextRem.monthly[0].month).toBe("2027-01");
     expect(r.nextRem.remSurveyDate).toBe("2027-01-08");
     const byField = new Map(r.diffSummary.map((d) => [d.field, d]));
-    expect(byField.get("monthly[2026-12].tamarTNA")).toEqual({ field: "monthly[2026-12].tamarTNA", before: 25.8, after: null });
+    expect(byField.get("monthly[2026-12].tamarTNA")).toEqual({ field: "monthly[2026-12].tamarTNA", before: 24, after: null });
     expect(byField.get("monthly[2027-12].inflationMonthlyPct")).toEqual({ field: "monthly[2027-12].inflationMonthlyPct", before: null, after: 1.55 });
     expect(byField.get("referenceLabel")?.after).toBe("REM BCRA — Enero 2027 (Mediana)");
     expect(byField.has("fxA3500Current")).toBe(false);

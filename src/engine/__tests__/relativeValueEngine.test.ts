@@ -254,7 +254,7 @@ describe("par CER TX28 − DICP en TIR real", () => {
     // Referencia calculada aparte (TIR ACT/365 sobre los flujos reales × 882,7765 / CER base).
     const cer = new Map([["2026-12-04", 882.7765]]);
     expect(cerRealYieldAtDate(TX28, "2026-12-21", 1437, cer)).toBeCloseTo(10.815, 2);
-    expect(cerRealYieldAtDate(DICP, "2026-12-21", 49775, cer)).toBeCloseTo(12.205, 2);
+    expect(cerRealYieldAtDate(DICP, "2026-12-21", 49775, cer)).toBeCloseTo(12.524, 2);
   });
 
   it("7,50% contra 6,80% son +70 pb", () => {

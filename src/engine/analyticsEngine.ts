@@ -1,7 +1,9 @@
-import { valuateBond } from "@/engine/dcfEngine";
+import { computeImpliedTEA, valuateBond, type DiscountCurveResolver } from "@/engine/dcfEngine";
+import { computeFloatingMargins } from "@/engine/floatingMarginEngine";
 import { ARS_METRIC_LABEL, teaToUnit } from "@/engine/yieldDisplay";
 import type {
   ArsYieldMetric,
+  BondCatalogItem,
   BondValuation,
   CrossCurveAnalytics,
   CrossCurveBondMetrics,
@@ -292,7 +294,7 @@ export function computeLecapForwardMatrix(
         const f1 = Math.pow(1 + (prev.impliedTEA ?? 0) / 100, prev.daysToMaturity / 365);
         const f2 = Math.pow(1 + (from.impliedTEA ?? 0) / 100, from.daysToMaturity / 365);
         const fwdTea = Math.pow(f2 / f1, 365 / dDiff) - 1;
-        const fwdTemPct = (Math.pow(1 + fwdTea, 30 / 365) - 1) * 100;
+        const fwdTemPct = (Math.pow(1 + fwdTea, 1 / 12) - 1) * 100;
         consecutiveForwardByTicker[from.bond.ticker] = Number.isFinite(fwdTemPct)
           ? fwdTemPct
           : null;
@@ -308,7 +310,7 @@ export function computeLecapForwardMatrix(
       const f1 = Math.pow(1 + (from.impliedTEA ?? 0) / 100, from.daysToMaturity / 365);
       const f2 = Math.pow(1 + (to.impliedTEA ?? 0) / 100, to.daysToMaturity / 365);
       const fwdTea = Math.pow(f2 / f1, 365 / dDiff) - 1;
-      const forwardTemPct = (Math.pow(1 + fwdTea, 30 / 365) - 1) * 100;
+      const forwardTemPct = (Math.pow(1 + fwdTea, 1 / 12) - 1) * 100;
       if (Number.isFinite(forwardTemPct)) {
         matrix[from.bond.ticker][to.bond.ticker] = {
           fromTicker: from.bond.ticker,
@@ -569,6 +571,34 @@ function solveDualSwitchThreshold(
   return { threshold, condition };
 }
 
+/** Bonares emitidos en 2026 (AO27, AO28, AO29, AN29): cupón de mercado y pago único al final. */
+export const isNewBonar = (bond: BondCatalogItem) => bond.subType === "BONAR_2026";
+
+/**
+ * Plazo de un bono CER sobre su curva: la duration, que en un cero cupón es el plazo. TX28 y
+ * DICP devuelven capital en cuotas; a su vencimiento se los comparaba con ceros mucho más largos.
+ */
+export function durationDays(v: Pick<BondValuation, "daysToMaturity" | "macaulayDuration" | "bond">): number {
+  return v.bond.cashflows.length > 1 && v.macaulayDuration !== null && v.macaulayDuration > 0
+    ? Math.round(v.macaulayDuration * 365)
+    : v.daysToMaturity;
+}
+
+/** TIR de mercado menos la TIR que tendría el bono si cada flujo valiera lo que dice la curva (pb). */
+function spreadToUsdCurveBps(
+  v: BondValuation,
+  curve: Pick<DiscountCurveResolver, "getUsdDiscountFactor">
+): number | null {
+  if (v.isAnomalousQuote || v.impliedTEA === null) return null;
+  const flows = v.projectedFlows.filter((f) => f.daysFromSettlement > 0);
+  const pv = flows.reduce(
+    (s, f) => s + f.nominalAmount * curve.getUsdDiscountFactor(f.daysFromSettlement, v.bond.law, false).discountFactor,
+    0
+  );
+  const model = pv > 0 ? computeImpliedTEA(flows, pv) : null;
+  return model === null ? null : (v.impliedTEA - model) * 100;
+}
+
 /**
  * Orquesta toda la analítica cross-curva, breakevens, curvas ajustadas, spread de legislación y titulares.
  */
@@ -579,7 +609,9 @@ export function computeCrossCurveAnalytics(
   valuationDateISO: string,
   quotes?: Record<string, MarketQuote>,
   /** Unidades de los titulares. Las curvas y métricas no cambian. */
-  display: { usd?: UsdYieldConvention; ars?: ArsYieldMetric } = {}
+  display: { usd?: UsdYieldConvention; ars?: ArsYieldMetric } = {},
+  /** Curva de mercado: con ella, el spread de cada soberano se mide flujo por flujo. */
+  marketCurve?: Pick<DiscountCurveResolver, "getUsdDiscountFactor" | "getUsdHorizonDiscountFactor">
 ): CrossCurveAnalytics {
   const usdUnit = display.usd ?? "tea";
   const usdUnitText = usdUnit === "sa" ? "semestral" : "TEA";
@@ -633,7 +665,7 @@ export function computeCrossCurveAnalytics(
       .filter((v) => v.realTIR !== null && v.daysToMaturity > 0)
       .map((v) => ({
         ticker: v.bond.ticker,
-        x: v.daysToMaturity,
+        x: durationDays(v),
         y: v.realTIR!,
         weight: v.tradedVolumeMoney ?? v.quote?.volume ?? 0,
       }))
@@ -644,6 +676,7 @@ export function computeCrossCurveAnalytics(
       .filter(
         (v) =>
           v.bond.law === "ARG" &&
+          !isNewBonar(v.bond) &&
           v.impliedTEA !== null &&
           v.modifiedDuration !== null &&
           v.modifiedDuration > 0
@@ -757,6 +790,8 @@ export function computeCrossCurveAnalytics(
   }
   const medianLegislationSpreadBps = median(legislationSpreads);
 
+  const floatingMargins = computeFloatingMargins(valuations, rem, valuationDateISO);
+
   const metricsByTicker: Record<string, CrossCurveBondMetrics> = {};
 
   for (const v of valuations) {
@@ -778,7 +813,7 @@ export function computeCrossCurveAnalytics(
         const fixedTea = fixedTeaCurve.predict(v.daysToMaturity);
         if (fixedTea !== null && 1 + v.realTIR / 100 > 0) {
           breakevenPct =
-            (Math.pow((1 + fixedTea / 100) / (1 + v.realTIR / 100), 30 / 365) - 1) *
+            (Math.pow((1 + fixedTea / 100) / (1 + v.realTIR / 100), 1 / 12) - 1) *
             100;
           if (v.impliedTEA !== null) {
             spreadVsFixedPct = v.impliedTEA - fixedTea;
@@ -825,7 +860,7 @@ export function computeCrossCurveAnalytics(
           breakevenPct =
             (Math.pow(
               (1 + fixedTea / 100) / (1 + v.usdOfficialTIR / 100),
-              30 / 365
+              1 / 12
             ) -
               1) *
             100;
@@ -835,8 +870,9 @@ export function computeCrossCurveAnalytics(
         }
       }
     } else if (v.bond.type === "HARD_DOLLAR") {
-      spreadVsCurveBps =
-        v.bond.law === "NY"
+      spreadVsCurveBps = marketCurve?.getUsdHorizonDiscountFactor
+        ? spreadToUsdCurveBps(v, marketCurve)
+        : v.bond.law === "NY"
           ? (sovereignNyCurve.spreadBpsByTicker[tk] ?? null)
           : (sovereignArgCurve.spreadBpsByTicker[tk] ?? null);
     } else if (v.bond.type === "BOPREAL") {
@@ -852,6 +888,8 @@ export function computeCrossCurveAnalytics(
       dualSwitchCondition,
       dualSwitchThresholdPct,
       legislationSpreadBps: legSpreadByTicker[tk] ?? null,
+      marketMarginPct: floatingMargins[tk]?.marginPct ?? null,
+      cerLegRealPct: floatingMargins[tk]?.cerLegRealPct ?? null,
     };
   }
 
@@ -916,18 +954,23 @@ export function computeCrossCurveAnalytics(
       ? `Curva en ${fmtNumES(Math.min(...fixedRates), 2)}%–${fmtNumES(Math.max(...fixedRates), 2)}% ${ARS_METRIC_LABEL[fixedUnit]} · subieron ${fixedUp} de ${fixedZeros.length} letras`
       : "Cargando curva de LECAP y BONCAP en vivo…";
 
+  // El empate no depende del escenario. Contar cuántos "le ganan a la fija" sí: con la curva de
+  // mercado, la inflación sale de estos mismos bonos y la cuenta no decía nada.
+  const breakevenRange = (vals: BondValuation[]) => {
+    const be = vals.map((v) => metricsByTicker[v.bond.ticker]?.breakevenPct).filter((x) => x != null);
+    if (be.length === 0) return "—";
+    const [lo, hi] = [fmtNumES(Math.min(...be), 2), fmtNumES(Math.max(...be), 2)];
+    return lo === hi ? `de ${lo}% mensual` : `de ${lo}% a ${hi}% mensual`;
+  };
   const cerComp = cerVals.filter(
     (v) => metricsByTicker[v.bond.ticker]?.spreadVsFixedPct != null
   );
-  const cerWin = cerComp.filter(
-    (v) => (metricsByTicker[v.bond.ticker]?.spreadVsFixedPct ?? 0) > 0
-  ).length;
   const cerLongTirs = cerVals
     .filter((v) => v.daysToMaturity > 365 && v.realTIR !== null)
     .map((v) => v.realTIR!);
   const cerHeadline =
     cerComp.length > 0
-      ? `${cerWin} de ${cerComp.length} le ganan a la tasa fija${cerLongTirs.length > 0 ? ` · tramo largo en ${fmtNumES(median(cerLongTirs) ?? 0, 2)}% real` : ""}`
+      ? `Empatan con la tasa fija con inflación ${breakevenRange(cerComp)}${cerLongTirs.length > 0 ? ` · tramo largo en ${fmtNumES(median(cerLongTirs) ?? 0, 2)}% real` : ""}`
       : cerLongTirs.length > 0
         ? `Tramo largo rinde ${fmtNumES(median(cerLongTirs) ?? 0, 2)}% real sobre CER`
         : "Cargando curva CER en vivo…";
@@ -967,12 +1010,9 @@ export function computeCrossCurveAnalytics(
   const dlComp = dlVals.filter(
     (v) => metricsByTicker[v.bond.ticker]?.spreadVsFixedPct != null
   );
-  const dlWin = dlComp.filter(
-    (v) => (metricsByTicker[v.bond.ticker]?.spreadVsFixedPct ?? 0) > 0
-  ).length;
   const dlHeadline =
     dlComp.length > 0
-      ? `${dlWin} de ${dlComp.length} le ganan a la tasa fija bajo tu sendero A3500`
+      ? `Empatan con la tasa fija si el dólar oficial sube ${breakevenRange(dlComp)}`
       : dlVals.some((v) => v.usdOfficialTIR !== null)
         ? "Curva Dólar Linked sobre TC Mayorista A3500 en vivo"
         : "Cargando curva Dólar Linked en vivo…";
