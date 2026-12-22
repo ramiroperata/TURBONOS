@@ -54,6 +54,7 @@ import type {
   UsdPriceBasis,
   UsdYieldConvention,
 } from "@/types/turbonos";
+import { mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
 import { usePolledJson } from "@/lib/usePolledJson";
 import { useScenarioPipeline } from "@/lib/useScenarioPipeline";
 import { getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
@@ -176,6 +177,7 @@ const ROFEX_FALLBACK: RofexApiResponse = {
   source: "rofex_defaults",
   updatedAt: new Date(0).toISOString(),
   spotA3500: rofexDefaultsData.spotA3500,
+  futuresDate: rofexDefaultsData._metadata.asOfDate,
   futures: rofexDefaultsData.futures,
 };
 
@@ -555,18 +557,17 @@ export function TurbonosApp({
     },
   });
 
-  // Ecosistema (ONs, caución, EMBI) y futuros ROFEX: cotizan intradía.
+  // Ecosistema (ONs, caución, EMBI): cotiza intradía.
   usePolledJson<MarketExtraApiResponse>("/api/market-extra", {
     intervalMs: EXTRA_POLL_INTERVAL_MS,
     onData: (data) => {
       if (data?.caucion) setMarketExtra(data);
     },
   });
+  // Futuros ROFEX: cierre diario, no intradía.
   usePolledJson<RofexApiResponse>("/api/rofex", {
-    intervalMs: EXTRA_POLL_INTERVAL_MS,
-    onData: (data) => {
-      if (data?.futures?.length) setRofexData(data);
-    },
+    intervalMs: ROFEX_POLL_INTERVAL_MS,
+    onData: (data) => setRofexData((prev) => mergeRofexResponse(prev, data)),
   });
 
   // Carga única de escenario compartido por URL (?sc=...) sin setState dentro de useEffect

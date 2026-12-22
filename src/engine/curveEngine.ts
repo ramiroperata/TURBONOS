@@ -1223,10 +1223,10 @@ export function deriveMarketImpliedMacroCurves(params: {
       const price =
         mid !== null && mid > 0
           ? mid
-          : f.last > 0
-            ? f.last
-            : f.settlement > 0
-              ? f.settlement
+          : f.settlement > 0
+            ? f.settlement
+            : f.last > 0
+              ? f.last
               : 0;
       return { days, price };
     })
