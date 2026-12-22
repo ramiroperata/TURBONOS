@@ -312,11 +312,18 @@ export function SyntheticsView({
                 <h2 className="text-sm font-semibold tracking-tight text-[var(--ink-primary)]">
                   Curva ROFEX (DLR) y Spot A3500
                 </h2>
-                <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-muted)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-secondary)]">
-                  {rofexData.source === "matbarofex"
-                    ? "A3 / Matba Rofex"
-                    : "Defaults editables"}
-                </span>
+                {rofexData.source === "matbarofex" ? (
+                  <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-muted)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-secondary)]">
+                    Matba Rofex · ajuste {formatDateAR(rofexData.futuresDate)}
+                  </span>
+                ) : (
+                  <span
+                    title="No se pudo traer el cierre de Matba Rofex. Estos precios se cargaron a mano y pueden estar viejos."
+                    className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800"
+                  >
+                    Curva de respaldo del {formatDateAR(rofexData.futuresDate)}, no es de mercado
+                  </span>
+                )}
                 {appliedRofex.hasAnyOverride && (
                   <span className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
                     Editada (localStorage)
@@ -359,6 +366,12 @@ export function SyntheticsView({
                 <span className="font-mono text-[11px] text-[var(--ink-muted)]">
                   Act. {formatTimeAR(rofexData.updatedAt)}
                 </span>
+                {rofexData.source === "matbarofex" && (
+                  <>
+                    <span className="text-[var(--ink-muted)]">|</span>
+                    <span>Futuros a precio de ajuste, sin puntas</span>
+                  </>
+                )}
               </div>
             </div>
           </button>

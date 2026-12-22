@@ -208,6 +208,7 @@ describe("portfolioLedgerAndRisk", () => {
         source: "test",
         updatedAt: "2026-12-20T00:00:00Z",
         spotA3500: { value: 1450, date: "2026-12-20" },
+        futuresDate: "2026-12-18",
         futures: [
           { symbol: "DLR/ENE27", maturityDate: "2027-01-29", bid: 1500, ask: 1505, last: 1502, settlement: 1502 },
         ],

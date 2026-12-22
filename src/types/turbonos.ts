@@ -1563,6 +1563,8 @@ export interface RofexApiResponse {
   source: string;
   updatedAt: string;
   spotA3500: { value: number; date: string };
+  /** Rueda de los ajustes (o fecha de carga de la curva de respaldo). */
+  futuresDate: string;
   futures: RofexFutureQuote[];
 }
 

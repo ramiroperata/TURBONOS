@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
 import { usePolledJson } from "@/lib/usePolledJson";
 import { useScenarioPipeline } from "@/lib/useScenarioPipeline";
 import rofexDefaultsData from "@/data/rofex_defaults.json";
@@ -86,6 +87,7 @@ const ROFEX_FALLBACK_DETAIL: RofexApiResponse = {
   source: "rofex_defaults",
   updatedAt: new Date(0).toISOString(),
   spotA3500: rofexDefaultsData.spotA3500,
+  futuresDate: rofexDefaultsData._metadata.asOfDate,
   futures: rofexDefaultsData.futures,
 } as RofexApiResponse;
 const getServerNull = () => null;
@@ -155,10 +157,8 @@ export function BondDetailPageClient({
   // la curva de mercado implícita.
   const [rofexData, setRofexData] = useState<RofexApiResponse>(ROFEX_FALLBACK_DETAIL);
   usePolledJson<RofexApiResponse>("/api/rofex", {
-    intervalMs: 60_000,
-    onData: (data) => {
-      if (data?.futures?.length) setRofexData(data);
-    },
+    intervalMs: ROFEX_POLL_INTERVAL_MS,
+    onData: (data) => setRofexData((prev) => mergeRofexResponse(prev, data)),
   });
   const rawSyntheticsOverrides = useSyncExternalStore(
     subscribeStorage,
