@@ -146,6 +146,44 @@ describe("cotizaciones", () => {
   });
 });
 
+describe("tipos y paneles reales de IOL (21/12/2026)", () => {
+  const list = (pairs: Array<[string, string]>) => pairs.map(([id, name]) => ({ id, name }));
+  const TYPES = list([
+    ["acciones", "Acciones"], ["cedears", "Cedears"], ["etfs", "Etfs"], ["opciones", "Opciones"],
+    ["bonos", "Bonos"], ["letras", "Letras"], ["obligaciones_negociables", "Obligaciones_Negociables"],
+    ["fondos", "Fondos"], ["cauciones", "Cauciones"], ["cheques", "Cheques"], ["indices", "Indices"],
+    ["monedas", "Monedas"],
+  ]);
+  const PANELS: Record<string, unknown> = {
+    bonos: list([
+      ["argbonostodos", "Todos"],
+      ["argbonossoberanosenpesosmascer", "Soberanos en pesos más Cer"],
+      ["argbonossoberanosendolares", "Soberanos en dólares"],
+      ["argbonoscorporativosendolares", "Bonos corporativos en dólares"],
+    ]),
+    letras: list([
+      ["argletrastodas", "Todas"],
+      ["argletrasletrascapitalizables", "Letras Capitalizables (LECAPs)"],
+    ]),
+    obligaciones_negociables: list([["argobligacionesnegociablestodas", "Todas"]]),
+  };
+
+  it("alcanza con tres consultas: el panel completo de cada tipo", async () => {
+    override = (url) => {
+      if (url.pathname.endsWith("/types")) return ok(TYPES);
+      if (url.pathname.endsWith("/panels")) return ok(PANELS[url.searchParams.get("asset_type")!]);
+      if (url.pathname.endsWith("/screener")) return ok([row("AL30", 100, 101, 100)]);
+      return null;
+    };
+    const used = () =>
+      calls.filter((c) => c.url.pathname.endsWith("/screener")).map((c) => c.url.searchParams.get("panel"));
+    await fetchIolQuotes("public");
+    expect(used()).toEqual(["argbonostodos", "argletrastodas"]);
+    await fetchIolQuotes("corporate");
+    expect(used()).toEqual(["argbonostodos", "argletrastodas", "argobligacionesnegociablestodas"]);
+  });
+});
+
 describe("libro", () => {
   it("ordena las puntas, deja 5 por lado y pide el plazo correcto", async () => {
     override = (url) =>
