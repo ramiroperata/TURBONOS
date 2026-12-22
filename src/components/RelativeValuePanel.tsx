@@ -17,6 +17,8 @@ import type {
   RelativeValueCategory,
   RelativeValueSeries,
 } from "@/engine/relativeValueEngine";
+import type { MarketQuote } from "@/types/turbonos";
+import { SignalEvidenceCard, VERDICT_STYLE, halfSpreadsFromQuotes, summarizeEvidence } from "./SignalEvidence";
 import { formatAxisCompact, formatNumberAR, formatShortDateAR } from "@/lib/format";
 
 const CARD =
@@ -73,7 +75,14 @@ function signalBadge(s: RelativeValueSeries): { text: string; color: string; bac
   };
 }
 
-export function RelativeValuePanel() {
+export function RelativeValuePanel({
+  oneWayBps,
+  quotes,
+}: {
+  /** Costo por punta del usuario, en pb. */
+  oneWayBps: number;
+  quotes: Record<string, MarketQuote>;
+}) {
   const [windowDays, setWindowDays] = useState<60 | 120 | 252>(120);
   const [category, setCategory] = useState<"all" | RelativeValueCategory>("all");
   const [data, setData] = useState<RelativeValueApiResponse | null>(null);
@@ -152,7 +161,7 @@ export function RelativeValuePanel() {
               Valor relativo con historia real · Z-scores de spreads
             </h3>
             <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
-              Series históricas reales desde Data912, CER oficial (BCRA) y EMBI (ArgentinaDatos). Z-score causal móvil, bandas ±1σ / ±2σ y vida media de reversión.
+              Series históricas reales desde Data912, CER oficial (BCRA) y EMBI (ArgentinaDatos). Z-score causal móvil, bandas ±1σ / ±2σ, vida media de reversión y qué pasó en cinco años siguiendo cada señal.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -248,13 +257,22 @@ export function RelativeValuePanel() {
                     <th className="px-2 py-2 text-right" title="Vida media estimada de reversión (Ornstein-Uhlenbeck)">
                       t½
                     </th>
-                    <th className="py-2 pl-2 pr-2.5 text-left">Señal</th>
+                    <th
+                      className="py-2 pl-2 pr-2.5 text-left"
+                      title="Señal de hoy y, abajo, qué pasó en cinco años siguiéndola, después de tus costos"
+                    >
+                      Señal · ¿Rindió?
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
                   {filteredSeries.map((s) => {
                     const isSel = selected?.id === s.id;
                     const badge = signalBadge(s);
+                    const evidence = data?.evidence?.[s.id];
+                    const verdict = evidence
+                      ? VERDICT_STYLE[summarizeEvidence(evidence, oneWayBps, halfSpreadsFromQuotes(s.legs, quotes)).verdict]
+                      : null;
                     return (
                       <tr
                         key={s.id}
@@ -271,10 +289,10 @@ export function RelativeValuePanel() {
                             </span>
                           )}
                         </td>
-                        <td className="px-2 py-2 text-right text-[var(--ink-primary)]">
+                        <td className="whitespace-nowrap px-2 py-2 text-right text-[var(--ink-primary)]">
                           {formatUnitVal(s.currentValue, s.unit)}
                         </td>
-                        <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">
+                        <td className="whitespace-nowrap px-2 py-2 text-right text-[var(--ink-secondary)]">
                           {formatUnitVal(s.mean, s.unit)}
                         </td>
                         <td
@@ -283,19 +301,24 @@ export function RelativeValuePanel() {
                         >
                           {s.zScore !== null ? `${s.zScore > 0 ? "+" : ""}${formatNumberAR(s.zScore, 2)}σ` : "—"}
                         </td>
-                        <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">
+                        <td className="whitespace-nowrap px-2 py-2 text-right text-[var(--ink-secondary)]">
                           {s.percentile !== null ? `${formatNumberAR(s.percentile, 0)}%` : "—"}
                         </td>
-                        <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">
+                        <td className="whitespace-nowrap px-2 py-2 text-right text-[var(--ink-secondary)]">
                           {s.halfLifeDays !== null ? `${formatNumberAR(s.halfLifeDays, 0)}d` : "—"}
                         </td>
-                        <td className="py-2 pl-2 pr-2.5 font-sans text-[11px]">
+                        <td className="whitespace-nowrap py-2 pl-2 pr-2.5 font-sans text-[11px]">
                           <span
                             className="inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold"
                             style={{ backgroundColor: badge.background, color: badge.color }}
                           >
                             {badge.text}
                           </span>
+                          {verdict && (
+                            <span className="mt-0.5 block text-[10px] font-semibold" style={{ color: verdict.color }}>
+                              {verdict.label}
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );
@@ -305,7 +328,7 @@ export function RelativeValuePanel() {
             </div>
 
             {/* Gráfico con bandas ±1σ y ±2σ */}
-            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3 xl:col-span-6">
+            <div className="flex flex-col rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3 xl:col-span-6">
               {selected && (
                 <>
                   <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
@@ -357,7 +380,8 @@ export function RelativeValuePanel() {
                         "Todavía no hay ruedas suficientes para calcular la media y el z-score."}
                     </p>
                   ) : (
-                    <div className="h-[290px] w-full">
+                    <div className="relative min-h-[290px] w-full flex-1">
+                      <div className="absolute inset-0">
                       <ResponsiveContainer width="100%" height="100%">
                         <ComposedChart data={chartPoints} margin={{ top: 8, right: 12, bottom: 4, left: -4 }}>
                           <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
@@ -408,11 +432,26 @@ export function RelativeValuePanel() {
                           <Line type="monotone" dataKey="value" name="Actual" stroke="var(--brand-accent)" dot={false} strokeWidth={2.2} isAnimationActive={false} />
                         </ComposedChart>
                       </ResponsiveContainer>
+                      </div>
                     </div>
                   )}
                 </>
               )}
             </div>
+
+            {selected && data?.evidence?.[selected.id] && (
+              <div className="xl:col-span-12">
+                <SignalEvidenceCard
+                  key={selected.id}
+                  label={selected.label}
+                  legs={selected.legs}
+                  evidence={data.evidence[selected.id]}
+                  oneWayBps={oneWayBps}
+                  quotes={quotes}
+                  windowDays={data.windowDays}
+                />
+              </div>
+            )}
           </div>
         )}
       </section>

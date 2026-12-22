@@ -164,8 +164,8 @@ describe("relativeValueEngine", () => {
     expect(leg.points[0].value).toBeCloseTo((stored[0].bonds.AL30.yieldPct! - stored[0].bonds.GD30.yieldPct!) * 100, 3);
     expect(leg.zScore).not.toBeNull();
     expect(leg.halfLifeDays).not.toBeNull();
-    // Sin lo guardado no alcanza la historia: es lo que se perdería sin el backfill.
-    expect(run([])).toBeUndefined();
+    // Sin nada guardado también hay historia: el contrato incluye los flujos ya cobrados.
+    expect(run([])!.totalPoints).toBe(112);
   });
 });
 

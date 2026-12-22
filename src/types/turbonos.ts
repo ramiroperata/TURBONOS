@@ -1120,6 +1120,8 @@ export interface DailySnapshotBondEntry {
   yieldPct: number | null;
   spreadVsCurveBps: number | null;
   volumeArsM: number | null;
+  /** Diferencia entre puntas al cierre, en % del precio medio. Sin el campo si no había dos puntas. */
+  bidAskPct?: number;
 }
 
 export interface DailyMarketSnapshot {

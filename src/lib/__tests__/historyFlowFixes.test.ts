@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import catalogFile from "@/data/bonds_catalog.json";
 import { cerReferenceDate } from "@/engine/cerProjection";
 import { getSettlementDateTPlus1 } from "@/engine/dcfEngine";
-import { cerRealYieldAtDate } from "@/engine/relativeValueEngine";
-import { correctDiscountArsYield, upgradeStoredSnapshot } from "@/lib/historyFlowFixes";
+import { cerRealYieldAtDate, usdYieldAtDate } from "@/engine/relativeValueEngine";
+import { correctDiscountArsYield, correctUsdYield, upgradeStoredSnapshot } from "@/lib/historyFlowFixes";
 import { mergeDailySnapshots, readStoredSnapshots, upsertDailySnapshot } from "@/lib/historyStore";
 import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
 
@@ -128,5 +128,40 @@ describe("lectura y escritura del histórico", () => {
     noYield.bonds.DICP.yieldPct = null;
     expect(upgradeStoredSnapshot(noYield)).toEqual(noYield);
     expect(mergeDailySnapshots(undefined, noYield, "CRON_WINS")).toBe(noYield);
+  });
+});
+
+describe("TIR de AE38, GD38 y GD46 guardadas con los flujos viejos", () => {
+  /** AE38 y GD38 como estaban: 22 cuotas desde el 9/1/2028 en lugar del 9/7/2027. */
+  const wrong38 = (tk: string): BondCatalogItem => ({
+    ...bond(tk),
+    maturityDate: "2038-07-09", // el contrato no aplica: usa los flujos de abajo
+    cashflows: [
+      { date: "2027-01-09", amount: 2.5 },
+      { date: "2027-07-09", amount: 2.5 },
+      ...Array.from({ length: 22 }, (_, i) => ({
+        date: `${2028 + Math.floor(i / 2)}-${i % 2 === 0 ? "01" : "07"}-09`,
+        amount: 100 / 22 + (100 - (100 / 22) * i) * 0.025,
+      })),
+    ],
+  });
+  it.each([
+    ["AE38", "2026-08-03", 70],
+    ["GD38", "2026-12-18", 77.5],
+  ])("%s: da la misma TIR que recalcular desde el precio", (tk, date, price) => {
+    const old = usdYieldAtDate(wrong38(tk), date, price)!;
+    const right = usdYieldAtDate(bond(tk), date, price)!;
+    expect(right - old).toBeGreaterThan(0.4);
+    expect(correctUsdYield(tk, date, old)).toBeCloseTo(right, 2);
+  });
+  it("corrige lo de la revisión 2 sin volver a tocar DICP", () => {
+    const snap = { ...day(12.15), flowsRevision: 2 };
+    snap.bonds.GD38 = { price: 77.5, yieldPct: 11.16, spreadVsCurveBps: 5, volumeArsM: 1 };
+    snap.bonds.GD30 = { price: 60, yieldPct: 9, spreadVsCurveBps: 5, volumeArsM: 1 };
+    const { bonds } = upgradeStoredSnapshot(snap) as DailyMarketSnapshot;
+    expect(bonds.DICP.yieldPct).toBe(12.15);
+    expect(bonds.GD38.yieldPct!).toBeGreaterThan(11.5);
+    expect(bonds.GD38.spreadVsCurveBps).toBeNull();
+    expect(bonds.GD30).toEqual(snap.bonds.GD30);
   });
 });

@@ -184,11 +184,13 @@ export function mergeDailySnapshots(
   for (const tk of new Set([...Object.keys(existing.bonds), ...Object.keys(incoming.bonds)])) {
     const a = first.bonds[tk];
     const b = second.bonds[tk];
+    const bidAskPct = a?.bidAskPct ?? b?.bidAskPct;
     bonds[tk] = {
       price: a?.price ?? b?.price ?? null,
       yieldPct: a?.yieldPct ?? b?.yieldPct ?? null,
       spreadVsCurveBps: a?.spreadVsCurveBps ?? b?.spreadVsCurveBps ?? null,
       volumeArsM: a?.volumeArsM ?? b?.volumeArsM ?? null,
+      ...(bidAskPct !== undefined ? { bidAskPct } : {}),
     };
   }
 

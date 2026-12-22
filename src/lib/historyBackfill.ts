@@ -75,10 +75,10 @@ function positiveNumber(v: unknown): number | null {
 export function parseData912History(data: unknown): HistoricalPricePoint[] {
   if (!Array.isArray(data)) return [];
   const out: HistoricalPricePoint[] = [];
-  for (const row of data as Array<{ date?: unknown; c?: unknown } | null>) {
+  for (const row of data as Array<{ date?: unknown; c?: unknown; v?: unknown } | null>) {
     const close = positiveNumber(row?.c);
     if (typeof row?.date !== "string" || !ISO_DATE.test(row.date) || close === null) continue;
-    out.push({ date: row.date, close });
+    out.push(typeof row.v === "number" ? { date: row.date, close, volume: row.v } : { date: row.date, close });
   }
   return out;
 }

@@ -83,7 +83,7 @@ export function CanjeArbitragePanel({
               onChange={setCostOverride}
               decimals={3}
               suffix="%"
-              className="w-16"
+              className="w-[76px]"
               ariaLabel="Costo por punta"
             />
           </label>
@@ -94,7 +94,7 @@ export function CanjeArbitragePanel({
               onChange={(v) => setTransferCostPct(v ?? 0)}
               decimals={3}
               suffix="%"
-              className="w-16"
+              className="w-[76px]"
               ariaLabel="Costo de transferencia"
             />
           </label>
