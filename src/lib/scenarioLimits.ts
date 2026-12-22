@@ -118,6 +118,7 @@ export const DEFAULT_SIGNAL_THRESHOLDS: Readonly<SignalThresholds> = Object.free
   slopeExtremeBps: -150,
   mepDispersionGoPct: 0.5,
   leverageSpreadGoPct: 3,
+  rotationMinEdgePct: 1,
 });
 
 /** Rangos admisibles de cada umbral (las unidades son las del campo). */
@@ -132,6 +133,7 @@ export const SIGNAL_THRESHOLD_LIMITS = {
   slopeExtremeBps: [-1000, 0],
   mepDispersionGoPct: [0.05, 10],
   leverageSpreadGoPct: [0, 30],
+  rotationMinEdgePct: [0.1, 20],
 } as const satisfies Record<keyof SignalThresholds, readonly [number, number]>;
 
 export const SIGNAL_THRESHOLD_KEYS = Object.keys(DEFAULT_SIGNAL_THRESHOLDS) as Array<keyof SignalThresholds>;

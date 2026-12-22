@@ -1374,8 +1374,6 @@ export function FamilyMonitorView({
             defaultSelected={familyRows.slice(0, 2).map((v) => v.bond.ticker)}
             seriesByTicker={historyData.seriesByTicker}
             statsByTicker={historyData.statsByTicker}
-            backend={historyData.backend}
-            snapshotDays={historyData.snapshotDays}
             metricLabel={historyDisplay.label}
             storedUnit={historyDisplay.storedUnit}
             displayUnit={historyDisplay.displayUnit}

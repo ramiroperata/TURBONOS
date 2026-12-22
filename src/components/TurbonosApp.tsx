@@ -2003,8 +2003,6 @@ export function TurbonosApp({
             ? historyData?.seriesByTicker[selectedValuation.bond.ticker]
             : undefined
         }
-        historyBackend={historyData?.backend ?? "reference_seed"}
-        historySnapshotDays={historyData?.snapshotDays ?? 0}
         usdPriceBasis={usdPriceBasis}
         usdYieldConvention={usdYieldConvention}
         arsYieldMetric={arsYieldMetric}

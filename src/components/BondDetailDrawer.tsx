@@ -21,7 +21,6 @@ import type {
   BondValuation,
   ExecutionCostConfig,
   HistoricalPoint,
-  HistoryApiResponse,
   LiveFxSnapshot,
   MarketQuote,
   PrimaryOrderBook,
@@ -57,8 +56,6 @@ interface BondDetailDrawerProps {
   spreadVsCurveBps?: number | null;
   bondHistoryStats?: BondHistoryStats | null;
   bondHistorySeries?: HistoricalPoint[];
-  historyBackend?: HistoryApiResponse["backend"];
-  historySnapshotDays?: number;
   usdPriceBasis?: UsdPriceBasis;
   usdYieldConvention?: UsdYieldConvention;
   onChangeUsdYieldConvention?: (conv: UsdYieldConvention) => void;
@@ -89,8 +86,6 @@ export function BondDetailDrawer({
   spreadVsCurveBps = null,
   bondHistoryStats = null,
   bondHistorySeries,
-  historyBackend = "reference_seed",
-  historySnapshotDays = 0,
   usdPriceBasis = "mep",
   usdYieldConvention = "tea",
   onChangeUsdYieldConvention,
@@ -567,8 +562,6 @@ export function BondDetailDrawer({
               spreadVsCurveBps={spreadVsCurveBps}
               bondHistoryStats={bondHistoryStats}
               bondHistorySeries={bondHistorySeries}
-              historyBackend={historyBackend}
-              historySnapshotDays={historySnapshotDays}
               layout="drawer"
               onSelectBond={onSelectBond}
             />

@@ -113,6 +113,8 @@ const SIGNAL_THRESHOLD_FIELDS: Record<string, Array<keyof SignalThresholds>> = {
   mep_especies: ["mepDispersionGoPct"],
   carry: ["carryMarginGoPct"],
   caucion: ["leverageSpreadGoPct"],
+  cer_fija: ["rotationMinEdgePct"],
+  dl: ["rotationMinEdgePct"],
 };
 
 /** Regla activa de cada señal, legible para la tarjeta del semáforo. */
@@ -134,10 +136,104 @@ export function signalThresholdLabel(id: string, T: SignalThresholds): string {
       return `Margen vs escenario ≥ ${fmt(T.carryMarginGoPct)} pp`;
     case "caucion":
       return `Spread vs caución ≥ ${fmt(T.leverageSpreadGoPct)} pp`;
+    case "cer_fija":
+    case "dl":
+      return `Ventaja al vencimiento ≥ ${fmt(T.rotationMinEdgePct)}% en 2 o más plazos`;
     default:
       return "Escenario vs mercado (sin umbral fijo)";
   }
 }
+
+interface RotationVote {
+  ticker: string;
+  maturityDate: string;
+  /** Ventaja acumulada hasta el vencimiento (%), siempre positiva. */
+  edgePct: number;
+}
+
+interface RotationTally {
+  indexed: RotationVote[];
+  fixed: RotationVote[];
+  /** Plazos con precio confiable y dentro del tramo observado de la curva. */
+  eligible: number;
+  discardedNote?: string;
+}
+
+/**
+ * Cuenta los plazos donde rotar entre tasa fija e indexados deja una ventaja que supera
+ * costos y ruido de precios. La brecha mensual sola engaña: 0,2%/mes a 30 días es menos que
+ * el spread de compra-venta. Un voto por vencimiento: DICP y DIP0 son la misma apuesta.
+ */
+function tallyRotation(
+  rows: Array<{
+    ticker: string;
+    maturityDate: string;
+    daysToMaturity: number;
+    gapMonthlyPct: number;
+    side: "indexed" | "fixed" | null;
+  }>,
+  valByTicker: Map<string, BondValuation>,
+  minEdgePct: number
+): RotationTally {
+  const best = { indexed: new Map<string, RotationVote>(), fixed: new Map<string, RotationVote>() };
+  const maturities = new Set<string>();
+  const discarded: string[] = [];
+  for (const r of rows) {
+    const v = valByTicker.get(r.ticker);
+    const edgePct = (Math.pow(1 + Math.abs(r.gapMonthlyPct) / 100, r.daysToMaturity / 30) - 1) * 100;
+    const votes = r.side !== null && edgePct >= minEdgePct;
+    if (v && (v.isAnomalousQuote || v.isExtrapolatedValue || isUnreliableQuote(v.quoteQuality))) {
+      if (votes) {
+        discarded.push(
+          v.isExtrapolatedValue
+            ? `${r.ticker}: curva extrapolada`
+            : v.quoteQuality && isUnreliableQuote(v.quoteQuality)
+              ? qualityText(r.ticker, v.quoteQuality)
+              : `${r.ticker}: precio anómalo`
+        );
+      }
+      continue;
+    }
+    maturities.add(r.maturityDate);
+    if (!votes || r.side === null) continue;
+    const prev = best[r.side].get(r.maturityDate);
+    if (!prev || edgePct > prev.edgePct) {
+      best[r.side].set(r.maturityDate, { ticker: r.ticker, maturityDate: r.maturityDate, edgePct });
+    }
+  }
+  const sorted = (m: Map<string, RotationVote>) => [...m.values()].sort((a, b) => b.edgePct - a.edgePct);
+  return {
+    indexed: sorted(best.indexed),
+    fixed: sorted(best.fixed),
+    eligible: maturities.size,
+    ...(discarded.length > 0 ? { discardedNote: `Plazos descartados: ${discarded.join("; ")}.` } : {}),
+  };
+}
+
+/** Un lado gana si junta al menos 2 plazos y más del doble que el otro. */
+function isClearRotation(side: RotationVote[], other: RotationVote[]): boolean {
+  return side.length >= 2 && side.length > other.length * 2;
+}
+
+function rotationStatus(tally: RotationTally, clear: boolean, anyVote: boolean): SignalStatus {
+  if (clear) return "go";
+  if (anyVote) return "watch";
+  if (tally.discardedNote) return "watch";
+  return tally.eligible === 0 ? "nodata" : "off";
+}
+
+function rotationList(votes: RotationVote[]): string {
+  return votes
+    .slice(0, 3)
+    .map((v) => `${v.ticker} (${fmt(v.edgePct)}%)`)
+    .join(", ");
+}
+
+/**
+ * Plazo máximo de los nodos de carry. El margen es acumulado: sin tope, un bono a varios
+ * años pasa siempre el umbral solo por plazo.
+ */
+const CARRY_MAX_DAYS = 365;
 
 export function computeStrategySignals(inputs: StrategySignalInputs): StrategySignal[] {
   const { valuations, quotes, strategies, embiBps, canjePct, caucion7dTna, caucion30dTna } = inputs;
@@ -268,7 +364,7 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
             .filter(Boolean)
             .join(". ") + "."
         : "Spreads en zona media: sin swap.",
-    horizon: "1 a 6 meses",
+    horizon: "1 a 12 meses",
     risk: "Un default que amplíe la prima de Ley NY de forma permanente.",
   });
 
@@ -322,7 +418,9 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
   });
 
   // 7. Carry trade descubierto
-  const carryAll = strategies.carryRows.filter((r) => Number.isFinite(r.marginVsScenarioPct));
+  const carryAll = strategies.carryRows.filter(
+    (r) => Number.isFinite(r.marginVsScenarioPct) && !(r.daysToMaturity > CARRY_MAX_DAYS)
+  );
   const carryDirty = (r: CarryTradeRow) => {
     const q = qualityOfQuote(r.quoteTicker);
     return q && isUnreliableQuote(q) ? q : null;
@@ -360,51 +458,71 @@ export function computeStrategySignals(inputs: StrategySignalInputs): StrategySi
       bestCarry === null
         ? "Sin tasa fija con precio"
         : `${bestCarry.quoteTicker}: dólar de equilibrio $${fmt(bestCarry.breakevenFx, 0)} (${fmt(bestCarry.cushionVsSpotPct)}% sobre spot)`,
-    trigger: `El dólar de equilibrio supera al dólar proyectado del escenario por ≥ ${T.carryMarginGoPct}%.`,
+    trigger: `El dólar de equilibrio supera al dólar proyectado del escenario por ≥ ${T.carryMarginGoPct}%, en plazos de hasta 12 meses.`,
     action:
       bestCarry !== null && bestCarry.marginVsScenarioPct >= 0
         ? `Mejor nodo ${bestCarry.quoteTicker}: margen ${fmt(bestCarry.marginVsScenarioPct)}% vs escenario. Definí stop contra el dólar de equilibrio.`
         : "El escenario proyecta un dólar por encima del equilibrio: no conviene salir del dólar.",
-    horizon: "1 a 6 meses",
+    horizon: "1 a 12 meses",
     risk: "Salto discreto del dólar financiero.",
   });
 
   // 8. Cobertura de inflación (CER vs Fija)
-  const beiCer = strategies.beiRows.filter((r) => r.signal === "CER").length;
-  const beiFixed = strategies.beiRows.filter((r) => r.signal === "FIXED").length;
-  const beiTotal = strategies.beiRows.length;
+  const cerVotes = tallyRotation(
+    strategies.beiRows.map((r) => ({ ...r, side: r.signal === "CER" ? "indexed" : r.signal === "FIXED" ? "fixed" : null })),
+    valByBondTicker,
+    T.rotationMinEdgePct
+  );
+  const cerLead = cerVotes.indexed.length > cerVotes.fixed.length ? cerVotes.indexed : cerVotes.fixed;
+  const cerClear = isClearRotation(cerVotes.indexed, cerVotes.fixed) || isClearRotation(cerVotes.fixed, cerVotes.indexed);
   out.push({
     id: "cer_fija",
     name: "Rotación CER vs Tasa Fija",
     family: "Pesos",
-    status: beiTotal === 0 ? "nodata" : beiCer > 0 || beiFixed > 0 ? "go" : "off",
+    qualityNote: !cerClear ? cerVotes.discardedNote : undefined,
+    status: rotationStatus(cerVotes, cerClear, cerLead.length > 0),
     metric:
-      beiTotal === 0 ? "Sin breakevens" : `${beiCer} plazos favorecen CER · ${beiFixed} favorecen Fija (de ${beiTotal})`,
-    trigger: "Inflación del escenario vs breakeven de mercado (Fisher) por plazo.",
+      strategies.beiRows.length === 0
+        ? "Sin breakevens"
+        : `${cerVotes.indexed.length} plazos favorecen CER · ${cerVotes.fixed.length} favorecen Fija (de ${cerVotes.eligible} con precio confiable)`,
+    trigger: `Inflación del escenario vs breakeven de mercado (Fisher): ventaja al vencimiento ≥ ${fmt(T.rotationMinEdgePct)}% en al menos 2 plazos, y del mismo lado.`,
     action:
-      beiCer > beiFixed
-        ? "El escenario espera más inflación que la que paga la Fija: CER en esos plazos."
-        : beiFixed > beiCer
-          ? "El breakeven exige más inflación que la del escenario: Tasa Fija."
-          : "Mixto: ver la tabla de breakevens por plazo.",
+      cerLead.length === 0
+        ? "La diferencia no cubre costos y ruido de precios en ningún plazo: no rotar."
+        : !cerClear
+          ? `Sin un lado claro: ${rotationList([...cerVotes.indexed, ...cerVotes.fixed])}. Mirá la tabla de breakevens antes de rotar.`
+          : cerLead === cerVotes.indexed
+            ? `El escenario espera más inflación que la que paga la Fija: CER en ${rotationList(cerLead)}.`
+            : `El breakeven exige más inflación que la del escenario: Tasa Fija en los plazos de ${rotationList(cerLead)}.`,
     horizon: "3 a 18 meses",
     risk: "Desinflación rápida (golpea CER) o rebrote (golpea Fija).",
   });
 
   // 9. Cobertura oficial (Dollar-Linked)
-  const devalDl = strategies.devalRows.filter((r) => r.signal === "DL").length;
-  const devalFixed = strategies.devalRows.filter((r) => r.signal === "FIXED").length;
+  const dlVotes = tallyRotation(
+    strategies.devalRows.map((r) => ({ ...r, side: r.signal === "DL" ? "indexed" : r.signal === "FIXED" ? "fixed" : null })),
+    valByBondTicker,
+    T.rotationMinEdgePct
+  );
+  const dlClear = isClearRotation(dlVotes.indexed, dlVotes.fixed);
   out.push({
     id: "dl",
     name: "Cobertura del oficial (Dollar-Linked)",
     family: "Pesos",
-    status: strategies.devalRows.length === 0 ? "nodata" : devalDl > 0 ? "go" : "off",
+    qualityNote: !dlClear ? dlVotes.discardedNote : undefined,
+    status: rotationStatus(dlVotes, dlClear, dlVotes.indexed.length > 0),
     metric:
       strategies.devalRows.length === 0
         ? "Sin bonos DL"
-        : `${devalDl} plazos favorecen DL · ${devalFixed} favorecen Fija`,
-    trigger: "Devaluación del escenario mayor a la devaluación implícita (Fija vs DL).",
-    action: devalDl > 0 ? "La devaluación implícita luce baja: cubrirse con DL." : "La Fija paga más que la devaluación esperada.",
+        : `${dlVotes.indexed.length} plazos favorecen DL · ${dlVotes.fixed.length} favorecen Fija (de ${dlVotes.eligible} con precio confiable)`,
+    trigger: `Devaluación del escenario mayor a la implícita (Fija vs DL): ventaja al vencimiento ≥ ${fmt(T.rotationMinEdgePct)}% en al menos 2 plazos, y del mismo lado.`,
+    action: dlClear
+      ? `La devaluación implícita luce baja: cubrirse con ${rotationList(dlVotes.indexed)}.`
+      : dlVotes.indexed.length > 0
+        ? `Sin un lado claro: ${rotationList([...dlVotes.indexed, ...dlVotes.fixed])}. Mirá la tabla de devaluación implícita.`
+        : dlVotes.fixed.length > 0
+          ? "La Fija paga más que la devaluación esperada."
+          : "La diferencia no cubre costos y ruido de precios en ningún plazo.",
     horizon: "3 a 12 meses",
     risk: "Apreciación cambiaria real.",
   });

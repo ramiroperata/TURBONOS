@@ -1,5 +1,6 @@
-import { format, isWeekend, parseISO, subDays } from "date-fns";
 import { diffCalendarDays } from "@/engine/dcfEngine";
+import { isArgBusinessDay } from "@/lib/calendarAR";
+import { isUnreliableQuote } from "@/lib/quoteMid";
 import historyAnchorsData from "@/data/history_anchors.json";
 import type {
   BondCatalogItem,
@@ -12,17 +13,9 @@ import type {
   VolumeAnalytics,
 } from "@/types/turbonos";
 
-interface AnchorEntry {
-  minY: number;
-  maxY: number;
-  dailyVolPct: number;
-  avgVol20dArsM: number;
-}
-
 const ANCHORS = historyAnchorsData as {
   ggalVar95DailyPct: number;
   familyAvgVolume20dArsM: Record<string, number>;
-  tickerAnchors: Record<string, AnchorEntry>;
 };
 
 const RANGE_POINTS: Record<HistoryRange, number> = {
@@ -31,58 +24,8 @@ const RANGE_POINTS: Record<HistoryRange, number> = {
   "6M": 126,
   "1A": 252,
 };
-
-function hashTicker(ticker: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < ticker.length; i++) {
-    h ^= ticker.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function getTradingDatesEnding(endISO: string, count: number): string[] {
-  const dates: string[] = [];
-  let cursor = parseISO(`${endISO}T12:00:00`);
-  while (dates.length < count) {
-    if (!isWeekend(cursor)) {
-      dates.push(format(cursor, "yyyy-MM-dd"));
-    }
-    cursor = subDays(cursor, 1);
-  }
-  return dates.reverse();
-}
-
-function defaultAnchorForValuation(val: BondValuation): AnchorEntry {
-  const explicit = ANCHORS.tickerAnchors[val.bond.ticker];
-  if (explicit) return explicit;
-  const cur = getPrimaryYieldForBond(val);
-  const base = cur ?? (val.bond.type === "FIXED" ? 2.15 : val.bond.type === "CER" ? 7.0 : 12.0);
-  if (val.bond.type === "FIXED") {
-    return { minY: Math.max(1.2, base - 0.55), maxY: base + 1.15, dailyVolPct: 0.48, avgVol20dArsM: 18_000 };
-  }
-  if (val.bond.type === "CER") {
-    return { minY: Math.max(1.5, base - 3.2), maxY: base + 4.8, dailyVolPct: 1.15, avgVol20dArsM: 14_000 };
-  }
-  if (val.bond.type === "TAMAR" || val.bond.type === "DUAL_CER_TAMAR" || val.bond.type === "DUAL_TAMAR_DL") {
-    return { minY: Math.max(18, base - 7.5), maxY: base + 9.5, dailyVolPct: 0.9, avgVol20dArsM: 10_000 };
-  }
-  if (val.bond.type === "DOLLAR_LINKED") {
-    return { minY: Math.max(0.5, base - 4.0), maxY: base + 6.0, dailyVolPct: 1.25, avgVol20dArsM: 11_000 };
-  }
-  return { minY: Math.max(0, base - 5.2), maxY: base + 6.8, dailyVolPct: 1.65, avgVol20dArsM: 12_000 };
-}
+/** Días corridos de cada rango: con ruedas faltantes, N puntos cubrirían más tiempo del pedido. */
+const RANGE_DAYS: Record<HistoryRange, number> = { "1M": 31, "3M": 92, "6M": 184, "1A": 366 };
 
 export function getPrimaryYieldForBond(val: BondValuation): number | null {
   switch (val.bond.type) {
@@ -97,85 +40,55 @@ export function getPrimaryYieldForBond(val: BondValuation): number | null {
   }
 }
 
-function buildSeedSeries(params: {
-  ticker: string;
-  dates: string[];
-  anchor: AnchorEntry;
-  currentYield: number | null;
-  currentPrice: number | null;
-  currentSpreadBps: number | null;
-  md: number;
-}): HistoricalPoint[] {
-  const { ticker, dates, anchor, currentYield, currentPrice, currentSpreadBps, md } = params;
-  const rand = mulberry32(hashTicker(ticker));
-  const n = dates.length;
-  const minY = Math.min(anchor.minY, currentYield ?? anchor.minY);
-  const maxY = Math.max(anchor.maxY, currentYield ?? anchor.maxY);
-  const endY = currentYield ?? (minY + maxY) * 0.52;
-  const endPx = currentPrice ?? 100;
-  const endSpread = currentSpreadBps ?? 0;
-
-  // Deterministic mean-reverting random walk bridged to exact current observation
-  const raw: number[] = [];
-  let level = 0;
-  for (let i = 0; i < n; i++) {
-    const u1 = Math.max(1e-6, rand());
-    const u2 = rand();
-    const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-    level = level * 0.965 + z * 0.19;
-    raw.push(level);
+/**
+ * Punto de hoy con el precio en vivo, hasta que el cron guarde el cierre. null si no hay
+ * rueda, el precio es de cierre anterior o la cotización no es confiable.
+ */
+function liveTodayPoint(
+  val: BondValuation,
+  dateISO: string,
+  spreadVsCurveBps: number | null
+): HistoricalPoint | null {
+  const yieldPct = getPrimaryYieldForBond(val);
+  const q = val.quoteQuality;
+  if (
+    !isArgBusinessDay(dateISO) ||
+    yieldPct === null ||
+    val.marketPrice === null ||
+    val.isAnomalousQuote ||
+    q === undefined ||
+    q.status === "CLOSED_REF" ||
+    isUnreliableQuote(q)
+  ) {
+    return null;
   }
-  const rawMin = Math.min(...raw);
-  const rawMax = Math.max(...raw);
-  const span = Math.max(0.1, rawMax - rawMin);
-
-  const normalized = raw.map((v) => minY + ((v - rawMin) / span) * (maxY - minY));
-  const lastRaw = normalized[n - 1];
-  const spreadVol = Math.max(12, anchor.dailyVolPct * 22);
-
-  const points: HistoricalPoint[] = [];
-  let prevY = endY;
-  for (let i = 0; i < n; i++) {
-    const t = n > 1 ? i / (n - 1) : 1;
-    // Smooth bridge so final point equals currentYield while preserving 1Y range
-    const bridged = normalized[i] + (endY - lastRaw) * Math.pow(t, 2);
-    const y = Number(Math.max(minY, Math.min(maxY, i === n - 1 ? endY : bridged)).toFixed(3));
-
-    const dyPct = (y - endY) / 100;
-    const effMd = Math.max(0.25, md);
-    // Add slight return noise aligned to anchor.dailyVolPct so VaR 95% is realistic
-    const noiseZ = (rand() - 0.5) * 2 * (anchor.dailyVolPct / 100) * 0.85;
-    const priceRatio = Math.max(0.35, 1 - effMd * dyPct + (i === n - 1 ? 0 : noiseZ));
-    const px = Number((i === n - 1 ? endPx : endPx * priceRatio).toFixed(4));
-
-    const driftSpread = (y - prevY) * 18;
-    const sp = Number(
-      (i === n - 1 ? endSpread : endSpread + (rand() - 0.5) * spreadVol + driftSpread * 0.35).toFixed(1)
-    );
-    const volJitter = 0.55 + rand() * 0.95;
-    const vol = Number((anchor.avgVol20dArsM * volJitter).toFixed(1));
-    prevY = y;
-
-    points.push({
-      date: dates[i],
-      price: px,
-      yieldPct: y,
-      spreadVsCurveBps: sp,
-      volumeArsM: vol,
-      isReal: false,
-    });
-  }
-
-  return points;
+  return { date: dateISO, price: val.marketPrice, yieldPct, spreadVsCurveBps, volumeArsM: null, isReal: false };
 }
 
 export function sliceSeriesByRange(
   series: HistoricalPoint[],
-  range: HistoryRange
+  range: HistoryRange,
+  endISO: string | undefined = series[series.length - 1]?.date
 ): HistoricalPoint[] {
-  const maxLen = RANGE_POINTS[range];
-  if (series.length <= maxLen) return series;
-  return series.slice(series.length - maxLen);
+  if (endISO === undefined) return [];
+  return series
+    .filter((p) => diffCalendarDays(p.date, endISO) <= RANGE_DAYS[range])
+    .slice(-RANGE_POINTS[range]);
+}
+
+/** Más días corridos que estos sin dato (ni el feriado más largo) son un hueco en la historia. */
+const SERIES_GAP_DAYS = 7;
+
+/** Parte la serie en tramos sin huecos, para no unir con una línea días que no se conocen. */
+export function splitSeriesAtGaps(series: HistoricalPoint[]): HistoricalPoint[][] {
+  const segments: HistoricalPoint[][] = [];
+  for (const p of series) {
+    const current = segments[segments.length - 1];
+    const prev = current?.[current.length - 1];
+    if (prev && diffCalendarDays(prev.date, p.date) <= SERIES_GAP_DAYS) current.push(p);
+    else segments.push([p]);
+  }
+  return segments;
 }
 
 /** Ruedas reales mínimas para mostrar percentil 1A y VaR 95%. */
@@ -253,8 +166,8 @@ export function computeHistoricalBondStats(params: {
 }): BondHistoryStats {
   const { ticker, series, currentYield, currentVolumeArsM, ggalVar95DailyPct, source } = params;
   const paymentDates = params.paymentDates ?? [];
-  // Solo ruedas reales: los puntos simulados (isReal === false) sirven para dibujar,
-  // nunca para percentil, VaR ni volumen relativo.
+  // Solo ruedas guardadas: el punto en vivo de hoy (isReal === false) sirve para dibujar,
+  // no para percentil, VaR ni volumen relativo.
   const last1Y = series.slice(-252).filter((p) => p.isReal !== false);
   const yields = last1Y
     .map((p) => p.yieldPct)
@@ -345,7 +258,6 @@ export function buildHistoryPayload(params: {
 
   const sortedSnaps = [...snapshots].sort((a, b) => a.date.localeCompare(b.date));
   const ggalVar = computeGgalVar95(sortedSnaps);
-  const dates1Y = getTradingDatesEnding(valuationDateISO, 252);
   const volMap = new Map<string, number>();
   if (volumeAnalytics) {
     for (const row of volumeAnalytics.topBonds) {
@@ -362,43 +274,21 @@ export function buildHistoryPayload(params: {
     const tk = val.bond.ticker;
     if (filterSet && !filterSet.has(tk)) continue;
 
-    const anchor = defaultAnchorForValuation(val);
     const currentYield = getPrimaryYieldForBond(val);
-    const currentSpreadBps = spreadByTicker?.[tk] ?? null;
 
-    const baseSeries = buildSeedSeries({
-      ticker: tk,
-      dates: dates1Y,
-      anchor,
-      currentYield,
-      currentPrice: val.marketPrice,
-      currentSpreadBps,
-      md: val.modifiedDuration ?? 1.5,
-    });
-
-    // Real KV / local snapshots always override seeded values by exact date
-    const byDate = new Map<string, HistoricalPoint>(baseSeries.map((p) => [p.date, p]));
-    let realCount = 0;
+    // Solo ruedas guardadas del último año. Los días que faltan quedan como hueco.
+    const merged: HistoricalPoint[] = [];
     for (const snap of sortedSnaps) {
       const entry = snap.bonds[tk];
-      if (!entry) continue;
-      realCount += 1;
-      byDate.set(snap.date, {
-        date: snap.date,
-        price: entry.price,
-        yieldPct: entry.yieldPct,
-        spreadVsCurveBps: entry.spreadVsCurveBps,
-        volumeArsM: entry.volumeArsM,
-        isReal: true,
-      });
+      if (!entry || snap.date > valuationDateISO) continue;
+      if (diffCalendarDays(snap.date, valuationDateISO) > RANGE_DAYS["1A"]) continue;
+      merged.push({ date: snap.date, ...entry, isReal: true });
     }
-
-    const merged = Array.from(byDate.values())
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .slice(-252);
-
-    const pointSource: BondHistoryStats["source"] =
-      realCount >= 20 ? backend : realCount > 0 ? backend : "reference_seed";
+    const hasStored = merged.length > 0;
+    if (merged[merged.length - 1]?.date !== valuationDateISO) {
+      const live = liveTodayPoint(val, valuationDateISO, spreadByTicker?.[tk] ?? null);
+      if (live) merged.push(live);
+    }
 
     statsByTicker[tk] = computeHistoricalBondStats({
       ticker: tk,
@@ -406,7 +296,7 @@ export function buildHistoryPayload(params: {
       currentYield,
       currentVolumeArsM: volMap.get(tk) ?? null,
       ...ggalVar,
-      source: pointSource,
+      source: hasStored ? backend : "none",
       paymentDates: paymentDatesForHistory(val.bond, merged[0]?.date ?? valuationDateISO),
     });
 
@@ -438,7 +328,7 @@ export function buildHistoryPayload(params: {
   }
 
   return {
-    backend: sortedSnaps.length > 0 ? backend : "reference_seed",
+    backend: sortedSnaps.length > 0 ? backend : "none",
     snapshotDays: sortedSnaps.length,
     updatedAt: new Date().toISOString(),
     ...ggalVar,

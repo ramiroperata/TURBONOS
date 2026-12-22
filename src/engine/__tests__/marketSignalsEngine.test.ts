@@ -70,7 +70,7 @@ describe("historyEngine ignora puntos simulados", () => {
       currentYield: 50,
       currentVolumeArsM: 2000,
       ggalVar95DailyPct: -4.2,
-      source: "reference_seed",
+      source: "none",
     });
     expect(stats.realPoints).toBe(0);
     expect(stats.percentile1Y).toBeNull();

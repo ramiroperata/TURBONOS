@@ -56,6 +56,7 @@ import {
 import { ArsMetricToggle } from "./ArsMetricToggle";
 import emComparablesData from "@/data/em_comparables.json";
 import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
+import { buildLinearAxis, computeNiceTicks } from "@/lib/axisTicks";
 
 /* ------------------------------------------------------------------ */
 /* Tokens (Obsidiana Mesa)                                              */
@@ -74,22 +75,6 @@ const CARD =
 /* ------------------------------------------------------------------ */
 /* Utilidades                                                           */
 /* ------------------------------------------------------------------ */
-
-function computeNiceTicks(min: number, max: number, targetCount = 6): number[] {
-  const span = Math.max(1e-6, max - min);
-  const rawStep = span / Math.max(2, targetCount - 1);
-  const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
-  const norm = rawStep / mag;
-  const niceNorm = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
-  const step = niceNorm * mag;
-  const start = Math.floor(min / step) * step;
-  const end = Math.ceil(max / step) * step;
-  const ticks: number[] = [];
-  for (let t = start; t <= end + step * 0.001 && ticks.length < 12; t += step) {
-    ticks.push(Number(t.toFixed(6)));
-  }
-  return ticks;
-}
 
 /* ------------------------------------------------------------------ */
 /* Piezas comunes                                                       */
@@ -454,14 +439,11 @@ function FlexibleCurveChart({
     return [Number((min - pad).toFixed(2)), Number((max + pad).toFixed(2))];
   }, [rows, fitted, showBand, simActive, simulation, simPrimaryLine, simSecondaryLine, meta.band]);
 
-  const xDomain: [number, number] | ["dataMin - 0.3", "dataMax + 0.3"] = useMemo(() => {
-    if (meta.xAxisKind === "md") return ["dataMin - 0.3", "dataMax + 0.3"];
+  const xAxis = useMemo(() => {
     const xs = rows.map((r) => r.x);
-    if (xs.length === 0) return [0, 365];
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs);
-    const pad = Math.max(15, (maxX - minX) * 0.08);
-    return [Math.max(0, Math.floor(minX - pad)), Math.ceil(maxX + pad)];
+    const span = xs.length > 0 ? Math.max(...xs) - Math.min(...xs) : 0;
+    const pad = meta.xAxisKind === "md" ? 0.3 : Math.max(15, span * 0.08);
+    return buildLinearAxis(xs, { pad, min: 0 });
   }, [meta.xAxisKind, rows]);
 
   if (rows.length === 0) {
@@ -491,11 +473,12 @@ function FlexibleCurveChart({
           <XAxis
             type="number"
             dataKey="x"
-            domain={xDomain}
+            domain={xAxis.domain}
+            ticks={xAxis.ticks}
             tick={AXIS_TICK}
             stroke="var(--border-strong)"
             tickFormatter={(v: number) =>
-              meta.xAxisKind === "md" ? formatNumberAR(v, 0) : `${Math.round(v)}d`
+              `${formatNumberAR(v, xAxis.decimals)}${meta.xAxisKind === "md" ? "" : "d"}`
             }
             label={{
               value: meta.xAxisLabel,

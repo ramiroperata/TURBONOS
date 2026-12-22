@@ -1,7 +1,7 @@
 "use client";
 
 import { Scissors } from "lucide-react";
-import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
+import { useTodayISO } from "@/lib/useTodayISO";
 import {
   computeCouponCut,
   legStatusLabel,
@@ -23,11 +23,11 @@ export function allProjectedFlows(valuation: BondValuation): ProjectedCashFlow[]
   return [...valuation.projectedFlows, ...(valuation.exCouponFlows ?? [])];
 }
 
-export function getCachedCouponCut(
+function getCachedCouponCut(
   bond: BondCatalogItem,
+  today: string,
   projectedFlows?: ProjectedCashFlow[]
 ): CouponCutInfo | null {
-  const today = getTodayBuenosAiresISO();
   const hit = cache.get(bond);
   if (hit && hit.date === today && (hit.info?.amountPer100 != null || !projectedFlows)) {
     return hit.info;
@@ -110,6 +110,7 @@ export function CouponCutoffBadge({
  * No muestra nada si el corte está lejos.
  */
 export function CouponCutBadge({ valuation }: { valuation: BondValuation }) {
+  const today = useTodayISO();
   const cutoff = valuation.couponCutoff;
   if (cutoff?.status === "CUTS_TODAY_IN_CI") {
     return <CouponCutoffBadge kind="cuts_today" title={cutFlowsTooltip(cutoff.cutFlows)} />;
@@ -117,7 +118,8 @@ export function CouponCutBadge({ valuation }: { valuation: BondValuation }) {
   if (cutoff?.status === "EX_COUPON_BOTH") {
     return <CouponCutoffBadge kind="ex_both" title={cutFlowsTooltip(cutoff.cutFlows)} />;
   }
-  const info = getCachedCouponCut(valuation.bond, allProjectedFlows(valuation));
+  if (today === null) return null;
+  const info = getCachedCouponCut(valuation.bond, today, allProjectedFlows(valuation));
   if (!info || info.phase !== "soon") return null;
   return (
     <span
@@ -152,12 +154,14 @@ export function CouponCutCard({
   valuation: BondValuation;
   className?: string;
 }) {
-  const info = getCachedCouponCut(valuation.bond, allProjectedFlows(valuation));
+  const today = useTodayISO();
+  if (today === null) return null;
+  const info = getCachedCouponCut(valuation.bond, today, allProjectedFlows(valuation));
   if (!info) return null;
   const amort = info.includesAmortization;
   const what = amort ? "el pago" : "el cupón";
   const highlight = info.phase === "split" || info.phase === "ex_pending" || info.phase === "soon";
-  const isToday = info.tradeDate === getTodayBuenosAiresISO();
+  const isToday = info.tradeDate === today;
   const dayRef = isToday ? "hoy" : `la próxima rueda (${formatDateAR(info.tradeDate)})`;
 
   let headline: string;

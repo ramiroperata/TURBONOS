@@ -25,6 +25,7 @@ import type {
 import { teaToSemiannualYield } from "@/engine/dcfEngine";
 import { ARS_METRIC_LABEL, teaToUnit, unitToTea, usdYieldLabel } from "@/engine/yieldDisplay";
 import { formatCompactVolume, formatNumberAR, formatPct } from "@/lib/format";
+import { buildLinearAxis } from "@/lib/axisTicks";
 import { ModelTransparencyStrip } from "./ModelTransparencyStrip";
 import { nelsonSiegelTransparency } from "@/engine/zeroCurve";
 
@@ -117,6 +118,7 @@ export function YieldCurveChart({
   let xLabel = "Días al vto.";
   let yLabel = "%";
   let xFormatter = (v: number) => `${Math.round(v)}d`;
+  let xUnit = "d";
   const monthlyAxis = arsYieldMetric === "tem" && family === "FIXED";
   const yFormatter = (v: number) => `${formatNumberAR(v, monthlyAxis ? 2 : 1)}%`;
   let showZeroRef = false;
@@ -148,6 +150,7 @@ export function YieldCurveChart({
     xLabel = "Modified Duration (años)";
     yLabel = `${usdYieldLabel(usdYieldConvention)} %`;
     xFormatter = (v: number) => `${formatNumberAR(v, 1)}a`;
+    xUnit = "a";
 
     const sovArg = valid
       .filter(
@@ -229,6 +232,7 @@ export function YieldCurveChart({
     xLabel = "Modified Duration (años)";
     yLabel = `${usdYieldLabel(usdYieldConvention)} %`;
     xFormatter = (v: number) => `${formatNumberAR(v, 1)}a`;
+    xUnit = "a";
 
     const bops = valid
       .filter(
@@ -617,6 +621,10 @@ export function YieldCurveChart({
     });
   }
 
+  const xAxis = buildLinearAxis(
+    [...scatterSeries, ...lineSeries].flatMap((s) => s.data.map((d) => d.x)),
+    { pad: 0.1 }
+  );
   const hasPoints = scatterSeries.some((s) => s.data.length > 0);
   if (!hasPoints) {
     return (
@@ -636,8 +644,9 @@ export function YieldCurveChart({
               type="number"
               dataKey="x"
               name={xLabel}
-              tickFormatter={xFormatter}
-              domain={["dataMin - 0.1", "dataMax + 0.1"]}
+              tickFormatter={(v: number) => `${formatNumberAR(v, xAxis.decimals)}${xUnit}`}
+              domain={xAxis.domain}
+              ticks={xAxis.ticks}
               tick={{ fontSize: 11, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
               tickLine={false}
               axisLine={{ stroke: "var(--border-strong)" }}

@@ -684,8 +684,6 @@ export function BondDetailPageClient({
           spreadVsCurveBps={spreadVsCurveBps}
           bondHistoryStats={historyData?.statsByTicker[bond.ticker] ?? null}
           bondHistorySeries={historyData?.seriesByTicker[bond.ticker]}
-          historyBackend={historyData?.backend ?? "reference_seed"}
-          historySnapshotDays={historyData?.snapshotDays ?? 0}
           initialSpecies={initialSpecies}
           layout="page"
           onSelectBond={handleSelectBond}
