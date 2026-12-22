@@ -1,12 +1,10 @@
 {
   "_metadata": {
-    "description": "28 Obligaciones Negociables (ONs) corporativas argentinas en USD para comparación contra curva UST y soberana Ley NY. Las que traen cashflows tienen el cronograma verificado contra dos fuentes; el resto se valúa como bullet.",
+    "description": "21 Obligaciones Negociables (ONs) corporativas argentinas en USD para comparación contra curva UST y soberana Ley NY, con el cronograma verificado contra dos fuentes. En retired van las que vencieron o se rescataron, con la fecha y la fuente.",
     "source": "Prospectos CNV / BYMA (condiciones de referencia)"
   },
   "bonds": [
-    { "ticker": "YMCHO", "tickerMEP": "YMCHD", "tickerCCL": "YMCHC", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 8.5, "maturityDate": "2029-06-28", "paymentsPerYear": 2, "residualPct": 100 },
-    { "ticker": "YMCQO", "tickerMEP": "YMCQD", "tickerCCL": "YMCQC", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 9.0, "maturityDate": "2029-09-30", "paymentsPerYear": 2, "residualPct": 100 },
-    { "ticker": "YMCXO", "tickerMEP": "YMCXD", "tickerCCL": "YMCXC", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 8.75, "maturityDate": "2031-09-11", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP989MJBV29", "issueDate": "2024-09-11", "dayCount": "30/360", "cashflows": [
+    { "ticker": "YMCXO", "tickerMEP": "YMCXD", "tickerCCL": "YMCXC", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 8.75, "maturityDate": "2031-09-11", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP989MJBV29", "issueDate": "2024-09-11", "dayCount": "30/360", "recordDateLagCalendarDays": 1, "cashflows": [
         {"date":"2026-09-11","interest":4.375,"amortization":0,"amount":4.375,"residualBefore":100},
         {"date":"2027-03-11","interest":4.375,"amortization":0,"amount":4.375,"residualBefore":100},
         {"date":"2027-09-11","interest":4.375,"amortization":0,"amount":4.375,"residualBefore":100},
@@ -19,8 +17,10 @@
         {"date":"2031-03-11","interest":2.625,"amortization":0,"amount":2.625,"residualBefore":60},
         {"date":"2031-09-11","interest":2.625,"amortization":60,"amount":62.625,"residualBefore":60}
       ] },
-    { "ticker": "PNCIO", "tickerMEP": "PNCID", "tickerCCL": "PNCIC", "issuer": "Pan American Energy", "sector": "Energía", "law": "NY", "couponTnaPct": 9.125, "maturityDate": "2027-04-30", "paymentsPerYear": 2, "residualPct": 100 },
-    { "ticker": "MGC9O", "tickerMEP": "MGC9D", "tickerCCL": "MGC9C", "issuer": "Pampa Energía", "sector": "Energía", "law": "NY", "couponTnaPct": 9.5, "maturityDate": "2026-12-08", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "PNDCO", "tickerMEP": "PNDCD", "tickerCCL": "PNDCC", "issuer": "Pan American Energy", "sector": "Energía", "law": "NY", "couponTnaPct": 9.125, "maturityDate": "2027-04-30", "paymentsPerYear": 2, "residualPct": 40, "isin": "USE7S78BAB82", "dayCount": "30/360", "cashflows": [
+        {"date":"2026-10-30","interest":1.825,"amortization":20,"amount":21.825,"residualBefore":40},
+        {"date":"2027-04-30","interest":0.9125,"amortization":20,"amount":20.9125,"residualBefore":20}
+      ] },
     { "ticker": "MGCMO", "tickerMEP": "MGCMD", "tickerCCL": "MGCMC", "issuer": "Pampa Energía", "sector": "Energía", "law": "NY", "couponTnaPct": 7.95, "maturityDate": "2031-09-10", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP7464EAS56", "dayCount": "30/360", "cashflows": [
         {"date":"2026-09-10","interest":3.975,"amortization":0,"amount":3.975,"residualBefore":100},
         {"date":"2027-03-10","interest":3.975,"amortization":0,"amount":3.975,"residualBefore":100},
@@ -34,7 +34,6 @@
         {"date":"2031-03-10","interest":3.975,"amortization":0,"amount":3.975,"residualBefore":100},
         {"date":"2031-09-10","interest":3.975,"amortization":100,"amount":103.975,"residualBefore":100}
       ] },
-    { "ticker": "TLC1O", "tickerMEP": "TLC1D", "tickerCCL": "TLC1C", "issuer": "Telecom Argentina", "sector": "Telecom", "law": "NY", "couponTnaPct": 8.0, "maturityDate": "2026-07-18", "paymentsPerYear": 2, "residualPct": 100 },
     { "ticker": "TLCMO", "tickerMEP": "TLCMD", "tickerCCL": "TLCMC", "issuer": "Telecom Argentina", "sector": "Telecom", "law": "NY", "couponTnaPct": 9.5, "maturityDate": "2031-07-18", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP9028NBT74", "dayCount": "30/360", "cashflows": [
         {"date":"2026-07-18","interest":4.75,"amortization":0,"amount":4.75,"residualBefore":100},
         {"date":"2027-01-18","interest":4.75,"amortization":0,"amount":4.75,"residualBefore":100},
@@ -67,9 +66,10 @@
         {"date":"2027-12-22","interest":1.3125,"amortization":0,"amount":1.3125,"residualBefore":30},
         {"date":"2028-06-22","interest":1.3125,"amortization":30,"amount":31.3125,"residualBefore":30}
       ] },
-    { "ticker": "GNCXO", "tickerMEP": "GNCXD", "tickerCCL": "GNCXC", "issuer": "Genneia", "sector": "Energía", "law": "NY", "couponTnaPct": 8.75, "maturityDate": "2027-09-02", "paymentsPerYear": 2, "residualPct": 100 },
-    { "ticker": "CS38O", "tickerMEP": "CS38D", "tickerCCL": "CS38C", "issuer": "Cresud", "sector": "Agro", "law": "ARG", "couponTnaPct": 8.0, "maturityDate": "2026-03-03", "paymentsPerYear": 2, "residualPct": 100 },
-    { "ticker": "CS44O", "tickerMEP": "CS44D", "tickerCCL": "CS44C", "issuer": "Cresud", "sector": "Agro", "law": "ARG", "couponTnaPct": 7.75, "maturityDate": "2028-09-15", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "CS44O", "tickerMEP": "CS44D", "tickerCCL": "CS44C", "issuer": "Cresud", "sector": "Agro", "law": "ARG", "couponTnaPct": 6.0, "maturityDate": "2027-01-17", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0941280056", "dayCount": "ACT/365", "cashflows": [
+        {"date":"2026-07-17","interest":2.9425,"amortization":0,"amount":2.9425,"residualBefore":100},
+        {"date":"2027-01-17","interest":3.0411,"amortization":100,"amount":103.0411,"residualBefore":100}
+      ] },
     { "ticker": "ARC1O", "tickerMEP": "ARC1D", "tickerCCL": "ARC1C", "issuer": "Aeropuertos Argentina 2000", "sector": "Infraestructura", "law": "NY", "couponTnaPct": 8.5, "maturityDate": "2031-08-01", "paymentsPerYear": 4, "residualPct": 97.5766, "dayCount": "30/360", "cashflows": [
         {"date":"2027-02-01","interest":2.073503,"amortization":4.7823,"amount":6.855803,"residualBefore":97.5766},
         {"date":"2027-05-01","interest":1.971879,"amortization":2.7319,"amount":4.703779,"residualBefore":92.7943},
@@ -91,8 +91,17 @@
         {"date":"2031-05-01","interest":0.224345,"amortization":5.9938,"amount":6.218145,"residualBefore":10.5574},
         {"date":"2031-08-01","interest":0.096977,"amortization":4.5636,"amount":4.660577,"residualBefore":4.5636}
       ] },
-    { "ticker": "DNC3O", "tickerMEP": "DNC3D", "tickerCCL": "DNC3C", "issuer": "Edenor", "sector": "Utilities", "law": "NY", "couponTnaPct": 9.75, "maturityDate": "2030-10-24", "paymentsPerYear": 2, "residualPct": 100 },
-    { "ticker": "LOC3O", "tickerMEP": "LOC3D", "tickerCCL": "LOC3C", "issuer": "Loma Negra", "sector": "Industria", "law": "ARG", "couponTnaPct": 6.5, "maturityDate": "2027-07-11", "paymentsPerYear": 2, "residualPct": 100 },
+    { "ticker": "DNC7O", "tickerMEP": "DNC7D", "tickerCCL": "DNC7C", "issuer": "Edenor", "sector": "Utilities", "law": "NY", "couponTnaPct": 9.75, "maturityDate": "2030-10-24", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP3710FAU86", "issueDate": "2024-10-24", "dayCount": "30/360", "cashflows": [
+        {"date":"2026-10-24","interest":4.875,"amortization":0,"amount":4.875,"residualBefore":100},
+        {"date":"2027-04-24","interest":4.875,"amortization":0,"amount":4.875,"residualBefore":100},
+        {"date":"2027-10-24","interest":4.875,"amortization":0,"amount":4.875,"residualBefore":100},
+        {"date":"2028-04-24","interest":4.875,"amortization":0,"amount":4.875,"residualBefore":100},
+        {"date":"2028-10-24","interest":4.875,"amortization":33.33,"amount":38.205,"residualBefore":100},
+        {"date":"2029-04-24","interest":3.2502,"amortization":0,"amount":3.2502,"residualBefore":66.67},
+        {"date":"2029-10-24","interest":3.2502,"amortization":33.33,"amount":36.5802,"residualBefore":66.67},
+        {"date":"2030-04-24","interest":1.6253,"amortization":0,"amount":1.6253,"residualBefore":33.34},
+        {"date":"2030-10-24","interest":1.6253,"amortization":33.34,"amount":34.9653,"residualBefore":33.34}
+      ] },
     { "ticker": "VSCXO", "tickerMEP": "VSCXD", "tickerCCL": "VSCXC", "issuer": "Vista Energy", "sector": "Energía", "law": "NY", "couponTnaPct": 7.875, "maturityDate": "2038-04-08", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP9659RAD00", "issueDate": "2026-04-08", "dayCount": "30/360", "cashflows": [
         {"date":"2026-10-08","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
         {"date":"2027-04-08","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
@@ -119,7 +128,7 @@
         {"date":"2037-10-08","interest":1.33875,"amortization":0,"amount":1.33875,"residualBefore":34},
         {"date":"2038-04-08","interest":1.33875,"amortization":34,"amount":35.33875,"residualBefore":34}
       ] },
-    { "ticker": "MGCRO", "tickerMEP": "MGCRD", "tickerCCL": "MGCRC", "issuer": "Pampa Energía", "sector": "Energía", "law": "NY", "couponTnaPct": 7.75, "maturityDate": "2037-11-14", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP7464EAY25", "issueDate": "2025-11-14", "dayCount": "30/360", "cashflows": [
+    { "ticker": "MGCRO", "tickerMEP": "MGCRD", "tickerCCL": "MGCRC", "issuer": "Pampa Energía", "sector": "Energía", "law": "NY", "couponTnaPct": 7.75, "maturityDate": "2037-11-14", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP7464EAY25", "issueDate": "2025-11-14", "dayCount": "30/360", "recordDateLagBdays": 1, "cashflows": [
         {"date":"2026-11-14","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
         {"date":"2027-05-14","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
         {"date":"2027-11-14","interest":3.875,"amortization":0,"amount":3.875,"residualBefore":100},
@@ -297,5 +306,15 @@
         {"date":"2028-12-23","interest":4,"amortization":0,"amount":4,"residualBefore":100},
         {"date":"2029-06-23","interest":4,"amortization":100,"amount":104,"residualBefore":100}
       ] }
+  ],
+  "retired": [
+    { "ticker": "YMCHO", "issuer": "YPF", "status": "MATURED", "endedOn": "2026-02-12", "source": "Docta: ON YPF 2026 step-up, último pago el 12/02/2026" },
+    { "ticker": "YMCQO", "issuer": "YPF", "status": "MATURED", "endedOn": "2026-02-13", "source": "Docta y cbonds: Clase XXV 5%, último pago el 13/02/2026" },
+    { "ticker": "CS38O", "issuer": "Cresud", "status": "MATURED", "endedOn": "2026-03-03", "source": "Docta y TradingView: Clase XXXVIII 8%" },
+    { "ticker": "LOC3O", "issuer": "Loma Negra", "status": "MATURED", "endedOn": "2026-03-11", "source": "Docta y TradingView: 7,49%, emitida el 11/09/2023" },
+    { "ticker": "TLC1O", "issuer": "Telecom Argentina", "status": "MATURED", "endedOn": "2026-07-18", "source": "Docta y Rava: 8%, pagó el 20/07/2026" },
+    { "ticker": "DNC3O", "issuer": "Edenor", "status": "MATURED", "endedOn": "2026-11-22", "source": "Edenor (títulos de deuda) y TradingView: Clase 3 9,75%" },
+    { "ticker": "MGC9O", "issuer": "Pampa Energía", "status": "REDEEMED", "endedOn": "2025-12-08", "source": "Pampa Energía: rescate total de las ONs 2026, comunicado del 09/12/2025" },
+    { "ticker": "GNCXO", "issuer": "Genneia", "status": "REDEEMED", "endedOn": "2025-12", "source": "Moody's Local (08/01/2026) y cbonds: Clase XXXI cancelada en forma anticipada en diciembre de 2025" }
   ]
 }

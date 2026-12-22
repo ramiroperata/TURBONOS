@@ -1,4 +1,4 @@
-import { corporateContractualCashflows } from "@/lib/corporateBonds";
+import { corporateContractualCashflows, isCorporateMatured } from "@/lib/corporateBonds";
 import { computeFlowRecordDates } from "@/engine/couponCutEngine";
 import {
   computeBondRiskMetrics,
@@ -81,17 +81,20 @@ export function computeSovereignUstSpreads(
   return out;
 }
 
-/** Flujos que cobra quien liquida en `settlementDate` (excluye los ex-cupón, como dcfEngine). */
+/** Flujos que cobra quien liquida en `settlementDate` (excluye los ex-cupón, como dcfEngine) y su capital. */
 function buildCorporateFlows(
   item: CorporateBondItem,
   settlementDate: string
-): Array<{ daysFromSettlement: number; nominalAmount: number }> {
-  return corporateContractualCashflows(item, settlementDate).flatMap((cf) => {
+): { flows: Array<{ daysFromSettlement: number; nominalAmount: number }>; residual: number } {
+  let residual = 0;
+  const flows = corporateContractualCashflows(item, settlementDate).flatMap((cf) => {
     const { adjustedPaymentDate, recordDate } = computeFlowRecordDates(cf.date, item);
     const days = diffCalendarDays(settlementDate, adjustedPaymentDate);
     if (days <= 0 || settlementDate > recordDate) return [];
+    residual += cf.amortization ?? 0;
     return [{ daysFromSettlement: days, nominalAmount: (cf.interest ?? 0) + (cf.amortization ?? 0) }];
   });
+  return { flows, residual };
 }
 
 function evalCurveAt(curve: CurveFitResult | undefined, x: number): number | null {
@@ -133,6 +136,7 @@ export function computeCorporateBondsRows(params: {
   const settlementDate = getSettlementDateTPlus1(valuationDateISO);
 
   return catalog
+    .filter((item) => !isCorporateMatured(item, valuationDateISO))
     .map((item): CorporateBondRow => {
       const preferredTicker =
         usdPriceBasis === "ccl" && item.tickerCCL
@@ -173,30 +177,29 @@ export function computeCorporateBondsRows(params: {
       let spreadOverUstBps: number | null = null;
       let spreadVsSovereignNyBps: number | null = null;
 
-      if (price !== null && price > 20 && price < 160) {
-        const flows = buildCorporateFlows(item, settlementDate);
-        if (flows.length > 0) {
-          impliedTirTeaPct = computeImpliedTEA(flows, price);
-          if (impliedTirTeaPct !== null) {
-            impliedTirSaPct = teaToSemiannualYield(impliedTirTeaPct);
-            modifiedDuration = computeBondRiskMetrics(
-              flows,
-              price,
-              impliedTirTeaPct
-            ).modifiedDuration;
-            const refYield =
-              usdYieldConvention === "sa" ? impliedTirSaPct : impliedTirTeaPct;
-            const yrs = modifiedDuration ?? Math.max(0.25, flows[flows.length - 1].daysFromSettlement / 365);
-            // Los rendimientos del Tesoro de EE.UU. son semestrales (bond-equivalent):
-            // se comparan en la misma convención que la TIR de la ON.
-            const ustSa = interpolateUstYield(ustCurve, yrs);
-            const ust = usdYieldConvention === "sa" ? ustSa : semiannualToTeaPct(ustSa);
-            spreadOverUstBps = Math.round((refYield - ust) * 100);
+      const { flows, residual } = buildCorporateFlows(item, settlementDate);
+      // El precio es c/100 VN originales: una ON que ya amortizó cotiza sobre su residual.
+      if (price !== null && residual > 0 && price > residual * 0.2 && price < residual * 1.6) {
+        impliedTirTeaPct = computeImpliedTEA(flows, price);
+        if (impliedTirTeaPct !== null) {
+          impliedTirSaPct = teaToSemiannualYield(impliedTirTeaPct);
+          modifiedDuration = computeBondRiskMetrics(
+            flows,
+            price,
+            impliedTirTeaPct
+          ).modifiedDuration;
+          const refYield =
+            usdYieldConvention === "sa" ? impliedTirSaPct : impliedTirTeaPct;
+          const yrs = modifiedDuration ?? Math.max(0.25, flows[flows.length - 1].daysFromSettlement / 365);
+          // Los rendimientos del Tesoro de EE.UU. son semestrales (bond-equivalent):
+          // se comparan en la misma convención que la TIR de la ON.
+          const ustSa = interpolateUstYield(ustCurve, yrs);
+          const ust = usdYieldConvention === "sa" ? ustSa : semiannualToTeaPct(ustSa);
+          spreadOverUstBps = Math.round((refYield - ust) * 100);
 
-            const sovNy = evalCurveAt(sovereignNyCurve, yrs);
-            if (sovNy !== null) {
-              spreadVsSovereignNyBps = Math.round((impliedTirTeaPct - sovNy) * 100);
-            }
+          const sovNy = evalCurveAt(sovereignNyCurve, yrs);
+          if (sovNy !== null) {
+            spreadVsSovereignNyBps = Math.round((impliedTirTeaPct - sovNy) * 100);
           }
         }
       }

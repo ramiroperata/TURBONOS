@@ -5,6 +5,7 @@ import type {
   BondCatalogItem,
   CorporateBondItem,
   ProvincialBondItem,
+  RetiredCorporateBond,
 } from "@/types/turbonos";
 
 /**
@@ -235,13 +236,19 @@ export function validateAllCatalogs(params: {
   sovereign: BondCatalogItem[];
   provincial: ProvincialBondItem[];
   corporate: CorporateBondItem[];
+  /** ONs vencidas o rescatadas: no pueden seguir en `corporate`. */
+  retiredCorporate?: RetiredCorporateBond[];
 }): CatalogValidationReport {
-  const { sovereign, provincial, corporate } = params;
+  const { sovereign, provincial, corporate, retiredCorporate = [] } = params;
   const errors: string[] = [];
   for (const b of sovereign) errors.push(...validateBondCatalogItem(b));
   for (const p of provincial) errors.push(...validateProvincialEntry(p));
   for (const c of corporate) errors.push(...validateCorporateEntry(c));
-  for (const tk of findDuplicateTickers([sovereign, provincial, corporate])) {
+  for (const r of retiredCorporate) {
+    if (!isValidIsoDate(r.endedOn) && !/^\d{4}-(0[1-9]|1[0-2])$/.test(r.endedOn)) errors.push(`${r.ticker}: fecha de baja inválida.`);
+    if (!r.source) errors.push(`${r.ticker}: falta la fuente de la baja.`);
+  }
+  for (const tk of findDuplicateTickers([sovereign, provincial, corporate, retiredCorporate])) {
     errors.push(`Ticker repetido entre o dentro de los catálogos: ${tk}.`);
   }
   return {

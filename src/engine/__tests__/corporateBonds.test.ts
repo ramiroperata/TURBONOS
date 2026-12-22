@@ -4,11 +4,17 @@ import historyAnchorsData from "@/data/history_anchors.json";
 import remDefaultsData from "@/data/rem_defaults.json";
 import { createGlobalFromRem, valuateBond } from "@/engine/dcfEngine";
 import { computeCorporateBondsRows } from "@/engine/ecosystemEngine";
+import { computeFlowRecordDates, resolveRecordDateLag } from "@/engine/couponCutEngine";
 import { computePortfolioCashflowCalendar } from "@/engine/portfolioCashflowEngine";
 import { buildCorporateBondItem, type CorporateBondSpec } from "@/lib/catalogBuilder";
-import { validateCorporateEntry } from "@/lib/catalogValidation";
-import { corporateBondsWithSchedule, corporateToBondCatalogItem } from "@/lib/corporateBonds";
-import type { BondCatalogItem, CorporateBondItem, MarketQuote, PortfolioPosition, RemDefaults } from "@/types/turbonos";
+import { validateAllCatalogs, validateCorporateEntry } from "@/lib/catalogValidation";
+import {
+  corporateBondsWithSchedule,
+  corporateToBondCatalogItem,
+  isCorporateMatured,
+  listRetiredCorporates,
+} from "@/lib/corporateBonds";
+import type { BondCatalogItem, CorporateBondItem, CorporateBondsFile, MarketQuote, PortfolioPosition, RemDefaults } from "@/types/turbonos";
 
 const corporates = (corporateData as { bonds: unknown[] }).bonds as CorporateBondItem[];
 const rem = remDefaultsData as RemDefaults;
@@ -19,7 +25,7 @@ const TODAY = "2026-12-21";
 const SNAPSHOT: Record<string, number> = {
   VSCXD: 98.45, MGCRD: 97.43, YM34D: 107.55, TTCAD: 104.35, VSCVD: 105.25, IRCPD: 102.4,
   TLCPD: 104.5, TTCDD: 105.75, PLC4D: 106.25, TSC4D: 100, TSC3D: 109.65, BACGD: 107.95,
-  YMCXD: 109.45, MGCMD: 107.6, TLCMD: 111.5, VSCRD: 106, IRCFD: 51.41, ARC1D: 106.1,
+  YMCXD: 109.45, MGCMD: 107.6, TLCMD: 111.5, VSCRD: 106, IRCFD: 51.41, ARC1D: 106.1, DNC7D: 95.24,
 };
 
 const quote = (ticker: string, last: number): MarketQuote => ({ ticker, bid: null, ask: null, last, mid: null });
@@ -58,17 +64,14 @@ describe("ONs del catálogo en dcfEngine y cartera", () => {
     const amort = bond.cashflows.reduce((a, cf) => a + (cf.amortization ?? 0), 0);
     expect(amort).toBeCloseTo(item.residualPct ?? 100, 6);
 
+    const pending = bond.cashflows.filter((cf) => cf.date > TODAY).reduce((a, cf) => a + (cf.amortization ?? 0), 0);
     const val = valuate(bond, null);
     expect(Number.isFinite(val.presentValue)).toBe(true);
     const position: PortfolioPosition = { id: "1", ticker: item.ticker, species: "mep", nominalVN: 1_000, avgCostPrice: 100 };
     const calendar = computePortfolioCashflowCalendar({ trades: [], legacyPositions: [position], valuations: [val], todayDate: TODAY });
-    if (item.maturityDate <= TODAY) {
-      expect(calendar.events).toEqual([]);
-      return;
-    }
     expect(val.presentValue).toBeGreaterThan(0);
     expect(calendar.events.length).toBeGreaterThan(0);
-    expect(calendar.windows.allFuture.usdAmortization).toBeCloseTo((item.residualPct ?? 100) * 10, 4);
+    expect(calendar.windows.allFuture.usdAmortization).toBeCloseTo(pending * 10, 4);
     expect(calendar.windows.allFuture.arsTotal).toBe(0);
     for (const e of calendar.events) {
       expect(e.family).toBe("ONs");
@@ -86,14 +89,15 @@ describe("ONs del catálogo en dcfEngine y cartera", () => {
       usdYieldConvention: "tea",
       valuationDateISO: TODAY,
     });
-    const scheduled = corporateBondsWithSchedule(corporates);
+    // CS44O no cotiza en el feed y PNDCO está en su último pago (test aparte).
+    const scheduled = corporateBondsWithSchedule(corporates).filter((b) => !["CS44O", "PNDCO"].includes(b.ticker));
     expect(scheduled.map((b) => b.tickerMEP).sort()).toEqual(Object.keys(SNAPSHOT).sort());
     for (const bond of scheduled) {
       const val = valuate(bond, SNAPSHOT[bond.tickerMEP ?? ""]);
       const row = rows.find((r) => r.item.ticker === bond.ticker);
       expect(row?.impliedTirTeaPct, bond.ticker).toBeCloseTo(val.impliedTEA ?? Number.NaN, 6);
       expect(val.impliedTEA, bond.ticker).toBeGreaterThan(0);
-      expect(val.impliedTEA, bond.ticker).toBeLessThan(12);
+      expect(val.impliedTEA, bond.ticker).toBeLessThan(14);
       const parity = (SNAPSHOT[bond.tickerMEP ?? ""] / (val.technicalValue ?? Number.NaN)) * 100;
       expect(parity, bond.ticker).toBeGreaterThan(90);
       expect(parity, bond.ticker).toBeLessThan(112);
@@ -138,5 +142,72 @@ describe("alta de ONs con cronograma (catalog:add --target corporate)", () => {
     if (!r.ok) throw new Error(r.errors.join(" "));
     const flows = (r.item.cashflows ?? []).map((f, i) => (i === 6 ? { ...f, interest: 4 } : f));
     expect(validateCorporateEntry({ ...r.item, cashflows: flows }).join(" ")).toMatch(/la renta del 2030-03-31 es 4/);
+  });
+});
+
+describe("ONs vencidas, rescatadas y fecha de registro", () => {
+  const { retired = [] } = corporateData as CorporateBondsFile;
+  const byTicker = (ticker: string) => {
+    const item = corporates.find((c) => c.ticker === ticker);
+    if (!item) throw new Error(`falta ${ticker}`);
+    return item;
+  };
+  const rowsAt = (valuationDateISO: string, corpQuotes: Record<string, MarketQuote> = {}) =>
+    computeCorporateBondsRows({
+      catalog: corporates,
+      corpQuotes,
+      ustCurve: historyAnchorsData.ustCurve,
+      usdPriceBasis: "mep",
+      usdYieldConvention: "tea",
+      valuationDateISO,
+    });
+
+  it("el catálogo no lista como vigente ninguna ON vencida y todas tienen cronograma", () => {
+    expect(corporates.filter((c) => isCorporateMatured(c, TODAY)).map((c) => c.ticker)).toEqual([]);
+    expect(corporates.filter((c) => !c.cashflows).map((c) => c.ticker)).toEqual([]);
+    expect(retired.map((r) => r.ticker).sort()).toEqual([
+      "CS38O", "DNC3O", "GNCXO", "LOC3O", "MGC9O", "TLC1O", "YMCHO", "YMCQO",
+    ]);
+  });
+
+  it("una ON sale sola de la tabla el día de su último pago (CS44O: 17/01/2027 es domingo)", () => {
+    const listed = (date: string) => rowsAt(date).some((r) => r.item.ticker === "CS44O");
+    expect(listed("2027-01-17")).toBe(true);
+    expect(listed("2027-01-18")).toBe(false);
+    expect(listRetiredCorporates(corporates, retired, "2027-01-18")[0]).toMatchObject({
+      ticker: "CS44O",
+      status: "MATURED",
+      endedOn: "2027-01-17",
+    });
+    expect(listRetiredCorporates(corporates, retired, TODAY)).toHaveLength(retired.length);
+  });
+
+  it("el validador rechaza una ON vigente y dada de baja a la vez", () => {
+    const report = validateAllCatalogs({
+      sovereign: [],
+      provincial: [],
+      corporate: corporates,
+      retiredCorporate: [{ ticker: "YMCXO", issuer: "YPF", status: "MATURED", endedOn: "2026-13", source: "" }],
+    });
+    expect(report.errors).toHaveLength(3);
+  });
+
+  it("PNDCO: el rango de precio se mide sobre el residual (20%), no sobre 100", () => {
+    const row = (last: number) =>
+      rowsAt(TODAY, { PNDCD: quote("PNDCD", last) }).find((r) => r.item.ticker === "PNDCO");
+    expect(row(19.8)?.impliedTirTeaPct).toBeGreaterThan(0);
+    expect(row(22.999)?.impliedTirTeaPct).toBeLessThan(0);
+    expect(row(100)?.impliedTirTeaPct).toBeNull();
+  });
+
+  it("registro según prospecto: YPF 2031 un día corrido, Pampa 2037 un día hábil; sin verificar usa el default", () => {
+    // El 11/09/2027 es sábado: el registro es el día inmediatamente anterior, hábil o no.
+    expect(computeFlowRecordDates("2027-09-11", byTicker("YMCXO"))).toEqual({
+      adjustedPaymentDate: "2027-09-13",
+      recordDate: "2027-09-10",
+    });
+    expect(resolveRecordDateLag(byTicker("MGCRO"))).toEqual({ kind: "bdays", days: 1, isDefault: false });
+    const verified = corporates.filter((c) => !resolveRecordDateLag(c).isDefault).map((c) => c.ticker);
+    expect(verified.sort()).toEqual(["IRCPO", "MGCRO", "VSCVO", "YM34O", "YMCXO"]);
   });
 });

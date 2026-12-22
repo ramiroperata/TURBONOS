@@ -1,4 +1,5 @@
-import type { BaseCashFlow, BondCatalogItem, CorporateBondItem } from "@/types/turbonos";
+import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
+import type { BaseCashFlow, BondCatalogItem, CorporateBondItem, RetiredCorporateBond } from "@/types/turbonos";
 
 /** subType de una ON llevada al esquema de bonos: la separa de los soberanos hard dollar. */
 export const CORPORATE_SUBTYPE = "ON";
@@ -61,4 +62,30 @@ export function corporateToBondCatalogItem(item: CorporateBondItem, afterISO = i
 /** ONs con cronograma verificado, listas para dcfEngine y Cartera. */
 export function corporateBondsWithSchedule(catalog: CorporateBondItem[]): BondCatalogItem[] {
   return catalog.filter((c) => c.cashflows !== undefined).map((c) => corporateToBondCatalogItem(c));
+}
+
+/** true si el último pago (Following) ya se hizo: la ON no tiene nada más para cobrar. */
+export function isCorporateMatured(item: Pick<CorporateBondItem, "maturityDate">, todayISO: string): boolean {
+  return adjustFollowingBusinessDay(item.maturityDate) <= todayISO;
+}
+
+/**
+ * ONs fuera de circulación, de la más reciente a la más vieja: las cargadas como vencidas o
+ * rescatadas y las del catálogo que vencieron después de cargarlas.
+ */
+export function listRetiredCorporates(
+  catalog: CorporateBondItem[],
+  retired: RetiredCorporateBond[],
+  todayISO: string
+): RetiredCorporateBond[] {
+  const matured = catalog
+    .filter((c) => isCorporateMatured(c, todayISO))
+    .map((c): RetiredCorporateBond => ({
+      ticker: c.ticker,
+      issuer: c.issuer,
+      status: "MATURED",
+      endedOn: c.maturityDate,
+      source: "Cronograma del catálogo",
+    }));
+  return [...retired, ...matured].sort((a, b) => b.endedOn.localeCompare(a.endedOn));
 }

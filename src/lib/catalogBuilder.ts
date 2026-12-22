@@ -14,6 +14,7 @@ import type {
   BondType,
   BondsCatalogFile,
   CorporateBondItem,
+  CorporateBondsFile,
   DailySeriesPoint,
   EmbeddedPutOption,
   PrimaryAuctionCall,
@@ -892,10 +893,13 @@ function inlineObject(o: object): string {
 }
 
 /** corporate_bonds_catalog.json: metadata expandida, una ON por línea y su cronograma debajo. */
-export function serializeCorporateCatalog(file: { _metadata?: Record<string, unknown>; bonds: CorporateBondItem[] }): string {
+export function serializeCorporateCatalog(file: CorporateBondsFile): string {
   const meta = file._metadata
     ? `  "_metadata": ${JSON.stringify(file._metadata, null, 2).replace(/\n/g, "\n  ")},\n`
     : "";
   const bonds = file.bonds.map((b) => `    ${inlineObject(b)}`).join(",\n");
-  return `{\n${meta}  "bonds": [\n${bonds}\n  ]\n}\n`;
+  const retired = file.retired
+    ? `,\n  "retired": [\n${file.retired.map((r) => `    ${inlineObject(r)}`).join(",\n")}\n  ]`
+    : "";
+  return `{\n${meta}  "bonds": [\n${bonds}\n  ]${retired}\n}\n`;
 }

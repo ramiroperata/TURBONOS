@@ -30,6 +30,7 @@ import type {
   BondCatalogItem,
   BondsCatalogFile,
   CorporateBondItem,
+  CorporateBondsFile,
   DailySeriesPoint,
   ProvincialBondItem,
 } from "@/types/turbonos";
@@ -54,16 +55,11 @@ const FILES = {
   corporate: path.join(DATA_DIR, "corporate_bonds_catalog.json"),
 };
 
-interface CorporateFile {
-  _metadata?: Record<string, unknown>;
-  bonds: CorporateBondItem[];
-}
-
 function loadAll() {
   return {
     sovereign: readJsonFile(FILES.sovereign) as BondsCatalogFile,
     provincial: readJsonFile(FILES.provincial) as ProvincialBondItem[],
-    corporate: readJsonFile(FILES.corporate) as CorporateFile,
+    corporate: readJsonFile(FILES.corporate) as CorporateBondsFile,
   };
 }
 
@@ -73,6 +69,7 @@ function runValidate(): number {
     sovereign: all.sovereign.bonds,
     provincial: all.provincial,
     corporate: all.corporate.bonds,
+    retiredCorporate: all.corporate.retired,
   });
   console.log(
     `Catálogos: ${report.sovereignCount} soberanos · ${report.provincialCount} provinciales · ${report.corporateCount} ONs`
@@ -218,7 +215,7 @@ async function runAdd(args: ParsedArgs): Promise<number> {
   console.log(`\nAltas: ${res.added.join(", ") || "—"} · Reemplazos: ${res.updated.join(", ") || "—"} · Salteados: ${res.skipped.join(", ") || "—"}`);
   for (const m of res.messages) console.log(`  · ${m}`);
   if (res.skipped.length > 0 && res.added.length === 0 && res.updated.length === 0) return 1;
-  const check = validateAllCatalogs({ sovereign: res.catalog.bonds, provincial: all.provincial, corporate: all.corporate.bonds });
+  const check = validateAllCatalogs({ sovereign: res.catalog.bonds, provincial: all.provincial, corporate: all.corporate.bonds, retiredCorporate: all.corporate.retired });
   if (check.errors.length > 0) {
     console.error("El catálogo resultante no pasa la validación:");
     for (const e of check.errors) console.error(`  · ${e}`);

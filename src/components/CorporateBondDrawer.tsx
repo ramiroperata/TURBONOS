@@ -1,0 +1,259 @@
+"use client";
+
+import { useEffect } from "react";
+import { X } from "lucide-react";
+import { computeFlowRecordDates, resolveRecordDateLag } from "@/engine/couponCutEngine";
+import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
+import type {
+  BondCatalogItem,
+  BondValuation,
+  CorporateBondRow,
+  LiveFxSnapshot,
+  MarketQuote,
+  RemDefaults,
+  ScenarioAssumptions,
+  UsdPriceBasis,
+  UsdYieldConvention,
+  UstCurve,
+} from "@/types/turbonos";
+import { BondCalculatorPanel } from "./BondCalculatorPanel";
+import { CouponCutBadge, CouponCutCard } from "./CouponCut";
+import { UstCurveNote } from "./UstCurveNote";
+
+interface CorporateBondDrawerProps {
+  row: CorporateBondRow;
+  valuation: BondValuation;
+  catalog: BondCatalogItem[];
+  quotes: Record<string, MarketQuote>;
+  ust: UstCurve;
+  rem: RemDefaults;
+  globalScenario: ScenarioAssumptions;
+  liveFx: LiveFxSnapshot;
+  usdPriceBasis: UsdPriceBasis;
+  usdYieldConvention: UsdYieldConvention;
+  onChangeUsdYieldConvention: (conv: UsdYieldConvention) => void;
+  valuationDateISO: string;
+  onSelectBond: (ticker: string) => void;
+  onClose: () => void;
+}
+
+const formatBps = (bps: number | null) => (bps === null ? "—" : `${bps > 0 ? "+" : ""}${formatNumberAR(bps, 0)} pb`);
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">{label}</dt>
+      <dd className="truncate font-mono text-xs font-semibold tabular-nums text-[var(--ink-primary)]" title={value}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+/** Detalle de una ON: condiciones de emisión, mercado, corte de cupón, calculadora y cronograma. */
+export function CorporateBondDrawer({
+  row,
+  valuation,
+  catalog,
+  quotes,
+  ust,
+  rem,
+  globalScenario,
+  liveFx,
+  usdPriceBasis,
+  usdYieldConvention,
+  onChangeUsdYieldConvention,
+  valuationDateISO,
+  onSelectBond,
+  onClose,
+}: CorporateBondDrawerProps) {
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
+  const { item } = row;
+  const { bond, technicalValue } = valuation;
+  const lag = resolveRecordDateLag(bond);
+  const tir = usdYieldConvention === "sa" ? row.impliedTirSaPct : row.impliedTirTeaPct;
+  const parity =
+    row.price !== null && technicalValue !== null && technicalValue > 0 ? (row.price / technicalValue) * 100 : null;
+
+  const flows = bond.cashflows.map((cf) => {
+    const { adjustedPaymentDate, recordDate } = computeFlowRecordDates(cf.date, bond);
+    const amortization = cf.amortization ?? 0;
+    return {
+      contractualDate: cf.date,
+      paymentDate: adjustedPaymentDate,
+      recordDate,
+      interest: cf.interest ?? 0,
+      amortization,
+      residualAfter: (cf.residualBefore ?? 0) - amortization,
+      isPaid: adjustedPaymentDate <= valuationDateISO,
+    };
+  });
+  const residualNow = flows.reduce((sum, f) => (f.isPaid ? sum : sum + f.amortization), 0);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Detalle de la ON ${row.displayTicker}`}
+    >
+      <div className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[1px]" onClick={onClose} />
+
+      <aside
+        id="corporate-bond-drawer"
+        className="relative z-10 flex h-full w-full max-w-3xl flex-col border-l border-[var(--border-hairline)] bg-[var(--surface-subtle)] shadow-2xl"
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)] px-5 py-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-mono text-xl font-bold tracking-tight text-[var(--ink-primary)]">{row.displayTicker}</h2>
+              {row.displayTicker !== item.ticker && (
+                <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[var(--ink-secondary)]">
+                  Base: {item.ticker}
+                </span>
+              )}
+              <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
+                ON · {item.law === "NY" ? "Ley NY" : "Ley AR"}
+              </span>
+              <CouponCutBadge valuation={valuation} />
+            </div>
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">
+              {item.issuer} · {item.sector} · Vto. {formatDateAR(item.maturityDate)}
+            </p>
+          </div>
+          <button
+            id="btn-close-corporate-drawer"
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar panel lateral"
+            className="shrink-0 cursor-pointer rounded-lg border border-[var(--border-hairline)] p-1.5 text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4">
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">Mercado</h3>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+              <Stat label="Último" value={formatMoney(row.price, "USD")} />
+              <Stat label="Compra / Venta" value={`${formatNumberAR(row.bid, 2)} / ${formatNumberAR(row.ask, 2)}`} />
+              <Stat label={usdYieldConvention === "sa" ? "TIR S.A. al último" : "TIR (TEA) al último"} value={formatPct(tir, 2)} />
+              <Stat label="Duration mod." value={row.modifiedDuration === null ? "—" : `${formatNumberAR(row.modifiedDuration, 2)} años`} />
+              <Stat label="Paridad" value={formatPct(parity, 2)} />
+              <Stat label="Valor técnico" value={formatMoney(technicalValue, "USD")} />
+              <Stat label="Interés corrido" value={formatMoney(valuation.accruedInterest, "USD")} />
+              <Stat label="Operado (M ARS)" value={formatNumberAR(row.volumeArsM, 1)} />
+            </dl>
+            <UstCurveNote ust={ust} className="mt-3" />
+          </section>
+
+          <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4">
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+              Condiciones de emisión
+            </h3>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+              <Stat label="Cupón" value={formatPct(item.couponTnaPct, 3)} />
+              <Stat label="Pagos por año" value={String(item.paymentsPerYear)} />
+              <Stat label="Base" value={bond.dayCount ?? "—"} />
+              <Stat label="Residual vigente" value={formatPct(residualNow, 2)} />
+              <Stat label="Emisión" value={item.issueDate ? formatDateAR(item.issueDate) : "—"} />
+              <Stat label="Vencimiento" value={formatDateAR(item.maturityDate)} />
+              <Stat label="ISIN" value={item.isin ?? "—"} />
+              <Stat label="Especies" value={[item.ticker, item.tickerMEP, item.tickerCCL].filter(Boolean).join(" · ")} />
+            </dl>
+            <p
+              data-testid="corporate-record-date-note"
+              className={`mt-3 text-[11px] ${lag.isDefault ? "text-[var(--signal-warn)]" : "text-[var(--ink-secondary)]"}`}
+            >
+              {lag.isDefault
+                ? "Fecha de registro sin verificar en el prospecto: se usa el día hábil anterior al pago."
+                : "Fecha de registro según el prospecto de la emisión."}
+            </p>
+          </section>
+
+          <CouponCutCard valuation={valuation} />
+
+          {row.price !== null ? (
+            <BondCalculatorPanel
+              valuation={valuation}
+              catalog={catalog}
+              rem={rem}
+              globalScenario={globalScenario}
+              tickerOverride={undefined}
+              quotes={quotes}
+              liveFx={liveFx}
+              usdPriceBasis={usdPriceBasis}
+              usdYieldConvention={usdYieldConvention}
+              onChangeUsdYieldConvention={onChangeUsdYieldConvention}
+              layout="drawer"
+              onSelectBond={onSelectBond}
+              diagnosticCard={
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                    Spread de crédito
+                  </div>
+                  <dl className="mt-1.5 grid grid-cols-2 gap-2">
+                    <Stat label="vs UST" value={formatBps(row.spreadOverUstBps)} />
+                    <Stat label="vs soberana NY" value={formatBps(row.spreadVsSovereignNyBps)} />
+                  </dl>
+                </div>
+              }
+            />
+          ) : (
+            <p className="rounded-xl border border-dashed border-[var(--border-hairline)] p-4 text-xs text-[var(--ink-muted)]">
+              Sin cotización en vivo: la calculadora se habilita cuando haya precio.
+            </p>
+          )}
+
+          <section className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)]">
+            <h3 className="px-4 pb-2 pt-4 text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+              Cronograma de pagos (USD c/100 VN)
+            </h3>
+            <div className="overflow-x-auto">
+              <table id="corporate-flows-table" className="w-full min-w-[560px] text-xs">
+                <thead>
+                  <tr className="border-y border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-right text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+                    <th className="py-2 pl-4 pr-2 text-left font-semibold">Pago</th>
+                    <th className="px-2 py-2 text-left font-semibold">Registro</th>
+                    <th className="px-2 py-2 font-semibold">Renta</th>
+                    <th className="px-2 py-2 font-semibold">Amortización</th>
+                    <th className="px-2 py-2 font-semibold">Total</th>
+                    <th className="py-2 pl-2 pr-4 font-semibold">Residual</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-hairline)] text-right font-mono tabular-nums text-[var(--ink-secondary)]">
+                  {flows.map((f) => (
+                    <tr key={f.contractualDate} className={f.isPaid ? "opacity-60" : ""}>
+                      <td
+                        className="py-1.5 pl-4 pr-2 text-left text-[var(--ink-primary)]"
+                        title={f.paymentDate === f.contractualDate ? undefined : `Contractual ${formatDateAR(f.contractualDate)}`}
+                      >
+                        {formatDateAR(f.paymentDate)}
+                        {f.isPaid && <span className="ml-1.5 font-sans text-[10px] text-[var(--ink-muted)]">Pagado</span>}
+                      </td>
+                      <td className="px-2 py-1.5 text-left">{formatDateAR(f.recordDate)}</td>
+                      <td className="px-2 py-1.5">{formatNumberAR(f.interest, 4)}</td>
+                      <td className="px-2 py-1.5">{f.amortization > 0 ? formatNumberAR(f.amortization, 4) : "—"}</td>
+                      <td className="px-2 py-1.5 font-semibold text-[var(--ink-primary)]">
+                        {formatNumberAR(f.interest + f.amortization, 4)}
+                      </td>
+                      <td className="py-1.5 pl-2 pr-4">{formatPct(f.residualAfter, 2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </aside>
+    </div>
+  );
+}
