@@ -25,7 +25,14 @@ export function YieldToWorstCell({ row, convention }: { row: CorporateBondRow; c
   }
   if (worst.kind === "MATURITY") {
     return (
-      <span className="text-[var(--ink-muted)]" title="Ningún rescate rinde menos que llegar al vencimiento.">
+      <span
+        className="text-[var(--ink-muted)]"
+        title={
+          row.item.callTerms?.steps.length === 0
+            ? "El emisor no puede rescatarla a su opción."
+            : "Ningún rescate rinde menos que llegar al vencimiento."
+        }
+      >
         {yieldText(worst, convention)}
       </span>
     );
@@ -60,6 +67,10 @@ export function CallScenariosCard({
       {!callTerms ? (
         <p className="px-4 pb-4 text-[var(--signal-warn)]">
           Cláusula sin verificar: no pudimos leer el prospecto. La TIR supone que llega al vencimiento, y el emisor podría rescatarla antes.
+        </p>
+      ) : callTerms.steps.length === 0 ? (
+        <p className="px-4 pb-4 text-[var(--ink-secondary)]">
+          El emisor no puede rescatarla a su opción antes del vencimiento; solo si cambian los impuestos. Fuente: {callTerms.source}.
         </p>
       ) : (
         <>

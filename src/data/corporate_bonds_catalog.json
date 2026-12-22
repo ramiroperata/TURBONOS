@@ -34,7 +34,7 @@
         {"date":"2031-03-10","interest":3.975,"amortization":0,"amount":3.975,"residualBefore":100},
         {"date":"2031-09-10","interest":3.975,"amortization":100,"amount":103.975,"residualBefore":100}
       ] },
-    { "ticker": "TLCMO", "tickerMEP": "TLCMD", "tickerCCL": "TLCMC", "issuer": "Telecom Argentina", "sector": "Telecom", "law": "NY", "couponTnaPct": 9.5, "maturityDate": "2031-07-18", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP9028NBT74", "dayCount": "30/360", "cashflows": [
+    { "ticker": "TLCMO", "tickerMEP": "TLCMD", "tickerCCL": "TLCMC", "issuer": "Telecom Argentina", "sector": "Telecom", "law": "NY", "couponTnaPct": 9.5, "maturityDate": "2031-07-18", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP9028NBT74", "dayCount": "30/360", "callTerms": {"steps":[{"from":"2029-07-18","pricePct":104.75},{"from":"2030-07-18","pricePct":100}],"makeWholeBeforeFirst":true,"source":"offering memorandum de Telecom"}, "cashflows": [
         {"date":"2026-07-18","interest":4.75,"amortization":0,"amount":4.75,"residualBefore":100},
         {"date":"2027-01-18","interest":4.75,"amortization":0,"amount":4.75,"residualBefore":100},
         {"date":"2027-07-18","interest":4.75,"amortization":0,"amount":4.75,"residualBefore":100},
@@ -91,7 +91,7 @@
         {"date":"2031-05-01","interest":0.224345,"amortization":5.9938,"amount":6.218145,"residualBefore":10.5574},
         {"date":"2031-08-01","interest":0.096977,"amortization":4.5636,"amount":4.660577,"residualBefore":4.5636}
       ] },
-    { "ticker": "DNC7O", "tickerMEP": "DNC7D", "tickerCCL": "DNC7C", "issuer": "Edenor", "sector": "Utilities", "law": "NY", "couponTnaPct": 9.75, "maturityDate": "2030-10-24", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP3710FAU86", "issueDate": "2024-10-24", "dayCount": "30/360", "cashflows": [
+    { "ticker": "DNC7O", "tickerMEP": "DNC7D", "tickerCCL": "DNC7C", "issuer": "Edenor", "sector": "Utilities", "law": "NY", "couponTnaPct": 9.75, "maturityDate": "2030-10-24", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP3710FAU86", "issueDate": "2024-10-24", "dayCount": "30/360", "callTerms": {"steps":[{"from":"2026-10-24","pricePct":104.87},{"from":"2027-10-24","pricePct":102.43},{"from":"2028-10-24","pricePct":100}],"source":"aviso de resultados de Edenor"}, "cashflows": [
         {"date":"2026-10-24","interest":4.875,"amortization":0,"amount":4.875,"residualBefore":100},
         {"date":"2027-04-24","interest":4.875,"amortization":0,"amount":4.875,"residualBefore":100},
         {"date":"2027-10-24","interest":4.875,"amortization":0,"amount":4.875,"residualBefore":100},
@@ -306,7 +306,7 @@
         {"date":"2028-12-23","interest":4,"amortization":0,"amount":4,"residualBefore":100},
         {"date":"2029-06-23","interest":4,"amortization":100,"amount":104,"residualBefore":100}
       ] },
-    { "ticker": "YM44O", "tickerMEP": "YM44D", "tickerCCL": "YM44C", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 7.55, "maturityDate": "2035-06-18", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP989MJCB55", "issueDate": "2026-09-18", "dayCount": "30/360", "scheduleSource": "prensa de la colocación y Criteria; primer cupón confirmado contra Dolarito", "cashflows": [
+    { "ticker": "YM44O", "tickerMEP": "YM44D", "tickerCCL": "YM44C", "issuer": "YPF", "sector": "Energía", "law": "NY", "couponTnaPct": 7.55, "maturityDate": "2035-06-18", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP989MJCB55", "issueDate": "2026-09-18", "dayCount": "30/360", "scheduleSource": "prensa de la colocación y Criteria; primer cupón confirmado contra Dolarito", "callTerms": {"steps":[{"from":"2030-12-18","pricePct":103.775},{"from":"2031-12-18","pricePct":101.8875},{"from":"2032-12-18","pricePct":100}],"makeWholeBeforeFirst":true,"source":"reporte de la colocación (emspreads.com)"}, "cashflows": [
         {"date":"2027-06-18","interest":5.6625,"amortization":0,"amount":5.6625,"residualBefore":100,"accrualStart":"2026-09-18"},
         {"date":"2027-12-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
         {"date":"2028-06-18","interest":3.775,"amortization":0,"amount":3.775,"residualBefore":100},
@@ -386,7 +386,7 @@
         {"date":"2033-03-30","interest":0.875,"amortization":0,"amount":0.875,"residualBefore":25},
         {"date":"2033-09-30","interest":0.875,"amortization":25,"amount":25.875,"residualBefore":25}
       ] },
-    { "ticker": "YFCJO", "tickerMEP": "YFCJD", "tickerCCL": "YFCJC", "issuer": "YPF Luz", "sector": "Energía", "law": "NY", "couponTnaPct": 7.875, "maturityDate": "2032-10-16", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP9897PAS31", "issueDate": "2024-10-16", "dayCount": "30/360", "scheduleSource": "aviso de resultados (vía buscador), prensa y Criteria", "cashflows": [
+    { "ticker": "YFCJO", "tickerMEP": "YFCJD", "tickerCCL": "YFCJC", "issuer": "YPF Luz", "sector": "Energía", "law": "NY", "couponTnaPct": 7.875, "maturityDate": "2032-10-16", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP9897PAS31", "issueDate": "2024-10-16", "dayCount": "30/360", "scheduleSource": "aviso de resultados de YPF Luz", "callTerms": {"steps":[{"from":"2027-10-16","pricePct":103.938},{"from":"2028-10-16","pricePct":101.969},{"from":"2029-10-16","pricePct":100}],"makeWholeBeforeFirst":true,"source":"aviso de resultados de YPF Luz"}, "cashflows": [
         {"date":"2026-10-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
         {"date":"2027-04-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
         {"date":"2027-10-16","interest":3.9375,"amortization":0,"amount":3.9375,"residualBefore":100},
@@ -401,7 +401,7 @@
         {"date":"2032-04-16","interest":1.33875,"amortization":0,"amount":1.33875,"residualBefore":34},
         {"date":"2032-10-16","interest":1.33875,"amortization":34,"amount":35.33875,"residualBefore":34}
       ] },
-    { "ticker": "TLCTO", "tickerMEP": "TLCTD", "tickerCCL": "TLCTC", "issuer": "Telecom Argentina", "sector": "Telecom", "law": "NY", "couponTnaPct": 8.5, "maturityDate": "2036-01-20", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP9028NCE96", "issueDate": "2026-01-20", "dayCount": "30/360", "scheduleSource": "prensa de la colocación y Criteria", "cashflows": [
+    { "ticker": "TLCTO", "tickerMEP": "TLCTD", "tickerCCL": "TLCTC", "issuer": "Telecom Argentina", "sector": "Telecom", "law": "NY", "couponTnaPct": 8.5, "maturityDate": "2036-01-20", "paymentsPerYear": 2, "residualPct": 100, "isin": "USP9028NCE96", "issueDate": "2026-01-20", "dayCount": "30/360", "scheduleSource": "prensa de la colocación y Criteria", "callTerms": {"steps":[{"from":"2031-01-20","pricePct":104.25},{"from":"2032-01-20","pricePct":102.125},{"from":"2033-01-20","pricePct":101.0625},{"from":"2034-01-20","pricePct":100}],"makeWholeBeforeFirst":true,"source":"reporte de la colocación (emspreads.com)"}, "cashflows": [
         {"date":"2026-07-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
         {"date":"2027-01-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
         {"date":"2027-07-20","interest":4.25,"amortization":0,"amount":4.25,"residualBefore":100},
@@ -423,7 +423,7 @@
         {"date":"2035-07-20","interest":2.125,"amortization":0,"amount":2.125,"residualBefore":50},
         {"date":"2036-01-20","interest":2.125,"amortization":50,"amount":52.125,"residualBefore":50}
       ] },
-    { "ticker": "TLCWO", "tickerMEP": "TLCWD", "tickerCCL": "TLCWC", "issuer": "Telecom Argentina", "sector": "Telecom", "law": "ARG", "couponTnaPct": 6.25, "maturityDate": "2030-05-29", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0931859976", "issueDate": "2026-05-29", "dayCount": "ACT/365", "scheduleSource": "prensa de la colocación y Criteria", "cashflows": [
+    { "ticker": "TLCWO", "tickerMEP": "TLCWD", "tickerCCL": "TLCWC", "issuer": "Telecom Argentina", "sector": "Telecom", "law": "ARG", "couponTnaPct": 6.25, "maturityDate": "2030-05-29", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0931859976", "issueDate": "2026-05-29", "dayCount": "ACT/365", "scheduleSource": "prensa de la colocación y Criteria", "callTerms": {"steps":[],"source":"aviso de suscripción de Telecom"}, "cashflows": [
         {"date":"2026-11-29","interest":3.150685,"amortization":0,"amount":3.150685,"residualBefore":100},
         {"date":"2027-05-29","interest":3.099315,"amortization":0,"amount":3.099315,"residualBefore":100},
         {"date":"2027-11-29","interest":3.150685,"amortization":0,"amount":3.150685,"residualBefore":100},
@@ -588,12 +588,12 @@
         {"date":"2028-02-06","interest":3.654795,"amortization":0,"amount":3.654795,"residualBefore":100},
         {"date":"2028-08-06","interest":3.615068,"amortization":100,"amount":103.615068,"residualBefore":100}
       ] },
-    { "ticker": "LOC5O", "tickerMEP": "LOC5D", "tickerCCL": "LOC5C", "issuer": "Loma Negra", "sector": "Materiales", "law": "ARG", "couponTnaPct": 8.0, "maturityDate": "2027-07-24", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0579536985", "issueDate": "2025-07-24", "dayCount": "ACT/365", "scheduleSource": "aviso de resultados (vía buscador) y Criteria", "cashflows": [
+    { "ticker": "LOC5O", "tickerMEP": "LOC5D", "tickerCCL": "LOC5C", "issuer": "Loma Negra", "sector": "Materiales", "law": "ARG", "couponTnaPct": 8.0, "maturityDate": "2027-07-24", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0579536985", "issueDate": "2025-07-24", "dayCount": "ACT/365", "scheduleSource": "aviso de resultados (vía buscador) y Criteria", "callTerms": {"steps":[],"source":"aviso de suscripción de Loma Negra"}, "cashflows": [
         {"date":"2026-07-24","interest":3.967123,"amortization":0,"amount":3.967123,"residualBefore":100},
         {"date":"2027-01-24","interest":4.032877,"amortization":0,"amount":4.032877,"residualBefore":100},
         {"date":"2027-07-24","interest":3.967123,"amortization":100,"amount":103.967123,"residualBefore":100}
       ] },
-    { "ticker": "LOC6O", "tickerMEP": "LOC6D", "tickerCCL": "LOC6C", "issuer": "Loma Negra", "sector": "Materiales", "law": "ARG", "couponTnaPct": 6.5, "maturityDate": "2029-01-23", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0204516451", "dayCount": "ACT/365", "scheduleSource": "informe de ONs de Criteria (3T 2026)", "cashflows": [
+    { "ticker": "LOC6O", "tickerMEP": "LOC6D", "tickerCCL": "LOC6C", "issuer": "Loma Negra", "sector": "Materiales", "law": "ARG", "couponTnaPct": 6.5, "maturityDate": "2029-01-23", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0204516451", "issueDate": "2026-01-23", "dayCount": "ACT/365", "scheduleSource": "aviso de suscripción de Loma Negra y Criteria", "callTerms": {"steps":[],"source":"aviso de suscripción de Loma Negra"}, "cashflows": [
         {"date":"2026-07-23","interest":3.223288,"amortization":0,"amount":3.223288,"residualBefore":100},
         {"date":"2027-01-23","interest":3.276712,"amortization":0,"amount":3.276712,"residualBefore":100},
         {"date":"2027-07-23","interest":3.223288,"amortization":0,"amount":3.223288,"residualBefore":100},
@@ -617,8 +617,7 @@
         {"date":"2032-10-28","interest":1.58365,"amortization":0,"amount":1.58365,"residualBefore":33.34},
         {"date":"2033-04-28","interest":1.58365,"amortization":33.34,"amount":34.92365,"residualBefore":33.34}
       ] },
-    { "ticker": "DNCBO", "tickerMEP": "DNCBD", "tickerCCL": "DNCBC", "issuer": "Edenor", "sector": "Utilities", "law": "ARG", "couponTnaPct": 7.5, "maturityDate": "2029-07-03", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0585477562", "dayCount": "ACT/365", "scheduleSource": "informe de ONs de Criteria (3T 2026)", "cashflows": [
-        {"date":"2026-07-03","interest":3.719178,"amortization":0,"amount":3.719178,"residualBefore":100},
+    { "ticker": "DNCBO", "tickerMEP": "DNCBD", "tickerCCL": "DNCBC", "issuer": "Edenor", "sector": "Utilities", "law": "ARG", "couponTnaPct": 7.5, "maturityDate": "2029-07-03", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0585477562", "issueDate": "2026-07-03", "dayCount": "ACT/365", "scheduleSource": "aviso de resultados de Edenor", "callTerms": {"steps":[{"from":"2026-07-03","pricePct":103.75},{"from":"2027-07-04","pricePct":101.875},{"from":"2028-07-04","pricePct":100}],"minNoticeBdays":10,"source":"aviso de suscripción de Edenor"}, "cashflows": [
         {"date":"2027-01-03","interest":3.780822,"amortization":0,"amount":3.780822,"residualBefore":100},
         {"date":"2027-07-03","interest":3.719178,"amortization":0,"amount":3.719178,"residualBefore":100},
         {"date":"2028-01-03","interest":3.780822,"amortization":0,"amount":3.780822,"residualBefore":100},
@@ -671,7 +670,7 @@
         {"date":"2029-03-27","interest":3.471233,"amortization":0,"amount":3.471233,"residualBefore":100},
         {"date":"2029-09-27","interest":3.528767,"amortization":100,"amount":103.528767,"residualBefore":100}
       ] },
-    { "ticker": "NPCDO", "tickerMEP": "NPCDD", "tickerCCL": "NPCDC", "issuer": "Central Puerto", "sector": "Energía", "law": "ARG", "couponTnaPct": 6.0, "maturityDate": "2030-04-30", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0670326856", "issueDate": "2026-04-30", "dayCount": "ACT/365", "scheduleSource": "aviso de suscripción (vía buscador) y Moody's Local", "cashflows": [
+    { "ticker": "NPCDO", "tickerMEP": "NPCDD", "tickerCCL": "NPCDC", "issuer": "Central Puerto", "sector": "Energía", "law": "ARG", "couponTnaPct": 6.0, "maturityDate": "2030-04-30", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0670326856", "issueDate": "2026-04-30", "dayCount": "ACT/365", "scheduleSource": "aviso de suscripción (vía buscador) y Moody's Local", "callTerms": {"steps":[{"from":"2027-03-30","pricePct":102},{"from":"2028-04-30","pricePct":101},{"from":"2029-04-30","pricePct":100}],"minNoticeBdays":5,"source":"aviso de suscripción de Central Puerto"}, "cashflows": [
         {"date":"2026-10-30","interest":3.008219,"amortization":0,"amount":3.008219,"residualBefore":100},
         {"date":"2027-04-30","interest":2.991781,"amortization":0,"amount":2.991781,"residualBefore":100},
         {"date":"2027-10-30","interest":3.008219,"amortization":0,"amount":3.008219,"residualBefore":100},

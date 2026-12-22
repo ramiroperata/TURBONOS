@@ -1221,7 +1221,7 @@ export interface CorporateCallStep {
 
 /** Rescate a opción del emisor, según el prospecto. No incluye rescates por impuestos ni cambio de control. */
 export interface CorporateCallTerms {
-  /** Del más cercano al más lejano; el precio no sube. */
+  /** Del más cercano al más lejano; el precio no sube. Vacío: se leyó el aviso y el emisor no puede rescatarla a su opción. */
   steps: CorporateCallStep[];
   /** Antes del primer escalón solo se puede rescatar compensando al tenedor (Treasury + spread). */
   makeWholeBeforeFirst?: boolean;
