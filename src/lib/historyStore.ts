@@ -3,7 +3,7 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { subArgBusinessDays } from "@/lib/calendarAR";
 import { serializableSnapshot, upgradeStoredSnapshot } from "@/lib/historyFlowFixes";
-import type { DailyMarketSnapshot, DailySnapshotBondEntry } from "@/types/turbonos";
+import type { DailyCorporateSnapshot, DailyMarketSnapshot, DailySnapshotBondEntry } from "@/types/turbonos";
 
 /**
  * Un campo por día en un hash de Redis (HSET turbonos:history:v2 <fecha> <json>).
@@ -14,14 +14,22 @@ import type { DailyMarketSnapshot, DailySnapshotBondEntry } from "@/types/turbon
 const KV_HASH_KEY = "turbonos:history:v2";
 /** Formato anterior: un único string JSON con todo el arreglo. Se sigue leyendo y se fusiona. */
 const KV_LEGACY_KEY = "turbonos:history:v1";
+/**
+ * ONs, un campo por día. Va en su propio hash: cada día trae cientos de especies y sumarlas a
+ * `turbonos:history:v2` haría que /api/history, que lo lee entero, pase el tope de Upstash.
+ */
+const KV_CORPORATE_HASH_KEY = "turbonos:history:corporate:v1";
 /** Retención: ~2 años de ruedas hábiles. */
 export const MAX_SNAPSHOTS = 520;
+/** Las ONs no se leen enteras en ninguna ruta, así que pueden guardar unos 4 años. */
+export const MAX_CORPORATE_SNAPSHOTS = 1040;
 /** Ruedas que necesita la vista de 1 año. */
 export const HISTORY_TARGET_SESSIONS = 252;
 /** Snapshots por comando al leer o escribir en lote (~10 KB cada uno). */
 const KV_BATCH_SIZE = 25;
 const LOCAL_DIR = path.join(process.cwd(), ".turbonos-cache");
 const LOCAL_FILE = path.join(LOCAL_DIR, "history.json");
+const LOCAL_CORPORATE_FILE = path.join(LOCAL_DIR, "history-corporate.json");
 
 type Backend = "kv_cron" | "local_store";
 
@@ -323,13 +331,17 @@ async function readKvDays(
 }
 
 /** Borra los días más viejos que excedan MAX_SNAPSHOTS. Si falla, se reintenta en la próxima corrida. */
-async function trimKvSnapshots(kv: { url: string; token: string }): Promise<number | null> {
+async function trimKvSnapshots(
+  kv: { url: string; token: string },
+  hashKey: string = KV_HASH_KEY,
+  maxDays = MAX_SNAPSHOTS
+): Promise<number | null> {
   try {
-    const fields = await kvCommand(kv, ["HKEYS", KV_HASH_KEY]);
+    const fields = await kvCommand(kv, ["HKEYS", hashKey]);
     if (!Array.isArray(fields)) return null;
     const dates = fields.filter((f): f is string => typeof f === "string").sort();
-    const excess = dates.slice(0, Math.max(0, dates.length - MAX_SNAPSHOTS));
-    if (excess.length > 0) await kvCommand(kv, ["HDEL", KV_HASH_KEY, ...excess]);
+    const excess = dates.slice(0, Math.max(0, dates.length - maxDays));
+    if (excess.length > 0) await kvCommand(kv, ["HDEL", hashKey, ...excess]);
     return dates.length - excess.length;
   } catch (err) {
     console.warn("[historyStore] KV trim skipped:", String(err));
@@ -422,4 +434,53 @@ export async function upsertDailySnapshot(
     "CRON_WINS"
   );
   return { backend, persisted, totalDays, ...(error !== undefined ? { error } : {}) };
+}
+
+async function readLocalCorporate(): Promise<Record<string, DailyCorporateSnapshot>> {
+  try {
+    return JSON.parse(await readFile(LOCAL_CORPORATE_FILE, "utf8")) as Record<string, DailyCorporateSnapshot>;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return {};
+    throw err;
+  }
+}
+
+/** Guarda las ONs de una rueda. Si el día ya estaba, queda la captura más nueva. */
+export async function writeCorporateSnapshot(snapshot: DailyCorporateSnapshot): Promise<UpsertSnapshotResult> {
+  return writeCorporateSnapshots([snapshot]);
+}
+
+/** Pisa los días que recibe: para rellenar historia, pasarle solo los que no están guardados. */
+export async function writeCorporateSnapshots(snapshots: DailyCorporateSnapshot[]): Promise<UpsertSnapshotResult> {
+  const kv = getKvConfig();
+  const backend: Backend = kv ? "kv_cron" : "local_store";
+  try {
+    if (kv) {
+      for (const lote of chunk(snapshots, KV_BATCH_SIZE)) {
+        await kvCommand(kv, ["HSET", KV_CORPORATE_HASH_KEY, ...lote.flatMap((s) => [s.date, JSON.stringify(s)])]);
+      }
+      return {
+        backend,
+        persisted: true,
+        totalDays: await trimKvSnapshots(kv, KV_CORPORATE_HASH_KEY, MAX_CORPORATE_SNAPSHOTS),
+      };
+    }
+    const byDate = { ...(await readLocalCorporate()), ...Object.fromEntries(snapshots.map((s) => [s.date, s])) };
+    const kept = Object.keys(byDate).sort().slice(-MAX_CORPORATE_SNAPSHOTS);
+    await mkdir(LOCAL_DIR, { recursive: true });
+    const tmp = `${LOCAL_CORPORATE_FILE}.${process.pid}.tmp`;
+    await writeFile(tmp, JSON.stringify(Object.fromEntries(kept.map((d) => [d, byDate[d]]))), "utf8");
+    await rename(tmp, LOCAL_CORPORATE_FILE);
+    return { backend, persisted: true, totalDays: kept.length };
+  } catch (err) {
+    console.warn("[historyStore] Corporate write failed:", String(err));
+    return { backend, persisted: false, totalDays: null, error: String(err) };
+  }
+}
+
+/** Fechas con ONs guardadas, en orden. Lanza si el almacenamiento no responde. */
+export async function readCorporateSnapshotDates(): Promise<string[]> {
+  const kv = getKvConfig();
+  const fields = kv ? await kvCommand(kv, ["HKEYS", KV_CORPORATE_HASH_KEY]) : Object.keys(await readLocalCorporate());
+  return Array.isArray(fields) ? fields.filter((f): f is string => typeof f === "string").sort() : [];
 }

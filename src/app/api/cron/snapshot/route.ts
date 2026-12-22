@@ -16,6 +16,7 @@ import {
 import { fetchLiveMacro } from "@/lib/bcraMacro";
 import { isArgBusinessDay } from "@/lib/calendarAR";
 import { fetchCaucion1dTna } from "@/lib/caucionesData";
+import { captureCorporateSnapshot } from "@/lib/corporateHistory";
 import { getPrimaryYieldForBond } from "@/engine/historyEngine";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import { upsertDailySnapshot } from "@/lib/historyStore";
@@ -81,6 +82,9 @@ export async function GET(req: Request) {
     });
   }
 
+  // Se guardan aparte: ni las ONs frenan a los soberanos ni al revés.
+  const corporatesPromise = captureCorporateSnapshot(valuationDateISO, DATA912_OPTIONS);
+
   const [feed, [stocksRes, embiRes, caucionRes]] = await Promise.all([
     // BYMA entra solo si Data912 falló o respondió en parte.
     resolvePriceFeed({
@@ -116,7 +120,7 @@ export async function GET(req: Request) {
   if (!feed.ok) {
     console.error("[cron/snapshot] Rueda sin guardar:", feed.errors.join(" · "));
     return NextResponse.json(
-      { ok: false, error: "No live quotes available from Data912 or BYMA", details: feed.errors },
+      { ok: false, error: "No live quotes available from Data912 or BYMA", details: feed.errors, corporates: await corporatesPromise },
       { status: 502 }
     );
   }
@@ -210,7 +214,7 @@ export async function GET(req: Request) {
     bonds,
   };
 
-  const saved = await upsertDailySnapshot(snapshot);
+  const [saved, corporates] = await Promise.all([upsertDailySnapshot(snapshot), corporatesPromise]);
   if (!saved.persisted) {
     return NextResponse.json(
       {
@@ -220,6 +224,7 @@ export async function GET(req: Request) {
         priceSources,
         coveragePct,
         macroSource: macro.source ?? "fallback",
+        corporates,
         ...saved,
       },
       { status: 503 }
@@ -233,6 +238,7 @@ export async function GET(req: Request) {
     priceSources,
     coveragePct,
     macroSource: macro.source ?? "fallback",
+    corporates,
     ...saved,
   });
 }
