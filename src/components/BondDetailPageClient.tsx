@@ -10,6 +10,7 @@ import {
 import { mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
 import { usePolledJson } from "@/lib/usePolledJson";
 import { useScenarioPipeline } from "@/lib/useScenarioPipeline";
+import { getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
 import rofexDefaultsData from "@/data/rofex_defaults.json";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -95,6 +96,7 @@ const ROFEX_FALLBACK_DETAIL: RofexApiResponse = {
 const getServerNull = () => null;
 const getServerPriceMode = (): PriceMode => "ask";
 const subscribeNoop = () => () => {};
+const getServerMarketSession = (): MarketSessionAR => "CLOSED";
 
 export function BondDetailPageClient({
   initialTicker,
@@ -173,7 +175,12 @@ export function BondDetailPageClient({
     [rawSyntheticsOverrides]
   );
 
-  const { globalScenario } = useScenarioPipeline({
+  const marketSession = useSyncExternalStore(
+    subscribeNoop,
+    () => getMarketSessionAR(new Date()),
+    getServerMarketSession
+  );
+  const { globalScenario, quoteQualityByTicker } = useScenarioPipeline({
     catalog,
     quotes,
     effectiveRem,
@@ -181,6 +188,7 @@ export function BondDetailPageClient({
     rofexData,
     syntheticsOverrides,
     valuationDateISO,
+    marketSession,
   });
 
   const overridesByTicker = useMemo(
@@ -256,10 +264,12 @@ export function BondDetailPageClient({
         usdPriceBasis,
         // La curva se calibra siempre con mid, como en el Monitor.
         priceMode: "mid",
+        quoteQuality: quoteQualityByTicker,
       }),
     [
       catalog,
       quotes,
+      quoteQualityByTicker,
       effectiveRem,
       globalScenario,
       valuationDateISO,
@@ -279,8 +289,12 @@ export function BondDetailPageClient({
         valuationDateISO,
         usdPriceBasis,
         discountCurve: discountTermStructure,
+        quoteQualityByTicker,
+        marketSession,
       }),
     [
+      quoteQualityByTicker,
+      marketSession,
       catalog,
       effectiveRem,
       globalScenario,

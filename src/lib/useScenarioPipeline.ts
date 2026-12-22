@@ -3,6 +3,8 @@
 import { useMemo } from "react";
 import { deriveMarketImpliedMacroCurves } from "@/engine/curveEngine";
 import { applyRofexOverrides } from "@/engine/syntheticsEngine";
+import type { MarketSessionAR } from "@/lib/calendarAR";
+import { buildQuoteQualityMap } from "@/lib/quoteMid";
 import {
   DEFAULT_APP_DISCOUNT_MODE,
   parseGlobalScenario,
@@ -10,6 +12,7 @@ import {
 } from "@/lib/storage";
 import type {
   BondCatalogItem,
+  BondType,
   MarketQuote,
   RemDefaults,
   RofexApiResponse,
@@ -31,8 +34,9 @@ export function useScenarioPipeline(params: {
   rofexData: RofexApiResponse;
   syntheticsOverrides: SyntheticsRofexOverrides;
   valuationDateISO: string;
+  marketSession: MarketSessionAR;
 }) {
-  const { catalog, quotes, effectiveRem, rawGlobal, rofexData, syntheticsOverrides, valuationDateISO } =
+  const { catalog, quotes, effectiveRem, rawGlobal, rofexData, syntheticsOverrides, valuationDateISO, marketSession } =
     params;
 
   const storedScenarioPrefs = useMemo(
@@ -45,6 +49,18 @@ export function useScenarioPipeline(params: {
     [rofexData, syntheticsOverrides]
   );
 
+  // Calidad de cada cotización: el mismo diagnóstico pondera los senderos implícitos, la
+  // curva de descuento, las valuaciones y las señales.
+  const quoteQualityByTicker = useMemo(() => {
+    const familyByTicker: Record<string, BondType> = {};
+    for (const b of catalog) {
+      for (const tk of [b.ticker, b.tickerMEP, b.tickerCCL]) {
+        if (tk) familyByTicker[tk] = b.type;
+      }
+    }
+    return buildQuoteQualityMap({ quotes, familyByTicker, marketSession });
+  }, [catalog, quotes, marketSession]);
+
   const marketImpliedCurves = useMemo(
     () =>
       deriveMarketImpliedMacroCurves({
@@ -56,8 +72,9 @@ export function useScenarioPipeline(params: {
         valuationDateISO,
         priceMode: "mid",
         devalSource: storedScenarioPrefs.marketDevalSource,
+        quoteQuality: quoteQualityByTicker,
       }),
-    [catalog, quotes, effectiveRem, appliedRofex, valuationDateISO, storedScenarioPrefs.marketDevalSource]
+    [catalog, quotes, effectiveRem, appliedRofex, valuationDateISO, storedScenarioPrefs.marketDevalSource, quoteQualityByTicker]
   );
 
   const marketBaseRem = useMemo<RemDefaults>(
@@ -84,6 +101,7 @@ export function useScenarioPipeline(params: {
   );
 
   return {
+    quoteQualityByTicker,
     storedScenarioPrefs,
     appliedRofex,
     marketImpliedCurves,

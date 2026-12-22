@@ -60,11 +60,19 @@ export {
 export const DEFAULT_TARGET_REAL_RATE_PCT = 6.0;
 export const DEFAULT_LONG_END_SPREAD_BPS: number = SCENARIO_DEFAULTS.longEndSpreadBps;
 
+/** Índice que ajusta un flujo en pesos: define contra qué curva propia se lo descuenta. */
+export type ArsIndexation = { kind: "CER"; lagBusinessDays: number } | { kind: "A3500" };
+
+/** Rezago del A3500 en dólar linked (días hábiles). */
+export const A3500_LAG_BUSINESS_DAYS = 3;
+
 export interface DiscountCurveResolver {
   mode: DiscountCurveMode;
+  /** Sin `indexation` el flujo es nominal (tasa fija, TAMAR). */
   getArsDiscountFactor: (
     daysFromSettlement: number,
-    paymentDateISO: string
+    paymentDateISO: string,
+    indexation?: ArsIndexation
   ) => { discountFactor: number; spotTeaPct: number };
   getUsdDiscountFactor: (
     daysFromSettlement: number,
@@ -830,6 +838,38 @@ export function buildCerRealFlows(
   return flows;
 }
 
+/** Último A3500 observado: desde esa fecha corre el sendero de devaluación. */
+export function a3500AnchorDate(rem: RemDefaults, baseDateISO: string): string {
+  if (rem.fxA3500AsOfDate && rem.fxA3500AsOfDate <= baseDateISO) return rem.fxA3500AsOfDate;
+  return rem.asOfDate && rem.asOfDate <= baseDateISO ? rem.asOfDate : baseDateISO;
+}
+
+/** A3500 proyectado al fixing de una fecha de pago (pago − 3 hábiles) con el sendero del escenario. */
+export function projectA3500Fixing(
+  rem: RemDefaults,
+  scenario: ScenarioAssumptions,
+  paymentDateISO: string,
+  baseDateISO: string
+): { projectedFx: number; lagDays: number; fxFixDate: string; months: string[] } {
+  const anchorDate = a3500AnchorDate(rem, baseDateISO);
+  const fxFixDate = subArgBusinessDays(paymentDateISO, A3500_LAG_BUSINESS_DAYS);
+  const months: string[] = [];
+  let factor = 1;
+  if (fxFixDate > anchorDate) {
+    for (const seg of iterateMonthlySegments(anchorDate, fxFixDate)) {
+      months.push(seg.month);
+      const { devalMonthlyPct } = getMacroForMonth(seg.month, scenario);
+      factor *= Math.pow(1 + devalMonthlyPct / 100, seg.days / seg.daysInMonth);
+    }
+  }
+  return {
+    projectedFx: scenario.fxA3500Current * factor,
+    lagDays: A3500_LAG_BUSINESS_DAYS,
+    fxFixDate,
+    months,
+  };
+}
+
 export interface BondRiskMetrics {
   macaulayDuration: number | null;
   modifiedDuration: number | null;
@@ -1063,13 +1103,6 @@ export function valuateBond(params: {
     : undefined;
 
   const relevantMonthsSet = new Set<string>();
-  const fxAnchorDate =
-    rem.fxA3500AsOfDate && rem.fxA3500AsOfDate <= baseDateISO
-      ? rem.fxA3500AsOfDate
-      : rem.asOfDate && rem.asOfDate <= baseDateISO
-        ? rem.asOfDate
-        : baseDateISO;
-
 
   const projectCerToDate = (
     paymentDateISO: string
@@ -1080,24 +1113,10 @@ export function valuateBond(params: {
     return { projectedCer: cer.cerValue, lagDays, cerFixDate: cer.cerRefDate, cer };
   };
 
-  const projectA3500ToDate = (
-    paymentDateISO: string
-  ): { projectedFx: number; lagDays: number; fxFixDate: string } => {
-    const lagDays = 3;
-    const fxFixDate = subArgBusinessDays(paymentDateISO, lagDays);
-    let fxFactor = 1;
-    if (fxFixDate > fxAnchorDate) {
-      const segments = iterateMonthlySegments(fxAnchorDate, fxFixDate);
-      for (const seg of segments) {
-        relevantMonthsSet.add(seg.month);
-        const macro = getMacroForMonth(seg.month, scenario);
-        fxFactor *= Math.pow(
-          1 + macro.devalMonthlyPct / 100,
-          seg.days / seg.daysInMonth
-        );
-      }
-    }
-    return { projectedFx: scenario.fxA3500Current * fxFactor, lagDays, fxFixDate };
+  const projectA3500ToDate = (paymentDateISO: string) => {
+    const fx = projectA3500Fixing(rem, scenario, paymentDateISO, baseDateISO);
+    for (const m of fx.months) relevantMonthsSet.add(m);
+    return fx;
   };
 
   const projectTamarAccrual = (
@@ -1232,18 +1251,26 @@ export function valuateBond(params: {
     if (pendingOnly && paymentDate <= baseDateISO) continue;
     const dualPayoffBefore = dualPayoff;
 
-    const discountFactor = !payable
-      ? 0
-      : useNonFlatCurve
-      ? isUsdBond
-        ? discountCurve.getUsdDiscountFactor(
-            daysFromSettlement,
-            bond.law,
-            bond.type === "BOPREAL"
-          ).discountFactor
-        : discountCurve.getArsDiscountFactor(daysFromSettlement, paymentDate)
+    const discountFactorFor = (indexation?: ArsIndexation): number => {
+      if (!payable) return 0;
+      if (!useNonFlatCurve) return 1 / Math.pow(1 + discountRateEffective, daysFromSettlement / 365);
+      return isUsdBond
+        ? discountCurve.getUsdDiscountFactor(daysFromSettlement, bond.law, bond.type === "BOPREAL")
             .discountFactor
-      : 1 / Math.pow(1 + discountRateEffective, daysFromSettlement / 365);
+        : discountCurve.getArsDiscountFactor(daysFromSettlement, paymentDate, indexation)
+            .discountFactor;
+    };
+    const indexation: ArsIndexation | undefined =
+      bond.type === "CER" || bond.type === "DUAL_CER_TAMAR"
+        ? { kind: "CER", lagBusinessDays: bond.cerLagBusinessDays ?? DEFAULT_CER_LAG_BUSINESS_DAYS }
+        : bond.type === "DOLLAR_LINKED" || bond.type === "DUAL_TAMAR_DL"
+          ? { kind: "A3500" }
+          : undefined;
+    const isDual = bond.type === "DUAL_CER_TAMAR" || bond.type === "DUAL_TAMAR_DL";
+    // En los duales cada pata se descuenta con su curva; el flujo lleva la de la pata que gana.
+    const indexedDiscountFactor = discountFactorFor(indexation);
+    const nominalDiscountFactor = isDual ? discountFactorFor() : indexedDiscountFactor;
+    let discountFactor = indexedDiscountFactor;
 
     let nominalPrincipal = 0;
     let nominalCoupon = 0;
@@ -1268,8 +1295,10 @@ export function valuateBond(params: {
       const cerBase =
         bond.cerBase && bond.cerBase > 0 ? bond.cerBase : scenario.cerCurrent;
       const indexRatio = projectedCer / cerBase;
-      nominalPrincipal = (flow.realAmortization ?? 0) * indexRatio;
-      nominalCoupon = (flow.realInterest ?? 0) * indexRatio;
+      const realInterest = flow.realInterest ?? 0;
+      nominalPrincipal =
+        (flow.realAmortization ?? Math.max(0, (flow.realAmount ?? 0) - realInterest)) * indexRatio;
+      nominalCoupon = realInterest * indexRatio;
       nominalAmount = nominalPrincipal + nominalCoupon;
       projectionDetail = `CER ${cer.cerSource === "BCRA_PUBLISHED" ? "BCRA" : "proy. 16→15"} ${projectedCer.toFixed(2)} (×${indexRatio.toFixed(2)} · lag ${lagDays}d)`;
     } else if (bond.type === "TAMAR") {
@@ -1295,12 +1324,18 @@ export function valuateBond(params: {
       const tamarRes = projectOfficialTamarFactor(flow.date, paymentDate, spreadPct);
       const tamarLeg = amortBase * tamarRes.factor;
 
-      nominalAmount = Math.max(cerLeg, tamarLeg);
-      const winner: "A" | "B" = cerLeg >= tamarLeg ? "A" : "B";
+      const pvA = cerLeg * indexedDiscountFactor;
+      const pvB = tamarLeg * nominalDiscountFactor;
+      // Se compara valor presente (igual a comparar montos si las dos curvas coinciden).
+      // Fuera del VP (ex-cupón) los factores son 0 y decide el monto.
+      const indexedWins = payable ? pvA >= pvB : cerLeg >= tamarLeg;
+      const winner: "A" | "B" = indexedWins ? "A" : "B";
+      nominalAmount = indexedWins ? cerLeg : tamarLeg;
+      discountFactor = indexedWins ? indexedDiscountFactor : nominalDiscountFactor;
       const winnerShortLabel = winner === "A" ? "CER" : "TAMAR";
-      const loserVal = Math.min(cerLeg, tamarLeg);
-      const pvA = cerLeg * discountFactor;
-      const pvB = tamarLeg * discountFactor;
+      const [winnerVal, loserVal] = [pvA, pvB].every((pv) => pv > 0)
+        ? [Math.max(pvA, pvB), Math.min(pvA, pvB)]
+        : [nominalAmount, indexedWins ? tamarLeg : cerLeg];
 
       dualPayoff = {
         legA: {
@@ -1321,7 +1356,7 @@ export function valuateBond(params: {
         },
         winner,
         winnerShortLabel,
-        advantagePct: loserVal > 0 ? (nominalAmount / loserVal - 1) * 100 : 0,
+        advantagePct: loserVal > 0 ? (winnerVal / loserVal - 1) * 100 : 0,
         advantageNominal: Math.abs(cerLeg - tamarLeg),
         advantagePV: Math.abs(pvA - pvB),
       };
@@ -1339,12 +1374,18 @@ export function valuateBond(params: {
       const tamarRes = projectOfficialTamarFactor(flow.date, paymentDate, spreadPct);
       const tamarLeg = amortBase * fxBase * tamarRes.factor;
 
-      nominalAmount = Math.max(dlLeg, tamarLeg);
-      const winner: "A" | "B" = dlLeg >= tamarLeg ? "A" : "B";
+      const pvA = dlLeg * indexedDiscountFactor;
+      const pvB = tamarLeg * nominalDiscountFactor;
+      // Se compara valor presente (igual a comparar montos si las dos curvas coinciden).
+      // Fuera del VP (ex-cupón) los factores son 0 y decide el monto.
+      const indexedWins = payable ? pvA >= pvB : dlLeg >= tamarLeg;
+      const winner: "A" | "B" = indexedWins ? "A" : "B";
+      nominalAmount = indexedWins ? dlLeg : tamarLeg;
+      discountFactor = indexedWins ? indexedDiscountFactor : nominalDiscountFactor;
       const winnerShortLabel = winner === "A" ? "DL A3500" : "TAMAR";
-      const loserVal = Math.min(dlLeg, tamarLeg);
-      const pvA = dlLeg * discountFactor;
-      const pvB = tamarLeg * discountFactor;
+      const [winnerVal, loserVal] = [pvA, pvB].every((pv) => pv > 0)
+        ? [Math.max(pvA, pvB), Math.min(pvA, pvB)]
+        : [nominalAmount, indexedWins ? tamarLeg : dlLeg];
 
       dualPayoff = {
         legA: {
@@ -1365,7 +1406,7 @@ export function valuateBond(params: {
         },
         winner,
         winnerShortLabel,
-        advantagePct: loserVal > 0 ? (nominalAmount / loserVal - 1) * 100 : 0,
+        advantagePct: loserVal > 0 ? (winnerVal / loserVal - 1) * 100 : 0,
         advantageNominal: Math.abs(dlLeg - tamarLeg),
         advantagePV: Math.abs(pvA - pvB),
       };

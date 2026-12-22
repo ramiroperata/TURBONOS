@@ -18,6 +18,12 @@ Ver el plan evolutivo completo en [`ROADMAP.md`](./ROADMAP.md).
   1. **REM (`src/data/rem_defaults.json`):** ventana móvil de 12 meses anclada con datos vivos de `/api/macro` y fechas de corte independientes por variable.
   2. **Global editable (`src/lib/storage.ts`):** persiste **solo los deltas/overrides** en `localStorage` (`turbonos:v2:global_overrides`) sin congelar nunca CER, TAMAR spot ni A3500.
   3. **Override por ticker (`overridesByTicker`):** ajustes puntuales desde el panel lateral (Drawer), con botón **Limpiar override**.
+- **Curva de mercado en pesos (`src/engine/arsCurveCalibration.ts`):** una sola calibración sobre mid para extraer los senderos implícitos y para descontar.
+  - **Nominal:** LECAP/BONCAP hasta el último nodo líquido (T_cut); después, TAMAR forward más una prima. El nivel largo de TAMAR y la prima se resuelven juntos para repreciar los TAMAR posteriores a T_cut y el BONTE a tasa fija. Esos bonos definen el tramo, así que casi no muestran upside propio.
+  - **CER y dólar linked:** cada uno se compara contra su propia curva (`spreadCurve.ts`), un spread suave sobre nominal × índice REM. De ahí salen la inflación y la devaluación implícitas.
+  - **Prima del escenario (`longEndSpreadBps`):** es un ajuste sobre la de mercado. 200 (el default) es sin ajuste; 300 son 100 pb más que el mercado. Sin TAMAR largos cotizando rige 200 pb.
+  - **Límite conocido:** un salto brusco esperado del dólar oficial en pocos meses no entra en una curva suave, y los dólar linked cortos pueden mostrar desvíos de hasta ~3%.
+  - **Control permanente (`marketConsistency.test.ts`):** en un mercado sintético sin arbitrajes ningún bono puede aparecer barato ni caro, y uno desarbitrado a propósito tiene que verse.
 - **Endpoints livianos cacheados:**
   - `GET /api/prices` (`revalidate = 15`): consulta `https://data912.com/live/arg_bonds` y `arg_notes`, normalizando a `{ source: "data912", updatedAt, quotes }` (incluye `pctChange`, `operationsCount` y protección ante libro cruzado).
   - `GET /api/macro` (`revalidate = 300`; caché por serie: A3500 15 min, CER y TAMAR 12 h): consulta series históricas y forward en `https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/{30,44,5}`:

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatTamarPlusSpread } from "@/engine/curveNodes";
 import {
   CartesianGrid,
   LabelList,
@@ -388,7 +389,7 @@ export function YieldCurveChart({
       const extrapolated = arsDiscountCurve.arsPoints.filter(
         (p) => p.days >= tCut && p.days <= xLimit
       );
-      spliceLegend = `Empalme largo: TAMAR fwd + ${formatNumberAR(arsDiscountCurve.longEndSpreadBps ?? 200, 0)} pb desde ${arsDiscountCurve.lastLiquidMarketTicker ?? `${formatNumberAR(tCut, 0)} d`}`;
+      spliceLegend = `Empalme largo: ${formatTamarPlusSpread(arsDiscountCurve.longEndSpreadBps ?? 200)} desde ${arsDiscountCurve.lastLiquidMarketTicker ?? `${formatNumberAR(tCut, 0)} d`}`;
       lineSeries.push(
         { name: "Descuento ARS (líquido)", color: "var(--data-series-1)", data: toArsUnit(liquid), solid: true },
         { name: "Descuento ARS (empalme)", color: "var(--data-series-1)", data: toArsUnit(extrapolated) }

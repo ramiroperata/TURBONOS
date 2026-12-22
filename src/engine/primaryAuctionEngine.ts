@@ -7,6 +7,7 @@
  * instrumento, se busca numéricamente la tasa o el precio y se aplican las fórmulas de
  * breakeven y pickup.
  */
+import { formatTamarPlusSpread } from "@/engine/curveNodes";
 import type {
   AuctionBenchmarkSource,
   AuctionFamily,
@@ -494,7 +495,7 @@ function curveWarnings(
       code: "EXTRAPOLATED",
       message: `Vence después del último nodo líquido${
         summary.lastLiquidMarketTicker ? ` (${summary.lastLiquidMarketTicker})` : ""
-      }: tramo extrapolado con TAMAR fwd + ${summary.longEndSpreadBps ?? 0} pb.`,
+      }: tramo extrapolado con ${formatTamarPlusSpread(summary.longEndSpreadBps ?? 0)}.`,
     });
   }
   return out;

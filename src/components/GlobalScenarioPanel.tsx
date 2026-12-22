@@ -128,10 +128,14 @@ function GlobalScenarioPanelImpl({
   const targetRealRate =
     globalScenario.targetRealRatePct ?? DEFAULT_TARGET_REAL_RATE_PCT;
   const cerAnchoredUntil = cerSeriesLastPublishedDate(rem);
+  // Se muestra la prima efectiva; el escenario guarda el ajuste sobre la de mercado.
+  const marketLongEndSpread =
+    discountCurveSummary?.marketLongEndSpreadBps ?? DEFAULT_LONG_END_SPREAD_BPS;
+  const longEndSpreadOffset = marketLongEndSpread - DEFAULT_LONG_END_SPREAD_BPS;
   const longEndSpread =
-    globalScenario.longEndSpreadBps ?? DEFAULT_LONG_END_SPREAD_BPS;
+    (globalScenario.longEndSpreadBps ?? DEFAULT_LONG_END_SPREAD_BPS) + longEndSpreadOffset;
   const updateLongEndSpread = (val: number) => {
-    const next = clampScenarioValue("longEndSpreadBps", val, { integer: true });
+    const next = clampScenarioValue("longEndSpreadBps", val - longEndSpreadOffset, { integer: true });
     if (next === null) return;
     onUpdateGlobal({ ...globalScenario, longEndSpreadBps: next });
   };
@@ -546,7 +550,7 @@ function GlobalScenarioPanelImpl({
                 {activeMode === "flat" &&
                   "Descuenta todos los flujos ARS y USD con una tasa única editable sobre sendero REM."}
                 {activeMode === "market_curve" &&
-                  "Deriva IPC (CER vs Fija), TAMAR (bonos TAMAR) y Devaluación para los 12 meses + largo plazo; descuenta con LECAP/BONCAP + TAMAR y USD Ley NY."}
+                  "Deriva IPC (CER vs Fija), TAMAR (bonos TAMAR) y Devaluación para los 12 meses + largo plazo; descuenta con esa misma calibración: tasa fija y TAMAR con la curva nominal, CER y dólar linked contra su propia curva."}
                 {activeMode === "fisher_real" &&
                   "Valor Absoluto: construye r_nom(t) desde tu IPC mensual y una tasa real objetivo (Ecuación de Fisher)."}
               </span>
@@ -681,7 +685,8 @@ function GlobalScenarioPanelImpl({
                     Prima empalme largo (pb)
                   </label>
                   <span className="font-mono text-[10px] text-[var(--ink-muted)]">
-                    def. {formatNumberAR(DEFAULT_LONG_END_SPREAD_BPS, 0)} pb
+                    {discountCurveSummary?.marketLongEndSpreadBps != null ? "mercado" : "def."}{" "}
+                    {formatNumberAR(marketLongEndSpread, 0)} pb
                   </span>
                 </div>
                 <div className="mt-1.5 flex items-center gap-1">
@@ -700,9 +705,9 @@ function GlobalScenarioPanelImpl({
                     onChange={(val) => {
                       if (val !== undefined) updateLongEndSpread(val);
                     }}
-                    min={SCENARIO_LIMITS.longEndSpreadBps[0]}
-                    max={SCENARIO_LIMITS.longEndSpreadBps[1]}
-                    highlighted={Math.abs(longEndSpread - DEFAULT_LONG_END_SPREAD_BPS) > EPS}
+                    min={SCENARIO_LIMITS.longEndSpreadBps[0] + longEndSpreadOffset}
+                    max={SCENARIO_LIMITS.longEndSpreadBps[1] + longEndSpreadOffset}
+                    highlighted={Math.abs(longEndSpread - marketLongEndSpread) > EPS}
                     className="px-2.5 py-1.5 text-sm font-semibold"
                   />
                   <button
@@ -719,6 +724,9 @@ function GlobalScenarioPanelImpl({
                   {discountCurveSummary?.lastLiquidMarketTicker ?? "el último nodo líquido"}
                   {discountCurveSummary?.extrapolationStartDays
                     ? ` (${formatNumberAR(discountCurveSummary.extrapolationStartDays, 0)} d)`
+                    : ""}
+                  {discountCurveSummary?.longEndAnchorTickers?.length
+                    ? `. Calibrada con ${discountCurveSummary.longEndAnchorTickers.join(", ")}: definen este tramo, así que casi no muestran upside propio.`
                     : ""}
                 </p>
               </div>

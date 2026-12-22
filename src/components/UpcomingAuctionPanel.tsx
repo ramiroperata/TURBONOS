@@ -1,5 +1,6 @@
 "use client";
 
+import { formatTamarPlusSpread } from "@/engine/curveNodes";
 import { useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
 import { AlertTriangle, Download, FileJson, Gavel, Plus, Trash2, Upload } from "lucide-react";
 import {
@@ -1113,7 +1114,7 @@ function AuctionCurveChart({
       <p className="text-[10px] text-[var(--ink-muted)]">
         Puntos grises: nodos líquidos del secundario. Rombos: ofertas en efectivo; estrellas: canjes.
         {family === "FIXED" && chart.tCutDays !== null
-          ? ` Línea punteada: tramo extrapolado desde ${summary.lastLiquidMarketTicker ?? "el último nodo"} (TAMAR fwd + ${summary.longEndSpreadBps ?? 0} pb).`
+          ? ` Línea punteada: tramo extrapolado desde ${summary.lastLiquidMarketTicker ?? "el último nodo"} (${formatTamarPlusSpread(summary.longEndSpreadBps ?? 0)}).`
           : family === "CER"
             ? " Línea punteada: extrapolación plana más allá del último BONCER/LECER líquido."
             : ""}

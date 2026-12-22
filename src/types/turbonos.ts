@@ -788,8 +788,12 @@ export interface DiscountTermStructureSummary {
   extrapolationStartDate?: string | null;
   /** Ticker del último nodo líquido incluido tras el filtro de calidad. */
   lastLiquidMarketTicker?: string | null;
-  /** Prima del empalme largo sobre TAMAR forward (pb). */
+  /** Prima efectiva del empalme largo sobre TAMAR forward (pb): mercado + ajuste del escenario. */
   longEndSpreadBps?: number;
+  /** Prima inferida de los TAMAR posteriores a T_cut (pb). null si no hay con qué inferirla. */
+  marketLongEndSpreadBps?: number | null;
+  /** Bonos que fijan el tramo largo en pesos: casi no muestran upside propio. */
+  longEndAnchorTickers?: string[];
   arsPoints: DiscountCurveNode[];
   usdNyPoints: DiscountCurveNode[];
   usdArgPoints: DiscountCurveNode[];
