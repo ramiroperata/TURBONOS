@@ -2,15 +2,13 @@ import type { DatedValue, EmLiveData } from "@/types/turbonos";
 import { isValidIsoDate } from "@/lib/catalogValidation";
 
 /**
- * Datos en vivo de los comparables EM: EMBIG diario del BCRP (API pública, sin credenciales)
- * y Treasury a 5 años de la curva par del Tesoro de EE.UU. Son datos de cierre: se consultan
- * cada 6 horas. Lo que falla no se informa y el panel usa el último valor fechado del JSON.
+ * EMBIG diario del BCRP (API pública, sin credenciales) para los comparables EM. Son datos de
+ * cierre: se consultan cada 6 horas. Lo que falla no se informa y el panel usa el último valor
+ * fechado del JSON. El Treasury sale de src/lib/ustCurve.ts, como en el resto de la app.
  */
 export const EM_LIVE_REVALIDATE_SEC = 6 * 3600;
 
 const BCRP_BASE = "https://estadisticas.bcrp.gob.pe/estadisticas/series/api";
-const TREASURY_BASE =
-  "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv";
 
 /** Series EMBIG vigentes. El nombre identifica la columna: la API no garantiza el orden pedido. */
 export const BCRP_EMBIG_SERIES: ReadonlyArray<{ code: string; country: string }> = [
@@ -71,29 +69,6 @@ export function parseBcrpEmbig(body: string): Record<string, DatedValue> {
   return out;
 }
 
-export function buildTreasuryCsvUrl(year: number): string {
-  return `${TREASURY_BASE}/${year}/all?type=daily_treasury_yield_curve&field_tdr_date_value=${year}&page&_format=csv`;
-}
-
-/** Último "5 Yr" del CSV de la curva par (fechas MM/DD/YYYY). */
-export function parseTreasury5y(csv: string): DatedValue | null {
-  const [header, ...lines] = csv.trim().split(/\r?\n/);
-  const cols = header.split(",").map((c) => c.replace(/"/g, "").trim());
-  const dateCol = cols.indexOf("Date");
-  const col = cols.indexOf("5 Yr");
-  if (dateCol < 0 || col < 0) return null;
-  let latest: DatedValue | null = null;
-  for (const line of lines) {
-    const cells = line.split(",").map((c) => c.replace(/"/g, "").trim());
-    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(cells[dateCol] ?? "");
-    const value = Number.parseFloat(cells[col] ?? "");
-    if (!m || !(value > 0 && value < 25)) continue;
-    const asOf = `${m[3]}-${m[1]}-${m[2]}`;
-    if (!latest || asOf > latest.asOf) latest = { value, asOf };
-  }
-  return latest;
-}
-
 async function fetchText(url: string): Promise<string> {
   const res = await fetch(url, {
     headers: { "User-Agent": "TURBONOS/1.0" },
@@ -104,22 +79,12 @@ async function fetchText(url: string): Promise<string> {
   return res.text();
 }
 
-async function fetchTreasury5y(year: number): Promise<DatedValue | null> {
-  const current = parseTreasury5y(await fetchText(buildTreasuryCsvUrl(year)));
-  // Los primeros días de enero el archivo del año todavía no tiene ruedas.
-  return current ?? parseTreasury5y(await fetchText(buildTreasuryCsvUrl(year - 1)));
-}
-
 export async function fetchEmLiveData(todayISO: string): Promise<EmLiveData> {
-  const [embig, ust5y] = await Promise.allSettled([
-    fetchText(buildBcrpEmbigUrl(todayISO)).then(parseBcrpEmbig),
-    fetchTreasury5y(Number(todayISO.slice(0, 4))),
-  ]);
-  if (embig.status === "rejected") console.warn("[/api/em-comparables] EMBIG:", String(embig.reason));
-  if (ust5y.status === "rejected") console.warn("[/api/em-comparables] Treasury:", String(ust5y.reason));
-  return {
-    updatedAt: new Date().toISOString(),
-    embig: embig.status === "fulfilled" ? embig.value : {},
-    ust5y: ust5y.status === "fulfilled" ? ust5y.value : null,
-  };
+  let embig: EmLiveData["embig"] = {};
+  try {
+    embig = parseBcrpEmbig(await fetchText(buildBcrpEmbigUrl(todayISO)));
+  } catch (err) {
+    console.warn("[/api/em-comparables] EMBIG:", String(err));
+  }
+  return { updatedAt: new Date().toISOString(), embig };
 }

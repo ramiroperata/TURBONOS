@@ -1189,6 +1189,14 @@ export interface UstCurvePoint {
   yieldPct: number;
 }
 
+/** Curva par del Tesoro de EE.UU. con su procedencia. */
+export interface UstCurve {
+  points: UstCurvePoint[];
+  source: "US_TREASURY_OFFICIAL" | "STATIC_FALLBACK";
+  /** Rueda a la que corresponde la curva (YYYY-MM-DD). */
+  asOfDate: string;
+}
+
 export interface CorporateBondItem {
   ticker: string;
   tickerMEP?: string;
@@ -1277,8 +1285,6 @@ export type EmComparablePeer = EmPeerBase &
   );
 
 export interface EmComparablesFile {
-  /** Último Treasury a 5 años verificado, para cuando no responde la fuente en vivo. */
-  ust5y: { yieldPct: number; source: string; asOf: string };
   argentina: SovereignRatingInfo & EmbiQuote;
   peers: EmComparablePeer[];
   ratingAnchors: Array<{ rating: string; label: string; targetTirPct: number }>;
@@ -1295,8 +1301,6 @@ export interface EmLiveData {
   updatedAt: string;
   /** Último EMBIG publicado por código de serie del BCRP. */
   embig: Record<string, DatedValue>;
-  /** Treasury a 5 años, curva par (capitalización semestral). */
-  ust5y: DatedValue | null;
 }
 
 /** Dato con procedencia; live = llegó de la API en esta sesión. */
@@ -1405,8 +1409,7 @@ export interface MarketExtraApiResponse {
   caucion: CaucionRates;
   embiBps: number | null;
   embiSource: "argentinadatos" | "sovereign_derived";
-  ustCurve: UstCurvePoint[];
-  ustSource: "live" | "reference";
+  ust: UstCurve;
   corpQuotes: Record<string, MarketQuote>;
   corpSource: "data912" | "empty";
   ggalPctChange: number | null;

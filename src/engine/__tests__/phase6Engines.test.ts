@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
-import historyAnchorsData from "@/data/history_anchors.json";
+import { OLD_STATIC_UST } from "./fixtures/ustCurves";
 import remDefaultsData from "@/data/rem_defaults.json";
 import treasuryAuctionsData from "@/data/treasury_auctions.json";
 import { computeAuctionAnalytics } from "@/engine/auctionEngine";
@@ -39,7 +39,6 @@ import type {
   MarketQuote,
   RemDefaults,
   TreasuryAuction,
-  UstCurvePoint,
 } from "@/types/turbonos";
 
 const catalog = (bondsCatalogData as BondsCatalogFile).bonds;
@@ -47,7 +46,7 @@ const corpCatalog = (
   corporateBondsCatalogData as { bonds: CorporateBondItem[] }
 ).bonds;
 const auctions = (treasuryAuctionsData as { auctions: TreasuryAuction[] }).auctions;
-const ustCurve = (historyAnchorsData as { ustCurve: UstCurvePoint[] }).ustCurve;
+const ustCurve = OLD_STATIC_UST;
 const baseRem = remDefaultsData as RemDefaults;
 const globalScenario = createGlobalFromRem(baseRem);
 const VAL_DATE = "2026-12-18";

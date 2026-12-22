@@ -1,9 +1,4 @@
 {
-  "ust5y": {
-    "yieldPct": 4.86,
-    "source": "U.S. Treasury (curva par)",
-    "asOf": "2026-12-21"
-  },
   "argentina": {
     "ratings": {
       "sp": "B-",

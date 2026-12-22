@@ -15,6 +15,7 @@ import {
 } from "@/engine/ecosystemEngine";
 import { isValidIsoDate } from "@/lib/catalogValidation";
 import { BCRP_EMBIG_SERIES } from "@/lib/emLiveData";
+import { STATIC_UST_CURVE } from "@/lib/ustCurve";
 import type {
   CurveFitResult,
   EmComparablePeer,
@@ -68,7 +69,6 @@ const derivedPeer = (embiBps: number | null): EmComparablePeer => ({
 const liveData = (value: number, asOf: string): EmLiveData => ({
   updatedAt: "2026-12-21T12:00:00Z",
   embig: { SERIE: { value, asOf } },
-  ust5y: { value: 5, asOf: "2026-12-21" },
 });
 
 describe("ratingToNotch", () => {
@@ -216,7 +216,7 @@ describe("dataset de comparables EM", () => {
     } else {
       expect(BCRP_EMBIG_SERIES.map((s) => s.code)).toContain(p.embigSeries);
     }
-    expect(computeEmPeerRows([p], resolveUst5y(data.ust5y, null), null, null)[0].tir).not.toBeNull();
+    expect(computeEmPeerRows([p], resolveUst5y(STATIC_UST_CURVE), null, null)[0].tir).not.toBeNull();
   });
 });
 
@@ -240,8 +240,13 @@ describe("TIR y EMBI con procedencia", () => {
 
   it("el vivo reemplaza al guardado y arrastra su fuente y fecha", () => {
     const live = liveData(180, "2026-12-18");
-    const ust = resolveUst5y(data.ust5y, live);
-    expect(ust).toMatchObject({ value: 5, asOf: "2026-12-21", live: true });
+    const ust = resolveUst5y({
+      points: [{ years: 3, label: "3Y", yieldPct: 4.9 }, { years: 7, label: "7Y", yieldPct: 5.1 }],
+      source: "US_TREASURY_OFFICIAL",
+      asOfDate: "2026-12-21",
+    });
+    expect(ust).toMatchObject({ asOf: "2026-12-21", live: true });
+    expect(ust.value).toBeCloseTo(5, 10);
     const [row] = computeEmPeerRows([derivedPeer(200)], ust, live, null);
     expect(row.embi).toEqual({ value: 180, asOf: "2026-12-18", source: "BCRP (EMBIG)", live: true });
     expect(row.tir?.value).toBeCloseTo(semiannualToTeaPct(6.8), 10);
@@ -252,6 +257,6 @@ describe("TIR y EMBI con procedencia", () => {
     const stored = { value: 200, asOf: "2026-12-17", source: "Fuente EMBI", live: false };
     expect(resolveEmbi(derivedPeer(200), null)).toEqual(stored);
     expect(resolveEmbi(derivedPeer(200), liveData(180, "2026-12-10"))).toEqual(stored);
-    expect(resolveUst5y(data.ust5y, null)).toMatchObject({ asOf: data.ust5y.asOf, live: false });
+    expect(resolveUst5y(STATIC_UST_CURVE)).toMatchObject({ asOf: STATIC_UST_CURVE.asOfDate, live: false });
   });
 });

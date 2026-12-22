@@ -23,7 +23,7 @@ import type {
   ProvincialBondItem,
   UsdPriceBasis,
   UsdYieldConvention,
-  UstCurvePoint,
+  UstCurve,
 } from "@/types/turbonos";
 import { oneWayCostBps } from "@/engine/executionEngine";
 import {
@@ -38,6 +38,7 @@ import { HistoricalYieldChart } from "./HistoricalYieldChart";
 import { SovereignSignalsPanel } from "./SovereignSignalsPanel";
 import { DistressedPanel } from "./RiskPanels";
 import { CouponCutBadge } from "./CouponCut";
+import { UstCurveNote } from "./UstCurveNote";
 
 interface FamilyMonitorViewProps {
   family: FamilyKey;
@@ -53,7 +54,7 @@ interface FamilyMonitorViewProps {
   onToggleFavorite: (ticker: string) => void;
   tamarSpotTNA: number;
   caucion1dTna?: number | null;
-  ustCurve?: UstCurvePoint[];
+  ust: UstCurve;
   ustSpreads?: Record<string, { ustYieldPct: number; spreadOverUstBps: number }>;
   /** Z-spread sobre la curva UST cero cupón, en pb. */
   zSpreads?: Record<string, number>;
@@ -107,7 +108,7 @@ export function FamilyMonitorView({
   onToggleFavorite,
   tamarSpotTNA,
   caucion1dTna,
-  ustCurve,
+  ust,
   ustSpreads,
   zSpreads,
   corporateRows,
@@ -258,6 +259,7 @@ export function FamilyMonitorView({
           <div>
             <h2 className="text-sm font-bold text-[var(--ink-primary)]">Obligaciones Negociables (ONs)</h2>
             <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{headline}</p>
+            <UstCurveNote ust={ust} />
           </div>
           <div className="flex items-center gap-2">
             <div
@@ -679,6 +681,7 @@ export function FamilyMonitorView({
           </div>
 
           <div className="overflow-x-auto xl:col-span-7">
+            {(family === "SOBERANOS" || family === "BOPREAL") && <UstCurveNote ust={ust} className="mb-1.5" />}
             <table className="w-full min-w-[680px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
@@ -1284,7 +1287,7 @@ export function FamilyMonitorView({
       {family === "SOBERANOS" && sovSubTab === "risk" && (
         <DistressedPanel
           valuations={valuations}
-          ustCurve={ustCurve}
+          ust={ust}
           sovereignNyCurve={analytics.sovereignNyCurve}
           onSelectBond={onSelectBond}
         />
