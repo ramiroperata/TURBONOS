@@ -51,7 +51,8 @@ function amountText(info: CouponCutInfo): string {
 
 function lagText(info: CouponCutInfo): string {
   const { kind, days, isDefault } = info.recordLag;
-  if (isDefault) return "el día hábil anterior al pago";
+  if (isDefault || (kind === "bdays" && days === 1)) return "el día hábil anterior al pago";
+  if (kind === "calendar" && days === 1) return "el día corrido anterior al pago contractual";
   return kind === "calendar"
     ? `${days} días corridos antes del pago contractual`
     : `${days} días hábiles antes del pago`;

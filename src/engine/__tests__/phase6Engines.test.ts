@@ -226,15 +226,15 @@ describe("ecosystemEngine — UST, ONs & ROFEX", () => {
 
     const corpRows = computeCorporateBondsRows({
       catalog: corpCatalog.slice(0, 3),
-      corpQuotes: { YMCHD: makeQuote("YMCHD", 102) },
+      corpQuotes: { YMCXD: makeQuote("YMCXD", 102) },
       ustCurve,
       usdPriceBasis: "mep",
       usdYieldConvention: "tea",
       valuationDateISO: VAL_DATE,
     });
-    const ymcho = corpRows.find((r) => r.item.ticker === "YMCHO")!;
-    expect(ymcho.impliedTirTeaPct).toBeGreaterThan(5);
-    expect(ymcho.spreadOverUstBps).not.toBeNull();
+    const ymcxo = corpRows.find((r) => r.item.ticker === "YMCXO")!;
+    expect(ymcxo.impliedTirTeaPct).toBeGreaterThan(5);
+    expect(ymcxo.spreadOverUstBps).not.toBeNull();
   });
 
   it("computes exact synthetic USD yield and ROFEX vs DL arbitrage bps", () => {

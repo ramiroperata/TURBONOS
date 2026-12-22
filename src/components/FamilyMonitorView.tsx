@@ -21,6 +21,7 @@ import type {
   HistoryApiResponse,
   MarketQuote,
   ProvincialBondItem,
+  RetiredCorporateBond,
   UsdPriceBasis,
   UsdYieldConvention,
   UstCurve,
@@ -30,6 +31,7 @@ import {
   formatCompactVolume,
   formatDateAR,
   formatMoney,
+  formatMonthLabel,
   formatNumberAR,
   formatPct,
 } from "@/lib/format";
@@ -59,6 +61,8 @@ interface FamilyMonitorViewProps {
   /** Z-spread sobre la curva UST cero cupón, en pb. */
   zSpreads?: Record<string, number>;
   corporateRows?: CorporateBondRow[];
+  /** ONs vencidas o rescatadas: se listan aparte, fuera de la tabla y del gráfico. */
+  retiredCorporates?: RetiredCorporateBond[];
   historyData?: HistoryApiResponse | null;
   executionCosts?: ExecutionCostConfig;
   /** Canje CCL/MEP en % (para avisar cuando se compara en MEP con canje alto). */
@@ -112,6 +116,7 @@ export function FamilyMonitorView({
   ustSpreads,
   zSpreads,
   corporateRows,
+  retiredCorporates = [],
   historyData,
   executionCosts,
   canjePct = null,
@@ -251,7 +256,10 @@ export function FamilyMonitorView({
         x: Number(r.modifiedDuration!.toFixed(2)),
         y: Number((usdYieldConvention === "sa" ? r.impliedTirSaPct! : r.impliedTirTeaPct!).toFixed(2)),
         ust: r.spreadOverUstBps,
-      }));
+        baseTicker: r.item.ticker,
+      }))
+      // Una ON en su último pago puede dar TIR negativa y aplastar la escala: queda solo en la tabla.
+      .filter((d) => d.y > 0);
 
     return (
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
@@ -346,7 +354,14 @@ export function FamilyMonitorView({
                       );
                     }}
                   />
-                  <Scatter name="ONs" data={scatterData} fill="var(--brand-accent)" isAnimationActive={false} />
+                  <Scatter
+                    name="ONs"
+                    data={scatterData}
+                    fill="var(--brand-accent)"
+                    isAnimationActive={false}
+                    cursor="pointer"
+                    onClick={(_, index) => onSelectBond(scatterData[index].baseTicker)}
+                  />
                 </ScatterChart>
               </ResponsiveContainer>
             ) : (
@@ -375,8 +390,16 @@ export function FamilyMonitorView({
                 {rows.map((r) => {
                   const tir = usdYieldConvention === "sa" ? r.impliedTirSaPct : r.impliedTirTeaPct;
                   return (
-                    <tr key={r.item.ticker} className="hover:bg-[var(--surface-hover)]">
-                      <td className="py-2 pl-2 pr-2 font-bold text-[var(--ink-primary)]">{r.displayTicker}</td>
+                    <tr
+                      key={r.item.ticker}
+                      onClick={() => onSelectBond(r.item.ticker)}
+                      className="cursor-pointer hover:bg-[var(--surface-hover)]"
+                    >
+                      <td className="py-2 pl-2 pr-2 font-bold text-[var(--ink-primary)]">
+                        <button type="button" aria-label={`Ver detalle de ${r.displayTicker}`} className="cursor-pointer hover:underline">
+                          {r.displayTicker}
+                        </button>
+                      </td>
                       <td className="px-2 py-2 font-sans text-[var(--ink-secondary)]">
                         <div>{r.item.issuer}</div>
                         <div className="text-[10px] text-[var(--ink-muted)]">{r.item.sector}</div>
@@ -409,6 +432,22 @@ export function FamilyMonitorView({
             </table>
           </div>
         </div>
+        {retiredCorporates.length > 0 && (
+          <details id="retired-corporates" className="border-t border-[var(--border-hairline)] px-5 py-3 text-xs">
+            <summary className="cursor-pointer font-semibold text-[var(--ink-secondary)]">
+              Vencidas o rescatadas ({retiredCorporates.length})
+            </summary>
+            <ul className="mt-2 space-y-1 text-[var(--ink-muted)]">
+              {retiredCorporates.map((r) => (
+                <li key={r.ticker}>
+                  <span className="font-mono font-semibold text-[var(--ink-secondary)]">{r.ticker}</span> · {r.issuer} ·{" "}
+                  {r.status === "REDEEMED" ? "rescatada" : "vencida"}{" "}
+                  {r.endedOn.length === 10 ? `el ${formatDateAR(r.endedOn)}` : `en ${formatMonthLabel(r.endedOn)}`} · {r.source}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </section>
     );
   }

@@ -1355,6 +1355,22 @@ export interface EmBucketSummary {
   ratingsAsOf: string;
 }
 
+/** ON que ya no está en circulación: se informa, no se valúa. */
+export interface RetiredCorporateBond {
+  ticker: string;
+  issuer: string;
+  status: "MATURED" | "REDEEMED";
+  /** YYYY-MM-DD, o YYYY-MM si la fuente no informa el día. */
+  endedOn: string;
+  source: string;
+}
+
+export interface CorporateBondsFile {
+  _metadata?: Record<string, unknown>;
+  bonds: CorporateBondItem[];
+  retired?: RetiredCorporateBond[];
+}
+
 export interface CorporateBondRow {
   item: CorporateBondItem;
   displayTicker: string;

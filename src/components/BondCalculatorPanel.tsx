@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Calculator,
   LineChart as LineChartIcon,
@@ -71,6 +71,8 @@ interface BondCalculatorPanelProps {
   initialSpecies?: CalculatorSpecies;
   layout?: "drawer" | "page";
   onSelectBond: (ticker: string) => void;
+  /** Reemplaza la tarjeta de diagnóstico DCF (las ONs no se comparan contra el VP soberano). */
+  diagnosticCard?: ReactNode;
 }
 
 const SPECIES_LABELS: Record<CalculatorSpecies, string> = {
@@ -184,6 +186,7 @@ function BondCalculatorInner({
   initialSpecies,
   layout = "drawer",
   onSelectBond,
+  diagnosticCard,
 }: BondCalculatorPanelProps) {
   const { bond } = valuation;
   const availableSpecies = useMemo(() => getAvailableSpecies(bond), [bond]);
@@ -486,56 +489,58 @@ function BondCalculatorInner({
         </div>
 
         {/* Card 3: Valor relativo & DCF */}
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              Diagnóstico DCF
-            </span>
-            {spreadVsCurveBps !== null && (
-              <span
-                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
-                  spreadVsCurveBps > 5
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                    : spreadVsCurveBps < -5
-                      ? "border-rose-200 bg-rose-50 text-rose-800"
-                      : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)]"
-                }`}
-              >
-                vs Curva {spreadVsCurveBps > 0 ? "+" : ""}
-                {Math.round(spreadVsCurveBps)} pb
+        {diagnosticCard ?? (
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                Diagnóstico DCF
               </span>
-            )}
-          </div>
-          <div className="mt-1.5 grid grid-cols-2 gap-2 text-xs">
-            <div>
-              <div className="text-[10px] text-[var(--ink-muted)]">VP Modelo</div>
-              <div className="font-mono font-bold tabular-nums text-[var(--ink-primary)]">
-                {formatMoney(
-                  valuation.presentValue,
-                  valuation.displayCurrency
-                )}
+              {spreadVsCurveBps !== null && (
+                <span
+                  className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                    spreadVsCurveBps > 5
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : spreadVsCurveBps < -5
+                        ? "border-rose-200 bg-rose-50 text-rose-800"
+                        : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)]"
+                  }`}
+                >
+                  vs Curva {spreadVsCurveBps > 0 ? "+" : ""}
+                  {Math.round(spreadVsCurveBps)} pb
+                </span>
+              )}
+            </div>
+            <div className="mt-1.5 grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <div className="text-[10px] text-[var(--ink-muted)]">VP Modelo</div>
+                <div className="font-mono font-bold tabular-nums text-[var(--ink-primary)]">
+                  {formatMoney(
+                    valuation.presentValue,
+                    valuation.displayCurrency
+                  )}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-[var(--ink-muted)]">Edge Long / Ask</div>
+                <div
+                  className={`font-mono font-bold tabular-nums ${
+                    valuation.isExecutableArbitrage
+                      ? "text-emerald-700"
+                      : "text-[var(--ink-muted)]"
+                  }`}
+                >
+                  {valuation.longEdgePct !== null
+                    ? formatPct(valuation.longEdgePct, 2, true)
+                    : "—"}
+                </div>
               </div>
             </div>
-            <div>
-              <div className="text-[10px] text-[var(--ink-muted)]">Edge Long / Ask</div>
-              <div
-                className={`font-mono font-bold tabular-nums ${
-                  valuation.isExecutableArbitrage
-                    ? "text-emerald-700"
-                    : "text-[var(--ink-muted)]"
-                }`}
-              >
-                {valuation.longEdgePct !== null
-                  ? formatPct(valuation.longEdgePct, 2, true)
-                  : "—"}
-              </div>
+            <div className="mt-1 font-mono text-[10px] text-[var(--ink-muted)]">
+              Desc. {formatPct(valuation.effectiveDiscountRateTEA, 2)} TEA · Vto.{" "}
+              {formatDateAR(bond.maturityDate)}
             </div>
           </div>
-          <div className="mt-1 font-mono text-[10px] text-[var(--ink-muted)]">
-            Desc. {formatPct(valuation.effectiveDiscountRateTEA, 2)} TEA · Vto.{" "}
-            {formatDateAR(bond.maturityDate)}
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Percentil 1A y VaR 95% vs GGAL */}

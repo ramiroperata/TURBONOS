@@ -8,7 +8,7 @@ import type {
   BaseCashFlow,
   BondCatalogItem,
   BondsCatalogFile,
-  CorporateBondItem,
+  CorporateBondsFile,
   ProvincialBondItem,
 } from "@/types/turbonos";
 
@@ -196,7 +196,8 @@ describe("validador compartido (src/lib/catalogValidation.ts)", () => {
     const report = validateAllCatalogs({
       sovereign: sovereigns,
       provincial: provincialesData as ProvincialBondItem[],
-      corporate: (corporateData as { bonds: CorporateBondItem[] }).bonds,
+      corporate: (corporateData as CorporateBondsFile).bonds,
+      retiredCorporate: (corporateData as CorporateBondsFile).retired,
     });
     expect(report.errors).toEqual([]);
     expect(report.sovereignCount).toBe(sovereigns.length);

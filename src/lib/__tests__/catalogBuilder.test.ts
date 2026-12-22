@@ -22,6 +22,7 @@ import type {
   BondCatalogItem,
   BondsCatalogFile,
   CorporateBondItem,
+  CorporateBondsFile,
   PrimaryAuctionCall,
   ProvincialBondItem,
 } from "@/types/turbonos";
@@ -256,7 +257,7 @@ describe("plantilla, lectura de specs y formato de archivos", () => {
     const read = (f: string) => fs.readFileSync(path.join(dir, f), "utf8");
     expect(serializeCatalogJson(catalog)).toBe(read("bonds_catalog.json"));
     expect(serializeCatalogJson(provinciales)).toBe(read("provinciales_catalog.json"));
-    expect(serializeCorporateCatalog(corporateData as { _metadata?: Record<string, unknown>; bonds: CorporateBondItem[] })).toBe(
+    expect(serializeCorporateCatalog(corporateData as CorporateBondsFile)).toBe(
       read("corporate_bonds_catalog.json")
     );
   });

@@ -27,7 +27,7 @@ import type {
   BondType,
   CurveCalibrationReport,
   BondCatalogItem,
-  CorporateBondItem,
+  CorporateBondsFile,
   DiscountCurveMode,
   ExecutionCostConfig,
   FamilyKey,
@@ -60,7 +60,7 @@ import { getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
 import { buildQuoteQualityMap } from "@/lib/quoteMid";
 import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
-import { corporateBondsWithSchedule } from "@/lib/corporateBonds";
+import { CORPORATE_SUBTYPE, corporateBondsWithSchedule, isCorporateMatured, listRetiredCorporates } from "@/lib/corporateBonds";
 import treasuryAuctionsData from "@/data/treasury_auctions.json";
 import outstandingUsdData from "@/data/outstanding_usd.json";
 import rofexDefaultsData from "@/data/rofex_defaults.json";
@@ -136,6 +136,7 @@ import { CopyCatalogTemplateButton } from "./CopyCatalogTemplateButton";
 import { GlobalScenarioPanel } from "./GlobalScenarioPanel";
 import { ValuationTable } from "./ValuationTable";
 import { BondDetailDrawer } from "./BondDetailDrawer";
+import { CorporateBondDrawer } from "./CorporateBondDrawer";
 import { UpsideComparisonChart } from "./Charts";
 import { DailyHeatmapPanel, MarketPulseBar } from "./MarketPulseBar";
 import { FamilyMonitorView } from "./FamilyMonitorView";
@@ -179,9 +180,8 @@ const ROFEX_FALLBACK: RofexApiResponse = {
 };
 
 const PROVINCIALES_CATALOG = provincialesCatalogData as ProvincialBondItem[];
-const CORPORATE_BONDS_CATALOG = (
-  corporateBondsCatalogData as { bonds: CorporateBondItem[] }
-).bonds;
+const CORPORATE_BONDS_FILE = corporateBondsCatalogData as CorporateBondsFile;
+const CORPORATE_BONDS_CATALOG = CORPORATE_BONDS_FILE.bonds;
 /** ONs con cronograma verificado: las únicas que se pueden cargar en Cartera. */
 const CORPORATE_PORTFOLIO_CATALOG = corporateBondsWithSchedule(CORPORATE_BONDS_CATALOG);
 const TREASURY_AUCTIONS = (
@@ -1014,6 +1014,11 @@ export function TurbonosApp({
     ]
   );
 
+  const retiredCorporates = useMemo(
+    () => listRetiredCorporates(CORPORATE_BONDS_CATALOG, CORPORATE_BONDS_FILE.retired ?? [], valuationDateISO),
+    [valuationDateISO]
+  );
+
   // Cartera suma las ONs a los soberanos; el resto de las vistas sigue con su propio catálogo.
   const portfolioUniverse = useMemo(() => {
     const corpQuotes = marketExtra?.corpQuotes ?? {};
@@ -1095,6 +1100,19 @@ export function TurbonosApp({
         : null,
     [valuations, selectedTicker]
   );
+
+  const corporateValuations = useMemo(
+    () =>
+      portfolioUniverse.valuations.filter(
+        (v) => v.bond.subType === CORPORATE_SUBTYPE && !isCorporateMatured(v.bond, valuationDateISO)
+      ),
+    [portfolioUniverse, valuationDateISO]
+  );
+  const selectedCorporate = useMemo(() => {
+    const valuation = corporateValuations.find((v) => v.bond.ticker === selectedTicker);
+    const row = corporateRows.find((r) => r.item.ticker === selectedTicker);
+    return valuation && row ? { valuation, row } : null;
+  }, [corporateValuations, corporateRows, selectedTicker]);
 
   const headerCerValue = macroData?.cer.value ?? effectiveRem.cerCurrent;
   const headerCerDate =
@@ -1932,6 +1950,7 @@ export function TurbonosApp({
               ustSpreads={ustSpreads}
               zSpreads={zSpreads}
               corporateRows={corporateRows}
+              retiredCorporates={retiredCorporates}
               historyData={historyData}
               executionCosts={executionCosts}
               canjePct={liveFx.canjePct}
@@ -1985,10 +2004,29 @@ export function TurbonosApp({
         onCreateAlert={handleCreateAlertForTicker}
       />
 
+      {selectedCorporate && (
+        <CorporateBondDrawer
+          row={selectedCorporate.row}
+          valuation={selectedCorporate.valuation}
+          catalog={corporateValuations.map((v) => v.bond)}
+          quotes={portfolioUniverse.quotes}
+          ust={ust}
+          rem={effectiveRem}
+          globalScenario={globalScenario}
+          liveFx={liveFx}
+          usdPriceBasis={usdPriceBasis}
+          usdYieldConvention={usdYieldConvention}
+          onChangeUsdYieldConvention={setUsdYieldConvention}
+          valuationDateISO={valuationDateISO}
+          onSelectBond={setSelectedTicker}
+          onClose={() => setSelectedTicker(null)}
+        />
+      )}
+
       {/* Command Palette (Cmd+K / Ctrl+K) */}
       <CommandPalette
         isOpen={isCmdkOpen}
-        valuations={valuations}
+        valuations={[...valuations, ...corporateValuations]}
         onClose={() => setIsCmdkOpen(false)}
         onSelectBond={(ticker) => {
           setSelectedTicker(ticker);
