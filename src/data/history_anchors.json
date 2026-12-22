@@ -1,6 +1,6 @@
 {
   "_metadata": {
-    "description": "Anclas históricas de referencia (1A), curva UST de respaldo (par oficial del Tesoro de EE.UU. a la fecha ustCurveAsOf), futuros ROFEX base y volumen promedio 20 ruedas para bootstrap cuando el KV/Cron aún no acumuló 252 ruedas.",
+    "description": "Referencias estáticas: curva UST de respaldo (par oficial del Tesoro de EE.UU. a la fecha ustCurveAsOf), futuros ROFEX base y volumen promedio de 20 ruedas por familia mientras no haya cierres guardados suficientes.",
     "ggalNote": "VaR 95% diario de referencia para GGAL (-4,2%)."
   },
   "ggalVar95DailyPct": -4.2,
@@ -45,37 +45,5 @@
     "DUAL": 42000,
     "BOPREAL": 31000,
     "AL30": 320000
-  },
-  "tickerAnchors": {
-    "AL30": { "minY": 6.98, "maxY": 20.58, "dailyVolPct": 1.85, "avgVol20dArsM": 320000 },
-    "GD30": { "minY": 6.4, "maxY": 18.9, "dailyVolPct": 1.65, "avgVol20dArsM": 48000 },
-    "AL35": { "minY": 7.6, "maxY": 18.2, "dailyVolPct": 2.15, "avgVol20dArsM": 41000 },
-    "GD35": { "minY": 7.2, "maxY": 17.5, "dailyVolPct": 2.05, "avgVol20dArsM": 32000 },
-    "AE38": { "minY": 7.8, "maxY": 18.8, "dailyVolPct": 2.0, "avgVol20dArsM": 19000 },
-    "GD38": { "minY": 7.3, "maxY": 17.6, "dailyVolPct": 1.9, "avgVol20dArsM": 14000 },
-    "AL41": { "minY": 7.7, "maxY": 17.9, "dailyVolPct": 2.25, "avgVol20dArsM": 12000 },
-    "GD41": { "minY": 7.3, "maxY": 17.1, "dailyVolPct": 2.15, "avgVol20dArsM": 15000 },
-    "GD46": { "minY": 7.9, "maxY": 18.4, "dailyVolPct": 2.3, "avgVol20dArsM": 8500 },
-    "BPOA7": { "minY": -0.5, "maxY": 9.8, "dailyVolPct": 0.9, "avgVol20dArsM": 11000 },
-    "BPOB7": { "minY": 0.2, "maxY": 11.2, "dailyVolPct": 1.1, "avgVol20dArsM": 9500 },
-    "BPOA8": { "minY": 7.1, "maxY": 15.6, "dailyVolPct": 1.5, "avgVol20dArsM": 6200 },
-    "BPOB8": { "minY": 7.6, "maxY": 16.4, "dailyVolPct": 1.6, "avgVol20dArsM": 5100 },
-    "T15E7": { "minY": 1.65, "maxY": 3.4, "dailyVolPct": 0.35, "avgVol20dArsM": 52000 },
-    "S29E7": { "minY": 1.72, "maxY": 3.45, "dailyVolPct": 0.4, "avgVol20dArsM": 56000 },
-    "S16A7": { "minY": 1.85, "maxY": 3.6, "dailyVolPct": 0.52, "avgVol20dArsM": 38000 },
-    "T30J7": { "minY": 1.92, "maxY": 3.7, "dailyVolPct": 0.65, "avgVol20dArsM": 21000 },
-    "S31G7": { "minY": 1.98, "maxY": 3.85, "dailyVolPct": 0.72, "avgVol20dArsM": 41000 },
-    "TZXM7": { "minY": 3.2, "maxY": 11.4, "dailyVolPct": 0.85, "avgVol20dArsM": 24000 },
-    "TZX27": { "minY": 4.1, "maxY": 12.6, "dailyVolPct": 1.05, "avgVol20dArsM": 28000 },
-    "TZXO7": { "minY": 4.9, "maxY": 13.5, "dailyVolPct": 1.25, "avgVol20dArsM": 19000 },
-    "TX28": { "minY": 5.4, "maxY": 14.2, "dailyVolPct": 1.55, "avgVol20dArsM": 22000 },
-    "DICP": { "minY": 6.2, "maxY": 15.1, "dailyVolPct": 2.1, "avgVol20dArsM": 17000 },
-    "TMF27": { "minY": 24.5, "maxY": 42.0, "dailyVolPct": 0.65, "avgVol20dArsM": 14000 },
-    "M10Y7": { "minY": 25.0, "maxY": 43.2, "dailyVolPct": 0.75, "avgVol20dArsM": 18000 },
-    "TXMJ8": { "minY": 26.5, "maxY": 45.0, "dailyVolPct": 1.35, "avgVol20dArsM": 12000 },
-    "TMVE8": { "minY": 25.5, "maxY": 44.0, "dailyVolPct": 1.45, "avgVol20dArsM": 9000 },
-    "D31M7": { "minY": 1.5, "maxY": 12.8, "dailyVolPct": 1.1, "avgVol20dArsM": 23000 },
-    "TZV27": { "minY": 2.2, "maxY": 13.9, "dailyVolPct": 1.35, "avgVol20dArsM": 18000 },
-    "D30N7": { "minY": 3.0, "maxY": 14.5, "dailyVolPct": 1.45, "avgVol20dArsM": 15000 }
   }
 }

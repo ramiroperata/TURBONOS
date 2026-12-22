@@ -1085,7 +1085,10 @@ export interface HistoricalPoint {
   yieldPct: number | null;
   spreadVsCurveBps: number | null;
   volumeArsM: number | null;
-  /** false = punto simulado (serie de referencia), no es un dato de mercado. undefined = real. */
+  /**
+   * false = precio en vivo de hoy, todavía sin guardar como cierre: se dibuja, pero no entra
+   * en percentil, VaR ni volumen. undefined o true = rueda guardada.
+   */
   isReal?: boolean;
 }
 
@@ -1102,8 +1105,8 @@ export interface BondHistoryStats {
   avgVolume20dArsM: number | null;
   relativeVolume20d: number | null;
   sparkline: number[];
-  source: "kv_cron" | "local_store" | "reference_seed";
-  /** Cantidad de ruedas reales (snapshots) usadas para percentil, VaR y volumen relativo. */
+  source: "kv_cron" | "local_store" | "none";
+  /** Cantidad de ruedas guardadas (snapshots) usadas para percentil, VaR y volumen relativo. */
   realPoints: number;
 }
 
@@ -1127,7 +1130,7 @@ export interface DailyMarketSnapshot {
 }
 
 export interface HistoryApiResponse {
-  backend: "kv_cron" | "local_store" | "reference_seed";
+  backend: "kv_cron" | "local_store" | "none";
   snapshotDays: number;
   updatedAt: string;
   ggalVar95DailyPct: number;
@@ -1942,6 +1945,8 @@ export interface SignalThresholds {
   mepDispersionGoPct: number;
   /** Spread TEA del activo vs caución (pp) para apalancarse. */
   leverageSpreadGoPct: number;
+  /** Ventaja total mínima (%) para rotar entre tasa fija y CER o dólar linked. */
+  rotationMinEdgePct: number;
 }
 
 export interface SensitivityBand {

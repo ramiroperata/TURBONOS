@@ -14,13 +14,15 @@ import {
 import type {
   BondHistoryStats,
   HistoricalPoint,
-  HistoryApiResponse,
   HistoryRange,
   YieldUnit,
 } from "@/types/turbonos";
-import { sliceSeriesByRange } from "@/engine/historyEngine";
+import { MIN_REAL_POINTS_FOR_STATS, sliceSeriesByRange, splitSeriesAtGaps } from "@/engine/historyEngine";
 import { teaToUnit, unitToTea } from "@/engine/yieldDisplay";
 import { formatNumberAR, formatShortDateAR } from "@/lib/format";
+
+const DAY_MS = 86_400_000;
+const isoOfTs = (ts: number) => new Date(ts).toISOString().slice(0, 10);
 
 const LINE_COLORS = ["var(--ink-primary)", "#2563EB", "#0D9488", "#D97706"];
 
@@ -30,8 +32,6 @@ interface HistoricalYieldChartProps {
   defaultSelected?: string[];
   seriesByTicker: Record<string, HistoricalPoint[]>;
   statsByTicker?: Record<string, BondHistoryStats>;
-  backend: HistoryApiResponse["backend"];
-  snapshotDays: number;
   metricLabel: string;
   /** Unidad en que está guardada la serie y unidad en que se muestra. */
   storedUnit?: YieldUnit;
@@ -46,8 +46,6 @@ export function HistoricalYieldChart({
   defaultSelected,
   seriesByTicker,
   statsByTicker,
-  backend,
-  snapshotDays,
   metricLabel,
   storedUnit = "tea",
   displayUnit = storedUnit,
@@ -82,33 +80,61 @@ export function HistoricalYieldChart({
     });
   };
 
-  const chartData = useMemo(() => {
-    const byDate = new Map<string, Record<string, string | number | null>>();
+  const { chartData, storedCount, lines } = useMemo(() => {
+    // Todos los bonos comparten la misma ventana, que termina en el último dato disponible.
+    const endISO = activeTickers
+      .flatMap((tk) => (seriesByTicker[tk] ?? []).slice(-1).map((p) => p.date))
+      .sort()
+      .pop();
+    const byDate = new Map<string, { date: string; ts: number } & Record<string, string | number | null>>();
+    const counts: number[] = [];
+    // Una línea por tramo sin huecos: los días que faltan no se unen.
+    const lines: Array<{ key: string; ticker: string; points: number }> = [];
     for (const tk of activeTickers) {
-      const sliced = sliceSeriesByRange(seriesByTicker[tk] ?? [], range);
-      for (const pt of sliced) {
-        const row = byDate.get(pt.date) ?? { date: pt.date };
-        const shownYield =
-          pt.yieldPct === null || storedUnit === displayUnit
-            ? pt.yieldPct
-            : teaToUnit(unitToTea(pt.yieldPct, storedUnit), displayUnit);
-        row[tk] = mode === "yield" ? shownYield : pt.spreadVsCurveBps;
-        byDate.set(pt.date, row);
-      }
+      const sliced = sliceSeriesByRange(seriesByTicker[tk] ?? [], range, endISO);
+      counts.push(sliced.filter((p) => p.isReal !== false).length);
+      splitSeriesAtGaps(sliced).forEach((segment, i) => {
+        const key = `${tk}#${i}`;
+        lines.push({ key, ticker: tk, points: segment.length });
+        for (const pt of segment) {
+          const row = byDate.get(pt.date) ?? { date: pt.date, ts: Date.parse(`${pt.date}T12:00:00Z`) };
+          const shownYield =
+            pt.yieldPct === null || storedUnit === displayUnit
+              ? pt.yieldPct
+              : teaToUnit(unitToTea(pt.yieldPct, storedUnit), displayUnit);
+          const value = mode === "yield" ? shownYield : pt.spreadVsCurveBps;
+          row[tk] = value;
+          row[key] = value;
+          byDate.set(pt.date, row);
+        }
+      });
     }
-    return Array.from(byDate.values()).sort((a, b) =>
-      String(a.date).localeCompare(String(b.date))
-    );
+    return {
+      chartData: Array.from(byDate.values()).sort((a, b) => a.ts - b.ts),
+      lines,
+      storedCount: { min: Math.min(...counts), max: Math.max(...counts) },
+    };
   }, [activeTickers, seriesByTicker, range, mode, storedUnit, displayUnit]);
 
-  const provenanceText =
-    backend === "kv_cron" && snapshotDays > 0
-      ? `KV · ${snapshotDays} rueda${snapshotDays === 1 ? "" : "s"}`
-      : backend === "local_store" && snapshotDays > 0
-        ? `Local · ${snapshotDays} rueda${snapshotDays === 1 ? "" : "s"}`
-        : "Simulada · no es dato real";
+  // Eje de tiempo real: un hueco en la historia se ve como hueco, no se comprime.
+  const timeTicks = useMemo(() => {
+    if (chartData.length === 0) return [];
+    const first = chartData[0].ts;
+    const last = chartData[chartData.length - 1].ts;
+    const steps = Math.max(1, Math.min(5, Math.round((last - first) / DAY_MS)));
+    const ticks = Array.from({ length: steps + 1 }, (_, i) =>
+      first + Math.round(((last - first) * i) / steps / DAY_MS) * DAY_MS
+    );
+    return Array.from(new Set(ticks));
+  }, [chartData]);
 
-  if (tickers.length === 0 || chartData.length === 0) return null;
+  if (tickers.length === 0) return null;
+
+  const { min: minCount, max: maxCount } = storedCount;
+  const provenanceText =
+    maxCount === 0
+      ? "Sin ruedas guardadas"
+      : `${minCount === maxCount ? maxCount : `${minCount} a ${maxCount}`} rueda${maxCount === 1 ? "" : "s"} guardada${maxCount === 1 ? "" : "s"}`;
 
   return (
     <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5 space-y-3">
@@ -118,15 +144,11 @@ export function HistoricalYieldChart({
             {title}
           </h3>
           <span
-            title={
-              snapshotDays > 0
-                ? "Combina snapshots diarios persistidos con base calibrada 1A hasta completar 252 ruedas."
-                : "Serie simulada de referencia: se dibuja para orientar, pero no son precios reales. Percentil y VaR se activan cuando el Cron diario acumule 20 ruedas reales."
-            }
+            title="Cierres diarios guardados por la app y, donde faltan, cierres históricos de Data912. El último punto puede ser el precio en vivo de hoy. No hay datos simulados: los días sin dato quedan vacíos."
             className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${
-              backend === "kv_cron" && snapshotDays >= 20
+              minCount >= MIN_REAL_POINTS_FOR_STATS
                 ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                : snapshotDays === 0
+                : maxCount === 0
                   ? "border-amber-300 bg-amber-50 text-amber-800"
                   : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]"
             }`}
@@ -211,8 +233,7 @@ export function HistoricalYieldChart({
       {/* Leyenda rápida con último valor */}
       <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums">
         {activeTickers.map((tk, idx) => {
-          const lastPt = chartData[chartData.length - 1];
-          const val = lastPt?.[tk];
+          const val = chartData.findLast((row) => typeof row[tk] === "number")?.[tk];
           const stats = statsByTicker?.[tk];
           return (
             <span key={tk} className="inline-flex items-center gap-1.5 text-[var(--ink-secondary)]">
@@ -221,12 +242,14 @@ export function HistoricalYieldChart({
                 style={{ backgroundColor: LINE_COLORS[idx % LINE_COLORS.length] }}
               />
               <strong className="text-[var(--ink-primary)]">{tk}</strong>
-              {typeof val === "number" && (
+              {typeof val === "number" ? (
                 <span>
                   {mode === "yield"
                     ? `${formatNumberAR(val, 2)}%`
                     : `${val >= 0 ? "+" : ""}${Math.round(val)} pb`}
                 </span>
+              ) : (
+                <span className="text-[var(--ink-muted)]">sin datos</span>
               )}
               {mode === "yield" && stats?.percentile1Y !== null && stats?.percentile1Y !== undefined && (
                 <span className="text-[10px] text-[var(--ink-muted)]">
@@ -238,81 +261,91 @@ export function HistoricalYieldChart({
         })}
       </div>
 
-      <div className="h-[230px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart
-            data={chartData}
-            margin={{ top: 8, right: 16, left: -8, bottom: 2 }}
-          >
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-hairline)" />
-            <XAxis
-              dataKey="date"
-              minTickGap={36}
-              tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
-              tickLine={false}
-              axisLine={{ stroke: "var(--border-strong)" }}
-              tickFormatter={(d: string) => formatShortDateAR(d).replace(/ \d{2}$/, "")}
-            />
-            <YAxis
-              orientation="right"
-              domain={["auto", "auto"]}
-              tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
-              tickLine={false}
-              axisLine={false}
-              tickFormatter={(v: number) =>
-                mode === "yield" ? `${formatNumberAR(v, 1)}%` : `${Math.round(v)} pb`
-              }
-            />
-            {mode === "spread" && (
-              <ReferenceLine y={0} stroke="var(--ink-muted)" strokeDasharray="3 3" />
-            )}
-            <Tooltip
-              content={({ active, payload, label }) => {
-                if (!active || !payload || payload.length === 0) return null;
-                return (
-                  <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums">
-                    <div className="font-semibold text-[var(--ink-primary)] mb-1">
-                      {formatShortDateAR(String(label))}
-                    </div>
-                    {payload.map((entry) => {
-                      const val = typeof entry.value === "number" ? entry.value : null;
-                      return (
-                        <div
-                          key={String(entry.dataKey)}
-                          className="flex items-center justify-between gap-4"
-                          style={{ color: entry.color }}
-                        >
-                          <span>{String(entry.dataKey)}</span>
-                          <span className="font-bold">
-                            {val === null
-                              ? "—"
-                              : mode === "yield"
-                                ? `${formatNumberAR(val, 2)}%`
-                                : `${val >= 0 ? "+" : ""}${Math.round(val)} pb`}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              }}
-            />
-            {activeTickers.map((tk, idx) => (
-              <Line
-                key={tk}
-                type="monotone"
-                dataKey={tk}
-                stroke={LINE_COLORS[idx % LINE_COLORS.length]}
-                strokeWidth={2}
-                dot={false}
-                activeDot={{ r: 4 }}
-                connectNulls
-                isAnimationActive={false}
+      {chartData.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-10 text-center text-xs text-[var(--ink-secondary)]">
+          Todavía no hay cierres guardados para {activeTickers.join(", ")}. El gráfico se arma con cada
+          cierre diario.
+        </p>
+      ) : (
+        <div className="h-[230px] w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart
+              data={chartData}
+              margin={{ top: 8, right: 16, left: -8, bottom: 2 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-hairline)" />
+              <XAxis
+                dataKey="ts"
+                type="number"
+                domain={chartData.length > 1 ? ["dataMin", "dataMax"] : [(v: number) => v - DAY_MS, (v: number) => v + DAY_MS]}
+                ticks={timeTicks}
+                minTickGap={36}
+                tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+                tickLine={false}
+                axisLine={{ stroke: "var(--border-strong)" }}
+                tickFormatter={(ts: number) => formatShortDateAR(isoOfTs(ts)).replace(/ \d{2}$/, "")}
               />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
+              <YAxis
+                orientation="right"
+                domain={["auto", "auto"]}
+                tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+                tickLine={false}
+                axisLine={false}
+                tickFormatter={(v: number) =>
+                  mode === "yield" ? `${formatNumberAR(v, 1)}%` : `${Math.round(v)} pb`
+                }
+              />
+              {mode === "spread" && (
+                <ReferenceLine y={0} stroke="var(--ink-muted)" strokeDasharray="3 3" />
+              )}
+              <Tooltip
+                content={({ active, payload, label }) => {
+                  if (!active || !payload || payload.length === 0) return null;
+                  return (
+                    <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums">
+                      <div className="font-semibold text-[var(--ink-primary)] mb-1">
+                        {formatShortDateAR(isoOfTs(Number(label)))}
+                      </div>
+                      {payload.map((entry) => {
+                        const val = typeof entry.value === "number" ? entry.value : null;
+                        return (
+                          <div
+                            key={String(entry.dataKey)}
+                            className="flex items-center justify-between gap-4"
+                            style={{ color: entry.color }}
+                          >
+                            <span>{String(entry.dataKey).split("#")[0]}</span>
+                            <span className="font-bold">
+                              {val === null
+                                ? "—"
+                                : mode === "yield"
+                                  ? `${formatNumberAR(val, 2)}%`
+                                  : `${val >= 0 ? "+" : ""}${Math.round(val)} pb`}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                }}
+              />
+              {lines.map(({ key, ticker, points }) => (
+                <Line
+                  key={key}
+                  type="linear"
+                  dataKey={key}
+                  stroke={LINE_COLORS[activeTickers.indexOf(ticker) % LINE_COLORS.length]}
+                  strokeWidth={2}
+                  dot={points <= 25 ? { r: 2 } : false}
+                  activeDot={{ r: 4 }}
+                  connectNulls
+                  isAnimationActive={false}
+                />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )}
     </div>
   );
 }

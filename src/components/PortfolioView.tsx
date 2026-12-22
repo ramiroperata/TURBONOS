@@ -846,7 +846,7 @@ export function PortfolioView({
                 DV01 por tramo de duración (USD MEP)
               </h3>
               <p className="mb-3 text-[11px] text-[var(--ink-secondary)]">
-                Cuánto pierde la cartera por cada +1 pb de suba de tasa en cada tramo.
+                Cuánto pierde la cartera por cada +1 pb en cada tramo. En TAMAR y duales es +1 pb de margen: si sube la tasa, su pago sube con ella.
               </p>
               <div className="h-[220px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -886,7 +886,7 @@ export function PortfolioView({
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-semibold text-[var(--ink-primary)]">{f.factor}</span>
                         <span className="font-mono tabular-nums text-[var(--ink-secondary)]">
-                          {formatPct(f.sharePct, 1)} · DV01 US${formatNumberAR(f.dv01Usd, 2)}
+                          {formatPct(f.sharePct, 1)} · DV01 {f.dv01Measures === "margin" ? "de margen " : ""}US${formatNumberAR(f.dv01Usd, 2)}
                         </span>
                       </div>
                       <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">

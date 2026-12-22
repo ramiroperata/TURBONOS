@@ -66,7 +66,7 @@ npm run rem:check                                          # sale con 1 si el RE
 
 ### Histórico diario
 
-El cron (`/api/cron/snapshot`, 18:15 de lunes a viernes) guarda una rueda por día en Redis (`turbonos:history:v2`), con retención de 520 ruedas. Los precios salen de Data912 (tres intentos) y, si falla entero o en parte, BYMA completa; la respuesta informa `priceSources` y `coveragePct`. El backfill completa hacia atrás soberanos USD, TX28 y DICP (TIR real con el CER del BCRA), MEP, CCL y EMBI. Las TIR de DICP y DIP0 guardadas antes de corregir sus flujos se recalculan al leerlas (`historyFlowFixes.ts`):
+El cron (`/api/cron/snapshot`, 18:15 de lunes a viernes) guarda una rueda por día en Redis (`turbonos:history:v2`), con retención de 520 ruedas. Los precios salen de Data912 (tres intentos) y, si falla entero o en parte, BYMA completa; la respuesta informa `priceSources` y `coveragePct`. El backfill completa hacia atrás soberanos USD, TX28 y DICP (TIR real con el CER del BCRA), MEP, CCL y EMBI. Las TIR de DICP y DIP0 guardadas antes de corregir sus flujos se recalculan al leerlas (`historyFlowFixes.ts`). El gráfico usa solo cierres guardados y, durante la rueda, el precio en vivo de hoy (que no entra en percentil, VaR ni volumen); más de 7 días sin dato se ven como hueco:
 
 ```bash
 npm run history:status                                     # backend activo, cantidad, rango y huecos (solo lectura)

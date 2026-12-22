@@ -55,6 +55,7 @@ describe("umbrales del semáforo: defaults y compatibilidad", () => {
       slopeExtremeBps: -150,
       mepDispersionGoPct: 0.5,
       leverageSpreadGoPct: 3,
+      rotationMinEdgePct: 1,
     });
     expect(SIGNAL_THRESHOLDS).toBe(DEFAULT_SIGNAL_THRESHOLDS);
     expect(resolveSignalThresholds()).toEqual(DEFAULT_SIGNAL_THRESHOLDS);

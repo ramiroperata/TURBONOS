@@ -7,6 +7,8 @@ import type {
   ScenarioAssumptions,
 } from "@/types/turbonos";
 import { repriceBondAtNativeYield } from "./curveSimulator";
+import { tamarTnaToTea, valuateBond } from "./dcfEngine";
+import { dualTimeValuePV } from "./optionMath";
 
 /**
  * Motor de riesgo de cartera:
@@ -31,6 +33,11 @@ export interface Dv01FactorRow {
   sharePct: number;
   dv01Ars: number;
   dv01Usd: number;
+  /**
+   * Qué mide el DV01: la tasa, o el margen sobre TAMAR. Un bono TAMAR casi no pierde si sube
+   * la tasa, porque su pago sube con ella; pierde si el mercado le exige más margen.
+   */
+  dv01Measures: "rate" | "margin";
 }
 
 export interface PortfolioStressScenario {
@@ -132,6 +139,7 @@ export function computeDv01BucketsAndFactors(params: {
       sharePct: 0,
       dv01Ars: 0,
       dv01Usd: 0,
+      dv01Measures: fKey === "TAMAR" ? ("margin" as const) : ("rate" as const),
     };
     existing.valueArs += h.marketValueArs;
     existing.dv01Ars += h.dv01Ars;
@@ -260,6 +268,99 @@ function repriceYieldDeltaPct(v: BondValuation, deltaBps: number): number {
   return Math.max(-0.9, -md * (deltaBps / 10_000));
 }
 
+/** Lo necesario para volver a proyectar los flujos con otra TAMAR. */
+interface MacroContext {
+  rem?: RemDefaults;
+  globalScenario?: ScenarioAssumptions;
+  valuationDateISO?: string;
+}
+
+/** Días corridos entre la última TAMAR que entra en el promedio (10 ruedas antes) y el pago. */
+const TAMAR_FIXING_LAG_DAYS = 14;
+
+/** TNA de la TAMAR cuando su TEA pasa de `tea` a `shockTea(tea)`. */
+function shockTamarTna(tnaPct: number, shockTea: (teaPct: number) => number): number {
+  const k = 365 / 32;
+  const tea = shockTea(tamarTnaToTea(tnaPct));
+  return (Math.pow(1 + tea / 100, 1 / k) - 1) * k * 100;
+}
+
+function tamarLegPayoff(v: BondValuation): number | null {
+  if (v.bond.type !== "TAMAR") return v.dualPayoff?.legB.nominalAmount ?? null;
+  const total = v.projectedFlows.reduce((s, f) => s + f.nominalAmount, 0);
+  return total > 0 ? total : null;
+}
+
+/**
+ * Cambio de valor (cociente) de la pata TAMAR cuando se mueven juntas la TAMAR futura y la
+ * tasa de descuento. Estos bonos capitalizan la TAMAR hasta el vencimiento: el pago final
+ * sube con la tasa y compensa casi todo el descuento. Queda expuesto solo lo que ya no
+ * recibe la tasa nueva: los días posteriores a la última TAMAR que entra en el promedio.
+ */
+function tamarLegRatio(
+  v: BondValuation,
+  shockTea: (teaPct: number) => number,
+  ctx: MacroContext
+): number {
+  const last = v.projectedFlows[v.projectedFlows.length - 1];
+  const days = last?.daysFromSettlement ?? v.daysToMaturity;
+  const y = v.impliedTEA ?? v.effectiveDiscountRateTEA;
+  const perYear = (1 + shockTea(y) / 100) / (1 + y / 100);
+  const discountRatio = Math.pow(perYear, -days / 365);
+
+  if (ctx.rem && ctx.globalScenario) {
+    const project = (globalScenario: ScenarioAssumptions) =>
+      tamarLegPayoff(
+        valuateBond({
+          bond: v.bond,
+          rem: ctx.rem!,
+          globalScenario,
+          quote: null,
+          priceMode: "mid",
+          valuationDateISO: ctx.valuationDateISO,
+        })
+      );
+    const base = project(ctx.globalScenario);
+    const shocked = project({
+      ...ctx.globalScenario,
+      monthly: ctx.globalScenario.monthly.map((m) => ({ ...m, tamarTNA: shockTamarTna(m.tamarTNA, shockTea) })),
+      longTerm: {
+        ...ctx.globalScenario.longTerm,
+        tamarTNA: shockTamarTna(ctx.globalScenario.longTerm.tamarTNA, shockTea),
+      },
+    });
+    if (base !== null && shocked !== null && base > 0) return (shocked / base) * discountRatio;
+  }
+  // Sin escenario: capitaliza la tasa nueva hasta la última TAMAR observada.
+  return Math.pow(perYear, Math.max(0, days - TAMAR_FIXING_LAG_DAYS) / 365) * discountRatio;
+}
+
+/**
+ * P&L relativo de un dual cuando cada pata cambia de valor: vuelve a valuar el máximo entre
+ * las dos patas, con el valor temporal de la opción.
+ */
+function dualShockPct(v: BondValuation, ratioIndexed: number, ratioTamar: number): number {
+  const type = v.bond.type;
+  if (!v.dualPayoff || (type !== "DUAL_CER_TAMAR" && type !== "DUAL_TAMAR_DL")) return 0;
+  const years = (v.projectedFlows[v.projectedFlows.length - 1]?.daysFromSettlement ?? v.daysToMaturity) / 365;
+  const value = (a: number, b: number) => Math.max(a, b) + dualTimeValuePV(type, a, b, years);
+  const a = v.dualPayoff.legA.presentValue;
+  const b = v.dualPayoff.legB.presentValue;
+  const base = value(a, b);
+  return base > 0 ? value(a * ratioIndexed, b * ratioTamar) / base - 1 : 0;
+}
+
+/** Cociente de valor de la pata CER de un dual si la tasa real sube `bps`. */
+function cerLegRatio(v: BondValuation, bps: number, rem?: RemDefaults): number {
+  const years = Math.max(0, v.daysToMaturity) / 365;
+  const pv = v.dualPayoff?.legA.presentValue ?? 0;
+  const cerBase = v.bond.cerBase ?? 0;
+  const parity = rem && cerBase > 0 && pv > 0 ? pv / ((100 * rem.cerCurrent) / cerBase) : null;
+  // Tasa real implícita en el descuento de la pata; muy cerca del vencimiento no es informativa.
+  const real = parity !== null && years > 0.1 ? Math.pow(parity, -1 / years) - 1 : 0;
+  return Math.pow((1 + real) / (1 + real + bps / 10_000), years);
+}
+
 export function computePortfolioRiskAnalysis(params: {
   holdings: PortfolioLedgerHolding[];
   valuations: BondValuation[];
@@ -273,9 +374,12 @@ export function computePortfolioRiskAnalysis(params: {
     holdings,
     valuations,
     liveFx,
+    rem,
     globalScenario,
+    valuationDateISO,
     rofexData,
   } = params;
+  const macro: MacroContext = { rem, globalScenario, valuationDateISO };
   const valByTicker = new Map(valuations.map((v) => [v.bond.ticker, v]));
   const fxMep = liveFx.mep ?? 1500;
 
@@ -337,8 +441,9 @@ export function computePortfolioRiskAnalysis(params: {
         ) {
           return h.marketValueArs * 0.3;
         }
+        // La pata dólar sube 30%; el bono sube menos cuanto más valga hoy la pata TAMAR.
         if (v.bond.type === "DUAL_TAMAR_DL") {
-          return h.marketValueArs * 0.2;
+          return h.marketValueArs * dualShockPct(v, 1.3, 1);
         }
         return 0;
       },
@@ -347,13 +452,17 @@ export function computePortfolioRiskAnalysis(params: {
       id: "infl_plus_2pp",
       label: "Inflación +2 pp mensual",
       description:
-        "Inflación esperada +2 pp por mes con tasas reales constantes: la tasa fija reprecia por Fisher; CER, TAMAR y duales ajustan flujos y quedan casi neutros.",
+        "Inflación esperada +2 pp por mes con tasas reales constantes: la tasa fija reprecia por Fisher; CER no cambia, y TAMAR y duales suben su pago final con la tasa y quedan casi neutros.",
       holdings,
       valByTicker,
       fxMep,
       shockHoldingFn: (h, v) => {
         // A tasa real constante el precio de un CER no cambia (el CER de liquidación ya
-        // está publicado) y los flotantes TAMAR/duales suben cupón con la tasa nominal.
+        // está publicado). La TAMAR sube con la tasa nominal, en el descuento y en el pago.
+        if (v.bond.type === "TAMAR" || v.bond.type === "DUAL_CER_TAMAR" || v.bond.type === "DUAL_TAMAR_DL") {
+          const tamar = tamarLegRatio(v, (t) => ((1 + t / 100) * fisherFactor - 1) * 100, macro);
+          return h.marketValueArs * (v.bond.type === "TAMAR" ? tamar - 1 : dualShockPct(v, 1, tamar));
+        }
         if (v.bond.type !== "FIXED") return 0;
         const tea = v.impliedTEA;
         if (tea === null) return h.marketValueArs * repriceYieldDeltaPct(v, 0);
@@ -365,7 +474,7 @@ export function computePortfolioRiskAnalysis(params: {
       id: "ars_rates_plus_500",
       label: "Tasa en pesos +500 pb",
       description:
-        "+500 pb TEA en tasa fija, +250 pb reales en CER. TAMAR y duales son flotantes: solo sufren hasta el próximo pago (el cupón sigue a la tasa).",
+        "+500 pb TEA en tasa fija, +250 pb reales en CER. En TAMAR sube también la TAMAR futura, que capitaliza hasta el vencimiento y compensa casi todo. En duales cada pata se mueve como su familia.",
       holdings,
       valByTicker,
       fxMep,
@@ -373,12 +482,11 @@ export function computePortfolioRiskAnalysis(params: {
         if (v.bond.type === "FIXED") {
           return h.marketValueArs * repriceYieldDeltaPct(v, 500);
         }
-        if (v.bond.type === "TAMAR" || v.bond.type.startsWith("DUAL")) {
-          // Duración efectiva de un flotante ≈ tiempo hasta el próximo cupón.
-          const next = v.projectedFlows.find((f) => f.daysFromSettlement > 0);
-          const years = next ? next.daysFromSettlement / 365 : 0;
-          const y = (v.impliedTEA ?? 30) / 100;
-          return h.marketValueArs * Math.max(-0.9, (-years * 0.05) / (1 + y));
+        if (v.bond.type === "TAMAR" || v.bond.type === "DUAL_CER_TAMAR" || v.bond.type === "DUAL_TAMAR_DL") {
+          const tamar = tamarLegRatio(v, (t) => t + 5, macro);
+          if (v.bond.type === "TAMAR") return h.marketValueArs * (tamar - 1);
+          const indexed = v.bond.type === "DUAL_CER_TAMAR" ? cerLegRatio(v, 250, rem) : 1;
+          return h.marketValueArs * dualShockPct(v, indexed, tamar);
         }
         if (v.bond.type === "CER") {
           return h.marketValueArs * repriceYieldDeltaPct(v, 250);

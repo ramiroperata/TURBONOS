@@ -23,7 +23,6 @@ import type {
   BondValuation,
   CalculatorSpecies,
   HistoricalPoint,
-  HistoryApiResponse,
   LiveFxSnapshot,
   MarketQuote,
   RemDefaults,
@@ -71,8 +70,6 @@ interface BondCalculatorPanelProps {
   spreadVsCurveBps?: number | null;
   bondHistoryStats?: BondHistoryStats | null;
   bondHistorySeries?: HistoricalPoint[];
-  historyBackend?: HistoryApiResponse["backend"];
-  historySnapshotDays?: number;
   initialSpecies?: CalculatorSpecies;
   layout?: "drawer" | "page";
   onSelectBond: (ticker: string) => void;
@@ -188,8 +185,6 @@ function BondCalculatorInner({
   spreadVsCurveBps = null,
   bondHistoryStats = null,
   bondHistorySeries,
-  historyBackend = "reference_seed",
-  historySnapshotDays = 0,
   initialSpecies,
   layout = "drawer",
   onSelectBond,
@@ -560,8 +555,8 @@ function BondCalculatorInner({
               <span>Percentil de rendimiento (1A)</span>
               <span className="font-mono text-[var(--ink-muted)]">
                 {bondHistoryStats.realPoints > 0
-                  ? `${bondHistoryStats.realPoints} ruedas reales`
-                  : "Sin historia real"}
+                  ? `${bondHistoryStats.realPoints} ruedas guardadas`
+                  : "Sin ruedas guardadas"}
               </span>
             </div>
             {bondHistoryStats.percentile1Y !== null &&
@@ -606,7 +601,7 @@ function BondCalculatorInner({
               </>
             ) : (
               <div className="text-xs text-[var(--ink-muted)]">
-                Sin historia real suficiente ({bondHistoryStats.realPoints}/{MIN_REAL_POINTS_FOR_STATS} ruedas). Se activa cuando el Cron diario acumule snapshots.
+                Historia insuficiente ({bondHistoryStats.realPoints}/{MIN_REAL_POINTS_FOR_STATS} ruedas). Se activa a medida que se guardan los cierres diarios.
               </div>
             )}
           </div>
@@ -1599,7 +1594,7 @@ function BondCalculatorInner({
         </section>
       </div>
 
-      {bondHistorySeries && bondHistorySeries.length > 0 && (
+      {bondHistorySeries && (
         <HistoricalYieldChart
           title={`Histórico · ${valuation.quoteTicker}`}
           tickers={[bond.ticker]}
@@ -1608,8 +1603,6 @@ function BondCalculatorInner({
           statsByTicker={
             bondHistoryStats ? { [bond.ticker]: bondHistoryStats } : undefined
           }
-          backend={historyBackend}
-          snapshotDays={historySnapshotDays}
           metricLabel={historyDisplay.label}
           storedUnit={historyDisplay.storedUnit}
           displayUnit={historyDisplay.displayUnit}
