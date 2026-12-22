@@ -31,7 +31,7 @@ describe("/api/cron/snapshot", () => {
   let saved: DailyMarketSnapshot | null;
   let cauciones: () => Response;
   /** Respuesta por endpoint; undefined = la normal. */
-  let feeds: Partial<Record<"arg_bonds" | "arg_notes" | "public-bonds" | "lebacs", () => Response>>;
+  let feeds: Partial<Record<"arg_bonds" | "arg_notes" | "arg_corp" | "public-bonds" | "lebacs", () => Response>>;
   let calls: string[];
 
   beforeEach(() => {
@@ -57,7 +57,7 @@ describe("/api/cron/snapshot", () => {
       vi.fn(async (url: string, init?: { body?: string }) => {
         if (url === "https://kv.example") {
           const cmd = JSON.parse(init!.body!) as string[];
-          if (cmd[0] === "HSET") saved = JSON.parse(cmd[3]) as DailyMarketSnapshot;
+          if (cmd[0] === "HSET" && cmd[1] === "turbonos:history:v2") saved = JSON.parse(cmd[3]) as DailyMarketSnapshot;
           return Response.json({ result: cmd[0] === "HMGET" ? [null] : [] });
         }
         calls.push(url.split("/").at(-1)!);
@@ -65,6 +65,7 @@ describe("/api/cron/snapshot", () => {
         if (custom) return custom();
         if (url.endsWith("/live/arg_bonds")) return Response.json(bonds);
         if (url.endsWith("/live/arg_notes")) return Response.json([row(LETRA, 110, 5_000)]);
+        if (url.endsWith("/live/arg_corp")) return Response.json([row("YM34D", 108.9, 5_000)]);
         if (url.endsWith("/live/arg_stocks")) return Response.json([{ symbol: "GGAL", pct_change: -2.5 }]);
         if (url.endsWith("/finanzas/cauciones/ars")) return cauciones();
         if (url.endsWith("/riesgo-pais/ultimo")) return Response.json({ valor: 701 });
@@ -132,7 +133,16 @@ describe("/api/cron/snapshot", () => {
       const { status, body } = await get();
       expect(status).toBe(200);
       expect(body.priceSources).toEqual(["DATA912"]);
+      expect(body.corporates).toMatchObject({ ok: true, speciesCaptured: 1, yieldsCaptured: 1 });
       expect([count("arg_bonds"), count("arg_notes"), count("public-bonds")]).toEqual([1, 1, 0]);
+    });
+
+    it("sin ONs guarda igual los soberanos e informa la falla", async () => {
+      feeds.arg_corp = down;
+      const { status, body } = await get();
+      expect(status).toBe(200);
+      expect(body.corporates.ok).toBe(false);
+      expect(saved!.bonds[LETRA].price).toBe(110);
     });
 
     it("una falla pasajera se recupera reintentando", async () => {

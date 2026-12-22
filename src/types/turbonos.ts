@@ -1136,6 +1136,31 @@ export interface DailyMarketSnapshot {
   bonds: Record<string, DailySnapshotBondEntry>;
 }
 
+/** Una especie de ON en dólares (D = MEP, C = cable) al cierre. Los campos sin dato se omiten. */
+export interface CorporateSnapshotEntry {
+  /** Último operado en la rueda, c/100 VN y con interés corrido. */
+  last?: number;
+  bid?: number;
+  ask?: number;
+  /** Valor nominal operado, como lo informa Data912. */
+  volume?: number;
+  /** Precio usado para la TIR: punto medio con puntas cerradas, si no el último. Solo ONs del catálogo. */
+  price?: number;
+  teaPct?: number;
+  worstTeaPct?: number;
+  duration?: number;
+  /** TIR semestral menos Treasury al plazo medio; solo con la curva oficial. */
+  ustSpreadBps?: number;
+}
+
+export interface DailyCorporateSnapshot {
+  date: string;
+  capturedAt: string;
+  /** Fecha de la curva del Tesoro usada en los spreads; null si no se pudo leer. */
+  ustAsOf: string | null;
+  species: Record<string, CorporateSnapshotEntry>;
+}
+
 export interface HistoryApiResponse {
   backend: "kv_cron" | "local_store" | "none";
   snapshotDays: number;

@@ -23,6 +23,7 @@ import {
 import {
   getHistoryBackend,
   planSnapshotUpserts,
+  readCorporateSnapshotDates,
   readStoredSnapshots,
   upsertDailySnapshotsBatch,
 } from "@/lib/historyStore";
@@ -168,6 +169,13 @@ async function runStatus(): Promise<number> {
   if (!stored.readOk) {
     console.error("No se pudo leer el histórico guardado.");
     return 1;
+  }
+  try {
+    const corporate = await readCorporateSnapshotDates();
+    const range = corporate.length > 0 ? ` (${corporate[0]} → ${corporate[corporate.length - 1]})` : "";
+    console.log(`Ruedas con ONs guardadas: ${corporate.length}${range}`);
+  } catch (err) {
+    console.warn(`aviso: no se pudieron leer las ONs guardadas (${err instanceof Error ? err.message : String(err)}).`);
   }
   const c = summarizeHistoryCoverage(stored.snapshots);
   console.log(`Snapshots guardados: ${c.count}`);

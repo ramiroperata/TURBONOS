@@ -83,6 +83,8 @@ npm run history:backfill -- --write --allow-local          # guarda en .turbonos
 - Lee `UPSTASH_REDIS_REST_*` o `KV_REST_API_*` del entorno o de `.env.local` (por ejemplo, con `vercel env pull .env.local`). Sin esas variables, `--write` no escribe salvo con `--allow-local`.
 - **Correrlo antes de cada corte de cupón:** solo se puede calcular la TIR de ruedas posteriores al último pago del catálogo. Una vez actualizado el catálogo después del pago, las anteriores se pierden si no quedaron guardadas.
 
+- **ONs:** el mismo cron guarda aparte (`turbonos:history:corporate:v1`, `src/lib/corporateHistory.ts`) último, puntas y volumen de todas las especies D y C de Data912, y para las del catálogo la TIR, la TIR al peor caso, la duration y el spread contra el Treasury, en MEP y en cable por separado. Una ON sin operaciones ni puntas ese día no se guarda. La respuesta del cron lo informa en `corporates`, y `history:status` dice cuántas ruedas hay.
+
 Tests financieros y validación previa al deploy:
 
 ```bash
