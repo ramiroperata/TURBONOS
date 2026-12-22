@@ -24,6 +24,11 @@ Ver el plan evolutivo completo en [`ROADMAP.md`](./ROADMAP.md).
   - **Prima del escenario (`longEndSpreadBps`):** es un ajuste sobre la de mercado. 200 (el default) es sin ajuste; 300 son 100 pb más que el mercado. Sin TAMAR largos cotizando se usa la prima que LECAP ya paga sobre TAMAR antes de T_cut; sin ningún TAMAR, 200 pb.
   - **Límites conocidos:** más allá de PARP la única referencia es CUAP, casi sin operaciones: su desvío es contra una curva extrapolada. Los CER y dólar linked que vencen después del último nodo bien cotizado se marcan "Curva extrapolada" y no figuran como ejecutables ni en las rotaciones. Un salto brusco esperado del dólar oficial en pocos meses no entra en una curva suave, y los dólar linked cortos pueden mostrar desvíos de hasta ~3%.
   - **Control permanente (`marketConsistency.test.ts`):** en un mercado sintético sin arbitrajes ningún bono puede aparecer barato ni caro, y uno desarbitrado a propósito tiene que verse.
+- **Prueba histórica de señales (`src/engine/signalBacktestEngine.ts`):** cada spread de Valor relativo y la regla de legislación del semáforo se prueban con unos cinco años de cierres de Data912.
+  - **Contratos completos (`src/lib/sovereignUsdTerms.ts`):** los Globales y Bonares del canje 2020 incluyen los flujos ya cobrados (Decreto 701/2020). Un test exige que los futuros coincidan con el catálogo.
+  - **Sin mirar el futuro:** media con ruedas previas, ejecución al cierre siguiente, ruedas sin operaciones afuera, retorno total con cupones y amortizaciones.
+  - **Veredicto:** descuenta los costos del usuario, compara contra 1.000 sorteos de fechas de entrada, corrige por la cantidad de pares y exige que los últimos dos años también hayan ganado.
+  - **Límites:** las puntas son las de hoy (las históricas eran más anchas) y no se descuenta el alquiler de títulos en las posiciones con venta en corto.
 - **Endpoints livianos cacheados:**
   - `GET /api/prices` (`revalidate = 15`): consulta `https://data912.com/live/arg_bonds` y `arg_notes`, normalizando a `{ source: "data912", updatedAt, quotes }` (incluye `pctChange`, `operationsCount` y protección ante libro cruzado).
   - `GET /api/macro` (`revalidate = 300`; caché por serie: A3500 15 min, CER y TAMAR 12 h): consulta series históricas y forward en `https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/{30,44,5}`:

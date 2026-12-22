@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { RefreshCw, RotateCcw, Scissors } from "lucide-react";
 import type {
   BondCatalogItem,
@@ -79,9 +79,12 @@ const STATUS_ORDER: Record<SignalStatus, number> = { go: 0, watch: 1, off: 2, no
 export function StrategySignalsBoard({
   signals,
   thresholdOverrides = {},
+  evidence = {},
 }: {
   signals: StrategySignal[];
   thresholdOverrides?: Partial<SignalThresholds>;
+  /** Prueba histórica de la regla, por id de señal. */
+  evidence?: Record<string, ReactNode>;
 }) {
   const sorted = [...signals].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
   const active = signals.filter((s) => s.status === "go").length;
@@ -139,6 +142,7 @@ export function StrategySignalsBoard({
                   <strong className="font-semibold text-[var(--ink-secondary)]">Riesgo:</strong> {s.risk}
                 </span>
               </div>
+              {evidence[s.id]}
               <div className="mt-1 text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">{s.family}</div>
             </article>
           );

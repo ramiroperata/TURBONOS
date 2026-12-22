@@ -12,6 +12,7 @@ import {
   type HistoricalPricePoint,
   type RelativeValueApiResponse,
 } from "@/engine/relativeValueEngine";
+import { computeSignalEvidence } from "@/engine/signalBacktestEngine";
 import { withRateLimit } from "@/lib/rateLimit";
 
 export const revalidate = 3600;
@@ -34,17 +35,28 @@ const RV_TICKERS = [
   "DICP",
 ];
 
+/** Pausas antes de reintentar: Data912 corta por unos segundos cuando recibe muchos pedidos juntos. */
+const RETRY_DELAYS_MS = [400, 1200];
+
 async function fetchBondHistory(ticker: string): Promise<HistoricalPricePoint[]> {
-  try {
-    const res = await fetch(`https://data912.com/historical/bonds/${ticker}`, {
-      headers: { Accept: "application/json", "User-Agent": "TURBONOS/1.0" },
-      next: { revalidate: 3600 },
-      signal: AbortSignal.timeout(6000),
-    });
-    if (!res.ok) return [];
-    return parseData912History(await res.json()).slice(-520);
-  } catch {
-    return [];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(`https://data912.com/historical/bonds/${ticker}`, {
+        headers: { Accept: "application/json", "User-Agent": "TURBONOS/1.0" },
+        next: { revalidate: 3600 },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (res.ok) {
+        const points = parseData912History(await res.json());
+        if (points.length > 0) return points;
+      } else if (res.status < 500 && res.status !== 429) {
+        return [];
+      }
+    } catch {
+      // Corte de red o timeout: se reintenta.
+    }
+    if (attempt >= RETRY_DELAYS_MS.length) return [];
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
   }
 }
 
@@ -131,19 +143,28 @@ async function handleGet(req: Request) {
         ? "partial"
         : "empty";
 
+  const evidence = computeSignalEvidence({ series, pricesByTicker, catalogByTicker, windowDays });
   const payload: RelativeValueApiResponse = {
     source,
     updatedAt: new Date().toISOString(),
     windowDays,
     series,
     tickersLoaded,
+    evidence,
   };
 
-  // Sin CER, caché corta: una caída breve del BCRA no debe dejar el par sin datos por horas.
+  // Con algo faltante, caché corta: una caída breve de una fuente no debe durar horas.
   const cacheControl =
-    cerSeries.length > 0
+    cerSeries.length > 0 && embiSeries.length > 0 && tickersLoaded.length === RV_TICKERS.length
       ? "public, s-maxage=3600, stale-while-revalidate=7200"
       : "public, s-maxage=300, stale-while-revalidate=300";
+  // El semáforo solo necesita la prueba de la regla de legislación: unos pocos KB.
+  if (url.searchParams.get("view") === "rotation") {
+    const rotation = Object.fromEntries(
+      Object.entries(evidence).flatMap(([id, e]) => (e.rotation ? [[id, e.rotation]] : []))
+    );
+    return NextResponse.json({ rotation }, { headers: { "Cache-Control": cacheControl } });
+  }
   return NextResponse.json(payload, {
     headers: { "Cache-Control": cacheControl },
   });

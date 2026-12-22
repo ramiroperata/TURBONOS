@@ -2532,7 +2532,7 @@
       "subType": "BONAR_2020",
       "currency": "USD",
       "law": "ARG",
-      "maturityDate": "2038-07-09",
+      "maturityDate": "2038-01-09",
       "residualPct": 100,
       "dayCount": "30/360",
       "priceUnit": 100,
@@ -2547,163 +2547,156 @@
         {
           "date": "2027-07-09",
           "interest": 2.5,
-          "amortization": 0,
-          "amount": 2.5,
-          "residualBefore": 100
-        },
-        {
-          "date": "2028-01-09",
-          "interest": 2.5,
           "amortization": 4.5455,
           "amount": 7.0455,
           "residualBefore": 100
         },
         {
-          "date": "2028-07-09",
+          "date": "2028-01-09",
           "interest": 2.3864,
           "amortization": 4.5455,
           "amount": 6.9318,
           "residualBefore": 95.4545
         },
         {
-          "date": "2029-01-09",
+          "date": "2028-07-09",
           "interest": 2.2727,
           "amortization": 4.5455,
           "amount": 6.8182,
           "residualBefore": 90.9091
         },
         {
-          "date": "2029-07-09",
+          "date": "2029-01-09",
           "interest": 2.1591,
           "amortization": 4.5455,
           "amount": 6.7045,
           "residualBefore": 86.3636
         },
         {
-          "date": "2030-01-09",
+          "date": "2029-07-09",
           "interest": 2.0455,
           "amortization": 4.5455,
           "amount": 6.5909,
           "residualBefore": 81.8182
         },
         {
-          "date": "2030-07-09",
+          "date": "2030-01-09",
           "interest": 1.9318,
           "amortization": 4.5455,
           "amount": 6.4773,
           "residualBefore": 77.2727
         },
         {
-          "date": "2031-01-09",
+          "date": "2030-07-09",
           "interest": 1.8182,
           "amortization": 4.5455,
           "amount": 6.3636,
           "residualBefore": 72.7273
         },
         {
-          "date": "2031-07-09",
+          "date": "2031-01-09",
           "interest": 1.7045,
           "amortization": 4.5455,
           "amount": 6.25,
           "residualBefore": 68.1818
         },
         {
-          "date": "2032-01-09",
+          "date": "2031-07-09",
           "interest": 1.5909,
           "amortization": 4.5455,
           "amount": 6.1364,
           "residualBefore": 63.6364
         },
         {
-          "date": "2032-07-09",
+          "date": "2032-01-09",
           "interest": 1.4773,
           "amortization": 4.5455,
           "amount": 6.0227,
           "residualBefore": 59.0909
         },
         {
-          "date": "2033-01-09",
+          "date": "2032-07-09",
           "interest": 1.3636,
           "amortization": 4.5455,
           "amount": 5.9091,
-          "residualBefore": 54.5454
+          "residualBefore": 54.5455
         },
         {
-          "date": "2033-07-09",
+          "date": "2033-01-09",
           "interest": 1.25,
           "amortization": 4.5455,
           "amount": 5.7955,
           "residualBefore": 50
         },
         {
-          "date": "2034-01-09",
+          "date": "2033-07-09",
           "interest": 1.1364,
           "amortization": 4.5455,
           "amount": 5.6818,
           "residualBefore": 45.4545
         },
         {
-          "date": "2034-07-09",
+          "date": "2034-01-09",
           "interest": 1.0227,
           "amortization": 4.5455,
           "amount": 5.5682,
           "residualBefore": 40.9091
         },
         {
-          "date": "2035-01-09",
+          "date": "2034-07-09",
           "interest": 0.9091,
           "amortization": 4.5455,
           "amount": 5.4545,
           "residualBefore": 36.3636
         },
         {
-          "date": "2035-07-09",
+          "date": "2035-01-09",
           "interest": 0.7955,
           "amortization": 4.5455,
           "amount": 5.3409,
           "residualBefore": 31.8182
         },
         {
-          "date": "2036-01-09",
+          "date": "2035-07-09",
           "interest": 0.6818,
           "amortization": 4.5455,
           "amount": 5.2273,
           "residualBefore": 27.2727
         },
         {
-          "date": "2036-07-09",
+          "date": "2036-01-09",
           "interest": 0.5682,
           "amortization": 4.5455,
           "amount": 5.1136,
           "residualBefore": 22.7273
         },
         {
-          "date": "2037-01-09",
+          "date": "2036-07-09",
           "interest": 0.4545,
           "amortization": 4.5455,
           "amount": 5,
           "residualBefore": 18.1818
         },
         {
-          "date": "2037-07-09",
+          "date": "2037-01-09",
           "interest": 0.3409,
           "amortization": 4.5455,
           "amount": 4.8864,
           "residualBefore": 13.6364
         },
         {
-          "date": "2038-01-09",
+          "date": "2037-07-09",
           "interest": 0.2273,
           "amortization": 4.5455,
           "amount": 4.7727,
           "residualBefore": 9.0909
         },
         {
-          "date": "2038-07-09",
+          "date": "2038-01-09",
           "interest": 0.1136,
-          "amortization": 4.5454,
+          "amortization": 4.5455,
           "amount": 4.6591,
-          "residualBefore": 4.5454
+          "residualBefore": 4.5455
         }
       ]
     },
@@ -2717,7 +2710,7 @@
       "currency": "USD",
       "law": "NY",
       "indenture": "2005",
-      "maturityDate": "2038-07-09",
+      "maturityDate": "2038-01-09",
       "residualPct": 100,
       "dayCount": "30/360",
       "priceUnit": 100,
@@ -2732,163 +2725,156 @@
         {
           "date": "2027-07-09",
           "interest": 2.5,
-          "amortization": 0,
-          "amount": 2.5,
-          "residualBefore": 100
-        },
-        {
-          "date": "2028-01-09",
-          "interest": 2.5,
           "amortization": 4.5455,
           "amount": 7.0455,
           "residualBefore": 100
         },
         {
-          "date": "2028-07-09",
+          "date": "2028-01-09",
           "interest": 2.3864,
           "amortization": 4.5455,
           "amount": 6.9318,
           "residualBefore": 95.4545
         },
         {
-          "date": "2029-01-09",
+          "date": "2028-07-09",
           "interest": 2.2727,
           "amortization": 4.5455,
           "amount": 6.8182,
           "residualBefore": 90.9091
         },
         {
-          "date": "2029-07-09",
+          "date": "2029-01-09",
           "interest": 2.1591,
           "amortization": 4.5455,
           "amount": 6.7045,
           "residualBefore": 86.3636
         },
         {
-          "date": "2030-01-09",
+          "date": "2029-07-09",
           "interest": 2.0455,
           "amortization": 4.5455,
           "amount": 6.5909,
           "residualBefore": 81.8182
         },
         {
-          "date": "2030-07-09",
+          "date": "2030-01-09",
           "interest": 1.9318,
           "amortization": 4.5455,
           "amount": 6.4773,
           "residualBefore": 77.2727
         },
         {
-          "date": "2031-01-09",
+          "date": "2030-07-09",
           "interest": 1.8182,
           "amortization": 4.5455,
           "amount": 6.3636,
           "residualBefore": 72.7273
         },
         {
-          "date": "2031-07-09",
+          "date": "2031-01-09",
           "interest": 1.7045,
           "amortization": 4.5455,
           "amount": 6.25,
           "residualBefore": 68.1818
         },
         {
-          "date": "2032-01-09",
+          "date": "2031-07-09",
           "interest": 1.5909,
           "amortization": 4.5455,
           "amount": 6.1364,
           "residualBefore": 63.6364
         },
         {
-          "date": "2032-07-09",
+          "date": "2032-01-09",
           "interest": 1.4773,
           "amortization": 4.5455,
           "amount": 6.0227,
           "residualBefore": 59.0909
         },
         {
-          "date": "2033-01-09",
+          "date": "2032-07-09",
           "interest": 1.3636,
           "amortization": 4.5455,
           "amount": 5.9091,
-          "residualBefore": 54.5454
+          "residualBefore": 54.5455
         },
         {
-          "date": "2033-07-09",
+          "date": "2033-01-09",
           "interest": 1.25,
           "amortization": 4.5455,
           "amount": 5.7955,
           "residualBefore": 50
         },
         {
-          "date": "2034-01-09",
+          "date": "2033-07-09",
           "interest": 1.1364,
           "amortization": 4.5455,
           "amount": 5.6818,
           "residualBefore": 45.4545
         },
         {
-          "date": "2034-07-09",
+          "date": "2034-01-09",
           "interest": 1.0227,
           "amortization": 4.5455,
           "amount": 5.5682,
           "residualBefore": 40.9091
         },
         {
-          "date": "2035-01-09",
+          "date": "2034-07-09",
           "interest": 0.9091,
           "amortization": 4.5455,
           "amount": 5.4545,
           "residualBefore": 36.3636
         },
         {
-          "date": "2035-07-09",
+          "date": "2035-01-09",
           "interest": 0.7955,
           "amortization": 4.5455,
           "amount": 5.3409,
           "residualBefore": 31.8182
         },
         {
-          "date": "2036-01-09",
+          "date": "2035-07-09",
           "interest": 0.6818,
           "amortization": 4.5455,
           "amount": 5.2273,
           "residualBefore": 27.2727
         },
         {
-          "date": "2036-07-09",
+          "date": "2036-01-09",
           "interest": 0.5682,
           "amortization": 4.5455,
           "amount": 5.1136,
           "residualBefore": 22.7273
         },
         {
-          "date": "2037-01-09",
+          "date": "2036-07-09",
           "interest": 0.4545,
           "amortization": 4.5455,
           "amount": 5,
           "residualBefore": 18.1818
         },
         {
-          "date": "2037-07-09",
+          "date": "2037-01-09",
           "interest": 0.3409,
           "amortization": 4.5455,
           "amount": 4.8864,
           "residualBefore": 13.6364
         },
         {
-          "date": "2038-01-09",
+          "date": "2037-07-09",
           "interest": 0.2273,
           "amortization": 4.5455,
           "amount": 4.7727,
           "residualBefore": 9.0909
         },
         {
-          "date": "2038-07-09",
+          "date": "2038-01-09",
           "interest": 0.1136,
-          "amortization": 4.5454,
+          "amortization": 4.5455,
           "amount": 4.6591,
-          "residualBefore": 4.5454
+          "residualBefore": 4.5455
         }
       ]
     },
@@ -3376,16 +3362,16 @@
         },
         {
           "date": "2028-01-09",
-          "interest": 1.8352,
+          "interest": 1.8892,
           "amortization": 2.2727,
-          "amount": 4.108,
+          "amount": 4.1619,
           "residualBefore": 86.3636
         },
         {
           "date": "2028-07-09",
-          "interest": 1.7869,
+          "interest": 1.8395,
           "amortization": 2.2727,
-          "amount": 4.0597,
+          "amount": 4.1122,
           "residualBefore": 84.0909
         },
         {

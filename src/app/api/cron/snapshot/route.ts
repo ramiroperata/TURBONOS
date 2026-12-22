@@ -167,6 +167,9 @@ export async function GET(req: Request) {
       yieldPct: getPrimaryYieldForBond(v),
       spreadVsCurveBps: cross.metricsByTicker[tk]?.spreadVsCurveBps ?? null,
       volumeArsM: vol.volumeArsMByTicker[tk] ?? null,
+      ...(v.bidAskSpreadPct !== null && v.bidAskSpreadPct > 0
+        ? { bidAskPct: Number(v.bidAskSpreadPct.toFixed(3)) }
+        : {}),
     };
   }
 

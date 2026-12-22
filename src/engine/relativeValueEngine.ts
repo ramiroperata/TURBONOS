@@ -8,14 +8,17 @@
  * Los spreads entre bonos distintos se miden en TIR (pb), no en precio: AL30/GD30
  * amortizan 8 VN cada 9/1 y 9/7 y el precio cae ~12% sin que cambie el valor
  * relativo; un ratio o butterfly de precios dispara z-scores falsos de −3σ/−5σ en
- * cada corte y no es neutral a duration. Las TIR salen de los flujos del catálogo
- * y solo se calculan desde el último pago (antes el precio incluía flujos que el
- * catálogo ya no lista); antes de esa fecha se usan las TIR que guardó el cron.
+ * cada corte y no es neutral a duration. Los soberanos del canje 2020 tienen el contrato
+ * completo (ver sovereignUsdTerms), así que su TIR se calcula para toda la historia de
+ * precios. En el resto solo desde el último pago (antes el precio incluía flujos que el
+ * catálogo ya no lista), y para atrás se usan las TIR que guardó el cron.
  * El par CER sigue la misma regla con TIR real: precio, flujos reales y CER oficial del
  * BCRA con el lag de 10 hábiles, con la misma cuenta que dcfEngine.
  */
 import { addDays, addMonths, format, parseISO } from "date-fns";
 import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
+import { buildBondTrack, historicalSettlementDate } from "@/engine/bondTrack";
+import { USD_TERMS_VALID_FROM, contractualUsdFlows, fullUsdFlows } from "@/lib/sovereignUsdTerms";
 import { cerReferenceDate } from "@/engine/cerProjection";
 import {
   buildCerRealFlows,
@@ -23,6 +26,7 @@ import {
   diffCalendarDays,
   getSettlementDateTPlus1,
 } from "@/engine/dcfEngine";
+import type { SignalEvidence } from "@/engine/signalBacktestEngine";
 import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
 
 export type RelativeValueCategory =
@@ -36,6 +40,8 @@ export type RelativeValueCategory =
 export interface HistoricalPricePoint {
   date: string;
   close: number;
+  /** Operado de la rueda según la fuente. 0 = el cierre es de una rueda anterior. */
+  volume?: number;
 }
 
 export interface RelativeValuePoint {
@@ -79,6 +85,8 @@ export interface RelativeValueApiResponse {
   windowDays: number;
   series: RelativeValueSeries[];
   tickersLoaded: string[];
+  /** Prueba histórica de cada señal, por id de serie. */
+  evidence?: Record<string, SignalEvidence>;
 }
 
 const MIN_WINDOW_OBS = 20;
@@ -315,20 +323,32 @@ export function catalogFlowsValidFrom(bond: BondCatalogItem): string | null {
   return adjustFollowingBusinessDay(format(prev, "yyyy-MM-dd"));
 }
 
+/** Descarta TIR absurdas, que salen de un precio mal cargado. */
+const inUsdYieldRange = (y: number | null | undefined): number | null =>
+  typeof y === "number" && Number.isFinite(y) && y > -20 && y < 150 ? y : null;
+
 /**
- * TIR (TEA %) de un bono en dólares en cada rueda, con los flujos del catálogo
- * posteriores a la liquidación T+1 de esa rueda. null antes de catalogFlowsValidFrom.
+ * Primera liquidación con flujos completos de un bono en dólares: los del canje 2020 tienen el
+ * contrato entero reconstruido; el resto depende de lo que liste el catálogo.
+ */
+export function usdFlowsValidFrom(bond: BondCatalogItem): string | null {
+  return contractualUsdFlows(bond) ? USD_TERMS_VALID_FROM : catalogFlowsValidFrom(bond);
+}
+
+/**
+ * TIR (TEA %) de un bono en dólares en cada rueda, con los flujos posteriores a la
+ * liquidación de esa rueda, incluidos los que ya se pagaron. null antes de usdFlowsValidFrom.
  */
 export function usdYieldAtDate(
   bond: BondCatalogItem,
   date: string,
   price: number
 ): number | null {
-  const validFrom = catalogFlowsValidFrom(bond);
-  const settle = getSettlementDateTPlus1(date);
+  const validFrom = usdFlowsValidFrom(bond);
+  const settle = historicalSettlementDate(date);
   if (validFrom === null || settle < validFrom || !(price > 0)) return null;
   const flows: Array<{ daysFromSettlement: number; nominalAmount: number }> = [];
-  for (const cf of bond.cashflows) {
+  for (const cf of fullUsdFlows(bond)) {
     const pay = adjustFollowingBusinessDay(cf.date);
     const days = diffCalendarDays(settle, pay);
     if (days <= 0) continue;
@@ -337,7 +357,7 @@ export function usdYieldAtDate(
   }
   if (flows.length === 0) return null;
   const y = computeImpliedTEA(flows, price);
-  return y !== null && Number.isFinite(y) && y > -20 && y < 150 ? y : null;
+  return inUsdYieldRange(y);
 }
 
 /** Rango de CER oficial que hace falta para recalcular el par CER. null si no hay bonos. */
@@ -450,9 +470,22 @@ export function computeRelativeValueUniverse(params: {
   const storedYields = params.storedYieldsByTicker ?? {};
   const mapOf = (tk: string) => toDateMap(pricesByTicker[tk]);
   // tk en especie D (AL30D): flujos del bono base (AL30).
+  const yieldCache = new Map<string, Map<string, number>>();
   const yieldsOf = (tk: string) => {
+    const cached = yieldCache.get(tk);
+    if (cached) return cached;
     const base = tk.replace(/D$/, "");
-    return yieldMapFor(catalogByTicker[base], pricesByTicker[tk], storedYields[base]);
+    const bond = catalogByTicker[base];
+    // Con el contrato completo alcanza una pasada de Newton: años de ruedas en milisegundos.
+    const track = bond && contractualUsdFlows(bond) ? buildBondTrack(bond, pricesByTicker[tk] ?? []) : null;
+    const map = yieldMapFor(
+      bond,
+      pricesByTicker[tk],
+      storedYields[base],
+      track ? (_, date) => inUsdYieldRange(track.get(date)?.yieldPct) : usdYieldAtDate
+    );
+    yieldCache.set(tk, map);
+    return map;
   };
   const series: RelativeValueSeries[] = [];
 

@@ -19,7 +19,9 @@ import {
 import {
   Bar,
   CartesianGrid,
+  Cell,
   ComposedChart,
+  LabelList,
   Line,
   ReferenceLine,
   ResponsiveContainer,
@@ -64,6 +66,7 @@ import { LeveragePanel } from "./RiskPanels";
 import { CurvePortfolioPanel } from "./CurvePortfolioPanel";
 import { CiVs24Calculator, PreTradeChecklist, StrategySignalsBoard } from "./DecisionPanels";
 import { RelativeValuePanel } from "./RelativeValuePanel";
+import { LegislationRuleEvidence } from "./SignalEvidence";
 import { computeStrategySignals } from "@/engine/decisionEngine";
 import {
   parseSignalThresholdOverrides,
@@ -378,9 +381,17 @@ export function StrategiesView({
 
       {/* SEMÁFORO DE ESTRATEGIAS */}
       {subTab === "signals" && (
-        <StrategySignalsBoard signals={strategySignals} thresholdOverrides={signalThresholdOverrides} />
+        <StrategySignalsBoard
+          signals={strategySignals}
+          thresholdOverrides={signalThresholdOverrides}
+          evidence={{
+            legislacion: <LegislationRuleEvidence oneWayBps={oneWayCostBps(executionCosts)} quotes={quotes ?? {}} />,
+          }}
+        />
       )}
-      {subTab === "relative_value" && <RelativeValuePanel />}
+      {subTab === "relative_value" && (
+        <RelativeValuePanel oneWayBps={oneWayCostBps(executionCosts)} quotes={quotes ?? {}} />
+      )}
 
       {/* CONTADO INMEDIATO VS 24 HS */}
       {subTab === "plazos" && (
@@ -924,29 +935,19 @@ export function StrategiesView({
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
               <span className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-                Dólar de equilibrio vs FX proyectado ({fxBasisLabel})
+                Colchón contra el dólar proyectado ({fxBasisLabel})
               </span>
-              <div className="flex items-center gap-3">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600/80" />
-                  Dólar equilibrio
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-3.5 border-t-2 border-dashed border-[var(--brand-accent)]" />
-                  FX proyectado
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-3.5 border-t border-dotted border-[var(--ink-muted)]" />
-                  Spot hoy
-                </span>
-              </div>
+              <span>Cuánto puede superar el dólar a la proyección del escenario antes de que el carry pierda.</span>
             </div>
 
             {analytics.carryRows.length > 0 ? (
               <div className="h-[245px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart
-                    data={analytics.carryRows.slice(0, 16)}
+                    data={analytics.carryRows.slice(0, 16).map((row) => ({
+                      ...row,
+                      cushionPct: (row.breakevenFx / row.projectedFxAtMaturity - 1) * 100,
+                    }))}
                     margin={{ top: 10, right: 16, left: 4, bottom: 4 }}
                   >
                     <CartesianGrid
@@ -972,13 +973,11 @@ export function StrategiesView({
                       }}
                       tickLine={false}
                       axisLine={false}
-                      domain={["auto", "auto"]}
-                      tickFormatter={(v: number) => `$${formatNumberAR(v, 0)}`}
+                      tickFormatter={(v: number) => `${formatNumberAR(v, 0)}%`}
                     />
                     <ReferenceLine
-                      y={analytics.spotFxUsed}
-                      stroke="var(--ink-muted)"
-                      strokeDasharray="3 3"
+                      y={0}
+                      stroke="var(--border-strong)"
                     />
                     <Tooltip
                       content={({ active, payload }) => {
@@ -1017,23 +1016,22 @@ export function StrategiesView({
                         );
                       }}
                     />
-                    <Bar
-                      dataKey="breakevenFx"
-                      fill="#059669"
-                      fillOpacity={0.78}
-                      radius={[3, 3, 0, 0]}
-                      maxBarSize={32}
-                      isAnimationActive={false}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="projectedFxAtMaturity"
-                      stroke="var(--brand-accent)"
-                      strokeWidth={2}
-                      strokeDasharray="4 3"
-                      dot={{ r: 3, fill: "var(--surface-panel)", stroke: "var(--brand-accent)", strokeWidth: 2 }}
-                      isAnimationActive={false}
-                    />
+                    <Bar dataKey="cushionPct" radius={[3, 3, 0, 0]} maxBarSize={32} isAnimationActive={false}>
+                      {analytics.carryRows.slice(0, 16).map((row) => (
+                        <Cell
+                          key={row.ticker}
+                          fill={
+                            row.breakevenFx >= row.projectedFxAtMaturity ? "var(--signal-pos)" : "var(--signal-neg)"
+                          }
+                        />
+                      ))}
+                      <LabelList
+                        dataKey="cushionPct"
+                        position="top"
+                        formatter={(v) => `${formatNumberAR(Number(v), 1)}%`}
+                        style={{ fontSize: 10, fill: "var(--ink-secondary)", fontFamily: "var(--font-mono)" }}
+                      />
+                    </Bar>
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>

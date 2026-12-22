@@ -266,7 +266,7 @@ export function UpcomingCouponCutsPanel({
                 <th className="py-1.5 pr-2 font-semibold">Bono</th>
                 <th className="py-1.5 pr-2 font-semibold">Registro</th>
                 <th className="py-1.5 pr-2 font-semibold">Pago</th>
-                <th className="py-1.5 pr-2 text-right font-semibold">Monto c/100 VN</th>
+                <th className="py-1.5 pr-8 text-right font-semibold">Monto c/100 VN</th>
                 <th className="py-1.5 pr-2 font-semibold">CI hoy</th>
                 <th className="py-1.5 pr-2 font-semibold">24 hs hoy</th>
                 <th className="py-1.5 font-semibold">Último día con cupón (24 hs / CI)</th>
@@ -289,7 +289,7 @@ export function UpcomingCouponCutsPanel({
                     </span>
                   </td>
                   <td className="py-1.5 pr-2 text-[var(--ink-secondary)]">{formatDateAR(info.paymentDate)}</td>
-                  <td className="py-1.5 pr-2 text-right tabular-nums text-[var(--ink-secondary)]">
+                  <td className="py-1.5 pr-8 text-right tabular-nums text-[var(--ink-secondary)]">
                     {info.amountPer100 !== null && info.amountCurrency
                       ? `${info.amountIsProjected ? "≈ " : ""}${info.amountCurrency === "USD" ? "USD" : "$"} ${formatNumberAR(info.amountPer100, 2)}`
                       : "variable"}

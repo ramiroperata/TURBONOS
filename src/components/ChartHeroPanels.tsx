@@ -57,6 +57,7 @@ import { ArsMetricToggle } from "./ArsMetricToggle";
 import emComparablesData from "@/data/em_comparables.json";
 import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { buildLinearAxis, computeNiceTicks } from "@/lib/axisTicks";
+import { placeLabels, type LabelSide } from "@/lib/labelPlacement";
 
 /* ------------------------------------------------------------------ */
 /* Tokens (Obsidiana Mesa)                                              */
@@ -305,6 +306,8 @@ function FlexibleCurveTooltip({
   );
 }
 
+const LABEL_SIDES: LabelSide[] = ["top", "bottom", "right", "left"];
+
 function FlexibleCurveChart({
   family,
   rows,
@@ -312,7 +315,7 @@ function FlexibleCurveChart({
   fixedMetric,
   usdPriceBasis,
   simulation = null,
-  height,
+  minHeight,
   showBand,
   onSelectBond,
 }: {
@@ -322,11 +325,13 @@ function FlexibleCurveChart({
   fixedMetric?: FixedYieldMetric;
   usdPriceBasis?: UsdPriceBasis;
   simulation?: CurveSimulationResult | null;
-  height: number;
+  /** El gráfico crece hasta llenar la tarjeta; esto es lo mínimo. */
+  minHeight: number;
   showBand?: boolean;
   onSelectBond: (ticker: string) => void;
 }) {
   const meta = getCurveFamilyMeta(family, fixedMetric, usdPriceBasis);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const fitted = useMemo(
     () => getFittedCurveLines(analytics, family, fixedMetric),
     [analytics, family, fixedMetric]
@@ -465,9 +470,44 @@ function FlexibleCurveChart({
   const showLabels = rows.length <= 18;
   const yDecimals = isMonthlyRate(family, fixedMetric) ? 2 : 1;
 
+  // Cada etiqueta va del lado donde no pisa a otra, según el tamaño real del gráfico.
+  const plot = { width: size.width - 74, height: size.height - 60 };
+  const [yLo, yHi] = yDomain;
+  const labelSides =
+    showLabels && plot.width > 0 && plot.height > 0 && typeof yLo === "number" && typeof yHi === "number"
+      ? placeLabels(
+          rows.map((r) => ({
+            key: r.ticker,
+            label: r.ticker,
+            x: ((r.x - xAxis.domain[0]) / (xAxis.domain[1] - xAxis.domain[0])) * plot.width,
+            y: (1 - (r.yieldPct - yLo) / (yHi - yLo)) * plot.height,
+          })),
+          plot
+        )
+      : new Map<string, LabelSide>();
+  const renderLabels = () =>
+    LABEL_SIDES.map((side) => (
+      <LabelList
+        key={side}
+        valueAccessor={(entry) => {
+          const ticker = (entry.payload as CurveDatum | undefined)?.ticker ?? "";
+          return labelSides.get(ticker) === side ? ticker : "";
+        }}
+        position={side}
+        offset={8}
+        fontSize={10}
+        fill="var(--ink-rail-muted)"
+      />
+    ));
+
   return (
-    <div style={{ height }} className="w-full">
-      <ResponsiveContainer width="100%" height="100%">
+    <div style={{ minHeight }} className="relative w-full flex-1">
+      <div className="absolute inset-0">
+      <ResponsiveContainer
+        width="100%"
+        height="100%"
+        onResize={(width, height) => setSize({ width, height })}
+      >
         <ComposedChart margin={{ top: 10, right: 18, bottom: 20, left: 2 }}>
           <CartesianGrid stroke={GRID_COLOR} strokeDasharray="3 3" />
           <XAxis
@@ -601,15 +641,7 @@ function FlexibleCurveChart({
             cursor="pointer"
             isAnimationActive={false}
           >
-            {showLabels && (
-              <LabelList
-                dataKey="ticker"
-                position={isDualLaw ? "bottom" : "top"}
-                offset={8}
-                fontSize={10}
-                fill="var(--ink-rail-muted)"
-              />
-            )}
+            {renderLabels()}
           </Scatter>
           {isDualLaw && secondaryPts.length > 0 && (
             <Scatter
@@ -621,19 +653,12 @@ function FlexibleCurveChart({
               cursor="pointer"
               isAnimationActive={false}
             >
-              {showLabels && (
-                <LabelList
-                  dataKey="ticker"
-                  position="top"
-                  offset={8}
-                  fontSize={10}
-                  fill="var(--ink-rail-muted)"
-                />
-              )}
+              {renderLabels()}
             </Scatter>
           )}
         </ComposedChart>
       </ResponsiveContainer>
+      </div>
     </div>
   );
 }
@@ -1609,7 +1634,7 @@ export function ChartHeroPanels({
               </div>
             )}
           <Legend items={legendItems} />
-          <div className="mt-2">
+          <div className="mt-2 flex flex-1 flex-col">
             <FlexibleCurveChart
               family={activeCurve}
               rows={rows}
@@ -1617,7 +1642,7 @@ export function ChartHeroPanels({
               fixedMetric={fixedMetric}
               usdPriceBasis={isUsdCurve ? usdPriceBasis : undefined}
               simulation={simulation}
-              height={430}
+              minHeight={430}
               showBand
               onSelectBond={onSelectBond}
             />
