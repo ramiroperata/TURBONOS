@@ -366,7 +366,7 @@ export function FamilyMonitorView({
               </ResponsiveContainer>
             ) : (
               <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] text-xs text-[var(--ink-muted)]">
-                Sin cotizaciones en vivo de ONs desde Data912 (/live/arg_corp).
+                Sin cotizaciones en vivo de ONs.
               </div>
             )}
           </div>

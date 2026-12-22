@@ -1,0 +1,203 @@
+import bondsCatalogData from "@/data/bonds_catalog.json";
+import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
+import provincialesCatalogData from "@/data/provinciales_catalog.json";
+import { fetchIol } from "@/lib/iolClient";
+import { formatPrimarySymbol } from "@/lib/primaryConnector";
+import type { ProviderFetchResult } from "@/lib/priceFeedResilience";
+import { computeStaleness, toFiniteNumberOrNull, toPositiveNumberOrNull } from "@/lib/priceProviders";
+import { computeQuoteMid } from "@/lib/quoteMid";
+import type { MarketQuote, OrderBookLevel, PrimaryOrderBook } from "@/types/turbonos";
+
+/** Públicos = bonos y letras (/api/prices). Corporativos = ONs (/api/market-extra). */
+export type IolGroup = "public" | "corporate";
+
+interface IolPanel {
+  assetType: string;
+  panel: string;
+  group: IolGroup;
+}
+
+const QUOTES_TTL_MS = 10_000;
+const DEPTH_TTL_MS = 4_000;
+/** Tipos y paneles casi no cambian. */
+const REFERENCE_TTL_MS = 12 * 60 * 60_000;
+/** IOL no publica su límite de consultas: tope de paneles por refresco. */
+const MAX_PANELS = 12;
+
+const CORPORATE_RE = /\bons?\b|obligacion|negociable|corporativ/;
+const PUBLIC_RE = /\bbonos?\b|\bletras?\b|publico/;
+const ALL_RE = /^(todos|todas|todo|all)\b/;
+
+const TERM = { CI: "T0", "24hs": "T1" } as const;
+
+/** Especies del catálogo: las únicas por las que se consulta el libro. */
+const BOOK_TICKERS = new Set(
+  (
+    [
+      ...bondsCatalogData.bonds,
+      ...corporateBondsCatalogData.bonds,
+      ...provincialesCatalogData,
+    ] as Array<{ ticker: string; tickerMEP?: string; tickerCCL?: string }>
+  ).flatMap((b) => [b.ticker, b.tickerMEP, b.tickerCCL])
+);
+
+interface IdName {
+  id: string;
+  /** id y nombre en minúsculas, sin acentos ni guiones, para reconocerlos. */
+  text: string;
+  name: string;
+}
+
+function plain(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[_-]+/g, " ")
+    .trim();
+}
+
+function parseIdNames(data: unknown): IdName[] {
+  if (!Array.isArray(data)) return [];
+  const out: IdName[] = [];
+  for (const row of data as Array<{ id?: unknown; name?: unknown } | null>) {
+    if (typeof row?.id !== "string" || !row.id) continue;
+    const name = plain(typeof row.name === "string" ? row.name : "");
+    out.push({ id: row.id, name, text: `${plain(row.id)} ${name}` });
+  }
+  return out;
+}
+
+/**
+ * Paneles de renta fija argentina. Se descubren desde IOL porque la documentación no lista
+ * los ids. Si un tipo tiene un panel "Todos", alcanza con ese.
+ */
+async function discoverPanels(): Promise<IolPanel[]> {
+  const types = parseIdNames(
+    await fetchIol("/broker/assets/types", { country: "AR" }, REFERENCE_TTL_MS)
+  ).filter((t) => CORPORATE_RE.test(t.text) || PUBLIC_RE.test(t.text));
+  const perType = await Promise.all(
+    types.map(async (type): Promise<IolPanel[]> => {
+      const panels = parseIdNames(
+        await fetchIol(
+          "/broker/assets/panels",
+          { country: "AR", asset_type: type.id },
+          REFERENCE_TTL_MS
+        )
+      );
+      const all = panels.find((p) => ALL_RE.test(p.name));
+      return (all ? [all] : panels).map((p) => ({
+        assetType: type.id,
+        panel: p.id,
+        group: CORPORATE_RE.test(type.text) || CORPORATE_RE.test(p.text) ? "corporate" : "public",
+      }));
+    })
+  );
+  return perType.flat();
+}
+
+/** Fila del screener → MarketQuote. */
+export function normalizeIolRow(raw: unknown): MarketQuote | null {
+  const row = raw as {
+    instrument?: { symbol?: unknown; market?: unknown };
+    quotes?: { last?: unknown; change_percent?: unknown };
+    book?: Record<"bid" | "ask", { price?: unknown; size?: unknown } | undefined>;
+  } | null;
+  const symbol = row?.instrument?.symbol;
+  if (typeof symbol !== "string" || !symbol.trim()) return null;
+  const bid = toPositiveNumberOrNull(row?.book?.bid?.price);
+  const ask = toPositiveNumberOrNull(row?.book?.ask?.price);
+  const last = toPositiveNumberOrNull(row?.quotes?.last);
+  if (bid === null && ask === null && last === null) return null;
+  return {
+    ticker: symbol.trim().toUpperCase(),
+    bid,
+    ask,
+    last,
+    mid: computeQuoteMid(bid, ask, last),
+    bidSize: toPositiveNumberOrNull(row?.book?.bid?.size),
+    askSize: toPositiveNumberOrNull(row?.book?.ask?.size),
+    // El screener no aclara si el volumen es nominal o monto: lo completa data912.
+    volume: null,
+    pctChange: toFiniteNumberOrNull(row?.quotes?.change_percent),
+    operationsCount: null,
+    quoteSource: "iol",
+    ...computeStaleness(bid, ask, null, null),
+  };
+}
+
+/** Puntas y último de 24 hs de todos los paneles del grupo. */
+export async function fetchIolQuotes(group: IolGroup): Promise<ProviderFetchResult> {
+  const panels = (await discoverPanels()).filter((p) => p.group === group);
+  if (panels.length === 0) throw new Error("sin paneles de renta fija");
+  if (panels.length > MAX_PANELS) {
+    console.warn(`[iol] ${panels.length} paneles: se consultan los primeros ${MAX_PANELS}`);
+  }
+  const used = panels.slice(0, MAX_PANELS);
+  const results = await Promise.allSettled(
+    used.map((p) =>
+      fetchIol(
+        "/broker/market-data/screener",
+        { country: "AR", asset_type: p.assetType, panel: p.panel, term: TERM["24hs"] },
+        QUOTES_TTL_MS
+      )
+    )
+  );
+  const quotes: Record<string, MarketQuote> = {};
+  const partialErrors: string[] = [];
+  results.forEach((res, i) => {
+    if (res.status === "rejected") {
+      partialErrors.push(`${used[i].panel}: ${res.reason instanceof Error ? res.reason.message : res.reason}`);
+      return;
+    }
+    for (const raw of Array.isArray(res.value) ? res.value : []) {
+      const q = normalizeIolRow(raw);
+      if (q) quotes[q.ticker] = q;
+    }
+  });
+  if (partialErrors.length === used.length) throw new Error(partialErrors[0]);
+  return { quotes, partialErrors };
+}
+
+function parseLevels(raw: unknown, best: "highest" | "lowest"): OrderBookLevel[] {
+  if (!Array.isArray(raw)) return [];
+  const levels: OrderBookLevel[] = [];
+  for (const row of raw as Array<{ price?: unknown; size?: unknown } | null>) {
+    const price = toPositiveNumberOrNull(row?.price);
+    const size = toPositiveNumberOrNull(row?.size);
+    if (price !== null && size !== null) levels.push({ price, size });
+  }
+  levels.sort((a, b) => (best === "highest" ? b.price - a.price : a.price - b.price));
+  return levels.slice(0, 5);
+}
+
+/** Libro de hasta 5 puntas. null si la especie no es del catálogo o no tiene puntas en ese plazo. */
+export async function fetchIolBook(
+  ticker: string,
+  settlement: "CI" | "24hs"
+): Promise<PrimaryOrderBook | null> {
+  if (!BOOK_TICKERS.has(ticker)) return null;
+  const data = (await fetchIol(
+    `/broker/market-data/${ticker}/depth`,
+    { market: "BCBA", term: TERM[settlement] },
+    DEPTH_TTL_MS
+  )) as { bids?: unknown; asks?: unknown; last_updated?: unknown } | null;
+  const bids = parseLevels(data?.bids, "highest");
+  const asks = parseLevels(data?.asks, "lowest");
+  if (bids.length === 0 && asks.length === 0) return null;
+  return {
+    ticker,
+    primarySymbol: formatPrimarySymbol(ticker, settlement),
+    settlement,
+    requestedSettlement: settlement,
+    source: "iol_live",
+    updatedAt:
+      typeof data?.last_updated === "string" && data.last_updated
+        ? data.last_updated
+        : new Date().toISOString(),
+    last: null,
+    bids,
+    asks,
+    note: `Profundidad de hasta 5 puntas vía IOL (${settlement}).`,
+  };
+}

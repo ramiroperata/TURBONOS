@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { computeQuoteMid } from "@/lib/quoteMid";
+import { readIolEnv } from "@/lib/iolClient";
+import { fetchIolBook } from "@/lib/iolQuotes";
 import { fetchPrimaryMarketData } from "@/lib/primaryClient";
 import {
   buildData912FallbackBook,
@@ -96,6 +98,17 @@ async function handleGet(req: Request) {
     }
   } catch (err) {
     console.warn("[/api/primary/book] Primary fallback:", String(err));
+  }
+
+  if (readIolEnv()) {
+    try {
+      const iolBook = await fetchIolBook(ticker, settlement);
+      if (iolBook) {
+        return NextResponse.json(iolBook, { status: 200, headers: BOOK_CACHE_HEADERS });
+      }
+    } catch (err) {
+      console.warn("[/api/primary/book] IOL fallback:", String(err));
+    }
   }
 
   const quote = await fetchData912QuoteForTicker(ticker);

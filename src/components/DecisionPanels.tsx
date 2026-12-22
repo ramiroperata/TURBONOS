@@ -268,6 +268,8 @@ const COST_PRESETS: Array<{ id: string; label: string; costPerLegPct: number }> 
 ];
 
 /** Costo de referencia de la caución (arancel + derechos), en pp de TNA. Editable en el panel. */
+const CI_SOURCE_LABEL: Record<string, string> = { primary: "Primary", iol: "IOL", bymadata: "BYMA" };
+
 const DEFAULT_CAUCION_COST_TNA_PCT = 0.5;
 
 function pickLegPrice(
@@ -568,7 +570,7 @@ export function CiVs24Calculator({
         <div className="flex flex-wrap items-center gap-1.5">
           {hasLiveCI ? (
             <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
-              CI + 24 hs en vivo ({activeFeed?.source === "primary" ? "Primary" : "BYMA"})
+              CI + 24 hs en vivo ({CI_SOURCE_LABEL[activeFeed?.source ?? ""] ?? "BYMA"})
             </span>
           ) : (
             <span

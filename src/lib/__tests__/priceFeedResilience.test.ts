@@ -139,7 +139,7 @@ describe("mergeProviderQuotes", () => {
     expect(merged.sourceByTicker.GD30).toBe("DATA912");
     expect(merged.quotes.S16A7.mid).toBe(99);
     expect(merged.sourceByTicker.S16A7).toBe("BYMA");
-    expect(merged.contribution).toEqual({ PRIMARY: 1, DATA912: 1, BYMA: 1 });
+    expect(merged.contribution).toEqual({ PRIMARY: 1, IOL: 0, DATA912: 1, BYMA: 1 });
   });
 
   it("rellena un ticker sin precio utilizable pero nunca pisa uno válido", () => {
@@ -189,6 +189,22 @@ describe("resolvePriceFeed: contingencias", () => {
     expect(res.meta.primarySource).toBe("DATA912");
     expect(res.meta.coveragePct).toBe(100);
     expect(legacySourceLabel(res.meta.activeSources)).toBe("data912");
+  });
+
+  it("IOL va antes que Data912, que completa el volumen que IOL no informa", async () => {
+    const res = await resolvePriceFeed({
+      providers: [
+        okProvider("DATA912", { AL30: q("AL30", 71, { volume: 5_000_000 }), GD30: q("GD30", 73) }),
+        okProvider("IOL", { AL30: q("AL30", 72, { volume: null }) }),
+      ],
+      breakers: {},
+      catalogTickers: catalog,
+      lastKnownGood: null,
+    });
+    expect(res.quotes.AL30.mid).toBe(72);
+    expect(res.quotes.AL30.volume).toBe(5_000_000);
+    expect(res.quotes.GD30.mid).toBe(73);
+    expect(legacySourceLabel(res.meta.activeSources)).toBe("iol+data912");
   });
 
   it("caída de Data912 atendida por BYMA con degraded: true y motivo claro", async () => {

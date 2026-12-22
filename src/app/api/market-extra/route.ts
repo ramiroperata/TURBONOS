@@ -10,6 +10,9 @@ import type {
 } from "@/types/turbonos";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { buildCaucionRates, fetchCaucionRows } from "@/lib/caucionesData";
+import { readIolEnv } from "@/lib/iolClient";
+import { fetchIolQuotes } from "@/lib/iolQuotes";
+import { mergeProviderQuotes } from "@/lib/priceFeedResilience";
 import { withRateLimit } from "@/lib/rateLimit";
 import { STATIC_UST_CURVE, fetchUstCurve } from "@/lib/ustCurve";
 
@@ -84,18 +87,30 @@ async function handleGet() {
   const fallbackTamar = rem.monthly[0]?.tamarTNA ?? 25.4;
 
   const today = getTodayBuenosAiresISO();
-  const [corpRes, caucionRes, embiRes, stocksRes, ustRes] = await Promise.allSettled([
+  const [corpRes, caucionRes, embiRes, stocksRes, ustRes, iolCorpRes] = await Promise.allSettled([
     fetchJson("https://data912.com/live/arg_corp"),
     fetchCaucionRows({ next: { revalidate: 60 } }),
     fetchJson("https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais/ultimo"),
     fetchJson("https://data912.com/live/arg_stocks"),
     fetchUstCurve(today),
+    readIolEnv() ? fetchIolQuotes("corporate") : null,
   ]);
 
-  const corpQuotes =
+  const data912Corp =
     corpRes.status === "fulfilled" && Array.isArray(corpRes.value)
       ? normalizeQuotes(corpRes.value as RawData912Quote[])
       : {};
+
+  if (iolCorpRes.status === "rejected") {
+    console.warn("[market-extra] ONs de IOL no disponibles:", String(iolCorpRes.reason));
+  }
+  const iolCorp =
+    iolCorpRes.status === "fulfilled" && iolCorpRes.value ? iolCorpRes.value.quotes : {};
+  const corp = mergeProviderQuotes([
+    { source: "IOL", quotes: iolCorp },
+    { source: "DATA912", quotes: data912Corp },
+  ]);
+  const corpQuotes = corp.quotes;
 
   const caucion = buildCaucionRates(
     caucionRes.status === "fulfilled" ? caucionRes.value : [],
@@ -128,7 +143,12 @@ async function handleGet() {
     embiSource,
     ust: ustRes.status === "fulfilled" ? ustRes.value : STATIC_UST_CURVE,
     corpQuotes,
-    corpSource: Object.keys(corpQuotes).length > 0 ? "data912" : "empty",
+    corpSource:
+      corp.contribution.IOL > 0
+        ? "iol"
+        : Object.keys(corpQuotes).length > 0
+          ? "data912"
+          : "empty",
     ggalPctChange,
     rofexContracts: ANCHORS.rofexContracts,
     rofexSource: "reference",
