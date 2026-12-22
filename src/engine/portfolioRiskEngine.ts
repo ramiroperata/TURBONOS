@@ -6,6 +6,7 @@ import type {
   RofexApiResponse,
   ScenarioAssumptions,
 } from "@/types/turbonos";
+import { atPutHorizon, putBondShockReturn } from "@/engine/putHorizon";
 import { isUnreliableQuote } from "@/lib/quoteMid";
 import { repriceBondAtNativeYield } from "./curveSimulator";
 import { tamarTnaToTea, valuateBond } from "./dcfEngine";
@@ -230,6 +231,9 @@ function repriceYieldDeltaPct(v: BondValuation, deltaBps: number): number {
   const type = v.bond.type;
   const basePrice = v.marketPrice ?? v.presentValue;
   if (!(basePrice > 0)) return 0;
+  // Con PUT del tenedor el precio cae menos y sube más que el de un bono al mismo vencimiento.
+  const withPut = v.bond.embeddedPut ? putBondShockReturn(v, deltaBps / 100) : null;
+  if (withPut !== null) return Math.max(-0.9, withPut);
 
   let family: "SOBERANOS" | "BOPREAL" | "FIXED" | "CER" | "TAMAR" | "DUAL" | "DL" = "FIXED";
   let baseYield: number | null = null;
@@ -468,7 +472,7 @@ export function computePortfolioRiskAnalysis(params: {
           return h.marketValueArs * (v.bond.type === "TAMAR" ? tamar - 1 : dualShockPct(v, 1, tamar));
         }
         if (v.bond.type !== "FIXED") return 0;
-        const tea = v.impliedTEA;
+        const tea = atPutHorizon(v).impliedTEA;
         if (tea === null) return h.marketValueArs * repriceYieldDeltaPct(v, 0);
         const newTea = ((1 + tea / 100) * fisherFactor - 1) * 100;
         return h.marketValueArs * repriceYieldDeltaPct(v, (newTea - tea) * 100);

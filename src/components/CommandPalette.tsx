@@ -10,6 +10,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { atPutHorizon } from "@/engine/putHorizon";
 import { displayYieldForBond } from "@/engine/yieldDisplay";
 import type { ArsYieldMetric, BondValuation, FamilyKey, UsdYieldConvention } from "@/types/turbonos";
 import type { UiLayout } from "@/lib/storage";
@@ -93,8 +94,9 @@ export function CommandPalette({
     const actions: CommandPaletteAction[] = [];
 
     for (const v of valuations) {
-      const shown = displayYieldForBond(v, usdYieldConvention, arsYieldMetric);
-      const y = `${shown.label} ${formatPct(shown.value, 2)}`;
+      const rated = atPutHorizon(v);
+      const shown = displayYieldForBond(rated, usdYieldConvention, arsYieldMetric);
+      const y = `${shown.label}${rated.putHorizon ? " al put" : ""} ${formatPct(shown.value, 2)}`;
       actions.push({
         id: `bond-${v.bond.ticker}`,
         group: "Bonos",

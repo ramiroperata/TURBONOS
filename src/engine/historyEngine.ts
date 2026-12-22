@@ -1,4 +1,5 @@
 import { diffCalendarDays } from "@/engine/dcfEngine";
+import { atPutHorizon } from "@/engine/putHorizon";
 import { isArgBusinessDay } from "@/lib/calendarAR";
 import { isUnreliableQuote } from "@/lib/quoteMid";
 import historyAnchorsData from "@/data/history_anchors.json";
@@ -30,7 +31,7 @@ const RANGE_DAYS: Record<HistoryRange, number> = { "1M": 31, "3M": 92, "6M": 184
 export function getPrimaryYieldForBond(val: BondValuation): number | null {
   switch (val.bond.type) {
     case "FIXED":
-      return val.impliedTEM;
+      return atPutHorizon(val).impliedTEM;
     case "CER":
       return val.realTIR;
     case "DOLLAR_LINKED":

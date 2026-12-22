@@ -1,5 +1,6 @@
 "use client";
 
+import { PutCashflowNote } from "./PutCashflowNote";
 import { useMemo, useState } from "react";
 import { CalendarDays, Download } from "lucide-react";
 import {
@@ -164,6 +165,7 @@ export function PortfolioCashflowPanel({
             Renta y amortización de tus nominales con derecho al cobro en cada fecha de registro, en la moneda
             de pago del bono. Los montos de CER, TAMAR y dólar linked siguen el escenario.
           </p>
+          <PutCashflowNote tickers={calendar.events.map((e) => e.ticker)} valuations={valuations} />
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <label className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--ink-secondary)]">

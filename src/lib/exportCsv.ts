@@ -37,6 +37,7 @@ export function buildValuationsCsv(valuations: BondValuation[]): string {
     "ShortEdge_Pct",
     "Edge_pb",
     "Capa",
+    "Tasa_Hasta",
   ];
 
   const lines = [headers.join(",")];
@@ -64,6 +65,7 @@ export function buildValuationsCsv(valuations: BondValuation[]): string {
         escapeCsvCell(toFixedOrEmpty(v.shortEdgePct, 2)),
         escapeCsvCell(toFixedOrEmpty(v.edgeBps, 0)),
         escapeCsvCell(v.source),
+        escapeCsvCell(v.putHorizon ? `put ${v.putHorizon.date}` : "vencimiento"),
       ].join(",")
     );
   }
