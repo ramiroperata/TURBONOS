@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { computeQuoteMid } from "@/lib/quoteMid";
-import { readIolEnv } from "@/lib/iolClient";
+import { isIolLive } from "@/lib/iolClient";
 import { fetchIolBook } from "@/lib/iolQuotes";
 import { fetchPrimaryMarketData } from "@/lib/primaryClient";
 import {
@@ -100,7 +100,7 @@ async function handleGet(req: Request) {
     console.warn("[/api/primary/book] Primary fallback:", String(err));
   }
 
-  if (readIolEnv()) {
+  if (isIolLive()) {
     try {
       const iolBook = await fetchIolBook(ticker, settlement);
       if (iolBook) {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { formatPrimarySymbol } from "@/lib/primaryConnector";
-import { readIolEnv } from "@/lib/iolClient";
+import { isIolLive } from "@/lib/iolClient";
 import { fetchIolQuotes } from "@/lib/iolQuotes";
 import { fetchPrimaryMarketData, readPrimaryEnv } from "@/lib/primaryClient";
 import {
@@ -186,7 +186,7 @@ async function fetchPrimaryQuotes(signal: AbortSignal): Promise<ProviderFetchRes
 async function handleGet() {
   const providers: PriceProvider[] = [
     { source: "PRIMARY", enabled: readPrimaryEnv() !== null, fetchQuotes: fetchPrimaryQuotes },
-    { source: "IOL", enabled: readIolEnv() !== null, fetchQuotes: () => fetchIolQuotes("public") },
+    { source: "IOL", enabled: isIolLive(), fetchQuotes: () => fetchIolQuotes("public") },
     { source: "DATA912", enabled: true, fetchQuotes: fetchData912Quotes },
     { source: "BYMA", enabled: true, fallbackOnly: true, fetchQuotes: fetchBymaQuotes },
   ];
