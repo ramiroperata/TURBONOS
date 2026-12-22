@@ -1,7 +1,8 @@
+import bondsCatalog from "@/data/bonds_catalog.json";
 import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import { computeImpliedTEA, diffCalendarDays, getSettlementDateTPlus1 } from "@/engine/dcfEngine";
 import { contractualUsdFlows } from "@/lib/sovereignUsdTerms";
-import type { DailyMarketSnapshot } from "@/types/turbonos";
+import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
 
 /**
  * Correcciones a TIR ya guardadas cuando un bono tenía mal los flujos en el catálogo.
@@ -16,7 +17,9 @@ import type { DailyMarketSnapshot } from "@/types/turbonos";
  *
  * Revisión 4: cambió cómo se mide el spread contra la curva. Los soberanos en dólares se
  * comparan flujo por flujo con la curva de su ley, y los CER con cupón, por duration. Los
- * spreads viejos no son comparables con los nuevos y se dejan de mostrar. La TIR no cambia.
+ * spreads viejos no son comparables con los nuevos y se dejan de mostrar.
+ * Además, ocho bonos tenían mal el CER base (el de 10 días hábiles antes de la emisión): los del
+ * canje 2005, TX31, TZXM8 y TZXM9. Su TIR real salía entre 0,1 y 0,5 puntos baja.
  */
 export const FLOWS_REVISION = 4;
 const RESPREAD_TICKERS = /^((AL|AE|GD|AO|AN)\d{2}|TX26|TX28|TX31|DICP|DIP0|PARP|PAP0|CUAP)$/;
@@ -48,6 +51,54 @@ export function correctDiscountArsYield(date: string, oldYieldPct: number): numb
     OLD_TO_NEW_FLOWS *
     flows.reduce((acc, f) => acc + f.nominalAmount * Math.pow(1 + oldYieldPct / 100, -f.daysFromSettlement / 365), 0);
   const y = computeImpliedTEA(flows, realPrice);
+  return y !== null && Number.isFinite(y) ? Number(y.toFixed(3)) : null;
+}
+
+/** Cuotas iguales semestrales con interés sobre saldo, por unidad de cuota. */
+const TX31_FLOWS = Array.from({ length: 10 }, (_, i) => ({
+  payDate: adjustFollowingBusinessDay(`${2027 + Math.floor(i / 2)}-${i % 2 === 0 ? "05-30" : "11-30"}`),
+  amount: 1 + ((10 - i) * 0.025) / 2,
+}));
+
+const CATALOG = (bondsCatalog as unknown as { bonds: BondCatalogItem[] }).bonds;
+
+/** CER base que tenía el catálogo y el oficial del BCRA (serie 30) en la fecha que fija la norma. */
+const CER_BASE_FIXES: Record<string, { old: number; right: number }> = {
+  // Emisión 31/12/2003 → CER del 16/12/2003.
+  DICP: { old: 1.4666, right: 1.45506394 },
+  DIP0: { old: 1.4666, right: 1.45506394 },
+  PARP: { old: 1.4666, right: 1.45506394 },
+  PAP0: { old: 1.4666, right: 1.45506394 },
+  CUAP: { old: 1.4666, right: 1.45506394 },
+  // Emisión 31/5/2022 (Res. Conj. 40/2022) → CER del 13/5/2022: el 18/5 fue feriado por el Censo.
+  TX31: { old: 47.3827, right: 46.913 },
+  // Emisión 1/4/2026 (Res. Conj. 16/2026, arts. 7 y 8) → CER del 16/3/2026, no del 13/3.
+  TZXM8: { old: 723.06, right: 725.2064 },
+  TZXM9: { old: 723.06, right: 725.2064 },
+};
+
+/** TIR real con el CER base correcto, a partir de la guardada: el precio real escala con la base. */
+export function correctCerBaseYield(ticker: string, date: string, oldYieldPct: number): number | null {
+  const base = CER_BASE_FIXES[ticker];
+  if (!base || !(oldYieldPct > -100)) return null;
+  const settle = getSettlementDateTPlus1(date);
+  const schedule =
+    ticker === "DICP" || ticker === "DIP0"
+      ? DISCOUNT_ARS_FLOWS
+      : ticker === "TX31"
+        ? TX31_FLOWS
+        : (CATALOG.find((b) => b.ticker === ticker)?.cashflows ?? []).map((c) => ({
+            payDate: adjustFollowingBusinessDay(c.date),
+            amount: c.realAmount ?? 0,
+          }));
+  const flows = schedule
+    .map((f) => ({ daysFromSettlement: diffCalendarDays(settle, f.payDate), nominalAmount: f.amount }))
+    .filter((f) => f.daysFromSettlement > 0);
+  const oldPrice = flows.reduce(
+    (acc, f) => acc + f.nominalAmount * Math.pow(1 + oldYieldPct / 100, -f.daysFromSettlement / 365),
+    0
+  );
+  const y = oldPrice > 0 ? computeImpliedTEA(flows, (oldPrice * base.right) / base.old) : null;
   return y !== null && Number.isFinite(y) ? Number(y.toFixed(3)) : null;
 }
 
@@ -117,6 +168,7 @@ export function upgradeStoredSnapshot(raw: unknown): unknown {
   };
   if (revision < 2) fix(DISCOUNT_ARS_TICKERS, (_, date, y) => correctDiscountArsYield(date, y));
   if (revision < 3) fix(FIXED_USD_BONDS.map((b) => b.ticker), correctUsdYield);
+  fix(Object.keys(CER_BASE_FIXES), correctCerBaseYield);
   for (const tk of Object.keys(bonds)) {
     if (RESPREAD_TICKERS.test(tk) && bonds[tk]) bonds[tk] = { ...bonds[tk], spreadVsCurveBps: null };
   }

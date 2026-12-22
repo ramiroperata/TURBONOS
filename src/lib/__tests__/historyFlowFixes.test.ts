@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import catalogFile from "@/data/bonds_catalog.json";
 import { cerReferenceDate } from "@/engine/cerProjection";
-import { getSettlementDateTPlus1 } from "@/engine/dcfEngine";
+import { buildCerRealFlows, computeImpliedTEA, getSettlementDateTPlus1 } from "@/engine/dcfEngine";
 import { cerRealYieldAtDate, usdYieldAtDate } from "@/engine/relativeValueEngine";
-import { correctDiscountArsYield, correctUsdYield, upgradeStoredSnapshot } from "@/lib/historyFlowFixes";
+import { correctCerBaseYield, correctDiscountArsYield, correctUsdYield, upgradeStoredSnapshot } from "@/lib/historyFlowFixes";
 import { mergeDailySnapshots, readStoredSnapshots, upsertDailySnapshot } from "@/lib/historyStore";
 import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
 
@@ -155,23 +155,43 @@ describe("TIR de AE38, GD38 y GD46 guardadas con los flujos viejos", () => {
     expect(right - old).toBeGreaterThan(0.4);
     expect(correctUsdYield(tk, date, old)).toBeCloseTo(right, 2);
   });
-  it("corrige lo de la revisión 2 sin volver a tocar DICP", () => {
+  it("corrige lo de la revisión 2; en DICP sólo falta el CER base", () => {
     const snap = { ...day(12.15), flowsRevision: 2 };
     snap.bonds.GD38 = { price: 77.5, yieldPct: 11.16, spreadVsCurveBps: 5, volumeArsM: 1 };
     snap.bonds.GD30 = { price: 60, yieldPct: 9, spreadVsCurveBps: 5, volumeArsM: 1 };
     const { bonds } = upgradeStoredSnapshot(snap) as DailyMarketSnapshot;
-    expect(bonds.DICP.yieldPct).toBe(12.15);
+    expect(bonds.DICP.yieldPct).toBe(correctCerBaseYield("DICP", snap.date, 12.15));
     expect(bonds.GD38.yieldPct!).toBeGreaterThan(11.5);
     expect(bonds.GD38.spreadVsCurveBps).toBeNull();
     expect(bonds.GD30).toEqual({ ...snap.bonds.GD30, spreadVsCurveBps: null });
   });
-  it("lo guardado en la revisión 3 conserva todas las TIR y pierde sólo los spreads no comparables", () => {
+  it("lo guardado en la revisión 3 corrige el CER base y pierde los spreads no comparables", () => {
     const snap = { ...day(12.15), flowsRevision: 3 };
     snap.bonds.GD38 = { price: 77.5, yieldPct: 11.8, spreadVsCurveBps: 5, volumeArsM: 1 };
     snap.bonds.S29E7 = { price: 108, yieldPct: 2.3, spreadVsCurveBps: 4, volumeArsM: 1 };
     const { bonds } = upgradeStoredSnapshot(snap) as DailyMarketSnapshot;
-    expect(bonds.DICP.yieldPct).toBe(12.15);
+    expect(bonds.DICP.yieldPct).toBe(correctCerBaseYield("DICP", snap.date, 12.15));
     expect(bonds.GD38).toMatchObject({ yieldPct: 11.8, spreadVsCurveBps: null });
     expect(bonds.S29E7).toEqual(snap.bonds.S29E7);
+  });
+});
+
+describe("TIR guardadas con el CER base equivocado", () => {
+  const OLD_BASE: Record<string, number> = { DICP: 1.4666, PARP: 1.4666, CUAP: 1.4666, TX31: 47.3827, TZXM8: 723.06, TZXM9: 723.06 };
+  it.each([
+    ["DICP", 49700],
+    ["PARP", 32200],
+    ["CUAP", 40600],
+    ["TX31", 1453],
+    ["TZXM8", 106.65],
+    ["TZXM9", 97.22],
+  ])("%s: da la misma TIR que recalcular desde el precio", (tk, price) => {
+    for (const date of ["2026-10-14", "2026-12-18"]) {
+      const settle = getSettlementDateTPlus1(date);
+      const yieldWith = (base: number) => computeImpliedTEA(buildCerRealFlows(bond(tk), settle, 880 / base), price)!;
+      const [old, right] = [yieldWith(OLD_BASE[tk]), yieldWith(bond(tk).cerBase!)];
+      expect(Math.abs(right - old)).toBeGreaterThan(0.05);
+      expect(correctCerBaseYield(tk, date, old)).toBeCloseTo(right, 2);
+    }
   });
 });

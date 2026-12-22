@@ -1,3 +1,4 @@
+import { subArgBusinessDays } from "@/lib/calendarAR";
 import { describe, expect, it } from "vitest";
 import catalogFile from "@/data/bonds_catalog.json";
 import remFile from "@/data/rem_defaults.json";
@@ -74,16 +75,31 @@ describe("cierre del 18/12/2026 contra 1816", () => {
     expect(outside(d, 3)).toEqual([]);
   });
 
-  // Diferencias abiertas: el rezago del CER de los bonos del canje y de TX31, y la base de
-  // TZXM8 y TZXM9 están sin confirmar contra la norma de emisión. Al confirmarlos, salen de acá.
-  const OPEN = ["DICP", "DIP0", "PARP", "PAP0", "CUAP", "TX31", "TZXM8", "TZXM9"];
-  it("CER: iguales salvo las condiciones de emisión sin confirmar", () => {
+  it("CER: todos iguales, con la base oficial de cada emisión", () => {
     const d = diffs(tables.cer, (tk) => byTicker[tk].realTIR);
     delete d.X29E7; // último CER ya publicado: 1816 informa una tasa nominal
-    const known = Object.fromEntries(Object.entries(d).filter(([tk]) => !OPEN.includes(tk)));
-    expect(Object.keys(known).length).toBeGreaterThanOrEqual(8);
-    expect(outside(known, 2)).toEqual([]);
-    expect(outside(d, 60)).toEqual([]);
+    expect(Object.keys(d).length).toBeGreaterThanOrEqual(16);
+    expect(outside(d, 2)).toEqual([]);
+  });
+
+  it("CER base: el del BCRA 10 días hábiles antes de la emisión que fija la norma", () => {
+    // Serie 30 del BCRA, consultada el 22/12/2026.
+    const official: Record<string, [issue: string, baseDate: string, cer: number]> = {
+      DICP: ["2003-12-31", "2003-12-16", 1.45506393984],
+      TX31: ["2022-05-31", "2022-05-13", 46.9130015738], // Res. Conj. 40/2022, art. 7
+      TZXS8: ["2026-03-31", "2026-03-13", 723.05998062192], // Res. Conj. 16/2026, art. 3
+      TZXM8: ["2026-04-01", "2026-03-16", 725.20640921375], // ídem, art. 7
+      TZXM9: ["2026-04-01", "2026-03-16", 725.20640921375], // ídem, art. 8
+    };
+    for (const [tk, [issue, baseDate, cer]] of Object.entries(official)) {
+      // La tabla de feriados arranca en 2022.
+      if (issue >= "2022") expect(subArgBusinessDays(issue, 10), tk).toBe(baseDate);
+      const bond = catalog.find((b) => b.ticker === tk)!;
+      expect(bond.cerBase! / cer, tk).toBeCloseTo(1, 6);
+      expect(bond.cerLagBusinessDays, tk).toBe(10);
+    }
+    const canje = ["DICP", "DIP0", "PARP", "PAP0", "CUAP"].map((tk) => catalog.find((b) => b.ticker === tk)!.cerBase);
+    expect(new Set(canje).size).toBe(1);
   });
 
   it("margen de mercado sobre TAMAR", () => {
