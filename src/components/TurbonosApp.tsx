@@ -72,6 +72,7 @@ import {
   getTodayBuenosAiresISO,
   valuateCatalog,
 } from "@/engine/dcfEngine";
+import { withAppValuationToday } from "@/engine/historyEngine";
 import {
   computeCrossCurveAnalytics,
   computeLiveFxSnapshot,
@@ -497,6 +498,7 @@ export function TurbonosApp({
     marketBaseRem,
     activeBaseRem,
     globalScenario,
+    isMarketScenario,
   } = useScenarioPipeline({
     catalog,
     quotes,
@@ -811,6 +813,25 @@ export function TurbonosApp({
     ]
   );
 
+  // La curva de mercado hace falta aunque el usuario descuente con tasa fija o Fisher.
+  const marketTermStructure = useMemo(
+    () =>
+      discountTermStructure.mode === "market_curve"
+        ? discountTermStructure
+        : buildDiscountTermStructure({
+            catalog,
+            quotes,
+            rem: effectiveRem,
+            scenario: deferredGlobalScenario,
+            valuationDateISO,
+            usdPriceBasis,
+            priceMode: "mid",
+            overrideMode: "market_curve",
+            quoteQuality: quoteQualityByTicker,
+          }),
+    [discountTermStructure, catalog, quotes, effectiveRem, deferredGlobalScenario, valuationDateISO, usdPriceBasis, quoteQualityByTicker]
+  );
+
   const curveCalibration = useMemo(
     () => ({
       ars: discountTermStructure.summary.arsCalibration,
@@ -913,9 +934,11 @@ export function TurbonosApp({
         deferredGlobalScenario,
         valuationDateISO,
         quotes,
-        { usd: usdYieldConvention, ars: arsYieldMetric }
+        { usd: usdYieldConvention, ars: arsYieldMetric },
+        marketTermStructure
       ),
     [
+      marketTermStructure,
       valuations,
       effectiveRem,
       deferredGlobalScenario,
@@ -942,8 +965,10 @@ export function TurbonosApp({
         usdPriceBasis,
         priceMode: "mid",
         quoteQuality: quoteQualityByTicker,
+        compareWithRem: isMarketScenario,
       }),
     [
+      isMarketScenario,
       valuations,
       catalog,
       quotes,
@@ -957,6 +982,22 @@ export function TurbonosApp({
       carryCustomTargetFx12m,
       usdPriceBasis,
     ]
+  );
+
+  // El último punto del histórico es la misma valuación que muestra la tabla.
+  const liveHistoryData = useMemo(
+    () =>
+      historyData &&
+      withAppValuationToday(
+        historyData,
+        valuations,
+        Object.fromEntries(
+          Object.values(analytics.metricsByTicker).map((m) => [m.ticker, m.spreadVsCurveBps])
+        ),
+        valuationDateISO,
+        usdPriceBasis
+      ),
+    [historyData, valuations, analytics, valuationDateISO, usdPriceBasis]
   );
 
   const maturitiesAnalytics = useMemo(
@@ -1882,6 +1923,9 @@ export function TurbonosApp({
               onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
               onSelectBond={setSelectedTicker}
               curveCalibration={curveCalibration}
+              marketCurve={marketTermStructure}
+              marketMonthly={marketImpliedCurves.monthly}
+              surveyRem={effectiveRem}
             />
           ) : activeTab === "ALL" ? (
             <>
@@ -1968,7 +2012,7 @@ export function TurbonosApp({
               zSpreads={zSpreads}
               corporateRows={corporateRows}
               retiredCorporates={retiredCorporates}
-              historyData={historyData}
+              historyData={liveHistoryData}
               executionCosts={executionCosts}
               canjePct={liveFx.canjePct}
               arsDiscountCurve={discountTermStructure.summary}
@@ -2006,7 +2050,7 @@ export function TurbonosApp({
         }
         bondHistorySeries={
           selectedValuation
-            ? historyData?.seriesByTicker[selectedValuation.bond.ticker]
+            ? liveHistoryData?.seriesByTicker[selectedValuation.bond.ticker]
             : undefined
         }
         usdPriceBasis={usdPriceBasis}

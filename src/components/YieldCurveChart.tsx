@@ -15,6 +15,7 @@ import {
 } from "recharts";
 import type {
   ArsYieldMetric,
+  BondType,
   BondValuation,
   CrossCurveAnalytics,
   CurvePoint,
@@ -22,6 +23,7 @@ import type {
   FamilyKey,
   UsdYieldConvention,
 } from "@/types/turbonos";
+import { durationDays, isNewBonar } from "@/engine/analyticsEngine";
 import { teaToSemiannualYield } from "@/engine/dcfEngine";
 import { ARS_METRIC_LABEL, teaToUnit, unitToTea, usdYieldLabel } from "@/engine/yieldDisplay";
 import { formatCompactVolume, formatNumberAR, formatPct } from "@/lib/format";
@@ -51,6 +53,8 @@ interface YieldCurveChartProps {
   arsYieldMetric: ArsYieldMetric;
   cerMode?: "curve" | "vs_fixed";
   dlMode?: "curve" | "vs_fixed";
+  /** TAMAR y duales: tasa proyectada o margen de mercado sobre TAMAR. */
+  floatingMode?: "curve" | "margin";
   tamarSpotTNA?: number;
   caucion1dTna?: number | null;
   /** Curva de descuento en pesos (market_curve): tramo líquido sólido y empalme largo punteado. */
@@ -59,6 +63,9 @@ interface YieldCurveChartProps {
 }
 
 const renderNoDot = () => <g />;
+
+/** AO27, AO28, AO29 y AN29: pagan el capital al final y cotizan aparte de los del canje. */
+const NEW_BONARS = "Bonares 2026";
 
 /** Área útil del gráfico en el ancho de escritorio más chico: ahí se decide qué etiquetas entran. */
 const PLOT_PX = { width: 300, height: 228 };
@@ -108,6 +115,7 @@ export function YieldCurveChart({
   arsYieldMetric,
   cerMode = "curve",
   dlMode = "curve",
+  floatingMode = "curve",
   tamarSpotTNA,
   caucion1dTna,
   arsDiscountCurve,
@@ -144,9 +152,15 @@ export function YieldCurveChart({
   }> = [];
   let spliceLegend: string | null = null;
   const nsMetrics = family === "SOBERANOS" ? arsDiscountCurve?.usdFitMetrics : null;
+  const argStep = arsDiscountCurve?.argLawStep;
   const nsTransparency = nsMetrics
     ? nelsonSiegelTransparency(nsMetrics, [
-        { label: "Spread Ley ARG sobre la curva NS", bps: arsDiscountCurve?.argLawSpreadBps ?? null },
+        ...(argStep
+          ? [
+              { label: "Ley ARG sobre NY hasta el cambio de gobierno", bps: argStep.beforeBps },
+              { label: "Ley ARG sobre NY el año siguiente", bps: argStep.afterBps },
+            ]
+          : [{ label: "Spread Ley ARG sobre la curva NS", bps: arsDiscountCurve?.argLawSpreadBps ?? null }]),
         { label: "Spread BOPREAL sobre la curva NS", bps: arsDiscountCurve?.boprealSpreadBps ?? null },
       ])
     : null;
@@ -171,7 +185,7 @@ export function YieldCurveChart({
         x: Number(v.modifiedDuration!.toFixed(2)),
         y: Number(getUsdYield(v, usdYieldConvention)!.toFixed(2)),
         z: Math.max(20, Math.log10(10 + (v.tradedVolumeMoney ?? 0)) * 45),
-        series: "Ley Argentina",
+        series: isNewBonar(v.bond) ? NEW_BONARS : "Ley Argentina",
         extra: `Vol. ${formatCompactVolume(v.tradedVolumeMoney)}`,
       }));
 
@@ -212,7 +226,8 @@ export function YieldCurveChart({
       }));
 
     scatterSeries.push(
-      { name: "Ley Argentina", color: "var(--data-series-1)", data: sovArg, showLabels: true },
+      { name: "Ley Argentina", color: "var(--data-series-1)", data: sovArg.filter((d) => d.series !== NEW_BONARS), showLabels: true },
+      { name: NEW_BONARS, color: "#0D9488", data: sovArg.filter((d) => d.series === NEW_BONARS), showLabels: true },
       { name: "Ley Nueva York", color: "var(--data-series-2)", data: sovNy, showLabels: true },
       { name: "BOPREAL", color: "#6D28D9", data: bops, showLabels: true }
     );
@@ -223,7 +238,7 @@ export function YieldCurveChart({
         : p;
     lineSeries.push(
       {
-        name: "Curva Ley ARG",
+        name: "Curva Ley ARG (AL/AE)",
         color: "var(--data-series-1)",
         data: toLineData(analytics.sovereignArgCurve.points.map(convPt)),
       },
@@ -405,7 +420,7 @@ export function YieldCurveChart({
       );
     }
   } else if (family === "CER") {
-    xLabel = "Días al vencimiento";
+    xLabel = cerMode === "vs_fixed" ? "Días al vencimiento" : "Duration (días)";
     if (cerMode === "vs_fixed") {
       yLabel = "Spread vs Fija (pp)";
       showZeroRef = true;
@@ -443,7 +458,7 @@ export function YieldCurveChart({
         .map((v) => ({
           ticker: v.bond.ticker,
           label: v.bond.ticker,
-          x: v.daysToMaturity,
+          x: durationDays(v),
           y: Number(v.realTIR!.toFixed(2)),
           z: 65,
           series: "LECER",
@@ -458,7 +473,7 @@ export function YieldCurveChart({
         .map((v) => ({
           ticker: v.bond.ticker,
           label: v.bond.ticker,
-          x: v.daysToMaturity,
+          x: durationDays(v),
           y: Number(v.realTIR!.toFixed(2)),
           z: 65,
           series: "Boncer Zero",
@@ -473,7 +488,7 @@ export function YieldCurveChart({
         .map((v) => ({
           ticker: v.bond.ticker,
           label: v.bond.ticker,
-          x: v.daysToMaturity,
+          x: durationDays(v),
           y: Number(v.realTIR!.toFixed(2)),
           z: 65,
           series: "Con cupón",
@@ -490,6 +505,27 @@ export function YieldCurveChart({
         data: toLineData(analytics.cerRealCurve.points),
       });
     }
+  } else if ((family === "TAMAR" || family === "DUAL") && floatingMode === "margin") {
+    // TAMAR y duales juntos: el margen los vuelve comparables entre sí.
+    xLabel = "Días al vencimiento";
+    yLabel = "Margen sobre TAMAR (TNA) %";
+    const marginPoints = (types: BondType[], series: string) =>
+      valid
+        .filter((v) => types.includes(v.bond.type) && analytics.metricsByTicker[v.bond.ticker]?.marketMarginPct != null)
+        .map((v) => ({
+          ticker: v.bond.ticker,
+          label: v.bond.ticker,
+          x: v.daysToMaturity,
+          y: Number(analytics.metricsByTicker[v.bond.ticker].marketMarginPct!.toFixed(2)),
+          z: 70,
+          series,
+          extra: v.bond.spreadTNA ? `Margen de emisión ${formatPct(v.bond.spreadTNA * 100, 2)}` : undefined,
+        }));
+    scatterSeries.push(
+      { name: "TAMAR", color: "var(--ink-primary)", data: marginPoints(["TAMAR"], "TAMAR"), showLabels: true },
+      { name: "Dual CER/TAMAR", color: "#7C3AED", data: marginPoints(["DUAL_CER_TAMAR"], "Dual CER/TAMAR"), showLabels: true },
+      { name: "Dual TAMAR/DL", color: "var(--data-series-2)", data: marginPoints(["DUAL_TAMAR_DL"], "Dual TAMAR/DL"), showLabels: true }
+    );
   } else if (family === "TAMAR") {
     xLabel = "Días al vencimiento";
     yLabel = `${arsLabel} proyectada %`;

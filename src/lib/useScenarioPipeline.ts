@@ -13,11 +13,26 @@ import {
 import type {
   BondCatalogItem,
   BondType,
+  LongTermAssumptions,
   MarketQuote,
   RemDefaults,
   RofexApiResponse,
   SyntheticsRofexOverrides,
 } from "@/types/turbonos";
+
+type MacroPath = Pick<RemDefaults, "monthly" | "longTerm">;
+
+const sameMacroPath = (a: MacroPath, b: MacroPath) => {
+  const same = (x: LongTermAssumptions, y: LongTermAssumptions) =>
+    x.inflationMonthlyPct === y.inflationMonthlyPct &&
+    x.tamarTNA === y.tamarTNA &&
+    x.devalMonthlyPct === y.devalMonthlyPct;
+  return (
+    a.monthly.length === b.monthly.length &&
+    a.monthly.every((m, i) => same(m, b.monthly[i])) &&
+    same(a.longTerm, b.longTerm)
+  );
+};
 
 /**
  * Escenario global compartido por el Monitor y la ficha /bono/[ticker]: mismo modo de
@@ -100,6 +115,15 @@ export function useScenarioPipeline(params: {
     [rawGlobal, activeBaseRem]
   );
 
+  /**
+   * true si el escenario es, sin cambios, el sendero que descuentan los precios. Comparar el
+   * mercado contra ese sendero da cero por construcción: ahí la referencia pasa a ser el REM.
+   */
+  const isMarketScenario = useMemo(
+    () => activeBaseRem !== effectiveRem && sameMacroPath(globalScenario, activeBaseRem),
+    [activeBaseRem, effectiveRem, globalScenario]
+  );
+
   return {
     quoteQualityByTicker,
     storedScenarioPrefs,
@@ -108,5 +132,6 @@ export function useScenarioPipeline(params: {
     marketBaseRem,
     activeBaseRem,
     globalScenario,
+    isMarketScenario,
   };
 }

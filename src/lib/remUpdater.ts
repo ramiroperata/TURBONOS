@@ -338,6 +338,7 @@ export function mergeRemDefaults(currentRem: RemDefaults, update: RemUpdate): Me
     if (!inScenarioRange("tamarTNA", a.tamar.value) || !ISO_RE.test(a.tamar.date)) {
       errors.push(`TAMAR inválida (${a.tamar.value} al ${a.tamar.date}).`);
     } else {
+      next.tamarCurrent = a.tamar.value;
       next.tamarAsOfDate = a.tamar.date;
       notes.push(`TAMAR spot BCRA ${a.tamar.value}% TNA al ${a.tamar.date}: el sendero mensual no se pisa (es expectativa REM).`);
     }
@@ -361,6 +362,9 @@ export function mergeRemDefaults(currentRem: RemDefaults, update: RemUpdate): Me
     if (update.path.longTerm) next.longTerm = { ...update.path.longTerm };
     if (update.path.referenceLabel) next.referenceLabel = update.path.referenceLabel;
     next.remSurveyDate = update.asOfDate;
+    // Describían el relevamiento anterior.
+    delete next.remPublishedDate;
+    delete next.methodology;
   } else if (currentRem.remSurveyDate === undefined) {
     // Solo anclas: asOfDate pasa a la fecha del ancla, así que se conserva la del REM
     // para que la vigencia siga midiendo la antigüedad de las expectativas.
@@ -385,6 +389,7 @@ export function diffRem(before: RemDefaults, after: RemDefaults): RemDiffRow[] {
     "cerAsOfDate",
     "fxA3500Current",
     "fxA3500AsOfDate",
+    "tamarCurrent",
     "tamarAsOfDate",
     "defaultDiscountRateTNA",
     "defaultDiscountRateUSD",

@@ -20,7 +20,8 @@ import {
 import type { StrategiesAnalytics } from "@/types/turbonos";
 
 const emptyStrategies: StrategiesAnalytics = {
-  beiRows: [],
+  benchmark: "scenario",
+      beiRows: [],
   devalRows: [],
   carryRows: [],
   fxBasis: "mep",

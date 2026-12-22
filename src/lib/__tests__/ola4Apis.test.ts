@@ -360,15 +360,15 @@ describe("antigüedad del REM", () => {
       "2027-03-01"
     );
     expect(anchored.asOfDate).toBe("2027-03-01");
-    expect(anchored.remSurveyDate).toBe(rem.asOfDate);
+    expect(anchored.remSurveyDate).toBe(rem.remSurveyDate);
 
     const st = assessRemStaleness(rem, "2027-03-01");
-    expect(st.surveyDate).toBe(rem.asOfDate);
+    expect(st.surveyDate).toBe(rem.remSurveyDate);
     expect(st.isStale).toBe(true);
-    // El REM de dic-2026 cubre hasta nov-2027: mar-2027..feb-2028 deja 3 meses sin cubrir.
+    // El REM de nov-2026 cubre hasta nov-2027: mar-2027..feb-2028 deja 3 meses sin cubrir.
     expect(st.monthsFilledWithLongTerm).toBe(3);
 
-    const fresh = assessRemStaleness(rem, rem.asOfDate);
+    const fresh = assessRemStaleness(rem, rem.remSurveyDate!);
     expect(fresh.isStale).toBe(false);
     expect(fresh.ageDays).toBe(0);
   });

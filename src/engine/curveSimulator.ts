@@ -6,6 +6,7 @@ import type {
   UsdPriceBasis,
 } from "@/types/turbonos";
 import { formatNumberAR } from "@/lib/format";
+import { durationDays } from "./analyticsEngine";
 import { ARS_METRIC_LABEL, teaToUnit, unitToTea } from "./yieldDisplay";
 
 export type CurveFamilyKey =
@@ -232,7 +233,7 @@ export function getCurveFamilyMeta(
         label: "CER",
         shortLabel: "CER",
         xAxisKind: "days",
-        xAxisLabel: "Plazo al vencimiento (días)",
+        xAxisLabel: "Duration (días)",
         yieldLabel: "TIR Real (CER + %)",
         yieldShortLabel: "TIR Real",
         currency: "ARS",
@@ -368,7 +369,7 @@ export function buildFamilyCurveRows(
       x = v.daysToMaturity;
       yieldPct = nominalYield(v, family, fixedMetric);
     } else if (family === "CER") {
-      x = v.daysToMaturity;
+      x = durationDays(v);
       yieldPct = v.realTIR;
     } else if (family === "TAMAR" || family === "DUAL") {
       x = v.daysToMaturity;

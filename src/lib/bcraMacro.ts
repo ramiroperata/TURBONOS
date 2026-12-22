@@ -87,7 +87,7 @@ export function buildFallbackPayload(): MacroApiResponse {
       date: rem.asOfDate,
     },
     tamarTNA: {
-      value: round4(rem.monthly[0]?.tamarTNA ?? 25.0),
+      value: round4(rem.tamarCurrent ?? rem.monthly[0]?.tamarTNA ?? 25.0),
       date: rem.asOfDate,
     },
     fxA3500: {

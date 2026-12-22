@@ -33,9 +33,10 @@ export interface CerSeriesInput {
 export interface CerProjectionOptions {
   /**
    * Ancla cuando no hay serie diaria (p. ej. tests o REM sin datos BCRA): el CER
-   * spot del escenario y su fecha. Hasta esa fecha se toma como dato publicado.
+   * spot del escenario y su fecha. Hacia atrás se deshace el escalón 16→15 con el IPC ya
+   * publicado; sin ese IPC se toma el valor del ancla, que infla la TIR real de los cortos.
    */
-  fallbackAnchor?: { date: string; value: number };
+  fallbackAnchor?: { date: string; value: number; ipcByMonth?: Record<string, number> };
 }
 
 export interface CerProjection {
@@ -222,6 +223,14 @@ export function projectCerIndex(
 
   const anchor = options.fallbackAnchor;
   if (!anchor) return { value: Number.NaN, source: "PROJECTED_16_15", baseDate: null, ipcMonths: [] };
+  if (targetDate < anchor.date && anchor.ipcByMonth) {
+    const known = anchor.ipcByMonth;
+    const months = new Set<string>();
+    const factor = cerGrowthFactor(targetDate, anchor.date, (m) => known[m] ?? Number.NaN, months);
+    if (Number.isFinite(factor)) {
+      return { value: anchor.value / factor, source: "BCRA_PUBLISHED", baseDate: anchor.date, ipcMonths: [...months] };
+    }
+  }
   if (targetDate <= anchor.date) {
     return { value: anchor.value, source: "BCRA_PUBLISHED", baseDate: anchor.date, ipcMonths: [] };
   }
@@ -267,4 +276,22 @@ export function cerSeriesLastPublishedDate(series: CerSeriesInput): string | nul
   return series.cerLastPublishedDate && dates.includes(series.cerLastPublishedDate)
     ? series.cerLastPublishedDate
     : dates[dates.length - 1];
+}
+
+/**
+ * Último día cuyo CER ya se conoce: el último publicado o, sin serie, el fin del período 16→15
+ * en curso (el IPC que lo alimenta ya salió). Un bono que toma un CER anterior a esta fecha es
+ * un papel a tasa fija: su "TIR real" y su inflación implícita no dicen nada de expectativas.
+ */
+export function lastKnownCerDate(series: CerSeriesInput & { cerAsOfDate?: string; asOfDate: string }): string {
+  return cerSeriesLastPublishedDate(series) ?? cerOfficialPeriod(series.cerAsOfDate ?? series.asOfDate).endDate;
+}
+
+/** true si el CER del pago final del bono ya se conoce. */
+export function isCerFixed(
+  maturityPayDate: string,
+  series: Parameters<typeof lastKnownCerDate>[0],
+  lagBusinessDays?: number
+): boolean {
+  return cerReferenceDate(maturityPayDate, lagBusinessDays) <= lastKnownCerDate(series);
 }

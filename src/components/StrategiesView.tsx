@@ -30,6 +30,7 @@ import {
   YAxis,
 } from "recharts";
 import { buildBarAxis } from "@/lib/axisTicks";
+import type { DiscountCurveResolver } from "@/engine/dcfEngine";
 import type {
   CurveCalibrationReport,
   BondCatalogItem,
@@ -39,6 +40,8 @@ import type {
   LiveFxSnapshot,
   MarketExtraApiResponse,
   MarketQuote,
+  MonthlyMacroPoint,
+  RemDefaults,
   RofexApiResponse,
   StrategiesAnalytics,
   StrategyFxBasis,
@@ -64,6 +67,7 @@ import { CostProfileSelector } from "./CostProfileSelector";
 import { CanjeArbitragePanel, NetYieldPanel } from "./ExecutionPanels";
 import { LeveragePanel } from "./RiskPanels";
 import { CurvePortfolioPanel } from "./CurvePortfolioPanel";
+import { MarketVsRemPanel, type MacroSeries } from "./MarketVsRemPanel";
 import { CiVs24Calculator, PreTradeChecklist, StrategySignalsBoard } from "./DecisionPanels";
 import { RelativeValuePanel } from "./RelativeValuePanel";
 import { LegislationRuleEvidence } from "./SignalEvidence";
@@ -104,6 +108,12 @@ interface StrategiesViewProps {
   defaultExecutionPricingMode?: "executable" | "mid";
   activeSubTab?: StrategyTab;
   onChangeSubTab?: (tab: StrategyTab) => void;
+  /** Curvas de mercado, para el roll-down flujo por flujo. */
+  marketCurve?: DiscountCurveResolver;
+  /** Sendero mensual que descuentan los precios. */
+  marketMonthly?: MonthlyMacroPoint[];
+  /** REM vigente, con los datos macro del día. */
+  surveyRem?: RemDefaults;
   /** Calibración de las curvas de descuento (checklist: aviso de curva degradada). */
   curveCalibration?: { ars?: CurveCalibrationReport; usd?: CurveCalibrationReport };
 }
@@ -185,6 +195,9 @@ export function StrategiesView({
   activeSubTab,
   onChangeSubTab,
   curveCalibration,
+  marketCurve,
+  marketMonthly,
+  surveyRem,
 }: StrategiesViewProps) {
   const [internalSubTab, setInternalSubTab] = useState<StrategyTab>("signals");
   const subTab: StrategyTab = activeSubTab ?? internalSubTab;
@@ -224,9 +237,15 @@ export function StrategiesView({
     });
   }, [valuations, sellTicker, buyTicker, nominalSellVN, executionCosts, liveFx, sizingMode]);
 
+  const benchmark = analytics.benchmark === "rem" ? "REM" : "escenario";
+  const openBeiRows = useMemo(() => analytics.beiRows.filter((r) => !r.cerFixed), [analytics.beiRows]);
+  const macroPanel = (initial: MacroSeries) =>
+    marketMonthly && surveyRem ? (
+      <MarketVsRemPanel key={initial} initial={initial} market={marketMonthly} rem={surveyRem} />
+    ) : null;
   const beiAxis = useMemo(
-    () => buildBarAxis(analytics.beiRows.slice(0, 16).flatMap((r) => [r.beiMonthlyPct, r.scenarioAvgIpcMonthlyPct])),
-    [analytics]
+    () => buildBarAxis(openBeiRows.slice(0, 16).flatMap((r) => [r.beiMonthlyPct, r.scenarioAvgIpcMonthlyPct])),
+    [openBeiRows]
   );
   const devalAxis = useMemo(
     () => buildBarAxis(analytics.devalRows.flatMap((r) => [r.impliedDevalMonthlyPct, r.scenarioAvgDevalMonthlyPct])),
@@ -418,7 +437,7 @@ export function StrategiesView({
 
       {/* CURVA Y CARTERA */}
       {subTab === "curva" && (
-        <CurvePortfolioPanel valuations={valuations} onSelectBond={onSelectBond} />
+        <CurvePortfolioPanel valuations={valuations} marketCurve={marketCurve} onSelectBond={onSelectBond} />
       )}
 
       {/* CAUCIÓN TOMADORA */}
@@ -451,11 +470,12 @@ export function StrategiesView({
               {analytics.headlineBei}
             </p>
           </div>
+          {macroPanel("inflation")}
 
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
               <span className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-                Inflación implícita vs Escenario (%/mes promedio al vencimiento)
+                Inflación implícita vs {benchmark} (%/mes promedio a su plazo)
               </span>
               <div className="flex items-center gap-3">
                 <span className="inline-flex items-center gap-1.5">
@@ -464,16 +484,16 @@ export function StrategiesView({
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-0.5 w-3.5 border-t-2 border-dashed border-[var(--brand-accent)]" />
-                  IPC escenario
+                  Inflación {benchmark}
                 </span>
               </div>
             </div>
 
-            {analytics.beiRows.length > 0 ? (
+            {openBeiRows.length > 0 ? (
               <div className="h-[240px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart
-                    data={analytics.beiRows.slice(0, 16)}
+                    data={openBeiRows}
                     margin={{ top: 10, right: 16, left: -10, bottom: 4 }}
                   >
                     <CartesianGrid
@@ -510,7 +530,7 @@ export function StrategiesView({
                         return (
                           <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums">
                             <div className="font-bold text-[var(--ink-primary)]">
-                              {row.ticker} · {row.daysToMaturity}d
+                              {row.ticker} · {row.horizonDays}d
                             </div>
                             <div className="mt-1 space-y-0.5">
                               <div className="flex justify-between gap-4 text-teal-700">
@@ -520,7 +540,7 @@ export function StrategiesView({
                                 </span>
                               </div>
                               <div className="flex justify-between gap-4 text-[var(--brand-accent)]">
-                                <span>IPC escenario</span>
+                                <span>Inflación {benchmark}</span>
                                 <span className="font-bold">
                                   {formatPct(row.scenarioAvgIpcMonthlyPct, 2)}/m
                                 </span>
@@ -548,7 +568,7 @@ export function StrategiesView({
                       stroke="var(--brand-accent)"
                       strokeWidth={2}
                       strokeDasharray="4 3"
-                      dot={{ r: 3, fill: "var(--surface-panel)", stroke: "var(--brand-accent)", strokeWidth: 2 }}
+                      dot={{ r: 3, fill: "var(--surface-panel)", stroke: "var(--brand-accent)", strokeWidth: 2, strokeDasharray: "none" }}
                       isAnimationActive={false}
                     />
                   </ComposedChart>
@@ -567,11 +587,16 @@ export function StrategiesView({
                 <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="px-4 py-2.5">Ticker</th>
                   <th className="px-2 py-2.5 text-right">Vto.</th>
-                  <th className="px-2 py-2.5 text-right">Días</th>
+                  <th
+                    className="px-2 py-2.5 text-right"
+                    title="Días al vencimiento. En los bonos que pagan cupones o amortizan, la duration: es el plazo al que se los compara."
+                  >
+                    Plazo (d)
+                  </th>
                   <th className="px-2 py-2.5 text-right">TIR Real</th>
                   <th className="px-2 py-2.5 text-right">Ref. ARS TEA</th>
                   <th className="px-2 py-2.5 text-right">BEI (%/m)</th>
-                  <th className="px-2 py-2.5 text-right">IPC Esc. (%/m)</th>
+                  <th className="px-2 py-2.5 text-right">{benchmark} (%/m)</th>
                   <th className="px-2 py-2.5 text-right">Dif. (%/m)</th>
                   <th className="px-4 py-2.5 text-center">Señal</th>
                 </tr>
@@ -590,7 +615,7 @@ export function StrategiesView({
                       {formatDateAR(row.maturityDate)}
                     </td>
                     <td className="px-2 py-2.5 text-right text-[var(--ink-muted)]">
-                      {row.daysToMaturity}
+                      {row.horizonDays}
                     </td>
                     <td className="px-2 py-2.5 text-right font-semibold text-teal-800">
                       {formatPct(row.realTirPct, 2)}
@@ -619,7 +644,16 @@ export function StrategiesView({
                       {formatPct(row.gapMonthlyPct, 2, true)}
                     </td>
                     <td className="px-4 py-2.5 text-center">
-                      {signalBadge(row.signal)}
+                      {row.cerFixed ? (
+                        <span
+                          title="El CER que paga al vencimiento ya se publicó: es un papel a tasa fija y su implícita no dice nada de la inflación futura."
+                          className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--ink-muted)]"
+                        >
+                          CER YA FIJO
+                        </span>
+                      ) : (
+                        signalBadge(row.signal)
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -640,11 +674,12 @@ export function StrategiesView({
               {analytics.headlineDeval}
             </p>
           </div>
+          {macroPanel("deval")}
 
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
               <span className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-                Devaluación A3500 implícita vs Escenario (%/mes)
+                Devaluación A3500 implícita vs {benchmark} (%/mes)
               </span>
               <div className="flex items-center gap-3">
                 <span className="inline-flex items-center gap-1.5">
@@ -653,7 +688,7 @@ export function StrategiesView({
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-0.5 w-3.5 border-t-2 border-dashed border-[var(--brand-accent)]" />
-                  A3500 escenario
+                  A3500 {benchmark}
                 </span>
               </div>
             </div>
@@ -709,7 +744,7 @@ export function StrategiesView({
                                 </span>
                               </div>
                               <div className="flex justify-between gap-4 text-[var(--brand-accent)]">
-                                <span>A3500 escenario</span>
+                                <span>A3500 {benchmark}</span>
                                 <span className="font-bold">
                                   {formatPct(row.scenarioAvgDevalMonthlyPct, 2)}/m
                                 </span>
@@ -737,7 +772,7 @@ export function StrategiesView({
                       stroke="var(--brand-accent)"
                       strokeWidth={2}
                       strokeDasharray="4 3"
-                      dot={{ r: 3, fill: "var(--surface-panel)", stroke: "var(--brand-accent)", strokeWidth: 2 }}
+                      dot={{ r: 3, fill: "var(--surface-panel)", stroke: "var(--brand-accent)", strokeWidth: 2, strokeDasharray: "none" }}
                       isAnimationActive={false}
                     />
                   </ComposedChart>
@@ -760,7 +795,7 @@ export function StrategiesView({
                   <th className="px-2 py-2.5 text-right">Ref. ARS TEA</th>
                   <th className="px-2 py-2.5 text-right">Deval. Impl. (%/m)</th>
                   <th className="px-2 py-2.5 text-right">TC Implícito</th>
-                  <th className="px-2 py-2.5 text-right">TC Escenario</th>
+                  <th className="px-2 py-2.5 text-right">TC {benchmark}</th>
                   <th className="px-4 py-2.5 text-center">Señal</th>
                 </tr>
               </thead>
@@ -885,7 +920,7 @@ export function StrategiesView({
                       : "bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                   }`}
                 >
-                  Escenario
+                  {analytics.benchmark === "rem" ? "REM" : "Escenario"}
                 </button>
                 {[
                   { pct: 0, label: "Quieto (0%)" },
@@ -937,7 +972,7 @@ export function StrategiesView({
               <span className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 Colchón contra el dólar proyectado ({fxBasisLabel})
               </span>
-              <span>Cuánto puede superar el dólar a la proyección del escenario antes de que el carry pierda.</span>
+              <span>Cuánto puede superar el dólar a la proyección {analytics.benchmark === "rem" ? "del REM" : "del escenario"} antes de que el carry pierda.</span>
             </div>
 
             {analytics.carryRows.length > 0 ? (
