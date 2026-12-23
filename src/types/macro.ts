@@ -1,4 +1,5 @@
 import type { MacroSeriesId } from "@/data/macro/catalog";
+import type { BondType } from "@/types/turbonos";
 
 /** Fecha del dato (YYYY-MM-DD) y valor, con signo. En las mensuales la fecha es el último día del mes. */
 export type MacroPoint = [date: string, value: number];
@@ -128,8 +129,36 @@ export interface ReleaseEvent {
   period: string;
 }
 
+/** Un instrumento que ofrece el Tesoro en un llamado. */
+export interface AuctionInstrument {
+  /** null si es nuevo: el llamado no le pone nombre hasta que se adjudica. */
+  ticker: string | null;
+  family: BondType;
+  maturity: string;
+}
+
+/** Una licitación del Tesoro con fecha oficial. */
+export interface TreasuryAuction {
+  date: string;
+  /** Hora en que cierran las ofertas, "15:00". null hasta el llamado. */
+  closes: string | null;
+  settlement: string;
+  /** Lo que ofrece. Vacío hasta el llamado. */
+  instruments: AuctionInstrument[];
+  /** El llamado o, antes, el cronograma del año. */
+  url: string;
+}
+
 export interface MacroCalendar {
   events: ReleaseEvent[];
+  auctions: {
+    /** De hoy en adelante. */
+    events: TreasuryAuction[];
+    /** Hasta cuándo llega el cronograma oficial. Después, solo se conocen las que ya se llamaron. */
+    until: string;
+    /** false si no se pudo consultar si hay un llamado nuevo. */
+    live: boolean;
+  };
   /** Hasta qué fecha tiene fechas cada organismo. */
   coverage: { indec: string | null; bcra: string | null };
   /** false si se usan las fechas guardadas en el repositorio porque la página no respondió. */

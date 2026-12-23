@@ -19,7 +19,7 @@ import {
   TradePanelChart,
 } from "@/components/macro/TopicPanels";
 import type { LiveCountryRisk } from "@/engine/curveAnalyticsEngine";
-import type { AgendaItem } from "@/engine/macro/agenda";
+import type { AgendaRow } from "@/engine/macro/agendaRows";
 import type { FamilyImpact, ShockInputs } from "@/engine/macro/bondImpact";
 import type { SeriesStatus } from "@/engine/macro/boardStatus";
 import { toTimestamp, type BandChartRow } from "@/engine/macro/chartRows";
@@ -31,6 +31,7 @@ import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import type { SurpriseRow } from "@/engine/macro/surprise";
 import { formatDateAR } from "@/lib/format";
 import { formatDateTimeAR } from "@/lib/macro/formatMacro";
+import type { MacroCalendar } from "@/types/macro";
 
 const BUTTON = "cursor-pointer rounded-lg border border-[var(--border-hairline)] text-[0.8125rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]";
 
@@ -42,7 +43,9 @@ export const STORED_FUTURES = "Matba Rofex no responde: van los futuros guardado
 export interface OverviewPanelProps {
   series: MacroSeriesPoints;
   market: readonly MarketRow[];
-  agenda: readonly AgendaItem[];
+  agenda: readonly AgendaRow[];
+  calendar: MacroCalendar;
+  agendaUntil: string;
   latest: readonly SurpriseRow[];
   expectations: readonly ExpectationMonth[];
   panels: Record<PanelId, Panel>;
@@ -96,8 +99,10 @@ export function OverviewPanel(props: OverviewPanelProps) {
       <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-12">
         <MarketTable rows={props.market} onOpen={onOpen} className="@2xl:col-span-12 @4xl:col-span-8" />
         <ReleasesPanel
-          items={props.agenda}
+          rows={props.agenda}
           latest={props.latest}
+          calendar={props.calendar}
+          untilISO={props.agendaUntil}
           todayISO={props.todayISO}
           issue={props.calendarIssue}
           onOpen={() => onOpen("proximos")}

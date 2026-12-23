@@ -3,6 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { ActivityCard } from "@/components/macro/ActivityCard";
 import { AgendaCard } from "@/components/macro/AgendaCard";
+import { agendaIssue } from "@/components/macro/AgendaTable";
 import { BandCard, FuturesVsBandCard, type FuturesOrigin } from "@/components/macro/BandCard";
 import { BaseFactorsCard } from "@/components/macro/BaseFactorsCard";
 import { BankDollarsCard } from "@/components/macro/BankDollarsCard";
@@ -42,6 +43,8 @@ import type { ShockContext } from "@/engine/bondShocks";
 import type { LiveCountryRisk } from "@/engine/curveAnalyticsEngine";
 import { createGlobalFromRem, valuateCatalog, type DiscountCurveResolver } from "@/engine/dcfEngine";
 import { buildAgenda } from "@/engine/macro/agenda";
+import { buildAgendaRows } from "@/engine/macro/agendaRows";
+import { groupPayments, listPayments } from "@/engine/macro/payments";
 import { buildInflationPath, compareFuturesWithBand, createBandProjector, type BandInflation } from "@/engine/macro/bandProjection";
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
 import { buildBondImpact, defaultInputs, toShock, typicalMoves } from "@/engine/macro/bondImpact";
@@ -59,10 +62,13 @@ import { lastOnOrBefore, oneYearBefore, withNewer } from "@/engine/macro/points"
 import { buildRiskCarry } from "@/engine/macro/riskCarry";
 import { SECTORS } from "@/engine/macro/sectorDiffusion";
 import { latestSurprises } from "@/engine/macro/surprise";
+import outstandingArs from "@/data/outstanding_ars.json";
+import outstandingUsd from "@/data/outstanding_usd.json";
 import { getSessionElapsedAR } from "@/lib/calendarAR";
-import { formatDateAR, formatNumberAR } from "@/lib/format";
+import { formatNumberAR } from "@/lib/format";
 import { formatDateTimeAR, formatMonthName } from "@/lib/macro/formatMacro";
 import { useMacroBoard } from "@/lib/macro/useMacroBoard";
+import { listMarketClosures } from "@/lib/marketClosures";
 import type { MacroBoardResponse, MacroPoint } from "@/types/macro";
 import type {
   BondCatalogItem,
@@ -173,6 +179,12 @@ export function MacroView(props: MacroViewProps) {
   return <MacroBoard {...props} board={board} error={error} isLoading={isLoading} onRefresh={refresh} />;
 }
 
+/** Valor nominal en circulación de cada título, en millones de su moneda. */
+const OUTSTANDING_VNO_M: Readonly<Record<string, number>> = {
+  ...outstandingUsd.vnoUsdM,
+  ...Object.fromEntries(Object.entries(outstandingArs.stocks).map(([ticker, { vnoM }]) => [ticker, vnoM])),
+};
+
 /** Meses de la tabla de expectativas: hasta donde llegan los futuros. */
 const EXPECTATION_MONTHS = 12;
 
@@ -246,8 +258,15 @@ function MacroBoard({
   // Este mes y el que viene: más adelante casi no hay pronósticos y la lista se hace larga.
   const agendaUntil = endOfMonthISO(shiftMonth(todayISO.slice(0, 7), 1));
   const agenda = useMemo(
-    () => buildAgenda({ events: board.calendar.events, series, marketInflation, fromISO: todayISO, untilISO: agendaUntil }),
-    [board.calendar, series, marketInflation, todayISO, agendaUntil]
+    () =>
+      buildAgendaRows({
+        releases: buildAgenda({ events: board.calendar.events, series, marketInflation, fromISO: todayISO, untilISO: agendaUntil }),
+        auctions: board.calendar.auctions.events,
+        payments: groupPayments(listPayments({ valuations: bonds.valuations, vnoM: OUTSTANDING_VNO_M, fromISO: todayISO, untilISO: agendaUntil })),
+        closures: listMarketClosures(todayISO, agendaUntil),
+        untilISO: agendaUntil,
+      }),
+    [board.calendar, series, marketInflation, bonds.valuations, todayISO, agendaUntil]
   );
 
   const { band, futureRows, assumptionText, alternative } = useMemo(() => {
@@ -404,7 +423,7 @@ function MacroBoard({
   const renderTopic: Record<MacroTopicId, () => ReactNode> = {
     proximos: () => (
       <>
-        <AgendaCard items={agenda} calendar={board.calendar} todayISO={todayISO} untilISO={agendaUntil} className={wide} />
+        <AgendaCard rows={agenda} calendar={board.calendar} todayISO={todayISO} untilISO={agendaUntil} className={wide} />
         <SurprisesCard
           series={series}
           issue={describeSourceIssue(board, ["inflacion-mensual", "ipc-nucleo", "exportaciones", "importaciones", "rem-inflacion"])}
@@ -631,6 +650,8 @@ function MacroBoard({
     series,
     market,
     agenda,
+    calendar: board.calendar,
+    agendaUntil,
     latest,
     expectations,
     panels,
@@ -640,7 +661,7 @@ function MacroBoard({
     bandRows,
     futuresDate,
     futuresOrigin,
-    calendarIssue: board.calendar.live ? null : `Calendario guardado el ${formatDateAR(board.calendar.savedOn)}.`,
+    calendarIssue: agendaIssue(board.calendar),
     liveRisk,
     session,
     todayISO,

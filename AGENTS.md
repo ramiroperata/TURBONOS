@@ -85,12 +85,13 @@ En un contenedor con proxy, Node necesita `NODE_USE_ENV_PROXY=1` para salir a la
 |---|---|
 | Primeros días del mes | Cargar el REM nuevo (`npm run rem:update`). `rem:check` avisa a los 45 días |
 | Antes de sacar del catálogo un cupón ya pagado | Confirmar que la historia esté guardada. La completa sola `/api/cron/history` cada día hábil; si falló, `npm run history:backfill`, y después con `-- --write`. Sin ese flujo, el backfill no recalcula las TIR anteriores |
-| Después de cada licitación del Tesoro | Actualizar `treasury_auctions.json` y dar de alta los bonos nuevos: `npm run treasury:review` los detecta y arma el borrador, `npm run catalog:add` los carga |
+| Después de cada licitación del Tesoro | Actualizar `treasury_auctions.json` y dar de alta los bonos nuevos: `npm run treasury:review` los detecta y arma el borrador, `npm run catalog:add` los carga. Después, `npm run stock:update` para el monto en circulación de los que están en pesos: sin eso falla `macroAgenda.test.ts` |
+| Cuando la Secretaría de Finanzas publica el cronograma de licitaciones del año | Copiar las fechas del PDF en `src/data/macro/treasury_calendar.json`, con el enlace y `until`. Sin eso, la agenda solo muestra una licitación cuando sale el llamado |
 | Cuando el BCRA publica su calendario del año, y una vez por trimestre | `npm run calendar:update`: renueva las fechas de respaldo de la vista Macro |
 | Una vez por trimestre | `npm run planilla:update`: guarda en el repositorio las planillas de reservas nuevas. Sin esto la app las baja igual, pero depende de que el BCRA responda |
 | Cuando salga el decreto que convoca a la elección de 2027 (a mediados de ese año) | Confirmar las fechas de `src/data/macro/election.ts` y poner `runoffConfirmed` en `true` |
 | Cuando BYMA publica su calendario del año, y en diciembre con el comunicado de las fiestas | Cargar el 24/12 en `TRADING_ONLY_DAYS` (`calendarAR.ts`), con la hora de cierre y el comunicado. Sin eso, ese día la app muestra el mercado cerrado y no guarda la rueda |
-| Cuando la Secretaría de Finanzas publica los datos trimestrales de la deuda, o el BCRA rescata BOPREAL | Actualizar `outstanding_usd.json`: Tesoro, hoja A.1.9; BOPREAL, serie 158 del BCRA |
+| Cuando la Secretaría de Finanzas publica los datos trimestrales de la deuda, o el BCRA rescata BOPREAL | Actualizar `outstanding_usd.json`: Tesoro, hoja A.1.9; BOPREAL, serie 158 del BCRA. Los títulos en pesos, con `npm run stock:update -- --trimestral` |
 | Al cambiar una calificación soberana | Actualizar `em_comparables.json` con fuente y fecha |
 
 <!-- BEGIN:nextjs-agent-rules -->
