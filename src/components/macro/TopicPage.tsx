@@ -37,7 +37,7 @@ export function TopicPage({
   return (
     <section aria-labelledby="macro-tema-titulo" className="min-w-0">
       <div className="sticky top-[var(--app-header-height,3rem)] z-20 -mx-4 mb-2 flex items-center gap-3 bg-[var(--surface-canvas)] px-4 py-2 sm:-mx-6 sm:px-6">
-        <button type="button" onClick={onBack} title="Volver al monitoreo general (Escape)" className={`${BUTTON} shrink-0 gap-1.5 pl-2 pr-3`}>
+        <button type="button" onClick={onBack} title="Volver (Escape)" className={`${BUTTON} shrink-0 gap-1.5 pl-2 pr-3`}>
           <ArrowLeft aria-hidden className="h-4 w-4" />
           Volver
         </button>

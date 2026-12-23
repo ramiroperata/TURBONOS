@@ -9,11 +9,12 @@ import { BankDollarsCard } from "@/components/macro/BankDollarsCard";
 import { BondImpactTopic, type MacroPortfolio } from "@/components/macro/BondImpactTopic";
 import { CountryRiskCard } from "@/components/macro/CountryRiskCard";
 import { DebtCoverageCard } from "@/components/macro/DebtCoverageCard";
+import { DeskBar, DeskView } from "@/components/macro/DeskView";
 import { DollarizationCard } from "@/components/macro/DollarizationCard";
 import { ElectionTopic } from "@/components/macro/ElectionTopic";
 import { DivisionsCard, InflationCard } from "@/components/macro/InflationCard";
 import { MacroSkeleton } from "@/components/macro/MacroSkeleton";
-import { describeFutures, OverviewPanel, STORED_FUTURES } from "@/components/macro/OverviewPanel";
+import { describeFutures, OverviewPanel, STORED_FUTURES, type OverviewPanelProps } from "@/components/macro/OverviewPanel";
 import { DivisionMomentumCard, MomentumCard } from "@/components/macro/MomentumCard";
 import { MoneyMixCard } from "@/components/macro/MoneyMixCard";
 import { NetReservesBreakdownCard, NetReservesCard } from "@/components/macro/NetReservesCard";
@@ -135,26 +136,38 @@ export interface MacroViewProps {
   place: MacroPlace | null;
   onOpen: (topic: MacroTopicId, cardId?: string) => void;
   onBack: () => void;
+  /** Con la pantalla de mesa abierta, lo que lleva del encabezado de la app. null con el monitoreo general. */
+  desk: { status: ReactNode; onLeave: () => void } | null;
+  onOpenDesk: () => void;
 }
 
 export function MacroView(props: MacroViewProps) {
   const { board, error, isLoading, refresh } = useMacroBoard();
   if (!board) {
-    return error ? (
-      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-6">
-        <h2 className="text-lg font-medium text-[var(--ink-primary)]">No hay datos macro para mostrar</h2>
-        <SourceIssue text={error} />
-        <button
-          type="button"
-          onClick={refresh}
-          disabled={isLoading}
-          className="accent-solid mt-4 min-h-9 cursor-pointer rounded-lg px-4 text-sm font-semibold disabled:opacity-60"
-        >
-          {isLoading ? "Probando…" : "Probar de nuevo"}
-        </button>
-      </div>
-    ) : (
-      <MacroSkeleton />
+    return (
+      <>
+        {props.desk && (
+          <div className="flex justify-end">
+            <DeskBar {...props.desk} />
+          </div>
+        )}
+        {error ? (
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-6">
+            <h2 className="text-lg font-medium text-[var(--ink-primary)]">No hay datos macro para mostrar</h2>
+            <SourceIssue text={error} />
+            <button
+              type="button"
+              onClick={refresh}
+              disabled={isLoading}
+              className="accent-solid mt-4 min-h-9 cursor-pointer rounded-lg px-4 text-sm font-semibold disabled:opacity-60"
+            >
+              {isLoading ? "Probando…" : "Probar de nuevo"}
+            </button>
+          </div>
+        ) : (
+          <MacroSkeleton />
+        )}
+      </>
     );
   }
   return <MacroBoard {...props} board={board} error={error} isLoading={isLoading} onRefresh={refresh} />;
@@ -205,6 +218,8 @@ function MacroBoard({
   place,
   onOpen,
   onBack,
+  desk,
+  onOpenDesk,
 }: MacroViewProps & { board: MacroBoardResponse; error: string | null; isLoading: boolean; onRefresh: () => void }) {
   const series = useMemo(() => {
     const points = boardPoints(board);
@@ -603,39 +618,46 @@ function MacroBoard({
     ),
   };
 
-  return (
-    <div className="@container">
-      {place ? (
+  if (place) {
+    return (
+      <div className="@container">
         <TopicPage topic={place.topic} notice={staleNotice} onBack={onBack} onOpen={open}>
           {renderTopic[place.topic]()}
         </TopicPage>
-      ) : (
-        <OverviewPanel
-          series={series}
-          market={market}
-          agenda={agenda}
-          latest={latest}
-          expectations={expectations}
-          panels={panels}
-          election={election}
-          priceDate={session}
-          impact={{ families: typicalImpact, inputs: typicalInputs, nextIpcMonth }}
-          bandRows={bandRows}
-          futuresDate={futuresDate}
-          futuresOrigin={futuresOrigin}
-          calendarIssue={board.calendar.live ? null : `Calendario guardado el ${formatDateAR(board.calendar.savedOn)}.`}
-          liveRisk={liveRisk}
-          session={session}
-          todayISO={todayISO}
-          statuses={statuses}
-          updatedAt={board.updatedAt}
-          isLoading={isLoading}
-          notice={staleNotice ?? describeSourceIssue(board, OVERVIEW_SERIES)}
-          isStale={error !== null}
-          onRefresh={onRefresh}
-          onOpen={open}
-        />
-      )}
+      </div>
+    );
+  }
+  const overview: OverviewPanelProps = {
+    series,
+    market,
+    agenda,
+    latest,
+    expectations,
+    panels,
+    election,
+    priceDate: session,
+    impact: { families: typicalImpact, inputs: typicalInputs, nextIpcMonth },
+    bandRows,
+    futuresDate,
+    futuresOrigin,
+    calendarIssue: board.calendar.live ? null : `Calendario guardado el ${formatDateAR(board.calendar.savedOn)}.`,
+    liveRisk,
+    session,
+    todayISO,
+    statuses,
+    updatedAt: board.updatedAt,
+    isLoading,
+    notice: staleNotice ?? describeSourceIssue(board, OVERVIEW_SERIES),
+    isStale: error !== null,
+    onRefresh,
+    onOpen: open,
+    onOpenDesk,
+  };
+  return desk ? (
+    <DeskView {...overview} {...desk} board={board} netReserves={netReserves} />
+  ) : (
+    <div className="@container">
+      <OverviewPanel {...overview} />
     </div>
   );
 }

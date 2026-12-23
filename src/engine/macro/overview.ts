@@ -6,7 +6,7 @@ import { changeOverSessions, lastOnOrBefore, oneYearBefore, sessionChanges } fro
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMacroValue, liveRiskText, NBSP, signedText } from "@/lib/macro/formatMacro";
-import type { MacroPoint, ReleaseEvent } from "@/types/macro";
+import type { MacroPoint, MacroUnit, ReleaseEvent } from "@/types/macro";
 import type { MarketHistoryPoint } from "@/types/turbonos";
 
 /**
@@ -29,12 +29,25 @@ export interface MarketMove {
   unusual: boolean;
 }
 
+/** Los números de un renglón sin redondear, para copiarlos a una planilla. */
+export interface MarketNumbers {
+  value: number | null;
+  moves: Record<MoveSessions, number | null>;
+  min: number | null;
+  max: number | null;
+}
+
 export interface MarketRow {
   id: MarketRowId;
   label: string;
   group: "Dólar, en pesos" | "Tasas en pesos, TNA" | "Riesgo y reservas";
   /** Un número para completar el renglón. Vacío si no hace falta. */
   note: string;
+  unit: MacroUnit;
+  /** La historia que hay detrás de los cambios y del rango, para dibujarla. */
+  points: readonly MacroPoint[];
+  measure: Measure;
+  numbers: MarketNumbers;
   /** null si falta el dato. */
   value: string | null;
   moves: Record<MoveSessions, MarketMove | null>;
@@ -83,24 +96,26 @@ export const OVERVIEW_SERIES: readonly MacroSeriesId[] = [
 ];
 
 /** Cómo se escribe un valor y cómo se mide su cambio. */
-interface Measure {
+export interface Measure {
   value: (v: number) => string;
   /** Sin unidad, para los extremos del rango. */
   short: (v: number) => string;
   change: (from: number, to: number) => number;
   decimals: number;
   suffix: string;
+  /** Por cuánto se divide el cambio al escribirlo: los pesos van en billones. */
+  divisor?: number;
 }
 
-const difference = (from: number, to: number) => to - from;
-const PRICE: Measure = {
+export const difference = (from: number, to: number) => to - from;
+export const PRICE: Measure = {
   value: (v) => formatNumberAR(v, 2),
   short: (v) => formatNumberAR(v, 0),
   change: (from, to) => (to / from - 1) * 100,
   decimals: 2,
   suffix: "%",
 };
-const RATE: Measure = {
+export const RATE: Measure = {
   value: (v) => formatMacroValue(v, "PCT"),
   short: (v) => formatNumberAR(v, 1),
   change: difference,
@@ -108,7 +123,10 @@ const RATE: Measure = {
   suffix: `${NBSP}pp`,
 };
 const whole = (v: number) => formatNumberAR(v, 0);
-const WHOLE: Measure = { value: whole, short: whole, change: difference, decimals: 0, suffix: "" };
+export const WHOLE: Measure = { value: whole, short: whole, change: difference, decimals: 0, suffix: "" };
+
+/** Un cambio ya medido, con su signo y su unidad. */
+export const writeChange = (change: number, { divisor = 1, decimals, suffix }: Measure) => signedText(change / divisor, decimals, suffix);
 
 /** Si un cambio de `sessions` ruedas supera al 95% de los del último año. */
 function isUnusual(year: readonly MacroPoint[], sessions: number, measure: Measure, change: number): boolean {
@@ -118,35 +136,48 @@ function isUnusual(year: readonly MacroPoint[], sessions: number, measure: Measu
   return Math.abs(change) > threshold;
 }
 
-const lastYear = (points: readonly MacroPoint[]): MacroPoint[] => {
+export const lastYear = (points: readonly MacroPoint[]): MacroPoint[] => {
   const from = points.length > 0 ? oneYearBefore(points[points.length - 1][0]) : "";
   return points.filter(([date]) => date >= from);
 };
 
-function describe(points: readonly MacroPoint[], measure: Measure): Pick<MarketRow, "value" | "moves" | "range"> {
+const perMove = <T>(read: (sessions: MoveSessions) => T): Record<MoveSessions, T> => ({ 1: read(1), 5: read(5), 20: read(20) });
+
+export type Described = Pick<MarketRow, "value" | "moves" | "range" | "points" | "measure" | "numbers">;
+
+/** Nivel, cambios y rango de una serie, escritos y en número. */
+export function describePoints(points: readonly MacroPoint[], measure: Measure): Described {
   const last = points.at(-1);
-  if (!last) return { value: null, moves: { 1: null, 5: null, 20: null }, range: null };
+  if (!last) {
+    const none = perMove(() => null);
+    return { value: null, moves: none, range: null, points, measure, numbers: { value: null, moves: none, min: null, max: null } };
+  }
   const year = lastYear(points);
-  const move = (sessions: MoveSessions): MarketMove | null => {
+  const changes = perMove((sessions) => {
     const step = changeOverSessions(points, sessions);
-    if (!step) return null;
-    const change = measure.change(step.from[1], step.to[1]);
-    return { text: signedText(change, measure.decimals, measure.suffix), unusual: isUnusual(year, sessions, measure, change) };
+    return step && measure.change(step.from[1], step.to[1]);
+  });
+  const move = (sessions: MoveSessions): MarketMove | null => {
+    const change = changes[sessions];
+    return change === null ? null : { text: writeChange(change, measure), unusual: isUnusual(year, sessions, measure, change) };
   };
   const values = year.map(([, v]) => v);
   const min = Math.min(...values);
   const max = Math.max(...values);
+  const hasRange = year.length >= MIN_HISTORY && max > min;
   return {
     value: measure.value(last[1]),
-    moves: { 1: move(1), 5: move(5), 20: move(20) },
-    range:
-      year.length >= MIN_HISTORY && max > min
-        ? {
-            min: measure.short(min),
-            max: measure.short(max),
-            percentile: (values.filter((v) => v < last[1]).length / (values.length - 1)) * 100,
-          }
-        : null,
+    moves: perMove(move),
+    points,
+    measure,
+    numbers: { value: last[1], moves: changes, min: hasRange ? min : null, max: hasRange ? max : null },
+    range: hasRange
+      ? {
+          min: measure.short(min),
+          max: measure.short(max),
+          percentile: (values.filter((v) => v < last[1]).length / (values.length - 1)) * 100,
+        }
+      : null,
   };
 }
 
@@ -169,7 +200,7 @@ export function buildMarketRows(input: {
   const macro = (id: MacroSeriesId, points: readonly MacroPoint[], measure: Measure) => {
     const last = points.at(-1);
     return {
-      ...describe(points, measure),
+      ...describePoints(points, measure),
       when: last ? formatDayMonth(last[0]) : "Sin dato",
       delayed: last !== undefined && assessFreshness(getMacroSeriesDef(id)!, series[id], todayISO, calendar).state === "demorado",
     };
@@ -190,7 +221,7 @@ export function buildMarketRows(input: {
   const market = (points: readonly MacroPoint[], live: boolean, measure: Measure) => {
     const last = points.at(-1);
     return {
-      ...describe(points, measure),
+      ...describePoints(points, measure),
       when: !last ? "Sin dato" : live && session.open ? "En vivo" : formatDayMonth(last[0]),
       delayed: false,
     };
@@ -199,8 +230,8 @@ export function buildMarketRows(input: {
   const dollar = (points: readonly MacroPoint[], live: number | null, sessionPct: number | null) => {
     const row = market(points, live !== null, PRICE);
     if (live === null || sessionPct === null) return row;
-    const move = { text: signedText(sessionPct, PRICE.decimals, PRICE.suffix), unusual: isUnusual(lastYear(points), 1, PRICE, sessionPct) };
-    return { ...row, moves: { ...row.moves, 1: move } };
+    const move = { text: writeChange(sessionPct, PRICE), unusual: isUnusual(lastYear(points), 1, PRICE, sessionPct) };
+    return { ...row, moves: { ...row.moves, 1: move }, numbers: { ...row.numbers, moves: { ...row.numbers.moves, 1: sessionPct } } };
   };
   const mep = withLive("mep", fx.mep);
   const ccl = withLive("ccl", fx.ccl);
@@ -211,40 +242,46 @@ export function buildMarketRows(input: {
   // Los cierres guardados son a 1 día: con otro plazo no se comparan.
   const overnight = caucion?.days === 1 ? withLive("caucion1dTna", caucion.tna, caucion.date ?? undefined) : [];
 
+  const overnightRow = describePoints(overnight, RATE);
+
   const fxGroup = "Dólar, en pesos" as const;
   const rates = "Tasas en pesos, TNA" as const;
   const risk = "Riesgo y reservas" as const;
   return [
-    { id: "dolar", label: "Oficial", group: fxGroup, note: "", ...macro("dolar-oficial", official, PRICE) },
+    { id: "dolar", label: "Oficial", group: fxGroup, note: "", unit: "ARS_PER_USD", ...macro("dolar-oficial", official, PRICE) },
     {
       id: "techo",
       label: "Distancia al techo",
       group: fxGroup,
       note: ceilingNow === null ? "" : `Techo: ${PRICE.value(ceilingNow)}`,
+      unit: "PCT",
       ...macro("dolar-oficial", room, RATE),
     },
-    { id: "mep", label: "MEP", group: fxGroup, note: "", ...dollar(mep, fx.mep, fx.mepPctChange) },
-    { id: "ccl", label: "CCL", group: fxGroup, note: "", ...dollar(ccl, fx.ccl, fx.cclPctChange) },
-    { id: "brecha", label: "Brecha del CCL", group: fxGroup, note: "", ...market(gap, fx.ccl !== null, RATE) },
+    { id: "mep", label: "MEP", group: fxGroup, note: "", unit: "ARS_PER_USD", ...dollar(mep, fx.mep, fx.mepPctChange) },
+    { id: "ccl", label: "CCL", group: fxGroup, note: "", unit: "ARS_PER_USD", ...dollar(ccl, fx.ccl, fx.cclPctChange) },
+    { id: "brecha", label: "Brecha del CCL", group: fxGroup, note: "", unit: "PCT", ...market(gap, fx.ccl !== null, RATE) },
     {
       id: "caucion",
       label: caucionLabel(caucion?.days ?? 1),
       group: rates,
       note: caucion && caucion.days > 1 ? "No hay a 1 día" : "",
-      ...describe(overnight, RATE),
+      unit: "PCT",
+      ...overnightRow,
       value: caucion ? RATE.value(caucion.tna) : null,
+      numbers: { ...overnightRow.numbers, value: caucion?.tna ?? null },
       when: !caucion ? "Sin dato" : caucion.date ? formatDayMonth(caucion.date) : "Sin fecha",
       delayed: false,
     },
-    { id: "baibar", label: "BAIBAR", group: rates, note: "Entre bancos", ...macro("baibar", series.baibar, RATE) },
-    { id: "tamar", label: "TAMAR", group: rates, note: "Plazo fijo mayorista", ...macro("tamar", series.tamar, RATE) },
+    { id: "baibar", label: "BAIBAR", group: rates, note: "Entre bancos", unit: "PCT", ...macro("baibar", series.baibar, RATE) },
+    { id: "tamar", label: "TAMAR", group: rates, note: "Plazo fijo mayorista", unit: "PCT", ...macro("tamar", series.tamar, RATE) },
     {
       id: "riesgo",
       label: "Riesgo país",
       group: risk,
       note: liveRisk ? `Estimado en vivo: ${liveRiskText(liveRisk)}` : "",
+      unit: "BPS",
       ...macro("riesgo-pais", series["riesgo-pais"], WHOLE),
     },
-    { id: "reservas", label: "Reservas brutas", group: risk, note: "US$ M", ...macro("reservas", series.reservas, WHOLE) },
+    { id: "reservas", label: "Reservas brutas", group: risk, note: "US$ M", unit: "USD_M", ...macro("reservas", series.reservas, WHOLE) },
   ];
 }

@@ -23,6 +23,7 @@ export function OverviewCard({
   note,
   issue,
   onOpen,
+  onOpenTitle,
   className = "",
   children,
 }: {
@@ -31,6 +32,8 @@ export function OverviewCard({
   note?: ReactNode;
   issue?: string | null;
   onOpen?: () => void;
+  /** Abre solo desde el título, si adentro hay otras cosas para tocar. */
+  onOpenTitle?: () => void;
   className?: string;
   children: ReactNode;
 }) {
@@ -43,9 +46,9 @@ export function OverviewCard({
       } ${className}`}
     >
       <div className="mb-2 flex items-baseline justify-between gap-3">
-        <h3 id={`${id}-titulo`} className="min-w-0 text-[15px] font-semibold leading-snug text-[var(--ink-primary)]">
-          {onOpen ? (
-            <button type="button" className="inline-flex cursor-pointer items-center gap-1 text-left">
+        <h3 id={`${id}-titulo`} className="min-w-0 text-[0.9375rem] font-semibold leading-snug text-[var(--ink-primary)]">
+          {onOpen || onOpenTitle ? (
+            <button type="button" onClick={onOpenTitle} className="inline-flex cursor-pointer items-center gap-1 text-left">
               {title}
               <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-[var(--ink-secondary)] group-hover:text-[var(--ink-primary)]" />
             </button>
@@ -66,4 +69,4 @@ export function OverviewCard({
 }
 
 export const OVERVIEW_TH = "pb-1.5 text-xs font-medium text-[var(--ink-secondary)]";
-export const OVERVIEW_NUM = "pl-2.5 text-right font-mono text-[13px] tabular-nums whitespace-nowrap";
+export const OVERVIEW_NUM = "pl-2.5 text-right font-mono text-[0.8125rem] tabular-nums whitespace-nowrap";

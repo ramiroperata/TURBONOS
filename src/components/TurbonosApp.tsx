@@ -151,8 +151,9 @@ import { FamilyMonitorView } from "./FamilyMonitorView";
 import { StrategiesView, type StrategyTab } from "./StrategiesView";
 import type { BondMarket, MacroPlace } from "./macro/MacroView";
 import type { MacroPortfolio } from "./macro/BondImpactTopic";
-import { topicOf, type MacroTopicId } from "./macro/sections";
+import { DESK_SECTION, topicOf, type MacroTopicId } from "./macro/sections";
 import { SHOCK_PARAM } from "./macro/shockLocation";
+import { clearDeskParams, isDeskUrl, leaveDesk, pushDesk } from "./macro/deskLocation";
 import { leaveTopic, pushTopic, topicFromUrl } from "./macro/topicLocation";
 import { MacroSkeleton } from "./macro/MacroSkeleton";
 import { MaturitiesView } from "./MaturitiesView";
@@ -334,6 +335,8 @@ export function TurbonosApp({
   const [strategySubTab, setStrategySubTab] = useState<StrategyTab>("signals");
   const [isCmdkOpen, setIsCmdkOpen] = useState(false);
   const [macroPlace, setMacroPlace] = useState<MacroPlace | null>(null);
+  /** Pantalla de mesa: al cerrar un tema se vuelve a ella y no al monitoreo general. */
+  const [isMacroDesk, setIsMacroDesk] = useState(false);
   const [isAlertsOpen, setIsAlertsOpen] = useState(false);
   const [alertPrefill, setAlertPrefill] = useState<{ ticker: string | null; nonce: number }>({
     ticker: null,
@@ -369,6 +372,7 @@ export function TurbonosApp({
     (view: WorkspaceView, family?: AppTab, strat?: StrategyTab) => {
       setWorkspaceView(view);
       setMacroPlace(null);
+      setIsMacroDesk(false);
       if (family) setActiveTab(family);
       if (strat) setStrategySubTab(strat);
       try {
@@ -376,6 +380,7 @@ export function TurbonosApp({
         url.searchParams.set("view", view.toLowerCase());
         url.searchParams.delete("tema");
         url.searchParams.delete(SHOCK_PARAM);
+        clearDeskParams(url.searchParams);
         if (view === "MONITOR") {
           const nextFamily = family ?? activeTab;
           if (nextFamily === "ALL") url.searchParams.delete("family");
@@ -403,6 +408,14 @@ export function TurbonosApp({
   }, []);
   const closeMacroTopic = useCallback(() => {
     if (leaveTopic() === "url") setMacroPlace(null);
+  }, []);
+  const openMacroDesk = useCallback(() => {
+    pushDesk();
+    setIsMacroDesk(true);
+    window.scrollTo(0, 0);
+  }, []);
+  const closeMacroDesk = useCallback(() => {
+    if (leaveDesk() === "url") setIsMacroDesk(false);
   }, []);
 
   // Sincronizar layout activo en <html> (el tema es fijo: Obsidiana)
@@ -449,6 +462,7 @@ export function TurbonosApp({
         }
         const topic = v === "MACRO" ? topicFromUrl(params) : null;
         setMacroPlace(topic && { topic, cardId: null, nonce: Date.now() });
+        setIsMacroDesk(v === "MACRO" && isDeskUrl(params));
         if (fam && NAV_TABS.some((t) => t.key === fam)) {
           setActiveTab(fam as AppTab);
         }
@@ -1376,7 +1390,7 @@ export function TurbonosApp({
         }`}
       />
       <span
-        className="hidden font-mono text-[11px] uppercase text-[var(--ink-secondary)] sm:inline"
+        className="hidden font-mono text-[0.6875rem] uppercase text-[var(--ink-secondary)] sm:inline"
         title={
           staleCount > 0
             ? `${staleCount} especie(s) del catálogo sin rueda o sin puntas hoy`
@@ -1392,7 +1406,7 @@ export function TurbonosApp({
       {staleCount > 0 && (
         <span
           title={`${staleCount} especie(s) sin operaciones hoy o sin puntas`}
-          className="hidden rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[10px] font-semibold text-amber-400 md:inline"
+          className="hidden rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[0.625rem] font-semibold text-amber-400 md:inline"
         >
           {staleCount} s/r
         </span>
@@ -1403,12 +1417,12 @@ export function TurbonosApp({
           type="button"
           onClick={() => setShowUncataloged((prev) => !prev)}
           title="Ver tickers activos en el feed que todavía no están en el catálogo"
-          className="cursor-pointer rounded bg-[var(--brand-soft)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--brand-accent)] hover:opacity-90"
+          className="cursor-pointer rounded bg-[var(--brand-soft)] px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold text-[var(--brand-accent)] hover:opacity-90"
         >
           +{uncatalogedTickers.length} nuevos
         </button>
       )}
-      <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
+      <span className="font-mono text-[0.6875rem] tabular-nums text-[var(--ink-muted)]">
         {updatedAt ? formatTimeAR(updatedAt) : "cargando…"}
       </span>
       <button
@@ -1432,13 +1446,13 @@ export function TurbonosApp({
           className="absolute right-0 top-full z-50 mt-2 w-80 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3 shadow-[var(--shadow-popover)]"
         >
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--brand-accent)]">
+            <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--brand-accent)]">
               Activos sin catalogar ({uncatalogedTickers.length})
             </span>
             <button
               type="button"
               onClick={() => setShowUncataloged(false)}
-              className="cursor-pointer text-[11px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              className="cursor-pointer text-[0.6875rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
             >
               Cerrar
             </button>
@@ -1446,14 +1460,14 @@ export function TurbonosApp({
           <p className="mb-2 text-[10.5px] text-[var(--ink-secondary)]">
             Tickers con operaciones reales hoy en el feed que todavía no figuran en `bonds_catalog.json`.
           </p>
-          <div className="max-h-56 space-y-1 overflow-y-auto font-mono text-[11px]">
+          <div className="max-h-56 space-y-1 overflow-y-auto font-mono text-[0.6875rem]">
             {uncatalogedTickers.map((u) => (
               <div
                 key={u.ticker}
                 className="flex items-center justify-between rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1"
               >
                 <span className="font-bold text-[var(--ink-primary)]">{u.ticker}</span>
-                <span className="text-[10px] text-[var(--ink-secondary)]">
+                <span className="text-[0.625rem] text-[var(--ink-secondary)]">
                   {u.operationsCount ? `${u.operationsCount} ops` : u.feed}
                 </span>
               </div>
@@ -1465,6 +1479,8 @@ export function TurbonosApp({
     </div>
   );
 
+  // La mesa ocupa toda la pantalla: sin menú, encabezado ni cinta. Las alertas y el estado de los precios van en el suyo.
+  const isDeskShown = workspaceView === "MACRO" && isMacroDesk && !macroPlace;
   const isRailLayout = uiPrefs.layout === "rail";
 
   const labProps = {
@@ -1507,7 +1523,7 @@ export function TurbonosApp({
       }`}
     >
       {/* Rail lateral sticky (solo en layout "rail", desktop >= lg) */}
-      {isRailLayout && (
+      {isRailLayout && !isDeskShown && (
         <aside
           aria-label="Navegación lateral"
           className={`surface-rail sticky top-0 hidden h-screen shrink-0 flex-col border-r border-[var(--border-hairline)] transition-[width] duration-200 lg:flex ${
@@ -1719,7 +1735,7 @@ export function TurbonosApp({
 
       {/* Content Column (Full width in topbar, right of rail in rail) */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {isRailLayout ? (
+        {isDeskShown ? null : isRailLayout ? (
           /* Compact Utility Bar (48px, single row on desktop) */
           <header ref={trackHeaderHeight} className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]/95 backdrop-blur-sm">
             <div className="mx-auto flex h-12 w-full max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
@@ -1872,10 +1888,12 @@ export function TurbonosApp({
         )}
 
         {/* Single-line Macro Ticker Ribbon (44px) */}
-        {marketRibbon}
+        {!isDeskShown && marketRibbon}
 
         {/* Main Workspace */}
-        <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-3.5 px-4 py-4 sm:px-6">
+        <main
+          className={`mx-auto flex w-full flex-1 flex-col ${isDeskShown ? "gap-2.5 px-3 py-2.5" : "max-w-[1440px] gap-3.5 px-4 py-4 sm:px-6"}`}
+        >
           {feedError && (
             <div
               role="alert"
@@ -2026,6 +2044,20 @@ export function TurbonosApp({
               place={macroPlace}
               onOpen={openMacroTopic}
               onBack={closeMacroTopic}
+              desk={
+                isDeskShown
+                  ? {
+                      status: (
+                        <>
+                          {alertsBell}
+                          {feedStatusBadge}
+                        </>
+                      ),
+                      onLeave: closeMacroDesk,
+                    }
+                  : null
+              }
+              onOpenDesk={openMacroDesk}
             />
           ) : workspaceView === "MATURITIES" ? (
             <MaturitiesView
@@ -2260,8 +2292,10 @@ export function TurbonosApp({
         }}
         onNavigateMacro={(target) => {
           const topic = topicOf(target);
-          if (workspaceView !== "MACRO" || !topic) navigateTo("MACRO");
+          const isDesk = target === DESK_SECTION;
+          if (isDesk ? !isDeskShown : workspaceView !== "MACRO" || !topic) navigateTo("MACRO");
           if (topic) openMacroTopic(topic, target);
+          else if (isDesk && !isDeskShown) openMacroDesk();
           setIsCmdkOpen(false);
         }}
         onChangeLayout={(layout) => {

@@ -52,6 +52,7 @@ Cuatro tests cuidan estas reglas. Si uno falla, buscá la causa; cambiar una tol
 
 - Un solo tema, Obsidiana. Usá las variables de `globals.css` (`--surface-*`, `--ink-*`, `--signal-*`), no colores fijos.
 - La vista Macro va de lo general al detalle: abre con el monitoreo general, que tiene que servir por sí solo y va solo con datos, sin resumen ni títulos que opinen; cada tema se abre aparte, con una flecha para volver.
+- La pantalla de mesa (`DeskView.tsx`) crece con el monitor: todo lo que se ve ahí se mide en `rem`, no en `px`, y tiene que entrar sin desplazarse a 1920 × 1080 y a 1920 × 940 px.
 - Números y fechas con `src/lib/format.ts`.
 - Mirá cada cambio visual en el navegador, en escritorio (1440 px) y celular (390 px), con las fuentes respondiendo y caídas.
 

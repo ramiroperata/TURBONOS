@@ -39,6 +39,18 @@ export function formatMonthTick(dateISO: string): string {
   return dateISO.slice(5, 7) === "01" ? `${name} ${dateISO.slice(2, 4)}` : name;
 }
 
+/** La unidad, para el encabezado de un gráfico o una columna aparte. */
+export const UNIT_LABEL: Record<MacroUnit, string> = {
+  USD_M: "US$ M",
+  ARS_M: "$ M",
+  ARS_PER_USD: "$ por US$",
+  CNY_PER_USD: "yuanes por US$",
+  TNA_PCT: "%",
+  PCT: "%",
+  BPS: "pb",
+  INDEX: "índice",
+};
+
 /** Un billón son un millón de millones: así viene la serie, en millones de pesos. */
 const BILLION_IN_MILLIONS = 1e6;
 
@@ -56,10 +68,10 @@ export function signedText(value: number, decimals: number, suffix = ""): string
   return `${/[1-9]/.test(digits) ? (value > 0 ? "+" : "-") : ""}${digits}${suffix}`;
 }
 
-/** Valor con su unidad. Con `short`, los billones van abreviados para que entren en una columna. */
 /** "800 (+7)": el nivel estimado y lo que cambió en la rueda. */
 export const liveRiskText = (live: { bps: number; changeBps: number }) => `${formatNumberAR(live.bps, 0)} (${signedText(live.changeBps, 0)})`;
 
+/** Valor con su unidad. Con `short`, los billones van abreviados para que entren en una columna. */
 export function formatMacroValue(value: number, unit: MacroUnit, { short = false } = {}): string {
   const abs = Math.abs(value);
   switch (unit) {
