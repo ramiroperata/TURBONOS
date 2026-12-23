@@ -9,6 +9,8 @@ interface NumericInputProps {
   onChange: (nextValue: number | undefined) => void;
   allowEmpty?: boolean;
   decimals?: number;
+  /** Muestra la coma decimal, para que no desentone al lado de números ya formateados. */
+  comma?: boolean;
   suffix?: string;
   min?: number;
   max?: number;
@@ -21,13 +23,12 @@ interface NumericInputProps {
 
 function formatNumericValue(
   v: number | undefined,
-  decimals?: number
+  decimals?: number,
+  comma = false
 ): string {
   if (v === undefined || !Number.isFinite(v)) return "";
-  if (decimals !== undefined) {
-    return Number(v.toFixed(decimals)).toString();
-  }
-  return String(v);
+  const text = decimals === undefined ? String(v) : Number(v.toFixed(decimals)).toString();
+  return comma ? text.replace(".", ",") : text;
 }
 
 /**
@@ -43,6 +44,7 @@ export function NumericInput({
   onChange,
   allowEmpty = false,
   decimals,
+  comma = false,
   suffix,
   min,
   max,
@@ -57,10 +59,10 @@ export function NumericInput({
 
   const displayValue = focused
     ? draftText
-    : formatNumericValue(value, decimals);
+    : formatNumericValue(value, decimals, comma);
 
   const handleFocus = () => {
-    setDraftText(formatNumericValue(value, decimals));
+    setDraftText(formatNumericValue(value, decimals, comma));
     setFocused(true);
   };
 

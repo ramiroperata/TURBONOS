@@ -21,6 +21,7 @@ export function OverviewCard({
   id,
   title,
   note,
+  controls,
   issue,
   onOpen,
   onOpenTitle,
@@ -30,6 +31,8 @@ export function OverviewCard({
   id: string;
   title: string;
   note?: ReactNode;
+  /** Botones junto al título. En el celular bajan a otro renglón. */
+  controls?: ReactNode;
   issue?: string | null;
   onOpen?: () => void;
   /** Abre solo desde el título, si adentro hay otras cosas para tocar. */
@@ -45,8 +48,8 @@ export function OverviewCard({
         onOpen ? "group cursor-pointer transition-colors hover:border-[var(--border-strong)]" : ""
       } ${className}`}
     >
-      <div className="mb-2 flex items-baseline justify-between gap-3">
-        <h3 id={`${id}-titulo`} className="min-w-0 text-[0.9375rem] font-semibold leading-snug text-[var(--ink-primary)]">
+      <div className={`mb-2 flex justify-between ${controls ? "flex-wrap items-center gap-x-3 gap-y-2" : "items-baseline gap-3"}`}>
+        <h3 id={`${id}-titulo`} className={`min-w-0 ${controls ? "flex-1 @2xl:flex-none" : ""} text-[0.9375rem] font-semibold leading-snug text-[var(--ink-primary)]`}>
           {onOpen || onOpenTitle ? (
             <button type="button" onClick={onOpenTitle} className="inline-flex cursor-pointer items-center gap-1 text-left">
               {title}
@@ -56,6 +59,7 @@ export function OverviewCard({
             title
           )}
         </h3>
+        {controls && <div className="order-last flex w-full flex-wrap items-center gap-2 @2xl:order-none @2xl:w-auto @2xl:flex-1 @2xl:justify-end">{controls}</div>}
         {note && <p className="shrink-0 text-right text-xs text-[var(--ink-secondary)]">{note}</p>}
       </div>
       {issue && (
