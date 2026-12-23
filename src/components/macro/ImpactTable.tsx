@@ -4,6 +4,7 @@ import { Fragment, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { IMPACT_FACTORS, type BondImpactRow, type FamilyImpact, type Impact, type ImpactFactor } from "@/engine/macro/bondImpact";
 import { formatDateAR, formatMonthLabel, formatNumberAR } from "@/lib/format";
+import { heatBackground } from "@/lib/heatColor";
 import { signedText } from "@/lib/macro/formatMacro";
 
 export const FACTOR_LABEL: Record<ImpactFactor, { short: string; long: string }> = {
@@ -17,18 +18,11 @@ const DECIMALS = 2;
 /** Un movimiento que redondea a cero va apagado: ahí el dato no hace nada. */
 const isFlat = (value: number) => Math.abs(value) < 0.5 / 10 ** DECIMALS;
 
-/** Fondo verde o rojo, más fuerte cuanto más grande. El signo y el número van siempre escritos. */
-export function heatStyle(value: number, scale: number): React.CSSProperties | undefined {
-  if (isFlat(value) || !(scale > 0)) return undefined;
-  const strength = Math.round(8 + 34 * Math.min(1, Math.sqrt(Math.abs(value) / scale)));
-  return { backgroundColor: `color-mix(in srgb, var(${value > 0 ? "--signal-pos" : "--signal-neg"}) ${strength}%, transparent)` };
-}
-
 export function ImpactCell({ value, scale, strong = false, dense = false }: { value: number; scale: number; strong?: boolean; dense?: boolean }) {
   return (
     <td className="p-px">
       <span
-        style={heatStyle(value, scale)}
+        style={isFlat(value) ? undefined : heatBackground(value, scale)}
         className={`block rounded-[4px] ${dense ? "py-0.5" : "py-1.5"} text-center font-mono text-xs tabular-nums @xl:text-[0.8125rem] ${
           isFlat(value) ? "text-[var(--ink-muted)]" : "text-[var(--ink-primary)]"
         } ${strong ? "font-semibold" : ""}`}

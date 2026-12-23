@@ -25,6 +25,7 @@ import {
 } from "recharts";
 import {
   BookOpenText,
+  Grid3x3,
   LineChart as LineChartIcon,
   RotateCcw,
   SlidersHorizontal,
@@ -54,6 +55,7 @@ import {
   type SimulatedBondResult,
 } from "@/engine/curveSimulator";
 import { ArsMetricToggle } from "./ArsMetricToggle";
+import { YieldHeatmap } from "./YieldHeatmap";
 import emComparablesData from "@/data/em_comparables.json";
 import { formatDateAR,
   formatMoney, formatNumberAR, formatPct } from "@/lib/format";
@@ -1000,17 +1002,22 @@ function CurveSimulatorPanel({
   const minCurveY = rows.length > 0 ? Math.min(...rows.map((r) => r.yieldPct)) : 0;
   const maxCurveY = rows.length > 0 ? Math.max(...rows.map((r) => r.yieldPct)) : 15;
   const targetStep = isMonthlyRate(family, fixedMetric) ? 0.05 : 0.25;
-  const targetMin =
-    isMonthlyRate(family, fixedMetric)
-      ? Math.max(0, Number((minCurveY - 1.5).toFixed(2)))
-      : Math.max(-2, Math.floor(minCurveY - 5));
-  const targetMax =
-    isMonthlyRate(family, fixedMetric)
-      ? Number((maxCurveY + 1.5).toFixed(2))
-      : Math.ceil(maxCurveY + 4);
   const currentTarget =
     simState.targetYield ??
     Number(avgBase.toFixed(isMonthlyRate(family, fixedMetric) ? 2 : 1));
+  // Desde el mapa de calor puede llegar una TIR más lejana que el recorrido habitual.
+  const targetMin = Math.min(
+    currentTarget,
+    isMonthlyRate(family, fixedMetric)
+      ? Math.max(0, Number((minCurveY - 1.5).toFixed(2)))
+      : Math.max(-2, Math.floor(minCurveY - 5))
+  );
+  const targetMax = Math.max(
+    currentTarget,
+    isMonthlyRate(family, fixedMetric)
+      ? Number((maxCurveY + 1.5).toFixed(2))
+      : Math.ceil(maxCurveY + 4)
+  );
 
   const rankedItems = useMemo(() => {
     const copy = [...simulation.items];
@@ -1435,6 +1442,7 @@ export function ChartHeroPanels({
   extraLinks,
 }: ChartHeroPanelsProps) {
   const [simByKey, setSimByKey] = useState<Record<string, CurveSimState>>({});
+  const [mainView, setMainView] = useState<"curve" | "heatmap">("curve");
 
   const simKey = `${activeCurve}:${fixedMetric}`;
   const simState = simByKey[simKey] ?? DEFAULT_SIM_STATE;
@@ -1488,6 +1496,14 @@ export function ChartHeroPanels({
     [valuations, analytics, activeCurve, fixedMetric]
   );
   const putRow = rows.find((r) => r.valuation.putHorizon);
+  const showHeatmap = activeCurve === "SOBERANOS" && mainView === "heatmap";
+  const missingSovereigns = useMemo(() => {
+    if (!showHeatmap) return [];
+    const shown = new Set(rows.map((r) => r.ticker));
+    return valuations
+      .filter((v) => matchesCurveFamily(v, "SOBERANOS") && !shown.has(v.bond.ticker))
+      .map((v) => v.bond.ticker);
+  }, [showHeatmap, rows, valuations]);
 
   const avgBase =
     rows.length > 0 ? rows.reduce((acc, r) => acc + r.yieldPct, 0) / rows.length : 0;
@@ -1567,10 +1583,16 @@ export function ChartHeroPanels({
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className={`${CARD} flex flex-col px-4 py-4`}>
           <SectionTitle
-            icon={<LineChartIcon className="h-4 w-4" />}
-            title={`Curva ${meta.label} · ${meta.yieldLabel} · banda ±${formatNumberAR(meta.band, meta.band < 0.2 ? 2 : 2)} pp`}
+            icon={showHeatmap ? <Grid3x3 className="h-4 w-4" /> : <LineChartIcon className="h-4 w-4" />}
+            title={
+              showHeatmap
+                ? `Mapa de calor · ${meta.shortLabel} · ${meta.yieldLabel}`
+                : `Curva ${meta.label} · ${meta.yieldLabel} · banda ±${formatNumberAR(meta.band, meta.band < 0.2 ? 2 : 2)} pp`
+            }
             subtitle={
-              putRow
+              showHeatmap
+                ? "Cuánto cambia el precio, en %, si el bono pasa a rendir la TIR de la columna."
+                : putRow
                 ? `${meta.description} ${putRow.valuation.quoteTicker} va al put del ${formatDateAR(putRow.valuation.putHorizon!.date)}, no a su vencimiento de ${putRow.valuation.bond.maturityDate.slice(0, 4)}.`
                 : meta.description
             }
@@ -1641,19 +1663,58 @@ export function ChartHeroPanels({
                 </button>
               </div>
             )}
-          <Legend items={legendItems} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {activeCurve === "SOBERANOS" && (
+              <div
+                className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]"
+                role="group"
+                aria-label="Ver la curva o el mapa de calor"
+              >
+                {(["curve", "heatmap"] as const).map((view) => (
+                  <button
+                    key={view}
+                    id={`hero-view-${view}`}
+                    type="button"
+                    aria-pressed={mainView === view}
+                    onClick={() => setMainView(view)}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                      mainView === view
+                        ? "accent-solid shadow-xs"
+                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    {view === "curve" ? <LineChartIcon className="h-3 w-3" /> : <Grid3x3 className="h-3 w-3" />}
+                    {view === "curve" ? "Curva" : "Mapa de calor"}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!showHeatmap && <Legend items={legendItems} />}
+          </div>
           <div className="mt-2 flex flex-1 flex-col">
-            <FlexibleCurveChart
-              family={activeCurve}
-              rows={rows}
-              analytics={analytics}
-              fixedMetric={fixedMetric}
-              usdPriceBasis={isUsdCurve ? usdPriceBasis : undefined}
-              simulation={simulation}
-              minHeight={430}
-              showBand
-              onSelectBond={onSelectBond}
-            />
+            {showHeatmap ? (
+              <YieldHeatmap
+                rows={rows}
+                missingTickers={missingSovereigns}
+                usdPriceBasis={usdPriceBasis}
+                yieldLabel={meta.yieldShortLabel}
+                selectedLevelPct={simState.mode === "target" ? activeSimValue : null}
+                onSelectBond={onSelectBond}
+                onSelectLevel={(targetYield) => updateSimState({ mode: "target", targetYield })}
+              />
+            ) : (
+              <FlexibleCurveChart
+                family={activeCurve}
+                rows={rows}
+                analytics={analytics}
+                fixedMetric={fixedMetric}
+                usdPriceBasis={isUsdCurve ? usdPriceBasis : undefined}
+                simulation={simulation}
+                minHeight={430}
+                showBand
+                onSelectBond={onSelectBond}
+              />
+            )}
           </div>
         </section>
 
