@@ -41,7 +41,13 @@ function boardWith(overrides: Partial<Record<MacroSeriesId, Partial<MacroSeriesP
   return {
     updatedAt: "2026-12-22T23:40:00.000Z",
     refreshSec: 300,
-    calendar: { events: [], coverage: { indec: null, bcra: null }, live: true, savedOn: "2026-12-22" },
+    calendar: {
+      events: [],
+      auctions: { events: [], until: "2026-12-31", live: true },
+      coverage: { indec: null, bcra: null },
+      live: true,
+      savedOn: "2026-12-22",
+    },
     complete: true,
     series: Object.fromEntries(MACRO_CATALOG.map(({ id }) => [id, live(id)])) as MacroBoardResponse["series"],
   };

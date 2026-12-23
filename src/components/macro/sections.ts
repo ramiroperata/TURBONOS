@@ -1,6 +1,6 @@
 /** Temas de la vista Macro: cada uno se abre desde el monitoreo general. El `id` va en la URL. */
 export const MACRO_TOPICS = [
-  { id: "proximos", label: "Próximos datos y sorpresas", desc: "Qué sale, a qué hora y qué se espera" },
+  { id: "proximos", label: "Agenda y sorpresas", desc: "Datos, licitaciones, pagos y feriados, y cada dato contra el REM" },
   { id: "bonos", label: "Qué bonos mueve cada dato", desc: "Qué gana y qué pierde cada bono, y qué pasó otras veces" },
   { id: "eleccion", label: "Elección 2027", desc: "Qué paga cada mercado antes y después del voto" },
   { id: "dolar", label: "Dólar y bandas", desc: "Techo y piso, futuros, tipo de cambio real y carry" },
@@ -24,7 +24,7 @@ export const DESK_SECTION = "macro-mesa";
 export const MACRO_SECTIONS: ReadonlyArray<{ id: string; topic: MacroTopicId | null; label: string; desc: string; keywords: string }> = [
   { id: "macro-general", topic: null, label: "Macro: monitoreo general", desc: "Dólar, tasas, inflación, reservas y riesgo país", keywords: "estado indicadores tablero mep ccl contado con liquidacion brecha canje caucion" },
   { id: DESK_SECTION, topic: null, label: "Macro: pantalla de mesa", desc: "Todo Macro a la vista, para un monitor grande", keywords: "monitor grande pantalla completa tablero grafico comparar" },
-  { id: "macro-agenda", topic: "proximos", label: "Próximos datos", desc: "Fecha, hora y qué se espera de cada dato", keywords: "calendario agenda indec publicaciones" },
+  { id: "macro-agenda", topic: "proximos", label: "Agenda", desc: "Datos, licitaciones del Tesoro, pagos y feriados", keywords: "calendario proximos datos indec publicaciones vencimientos cupones subasta llamado" },
   { id: "macro-sorpresas", topic: "proximos", label: "Sorpresas contra el REM", desc: "Cada dato contra lo que esperaba la encuesta", keywords: "expectativas consenso desvios" },
   { id: "macro-sorpresa-nominal", topic: "proximos", label: "Índice de sorpresa nominal", desc: "Inflación general y núcleo contra el REM, acumuladas", keywords: "sorpresas desvios encuesta" },
   {

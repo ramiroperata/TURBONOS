@@ -575,6 +575,8 @@ export interface BondValuation {
    * y de exCouponFlows; los usa el calendario de cobros de cartera.
    */
   pendingPaymentFlows?: ProjectedCashFlow[];
+  /** Flujos que se pagan en la fecha de valuación: ya no son de quien compra hoy. Van en la agenda de Macro. */
+  paidTodayFlows?: ProjectedCashFlow[];
   /** Estado de corte entre CI (fecha de valuación) y la liquidación de la valuación. */
   couponCutoff?: CouponCutoffStatus;
   /** Calidad de la cotización usada para valuar (mismo diagnóstico para todas las vistas). */

@@ -223,7 +223,16 @@ export function DeskView(props: DeskViewProps) {
           />
         </div>
         <div className={COLUMN}>
-          <ReleasesPanel items={props.agenda} dense todayISO={todayISO} issue={props.calendarIssue} onOpen={() => onOpen("proximos")} className="order-5 xl:order-4" />
+          <ReleasesPanel
+            rows={props.agenda}
+            calendar={props.calendar}
+            untilISO={props.agendaUntil}
+            dense
+            todayISO={todayISO}
+            issue={props.calendarIssue}
+            onOpen={() => onOpen("proximos")}
+            className="order-5 xl:order-4"
+          />
           {props.election && (
             <ElectionPanel reading={props.election} priceDate={props.priceDate} futuresNote={futuresNote} dense onOpen={() => onOpen("eleccion")} className="order-6" />
           )}

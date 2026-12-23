@@ -26,8 +26,13 @@ function answerRange(body: Buffer, etag: string, headers: Record<string, string>
 }
 const byKey = new Map(MACRO_CATALOG.map((d) => [`${d.source}:${d.sourceKey}`, d.id]));
 
+/** El llamado a la licitación del 11 de diciembre de 2026. */
+export const AUCTION_CALL_URL = "https://www.argentina.gob.ar/noticias/llamado-licitacion-de-instrumentos-del-tesoro-nacional-denominados-en-pesos-y-en-dolares-18";
+
 /** Páginas de calendario que consulta la app un 22 de diciembre. */
 const PAGES = [
+  [CALENDAR_PAGES.tesoro, readPage("tesoro_noticias")],
+  [AUCTION_CALL_URL, readPage("tesoro_llamado_18")],
   [`${CALENDAR_PAGES.bcra}`, readPage("bcra_calendario")],
   [`${CALENDAR_PAGES.bcraReservas}`, readPage("bcra_planilla")],
   ...["Diciembre-2026", "Enero-2027", "Febrero-2027"].map((m) => [`/mes/${m}/ES`, readPage(`indec_${m}`)]),

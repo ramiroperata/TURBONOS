@@ -4,6 +4,8 @@ import type { ReleaseId } from "@/types/macro";
 export const CALENDAR_PAGES = {
   bcra: "https://www.bcra.gob.ar/calendario-de-informes/",
   bcraReservas: "https://www.bcra.gob.ar/normas-especiales-para-la-divulgacion-de-datos-fmi/",
+  /** Noticias de la Secretaría de Finanzas: el llamado y el resultado de cada licitación. */
+  tesoro: "https://www.argentina.gob.ar/economia/finanzas/noticias",
 } as const;
 
 const INDEC_MONTHS = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];

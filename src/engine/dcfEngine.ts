@@ -1259,6 +1259,7 @@ export function valuateBond(params: {
   const projectedFlows: ProjectedCashFlow[] = [];
   const exCouponFlows: ProjectedCashFlow[] = [];
   const pendingPaymentFlows: ProjectedCashFlow[] = [];
+  const paidTodayFlows: ProjectedCashFlow[] = [];
   let dualPayoff: DualPayoffBreakdown | undefined;
 
   for (const flow of bond.cashflows) {
@@ -1274,7 +1275,7 @@ export function valuateBond(params: {
     // no ocurrió (hoy es fin de semana/feriado y paga la próxima rueda) se proyecta igual,
     // fuera del VP y de exCouponFlows, solo para el calendario de cobros de cartera.
     const pendingOnly = !payable && paymentDate <= ciDate;
-    if (pendingOnly && paymentDate <= baseDateISO) continue;
+    if (pendingOnly && paymentDate < baseDateISO) continue;
     const dualPayoffBefore = dualPayoff;
 
     const discountFactorFor = (indexation?: ArsIndexation): number => {
@@ -1476,7 +1477,7 @@ export function valuateBond(params: {
       projectedFlows.push(projected);
     } else if (pendingOnly) {
       dualPayoff = dualPayoffBefore;
-      pendingPaymentFlows.push({ ...projected, exCoupon: true });
+      (paymentDate === baseDateISO ? paidTodayFlows : pendingPaymentFlows).push({ ...projected, exCoupon: true });
     } else {
       // Fuera del VP: no debe pisar el desglose dual del flujo valuado.
       dualPayoff = dualPayoffBefore;
@@ -1897,6 +1898,7 @@ export function valuateBond(params: {
     projectedFlows,
     exCouponFlows,
     pendingPaymentFlows,
+    paidTodayFlows,
     couponCutoff,
     quoteQuality,
     ...(bond.type === "CER" || bond.type === "DUAL_CER_TAMAR"

@@ -156,12 +156,12 @@ describe("lo leído contra lo guardado", () => {
     expect(mergeCalendar(saved, [page("2027-01", [])]).map((e) => e.date)).toEqual(["2027-01-05", "2027-03-12"]);
   });
 
-  const breakers = () => ({ indec: new SourceBreaker(), bcra: new SourceBreaker() });
+  const breakers = () => ({ indec: new SourceBreaker(), bcra: new SourceBreaker(), tesoro: new SourceBreaker() });
 
-  it("con las páginas en línea lee tres meses del INDEC y las dos del BCRA", async () => {
+  it("con las páginas en línea lee tres meses del INDEC, las dos del BCRA y las noticias de Finanzas", async () => {
     const sources = createMacroSources();
     const calendar = await loadReleaseCalendar("2026-12-22", "2026-12-01", breakers());
-    expect(sources.calls).toHaveLength(5);
+    expect(sources.calls).toHaveLength(6);
     expect(calendar).toMatchObject({ live: true, coverage: { indec: "2027-09-30", bcra: "2026-12-30" }, savedOn: savedCalendar.savedOn });
     expect(calendar.events.every((e) => e.date >= "2026-12-01")).toBe(true);
     // Lo leído coincide con lo guardado: el archivo se armó con las mismas páginas.

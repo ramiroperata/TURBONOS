@@ -1,97 +1,64 @@
 "use client";
 
 import { useState } from "react";
-import { format, parseISO } from "date-fns";
-import { es } from "date-fns/locale";
-import { DataTable, EmptyChart, MacroCard, type DataColumn } from "@/components/macro/parts";
+import { agendaIssue, AgendaTable, auctionGap, LINK } from "@/components/macro/AgendaTable";
+import { EmptyChart, MacroCard, Segmented } from "@/components/macro/parts";
 import { CALENDAR_PAGES, indecCalendarUrl } from "@/data/macro/releases";
-import type { AgendaFigure, AgendaItem } from "@/engine/macro/agenda";
-import { formatDateAR, formatMonthLabel } from "@/lib/format";
-import { formatDayMonth, formatMacroValue } from "@/lib/macro/formatMacro";
+import cronograma from "@/data/macro/treasury_calendar.json";
+import usdStock from "@/data/outstanding_usd.json";
+import arsStock from "@/data/outstanding_ars.json";
+import type { AgendaRow } from "@/engine/macro/agendaRows";
+import { formatDateAR } from "@/lib/format";
 import type { MacroCalendar } from "@/types/macro";
 
-export const dayName = (dateISO: string) => format(parseISO(dateISO), "EEE", { locale: es }).replace(".", "");
-
-const ORDINALS = ["Primer", "Segundo", "Tercer", "Cuarto"];
-
-/** "Dic 26", "Tercer trimestre de 2026" o "Segundo semestre de 2026". */
-export function periodLabel({ event, def }: AgendaItem): string {
-  if (def.covers === 1) return formatMonthLabel(event.period);
-  const order = Number(event.period.slice(5, 7)) / def.covers;
-  return `${ORDINALS[order - 1]} ${def.covers === 3 ? "trimestre" : "semestre"} de ${event.period.slice(0, 4)}`;
-}
-
-const show = (figure: AgendaFigure | null) => (figure ? formatMacroValue(figure.value, figure.unit, { short: true }) : "—");
-
-const COLUMNS: ReadonlyArray<DataColumn<AgendaItem & { isToday: boolean }>> = [
-  {
-    key: "fecha",
-    header: "Fecha",
-    align: "left",
-    className: "whitespace-nowrap",
-    cell: ({ event, isToday }) => (
-      <>
-        <span className={isToday ? "font-semibold" : undefined}>{isToday ? "Hoy" : `${dayName(event.date)} ${formatDayMonth(event.date)}`}</span>
-        <span className="block text-xs text-[var(--ink-secondary)]">{event.time ? `${event.time} h` : "Sin hora"}</span>
-      </>
-    ),
-  },
-  {
-    key: "dato",
-    header: "Dato",
-    align: "left",
-    className: "w-full",
-    cell: (item) => (
-      // La tabla pone las celdas de números en monoespaciada: ésta es texto.
-      <span className="font-sans">
-        {item.def.label}
-        <span className="block text-xs text-[var(--ink-secondary)]">
-          {item.def.org} · {periodLabel(item)}
-        </span>
-        {item.actual && <span className="block text-xs font-medium">Ya salió: {show(item.actual)}</span>}
-      </span>
-    ),
-  },
-  { key: "anterior", header: "Anterior", className: "hidden whitespace-nowrap @xl:table-cell", cell: ({ previous }) => show(previous) },
-  { key: "rem", header: "REM", className: "whitespace-nowrap", cell: ({ expected }) => show(expected) },
-  { key: "bonos", header: "Bonos", className: "whitespace-nowrap", cell: ({ market }) => show(market) },
+type Filter = "todo" | "datos" | "deuda" | "feriados";
+const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
+  { value: "todo", label: "Todo" },
+  { value: "datos", label: "Datos" },
+  { value: "deuda", label: "Deuda" },
+  { value: "feriados", label: "Feriados" },
 ];
+const KINDS: Readonly<Record<Filter, ReadonlyArray<AgendaRow["kind"]>>> = {
+  todo: ["dato", "licitacion", "pago", "feriado"],
+  datos: ["dato"],
+  deuda: ["licitacion", "pago"],
+  feriados: ["feriado"],
+};
 
 export function AgendaCard({
-  items,
+  rows,
   calendar,
   todayISO,
   untilISO,
   className,
 }: {
-  items: readonly AgendaItem[];
+  rows: readonly AgendaRow[];
   calendar: MacroCalendar;
   todayISO: string;
   /** Hasta dónde llega la lista. */
   untilISO: string;
   className?: string;
 }) {
+  const [filter, setFilter] = useState<Filter>("todo");
   const [showAll, setShowAll] = useState(false);
-  const others = items.filter((item) => !item.def.main).length;
-  const rows = items.filter((item) => showAll || item.def.main).map((item) => ({ ...item, isToday: item.event.date === todayISO }));
+  const picked = rows.filter((row) => KINDS[filter].includes(row.kind));
+  const others = picked.filter((row) => !row.main).length;
+  const gap = auctionGap(calendar, untilISO);
+  const shows = (kind: AgendaRow["kind"]) => KINDS[filter].includes(kind);
   const bcraUntil = calendar.coverage.bcra;
   return (
     <MacroCard
       id="macro-agenda"
-      title="Qué sale y qué se espera"
-      note="Hora de Buenos Aires. REM es la mediana de la última encuesta; Bonos, la inflación que descuentan los precios."
-      issue={calendar.live ? null : `No se pudo leer algún calendario oficial. Donde falta, van las fechas guardadas el ${formatDateAR(calendar.savedOn)}.`}
+      title="Agenda"
+      note={`Datos, licitaciones, pagos y feriados hasta el ${formatDateAR(untilISO)}. Hora de Buenos Aires.`}
+      controls={<Segmented label="Qué mostrar en la agenda" value={filter} onChange={setFilter} options={FILTERS} />}
+      issue={agendaIssue(calendar)}
       className={className}
     >
-      {rows.length === 0 ? (
-        <EmptyChart text="No hay fechas anunciadas para las próximas semanas." />
+      {picked.length === 0 ? (
+        <EmptyChart text="No hay nada con fecha hasta fin del mes que viene." />
       ) : (
-        <DataTable
-          caption="Próximas publicaciones del INDEC y del BCRA"
-          rows={rows}
-          rowKey={({ event }) => `${event.release}-${event.period}`}
-          columns={COLUMNS}
-        />
+        <AgendaTable rows={picked.filter((row) => showAll || row.main)} todayISO={todayISO} size="completa" />
       )}
       {others > 0 && (
         <button
@@ -99,24 +66,42 @@ export function AgendaCard({
           onClick={() => setShowAll((v) => !v)}
           className="mt-2 inline-flex min-h-8 cursor-pointer items-center self-start text-[13px] text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
         >
-          {showAll ? "Ver sólo los principales" : `Ver ${others} más: salarios, industria, mayoristas y otros`}
+          {showAll ? "Ver sólo lo principal" : `Ver ${others} más: ${filter === "datos" ? "salarios, industria, mayoristas y otros" : filter === "deuda" ? "pagos chicos" : "datos secundarios y pagos chicos"}`}
         </button>
       )}
-      <p className="mt-auto pt-3 text-[13px] leading-snug text-[var(--ink-secondary)]">
-        En la balanza comercial, el REM es la mediana de exportaciones menos la de importaciones.
-        {bcraUntil !== null && bcraUntil < untilISO && ` El BCRA todavía no anunció sus fechas después del ${formatDateAR(bcraUntil)}, tampoco la del próximo REM.`}{" "}
-        Fechas del{" "}
-        <a href={indecCalendarUrl(untilISO.slice(0, 7))} target="_blank" rel="noreferrer" className={LINK}>
-          INDEC
-        </a>{" "}
-        y del{" "}
-        <a href={CALENDAR_PAGES.bcra} target="_blank" rel="noreferrer" className={LINK}>
-          BCRA
-        </a>
-        .
-      </p>
+      <div className="mt-auto space-y-1.5 pt-3 text-[13px] leading-snug text-[var(--ink-secondary)]">
+        {gap && shows("licitacion") && (
+          <p>
+            {gap}: la próxima aparece cuando el Tesoro publica el <Source href={cronograma.sourceUrl}>cronograma</Source> nuevo o el{" "}
+            <Source href={CALENDAR_PAGES.tesoro}>llamado</Source>, unos dos días hábiles antes.
+          </p>
+        )}
+        {shows("dato") && (
+          <p>
+            REM es la mediana de la última encuesta; en la balanza comercial, la de exportaciones menos la de importaciones. Bonos, la inflación que
+            descuentan los precios. Fechas del <Source href={indecCalendarUrl(untilISO.slice(0, 7))}>INDEC</Source> y del{" "}
+            <Source href={CALENDAR_PAGES.bcra}>BCRA</Source>
+            {bcraUntil !== null && bcraUntil < untilISO && `, que todavía no anunció las suyas después del ${formatDateAR(bcraUntil)}, tampoco la del próximo REM`}.
+          </p>
+        )}
+        {shows("pago") && (
+          <p>
+            Pagos: capital e intereses de todo lo que hay en circulación según la <Source href={CALENDAR_PAGES.tesoro}>Secretaría de Finanzas</Source>,
+            también lo que tienen el BCRA y otros organismos, al {formatDateAR(arsStock._metadata.through)} en pesos y al{" "}
+            {formatDateAR(usdStock._metadata.sources.tesoro.asOf)} en dólares. Sin los Globales en euros ni los organismos internacionales. ≈ es
+            estimado: falta publicar el CER, la TAMAR o el dólar de ese pago.
+          </p>
+        )}
+        {shows("feriado") && <p>Días sin rueda: feriados nacionales, los bancarios del BCRA y el calendario de BYMA.</p>}
+      </div>
     </MacroCard>
   );
 }
 
-const LINK = "underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]";
+function Source({ href, children }: { href: string; children: string }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className={LINK}>
+      {children}
+    </a>
+  );
+}

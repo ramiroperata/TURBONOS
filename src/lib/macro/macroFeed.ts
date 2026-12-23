@@ -125,7 +125,12 @@ export function createMacroFeed(
   const indexBreaker = new SourceBreaker(undefined, undefined, clock);
   const fileBreakers = { indec: new SourceBreaker(undefined, undefined, clock), bcra: new SourceBreaker(undefined, undefined, clock) };
   // Aparte: una página del calendario que no abre no puede frenar la descarga de los datos.
-  const calendarBreakers = { indec: new SourceBreaker(undefined, undefined, clock), bcra: new SourceBreaker(undefined, undefined, clock) };
+  const calendarBreakers = {
+    indec: new SourceBreaker(undefined, undefined, clock),
+    bcra: new SourceBreaker(undefined, undefined, clock),
+    // Un llamado sale unos días antes: si el sitio no abre, alcanza con probar cada diez minutos.
+    tesoro: new SourceBreaker(1, 10 * 60_000, clock),
+  };
   /** Último dato bueno de esta instancia, por si falla la fuente y tampoco hay Redis. */
   const lastGood: StoredMacro = {};
   let cached: { expiresAt: number; board: MacroBoardResponse } | null = null;

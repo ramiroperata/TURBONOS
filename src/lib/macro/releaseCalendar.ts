@@ -3,6 +3,7 @@ import savedCalendar from "@/data/macro/release_calendar.json";
 import { shiftMonth } from "@/engine/macro/months";
 import { parseBcraCalendar, parseIndecCalendar, parseReservesTemplateCalendar } from "@/lib/macro/sources/calendarPages";
 import { fetchFromSource, SourceError, type SourceBreaker } from "@/lib/macro/sources/sourceFetch";
+import { loadTreasuryAuctions } from "@/lib/macro/treasuryAuctions";
 import type { MacroCalendar, ReleaseEvent } from "@/types/macro";
 
 /**
@@ -55,11 +56,11 @@ export const fetchBcraReports = (breaker: SourceBreaker) =>
 export const fetchReservesTemplate = (breaker: SourceBreaker) =>
   readPage(CALENDAR_PAGES.bcraReservas, "El calendario del BCRA", breaker, parseReservesTemplateCalendar);
 
-/** Calendario desde `fromISO`. Nunca lanza: si una página falla, quedan sus fechas guardadas. */
+/** Publicaciones desde `fromISO` y licitaciones desde hoy. Nunca lanza: si una página falla, quedan sus fechas guardadas. */
 export async function loadReleaseCalendar(
   todayISO: string,
   fromISO: string,
-  breakers: { indec: SourceBreaker; bcra: SourceBreaker }
+  breakers: { indec: SourceBreaker; bcra: SourceBreaker; tesoro: SourceBreaker }
 ): Promise<MacroCalendar> {
   const months = Array.from({ length: LIVE_MONTHS }, (_, i) => shiftMonth(todayISO.slice(0, 7), i));
   const isOrg = (e: ReleaseEvent, org: "INDEC" | "BCRA") => getReleaseDef(e.release).org === org;
@@ -74,7 +75,7 @@ export async function loadReleaseCalendar(
     }),
     fetchReservesTemplate(breakers.bcra).then((events) => ({ events, covers: () => false })),
   ];
-  const results = await Promise.allSettled(tasks);
+  const [results, auctions] = await Promise.all([Promise.allSettled(tasks), loadTreasuryAuctions(todayISO, breakers.tesoro)]);
   for (const r of results) if (r.status === "rejected") console.warn("[macro] Calendario:", String(r.reason));
 
   const events = mergeCalendar(savedEvents(), results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
@@ -83,6 +84,7 @@ export async function loadReleaseCalendar(
     events.filter((e) => isOrg(e, org) && e.release !== "planilla-reservas").at(-1)?.date ?? null;
   return {
     events: events.filter((e) => e.date >= fromISO),
+    auctions,
     coverage: { indec: until("INDEC"), bcra: until("BCRA") },
     live: results.every((r) => r.status === "fulfilled"),
     savedOn: savedCalendar.savedOn,
