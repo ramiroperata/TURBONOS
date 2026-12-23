@@ -238,11 +238,11 @@ describe("poller ante 429", () => {
 
 describe("mid unificado", () => {
   it("libro sano promedia; libro cruzado (aunque sea por poco) usa el último", () => {
-    expect(computeQuoteMid(99, 101, 100.5)).toBe(100);
-    expect(computeQuoteMid(101, 100, 100.4)).toBe(100.4);
-    expect(computeQuoteMid(101, 100, null)).toBeNull();
-    expect(computeQuoteMid(null, 101, 100.2)).toBe(100.2);
-    expect(computeQuoteMid(null, 101, null)).toBe(101);
+    expect(computeQuoteMid(99, 101, 100.5, "OPEN")).toBe(100);
+    expect(computeQuoteMid(101, 100, 100.4, "OPEN")).toBe(100.4);
+    expect(computeQuoteMid(101, 100, null, "OPEN")).toBeNull();
+    expect(computeQuoteMid(null, 101, 100.2, "OPEN")).toBe(100.2);
+    expect(computeQuoteMid(null, 101, null, "OPEN")).toBe(101);
   });
 });
 

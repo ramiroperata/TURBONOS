@@ -7,9 +7,21 @@ import type {
 import type { MarketSessionAR } from "@/lib/calendarAR";
 
 /**
+ * Con la rueda cerrada, spread desde el que el promedio de puntas deja de servir como precio:
+ * a partir de 2% puede quedar a más de 1% de cualquiera de las dos.
+ */
+export const CLOSED_BOOK_MAX_SPREAD = 0.02;
+
+/** Spread sobre el promedio de puntas, en fracción (0,02 = 2%). */
+const relativeSpread = (bid: number, ask: number) => (ask - bid) / ((ask + bid) / 2);
+
+/**
  * Mid de una cotización, criterio único para todas las rutas.
  *
  * - Libro sano (bid ≤ ask): promedio de puntas.
+ * - Rueda cerrada y puntas a más de 2%: el último operado. Al cierre se retiran las órdenes y
+ *   quedan puntas sueltas (AL29C el 23/12/2026: 51 y 63,5, con último en 51,05), y su promedio
+ *   no es un precio que haya existido. Si el último quedó fuera de las puntas, vale la más cercana.
  * - Libro cruzado (bid > ask, cualquier magnitud): las puntas no son simultáneas
  *   o una quedó vieja; el promedio no es un precio operable, se usa el último.
  *   (Antes algunas rutas toleraban hasta 5% de cruce y otras no lo controlaban.)
@@ -18,10 +30,14 @@ import type { MarketSessionAR } from "@/lib/calendarAR";
 export function computeQuoteMid(
   bid: number | null,
   ask: number | null,
-  last: number | null
+  last: number | null,
+  session: MarketSessionAR
 ): number | null {
   if (bid !== null && ask !== null) {
     if (bid > ask) return last ?? null;
+    if (session === "CLOSED" && last !== null && relativeSpread(bid, ask) > CLOSED_BOOK_MAX_SPREAD) {
+      return Math.min(ask, Math.max(bid, last));
+    }
     return Number(((bid + ask) / 2).toFixed(4));
   }
   return last ?? ask ?? bid ?? null;
@@ -32,10 +48,18 @@ export function hasTwoSidedBook(q: { bid: number | null; ask: number | null } | 
   return !!q && q.bid !== null && q.ask !== null && q.bid > 0 && q.bid < q.ask;
 }
 
+/** El precio de referencia no es el promedio de las puntas sino el último operado (rueda cerrada). */
+export function isMidFromLast(
+  q: { bid: number | null; ask: number | null; mid: number | null } | null | undefined
+): boolean {
+  if (!q || !hasTwoSidedBook(q) || q.mid === null) return false;
+  // Dos diezmilésimas cubren el redondeo a cuatro decimales de cada precio.
+  return Math.abs(q.mid - (q.bid! + q.ask!) / 2) > 0.0002;
+}
+
 // ---------------------------------------------------------------------------
 // Calidad de cotizaciones (QuoteQuality)
 // ---------------------------------------------------------------------------
-
 
 /** Spread bid-ask máximo antes de marcar WIDE, por familia. */
 export function maxSpreadForFamily(family: QuoteQualityFamily | null | undefined): number {
@@ -130,7 +154,7 @@ export function assessQuoteQuality(
   }
 
   const twoSided = hasBid && hasAsk;
-  const spread = twoSided ? (ask - bid) / ((ask + bid) / 2) : null;
+  const spread = twoSided ? relativeSpread(bid, ask) : null;
   const maxSpread = maxSpreadForFamily(family);
 
   if (marketSession === "CLOSED") {
@@ -143,9 +167,11 @@ export function assessQuoteQuality(
       "CLOSED_REF",
       spread,
       w,
-      spread !== null
-        ? `Rueda cerrada: precio de cierre (spread ${pctText(spread)})`
-        : "Rueda cerrada: precio de cierre"
+      spread === null
+        ? "Rueda cerrada: precio de cierre"
+        : isMidFromLast(quote)
+          ? `Rueda cerrada con puntas abiertas (spread ${pctText(spread)}): se usa el último operado`
+          : `Rueda cerrada: precio de cierre (spread ${pctText(spread)})`
     );
   }
 

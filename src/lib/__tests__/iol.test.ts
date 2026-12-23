@@ -150,7 +150,7 @@ describe("cotizaciones", () => {
   });
 
   it("no informa el volumen, porque la unidad no está documentada", () => {
-    expect(normalizeIolRow(row("AL30", 100, 101, 100.5))).toMatchObject({
+    expect(normalizeIolRow(row("AL30", 100, 101, 100.5), "OPEN")).toMatchObject({
       ticker: "AL30", bid: 100, ask: 101, last: 100.5, bidSize: 10, askSize: 20, volume: null, quoteSource: "iol",
     });
   });

@@ -1,3 +1,4 @@
+import { getMarketSessionAR } from "@/lib/calendarAR";
 import type { ProviderFetchResult } from "@/lib/priceFeedResilience";
 import {
   normalizeBymaQuote,
@@ -74,6 +75,7 @@ export async function fetchData912Quotes(
   const results = await Promise.allSettled(
     DATA912_ENDPOINTS.map((ep) => fetchData912Rows(ep.url, options, signal))
   );
+  const session = getMarketSessionAR(new Date());
   const quotes: Record<string, MarketQuote> = {};
   const feedByTicker: Record<string, FeedTag> = {};
   const partialErrors: string[] = [];
@@ -84,7 +86,7 @@ export async function fetchData912Quotes(
       return;
     }
     for (const raw of result.value) {
-      const normalized = normalizeData912Quote(raw);
+      const normalized = normalizeData912Quote(raw, session);
       if (normalized) {
         quotes[normalized.ticker] = normalized;
         feedByTicker[normalized.ticker] = feed;
@@ -127,6 +129,7 @@ export async function fetchBymaQuotes(
     })
   );
 
+  const session = getMarketSessionAR(new Date());
   const errors: string[] = [];
   for (const res of results) {
     if (res.status !== "fulfilled") {
@@ -134,7 +137,7 @@ export async function fetchBymaQuotes(
       continue;
     }
     for (const row of res.value) {
-      const normalized = normalizeBymaQuote(row);
+      const normalized = normalizeBymaQuote(row, session);
       if (normalized && !quotes[normalized.ticker]) {
         quotes[normalized.ticker] = normalized;
         feedByTicker[normalized.ticker] = "bymadata";

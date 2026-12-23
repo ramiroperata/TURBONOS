@@ -3,7 +3,7 @@ import corporateCatalogData from "@/data/corporate_bonds_catalog.json";
 import { diffCalendarDays, getSettlementDateTPlus1 } from "@/engine/dcfEngine";
 import { computeCorporateBondsRows } from "@/engine/ecosystemEngine";
 import { MIN_DAYS_TO_ANNUALIZE } from "@/engine/yieldToWorstEngine";
-import { adjustFollowingBusinessDay, isArgTradingDay } from "@/lib/calendarAR";
+import { adjustFollowingBusinessDay, getMarketSessionAR, isArgTradingDay } from "@/lib/calendarAR";
 import { writeCorporateSnapshot, type UpsertSnapshotResult } from "@/lib/historyStore";
 import { normalizeData912Quote, type RawData912Quote } from "@/lib/priceProviders";
 import { fetchData912Rows, type FeedFetchOptions } from "@/lib/publicPriceFeeds";
@@ -81,9 +81,10 @@ export function buildCorporateSnapshot(params: {
   capturedAt: string;
 }): DailyCorporateSnapshot {
   const { rows, ust, dateISO, capturedAt } = params;
+  const session = getMarketSessionAR(new Date(capturedAt));
   const quotes: Record<string, MarketQuote> = {};
   for (const raw of rows) {
-    const q = normalizeData912Quote(raw);
+    const q = normalizeData912Quote(raw, session);
     if (q && /[DC]$/.test(q.ticker)) quotes[q.ticker] = q;
   }
   const valued = { ...valuedEntries("mep", quotes, ust, dateISO), ...valuedEntries("ccl", quotes, ust, dateISO) };
@@ -164,7 +165,7 @@ export function buildCorporateHistoryFromIol(params: {
     for (const [date, { close, volume }] of dailyClosesFromIolBars(bars ?? [])) {
       if (date >= beforeISO) continue;
       const quotes = byDate.get(date) ?? {};
-      const quote = normalizeData912Quote({ symbol: ticker, c: close, v: volume });
+      const quote = normalizeData912Quote({ symbol: ticker, c: close, v: volume }, "CLOSED");
       if (quote) quotes[ticker] = quote;
       byDate.set(date, quotes);
     }

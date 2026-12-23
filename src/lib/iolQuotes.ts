@@ -5,6 +5,7 @@ import { fetchIol } from "@/lib/iolClient";
 import { formatPrimarySymbol } from "@/lib/primaryConnector";
 import type { ProviderFetchResult } from "@/lib/priceFeedResilience";
 import { computeStaleness, toFiniteNumberOrNull, toPositiveNumberOrNull } from "@/lib/priceProviders";
+import { getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
 import { computeQuoteMid } from "@/lib/quoteMid";
 import type { MarketQuote, OrderBookLevel, PrimaryOrderBook } from "@/types/turbonos";
 
@@ -97,7 +98,7 @@ async function discoverPanels(): Promise<IolPanel[]> {
 }
 
 /** Fila del screener → MarketQuote. */
-export function normalizeIolRow(raw: unknown): MarketQuote | null {
+export function normalizeIolRow(raw: unknown, session: MarketSessionAR): MarketQuote | null {
   const row = raw as {
     instrument?: { symbol?: unknown; market?: unknown };
     quotes?: { last?: unknown; change_percent?: unknown };
@@ -114,7 +115,7 @@ export function normalizeIolRow(raw: unknown): MarketQuote | null {
     bid,
     ask,
     last,
-    mid: computeQuoteMid(bid, ask, last),
+    mid: computeQuoteMid(bid, ask, last, session),
     bidSize: toPositiveNumberOrNull(row?.book?.bid?.size),
     askSize: toPositiveNumberOrNull(row?.book?.ask?.size),
     // El screener no aclara si el volumen es nominal o monto: lo completa data912.
@@ -175,6 +176,7 @@ export async function fetchIolQuotes(group: IolGroup): Promise<ProviderFetchResu
       return rows;
     })
   );
+  const session = getMarketSessionAR(new Date());
   const quotes: Record<string, MarketQuote> = {};
   const partialErrors: string[] = [];
   results.forEach((res, i) => {
@@ -183,7 +185,7 @@ export async function fetchIolQuotes(group: IolGroup): Promise<ProviderFetchResu
       return;
     }
     for (const raw of res.value) {
-      const q = normalizeIolRow(raw);
+      const q = normalizeIolRow(raw, session);
       if (q) quotes[q.ticker] = q;
     }
   });

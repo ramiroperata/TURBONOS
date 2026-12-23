@@ -40,6 +40,7 @@ import {
   formatMoney,
   formatPct,
 } from "@/lib/format";
+import { isMidFromLast } from "@/lib/quoteMid";
 import { BondTypeBadge, SourceBadge } from "./Badges";
 import { BondCalculatorPanel } from "./BondCalculatorPanel";
 import { CouponCutBadge, CouponCutCard } from "./CouponCut";
@@ -276,7 +277,7 @@ export function BondDetailDrawer({
           {/* Referencia Mid y spread Bid-Ask */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-1.5 font-mono text-[11px] text-[var(--ink-secondary)]">
             <span>
-              Ref. Mid:{" "}
+              {isMidFromLast(quote) ? "Ref. cierre" : "Ref. Mid"}:{" "}
               <strong className="text-[var(--ink-primary)]">
                 {formatMoney(quote?.mid ?? null, displayCurrency)}
               </strong>

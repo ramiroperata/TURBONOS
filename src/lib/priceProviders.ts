@@ -1,3 +1,4 @@
+import type { MarketSessionAR } from "@/lib/calendarAR";
 import { computeQuoteMid } from "@/lib/quoteMid";
 import type { RawPrimaryBookResponse } from "@/lib/primaryConnector";
 import type { MarketQuote } from "@/types/turbonos";
@@ -87,7 +88,10 @@ export function parseBymaRows(json: unknown): RawBymaRow[] {
   return [];
 }
 
-export function normalizeData912Quote(raw: RawData912Quote): MarketQuote | null {
+export function normalizeData912Quote(
+  raw: RawData912Quote,
+  session: MarketSessionAR
+): MarketQuote | null {
   if (!raw.symbol || typeof raw.symbol !== "string") return null;
   const ticker = raw.symbol.trim().toUpperCase();
   if (!ticker) return null;
@@ -112,7 +116,7 @@ export function normalizeData912Quote(raw: RawData912Quote): MarketQuote | null 
     bid,
     ask,
     last,
-    mid: computeQuoteMid(bid, ask, last),
+    mid: computeQuoteMid(bid, ask, last, session),
     bidSize,
     askSize,
     volume,
@@ -124,7 +128,7 @@ export function normalizeData912Quote(raw: RawData912Quote): MarketQuote | null 
   };
 }
 
-export function normalizeBymaQuote(raw: RawBymaRow): MarketQuote | null {
+export function normalizeBymaQuote(raw: RawBymaRow, session: MarketSessionAR): MarketQuote | null {
   if (!raw.symbol || typeof raw.symbol !== "string") return null;
   // Preferir plazo 24hs (settlementType "2") o no especificado
   const st = String(raw.settlementType ?? "").trim();
@@ -135,7 +139,7 @@ export function normalizeBymaQuote(raw: RawBymaRow): MarketQuote | null {
   const bid = toPositiveNumberOrNull(raw.bidPrice);
   const ask = toPositiveNumberOrNull(raw.offerPrice);
   const last = toPositiveNumberOrNull(raw.trade) ?? toPositiveNumberOrNull(raw.closingPrice);
-  const mid = computeQuoteMid(bid, ask, last);
+  const mid = computeQuoteMid(bid, ask, last, session);
   const bidSize = toPositiveNumberOrNull(raw.quantityBid);
   const askSize = toPositiveNumberOrNull(raw.quantityOffer);
   const nominalVolume = toPositiveNumberOrNull(raw.volume);
@@ -180,7 +184,8 @@ export function normalizeBymaQuote(raw: RawBymaRow): MarketQuote | null {
  */
 export function normalizePrimaryQuote(
   ticker: string,
-  raw: RawPrimaryBookResponse
+  raw: RawPrimaryBookResponse,
+  session: MarketSessionAR
 ): MarketQuote | null {
   const md = raw.marketData;
   const bidRow = Array.isArray(md?.BI) ? md.BI[0] : undefined;
@@ -197,7 +202,7 @@ export function normalizePrimaryQuote(
     bid,
     ask,
     last,
-    mid: computeQuoteMid(bid, ask, last),
+    mid: computeQuoteMid(bid, ask, last, session),
     bidSize,
     askSize,
     volume: null,
