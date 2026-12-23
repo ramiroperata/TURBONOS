@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { AssumedTermTable, assumedNote, useAssumedTerms } from "@/components/macro/AssumedTermTable";
 import { shortDate } from "@/components/macro/ElectionPanel";
 import { OVERVIEW_NUM, OVERVIEW_TH, OverviewCard } from "@/components/macro/overviewParts";
 import type { Expected, SameTermRow, Tie } from "@/engine/macro/sameTerm";
@@ -88,6 +89,7 @@ export function SameTermPanel({
   const shared = rows.filter(isShared);
   const known = shared.filter((r) => r.cerKnown).map((r) => r.cer!.ticker);
   const hasThin = shared.some((r) => bondsOf(r).some((b) => b.thin));
+  const assumed = useAssumedTerms(shared);
   return (
     <OverviewCard id="macro-panel-empates" title="Tasa fija, CER y linked al mismo vencimiento" note={`Precios medios del ${formatDayMonth(priceDate)}`} onOpen={onOpen} className={className}>
       {shared.length === 0 ? (
@@ -170,6 +172,15 @@ export function SameTermPanel({
               })}
             </tbody>
           </table>
+          {assumed && (
+            <div className="mt-3 border-t border-[var(--border-strong)] pt-3">
+              <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3">
+                <h4 className="text-[0.8125rem] font-semibold text-[var(--ink-primary)]">Si se cumplen los supuestos de la mesa</h4>
+                <p className="text-xs text-[var(--ink-secondary)]">{assumedNote(assumed.assumptions)}</p>
+              </div>
+              <AssumedTermTable rows={assumed.rows} />
+            </div>
+          )}
           <p className="mt-auto pt-3 text-xs leading-snug text-[var(--ink-secondary)]">
             La inflación que empata es el promedio de los datos que faltan publicar: con más, paga más el CER. Con un dólar más alto que el que empata, paga más el
             linked. ≈ es estimado.{hasThin && " * Poco operado."}

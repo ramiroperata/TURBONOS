@@ -1,9 +1,12 @@
 import { isThin, isZeroCoupon, THIN_USD } from "@/engine/macro/election";
 import { cerOfficialPeriod, iterateCerPeriods, lastKnownCerDate } from "@/engine/cerProjection";
-import { getSettlementDateTPlus1, projectA3500Fixing, resolveBondCer, teaToTem } from "@/engine/dcfEngine";
+import { a3500AnchorDate, getMacroForMonth, getSettlementDateTPlus1, iterateMonthlySegments, projectA3500Fixing, resolveBondCer, teaToTem } from "@/engine/dcfEngine";
 import { computeBreakevenInflationCurve, computeImpliedDevaluationCurve, type FixedReference } from "@/engine/strategyEngine";
+import type { DeskAssumptions } from "@/engine/macro/deskAssumptions";
+import { shiftMonth } from "@/engine/macro/months";
 import { computeRofexCurveMetrics, resolveFutureForBond } from "@/engine/syntheticsEngine";
-import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
+import { adjustFollowingBusinessDay, subArgBusinessDays } from "@/lib/calendarAR";
+import { DAYS_PER_MONTH } from "@/lib/dayCount";
 import { hasTwoSidedBook } from "@/lib/quoteMid";
 import type { MacroPoint } from "@/types/macro";
 import type { BondType, BondValuation, MonthlyMacroPoint, RemDefaults, RofexFutureQuote, ScenarioAssumptions } from "@/types/turbonos";
@@ -39,6 +42,30 @@ export interface Tie {
   range: { min: number; max: number } | null;
 }
 
+export type TermKind = "fixed" | "cer" | "linked";
+
+/**
+ * Qué pasa con cada bono si se cumplen la inflación y el dólar de la mesa. Los meses que no cargó van con
+ * el REM, y ahí el número es estimado. null donde tampoco llega el REM.
+ */
+export interface AssumedTerm {
+  /** Entra al menos un mes de los que cargó la mesa. Si no, todo es del REM. */
+  isOwn: boolean;
+  /** Inflación promedio de los datos que faltan publicar: se compara con la que empata. */
+  inflation: Expected | null;
+  /** Dólar del día en que el linked lo fija: se compara con el que empata. */
+  dollar: Expected | null;
+  /** Suba del dólar por encima de la inflación, en % anual. */
+  realDollar: Expected | null;
+  /** Lo que rinde cada uno en pesos, como TEM en %. La tasa fija no depende de ningún supuesto. */
+  pesos: { cer: Expected | null; linked: Expected | null };
+  /**
+   * El que paga más. Van varios si pasar de uno al otro, comprando y vendiendo en las puntas, no deja nada.
+   * null si a alguno le falta una punta o la cuenta.
+   */
+  best: readonly TermKind[] | null;
+}
+
 export interface SameTermRow {
   /** Vencimiento de los bonos. */
   date: string;
@@ -57,6 +84,8 @@ export interface SameTermRow {
   realDollar: (Tie & { rem: Expected | null }) | null;
   /** Lo que rinde cada uno en pesos, como TEM en %. */
   pesos: { cerRem: Expected | null; linkedRem: Expected | null; linkedFuture: number | null };
+  /** La misma cuenta con los supuestos de la mesa. */
+  assume: (desk: Pick<DeskAssumptions, "inflation" | "dollar">) => AssumedTerm;
 }
 
 export interface SameTermReading {
@@ -76,6 +105,46 @@ const temOf = (total: number, days: number) => teaToTem(annual(total, days));
 const daysBetween = (fromISO: string, toISO: string) => (Date.parse(toISO) - Date.parse(fromISO)) / 86_400_000;
 const growthOf = (teaPct: number, days: number) => Math.pow(1 + teaPct / 100, days / 365);
 
+/** Los futuros vencen el último hábil del mes. */
+const contractDate = (month: string) => subArgBusinessDays(`${shiftMonth(month, 1)}-01`, 1);
+
+/**
+ * El dólar oficial de una fecha con el sendero de la mesa. Se mide como los futuros: de un vencimiento al
+ * siguiente, por mes de 30,4 días, y el primero desde la liquidación. Lo que la mesa no cargó sube como en
+ * el REM, desde el último A3500 publicado. null si no hay ni uno ni otro.
+ */
+function assumedDollar(input: {
+  spot: number;
+  /** Fecha del último A3500. */
+  anchorISO: string;
+  settlementISO: string;
+  untilISO: string;
+  desk: DeskAssumptions["dollar"];
+  remPct: (month: string) => number | null;
+}): Expected | null {
+  const { spot, anchorISO, settlementISO, untilISO, desk, remPct } = input;
+  let value = spot;
+  let estimated = false;
+  let start = anchorISO;
+  for (let month = anchorISO.slice(0, 7); start < untilISO; month = shiftMonth(month, 1)) {
+    const end = [contractDate(month), untilISO].sort()[0];
+    const own = desk[month];
+    if (own !== undefined) {
+      const from = start < settlementISO ? settlementISO : start;
+      value *= Math.pow(1 + own / 100, Math.max(0, daysBetween(from, end)) / DAYS_PER_MONTH);
+    } else {
+      for (const { month: calendarMonth, days, daysInMonth } of iterateMonthlySegments(start, end)) {
+        const pct = remPct(calendarMonth);
+        if (pct === null) return null;
+        value *= Math.pow(1 + pct / 100, days / daysInMonth);
+      }
+      estimated ||= daysBetween(start, end) >= DAYS_PER_MONTH * MIN_MONTH_SHARE;
+    }
+    if (end > start) start = end;
+  }
+  return { value, estimated };
+}
+
 /** Cuánto se aparta cada punta del precio con el que se midió la tasa. null sin las dos. */
 function book(v: BondValuation): { bid: number; ask: number } | null {
   if (!v.marketPrice || !hasTwoSidedBook(v.quote)) return null;
@@ -88,6 +157,14 @@ function rangeOf(bought: BondValuation, sold: BondValuation | "curva", at: (fact
   // Donde la tasa fija sale de la curva no hay puntas propias: cuentan las del otro bono.
   const other = sold === "curva" ? { bid: 1, ask: 1 } : book(sold);
   return own && other ? { min: at(own.bid / other.ask), max: at(own.ask / other.bid) } : null;
+}
+
+/** El que más paga, y los que quedan tan cerca que venderlos al bid para comprarlo al ask no deja nada. */
+function bestOf(offers: ReadonlyArray<{ kind: TermKind; total: number | null; book: { bid: number; ask: number } | null }>): TermKind[] | null {
+  const ready = offers.flatMap(({ kind, total, book }) => (total === null || !book ? [] : [{ kind, total, ...book }]));
+  if (ready.length < offers.length || ready.length < 2) return null;
+  const top = ready.reduce((best, offer) => (offer.total > best.total ? offer : best));
+  return ready.filter((o) => o === top || top.total / top.ask <= o.total / o.bid).map((o) => o.kind);
 }
 
 export function buildSameTerm(input: {
@@ -160,6 +237,7 @@ export function buildSameTerm(input: {
   const inflationRows = fixedReference ? computeBreakevenInflationCurve({ ...common, fixedReference }) : [];
   const dollarRows = fixedReference ? computeImpliedDevaluationCurve({ ...common, fixedReference }) : [];
   const curve = computeRofexCurveMetrics([...input.futures], spot, settlementISO);
+  const remPct = (month: string) => (month > lastRemMonth ? null : getMacroForMonth(month, common.expectations).devalMonthlyPct);
 
   const dates = [...new Set([...cerBonds.keys(), ...linkedBonds.keys()])].sort();
   const rows = dates.flatMap((date): SameTermRow[] => {
@@ -178,19 +256,32 @@ export function buildSameTerm(input: {
     let inflation: SameTermRow["inflation"] = null;
     let cerKnown = false;
     let remGrowth: Expected | null = null;
+    let pendingMonths: readonly string[] = [];
+    /** Lo mismo con la inflación de la mesa: cuánto sube el CER, y a qué promedio mensual equivale. */
+    let growthWith: ((desk: DeskAssumptions["inflation"]) => { growth: Expected; average: number | null } | null) | null = null;
     if (cer && realTeaPct !== null) {
       const known = cerGrowth(cer, payDate, knownOnly);
       const refDate = (iso: string) => resolveBondCer(cer.bond, rem, knownOnly, iso, settlementISO).cerRefDate;
       const pending = iterateCerPeriods(refDate(settlementISO), refDate(payDate)).filter((p) => p.ipcMonth > lastPublished);
       const months = pending.filter((p) => p.days >= p.periodDays * MIN_MONTH_SHARE).map((p) => p.ipcMonth);
       cerKnown = months.length === 0;
+      pendingMonths = months;
       if (pending.every((p) => remInflation.has(p.ipcMonth))) {
         remGrowth = { value: cerGrowth(cer, payDate, remScenario), estimated: months.some((m) => !surveyedInflation.has(m)) };
       }
+      // Con inflación pareja x en lo que falta, el CER crece known × (1 + x)^weight.
+      const weight = pending.reduce((sum, p) => sum + p.days / p.periodDays, 0);
+      const monthly = (growth: number) => (Math.pow(growth / known, 1 / weight) - 1) * 100;
+      growthWith = (desk) => {
+        let growth = known;
+        for (const { ipcMonth, days: covered, periodDays } of pending) {
+          const pct = desk[ipcMonth] ?? remInflation.get(ipcMonth);
+          if (pct === undefined) return null;
+          growth *= Math.pow(1 + pct / 100, covered / periodDays);
+        }
+        return { growth: { value: growth, estimated: months.some((m) => desk[m] === undefined) }, average: cerKnown ? null : monthly(growth) };
+      };
       if (!cerKnown && cerTie) {
-        // Con inflación pareja x en lo que falta, el CER crece known × (1 + x)^weight.
-        const weight = pending.reduce((sum, p) => sum + p.days / p.periodDays, 0);
-        const monthly = (growth: number) => (Math.pow(growth / known, 1 / weight) - 1) * 100;
         const total = growthOf(cerTie.beiTeaPct, cerTie.horizonDays);
         inflation = {
           value: monthly(total),
@@ -204,6 +295,8 @@ export function buildSameTerm(input: {
     let dollar: SameTermRow["dollar"] = null;
     let remDollar: Expected | null = null;
     let future: number | null = null;
+    let fixingMonth = "";
+    let dollarWith: ((desk: DeskAssumptions["dollar"]) => Expected | null) | null = null;
     if (linked && dollarTeaPct !== null) {
       const month = date.slice(0, 7);
       const atMaturity = dollarRows.find((r) => r.ticker === linked.bond.ticker)?.scenarioFxAtMaturity;
@@ -219,6 +312,8 @@ export function buildSameTerm(input: {
         priceBasis: "mid",
       });
       future = match?.price ?? null;
+      fixingMonth = fxFixDate.slice(0, 7);
+      dollarWith = (desk) => assumedDollar({ spot, anchorISO: a3500AnchorDate(rem, settlementISO), settlementISO, untilISO: fxFixDate, desk, remPct });
       if (dollarTie) {
         const value = dollarTie.impliedFxAtMaturity;
         dollar = { value, range: rangeOf(linked, fixed ?? "curva", (factor) => value * factor), future, rem: remDollar };
@@ -241,6 +336,29 @@ export function buildSameTerm(input: {
     const inPesos = (teaPct: number | null, growth: number | null) =>
       teaPct === null || growth === null ? null : temOf(growthOf(teaPct, days) * growth, days);
     const expected = (value: number | null, from: Expected | null): Expected | null => (value === null || !from ? null : { value, estimated: from.estimated });
+
+    const assume: SameTermRow["assume"] = (desk) => {
+      const path = growthWith?.(desk.inflation) ?? null;
+      const cpi = path?.growth ?? null;
+      const fx = dollarWith?.(desk.dollar) ?? null;
+      /** Pesos al vencimiento por cada peso puesto a precio medio. */
+      const total = (teaPct: number | null, growth: number | null) => (teaPct === null || growth === null ? null : growthOf(teaPct, days) * growth);
+      const offers: ReadonlyArray<{ kind: TermKind; total: number | null; book: ReturnType<typeof book> }> = [
+        // Donde la tasa fija sale de la curva no hay puntas propias: cuentan las del otro bono.
+        ...(fixedTeaPct === null ? [] : [{ kind: "fixed" as const, total: total(fixedTeaPct, 1), book: fixed ? book(fixed) : { bid: 1, ask: 1 } }]),
+        ...(cer ? [{ kind: "cer" as const, total: total(realTeaPct, cpi && cpi.value), book: book(cer) }] : []),
+        ...(linked ? [{ kind: "linked" as const, total: total(dollarTeaPct, fx && fx.value / spot), book: book(linked) }] : []),
+      ];
+      return {
+        isOwn:
+          pendingMonths.some((m) => desk.inflation[m] !== undefined) || Object.keys(desk.dollar).some((m) => m >= settlementISO.slice(0, 7) && m <= fixingMonth),
+        inflation: cpi && path!.average !== null ? { value: path!.average, estimated: cpi.estimated } : null,
+        dollar: fx,
+        realDollar: cpi && fx && !cerKnown ? { value: annual(fx.value / spot / cpi.value, days), estimated: cpi.estimated || fx.estimated } : null,
+        pesos: { cer: expected(inPesos(realTeaPct, cpi && cpi.value), cpi), linked: expected(inPesos(dollarTeaPct, fx && fx.value / spot), fx) },
+        best: bestOf(offers),
+      };
+    };
     return [
       {
         date,
@@ -257,6 +375,7 @@ export function buildSameTerm(input: {
           linkedRem: expected(inPesos(dollarTeaPct, remDollar && remDollar.value / spot), remDollar),
           linkedFuture: inPesos(dollarTeaPct, future && future / spot),
         },
+        assume,
       },
     ];
   });

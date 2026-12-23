@@ -5,6 +5,7 @@ import { iterateCerPeriods } from "@/engine/cerProjection";
 import { getSettlementDateTPlus1, teaToTem } from "@/engine/dcfEngine";
 import { buildSameTerm, type SameTermReading } from "@/engine/macro/sameTerm";
 import { computeBreakevenInflationCurve, computeImpliedDevaluationCurve } from "@/engine/strategyEngine";
+import { buildExpectations } from "@/engine/macro/expectations";
 import { subArgBusinessDays } from "@/lib/calendarAR";
 import type { MarketQuote, RofexFutureQuote } from "@/types/turbonos";
 import { buildFairMarket, FAIR_DATE, FAIR_REM, runModel } from "./helpers/fairMarket";
@@ -250,5 +251,122 @@ describe("lo que falta se dice", () => {
     const row = rowAt(read({}, mids, { TZV27: { volume: 100 } }), "2027-06-30");
     expect(row.linked!.thin).toBe(true);
     expect(row.cer!.thin).toBe(false);
+  });
+});
+
+describe("con los supuestos de la mesa", () => {
+  const NONE = { inflation: {}, dollar: {} };
+  const flat = (pct: number, months = truth.monthly) => Object.fromEntries(months.map((m) => [m.month, pct]));
+  const futures = rofexFixture.futures as unknown as RofexFutureQuote[];
+  const JUNE = "2027-06-30";
+
+  it("sin cargar nada da lo mismo que el REM, y va como estimado", () => {
+    for (const r of fair.rows) {
+      const { inflation, dollar, realDollar, pesos } = r.assume(NONE);
+      if (r.pesos.cerRem) expect(pesos.cer!.value, r.date).toBeCloseTo(r.pesos.cerRem.value, 8);
+      if (r.pesos.linkedRem) expect(pesos.linked!.value, r.date).toBeCloseTo(r.pesos.linkedRem.value, 8);
+      if (r.dollar?.rem) expect(dollar!.value, r.date).toBeCloseTo(r.dollar.rem.value, 6);
+      if (r.realDollar?.rem) expect(realDollar!.value, r.date).toBeCloseTo(r.realDollar.rem.value, 8);
+      if (r.inflation) expect(inflation, r.date).toMatchObject({ value: expect.closeTo(r.inflation.rem!.value, 8), estimated: true });
+    }
+  });
+
+  it("da lo mismo que cargar ese sendero en lugar del REM", () => {
+    const own = Object.fromEntries(truth.monthly.map((m, i) => [m.month, 1.2 + i * 0.15]));
+    const swapped = read({ surveyed: { inflation: [], dollar: [] }, remPath: truth.monthly.map((m) => ({ ...m, inflationMonthlyPct: own[m.month] })) });
+    for (const r of fair.rows.filter((row) => row.pesos.cerRem)) {
+      const { pesos, inflation } = r.assume({ inflation: own, dollar: {} });
+      expect(pesos.cer!.value, r.date).toBeCloseTo(rowAt(swapped, r.date).pesos.cerRem!.value, 8);
+      expect(pesos.cer!.estimated, r.date).toBe(false);
+      if (r.inflation) expect(inflation!.value, r.date).toBeCloseTo(rowAt(swapped, r.date).inflation!.rem!.value, 8);
+    }
+  });
+
+  it("con la inflación que empata el CER paga lo que la tasa fija, y ninguno de los dos gana", () => {
+    const r = rowAt(fair, "2027-05-31");
+    const { pesos, inflation, best } = r.assume({ inflation: flat(r.inflation!.value), dollar: {} });
+    expect(r.linked).toBeNull();
+    expect(inflation!.value).toBeCloseTo(r.inflation!.value, 8);
+    expect(pesos.cer!.value).toBeCloseTo(r.fixed!.temPct, 6);
+    expect(best).toEqual(["fixed", "cer"]);
+  });
+
+  it("gana el que paga más después de vender uno al bid y comprar el otro al ask", () => {
+    const r = rowAt(fair, "2027-05-31");
+    const at = (pct: number) => r.assume({ inflation: flat(pct), dollar: {} }).best;
+    const { min, max } = r.inflation!.range!;
+    // Adentro de las puntas no conviene cambiar; un centésimo más allá, sí.
+    expect([at(min - 0.01), at(min + 0.001), at(max - 0.001), at(max + 0.01)]).toEqual([["fixed"], ["fixed", "cer"], ["fixed", "cer"], ["cer"]]);
+    const noBid = read({}, mids, { [r.cer!.ticker]: { bid: null } });
+    expect(noBid.rows.find((x) => x.date === r.date)?.assume({ inflation: flat(5), dollar: {} }).best ?? null).toBeNull();
+  });
+
+  it("con dólar quieto pierde el linked, y con una devaluación gana", () => {
+    const r = rowAt(fair, JUNE);
+    expect(r.assume({ inflation: {}, dollar: flat(0) })).toMatchObject({ dollar: { value: SPOT, estimated: false }, best: ["fixed", "cer"] });
+    expect(r.assume({ inflation: {}, dollar: flat(5) }).best).toEqual(["linked"]);
+    expect(r.assume({ inflation: {}, dollar: flat(5) }).realDollar!.value).toBeGreaterThan(20);
+  });
+
+  it("cargar los futuros, como los muestra la tabla de cada mes, da el dólar de los futuros", () => {
+    const reading = read({ futures });
+    const months = buildExpectations({
+      fromMonth: "2026-12", months: 12, marketInflation: null, remPath: truth.monthly, futures, settlementISO: getSettlementDateTPlus1(FAIR_DATE), curve: null, inflationFor: () => null,
+      series: { "dolar-oficial": [[FAIR_DATE, SPOT]], "rem-inflacion": [], "rem-dolar": [] } as unknown as Parameters<typeof buildExpectations>[0]["series"],
+    });
+    const dollar = Object.fromEntries(months.flatMap((m) => (m.dollar === null ? [] : [[m.month, m.dollar]])));
+    for (const r of reading.rows.filter((row) => row.dollar?.future && row.date < "2027-10")) {
+      // El futuro llevado al día del bono se interpola en tasa anual y el supuesto corre parejo adentro del mes.
+      expect(r.assume({ inflation: {}, dollar }).dollar!.value / r.dollar!.future!, r.date).toBeCloseTo(1, 3);
+    }
+    // El último hábil de junio, el día en que vence el contrato, tiene que dar el contrato.
+    const june = futures.find((f) => f.maturityDate.startsWith("2027-06"))!;
+    expect(june.maturityDate).toBe(subArgBusinessDays("2027-07-01", 1));
+  });
+
+  it("con el mismo sendero, Estrategias señala al mismo bono", () => {
+    const model = runModel(mids);
+    let signals = 0;
+    for (const pct of [0.5, 1.2, 3, 4]) {
+      const path = { ...truth, monthly: truth.monthly.map((m) => ({ ...m, inflationMonthlyPct: pct, devalMonthlyPct: pct })) };
+      const params = {
+        valuations: Object.values(model.byTicker), catalog: [], quotes: {}, rem: FAIR_REM, globalScenario: model.scenario,
+        valuationDateISO: FAIR_DATE, expectations: path, fixedReference: { resolver: model.curve, untilDays: model.curve.summary.maxLecapDays },
+      };
+      const cer = new Map(computeBreakevenInflationCurve(params).map((r) => [r.ticker, r.signal]));
+      const linked = new Map(computeImpliedDevaluationCurve(params).map((r) => [r.ticker, r.signal]));
+      for (const r of fair.rows.filter((row) => row.fixed)) {
+        const { pesos } = r.assume({ inflation: flat(pct), dollar: flat(pct) });
+        for (const [signal, own] of [[cer.get(r.cer?.ticker ?? ""), pesos.cer], [linked.get(r.linked?.ticker ?? ""), pesos.linked]] as const) {
+          if (!signal || signal === "NEUTRAL" || !own) continue;
+          signals += 1;
+          expect(own.value > r.fixed!.temPct, `${r.date} con ${pct}%`).toBe(signal !== "FIXED");
+        }
+      }
+    }
+    expect(signals).toBeGreaterThan(20);
+  });
+
+  it("un mes que la mesa no cargó va con el REM y se marca; si ni el REM llega, no hay número", () => {
+    const r = rowAt(fair, JUNE);
+    const pending = r.inflation!.months;
+    const some = Object.fromEntries(pending.slice(0, -1).map((m) => [m, 3]));
+    expect(r.assume({ inflation: some, dollar: {} }).inflation!.estimated).toBe(true);
+    expect(r.assume({ inflation: { ...some, [pending.at(-1)!]: 3 }, dollar: {} }).inflation).toMatchObject({ value: expect.closeTo(3, 1), estimated: false });
+    const short = rowAt(read({ remPath: truth.monthly.slice(0, 3), surveyed: { inflation: [], dollar: [] } }), JUNE);
+    expect(short.assume(NONE)).toMatchObject({ isOwn: false, inflation: null, dollar: null, realDollar: null, pesos: { cer: null, linked: null }, best: null });
+    expect(short.assume({ inflation: flat(2), dollar: flat(2) }).best).not.toBeNull();
+  });
+
+  it("un CER ya publicado no cambia con la inflación de la mesa, y un mes ya publicado tampoco", () => {
+    const x29e7 = rowAt(fair, "2027-01-29");
+    expect(x29e7.assume({ inflation: flat(20), dollar: {} }).pesos.cer).toEqual(x29e7.assume(NONE).pesos.cer);
+    expect(x29e7.assume(NONE).pesos.cer!.estimated).toBe(false);
+    expect(x29e7.assume(NONE).inflation).toBeNull();
+    const r = rowAt(fair, JUNE);
+    expect(r.assume({ inflation: { [LAST_IPC]: 20 }, dollar: {} })).toEqual(r.assume(NONE));
+    // Ni lo que viene después de que vence el bono.
+    expect(r.assume({ inflation: { "2027-06": 20 }, dollar: { "2027-07": 20 } })).toEqual(r.assume(NONE));
+    expect(r.assume({ inflation: { "2027-01": 2 }, dollar: {} }).isOwn).toBe(true);
   });
 });
