@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import remDefaultsData from "@/data/rem_defaults.json";
@@ -17,6 +16,7 @@ import { fetchLiveMacro } from "@/lib/bcraMacro";
 import { isArgBusinessDay } from "@/lib/calendarAR";
 import { fetchCaucion1dTna } from "@/lib/caucionesData";
 import { captureCorporateSnapshot } from "@/lib/corporateHistory";
+import { rejectUnauthorizedCron } from "@/lib/cronAuth";
 import { getPrimaryYieldForBond } from "@/engine/historyEngine";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import { upsertDailySnapshot } from "@/lib/historyStore";
@@ -50,26 +50,9 @@ function finOrNull(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function isValidBearerToken(authHeader: string | null, secret: string): boolean {
-  if (!authHeader) return false;
-  const expected = Buffer.from(`Bearer ${secret}`, "utf8");
-  const received = Buffer.from(authHeader, "utf8");
-  if (expected.length !== received.length) return false;
-  return timingSafeEqual(expected, received);
-}
-
 export async function GET(req: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret) {
-    if (process.env.NODE_ENV !== "development") {
-      return NextResponse.json(
-        { ok: false, error: "CRON_SECRET not configured" },
-        { status: 500 }
-      );
-    }
-  } else if (!isValidBearerToken(req.headers.get("authorization"), cronSecret)) {
-    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  }
+  const rejected = rejectUnauthorizedCron(req);
+  if (rejected) return rejected;
 
   // En feriados Data912 sigue mostrando la rueda anterior: guardarla duplicaría
   // el día, aplanando volatilidad, percentiles y promedios de volumen.

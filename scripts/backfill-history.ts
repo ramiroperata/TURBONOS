@@ -9,18 +9,13 @@
  *
  * Solo completa huecos: nunca pisa lo que guardó el cron, así que se puede repetir. El
  * destino sale de KV_REST_API_* / UPSTASH_REDIS_REST_* (del entorno o de .env.local).
- * La lógica vive en src/lib/historyBackfill.ts y src/lib/historyStore.ts.
+ * La lógica vive en src/lib/historyBackfill.ts, historyBackfillFeeds.ts y historyStore.ts. La
+ * app corre lo mismo cada día hábil (/api/cron/history); esto queda para simular y para cargas a mano.
  */
 import fs from "node:fs";
 import path from "node:path";
-import {
-  BACKFILL_FEED_TICKERS,
-  buildHistoricalSnapshotsFromFeeds,
-  parseData912History,
-  parseEmbiHistory,
-  summarizeHistoryCoverage,
-  type EmbiPoint,
-} from "@/lib/historyBackfill";
+import { summarizeHistoryCoverage } from "@/lib/historyBackfill";
+import { rebuildHistoryFromFeeds } from "@/lib/historyBackfillFeeds";
 import {
   getHistoryBackend,
   planSnapshotUpserts,
@@ -31,13 +26,8 @@ import {
 } from "@/lib/historyStore";
 import { buildCorporateHistoryFromIol, type IolBar } from "@/lib/corporateHistory";
 import { buildTreasuryCsvUrl, parseTreasuryCurves } from "@/lib/ustCurve";
-import { fetchCerHistory } from "@/lib/bcraSeries";
-import {
-  CER_PAIR_TICKERS,
-  cerHistoryWindow,
-  type HistoricalPricePoint,
-} from "@/engine/relativeValueEngine";
-import type { BondCatalogItem, DailyMarketSnapshot, DailySeriesPoint, UstCurve } from "@/types/turbonos";
+import { CER_PAIR_TICKERS } from "@/engine/relativeValueEngine";
+import type { BondCatalogItem, DailyMarketSnapshot, UstCurve } from "@/types/turbonos";
 import {
   DATA_DIR,
   flagString,
@@ -80,65 +70,6 @@ function printBackend(): void {
 function isIsoDate(v: string): boolean {
   const t = Date.parse(`${v}T12:00:00Z`);
   return /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === v;
-}
-
-async function fetchJson(url: string): Promise<unknown> {
-  const res = await fetch(url, {
-    headers: { Accept: "application/json", "User-Agent": "TURBONOS/1.0" },
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
-
-async function fetchFeeds(): Promise<{
-  bondSeriesByTicker: Record<string, HistoricalPricePoint[]>;
-  embiSeries: EmbiPoint[];
-}> {
-  const failed = (source: string, reason: unknown) =>
-    console.warn(`aviso: ${source} sin datos (${reason instanceof Error ? reason.message : String(reason)}).`);
-
-  let embiSeries: EmbiPoint[] = [];
-  try {
-    embiSeries = parseEmbiHistory(
-      await fetchJson("https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais")
-    );
-    if (embiSeries.length === 0) failed("EMBI", "respuesta vacía");
-  } catch (err) {
-    failed("EMBI", err);
-  }
-
-  const bondSeriesByTicker: Record<string, HistoricalPricePoint[]> = {};
-  // Lotes de 5 para no chocar con el límite de consultas de Data912
-  for (let i = 0; i < BACKFILL_FEED_TICKERS.length; i += 5) {
-    await Promise.all(
-      BACKFILL_FEED_TICKERS.slice(i, i + 5).map(async (tk) => {
-        try {
-          const points = parseData912History(await fetchJson(`https://data912.com/historical/bonds/${tk}`));
-          if (points.length > 0) bondSeriesByTicker[tk] = points;
-          else failed(tk, "respuesta vacía");
-        } catch (err) {
-          failed(tk, err);
-        }
-      })
-    );
-  }
-  return { bondSeriesByTicker, embiSeries };
-}
-
-/** CER oficial para TX28 y DICP. `error` indica por qué no hay serie. */
-async function fetchCer(
-  catalog: BondCatalogItem[],
-  today: string
-): Promise<{ cerSeries: DailySeriesPoint[]; error: string | null }> {
-  const range = cerHistoryWindow(catalog, today);
-  if (range === null) return { cerSeries: [], error: "TX28 y DICP no tienen flujos en el catálogo" };
-  try {
-    const cerSeries = await fetchCerHistory(range.desde, range.hasta);
-    return { cerSeries, error: cerSeries.length === 0 ? "respuesta vacía" : null };
-  } catch (err) {
-    return { cerSeries: [], error: err instanceof Error ? err.message : String(err) };
-  }
 }
 
 /** Ruedas de TX28 y DICP reconstruidas, cuántas ya estaban guardadas y avisos si faltan. */
@@ -267,18 +198,12 @@ async function runBackfill(args: ParsedArgs): Promise<number> {
   console.log("Consultando Data912, argentinadatos.com y BCRA…");
   const catalog = (readJsonFile(path.join(DATA_DIR, "bonds_catalog.json")) as { bonds: BondCatalogItem[] }).bonds;
   const today = todayBuenosAires();
-  const [{ bondSeriesByTicker, embiSeries }, { cerSeries, error: cerError }] = await Promise.all([
-    fetchFeeds(),
-    fetchCer(catalog, today),
-  ]);
-  const { snapshots, stats } = buildHistoricalSnapshotsFromFeeds({
-    bondSeriesByTicker,
-    embiSeries,
-    cerSeries,
+  const { snapshots, stats, failures } = await rebuildHistoryFromFeeds({
     catalog,
-    referenceDate: today,
+    today,
     ...(from !== undefined ? { minDate: from } : {}),
   });
+  for (const f of failures) console.warn(`aviso: ${f.source} sin datos (${f.reason}).`);
   if (snapshots.length === 0) {
     console.error("Sin ruedas para reconstruir (¿hay salida a internet?): no se escribe nada.");
     return 1;
@@ -300,7 +225,7 @@ async function runBackfill(args: ParsedArgs): Promise<number> {
   );
   printTable(Object.entries(stats.yieldsByTicker).map(([tk, n]) => ({ Bono: tk, "TIR válidas": n })));
 
-  printCerSummary(snapshots, stored.snapshots, cerError);
+  printCerSummary(snapshots, stored.snapshots, failures.find((f) => f.source === "CER")?.reason ?? null);
 
   if (onsFile !== undefined) {
     const code = await backfillCorporates(onsFile, today, write);
