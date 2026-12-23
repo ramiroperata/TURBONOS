@@ -389,8 +389,8 @@ function parseRem(file: Buffer): FileSeries {
   return sorted(out);
 }
 
-/** Archivos que se bajan enteros. La planilla de reservas es un PDF por mes y del balance cambiario se baja una hoja. */
-export type WholeFileId = Exclude<MacroFileId, "bcra-planilla" | "bcra-cambios">;
+/** Archivos que se bajan enteros. La planilla de reservas es un PDF por mes, la curva de EE.UU. un archivo por año y del balance cambiario se baja una hoja. */
+export type WholeFileId = Exclude<MacroFileId, "bcra-planilla" | "bcra-cambios" | "us-treasury">;
 
 /** Lee un archivo entero. Lanza si no tiene el formato esperado. */
 export const FILE_PARSERS: Record<WholeFileId, (file: Buffer) => FileSeries> = {

@@ -45,6 +45,16 @@ const BCRA_IPC: MacroPoint[] = [
   ...real["inflacion-mensual"],
 ];
 
+/** El archivo de un año del Tesoro de EE.UU., con lo más nuevo arriba. Los otros plazos no importan. */
+function treasuryCsv(data: Record<MacroSeriesId, MacroPoint[]>, year: string): string {
+  const twos = new Map(data["treasury-2"]);
+  const rows = data["treasury-10"].filter(([date]) => date.startsWith(year)).reverse();
+  return [
+    `Date,"6 Mo","1 Yr","2 Yr","10 Yr","30 Yr"`,
+    ...rows.map(([date, ten]) => `${date.slice(5, 7)}/${date.slice(8)}/${year},4,4,${twos.get(date) ?? ""},${ten},5`),
+  ].join("\n");
+}
+
 /** Fuentes simuladas con las series reales. `override` reemplaza la respuesta de una dirección. */
 export function createMacroSources() {
   const data = structuredClone(real) as Record<MacroSeriesId, MacroPoint[]>;
@@ -96,11 +106,13 @@ export function createMacroSources() {
       const rows = data["riesgo-pais"].map(([fecha, valor]) => ({ fecha, valor }));
       return Response.json(url.pathname.endsWith("/ultimo") ? rows.at(-1) : rows);
     }
+    if (url.hostname === "home.treasury.gov") return new Response(treasuryCsv(data, url.searchParams.get("field_tdr_date_value")!));
     if (url.hostname !== "api.bcra.gob.ar") return new Response("", { status: 404 });
-    if (url.pathname.endsWith("/Cotizaciones/CNY")) {
+    const currency = url.pathname.match(/\/Cotizaciones\/(\w+)$/)?.[1];
+    if (currency) {
       const [desde, hasta] = [url.searchParams.get("fechadesde")!, url.searchParams.get("fechahasta")!];
-      const rows = data.yuan.filter(([date]) => date >= desde && date <= hasta).reverse();
-      return Response.json({ results: rows.map(([fecha, value]) => ({ fecha, detalle: [{ codigoMoneda: "CNY", tipoPase: 1 / value }] })) });
+      const rows = data[byKey.get(`bcra-cambio:${currency}`)!].filter(([date]) => date >= desde && date <= hasta).reverse();
+      return Response.json({ results: rows.map(([fecha, value]) => ({ fecha, detalle: [{ codigoMoneda: currency, tipoPase: 1 / value }] })) });
     }
     const id = url.pathname.match(/monetarias\/(\d+)$/)?.[1];
     if (!id) {

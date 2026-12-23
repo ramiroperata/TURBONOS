@@ -3,11 +3,10 @@ import { valuateBond } from "@/engine/dcfEngine";
 import { getPrimaryYieldForBond } from "@/engine/historyEngine";
 import { aroundVote, forwardRates, isBulletBonar, isZeroCoupon } from "@/engine/macro/election";
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
-import { describePoints, withSessionMove, type MarketRow, type Measure } from "@/engine/macro/overview";
+import { describePoints, withSessionMove, yieldMeasure, type MarketRow } from "@/engine/macro/overview";
 import { usdFlowsAtDate, usdYieldAtDate } from "@/engine/relativeValueEngine";
 import { subArgSessions } from "@/lib/calendarAR";
-import { formatNumberAR } from "@/lib/format";
-import { formatDayMonth, NBSP } from "@/lib/macro/formatMacro";
+import { formatDayMonth } from "@/lib/macro/formatMacro";
 import type { MacroPoint } from "@/types/macro";
 import type {
   BaseCashFlow,
@@ -38,13 +37,6 @@ export interface BondRow extends Omit<MarketRow, "id" | "group"> {
 /** Con menos días, un centavo del precio mueve la tasa más que el mercado. */
 const MIN_SHORT_DAYS = 30;
 
-const yieldMeasure = (decimals: number): Measure => ({
-  value: (v) => `${formatNumberAR(v, decimals)}%`,
-  short: (v) => formatNumberAR(v, 1),
-  change: (from, to) => (to - from) * 100,
-  decimals: 0,
-  suffix: `${NBSP}pb`,
-});
 const YIELD = yieldMeasure(2);
 /** Con un decimal, como en el panel de la elección: la forward amplifica cada centavo de los dos precios. */
 const FORWARD = yieldMeasure(1);

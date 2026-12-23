@@ -123,7 +123,11 @@ export function createMacroFeed(
   const clock = () => now().getTime();
   const bcraBreaker = new SourceBreaker(undefined, undefined, clock);
   const indexBreaker = new SourceBreaker(undefined, undefined, clock);
-  const fileBreakers = { indec: new SourceBreaker(undefined, undefined, clock), bcra: new SourceBreaker(undefined, undefined, clock) };
+  const fileBreakers = {
+    indec: new SourceBreaker(undefined, undefined, clock),
+    bcra: new SourceBreaker(undefined, undefined, clock),
+    treasury: new SourceBreaker(undefined, undefined, clock),
+  };
   // Aparte: una página del calendario que no abre no puede frenar la descarga de los datos.
   const calendarBreakers = {
     indec: new SourceBreaker(undefined, undefined, clock),

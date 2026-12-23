@@ -68,7 +68,7 @@ export interface LiveFx {
   cclPctChange: number | null;
 }
 
-/** Las series que usa la pantalla general: si una falla, se avisa arriba. */
+/** Las series que usan la pantalla general y la de mesa: si una falla, se avisa arriba. */
 export const OVERVIEW_SERIES: readonly MacroSeriesId[] = [
   "dolar-oficial",
   "banda-techo",
@@ -124,6 +124,15 @@ export const RATE: Measure = {
 };
 const whole = (v: number) => formatNumberAR(v, 0);
 export const WHOLE: Measure = { value: whole, short: whole, change: difference, decimals: 0, suffix: "" };
+
+/** Una tasa que se sigue en puntos básicos. */
+export const yieldMeasure = (decimals: number): Measure => ({
+  value: (v) => `${formatNumberAR(v, decimals)}%`,
+  short: (v) => formatNumberAR(v, 1),
+  change: (from, to) => (to - from) * 100,
+  decimals: 0,
+  suffix: `${NBSP}pb`,
+});
 
 /** Un cambio ya medido, con su signo y su unidad. */
 export const writeChange = (change: number, { divisor = 1, decimals, suffix }: Measure) => signedText(change / divisor, decimals, suffix);
@@ -191,6 +200,23 @@ export function withSessionMove<Row extends Described>(row: Row, change: number 
   return { ...row, moves: { ...row.moves, 1: move }, numbers: { ...row.numbers, moves: { ...row.numbers.moves, 1: change } } };
 }
 
+/** Lo que hace falta para describir una serie del tablero en la tabla. */
+export interface SeriesRowContext {
+  series: MacroSeriesPoints;
+  todayISO: string;
+  calendar?: readonly ReleaseEvent[];
+}
+
+/** Un renglón que sale de una serie del tablero: sus números, de qué fecha son y si está demorada. */
+export function describeSeries(id: MacroSeriesId, points: readonly MacroPoint[], measure: Measure, { series, todayISO, calendar = [] }: SeriesRowContext) {
+  const last = points.at(-1);
+  return {
+    ...describePoints(points, measure),
+    when: last ? formatDayMonth(last[0]) : "Sin dato",
+    delayed: last !== undefined && assessFreshness(getMacroSeriesDef(id)!, series[id], todayISO, calendar).state === "demorado",
+  };
+}
+
 export function buildMarketRows(input: {
   series: MacroSeriesPoints;
   todayISO: string;
@@ -207,14 +233,7 @@ export function buildMarketRows(input: {
 }): MarketRow[] {
   const { series, todayISO, calendar = [], session, fx, history, caucion, liveRisk } = input;
 
-  const macro = (id: MacroSeriesId, points: readonly MacroPoint[], measure: Measure) => {
-    const last = points.at(-1);
-    return {
-      ...describePoints(points, measure),
-      when: last ? formatDayMonth(last[0]) : "Sin dato",
-      delayed: last !== undefined && assessFreshness(getMacroSeriesDef(id)!, series[id], todayISO, calendar).state === "demorado",
-    };
-  };
+  const macro = (id: MacroSeriesId, points: readonly MacroPoint[], measure: Measure) => describeSeries(id, points, measure, { series, todayISO, calendar });
   const official = series["dolar-oficial"].filter(([date]) => date <= todayISO);
   const ceilingAt = (date: string) => lastOnOrBefore(series["banda-techo"], date)?.[1] ?? null;
   const room = official.flatMap(([date, value]): MacroPoint[] => {

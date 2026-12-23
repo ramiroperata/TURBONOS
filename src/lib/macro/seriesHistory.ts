@@ -4,8 +4,12 @@ import { fetchIndexPoints } from "@/lib/macro/sources/argentinaDatos";
 import { fetchBcraPoints } from "@/lib/macro/sources/bcra";
 import { fetchCurrencyPoints } from "@/lib/macro/sources/bcraExchange";
 import { fetchMacroFile, isFileSource, pointsFromFile } from "@/lib/macro/sources/macroFiles";
+import { fetchTreasuryYields, TREASURY_FIRST_YEAR } from "@/lib/macro/sources/treasuryYields";
 import { SourceBreaker, SourceError } from "@/lib/macro/sources/sourceFetch";
 import type { MacroPoint } from "@/types/macro";
+
+/** Desde cuándo tiene cotizaciones el BCRA. Con una fecha anterior contesta con un error 400. */
+const CURRENCY_FIRST_DATE = "1992-01-02";
 
 /**
  * Historia completa, directo de la fuente. Es un pedido del usuario: va sin caché, para que el
@@ -15,12 +19,12 @@ export async function fetchSeriesHistory(def: MacroCatalogEntry): Promise<MacroP
   const breaker = new SourceBreaker();
   if (def.source === "argentinadatos") return fetchIndexPoints(def.sourceKey, breaker);
   if (def.source === "bcra-cambio") {
-    return fetchCurrencyPoints(def.sourceKey, { desde: "1900-01-01", hasta: getTodayBuenosAiresISO(), revalidateSec: 0 }, breaker);
+    return fetchCurrencyPoints(def.sourceKey, { desde: CURRENCY_FIRST_DATE, hasta: getTodayBuenosAiresISO(), revalidateSec: 0 }, breaker);
   }
   if (!isFileSource(def.source)) return fetchFromBcra(def.sourceKey, def, breaker);
 
   const [file, backup] = await Promise.allSettled([
-    fetchMacroFile(def.source, breaker),
+    def.source === "us-treasury" ? fetchTreasuryYields(breaker, TREASURY_FIRST_YEAR) : fetchMacroFile(def.source, breaker),
     def.backup ? fetchFromBcra(def.backup.sourceKey, def, breaker) : Promise.resolve([]),
   ]);
   const older = backup.status === "fulfilled" ? backup.value : [];
