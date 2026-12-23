@@ -1995,7 +1995,7 @@ export function TurbonosApp({
                 rofexData.source === "matbarofex" ? "vivo" : rofexData === ROFEX_FALLBACK ? "cargando" : "respaldo"
               }
               marketInflation={marketImpliedCurves.meta.inflationSourceUsed !== "rem" ? marketImpliedCurves.monthly : null}
-              remInflation={effectiveRem.monthly}
+              remPath={effectiveRem.monthly}
               caucion={caucionQuote}
               liveCountryRiskBps={countryRisk?.bps ?? null}
               publishedRisk={publishedRisk}

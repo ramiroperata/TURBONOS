@@ -87,6 +87,7 @@ En un contenedor con proxy, Node necesita `NODE_USE_ENV_PROXY=1` para salir a la
 | Después de cada licitación del Tesoro | Actualizar `treasury_auctions.json` y dar de alta los bonos nuevos: `npm run treasury:review` los detecta y arma el borrador, `npm run catalog:add` los carga |
 | Cuando el BCRA publica su calendario del año, y una vez por trimestre | `npm run calendar:update`: renueva las fechas de respaldo de la vista Macro |
 | Una vez por trimestre | `npm run planilla:update`: guarda en el repositorio las planillas de reservas nuevas. Sin esto la app las baja igual, pero depende de que el BCRA responda |
+| Cuando salga el decreto que convoca a la elección de 2027 (a mediados de ese año) | Confirmar las fechas de `src/data/macro/election.ts` y poner `runoffConfirmed` en `true` |
 | Al cambiar una calificación soberana | Actualizar `em_comparables.json` con fuente y fecha |
 
 <!-- BEGIN:nextjs-agent-rules -->

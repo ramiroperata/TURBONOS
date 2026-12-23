@@ -10,9 +10,10 @@ import { BondImpactTopic, type MacroPortfolio } from "@/components/macro/BondImp
 import { CountryRiskCard } from "@/components/macro/CountryRiskCard";
 import { DebtCoverageCard } from "@/components/macro/DebtCoverageCard";
 import { DollarizationCard } from "@/components/macro/DollarizationCard";
+import { ElectionTopic } from "@/components/macro/ElectionTopic";
 import { DivisionsCard, InflationCard } from "@/components/macro/InflationCard";
 import { MacroSkeleton } from "@/components/macro/MacroSkeleton";
-import { OverviewPanel } from "@/components/macro/OverviewPanel";
+import { describeFutures, OverviewPanel, STORED_FUTURES } from "@/components/macro/OverviewPanel";
 import { DivisionMomentumCard, MomentumCard } from "@/components/macro/MomentumCard";
 import { MoneyMixCard } from "@/components/macro/MoneyMixCard";
 import { NetReservesBreakdownCard, NetReservesCard } from "@/components/macro/NetReservesCard";
@@ -46,6 +47,7 @@ import { buildBondImpact, defaultInputs, toShock, typicalMoves } from "@/engine/
 import type { CaucionQuote } from "@/engine/macro/caucionQuote";
 import { buildBandRows } from "@/engine/macro/chartRows";
 import { buildDebtCoverage } from "@/engine/macro/debtCoverage";
+import { readElection } from "@/engine/macro/election";
 import { buildExpectations } from "@/engine/macro/expectations";
 import { convertToUsd } from "@/engine/macro/liquidity";
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
@@ -74,6 +76,8 @@ import type {
 } from "@/types/turbonos";
 
 type InflationPath = ReadonlyArray<{ month: string; inflationMonthlyPct: number }>;
+/** El REM cargado para valuar bonos: 12 meses. */
+type RemPath = ReadonlyArray<{ month: string; inflationMonthlyPct: number; devalMonthlyPct: number }>;
 
 /** Lo que hace falta para valuar cada bono con lo que descuenta el mercado. */
 export interface BondMarket {
@@ -102,7 +106,7 @@ export interface MacroViewProps {
   futuresOrigin: FuturesOrigin;
   /** Inflación por mes que descuentan los bonos. null si los precios todavía no alcanzan para medirla. */
   marketInflation: InflationPath | null;
-  remInflation: InflationPath;
+  remPath: RemPath;
   /** La misma que muestra la barra de arriba. null si no hay dato de mercado. */
   caucion: CaucionQuote | null;
   /** Riesgo país estimado con los Globales en vivo. */
@@ -153,8 +157,8 @@ export function MacroView(props: MacroViewProps) {
   return <MacroBoard {...props} board={board} error={error} isLoading={isLoading} onRefresh={refresh} />;
 }
 
-/** Meses de la tabla de expectativas: los que cubre el REM. */
-const EXPECTATION_MONTHS = 6;
+/** Meses de la tabla de expectativas: hasta donde llegan los futuros. */
+const EXPECTATION_MONTHS = 12;
 
 /** "la inflación que descuentan los bonos: 1,6% en diciembre y 2,1% en enero" */
 function describeAssumptions(assumptions: readonly BandInflation[]): string | null {
@@ -180,7 +184,7 @@ function MacroBoard({
   futuresDate,
   futuresOrigin,
   marketInflation,
-  remInflation,
+  remPath,
   caucion,
   liveCountryRiskBps,
   publishedRisk,
@@ -232,7 +236,7 @@ function MacroBoard({
     const published = series["inflacion-mensual"];
     const band = createBandProjector({
       ...bandInput,
-      inflationFor: buildInflationPath({ published, market: marketInflation, rem: remInflation }),
+      inflationFor: buildInflationPath({ published, market: marketInflation, rem: remPath }),
     });
     const lastClose = series["dolar-oficial"].at(-1)?.[0] ?? todayISO;
     const upcoming = futures.filter((f) => f.maturityDate > lastClose);
@@ -242,7 +246,7 @@ function MacroBoard({
     const last = futureRows.at(-1);
     const assumptions = last ? band.assumptions(last.maturityDate) : [];
     // La misma cuenta con el REM, para ver cuánto pesa el supuesto.
-    const remBand = createBandProjector({ ...bandInput, inflationFor: buildInflationPath({ published, market: null, rem: remInflation }) });
+    const remBand = createBandProjector({ ...bandInput, inflationFor: buildInflationPath({ published, market: null, rem: remPath }) });
     const withRem = last && assumptions.some((a) => a.source === "mercado") ? remBand?.at(last.maturityDate) : null;
     return {
       band,
@@ -250,7 +254,7 @@ function MacroBoard({
       assumptionText: describeAssumptions(assumptions),
       alternative: last && withRem ? { ceiling: withRem.ceiling, roomPct: (withRem.ceiling / last.price - 1) * 100 } : null,
     };
-  }, [series, futures, marketInflation, remInflation, todayISO]);
+  }, [series, futures, marketInflation, remPath, todayISO]);
 
   const netReserves = useMemo(() => readNetReserves(series), [series]);
   const nextTemplate = board.calendar.events.find(
@@ -263,12 +267,13 @@ function MacroBoard({
         months: EXPECTATION_MONTHS,
         series,
         marketInflation,
+        remPath,
         futures,
         settlementISO,
         curve: fixedCurve,
-        inflationFor: buildInflationPath({ published: series["inflacion-mensual"], market: marketInflation, rem: remInflation }),
+        inflationFor: buildInflationPath({ published: series["inflacion-mensual"], market: marketInflation, rem: remPath }),
       }),
-    [todayISO, series, marketInflation, futures, settlementISO, fixedCurve, remInflation]
+    [todayISO, series, marketInflation, futures, settlementISO, fixedCurve, remPath]
   );
   const panels = useMemo(
     () => buildPanels({ series, todayISO, calendar: board.calendar.events, band, futures: futureRows, liveCountryRiskBps: liveRiskBps }),
@@ -302,6 +307,18 @@ function MacroBoard({
         quoteQualityByTicker: bondMarket.quality,
       }).filter((v) => v.projectedFlows.length > 0),
     [bondMarket, impactContext, session]
+  );
+  const election = useMemo(
+    () =>
+      readElection({
+        todayISO,
+        valuations: bondValuations,
+        quotes: bondMarket.quotes,
+        futures,
+        spot: series["dolar-oficial"].at(-1)?.[1] ?? null,
+        settlementISO,
+      }),
+    [todayISO, bondValuations, bondMarket.quotes, futures, series, settlementISO]
   );
   const typical = useMemo(() => typicalMoves(series), [series]);
   const typicalInputs = useMemo(() => defaultInputs(typical), [typical]);
@@ -398,6 +415,15 @@ function MacroBoard({
         />
         <ReactionCards series={series} issue={describeSourceIssue(board, ["inflacion-mensual", "rem-inflacion"])} />
       </>
+    ),
+    eleccion: () => (
+      <ElectionTopic
+        reading={election}
+        priceDate={session}
+        futuresNote={describeFutures(futuresOrigin, futuresDate)}
+        issue={futuresOrigin === "respaldo" ? STORED_FUTURES : null}
+        todayISO={todayISO}
+      />
     ),
     dolar: () => (
       <>
@@ -586,6 +612,8 @@ function MacroBoard({
           latest={latest}
           expectations={expectations}
           panels={panels}
+          election={election}
+          priceDate={session}
           impact={{ families: typicalImpact, inputs: typicalInputs, nextIpcMonth }}
           bandRows={bandRows}
           futuresDate={futuresDate}
