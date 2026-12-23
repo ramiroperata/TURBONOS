@@ -212,8 +212,11 @@ function parseRem(file: Buffer): FileSeries {
   return sorted(out);
 }
 
+/** Archivos que traen toda la historia. La planilla de reservas va aparte: es un PDF por mes. */
+export type WholeFileId = Exclude<MacroFileId, "bcra-planilla">;
+
 /** Lee un archivo entero. Lanza si no tiene el formato esperado. */
-export const FILE_PARSERS: Record<MacroFileId, (file: Buffer) => FileSeries> = {
+export const FILE_PARSERS: Record<WholeFileId, (file: Buffer) => FileSeries> = {
   "indec-ipc": parseIpc,
   "indec-emae": parseEmae,
   "indec-ica": parseIca,

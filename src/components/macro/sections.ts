@@ -2,7 +2,7 @@
 export const MACRO_TOPICS = [
   { id: "proximos", label: "Próximos datos y sorpresas", desc: "Qué sale, a qué hora y qué se espera" },
   { id: "dolar", label: "Dólar y bandas", desc: "Distancia al techo y al piso, y futuros" },
-  { id: "reservas", label: "Reservas", desc: "Qué las movió cada mes y compras del BCRA" },
+  { id: "reservas", label: "Reservas", desc: "Netas y supernetas, qué las movió y compras del BCRA" },
   { id: "liquidez", label: "Liquidez", desc: "Pesos y dólares de los bancos, y tasas cortas" },
   { id: "inflacion", label: "Inflación", desc: "General, núcleo, rubros y lo que espera el REM" },
   { id: "comercio", label: "Balanza comercial", desc: "Exportaciones, importaciones y saldo" },
@@ -22,6 +22,14 @@ export const MACRO_SECTIONS: ReadonlyArray<{ id: string; topic: MacroTopicId | n
   { id: "macro-sorpresas", topic: "proximos", label: "Sorpresas contra el REM", desc: "Cada dato contra lo que esperaba la encuesta", keywords: "expectativas consenso desvios" },
   { id: "macro-bandas", topic: "dolar", label: "Bandas cambiarias", desc: "Dólar oficial, techo y piso", keywords: "a3500 mayorista tipo de cambio" },
   { id: "macro-futuros", topic: "dolar", label: "Futuros contra el techo de la banda", desc: "Margen de cada contrato", keywords: "rofex dlr dolar" },
+  {
+    id: "macro-netas",
+    topic: "reservas",
+    label: "Reservas netas y supernetas",
+    desc: "Por mes con la planilla del BCRA y estimadas por día",
+    keywords: "rin liquidas swap china encajes bopreal repo fmi",
+  },
+  { id: "macro-netas-cuenta", topic: "reservas", label: "De las brutas a las supernetas", desc: "Qué se resta, renglón por renglón", keywords: "netas pasivos bcra fmi" },
   { id: "macro-puente", topic: "reservas", label: "Puente de reservas", desc: "De lo que compró el BCRA a lo que subieron las reservas", keywords: "bcra organismos fmi encajes" },
   { id: "macro-compras", topic: "reservas", label: "Compras de dólares del BCRA", desc: "Por día y por mes", keywords: "mulc intervencion" },
   { id: "macro-pesos", topic: "liquidez", label: "Pesos y tasas cortas", desc: "REPO, BAIBAR, TAMAR y caución", keywords: "liquidez base monetaria" },

@@ -7,7 +7,9 @@ export class SourceError extends Error {
   constructor(
     message: string,
     /** La fuente no contesta: conviene dejar de insistir por un rato. */
-    readonly isOutage: boolean
+    readonly isOutage: boolean,
+    /** Código HTTP, si la fuente contestó con un error. */
+    readonly status?: number
   ) {
     super(message);
     this.name = "SourceError";
@@ -68,7 +70,7 @@ export async function fetchFromSource<T>(
       throw new SourceError(timedOut ? `${source} tardó demasiado en responder` : `${source} no responde`, true);
     }
     if (!res.ok && res.status !== 304) {
-      throw new SourceError(`${source} respondió con el error ${res.status}`, res.status >= 500 || res.status === 429);
+      throw new SourceError(`${source} respondió con el error ${res.status}`, res.status >= 500 || res.status === 429, res.status);
     }
     let value: T;
     try {

@@ -7,7 +7,7 @@ import { excelDateToISO, readXlsxSheet } from "@/lib/macro/sources/files/xlsx";
 import { fetchMacroFile, MACRO_FILE_IDS, pointsFromFile, seriesInFile } from "@/lib/macro/sources/macroFiles";
 import { SourceBreaker, SourceError } from "@/lib/macro/sources/sourceFetch";
 import { buildXls, cells, record } from "./helpers/buildXls";
-import { FILE_FIXTURES, readFixture } from "./helpers/macroFixtures";
+import { FILE_FIXTURES, readFixture, WHOLE_FILE_IDS } from "./helpers/macroFixtures";
 
 const at = (points: ReadonlyArray<readonly [string, number]> | undefined, date: string) => points?.find(([d]) => d === date)?.[1];
 
@@ -239,7 +239,7 @@ describe("descarga de los archivos", () => {
   };
 
   it("cada serie del catálogo que sale de un archivo está en ese archivo", async () => {
-    for (const id of MACRO_FILE_IDS) {
+    for (const id of WHOLE_FILE_IDS) {
       answer(FILE_FIXTURES[id](), { etag: '"v1"' });
       const file = await fetchMacroFile(id, new SourceBreaker());
       if (file === "sin cambios") throw new Error("No se pidió con marca");

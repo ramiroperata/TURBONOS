@@ -33,6 +33,7 @@ export function describeSourceIssue(board: MacroBoardResponse, ids: readonly Mac
   const missing = down.some((s) => s.origin === "sin datos");
   const parts = [`${why}.`];
   if (saved.length > 0) parts.push(`Mostramos lo guardado el ${formatDateTimeAR(saved[0])}.`);
+  else if (down.some((s) => s.origin === "guardado")) parts.push("Mostramos los datos que ya estaban cargados en TURBONOS.");
   if (missing) parts.push(saved.length > 0 ? "Lo que falta no estaba guardado." : "Todavía no hay nada guardado.");
   return parts.join(" ");
 }

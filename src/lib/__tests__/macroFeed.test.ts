@@ -244,10 +244,14 @@ describe("tablero macro", () => {
   it("sin nada guardado dice que no hay datos: nunca un cero", async () => {
     createMacroSources().down = true;
     const { board } = await createMacroFeed({ now: () => NIGHT, backend: memoryBackend }).load();
-    for (const { id } of MACRO_CATALOG) {
-      expect(board.series[id]).toMatchObject({ points: [], origin: "sin datos", checkedAt: null });
+    for (const { id, source } of MACRO_CATALOG) {
+      expect(board.series[id].checkedAt, id).toBeNull();
       expect(board.series[id].error).toMatch(/no responde$/);
+      // Las planillas de reservas tienen su historia en el repositorio.
+      if (source !== "bcra-planilla") expect(board.series[id]).toMatchObject({ points: [], origin: "sin datos" });
+      else expect(board.series[id].origin).toBe("guardado");
     }
+    expect(board.series["reservas-netas"].points.at(-1)).toEqual(["2026-10-31", 11478.21]);
   });
 
   it("la falla de una serie no toca a las demás", async () => {

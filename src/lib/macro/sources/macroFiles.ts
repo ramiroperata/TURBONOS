@@ -1,5 +1,6 @@
 import { MACRO_CATALOG, MACRO_FILES, type MacroCatalogEntry } from "@/data/macro/catalog";
 import { FILE_PARSERS, type FileSeries } from "@/lib/macro/sources/files/parsers";
+import { fetchReservesTemplates } from "@/lib/macro/sources/reservesTemplates";
 import { fetchFromSource, SourceError, type SourceBreaker } from "@/lib/macro/sources/sourceFetch";
 import type { MacroFileId, MacroPoint } from "@/types/macro";
 
@@ -17,7 +18,7 @@ export const MACRO_FILE_IDS = Object.keys(MACRO_FILES) as MacroFileId[];
 export const isFileSource = (source: string): source is MacroFileId => source in MACRO_FILES;
 
 export type FileHost = "indec" | "bcra";
-export const fileHost = (id: MacroFileId): FileHost => (id === "bcra-rem" ? "bcra" : "indec");
+export const fileHost = (id: MacroFileId): FileHost => (id.startsWith("bcra") ? "bcra" : "indec");
 const HOST_NAME: Record<FileHost, string> = { indec: "El INDEC", bcra: "El BCRA" };
 
 export interface MacroFileSnapshot {
@@ -29,6 +30,7 @@ export interface MacroFileSnapshot {
 export type MacroFileAnswer = MacroFileSnapshot | "sin cambios";
 
 export async function fetchMacroFile(id: MacroFileId, breaker: SourceBreaker, knownTag: string | null = null): Promise<MacroFileAnswer> {
+  if (id === "bcra-planilla") return fetchReservesTemplates(breaker, knownTag);
   const source = HOST_NAME[fileHost(id)];
   const etag = knownTag?.startsWith(`${PARSER_VERSION}|`) ? knownTag.slice(PARSER_VERSION.length + 1) : null;
   return fetchFromSource<MacroFileAnswer>(

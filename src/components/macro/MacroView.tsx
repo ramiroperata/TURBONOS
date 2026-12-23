@@ -9,6 +9,7 @@ import { CountryRiskCard } from "@/components/macro/CountryRiskCard";
 import { DivisionsCard, InflationCard } from "@/components/macro/InflationCard";
 import { MacroSkeleton } from "@/components/macro/MacroSkeleton";
 import { OverviewPanel } from "@/components/macro/OverviewPanel";
+import { NetReservesBreakdownCard, NetReservesCard } from "@/components/macro/NetReservesCard";
 import { SourceIssue } from "@/components/macro/parts";
 import { PesosCard, PesosFactsCard } from "@/components/macro/PesosCard";
 import { PurchasesCard } from "@/components/macro/PurchasesCard";
@@ -23,6 +24,7 @@ import { buildInflationPath, compareFuturesWithBand, createBandProjector, type B
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
 import { currentSession } from "@/engine/macro/freshness";
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
+import { readNetReserves } from "@/engine/macro/netReserves";
 import { buildOverview, OVERVIEW_SERIES, type CaucionQuote } from "@/engine/macro/overview";
 import { formatNumberAR } from "@/lib/format";
 import { formatDateTimeAR, formatDayMonth, formatMonthName } from "@/lib/macro/formatMacro";
@@ -169,6 +171,11 @@ function MacroBoard({
     };
   }, [series, futures, marketInflation, remInflation, todayISO]);
 
+  const netReserves = useMemo(() => readNetReserves(series), [series]);
+  const nextTemplate = board.calendar.events.find(
+    (e) => e.release === "planilla-reservas" && e.period > (netReserves?.official.date.slice(0, 7) ?? "") && e.date >= todayISO
+  );
+
   // Un tema se abre desde arriba, y al volver el monitoreo general queda donde estaba.
   const overviewScroll = useRef<number | null>(null);
   const cardId = place?.cardId ?? null;
@@ -232,6 +239,13 @@ function MacroBoard({
     ),
     reservas: () => (
       <>
+        <NetReservesCard
+          reading={netReserves}
+          nextTemplate={nextTemplate ?? null}
+          issue={describeSourceIssue(board, ["reservas-netas", "reservas", "encajes-dolares", "tesoro-dolares", "dolar-oficial", "yuan"])}
+          className={wide}
+        />
+        <NetReservesBreakdownCard reading={netReserves} issue={describeSourceIssue(board, ["reservas-netas"])} className={narrow} />
         <ReservesBridgeCard
           series={series}
           issue={describeSourceIssue(board, [

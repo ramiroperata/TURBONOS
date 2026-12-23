@@ -1,16 +1,15 @@
 import { vi } from "vitest";
-import { MACRO_CATALOG, MACRO_FILES, type MacroSeriesId } from "@/data/macro/catalog";
+import { MACRO_CATALOG, MACRO_FILES, reservesTemplateUrl, type MacroSeriesId } from "@/data/macro/catalog";
 import { CALENDAR_PAGES } from "@/data/macro/releases";
 import { loadMacroSeries } from "@/engine/__tests__/helpers/macroFixture";
-import { FILE_PARSERS } from "@/lib/macro/sources/files/parsers";
-import { isFileSource, MACRO_FILE_IDS } from "@/lib/macro/sources/macroFiles";
-import type { MacroFileId, MacroPoint } from "@/types/macro";
-import { FILE_FIXTURES, readPage } from "./macroFixtures";
+import { FILE_PARSERS, type WholeFileId } from "@/lib/macro/sources/files/parsers";
+import type { MacroPoint } from "@/types/macro";
+import { FILE_FIXTURES, readPage, WHOLE_FILE_IDS } from "./macroFixtures";
 
-const files = Object.fromEntries(MACRO_FILE_IDS.map((id) => [id, FILE_FIXTURES[id]()])) as Record<MacroFileId, Buffer>;
-const parsed = Object.fromEntries(MACRO_FILE_IDS.map((id) => [id, FILE_PARSERS[id](files[id])]));
+const files = Object.fromEntries(WHOLE_FILE_IDS.map((id) => [id, FILE_FIXTURES[id]()])) as Record<WholeFileId, Buffer>;
+const parsed = Object.fromEntries(WHOLE_FILE_IDS.map((id) => [id, FILE_PARSERS[id](files[id])]));
 const real = loadMacroSeries();
-for (const def of MACRO_CATALOG) if (isFileSource(def.source)) real[def.id] = parsed[def.source].get(def.sourceKey) ?? [];
+for (const def of MACRO_CATALOG) if (def.source in parsed) real[def.id] = parsed[def.source].get(def.sourceKey) ?? [];
 const byKey = new Map(MACRO_CATALOG.map((d) => [`${d.source}:${d.sourceKey}`, d.id]));
 
 /** Páginas de calendario que consulta la app un 22 de diciembre. */
@@ -37,8 +36,8 @@ export function createMacroSources() {
     /** Serie 27 del BCRA, que respalda a la inflación del INDEC. */
     bcraIpc: structuredClone(BCRA_IPC),
     /** Archivos que se bajan enteros, con la marca de su versión. */
-    files: Object.fromEntries(MACRO_FILE_IDS.map((id) => [id, { body: files[id], etag: `"${id}-1"` as string | null }])) as Record<
-      MacroFileId,
+    files: Object.fromEntries(WHOLE_FILE_IDS.map((id) => [id, { body: files[id], etag: `"${id}-1"` as string | null }])) as Record<
+      WholeFileId,
       { body: Buffer; etag: string | null }
     >,
     /** Qué se contestó por cada archivo: 200 si se mandó entero y 304 si no había cambiado. */
@@ -53,7 +52,9 @@ export function createMacroSources() {
     if (state.down) throw new TypeError("fetch failed");
     const custom = state.override(url);
     if (custom) return custom;
-    const file = MACRO_FILE_IDS.find((id) => MACRO_FILES[id].url === input);
+    // La planilla de noviembre salió el 23: el 22 todavía no estaba.
+    if (input === reservesTemplateUrl("2026-11")) return new Response("<html></html>", { status: 404 });
+    const file = WHOLE_FILE_IDS.find((id) => MACRO_FILES[id].url === input);
     if (file) {
       const { body, etag } = state.files[file];
       const unchanged = etag !== null && init?.headers?.["If-None-Match"] === etag;
@@ -69,6 +70,11 @@ export function createMacroSources() {
       return Response.json(url.pathname.endsWith("/ultimo") ? rows.at(-1) : rows);
     }
     if (url.hostname !== "api.bcra.gob.ar") return new Response("", { status: 404 });
+    if (url.pathname.endsWith("/Cotizaciones/CNY")) {
+      const [desde, hasta] = [url.searchParams.get("fechadesde")!, url.searchParams.get("fechahasta")!];
+      const rows = data.yuan.filter(([date]) => date >= desde && date <= hasta).reverse();
+      return Response.json({ results: rows.map(([fecha, value]) => ({ fecha, detalle: [{ codigoMoneda: "CNY", tipoPase: 1 / value }] })) });
+    }
     const id = url.pathname.match(/monetarias\/(\d+)$/)?.[1];
     if (!id) {
       const offset = Number(url.searchParams.get("offset"));

@@ -15,6 +15,7 @@
     "rem:update": "tsx scripts/update-rem.ts",
     "rem:check": "tsx scripts/update-rem.ts --check-freshness",
     "calendar:update": "tsx scripts/update-release-calendar.ts",
+    "planilla:update": "tsx scripts/update-reserves-template.ts",
     "history:backfill": "tsx scripts/backfill-history.ts",
     "history:status": "tsx scripts/backfill-history.ts --status"
   },
@@ -24,7 +25,8 @@
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "recharts": "^3.11.3"
+    "recharts": "^3.11.3",
+    "unpdf": "^3.1.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
