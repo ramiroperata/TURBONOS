@@ -89,6 +89,7 @@ En un contenedor con proxy, Node necesita `NODE_USE_ENV_PROXY=1` para salir a la
 | Una vez por trimestre | `npm run planilla:update`: guarda en el repositorio las planillas de reservas nuevas. Sin esto la app las baja igual, pero depende de que el BCRA responda |
 | Cuando salga el decreto que convoca a la elección de 2027 (a mediados de ese año) | Confirmar las fechas de `src/data/macro/election.ts` y poner `runoffConfirmed` en `true` |
 | Cuando BYMA publica su calendario del año, y en diciembre con el comunicado de las fiestas | Cargar el 24/12 en `TRADING_ONLY_DAYS` (`calendarAR.ts`), con la hora de cierre y el comunicado. Sin eso, ese día la app muestra el mercado cerrado y no guarda la rueda |
+| Cuando la Secretaría de Finanzas publica los datos trimestrales de la deuda, o el BCRA rescata BOPREAL | Actualizar `outstanding_usd.json`: Tesoro, hoja A.1.9; BOPREAL, serie 158 del BCRA |
 | Al cambiar una calificación soberana | Actualizar `em_comparables.json` con fuente y fecha |
 
 <!-- BEGIN:nextjs-agent-rules -->

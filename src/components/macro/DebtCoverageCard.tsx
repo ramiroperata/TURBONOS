@@ -2,12 +2,14 @@
 
 import { EmptyChart, Figures, MacroCard, MAIN_COLOR, REFERENCE_COLOR } from "@/components/macro/parts";
 import { HowItWorks, plainTick, TrendBlock } from "@/components/macro/TrendBlock";
+import outstanding from "@/data/outstanding_usd.json";
 import type { DebtCoverage } from "@/engine/macro/debtCoverage";
 import { endOfMonthISO } from "@/engine/macro/months";
-import { formatNumberAR } from "@/lib/format";
+import { formatDateAR, formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMacroValue, formatMonthName } from "@/lib/macro/formatMacro";
 
 const TITLE = "Vencimientos en dólares y dólares del Tesoro";
+const STOCK = outstanding._metadata.sources;
 const usd = (value: number) => formatMacroValue(value, "USD_M");
 
 export function DebtCoverageCard({ coverage, issue, className }: { coverage: DebtCoverage; issue: string | null; className?: string }) {
@@ -55,7 +57,7 @@ export function DebtCoverageCard({ coverage, issue, className }: { coverage: Deb
         reference={cash ? { value: cash[1], label: "Dólares del Tesoro hoy" } : undefined}
       />
       <HowItWorks>
-        Los montos en circulación están redondeados e incluyen los bonos que tiene el propio sector público, así que el sector privado cobra menos que
+        Montos en circulación: Secretaría de Finanzas al {formatDateAR(STOCK.tesoro.asOf)} y BCRA al {formatDateAR(STOCK.bopreal.asOf)}. Incluyen los bonos que tiene el propio sector público, así que el sector privado cobra menos que
         esto. No entran los pagos a organismos ni los de las provincias.
       </HowItWorks>
     </MacroCard>

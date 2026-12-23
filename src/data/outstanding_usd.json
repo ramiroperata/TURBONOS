@@ -1,30 +1,47 @@
 {
   "_metadata": {
-    "description": "Stock público de referencia (VNO en millones de USD) de bonos Hard Dollar soberanos y BOPREAL del catálogo para el perfil de vencimientos 2026–2046.",
-    "source": "Secretaría de Finanzas / BCRA (valores de referencia pública redondeados, sin DB)",
-    "unit": "USD millones de Valor Nominal Original (VNO)"
+    "description": "Valor nominal original en circulación de los bonos en dólares del catálogo, para la agenda de vencimientos y el peso de cada Global en el riesgo país. Incluye lo que tiene el propio sector público.",
+    "unit": "Millones de dólares de valor nominal original (VNO)",
+    "sources": {
+      "tesoro": {
+        "asOf": "2026-06-30",
+        "source": "Secretaría de Finanzas, datos trimestrales de la deuda, hoja A.1.9 (valor nominal original en circulación)",
+        "sourceUrl": "https://www.argentina.gob.ar/sites/default/files/deuda_publica_30-06-2026_0.xlsx"
+      },
+      "AO29": {
+        "asOf": "2026-08-13",
+        "source": "Secretaría de Finanzas, segunda vuelta del BONAR 2029. Las licitaciones siguientes, hasta el 11/12/2026, no lo ofrecieron",
+        "sourceUrl": "https://www.argentina.gob.ar/noticias/resultado-de-la-segunda-vuelta-de-la-licitacion-de-bonar-2029-ao29-0"
+      },
+      "bopreal": {
+        "asOf": "2026-12-21",
+        "source": "BCRA, serie 158 (LEBAC, LEDIV y BOPREAL): US$ 4.889,69 M. La Serie 4 son US$ 845,21 M, lo que sumó esa serie en sus tres subastas (junio y julio de 2025), y la Serie 1, el resto",
+        "sourceUrl": "https://api.bcra.gob.ar/estadisticas/v4.0/Monetarias/158"
+      }
+    },
+    "estimated": "El BCRA no publica cuánto queda de cada clase del BOPREAL. En la Serie 1, C y D van con lo emitido (30% de US$ 5.000 M cada una, Comunicación B 12695), porque todavía no se podían rescatar, y lo que queda se reparte en partes iguales entre A y B. La Serie 4 va por mitades. Las clases de una serie pagan lo mismo en las mismas fechas, así que el total de cada serie no depende del reparto."
   },
   "vnoUsdM": {
-    "AL29": 2860,
-    "GD29": 2580,
-    "AL30": 15700,
-    "GD30": 15600,
-    "AL35": 20300,
-    "GD35": 20500,
-    "AE38": 7800,
-    "GD38": 11200,
-    "AL41": 1550,
-    "GD41": 10300,
-    "GD46": 2100,
-    "AO27": 1200,
-    "AO28": 1000,
-    "AO29": 800,
+    "AL29": 1394.12,
+    "GD29": 2620.52,
+    "AL30": 13091.8,
+    "GD30": 13587.43,
+    "AL35": 20244,
+    "GD35": 20436.35,
+    "AE38": 12324.98,
+    "GD38": 11385.02,
+    "AL41": 1542.23,
+    "GD41": 10482.11,
+    "GD46": 2092,
+    "AO27": 2000.37,
+    "AO28": 2000.37,
+    "AO29": 1226,
     "AN29": 1000,
-    "BPOA7": 2100,
-    "BPOB7": 1900,
-    "BPOC7": 1100,
-    "BPOD7": 1100,
-    "BPOA8": 1400,
-    "BPOB8": 900
+    "BPOA7": 522.24,
+    "BPOB7": 522.24,
+    "BPOC7": 1500,
+    "BPOD7": 1500,
+    "BPOA8": 422.61,
+    "BPOB8": 422.6
   }
 }

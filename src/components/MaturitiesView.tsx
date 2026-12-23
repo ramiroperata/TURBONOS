@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import outstanding from "@/data/outstanding_usd.json";
 import type {
   BondValuation,
   MaturitiesAnalytics,
@@ -33,6 +34,8 @@ interface MaturitiesViewProps {
   /** Insumos del comparador de la próxima licitación (null: solo histórico). */
   primaryAuctionContext?: PrimaryAuctionContext | null;
 }
+
+const STOCK = outstanding._metadata.sources;
 
 type PaymentTypeFilter = "ALL" | "COUPON" | "AMORT";
 
@@ -102,12 +105,17 @@ export function MaturitiesView({
               Pagos por año (Hard Dollar + BOPREAL)
             </h2>
             <p className="text-xs text-[var(--ink-muted)]">
-              {analytics.bondCount} especies con stock VNO de referencia · Total{" "}
+              {analytics.bondCount} especies · Total{" "}
               <strong className="font-mono text-[var(--ink-primary)]">
                 {fmtUsdM(analytics.totalCapitalUsdM + analytics.totalInterestUsdM)}
               </strong>{" "}
               (capital {fmtUsdM(analytics.totalCapitalUsdM)} · renta{" "}
               {fmtUsdM(analytics.totalInterestUsdM)})
+            </p>
+            <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
+              En circulación, con lo que tiene el sector público: Secretaría de Finanzas al {formatDateAR(STOCK.tesoro.asOf)}
+              {" "}(AO29, al {formatDateAR(STOCK.AO29.asOf)}) y BCRA al {formatDateAR(STOCK.bopreal.asOf)}. En el BOPREAL el
+              total de cada serie es del BCRA; el reparto entre clases es estimado.
             </p>
           </div>
 
