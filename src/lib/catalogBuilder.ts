@@ -30,7 +30,7 @@ import type {
  * - Flujos c/100 VNO; tasas y márgenes en decimal (couponTNA 0.295, spreadTNA 0.04).
  * - Las fechas de los flujos son las contractuales: los motores aplican Following al
  *   valuar (dcfEngine, maturityEngine, couponCutEngine). El builder calcula y devuelve
- *   las fechas de pago Following para mostrarlas y para el plazo de las LECAP con TEM.
+ *   las fechas de pago Following para mostrarlas.
  */
 
 export const CATALOG_FAMILIES: readonly BondType[] = [
@@ -86,7 +86,7 @@ export interface ZeroCouponSpec extends CatalogBondSpecBase {
   structure: "ZERO_COUPON";
   /** Pago final c/100 VN (en CER, en términos reales; en DL, en USD). Tiene prioridad sobre issueTem. */
   finalPaymentPer100VN?: number;
-  /** TEM de emisión en % (2,35 = 2,35%): F = 100 · (1 + TEM)^(días / 30). */
+  /** TEM de emisión en % (2,35 = 2,35%): F = 100 · (1 + TEM)^(días / 30), con días 30/360 de emisión a vencimiento. */
   issueTem?: number;
 }
 
@@ -373,9 +373,9 @@ function buildFlows(spec: CatalogBondSpec): { flows: BaseCashFlow[]; errors: str
       finalPayment = spec.finalPaymentPer100VN;
       if (spec.issueTem !== undefined) warnings.push(`${t}: se usa el pago final cargado; issueTem se ignora.`);
     } else if (spec.issueTem !== undefined) {
-      const days = daysBetween(spec.issueDate, adjustFollowingBusinessDay(spec.maturityDate));
+      const days = Math.round(accrualFraction("30/360", spec.issueDate, spec.maturityDate) * 360);
       finalPayment = round(100 * Math.pow(1 + spec.issueTem / 100, days / 30), 4);
-      warnings.push(`${t}: pago final ${finalPayment} calculado con TEM ${spec.issueTem}% y ${days} días.`);
+      warnings.push(`${t}: pago final ${finalPayment} calculado con TEM ${spec.issueTem}% y ${days} días (30/360).`);
     } else {
       finalPayment = 100;
     }

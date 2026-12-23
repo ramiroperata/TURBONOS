@@ -17,7 +17,6 @@ import {
   type CatalogBondSpec,
 } from "@/lib/catalogBuilder";
 import { COUPON_TNA_MAX, validateAllCatalogs, validateBondCatalogItem } from "@/lib/catalogValidation";
-import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import type {
   BondCatalogItem,
   BondsCatalogFile,
@@ -36,8 +35,6 @@ function build(spec: CatalogBondSpec, cerSeries?: Record<string, number>): BondC
   if (!r.ok) throw new Error(r.errors.join(" | "));
   return r.bond;
 }
-
-const days = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
 
 const lecapSpec: CatalogBondSpec = {
   ticker: "S30J7",
@@ -71,11 +68,10 @@ const usdStepSpec: CatalogBondSpec = {
 };
 
 describe("buildBondCatalogItem", () => {
-  it("LECAP cero cupón: F = 100 · (1 + TEM)^(d/30) con vencimiento Following", () => {
+  it("LECAP cero cupón: F = 100 · (1 + TEM)^(d/30) con días 30/360, como fija la resolución", () => {
     const r = buildBondCatalogItem(lecapSpec);
     if (!r.ok) throw new Error(r.errors.join(" | "));
-    const d = days("2027-01-15", adjustFollowingBusinessDay("2027-06-30"));
-    const F = Number((100 * Math.pow(1.025, d / 30)).toFixed(4));
+    const F = Number((100 * Math.pow(1.025, 165 / 30)).toFixed(4)); // 5 meses y 15 días
     expect(r.bond.cashflows).toEqual([{ date: "2027-06-30", interest: Number((F - 100).toFixed(10)), amortization: 100, amount: F }]);
     expect(r.bond).toMatchObject({ type: "FIXED", subType: "LECAP", currency: "ARS", law: "ARG", dayCount: "ACT/365", priceUnit: 100 });
     expect(Object.keys(r.bond).slice(0, 8)).toEqual(["ticker", "name", "type", "subType", "currency", "law", "issueDate", "maturityDate"]);
