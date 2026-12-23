@@ -5,6 +5,7 @@ import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import { Banknote, CalendarOff, ChartNoAxesColumn, Gavel, type LucideIcon } from "lucide-react";
 import { OVERVIEW_NUM, OVERVIEW_TH } from "@/components/macro/overviewParts";
+import arsStock from "@/data/outstanding_ars.json";
 import type { AgendaFigure, AgendaItem } from "@/engine/macro/agenda";
 import type { AgendaRow } from "@/engine/macro/agendaRows";
 import type { DuePayment, Payer, PaymentGroup } from "@/engine/macro/payments";
@@ -16,7 +17,7 @@ import type { BondType } from "@/types/turbonos";
 
 const dayName = (dateISO: string) => format(parseISO(dateISO), "EEE", { locale: es }).replace(".", "");
 const dayText = (dateISO: string) => `${dayName(dateISO)} ${formatDayMonth(dateISO)}`;
-const listText = (items: readonly string[]) => new Intl.ListFormat("es", { type: "conjunction" }).format(items);
+export const listText = (items: readonly string[]) => new Intl.ListFormat("es", { type: "conjunction" }).format(items);
 
 const ORDINALS = ["Primer", "Segundo", "Tercer", "Cuarto"];
 
@@ -293,5 +294,23 @@ export function agendaIssue({ live, savedOn, auctions }: MacroCalendar): string 
 /** Por qué no hay licitaciones en la lista. null si el cronograma oficial llega hasta el final o ya hay un llamado posterior. */
 export const auctionGap = ({ auctions }: MacroCalendar, untilISO: string): string | null =>
   auctions.until >= untilISO || auctions.events.some((e) => e.date > auctions.until) ? null : `Sin fechas oficiales de licitaciones después del ${formatDateAR(auctions.until)}`;
+
+/** Canje con el BCRA sin monto publicado. No está si el último informe trimestral ya lo cuenta. */
+export const EXCHANGE = (arsStock._metadata as { exchange?: { date: string; tickers: string[]; sourceUrl: string } }).exchange;
+
+/** Qué títulos tienen de menos lo que recibió el BCRA en un canje. */
+export function ExchangeNote({ tickers }: { tickers: readonly string[] }) {
+  if (!EXCHANGE || tickers.length === 0) return null;
+  return (
+    <>
+      {" "}
+      Falta sumar lo que recibió el BCRA en el{" "}
+      <a href={EXCHANGE.sourceUrl} target="_blank" rel="noreferrer" className={LINK}>
+        canje del {formatDayMonth(EXCHANGE.date)}
+      </a>{" "}
+      en {listText(tickers)}: no se publicó cuánto.
+    </>
+  );
+}
 
 export const LINK = "underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]";

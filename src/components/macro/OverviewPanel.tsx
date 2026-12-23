@@ -7,6 +7,7 @@ import { ExpectationsTable } from "@/components/macro/ExpectationsTable";
 import { ImpactPanel } from "@/components/macro/ImpactPanel";
 import { MarketTable } from "@/components/macro/MarketTable";
 import { SourceIssue } from "@/components/macro/parts";
+import { LastAuctionPanel, PesoMaturitiesPanel } from "@/components/macro/PesoDebtPanels";
 import { ReleasesPanel } from "@/components/macro/ReleasesPanel";
 import type { MacroTopicId } from "@/components/macro/sections";
 import {
@@ -27,6 +28,7 @@ import type { ElectionReading } from "@/engine/macro/election";
 import type { ExpectationMonth } from "@/engine/macro/expectations";
 import type { MarketRow } from "@/engine/macro/overview";
 import type { Panel, PanelId } from "@/engine/macro/panels";
+import type { AuctionReading, PesoMaturities } from "@/engine/macro/pesoDebt";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import type { SurpriseRow } from "@/engine/macro/surprise";
 import { formatDateAR } from "@/lib/format";
@@ -53,6 +55,12 @@ export interface OverviewPanelProps {
   election: ElectionReading | null;
   /** Rueda de los precios de los bonos. */
   priceDate: string;
+  /** Lo que el Tesoro tiene que pagar en pesos, por mes. */
+  pesoDebt: PesoMaturities;
+  /** null si no hay ninguna cargada. */
+  lastAuction: AuctionReading | null;
+  /** Falta cargar un resultado más nuevo. */
+  auctionIssue: string | null;
   /** Lo que gana o pierde cada familia con el movimiento de un mes común. */
   impact: { families: readonly FamilyImpact[]; inputs: ShockInputs; nextIpcMonth: string };
   /** Dólar, banda y futuros. Vacía si no se puede dibujar la banda. */
@@ -138,6 +146,20 @@ export function OverviewPanel(props: OverviewPanelProps) {
             />
           )}
         </TopicPanel>
+        <PesoMaturitiesPanel
+          debt={props.pesoDebt}
+          onOpen={() => onOpen("tesoro")}
+          className={`@2xl:col-span-12 ${props.lastAuction ? "@4xl:col-span-7" : ""}`}
+        />
+        {props.lastAuction && (
+          <LastAuctionPanel
+            reading={props.lastAuction}
+            priceDate={props.priceDate}
+            issue={props.auctionIssue}
+            onOpen={() => onOpen("tesoro")}
+            className="@2xl:col-span-12 @4xl:col-span-5"
+          />
+        )}
         <ImpactPanel {...props.impact} onOpen={() => onOpen("bonos")} className="@2xl:col-span-12" />
         <TopicPanel {...topic("inflacion")} title="Inflación" empty="Faltan datos del IPC para mostrar.">
           <InflationPanelChart series={series} />

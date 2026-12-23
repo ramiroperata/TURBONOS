@@ -3,7 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { ActivityCard } from "@/components/macro/ActivityCard";
 import { AgendaCard } from "@/components/macro/AgendaCard";
-import { agendaIssue } from "@/components/macro/AgendaTable";
+import { agendaIssue, EXCHANGE } from "@/components/macro/AgendaTable";
 import { BandCard, FuturesVsBandCard, type FuturesOrigin } from "@/components/macro/BandCard";
 import { BaseFactorsCard } from "@/components/macro/BaseFactorsCard";
 import { BankDollarsCard } from "@/components/macro/BankDollarsCard";
@@ -21,6 +21,7 @@ import { MoneyMixCard } from "@/components/macro/MoneyMixCard";
 import { NetReservesBreakdownCard, NetReservesCard } from "@/components/macro/NetReservesCard";
 import { NominalSurpriseCard } from "@/components/macro/NominalSurpriseCard";
 import { SourceIssue } from "@/components/macro/parts";
+import { AuctionCutoffsCard, AuctionsCard, missingResultText, PesoBondsCard, PesoMaturitiesCard } from "@/components/macro/PesoDebtCards";
 import { PesosCard, PesosFactsCard } from "@/components/macro/PesosCard";
 import { PurchasesCard } from "@/components/macro/PurchasesCard";
 import { ReactionCards } from "@/components/macro/ReactionCards";
@@ -42,9 +43,11 @@ import { WideLiquidityCard } from "@/components/macro/WideLiquidityCard";
 import type { ShockContext } from "@/engine/bondShocks";
 import type { LiveCountryRisk } from "@/engine/curveAnalyticsEngine";
 import { createGlobalFromRem, valuateCatalog, type DiscountCurveResolver } from "@/engine/dcfEngine";
+import { computeFloatingMargins } from "@/engine/floatingMarginEngine";
 import { buildAgenda } from "@/engine/macro/agenda";
 import { buildAgendaRows } from "@/engine/macro/agendaRows";
 import { groupPayments, listPayments } from "@/engine/macro/payments";
+import { awaitingExchange, buildPesoMaturities, missingResults, readAuctions } from "@/engine/macro/pesoDebt";
 import { buildInflationPath, compareFuturesWithBand, createBandProjector, type BandInflation } from "@/engine/macro/bandProjection";
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
 import { buildBondImpact, defaultInputs, toShock, typicalMoves } from "@/engine/macro/bondImpact";
@@ -64,6 +67,9 @@ import { SECTORS } from "@/engine/macro/sectorDiffusion";
 import { latestSurprises } from "@/engine/macro/surprise";
 import outstandingArs from "@/data/outstanding_ars.json";
 import outstandingUsd from "@/data/outstanding_usd.json";
+import { ELECTION } from "@/data/macro/election";
+import cronograma from "@/data/macro/treasury_calendar.json";
+import treasuryAuctions from "@/data/treasury_auctions.json";
 import { getSessionElapsedAR } from "@/lib/calendarAR";
 import { formatNumberAR } from "@/lib/format";
 import { formatDateTimeAR, formatMonthName } from "@/lib/macro/formatMacro";
@@ -79,6 +85,7 @@ import type {
   QuoteQuality,
   RemDefaults,
   RofexFutureQuote,
+  TreasuryAuction,
   UsdPriceBasis,
   UstCurve,
 } from "@/types/turbonos";
@@ -185,6 +192,9 @@ const OUTSTANDING_VNO_M: Readonly<Record<string, number>> = {
   ...Object.fromEntries(Object.entries(outstandingArs.stocks).map(([ticker, { vnoM }]) => [ticker, vnoM])),
 };
 
+/** Hasta dónde se ven los vencimientos en pesos: dos años, para que entre lo que quedó después de la elección. */
+const PESO_DEBT_MONTHS = 24;
+
 /** Meses de la tabla de expectativas: hasta donde llegan los futuros. */
 const EXPECTATION_MONTHS = 12;
 
@@ -257,16 +267,25 @@ function MacroBoard({
   );
   // Este mes y el que viene: más adelante casi no hay pronósticos y la lista se hace larga.
   const agendaUntil = endOfMonthISO(shiftMonth(todayISO.slice(0, 7), 1));
+  const debtUntil = shiftMonth(todayISO.slice(0, 7), PESO_DEBT_MONTHS);
+  const payments = useMemo(
+    () => listPayments({ valuations: bonds.valuations, vnoM: OUTSTANDING_VNO_M, fromISO: todayISO, untilISO: endOfMonthISO(debtUntil) }),
+    [bonds.valuations, todayISO, debtUntil]
+  );
+  const pesoDebt = useMemo(
+    () => buildPesoMaturities({ payments, catalog: bonds.catalog, vnoM: OUTSTANDING_VNO_M, todayISO, untilMonth: debtUntil, electionISO: ELECTION.firstRound }),
+    [payments, bonds.catalog, todayISO, debtUntil]
+  );
   const agenda = useMemo(
     () =>
       buildAgendaRows({
         releases: buildAgenda({ events: board.calendar.events, series, marketInflation, fromISO: todayISO, untilISO: agendaUntil }),
         auctions: board.calendar.auctions.events,
-        payments: groupPayments(listPayments({ valuations: bonds.valuations, vnoM: OUTSTANDING_VNO_M, fromISO: todayISO, untilISO: agendaUntil })),
+        payments: groupPayments(payments.filter((p) => p.date <= agendaUntil)),
         closures: listMarketClosures(todayISO, agendaUntil),
         untilISO: agendaUntil,
       }),
-    [board.calendar, series, marketInflation, bonds.valuations, todayISO, agendaUntil]
+    [board.calendar, series, marketInflation, payments, todayISO, agendaUntil]
   );
 
   const { band, futureRows, assumptionText, alternative } = useMemo(() => {
@@ -359,6 +378,21 @@ function MacroBoard({
       }),
     [todayISO, bondValuations, bondMarket.quotes, bondMarket.updatedAt, futures, series, settlementISO]
   );
+  const auctions = useMemo(
+    () =>
+      readAuctions({
+        auctions: treasuryAuctions.auctions as TreasuryAuction[],
+        valuations: bondValuations,
+        margins: computeFloatingMargins(bondValuations.filter((v) => v.bond.type === "DUAL_CER_TAMAR"), bondMarket.rem, session),
+        electionISO: ELECTION.firstRound,
+      }),
+    [bondValuations, bondMarket.rem, session]
+  );
+  const auctionIssue = missingResultText(
+    missingResults({ auctions: auctions.map((a) => a.auction), planned: cronograma.auctions.map(([, date]) => date), todayISO })
+  );
+  const awaiting = awaitingExchange({ exchange: EXCHANGE, stocks: outstandingArs.stocks, payments });
+  const awaitingSoon = awaiting.filter((ticker) => payments.some((p) => p.ticker === ticker && p.date <= agendaUntil));
   const typical = useMemo(() => typicalMoves(series), [series]);
   const typicalInputs = useMemo(() => defaultInputs(typical), [typical]);
   const typicalImpact = useMemo(
@@ -423,7 +457,7 @@ function MacroBoard({
   const renderTopic: Record<MacroTopicId, () => ReactNode> = {
     proximos: () => (
       <>
-        <AgendaCard rows={agenda} calendar={board.calendar} todayISO={todayISO} untilISO={agendaUntil} className={wide} />
+        <AgendaCard rows={agenda} calendar={board.calendar} todayISO={todayISO} untilISO={agendaUntil} awaiting={awaitingSoon} className={wide} />
         <SurprisesCard
           series={series}
           issue={describeSourceIssue(board, ["inflacion-mensual", "ipc-nucleo", "exportaciones", "importaciones", "rem-inflacion"])}
@@ -496,6 +530,21 @@ function MacroBoard({
           issue={describeSourceIssue(board, ["dolar-oficial", "banda-techo"])}
           className={full}
         />
+      </>
+    ),
+    tesoro: () => (
+      <>
+        <PesoMaturitiesCard
+          debt={pesoDebt}
+          cash={series["tesoro-pesos"].at(-1) ?? null}
+          stockDate={outstandingArs._metadata.through}
+          awaiting={awaiting}
+          issue={describeSourceIssue(board, ["tesoro-pesos"])}
+          className={wide}
+        />
+        <AuctionsCard auctions={auctions} calendar={board.calendar} untilISO={agendaUntil} issue={auctionIssue} className={narrow} />
+        <PesoBondsCard debt={pesoDebt} className={wide} />
+        <AuctionCutoffsCard auctions={auctions} priceDate={session} className={narrow} />
       </>
     ),
     reservas: () => (
@@ -657,6 +706,9 @@ function MacroBoard({
     panels,
     election,
     priceDate: session,
+    pesoDebt,
+    lastAuction: auctions[0] ?? null,
+    auctionIssue,
     impact: { families: typicalImpact, inputs: typicalInputs, nextIpcMonth },
     bandRows,
     futuresDate,
