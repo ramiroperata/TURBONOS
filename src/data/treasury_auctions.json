@@ -1,7 +1,8 @@
 {
   "_metadata": {
-    "description": "Últimas 3 licitaciones de referencia de la Secretaría de Finanzas (valores públicos redondeados en billones de ARS).",
-    "source": "Secretaría de Finanzas / MECON (datos de referencia)"
+    "description": "Últimas 3 licitaciones por efectivo de la Secretaría de Finanzas, en billones de ARS de valor efectivo (los instrumentos en dólares, al A3500 del comunicado). cutoffRatePct es la TIREA del comunicado; en los duales, la de la pata CER o dólar linked.",
+    "source": "Comunicados de resultados de la Secretaría de Finanzas (sourceUrl de cada una)",
+    "maturing": "El comunicado no trae los vencimientos: maturingBillionsArs = adjudicado / rollover informado por la Secretaría de Finanzas (91,28%, 104,87% y 103,07%), tomado de la prensa que reproduce su anuncio."
   },
   "auctions": [
     {
@@ -9,9 +10,10 @@
       "date": "2026-12-11",
       "settlementDate": "2026-12-15",
       "label": "11 dic 2026",
-      "offeredBillionsArs": 14.54,
+      "offeredBillionsArs": 14.53,
       "awardedBillionsArs": 13.59,
-      "maturingBillionsArs": 14.93,
+      "maturingBillionsArs": 14.89,
+      "sourceUrl": "https://www.argentina.gob.ar/noticias/resultado-de-la-licitacion-por-efectivo-de-instrumentos-del-tesoro-nacional-denominados-19",
       "instruments": [
         { "ticker": "S16A7", "maturityDate": "2027-04-16", "family": "FIXED", "awardedBillionsArs": 3.72, "cutoffRatePct": 32.3, "cutoffRateType": "TEA", "isNew": true },
         { "ticker": "S31G7", "maturityDate": "2027-08-31", "family": "FIXED", "awardedBillionsArs": 1.86, "cutoffRatePct": 36.07, "cutoffRateType": "TEA", "isNew": true },
@@ -24,37 +26,41 @@
       ]
     },
     {
-      "id": "lic-2026-11-27",
-      "date": "2026-11-27",
-      "settlementDate": "2026-12-01",
-      "label": "27 nov 2026",
-      "offeredBillionsArs": 11.82,
-      "awardedBillionsArs": 10.45,
-      "maturingBillionsArs": 9.85,
+      "id": "lic-2026-11-26",
+      "date": "2026-11-26",
+      "settlementDate": "2026-11-30",
+      "label": "26 nov 2026",
+      "offeredBillionsArs": 29.16,
+      "awardedBillionsArs": 26.71,
+      "maturingBillionsArs": 25.47,
+      "sourceUrl": "https://www.argentina.gob.ar/noticias/resultado-de-la-licitacion-por-efectivo-de-instrumentos-del-tesoro-nacional-denominados-18",
       "instruments": [
-        { "ticker": "S29E7", "maturityDate": "2027-01-29", "family": "FIXED", "awardedBillionsArs": 2.95, "cutoffRatePct": 28.4, "cutoffRateType": "TEA" },
-        { "ticker": "T30J7", "maturityDate": "2027-06-30", "family": "FIXED", "awardedBillionsArs": 2.4, "cutoffRatePct": 31.8, "cutoffRateType": "TEA" },
-        { "ticker": "TZXM7", "maturityDate": "2027-03-31", "family": "CER", "awardedBillionsArs": 1.65, "cutoffRatePct": 5.15, "cutoffRateType": "REAL" },
-        { "ticker": "TZX27", "maturityDate": "2027-06-30", "family": "CER", "awardedBillionsArs": 1.9, "cutoffRatePct": 6.45, "cutoffRateType": "REAL" },
-        { "ticker": "TMF27", "maturityDate": "2027-02-26", "family": "TAMAR", "awardedBillionsArs": 0.95, "cutoffRatePct": 31.2, "cutoffRateType": "TEA" },
-        { "ticker": "D12M7", "maturityDate": "2027-03-12", "family": "DOLLAR_LINKED", "awardedBillionsArs": 0.6, "cutoffRatePct": 4.85, "cutoffRateType": "USD_DL" }
+        { "ticker": "S16F7", "maturityDate": "2027-02-16", "family": "FIXED", "awardedBillionsArs": 7.0, "cutoffRatePct": 29.84, "cutoffRateType": "TEA", "isNew": true },
+        { "ticker": "S16L7", "maturityDate": "2027-07-16", "family": "FIXED", "awardedBillionsArs": 3.8, "cutoffRatePct": 34.49, "cutoffRateType": "TEA", "isNew": true },
+        { "ticker": "TZXY7", "maturityDate": "2027-05-31", "family": "CER", "awardedBillionsArs": 1.05, "cutoffRatePct": 4.92, "cutoffRateType": "REAL" },
+        { "ticker": "TZX28", "maturityDate": "2028-06-30", "family": "CER", "awardedBillionsArs": 5.72, "cutoffRatePct": 12.41, "cutoffRateType": "REAL" },
+        { "ticker": "M10Y7", "maturityDate": "2027-05-10", "family": "TAMAR", "awardedBillionsArs": 6.1, "cutoffRatePct": 31.43, "cutoffRateType": "TEA", "isNew": true },
+        { "ticker": "TMVE8", "maturityDate": "2028-01-31", "family": "DOLLAR_LINKED", "awardedBillionsArs": 1.55, "cutoffRatePct": 7.61, "cutoffRateType": "USD_DL" },
+        { "ticker": "D12M7", "maturityDate": "2027-03-12", "family": "DOLLAR_LINKED", "awardedBillionsArs": 0.5, "cutoffRatePct": 5.42, "cutoffRateType": "USD_DL", "isNew": true },
+        { "ticker": "D10Y7", "maturityDate": "2027-05-10", "family": "DOLLAR_LINKED", "awardedBillionsArs": 1.0, "cutoffRatePct": 5.46, "cutoffRateType": "USD_DL" }
       ]
     },
     {
-      "id": "lic-2026-11-12",
-      "date": "2026-11-12",
-      "settlementDate": "2026-11-17",
-      "label": "12 nov 2026",
-      "offeredBillionsArs": 9.9,
-      "awardedBillionsArs": 8.64,
-      "maturingBillionsArs": 8.2,
+      "id": "lic-2026-11-11",
+      "date": "2026-11-11",
+      "settlementDate": "2026-11-13",
+      "label": "11 nov 2026",
+      "offeredBillionsArs": 11.6,
+      "awardedBillionsArs": 8.87,
+      "maturingBillionsArs": 8.6,
+      "sourceUrl": "https://www.argentina.gob.ar/noticias/resultado-de-la-licitacion-por-efectivo-de-instrumentos-del-tesoro-nacional-denominados-17",
+      "rolloverNote": "según Finanzas, no cuenta los pagos de TX26 y TX28. Con ellos, cerca de 84% (Infobae, 11/11/2026).",
       "instruments": [
-        { "ticker": "T15E7", "maturityDate": "2027-01-15", "family": "FIXED", "awardedBillionsArs": 2.15, "cutoffRatePct": 27.6, "cutoffRateType": "TEA" },
-        { "ticker": "T30A7", "maturityDate": "2027-04-30", "family": "FIXED", "awardedBillionsArs": 1.88, "cutoffRatePct": 30.2, "cutoffRateType": "TEA" },
-        { "ticker": "S16L7", "maturityDate": "2027-07-16", "family": "FIXED", "awardedBillionsArs": 1.4, "cutoffRatePct": 32.5, "cutoffRateType": "TEA" },
-        { "ticker": "TZXD7", "maturityDate": "2027-12-15", "family": "CER", "awardedBillionsArs": 1.71, "cutoffRatePct": 7.65, "cutoffRateType": "REAL" },
-        { "ticker": "M10Y7", "maturityDate": "2027-05-10", "family": "TAMAR", "awardedBillionsArs": 0.88, "cutoffRatePct": 32.9, "cutoffRateType": "TEA" },
-        { "ticker": "TZV27", "maturityDate": "2027-06-30", "family": "DOLLAR_LINKED", "awardedBillionsArs": 0.62, "cutoffRatePct": 6.1, "cutoffRateType": "USD_DL" }
+        { "ticker": "S29E7", "maturityDate": "2027-01-29", "family": "FIXED", "awardedBillionsArs": 2.15, "cutoffRatePct": 28.08, "cutoffRateType": "TEA" },
+        { "ticker": "T30J7", "maturityDate": "2027-06-30", "family": "FIXED", "awardedBillionsArs": 1.62, "cutoffRatePct": 30.36, "cutoffRateType": "TEA" },
+        { "ticker": "TZX28", "maturityDate": "2028-06-30", "family": "CER", "awardedBillionsArs": 0.41, "cutoffRatePct": 10.5, "cutoffRateType": "REAL" },
+        { "ticker": "M30A7", "maturityDate": "2027-04-30", "family": "TAMAR", "awardedBillionsArs": 3.51, "cutoffRatePct": 29.87, "cutoffRateType": "TEA", "isNew": true },
+        { "ticker": "D15E7", "maturityDate": "2027-01-15", "family": "DOLLAR_LINKED", "awardedBillionsArs": 1.18, "cutoffRatePct": 4.77, "cutoffRateType": "USD_DL" }
       ]
     }
   ]
