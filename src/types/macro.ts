@@ -4,14 +4,16 @@ import type { MacroSeriesId } from "@/data/macro/catalog";
 export type MacroPoint = [date: string, value: number];
 
 /** Archivos con varias series adentro. Se bajan enteros, y sólo si cambiaron. */
-export type MacroFileId = "indec-ipc" | "indec-emae" | "indec-ica" | "bcra-rem";
+export type MacroFileId = "indec-ipc" | "indec-emae" | "indec-ica" | "bcra-rem" | "bcra-planilla";
 
-export type MacroSourceId = "bcra" | "argentinadatos" | MacroFileId;
+/** bcra: estadísticas monetarias. bcra-cambio: cotizaciones de monedas. */
+export type MacroSourceId = "bcra" | "bcra-cambio" | "argentinadatos" | MacroFileId;
 
 export type MacroUnit =
   | "USD_M"
   | "ARS_M"
   | "ARS_PER_USD"
+  | "CNY_PER_USD"
   | "TNA_PCT"
   | "PCT"
   | "BPS"
@@ -49,7 +51,7 @@ export type ReleaseId =
 export interface MacroSeriesDef {
   id: string;
   source: MacroSourceId;
-  /** Número de variable en la API del BCRA, índice en ArgentinaDatos o serie adentro del archivo. */
+  /** Número de variable en la API del BCRA, moneda, índice en ArgentinaDatos o serie adentro del archivo. */
   sourceKey: string;
   /** Otra fuente del mismo dato: completa lo que la principal no trae y la reemplaza si se cae. */
   backup?: { source: "bcra"; sourceKey: string };
@@ -93,7 +95,7 @@ export interface MacroSeriesPayload {
   points: MacroPoint[];
   /** vivo: lo confirmó la fuente en la última consulta. guardado: último dato bueno. */
   origin: "vivo" | "guardado" | "sin datos";
-  /** Última vez que la fuente confirmó estos puntos. */
+  /** Última vez que la fuente confirmó estos puntos. null si nunca, aunque haya datos cargados en el repositorio. */
   checkedAt: string | null;
   /** Por qué no es vivo. */
   error: string | null;

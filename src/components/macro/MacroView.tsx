@@ -9,9 +9,13 @@ import { CountryRiskCard } from "@/components/macro/CountryRiskCard";
 import { DivisionsCard, InflationCard } from "@/components/macro/InflationCard";
 import { MacroSkeleton } from "@/components/macro/MacroSkeleton";
 import { OverviewPanel } from "@/components/macro/OverviewPanel";
+import { DivisionMomentumCard, MomentumCard } from "@/components/macro/MomentumCard";
+import { MoneyMixCard } from "@/components/macro/MoneyMixCard";
+import { NetReservesBreakdownCard, NetReservesCard } from "@/components/macro/NetReservesCard";
 import { SourceIssue } from "@/components/macro/parts";
 import { PesosCard, PesosFactsCard } from "@/components/macro/PesosCard";
 import { PurchasesCard } from "@/components/macro/PurchasesCard";
+import { RealRateCard } from "@/components/macro/RealRateCard";
 import { ReservesBridgeCard } from "@/components/macro/ReservesBridgeCard";
 import { seriesRowId, type MacroTopicId } from "@/components/macro/sections";
 import { SeriesCard } from "@/components/macro/SeriesCard";
@@ -24,6 +28,7 @@ import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/mac
 import { buildBandRows } from "@/engine/macro/chartRows";
 import { buildExpectations } from "@/engine/macro/expectations";
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
+import { readNetReserves } from "@/engine/macro/netReserves";
 import { buildMarketRows, OVERVIEW_SERIES, type CaucionQuote, type LiveFx } from "@/engine/macro/overview";
 import { buildPanels } from "@/engine/macro/panels";
 import { lastOnOrBefore, oneYearBefore, withNewer } from "@/engine/macro/points";
@@ -198,6 +203,10 @@ function MacroBoard({
     };
   }, [series, futures, marketInflation, remInflation, todayISO]);
 
+  const netReserves = useMemo(() => readNetReserves(series), [series]);
+  const nextTemplate = board.calendar.events.find(
+    (e) => e.release === "planilla-reservas" && e.period > (netReserves?.official.date.slice(0, 7) ?? "") && e.date >= todayISO
+  );
   const expectations = useMemo(
     () =>
       buildExpectations({
@@ -292,6 +301,13 @@ function MacroBoard({
     ),
     reservas: () => (
       <>
+        <NetReservesCard
+          reading={netReserves}
+          nextTemplate={nextTemplate ?? null}
+          issue={describeSourceIssue(board, ["reservas-netas", "reservas", "encajes-dolares", "tesoro-dolares", "dolar-oficial", "yuan"])}
+          className={wide}
+        />
+        <NetReservesBreakdownCard reading={netReserves} issue={describeSourceIssue(board, ["reservas-netas"])} className={narrow} />
         <ReservesBridgeCard
           series={series}
           issue={describeSourceIssue(board, [
@@ -323,6 +339,19 @@ function MacroBoard({
             className="flex-1"
           />
         </div>
+        <RealRateCard
+          series={series}
+          caucion={shortTerm}
+          marketInflation={marketInflation}
+          todayISO={todayISO}
+          issue={describeSourceIssue(board, ["tamar", "plazo-fijo-tasa", "rem-inflacion", "inflacion-mensual", "dolar-oficial"])}
+          className={wide}
+        />
+        <MoneyMixCard
+          series={series}
+          issue={describeSourceIssue(board, ["m2-transaccional", "billetes-publico", "depositos-privados-pesos", "plazo-fijo-privado", "plazo-fijo-uva", "ipc-indice"])}
+          className={narrow}
+        />
       </>
     ),
     inflacion: () => (
@@ -333,6 +362,8 @@ function MacroBoard({
           className={wide}
         />
         <DivisionsCard series={series} issue={describeSourceIssue(board, ["ipc-alimentos", "ipc-bienes", "ipc-servicios"])} className={narrow} />
+        <MomentumCard series={series} issue={describeSourceIssue(board, ["ipc-nucleo-indice", "ipc-indice"])} className={wide} />
+        <DivisionMomentumCard series={series} issue={describeSourceIssue(board, ["ipc-alimentos"])} className={narrow} />
       </>
     ),
     comercio: () => (

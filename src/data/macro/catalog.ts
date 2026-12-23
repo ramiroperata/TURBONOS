@@ -1,5 +1,9 @@
 import type { MacroFileId, MacroSeriesDef } from "@/types/macro";
 
+/** La planilla de reservas es un PDF por mes (YYYY-MM). */
+export const reservesTemplateUrl = (month: string) =>
+  `https://www.bcra.gob.ar/archivos/Pdfs/PublicacionesEstadisticas/itemp${month.slice(5, 7)}${month.slice(2, 4)}.pdf`;
+
 /** Archivos del INDEC y del BCRA que traen varias series cada uno. */
 export const MACRO_FILES: Record<MacroFileId, { name: string; url: string }> = {
   "indec-ipc": {
@@ -17,6 +21,10 @@ export const MACRO_FILES: Record<MacroFileId, { name: string; url: string }> = {
   "bcra-rem": {
     name: "BCRA, historia del REM",
     url: "https://www.bcra.gob.ar/archivos/Pdfs/PublicacionesEstadisticas/informes/relevamiento-expectativas-mercado-historico.xlsx",
+  },
+  "bcra-planilla": {
+    name: "BCRA, planilla de reservas y liquidez en moneda extranjera",
+    url: reservesTemplateUrl("2026-10"),
   },
 };
 
@@ -265,7 +273,7 @@ export const MACRO_SERIES = [
     normalLag: 2,
     allowsNonPositive: false,
     publishedAhead: false,
-    onBoard: false,
+    onBoard: true,
     definition: "Efectivo en poder del público, sin contar el que está en los bancos.",
   },
   {
@@ -293,8 +301,50 @@ export const MACRO_SERIES = [
     normalLag: 3,
     allowsNonPositive: false,
     publishedAhead: false,
-    onBoard: false,
+    onBoard: true,
     definition: "Billetes en la calle, cuentas corrientes y cajas de ahorro privadas, sin las cuentas remuneradas de empresas.",
+  },
+  {
+    id: "depositos-privados-pesos",
+    source: "bcra",
+    sourceKey: "100",
+    label: "Depósitos privados en pesos",
+    group: "Pesos",
+    unit: "ARS_M",
+    frequency: "D",
+    normalLag: 3,
+    allowsNonPositive: false,
+    publishedAhead: false,
+    onBoard: true,
+    definition: "Todos los depósitos en pesos de personas y empresas. Con los billetes en la calle forman el M3 privado.",
+  },
+  {
+    id: "plazo-fijo-privado",
+    source: "bcra",
+    sourceKey: "96",
+    label: "Plazos fijos privados",
+    group: "Pesos",
+    unit: "ARS_M",
+    frequency: "D",
+    normalLag: 3,
+    allowsNonPositive: false,
+    publishedAhead: false,
+    onBoard: true,
+    definition: "Plazos fijos en pesos de personas y empresas, sin los que ajustan por CER o UVA.",
+  },
+  {
+    id: "plazo-fijo-uva",
+    source: "bcra",
+    sourceKey: "97",
+    label: "Plazos fijos privados CER y UVA",
+    group: "Pesos",
+    unit: "ARS_M",
+    frequency: "D",
+    normalLag: 3,
+    allowsNonPositive: false,
+    publishedAhead: false,
+    onBoard: true,
+    definition: "Plazos fijos de personas y empresas que ajustan por inflación.",
   },
   {
     id: "baibar",
@@ -337,6 +387,20 @@ export const MACRO_SERIES = [
     publishedAhead: false,
     onBoard: true,
     definition: "Tasa de los plazos fijos mayoristas en pesos, a 30-35 días.",
+  },
+  {
+    id: "plazo-fijo-tasa",
+    source: "bcra",
+    sourceKey: "12",
+    label: "Tasa de plazo fijo a 30 días",
+    group: "Tasas",
+    unit: "TNA_PCT",
+    frequency: "D",
+    normalLag: 1,
+    allowsNonPositive: false,
+    publishedAhead: false,
+    onBoard: true,
+    definition: "Promedio de lo que pagan los bancos por los plazos fijos en pesos a 30 días, de todos los montos.",
   },
   {
     id: "repo-terceros-monto",
@@ -949,6 +1013,155 @@ export const MACRO_SERIES = [
     onBoard: true,
     definition: "Lo que cada encuesta esperaba para los 12 meses siguientes. La fecha es la de la encuesta.",
   },
+  {
+    id: "yuan",
+    source: "bcra-cambio",
+    sourceKey: "CNY",
+    label: "Yuanes por dólar",
+    group: "Dólar",
+    unit: "CNY_PER_USD",
+    frequency: "D",
+    normalLag: 0,
+    allowsNonPositive: false,
+    publishedAhead: false,
+    onBoard: true,
+    definition: "Cotización del yuan que publica el BCRA. El swap con China está en yuanes: su valor en dólares cambia con ella.",
+  },
+  {
+    id: "reservas-netas",
+    source: "bcra-planilla",
+    sourceKey: "netas",
+    label: "Reservas netas",
+    group: "Reservas",
+    unit: "USD_M",
+    frequency: "M",
+    normalLag: 23,
+    allowsNonPositive: true,
+    publishedAhead: false,
+    release: "planilla-reservas",
+    onBoard: true,
+    definition: "Brutas menos encajes, swap con China, REPO, organismos y otras cuentas que vencen en 12 meses. Cuenta de TURBONOS con la planilla mensual del BCRA.",
+  },
+  {
+    id: "reservas-supernetas",
+    source: "bcra-planilla",
+    sourceKey: "supernetas",
+    label: "Reservas supernetas",
+    group: "Reservas",
+    unit: "USD_M",
+    frequency: "M",
+    normalLag: 23,
+    allowsNonPositive: true,
+    publishedAhead: false,
+    release: "planilla-reservas",
+    onBoard: true,
+    definition: "Netas menos los dólares del Tesoro en el BCRA y el BOPREAL que vence en 12 meses. Cuenta de TURBONOS con la planilla mensual del BCRA.",
+  },
+  {
+    id: "planilla-brutas",
+    source: "bcra-planilla",
+    sourceKey: "brutas",
+    label: "Planilla: reservas brutas",
+    group: "Reservas",
+    unit: "USD_M",
+    frequency: "M",
+    normalLag: 23,
+    allowsNonPositive: false,
+    publishedAhead: false,
+    release: "planilla-reservas",
+    onBoard: true,
+    definition: "Activos de reserva oficiales a fin de mes.",
+  },
+  {
+    id: "planilla-encajes",
+    source: "bcra-planilla",
+    sourceKey: "encajes",
+    label: "Planilla: encajes en dólares",
+    group: "Reservas",
+    unit: "USD_M",
+    frequency: "M",
+    normalLag: 23,
+    allowsNonPositive: false,
+    publishedAhead: false,
+    release: "planilla-reservas",
+    onBoard: true,
+    definition: "Cuentas de los bancos en moneda extranjera en el BCRA, a fin de mes.",
+  },
+  {
+    id: "planilla-swap",
+    source: "bcra-planilla",
+    sourceKey: "swap",
+    label: "Planilla: swap con China",
+    group: "Reservas",
+    unit: "USD_M",
+    frequency: "M",
+    normalLag: 23,
+    allowsNonPositive: false,
+    publishedAhead: false,
+    release: "planilla-reservas",
+    onBoard: true,
+    definition: "Punta a término de los swaps de monedas. En octubre y noviembre de 2025 incluye otro swap, además del de China.",
+  },
+  {
+    id: "planilla-repo",
+    source: "bcra-planilla",
+    sourceKey: "repo",
+    label: "Planilla: REPO y organismos",
+    group: "Reservas",
+    unit: "USD_M",
+    frequency: "M",
+    normalLag: 23,
+    allowsNonPositive: true,
+    publishedAhead: false,
+    release: "planilla-reservas",
+    onBoard: true,
+    definition: "REPO con bancos del exterior y préstamos de organismos que el BCRA tiene que devolver en 12 meses.",
+  },
+  {
+    id: "planilla-otras",
+    source: "bcra-planilla",
+    sourceKey: "otras",
+    label: "Planilla: otras cuentas",
+    group: "Reservas",
+    unit: "USD_M",
+    frequency: "M",
+    normalLag: 23,
+    allowsNonPositive: true,
+    publishedAhead: false,
+    release: "planilla-reservas",
+    onBoard: true,
+    definition: "Cheques, certificados y otras obligaciones en moneda extranjera que detalla la nota (c).",
+  },
+  {
+    id: "planilla-tesoro",
+    source: "bcra-planilla",
+    sourceKey: "tesoro",
+    label: "Planilla: dólares del Tesoro",
+    group: "Reservas",
+    unit: "USD_M",
+    frequency: "M",
+    normalLag: 23,
+    allowsNonPositive: false,
+    publishedAhead: false,
+    release: "planilla-reservas",
+    onBoard: true,
+    definition: "Depósitos del Gobierno en moneda extranjera en el BCRA, a fin de mes.",
+  },
+  {
+    id: "planilla-bopreal",
+    source: "bcra-planilla",
+    sourceKey: "bopreal",
+    label: "Planilla: BOPREAL a 12 meses",
+    group: "Reservas",
+    unit: "USD_M",
+    frequency: "M",
+    normalLag: 23,
+    allowsNonPositive: true,
+    publishedAhead: false,
+    release: "planilla-reservas",
+    onBoard: true,
+    definition: "Capital e intereses que vencen en 12 meses. La planilla no lo nombra: es lo que queda del renglón II.1 después de restar lo que detalla la nota (c).",
+  },
 ] as const satisfies readonly MacroSeriesDef[];
 
 export type MacroSeriesId = (typeof MACRO_SERIES)[number]["id"];
@@ -962,11 +1175,15 @@ export function getMacroSeriesDef(id: string): MacroCatalogEntry | null {
   return BY_ID.get(id) ?? null;
 }
 
-/** Dirección pública donde se puede controlar el dato. */
-export function getMacroSourceInfo(def: MacroCatalogEntry): { name: string; url: string } {
+/** Dirección pública donde se puede controlar el dato. `date` es la del último, para lo que sale en un archivo por mes. */
+export function getMacroSourceInfo(def: MacroCatalogEntry, date?: string): { name: string; url: string } {
   switch (def.source) {
     case "bcra":
       return { name: `BCRA, serie ${def.sourceKey}`, url: `https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/${def.sourceKey}` };
+    case "bcra-cambio":
+      return { name: "BCRA, cotizaciones", url: `https://api.bcra.gob.ar/estadisticascambiarias/v1.0/Cotizaciones/${def.sourceKey}` };
+    case "bcra-planilla":
+      return { ...MACRO_FILES[def.source], ...(date ? { url: reservesTemplateUrl(date.slice(0, 7)) } : {}) };
     case "argentinadatos":
       return { name: "ArgentinaDatos", url: `https://api.argentinadatos.com/v1/finanzas/indices/${def.sourceKey}/ultimo` };
     default:

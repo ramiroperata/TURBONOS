@@ -1,6 +1,8 @@
 import type { MacroCatalogEntry } from "@/data/macro/catalog";
+import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { fetchIndexPoints } from "@/lib/macro/sources/argentinaDatos";
 import { fetchBcraPoints } from "@/lib/macro/sources/bcra";
+import { fetchCurrencyPoints } from "@/lib/macro/sources/bcraExchange";
 import { fetchMacroFile, isFileSource, pointsFromFile } from "@/lib/macro/sources/macroFiles";
 import { SourceBreaker, SourceError } from "@/lib/macro/sources/sourceFetch";
 import type { MacroPoint } from "@/types/macro";
@@ -12,6 +14,9 @@ import type { MacroPoint } from "@/types/macro";
 export async function fetchSeriesHistory(def: MacroCatalogEntry): Promise<MacroPoint[]> {
   const breaker = new SourceBreaker();
   if (def.source === "argentinadatos") return fetchIndexPoints(def.sourceKey, breaker);
+  if (def.source === "bcra-cambio") {
+    return fetchCurrencyPoints(def.sourceKey, { desde: "1900-01-01", hasta: getTodayBuenosAiresISO(), revalidateSec: 0 }, breaker);
+  }
   if (!isFileSource(def.source)) return fetchFromBcra(def.sourceKey, def, breaker);
 
   const [file, backup] = await Promise.allSettled([

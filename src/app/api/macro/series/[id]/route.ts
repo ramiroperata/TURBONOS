@@ -32,7 +32,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/macro/series
     }
     const { label, unit, frequency, definition } = def;
     return Response.json(
-      { id: def.id, label, unit, frequency, definition, source: getMacroSourceInfo(def), points },
+      { id: def.id, label, unit, frequency, definition, source: getMacroSourceInfo(def, points.at(-1)![0]), points },
       { headers }
     );
   } catch (err) {

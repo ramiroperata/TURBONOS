@@ -1,5 +1,6 @@
 import type { BandInflation } from "@/engine/macro/bandProjection";
 import { shiftMonth } from "@/engine/macro/months";
+import { realRatePct } from "@/engine/macro/realRate";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { computeRofexCurveMetrics } from "@/engine/syntheticsEngine";
 import { DAYS_PER_MONTH } from "@/lib/dayCount";
@@ -28,8 +29,7 @@ export interface ExpectationMonth {
 }
 
 /** Lo que queda de una tasa mensual después de otra. */
-const net = (rate: number | null, by: number | null) =>
-  rate === null || by === null ? null : ((1 + rate / 100) / (1 + by / 100) - 1) * 100;
+const net = (rate: number | null, by: number | null) => (rate === null || by === null ? null : realRatePct(rate, by));
 
 /**
  * Qué descuenta el mercado mes a mes. La tasa fija se mide entre los mismos días que el dólar futuro

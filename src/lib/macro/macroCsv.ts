@@ -5,6 +5,7 @@ const UNIT_SUFFIX: Record<MacroUnit, string> = {
   USD_M: "usd_millones",
   ARS_M: "ars_millones",
   ARS_PER_USD: "ars_por_usd",
+  CNY_PER_USD: "cny_por_usd",
   TNA_PCT: "tna_pct",
   PCT: "pct",
   BPS: "pb",

@@ -195,7 +195,7 @@ function SeriesName({ status, isOpen, onToggle }: { status: SeriesStatus; isOpen
 }
 
 function SeriesDetail({ status: { def, payload, freshness } }: { status: SeriesStatus }) {
-  const source = getMacroSourceInfo(def);
+  const source = getMacroSourceInfo(def, freshness.latest?.[0]);
   return (
     <div id={detailId(def.id)} className="max-w-[70ch] space-y-1.5 pl-5 leading-snug">
       <p>{def.definition}</p>

@@ -68,6 +68,8 @@ export function formatMacroValue(value: number, unit: MacroUnit, { short = false
         : `${sign(value)}$${NBSP}${formatNumberAR(abs, 0)}${NBSP}M`;
     case "ARS_PER_USD":
       return `$${NBSP}${formatNumberAR(value, 2)}`;
+    case "CNY_PER_USD":
+      return formatNumberAR(value, 4);
     case "TNA_PCT":
       return `${formatNumberAR(value, 2)}%`;
     case "PCT":
@@ -96,6 +98,8 @@ export function formatMacroChange(from: number, to: number, unit: MacroUnit): st
         : `${signed(digits(0))} M`;
     case "ARS_PER_USD":
       return signed(digits(2));
+    case "CNY_PER_USD":
+      return signed(digits(4));
     case "TNA_PCT":
       return `${signed(digits(2))} pp`;
     case "PCT":

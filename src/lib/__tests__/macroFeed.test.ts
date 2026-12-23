@@ -166,7 +166,7 @@ describe("tablero macro", () => {
       expect(board.series[id].origin, id).toBe("vivo");
       if (onBoard) expect(board.series[id].points, id).toEqual(sources.data[id].filter(([d]) => d >= boardStartISO("2026-12-22", frequency)));
     }
-    expect(board.series["billetes-publico"].points).toEqual([["2026-12-18", 100]]);
+    expect(board.series["cuentas-corrientes-bancos"].points).toEqual([["2026-12-18", 100]]);
     // Dos páginas del listado y una historia por serie del tablero.
     expect(sources.calls.filter((c) => c.includes("monetarias?"))).toHaveLength(2);
     expect(sources.calls.filter((c) => c.includes("monetarias/"))).toHaveLength(MACRO_CATALOG.filter((d) => d.source === "bcra" && d.onBoard).length);
@@ -227,6 +227,23 @@ describe("tablero macro", () => {
     expect(sources.calls.filter((c) => c.includes("monetarias")).length).toBeLessThan(40);
   });
 
+  it("una serie que se suma al tablero guarda su historia aunque no haya un dato nuevo", async () => {
+    createMacroSources();
+    const backend = memoryBackend();
+    const load = () => createMacroFeed({ now: () => NIGHT, backend: () => backend }).load();
+    await (await load()).novelties!.save();
+    // Así quedaba guardada mientras no se mostraba: sólo con el último dato.
+    const full = JSON.parse(backend.series["m2-transaccional"]) as { points: unknown[] };
+    expect(full.points.length).toBeGreaterThan(200);
+    backend.series["m2-transaccional"] = JSON.stringify({ ...full, points: full.points.slice(-1) });
+
+    const { novelties } = await load();
+    expect(novelties).toMatchObject({ newPoints: 0, correctedPoints: 0 });
+    await novelties!.save();
+    expect(JSON.parse(backend.series["m2-transaccional"]).points).toEqual(full.points);
+    expect(backend.versions).toEqual({});
+  });
+
   it("sin Redis usa lo que la instancia ya había leído", async () => {
     const sources = createMacroSources();
     let now = NIGHT.getTime();
@@ -244,10 +261,14 @@ describe("tablero macro", () => {
   it("sin nada guardado dice que no hay datos: nunca un cero", async () => {
     createMacroSources().down = true;
     const { board } = await createMacroFeed({ now: () => NIGHT, backend: memoryBackend }).load();
-    for (const { id } of MACRO_CATALOG) {
-      expect(board.series[id]).toMatchObject({ points: [], origin: "sin datos", checkedAt: null });
+    for (const { id, source } of MACRO_CATALOG) {
+      expect(board.series[id].checkedAt, id).toBeNull();
       expect(board.series[id].error).toMatch(/no responde$/);
+      // Las planillas de reservas tienen su historia en el repositorio.
+      if (source !== "bcra-planilla") expect(board.series[id]).toMatchObject({ points: [], origin: "sin datos" });
+      else expect(board.series[id].origin).toBe("guardado");
     }
+    expect(board.series["reservas-netas"].points.at(-1)).toEqual(["2026-10-31", 11478.21]);
   });
 
   it("la falla de una serie no toca a las demás", async () => {
@@ -266,7 +287,7 @@ describe("tablero macro", () => {
     const { board } = await createMacroFeed({ now: () => NIGHT, backend: memoryBackend }).load();
     expect(board.series.reservas.origin).toBe("vivo");
     expect(sources.calls).toContain("/estadisticas/v4.0/monetarias/1?desde=2025-10-01&hasta=2026-12-22&limit=3000");
-    expect(board.series["billetes-publico"].origin).toBe("sin datos");
+    expect(board.series["cuentas-corrientes-bancos"].origin).toBe("sin datos");
   });
 
   it("si el listado trae una corrección del último dato, manda sobre la historia en caché", async () => {

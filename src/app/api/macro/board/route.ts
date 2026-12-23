@@ -17,7 +17,8 @@ async function handleGet(): Promise<Response> {
       }
     });
   }
-  const hasData = Object.values(board.series).some((s) => s.points.length > 0);
+  // Con sólo lo que viene cargado en el repositorio no alcanza para mostrar la vista.
+  const hasData = Object.values(board.series).some((s) => s.checkedAt !== null);
   return Response.json(board, {
     status: hasData ? 200 : 503,
     headers: {

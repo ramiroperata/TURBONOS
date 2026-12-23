@@ -14,6 +14,7 @@ import { buenosAiresTime, macroTtlMs, msUntilReleaseCheck } from "@/lib/macro/pu
 import { loadReleaseCalendar } from "@/lib/macro/releaseCalendar";
 import { fetchIndexPoints } from "@/lib/macro/sources/argentinaDatos";
 import { fetchBcraListing, fetchBcraPoints, type BcraListing } from "@/lib/macro/sources/bcra";
+import { fetchCurrencyPoints } from "@/lib/macro/sources/bcraExchange";
 import {
   fetchMacroFile,
   fileHost,
@@ -23,6 +24,7 @@ import {
   seriesInFile,
   type MacroFileAnswer,
 } from "@/lib/macro/sources/macroFiles";
+import { savedTemplateSeries } from "@/lib/macro/sources/reservesTemplates";
 import { SourceBreaker, SourceError } from "@/lib/macro/sources/sourceFetch";
 import type { MacroBoardResponse, MacroCalendar, MacroFileId, MacroPoint, MacroSeriesPayload } from "@/types/macro";
 
@@ -91,6 +93,10 @@ function pendingReleases(calendar: MacroCalendar, series: Record<MacroSeriesId, 
 function errorText(err: unknown): string {
   return err instanceof SourceError ? err.message : "No se pudo leer la serie";
 }
+
+/** La planilla de reservas tiene su historia en el repositorio: se muestra aunque nunca se haya podido leer. */
+const savedInRepository = (def: MacroCatalogEntry): MacroPoint[] =>
+  def.source === "bcra-planilla" ? (savedTemplateSeries().get(def.sourceKey) ?? []) : [];
 
 /** Lo que trajo esta consulta y todavía no está guardado. */
 export interface MacroNovelties {
@@ -188,6 +194,9 @@ export function createMacroFeed(
   ): Promise<MacroPoint[]> {
     const desde = boardStartISO(todayISO, def.frequency);
     if (def.source === "argentinadatos") return fetchIndexPoints(def.sourceKey, indexBreaker, desde);
+    if (def.source === "bcra-cambio") {
+      return fetchCurrencyPoints(def.sourceKey, { desde, hasta: todayISO, revalidateSec: OPEN_ENDED_REVALIDATE_SEC }, bcraBreaker);
+    }
 
     const id = Number(def.sourceKey);
     const entry = listing instanceof SourceError ? undefined : listing.get(id);
@@ -251,16 +260,19 @@ export function createMacroFeed(
           const merged = mergeStoredSeries(stored, points, nowISO, { fileTag, isForecast: def.forecastMonths !== undefined });
           lastGood[def.id] = merged.stored;
           const isNewFile = fileTag !== null && stored?.fileTag !== fileTag;
-          if (!stored || merged.changes.length > 0 || isNewFile) updates[def.id] = merged;
+          // Una serie que recién se suma al tablero tenía guardado sólo el último dato.
+          const hasMoreHistory = stored !== undefined && points.length > 0 && points[0][0] < (stored.points[0]?.[0] ?? "9999");
+          if (!stored || merged.changes.length > 0 || isNewFile || hasMoreHistory) updates[def.id] = merged;
           const { latestSeenAt, corrections } = merged.stored;
           return [def.id, { points, origin: "vivo", checkedAt: nowISO, error: null, latestSeenAt, corrections }];
         } catch (err) {
           const fallback = newestKnown(def.id, storedRead.series);
+          const points = fallback?.points ?? savedInRepository(def);
           return [
             def.id,
             {
-              points: fallback?.points ?? [],
-              origin: fallback ? "guardado" : "sin datos",
+              points,
+              origin: points.length > 0 ? "guardado" : "sin datos",
               checkedAt: fallback?.savedAt ?? null,
               error: errorText(err),
               latestSeenAt: fallback?.latestSeenAt ?? null,
