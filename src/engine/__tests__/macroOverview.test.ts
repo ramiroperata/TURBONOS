@@ -313,11 +313,11 @@ describe("últimos datos contra el REM", () => {
 
 describe("rueda de los últimos precios", () => {
   const at = (iso: string) => getLatestSessionISO(new Date(iso));
-  it("antes de abrir y en los días sin rueda es la hábil anterior", () => {
+  it("antes de abrir y en los días sin rueda es la anterior", () => {
     expect(at("2026-12-23T02:30:00Z")).toBe("2026-12-22"); // 23:30 del 22
     expect(at("2026-12-23T13:59:00Z")).toBe("2026-12-22"); // 10:59
     expect(at("2026-12-23T14:00:00Z")).toBe("2026-12-23"); // 11:00
     expect(at("2026-12-23T23:00:00Z")).toBe("2026-12-23"); // cerrado, pero ya hubo rueda
-    expect(at("2026-12-27T18:00:00Z")).toBe("2026-12-23"); // domingo: el 24 y el 25 no hay rueda
+    expect(at("2026-12-27T18:00:00Z")).toBe("2026-12-24"); // domingo: el 24 hay rueda, el 25 no
   });
 });

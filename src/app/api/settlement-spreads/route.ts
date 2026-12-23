@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { computeQuoteMid, hasTwoSidedBook } from "@/lib/quoteMid";
+import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
+import { isTradingOnlyDay } from "@/lib/calendarAR";
 import { isIolLive } from "@/lib/iolClient";
 import { fetchIolBook } from "@/lib/iolQuotes";
 import { fetchPrimaryMarketData } from "@/lib/primaryClient";
@@ -168,7 +170,8 @@ async function handleGet(req: Request) {
     { source: "bymadata" as const, fetchLegs: fetchBymaSettlementLegs },
   ];
   let found: SettlementSpreadResponse | null = null;
-  for (const { source, fetchLegs } of sources) {
+  // Un día sin liquidación no hay CI: una punta que aparezca es de la rueda anterior.
+  for (const { source, fetchLegs } of isTradingOnlyDay(getTodayBuenosAiresISO()) ? [] : sources) {
     // Una fuente caída no corta la búsqueda: sigue la próxima.
     const legs = await fetchLegs(ticker).catch(() => null);
     if (!legs?.ci) continue;
@@ -187,7 +190,7 @@ async function handleGet(req: Request) {
   }
   if (found) return NextResponse.json(found, { status: 200, headers });
 
-  // Ninguna fuente trajo CI: el panel usa 24 hs de /api/prices + paridad CI.
+  // Hoy no hay CI, o ninguna fuente lo trajo: el panel usa 24 hs de /api/prices + paridad CI.
   const payload: SettlementSpreadResponse = {
     ticker,
     source: "data912_24hs_only",

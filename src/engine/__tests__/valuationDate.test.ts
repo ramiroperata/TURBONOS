@@ -47,7 +47,7 @@ describe("las tasas van con la rueda de los precios", () => {
     const usesToday = files.filter((f) =>
       /valuationDateISO\s*=\s*(?:useSyncExternalStore\([^;]{0,80})?getTodayBuenosAiresISO/i.test(readFileSync(f, "utf8"))
     );
-    // La foto diaria corre después del cierre y solo en días hábiles: ahí hoy es la rueda.
+    // La foto diaria corre después del cierre y solo en días de rueda: ahí hoy es la rueda.
     expect(usesToday).toEqual([join("src/app", "api/cron/snapshot/route.ts")]);
   });
 });

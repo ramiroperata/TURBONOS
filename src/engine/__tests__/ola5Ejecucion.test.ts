@@ -198,7 +198,6 @@ describe("checklist", () => {
       sellVal,
       buyVal,
       canjePct: 5.9,
-      isHoliday: false,
       now: new Date("2026-12-18T15:00:00Z"),
       fxMep: 1642,
     });

@@ -1,4 +1,4 @@
-import { addArgBusinessDays, getLatestSessionISO, subArgBusinessDays } from "@/lib/calendarAR";
+import { addArgBusinessDays, getLatestSessionISO, isTradingOnlyDay, subArgBusinessDays } from "@/lib/calendarAR";
 import { fetchIol } from "@/lib/iolClient";
 import type { CaucionRates } from "@/types/turbonos";
 
@@ -52,10 +52,10 @@ function buenosAiresDate(v: unknown): string | null {
   return Number.isFinite(t) ? new Date(t - 3 * 3_600_000).toISOString().slice(0, 10) : null;
 }
 
-/** Actualizado un día sin rueda, o antes de que abra. */
+/** Actualizado un día sin cauciones, o antes de que abra. */
 const isBeforeOpen = (v: unknown): boolean => {
   const date = buenosAiresDate(v);
-  return date !== null && getLatestSessionISO(new Date(v as string)) !== date;
+  return date !== null && (isTradingOnlyDay(date) || getLatestSessionISO(new Date(v as string)) !== date);
 };
 
 function parseRows(data: unknown): CaucionRow[] {
@@ -265,10 +265,11 @@ export async function fetchCaucionRows(
 
 /**
  * TNA de la caución a 1 día para guardar en el histórico de `dateISO`: solo si la fuente
- * la actualizó ese mismo día, sin estimaciones ni plazos vecinos. Nunca lanza: ante
- * cualquier falla devuelve null.
+ * la actualizó ese mismo día, sin estimaciones ni plazos vecinos. null los días sin cauciones y
+ * ante cualquier falla: nunca lanza.
  */
 export async function fetchCaucion1dTna(dateISO: string, timeoutMs = 5000): Promise<number | null> {
+  if (isTradingOnlyDay(dateISO)) return null;
   try {
     const rows = parseRows(await fetchCaucionRows({ cache: "no-store" }, timeoutMs));
     const next = addArgBusinessDays(dateISO, 1);

@@ -15,7 +15,7 @@ import {
   usdYieldAtDate,
   type HistoricalPricePoint,
 } from "@/engine/relativeValueEngine";
-import { countArgBusinessDays, isArgBusinessDay } from "@/lib/calendarAR";
+import { isArgTradingDay } from "@/lib/calendarAR";
 import { inScenarioRange } from "@/lib/scenarioLimits";
 import type { BondCatalogItem, DailyMarketSnapshot, MarketHistoryPoint } from "@/types/turbonos";
 
@@ -129,7 +129,7 @@ export function buildFxHistory(
   const mepLeg = new Map(closes.mep.map((p) => [p.date, p.close]));
   const cableLeg = new Map(closes.cable.map((p) => [p.date, p.close]));
   return closes.ars
-    .filter(({ date }) => date < referenceDate && isArgBusinessDay(date))
+    .filter(({ date }) => date < referenceDate && isArgTradingDay(date))
     .map(({ date, close }) => {
       const { mep, ccl } = impliedFx(close, mepLeg.get(date), cableLeg.get(date));
       return { date, mep: roundFx(mep), ccl: roundFx(ccl) };
@@ -172,7 +172,7 @@ export function buildHistoricalSnapshotsFromFeeds(params: {
   const dates = new Set<string>();
   for (const { feedTicker } of sovereigns) {
     for (const date of closesByTicker.get(feedTicker)?.keys() ?? []) {
-      if (ISO_DATE.test(date) && date < referenceDate && isArgBusinessDay(date)) dates.add(date);
+      if (ISO_DATE.test(date) && date < referenceDate && isArgTradingDay(date)) dates.add(date);
     }
   }
 
@@ -250,7 +250,7 @@ export interface HistoryCoverage {
   count: number;
   dateMin: string | null;
   dateMax: string | null;
-  /** Días hábiles sin snapshot entre la primera y la última fecha guardada. */
+  /** Ruedas sin snapshot entre la primera y la última fecha guardada. */
   missingBusinessDays: string[];
 }
 
@@ -258,11 +258,10 @@ export function summarizeHistoryCoverage(snapshots: DailyMarketSnapshot[]): Hist
   const dates = snapshots.map((s) => s.date).sort();
   const missingBusinessDays: string[] = [];
   for (let i = 1; i < dates.length; i++) {
-    if (countArgBusinessDays(dates[i - 1], dates[i]) <= 1) continue;
     const end = Date.parse(`${dates[i]}T12:00:00Z`);
     for (let t = Date.parse(`${dates[i - 1]}T12:00:00Z`) + 86_400_000; t < end; t += 86_400_000) {
       const iso = new Date(t).toISOString().slice(0, 10);
-      if (isArgBusinessDay(iso)) missingBusinessDays.push(iso);
+      if (isArgTradingDay(iso)) missingBusinessDays.push(iso);
     }
   }
   return {
