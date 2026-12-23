@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/cron/caucion",
+      "schedule": "30 19 * * 1-5"
+    },
+    {
       "path": "/api/cron/snapshot",
       "schedule": "15 21 * * 1-5"
     },

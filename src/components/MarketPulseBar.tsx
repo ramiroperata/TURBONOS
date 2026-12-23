@@ -80,7 +80,8 @@ function MarketPulseBarImpl({
 }: MarketPulseBarProps) {
   const usdUnitText = usdYieldConvention === "sa" ? "semestral" : "TEA";
   const caucionDays = caucionQuote?.days ?? 1;
-  const caucion7d = caucion?.shortest?.days === 1 ? caucion.d7Tna : null;
+  // Los 7 días van solo al lado de la de 1 día de la misma consulta: junto a una guardada serían de otro momento.
+  const caucion7d = caucion?.shortest?.days === 1 && caucion.shortest.tna === caucionQuote?.tna ? caucion.d7Tna : null;
   const dollarChange = (pct: number | null) => ({
     sub: pct !== null ? formatPct(pct, 2, true) : (fx.sourceTicker ?? "live"),
     subTone: pct === null || pct === 0 ? ("muted" as const) : pct > 0 ? ("neg" as const) : ("pos" as const),

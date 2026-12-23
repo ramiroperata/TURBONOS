@@ -88,7 +88,7 @@ describe("/api/cron/snapshot", () => {
   };
 
   it("guarda la caución a 1 día y el volumen de todos los bonos operados", async () => {
-    cauciones = () => Response.json([caucion(7, 25), caucion(1, 22.5)]);
+    cauciones = () => Response.json([caucion(7, 25), caucion(1, 22.5, { fechaOperacion: "2026-12-21" })]);
     const snap = await run();
     expect(snap).toMatchObject({ date: "2026-12-21", caucion1dTna: 22.5, ggalPctChange: -2.5, embiBps: 701 });
 
@@ -109,6 +109,8 @@ describe("/api/cron/snapshot", () => {
     ["tasa no positiva", () => Response.json([caucion(1, 0), caucion(1, NaN)])],
     ["dato de otro día", () => Response.json([caucion(1, 22, { fechaActualizacion: "2026-12-18T21:00:00Z" })])],
     ["rueda vieja recién publicada", () => Response.json([caucion(1, 22, { fechaOperacion: "2026-12-16" })])],
+    // Después del cierre la fuente trae puntas para la rueda siguiente: no son la tasa de hoy.
+    ["puntas de la rueda siguiente", () => Response.json([caucion(1, 22, { fechaOperacion: "2026-12-22" })])],
   ])("sin caución válida (%s) guarda null y no aborta", async (_name, response) => {
     cauciones = response;
     const snap = await run();
@@ -244,17 +246,30 @@ describe("caucionesData", () => {
     expect(buildCaucionRates(quote("2026-12-23T03:53:08.399Z"), 30, "2026-12-23")).toMatchObject({ d7Tna: 20, source: "argentinadatos" });
   });
 
-  it("la caución que se muestra es la de la rueda, o el último cierre guardado; nunca una estimada", () => {
+  it("la caución que se muestra es la de la rueda, o la última guardada; nunca una estimada", () => {
     const history = [
-      { date: "2026-12-21", mep: 1, ccl: 1, caucion1dTna: 21 },
-      { date: "2026-12-22", mep: 1, ccl: 1, caucion1dTna: null },
+      { date: "2026-12-18", mep: 1, ccl: 1, caucion1dTna: 21 },
+      { date: "2026-12-21", mep: 1, ccl: 1, caucion1dTna: null },
     ];
     const live = buildCaucionRates([caucion(7, 25)], 30, "2026-12-21");
     expect(readCaucion(live, history)).toEqual({ days: 7, tna: 25, when: "21/12, ArgentinaDatos", date: "2026-12-21" });
     const estimated = buildCaucionRates([], 30, "2026-12-23");
-    expect(readCaucion(estimated, history)).toEqual({ days: 1, tna: 21, when: "21/12, cierre guardado", date: "2026-12-21" });
+    expect(readCaucion(estimated, history)).toEqual({ days: 1, tna: 21, when: "18/12, guardada en rueda", date: "2026-12-18" });
     expect(readCaucion(estimated, [])).toBeNull();
     expect(readCaucion(null, [])).toBeNull();
+  });
+
+  it("después del cierre manda la de 1 día guardada en esa rueda, no las puntas para la siguiente", () => {
+    // Respuesta real del 23/12 a las 18:27: ya es la rueda del 28/12 y lo más corto es a 7 días.
+    const next = { fechaOperacion: "2026-12-28", fechaActualizacion: "2026-12-23T21:27:00Z" };
+    const saved = { date: "2026-12-23", mep: 1, ccl: 1, caucion1dTna: 27.5 };
+    const after = buildCaucionRates([caucion(7, 25, next)], 30, "2026-12-23");
+    expect(readCaucion(after, [saved])).toEqual({ days: 1, tna: 27.5, when: "23/12, guardada en rueda", date: "2026-12-23" });
+    // Tampoco la pisa una de 1 día de la rueda siguiente.
+    expect(readCaucion(buildCaucionRates([caucion(1, 19, next)], 30, "2026-12-23"), [saved])?.tna).toBe(27.5);
+    // Con la rueda abierta manda el libro de IOL, aunque ya se haya guardado una.
+    const open = buildCaucionRates([], 30, "2026-12-23", { d1: 29, d7: 26, d30: null });
+    expect(readCaucion(open, [saved])).toEqual({ days: 1, tna: 29, when: "23/12, IOL", date: "2026-12-23" });
   });
 
   it("para mostrar completa plazos vecinos; sin datos o con datos viejos, estima", () => {
