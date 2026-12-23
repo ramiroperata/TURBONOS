@@ -32,6 +32,8 @@ const SNAPSHOT: Record<string, number> = {
   VSCUD: 105.35, VSCPD: 105.9, VSCTD: 98.6, MGCOD: 100.85, MGCTD: 100, MGCQD: 108.3,
   LOC5D: 105.65, LOC6D: 102.4, DNCAD: 90, DNCBD: 90.35, DNC5D: 103.85, PN43D: 106.6,
   PN38D: 109.25, PN35D: 104.6, NPCDD: 96.25, PFC3D: 97.15, CP40D: 101,
+  // Altas de la revisión semanal, con el último del 23/12/2026.
+  VMC1D: 99.45, MGCVD: 100.7, OLC7D: 101.75, MCC3D: 98.59, OTS7D: 98,
 };
 
 const quote = (ticker: string, last: number): MarketQuote => ({ ticker, bid: null, ask: null, last, mid: null });
