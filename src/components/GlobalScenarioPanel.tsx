@@ -198,6 +198,8 @@ function GlobalScenarioPanelImpl({
       );
       const url = new URL(window.location.href);
       url.searchParams.set("sc", encoded);
+      // Este enlace es del escenario: los supuestos de Macro no van sin que nadie lo pida.
+      url.hash = "";
       await navigator.clipboard.writeText(url.toString());
       setCopiedUrl(true);
       setShareFeedback({ tone: "ok", text: "Enlace copiado al portapapeles." });

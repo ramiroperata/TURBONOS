@@ -36,10 +36,12 @@ export interface ExpectationMonth {
   realRate: Estimate | null;
   /** Tasa fija descontada la suba del dólar futuro. */
   dollarRate: number | null;
+  /** Días en que se mide la tasa fija: desde el vencimiento anterior. null donde no hay tasa. */
+  span: { fromISO: string; days: number } | null;
 }
 
 /** Lo que queda de una tasa mensual después de otra. */
-const net = (rate: number | null, by: number | null) => (rate === null || by === null ? null : realRatePct(rate, by));
+export const net = (rate: number | null, by: number | null) => (rate === null || by === null ? null : realRatePct(rate, by));
 
 /**
  * Suba del dólar promedio entre un mes y el siguiente según el REM. Para el primer mes se parte del
@@ -85,7 +87,7 @@ export function buildExpectations(input: {
   // Sólo hacia adelante de lo que releva la encuesta: un hueco en el medio es un dato que falta.
   const filled = new Map(remPath.filter((m) => lastSurveyed !== "" && m.month > lastSurveyed).map((m) => [m.month, m]));
   const rem = new Map([...surveyed, ...[...filled].map(([month, m]) => [month, m.inflationMonthlyPct] as const)]);
-  const byContract = new Map<string, Pick<ExpectationMonth, "dollar" | "fixedRate" | "realRate">>();
+  const byContract = new Map<string, Pick<ExpectationMonth, "dollar" | "fixedRate" | "realRate" | "span">>();
   // Hasta donde llegan las Lecaps, la inflación de los bonos se mide; después depende de la curva que completan los TAMAR.
   const lastFixedISO = curve ? addDaysISO(settlementISO, curve.untilDays) : "";
   let previous = { date: settlementISO, days: 0, discount: 1 };
@@ -102,13 +104,14 @@ export function buildExpectations(input: {
       dollar: enough ? contract.monthlyForwardPassPct : null,
       fixedRate,
       realRate: real === null ? null : { pct: real, estimated: !surveyed.has(month) },
+      span: fixedRate === null ? null : { fromISO: previous.date, days },
     });
     previous = { date: contract.maturityDate, days: contract.days, discount };
   }
 
   return Array.from({ length: months }, (_, i) => {
     const month = shiftMonth(fromMonth, i);
-    const { dollar, fixedRate, realRate } = byContract.get(month) ?? { dollar: null, fixedRate: null, realRate: null };
+    const { dollar, fixedRate, realRate, span } = byContract.get(month) ?? { dollar: null, fixedRate: null, realRate: null, span: null };
     const bond = marketInflation?.find((m) => m.month === month)?.inflationMonthlyPct;
     const behind = inflationFor(shiftMonth(month, -2));
     const inflation = rem.get(month);
@@ -124,6 +127,7 @@ export function buildExpectations(input: {
       ceiling: behind && { pct: behind.pct, estimated: behind.source !== "IPC" },
       realRate,
       dollarRate: net(fixedRate, dollar),
+      span,
     };
   });
 }

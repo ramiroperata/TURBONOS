@@ -179,7 +179,7 @@ export function DeskView(props: DeskViewProps) {
         </div>
         <DeskBar status={status} onLeave={onLeave}>
           <DataStatus {...props} />
-          <CopyButton label="Copiar enlace" title="Abre esta misma pantalla, con el mismo gráfico" icon={Link2} onCopy={() => navigator.clipboard.writeText(window.location.href).then(() => "Copiado")} />
+          <CopyButton label="Copiar enlace" title="Abre esta misma pantalla, con el mismo gráfico y los supuestos cargados" icon={Link2} onCopy={() => navigator.clipboard.writeText(window.location.href).then(() => "Copiado")} />
           <CopyButton
             label="Copiar tablas"
             title="Mercado y Economía, para pegar en una planilla o en un mail"
@@ -212,7 +212,7 @@ export function DeskView(props: DeskViewProps) {
             groups={groups}
             onChange={(part) => change({ ...selection, ...part })}
             onOpen={topic ? () => onOpen(topic, card) : null}
-            className="order-1 min-h-[30rem] xl:order-2 min-[110rem]:flex-1"
+            className="order-1 min-h-[30rem] xl:order-2 min-[110rem]:min-h-[25rem] min-[110rem]:flex-1"
           />
           <ExpectationsTable
             months={props.expectations}
