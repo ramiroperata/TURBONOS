@@ -20,24 +20,29 @@ const ROW = "border-b border-[var(--border-hairline)] last:border-b-0";
 /** Lo que sale y lo que acaba de salir, contra lo que se esperaba. */
 export function ReleasesPanel({
   items,
-  latest,
+  latest = null,
   todayISO,
   issue,
+  dense = false,
   className,
   onOpen,
 }: {
   items: readonly AgendaItem[];
-  latest: readonly SurpriseRow[];
+  /** null si la comparación con el REM ya está en otra tabla de la pantalla. */
+  latest?: readonly SurpriseRow[] | null;
   todayISO: string;
   issue: string | null;
+  /** En la pantalla de mesa: renglones más bajos. */
+  dense?: boolean;
   className?: string;
   onOpen: () => void;
 }) {
+  const pad = dense ? "py-0.5" : "py-1.5";
   const next = items.filter((item) => item.def.main).slice(0, UPCOMING);
   return (
     <OverviewCard id="macro-resumen-datos" title="Próximos datos" issue={issue} onOpen={onOpen} className={className}>
       {next.length === 0 ? (
-        <p className="py-3 text-[13px] text-[var(--ink-secondary)]">No hay fechas anunciadas para las próximas semanas.</p>
+        <p className="py-3 text-[0.8125rem] text-[var(--ink-secondary)]">No hay fechas anunciadas para las próximas semanas.</p>
       ) : (
         <table className="w-full border-collapse">
           <caption className="sr-only">Próximas publicaciones y lo que se espera</caption>
@@ -60,11 +65,11 @@ export function ReleasesPanel({
           <tbody>
             {next.map((item) => (
               <tr key={`${item.event.release}-${item.event.period}`} className={ROW}>
-                <td className="whitespace-nowrap py-1.5 align-top text-[13px] text-[var(--ink-primary)]">
+                <td className={`${pad} whitespace-nowrap align-top text-[0.8125rem] text-[var(--ink-primary)]`}>
                   {item.event.date === todayISO ? <strong className="font-semibold">Hoy</strong> : `${dayName(item.event.date)} ${formatDayMonth(item.event.date)}`}
                   <span className="block text-xs text-[var(--ink-secondary)]">{item.event.time ? `${item.event.time} h` : "Sin hora"}</span>
                 </td>
-                <th scope="row" className="py-1.5 pl-3 text-left align-top text-[13px] font-normal leading-snug text-[var(--ink-primary)]">
+                <th scope="row" className={`${pad} pl-3 text-left align-top text-[0.8125rem] font-normal leading-snug text-[var(--ink-primary)]`}>
                   {item.def.label}
                   <span className="block text-xs text-[var(--ink-secondary)]">
                     {periodLabel(item)}
@@ -72,16 +77,24 @@ export function ReleasesPanel({
                     {item.actual ? `. Ya salió: ${showFigure(item.actual)}` : item.previous ? `. Anterior: ${showFigure(item.previous)}` : ""}
                   </span>
                 </th>
-                <td className={`${OVERVIEW_NUM} align-top py-1.5 text-[var(--ink-primary)]`}>{showFigure(item.expected)}</td>
-                <td className={`${OVERVIEW_NUM} align-top py-1.5 text-[var(--ink-primary)]`}>{showFigure(item.market)}</td>
+                <td className={`${OVERVIEW_NUM} align-top ${pad} text-[var(--ink-primary)]`}>{showFigure(item.expected)}</td>
+                <td className={`${OVERVIEW_NUM} align-top ${pad} text-[var(--ink-primary)]`}>{showFigure(item.market)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      <h4 className="mb-2 mt-4 text-[15px] font-semibold leading-snug text-[var(--ink-primary)]">Últimos datos contra el REM</h4>
+      {latest && <LatestReleases latest={latest} />}
+    </OverviewCard>
+  );
+}
+
+function LatestReleases({ latest }: { latest: readonly SurpriseRow[] }) {
+  return (
+    <>
+      <h4 className="mb-2 mt-4 text-[0.9375rem] font-semibold leading-snug text-[var(--ink-primary)]">Últimos datos contra el REM</h4>
       {latest.length === 0 ? (
-        <p className="py-3 text-[13px] text-[var(--ink-secondary)]">Faltan datos para comparar.</p>
+        <p className="py-3 text-[0.8125rem] text-[var(--ink-secondary)]">Faltan datos para comparar.</p>
       ) : (
         <table className="w-full border-collapse">
           <caption className="sr-only">Último dato de cada serie que pronostica el REM y su sorpresa en desvíos</caption>
@@ -104,7 +117,7 @@ export function ReleasesPanel({
           <tbody>
             {latest.map(({ id, label, unit, surprise }) => (
               <tr key={id} className={ROW}>
-                <th scope="row" className="py-1.5 text-left text-[13px] font-normal leading-snug text-[var(--ink-primary)]">
+                <th scope="row" className="py-1.5 text-left text-[0.8125rem] font-normal leading-snug text-[var(--ink-primary)]">
                   {label} <span className="whitespace-nowrap text-xs text-[var(--ink-secondary)]">{formatMonthLabel(surprise.date.slice(0, 7))}{inUsd(unit)}</span>
                 </th>
                 <td className={`${OVERVIEW_NUM} text-[var(--ink-secondary)]`}>{compact(surprise.expected, unit)}</td>
@@ -117,6 +130,6 @@ export function ReleasesPanel({
           </tbody>
         </table>
       )}
-    </OverviewCard>
+    </>
   );
 }

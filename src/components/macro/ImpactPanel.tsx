@@ -18,12 +18,15 @@ export function ImpactPanel({
   families,
   inputs,
   nextIpcMonth,
+  dense = false,
   onOpen,
   className,
 }: {
   families: readonly FamilyImpact[];
   inputs: ShockInputs;
   nextIpcMonth: string;
+  /** En la pantalla de mesa: renglones más bajos y la nota corta. */
+  dense?: boolean;
   onOpen: () => void;
   className?: string;
 }) {
@@ -33,7 +36,7 @@ export function ImpactPanel({
   return (
     <OverviewCard id="macro-panel-bonos" title="Qué bonos mueve cada dato" note="% en pesos" onOpen={onOpen} className={className}>
       {families.length === 0 ? (
-        <p className="py-6 text-center text-[13px] text-[var(--ink-secondary)]">Faltan los precios de los bonos para hacer la cuenta.</p>
+        <p className="py-6 text-center text-[0.8125rem] text-[var(--ink-secondary)]">Faltan los precios de los bonos para hacer la cuenta.</p>
       ) : (
         <>
           <table className="hidden w-full table-fixed border-collapse @4xl:table">
@@ -87,19 +90,20 @@ export function ImpactPanel({
             <tbody>
               {families.map((f) => (
                 <tr key={f.id}>
-                  <th scope="row" className="py-0.5 pr-1 text-left text-[13px] font-normal leading-tight text-[var(--ink-primary)]">
+                  <th scope="row" className="py-0.5 pr-1 text-left text-[0.8125rem] font-normal leading-tight text-[var(--ink-primary)]">
                     {f.label}
                   </th>
                   {IMPACT_FACTORS.map((factor) => (
-                    <ImpactCell key={factor} value={f.byFactor[factor]} scale={scale} />
+                    <ImpactCell key={factor} value={f.byFactor[factor]} scale={scale} dense={dense} />
                   ))}
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="mt-auto pt-3 text-xs leading-snug text-[var(--ink-secondary)]">
-            Cada movimiento por separado, del tamaño de un mes común: la mediana de 20 ruedas en el último año y, en el IPC, lo que se equivoca el REM. Es una
-            cuenta con los precios de los bonos y el promedio de cada familia, no un pronóstico.
+          <p className={`mt-auto text-xs leading-snug text-[var(--ink-secondary)] ${dense ? "pt-1.5" : "pt-3"}`}>
+            {dense
+              ? "Cada movimiento, del tamaño de un mes común."
+              : "Cada movimiento por separado, del tamaño de un mes común: la mediana de 20 ruedas en el último año y, en el IPC, lo que se equivoca el REM. Es una cuenta con los precios de los bonos y el promedio de cada familia, no un pronóstico."}
           </p>
         </>
       )}

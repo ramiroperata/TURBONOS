@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
+import { Fragment } from "react";
 import { OVERVIEW_NUM, OVERVIEW_TH, OverviewCard } from "@/components/macro/overviewParts";
 import { ELECTION } from "@/data/macro/election";
 import { shiftMonth } from "@/engine/macro/months";
@@ -15,7 +15,7 @@ const estimate = (value: Estimate | null, write: (pct: number) => string | null)
 
 interface Line {
   label: string;
-  cell: (m: ExpectationMonth) => ReactNode;
+  cell: (m: ExpectationMonth) => string | null;
   /** Lo que queda de comparar dos renglones: es lo que se busca primero. */
   strong?: boolean;
 }
@@ -57,14 +57,21 @@ export function ExpectationsTable({
   months,
   futuresNote,
   issue,
+  dense = false,
   className,
 }: {
   months: readonly ExpectationMonth[];
   /** De qué día son los futuros. */
   futuresNote: string;
   issue: string | null;
+  /** En la pantalla de mesa: sin el signo % en cada celda, para que entren los doce meses. */
+  dense?: boolean;
   className?: string;
 }) {
+  const cellOf = (line: Line, m: ExpectationMonth) => {
+    const value = line.cell(m);
+    return dense ? (value?.replace("%", "") ?? null) : value;
+  };
   return (
     <OverviewCard id="macro-expectativas" title="Qué descuenta el mercado, mes a mes" note="% mensual" issue={issue} className={className}>
       <div tabIndex={0} role="region" aria-labelledby="macro-expectativas-titulo" className="macro-scroll min-w-0 overflow-x-auto">
@@ -72,11 +79,11 @@ export function ExpectationsTable({
           <caption className="sr-only">Inflación, dólar y tasa fija que se esperan para cada mes, en porcentaje mensual</caption>
           <thead>
             <tr className="border-b border-[var(--border-strong)]">
-              <th scope="col" className={`${OVERVIEW_TH} ${STICKY} min-w-32 text-left`}>
+              <th scope="col" className={`${OVERVIEW_TH} ${STICKY} ${dense ? "" : "min-w-32"} text-left`}>
                 <span className="sr-only">Qué se mide</span>
               </th>
               {months.map((m) => (
-                <th key={m.month} scope="col" className={`${OVERVIEW_TH} whitespace-nowrap pl-2.5 text-right align-bottom ${monthClass(m.month)}`}>
+                <th key={m.month} scope="col" className={`${OVERVIEW_TH} whitespace-nowrap ${dense ? "pl-1.5" : "pl-2.5"} text-right align-bottom ${monthClass(m.month)}`}>
                   {m.month === ELECTION_MONTH && (
                     <span className="block font-semibold text-[var(--ink-primary)]">Voto {formatDayMonth(ELECTION.firstRound)}</span>
                   )}
@@ -89,21 +96,24 @@ export function ExpectationsTable({
             {GROUPS.map(({ title, lines }) => (
               <Fragment key={title}>
                 <tr>
-                  <th scope="colgroup" className={`${STICKY} pb-0.5 pt-2.5 text-left text-xs font-medium text-[var(--ink-secondary)]`}>
+                  <th scope="colgroup" className={`${STICKY} pb-0.5 ${dense ? "pt-1.5" : "pt-2.5"} text-left text-xs font-medium text-[var(--ink-secondary)]`}>
                     {title}
                   </th>
                   {months.map((m) => (
                     <td key={m.month} aria-hidden className={monthClass(m.month)} />
                   ))}
                 </tr>
-                {lines.map(({ label, cell, strong }) => (
-                  <tr key={label} className="border-b border-[var(--border-hairline)] last:border-b-0">
-                    <th scope="row" className={`${STICKY} py-1.5 text-left text-sm font-normal leading-snug text-[var(--ink-primary)]`}>
-                      {label}
+                {lines.map((line) => (
+                  <tr key={line.label} className="border-b border-[var(--border-hairline)] last:border-b-0">
+                    <th
+                      scope="row"
+                      className={`${STICKY} ${dense ? "whitespace-nowrap py-0.5" : "py-1.5"} text-left text-sm font-normal leading-snug text-[var(--ink-primary)]`}
+                    >
+                      {line.label}
                     </th>
                     {months.map((m) => (
-                      <td key={m.month} className={`${OVERVIEW_NUM} text-[var(--ink-primary)] ${strong ? "font-semibold" : ""} ${monthClass(m.month)}`}>
-                        {cell(m) ?? <span className="font-normal text-[var(--ink-muted)]">—</span>}
+                      <td key={m.month} className={`${OVERVIEW_NUM} ${dense ? "!pl-1.5" : ""} text-[var(--ink-primary)] ${line.strong ? "font-semibold" : ""} ${monthClass(m.month)}`}>
+                        {cellOf(line, m) ?? <span className="font-normal text-[var(--ink-muted)]">—</span>}
                       </td>
                     ))}
                   </tr>
@@ -113,12 +123,16 @@ export function ExpectationsTable({
           </tbody>
         </table>
       </div>
-      <p className="mt-auto pt-3 text-xs leading-snug text-[var(--ink-secondary)]">
-        ≈ es estimado. El REM releva seis meses: después va el ritmo parejo que completa su pronóstico a 12 meses. Donde no llegan las Lecaps, la
-        inflación de los bonos sale de una curva que completan los TAMAR, y no muestra saltos de un mes. El techo sube con la inflación de dos
-        meses antes. Los futuros y la tasa fija van de un vencimiento al siguiente, llevados a un mes de 30,4 días; a menos de 10 días no se
-        miden. El dólar del REM es el promedio de cada mes. {futuresNote}
-      </p>
+      {dense ? (
+        <p className="mt-auto pt-2 text-xs leading-snug text-[var(--ink-secondary)]">≈ es estimado. Cómo se calcula cada renglón está en el monitoreo general. {futuresNote}</p>
+      ) : (
+        <p className="mt-auto pt-3 text-xs leading-snug text-[var(--ink-secondary)]">
+          ≈ es estimado. El REM releva seis meses: después va el ritmo parejo que completa su pronóstico a 12 meses. Donde no llegan las Lecaps, la
+          inflación de los bonos sale de una curva que completan los TAMAR, y no muestra saltos de un mes. El techo sube con la inflación de dos
+          meses antes. Los futuros y la tasa fija van de un vencimiento al siguiente, llevados a un mes de 30,4 días; a menos de 10 días no se
+          miden. El dólar del REM es el promedio de cada mes. {futuresNote}
+        </p>
+      )}
     </OverviewCard>
   );
 }

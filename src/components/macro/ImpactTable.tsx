@@ -24,12 +24,12 @@ export function heatStyle(value: number, scale: number): React.CSSProperties | u
   return { backgroundColor: `color-mix(in srgb, var(${value > 0 ? "--signal-pos" : "--signal-neg"}) ${strength}%, transparent)` };
 }
 
-export function ImpactCell({ value, scale, strong = false }: { value: number; scale: number; strong?: boolean }) {
+export function ImpactCell({ value, scale, strong = false, dense = false }: { value: number; scale: number; strong?: boolean; dense?: boolean }) {
   return (
     <td className="p-px">
       <span
         style={heatStyle(value, scale)}
-        className={`block rounded-[4px] py-1.5 text-center font-mono text-xs tabular-nums @xl:text-[13px] ${
+        className={`block rounded-[4px] ${dense ? "py-0.5" : "py-1.5"} text-center font-mono text-xs tabular-nums @xl:text-[0.8125rem] ${
           isFlat(value) ? "text-[var(--ink-muted)]" : "text-[var(--ink-primary)]"
         } ${strong ? "font-semibold" : ""}`}
       >
@@ -120,7 +120,7 @@ export function ImpactTable({ families }: { families: readonly FamilyImpact[] })
                       type="button"
                       aria-expanded={isOpen}
                       onClick={() => toggle(family.id)}
-                      className="flex min-h-9 w-full cursor-pointer items-center gap-1 text-left text-[13px] leading-tight text-[var(--ink-primary)]"
+                      className="flex min-h-9 w-full cursor-pointer items-center gap-1 text-left text-[0.8125rem] leading-tight text-[var(--ink-primary)]"
                     >
                       <ChevronRight
                         aria-hidden
@@ -138,7 +138,7 @@ export function ImpactTable({ families }: { families: readonly FamilyImpact[] })
                   family.rows.map((row) => (
                     <tr key={row.ticker} className="bg-[var(--surface-subtle)]">
                       <th scope="row" className="py-1 pl-[18px] pr-1 text-left align-middle font-normal">
-                        <span className="block font-mono text-xs text-[var(--ink-primary)] @xl:text-[13px]">{row.ticker}</span>
+                        <span className="block font-mono text-xs text-[var(--ink-primary)] @xl:text-[0.8125rem]">{row.ticker}</span>
                         <span className="block text-[11px] leading-tight text-[var(--ink-secondary)]">
                           <BondFacts row={row} isCer={family.id === "cer" || family.id === "dual-cer"} />
                         </span>
@@ -154,7 +154,7 @@ export function ImpactTable({ families }: { families: readonly FamilyImpact[] })
       <button
         type="button"
         onClick={() => setOpen(allOpen ? new Set() : new Set(families.map((f) => f.id)))}
-        className="mt-2 inline-flex min-h-8 cursor-pointer items-center self-start text-[13px] text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
+        className="mt-2 inline-flex min-h-8 cursor-pointer items-center self-start text-[0.8125rem] text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
       >
         {allOpen ? "Cerrar los bonos" : "Ver todos los bonos"}
       </button>

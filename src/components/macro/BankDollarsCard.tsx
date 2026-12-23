@@ -66,7 +66,7 @@ export function BankDollarsCard({
               cell: (r) => (
                 <>
                   {r.label}
-                  <Sparkline points={r.spark} className="mt-1.5 max-w-40" />
+                  <Sparkline points={r.spark} className="mt-1.5 h-7 max-w-40" />
                 </>
               ),
             },

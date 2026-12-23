@@ -246,6 +246,25 @@ input[type="number"] {
   background: var(--surface-panel);
 }
 
+/* Pantalla de mesa: está dibujada en rem sobre 120 × 64, y la letra crece con el monitor para que entre entera. */
+@media (min-width: 1760px) and (min-height: 870px) {
+  html[data-mesa] {
+    font-size: clamp(14.5px, min(100vw / 120, 100dvh / 64), 48px);
+  }
+}
+
+/* Un dato que entró con la pantalla de mesa abierta. */
+.macro-dato-nuevo {
+  animation: macro-dato-nuevo 8s ease-out;
+}
+@keyframes macro-dato-nuevo {
+  0%,
+  60% {
+    background-color: var(--signal-pos);
+    color: var(--surface-canvas);
+  }
+}
+
 /* Subtle horizontal scrollbar for dense ribbons and 12-month macro matrix */
 .macro-scroll::-webkit-scrollbar {
   height: 5px;

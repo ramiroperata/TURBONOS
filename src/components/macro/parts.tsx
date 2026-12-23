@@ -75,10 +75,10 @@ export function MacroCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">
         <div className="min-w-0 flex-1 basis-56">
-          <h3 id={`${id}-titulo`} className="text-[15px] font-semibold leading-snug text-[var(--ink-primary)]">
+          <h3 id={`${id}-titulo`} className="text-[0.9375rem] font-semibold leading-snug text-[var(--ink-primary)]">
             {title}
           </h3>
-          <p className="mt-0.5 text-[13px] leading-snug text-[var(--ink-secondary)]">{note}</p>
+          <p className="mt-0.5 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">{note}</p>
         </div>
         {controls}
       </div>
@@ -102,7 +102,7 @@ export function Figures({ items }: { items: readonly Figure[] }) {
     <dl className="mb-3 grid grid-cols-2 gap-x-4 gap-y-3 @2xl:flex @2xl:flex-wrap @2xl:gap-x-8">
       {items.map(({ label, value, hint }) => (
         <div key={label} className="min-w-0">
-          <dt className="text-[13px] text-[var(--ink-secondary)]">{label}</dt>
+          <dt className="text-[0.8125rem] text-[var(--ink-secondary)]">{label}</dt>
           <dd>
             <span className="text-lg font-semibold tabular-nums text-[var(--ink-primary)]">{value}</span>
             {hint && <span className="block text-xs leading-snug text-[var(--ink-secondary)]">{hint}</span>}
@@ -115,7 +115,7 @@ export function Figures({ items }: { items: readonly Figure[] }) {
 
 export function SourceIssue({ text }: { text: string }) {
   return (
-    <p className="mt-2.5 flex items-start gap-2 rounded-lg bg-[var(--signal-warn-soft)] px-2.5 py-1.5 text-[13px] leading-snug text-[var(--ink-primary)]">
+    <p className="mt-2.5 flex items-start gap-2 rounded-lg bg-[var(--signal-warn-soft)] px-2.5 py-1.5 text-[0.8125rem] leading-snug text-[var(--ink-primary)]">
       <TriangleAlert aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--signal-warn)]" />
       {text}
     </p>
@@ -124,7 +124,7 @@ export function SourceIssue({ text }: { text: string }) {
 
 export function EmptyChart({ text }: { text: string }) {
   return (
-    <p className="flex min-h-40 flex-1 items-center justify-center rounded-lg bg-[var(--surface-subtle)] px-6 text-center text-[13px] text-[var(--ink-secondary)]">
+    <p className="flex min-h-40 flex-1 items-center justify-center rounded-lg bg-[var(--surface-subtle)] px-6 text-center text-[0.8125rem] text-[var(--ink-secondary)]">
       {text}
     </p>
   );
@@ -153,7 +153,7 @@ export function Segmented<T extends string>({
           type="button"
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
-          className={`min-h-8 cursor-pointer rounded-md px-2.5 text-[13px] font-medium transition-colors ${
+          className={`min-h-8 cursor-pointer rounded-md px-2.5 text-[0.8125rem] font-medium transition-colors ${
             option.value === value
               ? "bg-[var(--surface-panel)] text-[var(--ink-primary)]"
               : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
@@ -180,7 +180,7 @@ export function TableToggle({
     <button
       type="button"
       onClick={onToggle}
-      className="mt-2 inline-flex min-h-8 cursor-pointer items-center self-start text-[13px] text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
+      className="mt-2 inline-flex min-h-8 cursor-pointer items-center self-start text-[0.8125rem] text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
     >
       {shown ? "Ver el gráfico" : tableLabel}
     </button>
@@ -201,7 +201,7 @@ export function ChartFrame({ label, className, children }: { label: string; clas
 
 export function Legend({ items }: { items: ReadonlyArray<{ label: string; color: string; mark: "line" | "dashed" | "bar" | "ring" | "dot" }> }) {
   return (
-    <ul className="mb-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-[var(--ink-secondary)]">
+    <ul className="mb-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem] text-[var(--ink-secondary)]">
       {items.map(({ label, color, mark }) => (
         <li key={label} className="inline-flex items-center gap-1.5">
           <span
@@ -232,7 +232,7 @@ export function TooltipBox({
   rows: ReadonlyArray<{ label: string; value: string; color?: string }>;
 }) {
   return (
-    <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3 py-2 text-[13px] shadow-[var(--shadow-popover)]">
+    <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3 py-2 text-[0.8125rem] shadow-[var(--shadow-popover)]">
       <p className="font-medium text-[var(--ink-primary)]">{title ?? (date ? formatDateAR(date) : "")}</p>
       <dl className="mt-1 grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5">
         {rows.map(({ label, value, color }) => (
@@ -268,9 +268,9 @@ export function Insight({ children }: { children: ReactNode }) {
 
 const SPARK = { width: 120, height: 28 };
 
-/** Línea chica con el último año. El punto marca el último dato. */
-export function Sparkline({ points, className = "" }: { points: readonly MacroPoint[]; className?: string }) {
-  if (points.length < 2) return <div aria-hidden className={`h-7 ${className}`} />;
+/** Línea chica con el último año. El punto marca el último dato. El alto va en `className`. */
+export function Sparkline({ points, className = "h-7" }: { points: readonly MacroPoint[]; className?: string }) {
+  if (points.length < 2) return <div aria-hidden className={className} />;
   const values = points.map(([, v]) => v);
   const crossesZero = Math.min(...values) < 0;
   const lo = Math.min(...values);
@@ -280,7 +280,7 @@ export function Sparkline({ points, className = "" }: { points: readonly MacroPo
   const path = values.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
   return (
     // El margen deja lugar al punto, que se dibuja aparte para que no se deforme al estirar la línea.
-    <div aria-hidden className={`relative mr-1.5 h-7 ${className}`}>
+    <div aria-hidden className={`relative mr-1.5 ${className}`}>
       <svg viewBox={`0 0 ${SPARK.width} ${SPARK.height}`} preserveAspectRatio="none" className="h-full w-full overflow-visible">
         {crossesZero && (
           <line x1={0} x2={SPARK.width} y1={y(0)} y2={y(0)} stroke="var(--border-strong)" vectorEffect="non-scaling-stroke" />
@@ -295,8 +295,8 @@ export function Sparkline({ points, className = "" }: { points: readonly MacroPo
   );
 }
 
-const TH = "py-2 text-[13px] font-medium text-[var(--ink-secondary)]";
-const TD = "py-2 align-baseline text-[13px]";
+const TH = "py-2 text-[0.8125rem] font-medium text-[var(--ink-secondary)]";
+const TD = "py-2 align-baseline text-[0.8125rem]";
 /** Columnas que ocupa el detalle de una fila: las que se ven en el celular. */
 const DETAIL_COLUMNS = 3;
 
@@ -362,7 +362,7 @@ export function DataTable<Row>({
               </tr>
               {extra && (
                 <tr>
-                  <td colSpan={DETAIL_COLUMNS} className="pb-3 text-[13px] text-[var(--ink-secondary)]">
+                  <td colSpan={DETAIL_COLUMNS} className="pb-3 text-[0.8125rem] text-[var(--ink-secondary)]">
                     {extra}
                   </td>
                 </tr>

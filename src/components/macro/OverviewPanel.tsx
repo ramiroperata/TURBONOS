@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
+import { Monitor, RefreshCw } from "lucide-react";
 import { BandChart, type FuturesOrigin } from "@/components/macro/BandCard";
 import { ElectionPanel } from "@/components/macro/ElectionPanel";
 import { ExpectationsTable } from "@/components/macro/ExpectationsTable";
@@ -32,7 +32,7 @@ import type { SurpriseRow } from "@/engine/macro/surprise";
 import { formatDateAR } from "@/lib/format";
 import { formatDateTimeAR } from "@/lib/macro/formatMacro";
 
-const BUTTON = "cursor-pointer rounded-lg border border-[var(--border-hairline)] text-[13px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]";
+const BUTTON = "cursor-pointer rounded-lg border border-[var(--border-hairline)] text-[0.8125rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]";
 
 /** De qué día son los futuros. */
 export const describeFutures = (origin: FuturesOrigin, dateISO: string) =>
@@ -71,6 +71,7 @@ export interface OverviewPanelProps {
   isStale: boolean;
   onRefresh: () => void;
   onOpen: (topic: MacroTopicId, cardId?: string) => void;
+  onOpenDesk: () => void;
 }
 
 /**
@@ -156,33 +157,58 @@ export function OverviewPanel(props: OverviewPanelProps) {
   );
 }
 
-function Header({ statuses, updatedAt, isStale, isLoading, onRefresh, onOpen }: OverviewPanelProps) {
-  const fresh = statuses.filter((s) => s.freshness.state === "al día").length;
-  const allFresh = fresh === statuses.length;
+function Header(props: OverviewPanelProps) {
   return (
     <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <h2 id="macro-general-titulo" tabIndex={-1} className="outline-none text-lg font-semibold leading-snug text-[var(--ink-primary)]">
         Monitoreo general
       </h2>
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => onOpen("series")} className={`inline-flex min-h-8 items-center gap-2 px-2.5 ${BUTTON}`}>
-          <span
-            aria-hidden
-            className={`h-2 w-2 rounded-full ${allFresh && !isStale ? "bg-[var(--signal-pos)]" : fresh > 0 ? "bg-[var(--signal-warn)]" : "bg-[var(--signal-neg)]"}`}
-          />
-          {isStale ? `Datos del ${formatDateTimeAR(updatedAt)}` : allFresh ? `${statuses.length} series al día` : `${fresh} de ${statuses.length} series al día`}
-        </button>
         <button
           type="button"
-          onClick={onRefresh}
-          disabled={isLoading}
-          aria-label="Actualizar los datos macro"
-          title={`Consultado el ${formatDateTimeAR(updatedAt)}`}
-          className={`inline-flex h-8 w-8 items-center justify-center disabled:cursor-default disabled:opacity-50 ${BUTTON}`}
+          onClick={props.onOpenDesk}
+          title="Todo Macro a la vista, para un monitor grande"
+          className={`hidden min-h-8 items-center gap-1.5 px-2.5 lg:inline-flex ${BUTTON}`}
         >
-          <RefreshCw aria-hidden className={`h-3.5 w-3.5 ${isLoading ? "motion-safe:animate-spin" : ""}`} />
+          <Monitor aria-hidden className="h-3.5 w-3.5" />
+          Pantalla de mesa
         </button>
+        <DataStatus {...props} />
       </div>
     </div>
+  );
+}
+
+/** Cuántas series están al día, que lleva a las fuentes, y el botón para actualizar. */
+export function DataStatus({
+  statuses,
+  updatedAt,
+  isStale,
+  isLoading,
+  onRefresh,
+  onOpen,
+}: Pick<OverviewPanelProps, "statuses" | "updatedAt" | "isStale" | "isLoading" | "onRefresh" | "onOpen">) {
+  const fresh = statuses.filter((s) => s.freshness.state === "al día").length;
+  const allFresh = fresh === statuses.length;
+  return (
+    <>
+      <button type="button" onClick={() => onOpen("series")} className={`inline-flex min-h-8 items-center gap-2 whitespace-nowrap px-2.5 ${BUTTON}`}>
+        <span
+          aria-hidden
+          className={`h-2 w-2 rounded-full ${allFresh && !isStale ? "bg-[var(--signal-pos)]" : fresh > 0 ? "bg-[var(--signal-warn)]" : "bg-[var(--signal-neg)]"}`}
+        />
+        {isStale ? `Datos del ${formatDateTimeAR(updatedAt)}` : allFresh ? `${statuses.length} series al día` : `${fresh} de ${statuses.length} series al día`}
+      </button>
+      <button
+        type="button"
+        onClick={onRefresh}
+        disabled={isLoading}
+        aria-label="Actualizar los datos macro"
+        title={`Consultado el ${formatDateTimeAR(updatedAt)}`}
+        className={`inline-flex h-8 w-8 items-center justify-center disabled:cursor-default disabled:opacity-50 ${BUTTON}`}
+      >
+        <RefreshCw aria-hidden className={`h-3.5 w-3.5 ${isLoading ? "motion-safe:animate-spin" : ""}`} />
+      </button>
+    </>
   );
 }

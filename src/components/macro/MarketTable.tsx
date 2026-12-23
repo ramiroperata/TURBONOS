@@ -155,7 +155,7 @@ function Row({ row, onOpen }: { row: MarketRow; onOpen: (() => void) | null }) {
   );
 }
 
-function Move({ move }: { move: MarketMove | null }) {
+export function Move({ move }: { move: MarketMove | null }) {
   if (!move) return <span className="text-[var(--ink-muted)]">—</span>;
   return (
     <span className={move.unusual ? "-mr-1 rounded bg-[var(--brand-soft)] px-1 py-0.5 text-[var(--ink-primary)]" : "text-[var(--ink-secondary)]"}>
