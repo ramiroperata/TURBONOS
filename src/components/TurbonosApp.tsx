@@ -1074,6 +1074,20 @@ export function TurbonosApp({
       }),
     [catalog, valuations, valuationDateISO, lawFilter]
   );
+  // Macro mira todos los pagos, aunque en Vencimientos haya quedado elegida una sola ley.
+  const macroSchedule = useMemo(
+    () =>
+      lawFilter === "ALL"
+        ? maturitiesAnalytics.scheduleRows
+        : computeMaturitiesAnalytics({
+            catalog,
+            valuations,
+            outstandingVnoUsdM: outstandingUsdData.vnoUsdM,
+            valuationDateISO,
+            lawFilter: "ALL",
+          }).scheduleRows,
+    [lawFilter, maturitiesAnalytics, catalog, valuations, valuationDateISO]
+  );
 
   const volumeAnalytics = useMemo(
     () =>
@@ -1950,7 +1964,7 @@ export function TurbonosApp({
               fixedCurve={fixedCurve}
               settlementISO={settlementDateISO}
               bonds={macroBonds}
-              paymentSchedule={maturitiesAnalytics.scheduleRows}
+              paymentSchedule={macroSchedule}
               ust={ust}
               place={macroPlace}
               onOpen={openMacroTopic}
