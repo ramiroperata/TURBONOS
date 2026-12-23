@@ -6,7 +6,7 @@ import { splitTemplate, type ReservesTemplate } from "@/engine/macro/netReserves
 import type { FileSeries } from "@/lib/macro/sources/files/parsers";
 import { readReservesTemplate } from "@/lib/macro/sources/files/reservesTemplate";
 import type { MacroFileAnswer } from "@/lib/macro/sources/macroFiles";
-import { fetchFromSource, SourceError, type SourceBreaker } from "@/lib/macro/sources/sourceFetch";
+import { FILE_START_TIMEOUT_MS, fetchFromSource, SourceError, type SourceBreaker } from "@/lib/macro/sources/sourceFetch";
 import type { MacroPoint } from "@/types/macro";
 
 /**
@@ -68,7 +68,8 @@ async function fetchMonth(month: string, breaker: SourceBreaker, etag: string | 
           throw new SourceError(`${SOURCE} cambió el formato de la planilla de reservas`, false);
         }
       },
-      TIMEOUT_MS
+      TIMEOUT_MS,
+      FILE_START_TIMEOUT_MS
     );
   } catch (err) {
     if (err instanceof SourceError && err.status === 404) return "sin publicar";

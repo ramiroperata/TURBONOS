@@ -74,7 +74,7 @@ describe("/api/macro/board", () => {
     sources.override = (url) => (url.hostname.endsWith("bcra.gob.ar") ? new Response("", { status: 503 }) : undefined);
     const { status, cache, board } = await get();
     expect(status).toBe(200);
-    expect(cache).toBe("public, s-maxage=30, stale-while-revalidate=60");
+    expect(cache).toBe("public, s-maxage=30, stale-while-revalidate=300");
     expect(board.complete).toBe(false);
     expect(board.series["riesgo-pais"].origin).toBe("vivo");
     expect(board.series.reservas).toMatchObject({ origin: "sin datos", points: [] });
