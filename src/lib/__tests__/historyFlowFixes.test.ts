@@ -1,11 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import catalogFile from "@/data/bonds_catalog.json";
+import remData from "@/data/rem_defaults.json";
 import { cerReferenceDate } from "@/engine/cerProjection";
-import { buildCerRealFlows, computeImpliedTEA, getSettlementDateTPlus1 } from "@/engine/dcfEngine";
+import { buildCerRealFlows, computeImpliedTEA, createGlobalFromRem, getSettlementDateTPlus1, valuateBond } from "@/engine/dcfEngine";
 import { cerRealYieldAtDate, usdYieldAtDate } from "@/engine/relativeValueEngine";
-import { correctCerBaseYield, correctDiscountArsYield, correctUsdYield, upgradeStoredSnapshot } from "@/lib/historyFlowFixes";
+import {
+  correctCerBaseYield,
+  correctDiscountArsYield,
+  correctTamarIssueYield,
+  correctUsdYield,
+  upgradeStoredSnapshot,
+} from "@/lib/historyFlowFixes";
 import { mergeDailySnapshots, readStoredSnapshots, upsertDailySnapshot } from "@/lib/historyStore";
-import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
+import type { BondCatalogItem, DailyMarketSnapshot, MarketQuote, RemDefaults } from "@/types/turbonos";
 
 const catalog = (catalogFile as unknown as { bonds: BondCatalogItem[] }).bonds;
 const bond = (tk: string) => catalog.find((b) => b.ticker === tk)!;
@@ -193,5 +200,38 @@ describe("TIR guardadas con el CER base equivocado", () => {
       expect(Math.abs(right - old)).toBeGreaterThan(0.05);
       expect(correctCerBaseYield(tk, date, old)).toBeCloseTo(right, 2);
     }
+  });
+});
+
+describe("TEA de TMF28 y TMG27 guardadas con la emisión equivocada", () => {
+  const OLD: Record<string, Partial<BondCatalogItem>> = {
+    TMF28: { issueDate: "2026-04-17", historicalTamarAvgTNA: 23.4778, historicalTamarObsDays: 172 },
+    TMG27: { issueDate: "2026-03-30", historicalTamarAvgTNA: 23.7585, historicalTamarObsDays: 184 },
+  };
+  const rem = remData as unknown as RemDefaults;
+  const tea = (b: BondCatalogItem, date: string) =>
+    valuateBond({
+      bond: b, rem, globalScenario: createGlobalFromRem(rem), priceMode: "mid", valuationDateISO: date,
+      quote: { ticker: b.ticker, bid: 118, ask: 118, last: 118, mid: 118, volume: 1, pctChange: 0 } as MarketQuote,
+    }).impliedTEA!;
+
+  it.each(["TMF28", "TMG27"])("%s: da la misma TEA que recalcular desde el precio", (tk) => {
+    for (const date of ["2026-12-18", "2026-12-22"]) {
+      const [old, right] = [tea({ ...bond(tk), ...OLD[tk] }, date), tea(bond(tk), date)];
+      expect(old - right).toBeGreaterThan(0.2);
+      expect(correctTamarIssueYield(tk, date, old)).toBeCloseTo(right, 2);
+    }
+  });
+
+  it("corrige una sola vez y no vuelve a tocar TY30P", () => {
+    const snap = { ...day(12.15), flowsRevision: 5 };
+    snap.bonds.TMF28 = { price: 118, yieldPct: 38, spreadVsCurveBps: 5, volumeArsM: 1 };
+    snap.bonds.TY30P = { price: 118, yieldPct: 1.23, spreadVsCurveBps: 5, volumeArsM: 1 };
+    const { bonds } = upgradeStoredSnapshot(snap) as DailyMarketSnapshot;
+    expect(bonds.TMF28.yieldPct).toBe(correctTamarIssueYield("TMF28", snap.date, 38));
+    expect(bonds.TMF28.spreadVsCurveBps).toBeNull();
+    expect(bonds.TY30P).toEqual(snap.bonds.TY30P);
+    const current = { ...snap, flowsRevision: 6 };
+    expect(upgradeStoredSnapshot(current)).toBe(current);
   });
 });

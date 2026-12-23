@@ -7,8 +7,9 @@
  * vencimiento, se calcula la TIR a precio de mercado, se la pasa a TNA con la capitalización de
  * la TAMAR (365/32) y se le resta la tasa. En los duales se mide la pata TAMAR.
  *
- * Contraste al 18/12/2026 contra los márgenes de 1816 que publica Petrini Valores: 9 de 13
- * papeles dan igual (0 o 1 pb). M30A7, TMG27 y TMF28 difieren 4, 9 y 23 pb.
+ * Contraste al 18/12/2026 contra los márgenes de 1816 que publica Petrini Valores: 11 de 13
+ * papeles dan igual (0 o 1 pb). M30A7 difiere 4 pb y TMG27, 12: su emisión es la de la Res. Conj.
+ * 16/2026 (1/4/2026); BYMA la tiene al 31/3.
  *
  * Puro: sin React ni fetch.
  */

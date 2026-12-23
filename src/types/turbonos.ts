@@ -1229,6 +1229,10 @@ export interface TreasuryAuction {
   offeredBillionsArs: number;
   awardedBillionsArs: number;
   maturingBillionsArs: number;
+  /** Comunicado de resultados de la Secretaría de Finanzas. */
+  sourceUrl?: string;
+  /** Aclaración sobre qué vencimientos cuenta el rollover. */
+  rolloverNote?: string;
   instruments: TreasuryAuctionInstrument[];
 }
 

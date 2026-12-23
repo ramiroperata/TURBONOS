@@ -1499,13 +1499,13 @@
       "subType": "BONO_TAMAR",
       "currency": "ARS",
       "law": "ARG",
-      "issueDate": "2026-03-30",
+      "issueDate": "2026-04-01",
       "maturityDate": "2027-08-31",
       "spreadTNA": 0.06,
       "compounding": "MONTHLY_TEM_CAPITALIZED",
       "dayCount": "30/360",
       "priceUnit": 100,
-      "notes": "Capitaliza TAMAR TEM + margen de 6,00% TNA (base 30/360) con promedio aritmético simple BCRA desde 10 días hábiles antes de emisión (30/03/2026) hasta 10 días hábiles antes del vencimiento.",
+      "notes": "Capitaliza TAMAR TEM + margen de 6,00% TNA (base 30/360) con promedio aritmético simple BCRA desde 10 días hábiles antes de emisión (01/04/2026, Res. Conjunta 16/2026, art. 6) hasta 10 días hábiles antes del vencimiento.",
       "cashflows": [
         {
           "date": "2027-08-31",
@@ -1513,10 +1513,10 @@
           "isVariableCoupon": true
         }
       ],
-      "accruedValueAtAsOf": 123.43,
+      "accruedValueAtAsOf": 123.16,
       "tamarLagBusinessDays": 10,
-      "historicalTamarAvgTNA": 23.7585,
-      "historicalTamarObsDays": 184,
+      "historicalTamarAvgTNA": 23.6786,
+      "historicalTamarObsDays": 182,
       "historicalTamarAsOf": "2026-12-17"
     },
     {
@@ -1604,17 +1604,17 @@
       "subType": "BONO_TAMAR",
       "currency": "ARS",
       "law": "ARG",
-      "issueDate": "2026-04-17",
+      "issueDate": "2026-04-20",
       "maturityDate": "2028-02-25",
       "tamarLagBusinessDays": 10,
       "spreadTNA": 0.065,
-      "historicalTamarAvgTNA": 23.4778,
-      "historicalTamarObsDays": 172,
+      "historicalTamarAvgTNA": 23.4616,
+      "historicalTamarObsDays": 171,
       "historicalTamarAsOf": "2026-12-17",
-      "accruedValueAtAsOf": 121.81,
+      "accruedValueAtAsOf": 121.5,
       "dayCount": "30/360",
       "priceUnit": 100,
-      "notes": "Capitaliza TAMAR TEM + margen de 6,50% TNA (base 30/360) con promedio aritmético simple BCRA desde 10 días hábiles antes de emisión (17/04/2026) hasta 10 días hábiles antes del vencimiento.",
+      "notes": "Capitaliza TAMAR TEM + margen de 6,50% TNA (base 30/360) con promedio aritmético simple BCRA desde 10 días hábiles antes de emisión (20/04/2026, Res. Conjunta 21/2026, art. 10) hasta 10 días hábiles antes del vencimiento.",
       "cashflows": [
         {
           "date": "2028-02-25",
