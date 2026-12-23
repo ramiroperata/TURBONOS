@@ -69,6 +69,13 @@ describe("tabla de mercado", () => {
     expect(sizes.filter((s) => s >= 186).length / sizes.length).toBeLessThan(0.05);
   });
 
+  it("con medio año de cierres da los cambios, pero no lo presenta como el rango de 12 meses", () => {
+    const history = series["riesgo-pais"].slice(-117).map(([date], i) => ({ date, mep: 1500 + i, ccl: 1600 + i, caucion1dTna: null }));
+    const mep = row("mep", { history, fx: NO_FX });
+    expect(mep.moves[20]).not.toBeNull();
+    expect(mep.range).toBeNull();
+  });
+
   it("en rueda, el precio en vivo reemplaza al cierre guardado de ese día y se compara con el anterior", () => {
     const live = { fx: { ...NO_FX, mep: 1700, mepPctChange: null }, session: { date: TODAY, open: true } };
     expect(row("mep", live)).toMatchObject({ value: "1.700,00", when: "En vivo" });
