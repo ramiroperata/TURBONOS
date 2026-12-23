@@ -13,6 +13,7 @@ import { DebtCoverageCard } from "@/components/macro/DebtCoverageCard";
 import { DeskBar, DeskView } from "@/components/macro/DeskView";
 import { DollarizationCard } from "@/components/macro/DollarizationCard";
 import { ElectionTopic } from "@/components/macro/ElectionTopic";
+import { FxGapCard } from "@/components/macro/FxGapCard";
 import { DivisionsCard, InflationCard } from "@/components/macro/InflationCard";
 import { MacroSkeleton } from "@/components/macro/MacroSkeleton";
 import { describeFutures, OverviewPanel, STORED_FUTURES, type OverviewPanelProps } from "@/components/macro/OverviewPanel";
@@ -567,6 +568,7 @@ function MacroBoard({
           issue={describeSourceIssue(board, ["banda-techo", "banda-piso", "inflacion-mensual"])}
           className={narrow}
         />
+        <FxGapCard market={market} issue={describeSourceIssue(board, ["dolar-oficial"])} className={full} />
         <RealFxCard series={series} issue={describeSourceIssue(board, ["tcr", "tcr-mensual", "tcr-percentil"])} className={wide} />
         <DollarizationCard
           series={series}

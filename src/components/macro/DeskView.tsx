@@ -22,14 +22,15 @@ import { buildDeskCells, toClipboardTable } from "@/lib/macro/deskTable";
 import { formatDateTimeAR } from "@/lib/macro/formatMacro";
 import type { MacroBoardResponse } from "@/types/macro";
 
-/** Tarjeta con el detalle de cada renglón. null si ningún tema lo tiene. */
-const ROW_CARD: Record<DeskRowId, string | null> = {
+/** Tarjeta con el detalle de cada renglón. */
+const ROW_CARD: Record<DeskRowId, string> = {
   dolar: "macro-bandas",
   techo: "macro-futuros",
-  mep: null,
-  ccl: null,
-  canje: null,
-  brecha: null,
+  mep: "macro-brechas",
+  ccl: "macro-brechas",
+  "brecha-mep": "macro-brechas",
+  brecha: "macro-brechas",
+  canje: "macro-brechas",
   caucion: "macro-pesos",
   baibar: "macro-pesos",
   tamar: "macro-pesos",
@@ -159,7 +160,7 @@ export function DeskView(props: DeskViewProps) {
   const isFullscreen = useSyncExternalStore(subscribeFullscreen, () => document.fullscreenElement !== null, () => false);
   const row = rows.find((r) => r.id === selection.row)!;
   const card = ROW_CARD[row.id];
-  const topic = card && topicOf(card);
+  const topic = topicOf(card);
   const arrival = latestArrival(rows, board);
   const futuresNote = describeFutures(futuresOrigin, futuresDate);
   const table = { selected: selection.row, versus: selection.versus, onSelect: select, openedAt, arrivedAt: (r: Drawable) => arrivedToday(r, board, todayISO) };
