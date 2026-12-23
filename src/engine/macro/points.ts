@@ -1,5 +1,5 @@
 import { endOfMonthISO } from "@/engine/macro/months";
-import { isArgBusinessDay, subArgBusinessDays } from "@/lib/calendarAR";
+import { isArgTradingDay, subArgSessions } from "@/lib/calendarAR";
 import type { MacroPoint } from "@/types/macro";
 
 /** Último punto con fecha ≤ `dateISO`. */
@@ -30,7 +30,7 @@ export interface SessionChange {
 }
 
 function changeUntil(points: readonly MacroPoint[], to: MacroPoint, sessions: number): SessionChange | null {
-  const from = lastOnOrBefore(points, subArgBusinessDays(to[0], sessions));
+  const from = lastOnOrBefore(points, subArgSessions(to[0], sessions));
   return from && { from, to, change: to[1] - from[1] };
 }
 
@@ -46,7 +46,7 @@ export function changeOverSessions(points: readonly MacroPoint[], sessions: numb
 
 /** El mismo cambio, medido en cada rueda de la serie. */
 export function sessionChanges(points: readonly MacroPoint[], sessions: number): SessionChange[] {
-  return points.flatMap((to) => (isArgBusinessDay(to[0]) ? (changeUntil(points, to, sessions) ?? []) : []));
+  return points.flatMap((to) => (isArgTradingDay(to[0]) ? (changeUntil(points, to, sessions) ?? []) : []));
 }
 
 /** Suma un dato que otra consulta trajo antes. No pisa lo que la serie ya tiene. */

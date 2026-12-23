@@ -23,7 +23,9 @@ import {
   adjustFollowingBusinessDay,
   countArgBusinessDays,
   isArgBusinessDay,
+  isTradingOnlyDay,
   subArgBusinessDays,
+  subArgSessions,
 } from "@/lib/calendarAR";
 import type {
   BaseCashFlow,
@@ -305,7 +307,8 @@ export function computeCouponCut(
   } = {}
 ): CouponCutInfo | null {
   const windowBdays = opts.windowBdays ?? DEFAULT_CUT_WINDOW_BDAYS;
-  const tradeDate = firstBusinessDayOnOrAfter(todayISO);
+  // Un día que se negocia sin liquidar es una rueda: lo operado liquida el hábil siguiente.
+  const tradeDate = isTradingOnlyDay(todayISO) ? todayISO : firstBusinessDayOnOrAfter(todayISO);
 
   const flows = [...bond.cashflows].sort((a, b) => a.date.localeCompare(b.date));
   let cf: BaseCashFlow | undefined;
@@ -323,7 +326,7 @@ export function computeCouponCut(
 
   const { recordDate } = computeFlowRecordDates(cf.date, bond);
   const lastCumCI = lastBusinessDayOnOrBefore(recordDate);
-  const settleCI = tradeDate;
+  const settleCI = firstBusinessDayOnOrAfter(tradeDate);
   const settle24 = addArgBusinessDays(tradeDate, 1);
   const ciStatus: CutLegStatus = settleCI <= recordDate ? "cum" : "ex";
   const h24Status: CutLegStatus = settle24 <= recordDate ? "cum" : "ex";
@@ -376,7 +379,7 @@ export function computeCouponCut(
     h24: {
       status: h24Status,
       settlementDate: settle24,
-      lastCumTradeDate: subArgBusinessDays(lastCumCI, 1),
+      lastCumTradeDate: subArgSessions(lastCumCI, 1),
     },
     amountPer100: total,
     interestPer100: interest,

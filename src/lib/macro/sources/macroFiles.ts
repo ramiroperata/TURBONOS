@@ -2,7 +2,7 @@ import { MACRO_CATALOG, MACRO_FILES, type MacroCatalogEntry } from "@/data/macro
 import { EXCHANGE_BALANCE_SHEET, FILE_PARSERS, parseExchangeBalance, type FileSeries } from "@/lib/macro/sources/files/parsers";
 import { fetchRemoteXlsxSheet } from "@/lib/macro/sources/files/remoteXlsx";
 import { fetchReservesTemplates } from "@/lib/macro/sources/reservesTemplates";
-import { fetchFromSource, SourceError, type SourceBreaker } from "@/lib/macro/sources/sourceFetch";
+import { FILE_START_TIMEOUT_MS, fetchFromSource, SourceError, type SourceBreaker } from "@/lib/macro/sources/sourceFetch";
 import type { MacroFileId, MacroPoint } from "@/types/macro";
 
 /**
@@ -67,7 +67,8 @@ export async function fetchMacroFile(id: MacroFileId, breaker: SourceBreaker, kn
         throw unreadable(err);
       }
     },
-    TIMEOUT_MS
+    TIMEOUT_MS,
+    FILE_START_TIMEOUT_MS
   );
 }
 

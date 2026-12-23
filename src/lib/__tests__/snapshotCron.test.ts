@@ -116,6 +116,18 @@ describe("/api/cron/snapshot", () => {
     expect(snap.ggalPctChange).toBe(-2.5);
   });
 
+  it("el 24/12 guarda la rueda sin caución; el 31/12 no guarda nada", async () => {
+    vi.setSystemTime(new Date("2026-12-24T21:15:00Z"));
+    cauciones = () =>
+      Response.json([caucion(1, 22.5, { fechaOperacion: "2026-12-28", fechaActualizacion: "2026-12-24T18:00:00Z" })]);
+    expect(await run()).toMatchObject({ date: "2026-12-24", caucion1dTna: null, embiBps: 701 });
+    expect(saved!.bonds[LETRA].price).toBe(110);
+
+    saved = null;
+    vi.setSystemTime(new Date("2026-12-31T21:15:00Z"));
+    expect(await run()).toBeNull();
+  });
+
   describe("reintentos y respaldo de precios", () => {
     const down = () => new Response("", { status: 503 });
     const byma = (symbol: string, trade: number) => () =>

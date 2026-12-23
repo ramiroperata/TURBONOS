@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { subArgBusinessDays } from "@/lib/calendarAR";
+import { subArgSessions } from "@/lib/calendarAR";
 import { serializableSnapshot, upgradeStoredSnapshot } from "@/lib/historyFlowFixes";
 import { getKvConfig, kvCommand } from "@/lib/kvRest";
 import type { DailyCorporateSnapshot, DailyMarketSnapshot, DailySnapshotBondEntry } from "@/types/turbonos";
@@ -195,7 +195,7 @@ export function storedCoversHistoryWindow(
   todayISO: string,
   target = HISTORY_TARGET_SESSIONS
 ): boolean {
-  const windowStart = subArgBusinessDays(todayISO, target);
+  const windowStart = subArgSessions(todayISO, target);
   const inWindow = stored.filter((s) => s.date >= windowStart && s.date <= todayISO);
   if (inWindow.length < target) return false;
   return tickers.every(
@@ -205,7 +205,7 @@ export function storedCoversHistoryWindow(
 
 /** true si lo guardado ya tiene el MEP y el CCL de un año: no hace falta pedir los cierres públicos. */
 export function storedCoversFx(stored: DailyMarketSnapshot[], todayISO: string, target = HISTORY_TARGET_SESSIONS): boolean {
-  const windowStart = subArgBusinessDays(todayISO, target);
+  const windowStart = subArgSessions(todayISO, target);
   return stored.filter((s) => s.date >= windowStart && s.date <= todayISO && s.mep !== null && s.ccl !== null).length >= target;
 }
 

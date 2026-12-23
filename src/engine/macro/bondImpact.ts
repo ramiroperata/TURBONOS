@@ -5,7 +5,7 @@ import { oneYearBefore } from "@/engine/macro/points";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { averageMiss, readSurprises } from "@/engine/macro/surprise";
 import { atPutHorizon } from "@/engine/putHorizon";
-import { isArgBusinessDay } from "@/lib/calendarAR";
+import { isArgTradingDay } from "@/lib/calendarAR";
 import type { MacroPoint } from "@/types/macro";
 import type { BondValuation, PortfolioHoldingValuation } from "@/types/turbonos";
 
@@ -48,7 +48,7 @@ function typicalChange(points: readonly MacroPoint[], change: (from: number, to:
   const last = points.at(-1);
   if (!last) return null;
   // El riesgo país también se publica en feriados argentinos: solo cuentan las ruedas.
-  const year = points.filter(([date]) => date >= oneYearBefore(last[0]) && isArgBusinessDay(date));
+  const year = points.filter(([date]) => date >= oneYearBefore(last[0]) && isArgTradingDay(date));
   return median(year.slice(TYPICAL_SESSIONS).map(([, to], i) => Math.abs(change(year[i][1], to))));
 }
 
