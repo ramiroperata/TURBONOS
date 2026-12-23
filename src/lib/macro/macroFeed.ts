@@ -10,11 +10,21 @@ import {
   type MacroSaveInput,
   type StoredMacro,
 } from "@/lib/macro/macroStore";
-import { macroTtlMs } from "@/lib/macro/publicationWindow";
+import { buenosAiresTime, macroTtlMs, msUntilReleaseCheck } from "@/lib/macro/publicationWindow";
+import { loadReleaseCalendar } from "@/lib/macro/releaseCalendar";
 import { fetchIndexPoints } from "@/lib/macro/sources/argentinaDatos";
 import { fetchBcraListing, fetchBcraPoints, type BcraListing } from "@/lib/macro/sources/bcra";
+import {
+  fetchMacroFile,
+  fileHost,
+  isFileSource,
+  MACRO_FILE_IDS,
+  pointsFromFile,
+  seriesInFile,
+  type MacroFileAnswer,
+} from "@/lib/macro/sources/macroFiles";
 import { SourceBreaker, SourceError } from "@/lib/macro/sources/sourceFetch";
-import type { MacroBoardResponse, MacroPoint, MacroSeriesPayload } from "@/types/macro";
+import type { MacroBoardResponse, MacroCalendar, MacroFileId, MacroPoint, MacroSeriesPayload } from "@/types/macro";
 
 /**
  * Tablero macro: la historia reciente de cada serie, con respaldo. Orden de preferencia: la
@@ -22,23 +32,37 @@ import type { MacroBoardResponse, MacroPoint, MacroSeriesPayload } from "@/types
  * serie viaja vacía y con el motivo: nunca un cero ni un valor de relleno.
  *
  * Dos consultas al listado del BCRA dicen hasta qué fecha llegó cada serie. La historia lleva esa
- * fecha en la dirección, así que sólo se vuelve a pedir cuando hay un dato nuevo.
+ * fecha en la dirección, así que sólo se vuelve a pedir cuando hay un dato nuevo. Los archivos del
+ * INDEC y del REM se bajan enteros la primera vez y después sólo si cambiaron.
  */
 
 /** Doce meses cerrados, el mes en curso y el cierre anterior al primero. */
 const BOARD_MONTHS = 14;
+/** Las mensuales llevan cinco años: con catorce puntos no se ve una tendencia. */
+const MONTHLY_BOARD_MONTHS = 60;
 const MAX_PARALLEL = 6;
 const DEGRADED_TTL_MS = 60_000;
 const HISTORY_REVALIDATE_SEC = 86_400;
 /** Sin la última fecha en la dirección, la caché tiene que vencer sola. */
 const OPEN_ENDED_REVALIDATE_SEC = 900;
+/** Cada cuánto vuelve a preguntar la pantalla cuando no hay ningún dato por salir. */
+const CLIENT_REFRESH_SEC = 300;
 
 const toISO = (date: Date) => format(date, "yyyy-MM-dd");
 const noon = (iso: string) => parseISO(`${iso}T12:00:00`);
 
 /** Primer día del mes, catorce meses atrás: fijo durante todo el mes para no renovar la caché. */
-export function boardStartISO(todayISO: string): string {
-  return toISO(startOfMonth(subMonths(noon(todayISO), BOARD_MONTHS)));
+export function boardStartISO(todayISO: string, frequency: MacroCatalogEntry["frequency"] = "D"): string {
+  return toISO(startOfMonth(subMonths(noon(todayISO), frequency === "M" ? MONTHLY_BOARD_MONTHS : BOARD_MONTHS)));
+}
+
+type FileAnswers = Partial<Record<MacroFileId, MacroFileAnswer | SourceError>>;
+
+/** Si el último dato de la serie que corresponde ya está, la publicación salió. */
+function hasArrived(series: Record<MacroSeriesId, MacroSeriesPayload>, release: string, period: string): boolean {
+  return MACRO_CATALOG.some(
+    (def) => def.release === release && !def.forecastMonths && (series[def.id].points.at(-1)?.[0].slice(0, 7) ?? "") >= period
+  );
 }
 
 /** Corre las tareas de a `limit`, sin que la falla de una frene a las demás. */
@@ -53,6 +77,15 @@ async function runPool<T>(tasks: Array<() => Promise<T>>, limit: number): Promis
   };
   await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
   return results;
+}
+
+/** Horas de los datos de hoy que esta vista muestra y que todavía no aparecieron. */
+function pendingReleases(calendar: MacroCalendar, series: Record<MacroSeriesId, MacroSeriesPayload>, todayISO: string): number[] {
+  return calendar.events.flatMap((e) =>
+    e.date === todayISO && e.time && MACRO_CATALOG.some((def) => def.release === e.release) && !hasArrived(series, e.release, e.period)
+      ? [buenosAiresTime(e.date, e.time)]
+      : []
+  );
 }
 
 function errorText(err: unknown): string {
@@ -83,17 +116,77 @@ export function createMacroFeed(
   const clock = () => now().getTime();
   const bcraBreaker = new SourceBreaker(undefined, undefined, clock);
   const indexBreaker = new SourceBreaker(undefined, undefined, clock);
+  const fileBreakers = { indec: new SourceBreaker(undefined, undefined, clock), bcra: new SourceBreaker(undefined, undefined, clock) };
+  // Aparte: una página del calendario que no abre no puede frenar la descarga de los datos.
+  const calendarBreakers = { indec: new SourceBreaker(undefined, undefined, clock), bcra: new SourceBreaker(undefined, undefined, clock) };
   /** Último dato bueno de esta instancia, por si falla la fuente y tampoco hay Redis. */
   const lastGood: StoredMacro = {};
   let cached: { expiresAt: number; board: MacroBoardResponse } | null = null;
   let inFlight: Promise<MacroFeedResult> | null = null;
+
+  /** Lo más nuevo que se tiene de una serie, en esta instancia o guardado. */
+  const newestKnown = (id: MacroSeriesId, stored: StoredMacro) => {
+    const memory = lastGood[id];
+    const saved = stored[id];
+    return !saved || (memory && memory.savedAt > saved.savedAt) ? memory : saved;
+  };
+
+  /** Pide cada archivo; si todas sus series salieron de la misma versión, sólo pregunta si cambió. */
+  async function fetchFiles(stored: StoredMacro): Promise<FileAnswers> {
+    const answers = await Promise.all(
+      MACRO_FILE_IDS.map(async (id) => {
+        const tags = new Set(seriesInFile(id).map((def) => newestKnown(def.id, stored)?.fileTag ?? null));
+        const [tag] = tags;
+        try {
+          return [id, await fetchMacroFile(id, fileBreakers[fileHost(id)], tags.size === 1 ? tag : null)] as const;
+        } catch (err) {
+          return [id, err instanceof SourceError ? err : new SourceError(errorText(err), true)] as const;
+        }
+      })
+    );
+    return Object.fromEntries(answers);
+  }
+
+  async function fetchFilePoints(
+    def: MacroCatalogEntry,
+    answer: MacroFileAnswer | SourceError | undefined,
+    stored: StoredMacro,
+    listing: BcraListing | SourceError,
+    todayISO: string
+  ): Promise<{ points: MacroPoint[]; fileTag: string | null }> {
+    const desde = boardStartISO(todayISO, def.frequency);
+    const backupId = def.backup ? Number(def.backup.sourceKey) : null;
+    const backupEntry = backupId === null || listing instanceof SourceError ? undefined : listing.get(backupId);
+    if (!answer || answer instanceof SourceError) {
+      if (backupId === null) throw answer ?? new SourceError("No se pudo leer el archivo", true);
+      const points = await fetchBcraPoints(
+        backupId,
+        {
+          desde,
+          hasta: backupEntry?.lastDate ?? todayISO,
+          allowsNonPositive: def.allowsNonPositive,
+          revalidateSec: backupEntry ? HISTORY_REVALIDATE_SEC : OPEN_ENDED_REVALIDATE_SEC,
+        },
+        bcraBreaker
+      );
+      if (points.length === 0) throw answer ?? new SourceError("No se pudo leer el archivo", true);
+      return { points, fileTag: null };
+    }
+    const known = newestKnown(def.id, stored);
+    const all = answer === "sin cambios" ? (known?.points ?? []) : pointsFromFile(def, answer);
+    const points = all.filter(([date]) => date >= desde);
+    // Si la otra fuente ya tiene el mes nuevo y el archivo todavía no, se suma.
+    if (backupEntry && backupEntry.lastDate > (points.at(-1)?.[0] ?? "")) points.push([backupEntry.lastDate, backupEntry.lastValue]);
+    if (points.length === 0) throw new SourceError("El archivo no trae datos recientes de esta serie", false);
+    return { points, fileTag: answer === "sin cambios" ? (known?.fileTag ?? null) : answer.tag };
+  }
 
   async function fetchPoints(
     def: MacroCatalogEntry,
     listing: BcraListing | SourceError,
     todayISO: string
   ): Promise<MacroPoint[]> {
-    const desde = boardStartISO(todayISO);
+    const desde = boardStartISO(todayISO, def.frequency);
     if (def.source === "argentinadatos") return fetchIndexPoints(def.sourceKey, indexBreaker, desde);
 
     const id = Number(def.sourceKey);
@@ -128,10 +221,13 @@ export function createMacroFeed(
     const startedAt = now();
     const nowISO = startedAt.toISOString();
     const todayISO = getTodayBuenosAiresISO(startedAt);
-    const bcraIds = MACRO_CATALOG.filter((d) => d.source === "bcra").map((d) => Number(d.sourceKey));
+    const bcraIds = MACRO_CATALOG.flatMap((d) =>
+      d.source === "bcra" ? [Number(d.sourceKey)] : d.backup ? [Number(d.backup.sourceKey)] : []
+    );
 
     const backend = getBackend();
-    const [listing, storedRead] = await Promise.all([
+    const calendarTask = loadReleaseCalendar(todayISO, boardStartISO(todayISO), calendarBreakers);
+    const [listing, { storedRead, files }] = await Promise.all([
       fetchBcraListing(bcraIds, bcraBreaker).catch((err: unknown) =>
         err instanceof SourceError ? err : new SourceError(errorText(err), true)
       ),
@@ -141,7 +237,7 @@ export function createMacroFeed(
           console.warn("[macro] No se pudo leer lo guardado:", String(err));
           return { ok: false, series: {} as StoredMacro };
         }
-      ),
+      ).then(async (storedRead) => ({ storedRead, files: await fetchFiles(storedRead.series) })),
     ]);
 
     const updates: Partial<Record<MacroSeriesId, MacroSaveInput>> = {};
@@ -149,15 +245,17 @@ export function createMacroFeed(
       MACRO_CATALOG.map((def) => async (): Promise<[MacroSeriesId, MacroSeriesPayload]> => {
         const stored = storedRead.series[def.id];
         try {
-          const points = await fetchPoints(def, listing, todayISO);
-          const merged = mergeStoredSeries(stored, points, nowISO);
+          const { points, fileTag } = isFileSource(def.source)
+            ? await fetchFilePoints(def, files[def.source], storedRead.series, listing, todayISO)
+            : { points: await fetchPoints(def, listing, todayISO), fileTag: null };
+          const merged = mergeStoredSeries(stored, points, nowISO, { fileTag, isForecast: def.forecastMonths !== undefined });
           lastGood[def.id] = merged.stored;
-          if (!stored || merged.changes.length > 0) updates[def.id] = merged;
+          const isNewFile = fileTag !== null && stored?.fileTag !== fileTag;
+          if (!stored || merged.changes.length > 0 || isNewFile) updates[def.id] = merged;
           const { latestSeenAt, corrections } = merged.stored;
           return [def.id, { points, origin: "vivo", checkedAt: nowISO, error: null, latestSeenAt, corrections }];
         } catch (err) {
-          const memory = lastGood[def.id];
-          const fallback = !stored || (memory && memory.savedAt > stored.savedAt) ? memory : stored;
+          const fallback = newestKnown(def.id, storedRead.series);
           return [
             def.id,
             {
@@ -174,12 +272,18 @@ export function createMacroFeed(
       MAX_PARALLEL
     );
 
+    const series = Object.fromEntries(entries) as Record<MacroSeriesId, MacroSeriesPayload>;
+    const calendar = await calendarTask;
+    const untilRelease = msUntilReleaseCheck(startedAt, pendingReleases(calendar, series, todayISO));
     const board: MacroBoardResponse = {
       updatedAt: nowISO,
-      complete: entries.every(([, series]) => series.origin === "vivo"),
-      series: Object.fromEntries(entries) as Record<MacroSeriesId, MacroSeriesPayload>,
+      refreshSec: Math.round(Math.min(CLIENT_REFRESH_SEC, untilRelease / 1000)),
+      calendar,
+      complete: entries.every(([, s]) => s.origin === "vivo"),
+      series,
     };
-    cached = { expiresAt: clock() + (board.complete ? macroTtlMs(startedAt) : DEGRADED_TTL_MS), board };
+    const ttlMs = Math.min(untilRelease, board.complete ? macroTtlMs(startedAt) : DEGRADED_TTL_MS);
+    cached = { expiresAt: clock() + ttlMs, board };
 
     // Sin poder leer lo anterior no se sabe qué es nuevo: guardar perdería las fechas ya anotadas.
     if (!storedRead.ok || Object.keys(updates).length === 0) return { board, novelties: null };

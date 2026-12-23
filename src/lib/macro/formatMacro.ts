@@ -47,6 +47,9 @@ const usdDecimals = (value: number) => (Math.abs(value) >= 100 ? 0 : 1);
 
 const sign = (value: number) => (value < 0 ? "-" : "");
 
+/** Un número que redondea a cero va sin signo: "-0,0%" no dice nada. */
+const signless = (text: string) => (/[1-9]/.test(text) ? text : text.replace("-", ""));
+
 /** Valor con su unidad. Con `short`, los billones van abreviados para que entren en una columna. */
 export function formatMacroValue(value: number, unit: MacroUnit, { short = false } = {}): string {
   const abs = Math.abs(value);
@@ -62,14 +65,20 @@ export function formatMacroValue(value: number, unit: MacroUnit, { short = false
     case "TNA_PCT":
       return `${formatNumberAR(value, 2)}%`;
     case "PCT":
-      return `${formatNumberAR(value, 1)}%`;
+      return `${signless(formatNumberAR(value, 1))}%`;
     case "BPS":
       return `${formatNumberAR(value, 0)} puntos`;
+    case "INDEX":
+      return formatNumberAR(value, 1);
   }
 }
 
-/** Diferencia entre dos datos de la misma serie, siempre con signo. */
-export function formatMacroChange(change: number, unit: MacroUnit): string {
+/**
+ * Diferencia entre dos datos de la misma serie, siempre con signo. En un índice va la variación en %,
+ * porque los puntos del índice no dicen nada.
+ */
+export function formatMacroChange(from: number, to: number, unit: MacroUnit): string {
+  const change = to - from;
   const digits = (decimals: number) => formatNumberAR(Math.abs(change), decimals);
   const signed = (text: string) => (/[1-9]/.test(text) ? `${change > 0 ? "+" : "-"}${text}` : "0");
   switch (unit) {
@@ -87,5 +96,7 @@ export function formatMacroChange(change: number, unit: MacroUnit): string {
       return `${signed(digits(1))} pp`;
     case "BPS":
       return signed(digits(0));
+    case "INDEX":
+      return `${signed(formatNumberAR(Math.abs((change / from) * 100), 1))}%`;
   }
 }

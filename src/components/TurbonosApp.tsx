@@ -1904,10 +1904,7 @@ export function TurbonosApp({
               }
               marketInflation={marketImpliedCurves.meta.hasLiveMarketData ? marketImpliedCurves.monthly : null}
               remInflation={effectiveRem.monthly}
-              overnightTna={
-                marketExtra && marketExtra.caucion.source !== "estimated" ? marketExtra.caucion.d1Tna : null
-              }
-              overnightSource={marketExtra?.caucion.source ?? null}
+              caucion={marketExtra?.caucion ?? null}
               liveCountryRiskBps={countryRisk?.bps ?? null}
               focus={macroFocus}
             />
@@ -2040,7 +2037,7 @@ export function TurbonosApp({
               favorites={favorites}
               onToggleFavorite={handleToggleFavorite}
               tamarSpotTNA={headerTamarValue}
-              caucion1dTna={marketExtra?.caucion.d1Tna}
+              caucion1dTna={marketExtra?.caucion.shortest?.days === 1 ? marketExtra.caucion.d1Tna : null}
               ust={ust}
               ustSpreads={ustSpreads}
               zSpreads={zSpreads}

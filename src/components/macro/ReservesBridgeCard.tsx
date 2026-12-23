@@ -4,6 +4,7 @@ import { useState, type CSSProperties } from "react";
 import {
   DataTable,
   EmptyChart,
+  Figures,
   Insight,
   MacroCard,
   RichText,
@@ -13,6 +14,8 @@ import {
   type DataColumn,
 } from "@/components/macro/parts";
 import { getMacroSeriesDef } from "@/data/macro/catalog";
+import { PACE_SESSIONS } from "@/engine/macro/liquidity";
+import { changeOverSessions } from "@/engine/macro/points";
 import {
   BRIDGE_PARTS,
   BRIDGE_TOLERANCE_USD_M,
@@ -25,7 +28,7 @@ import {
   type ReservesBridge,
 } from "@/engine/macro/reservesBridge";
 import { formatDateAR, formatMonthLabel, formatNumberAR } from "@/lib/format";
-import { formatDayMonth, formatMacroValue, formatMonthName } from "@/lib/macro/formatMacro";
+import { formatDayMonth, formatMacroChange, formatMacroValue, formatMonthName } from "@/lib/macro/formatMacro";
 import type { MacroPoint } from "@/types/macro";
 
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -85,6 +88,8 @@ export function ReservesBridgeCard({
   }
 
   const until = bridge.closing[0];
+  const latest = series.reservas[series.reservas.length - 1];
+  const recent = changeOverSessions(series.reservas, PACE_SESSIONS);
   const allClose = months.every((m) => m.bridge.closes);
   return (
     <MacroCard
@@ -112,6 +117,14 @@ export function ReservesBridgeCard({
         )
       }
     >
+      <Figures
+        items={[
+          { label: "Reservas brutas", value: formatMacroValue(latest[1], "USD_M"), hint: `Al ${formatDayMonth(latest[0])}` },
+          ...(recent
+            ? [{ label: `En ${PACE_SESSIONS} ruedas`, value: `${formatMacroChange(recent.from[1], recent.to[1], "USD_M")}`, hint: "Millones de dólares" }]
+            : []),
+        ]}
+      />
       {showTable ? (
         <>
           <DataTable caption="Puente de reservas mes a mes, en millones de dólares" columns={TABLE_COLUMNS} rows={months} rowKey={(m) => m.month} />

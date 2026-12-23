@@ -22,9 +22,13 @@ const STATE_DOT = {
 
 const businessDays = (n: number) => `${n} ${n === 1 ? "día hábil" : "días hábiles"}`;
 
-/** Hasta cuándo es normal esperar el próximo dato, o cuándo tendría que haber salido. */
-const describeNextData = ({ nextDue, state }: Freshness) =>
-  nextDue ? `${state === "demorado" ? "se esperaba el" : "hasta el"} ${formatDayMonth(nextDue)}` : "—";
+/** Cuándo sale el próximo dato: el día anunciado, hasta cuándo es normal esperarlo o cuándo tendría que haber salido. */
+const describeNextData = ({ nextDue, state, announced }: Freshness) =>
+  nextDue ? `${state === "demorado" ? "se esperaba el" : announced ? "el" : "hasta el"} ${formatDayMonth(nextDue)}` : "—";
+
+const ALL = "Todas";
+const WITH_ISSUES = "Con avisos";
+const hasIssue = ({ freshness, payload }: SeriesStatus) => freshness.state !== "al día" || payload.origin !== "vivo";
 
 function StateLabel({ status: { freshness, payload }, short = false }: { status: SeriesStatus; short?: boolean }) {
   const text =
@@ -57,6 +61,19 @@ export function SeriesCard({
   /** Serie elegida en el buscador: arranca desplegada. */
   initialOpenId: string | null;
 }) {
+  const withIssues = statuses.filter(hasIssue).length;
+  const groups = [...new Set(statuses.map((s) => s.def.group))];
+  // Arranca donde hay algo para ver: la serie buscada, las que tienen un problema o el primer tema.
+  const [picked, setPicked] = useState<string>(
+    () => statuses.find((s) => s.def.id === initialOpenId)?.def.group ?? (withIssues > 0 ? WITH_ISSUES : groups[0])
+  );
+  const group = picked === WITH_ISSUES && withIssues === 0 ? ALL : picked;
+  const shown = statuses.filter((s) => group === ALL || (group === WITH_ISSUES ? hasIssue(s) : s.def.group === group));
+  const filters = [
+    ...(withIssues > 0 ? [{ name: WITH_ISSUES, count: withIssues }] : []),
+    ...groups.map((name) => ({ name: name as string, count: statuses.filter((s) => s.def.group === name).length })),
+    { name: ALL, count: statuses.length },
+  ];
   const [openIds, setOpenIds] = useState<readonly string[]>(initialOpenId ? [initialOpenId] : []);
   const toggle = (id: string) => setOpenIds((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
   const columns: ReadonlyArray<DataColumn<SeriesStatus>> = [
@@ -79,7 +96,7 @@ export function SeriesCard({
       className: "hidden whitespace-nowrap @3xl:table-cell",
       cell: ({ def, payload, freshness }) => {
         const at = freshness.latest ? payload.points.findIndex(([date]) => date === freshness.latest![0]) : -1;
-        return at > 0 ? formatMacroChange(payload.points[at][1] - payload.points[at - 1][1], def.unit) : "—";
+        return at > 0 ? formatMacroChange(payload.points[at - 1][1], payload.points[at][1], def.unit) : "—";
       },
     },
     {
@@ -101,8 +118,8 @@ export function SeriesCard({
   return (
     <MacroCard
       id="macro-series"
-      title="Series y fuentes"
-      note="La demora se mide contra lo que cada serie tarda siempre en publicarse. Cada CSV trae la historia completa."
+      title="Último dato de cada serie"
+      note="La demora se mide contra la fecha anunciada o, si no hay, contra lo que cada serie tarda siempre. Cada CSV trae la historia completa."
       controls={
         <button
           type="button"
@@ -114,10 +131,29 @@ export function SeriesCard({
         </button>
       }
     >
+      <div role="group" aria-label="Filtrar las series por tema" className="mb-2 flex flex-wrap gap-1.5">
+        {filters.map(({ name, count }) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={name === group}
+            onClick={() => setPicked(name)}
+            className={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[13px] ${
+              name === group
+                ? "border-[var(--border-strong)] bg-[var(--surface-muted)] text-[var(--ink-primary)]"
+                : "border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            }`}
+          >
+            {name === WITH_ISSUES && <span aria-hidden className="h-2 w-2 rounded-full bg-[var(--signal-warn)]" />}
+            {name}
+            <span className="tabular-nums text-[var(--ink-secondary)]">{count}</span>
+          </button>
+        ))}
+      </div>
       <DataTable
         caption="Series del monitor macro con su último dato y su fuente"
         columns={columns}
-        rows={statuses}
+        rows={shown}
         rowKey={(s) => s.def.id}
         detail={(s) => (openIds.includes(s.def.id) ? <SeriesDetail status={s} /> : null)}
       />

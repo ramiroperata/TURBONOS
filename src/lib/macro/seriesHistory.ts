@@ -1,7 +1,8 @@
 import type { MacroCatalogEntry } from "@/data/macro/catalog";
 import { fetchIndexPoints } from "@/lib/macro/sources/argentinaDatos";
 import { fetchBcraPoints } from "@/lib/macro/sources/bcra";
-import { SourceBreaker } from "@/lib/macro/sources/sourceFetch";
+import { fetchMacroFile, isFileSource, pointsFromFile } from "@/lib/macro/sources/macroFiles";
+import { SourceBreaker, SourceError } from "@/lib/macro/sources/sourceFetch";
 import type { MacroPoint } from "@/types/macro";
 
 /**
@@ -11,9 +12,25 @@ import type { MacroPoint } from "@/types/macro";
 export async function fetchSeriesHistory(def: MacroCatalogEntry): Promise<MacroPoint[]> {
   const breaker = new SourceBreaker();
   if (def.source === "argentinadatos") return fetchIndexPoints(def.sourceKey, breaker);
-  return fetchBcraPoints(
-    Number(def.sourceKey),
+  if (!isFileSource(def.source)) return fetchFromBcra(def.sourceKey, def, breaker);
+
+  const [file, backup] = await Promise.allSettled([
+    fetchMacroFile(def.source, breaker),
+    def.backup ? fetchFromBcra(def.backup.sourceKey, def, breaker) : Promise.resolve([]),
+  ]);
+  const older = backup.status === "fulfilled" ? backup.value : [];
+  if (file.status === "rejected") {
+    if (older.length === 0) throw file.reason;
+    return older;
+  }
+  if (file.value === "sin cambios") throw new SourceError("El archivo no llegó completo", false);
+  // Donde las dos fuentes tienen el dato, manda el archivo.
+  return [...new Map([...older, ...pointsFromFile(def, file.value)])].sort(([a], [b]) => a.localeCompare(b));
+}
+
+const fetchFromBcra = (id: string, def: MacroCatalogEntry, breaker: SourceBreaker) =>
+  fetchBcraPoints(
+    Number(id),
     { desde: "1900-01-01", hasta: "2100-12-31", allowsNonPositive: def.allowsNonPositive, revalidateSec: 0 },
     breaker
   );
-}

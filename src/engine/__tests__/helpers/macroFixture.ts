@@ -1,16 +1,23 @@
-import fixture from "../fixtures/macro_2026-12-22.json";
+import daily from "../fixtures/macro_2026-12-22.json";
+import monthly from "../fixtures/macro_mensual_2026-12-22.json";
 import { MACRO_CATALOG, type MacroSeriesId } from "@/data/macro/catalog";
 import type { MacroPoint } from "@/types/macro";
 
-const values = fixture.values as Record<string, Array<number | null>>;
+interface Fixture {
+  dates: string[];
+  values: Record<string, Array<number | null>>;
+}
 
-/** Series reales al 22/12/2026 a la noche. Las que no van al tablero quedan vacías. */
+const pointsOf = ({ dates, values }: Fixture, id: string): MacroPoint[] | undefined =>
+  values[id]?.flatMap((v, i): MacroPoint[] => (v === null ? [] : [[dates[i], v]]));
+
+/**
+ * Series reales al 22/12/2026 a la noche: las diarias, y las mensuales que salen de los archivos del
+ * INDEC y del REM. Las que no van al tablero quedan vacías.
+ */
 export function loadMacroSeries(): Record<MacroSeriesId, MacroPoint[]> {
   return Object.fromEntries(
-    MACRO_CATALOG.map(({ id }) => [
-      id,
-      (values[id] ?? []).flatMap((v, i): MacroPoint[] => (v === null ? [] : [[fixture.dates[i], v]])),
-    ])
+    MACRO_CATALOG.map(({ id }) => [id, pointsOf(monthly, id) ?? pointsOf(daily, id) ?? []])
   ) as Record<MacroSeriesId, MacroPoint[]>;
 }
 

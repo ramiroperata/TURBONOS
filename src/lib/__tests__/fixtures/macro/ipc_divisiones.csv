@@ -1,0 +1,257 @@
+Codigo;Descripcion;Clasificador;Periodo;Indice_IPC;v_m_IPC;v_i_a_IPC;Region
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;201612;100;NA;NA;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;201701;101,5859;1,6;NA;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202510;9603,8623;2,3;31,3;Nacional
+01;Alimentos y bebidas no alcohólicas;Nivel general y divisiones COICOP;202510;10136,6605;2,3;28,6;Nacional
+02;Bebidas alcohólicas y tabaco;Nivel general y divisiones COICOP;202510;7209,6846;2,4;28,4;Nacional
+03;Prendas de vestir y calzado;Nivel general y divisiones COICOP;202510;7736,2575;2,4;17,4;Nacional
+04;Vivienda, agua, electricidad, gas y otros combustibles;Nivel general y divisiones COICOP;202510;9874,9092;2,8;45,6;Nacional
+05;Equipamiento y mantenimiento del hogar;Nivel general y divisiones COICOP;202510;8179,996;1,6;18,5;Nacional
+06;Salud;Nivel general y divisiones COICOP;202510;10842,673;1,8;28,9;Nacional
+07;Transporte;Nivel general y divisiones COICOP;202510;9997,0294;3,5;30,2;Nacional
+08;Comunicación;Nivel general y divisiones COICOP;202510;8739,731;2,2;35,7;Nacional
+09;Recreación y cultura;Nivel general y divisiones COICOP;202510;8680,0313;1,6;31,5;Nacional
+10;Educación;Nivel general y divisiones COICOP;202510;8626,8402;1,7;59,5;Nacional
+11;Restaurantes y hoteles;Nivel general y divisiones COICOP;202510;11665,8824;2,2;45,8;Nacional
+12;Bienes y servicios varios;Nivel general y divisiones COICOP;202510;9386,3089;2,4;32;Nacional
+Estacional;;Categorias;202510;8548,5791;2,8;12,8;Nacional
+Núcleo;;Categorias;202510;9827,1413;2,2;33,4;Nacional
+Regulados;;Categorias;202510;9474,6115;2,6;35,2;Nacional
+B;;Bienes y servicios;202510;9687,5801;2,3;24,9;Nacional
+S;;Bienes y servicios;202510;9490,5471;2,5;46,7;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202511;9841,3581;2,5;31,4;Nacional
+01;Alimentos y bebidas no alcohólicas;Nivel general y divisiones COICOP;202511;10421,9128;2,8;31,1;Nacional
+02;Bebidas alcohólicas y tabaco;Nivel general y divisiones COICOP;202511;7293,6616;1,2;24,9;Nacional
+03;Prendas de vestir y calzado;Nivel general y divisiones COICOP;202511;7776,5032;0,5;15,8;Nacional
+04;Vivienda, agua, electricidad, gas y otros combustibles;Nivel general y divisiones COICOP;202511;10213,7353;3,4;44,2;Nacional
+05;Equipamiento y mantenimiento del hogar;Nivel general y divisiones COICOP;202511;8271,6454;1,1;18;Nacional
+06;Salud;Nivel general y divisiones COICOP;202511;11102,6118;2,4;28,2;Nacional
+07;Transporte;Nivel general y divisiones COICOP;202511;10299,7148;3;29,7;Nacional
+08;Comunicación;Nivel general y divisiones COICOP;202511;8974,1837;2,7;37,2;Nacional
+09;Recreación y cultura;Nivel general y divisiones COICOP;202511;8892,1372;2,4;30,8;Nacional
+10;Educación;Nivel general y divisiones COICOP;202511;8819,1806;2,2;55,1;Nacional
+11;Restaurantes y hoteles;Nivel general y divisiones COICOP;202511;11952,2159;2,5;44,2;Nacional
+12;Bienes y servicios varios;Nivel general y divisiones COICOP;202511;9621,3785;2,5;32,2;Nacional
+Estacional;;Categorias;202511;8584,9379;0,4;14,6;Nacional
+Núcleo;;Categorias;202511;10086,4793;2,6;33,3;Nacional
+Regulados;;Categorias;202511;9748,309;2,9;34,3;Nacional
+B;;Bienes y servicios;202511;9908,218;2,3;25,7;Nacional
+S;;Bienes y servicios;202511;9762,7718;2,9;44,6;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202512;10121,3715;2,8;31,5;Nacional
+01;Alimentos y bebidas no alcohólicas;Nivel general y divisiones COICOP;202512;10748,4071;3,1;32,2;Nacional
+02;Bebidas alcohólicas y tabaco;Nivel general y divisiones COICOP;202512;7499,3541;2,8;25,2;Nacional
+03;Prendas de vestir y calzado;Nivel general y divisiones COICOP;202512;7861,3245;1,1;15,3;Nacional
+04;Vivienda, agua, electricidad, gas y otros combustibles;Nivel general y divisiones COICOP;202512;10561,7634;3,4;41,6;Nacional
+05;Equipamiento y mantenimiento del hogar;Nivel general y divisiones COICOP;202512;8436,8959;2;19,3;Nacional
+06;Salud;Nivel general y divisiones COICOP;202512;11335,1633;2,1;28,2;Nacional
+07;Transporte;Nivel general y divisiones COICOP;202512;10712,0821;4;32;Nacional
+08;Comunicación;Nivel general y divisiones COICOP;202512;9271,0637;3,3;35;Nacional
+09;Recreación y cultura;Nivel general y divisiones COICOP;202512;9118,0448;2,5;30,5;Nacional
+10;Educación;Nivel general y divisiones COICOP;202512;8851,3058;0,4;52,3;Nacional
+11;Restaurantes y hoteles;Nivel general y divisiones COICOP;202512;12333,0229;3,2;42,2;Nacional
+12;Bienes y servicios varios;Nivel general y divisiones COICOP;202512;9875,41;2,6;32,9;Nacional
+Estacional;;Categorias;202512;8637,1055;0,6;17;Nacional
+Núcleo;;Categorias;202512;10392,4922;3;33,1;Nacional
+Regulados;;Categorias;202512;10069,0986;3,3;34,2;Nacional
+B;;Bienes y servicios;202512;10162,6429;2,6;26,5;Nacional
+S;;Bienes y servicios;202512;10090,5744;3,4;43,1;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202601;10413,0309;2,9;32,4;Nacional
+01;Alimentos y bebidas no alcohólicas;Nivel general y divisiones COICOP;202601;11251,1166;4,7;35,9;Nacional
+02;Bebidas alcohólicas y tabaco;Nivel general y divisiones COICOP;202601;7612,5319;1,5;24,1;Nacional
+03;Prendas de vestir y calzado;Nivel general y divisiones COICOP;202601;7825,2642;-0,5;15,6;Nacional
+04;Vivienda, agua, electricidad, gas y otros combustibles;Nivel general y divisiones COICOP;202601;10879,7233;3;40,2;Nacional
+05;Equipamiento y mantenimiento del hogar;Nivel general y divisiones COICOP;202601;8591,3743;1,8;19,5;Nacional
+06;Salud;Nivel general y divisiones COICOP;202601;11600,3264;2,3;28,2;Nacional
+07;Transporte;Nivel general y divisiones COICOP;202601;10909,2325;1,8;32,8;Nacional
+08;Comunicación;Nivel general y divisiones COICOP;202601;9607,476;3,6;36,7;Nacional
+09;Recreación y cultura;Nivel general y divisiones COICOP;202601;9211,9913;1;28,6;Nacional
+10;Educación;Nivel general y divisiones COICOP;202601;8906,6187;0,6;52,4;Nacional
+11;Restaurantes y hoteles;Nivel general y divisiones COICOP;202601;12843,2705;4,1;40,6;Nacional
+12;Bienes y servicios varios;Nivel general y divisiones COICOP;202601;10144,8418;2,7;33,2;Nacional
+Estacional;;Categorias;202601;9130,0503;5,7;23,2;Nacional
+Núcleo;;Categorias;202601;10665,8531;2,6;33,4;Nacional
+Regulados;;Categorias;202601;10313,8016;2,4;34;Nacional
+B;;Bienes y servicios;202601;10447,6709;2,8;28,1;Nacional
+S;;Bienes y servicios;202601;10401,8561;3,1;42,1;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202602;10714,6255;2,9;33,1;Nacional
+01;Alimentos y bebidas no alcohólicas;Nivel general y divisiones COICOP;202602;11624,9808;3,3;36;Nacional
+02;Bebidas alcohólicas y tabaco;Nivel general y divisiones COICOP;202602;7659,9125;0,6;23,3;Nacional
+03;Prendas de vestir y calzado;Nivel general y divisiones COICOP;202602;7824,4543;0;15,1;Nacional
+04;Vivienda, agua, electricidad, gas y otros combustibles;Nivel general y divisiones COICOP;202602;11614,1853;6,8;44,3;Nacional
+05;Equipamiento y mantenimiento del hogar;Nivel general y divisiones COICOP;202602;8811,537;2,6;21,4;Nacional
+06;Salud;Nivel general y divisiones COICOP;202602;11886,5002;2,5;28,7;Nacional
+07;Transporte;Nivel general y divisiones COICOP;202602;11124,8788;2;33,1;Nacional
+08;Comunicación;Nivel general y divisiones COICOP;202602;9784,5611;1,8;36,1;Nacional
+09;Recreación y cultura;Nivel general y divisiones COICOP;202602;9427,9443;2,3;27,9;Nacional
+10;Educación;Nivel general y divisiones COICOP;202602;9010,4;1,2;50,7;Nacional
+11;Restaurantes y hoteles;Nivel general y divisiones COICOP;202602;13228,6515;3;41,6;Nacional
+12;Bienes y servicios varios;Nivel general y divisiones COICOP;202602;10476,9884;3,3;33,7;Nacional
+Estacional;;Categorias;202602;9013,6124;-1,3;22,6;Nacional
+Núcleo;;Categorias;202602;10993,8681;3,1;33,6;Nacional
+Regulados;;Categorias;202602;10752,23;4,3;36,5;Nacional
+B;;Bienes y servicios;202602;10692,0487;2,3;28,4;Nacional
+S;;Bienes y servicios;202602;10822,7791;4;43,4;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202603;11077,0608;3,4;32,6;Nacional
+01;Alimentos y bebidas no alcohólicas;Nivel general y divisiones COICOP;202603;12014,7;3,4;32,7;Nacional
+02;Bebidas alcohólicas y tabaco;Nivel general y divisiones COICOP;202603;7823,3561;2,1;24,9;Nacional
+03;Prendas de vestir y calzado;Nivel general y divisiones COICOP;202603;8067,5324;3,1;13,4;Nacional
+04;Vivienda, agua, electricidad, gas y otros combustibles;Nivel general y divisiones COICOP;202603;12045,2252;3,7;45,5;Nacional
+05;Equipamiento y mantenimiento del hogar;Nivel general y divisiones COICOP;202603;8925,2054;1,3;21,1;Nacional
+06;Salud;Nivel general y divisiones COICOP;202603;12201,3116;2,6;29,7;Nacional
+07;Transporte;Nivel general y divisiones COICOP;202603;11583,956;4,1;36,2;Nacional
+08;Comunicación;Nivel general y divisiones COICOP;202603;10069,9375;2,9;36,6;Nacional
+09;Recreación y cultura;Nivel general y divisiones COICOP;202603;9763,4636;3,6;32,3;Nacional
+10;Educación;Nivel general y divisiones COICOP;202603;10103,1575;12,1;38,9;Nacional
+11;Restaurantes y hoteles;Nivel general y divisiones COICOP;202603;13684,7468;3,4;41;Nacional
+12;Bienes y servicios varios;Nivel general y divisiones COICOP;202603;10653,9253;1,7;31,8;Nacional
+Estacional;;Categorias;202603;9107,887;1;14,3;Nacional
+Núcleo;;Categorias;202603;11344,4566;3,2;33,6;Nacional
+Regulados;;Categorias;202603;11298,7045;5,1;39;Nacional
+B;;Bienes y servicios;202603;11012,1275;3;27,6;Nacional
+S;;Bienes y servicios;202603;11271,9282;4,2;43,7;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202604;11363,0904;2,6;32,4;Nacional
+01;Alimentos y bebidas no alcohólicas;Nivel general y divisiones COICOP;202604;12194,882;1,5;30,9;Nacional
+02;Bebidas alcohólicas y tabaco;Nivel general y divisiones COICOP;202604;7969,9785;1,9;23,8;Nacional
+03;Prendas de vestir y calzado;Nivel general y divisiones COICOP;202604;8326,6612;3,2;12,7;Nacional
+04;Vivienda, agua, electricidad, gas y otros combustibles;Nivel general y divisiones COICOP;202604;12470,6962;3,5;47,8;Nacional
+05;Equipamiento y mantenimiento del hogar;Nivel general y divisiones COICOP;202604;9182,794;2,9;23,5;Nacional
+06;Salud;Nivel general y divisiones COICOP;202604;12508,3899;2,5;29,7;Nacional
+07;Transporte;Nivel general y divisiones COICOP;202604;12091,593;4,4;39,9;Nacional
+08;Comunicación;Nivel general y divisiones COICOP;202604;10478,7314;4,1;38,3;Nacional
+09;Recreación y cultura;Nivel general y divisiones COICOP;202604;9860,2728;1;28,5;Nacional
+10;Educación;Nivel general y divisiones COICOP;202604;10532,1344;4,2;41,3;Nacional
+11;Restaurantes y hoteles;Nivel general y divisiones COICOP;202604;14041,1974;2,6;39;Nacional
+12;Bienes y servicios varios;Nivel general y divisiones COICOP;202604;10914,151;2,4;31,7;Nacional
+Estacional;;Categorias;202604;9103,5096;0;12,1;Nacional
+Núcleo;;Categorias;202604;11603,8447;2,3;32,4;Nacional
+Regulados;;Categorias;202604;11828,0421;4,7;43;Nacional
+B;;Bienes y servicios;202604;11289,6872;2,5;27,4;Nacional
+S;;Bienes y servicios;202604;11566,6891;2,6;43,1;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202605;11607,3937;2,1;33,2;Nacional
+01;Alimentos y bebidas no alcohólicas;Nivel general y divisiones COICOP;202605;12494,9767;2,5;33,4;Nacional
+02;Bebidas alcohólicas y tabaco;Nivel general y divisiones COICOP;202605;8033,2555;0,8;24;Nacional
+03;Prendas de vestir y calzado;Nivel general y divisiones COICOP;202605;8350,2424;0,3;12;Nacional
+04;Vivienda, agua, electricidad, gas y otros combustibles;Nivel general y divisiones COICOP;202605;12790,0776;2,6;48;Nacional
+05;Equipamiento y mantenimiento del hogar;Nivel general y divisiones COICOP;202605;9312,2108;1,4;23,5;Nacional
+06;Salud;Nivel general y divisiones COICOP;202605;12832,0291;2,6;29,5;Nacional
+07;Transporte;Nivel general y divisiones COICOP;202605;12330,5017;2;42,1;Nacional
+08;Comunicación;Nivel general y divisiones COICOP;202605;10838,4277;3,4;37,4;Nacional
+09;Recreación y cultura;Nivel general y divisiones COICOP;202605;10132,3705;2,8;29,8;Nacional
+10;Educación;Nivel general y divisiones COICOP;202605;10840,9295;2,9;42,7;Nacional
+11;Restaurantes y hoteles;Nivel general y divisiones COICOP;202605;14291,4848;1,8;37,3;Nacional
+12;Bienes y servicios varios;Nivel general y divisiones COICOP;202605;11171,6219;2,4;31,4;Nacional
+Estacional;;Categorias;202605;9420,5342;3,5;19,3;Nacional
+Núcleo;;Categorias;202605;11824,7213;1,9;32;Nacional
+Regulados;;Categorias;202605;12111,4533;2,4;44,5;Nacional
+B;;Bienes y servicios;202605;11514,1432;2;28,8;Nacional
+S;;Bienes y servicios;202605;11856,0739;2,5;42,8;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202606;11826,4103;1,9;33,5;Nacional
+01;Alimentos y bebidas no alcohólicas;Nivel general y divisiones COICOP;202606;12657,4575;1,3;34,4;Nacional
+02;Bebidas alcohólicas y tabaco;Nivel general y divisiones COICOP;202606;8201,663;2,1;23,2;Nacional
+03;Prendas de vestir y calzado;Nivel general y divisiones COICOP;202606;8384,717;0,4;11,9;Nacional
+04;Vivienda, agua, electricidad, gas y otros combustibles;Nivel general y divisiones COICOP;202606;13213,1497;3,3;47,8;Nacional
+05;Equipamiento y mantenimiento del hogar;Nivel general y divisiones COICOP;202606;9455,0367;1,5;23,1;Nacional
+06;Salud;Nivel general y divisiones COICOP;202606;13200,749;2,9;30,5;Nacional
+07;Transporte;Nivel general y divisiones COICOP;202606;12531,7975;1,6;42,1;Nacional
+08;Comunicación;Nivel general y divisiones COICOP;202606;10933,5551;0,9;36,1;Nacional
+09;Recreación y cultura;Nivel general y divisiones COICOP;202606;10556,461;4,2;32;Nacional
+10;Educación;Nivel general y divisiones COICOP;202606;11025,3986;1,7;40;Nacional
+11;Restaurantes y hoteles;Nivel general y divisiones COICOP;202606;14524,0788;1,6;36,7;Nacional
+12;Bienes y servicios varios;Nivel general y divisiones COICOP;202606;11373,1428;1,8;32,4;Nacional
+Estacional;;Categorias;202606;9738,5609;3,4;23,5;Nacional
+Núcleo;;Categorias;202606;12010,3199;1,6;31,8;Nacional
+Regulados;;Categorias;202606;12389,4344;2,3;44,6;Nacional
+B;;Bienes y servicios;202606;11669,7596;1,4;29,4;Nacional
+S;;Bienes y servicios;202606;12197,4173;2,9;42,4;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202607;12076,3937;2,1;33,8;Nacional
+01;Alimentos y bebidas no alcohólicas;Nivel general y divisiones COICOP;202607;12907,5083;2;34,5;Nacional
+02;Bebidas alcohólicas y tabaco;Nivel general y divisiones COICOP;202607;8325,6018;1,5;24,2;Nacional
+03;Prendas de vestir y calzado;Nivel general y divisiones COICOP;202607;8272,2793;-1,3;11,5;Nacional
+04;Vivienda, agua, electricidad, gas y otros combustibles;Nivel general y divisiones COICOP;202607;13505,3648;2,2;48,9;Nacional
+05;Equipamiento y mantenimiento del hogar;Nivel general y divisiones COICOP;202607;9653,7167;2,1;23,7;Nacional
+06;Salud;Nivel general y divisiones COICOP;202607;13536,8295;2,5;32,3;Nacional
+07;Transporte;Nivel general y divisiones COICOP;202607;12767,6573;1,9;40,9;Nacional
+08;Comunicación;Nivel general y divisiones COICOP;202607;11194,2601;2,4;36,3;Nacional
+09;Recreación y cultura;Nivel general y divisiones COICOP;202607;11085,7507;5;32,2;Nacional
+10;Educación;Nivel general y divisiones COICOP;202607;11235,6659;1,9;40;Nacional
+11;Restaurantes y hoteles;Nivel general y divisiones COICOP;202607;14923,8212;2,8;36,7;Nacional
+12;Bienes y servicios varios;Nivel general y divisiones COICOP;202607;11628,3085;2,2;32,5;Nacional
+Estacional;;Categorias;202607;10180,3425;4,5;24,1;Nacional
+Núcleo;;Categorias;202607;12224,3648;1,8;32,2;Nacional
+Regulados;;Categorias;202607;12652,9797;2,1;44,3;Nacional
+B;;Bienes y servicios;202607;11856,4137;1,6;29,7;Nacional
+S;;Bienes y servicios;202607;12575,4876;3,1;42,5;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202608;12276,766;1,7;33,5;Nacional
+01;Alimentos y bebidas no alcohólicas;Nivel general y divisiones COICOP;202608;13121,2544;1,7;34,9;Nacional
+02;Bebidas alcohólicas y tabaco;Nivel general y divisiones COICOP;202608;8502,1207;2,1;22,6;Nacional
+03;Prendas de vestir y calzado;Nivel general y divisiones COICOP;202608;8218,7562;-0,6;11;Nacional
+04;Vivienda, agua, electricidad, gas y otros combustibles;Nivel general y divisiones COICOP;202608;13885,4923;2,8;49,1;Nacional
+05;Equipamiento y mantenimiento del hogar;Nivel general y divisiones COICOP;202608;9793,6862;1,4;24,4;Nacional
+06;Salud;Nivel general y divisiones COICOP;202608;13863,0483;2,4;33,2;Nacional
+07;Transporte;Nivel general y divisiones COICOP;202608;12965,1212;1,5;38,2;Nacional
+08;Comunicación;Nivel general y divisiones COICOP;202608;11449,4705;2,3;36,8;Nacional
+09;Recreación y cultura;Nivel general y divisiones COICOP;202608;11084,103;0;31,5;Nacional
+10;Educación;Nivel general y divisiones COICOP;202608;11519,721;2,5;40;Nacional
+11;Restaurantes y hoteles;Nivel general y divisiones COICOP;202608;15196,1764;1,8;34,6;Nacional
+12;Bienes y servicios varios;Nivel general y divisiones COICOP;202608;11911,9027;2,4;32,8;Nacional
+Estacional;;Categorias;202608;10092,3502;-0,9;24;Nacional
+Núcleo;;Categorias;202608;12445,7973;1,8;31,9;Nacional
+Regulados;;Categorias;202608;12935,9719;2,2;43,7;Nacional
+B;;Bienes y servicios;202608;12025,8226;1,4;29,5;Nacional
+S;;Bienes y servicios;202608;12830,0223;2;41,8;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202609;12514,1508;1,9;33,4;Nacional
+01;Alimentos y bebidas no alcohólicas;Nivel general y divisiones COICOP;202609;13384,1945;2;35,1;Nacional
+02;Bebidas alcohólicas y tabaco;Nivel general y divisiones COICOP;202609;8622,0998;1,4;22,4;Nacional
+03;Prendas de vestir y calzado;Nivel general y divisiones COICOP;202609;8332,3491;1,4;10,3;Nacional
+04;Vivienda, agua, electricidad, gas y otros combustibles;Nivel general y divisiones COICOP;202609;14321,9207;3,1;49,1;Nacional
+05;Equipamiento y mantenimiento del hogar;Nivel general y divisiones COICOP;202609;9955,1994;1,6;23,7;Nacional
+06;Salud;Nivel general y divisiones COICOP;202609;14192,9674;2,4;33,3;Nacional
+07;Transporte;Nivel general y divisiones COICOP;202609;13163,1836;1,5;36,2;Nacional
+08;Comunicación;Nivel general y divisiones COICOP;202609;11736,6026;2,5;37,3;Nacional
+09;Recreación y cultura;Nivel general y divisiones COICOP;202609;11290,1635;1,9;32,2;Nacional
+10;Educación;Nivel general y divisiones COICOP;202609;11864,196;3;39,9;Nacional
+11;Restaurantes y hoteles;Nivel general y divisiones COICOP;202609;15356,5986;1,1;34,6;Nacional
+12;Bienes y servicios varios;Nivel general y divisiones COICOP;202609;12138,3938;1,9;32,5;Nacional
+Estacional;;Categorias;202609;10389,768;2,9;24,9;Nacional
+Núcleo;;Categorias;202609;12654,4322;1,7;31,6;Nacional
+Regulados;;Categorias;202609;13238,1788;2,3;43,3;Nacional
+B;;Bienes y servicios;202609;12233,3055;1,7;29,2;Nacional
+S;;Bienes y servicios;202609;13139,2715;2,4;41,9;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202610;12771,0894;2;33;GBA
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202610;12785,9321;2,2;33,1;Nacional
+01;Alimentos y bebidas no alcohólicas;Nivel general y divisiones COICOP;202610;13647,8315;2;34,6;Nacional
+02;Bebidas alcohólicas y tabaco;Nivel general y divisiones COICOP;202610;8691,9223;0,8;20,6;Nacional
+03;Prendas de vestir y calzado;Nivel general y divisiones COICOP;202610;8513,0921;2,2;10;Nacional
+04;Vivienda, agua, electricidad, gas y otros combustibles;Nivel general y divisiones COICOP;202610;14925,3514;4,2;51,1;Nacional
+05;Equipamiento y mantenimiento del hogar;Nivel general y divisiones COICOP;202610;10098,6176;1,4;23,5;Nacional
+06;Salud;Nivel general y divisiones COICOP;202610;14434,8508;1,7;33,1;Nacional
+07;Transporte;Nivel general y divisiones COICOP;202610;13435,2428;2,1;34,4;Nacional
+08;Comunicación;Nivel general y divisiones COICOP;202610;11967,9506;2;36,9;Nacional
+09;Recreación y cultura;Nivel general y divisiones COICOP;202610;11659,8235;3,3;34,3;Nacional
+10;Educación;Nivel general y divisiones COICOP;202610;12022,6346;1,3;39,4;Nacional
+11;Restaurantes y hoteles;Nivel general y divisiones COICOP;202610;15586,849;1,5;33,6;Nacional
+12;Bienes y servicios varios;Nivel general y divisiones COICOP;202610;12415,0875;2,3;32,3;Nacional
+Estacional;;Categorias;202610;10963,0007;5,5;28,2;Nacional
+Núcleo;;Categorias;202610;12844,6416;1,5;30,7;Nacional
+Regulados;;Categorias;202610;13616,5646;2,9;43,7;Nacional
+B;;Bienes y servicios;202610;12464,1733;1,9;28,7;Nacional
+S;;Bienes y servicios;202610;13499,0101;2,7;42,2;Nacional
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202611;12995,8494;1,8;32,1;GBA
+0;NIVEL GENERAL;Nivel general y divisiones COICOP;202611;12980,678;1,5;31,9;Nacional
+01;Alimentos y bebidas no alcohólicas;Nivel general y divisiones COICOP;202611;13658,3283;0,1;31,1;Nacional
+02;Bebidas alcohólicas y tabaco;Nivel general y divisiones COICOP;202611;8747,6801;0,6;19,9;Nacional
+03;Prendas de vestir y calzado;Nivel general y divisiones COICOP;202611;8628,2526;1,4;11;Nacional
+04;Vivienda, agua, electricidad, gas y otros combustibles;Nivel general y divisiones COICOP;202611;15448,4684;3,5;51,3;Nacional
+05;Equipamiento y mantenimiento del hogar;Nivel general y divisiones COICOP;202611;10358,177;2,6;25,2;Nacional
+06;Salud;Nivel general y divisiones COICOP;202611;14723,3422;2;32,6;Nacional
+07;Transporte;Nivel general y divisiones COICOP;202611;13640,8637;1,5;32,4;Nacional
+08;Comunicación;Nivel general y divisiones COICOP;202611;12217,3935;2,1;36,1;Nacional
+09;Recreación y cultura;Nivel general y divisiones COICOP;202611;11976,9958;2,7;34,7;Nacional
+10;Educación;Nivel general y divisiones COICOP;202611;12236,7613;1,8;38,8;Nacional
+11;Restaurantes y hoteles;Nivel general y divisiones COICOP;202611;15849,4184;1,7;32,6;Nacional
+12;Bienes y servicios varios;Nivel general y divisiones COICOP;202611;12646,4407;1,9;31,4;Nacional
+Estacional;;Categorias;202611;10914,1091;-0,4;27,1;Nacional
+Núcleo;;Categorias;202611;13030,6532;1,4;29,2;Nacional
+Regulados;;Categorias;202611;13973,0485;2,6;43,3;Nacional
+B;;Bienes y servicios;202611;12568,4478;0,8;26,8;Nacional
+S;;Bienes y servicios;202611;13870,6916;2,8;42,1;Nacional

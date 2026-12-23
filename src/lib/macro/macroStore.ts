@@ -25,6 +25,8 @@ export interface StoredMacroSeries {
   /** Cuándo se vio por primera vez el último dato. null si ya estaba en la primera carga. */
   latestSeenAt: string | null;
   corrections: MacroCorrection[];
+  /** De qué versión del archivo salió, en las series que vienen en archivos. */
+  fileTag?: string | null;
 }
 
 export type StoredMacro = Partial<Record<MacroSeriesId, StoredMacroSeries>>;
@@ -70,9 +72,17 @@ export function diffPoints(prev: readonly MacroPoint[], next: readonly MacroPoin
 export function mergeStoredSeries(
   prev: StoredMacroSeries | undefined,
   points: MacroPoint[],
-  nowISO: string
+  nowISO: string,
+  {
+    fileTag = null,
+    isForecast = false,
+  }: {
+    fileTag?: string | null;
+    /** Un pronóstico que cambia es una encuesta nueva, no una corrección: el REM ya guarda su historia. */
+    isForecast?: boolean;
+  } = {}
 ): { stored: StoredMacroSeries; changes: MacroChange[] } {
-  const changes = prev ? diffPoints(prev.points, points) : [];
+  const changes = prev && !isForecast ? diffPoints(prev.points, points) : [];
   const lastDate = points.at(-1)?.[0];
   const latestIsNew = changes.some((c) => c.from === null && c.date === lastDate);
   const corrections = changes.flatMap((c) =>
@@ -85,6 +95,7 @@ export function mergeStoredSeries(
       savedAt: nowISO,
       latestSeenAt: latestIsNew ? nowISO : (prev?.latestSeenAt ?? null),
       corrections: [...(prev?.corrections ?? []), ...corrections].slice(-MAX_CORRECTIONS),
+      ...(fileTag ? { fileTag } : {}),
     },
   };
 }
@@ -119,6 +130,7 @@ function parseStoredSeries(raw: string | undefined): StoredMacroSeries | null {
     savedAt: typeof value.savedAt === "string" ? value.savedAt : new Date(0).toISOString(),
     latestSeenAt: typeof value.latestSeenAt === "string" ? value.latestSeenAt : null,
     corrections: Array.isArray(value.corrections) ? value.corrections : [],
+    ...(typeof value.fileTag === "string" ? { fileTag: value.fileTag } : {}),
   };
 }
 

@@ -6,6 +6,7 @@ import {
   ChartFrame,
   DataTable,
   EmptyChart,
+  Figures,
   GRID_PROPS,
   Insight,
   Legend,
@@ -20,14 +21,13 @@ import {
   Y_AXIS_PROPS,
 } from "@/components/macro/parts";
 import { buildPesosRows, rateStressByLiquidity, type PesosRow } from "@/engine/macro/chartRows";
-import { COMFORTABLE_PCT_OF_BASE } from "@/engine/macro/liquidity";
-import { oneYearBefore } from "@/engine/macro/points";
+import { COMFORTABLE_PCT_OF_BASE, PACE_SESSIONS, readPesoLiquidity } from "@/engine/macro/liquidity";
+import { caucionLabel, type CaucionQuote } from "@/engine/macro/overview";
+import { changeOverSessions, oneYearBefore } from "@/engine/macro/points";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { buildBarAxis, buildLinearAxis } from "@/lib/axisTicks";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
-import { formatDayMonth, formatMacroValue, NBSP } from "@/lib/macro/formatMacro";
-import type { MacroPoint, MacroUnit } from "@/types/macro";
-import type { CaucionRates } from "@/types/turbonos";
+import { formatDayMonth, formatMacroChange, formatMacroValue, NBSP } from "@/lib/macro/formatMacro";
 
 const RANGES = { "3 meses": 62, "12 meses": 246 } as const;
 type Range = keyof typeof RANGES;
@@ -37,15 +37,14 @@ const tna = (value: number | null) => (value === null ? "—" : `${formatNumberA
 
 export function PesosCard({
   series,
-  overnightTna,
-  overnightSource,
+  caucion,
   issue,
   className,
 }: {
   series: MacroSeriesPoints;
   /** Caución a 1 día. null si no hay dato de mercado. */
-  overnightTna: number | null;
-  overnightSource: CaucionRates["source"] | null;
+  /** null si no hay dato de mercado. */
+  caucion: CaucionQuote | null;
   issue: string | null;
   className?: string;
 }) {
@@ -63,12 +62,15 @@ export function PesosCard({
   }
 
   const until = rows[rows.length - 1].date;
+  const liquidity = readPesoLiquidity(series["repo-saldo"], series["base-monetaria"]);
+  const baibar = series.baibar.at(-1);
+  const tamar = series.tamar.at(-1);
   const stress = rateStressByLiquidity(series, oneYearBefore(until));
   return (
     <MacroCard
       id="macro-pesos"
       title={title}
-      note={`Lo que los bancos dejan en el BCRA (REPO) y las tasas cortas, hasta el ${formatDayMonth(until)}. BCRA, series 44, 146 y 198.`}
+      note={`Lo que los bancos dejan en el BCRA a 1 día (REPO) y las tasas cortas, hasta el ${formatDayMonth(until)}. BCRA, series 44, 146 y 198.`}
       issue={issue}
       className={className}
       controls={
@@ -83,6 +85,18 @@ export function PesosCard({
         />
       }
     >
+      <Figures
+        items={[
+          {
+            label: "Saldo en el BCRA",
+            value: formatMacroValue(lastRepo[1], "ARS_M", { short: true }),
+            hint: liquidity?.pctOfBase != null ? `${formatNumberAR(liquidity.pctOfBase, 1)}% de la base monetaria` : undefined,
+          },
+          ...(baibar ? [{ label: "BAIBAR", value: tna(baibar[1]), hint: `Al ${formatDayMonth(baibar[0])}` }] : []),
+          ...(tamar ? [{ label: "TAMAR", value: tna(tamar[1]), hint: `Al ${formatDayMonth(tamar[0])}` }] : []),
+          ...(caucion ? [{ label: caucionLabel(caucion.days), value: tna(caucion.tna), hint: caucion.when }] : []),
+        ]}
+      />
       {showTable ? (
         <DataTable
           caption="Saldo de REPO y tasas cortas por rueda"
@@ -101,14 +115,6 @@ export function PesosCard({
       )}
       <TableToggle shown={showTable} onToggle={() => setShowTable((v) => !v)} />
 
-      <dl className="mt-2 border-t border-[var(--border-hairline)]">
-        {overnightTna !== null && (
-          <Fact label="Caución a 1 día" value={tna(overnightTna)} when={overnightSource === "iol" ? "IOL, en vivo" : "ArgentinaDatos"} />
-        )}
-        <SeriesFact label="REPO a 1 día entre bancos (RIX)" points={series["repo-terceros"]} unit="TNA_PCT" />
-        <SeriesFact label="Base monetaria" points={series["base-monetaria"]} unit="ARS_M" />
-        <SeriesFact label="Depósitos del Tesoro en pesos" points={series["tesoro-pesos"]} unit="ARS_M" />
-      </dl>
       {stress.ample.total > 0 && stress.tight.total > 0 && (
         <div className="mt-3">
           <Insight>
@@ -125,21 +131,49 @@ export function PesosCard({
   );
 }
 
-function Fact({ label, value, when }: { label: string; value: string; when: string }) {
+/** Lo que mueve la cantidad de pesos: la base, la plata del Tesoro en el BCRA y la tasa entre bancos a un día. */
+export function PesosFactsCard({ series, issue, className }: { series: MacroSeriesPoints; issue: string | null; className?: string }) {
+  const rows = [
+    { key: "base", label: "Base monetaria", points: series["base-monetaria"], unit: "ARS_M" as const },
+    { key: "tesoro", label: "Depósitos del Tesoro en el BCRA", points: series["tesoro-pesos"], unit: "ARS_M" as const },
+    { key: "rix", label: "REPO a 1 día entre bancos (RIX)", points: series["repo-terceros"], unit: "TNA_PCT" as const },
+  ].flatMap((row) => {
+    const last = row.points.at(-1);
+    return last ? [{ ...row, last, recent: changeOverSessions(row.points, PACE_SESSIONS) }] : [];
+  });
   return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-[var(--border-hairline)] py-2 text-[13px]">
-      <dt className="min-w-0 text-[var(--ink-secondary)]">{label}</dt>
-      <dd className="shrink-0 text-right">
-        <span className="font-mono font-medium tabular-nums text-[var(--ink-primary)]">{value}</span>
-        <span className="ml-1.5 text-xs text-[var(--ink-secondary)]">{when}</span>
-      </dd>
-    </div>
+    <MacroCard id="macro-pesos-base" title="Base monetaria y pesos del Tesoro" note="BCRA, último dato publicado." issue={issue} className={className}>
+      {rows.length === 0 ? (
+        <EmptyChart text="Faltan datos del BCRA para esta tabla." />
+      ) : (
+        <DataTable
+          caption="Base monetaria, depósitos del Tesoro en pesos y tasa RIX"
+          rows={rows}
+          rowKey={(r) => r.key}
+          columns={[
+            { key: "serie", header: "Serie", align: "left", cell: (r) => r.label },
+            {
+              key: "valor",
+              header: "Último",
+              className: "whitespace-nowrap",
+              cell: (r) => (
+                <>
+                  {formatMacroValue(r.last[1], r.unit, { short: true })}
+                  <span className="block font-sans text-xs text-[var(--ink-secondary)]">{formatDayMonth(r.last[0])}</span>
+                </>
+              ),
+            },
+            {
+              key: "mes",
+              header: `${PACE_SESSIONS} ruedas`,
+              className: "whitespace-nowrap",
+              cell: (r) => (r.recent ? formatMacroChange(r.recent.from[1], r.recent.to[1], r.unit) : "—"),
+            },
+          ]}
+        />
+      )}
+    </MacroCard>
   );
-}
-
-function SeriesFact({ label, points, unit }: { label: string; points: readonly MacroPoint[]; unit: MacroUnit }) {
-  const last = points.at(-1);
-  return last ? <Fact label={label} value={formatMacroValue(last[1], unit)} when={formatDayMonth(last[0])} /> : null;
 }
 
 /** Dos gráficos con las mismas ruedas en el eje: el saldo arriba y las tasas abajo, cada uno con su escala. */

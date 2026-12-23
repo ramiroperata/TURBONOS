@@ -3,7 +3,10 @@ import type { MacroSeriesId } from "@/data/macro/catalog";
 /** Fecha del dato (YYYY-MM-DD) y valor, con signo. En las mensuales la fecha es el último día del mes. */
 export type MacroPoint = [date: string, value: number];
 
-export type MacroSourceId = "bcra" | "argentinadatos";
+/** Archivos con varias series adentro. Se bajan enteros, y sólo si cambiaron. */
+export type MacroFileId = "indec-ipc" | "indec-emae" | "indec-ica" | "bcra-rem";
+
+export type MacroSourceId = "bcra" | "argentinadatos" | MacroFileId;
 
 export type MacroUnit =
   | "USD_M"
@@ -11,15 +14,45 @@ export type MacroUnit =
   | "ARS_PER_USD"
   | "TNA_PCT"
   | "PCT"
-  | "BPS";
+  | "BPS"
+  | "INDEX";
 
-export type MacroGroup = "Dólar" | "Reservas" | "Pesos" | "Tasas" | "Bancos" | "Riesgo" | "Precios";
+export type MacroGroup =
+  | "Dólar"
+  | "Reservas"
+  | "Pesos"
+  | "Tasas"
+  | "Bancos"
+  | "Riesgo"
+  | "Inflación"
+  | "Comercio"
+  | "Actividad"
+  | "REM";
+
+/** Publicaciones con fecha anunciada. */
+export type ReleaseId =
+  | "ipc"
+  | "ica"
+  | "emae"
+  | "pbi"
+  | "desempleo"
+  | "salarios"
+  | "mayoristas"
+  | "industria"
+  | "construccion"
+  | "balanza-pagos"
+  | "pobreza"
+  | "rem"
+  | "cambios"
+  | "planilla-reservas";
 
 export interface MacroSeriesDef {
   id: string;
   source: MacroSourceId;
-  /** Número de variable en la API del BCRA, o el índice en ArgentinaDatos. */
+  /** Número de variable en la API del BCRA, índice en ArgentinaDatos o serie adentro del archivo. */
   sourceKey: string;
+  /** Otra fuente del mismo dato: completa lo que la principal no trae y la reemplaza si se cae. */
+  backup?: { source: "bcra"; sourceKey: string };
   label: string;
   group: MacroGroup;
   unit: MacroUnit;
@@ -33,6 +66,13 @@ export interface MacroSeriesDef {
   allowsNonPositive: boolean;
   /** Se publica por adelantado: la serie llega más allá de hoy (bandas). */
   publishedAhead: boolean;
+  /**
+   * Es un pronóstico que llega esta cantidad de meses más allá del último mes relevado. Que cambie
+   * no es una corrección: es una encuesta nueva.
+   */
+  forecastMonths?: number;
+  /** Publicación que la actualiza: con la fecha anunciada, la demora se mide contra ella. */
+  release?: ReleaseId;
   /** Viaja con su historia al tablero. Las demás muestran el último dato y se bajan aparte. */
   onBoard: boolean;
   /** Qué mide, en una oración. */
@@ -62,8 +102,32 @@ export interface MacroSeriesPayload {
   corrections: MacroCorrection[];
 }
 
+/** Una publicación anunciada. */
+export interface ReleaseEvent {
+  release: ReleaseId;
+  /** YYYY-MM-DD */
+  date: string;
+  /** Hora de Buenos Aires, "16:00". null si la fuente no la dice. */
+  time: string | null;
+  /** Mes del dato, o último mes del trimestre o semestre. YYYY-MM */
+  period: string;
+}
+
+export interface MacroCalendar {
+  events: ReleaseEvent[];
+  /** Hasta qué fecha tiene fechas cada organismo. */
+  coverage: { indec: string | null; bcra: string | null };
+  /** false si se usan las fechas guardadas en el repositorio porque la página no respondió. */
+  live: boolean;
+  /** Cuándo se cargaron las fechas guardadas. */
+  savedOn: string;
+}
+
 export interface MacroBoardResponse {
   updatedAt: string;
+  /** Cada cuántos segundos conviene volver a preguntar: menos cuando está por salir un dato. */
+  refreshSec: number;
+  calendar: MacroCalendar;
   /** false si alguna serie salió del guardado o quedó sin datos. */
   complete: boolean;
   series: Record<MacroSeriesId, MacroSeriesPayload>;

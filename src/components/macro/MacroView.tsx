@@ -1,23 +1,30 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
+import { ActivityCard } from "@/components/macro/ActivityCard";
+import { AgendaCard } from "@/components/macro/AgendaCard";
 import { BandCard, FuturesVsBandCard, type FuturesOrigin } from "@/components/macro/BandCard";
 import { BankDollarsCard } from "@/components/macro/BankDollarsCard";
 import { CountryRiskCard } from "@/components/macro/CountryRiskCard";
-import { DayReadingCard } from "@/components/macro/DayReadingCard";
+import { DivisionsCard, InflationCard } from "@/components/macro/InflationCard";
 import { MacroSkeleton } from "@/components/macro/MacroSkeleton";
-import { SourceIssue } from "@/components/macro/parts";
-import { PesosCard } from "@/components/macro/PesosCard";
+import { OverviewPanel } from "@/components/macro/OverviewPanel";
+import { MacroSection, SourceIssue } from "@/components/macro/parts";
+import { PesosCard, PesosFactsCard } from "@/components/macro/PesosCard";
 import { PurchasesCard } from "@/components/macro/PurchasesCard";
 import { ReservesBridgeCard } from "@/components/macro/ReservesBridgeCard";
 import { seriesRowId } from "@/components/macro/sections";
 import { SeriesCard } from "@/components/macro/SeriesCard";
+import { SurprisesCard } from "@/components/macro/SurprisesCard";
+import { TradeCard, TradeMonthCard } from "@/components/macro/TradeCard";
+import { buildAgenda } from "@/engine/macro/agenda";
 import { buildInflationPath, compareFuturesWithBand, createBandProjector, type BandInflation } from "@/engine/macro/bandProjection";
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
-import { buildDayReading, READING_SERIES } from "@/engine/macro/dayReading";
 import { currentSession } from "@/engine/macro/freshness";
+import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
+import { buildOverview, OVERVIEW_SERIES, type CaucionQuote } from "@/engine/macro/overview";
 import { formatNumberAR } from "@/lib/format";
-import { formatMonthName } from "@/lib/macro/formatMacro";
+import { formatDayMonth, formatMonthName } from "@/lib/macro/formatMacro";
 import { useMacroBoard } from "@/lib/macro/useMacroBoard";
 import type { MacroBoardResponse } from "@/types/macro";
 import type { CaucionRates, RofexFutureQuote } from "@/types/turbonos";
@@ -39,9 +46,8 @@ export interface MacroViewProps {
   /** Inflación por mes que descuentan los bonos. null si todavía no hay precios en vivo. */
   marketInflation: InflationPath | null;
   remInflation: InflationPath;
-  /** Caución a 1 día de mercado, TNA %. null si no hay. */
-  overnightTna: number | null;
-  overnightSource: CaucionRates["source"] | null;
+  /** Tasas de caución. null mientras cargan. */
+  caucion: CaucionRates | null;
   /** Riesgo país estimado con los Globales en vivo. */
   liveCountryRiskBps: number | null;
   focus: MacroFocus | null;
@@ -75,6 +81,14 @@ export function MacroView(props: MacroViewProps) {
   return <MacroBoard {...props} board={board} error={error} isLoading={isLoading} onRefresh={refresh} />;
 }
 
+/** La caución más corta con cotización, con su fecha y su fuente. */
+function readCaucion(rates: CaucionRates | null): CaucionQuote | null {
+  if (!rates?.shortest) return null;
+  const { days, tna, date } = rates.shortest;
+  const source = rates.source === "iol" ? "IOL" : "ArgentinaDatos";
+  return { days, tna, when: date ? `${formatDayMonth(date)}, ${source}` : source };
+}
+
 /** "la inflación que descuentan los bonos: 1,6% en diciembre y 2,1% en enero" */
 function describeAssumptions(assumptions: readonly BandInflation[]): string | null {
   const expected = assumptions.filter((a) => a.source !== "IPC");
@@ -100,8 +114,7 @@ function MacroBoard({
   futuresOrigin,
   marketInflation,
   remInflation,
-  overnightTna,
-  overnightSource,
+  caucion,
   liveCountryRiskBps,
   focus,
 }: MacroViewProps & { board: MacroBoardResponse; error: string | null; isLoading: boolean; onRefresh: () => void }) {
@@ -110,9 +123,23 @@ function MacroBoard({
   // La estimación en vivo vale hasta que se publica el riesgo país de esa misma rueda.
   const session = currentSession(todayISO);
   const liveRiskBps = session > (series["riesgo-pais"].at(-1)?.[0] ?? "") ? liveCountryRiskBps : null;
-  const reading = useMemo(
-    () => buildDayReading({ series, todayISO, overnightTna, liveCountryRiskBps: liveRiskBps }),
-    [series, todayISO, overnightTna, liveRiskBps]
+  const shortTerm = useMemo(() => readCaucion(caucion), [caucion]);
+  const tiles = useMemo(
+    () =>
+      buildOverview({
+        series,
+        todayISO,
+        calendar: board.calendar.events,
+        caucion: shortTerm,
+        liveCountryRiskBps: liveRiskBps,
+      }),
+    [series, todayISO, board.calendar, shortTerm, liveRiskBps]
+  );
+  // Este mes y el que viene: más adelante casi no hay pronósticos y la lista se hace larga.
+  const agendaUntil = endOfMonthISO(shiftMonth(todayISO.slice(0, 7), 1));
+  const agenda = useMemo(
+    () => buildAgenda({ events: board.calendar.events, series, marketInflation, fromISO: todayISO, untilISO: agendaUntil }),
+    [board.calendar, series, marketInflation, todayISO, agendaUntil]
   );
 
   const { band, futureRows, assumptionText, alternative } = useMemo(() => {
@@ -150,76 +177,122 @@ function MacroBoard({
   const half = "@4xl:col-span-6";
   const wide = "@4xl:col-span-7";
   const narrow = "@4xl:col-span-5";
+  const full = "@4xl:col-span-12";
 
   return (
     <div className="@container">
-      <div className="grid grid-cols-1 gap-3.5 @4xl:grid-cols-12">
-        <div className="min-w-0 @4xl:col-span-12">
-          <DayReadingCard
-            reading={reading}
-            statuses={statuses}
-            updatedAt={board.updatedAt}
-            isLoading={isLoading}
-            error={error}
-            issue={describeSourceIssue(board, READING_SERIES)}
-            onRefresh={onRefresh}
-            onGoTo={scrollToSection}
+      <div className="grid grid-cols-1 gap-x-3.5 gap-y-8 @4xl:grid-cols-12">
+        <OverviewPanel
+          tiles={tiles}
+          statuses={statuses}
+          updatedAt={board.updatedAt}
+          isLoading={isLoading}
+          error={error}
+          issue={describeSourceIssue(board, OVERVIEW_SERIES)}
+          onRefresh={onRefresh}
+          onGoTo={scrollToSection}
+        />
+
+        <MacroSection id="macro-proximos" title="Próximos datos y sorpresas">
+          <AgendaCard items={agenda} calendar={board.calendar} todayISO={todayISO} untilISO={agendaUntil} className={wide} />
+          <SurprisesCard
+            series={series}
+            issue={describeSourceIssue(board, ["inflacion-mensual", "ipc-nucleo", "exportaciones", "importaciones", "rem-inflacion"])}
+            className={narrow}
           />
-        </div>
-        <ReservesBridgeCard
-          series={series}
-          issue={describeSourceIssue(board, [
-            "reservas",
-            "compras-bcra",
-            "reservas-organismos",
-            "reservas-sector-publico",
-            "reservas-encajes",
-            "reservas-otras",
-          ])}
-          className={wide}
-        />
-        <PurchasesCard points={series["compras-bcra"]} issue={describeSourceIssue(board, ["compras-bcra"])} className={narrow} />
-        <BandCard
-          series={series}
-          band={band}
-          futures={futures}
-          todayISO={todayISO}
-          issue={describeSourceIssue(board, ["dolar-oficial", "banda-techo", "banda-piso", "inflacion-mensual"])}
-          className={wide}
-        />
-        <FuturesVsBandCard
-          rows={futureRows}
-          lastPublished={band?.lastPublished ?? null}
-          futuresDate={futuresDate}
-          futuresOrigin={futuresOrigin}
-          assumptionText={assumptionText}
-          alternative={alternative}
-          issue={describeSourceIssue(board, ["banda-techo", "banda-piso", "inflacion-mensual"])}
-          className={narrow}
-        />
-        <PesosCard
-          series={series}
-          overnightTna={overnightTna}
-          overnightSource={overnightSource}
-          issue={describeSourceIssue(board, ["repo-saldo", "baibar", "tamar", "repo-terceros", "base-monetaria", "tesoro-pesos"])}
-          className={half}
-        />
-        <div className={`grid min-w-0 content-start gap-3.5 ${half}`}>
+        </MacroSection>
+
+        <MacroSection id="macro-tema-dolar" title="Dólar y bandas">
+          <BandCard
+            series={series}
+            band={band}
+            futures={futures}
+            todayISO={todayISO}
+            issue={describeSourceIssue(board, ["dolar-oficial", "banda-techo", "banda-piso", "inflacion-mensual"])}
+            className={wide}
+          />
+          <FuturesVsBandCard
+            rows={futureRows}
+            lastPublished={band?.lastPublished ?? null}
+            futuresDate={futuresDate}
+            futuresOrigin={futuresOrigin}
+            assumptionText={assumptionText}
+            alternative={alternative}
+            issue={describeSourceIssue(board, ["banda-techo", "banda-piso", "inflacion-mensual"])}
+            className={narrow}
+          />
+        </MacroSection>
+
+        <MacroSection id="macro-tema-reservas" title="Reservas">
+          <ReservesBridgeCard
+            series={series}
+            issue={describeSourceIssue(board, [
+              "reservas",
+              "compras-bcra",
+              "reservas-organismos",
+              "reservas-sector-publico",
+              "reservas-encajes",
+              "reservas-otras",
+            ])}
+            className={wide}
+          />
+          <PurchasesCard points={series["compras-bcra"]} issue={describeSourceIssue(board, ["compras-bcra"])} className={narrow} />
+        </MacroSection>
+
+        <MacroSection id="macro-tema-liquidez" title="Liquidez">
+          <PesosCard
+            series={series}
+            caucion={shortTerm}
+            issue={describeSourceIssue(board, ["repo-saldo", "baibar", "tamar", "base-monetaria"])}
+            className={wide}
+          />
+          <div className={`flex min-w-0 flex-col gap-3.5 ${narrow}`}>
+            <PesosFactsCard series={series} issue={describeSourceIssue(board, ["base-monetaria", "tesoro-pesos", "repo-terceros"])} />
+            <BankDollarsCard
+              series={series}
+              issue={describeSourceIssue(board, ["depositos-dolares", "prestamos-dolares", "encajes-dolares", "tesoro-dolares", "dolar-oficial"])}
+              className="flex-1"
+            />
+          </div>
+        </MacroSection>
+
+        <MacroSection id="macro-tema-inflacion" title="Inflación">
+          <InflationCard
+            series={series}
+            issue={describeSourceIssue(board, ["inflacion-mensual", "ipc-nucleo", "ipc-regulados", "ipc-estacionales", "rem-inflacion"])}
+            className={wide}
+          />
+          <DivisionsCard series={series} issue={describeSourceIssue(board, ["ipc-alimentos", "ipc-bienes", "ipc-servicios"])} className={narrow} />
+        </MacroSection>
+
+        <MacroSection id="macro-tema-comercio" title="Balanza comercial">
+          <TradeCard series={series} issue={describeSourceIssue(board, ["exportaciones", "importaciones", "saldo-comercial"])} className={wide} />
+          <TradeMonthCard
+            series={series}
+            issue={describeSourceIssue(board, ["exportaciones", "importaciones", "saldo-comercial", "rem-exportaciones"])}
+            className={narrow}
+          />
+        </MacroSection>
+
+        <MacroSection id="macro-tema-actividad" title="Actividad" className={half}>
+          <ActivityCard series={series} issue={describeSourceIssue(board, ["emae-indice", "emae-mensual", "emae-interanual"])} className={full} />
+        </MacroSection>
+        <MacroSection id="macro-tema-riesgo" title="Riesgo país" className={half}>
           <CountryRiskCard
             points={series["riesgo-pais"]}
             liveBps={liveRiskBps}
             liveDate={session}
             issue={describeSourceIssue(board, ["riesgo-pais"])}
+            className={full}
           />
-          <BankDollarsCard
-            series={series}
-            issue={describeSourceIssue(board, ["depositos-dolares", "prestamos-dolares", "encajes-dolares", "tesoro-dolares", "dolar-oficial"])}
-          />
-        </div>
-        <div className="min-w-0 @4xl:col-span-12">
-          {/* La clave cambia con cada búsqueda: la serie elegida se abre aunque la hayan cerrado a mano. */}
-          <SeriesCard key={focusNonce} board={board} statuses={statuses} initialOpenId={openSeriesId} />
-        </div>
+        </MacroSection>
+
+        <MacroSection id="macro-tema-series" title="Series y fuentes">
+          <div className={`min-w-0 ${full}`}>
+            {/* La clave cambia con cada búsqueda: la serie elegida se abre aunque la hayan cerrado a mano. */}
+            <SeriesCard key={focusNonce} board={board} statuses={statuses} initialOpenId={openSeriesId} />
+          </div>
+        </MacroSection>
       </div>
     </div>
   );
