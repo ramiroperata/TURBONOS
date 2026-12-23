@@ -67,6 +67,9 @@ export async function fetchFromSource<T>(
       res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     } catch (err) {
       const timedOut = (err as Error)?.name === "TimeoutError";
+      // Sólo el código: la dirección puede llevar una clave.
+      const code = (err as { cause?: { code?: unknown } })?.cause?.code;
+      if (!timedOut) console.warn(`[macro] ${source} no responde:`, typeof code === "string" ? code : (err as Error)?.name);
       throw new SourceError(timedOut ? `${source} tardó demasiado en responder` : `${source} no responde`, true);
     }
     if (!res.ok && res.status !== 304) {

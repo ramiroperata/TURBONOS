@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDaysISO } from "@/engine/curveEngine";
 import type { RiskSplitResponse } from "@/lib/macro/countryRiskSplit";
-import { emergingSpreadUrl, parseFredCsv } from "@/lib/macro/sources/fred";
+import { emergingSpreadUrl, parseFredCsv, parseFredObservations } from "@/lib/macro/sources/fred";
 
 /** Datos inventados para el test: la serie de ICE no se puede guardar en el repositorio. */
 const LAST = "2026-12-21";
@@ -20,14 +20,18 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-12-22T23:40:00Z"));
   fred = () => new Response(csv);
   requested = [];
+  vi.stubEnv("FRED_API_KEY", "");
+  vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.stubGlobal("fetch", async (url: string) => {
     requested.push(url);
-    if (url.startsWith("https://fred.stlouisfed.org/")) return fred();
+    if (new URL(url).hostname.endsWith("stlouisfed.org")) return fred();
     return Response.json(url.endsWith("/ultimo") ? embi.at(-1) : embi);
   });
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -48,6 +52,15 @@ describe("spread emergente por FRED", () => {
   it("si contesta otra cosa, lo dice en vez de leerla", () => {
     expect(() => parseFredCsv("<!doctype html><title>Mantenimiento</title>")).toThrow("FRED cambió el formato del archivo");
     expect(() => parseFredCsv("")).toThrow("FRED cambió el formato del archivo");
+    expect(() => parseFredObservations({ error_message: "Bad Request" })).toThrow("FRED cambió el formato de la respuesta");
+  });
+
+  it("la API trae lo mismo que el archivo", () => {
+    const observations = [{ date: "2026-12-16", value: "5.01" }, { date: "2026-12-18", value: "." }, { date: "2026-12-21", value: "4.90" }];
+    expect(parseFredObservations({ observations })).toEqual([
+      ["2026-12-16", 501],
+      ["2026-12-21", 490],
+    ]);
   });
 });
 
@@ -70,6 +83,30 @@ describe("/api/macro/country-risk", () => {
     expect(Object.keys(body).sort()).toEqual(["error", "split"]);
     expect(Object.keys(body.split!).sort()).toEqual(["asOf", "beta", "isStable", "periods", "r2", "tStat"]);
     expect(Object.keys(body.split!.periods[0]).sort()).toEqual(["change", "global", "own", "weeks"]);
+  });
+
+  it("con clave usa la API oficial y da la misma cuenta", async () => {
+    const withoutKey = await load();
+    vi.resetModules();
+    vi.stubEnv("FRED_API_KEY", " clave-de-prueba ");
+    requested = [];
+    fred = () => Response.json({ observations: days.map((date, i) => ({ date, value: spreadPct[i].toFixed(2) })) });
+    expect((await load()).body).toEqual(withoutKey.body);
+    const asked = new URL(requested.find((url) => url.includes("stlouisfed"))!);
+    expect(asked.origin + asked.pathname).toBe("https://api.stlouisfed.org/fred/series/observations");
+    expect(asked.searchParams.get("api_key")).toBe("clave-de-prueba");
+    expect(asked.searchParams.get("observation_start")).toBe("2025-10-01");
+  });
+
+  it("si falla la conexión, la clave no aparece en la respuesta ni en el registro", async () => {
+    vi.stubEnv("FRED_API_KEY", "clave-de-prueba");
+    fred = () => {
+      throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } });
+    };
+    const { status, body } = await load();
+    expect([status, body.error]).toEqual([503, "FRED no responde."]);
+    expect(console.warn).toHaveBeenCalledWith("[macro] FRED no responde:", "ECONNRESET");
+    expect(JSON.stringify([body, vi.mocked(console.warn).mock.calls])).not.toContain("clave-de-prueba");
   });
 
   it("con FRED caído muestra la última cuenta y avisa", async () => {
