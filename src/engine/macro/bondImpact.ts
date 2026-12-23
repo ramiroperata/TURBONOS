@@ -4,6 +4,7 @@ import { shiftMonth } from "@/engine/macro/months";
 import { oneYearBefore } from "@/engine/macro/points";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { averageMiss, readSurprises } from "@/engine/macro/surprise";
+import { atPutHorizon } from "@/engine/putHorizon";
 import { isArgBusinessDay } from "@/lib/calendarAR";
 import type { MacroPoint } from "@/types/macro";
 import type { BondValuation, PortfolioHoldingValuation } from "@/types/turbonos";
@@ -117,6 +118,8 @@ export interface Impact {
 export interface BondImpactRow extends Impact {
   ticker: string;
   maturityDate: string;
+  /** Fecha del put, si el tenedor tiene uno por delante: la duration y la suba de tasa se miden hasta ahí. */
+  putDate: string | null;
   modifiedDuration: number | null;
   /** Último dato de inflación que entra en su pago final (yyyy-MM). null si no ajusta o ya está fijado. */
   lastIpcMonth: string | null;
@@ -184,6 +187,7 @@ export function buildBondImpact(input: {
   return FAMILIES.flatMap(({ id, label, has }) => {
     const rows = input.valuations.filter(has).flatMap((v): BondImpactRow[] => {
       const impact = measure(v);
+      const horizon = atPutHorizon(v);
       return impact === null
         ? []
         : [
@@ -191,12 +195,14 @@ export function buildBondImpact(input: {
               ...impact,
               ticker: v.bond.ticker,
               maturityDate: v.bond.maturityDate,
-              modifiedDuration: v.modifiedDuration,
+              putDate: horizon.putHorizon?.date ?? null,
+              modifiedDuration: horizon.modifiedDuration,
               lastIpcMonth: lastIpcMonthOf(v, input.ctx.rem),
             },
           ];
     });
-    rows.sort((a, b) => a.maturityDate.localeCompare(b.maturityDate) || a.ticker.localeCompare(b.ticker));
+    const endOf = (r: BondImpactRow) => r.putDate ?? r.maturityDate;
+    rows.sort((a, b) => endOf(a).localeCompare(endOf(b)) || a.ticker.localeCompare(b.ticker));
     return rows.length > 0 ? [{ id, label, rows, ...averageImpact(rows) }] : [];
   });
 }

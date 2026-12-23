@@ -63,10 +63,11 @@ function BondFacts({ row, isCer }: { row: BondImpactRow; isCer: boolean }) {
     <>
       <span className="@2xl:hidden">
         <span className="block">{duration}</span>
+        {row.putDate && <span className="block">al put</span>}
         {isCer && <span className="block">{lastIpc ? `IPC a ${lastIpc}` : "CER fijado"}</span>}
       </span>
       <span className="hidden @2xl:block">
-        {join([formatDateAR(row.maturityDate), duration, lastIpc ? `toma hasta el IPC de ${lastIpc}` : isCer ? "CER ya fijado" : null])}
+        {join([row.putDate ? `put ${formatDateAR(row.putDate)}` : formatDateAR(row.maturityDate), duration, lastIpc ? `toma hasta el IPC de ${lastIpc}` : isCer ? "CER ya fijado" : null])}
       </span>
     </>
   );

@@ -128,6 +128,9 @@ describe("tasas", () => {
     const v = byTicker.TY30P;
     expect(rows.TY30P.byFactor.tasa).toBeLessThan(0);
     expect(rows.TY30P.byFactor.tasa).toBeGreaterThan(-(v.modifiedDuration ?? 0) * 1.25);
+    // La duration que se muestra es la del put, así que explica la caída que tiene al lado.
+    expect(rows.TY30P.putDate).toMatch(/^2027-05/);
+    expect(rows.TY30P.byFactor.tasa / (-(rows.TY30P.modifiedDuration ?? 0) * 1.25)).toBeCloseTo(1, 1);
   });
 
   it("es la misma cuenta que el estrés de Cartera", () => {
@@ -174,7 +177,7 @@ describe("todo junto", () => {
     expect(families.map((f) => f.id)).toEqual(["fija", "cer", "tamar", "dual-cer", "dual-dl", "dl", "globales", "bonares", "bopreal"]);
     expect(families.flatMap((f) => f.rows)).toHaveLength(valuations.filter((v) => v.marketPrice !== null).length);
     for (const f of families) {
-      const dates = f.rows.map((r) => r.maturityDate);
+      const dates = f.rows.map((r) => r.putDate ?? r.maturityDate);
       expect(dates, f.id).toEqual([...dates].sort());
       expect(f.total).toBeCloseTo(f.rows.reduce((s, r) => s + r.total, 0) / f.rows.length, 9);
     }

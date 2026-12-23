@@ -23,6 +23,7 @@ describe("CSV del efecto", () => {
     const row = {
       ticker: "TZXM7",
       maturityDate: "2027-03-31",
+      putDate: null,
       modifiedDuration: 0.25,
       lastIpcMonth: "2027-01",
       byFactor: { ipc: -0.588, dolar: 0, tasa: -0.26, riesgo: 0 },
@@ -31,9 +32,9 @@ describe("CSV del efecto", () => {
     const families = [{ id: "cer", label: "CER", rows: [row], byFactor: row.byFactor, total: row.total }] as FamilyImpact[];
     const [header, line, ...rest] = buildImpactCsv({ families, inputs: INPUTS, nextIpcMonth: "2026-12", currency: "ARS" }).split("\r\n");
     expect(header).toBe(
-      "\uFEFFfamilia,ticker,vencimiento,duration_modificada,ultimo_ipc,ipc_-0.3_pp_desde_2026-12_por_3_mes,dolar_oficial_1.5_pct,tasa_en_pesos_125_pb,riesgo_pais_-50_pb,todo_junto_en_ars"
+      "\uFEFFfamilia,ticker,vencimiento,put,duration_modificada,ultimo_ipc,ipc_-0.3_pp_desde_2026-12_por_3_mes,dolar_oficial_1.5_pct,tasa_en_pesos_125_pb,riesgo_pais_-50_pb,todo_junto_en_ars"
     );
-    expect(line).toBe("CER,TZXM7,2027-03-31,0.250,2027-01,-0.5880,0.0000,-0.2600,0.0000,-0.8465");
+    expect(line).toBe("CER,TZXM7,2027-03-31,,0.250,2027-01,-0.5880,0.0000,-0.2600,0.0000,-0.8465");
     expect(rest).toEqual([]);
   });
 });

@@ -21,6 +21,7 @@ import { fetchIndexPoints } from "@/lib/macro/sources/argentinaDatos";
 import { fetchBcraListing, fetchBcraPoints, parseBcraListing, parseBcraPoints } from "@/lib/macro/sources/bcra";
 import { SourceBreaker, SourceError } from "@/lib/macro/sources/sourceFetch";
 import type { MacroPoint } from "@/types/macro";
+import { WHOLE_FILE_IDS } from "./helpers/macroFixtures";
 import { createMacroSources } from "./helpers/macroSources";
 
 const NIGHT = new Date("2026-12-22T23:40:00Z"); // 20:40 en Buenos Aires
@@ -162,23 +163,23 @@ describe("tablero macro", () => {
     const sources = createMacroSources();
     const { board } = await createMacroFeed({ now: () => NIGHT, backend: memoryBackend }).load();
     expect(board.complete).toBe(true);
-    for (const { id, onBoard, frequency } of MACRO_CATALOG) {
+    for (const { id, onBoard, frequency, boardMonths } of MACRO_CATALOG) {
       expect(board.series[id].origin, id).toBe("vivo");
-      if (onBoard) expect(board.series[id].points, id).toEqual(sources.data[id].filter(([d]) => d >= boardStartISO("2026-12-22", frequency)));
+      if (onBoard) expect(board.series[id].points, id).toEqual(sources.data[id].filter(([d]) => d >= boardStartISO("2026-12-22", { frequency, boardMonths })));
     }
-    expect(board.series["cuentas-corrientes-bancos"].points).toEqual([["2026-12-18", 100]]);
+    expect(board.series["repo-terceros-monto"].points).toEqual([["2026-12-18", 100]]);
     // Dos páginas del listado y una historia por serie del tablero.
     expect(sources.calls.filter((c) => c.includes("monetarias?"))).toHaveLength(2);
     expect(sources.calls.filter((c) => c.includes("monetarias/"))).toHaveLength(MACRO_CATALOG.filter((d) => d.source === "bcra" && d.onBoard).length);
     // Y un pedido por archivo, para todas sus series.
-    expect(sources.fileAnswers.sort()).toEqual(["bcra-rem 200", "indec-emae 200", "indec-ica 200", "indec-ipc 200"]);
+    expect(sources.fileAnswers.sort()).toEqual(WHOLE_FILE_IDS.map((id) => `${id} 200`).sort());
   });
 
   it("las diarias llevan catorce meses y las mensuales, cinco años", async () => {
     createMacroSources();
     const { board } = await createMacroFeed({ now: () => NIGHT, backend: memoryBackend }).load();
     expect(boardStartISO("2026-12-22")).toBe("2025-10-01");
-    expect(boardStartISO("2026-12-22", "M")).toBe("2021-12-01");
+    expect(boardStartISO("2026-12-22", { frequency: "M" })).toBe("2021-12-01");
     expect(board.series["emae-indice"].points[0][0]).toBe("2021-12-31");
     expect(board.series["saldo-comercial"].points).toHaveLength(60);
   });
@@ -212,6 +213,7 @@ describe("tablero macro", () => {
     await first.novelties!.save();
 
     sources.down = true;
+    sources.calls.length = 0;
     // Otra instancia: no tiene nada en memoria.
     const later = createMacroFeed({ now: () => new Date("2026-12-23T15:00:00Z"), backend: () => backend });
     const { board, novelties } = await later.load();
@@ -224,7 +226,7 @@ describe("tablero macro", () => {
     });
     expect(board.series.reservas.points.at(-1)).toEqual(["2026-12-18", 51833]);
     // Sin el corte sería un pedido por serie.
-    expect(sources.calls.filter((c) => c.includes("monetarias")).length).toBeLessThan(40);
+    expect(sources.calls.filter((c) => c.includes("monetarias")).length).toBeLessThan(10);
   });
 
   it("una serie que se suma al tablero guarda su historia aunque no haya un dato nuevo", async () => {
@@ -287,7 +289,7 @@ describe("tablero macro", () => {
     const { board } = await createMacroFeed({ now: () => NIGHT, backend: memoryBackend }).load();
     expect(board.series.reservas.origin).toBe("vivo");
     expect(sources.calls).toContain("/estadisticas/v4.0/monetarias/1?desde=2025-10-01&hasta=2026-12-22&limit=3000");
-    expect(board.series["cuentas-corrientes-bancos"].origin).toBe("sin datos");
+    expect(board.series["repo-terceros-monto"].origin).toBe("sin datos");
   });
 
   it("si el listado trae una corrección del último dato, manda sobre la historia en caché", async () => {
@@ -368,7 +370,7 @@ describe("archivos del INDEC y del REM en el tablero", () => {
     sources.fileAnswers.length = 0;
     const later = new Date("2026-12-23T15:00:00Z");
     const { board, novelties } = await createMacroFeed({ now: () => later, backend: () => backend }).load();
-    expect(sources.fileAnswers.sort()).toEqual(["bcra-rem 304", "indec-emae 304", "indec-ica 304", "indec-ipc 304"]);
+    expect(sources.fileAnswers.sort()).toEqual(WHOLE_FILE_IDS.map((id) => `${id} 304`).sort());
     expect(board.complete).toBe(true);
     expect(board.series["ipc-nucleo"]).toMatchObject({ origin: "vivo", checkedAt: later.toISOString() });
     expect(board.series["ipc-nucleo"].points).toEqual(first.board.series["ipc-nucleo"].points);

@@ -4,26 +4,38 @@ import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { ActivityCard } from "@/components/macro/ActivityCard";
 import { AgendaCard } from "@/components/macro/AgendaCard";
 import { BandCard, FuturesVsBandCard, type FuturesOrigin } from "@/components/macro/BandCard";
+import { BaseFactorsCard } from "@/components/macro/BaseFactorsCard";
 import { BankDollarsCard } from "@/components/macro/BankDollarsCard";
 import { BondImpactTopic, type MacroPortfolio } from "@/components/macro/BondImpactTopic";
 import { CountryRiskCard } from "@/components/macro/CountryRiskCard";
+import { DebtCoverageCard } from "@/components/macro/DebtCoverageCard";
+import { DollarizationCard } from "@/components/macro/DollarizationCard";
 import { DivisionsCard, InflationCard } from "@/components/macro/InflationCard";
 import { MacroSkeleton } from "@/components/macro/MacroSkeleton";
 import { OverviewPanel } from "@/components/macro/OverviewPanel";
 import { DivisionMomentumCard, MomentumCard } from "@/components/macro/MomentumCard";
 import { MoneyMixCard } from "@/components/macro/MoneyMixCard";
 import { NetReservesBreakdownCard, NetReservesCard } from "@/components/macro/NetReservesCard";
+import { NominalSurpriseCard } from "@/components/macro/NominalSurpriseCard";
 import { SourceIssue } from "@/components/macro/parts";
 import { PesosCard, PesosFactsCard } from "@/components/macro/PesosCard";
 import { PurchasesCard } from "@/components/macro/PurchasesCard";
 import { ReactionCards } from "@/components/macro/ReactionCards";
+import { RealFxCard } from "@/components/macro/RealFxCard";
 import { RealRateCard } from "@/components/macro/RealRateCard";
 import { ReservesBridgeCard } from "@/components/macro/ReservesBridgeCard";
+import { RetentionCard } from "@/components/macro/RetentionCard";
+import { RiskCarryCard } from "@/components/macro/RiskCarryCard";
+import { RiskSplitCard } from "@/components/macro/RiskSplitCard";
+import { SectorDiffusionCard, SectorsCard } from "@/components/macro/SectorsCard";
 import { seriesRowId, type MacroTopicId } from "@/components/macro/sections";
 import { SeriesCard } from "@/components/macro/SeriesCard";
 import { SurprisesCard } from "@/components/macro/SurprisesCard";
+import { CommoditiesCard, TermsOfTradeCard } from "@/components/macro/TermsOfTradeCard";
 import { TopicPage } from "@/components/macro/TopicPage";
 import { TradeCard, TradeMonthCard } from "@/components/macro/TradeCard";
+import { DiffusionCard, TrimmedInflationCard } from "@/components/macro/TrimmedInflationCard";
+import { WideLiquidityCard } from "@/components/macro/WideLiquidityCard";
 import type { ShockContext } from "@/engine/bondShocks";
 import { createGlobalFromRem, valuateCatalog, type DiscountCurveResolver } from "@/engine/dcfEngine";
 import { buildAgenda } from "@/engine/macro/agenda";
@@ -31,12 +43,16 @@ import { buildInflationPath, compareFuturesWithBand, createBandProjector, type B
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
 import { buildBondImpact, defaultInputs, toShock, typicalMoves } from "@/engine/macro/bondImpact";
 import { buildBandRows } from "@/engine/macro/chartRows";
+import { buildDebtCoverage } from "@/engine/macro/debtCoverage";
 import { buildExpectations } from "@/engine/macro/expectations";
+import { convertToUsd } from "@/engine/macro/liquidity";
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
 import { readNetReserves } from "@/engine/macro/netReserves";
 import { buildMarketRows, OVERVIEW_SERIES, type CaucionQuote, type LiveFx } from "@/engine/macro/overview";
 import { buildPanels } from "@/engine/macro/panels";
 import { lastOnOrBefore, oneYearBefore, withNewer } from "@/engine/macro/points";
+import { buildRiskCarry } from "@/engine/macro/riskCarry";
+import { SECTORS } from "@/engine/macro/sectorDiffusion";
 import { latestSurprises } from "@/engine/macro/surprise";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
 import { formatDateTimeAR, formatDayMonth, formatMonthName } from "@/lib/macro/formatMacro";
@@ -44,13 +60,16 @@ import { useMacroBoard } from "@/lib/macro/useMacroBoard";
 import type { MacroBoardResponse, MacroPoint } from "@/types/macro";
 import type {
   BondCatalogItem,
+  BondValuation,
   CaucionRates,
   MarketHistoryPoint,
   MarketQuote,
+  PaymentScheduleRow,
   QuoteQuality,
   RemDefaults,
   RofexFutureQuote,
   UsdPriceBasis,
+  UstCurve,
 } from "@/types/turbonos";
 
 type InflationPath = ReadonlyArray<{ month: string; inflationMonthlyPct: number }>;
@@ -100,6 +119,11 @@ export interface MacroViewProps {
   bondMarket: BondMarket;
   portfolio: MacroPortfolio;
   onOpenPortfolio: () => void;
+  /** Bonos con sus precios, para el carry. */
+  bonds: { catalog: readonly BondCatalogItem[]; valuations: readonly BondValuation[]; quotes: Record<string, MarketQuote> };
+  /** Agenda de pagos de la vista Vencimientos. */
+  paymentSchedule: readonly PaymentScheduleRow[];
+  ust: UstCurve;
   place: MacroPlace | null;
   onOpen: (topic: MacroTopicId, cardId?: string) => void;
   onBack: () => void;
@@ -175,6 +199,9 @@ function MacroBoard({
   bondMarket,
   portfolio,
   onOpenPortfolio,
+  bonds,
+  paymentSchedule,
+  ust,
   place,
   onOpen,
   onBack,
@@ -291,6 +318,21 @@ function MacroBoard({
     () => buildBondImpact({ valuations: bondValuations, shock: toShock(typicalInputs, nextIpcMonth), ctx: impactContext, currency: "ARS" }),
     [bondValuations, typicalInputs, nextIpcMonth, impactContext]
   );
+  const topic = place?.topic ?? null;
+  // Sólo con el tema abierto: el carry recorre todos los bonos con cada precio nuevo.
+  const riskCarry = useMemo(
+    () => (topic === "dolar" ? buildRiskCarry({ ...bonds, futures, dollar: series["dolar-oficial"], band, ust, settlementISO }) : null),
+    [topic, bonds, futures, series, band, ust, settlementISO]
+  );
+  const debtCoverage = useMemo(
+    () =>
+      buildDebtCoverage({
+        schedule: paymentSchedule,
+        cash: convertToUsd(series["tesoro-dolares"], series["dolar-oficial"]).at(-1) ?? null,
+        settlementISO,
+      }),
+    [paymentSchedule, series, settlementISO]
+  );
   const bandRows = useMemo(() => {
     const lastClose = lastOnOrBefore(series["dolar-oficial"], todayISO)?.[0];
     if (!band || !lastClose) return [];
@@ -340,6 +382,11 @@ function MacroBoard({
           issue={describeSourceIssue(board, ["inflacion-mensual", "ipc-nucleo", "exportaciones", "importaciones", "rem-inflacion"])}
           className={narrow}
         />
+        <NominalSurpriseCard
+          series={series}
+          issue={describeSourceIssue(board, ["inflacion-mensual", "ipc-nucleo", "rem-inflacion", "rem-nucleo"])}
+          className={full}
+        />
       </>
     ),
     bonos: () => (
@@ -381,6 +428,18 @@ function MacroBoard({
           issue={describeSourceIssue(board, ["banda-techo", "banda-piso", "inflacion-mensual"])}
           className={narrow}
         />
+        <RealFxCard series={series} issue={describeSourceIssue(board, ["tcr", "tcr-mensual", "tcr-percentil"])} className={wide} />
+        <DollarizationCard
+          series={series}
+          issue={describeSourceIssue(board, ["cambios-dolarizacion", "dolar-oficial", "m2-transaccional"])}
+          className={narrow}
+        />
+        <RiskCarryCard
+          reading={riskCarry}
+          priceDate={priceSession.date}
+          issue={describeSourceIssue(board, ["dolar-oficial", "banda-techo"])}
+          className={full}
+        />
       </>
     ),
     reservas: () => (
@@ -405,6 +464,19 @@ function MacroBoard({
           className={wide}
         />
         <PurchasesCard points={series["compras-bcra"]} issue={describeSourceIssue(board, ["compras-bcra"])} className={narrow} />
+        <DebtCoverageCard coverage={debtCoverage} issue={describeSourceIssue(board, ["tesoro-dolares", "dolar-oficial"])} className={wide} />
+        <RetentionCard
+          series={series}
+          issue={describeSourceIssue(board, [
+            "reservas",
+            "compras-bcra",
+            "reservas-organismos",
+            "reservas-sector-publico",
+            "reservas-encajes",
+            "reservas-otras",
+          ])}
+          className={narrow}
+        />
       </>
     ),
     liquidez: () => (
@@ -436,6 +508,16 @@ function MacroBoard({
           issue={describeSourceIssue(board, ["m2-transaccional", "billetes-publico", "depositos-privados-pesos", "plazo-fijo-privado", "plazo-fijo-uva", "ipc-indice"])}
           className={narrow}
         />
+        <BaseFactorsCard
+          series={series}
+          issue={describeSourceIssue(board, ["base-factores", "base-compras", "base-divisas-tesoro", "base-adelantos", "base-utilidades", "base-tesoro"])}
+          className={wide}
+        />
+        <WideLiquidityCard
+          series={series}
+          issue={describeSourceIssue(board, ["cuentas-corrientes-bancos", "repo-saldo", "depositos-privados-pesos"])}
+          className={narrow}
+        />
       </>
     ),
     inflacion: () => (
@@ -448,6 +530,12 @@ function MacroBoard({
         <DivisionsCard series={series} issue={describeSourceIssue(board, ["ipc-alimentos", "ipc-bienes", "ipc-servicios"])} className={narrow} />
         <MomentumCard series={series} issue={describeSourceIssue(board, ["ipc-nucleo-indice", "ipc-indice"])} className={wide} />
         <DivisionMomentumCard series={series} issue={describeSourceIssue(board, ["ipc-alimentos"])} className={narrow} />
+        <TrimmedInflationCard
+          series={series}
+          issue={describeSourceIssue(board, ["ipc-recortada", "inflacion-mensual", "ipc-nucleo"])}
+          className={wide}
+        />
+        <DiffusionCard series={series} issue={describeSourceIssue(board, ["ipc-difusion"])} className={narrow} />
       </>
     ),
     comercio: () => (
@@ -458,11 +546,17 @@ function MacroBoard({
           issue={describeSourceIssue(board, ["exportaciones", "importaciones", "saldo-comercial", "rem-exportaciones"])}
           className={narrow}
         />
+        <TermsOfTradeCard series={series} issue={describeSourceIssue(board, ["precio-exportaciones", "precio-importaciones"])} className={wide} />
+        <CommoditiesCard series={series} issue={describeSourceIssue(board, ["materias-primas"])} className={narrow} />
       </>
     ),
     actividad: () => (
       <>
-        <ActivityCard series={series} issue={describeSourceIssue(board, ["emae-indice", "emae-mensual", "emae-interanual"])} className={full} />
+        <div className={`flex min-w-0 flex-col gap-3.5 ${wide}`}>
+          <ActivityCard series={series} issue={describeSourceIssue(board, ["emae-indice", "emae-mensual", "emae-interanual"])} className="flex-1" />
+          <SectorDiffusionCard series={series} issue={describeSourceIssue(board, SECTORS.map((s) => s.id))} />
+        </div>
+        <SectorsCard series={series} issue={describeSourceIssue(board, SECTORS.map((s) => s.id))} className={narrow} />
       </>
     ),
     riesgo: () => (
@@ -472,8 +566,9 @@ function MacroBoard({
           liveBps={liveRiskBps}
           liveDate={session}
           issue={describeSourceIssue(board, ["riesgo-pais"])}
-          className={full}
+          className={wide}
         />
+        <RiskSplitCard className={narrow} />
       </>
     ),
     series: () => (

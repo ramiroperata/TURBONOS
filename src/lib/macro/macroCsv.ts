@@ -60,12 +60,13 @@ export function buildImpactCsv(input: {
     tasa: `tasa_en_pesos_${inputs.arsRateBps}_pb`,
     riesgo: `riesgo_pais_${inputs.countryRiskBps}_pb`,
   };
-  const header = ["familia", "ticker", "vencimiento", "duration_modificada", "ultimo_ipc", ...IMPACT_FACTORS.map((f) => columns[f]), `todo_junto_en_${currency.toLowerCase()}`];
+  const header = ["familia", "ticker", "vencimiento", "put", "duration_modificada", "ultimo_ipc", ...IMPACT_FACTORS.map((f) => columns[f]), `todo_junto_en_${currency.toLowerCase()}`];
   const rows = families.flatMap((family) =>
     family.rows.map((r) => [
       family.label,
       r.ticker,
       r.maturityDate,
+      r.putDate ?? "",
       r.modifiedDuration?.toFixed(3) ?? "",
       r.lastIpcMonth ?? "",
       ...IMPACT_FACTORS.map((f) => r.byFactor[f].toFixed(4)),
