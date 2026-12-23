@@ -76,14 +76,15 @@ function isOvernight(row: CaucionRow): boolean {
 }
 
 /** Entre plazos parecidos, el de mayor monto: los que no tienen plata dan tasas erráticas. */
-function deepest(rows: CaucionRow[]): number | null {
-  return rows.reduce<CaucionRow | null>((best, r) => (best && best.amount >= r.amount ? best : r), null)?.tna ?? null;
+function deepest(rows: CaucionRow[]): CaucionRow | null {
+  return rows.reduce<CaucionRow | null>((best, r) => (best && best.amount >= r.amount ? best : r), null);
 }
 
 /** Plazos que cuentan como "7 días" y "30 días". */
 const TERM_RANGE = { d7: [5, 10], d30: [25, 35] } as const;
 
-function ratesFromRows(rows: CaucionRow[]): ObservedCaucionRates {
+/** La fila que representa a cada plazo. */
+function pickTerms(rows: CaucionRow[]): Record<keyof ObservedCaucionRates, CaucionRow | null> {
   const term = rows.filter((r) => !isOvernight(r));
   const inRange = ([min, max]: readonly [number, number]) =>
     deepest(term.filter((r) => r.days >= min && r.days <= max));
@@ -94,13 +95,28 @@ function ratesFromRows(rows: CaucionRow[]): ObservedCaucionRates {
   };
 }
 
-/** Tasas vigentes para `todayISO`: solo de la rueda anterior, la de hoy o la siguiente. */
-export function parseCaucionRates(data: unknown, todayISO: string): ObservedCaucionRates {
+function ratesFromRows(rows: CaucionRow[]): ObservedCaucionRates {
+  const { d1, d7, d30 } = pickTerms(rows);
+  return { d1: d1?.tna ?? null, d7: d7?.tna ?? null, d30: d30?.tna ?? null };
+}
+
+/** Filas vigentes para `todayISO`: solo de la rueda anterior, la de hoy o la siguiente. */
+function currentRows(data: unknown, todayISO: string): CaucionRow[] {
   const from = subArgBusinessDays(todayISO, 1);
   const to = addArgBusinessDays(todayISO, 1);
-  return ratesFromRows(
-    parseRows(data).filter((r) => r.operationDate >= from && r.operationDate <= to)
-  );
+  return parseRows(data).filter((r) => r.operationDate >= from && r.operationDate <= to);
+}
+
+/** Tasas vigentes para `todayISO`. */
+export function parseCaucionRates(data: unknown, todayISO: string): ObservedCaucionRates {
+  return ratesFromRows(currentRows(data, todayISO));
+}
+
+/** El plazo más corto que publica ArgentinaDatos, con la fecha en que se actualizó. */
+function shortestPublished(data: unknown, todayISO: string): CaucionRates["shortest"] {
+  const terms = pickTerms(currentRows(data, todayISO));
+  const found = ([[1, terms.d1], [7, terms.d7], [30, terms.d30]] as const).find(([, row]) => row !== null);
+  return found?.[1] ? { days: found[0], tna: found[1].tna, date: found[1].updatedDate } : null;
 }
 
 const IOL_TERMS_TTL_MS = 10 * 60_000;
@@ -210,6 +226,7 @@ export function buildCaucionRates(
       d7Tna: d7 ?? d1,
       d30Tna: d30 ?? d7 ?? d1,
       source: useIol ? "iol" : "argentinadatos",
+      shortest: useIol && d1 !== null ? { days: 1, tna: d1, date: todayISO } : shortestPublished(data, todayISO),
     };
   }
 
@@ -219,6 +236,7 @@ export function buildCaucionRates(
     d7Tna: Number(Math.max(12, fallbackTna - 2.4).toFixed(2)),
     d30Tna: Number(Math.max(12, fallbackTna - 1.8).toFixed(2)),
     source: "estimated",
+    shortest: null,
   };
 }
 
@@ -244,7 +262,7 @@ export async function fetchCaucion1dTna(dateISO: string, timeoutMs = 5000): Prom
   try {
     const rows = parseRows(await fetchCaucionRows({ cache: "no-store" }, timeoutMs));
     const next = addArgBusinessDays(dateISO, 1);
-    return deepest(
+    const row = deepest(
       rows.filter(
         (r) =>
           isOvernight(r) &&
@@ -252,6 +270,7 @@ export async function fetchCaucion1dTna(dateISO: string, timeoutMs = 5000): Prom
           (r.operationDate === dateISO || r.operationDate === next)
       )
     );
+    return row?.tna ?? null;
   } catch {
     return null;
   }

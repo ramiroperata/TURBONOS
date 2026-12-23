@@ -17,7 +17,7 @@ export interface SeriesStatus {
 export function listSeriesStatus(board: MacroBoardResponse, todayISO: string): SeriesStatus[] {
   return MACRO_CATALOG.flatMap((def) => {
     const payload = board.series[def.id];
-    return payload ? [{ def, payload, freshness: assessFreshness(def, payload.points, todayISO) }] : [];
+    return payload ? [{ def, payload, freshness: assessFreshness(def, payload.points, todayISO, board.calendar.events) }] : [];
   });
 }
 

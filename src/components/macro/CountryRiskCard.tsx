@@ -6,6 +6,7 @@ import {
   ChartFrame,
   DataTable,
   EmptyChart,
+  Figures,
   GRID_PROPS,
   Insight,
   Legend,
@@ -17,10 +18,10 @@ import {
   Y_AXIS_PROPS,
 } from "@/components/macro/parts";
 import { extremesOf, monthStarts, toTimestamp } from "@/engine/macro/chartRows";
-import { oneYearBefore } from "@/engine/macro/points";
+import { changeOverSessions, lastOnOrBefore, oneYearBefore } from "@/engine/macro/points";
 import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
-import { formatDayMonth } from "@/lib/macro/formatMacro";
+import { formatDayMonth, formatMacroChange } from "@/lib/macro/formatMacro";
 import type { MacroPoint } from "@/types/macro";
 
 const points0 = (value: number) => formatNumberAR(value, 0);
@@ -44,7 +45,7 @@ export function CountryRiskCard({
   const last = points.at(-1);
   if (!last) {
     return (
-      <MacroCard id="macro-riesgo" title="Riesgo país" note="EMBI de JP Morgan, por ArgentinaDatos." issue={issue} className={className}>
+      <MacroCard id="macro-riesgo" title="Riesgo país (EMBI)" note="EMBI de JP Morgan, por ArgentinaDatos." issue={issue} className={className}>
         <EmptyChart text="No hay datos de riesgo país para mostrar." />
       </MacroCard>
     );
@@ -52,6 +53,8 @@ export function CountryRiskCard({
   const year = points.filter(([date]) => date > oneYearBefore(last[0]));
   const extremes = extremesOf(year)!;
   const showLive = liveBps !== null;
+  const recent = changeOverSessions(points, 5);
+  const yearBefore = lastOnOrBefore(points, oneYearBefore(last[0]));
   const rows = year.map(([date, value]) => ({ date, ts: toTimestamp(date), value: value as number | null, live: null as number | null }));
   if (showLive) rows.push({ date: liveDate, ts: toTimestamp(liveDate), value: null, live: liveBps });
   const axis = buildLinearAxis([...year.map(([, v]) => v), ...(showLive ? [liveBps] : [])], { pad: 40, min: 0, targetCount: 5 });
@@ -59,11 +62,19 @@ export function CountryRiskCard({
   return (
     <MacroCard
       id="macro-riesgo"
-      title="Riesgo país"
-      note={`EMBI de JP Morgan, en puntos básicos, hasta el ${formatDayMonth(last[0])}. Por ArgentinaDatos.`}
+      title="Riesgo país (EMBI)"
+      note={`JP Morgan, en puntos básicos, hasta el ${formatDayMonth(last[0])}. Por ArgentinaDatos.`}
       issue={issue}
       className={className}
     >
+      <Figures
+        items={[
+          { label: "Último", value: points0(last[1]), hint: `Al ${formatDayMonth(last[0])}` },
+          ...(showLive ? [{ label: "En vivo, estimado", value: points0(liveBps), hint: "Con los precios de los Globales" }] : []),
+          ...(recent ? [{ label: "En 5 ruedas", value: formatMacroChange(recent.from[1], recent.to[1], "BPS") }] : []),
+          ...(yearBefore ? [{ label: "En 12 meses", value: formatMacroChange(yearBefore[1], last[1], "BPS") }] : []),
+        ]}
+      />
       {showTable ? (
         <DataTable
           caption="Riesgo país por día, en puntos básicos"
@@ -81,7 +92,7 @@ export function CountryRiskCard({
             <Legend
               items={[
                 { label: "Publicado", color: MAIN_COLOR, mark: "line" },
-                { label: `En vivo, estimado: ${points0(liveBps)}`, color: MAIN_COLOR, mark: "ring" },
+                { label: "En vivo, estimado", color: MAIN_COLOR, mark: "ring" },
               ]}
             />
           )}
@@ -127,7 +138,6 @@ export function CountryRiskCard({
         <Insight>
           En 12 meses fue de {points0(extremes.min[1])} ({formatDayMonth(extremes.min[0])}) a {points0(extremes.max[1])} (
           {formatDayMonth(extremes.max[0])}).
-          {showLive && " La estimación en vivo sale de los precios de los Globales."}
         </Insight>
       </div>
     </MacroCard>

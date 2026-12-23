@@ -16,6 +16,7 @@ import {
   ChartFrame,
   DataTable,
   EmptyChart,
+  Figures,
   GRID_PROPS,
   Insight,
   Legend,
@@ -72,6 +73,8 @@ export function BandCard({
   });
   const inflation = inflationBehindBand(series["inflacion-mensual"], band.lastPublished);
   const hasEstimate = rows.some((r) => r.estimated && r.date > band.lastPublished);
+  const today = band.at(official[0]);
+  const distance = (limit: number) => `A ${formatNumberAR(Math.abs(limit / official[1] - 1) * 100, 1)}% del dólar`;
 
   return (
     <MacroCard
@@ -81,6 +84,17 @@ export function BandCard({
       issue={issue}
       className={className}
     >
+      <Figures
+        items={[
+          { label: "Dólar oficial", value: pesos(official[1], 2) },
+          ...(today
+            ? [
+                { label: "Techo", value: pesos(today.ceiling, 2), hint: distance(today.ceiling) },
+                { label: "Piso", value: pesos(today.floor, 2), hint: distance(today.floor) },
+              ]
+            : []),
+        ]}
+      />
       {showTable ? (
         <BandTable rows={rows} lastOfficial={official[0]} />
       ) : (

@@ -28,8 +28,8 @@ beforeEach(() => {
   kvDown = false;
   sources = createMacroSources();
   const fetchSources = globalThis.fetch;
-  vi.stubGlobal("fetch", async (url: string, init?: { body?: string }) => {
-    if (url !== KV_URL) return fetchSources(url);
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit & { body?: string }) => {
+    if (url !== KV_URL) return fetchSources(url, init);
     if (kvDown) return new Response("", { status: 500 });
     const command = JSON.parse(init!.body!) as string[];
     if (command[0] === "HSET") kvWrites.push(command);

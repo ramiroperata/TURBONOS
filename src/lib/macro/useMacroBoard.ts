@@ -6,6 +6,8 @@ import { usePolledJson } from "@/lib/usePolledJson";
 import type { MacroBoardResponse } from "@/types/macro";
 
 const POLL_MS = 5 * 60_000;
+/** El servidor pide preguntar más seguido cuando está por salir un dato. Menos de un minuto, nunca. */
+const MIN_POLL_MS = 60_000;
 
 /** Último tablero de esta pestaña: volver a la vista lo muestra al instante mientras se actualiza. */
 let lastBoard: MacroBoardResponse | null = null;
@@ -16,7 +18,7 @@ export function useMacroBoard() {
   const [isLoading, setIsLoading] = useState(true);
 
   const { refresh } = usePolledJson<MacroBoardResponse>("/api/macro/board", {
-    intervalMs: POLL_MS,
+    intervalMs: board ? Math.max(MIN_POLL_MS, Math.min(POLL_MS, board.refreshSec * 1000)) : POLL_MS,
     onData: (data) => {
       lastBoard = data;
       setBoard(data);

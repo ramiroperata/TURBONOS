@@ -1,33 +1,43 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { ActivityCard } from "@/components/macro/ActivityCard";
+import { AgendaCard } from "@/components/macro/AgendaCard";
 import { BandCard, FuturesVsBandCard, type FuturesOrigin } from "@/components/macro/BandCard";
 import { BankDollarsCard } from "@/components/macro/BankDollarsCard";
 import { CountryRiskCard } from "@/components/macro/CountryRiskCard";
-import { DayReadingCard } from "@/components/macro/DayReadingCard";
+import { DivisionsCard, InflationCard } from "@/components/macro/InflationCard";
 import { MacroSkeleton } from "@/components/macro/MacroSkeleton";
+import { OverviewPanel } from "@/components/macro/OverviewPanel";
 import { SourceIssue } from "@/components/macro/parts";
-import { PesosCard } from "@/components/macro/PesosCard";
+import { PesosCard, PesosFactsCard } from "@/components/macro/PesosCard";
 import { PurchasesCard } from "@/components/macro/PurchasesCard";
 import { ReservesBridgeCard } from "@/components/macro/ReservesBridgeCard";
-import { seriesRowId } from "@/components/macro/sections";
+import { seriesRowId, type MacroTopicId } from "@/components/macro/sections";
 import { SeriesCard } from "@/components/macro/SeriesCard";
+import { SurprisesCard } from "@/components/macro/SurprisesCard";
+import { TopicPage } from "@/components/macro/TopicPage";
+import { TradeCard, TradeMonthCard } from "@/components/macro/TradeCard";
+import { buildAgenda } from "@/engine/macro/agenda";
 import { buildInflationPath, compareFuturesWithBand, createBandProjector, type BandInflation } from "@/engine/macro/bandProjection";
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
-import { buildDayReading, READING_SERIES } from "@/engine/macro/dayReading";
 import { currentSession } from "@/engine/macro/freshness";
+import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
+import { buildOverview, OVERVIEW_SERIES, type CaucionQuote } from "@/engine/macro/overview";
 import { formatNumberAR } from "@/lib/format";
-import { formatMonthName } from "@/lib/macro/formatMacro";
+import { formatDateTimeAR, formatDayMonth, formatMonthName } from "@/lib/macro/formatMacro";
 import { useMacroBoard } from "@/lib/macro/useMacroBoard";
 import type { MacroBoardResponse } from "@/types/macro";
 import type { CaucionRates, RofexFutureQuote } from "@/types/turbonos";
 
 type InflationPath = ReadonlyArray<{ month: string; inflationMonthlyPct: number }>;
 
-/** Adónde llevar la vista al abrirla desde el buscador. */
-export interface MacroFocus {
-  target: string;
-  /** Cambia con cada búsqueda: elegir dos veces lo mismo vuelve a llevar ahí. */
+/** Qué tema está abierto. Sin tema se ve el monitoreo general. */
+export interface MacroPlace {
+  topic: MacroTopicId;
+  /** Tarjeta o serie que se buscaba, para dejarla a la vista. */
+  cardId: string | null;
+  /** Cambia con cada pedido: elegir dos veces lo mismo vuelve a llevar ahí. */
   nonce: number;
 }
 
@@ -36,20 +46,16 @@ export interface MacroViewProps {
   futures: readonly RofexFutureQuote[];
   futuresDate: string;
   futuresOrigin: FuturesOrigin;
-  /** Inflación por mes que descuentan los bonos. null si todavía no hay precios en vivo. */
+  /** Inflación por mes que descuentan los bonos. null si los precios todavía no alcanzan para medirla. */
   marketInflation: InflationPath | null;
   remInflation: InflationPath;
-  /** Caución a 1 día de mercado, TNA %. null si no hay. */
-  overnightTna: number | null;
-  overnightSource: CaucionRates["source"] | null;
+  /** Tasas de caución. null mientras cargan. */
+  caucion: CaucionRates | null;
   /** Riesgo país estimado con los Globales en vivo. */
   liveCountryRiskBps: number | null;
-  focus: MacroFocus | null;
-}
-
-function scrollToSection(id: string) {
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  document.getElementById(id)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  place: MacroPlace | null;
+  onOpen: (topic: MacroTopicId, cardId?: string) => void;
+  onBack: () => void;
 }
 
 export function MacroView(props: MacroViewProps) {
@@ -73,6 +79,14 @@ export function MacroView(props: MacroViewProps) {
     );
   }
   return <MacroBoard {...props} board={board} error={error} isLoading={isLoading} onRefresh={refresh} />;
+}
+
+/** La caución más corta con cotización, con su fecha y su fuente. */
+function readCaucion(rates: CaucionRates | null): CaucionQuote | null {
+  if (!rates?.shortest) return null;
+  const { days, tna, date } = rates.shortest;
+  const source = rates.source === "iol" ? "IOL" : "ArgentinaDatos";
+  return { days, tna, when: date ? `${formatDayMonth(date)}, ${source}` : source };
 }
 
 /** "la inflación que descuentan los bonos: 1,6% en diciembre y 2,1% en enero" */
@@ -100,19 +114,34 @@ function MacroBoard({
   futuresOrigin,
   marketInflation,
   remInflation,
-  overnightTna,
-  overnightSource,
+  caucion,
   liveCountryRiskBps,
-  focus,
+  place,
+  onOpen,
+  onBack,
 }: MacroViewProps & { board: MacroBoardResponse; error: string | null; isLoading: boolean; onRefresh: () => void }) {
   const series = useMemo(() => boardPoints(board), [board]);
   const statuses = useMemo(() => listSeriesStatus(board, todayISO), [board, todayISO]);
   // La estimación en vivo vale hasta que se publica el riesgo país de esa misma rueda.
   const session = currentSession(todayISO);
   const liveRiskBps = session > (series["riesgo-pais"].at(-1)?.[0] ?? "") ? liveCountryRiskBps : null;
-  const reading = useMemo(
-    () => buildDayReading({ series, todayISO, overnightTna, liveCountryRiskBps: liveRiskBps }),
-    [series, todayISO, overnightTna, liveRiskBps]
+  const shortTerm = useMemo(() => readCaucion(caucion), [caucion]);
+  const tiles = useMemo(
+    () =>
+      buildOverview({
+        series,
+        todayISO,
+        calendar: board.calendar.events,
+        caucion: shortTerm,
+        liveCountryRiskBps: liveRiskBps,
+      }),
+    [series, todayISO, board.calendar, shortTerm, liveRiskBps]
+  );
+  // Este mes y el que viene: más adelante casi no hay pronósticos y la lista se hace larga.
+  const agendaUntil = endOfMonthISO(shiftMonth(todayISO.slice(0, 7), 1));
+  const agenda = useMemo(
+    () => buildAgenda({ events: board.calendar.events, series, marketInflation, fromISO: todayISO, untilISO: agendaUntil }),
+    [board.calendar, series, marketInflation, todayISO, agendaUntil]
   );
 
   const { band, futureRows, assumptionText, alternative } = useMemo(() => {
@@ -140,45 +169,47 @@ function MacroBoard({
     };
   }, [series, futures, marketInflation, remInflation, todayISO]);
 
-  const focusTarget = focus?.target ?? null;
-  const focusNonce = focus?.nonce ?? 0;
-  useEffect(() => {
-    if (focusTarget) scrollToSection(focusTarget);
-  }, [focusTarget, focusNonce]);
+  // Un tema se abre desde arriba, y al volver el monitoreo general queda donde estaba.
+  const overviewScroll = useRef<number | null>(null);
+  const cardId = place?.cardId ?? null;
+  const nonce = place?.nonce ?? 0;
+  const isOpen = place !== null;
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      if (overviewScroll.current === null) return;
+      document.getElementById("macro-general-titulo")?.focus({ preventScroll: true });
+      window.scrollTo(0, overviewScroll.current);
+      return;
+    }
+    document.getElementById("macro-tema-titulo")?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+    const card = cardId ? document.getElementById(cardId) : null;
+    if (card && card.getBoundingClientRect().top > window.innerHeight * 0.6) card.scrollIntoView({ block: "start" });
+  }, [isOpen, cardId, nonce]);
+  const open = (topic: MacroTopicId, card?: string) => {
+    if (!isOpen) overviewScroll.current = window.scrollY;
+    onOpen(topic, card);
+  };
 
-  const openSeriesId = statuses.find((s) => seriesRowId(s.def.id) === focusTarget)?.def.id ?? null;
-  const half = "@4xl:col-span-6";
+  const openSeriesId = statuses.find((s) => seriesRowId(s.def.id) === cardId)?.def.id ?? null;
+  const staleNotice = error ? `${error} Seguimos mostrando lo consultado el ${formatDateTimeAR(board.updatedAt)}.` : null;
   const wide = "@4xl:col-span-7";
   const narrow = "@4xl:col-span-5";
+  const full = "@4xl:col-span-12";
 
-  return (
-    <div className="@container">
-      <div className="grid grid-cols-1 gap-3.5 @4xl:grid-cols-12">
-        <div className="min-w-0 @4xl:col-span-12">
-          <DayReadingCard
-            reading={reading}
-            statuses={statuses}
-            updatedAt={board.updatedAt}
-            isLoading={isLoading}
-            error={error}
-            issue={describeSourceIssue(board, READING_SERIES)}
-            onRefresh={onRefresh}
-            onGoTo={scrollToSection}
-          />
-        </div>
-        <ReservesBridgeCard
+  const renderTopic: Record<MacroTopicId, () => ReactNode> = {
+    proximos: () => (
+      <>
+        <AgendaCard items={agenda} calendar={board.calendar} todayISO={todayISO} untilISO={agendaUntil} className={wide} />
+        <SurprisesCard
           series={series}
-          issue={describeSourceIssue(board, [
-            "reservas",
-            "compras-bcra",
-            "reservas-organismos",
-            "reservas-sector-publico",
-            "reservas-encajes",
-            "reservas-otras",
-          ])}
-          className={wide}
+          issue={describeSourceIssue(board, ["inflacion-mensual", "ipc-nucleo", "exportaciones", "importaciones", "rem-inflacion"])}
+          className={narrow}
         />
-        <PurchasesCard points={series["compras-bcra"]} issue={describeSourceIssue(board, ["compras-bcra"])} className={narrow} />
+      </>
+    ),
+    dolar: () => (
+      <>
         <BandCard
           series={series}
           band={band}
@@ -197,30 +228,106 @@ function MacroBoard({
           issue={describeSourceIssue(board, ["banda-techo", "banda-piso", "inflacion-mensual"])}
           className={narrow}
         />
+      </>
+    ),
+    reservas: () => (
+      <>
+        <ReservesBridgeCard
+          series={series}
+          issue={describeSourceIssue(board, [
+            "reservas",
+            "compras-bcra",
+            "reservas-organismos",
+            "reservas-sector-publico",
+            "reservas-encajes",
+            "reservas-otras",
+          ])}
+          className={wide}
+        />
+        <PurchasesCard points={series["compras-bcra"]} issue={describeSourceIssue(board, ["compras-bcra"])} className={narrow} />
+      </>
+    ),
+    liquidez: () => (
+      <>
         <PesosCard
           series={series}
-          overnightTna={overnightTna}
-          overnightSource={overnightSource}
-          issue={describeSourceIssue(board, ["repo-saldo", "baibar", "tamar", "repo-terceros", "base-monetaria", "tesoro-pesos"])}
-          className={half}
+          caucion={shortTerm}
+          issue={describeSourceIssue(board, ["repo-saldo", "baibar", "tamar", "base-monetaria"])}
+          className={wide}
         />
-        <div className={`grid min-w-0 content-start gap-3.5 ${half}`}>
-          <CountryRiskCard
-            points={series["riesgo-pais"]}
-            liveBps={liveRiskBps}
-            liveDate={session}
-            issue={describeSourceIssue(board, ["riesgo-pais"])}
-          />
+        <div className={`flex min-w-0 flex-col gap-3.5 ${narrow}`}>
+          <PesosFactsCard series={series} issue={describeSourceIssue(board, ["base-monetaria", "tesoro-pesos", "repo-terceros"])} />
           <BankDollarsCard
             series={series}
             issue={describeSourceIssue(board, ["depositos-dolares", "prestamos-dolares", "encajes-dolares", "tesoro-dolares", "dolar-oficial"])}
+            className="flex-1"
           />
         </div>
-        <div className="min-w-0 @4xl:col-span-12">
+      </>
+    ),
+    inflacion: () => (
+      <>
+        <InflationCard
+          series={series}
+          issue={describeSourceIssue(board, ["inflacion-mensual", "ipc-nucleo", "ipc-regulados", "ipc-estacionales", "rem-inflacion"])}
+          className={wide}
+        />
+        <DivisionsCard series={series} issue={describeSourceIssue(board, ["ipc-alimentos", "ipc-bienes", "ipc-servicios"])} className={narrow} />
+      </>
+    ),
+    comercio: () => (
+      <>
+        <TradeCard series={series} issue={describeSourceIssue(board, ["exportaciones", "importaciones", "saldo-comercial"])} className={wide} />
+        <TradeMonthCard
+          series={series}
+          issue={describeSourceIssue(board, ["exportaciones", "importaciones", "saldo-comercial", "rem-exportaciones"])}
+          className={narrow}
+        />
+      </>
+    ),
+    actividad: () => (
+      <>
+        <ActivityCard series={series} issue={describeSourceIssue(board, ["emae-indice", "emae-mensual", "emae-interanual"])} className={full} />
+      </>
+    ),
+    riesgo: () => (
+      <>
+        <CountryRiskCard
+          points={series["riesgo-pais"]}
+          liveBps={liveRiskBps}
+          liveDate={session}
+          issue={describeSourceIssue(board, ["riesgo-pais"])}
+          className={full}
+        />
+      </>
+    ),
+    series: () => (
+      <>
+        <div className={`min-w-0 ${full}`}>
           {/* La clave cambia con cada búsqueda: la serie elegida se abre aunque la hayan cerrado a mano. */}
-          <SeriesCard key={focusNonce} board={board} statuses={statuses} initialOpenId={openSeriesId} />
+          <SeriesCard key={nonce} board={board} statuses={statuses} initialOpenId={openSeriesId} />
         </div>
-      </div>
+      </>
+    ),
+  };
+
+  return (
+    <div className="@container">
+      {place ? (
+        <TopicPage topic={place.topic} notice={staleNotice} onBack={onBack} onOpen={open}>
+          {renderTopic[place.topic]()}
+        </TopicPage>
+      ) : (
+        <OverviewPanel
+          tiles={tiles}
+          statuses={statuses}
+          updatedAt={board.updatedAt}
+          isLoading={isLoading}
+          notice={staleNotice ?? describeSourceIssue(board, OVERVIEW_SERIES)}
+          onRefresh={onRefresh}
+          onOpen={open}
+        />
+      )}
     </div>
   );
 }

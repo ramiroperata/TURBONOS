@@ -1,14 +1,42 @@
-/** Tarjetas de la vista Macro que se pueden abrir desde el buscador. */
-export const MACRO_SECTIONS = [
-  { id: "macro-lectura", label: "Macro: lectura del día", desc: "Cómo están el dólar, las reservas y los pesos", keywords: "estado resumen" },
-  { id: "macro-puente", label: "Puente de reservas", desc: "De lo que compró el BCRA a lo que subieron las reservas", keywords: "bcra organismos fmi encajes" },
-  { id: "macro-compras", label: "Compras de dólares del BCRA", desc: "Por día y por mes", keywords: "mulc intervencion" },
-  { id: "macro-bandas", label: "Bandas cambiarias", desc: "Dólar oficial, techo y piso", keywords: "a3500 mayorista tipo de cambio" },
-  { id: "macro-futuros", label: "Futuros contra el techo de la banda", desc: "Margen de cada contrato", keywords: "rofex dlr dolar" },
-  { id: "macro-pesos", label: "Pesos y tasas cortas", desc: "REPO, BAIBAR, TAMAR y caución", keywords: "liquidez base monetaria" },
-  { id: "macro-riesgo", label: "Riesgo país", desc: "Últimos 12 meses y estimación en vivo", keywords: "embi" },
-  { id: "macro-dolares", label: "Dólares en los bancos y en el Tesoro", desc: "Depósitos, préstamos y encajes", keywords: "encajes" },
-  { id: "macro-series", label: "Series macro y fuentes", desc: "Último dato, demora y CSV de cada serie", keywords: "descargar bajar excel" },
+/** Temas de la vista Macro: cada uno se abre desde el monitoreo general. El `id` va en la URL. */
+export const MACRO_TOPICS = [
+  { id: "proximos", label: "Próximos datos y sorpresas", desc: "Qué sale, a qué hora y qué se espera" },
+  { id: "dolar", label: "Dólar y bandas", desc: "Distancia al techo y al piso, y futuros" },
+  { id: "reservas", label: "Reservas", desc: "Qué las movió cada mes y compras del BCRA" },
+  { id: "liquidez", label: "Liquidez", desc: "Pesos y dólares de los bancos, y tasas cortas" },
+  { id: "inflacion", label: "Inflación", desc: "General, núcleo, rubros y lo que espera el REM" },
+  { id: "comercio", label: "Balanza comercial", desc: "Exportaciones, importaciones y saldo" },
+  { id: "actividad", label: "Actividad", desc: "EMAE por mes y contra un año antes" },
+  { id: "riesgo", label: "Riesgo país", desc: "Los últimos 12 meses y la estimación en vivo" },
+  { id: "series", label: "Series y fuentes", desc: "Último dato, demora y descarga de cada serie" },
 ] as const;
 
-export const seriesRowId = (seriesId: string) => `macro-serie-${seriesId}`;
+export type MacroTopicId = (typeof MACRO_TOPICS)[number]["id"];
+
+export const isMacroTopic = (id: string | null | undefined): id is MacroTopicId => MACRO_TOPICS.some((t) => t.id === id);
+
+/** Tarjetas de la vista Macro que se pueden abrir desde el buscador, con su tema. */
+export const MACRO_SECTIONS: ReadonlyArray<{ id: string; topic: MacroTopicId | null; label: string; desc: string; keywords: string }> = [
+  { id: "macro-general", topic: null, label: "Macro: monitoreo general", desc: "Dólar, tasas, inflación, reservas y riesgo país", keywords: "estado indicadores tablero" },
+  { id: "macro-agenda", topic: "proximos", label: "Próximos datos", desc: "Fecha, hora y qué se espera de cada dato", keywords: "calendario agenda indec publicaciones" },
+  { id: "macro-sorpresas", topic: "proximos", label: "Sorpresas contra el REM", desc: "Cada dato contra lo que esperaba la encuesta", keywords: "expectativas consenso desvios" },
+  { id: "macro-bandas", topic: "dolar", label: "Bandas cambiarias", desc: "Dólar oficial, techo y piso", keywords: "a3500 mayorista tipo de cambio" },
+  { id: "macro-futuros", topic: "dolar", label: "Futuros contra el techo de la banda", desc: "Margen de cada contrato", keywords: "rofex dlr dolar" },
+  { id: "macro-puente", topic: "reservas", label: "Puente de reservas", desc: "De lo que compró el BCRA a lo que subieron las reservas", keywords: "bcra organismos fmi encajes" },
+  { id: "macro-compras", topic: "reservas", label: "Compras de dólares del BCRA", desc: "Por día y por mes", keywords: "mulc intervencion" },
+  { id: "macro-pesos", topic: "liquidez", label: "Pesos y tasas cortas", desc: "REPO, BAIBAR, TAMAR y caución", keywords: "liquidez base monetaria" },
+  { id: "macro-dolares", topic: "liquidez", label: "Dólares en los bancos y en el Tesoro", desc: "Depósitos, préstamos y encajes", keywords: "encajes" },
+  { id: "macro-ipc", topic: "inflacion", label: "Inflación mensual y REM", desc: "General, núcleo y lo que espera la encuesta", keywords: "ipc indec nucleo regulados estacionales" },
+  { id: "macro-rubros", topic: "inflacion", label: "Inflación por rubro", desc: "Alimentos, vivienda, transporte y los demás", keywords: "ipc divisiones servicios bienes" },
+  { id: "macro-comercio", topic: "comercio", label: "Balanza comercial", desc: "Exportaciones, importaciones y saldo", keywords: "ica comercio exterior superavit" },
+  { id: "macro-actividad", topic: "actividad", label: "Actividad económica", desc: "EMAE sin estacionalidad", keywords: "emae pbi crecimiento" },
+  { id: "macro-riesgo", topic: "riesgo", label: "Riesgo país", desc: "Últimos 12 meses y estimación en vivo", keywords: "embi" },
+  { id: "macro-series", topic: "series", label: "Series macro y fuentes", desc: "Último dato, demora y CSV de cada serie", keywords: "descargar bajar excel" },
+];
+
+const SERIES_ROW = "macro-serie-";
+export const seriesRowId = (seriesId: string) => `${SERIES_ROW}${seriesId}`;
+
+/** En qué tema está una tarjeta o una serie. null para el monitoreo general. */
+export const topicOf = (cardId: string): MacroTopicId | null =>
+  cardId.startsWith(SERIES_ROW) ? "series" : (MACRO_SECTIONS.find((s) => s.id === cardId)?.topic ?? null);

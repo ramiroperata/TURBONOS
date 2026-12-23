@@ -1,0 +1,66 @@
+import { MACRO_CATALOG, MACRO_FILES, type MacroCatalogEntry } from "@/data/macro/catalog";
+import { FILE_PARSERS, type FileSeries } from "@/lib/macro/sources/files/parsers";
+import { fetchFromSource, SourceError, type SourceBreaker } from "@/lib/macro/sources/sourceFetch";
+import type { MacroFileId, MacroPoint } from "@/types/macro";
+
+/**
+ * Archivos con muchas series: se bajan enteros y pesan hasta 1,7 MB. Cada descarga trae una marca
+ * que identifica esa versión; la próxima vez se manda la marca y, si el archivo no cambió, el
+ * servidor contesta "sin cambios" sin volver a mandarlo.
+ */
+const TIMEOUT_MS = 10_000;
+/** Subirla cuando cambie lo que se lee de los archivos: obliga a bajarlos de nuevo. */
+const PARSER_VERSION = "1";
+
+export const MACRO_FILE_IDS = Object.keys(MACRO_FILES) as MacroFileId[];
+
+export const isFileSource = (source: string): source is MacroFileId => source in MACRO_FILES;
+
+export type FileHost = "indec" | "bcra";
+export const fileHost = (id: MacroFileId): FileHost => (id === "bcra-rem" ? "bcra" : "indec");
+const HOST_NAME: Record<FileHost, string> = { indec: "El INDEC", bcra: "El BCRA" };
+
+export interface MacroFileSnapshot {
+  series: FileSeries;
+  /** null si el servidor no mandó con qué identificar la versión. */
+  tag: string | null;
+}
+
+export type MacroFileAnswer = MacroFileSnapshot | "sin cambios";
+
+export async function fetchMacroFile(id: MacroFileId, breaker: SourceBreaker, knownTag: string | null = null): Promise<MacroFileAnswer> {
+  const source = HOST_NAME[fileHost(id)];
+  const etag = knownTag?.startsWith(`${PARSER_VERSION}|`) ? knownTag.slice(PARSER_VERSION.length + 1) : null;
+  return fetchFromSource<MacroFileAnswer>(
+    MACRO_FILES[id].url,
+    source,
+    breaker,
+    { cache: "no-store", headers: etag ? { "If-None-Match": etag } : {} },
+    async (res) => {
+      if (res.status === 304) return "sin cambios";
+      // Si el archivo no está, el INDEC contesta "todo bien" y manda una página web.
+      const body = Buffer.from(await res.arrayBuffer());
+      const isPage = (res.headers.get("content-type") ?? "").includes("text/html") || /^\s*<(!doctype|html)/i.test(body.toString("latin1", 0, 64));
+      if (isPage) throw new SourceError(`${source} no tiene el archivo donde lo publica siempre`, false);
+      let series: FileSeries;
+      try {
+        series = FILE_PARSERS[id](body);
+      } catch (err) {
+        console.warn(`[macro] ${MACRO_FILES[id].name}:`, String(err));
+        throw new SourceError(`${source} cambió el formato del archivo`, false);
+      }
+      const newTag = res.headers.get("etag");
+      return { series, tag: newTag ? `${PARSER_VERSION}|${newTag}` : null };
+    },
+    TIMEOUT_MS
+  );
+}
+
+/** Los puntos de una serie, sin los ceros que son errores de carga. Lanza si el archivo no la trae. */
+export function pointsFromFile(def: Pick<MacroCatalogEntry, "source" | "sourceKey" | "allowsNonPositive">, file: MacroFileSnapshot): MacroPoint[] {
+  const points = (file.series.get(def.sourceKey) ?? []).filter(([, value]) => def.allowsNonPositive || value > 0);
+  if (points.length === 0) throw new SourceError("El archivo no trae esta serie", false);
+  return points;
+}
+
+export const seriesInFile = (id: MacroFileId): MacroCatalogEntry[] => MACRO_CATALOG.filter((def) => def.source === id);

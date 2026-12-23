@@ -1,4 +1,4 @@
-import { averageOf, changeOverSessions, lastOnOrBefore, oneYearBefore, pointsBetween, type SessionChange } from "@/engine/macro/points";
+import { averageOf, lastOnOrBefore, oneYearBefore, pointsBetween } from "@/engine/macro/points";
 import type { MacroPoint } from "@/types/macro";
 
 /** Ruedas para medir el ritmo de compras: un mes. Con cinco, un solo día grande cambia la lectura. */
@@ -78,42 +78,6 @@ export function readPesoLiquidity(repo: readonly MacroPoint[], base: readonly Ma
     state:
       balance[1] < 0 ? "faltan pesos" : pctOfBase !== null && pctOfBase < COMFORTABLE_PCT_OF_BASE ? "justo" : "con margen",
   };
-}
-
-export interface ShortRateReading {
-  rate: MacroPoint;
-  reference: MacroPoint;
-  /** BAIBAR menos TAMAR, en puntos porcentuales. */
-  gapPp: number;
-  state: "tranquila" | "tensa";
-}
-
-/** Tensa: a los bancos les sale más caro conseguir pesos por unos días que por un mes. */
-export function readShortRate(baibar: readonly MacroPoint[], tamar: readonly MacroPoint[]): ShortRateReading | null {
-  const rate = baibar.at(-1);
-  const reference = rate && lastOnOrBefore(tamar, rate[0]);
-  if (!rate || !reference) return null;
-  const gapPp = rate[1] - reference[1];
-  return { rate, reference, gapPp, state: gapPp > 0 ? "tensa" : "tranquila" };
-}
-
-export interface TrendReading extends SessionChange {
-  changePct: number;
-  state: "sube" | "estable" | "baja";
-}
-
-/** Tendencia contra `sessions` ruedas atrás. El umbral va en % o en unidades de la serie. */
-export function readTrend(
-  points: readonly MacroPoint[],
-  sessions: number,
-  threshold: { pct: number } | { units: number }
-): TrendReading | null {
-  const move = changeOverSessions(points, sessions);
-  if (!move) return null;
-  const changePct = (move.change / Math.abs(move.from[1])) * 100;
-  const size = "pct" in threshold ? changePct : move.change;
-  const limit = "pct" in threshold ? threshold.pct : threshold.units;
-  return { ...move, changePct, state: size > limit ? "sube" : size < -limit ? "baja" : "estable" };
 }
 
 /** Serie en pesos llevada a dólares con el A3500 de la misma fecha. Sin A3500 ese día, no hay punto. */

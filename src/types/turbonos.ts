@@ -1512,6 +1512,11 @@ export interface CaucionRates {
   d7Tna: number | null;
   d30Tna: number | null;
   source: "iol" | "argentinadatos" | "estimated";
+  /**
+   * El plazo más corto con cotización, para mostrarlo con su nombre: si no hay de 1 día, `d1Tna`
+   * se completa con otro plazo. null si las tasas son estimadas.
+   */
+  shortest: { days: 1 | 7 | 30; tna: number; date: string | null } | null;
 }
 
 export interface RofexContractInput {
