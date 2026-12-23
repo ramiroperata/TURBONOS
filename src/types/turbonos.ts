@@ -1197,6 +1197,14 @@ export interface DailyCorporateSnapshot {
   species: Record<string, CorporateSnapshotEntry>;
 }
 
+/** Cierre de una rueda guardada: lo que no es de un bono en particular. */
+export interface MarketHistoryPoint {
+  date: string;
+  mep: number | null;
+  ccl: number | null;
+  caucion1dTna: number | null;
+}
+
 export interface HistoryApiResponse {
   backend: "kv_cron" | "local_store" | "none";
   snapshotDays: number;
@@ -1209,6 +1217,8 @@ export interface HistoryApiResponse {
   familyAvgVolumeSource?: "real" | "reference";
   statsByTicker: Record<string, BondHistoryStats>;
   seriesByTicker: Record<string, HistoricalPoint[]>;
+  /** MEP, CCL y caución a 1 día del último año. Vacía si no hay historia guardada. */
+  marketSeries?: MarketHistoryPoint[];
 }
 
 export interface TreasuryAuctionInstrument {
@@ -1553,6 +1563,8 @@ export interface MarketExtraApiResponse {
   updatedAt: string;
   caucion: CaucionRates;
   embiBps: number | null;
+  /** Rueda del riesgo país publicado. null si no hay dato o la fuente no la dice. */
+  embiDate?: string | null;
   embiSource: "argentinadatos" | "sovereign_derived";
   ust: UstCurve;
   corpQuotes: Record<string, MarketQuote>;

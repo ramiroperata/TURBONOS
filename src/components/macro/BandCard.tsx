@@ -117,7 +117,17 @@ export function BandCard({
   );
 }
 
-function BandChart({ rows, todayTs, hasEstimate }: { rows: BandChartRow[]; todayTs: number; hasEstimate: boolean }) {
+export function BandChart({
+  rows,
+  todayTs,
+  hasEstimate,
+  height = "min-h-64",
+}: {
+  rows: BandChartRow[];
+  todayTs: number;
+  hasEstimate: boolean;
+  height?: string;
+}) {
   const values = rows.flatMap((r) => [r.official, r.future, ...(r.published ?? r.estimated ?? [])]).filter((v): v is number => v !== null);
   const axis = buildLinearAxis(values, { pad: 60, targetCount: 7 });
   const first = rows[0];
@@ -136,7 +146,7 @@ function BandChart({ rows, todayTs, hasEstimate }: { rows: BandChartRow[]; today
         ]}
       />
       <ChartFrame
-        className="min-h-64"
+        className={height}
         label={`Dólar oficial, banda cambiaria y futuros desde el ${formatDateAR(first.date)} hasta el ${formatDateAR(last.date)}. El ${formatDateAR(latest.date)} el dólar cerró a ${pesos(latest.official!, 2)}${latestBand ? `, con piso en ${pesos(latestBand[0], 2)} y techo en ${pesos(latestBand[1], 2)}` : ""}.`}
       >
         <ResponsiveContainer width="100%" height="100%">
