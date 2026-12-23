@@ -68,7 +68,7 @@ export function createMacroSources() {
     if (state.down) throw new TypeError("fetch failed");
     const custom = state.override(url);
     if (custom) return custom;
-    // La planilla de noviembre salió el 23: el 22 todavía no estaba.
+    // La de noviembre ya está en el repositorio. Se vuelve a pedir y, si el BCRA no la tiene, vale la guardada.
     if (input === reservesTemplateUrl("2026-11")) return new Response("<html></html>", { status: 404 });
     if (input === MACRO_FILES["bcra-cambios"].url) {
       const { body, etag, acceptsRanges } = state.exchange;

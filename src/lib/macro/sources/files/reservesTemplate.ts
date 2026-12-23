@@ -46,13 +46,14 @@ function rowNumbers(pages: readonly Item[][], title: RegExp): number[] {
   throw new Error(`Falta el renglón ${title.source}`);
 }
 
-/** Total de un renglón de la sección II, en positivo. Lo siguen los tres plazos. */
-function drain(pages: readonly Item[][], title: RegExp): number {
+/** Un renglón de la sección II, en positivo: el total y lo que vence en los próximos 3 meses. Lo siguen los tres plazos. */
+function drain(pages: readonly Item[][], title: RegExp): { total: number; within3m: number } {
   const [total, ...terms] = rowNumbers(pages, title);
   if (terms.length !== 3 || Math.abs(terms.reduce((a, b) => a + b, 0) - total) > 0.05) {
     throw new Error(`El renglón ${title.source} no suma lo que dicen sus plazos`);
   }
-  return total === 0 ? 0 : -total;
+  const outflow = (value: number) => (value === 0 ? 0 : -Math.round(value * 100) / 100);
+  return { total: outflow(total), within3m: outflow(terms[0] + terms[1]) };
 }
 
 /** Texto de una hoja en el orden en que se lee. */
@@ -88,11 +89,13 @@ export async function readReservesTemplate(file: Uint8Array, month: string): Pro
   const [year, mm] = month.split("-");
   if (!pages[0]?.some((i) => new RegExp(`^0?${Number(mm)}/\\d{1,2}/${year}$`).test(i.str))) throw new Error(`La planilla no es de ${month}`);
   const [brutas] = rowNumbers(pages, /^A\. Official reserve assets/);
+  const loansAndDeposits = drain(pages, /^1\. Foreign currency loans, securities, and deposits/);
   return {
     brutas,
-    prestamosYDepositos: drain(pages, /^1\. Foreign currency loans, securities, and deposits/),
-    swaps: drain(pages, /^currency \(including the forward leg of currency swaps\)/),
-    otros: drain(pages, /^3\. Other \(specify\)/),
+    prestamosYDepositos: loansAndDeposits.total,
+    prestamosYDepositos3m: loansAndDeposits.within3m,
+    swaps: drain(pages, /^currency \(including the forward leg of currency swaps\)/).total,
+    otros: drain(pages, /^3\. Other \(specify\)/).total,
     ...readNote(pages),
   };
 }
