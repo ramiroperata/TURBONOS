@@ -332,7 +332,7 @@ function PortfolioCard({
   onOpenPortfolio,
 }: {
   impact: PortfolioImpact | null;
-  /** Hay algo cargado en Cartera, aunque hoy no se pueda valuar. */
+  /** Hay operaciones cargadas, aunque estén todas cerradas. */
   hasTrades: boolean;
   currency: ImpactCurrency;
   onOpenPortfolio: () => void;
@@ -344,11 +344,13 @@ function PortfolioCard({
       note="La que tenés cargada en este navegador. No sale de tu equipo."
       className={wide}
     >
-      {!impact ? (
+      {!impact?.holdings.length ? (
         <div className="flex min-h-40 flex-1 flex-col items-center justify-center gap-3 rounded-lg bg-[var(--surface-subtle)] px-6 text-center text-[13px] text-[var(--ink-secondary)]">
           <p>
-            {hasTrades
-              ? "No hay tenencias abiertas con precio para hacer la cuenta."
+            {impact
+              ? `Sin precio para hacer la cuenta: ${impact.unpriced.join(", ")}.`
+              : hasTrades
+              ? "No hay tenencias abiertas."
               : "No hay tenencias cargadas. Con ellas, acá ves cuánta plata gana o pierde cada una."}
           </p>
           <button type="button" onClick={onOpenPortfolio} className={LINK_BUTTON}>

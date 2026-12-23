@@ -224,7 +224,7 @@ export interface PortfolioImpact {
   unpriced: string[];
 }
 
-/** Lo mismo sobre la cartera: cuánta plata se gana o se pierde. null si no hay tenencias con valor. */
+/** Lo mismo sobre la cartera: cuánta plata se gana o se pierde. null si no hay tenencias. */
 export function buildPortfolioImpact(input: {
   holdings: ReadonlyArray<Pick<PortfolioHoldingValuation, "position" | "marketValueArs" | "marketValueUsd">>;
   valuations: readonly BondValuation[];
@@ -238,7 +238,7 @@ export function buildPortfolioImpact(input: {
   const valueByTicker = new Map<string, number>();
   for (const h of input.holdings) {
     const value = input.currency === "USD" ? h.marketValueUsd : h.marketValueArs;
-    if (value > 0) valueByTicker.set(h.position.ticker, (valueByTicker.get(h.position.ticker) ?? 0) + value);
+    valueByTicker.set(h.position.ticker, (valueByTicker.get(h.position.ticker) ?? 0) + Math.max(value, 0));
   }
   if (valueByTicker.size === 0) return null;
 
@@ -246,7 +246,7 @@ export function buildPortfolioImpact(input: {
   const holdings: HoldingImpact[] = [];
   for (const [ticker, value] of valueByTicker) {
     const v = byTicker.get(ticker);
-    const pct = v ? measure(v) : null;
+    const pct = v && value > 0 ? measure(v) : null;
     if (!pct) {
       unpriced.push(ticker);
       continue;

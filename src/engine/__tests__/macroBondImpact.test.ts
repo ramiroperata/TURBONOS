@@ -231,6 +231,10 @@ describe("cartera", () => {
     expect(measure([])).toBeNull();
     const result = measure([holding("T30J7", 1000), holding("NOEXISTE", 500)])!;
     expect(result.unpriced).toEqual(["NOEXISTE"]);
+    // Con los precios caídos quedan todas sin medir: la pantalla lo dice, no muestra un resultado de cero.
+    const down = measure([holding("T30J7", 0), holding("NOEXISTE", 500)])!;
+    expect(down.holdings).toEqual([]);
+    expect(down.unpriced).toEqual(["T30J7", "NOEXISTE"]);
     expect(result.value).toBe(1000);
   });
 });
