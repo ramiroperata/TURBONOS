@@ -9,7 +9,7 @@ Ver el plan evolutivo completo en [`ROADMAP.md`](./ROADMAP.md).
 - **Framework:** Next.js 16 (App Router) + React 19 + TypeScript
 - **Estilos e iconografía:** Tailwind CSS v4 + `lucide-react`
 - **Visualización:** `recharts` (curva macro, comparativa Long/Short y flujos apilados Amortización/Cupón en el Drawer)
-- **Fechas y calendario AR:** `date-fns` + `src/lib/calendarAR.ts` (tabla fija de feriados nacionales/bancarios 2022–2030 y, desde 2031, feriados de la Ley 27.399 generados por año —Pascua por Butcher-Meeus y traslados del art. 6—; liquidación T+1 contada desde la rueda de los precios, no desde hoy, para que antes de la apertura las tasas sean las del cierre; lags de 10d/3d hábiles y ajuste *Following Business Day* hasta 2100)
+- **Fechas y calendario AR:** `date-fns` + `src/lib/calendarAR.ts` (tabla fija de feriados nacionales/bancarios 2022–2030 y, desde 2031, feriados de la Ley 27.399 generados por año —Carnaval, Jueves y Viernes Santo según la Pascua, y traslados del art. 6—; liquidación T+1 contada desde la rueda de los precios, no desde hoy, para que antes de la apertura las tasas sean las del cierre; lags de 10d/3d hábiles y ajuste *Following Business Day* hasta 2100)
 - **Tests:** `vitest` (suite de regresión financiera calibrada contra IAMC/BYMA)
 
 ## Arquitectura
