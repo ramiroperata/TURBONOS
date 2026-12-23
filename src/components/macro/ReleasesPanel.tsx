@@ -11,9 +11,11 @@ import type { MacroCalendar, MacroUnit } from "@/types/macro";
 /** Sin la unidad en cada celda: los importes son siempre millones de dólares y lo dice la etiqueta. */
 const compact = (value: number, unit: MacroUnit) => (unit === "USD_M" ? formatNumberAR(value, 0) : formatMacroValue(value, unit, { short: true }));
 
-/** Alcanza para unas tres semanas. Con un aviso de las fuentes, la pantalla de mesa muestra menos para seguir entrando. */
-const UPCOMING = 9;
-const UPCOMING_WITH_ISSUE = 7;
+/** Los que entran al lado de la tabla de mercado: alcanzan para un mes. */
+const UPCOMING = 14;
+/** En la pantalla de mesa, unas tres semanas. Con un aviso de las fuentes van menos, para seguir entrando. */
+const UPCOMING_DENSE = 9;
+const UPCOMING_DENSE_WITH_ISSUE = 7;
 const HEAD = `${OVERVIEW_TH} pl-3 text-right`;
 const ROW = "border-b border-[var(--border-hairline)] last:border-b-0";
 
@@ -42,7 +44,7 @@ export function ReleasesPanel({
   className?: string;
   onOpen: () => void;
 }) {
-  const next = rows.filter((row) => row.main).slice(0, dense && issue ? UPCOMING_WITH_ISSUE : UPCOMING);
+  const next = rows.filter((row) => row.main).slice(0, dense ? (issue ? UPCOMING_DENSE_WITH_ISSUE : UPCOMING_DENSE) : UPCOMING);
   return (
     <OverviewCard id="macro-resumen-datos" title="Agenda" note={auctionGap(calendar, untilISO) && "Licitaciones: sin fecha oficial"} issue={issue} onOpen={onOpen} className={className}>
       {next.length === 0 ? (

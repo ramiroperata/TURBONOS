@@ -4,11 +4,14 @@ import { Fragment } from "react";
 import { ChevronRight } from "lucide-react";
 import { openUnlessSelecting, OVERVIEW_NUM, OVERVIEW_TH, OverviewCard } from "@/components/macro/overviewParts";
 import { topicOf, type MacroTopicId } from "@/components/macro/sections";
+import { BOND_GROUP, type BondRow, type BondRowId } from "@/engine/macro/marketBonds";
 import { MOVE_SESSIONS, type MarketMove, type MarketRow, type MarketRowId, type MoveSessions } from "@/engine/macro/overview";
 import { formatNumberAR } from "@/lib/format";
 
+type AnyRow = MarketRow | BondRow;
+
 /** Tarjeta con el detalle de cada renglón. El MEP y el CCL no tienen tema propio: acá se ve todo. */
-const ROW_CARD: Record<MarketRowId, string | null> = {
+const ROW_CARD: Record<MarketRowId | BondRowId, string | null> = {
   dolar: "macro-bandas",
   techo: "macro-futuros",
   mep: null,
@@ -17,9 +20,18 @@ const ROW_CARD: Record<MarketRowId, string | null> = {
   caucion: "macro-pesos",
   baibar: "macro-pesos",
   tamar: "macro-pesos",
+  "fija-corta": "macro-empate-inflacion",
+  "fija-larga": "macro-empate-inflacion",
+  "cer-corto": "macro-empate-inflacion",
+  "cer-largo": "macro-eleccion-tramos",
+  gd30: "macro-riesgo",
+  gd35: "macro-riesgo",
+  "forward-eleccion": "macro-eleccion-tramos",
   riesgo: "macro-riesgo",
   reservas: "macro-puente",
 };
+
+const GROUPS: ReadonlyArray<AnyRow["group"]> = ["Dólar, en pesos", "Tasas en pesos, TNA", BOND_GROUP, "Riesgo y reservas"];
 
 const MOVE_HEADERS: Record<MoveSessions, string> = { 1: "Rueda", 5: "5 ruedas", 20: "20 ruedas" };
 /** En el celular quedan la rueda y el mes; la semana va debajo del nombre, y sólo si es poco común. */
@@ -34,15 +46,15 @@ export function MarketTable({
   className,
   onOpen,
 }: {
-  rows: readonly MarketRow[];
+  rows: readonly AnyRow[];
   className?: string;
   onOpen: (topic: MacroTopicId, cardId?: string) => void;
 }) {
-  const groups = [...new Set(rows.map((r) => r.group))];
+  const groups = GROUPS.filter((group) => rows.some((r) => r.group === group));
   return (
     <OverviewCard id="macro-mercado" title="Mercado" className={`@container ${className ?? ""}`}>
       <table className="w-full border-collapse">
-        <caption className="sr-only">Dólar, tasas, riesgo país y reservas, con sus cambios y su rango de 12 meses</caption>
+        <caption className="sr-only">Dólar, tasas, bonos, riesgo país y reservas, con sus cambios y su rango de 12 meses</caption>
         <thead>
           <tr className="border-b border-[var(--border-strong)]">
             <th scope="col" className={`${OVERVIEW_TH} text-left`}>
@@ -96,13 +108,13 @@ export function MarketTable({
         <span className={WIDE_INLINE}>
           Mínimo, máximo y percentil, de esos 12 meses: percentil 70 es más alto que el 70% de los días.{" "}
         </span>
-        MEP y CCL con AL30. Fuentes: BCRA, Data912, IOL y ArgentinaDatos.
+        MEP y CCL con AL30. Bonos a precios medios. Fuentes: BCRA, Data912, IOL y ArgentinaDatos.
       </p>
     </OverviewCard>
   );
 }
 
-function Row({ row, onOpen }: { row: MarketRow; onOpen: (() => void) | null }) {
+function Row({ row, onOpen }: { row: AnyRow; onOpen: (() => void) | null }) {
   const when = (
     <>
       {row.when}
@@ -114,7 +126,7 @@ function Row({ row, onOpen }: { row: MarketRow; onOpen: (() => void) | null }) {
       onClick={onOpen ? openUnlessSelecting(onOpen) : undefined}
       className={`border-b border-[var(--border-hairline)] ${onOpen ? "group cursor-pointer transition-colors hover:bg-[var(--surface-subtle)]" : ""}`}
     >
-      <th scope="row" className="py-1.5 pr-1 text-left font-normal @min-[45rem]:whitespace-nowrap">
+      <th scope="row" className="py-1.5 pr-1 text-left font-normal @min-[45rem]:pr-0">
         {onOpen ? (
           <button type="button" className="cursor-pointer text-left text-sm leading-snug text-[var(--ink-primary)]">
             {row.label}
@@ -122,7 +134,9 @@ function Row({ row, onOpen }: { row: MarketRow; onOpen: (() => void) | null }) {
         ) : (
           <span className="text-sm leading-snug text-[var(--ink-primary)]">{row.label}</span>
         )}
-        {row.note && <span className={`text-xs text-[var(--ink-secondary)] ${WIDE_INLINE}`}>&ensp;{row.note}</span>}
+        {/* Si no entran los dos, la aclaración baja entera al renglón de abajo. */}
+        {row.note && <span className={WIDE_INLINE}> </span>}
+        {row.note && <span className={`whitespace-nowrap text-xs text-[var(--ink-secondary)] ${WIDE_INLINE}`}>{row.note}</span>}
         <span className="block text-xs leading-snug text-[var(--ink-secondary)] @min-[45rem]:hidden">
           {row.note && `${row.note} · `}
           {when}
@@ -148,7 +162,7 @@ function Row({ row, onOpen }: { row: MarketRow; onOpen: (() => void) | null }) {
         <Percentile value={row.range?.percentile ?? null} />
       </td>
       <td className={`whitespace-nowrap pl-3 text-right text-xs text-[var(--ink-secondary)] ${WIDE_ONLY}`}>{when}</td>
-      <td className={`w-5 pl-1 ${WIDE_ONLY}`}>
+      <td className={`w-4.5 pl-1 ${WIDE_ONLY}`}>
         {onOpen && <ChevronRight aria-hidden className="h-3.5 w-3.5 text-[var(--ink-muted)] group-hover:text-[var(--ink-primary)]" />}
       </td>
     </tr>

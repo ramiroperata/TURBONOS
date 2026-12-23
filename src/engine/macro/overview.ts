@@ -181,6 +181,16 @@ export function describePoints(points: readonly MacroPoint[], measure: Measure):
   };
 }
 
+/**
+ * El cambio de la rueda sale del cierre anterior que informan los precios, no de lo guardado: así está
+ * aunque falte la historia. null deja el que ya tenía.
+ */
+export function withSessionMove<Row extends Described>(row: Row, change: number | null): Row {
+  if (change === null) return row;
+  const move = { text: writeChange(change, row.measure), unusual: isUnusual(lastYear(row.points), 1, row.measure, change) };
+  return { ...row, moves: { ...row.moves, 1: move }, numbers: { ...row.numbers, moves: { ...row.numbers.moves, 1: change } } };
+}
+
 export function buildMarketRows(input: {
   series: MacroSeriesPoints;
   todayISO: string;
@@ -227,12 +237,8 @@ export function buildMarketRows(input: {
     };
   };
   // El cambio de la rueda es el mismo que muestra la barra de arriba: sale de los mismos precios.
-  const dollar = (points: readonly MacroPoint[], live: number | null, sessionPct: number | null) => {
-    const row = market(points, live !== null, PRICE);
-    if (live === null || sessionPct === null) return row;
-    const move = { text: writeChange(sessionPct, PRICE), unusual: isUnusual(lastYear(points), 1, PRICE, sessionPct) };
-    return { ...row, moves: { ...row.moves, 1: move }, numbers: { ...row.numbers, moves: { ...row.numbers.moves, 1: sessionPct } } };
-  };
+  const dollar = (points: readonly MacroPoint[], live: number | null, sessionPct: number | null) =>
+    withSessionMove(market(points, live !== null, PRICE), live === null ? null : sessionPct);
   const mep = withLive("mep", fx.mep);
   const ccl = withLive("ccl", fx.ccl);
   const gap = ccl.flatMap(([date, value]): MacroPoint[] => {
@@ -278,7 +284,7 @@ export function buildMarketRows(input: {
       id: "riesgo",
       label: "Riesgo país",
       group: risk,
-      note: liveRisk ? `Estimado en vivo: ${liveRiskText(liveRisk)}` : "",
+      note: liveRisk ? `Estimado: ${liveRiskText(liveRisk)}` : "",
       unit: "BPS",
       ...macro("riesgo-pais", series["riesgo-pais"], WHOLE),
     },

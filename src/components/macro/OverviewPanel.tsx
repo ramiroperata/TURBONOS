@@ -27,6 +27,7 @@ import type { SeriesStatus } from "@/engine/macro/boardStatus";
 import { toTimestamp, type BandChartRow } from "@/engine/macro/chartRows";
 import type { ElectionReading } from "@/engine/macro/election";
 import type { ExpectationMonth } from "@/engine/macro/expectations";
+import type { BondRow } from "@/engine/macro/marketBonds";
 import type { MarketRow } from "@/engine/macro/overview";
 import type { Panel, PanelId } from "@/engine/macro/panels";
 import type { AuctionReading, PesoMaturities } from "@/engine/macro/pesoDebt";
@@ -47,6 +48,8 @@ export const STORED_FUTURES = "Matba Rofex no responde: van los futuros guardado
 export interface OverviewPanelProps {
   series: MacroSeriesPoints;
   market: readonly MarketRow[];
+  /** Van en la tabla de mercado. La pantalla de mesa no tiene lugar para sumarlos. */
+  bondRows: readonly BondRow[];
   agenda: readonly AgendaRow[];
   calendar: MacroCalendar;
   agendaUntil: string;
@@ -109,7 +112,7 @@ export function OverviewPanel(props: OverviewPanelProps) {
         </div>
       )}
       <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-12">
-        <MarketTable rows={props.market} onOpen={onOpen} className="@2xl:col-span-12 @4xl:col-span-8" />
+        <MarketTable rows={[...props.market, ...props.bondRows]} onOpen={onOpen} className="@2xl:col-span-12 @4xl:col-span-8" />
         <ReleasesPanel
           rows={props.agenda}
           latest={props.latest}

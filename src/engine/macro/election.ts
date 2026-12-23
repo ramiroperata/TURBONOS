@@ -90,12 +90,19 @@ export function forwardRates(nodes: ReadonlyArray<Pick<ElectionNode, "days" | "f
   });
 }
 
+/** El último que vence antes de votar y el primero que vence después del balotaje, de una lista ordenada por fecha. */
+export function aroundVote<T extends { date: string }>(sorted: readonly T[]): { before: T | null; crossing: T | null } {
+  return {
+    // Si nada vence antes de la primera vuelta, sirve lo que vence antes del balotaje: es el caso del AO27.
+    before: sorted.findLast((n) => n.date < ELECTION.firstRound) ?? sorted.findLast((n) => n.date < ELECTION.runoff) ?? null,
+    crossing: sorted.find((n) => n.date > ELECTION.runoff) ?? null,
+  };
+}
+
 function readMarket(id: ElectionMarketId, unsorted: readonly ElectionNode[], monthly: boolean, points?: ElectionMarket["points"]): ElectionMarket {
   const nodes = [...unsorted].sort((a, b) => a.days - b.days || a.label.localeCompare(b.label));
   const unit = (teaPct: number) => (monthly ? teaToTem(teaPct) : teaPct);
-  // Si nada vence antes de la primera vuelta, sirve lo que vence antes del balotaje: es el caso del AO27.
-  const before = nodes.findLast((n) => n.date < ELECTION.firstRound) ?? nodes.findLast((n) => n.date < ELECTION.runoff) ?? null;
-  const crossing = nodes.find((n) => n.date > ELECTION.runoff) ?? null;
+  const { before, crossing } = aroundVote(nodes);
   const afterFrom = crossing && addDaysISO(crossing.date, MIN_AFTER_DAYS);
   const after = afterFrom ? (nodes.find((n) => n.date >= afterFrom) ?? null) : null;
 
@@ -138,8 +145,9 @@ export const tradedOf = (quote: MarketQuote | null) => (quote?.volume && quote.l
 export const isThin = (quote: MarketQuote | null, pesosPerUsd: number, thinUsd: number) => (tradedOf(quote) ?? 0) / pesosPerUsd <= thinUsd;
 /** Un solo pago al final: su tasa es la de ese plazo y nada más. */
 export const isZeroCoupon = (bond: BondCatalogItem) => bond.cashflows.length === 1;
-/** Devuelve todo el capital al vencimiento, aunque pague cupones. */
-const isBullet = (bond: BondCatalogItem) => bond.cashflows.filter((f) => (f.amortization ?? 0) > 0).length === 1;
+/** Bonares que devuelven todo el capital al vencimiento: los AL y AE lo devuelven de a cuotas y no separan un plazo de otro. */
+export const isBulletBonar = (bond: BondCatalogItem) =>
+  bond.type === "HARD_DOLLAR" && bond.law === "ARG" && bond.cashflows.filter((f) => (f.amortization ?? 0) > 0).length === 1;
 
 /**
  * Un bono sin cupones a partir de su tasa: paga 1 y vale lo que esa tasa descuenta. Sirve para la tasa
@@ -200,8 +208,7 @@ export function readElection(input: {
   const usable = valuations.filter((v) => !v.isAnomalousQuote && !v.quoteQuality?.excludedFromCurve);
   const zeros = (type: BondType, rate: (v: BondValuation) => number | null) =>
     usable.flatMap((v) => (v.bond.type === type && isZeroCoupon(v.bond) ? zeroCouponNode(v, rate(v), spot ?? Infinity, thinUsd) : []));
-  // El Tesoro, con ley argentina y todo el capital al final: los AL y AE devuelven de a cuotas y no separan un plazo de otro.
-  const bullets = usable.filter((v) => v.bond.type === "HARD_DOLLAR" && v.bond.law === "ARG" && isBullet(v.bond));
+  const bullets = usable.filter((v) => isBulletBonar(v.bond));
   const dollars = (species: "tickerMEP" | "tickerCCL") => bullets.flatMap((v) => dollarNode(v, quotes[v.bond[species] ?? ""], thinUsd));
   const contracts = spot ? computeRofexCurveMetrics([...futures], spot, settlementISO) : [];
   return {
