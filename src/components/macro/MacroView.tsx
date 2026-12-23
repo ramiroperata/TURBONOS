@@ -31,6 +31,7 @@ import { ReservesBridgeCard } from "@/components/macro/ReservesBridgeCard";
 import { RetentionCard } from "@/components/macro/RetentionCard";
 import { RiskCarryCard } from "@/components/macro/RiskCarryCard";
 import { RiskSplitCard } from "@/components/macro/RiskSplitCard";
+import { SameTermTopic } from "@/components/macro/SameTermTopic";
 import { SectorDiffusionCard, SectorsCard } from "@/components/macro/SectorsCard";
 import { seriesRowId, type MacroTopicId } from "@/components/macro/sections";
 import { SeriesCard } from "@/components/macro/SeriesCard";
@@ -63,6 +64,7 @@ import { buildMarketRows, OVERVIEW_SERIES, type LiveFx } from "@/engine/macro/ov
 import { buildPanels } from "@/engine/macro/panels";
 import { lastOnOrBefore, oneYearBefore, withNewer } from "@/engine/macro/points";
 import { buildRiskCarry } from "@/engine/macro/riskCarry";
+import { buildSameTerm } from "@/engine/macro/sameTerm";
 import { SECTORS } from "@/engine/macro/sectorDiffusion";
 import { latestSurprises } from "@/engine/macro/surprise";
 import outstandingArs from "@/data/outstanding_ars.json";
@@ -365,6 +367,8 @@ function MacroBoard({
       }).filter((v) => v.projectedFlows.length > 0),
     [bondMarket, impactContext, session]
   );
+  // A la mañana todavía se operó poco de todo.
+  const sessionElapsed = bondMarket.updatedAt ? getSessionElapsedAR(new Date(bondMarket.updatedAt)) : 1;
   const election = useMemo(
     () =>
       readElection({
@@ -374,9 +378,25 @@ function MacroBoard({
         futures,
         spot: series["dolar-oficial"].at(-1)?.[1] ?? null,
         settlementISO,
-        sessionElapsed: bondMarket.updatedAt ? getSessionElapsedAR(new Date(bondMarket.updatedAt)) : 1,
+        sessionElapsed,
       }),
-    [todayISO, bondValuations, bondMarket.quotes, bondMarket.updatedAt, futures, series, settlementISO]
+    [todayISO, bondValuations, bondMarket.quotes, sessionElapsed, futures, series, settlementISO]
+  );
+  const sameTerm = useMemo(
+    () =>
+      buildSameTerm({
+        valuations: bondValuations,
+        rem: bondMarket.rem,
+        scenario: impactContext.globalScenario,
+        valuationDateISO: session,
+        fixedReference: fixedCurve && { resolver: bondMarket.curve, untilDays: fixedCurve.untilDays },
+        published: series["inflacion-mensual"],
+        surveyed: { inflation: series["rem-inflacion"], dollar: series["rem-dolar"] },
+        remPath,
+        futures,
+        sessionElapsed,
+      }),
+    [bondValuations, bondMarket.rem, bondMarket.curve, impactContext, session, fixedCurve, series, remPath, futures, sessionElapsed]
   );
   const auctions = useMemo(
     () =>
@@ -469,6 +489,16 @@ function MacroBoard({
           className={full}
         />
       </>
+    ),
+    empates: () => (
+      <SameTermTopic
+        reading={sameTerm}
+        priceDate={session}
+        officialDate={bondMarket.rem.fxA3500AsOfDate ?? bondMarket.rem.asOfDate}
+        futuresNote={describeFutures(futuresOrigin, futuresDate)}
+        futuresIssue={futuresOrigin === "respaldo" ? STORED_FUTURES : null}
+        inflationIssue={describeSourceIssue(board, ["inflacion-mensual", "rem-inflacion"])}
+      />
     ),
     bonos: () => (
       <>
@@ -704,6 +734,7 @@ function MacroBoard({
     latest,
     expectations,
     panels,
+    sameTerm: sameTerm.rows,
     election,
     priceDate: session,
     pesoDebt,

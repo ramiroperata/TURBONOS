@@ -1,6 +1,7 @@
 /** Temas de la vista Macro: cada uno se abre desde el monitoreo general. El `id` va en la URL. */
 export const MACRO_TOPICS = [
   { id: "proximos", label: "Agenda y sorpresas", desc: "Datos, licitaciones, pagos y feriados, y cada dato contra el REM" },
+  { id: "empates", label: "Tasa fija, CER y linked", desc: "Con qué inflación y con qué dólar pagan lo mismo, por vencimiento" },
   { id: "bonos", label: "Qué bonos mueve cada dato", desc: "Qué gana y qué pierde cada bono, y qué pasó otras veces" },
   { id: "eleccion", label: "Elección 2027", desc: "Qué paga cada mercado antes y después del voto" },
   { id: "dolar", label: "Dólar y bandas", desc: "Techo y piso, futuros, tipo de cambio real y carry" },
@@ -28,6 +29,34 @@ export const MACRO_SECTIONS: ReadonlyArray<{ id: string; topic: MacroTopicId | n
   { id: "macro-agenda", topic: "proximos", label: "Agenda", desc: "Datos, licitaciones del Tesoro, pagos y feriados", keywords: "calendario proximos datos indec publicaciones vencimientos cupones subasta llamado" },
   { id: "macro-sorpresas", topic: "proximos", label: "Sorpresas contra el REM", desc: "Cada dato contra lo que esperaba la encuesta", keywords: "expectativas consenso desvios" },
   { id: "macro-sorpresa-nominal", topic: "proximos", label: "Índice de sorpresa nominal", desc: "Inflación general y núcleo contra el REM, acumuladas", keywords: "sorpresas desvios encuesta" },
+  {
+    id: "macro-empate-inflacion",
+    topic: "empates",
+    label: "Inflación que empata tasa fija y CER",
+    desc: "Por vencimiento, contra el REM y según las puntas",
+    keywords: "breakeven break even implicita lecap boncap boncer ipc real",
+  },
+  {
+    id: "macro-empate-pesos",
+    topic: "empates",
+    label: "Cuánto rinde cada bono en pesos",
+    desc: "Tasa fija, CER y dólar linked, con el REM y con los futuros",
+    keywords: "tem comparar lecap boncer linked sintetico escenario",
+  },
+  {
+    id: "macro-empate-dolar",
+    topic: "empates",
+    label: "Dólar que empata tasa fija y dólar linked",
+    desc: "Por vencimiento, contra el futuro y el REM",
+    keywords: "breakeven break even devaluacion implicita rofex a3500",
+  },
+  {
+    id: "macro-empate-real",
+    topic: "empates",
+    label: "Dólar contra inflación: linked y CER",
+    desc: "Cuánto más que la inflación tiene que subir el dólar",
+    keywords: "breakeven tipo de cambio real devaluacion atraso",
+  },
   {
     id: "macro-efecto",
     topic: "bonos",

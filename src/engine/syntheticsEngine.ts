@@ -323,7 +323,7 @@ export function computeRofexCurveMetrics(
   return points;
 }
 
-interface ResolvedFutureMatch {
+export interface ResolvedFutureMatch {
   symbol: string;
   label: string;
   maturityDate: string;
@@ -333,7 +333,7 @@ interface ResolvedFutureMatch {
   priceField: "bid" | "ask" | "mid" | "settlement" | "last";
 }
 
-function resolveFutureForBond(params: {
+export function resolveFutureForBond(params: {
   bondMaturityISO: string;
   bondDays: number;
   curve: RofexCurvePoint[];
