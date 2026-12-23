@@ -13,7 +13,7 @@ import {
   valuateCatalog,
 } from "@/engine/dcfEngine";
 import { fetchLiveMacro } from "@/lib/bcraMacro";
-import { isArgBusinessDay } from "@/lib/calendarAR";
+import { isArgTradingDay } from "@/lib/calendarAR";
 import { fetchCaucion1dTna } from "@/lib/caucionesData";
 import { captureCorporateSnapshot } from "@/lib/corporateHistory";
 import { rejectUnauthorizedCron } from "@/lib/cronAuth";
@@ -57,12 +57,12 @@ export async function GET(req: Request) {
   // En feriados Data912 sigue mostrando la rueda anterior: guardarla duplicaría
   // el día, aplanando volatilidad, percentiles y promedios de volumen.
   const valuationDateISO = getTodayBuenosAiresISO();
-  if (!isArgBusinessDay(valuationDateISO)) {
+  if (!isArgTradingDay(valuationDateISO)) {
     return NextResponse.json({
       ok: true,
       skipped: true,
       date: valuationDateISO,
-      reason: "Día no hábil bursátil: no hay rueda que capturar",
+      reason: "Día sin negociación: no hay rueda que capturar",
     });
   }
 

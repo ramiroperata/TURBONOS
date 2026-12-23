@@ -23,7 +23,7 @@ import {
   legStatusLabel,
 } from "@/engine/couponCutEngine";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
-import { addArgBusinessDays, isArgBusinessDay, isArgHoliday } from "@/lib/calendarAR";
+import { addArgBusinessDays, isArgBusinessDay, isTradingOnlyDay } from "@/lib/calendarAR";
 import {
   buildPreTradeChecklist,
   calendarDaysToNextBusinessDay,
@@ -187,7 +187,6 @@ export function PreTradeChecklist({
         sellVal,
         buyVal,
         canjePct,
-        isHoliday: isArgHoliday(getTodayBuenosAiresISO()),
         fxMep,
         curveCalibration,
       }),
@@ -328,6 +327,7 @@ export function CiVs24Calculator({
 }) {
   const todayISO = getTodayBuenosAiresISO();
   const autoDays = calendarDaysToNextBusinessDay(todayISO, isArgBusinessDay);
+  const only24 = isTradingOnlyDay(todayISO);
 
   const selectableBonds = useMemo(() => {
     return catalog
@@ -584,10 +584,14 @@ export function CiVs24Calculator({
             </span>
           ) : (
             <span
-              title="Ninguna fuente devolvió puntas de CI en este horario (CI opera de 11 a 16 hs)."
+              title={
+                only24
+                  ? "Hoy BYMA negocia y no liquida: no hay Contado Inmediato ni caución."
+                  : "Ninguna fuente devolvió puntas de CI en este horario (CI opera de 11 a 16 hs)."
+              }
               className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800"
             >
-              24 hs{source24 ? ` (${source24})` : ""} · CI en paridad teórica
+              24 hs{source24 ? ` (${source24})` : ""} · {only24 ? "hoy no se opera CI" : "CI en paridad teórica"}
             </span>
           )}
           <button

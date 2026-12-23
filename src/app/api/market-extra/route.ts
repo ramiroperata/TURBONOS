@@ -10,6 +10,7 @@ import type {
 } from "@/types/turbonos";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { buildCaucionRates, fetchCaucionRows, fetchIolCaucionRates } from "@/lib/caucionesData";
+import { isTradingOnlyDay } from "@/lib/calendarAR";
 import { isIolLive } from "@/lib/iolClient";
 import { fetchIolQuotes } from "@/lib/iolQuotes";
 import { mergeProviderQuotes } from "@/lib/priceFeedResilience";
@@ -94,7 +95,7 @@ async function handleGet() {
     fetchJson("https://data912.com/live/arg_stocks"),
     fetchUstCurve(today),
     isIolLive() ? fetchIolQuotes("corporate") : null,
-    isIolLive() ? fetchIolCaucionRates(today) : null,
+    isIolLive() && !isTradingOnlyDay(today) ? fetchIolCaucionRates(today) : null,
   ]);
 
   const data912Corp =
