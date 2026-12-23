@@ -138,7 +138,7 @@ describe("TX28 y DICP en TIR real", () => {
     const { snapshots, stats } = buildHistoricalSnapshotsFromFeeds({ ...cerFeeds(), minDate: "2026-06-15" });
     const cerByDate = new Map(cerSeries.map((p) => [p.date, p.value]));
     for (const [bond, close, firstDate] of [
-      [tx28, 1430, "2026-11-10"],
+      [tx28, 1430, "2026-11-11"],
       [dicp, 49_000, "2026-06-30"],
     ] as const) {
       const withBond = snapshots.filter((s) => s.bonds[bond.ticker] !== undefined);

@@ -82,8 +82,8 @@ describe("buildBondCatalogItem", () => {
   });
 
   it("CER cero cupón: cerBase = CER(emisión − 10 hábiles) salteando feriados", () => {
-    // 05/04/2027 − 10 hábiles cruza los feriados del 24/03 y 01-02/04 → 17/03 (contando solo fines de semana daría 22/03).
-    expect(cerBaseDateFor("2027-04-05")).toBe("2027-03-17");
+    // 05/04/2027 − 10 hábiles cruza el 24/03, Jueves y Viernes Santo y el 02/04 → 16/03 (contando solo fines de semana daría 22/03).
+    expect(cerBaseDateFor("2027-04-05")).toBe("2027-03-16");
     const spec: CatalogBondSpec = {
       ticker: "X30N7",
       name: "LECER 30/11/2027",
@@ -92,11 +92,11 @@ describe("buildBondCatalogItem", () => {
       maturityDate: "2027-11-30",
       structure: "ZERO_COUPON",
     };
-    const series = { "2027-03-16": 990.1, "2027-03-17": 991.2345, "2027-03-22": 995.5 };
+    const series = { "2027-03-15": 990.1, "2027-03-16": 991.2345, "2027-03-22": 995.5 };
     const r = buildBondCatalogItem(spec, { cerSeries: series });
     if (!r.ok) throw new Error(r.errors.join(" | "));
     expect(r.bond.cerBase).toBe(991.2345);
-    expect(r.cerBaseDate).toBe("2027-03-17");
+    expect(r.cerBaseDate).toBe("2027-03-16");
     expect(r.bond.cerLagBusinessDays).toBe(10);
     expect(r.bond.cashflows).toEqual([{ date: "2027-11-30", realInterest: 0, realAmortization: 100, realAmount: 100 }]);
     // Sin cerBase ni serie: error explícito, nunca un valor inventado.
@@ -104,7 +104,7 @@ describe("buildBondCatalogItem", () => {
     expect(none.ok).toBe(false);
     if (!none.ok) expect(none.errors[0]).toContain("falta cerBase");
     // Serie sin el dato exacto: error, no interpola.
-    const gap = buildBondCatalogItem(spec, { cerSeries: { "2027-03-16": 990.1 } });
+    const gap = buildBondCatalogItem(spec, { cerSeries: { "2027-03-15": 990.1 } });
     expect(gap.ok).toBe(false);
   });
 
@@ -171,7 +171,7 @@ describe("buildBondCatalogItem", () => {
   it("los bonos generados pasan el validador de integridad del catálogo completo", () => {
     const cer = build(
       { ticker: "X30N7", name: "LECER 30/11/2027", family: "CER", issueDate: "2027-04-05", maturityDate: "2027-11-30", structure: "ZERO_COUPON" },
-      { "2027-03-17": 991.2345 }
+      { "2027-03-16": 991.2345 }
     );
     const tamar = build({ ticker: "M31G8", name: "Letra TAMAR + 3%", family: "TAMAR", issueDate: "2027-02-01", maturityDate: "2028-08-31", structure: "ZERO_COUPON", spreadTNA: 0.03 });
     const dl = build({ ticker: "D30S7", name: "LELINK 30/09/2027", family: "DOLLAR_LINKED", issueDate: "2027-02-01", maturityDate: "2027-09-30", structure: "ZERO_COUPON" });

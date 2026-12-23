@@ -182,7 +182,7 @@ describe("dcfEngine — CER lag 45d and forward cerByDate", () => {
       valuationDateISO: "2026-12-18",
     });
 
-    // Cambiar IPC de 2026-12 SI afecta TZXM7 (su fijación cae en 2027-03-15 -> cubre tramos dic-26 y ene-27)
+    // Cambiar IPC de 2026-12 SI afecta TZXM7 (su fijación cae en 2027-03-12 -> cubre tramos dic-26 y ene-27)
     const modDec = createGlobalFromRem(anchoredRem);
     modDec.monthly = modDec.monthly.map((m) =>
       m.month === "2026-12" ? { ...m, inflationMonthlyPct: 5.0 } : m
@@ -199,7 +199,7 @@ describe("dcfEngine — CER lag 45d and forward cerByDate", () => {
       baseVal.projectedFlows[0].nominalAmount
     );
 
-    // Cambiar IPC de 2027-02 NO afecta TZXM7 porque su fijación es antes del 15/03/2027 (o exactamente 15/03 -> solo dic-26 y ene-27)
+    // Cambiar IPC de 2027-02 NO afecta TZXM7 porque su fijación es antes del 15/03/2027 (solo dic-26 y ene-27)
     const modFeb = createGlobalFromRem(anchoredRem);
     modFeb.monthly = modFeb.monthly.map((m) =>
       m.month === "2027-02" ? { ...m, inflationMonthlyPct: 10.0 } : m
