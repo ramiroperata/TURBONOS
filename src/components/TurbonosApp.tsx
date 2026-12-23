@@ -1199,8 +1199,8 @@ export function TurbonosApp({
   ]);
 
   const bondMarket = useMemo<BondMarket>(
-    () => ({ catalog, quotes, quality: quoteQualityByTicker, rem: marketBaseRem, curve: marketTermStructure, usdPriceBasis }),
-    [catalog, quotes, quoteQualityByTicker, marketBaseRem, marketTermStructure, usdPriceBasis]
+    () => ({ catalog, quotes, quality: quoteQualityByTicker, rem: marketBaseRem, curve: marketTermStructure, usdPriceBasis, updatedAt }),
+    [catalog, quotes, quoteQualityByTicker, marketBaseRem, marketTermStructure, usdPriceBasis, updatedAt]
   );
   const macroPortfolio = useMemo<MacroPortfolio>(
     () => ({
@@ -1995,7 +1995,7 @@ export function TurbonosApp({
                 rofexData.source === "matbarofex" ? "vivo" : rofexData === ROFEX_FALLBACK ? "cargando" : "respaldo"
               }
               marketInflation={marketImpliedCurves.meta.inflationSourceUsed !== "rem" ? marketImpliedCurves.monthly : null}
-              remInflation={effectiveRem.monthly}
+              remPath={effectiveRem.monthly}
               caucion={caucionQuote}
               liveCountryRiskBps={countryRisk?.bps ?? null}
               publishedRisk={publishedRisk}

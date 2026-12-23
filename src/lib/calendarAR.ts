@@ -568,6 +568,14 @@ export function getMarketSessionAR(now: Date): MarketSessionAR {
   return close !== null && minutes >= MARKET_OPEN_MINUTES_AR && minutes < close ? "OPEN" : "CLOSED";
 }
 
+/** Qué parte de la rueda pasó, de 0 a 1. Con el mercado cerrado es 1: los precios son de una rueda completa. */
+export function getSessionElapsedAR(now: Date): number {
+  const ba = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+  const close = marketCloseMinutesAR(ba.toISOString().slice(0, 10));
+  if (close === null || getMarketSessionAR(now) === "CLOSED") return 1;
+  return (ba.getUTCHours() * 60 + ba.getUTCMinutes() - MARKET_OPEN_MINUTES_AR) / (close - MARKET_OPEN_MINUTES_AR);
+}
+
 /**
  * Rueda a la que corresponden los últimos precios: hoy desde que abre; antes, la anterior.
  * Es la fecha de valuación: con la de hoy, el cierre de ayer se descontaría desde el T+1 de hoy
