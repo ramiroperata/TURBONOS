@@ -28,7 +28,7 @@ Si un cambio modifica algo que el README o el ROADMAP describen, actualizalos en
 - **No inventes datos.** Todo dato lleva fuente y fecha. Si falta, se muestra "sin dato" o "sin verificar", o el último valor guardado con su fecha. Nunca un cero ni un valor de relleno.
 - **Una cuenta, un solo lugar.** Reusá el motor que ya existe: `arsCurveCalibration.ts` para la curva en pesos, `putHorizon.ts` para bonos con put, `yieldDisplay.ts` para las etiquetas de tasa. Dos versiones de la misma cuenta aparecen en pantalla como oportunidades falsas.
 - **Curvas en mid, señales a precios operables.** Las curvas se calibran siempre en mid. Una señal o estrategia compra al ask y vende al bid.
-- **Fechas de Buenos Aires.** Usá `getTodayBuenosAiresISO` y `calendarAR.ts` para hoy, T+1, feriados y rezagos; no la fecha del servidor. Las tasas se valúan con la rueda de los precios (`getLatestSessionISO`), no con hoy: antes de abrir, el precio es del cierre anterior.
+- **Fechas de Buenos Aires.** Usá `getTodayBuenosAiresISO` y `calendarAR.ts` para hoy, T+1, feriados y rezagos; no la fecha del servidor. `isArgBusinessDay` dice si se liquida y `isArgTradingDay` si hay rueda: el 24/12 se negocia y no se liquida. Las tasas se valúan con la rueda de los precios (`getLatestSessionISO`), no con hoy: antes de abrir, el precio es del cierre anterior.
 - **Flujos del catálogo:** cada 100 de valor nominal original y con fecha contractual. Los motores corren el pago al hábil siguiente.
 - **Si corregís flujos o cambiás una convención de tasa,** el histórico guardado queda con el criterio viejo. Sumá una revisión en `historyFlowFixes.ts` (`FLOWS_REVISION`) que lo corrija al leer. No reescribas lo guardado.
 - **Condiciones de un bono:** salen del prospecto, el aviso o la resolución, con el enlace. Si solo hay prensa, aclaralo.
@@ -87,6 +87,8 @@ En un contenedor con proxy, Node necesita `NODE_USE_ENV_PROXY=1` para salir a la
 | Después de cada licitación del Tesoro | Actualizar `treasury_auctions.json` y dar de alta los bonos nuevos: `npm run treasury:review` los detecta y arma el borrador, `npm run catalog:add` los carga |
 | Cuando el BCRA publica su calendario del año, y una vez por trimestre | `npm run calendar:update`: renueva las fechas de respaldo de la vista Macro |
 | Una vez por trimestre | `npm run planilla:update`: guarda en el repositorio las planillas de reservas nuevas. Sin esto la app las baja igual, pero depende de que el BCRA responda |
+| Cuando salga el decreto que convoca a la elección de 2027 (a mediados de ese año) | Confirmar las fechas de `src/data/macro/election.ts` y poner `runoffConfirmed` en `true` |
+| Cuando BYMA publica su calendario del año, y en diciembre con el comunicado de las fiestas | Cargar el 24/12 en `TRADING_ONLY_DAYS` (`calendarAR.ts`), con la hora de cierre y el comunicado. Sin eso, ese día la app muestra el mercado cerrado y no guarda la rueda |
 | Al cambiar una calificación soberana | Actualizar `em_comparables.json` con fuente y fecha |
 
 <!-- BEGIN:nextjs-agent-rules -->

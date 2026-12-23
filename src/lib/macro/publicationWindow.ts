@@ -1,4 +1,4 @@
-import { addArgBusinessDays, isArgBusinessDay } from "@/lib/calendarAR";
+import { addArgBusinessDays, isArgTradingDay } from "@/lib/calendarAR";
 
 /** El BCRA y los índices publican en días hábiles, entre la mañana y la noche. */
 const WINDOW_START_MIN = 8 * 60;
@@ -35,10 +35,10 @@ export function macroTtlMs(now: Date): number {
   const ba = new Date(now.getTime() - 3 * 60 * 60_000); // Buenos Aires, UTC−3 todo el año
   const iso = ba.toISOString().slice(0, 10);
   const minutes = ba.getUTCHours() * 60 + ba.getUTCMinutes();
-  const businessDay = isArgBusinessDay(iso);
-  if (businessDay && minutes >= WINDOW_START_MIN && minutes < WINDOW_END_MIN) return BUSY_TTL_MS;
+  const openDay = isArgTradingDay(iso);
+  if (openDay && minutes >= WINDOW_START_MIN && minutes < WINDOW_END_MIN) return BUSY_TTL_MS;
 
-  const nextOpenDay = businessDay && minutes < WINDOW_START_MIN ? iso : addArgBusinessDays(iso, 1);
+  const nextOpenDay = openDay && minutes < WINDOW_START_MIN ? iso : addArgBusinessDays(iso, 1);
   const days = Math.round((Date.parse(nextOpenDay) - Date.parse(iso)) / 86_400_000);
   const untilOpenMs = (days * DAY_MIN + WINDOW_START_MIN - minutes) * 60_000;
   return Math.min(IDLE_TTL_MS, untilOpenMs);

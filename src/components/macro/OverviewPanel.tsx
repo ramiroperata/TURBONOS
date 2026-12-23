@@ -2,6 +2,7 @@
 
 import { RefreshCw } from "lucide-react";
 import { BandChart, type FuturesOrigin } from "@/components/macro/BandCard";
+import { ElectionPanel } from "@/components/macro/ElectionPanel";
 import { ExpectationsTable } from "@/components/macro/ExpectationsTable";
 import { ImpactPanel } from "@/components/macro/ImpactPanel";
 import { MarketTable } from "@/components/macro/MarketTable";
@@ -22,6 +23,7 @@ import type { AgendaItem } from "@/engine/macro/agenda";
 import type { FamilyImpact, ShockInputs } from "@/engine/macro/bondImpact";
 import type { SeriesStatus } from "@/engine/macro/boardStatus";
 import { toTimestamp, type BandChartRow } from "@/engine/macro/chartRows";
+import type { ElectionReading } from "@/engine/macro/election";
 import type { ExpectationMonth } from "@/engine/macro/expectations";
 import type { MarketRow } from "@/engine/macro/overview";
 import type { Panel, PanelId } from "@/engine/macro/panels";
@@ -32,6 +34,11 @@ import { formatDateTimeAR } from "@/lib/macro/formatMacro";
 
 const BUTTON = "cursor-pointer rounded-lg border border-[var(--border-hairline)] text-[13px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]";
 
+/** De qué día son los futuros. */
+export const describeFutures = (origin: FuturesOrigin, dateISO: string) =>
+  `${origin === "vivo" ? "Ajustes de Matba Rofex" : "Futuros guardados"} del ${formatDateAR(dateISO)}.`;
+export const STORED_FUTURES = "Matba Rofex no responde: van los futuros guardados.";
+
 export interface OverviewPanelProps {
   series: MacroSeriesPoints;
   market: readonly MarketRow[];
@@ -39,6 +46,10 @@ export interface OverviewPanelProps {
   latest: readonly SurpriseRow[];
   expectations: readonly ExpectationMonth[];
   panels: Record<PanelId, Panel>;
+  /** Qué paga cada mercado antes y después del voto. null cuando la elección ya pasó. */
+  election: ElectionReading | null;
+  /** Rueda de los precios de los bonos. */
+  priceDate: string;
   /** Lo que gana o pierde cada familia con el movimiento de un mes común. */
   impact: { families: readonly FamilyImpact[]; inputs: ShockInputs; nextIpcMonth: string };
   /** Dólar, banda y futuros. Vacía si no se puede dibujar la banda. */
@@ -68,7 +79,7 @@ export interface OverviewPanelProps {
  */
 export function OverviewPanel(props: OverviewPanelProps) {
   const { series, panels, bandRows, futuresDate, futuresOrigin, liveRisk, session, notice, onOpen } = props;
-  const futuresNote = `${futuresOrigin === "vivo" ? "Ajustes de Matba Rofex" : "Futuros guardados"} del ${formatDateAR(futuresDate)}.`;
+  const futuresNote = describeFutures(futuresOrigin, futuresDate);
   const latestFx = bandRows.findLast((r) => r.official !== null);
   const third = "@2xl:col-span-6 @4xl:col-span-4";
   const topic = (id: PanelId) => ({ id: `macro-panel-${id}`, panel: panels[id], onOpen: () => onOpen(id), className: third });
@@ -94,14 +105,23 @@ export function OverviewPanel(props: OverviewPanelProps) {
         <ExpectationsTable
           months={props.expectations}
           futuresNote={futuresNote}
-          issue={futuresOrigin === "respaldo" ? "Matba Rofex no responde: van los futuros guardados." : null}
-          className="@2xl:col-span-12 @4xl:col-span-7"
+          issue={futuresOrigin === "respaldo" ? STORED_FUTURES : null}
+          className="@2xl:col-span-12"
         />
+        {props.election && (
+          <ElectionPanel
+            reading={props.election}
+            priceDate={props.priceDate}
+            futuresNote={futuresNote}
+            onOpen={() => onOpen("eleccion")}
+            className="@2xl:col-span-12 @4xl:col-span-7"
+          />
+        )}
         <TopicPanel
           {...topic("dolar")}
           title="Dólar y bandas"
           empty="Faltan datos del BCRA para dibujar la banda."
-          className="@2xl:col-span-12 @4xl:col-span-5"
+          className={`@2xl:col-span-12 ${props.election ? "@4xl:col-span-5" : ""}`}
         >
           {latestFx && (
             <BandChart

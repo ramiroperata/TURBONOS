@@ -5,7 +5,7 @@ import type {
   UsdYieldConvention,
   UstCurvePoint,
 } from "@/types/turbonos";
-import { subArgBusinessDays } from "@/lib/calendarAR";
+import { subArgSessions } from "@/lib/calendarAR";
 import { isUnreliableQuote } from "@/lib/quoteMid";
 import { fitYieldCurve } from "./analyticsEngine";
 import { computeImpliedTEA, teaToSemiannualYield, type DiscountCurveResolver } from "./dcfEngine";
@@ -194,7 +194,7 @@ export function projectCountryRisk(params: {
   outstandingUsdM: Record<string, number>;
 }): LiveCountryRisk | null {
   const { estimate, published, sessionISO, valuations, quotes, ustCurve, outstandingUsdM } = params;
-  const previousISO = subArgBusinessDays(sessionISO, 1);
+  const previousISO = subArgSessions(sessionISO, 1);
   if (!estimate || !published || published[0] !== previousISO) return null;
   const zero = bootstrapUstZeroCurve(ustCurve);
   const both = estimate.members.flatMap((m) => {

@@ -156,6 +156,7 @@ describe("qué descuenta el mercado, mes a mes", () => {
       months: 6,
       series,
       marketInflation: [{ month: "2026-12", inflationMonthlyPct: 1.5 }],
+      remPath: remDefaults.monthly,
       futures: [future("2026-12-30", 1629), future("2027-01-29", 1663), future("2027-02-26", 1694), future("2027-04-30", 1763)],
       settlementISO: "2026-12-23",
       curve: flat,
@@ -192,10 +193,10 @@ describe("qué descuenta el mercado, mes a mes", () => {
     const accrued = Math.pow(1 + rem.get("2027-01")! / 100, 2 / 31) * Math.pow(1 + rem.get("2027-02")! / 100, 26 / 28);
     const perMonth = (Math.pow(accrued, 365 / 12 / 28) - 1) * 100;
     expect(expectedInflationPct("2027-01-29", 28, rem)).toBeCloseTo(perMonth, 8);
-    expect(february.realRate).toBeCloseTo(realRatePct(2, perMonth), 8);
+    expect(february.realRate!.pct).toBeCloseTo(realRatePct(2, perMonth), 8);
     // Restar el REM del mes entero daba de más en un mes de 28 días.
-    expect(february.realRate!).toBeLessThan(realRatePct(2, february.remInflation!));
-    expect(january.realRate).toBeCloseTo(realRatePct(2, expectedInflationPct("2026-12-30", 30, rem)!), 8);
+    expect(february.realRate!.pct).toBeLessThan(realRatePct(2, february.remInflation!.pct));
+    expect(january.realRate!.pct).toBeCloseTo(realRatePct(2, expectedInflationPct("2026-12-30", 30, rem)!), 8);
     // Sin el REM de alguno de esos meses no hay tasa real.
     const partial = { ...series, "rem-inflacion": series["rem-inflacion"].filter(([d]) => !d.startsWith("2027-01")) };
     expect(build({ series: partial })[2]).toMatchObject({ realRate: null, fixedRate: february.fixedRate });
@@ -207,6 +208,37 @@ describe("qué descuenta el mercado, mes a mes", () => {
       { pct: 1.5, estimated: false },
       { pct: expect.any(Number), estimated: true },
     ]);
+  });
+
+  it("después del último mes que releva el REM va el ritmo que completa los 12 meses, marcado como estimado", () => {
+    const months = build({ months: 12 });
+    expect(months.at(-1)!.month).toBe("2027-11");
+    expect(months.map((m) => m.remInflation!.estimated)).toEqual([...Array(6).fill(false), ...Array(6).fill(true)]);
+    expect(months.map((m) => m.remDollar!.estimated)).toEqual([...Array(6).fill(false), ...Array(6).fill(true)]);
+    expect(months[5].remInflation!.pct).toBe(1.6);
+    expect(months[6].remInflation!.pct).toBe(remDefaults.monthly.find((m) => m.month === "2027-06")!.inflationMonthlyPct);
+    // Los doce meses juntos dan el pronóstico a 12 meses del REM: ahí no hay nada agregado.
+    const compounded = months.reduce((acc, m) => acc * (1 + m.remInflation!.pct / 100), 1);
+    expect(compounded).toBeCloseTo(remDefaults.monthly.reduce((acc, m) => acc * (1 + m.inflationMonthlyPct / 100), 1), 2);
+    // Un hueco en el medio de la encuesta es un dato que falta, no uno para completar.
+    const holed = { ...series, "rem-inflacion": series["rem-inflacion"].filter(([d]) => !d.startsWith("2027-02")) };
+    expect(build({ series: holed })[2].remInflation).toBeNull();
+  });
+
+  it("la suba del dólar del REM parte del promedio del mes que ya cerró", () => {
+    const november = series["dolar-oficial"].filter(([d]) => d.startsWith("2026-11")).map(([, v]) => v);
+    const average = november.reduce((a, b) => a + b, 0) / november.length;
+    const levels = new Map(series["rem-dolar"].map(([d, v]) => [d.slice(0, 7), v]));
+    const [december, january] = build();
+    expect(december.remDollar!.pct).toBeCloseTo((levels.get("2026-12")! / average - 1) * 100, 8);
+    expect(january.remDollar!.pct).toBeCloseTo((levels.get("2027-01")! / levels.get("2026-12")! - 1) * 100, 8);
+  });
+
+  it("la inflación de los bonos es estimada en los meses que las Lecaps no cubren enteros", () => {
+    const marketInflation = ["2027-02", "2027-03", "2027-04", "2027-05"].map((month) => ({ month, inflationMonthlyPct: 1.9 }));
+    // 120 días desde el 23/12 son el 22/4: abril ya queda a medias.
+    expect(build({ marketInflation }).slice(2).map((m) => m.bondInflation!.estimated)).toEqual([false, false, true, true]);
+    expect(build({ marketInflation, curve: null })[2].bondInflation!.estimated).toBe(true);
   });
 
   it("sin fuentes queda vacío y no en cero", () => {
@@ -314,11 +346,11 @@ describe("últimos datos contra el REM", () => {
 
 describe("rueda de los últimos precios", () => {
   const at = (iso: string) => getLatestSessionISO(new Date(iso));
-  it("antes de abrir y en los días sin rueda es la hábil anterior", () => {
+  it("antes de abrir y en los días sin rueda es la anterior", () => {
     expect(at("2026-12-23T02:30:00Z")).toBe("2026-12-22"); // 23:30 del 22
     expect(at("2026-12-23T13:59:00Z")).toBe("2026-12-22"); // 10:59
     expect(at("2026-12-23T14:00:00Z")).toBe("2026-12-23"); // 11:00
     expect(at("2026-12-23T23:00:00Z")).toBe("2026-12-23"); // cerrado, pero ya hubo rueda
-    expect(at("2026-12-27T18:00:00Z")).toBe("2026-12-23"); // domingo: el 24 y el 25 no hay rueda
+    expect(at("2026-12-27T18:00:00Z")).toBe("2026-12-24"); // domingo: el 24 hay rueda, el 25 no
   });
 });

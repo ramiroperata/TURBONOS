@@ -302,6 +302,12 @@ describe("riesgo país de la rueda en curso", () => {
     expect(run(quotes, ["2026-12-18", 805]).live).toBeNull();
   });
 
+  it("el lunes 28/12 parte del publicado del 24, que tuvo rueda aunque no liquidara", () => {
+    const quotes = quotesOf(CLOSE);
+    expect(run(quotes, ["2026-12-24", 785], "2026-12-28").live!.from.date).toBe("2026-12-24");
+    expect(run(quotes, ["2026-12-23", 785], "2026-12-28").live).toBeNull();
+  });
+
   it("sin la variación de al menos tres Globales, tampoco", () => {
     const some = (count: number) =>
       Object.fromEntries(Object.entries(quotesOf(CLOSE)).map(([t, q], i) => [t, i < count ? q : { ...q, pctChange: null }]));

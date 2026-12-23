@@ -1,6 +1,6 @@
 import { diffCalendarDays } from "@/engine/dcfEngine";
 import { atPutHorizon } from "@/engine/putHorizon";
-import { isArgBusinessDay } from "@/lib/calendarAR";
+import { isArgTradingDay } from "@/lib/calendarAR";
 import { isUnreliableQuote } from "@/lib/quoteMid";
 import historyAnchorsData from "@/data/history_anchors.json";
 import type {
@@ -54,7 +54,7 @@ function liveTodayPoint(
   const yieldPct = getPrimaryYieldForBond(val);
   const q = val.quoteQuality;
   if (
-    !isArgBusinessDay(dateISO) ||
+    !isArgTradingDay(dateISO) ||
     yieldPct === null ||
     val.marketPrice === null ||
     val.isAnomalousQuote ||
