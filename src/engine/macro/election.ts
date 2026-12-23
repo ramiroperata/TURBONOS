@@ -132,11 +132,12 @@ function readMarket(id: ElectionMarketId, unsorted: readonly ElectionNode[], mon
   };
 }
 
-const tradedOf = (quote: MarketQuote | null) => (quote?.volume && quote.last ? (quote.volume * quote.last) / 100 : quote?.volume === 0 ? 0 : null);
+/** Monto operado en la rueda, en la moneda en que cotiza. null si no se informa. */
+export const tradedOf = (quote: MarketQuote | null) => (quote?.volume && quote.last ? (quote.volume * quote.last) / 100 : quote?.volume === 0 ? 0 : null);
 /** `pesosPerUsd` en 1 si ya cotiza en dólares. Un monto que no se informa no da confianza. */
-const isThin = (quote: MarketQuote | null, pesosPerUsd: number, thinUsd: number) => (tradedOf(quote) ?? 0) / pesosPerUsd <= thinUsd;
+export const isThin = (quote: MarketQuote | null, pesosPerUsd: number, thinUsd: number) => (tradedOf(quote) ?? 0) / pesosPerUsd <= thinUsd;
 /** Un solo pago al final: su tasa es la de ese plazo y nada más. */
-const isZeroCoupon = (bond: BondCatalogItem) => bond.cashflows.length === 1;
+export const isZeroCoupon = (bond: BondCatalogItem) => bond.cashflows.length === 1;
 /** Devuelve todo el capital al vencimiento, aunque pague cupones. */
 const isBullet = (bond: BondCatalogItem) => bond.cashflows.filter((f) => (f.amortization ?? 0) > 0).length === 1;
 

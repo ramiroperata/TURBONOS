@@ -9,6 +9,7 @@ import { MarketTable } from "@/components/macro/MarketTable";
 import { SourceIssue } from "@/components/macro/parts";
 import { LastAuctionPanel, PesoMaturitiesPanel } from "@/components/macro/PesoDebtPanels";
 import { ReleasesPanel } from "@/components/macro/ReleasesPanel";
+import { SameTermPanel } from "@/components/macro/SameTermPanel";
 import type { MacroTopicId } from "@/components/macro/sections";
 import {
   ActivityPanelChart,
@@ -30,6 +31,7 @@ import type { MarketRow } from "@/engine/macro/overview";
 import type { Panel, PanelId } from "@/engine/macro/panels";
 import type { AuctionReading, PesoMaturities } from "@/engine/macro/pesoDebt";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
+import type { SameTermRow } from "@/engine/macro/sameTerm";
 import type { SurpriseRow } from "@/engine/macro/surprise";
 import { formatDateAR } from "@/lib/format";
 import { formatDateTimeAR } from "@/lib/macro/formatMacro";
@@ -51,6 +53,8 @@ export interface OverviewPanelProps {
   latest: readonly SurpriseRow[];
   expectations: readonly ExpectationMonth[];
   panels: Record<PanelId, Panel>;
+  /** Tasa fija, CER y dólar linked que vencen el mismo día. */
+  sameTerm: readonly SameTermRow[];
   /** Qué paga cada mercado antes y después del voto. null cuando la elección ya pasó. */
   election: ElectionReading | null;
   /** Rueda de los precios de los bonos. */
@@ -122,6 +126,7 @@ export function OverviewPanel(props: OverviewPanelProps) {
           issue={futuresOrigin === "respaldo" ? STORED_FUTURES : null}
           className="@2xl:col-span-12"
         />
+        <SameTermPanel rows={props.sameTerm} priceDate={props.priceDate} futuresNote={futuresNote} onOpen={() => onOpen("empates")} className="@2xl:col-span-12" />
         {props.election && (
           <ElectionPanel
             reading={props.election}

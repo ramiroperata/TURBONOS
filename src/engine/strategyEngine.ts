@@ -4,12 +4,11 @@ import { atPutHorizon } from "@/engine/putHorizon";
 import {
   addDaysISO,
   buildDiscountTermStructure,
-  projectA3500Factor,
   projectCumulativeInflationFactor,
   projectFxPath,
 } from "@/engine/curveEngine";
 import { isCerFixed } from "@/engine/cerProjection";
-import { getSettlementDateTPlus1, resolveBondCer, teaToTem } from "@/engine/dcfEngine";
+import { getSettlementDateTPlus1, projectA3500Fixing, resolveBondCer, teaToTem, type DiscountCurveResolver } from "@/engine/dcfEngine";
 import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import type {
   BondCatalogItem,
@@ -35,6 +34,47 @@ function fmtNumES(val: number, decimals = 2): string {
   });
 }
 
+/** La curva de tasa fija, y hasta cuántos días llega con bonos propios. */
+export interface FixedReference {
+  resolver: Pick<DiscountCurveResolver, "getArsDiscountFactor">;
+  untilDays: number;
+}
+
+/** La curva de mercado con los precios de los parámetros. */
+function marketReference(params: Parameters<typeof computeBreakevenInflationCurve>[0]): FixedReference {
+  const resolver = buildDiscountTermStructure({
+    catalog: params.catalog,
+    quotes: params.quotes,
+    rem: params.rem,
+    scenario: params.globalScenario,
+    valuationDateISO: params.valuationDateISO,
+    usdPriceBasis: params.usdPriceBasis ?? "mep",
+    priceMode: params.priceMode ?? "mid",
+    overrideMode: "market_curve",
+    quoteQuality: params.quoteQuality,
+  });
+  return { resolver, untilDays: resolver.summary.maxLecapDays };
+}
+
+/**
+ * La tasa fija al día en que paga un bono: la de la Lecap o Boncap que paga ese mismo día y, si no hay,
+ * la de la curva. La curva es un ajuste que pasa cerca de cada bono, no por cada uno: contra ella, dos
+ * bonos que vencen juntos empataban corridos unas centésimas.
+ */
+function fixedRateAt(valuations: readonly BondValuation[], { resolver, untilDays }: FixedReference) {
+  const own = new Map(
+    valuations.flatMap((v) =>
+      v.bond.type === "FIXED" && v.bond.cashflows.length === 1 && v.impliedTEA !== null && !v.isAnomalousQuote && !v.quoteQuality?.excludedFromCurve
+        ? [[adjustFollowingBusinessDay(v.bond.maturityDate), v.impliedTEA] as const]
+        : []
+    )
+  );
+  return (days: number, payDate: string): { teaPct: number; source: "fixed_curve" | "tamar_splice" } => ({
+    teaPct: own.get(payDate) ?? resolver.getArsDiscountFactor(days, payDate).spotTeaPct,
+    source: own.has(payDate) || (untilDays > 0 && days <= untilDays) ? "fixed_curve" : "tamar_splice",
+  });
+}
+
 function median(values: number[]): number | null {
   const valid = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
   if (valid.length === 0) return null;
@@ -56,32 +96,12 @@ export function computeBreakevenInflationCurve(params: {
   quoteQuality?: Record<string, QuoteQuality>;
   /** Sendero contra el que se compara el mercado. Por defecto, el escenario. */
   expectations?: ScenarioAssumptions;
+  /** La curva de tasa fija, si ya está armada. Por defecto se arma con estos precios. */
+  fixedReference?: FixedReference;
 }): BreakevenInflationRow[] {
-  const {
-    valuations,
-    catalog,
-    quotes,
-    rem,
-    globalScenario,
-    valuationDateISO,
-    usdPriceBasis = "mep",
-    priceMode = "mid",
-    expectations = globalScenario,
-  } = params;
-
+  const { valuations, rem, globalScenario, valuationDateISO, expectations = globalScenario } = params;
   const settlementDate = getSettlementDateTPlus1(valuationDateISO);
-  const marketTs = buildDiscountTermStructure({
-    catalog,
-    quotes,
-    rem,
-    scenario: globalScenario,
-    valuationDateISO,
-    usdPriceBasis,
-    priceMode,
-    overrideMode: "market_curve",
-    quoteQuality: params.quoteQuality,
-  });
-  const maxLecapDays = marketTs.summary.maxLecapDays;
+  const fixedAt = fixedRateAt(valuations, params.fixedReference ?? marketReference(params));
 
   const rows: BreakevenInflationRow[] = [];
   for (const v of valuations) {
@@ -104,12 +124,7 @@ export function computeBreakevenInflationCurve(params: {
       horizonDays === v.daysToMaturity
         ? maturityPayDate
         : adjustFollowingBusinessDay(addDaysISO(settlementDate, horizonDays));
-    const arsRef = marketTs.getArsDiscountFactor(horizonDays, horizonDate);
-    const fixedRefTeaPct = arsRef.spotTeaPct;
-    const fixedRefSource: "fixed_curve" | "tamar_splice" =
-      maxLecapDays > 0 && horizonDays <= maxLecapDays
-        ? "fixed_curve"
-        : "tamar_splice";
+    const { teaPct: fixedRefTeaPct, source: fixedRefSource } = fixedAt(horizonDays, horizonDate);
 
     if (1 + v.realTIR / 100 <= 0.05) continue;
 
@@ -176,32 +191,12 @@ export function computeImpliedDevaluationCurve(params: {
   quoteQuality?: Record<string, QuoteQuality>;
   /** Sendero contra el que se compara el mercado. Por defecto, el escenario. */
   expectations?: ScenarioAssumptions;
+  /** La curva de tasa fija, si ya está armada. Por defecto se arma con estos precios. */
+  fixedReference?: FixedReference;
 }): ImpliedDevalRow[] {
-  const {
-    valuations,
-    catalog,
-    quotes,
-    rem,
-    globalScenario,
-    valuationDateISO,
-    usdPriceBasis = "mep",
-    priceMode = "mid",
-    expectations = globalScenario,
-  } = params;
-
+  const { valuations, rem, globalScenario, valuationDateISO, expectations = globalScenario } = params;
   const settlementDate = getSettlementDateTPlus1(valuationDateISO);
-  const marketTs = buildDiscountTermStructure({
-    catalog,
-    quotes,
-    rem,
-    scenario: globalScenario,
-    valuationDateISO,
-    usdPriceBasis,
-    priceMode,
-    overrideMode: "market_curve",
-    quoteQuality: params.quoteQuality,
-  });
-  const maxLecapDays = marketTs.summary.maxLecapDays;
+  const fixedAt = fixedRateAt(valuations, params.fixedReference ?? marketReference(params));
   const spotA3500 = globalScenario.fxA3500Current;
 
   const rows: ImpliedDevalRow[] = [];
@@ -215,15 +210,8 @@ export function computeImpliedDevaluationCurve(params: {
       continue;
     }
 
-    const arsRef = marketTs.getArsDiscountFactor(
-      v.daysToMaturity,
-      v.bond.maturityDate
-    );
-    const arsRefTeaPct = arsRef.spotTeaPct;
-    const arsRefSource: "fixed_curve" | "tamar_splice" =
-      maxLecapDays > 0 && v.daysToMaturity <= maxLecapDays
-        ? "fixed_curve"
-        : "tamar_splice";
+    const payDate = adjustFollowingBusinessDay(v.bond.maturityDate);
+    const { teaPct: arsRefTeaPct, source: arsRefSource } = fixedAt(v.daysToMaturity, payDate);
 
     if (1 + v.usdOfficialTIR / 100 <= 0.05) continue;
 
@@ -238,14 +226,11 @@ export function computeImpliedDevaluationCurve(params: {
         ? spotA3500 * Math.pow(1 + impliedDevalTeaPct / 100, v.daysToMaturity / 365)
         : 0;
 
-    const scenarioFxFactor = projectA3500Factor(
-      settlementDate,
-      v.bond.maturityDate,
-      expectations
-    );
-    const scenarioFxAtMaturity = spotA3500 * scenarioFxFactor;
+    // El dólar que cobra el bono: desde el último publicado hasta tres hábiles antes del pago, como en
+    // la valuación. Contado de la liquidación al vencimiento, los más cortos parecían baratos.
+    const scenarioFxAtMaturity = projectA3500Fixing(rem, expectations, payDate, settlementDate).projectedFx;
     const scenarioAvgDevalMonthlyPct =
-      (Math.pow(scenarioFxFactor, DAYS_PER_MONTH / v.daysToMaturity) - 1) * 100;
+      (Math.pow(scenarioFxAtMaturity / spotA3500, DAYS_PER_MONTH / v.daysToMaturity) - 1) * 100;
     const gapMonthlyPct = scenarioAvgDevalMonthlyPct - impliedDevalMonthlyPct;
     const signal: ImpliedDevalRow["signal"] =
       gapMonthlyPct > 0.12
@@ -411,8 +396,9 @@ export function computeStrategiesAnalytics(params: {
     : params.globalScenario;
   const benchmark = params.compareWithRem ? "rem" : "scenario";
   const benchmarkText = params.compareWithRem ? "con la inflación del REM" : "en tu escenario";
-  const beiRows = computeBreakevenInflationCurve({ ...params, expectations });
-  const devalRows = computeImpliedDevaluationCurve({ ...params, expectations });
+  const fixedReference = marketReference(params);
+  const beiRows = computeBreakevenInflationCurve({ ...params, expectations, fixedReference });
+  const devalRows = computeImpliedDevaluationCurve({ ...params, expectations, fixedReference });
   const carryRes = computeCarryTradeTable({
     valuations: params.valuations,
     globalScenario: expectations,
