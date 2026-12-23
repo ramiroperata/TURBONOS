@@ -1,4 +1,5 @@
 import { MACRO_CATALOG, type MacroCatalogEntry } from "@/data/macro/catalog";
+import { IMPACT_FACTORS, type FamilyImpact, type ImpactCurrency, type ImpactFactor, type ShockInputs } from "@/engine/macro/bondImpact";
 import type { MacroBoardResponse, MacroPoint, MacroUnit } from "@/types/macro";
 
 const UNIT_SUFFIX: Record<MacroUnit, string> = {
@@ -40,4 +41,36 @@ export function buildBoardCsv(board: MacroBoardResponse): string {
   });
   const rows = [...byDate].sort(([a], [b]) => a.localeCompare(b)).map(([date, values]) => [date, ...values].join(","));
   return toCsv([["fecha", ...defs.map(columnName)].join(","), ...rows]);
+}
+
+/**
+ * El efecto de cada movimiento en cada bono, en %. El tamaño del movimiento va en el encabezado: el
+ * archivo se tiene que entender solo.
+ */
+export function buildImpactCsv(input: {
+  families: readonly FamilyImpact[];
+  inputs: ShockInputs;
+  nextIpcMonth: string;
+  currency: ImpactCurrency;
+}): string {
+  const { families, inputs, nextIpcMonth, currency } = input;
+  const columns: Record<ImpactFactor, string> = {
+    ipc: `ipc_${inputs.ipcPp}_pp_desde_${nextIpcMonth}_por_${inputs.ipcMonths}_mes`,
+    dolar: `dolar_oficial_${inputs.fxPct}_pct`,
+    tasa: `tasa_en_pesos_${inputs.arsRateBps}_pb`,
+    riesgo: `riesgo_pais_${inputs.countryRiskBps}_pb`,
+  };
+  const header = ["familia", "ticker", "vencimiento", "duration_modificada", "ultimo_ipc", ...IMPACT_FACTORS.map((f) => columns[f]), `todo_junto_en_${currency.toLowerCase()}`];
+  const rows = families.flatMap((family) =>
+    family.rows.map((r) => [
+      family.label,
+      r.ticker,
+      r.maturityDate,
+      r.modifiedDuration?.toFixed(3) ?? "",
+      r.lastIpcMonth ?? "",
+      ...IMPACT_FACTORS.map((f) => r.byFactor[f].toFixed(4)),
+      r.total.toFixed(4),
+    ])
+  );
+  return toCsv([header, ...rows].map((cells) => cells.join(",")));
 }

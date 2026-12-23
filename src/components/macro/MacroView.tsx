@@ -5,6 +5,7 @@ import { ActivityCard } from "@/components/macro/ActivityCard";
 import { AgendaCard } from "@/components/macro/AgendaCard";
 import { BandCard, FuturesVsBandCard, type FuturesOrigin } from "@/components/macro/BandCard";
 import { BankDollarsCard } from "@/components/macro/BankDollarsCard";
+import { BondImpactTopic, type MacroPortfolio } from "@/components/macro/BondImpactTopic";
 import { CountryRiskCard } from "@/components/macro/CountryRiskCard";
 import { DivisionsCard, InflationCard } from "@/components/macro/InflationCard";
 import { MacroSkeleton } from "@/components/macro/MacroSkeleton";
@@ -15,6 +16,7 @@ import { NetReservesBreakdownCard, NetReservesCard } from "@/components/macro/Ne
 import { SourceIssue } from "@/components/macro/parts";
 import { PesosCard, PesosFactsCard } from "@/components/macro/PesosCard";
 import { PurchasesCard } from "@/components/macro/PurchasesCard";
+import { ReactionCards } from "@/components/macro/ReactionCards";
 import { RealRateCard } from "@/components/macro/RealRateCard";
 import { ReservesBridgeCard } from "@/components/macro/ReservesBridgeCard";
 import { seriesRowId, type MacroTopicId } from "@/components/macro/sections";
@@ -22,9 +24,12 @@ import { SeriesCard } from "@/components/macro/SeriesCard";
 import { SurprisesCard } from "@/components/macro/SurprisesCard";
 import { TopicPage } from "@/components/macro/TopicPage";
 import { TradeCard, TradeMonthCard } from "@/components/macro/TradeCard";
+import type { ShockContext } from "@/engine/bondShocks";
+import { createGlobalFromRem, valuateCatalog, type DiscountCurveResolver } from "@/engine/dcfEngine";
 import { buildAgenda } from "@/engine/macro/agenda";
 import { buildInflationPath, compareFuturesWithBand, createBandProjector, type BandInflation } from "@/engine/macro/bandProjection";
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
+import { buildBondImpact, defaultInputs, toShock, typicalMoves } from "@/engine/macro/bondImpact";
 import { buildBandRows } from "@/engine/macro/chartRows";
 import { buildExpectations } from "@/engine/macro/expectations";
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
@@ -37,9 +42,29 @@ import { formatDateAR, formatNumberAR } from "@/lib/format";
 import { formatDateTimeAR, formatDayMonth, formatMonthName } from "@/lib/macro/formatMacro";
 import { useMacroBoard } from "@/lib/macro/useMacroBoard";
 import type { MacroBoardResponse, MacroPoint } from "@/types/macro";
-import type { CaucionRates, MarketHistoryPoint, RofexFutureQuote } from "@/types/turbonos";
+import type {
+  BondCatalogItem,
+  CaucionRates,
+  MarketHistoryPoint,
+  MarketQuote,
+  QuoteQuality,
+  RemDefaults,
+  RofexFutureQuote,
+  UsdPriceBasis,
+} from "@/types/turbonos";
 
 type InflationPath = ReadonlyArray<{ month: string; inflationMonthlyPct: number }>;
+
+/** Lo que hace falta para valuar cada bono con lo que descuenta el mercado. */
+export interface BondMarket {
+  catalog: BondCatalogItem[];
+  quotes: Record<string, MarketQuote>;
+  quality: Record<string, QuoteQuality>;
+  /** Sendero de inflación, TAMAR y dólar que está en los precios. */
+  rem: RemDefaults;
+  curve: DiscountCurveResolver;
+  usdPriceBasis: UsdPriceBasis;
+}
 
 /** Qué tema está abierto. Sin tema se ve el monitoreo general. */
 export interface MacroPlace {
@@ -72,6 +97,9 @@ export interface MacroViewProps {
   /** Curva de Lecaps y desde qué liquidación se cuentan sus días. null si faltan precios. */
   fixedCurve: { discountAt: (days: number, dateISO: string) => number; untilDays: number } | null;
   settlementISO: string;
+  bondMarket: BondMarket;
+  portfolio: MacroPortfolio;
+  onOpenPortfolio: () => void;
   place: MacroPlace | null;
   onOpen: (topic: MacroTopicId, cardId?: string) => void;
   onBack: () => void;
@@ -144,6 +172,9 @@ function MacroBoard({
   session: priceSession,
   fixedCurve,
   settlementISO,
+  bondMarket,
+  portfolio,
+  onOpenPortfolio,
   place,
   onOpen,
   onBack,
@@ -226,6 +257,40 @@ function MacroBoard({
     [series, todayISO, board.calendar, band, futureRows, liveRiskBps]
   );
   const latest = useMemo(() => latestSurprises(series), [series]);
+
+  // Del dato a los bonos: se valúan con lo que descuenta el mercado, no con el escenario que haya editado cada uno.
+  const lastIpcMonth = series["inflacion-mensual"].at(-1)?.[0].slice(0, 7);
+  const nextIpcMonth = shiftMonth(lastIpcMonth ?? todayISO.slice(0, 7), lastIpcMonth ? 1 : -1);
+  const impactContext = useMemo<ShockContext>(
+    () => ({
+      rem: bondMarket.rem,
+      globalScenario: { ...createGlobalFromRem(bondMarket.rem), discountCurveMode: "market_curve" },
+      valuationDateISO: session,
+    }),
+    [bondMarket.rem, session]
+  );
+  const bondValuations = useMemo(
+    () =>
+      valuateCatalog({
+        catalog: bondMarket.catalog,
+        rem: bondMarket.rem,
+        globalScenario: impactContext.globalScenario,
+        overridesByTicker: {},
+        quotes: bondMarket.quotes,
+        priceMode: "mid",
+        valuationDateISO: session,
+        usdPriceBasis: bondMarket.usdPriceBasis,
+        discountCurve: bondMarket.curve,
+        quoteQualityByTicker: bondMarket.quality,
+      }).filter((v) => v.projectedFlows.length > 0),
+    [bondMarket, impactContext, session]
+  );
+  const typical = useMemo(() => typicalMoves(series), [series]);
+  const typicalInputs = useMemo(() => defaultInputs(typical), [typical]);
+  const typicalImpact = useMemo(
+    () => buildBondImpact({ valuations: bondValuations, shock: toShock(typicalInputs, nextIpcMonth), ctx: impactContext, currency: "ARS" }),
+    [bondValuations, typicalInputs, nextIpcMonth, impactContext]
+  );
   const bandRows = useMemo(() => {
     const lastClose = lastOnOrBefore(series["dolar-oficial"], todayISO)?.[0];
     if (!band || !lastClose) return [];
@@ -275,6 +340,25 @@ function MacroBoard({
           issue={describeSourceIssue(board, ["inflacion-mensual", "ipc-nucleo", "exportaciones", "importaciones", "rem-inflacion"])}
           className={narrow}
         />
+      </>
+    ),
+    bonos: () => (
+      <>
+        <BondImpactTopic
+          valuations={bondValuations}
+          ctx={impactContext}
+          session={priceSession}
+          nextIpcMonth={nextIpcMonth}
+          expected={{
+            rem: series["rem-inflacion"].find(([date]) => date === endOfMonthISO(nextIpcMonth))?.[1] ?? null,
+            market: marketInflation?.find((m) => m.month === nextIpcMonth)?.inflationMonthlyPct ?? null,
+          }}
+          typical={typical}
+          defaults={typicalInputs}
+          portfolio={portfolio}
+          onOpenPortfolio={onOpenPortfolio}
+        />
+        <ReactionCards series={series} issue={describeSourceIssue(board, ["inflacion-mensual", "rem-inflacion"])} />
       </>
     ),
     dolar: () => (
@@ -416,6 +500,7 @@ function MacroBoard({
           latest={latest}
           expectations={expectations}
           panels={panels}
+          impact={{ families: typicalImpact, inputs: typicalInputs, nextIpcMonth }}
           bandRows={bandRows}
           futuresDate={futuresDate}
           futuresOrigin={futuresOrigin}

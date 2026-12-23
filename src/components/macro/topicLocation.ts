@@ -1,4 +1,5 @@
 import { isMacroTopic, type MacroTopicId } from "./sections";
+import { SHOCK_PARAM } from "./shockLocation";
 
 /**
  * El tema abierto de la vista Macro vive en la URL (`?view=macro&tema=inflacion`), con una entrada
@@ -11,6 +12,7 @@ const urlWith = (topic: MacroTopicId | null): string => {
   const url = new URL(window.location.href);
   if (topic) url.searchParams.set(PARAM, topic);
   else url.searchParams.delete(PARAM);
+  if (topic !== "bonos") url.searchParams.delete(SHOCK_PARAM);
   return url.toString();
 };
 

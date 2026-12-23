@@ -3,6 +3,7 @@
 import { RefreshCw } from "lucide-react";
 import { BandChart, type FuturesOrigin } from "@/components/macro/BandCard";
 import { ExpectationsTable } from "@/components/macro/ExpectationsTable";
+import { ImpactPanel } from "@/components/macro/ImpactPanel";
 import { MarketTable } from "@/components/macro/MarketTable";
 import { SourceIssue } from "@/components/macro/parts";
 import { ReleasesPanel } from "@/components/macro/ReleasesPanel";
@@ -17,6 +18,7 @@ import {
   TradePanelChart,
 } from "@/components/macro/TopicPanels";
 import type { AgendaItem } from "@/engine/macro/agenda";
+import type { FamilyImpact, ShockInputs } from "@/engine/macro/bondImpact";
 import type { SeriesStatus } from "@/engine/macro/boardStatus";
 import { toTimestamp, type BandChartRow } from "@/engine/macro/chartRows";
 import type { ExpectationMonth } from "@/engine/macro/expectations";
@@ -36,6 +38,8 @@ export interface OverviewPanelProps {
   latest: readonly SurpriseRow[];
   expectations: readonly ExpectationMonth[];
   panels: Record<PanelId, Panel>;
+  /** Lo que gana o pierde cada familia con el movimiento de un mes común. */
+  impact: { families: readonly FamilyImpact[]; inputs: ShockInputs; nextIpcMonth: string };
   /** Dólar, banda y futuros. Vacía si no se puede dibujar la banda. */
   bandRows: BandChartRow[];
   futuresDate: string;
@@ -102,6 +106,7 @@ export function OverviewPanel(props: OverviewPanelProps) {
             />
           )}
         </TopicPanel>
+        <ImpactPanel {...props.impact} onOpen={() => onOpen("bonos")} className="@2xl:col-span-12" />
         <TopicPanel {...topic("inflacion")} title="Inflación" empty="Faltan datos del IPC para mostrar.">
           <InflationPanelChart series={series} />
         </TopicPanel>

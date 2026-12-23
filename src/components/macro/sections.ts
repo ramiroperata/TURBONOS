@@ -1,6 +1,7 @@
 /** Temas de la vista Macro: cada uno se abre desde el monitoreo general. El `id` va en la URL. */
 export const MACRO_TOPICS = [
   { id: "proximos", label: "Próximos datos y sorpresas", desc: "Qué sale, a qué hora y qué se espera" },
+  { id: "bonos", label: "Qué bonos mueve cada dato", desc: "Qué gana y qué pierde cada bono, y qué pasó otras veces" },
   { id: "dolar", label: "Dólar y bandas", desc: "Distancia al techo y al piso, y futuros" },
   { id: "reservas", label: "Reservas", desc: "Netas y supernetas, qué las movió y compras del BCRA" },
   { id: "liquidez", label: "Liquidez", desc: "Pesos y dólares de los bancos, tasas cortas y tasa real" },
@@ -20,6 +21,23 @@ export const MACRO_SECTIONS: ReadonlyArray<{ id: string; topic: MacroTopicId | n
   { id: "macro-general", topic: null, label: "Macro: monitoreo general", desc: "Dólar, tasas, inflación, reservas y riesgo país", keywords: "estado indicadores tablero" },
   { id: "macro-agenda", topic: "proximos", label: "Próximos datos", desc: "Fecha, hora y qué se espera de cada dato", keywords: "calendario agenda indec publicaciones" },
   { id: "macro-sorpresas", topic: "proximos", label: "Sorpresas contra el REM", desc: "Cada dato contra lo que esperaba la encuesta", keywords: "expectativas consenso desvios" },
+  {
+    id: "macro-efecto",
+    topic: "bonos",
+    label: "Efecto de cada dato en los bonos",
+    desc: "Inflación, dólar, tasa y riesgo país, por familia y por bono",
+    keywords: "sensibilidad choque shock escenario sorpresa ganan pierden matriz",
+  },
+  { id: "macro-ranking", topic: "bonos", label: "Bonos que más ganan y más pierden", desc: "Con todos los movimientos juntos", keywords: "ranking sensibilidad" },
+  { id: "macro-mi-cartera", topic: "bonos", label: "Efecto en tu cartera", desc: "Cuánta plata gana o pierde cada tenencia", keywords: "portfolio posicion resultado" },
+  {
+    id: "macro-reaccion",
+    topic: "bonos",
+    label: "Cuánto se movieron los bonos con cada dato",
+    desc: "Desde 2023, contra un día común",
+    keywords: "reaccion historica evento ipc emae sorpresa",
+  },
+  { id: "macro-episodios", topic: "bonos", label: "Cada IPC y lo que hicieron los bonos", desc: "Sorpresa contra el REM y rueda siguiente", keywords: "episodios historia inflacion" },
   { id: "macro-bandas", topic: "dolar", label: "Bandas cambiarias", desc: "Dólar oficial, techo y piso", keywords: "a3500 mayorista tipo de cambio" },
   { id: "macro-futuros", topic: "dolar", label: "Futuros contra el techo de la banda", desc: "Margen de cada contrato", keywords: "rofex dlr dolar" },
   {
