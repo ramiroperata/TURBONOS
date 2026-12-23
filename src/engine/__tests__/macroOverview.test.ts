@@ -4,6 +4,7 @@ import { MACRO_CATALOG, type MacroSeriesId } from "@/data/macro/catalog";
 import { buildInflationPath, compareFuturesWithBand, createBandProjector } from "@/engine/macro/bandProjection";
 import { readCaucion } from "@/engine/macro/caucionQuote";
 import { buildExpectations } from "@/engine/macro/expectations";
+import { buildFxGaps } from "@/engine/macro/fxGaps";
 import { buildMarketRows, OVERVIEW_SERIES } from "@/engine/macro/overview";
 import { buildPanels } from "@/engine/macro/panels";
 import { changeOverSessions, sessionChanges } from "@/engine/macro/points";
@@ -48,7 +49,9 @@ describe("tabla de mercado", () => {
       ["techo", "24,1%", "+0,1 pp", "+0,6 pp", "-2,3 pp", "22/12"],
       ["mep", "1.664,22", "-0,40%", null, null, "22/12"],
       ["ccl", "1.753,03", "-0,62%", null, null, "22/12"],
+      ["brecha-mep", "2,2%", "-0,4 pp", null, null, "22/12"],
       ["brecha", "7,7%", "-0,7 pp", null, null, "22/12"],
+      ["canje", "5,3%", "-0,2 pp", null, null, "22/12"],
       ["caucion", "21,0%", "-1,0 pp", null, null, "22/12"],
       ["baibar", "22,6%", "+0,3 pp", "-1,5 pp", "+2,1 pp", "21/12"],
       ["tamar", "24,9%", "+0,4 pp", "-0,4 pp", "+1,5 pp", "21/12"],
@@ -107,6 +110,51 @@ describe("tabla de mercado", () => {
     expect(row("mep", live).moves[1]!.text).toBe("+1,74%");
     // Sin precio en vivo queda el último cierre guardado, con su fecha.
     expect(row("mep", { fx: NO_FX })).toMatchObject({ value: "1.664,22", when: "22/12" });
+  });
+
+  it("las brechas se miden contra el oficial de cada rueda, y el canje es el CCL sobre el MEP", () => {
+    // A3500 del BCRA: 1.622,943 el 18/12, 1.627,8935 el 21/12 y 1.627,707 el 22/12.
+    const official = [1622.943, 1627.8935, 1627.707];
+    const expected = (key: "mep" | "ccl") => HISTORY.map((h, i) => [h.date, (h[key]! / official[i] - 1) * 100]);
+    for (const [id, key] of [["brecha-mep", "mep"], ["brecha", "ccl"]] as const) {
+      expect(row(id).points.map(([date]) => date)).toEqual(HISTORY.map((h) => h.date));
+      row(id).points.forEach(([, v], i) => expect(v).toBeCloseTo(expected(key)[i][1] as number, 3));
+      expect(row(id).note).toBe("");
+    }
+    const [mep, ccl, swap] = ["brecha-mep", "brecha", "canje"].map((id) => 1 + row(id).numbers.value! / 100);
+    expect(ccl).toBeCloseTo(mep * swap, 10);
+  });
+
+  it("con el oficial de hoy sin publicar, la brecha usa el anterior y dice de cuándo es", () => {
+    const pending = { ...series, "dolar-oficial": series["dolar-oficial"].filter(([date]) => date < TODAY) } as typeof series;
+    const live = { series: pending, session: { date: TODAY, open: true } };
+    for (const id of ["brecha-mep", "brecha"]) expect(row(id, live)).toMatchObject({ note: "Oficial del 21/12", when: "En vivo" });
+    expect(row("brecha", live).numbers.value).toBeCloseTo((1753.0252 / 1627.8935 - 1) * 100, 3);
+    // El canje no usa el oficial.
+    expect(row("canje", live)).toMatchObject({ note: "", when: "En vivo", value: "5,3%" });
+  });
+
+  it("si falta una de las dos puntas en vivo, el canje es el del último cierre, con su fecha", () => {
+    const live = { fx: { ...NO_FX, ccl: 1760 }, session: { date: "2026-12-23", open: true } };
+    expect(row("brecha", live).when).toBe("En vivo");
+    expect(row("brecha-mep", live).when).toBe("22/12");
+    expect(row("canje", live)).toMatchObject({ value: "5,3%", when: "22/12" });
+  });
+
+  it("la tarjeta de brechas dibuja los mismos números que la tabla", () => {
+    const { rows, extremes } = buildFxGaps(build());
+    expect(rows.map((r) => r.date)).toEqual(HISTORY.map((h) => h.date));
+    expect(rows.at(-1)).toMatchObject({
+      official: [TODAY, row("dolar").numbers.value],
+      mepGap: row("brecha-mep").numbers.value,
+      cclGap: row("brecha").numbers.value,
+      swap: row("canje").numbers.value,
+    });
+    expect(extremes.brecha!.max[0]).toBe("2026-12-21");
+    // Sin el oficial queda el canje, y las brechas no se inventan.
+    const alone = buildFxGaps(build({ series: empty }));
+    expect(alone.rows.at(-1)).toMatchObject({ official: null, mepGap: null, cclGap: null, swap: row("canje").numbers.value });
+    expect(buildFxGaps(build({ series: empty, fx: NO_FX, history: [] }))).toMatchObject({ rows: [], extremes: { canje: null } });
   });
 
   it("sin caución a 1 día nombra el plazo que cotiza y no la compara con cierres de otro plazo", () => {

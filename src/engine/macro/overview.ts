@@ -13,7 +13,19 @@ import type { MarketHistoryPoint } from "@/types/turbonos";
  * Tabla de mercado del monitoreo general: nivel, cambios y dónde está cada cosa dentro de su
  * último año. Sin opinión: qué está bien o mal lo decide quien mira.
  */
-export type MarketRowId = "dolar" | "techo" | "mep" | "ccl" | "brecha" | "caucion" | "baibar" | "tamar" | "riesgo" | "reservas";
+export type MarketRowId =
+  | "dolar"
+  | "techo"
+  | "mep"
+  | "ccl"
+  | "brecha-mep"
+  | "brecha"
+  | "canje"
+  | "caucion"
+  | "baibar"
+  | "tamar"
+  | "riesgo"
+  | "reservas";
 
 /** Ruedas de cada columna: la última, una semana y un mes. */
 export const MOVE_SESSIONS = [1, 5, 20] as const;
@@ -260,9 +272,20 @@ export function buildMarketRows(input: {
     withSessionMove(market(points, live !== null, PRICE), live === null ? null : sessionPct);
   const mep = withLive("mep", fx.mep);
   const ccl = withLive("ccl", fx.ccl);
-  const gap = ccl.flatMap(([date, value]): MacroPoint[] => {
-    const then = lastOnOrBefore(official, date);
-    return then ? [[date, (value / then[1] - 1) * 100]] : [];
+  /** Cuánto más caro está que el oficial. Sin el A3500 de esa rueda va el anterior, y el renglón dice de cuándo es. */
+  const gap = (points: readonly MacroPoint[], live: number | null) => {
+    const pct = points.flatMap(([date, value]): MacroPoint[] => {
+      const then = lastOnOrBefore(official, date);
+      return then ? [[date, (value / then[1] - 1) * 100]] : [];
+    });
+    const last = pct.at(-1);
+    const used = last && lastOnOrBefore(official, last[0]);
+    return { note: used && used[0] < last[0] ? `Oficial del ${formatDayMonth(used[0])}` : "", unit: "PCT" as const, ...market(pct, live !== null, RATE) };
+  };
+  const mepByDate = new Map(mep);
+  const swap = ccl.flatMap(([date, value]): MacroPoint[] => {
+    const then = mepByDate.get(date);
+    return then ? [[date, (value / then - 1) * 100]] : [];
   });
   // Los cierres guardados son a 1 día: con otro plazo no se comparan.
   const overnight = caucion?.days === 1 ? withLive("caucion1dTna", caucion.tna, caucion.date ?? undefined) : [];
@@ -284,7 +307,9 @@ export function buildMarketRows(input: {
     },
     { id: "mep", label: "MEP", group: fxGroup, note: "", unit: "ARS_PER_USD", ...dollar(mep, fx.mep, fx.mepPctChange) },
     { id: "ccl", label: "CCL", group: fxGroup, note: "", unit: "ARS_PER_USD", ...dollar(ccl, fx.ccl, fx.cclPctChange) },
-    { id: "brecha", label: "Brecha del CCL", group: fxGroup, note: "", unit: "PCT", ...market(gap, fx.ccl !== null, RATE) },
+    { id: "brecha-mep", label: "Brecha del MEP", group: fxGroup, ...gap(mep, fx.mep) },
+    { id: "brecha", label: "Brecha del CCL", group: fxGroup, ...gap(ccl, fx.ccl) },
+    { id: "canje", label: "Canje CCL/MEP", group: fxGroup, note: "", unit: "PCT", ...market(swap, fx.mep !== null && fx.ccl !== null, RATE) },
     {
       id: "caucion",
       label: caucionLabel(caucion?.days ?? 1),

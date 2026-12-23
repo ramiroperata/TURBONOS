@@ -11,13 +11,15 @@ import { formatNumberAR } from "@/lib/format";
 
 type AnyRow = MarketRow | BondRow | GlobalRow;
 
-/** Tarjeta con el detalle de cada renglón. El MEP y el CCL no tienen tema propio: acá se ve todo. */
-const ROW_CARD: Record<MarketRowId | BondRowId | GlobalRowId, string | null> = {
+/** Tarjeta con el detalle de cada renglón. */
+const ROW_CARD: Record<MarketRowId | BondRowId | GlobalRowId, string> = {
   dolar: "macro-bandas",
   techo: "macro-futuros",
-  mep: null,
-  ccl: null,
-  brecha: null,
+  mep: "macro-brechas",
+  ccl: "macro-brechas",
+  "brecha-mep": "macro-brechas",
+  brecha: "macro-brechas",
+  canje: "macro-brechas",
   caucion: "macro-pesos",
   baibar: "macro-pesos",
   tamar: "macro-pesos",
@@ -100,7 +102,7 @@ export function MarketTable({
                 .filter((r) => r.group === group)
                 .map((row) => {
                   const card = ROW_CARD[row.id];
-                  const topic = card && topicOf(card);
+                  const topic = topicOf(card);
                   return <Row key={row.id} row={row} onOpen={topic ? () => onOpen(topic, card) : null} />;
                 })}
             </Fragment>
@@ -113,7 +115,7 @@ export function MarketTable({
         <span className={WIDE_INLINE}>
           Mínimo, máximo y percentil, de esos 12 meses: percentil 70 es más alto que el 70% de los días.{" "}
         </span>
-        MEP y CCL con AL30. Bonos a precios medios. Fuentes: BCRA, Data912, IOL, ArgentinaDatos y Tesoro de EE.UU.
+        MEP, CCL y canje con AL30; brechas, contra el oficial. Bonos a precios medios. Fuentes: BCRA, Data912, IOL, ArgentinaDatos y Tesoro de EE.UU.
       </p>
     </OverviewCard>
   );
