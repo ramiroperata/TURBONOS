@@ -11,6 +11,7 @@ import type {
   HistoricalPoint,
   HistoryApiResponse,
   HistoryRange,
+  MarketHistoryPoint,
   VolumeAnalytics,
 } from "@/types/turbonos";
 
@@ -272,6 +273,8 @@ export function buildHistoryPayload(params: {
   valuationDateISO: string;
   tickers?: string[];
   range?: HistoryRange;
+  /** MEP y CCL con cierres públicos, para las ruedas que la base no tenga. Lo guardado gana. */
+  publicFx?: ReadonlyArray<Pick<MarketHistoryPoint, "date" | "mep" | "ccl">>;
 }): HistoryApiResponse {
   const {
     snapshots,
@@ -282,6 +285,7 @@ export function buildHistoryPayload(params: {
     valuationDateISO,
     tickers,
     range = "1A",
+    publicFx = [],
   } = params;
 
   const sortedSnaps = [...snapshots].sort((a, b) => a.date.localeCompare(b.date));
@@ -364,11 +368,24 @@ export function buildHistoryPayload(params: {
     familyAvgVolumeSource,
     statsByTicker,
     seriesByTicker,
-    marketSeries: sortedSnaps
-      .filter((s) => s.date <= valuationDateISO && diffCalendarDays(s.date, valuationDateISO) <= RANGE_DAYS["1A"])
-      .filter((s) => s.mep !== null || s.ccl !== null || s.caucion1dTna !== null)
-      .map(({ date, mep, ccl, caucion1dTna }) => ({ date, mep, ccl, caucion1dTna })),
+    marketSeries: buildMarketSeries(sortedSnaps, publicFx, valuationDateISO),
   };
+}
+
+function buildMarketSeries(
+  snapshots: readonly DailyMarketSnapshot[],
+  publicFx: ReadonlyArray<Pick<MarketHistoryPoint, "date" | "mep" | "ccl">>,
+  todayISO: string
+): MarketHistoryPoint[] {
+  const byDate = new Map<string, MarketHistoryPoint>(publicFx.map((p) => [p.date, { ...p, caucion1dTna: null }]));
+  for (const { date, mep, ccl, caucion1dTna } of snapshots) {
+    const other = byDate.get(date);
+    byDate.set(date, { date, mep: mep ?? other?.mep ?? null, ccl: ccl ?? other?.ccl ?? null, caucion1dTna });
+  }
+  return [...byDate.values()]
+    .filter((p) => p.date <= todayISO && diffCalendarDays(p.date, todayISO) <= RANGE_DAYS["1A"])
+    .filter((p) => p.mep !== null || p.ccl !== null || p.caucion1dTna !== null)
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /**

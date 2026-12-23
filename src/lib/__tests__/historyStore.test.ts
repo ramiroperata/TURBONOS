@@ -6,6 +6,7 @@ import {
   MAX_SNAPSHOTS,
   mergeStoredWithBackfill,
   readStoredSnapshots,
+  storedCoversFx,
   storedCoversHistoryWindow,
   upsertDailySnapshot,
   upsertDailySnapshotsBatch,
@@ -203,6 +204,13 @@ describe("cobertura de la ventana de 252 ruedas", () => {
     expect(merged).toHaveLength(110);
     expect(merged.filter((s) => s.bonds.AL30.price === 60).map((s) => s.date)).toEqual(days(n));
     expect(merged.every((s) => s.bonds.TX28.price === 50)).toBe(true);
+  });
+
+  it("pide el MEP y el CCL públicos hasta que la base tenga los dos de un año entero", () => {
+    const full = days(252).map((d) => ({ ...snap(d), ccl: 1550 }));
+    expect(storedCoversFx(full, TODAY)).toBe(true);
+    expect(storedCoversFx(full.slice(1), TODAY)).toBe(false);
+    expect(storedCoversFx(full.map((s, i) => (i < 100 ? { ...s, ccl: null } : s)), TODAY)).toBe(false);
   });
 
   it("deja de pedir backfill solo cuando cada bono cubre las 252 ruedas", () => {
