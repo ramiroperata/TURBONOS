@@ -1,4 +1,5 @@
 import { getMacroSeriesDef, type MacroSeriesId } from "@/data/macro/catalog";
+import type { LiveCountryRisk } from "@/engine/curveAnalyticsEngine";
 import type { BandProjector, FutureVsBandRow } from "@/engine/macro/bandProjection";
 import { extremesOf, sumByMonth } from "@/engine/macro/chartRows";
 import { assessFreshness } from "@/engine/macro/freshness";
@@ -8,7 +9,7 @@ import { changeOverSessions, lastOnOrBefore, oneYearBefore, pointsBetween } from
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { yearAgo } from "@/engine/macro/trade";
 import { formatMonthLabel, formatNumberAR } from "@/lib/format";
-import { formatDataDate, formatDayMonth, formatMacroChange, formatMacroValue, NBSP, signedText } from "@/lib/macro/formatMacro";
+import { formatDataDate, formatDayMonth, formatMacroChange, formatMacroValue, liveRiskText, NBSP, signedText } from "@/lib/macro/formatMacro";
 import type { MacroPoint, MacroUnit, ReleaseEvent } from "@/types/macro";
 
 /** Los temas que en la pantalla general van con un gráfico y sus números. */
@@ -203,7 +204,7 @@ function activityPanel(series: MacroSeriesPoints): Content {
   };
 }
 
-function riskPanel(points: readonly MacroPoint[], liveBps: number | null): Content {
+function riskPanel(points: readonly MacroPoint[], live: LiveCountryRisk | null): Content {
   const last = points.at(-1);
   if (!last) return EMPTY;
   const year = extremesOf(points.filter(([date]) => date >= oneYearBefore(last[0])))!;
@@ -211,7 +212,7 @@ function riskPanel(points: readonly MacroPoint[], liveBps: number | null): Conte
   return {
     when: formatDayMonth(last[0]),
     figures: [
-      { label: "Último", value: formatNumberAR(last[1], 0), hint: liveBps === null ? "" : `Estimado en vivo: ${formatNumberAR(liveBps, 0)}` },
+      { label: "Último", value: formatNumberAR(last[1], 0), hint: live ? `Estimado en vivo: ${liveRiskText(live)}` : "" },
       extreme("Mínimo, 12 meses", year.min),
       extreme("Máximo, 12 meses", year.max),
     ],
@@ -225,9 +226,9 @@ export function buildPanels(input: {
   calendar?: readonly ReleaseEvent[];
   band: BandProjector | null;
   futures: readonly FutureVsBandRow[];
-  liveCountryRiskBps: number | null;
+  liveRisk: LiveCountryRisk | null;
 }): Record<PanelId, Panel> {
-  const { series, todayISO, calendar = [], band, futures, liveCountryRiskBps } = input;
+  const { series, todayISO, calendar = [], band, futures, liveRisk } = input;
   const withStatus = (id: PanelId, content: Content): Panel => ({
     ...content,
     delayed:
@@ -241,6 +242,6 @@ export function buildPanels(input: {
     liquidez: withStatus("liquidez", liquidityPanel(series)),
     comercio: withStatus("comercio", tradePanel(series)),
     actividad: withStatus("actividad", activityPanel(series)),
-    riesgo: withStatus("riesgo", riskPanel(series["riesgo-pais"], liveCountryRiskBps)),
+    riesgo: withStatus("riesgo", riskPanel(series["riesgo-pais"], liveRisk)),
   };
 }

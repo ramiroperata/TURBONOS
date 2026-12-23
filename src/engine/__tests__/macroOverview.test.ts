@@ -36,7 +36,7 @@ describe("tabla de mercado", () => {
       fx: { mep: 1664.2185, ccl: 1753.0252, mepPctChange: -0.4, cclPctChange: -0.62 },
       history: HISTORY,
       caucion: { days: 1, tna: 21, when: "22/12, IOL", date: TODAY },
-      liveCountryRiskBps: null,
+      liveRisk: null,
       ...overrides,
     });
   const row = (id: string, overrides: Parameters<typeof build>[0] = {}) => build(overrides).find((r) => r.id === id)!;
@@ -123,7 +123,8 @@ describe("tabla de mercado", () => {
   });
 
   it("la estimación en vivo del riesgo país va al lado del dato publicado, sin mezclarse", () => {
-    expect(row("riesgo", { liveCountryRiskBps: 771.6 })).toMatchObject({ value: "785", note: "Estimado en vivo: 772", when: "21/12" });
+    const liveRisk = { bps: 793, changeBps: 8, from: { date: "2026-12-21", bps: 785 }, members: [] };
+    expect(row("riesgo", { liveRisk })).toMatchObject({ value: "785", note: "Estimado en vivo: 793 (+8)", when: "21/12" });
   });
 
   it("sin datos quedan los mismos renglones, y cada uno dice que falta", () => {
@@ -230,7 +231,7 @@ describe("paneles por tema", () => {
       todayISO: TODAY,
       band,
       futures: band ? compareFuturesWithBand(FUTURES, band) : [],
-      liveCountryRiskBps: null,
+      liveRisk: null,
       ...overrides,
     });
   };
@@ -293,7 +294,7 @@ describe("paneles por tema", () => {
     const used = new Set<MacroSeriesId>(OVERVIEW_SERIES);
     const only = Object.fromEntries(MACRO_CATALOG.map(({ id }) => [id, used.has(id) ? series[id] : []])) as unknown as typeof series;
     const rows = (from: typeof series) =>
-      buildMarketRows({ series: from, todayISO: TODAY, session: { date: TODAY, open: false }, fx: NO_FX, history: HISTORY, caucion: null, liveCountryRiskBps: null });
+      buildMarketRows({ series: from, todayISO: TODAY, session: { date: TODAY, open: false }, fx: NO_FX, history: HISTORY, caucion: null, liveRisk: null });
     expect([panelsOf(only), rows(only)]).toEqual([panelsOf(series), rows(series)]);
     for (const id of OVERVIEW_SERIES) expect([panelsOf(without(id)), rows(without(id))], id).not.toEqual([panelsOf(series), rows(series)]);
   });

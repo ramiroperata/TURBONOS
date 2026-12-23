@@ -1,10 +1,11 @@
 import { getMacroSeriesDef, type MacroSeriesId } from "@/data/macro/catalog";
+import type { LiveCountryRisk } from "@/engine/curveAnalyticsEngine";
 import { assessFreshness } from "@/engine/macro/freshness";
 import { caucionLabel, type CaucionQuote } from "@/engine/macro/caucionQuote";
 import { changeOverSessions, lastOnOrBefore, oneYearBefore, sessionChanges } from "@/engine/macro/points";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { formatNumberAR } from "@/lib/format";
-import { formatDayMonth, formatMacroValue, NBSP, signedText } from "@/lib/macro/formatMacro";
+import { formatDayMonth, formatMacroValue, liveRiskText, NBSP, signedText } from "@/lib/macro/formatMacro";
 import type { MacroPoint, ReleaseEvent } from "@/types/macro";
 import type { MarketHistoryPoint } from "@/types/turbonos";
 
@@ -160,10 +161,10 @@ export function buildMarketRows(input: {
   history: readonly MarketHistoryPoint[];
   /** null si no hay dato de mercado. */
   caucion: CaucionQuote | null;
-  /** Riesgo país estimado en vivo con los Globales, en puntos básicos. */
-  liveCountryRiskBps: number | null;
+  /** Riesgo país de la rueda en curso, estimado con los Globales. null si ya se publicó. */
+  liveRisk: LiveCountryRisk | null;
 }): MarketRow[] {
-  const { series, todayISO, calendar = [], session, fx, history, caucion, liveCountryRiskBps } = input;
+  const { series, todayISO, calendar = [], session, fx, history, caucion, liveRisk } = input;
 
   const macro = (id: MacroSeriesId, points: readonly MacroPoint[], measure: Measure) => {
     const last = points.at(-1);
@@ -241,7 +242,7 @@ export function buildMarketRows(input: {
       id: "riesgo",
       label: "Riesgo país",
       group: risk,
-      note: liveCountryRiskBps !== null && series["riesgo-pais"].length > 0 ? `Estimado en vivo: ${WHOLE.value(liveCountryRiskBps)}` : "",
+      note: liveRisk ? `Estimado en vivo: ${liveRiskText(liveRisk)}` : "",
       ...macro("riesgo-pais", series["riesgo-pais"], WHOLE),
     },
     { id: "reservas", label: "Reservas brutas", group: risk, note: "US$ M", ...macro("reservas", series.reservas, WHOLE) },

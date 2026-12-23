@@ -166,7 +166,7 @@ import { CommandPalette } from "./CommandPalette";
 import { SettingsModal } from "./SettingsModal";
 import { ChartHeroPanels } from "./ChartHeroPanels";
 import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
-import { computeZSpreads, estimateCountryRisk } from "@/engine/curveAnalyticsEngine";
+import { computeZSpreads, estimateCountryRisk, projectCountryRisk } from "@/engine/curveAnalyticsEngine";
 import {
   getCurveFamilyMeta,
   matchesCurveFamily,
@@ -1224,6 +1224,19 @@ export function TurbonosApp({
       }),
     [valuations, quotes, ust, quoteQualityByTicker]
   );
+  const liveRisk = useMemo(
+    () =>
+      projectCountryRisk({
+        estimate: countryRisk,
+        published: publishedRisk,
+        sessionISO: valuationDateISO,
+        valuations,
+        quotes,
+        ustCurve: ust.points,
+        outstandingUsdM: outstandingUsdData.vnoUsdM,
+      }),
+    [countryRisk, publishedRisk, valuationDateISO, valuations, quotes, ust]
+  );
   /** El publicado manda; sin él, la estimación en vivo. */
   const effectiveEmbiBps = publishedRisk?.[1] ?? countryRisk?.bps ?? null;
 
@@ -1482,7 +1495,7 @@ export function TurbonosApp({
       embiBps={effectiveEmbiBps}
       embiDate={publishedRisk?.[0] ?? null}
       countryRisk={countryRisk}
-      sessionDate={valuationDateISO}
+      liveRisk={liveRisk}
       usdYieldConvention={usdYieldConvention}
     />
   );
@@ -1997,7 +2010,7 @@ export function TurbonosApp({
               marketInflation={marketImpliedCurves.meta.inflationSourceUsed !== "rem" ? marketImpliedCurves.monthly : null}
               remInflation={effectiveRem.monthly}
               caucion={caucionQuote}
-              liveCountryRiskBps={countryRisk?.bps ?? null}
+              liveRisk={liveRisk}
               publishedRisk={publishedRisk}
               fx={liveFx}
               marketHistory={historyData?.marketSeries ?? NO_MARKET_HISTORY}
