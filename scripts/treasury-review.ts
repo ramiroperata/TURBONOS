@@ -17,6 +17,7 @@ import remDefaultsData from "@/data/rem_defaults.json";
 import { applyLiveMacroAnchor, createGlobalFromRem, valuateCatalog } from "@/engine/dcfEngine";
 import { displayYieldForBond } from "@/engine/yieldDisplay";
 import { fetchLiveMacro } from "@/lib/bcraMacro";
+import { getLatestSessionISO } from "@/lib/calendarAR";
 import { fetchBymaQuotes, fetchData912Quotes, fetchData912Rows } from "@/lib/publicPriceFeeds";
 import {
   compareCatalogDates,
@@ -169,9 +170,10 @@ async function runCheck(tickers: string[]): Promise<number> {
     return 1;
   }
   const today = todayBuenosAires();
+  const session = getLatestSessionISO(new Date());
   const [quotes, macro] = await Promise.all([liveQuotes(), fetchLiveMacro(today)]);
   if (!macro.hasLiveData) console.log("Aviso: el BCRA no respondió; el CER y el dólar son los guardados.");
-  const rem = applyLiveMacroAnchor(remDefaultsData as RemDefaults, macro.payload, today);
+  const rem = applyLiveMacroAnchor(remDefaultsData as RemDefaults, macro.payload, session);
   const rates = valuateCatalog({
     catalog,
     rem,
@@ -179,7 +181,7 @@ async function runCheck(tickers: string[]): Promise<number> {
     overridesByTicker: {},
     quotes,
     priceMode: "mid",
-    valuationDateISO: today,
+    valuationDateISO: session,
     usdPriceBasis: "mep",
   }).flatMap((v) => {
     const { value, label } = displayYieldForBond(v, "tea", "tea");
