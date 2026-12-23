@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { agendaIssue, AgendaTable, auctionGap, LINK } from "@/components/macro/AgendaTable";
+import { agendaIssue, AgendaTable, auctionGap, ExchangeNote, LINK } from "@/components/macro/AgendaTable";
 import { EmptyChart, MacroCard, Segmented } from "@/components/macro/parts";
 import { CALENDAR_PAGES, indecCalendarUrl } from "@/data/macro/releases";
 import cronograma from "@/data/macro/treasury_calendar.json";
@@ -30,6 +30,7 @@ export function AgendaCard({
   calendar,
   todayISO,
   untilISO,
+  awaiting,
   className,
 }: {
   rows: readonly AgendaRow[];
@@ -37,6 +38,8 @@ export function AgendaCard({
   todayISO: string;
   /** Hasta dónde llega la lista. */
   untilISO: string;
+  /** Títulos de la lista a los que les falta sumar un canje con el BCRA. */
+  awaiting: readonly string[];
   className?: string;
 }) {
   const [filter, setFilter] = useState<Filter>("todo");
@@ -88,7 +91,8 @@ export function AgendaCard({
           <p>
             Pagos: capital e intereses de todo lo que hay en circulación según la <Source href={CALENDAR_PAGES.tesoro}>Secretaría de Finanzas</Source>,
             también lo que tienen el BCRA y otros organismos, al {formatDateAR(arsStock._metadata.through)} en pesos y al{" "}
-            {formatDateAR(usdStock._metadata.sources.tesoro.asOf)} en dólares. Sin los Globales en euros ni los organismos internacionales. ≈ es
+            {formatDateAR(usdStock._metadata.sources.tesoro.asOf)} en dólares. Sin los Globales en euros ni los organismos internacionales.
+            <ExchangeNote tickers={awaiting} /> ≈ es
             estimado: falta publicar el CER, la TAMAR o el dólar de ese pago.
           </p>
         )}

@@ -8,7 +8,13 @@
       "a3500": 1483.0198,
       "sourceUrl": "https://www.argentina.gob.ar/sites/default/files/deuda_publica_30-06-2026_0.xlsx"
     },
-    "through": "2026-12-11"
+    "through": "2026-12-11",
+    "exchange": {
+      "date": "2026-11-25",
+      "tickers": ["D15E7", "D29E7", "T30J7"],
+      "description": "El BCRA entregó títulos que vencían en noviembre y diciembre de 2026 y recibió estos. Según la prensa, la norma fija topes y no se informó cuánto se canjeó: esos títulos no están en la cuenta hasta que un resultado o el informe trimestral traiga el total.",
+      "sourceUrl": "https://www.boletinoficial.gob.ar/detalleAviso/primera/350831/20261126"
+    }
   },
   "stocks": {
     "T15E7": {"vnoM":12482247,"asOf":"2026-09-28"},

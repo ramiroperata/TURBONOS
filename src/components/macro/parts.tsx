@@ -226,10 +226,12 @@ export function TooltipBox({
   date,
   title,
   rows,
+  note,
 }: {
   date?: string;
   title?: string;
   rows: ReadonlyArray<{ label: string; value: string; color?: string }>;
+  note?: ReactNode;
 }) {
   return (
     <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3 py-2 text-[0.8125rem] shadow-[var(--shadow-popover)]">
@@ -245,6 +247,7 @@ export function TooltipBox({
           </div>
         ))}
       </dl>
+      {note && <p className="mt-1.5 max-w-64 whitespace-normal border-t border-[var(--border-hairline)] pt-1.5 text-xs leading-snug text-[var(--ink-secondary)]">{note}</p>}
     </div>
   );
 }

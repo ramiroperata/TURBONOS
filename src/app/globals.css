@@ -35,6 +35,10 @@
   /* Series de datos validadas para daltonismo: Ley Arg / Ley NY (y pares análogos) */
   --data-series-1: #c9922e;
   --data-series-2: #4a90c8;
+  /* Con las dos de arriba, cinco tipos de bono en una barra apilada, en este orden: azul, oro, y estas tres */
+  --data-series-3: #2a9d8f;
+  --data-series-4: #d16b4f;
+  --data-series-5: #9a78d8;
   /* BOPREAL en Operado: lavanda clara, separada del violeta oscuro de Dólar linked */
   --data-bopreal: #c4b5fd;
   --font-display: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;

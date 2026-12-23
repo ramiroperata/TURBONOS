@@ -35,10 +35,11 @@ const FAMILY_CONFIG: Record<
 
 function getSecondaryRateForInstrument(
   inst: TreasuryAuctionInstrument,
-  val: BondValuation | undefined
+  val: BondValuation | undefined,
+  cerLegRealPct: number | null
 ): number | null {
   if (!val || val.isAnomalousQuote) return null;
-  if (inst.cutoffRateType === "REAL") return val.realTIR;
+  if (inst.cutoffRateType === "REAL") return val.realTIR ?? cerLegRealPct;
   if (inst.cutoffRateType === "USD_DL") return val.usdOfficialTIR;
   if (inst.cutoffRateType === "TEM") return val.impliedTEM;
   return val.impliedTEA;
@@ -46,7 +47,9 @@ function getSecondaryRateForInstrument(
 
 export function computeAuctionAnalytics(
   auction: TreasuryAuction,
-  valuations: BondValuation[]
+  valuations: BondValuation[],
+  /** De `computeFloatingMargins`: la tasa real de los duales por su pata CER, que es como se licitan. */
+  margins: Readonly<Record<string, { cerLegRealPct: number | null }>> = {}
 ): AuctionAnalytics {
   const byTicker = new Map(valuations.map((v) => [v.bond.ticker, v]));
   const totalAwarded =
@@ -89,7 +92,7 @@ export function computeAuctionAnalytics(
 
     const rows: AuctionInstrumentEnriched[] = insts.map((inst) => {
       const val = byTicker.get(inst.ticker);
-      const secondaryRatePct = getSecondaryRateForInstrument(inst, val);
+      const secondaryRatePct = getSecondaryRateForInstrument(inst, val, margins[inst.ticker]?.cerLegRealPct ?? null);
       const vsMarketBps =
         !inst.isNew && secondaryRatePct !== null
           ? (inst.cutoffRatePct - secondaryRatePct) * 100

@@ -35,7 +35,12 @@ const A3500_ID = 5;
 
 type Stocks = Record<string, { vnoM: number; asOf: string }>;
 interface StockFile {
-  _metadata: { report: { asOf: string; a3500: number; sourceUrl: string }; through: string };
+  _metadata: {
+    report: { asOf: string; a3500: number; sourceUrl: string };
+    through: string;
+    /** Canje con el BCRA sin monto publicado. */
+    exchange?: { date: string; tickers: string[]; description: string; sourceUrl: string };
+  };
   stocks: Stocks;
 }
 
@@ -135,6 +140,8 @@ async function main() {
     if (!a3500) throw new Error(`El BCRA no trae el A3500 del ${asOf}`);
     metadata = { ...metadata, report: { asOf, a3500, sourceUrl }, through: asOf };
     stocks = readReport(report, asOf, a3500);
+    // El informe trimestral ya trae el total después del canje.
+    if (metadata.exchange && metadata.exchange.date <= asOf) delete metadata.exchange;
   }
 
   const results = await resultsSince(metadata.through);
