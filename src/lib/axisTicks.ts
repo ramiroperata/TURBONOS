@@ -22,6 +22,8 @@ export interface LinearAxisScale {
   decimals: number;
 }
 
+const MIN_TICKS = 2;
+
 /**
  * Eje numérico ajustado a los datos con marcas redondas adentro del dominio. Las marcas
  * nunca se redondean al escribirlas: la etiqueta dice exactamente dónde está la línea.
@@ -34,8 +36,13 @@ export function buildLinearAxis(
   const floor = opts.min ?? -Infinity;
   const lo = Math.max(floor, (finite.length > 0 ? Math.min(...finite) : 0) - opts.pad);
   const hi = Math.max(lo + 1e-6, (finite.length > 0 ? Math.max(...finite) : 1) + opts.pad);
-  const all = computeNiceTicks(lo, hi, opts.targetCount ?? 6);
-  const ticks = all.filter((t) => t >= lo - 1e-9 && t <= hi + 1e-9);
+  // Un paso redondo puede dejar una sola marca adentro: con una no se lee la escala.
+  let all: number[] = [];
+  let ticks: number[] = [];
+  for (let count = opts.targetCount ?? 6; ticks.length < MIN_TICKS && count <= 12; count++) {
+    all = computeNiceTicks(lo, hi, count);
+    ticks = all.filter((t) => t >= lo - 1e-9 && t <= hi + 1e-9);
+  }
   const step = all.length > 1 ? all[1] - all[0] : 1;
   const decimals = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
   return { domain: [lo, hi], ticks, decimals };
