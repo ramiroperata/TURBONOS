@@ -13,7 +13,6 @@
  */
 
 import { atPutHorizon } from "@/engine/putHorizon";
-import { computeQuoteMid } from "@/lib/quoteMid";
 import type {
   AlertRule,
   AlertRuleEvaluation,
@@ -92,11 +91,8 @@ export function bondMetricValue(v: BondValuation, metric: BondAlertMetric): numb
       return finite(atPutHorizon(v).impliedTEA);
     case "TEM":
       return finite(atPutHorizon(v).impliedTEM);
-    case "PRICE_MID": {
-      const q = v.quote;
-      const mid = q ? (finite(q.mid) ?? computeQuoteMid(q.bid, q.ask, q.last)) : null;
-      return finite(mid ?? v.marketPrice);
-    }
+    case "PRICE_MID":
+      return finite(v.quote?.mid) ?? finite(v.marketPrice);
     case "PARITY":
       return finite(v.parityPct);
     case "EDGE_LONG":

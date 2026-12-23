@@ -4,6 +4,7 @@ import { isIolLive } from "@/lib/iolClient";
 import { fetchIolQuotes } from "@/lib/iolQuotes";
 import { fetchPrimaryMarketData, readPrimaryEnv } from "@/lib/primaryClient";
 import { normalizePrimaryQuote } from "@/lib/priceProviders";
+import { getMarketSessionAR } from "@/lib/calendarAR";
 import { fetchBymaQuotes, fetchData912Quotes } from "@/lib/publicPriceFeeds";
 import {
   CircuitBreaker,
@@ -64,7 +65,7 @@ async function fetchPrimaryQuotes(signal: AbortSignal): Promise<ProviderFetchRes
         1,
         PRIMARY_REQUEST_TIMEOUT_MS
       ).catch(() => null);
-      const q = raw ? normalizePrimaryQuote(ticker, raw) : null;
+      const q = raw ? normalizePrimaryQuote(ticker, raw, getMarketSessionAR(new Date())) : null;
       if (q) quotes[q.ticker] = q;
     }
   };

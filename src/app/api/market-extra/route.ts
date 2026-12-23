@@ -10,7 +10,7 @@ import type {
 } from "@/types/turbonos";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { buildCaucionRates, fetchCaucionRows, fetchIolCaucionRates } from "@/lib/caucionesData";
-import { isTradingOnlyDay } from "@/lib/calendarAR";
+import { getMarketSessionAR, isTradingOnlyDay } from "@/lib/calendarAR";
 import { isIolLive } from "@/lib/iolClient";
 import { fetchIolQuotes } from "@/lib/iolQuotes";
 import { mergeProviderQuotes } from "@/lib/priceFeedResilience";
@@ -48,6 +48,7 @@ function finOrNull(v: unknown): number | null {
 }
 
 function normalizeQuotes(rows: RawData912Quote[]): Record<string, MarketQuote> {
+  const session = getMarketSessionAR(new Date());
   const quotes: Record<string, MarketQuote> = {};
   for (const raw of rows) {
     if (!raw?.symbol || typeof raw.symbol !== "string") continue;
@@ -56,7 +57,7 @@ function normalizeQuotes(rows: RawData912Quote[]): Record<string, MarketQuote> {
     const bid = posOrNull(raw.px_bid);
     const ask = posOrNull(raw.px_ask);
     const last = posOrNull(raw.c);
-    const mid = computeQuoteMid(bid, ask, last);
+    const mid = computeQuoteMid(bid, ask, last, session);
     quotes[ticker] = {
       ticker,
       bid,

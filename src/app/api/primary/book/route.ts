@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getMarketSessionAR } from "@/lib/calendarAR";
 import { computeQuoteMid } from "@/lib/quoteMid";
 import { isIolLive } from "@/lib/iolClient";
 import { fetchIolBook } from "@/lib/iolQuotes";
@@ -66,7 +67,7 @@ async function fetchData912QuoteForTicker(ticker: string): Promise<MarketQuote |
         bid,
         ask,
         last,
-        mid: computeQuoteMid(bid, ask, last),
+        mid: computeQuoteMid(bid, ask, last, getMarketSessionAR(new Date())),
         bidSize: posOrNull(match.q_bid),
         askSize: posOrNull(match.q_ask),
         volume: null,

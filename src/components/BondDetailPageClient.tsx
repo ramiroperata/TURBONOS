@@ -70,6 +70,7 @@ import {
   formatPct,
   formatTimeAR,
 } from "@/lib/format";
+import { isMidFromLast } from "@/lib/quoteMid";
 import { BondTypeBadge, SourceBadge } from "./Badges";
 import { BondCalculatorPanel } from "./BondCalculatorPanel";
 import { CouponCutBadge, CouponCutCard } from "./CouponCut";
@@ -587,7 +588,7 @@ export function BondDetailPageClient({
                 </strong>
               </span>
               <span>
-                Mid{" "}
+                {isMidFromLast(quote) ? "Cierre" : "Mid"}{" "}
                 <strong className="text-[var(--ink-primary)]">
                   {formatMoney(quote?.mid ?? null, displayCurrency)}
                 </strong>

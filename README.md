@@ -18,6 +18,7 @@ Ver el plan evolutivo completo en [`ROADMAP.md`](./ROADMAP.md).
   1. **REM (`src/data/rem_defaults.json`):** ventana móvil de 12 meses anclada con datos vivos de `/api/macro` y fechas de corte independientes por variable.
   2. **Global editable (`src/lib/storage.ts`):** persiste **solo los deltas/overrides** en `localStorage` (`turbonos:v2:global_overrides`) sin congelar nunca CER, TAMAR spot ni A3500.
   3. **Override por ticker (`overridesByTicker`):** ajustes puntuales desde el panel lateral (Drawer), con botón **Limpiar override**.
+- **Precio de referencia (`computeQuoteMid`, `src/lib/quoteMid.ts`):** el promedio de puntas, para todas las fuentes. Con la rueda cerrada y puntas a más de 2%, el último operado: al cierre se retiran las órdenes y el promedio de las que quedan no es un precio (AL29C el 23/12/2026: 51 y 63,5, con último en 51,05). Si el último quedó fuera de las puntas, vale la más cercana. En ese caso la ficha dice "Cierre" en lugar de "Mid". Las puntas no se tocan. En un bono casi sin operaciones, el último puede ser viejo o de un monto mínimo.
 - **Curva de mercado en pesos (`src/engine/arsCurveCalibration.ts`):** una sola calibración sobre mid para extraer los senderos implícitos y para descontar.
   - **Nominal:** LECAP/BONCAP hasta el último nodo líquido (T_cut); después, TAMAR forward más una prima. El nivel largo de TAMAR y la prima se resuelven juntos para repreciar los TAMAR posteriores a T_cut y el BONTE a tasa fija. Esos bonos definen el tramo, así que casi no muestran upside propio. Después del último TAMAR rige un segundo escalón de prima, común a todos, que sale de los duales CER/TAMAR.
   - **CER y dólar linked:** cada uno se compara contra su propia curva (`spreadCurve.ts`), un spread suave sobre nominal × índice REM. De ahí salen la inflación y la devaluación implícitas.
@@ -33,7 +34,7 @@ Ver el plan evolutivo completo en [`ROADMAP.md`](./ROADMAP.md).
   - **Veredicto:** descuenta los costos del usuario, compara contra 1.000 sorteos de fechas de entrada, corrige por la cantidad de pares y exige que los últimos dos años también hayan ganado.
   - **Límites:** las puntas son las de hoy (las históricas eran más anchas) y no se descuenta el alquiler de títulos en las posiciones con venta en corto.
 - **Endpoints livianos cacheados:**
-  - `GET /api/prices` (`revalidate = 15`): consulta `https://data912.com/live/arg_bonds` y `arg_notes`, normalizando a `{ source: "data912", updatedAt, quotes }` (incluye `pctChange`, `operationsCount` y protección ante libro cruzado).
+  - `GET /api/prices` (`revalidate = 15`): consulta `https://data912.com/live/arg_bonds` y `arg_notes`, normalizando a `{ source: "data912", updatedAt, quotes }` (incluye `pctChange`, `operationsCount` y protección ante libro cruzado o puntas sueltas al cierre).
   - `GET /api/macro` (`revalidate = 300`; caché por serie: A3500 15 min, CER y TAMAR 12 h): consulta series históricas y forward en `https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/{30,44,5}`:
     - **CER (30):** mapa `cerByDate` (últimos ~45 días + forward ya publicado hasta el día 15 del mes siguiente) + lag oficial de publicación (~45 días).
     - **TAMAR TNA (44):** histórico diario desde 2026-01-01 para recalcular dinámicamente el promedio aritmético real de todos los TAMAR y Duales.

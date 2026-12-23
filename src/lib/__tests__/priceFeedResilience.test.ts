@@ -159,7 +159,7 @@ describe("mergeProviderQuotes", () => {
   it("completa volumen de la fuente inferior cuando la superior no lo informa (Primary)", () => {
     const primary = normalizePrimaryQuote("AL30", {
       marketData: { BI: [{ price: 71.9, size: 100 }], OF: [{ price: 72.1, size: 50 }], LA: { price: 72 } },
-    });
+    }, "OPEN");
     expect(primary?.isStaleOrIlliquid).toBe(true);
     const merged = mergeProviderQuotes([
       { source: "PRIMARY", quotes: primary ? { AL30: primary } : {} },

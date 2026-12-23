@@ -16,7 +16,7 @@ export function isZeroCouponFixed(bond: BondCatalogItem): boolean {
 /**
  * Precio y peso de liquidez de un bono para ajustar curvas de mercado.
  *
- * - Con libro de dos puntas sano (bid ≤ ask) se usa la punta pedida o el mid.
+ * - Con libro de dos puntas sano (bid ≤ ask) se usa la punta pedida o el mid (`computeQuoteMid`).
  * - Sin libro, solo se acepta el último si hubo volumen hoy: un `last` sin
  *   operaciones es el cierre de otra rueda y no debe mover la curva.
  * - El peso es el monto operado (VN × precio / 100), crudo: fitYieldCurve ya
@@ -32,7 +32,7 @@ export function curveSamplePrice(
   const twoSided = bid !== null && ask !== null && bid > 0 && ask > 0 && ask >= bid;
   let price: number | null = null;
   if (twoSided) {
-    price = priceMode === "bid" ? bid : priceMode === "ask" ? ask : (bid + ask) / 2;
+    price = priceMode === "bid" ? bid : priceMode === "ask" ? ask : (quote.mid ?? (bid + ask) / 2);
   } else if (volume > 0 && quote.last !== null && quote.last > 0) {
     price = quote.last;
   }

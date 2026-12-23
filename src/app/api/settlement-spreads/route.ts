@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { computeQuoteMid, hasTwoSidedBook } from "@/lib/quoteMid";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
-import { isTradingOnlyDay } from "@/lib/calendarAR";
+import { getMarketSessionAR, isTradingOnlyDay } from "@/lib/calendarAR";
 import { isIolLive } from "@/lib/iolClient";
 import { fetchIolBook } from "@/lib/iolQuotes";
 import { fetchPrimaryMarketData } from "@/lib/primaryClient";
@@ -51,7 +51,7 @@ function buildLeg(
   last: number | null
 ): SettlementLegQuote | null {
   if (bid === null && ask === null && last === null) return null;
-  const mid = computeQuoteMid(bid, ask, last);
+  const mid = computeQuoteMid(bid, ask, last, getMarketSessionAR(new Date()));
   return { bid, ask, last, mid };
 }
 

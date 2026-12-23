@@ -18,7 +18,7 @@ import {
 } from "@/engine/dcfEngine";
 import { buildHistoryPayload, inferLastPaymentDate } from "@/engine/historyEngine";
 import { fetchLiveMacro } from "@/lib/bcraMacro";
-import { getLatestSessionISO } from "@/lib/calendarAR";
+import { getLatestSessionISO, getMarketSessionAR } from "@/lib/calendarAR";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import { buildFxHistory } from "@/lib/historyBackfill";
 import {
@@ -67,6 +67,7 @@ async function fetchLiveQuotes(): Promise<Record<string, MarketQuote>> {
       }).then((r) => (r.ok ? r.json() : []))
     )
   );
+  const session = getMarketSessionAR(new Date());
   const quotes: Record<string, MarketQuote> = {};
   for (const res of results) {
     if (res.status !== "fulfilled" || !Array.isArray(res.value)) continue;
@@ -81,7 +82,7 @@ async function fetchLiveQuotes(): Promise<Record<string, MarketQuote>> {
         bid,
         ask,
         last,
-        mid: computeQuoteMid(bid, ask, last),
+        mid: computeQuoteMid(bid, ask, last, session),
         bidSize: null,
         askSize: null,
         volume: posOrNull(raw.v),
