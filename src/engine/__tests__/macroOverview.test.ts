@@ -1,0 +1,264 @@
+import { describe, expect, it } from "vitest";
+import remDefaults from "@/data/rem_defaults.json";
+import { MACRO_CATALOG, type MacroSeriesId } from "@/data/macro/catalog";
+import { buildInflationPath, compareFuturesWithBand, createBandProjector } from "@/engine/macro/bandProjection";
+import { buildExpectations } from "@/engine/macro/expectations";
+import { buildMarketRows, OVERVIEW_SERIES } from "@/engine/macro/overview";
+import { buildPanels } from "@/engine/macro/panels";
+import { latestSurprises } from "@/engine/macro/surprise";
+import { getLatestSessionISO } from "@/lib/calendarAR";
+import type { MacroPoint } from "@/types/macro";
+import type { MarketHistoryPoint, RofexFutureQuote } from "@/types/turbonos";
+import { loadMacroSeries, plain } from "./helpers/macroFixture";
+
+const TODAY = "2026-12-22";
+const series = loadMacroSeries();
+const empty = Object.fromEntries(MACRO_CATALOG.map(({ id }) => [id, []])) as unknown as typeof series;
+const without = (...ids: MacroSeriesId[]) => ({ ...series, ...Object.fromEntries(ids.map((id) => [id, []])) }) as typeof series;
+const NO_FX = { mep: null, ccl: null, mepPctChange: null, cclPctChange: null };
+
+/** Cierres reales del MEP y el CCL con AL30 (Data912). La caución es inventada: no hay historia. */
+const HISTORY: MarketHistoryPoint[] = [
+  { date: "2026-12-18", mep: 1662.9063, ccl: 1746.3855, caucion1dTna: 22 },
+  { date: "2026-12-21", mep: 1670.9482, ccl: 1763.9083, caucion1dTna: null },
+  { date: "2026-12-22", mep: 1664.2185, ccl: 1753.0252, caucion1dTna: 21.5 },
+];
+
+describe("tabla de mercado", () => {
+  const build = (overrides: Partial<Parameters<typeof buildMarketRows>[0]> = {}) =>
+    buildMarketRows({
+      series,
+      todayISO: TODAY,
+      session: { date: TODAY, open: false },
+      fx: { mep: 1664.2185, ccl: 1753.0252, mepPctChange: -0.4, cclPctChange: -0.62 },
+      history: HISTORY,
+      caucion: { days: 1, tna: 21, when: "22/12, IOL", date: TODAY },
+      liveCountryRiskBps: null,
+      ...overrides,
+    });
+  const row = (id: string, overrides: Parameters<typeof build>[0] = {}) => build(overrides).find((r) => r.id === id)!;
+
+  it("muestra nivel y cambios del 22 de diciembre de 2026", () => {
+    const moves = (r: ReturnType<typeof row>) => ([1, 5, 20] as const).map((n) => (r.moves[n] ? plain(r.moves[n].text) : null));
+    expect(build().map((r) => [r.id, r.value, ...moves(r), r.when])).toEqual([
+      ["dolar", "1.627,71", "-0,01%", "-0,02%", "+4,14%", "22/12"],
+      ["techo", "24,1%", "+0,1 pp", "+0,6 pp", "-2,3 pp", "22/12"],
+      ["mep", "1.664,22", "-0,40%", null, null, "22/12"],
+      ["ccl", "1.753,03", "-0,62%", null, null, "22/12"],
+      ["brecha", "7,7%", "-0,7 pp", null, null, "22/12"],
+      ["caucion", "21,0%", "-1,0 pp", null, null, "22/12"],
+      ["baibar", "22,6%", "+0,3 pp", "-1,5 pp", "+2,1 pp", "21/12"],
+      ["tamar", "24,9%", "+0,4 pp", "-0,4 pp", "+1,5 pp", "21/12"],
+      ["riesgo", "785", "-20", "-186", "-250", "21/12"],
+      ["reservas", "51.833", "+256", "+2.145", "+2.092", "18/12"],
+    ]);
+  });
+
+  it("ubica cada nivel en su rango de 12 meses, y sin historia no inventa uno", () => {
+    expect(row("riesgo").range).toMatchObject({ min: "402", max: "1.094" });
+    expect(row("riesgo").range!.position).toBeCloseTo((785 - 402) / (1094 - 402), 2);
+    expect(row("mep").range).toBeNull();
+  });
+
+  it("resalta un cambio sólo si supera al 95% de los del último año", () => {
+    const unusual = build().flatMap((r) => ([1, 5, 20] as const).filter((n) => r.moves[n]?.unusual).map((n) => `${r.id} ${n}`));
+    expect(unusual).toEqual(["riesgo 5", "reservas 5"]);
+    // Contado a mano: cuántos cambios de 5 ruedas del último año fueron más grandes que el de ahora.
+    const year = series["riesgo-pais"].filter(([date]) => date >= "2025-12-21");
+    const sizes = year.slice(5).map(([, v], i) => Math.abs(v - year[i][1]));
+    expect(sizes.filter((s) => s >= 186).length / sizes.length).toBeLessThan(0.05);
+  });
+
+  it("en rueda, el precio en vivo reemplaza al cierre guardado de ese día y se compara con el anterior", () => {
+    const live = { fx: { ...NO_FX, mep: 1700, mepPctChange: null }, session: { date: TODAY, open: true } };
+    expect(row("mep", live)).toMatchObject({ value: "1.700,00", when: "En vivo" });
+    expect(row("mep", live).moves[1]!.text).toBe("+1,74%");
+    // Sin precio en vivo queda el último cierre guardado, con su fecha.
+    expect(row("mep", { fx: NO_FX })).toMatchObject({ value: "1.664,22", when: "22/12" });
+  });
+
+  it("sin caución a 1 día nombra el plazo que cotiza y no la compara con cierres de otro plazo", () => {
+    const caucion = row("caucion", { caucion: { days: 7, tna: 20, when: "ArgentinaDatos", date: null } });
+    expect(caucion).toMatchObject({ label: "Caución a 7 días", value: "20,0%", note: "No hay a 1 día", when: "Sin fecha", range: null });
+    expect(Object.values(caucion.moves)).toEqual([null, null, null]);
+  });
+
+  it("la estimación en vivo del riesgo país va al lado del dato publicado, sin mezclarse", () => {
+    expect(row("riesgo", { liveCountryRiskBps: 771.6 })).toMatchObject({ value: "785", note: "Estimado en vivo: 772", when: "21/12" });
+  });
+
+  it("sin datos quedan los mismos renglones, y cada uno dice que falta", () => {
+    const rows = build({ series: empty, fx: NO_FX, history: [], caucion: null });
+    expect(rows.map((r) => r.id)).toEqual(build().map((r) => r.id));
+    for (const r of rows) expect(r, r.id).toMatchObject({ value: null, range: null, when: "Sin dato", delayed: false });
+  });
+
+  it("marca el renglón que se apoya en un dato demorado", () => {
+    expect(build({ todayISO: "2026-12-30" }).filter((r) => r.delayed).map((r) => r.id)).toContain("reservas");
+    expect(build().every((r) => !r.delayed)).toBe(true);
+  });
+});
+
+describe("qué descuenta el mercado, mes a mes", () => {
+  const future = (maturityDate: string, settlement: number): RofexFutureQuote => ({
+    symbol: maturityDate,
+    maturityDate,
+    settlement,
+    bid: null,
+    ask: null,
+    last: settlement,
+  });
+  /** Curva de prueba: 2% por mes parejo. */
+  const flat = { discountAt: (days: number) => Math.pow(1.02, -days / (365 / 12)), untilDays: 120 };
+  const build = (overrides: Partial<Parameters<typeof buildExpectations>[0]> = {}) =>
+    buildExpectations({
+      fromMonth: "2026-12",
+      months: 6,
+      series,
+      marketInflation: [{ month: "2026-12", inflationMonthlyPct: 1.5 }],
+      futures: [future("2026-12-30", 1629), future("2027-01-29", 1663), future("2027-02-26", 1694), future("2027-04-30", 1763)],
+      settlementISO: "2026-12-23",
+      curve: flat,
+      inflationFor: buildInflationPath({ published: series["inflacion-mensual"], market: null, rem: remDefaults.monthly }),
+      ...overrides,
+    });
+
+  it("mide el dólar entre un vencimiento y el siguiente", () => {
+    const months = build();
+    expect(months.map((m) => m.month)).toEqual(["2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05"]);
+    // A siete días del vencimiento, llevarlo a un mes no dice nada.
+    expect(months[0].dollar).toBeNull();
+    expect(months[1].dollar).toBeCloseTo((Math.pow(1663 / 1629, 365 / 12 / 30) - 1) * 100, 8);
+    expect(months[2].dollar).toBeCloseTo((Math.pow(1694 / 1663, 365 / 12 / 28) - 1) * 100, 8);
+    // Sin contrato de marzo no hay dato de marzo.
+    expect(months[3].dollar).toBeNull();
+  });
+
+  it("mide la tasa fija en los mismos días que el dólar, y sólo donde llegan las Lecaps", () => {
+    const months = build();
+    expect(months[1].fixedRate).toBeCloseTo(2, 8);
+    expect(months[2].fixedRate).toBeCloseTo(2, 8);
+    // El contrato de abril vence a 128 días y la curva llega a 120.
+    expect(months[4].dollar).not.toBeNull();
+    expect(months[4].fixedRate).toBeNull();
+    expect(months[1].dollarRate).toBeCloseTo((1.02 / (1 + months[1].dollar! / 100) - 1) * 100, 8);
+    expect(months[1].realRate).toBeCloseTo((1.02 / (1 + months[1].remInflation! / 100) - 1) * 100, 8);
+    for (const m of build({ curve: null })) expect([m.fixedRate, m.realRate, m.dollarRate]).toEqual([null, null, null]);
+  });
+
+  it("el techo sube con la inflación de dos meses antes, y avisa si es estimada", () => {
+    expect(build().slice(0, 3).map((m) => m.ceiling)).toEqual([
+      { pct: 2.2, estimated: false },
+      { pct: 1.5, estimated: false },
+      { pct: expect.any(Number), estimated: true },
+    ]);
+  });
+
+  it("sin fuentes queda vacío y no en cero", () => {
+    const months = build({ series: empty, futures: [], marketInflation: null, curve: null, inflationFor: () => null });
+    for (const { month, ...rest } of months) expect(Object.values(rest).every((v) => v === null), month).toBe(true);
+  });
+});
+
+describe("paneles por tema", () => {
+  const FUTURES = [
+    { symbol: "DLR012027", maturityDate: "2027-01-29", settlement: 1663 },
+    { symbol: "DLR022027", maturityDate: "2027-02-26", settlement: 1694 },
+  ];
+  const panelsOf = (from: typeof series, overrides: Partial<Parameters<typeof buildPanels>[0]> = {}) => {
+    const band = createBandProjector({
+      floor: from["banda-piso"],
+      ceiling: from["banda-techo"],
+      inflationFor: buildInflationPath({ published: from["inflacion-mensual"], market: null, rem: remDefaults.monthly }),
+    });
+    return buildPanels({
+      series: from,
+      todayISO: TODAY,
+      band,
+      futures: band ? compareFuturesWithBand(FUTURES, band) : [],
+      liveCountryRiskBps: null,
+      ...overrides,
+    });
+  };
+  const text = (panel: ReturnType<typeof panelsOf>["dolar"]) => panel.figures.map((f) => plain(`${f.label}: ${f.value} (${f.hint})`));
+
+  it("da los números del 22 de diciembre de 2026", () => {
+    const panels = panelsOf(series);
+    expect(text(panels.dolar)).toEqual([
+      "Techo: $ 2.020,08 (A 24,1%)",
+      "Piso: $ 687,50 (A 57,8%)",
+      "Futuro más cerca del techo: Ene 27 (A 24,0%)",
+    ]);
+    expect(text(panels.inflacion)).toEqual(["General: 1,5% (REM: 1,8%)", "Núcleo: 1,4% (REM: 1,8%)", "En 12 meses: 31,9% (REM a 12 meses: 23,5%)"]);
+    expect(text(panels.reservas)).toEqual([
+      "Por día, 20 ruedas: US$ 38,4 M (En 12 meses: 71,4)",
+      "En dic 26: US$ 507 M (Nov 26: 518)",
+      "En 12 meses: US$ 17.002 M (Reservas: +9.351)",
+    ]);
+    expect(text(panels.liquidez)).toEqual([
+      "Pesos en el BCRA: $ 1,81 bill. (3,5% de la base)",
+      "BAIBAR menos TAMAR: -2,3 pp (22,6% y 24,9%)",
+      "Depósitos en US$: US$ 44.889 M (+1.950 en 20 ruedas)",
+    ]);
+    expect(text(panels.comercio)).toEqual([
+      "Saldo: US$ 3.259 M (Un año antes: 2.535)",
+      "Exportaciones: US$ 9.202 M (+13,1% en 12 meses)",
+      "Importaciones: US$ 5.943 M (+6,2% en 12 meses)",
+    ]);
+    expect(panels.actividad.figures.slice(0, 2).map((f) => f.value)).toEqual(["0,0%", "-1,8%"]);
+    expect(text(panels.riesgo)).toEqual(["Último: 785 ()", "Mínimo, 12 meses: 402 (10/07)", "Máximo, 12 meses: 1.094 (24/11)"]);
+    expect(Object.values(panels).every((p) => !p.delayed)).toBe(true);
+  });
+
+  it("si se cae una serie, sólo falta su panel", () => {
+    const missing = (from: typeof series) => Object.entries(panelsOf(from)).flatMap(([id, p]) => (p.figures.length === 0 ? [id] : []));
+    expect(missing(without("compras-bcra", "riesgo-pais"))).toEqual(["reservas", "riesgo"]);
+    expect(missing(without("banda-techo"))).toEqual(["dolar"]);
+    expect(missing(empty)).toEqual(["dolar", "inflacion", "reservas", "liquidez", "comercio", "actividad", "riesgo"]);
+  });
+
+  it("un saldo negativo lleva el signo adelante del símbolo", () => {
+    const deficit = { ...series, "saldo-comercial": [["2026-11-30", -412.3]] as MacroPoint[] };
+    expect(plain(panelsOf(deficit).comercio.figures[0].value)).toBe("-US$ 412 M");
+  });
+
+  it("avisa si el dato principal tendría que haber salido", () => {
+    const late = (calendar: Parameters<typeof buildPanels>[0]["calendar"]) =>
+      Object.entries(panelsOf(series, { todayISO: "2026-12-30", calendar })).flatMap(([id, p]) => (p.delayed ? [id] : []));
+    expect(late([])).toContain("reservas");
+    expect(late([])).not.toContain("inflacion");
+    expect(late([{ release: "ipc", date: "2026-12-29", time: "16:00", period: "2026-12" }])).toContain("inflacion");
+  });
+
+  it("la lista de series que se controlan cubre todo lo que usa la pantalla general", () => {
+    const used = new Set<MacroSeriesId>(OVERVIEW_SERIES);
+    const only = Object.fromEntries(MACRO_CATALOG.map(({ id }) => [id, used.has(id) ? series[id] : []])) as unknown as typeof series;
+    const rows = (from: typeof series) =>
+      buildMarketRows({ series: from, todayISO: TODAY, session: { date: TODAY, open: false }, fx: NO_FX, history: HISTORY, caucion: null, liveCountryRiskBps: null });
+    expect([panelsOf(only), rows(only)]).toEqual([panelsOf(series), rows(series)]);
+    for (const id of OVERVIEW_SERIES) expect([panelsOf(without(id)), rows(without(id))], id).not.toEqual([panelsOf(series), rows(series)]);
+  });
+});
+
+describe("últimos datos contra el REM", () => {
+  it("trae el último mes de cada dato, y saltea el que no se puede comparar", () => {
+    expect(latestSurprises(series).map((r) => [r.id, r.surprise.actual, r.surprise.expected])).toEqual([
+      ["inflacion", 1.5, 1.8],
+      ["nucleo", 1.4, 1.75],
+      ["exportaciones", 9201.86, 9046.5],
+      ["importaciones", 5943.01, 6202.2877],
+    ]);
+    expect(latestSurprises(without("ipc-nucleo", "rem-importaciones")).map((r) => r.id)).toEqual(["inflacion", "exportaciones"]);
+  });
+});
+
+describe("rueda de los últimos precios", () => {
+  const at = (iso: string) => getLatestSessionISO(new Date(iso));
+  it("antes de abrir y en los días sin rueda es la hábil anterior", () => {
+    expect(at("2026-12-23T02:30:00Z")).toBe("2026-12-22"); // 23:30 del 22
+    expect(at("2026-12-23T13:59:00Z")).toBe("2026-12-22"); // 10:59
+    expect(at("2026-12-23T14:00:00Z")).toBe("2026-12-23"); // 11:00
+    expect(at("2026-12-23T23:00:00Z")).toBe("2026-12-23"); // cerrado, pero ya hubo rueda
+    expect(at("2026-12-27T18:00:00Z")).toBe("2026-12-23"); // domingo: el 24 y el 25 no hay rueda
+  });
+});

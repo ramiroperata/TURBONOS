@@ -509,3 +509,11 @@ export function getMarketSessionAR(now: Date): MarketSessionAR {
   const minutes = ba.getUTCHours() * 60 + ba.getUTCMinutes();
   return minutes >= MARKET_OPEN_MINUTES_AR && minutes < MARKET_CLOSE_MINUTES_AR ? "OPEN" : "CLOSED";
 }
+
+/** Rueda a la que corresponden los últimos precios: hoy desde que abre; antes, la hábil anterior. */
+export function getLatestSessionISO(now: Date): string {
+  const ba = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+  const iso = ba.toISOString().slice(0, 10);
+  const opened = ba.getUTCHours() * 60 + ba.getUTCMinutes() >= MARKET_OPEN_MINUTES_AR;
+  return isArgBusinessDay(iso) && opened ? iso : subArgBusinessDays(iso, 1);
+}
