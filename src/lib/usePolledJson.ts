@@ -6,6 +6,8 @@ import { createPoller, fetchJson, type Poller } from "@/lib/poller";
 interface UsePolledJsonOptions<T> {
   /** null = una sola consulta al montar. */
   intervalMs: number | null;
+  /** Esperas entre un pedido que falló y el siguiente. Constante: se lee al montar. */
+  retryMs?: readonly number[];
   onData: (data: T) => void;
   onError?: (err: unknown) => void;
   onSettled?: () => void;
@@ -18,7 +20,7 @@ interface UsePolledJsonOptions<T> {
  */
 export function usePolledJson<T>(
   url: string,
-  { intervalMs, onData, onError, onSettled, init }: UsePolledJsonOptions<T>
+  { intervalMs, retryMs, onData, onError, onSettled, init }: UsePolledJsonOptions<T>
 ): { refresh: () => Promise<void> } {
   const cbRef = useRef({ onData, onError, onSettled, init });
   useEffect(() => {
@@ -33,6 +35,7 @@ export function usePolledJson<T>(
       onError: (e) => cbRef.current.onError?.(e),
       onSettled: () => cbRef.current.onSettled?.(),
       intervalMs,
+      retryMs,
       isVisible: () => document.visibilityState !== "hidden",
     });
     pollerRef.current = poller;
@@ -44,7 +47,7 @@ export function usePolledJson<T>(
       poller.stop();
       if (pollerRef.current === poller) pollerRef.current = null;
     };
-  }, [url, intervalMs]);
+  }, [url, intervalMs, retryMs]);
 
   const refresh = useCallback(
     () => pollerRef.current?.refresh() ?? Promise.resolve(),

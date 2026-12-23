@@ -48,6 +48,8 @@ export interface OverviewPanelProps {
   isLoading: boolean;
   /** Qué falla: la última actualización o alguna fuente de los indicadores. */
   notice: string | null;
+  /** Falló la última actualización: lo que se ve es de `updatedAt`. */
+  isStale: boolean;
   onRefresh: () => void;
   onOpen: (topic: MacroTopicId, cardId?: string) => void;
 }
@@ -125,7 +127,7 @@ export function OverviewPanel(props: OverviewPanelProps) {
   );
 }
 
-function Header({ statuses, updatedAt, isLoading, onRefresh, onOpen }: OverviewPanelProps) {
+function Header({ statuses, updatedAt, isStale, isLoading, onRefresh, onOpen }: OverviewPanelProps) {
   const fresh = statuses.filter((s) => s.freshness.state === "al día").length;
   const allFresh = fresh === statuses.length;
   return (
@@ -137,9 +139,9 @@ function Header({ statuses, updatedAt, isLoading, onRefresh, onOpen }: OverviewP
         <button type="button" onClick={() => onOpen("series")} className={`inline-flex min-h-8 items-center gap-2 px-2.5 ${BUTTON}`}>
           <span
             aria-hidden
-            className={`h-2 w-2 rounded-full ${allFresh ? "bg-[var(--signal-pos)]" : fresh > 0 ? "bg-[var(--signal-warn)]" : "bg-[var(--signal-neg)]"}`}
+            className={`h-2 w-2 rounded-full ${allFresh && !isStale ? "bg-[var(--signal-pos)]" : fresh > 0 ? "bg-[var(--signal-warn)]" : "bg-[var(--signal-neg)]"}`}
           />
-          {allFresh ? `${statuses.length} series al día` : `${fresh} de ${statuses.length} series al día`}
+          {isStale ? `Datos del ${formatDateTimeAR(updatedAt)}` : allFresh ? `${statuses.length} series al día` : `${fresh} de ${statuses.length} series al día`}
         </button>
         <button
           type="button"

@@ -234,6 +234,18 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
+/* Con un enlace a otra vista, tapa el Monitoreo que manda el servidor hasta que se lee la URL (BootScreen). */
+[data-booting] .turbonos-shell main > * {
+  display: none;
+}
+
+[data-booting] .turbonos-shell main::before {
+  content: "";
+  height: 20rem;
+  border-radius: 0.75rem;
+  background: var(--surface-panel);
+}
+
 /* Subtle horizontal scrollbar for dense ribbons and 12-month macro matrix */
 .macro-scroll::-webkit-scrollbar {
   height: 5px;

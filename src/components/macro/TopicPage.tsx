@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { SourceIssue } from "@/components/macro/parts";
 import { MACRO_TOPICS, type MacroTopicId } from "@/components/macro/sections";
 
@@ -23,10 +23,21 @@ export function TopicPage({
   onOpen: (topic: MacroTopicId) => void;
   children: ReactNode;
 }) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Con el buscador o un panel abierto, o escribiendo, Escape es de eso.
+      const isTyping = event.target instanceof Element && event.target.closest("input, select, textarea") !== null;
+      if (!isTyping && !document.querySelector('[role="dialog"]')) onBack();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onBack]);
+
   return (
     <section aria-labelledby="macro-tema-titulo" className="min-w-0">
       <div className="sticky top-[var(--app-header-height,3rem)] z-20 -mx-4 mb-2 flex items-center gap-3 bg-[var(--surface-canvas)] px-4 py-2 sm:-mx-6 sm:px-6">
-        <button type="button" onClick={onBack} title="Volver al monitoreo general" className={`${BUTTON} shrink-0 gap-1.5 pl-2 pr-3`}>
+        <button type="button" onClick={onBack} title="Volver al monitoreo general (Escape)" className={`${BUTTON} shrink-0 gap-1.5 pl-2 pr-3`}>
           <ArrowLeft aria-hidden className="h-4 w-4" />
           Volver
         </button>

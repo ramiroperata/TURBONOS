@@ -114,6 +114,10 @@ export interface CountryRiskEstimate {
   members: Array<{ ticker: string; zSpreadBps: number; weightPct: number }>;
 }
 
+/** La estimación en vivo vale hasta que se publica el riesgo país de esa misma rueda. */
+export const liveUntilPublished = (bps: number | null, sessionISO: string, publishedISO: string | null) =>
+  sessionISO > (publishedISO ?? "") ? bps : null;
+
 /** Con menos Globales que estos, un solo precio malo mueve el promedio: no se estima. */
 const MIN_COUNTRY_RISK_MEMBERS = 3;
 

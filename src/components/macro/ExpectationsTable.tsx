@@ -102,7 +102,8 @@ export function ExpectationsTable({
         </tbody>
       </table>
       <p className="mt-auto pt-3 text-xs leading-snug text-[var(--ink-secondary)]">
-        Los futuros y la tasa fija van de un vencimiento al siguiente; a menos de 10 días no se miden. {futuresNote} La tasa fija sale de la
+        La inflación y el techo son del mes calendario. Los futuros y la tasa fija van de un vencimiento al siguiente, llevados a un mes de
+        30,4 días; a menos de 10 días no se miden. La tasa real descuenta el REM de esos mismos días. {futuresNote} La tasa fija sale de la
         curva ajustada a las Lecaps. El techo sube con la inflación de dos meses antes: ≈ donde todavía no salió.
       </p>
     </OverviewCard>

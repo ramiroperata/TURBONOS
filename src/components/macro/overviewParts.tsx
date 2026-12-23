@@ -1,8 +1,17 @@
 "use client";
 
-import { type ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { SourceIssue } from "@/components/macro/parts";
+
+/**
+ * Para una superficie que se puede tocar entera. Arrastrar para copiar un número también termina en
+ * un clic: en ese caso no abre nada. Con el teclado (`detail` en 0) no hay arrastre.
+ */
+export const openUnlessSelecting = (open: () => void) => (event: MouseEvent) => {
+  if (event.detail > 0 && window.getSelection()?.toString()) return;
+  open();
+};
 
 /**
  * Panel del monitoreo general. Con `onOpen`, toda la superficie abre el detalle del tema; el título
@@ -28,7 +37,7 @@ export function OverviewCard({
   return (
     <section
       aria-labelledby={`${id}-titulo`}
-      onClick={onOpen}
+      onClick={onOpen && openUnlessSelecting(onOpen)}
       className={`flex min-w-0 flex-col rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5 shadow-[var(--shadow-card)] ${
         onOpen ? "group cursor-pointer transition-colors hover:border-[var(--border-strong)]" : ""
       } ${className}`}

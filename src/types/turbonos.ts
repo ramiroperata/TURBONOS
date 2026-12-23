@@ -1528,7 +1528,8 @@ export interface CaucionRates {
   source: "iol" | "argentinadatos" | "estimated";
   /**
    * El plazo más corto con cotización, para mostrarlo con su nombre: si no hay de 1 día, `d1Tna`
-   * se completa con otro plazo. null si las tasas son estimadas.
+   * se completa con otro plazo. `date` es su rueda. null si las tasas son estimadas o si la fuente
+   * trae puntas de una rueda que todavía no abrió.
    */
   shortest: { days: 1 | 7 | 30; tna: number; date: string | null } | null;
 }

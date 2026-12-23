@@ -18,6 +18,7 @@ import {
   Y_AXIS_PROPS,
 } from "@/components/macro/parts";
 import { buildMoneyMix, readMoneyMix, type MoneyMix } from "@/engine/macro/moneyMix";
+import { closesMonth } from "@/engine/macro/months";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMacroValue, formatMonthName, signedText } from "@/lib/macro/formatMacro";
@@ -35,7 +36,7 @@ const PARTS = [
 export function MoneyMixCard({ series, issue, className }: { series: MacroSeriesPoints; issue: string | null; className?: string }) {
   const [showTable, setShowTable] = useState(false);
   const rows = buildMoneyMix(series);
-  const reading = readMoneyMix(rows, series["ipc-indice"]);
+  const reading = readMoneyMix(rows, series);
   if (!reading || rows.length < 2) {
     return (
       <MacroCard id="macro-composicion" title={TITLE} note="Agregados monetarios del BCRA." issue={issue} className={className}>
@@ -44,6 +45,7 @@ export function MoneyMixCard({ series, issue, className }: { series: MacroSeries
     );
   }
   const { last, yearAgo, real } = reading;
+  const isPartial = !closesMonth(last.until);
   return (
     <MacroCard
       id="macro-composicion"
@@ -57,7 +59,7 @@ export function MoneyMixCard({ series, issue, className }: { series: MacroSeries
           {
             label: `Índice, ${formatMonthName(last.date)}`,
             value: share(last.index),
-            ...(yearAgo ? { hint: `Un año antes: ${share(yearAgo.index)}` } : {}),
+            ...(yearAgo ? { hint: `Un año antes${isPartial ? `, al ${formatDayMonth(yearAgo.until)}` : ""}: ${share(yearAgo.index)}` } : {}),
           },
           { label: "M3 privado", value: formatMacroValue(last.total, "ARS_M", { short: true }) },
           ...(real
@@ -84,7 +86,7 @@ export function MoneyMixCard({ series, issue, className }: { series: MacroSeries
       <TableToggle shown={showTable} onToggle={() => setShowTable((v) => !v)} />
       <p className="mt-2 text-[13px] leading-snug text-[var(--ink-secondary)]">
         Para gastar son los billetes en la calle, las cuentas corrientes y las cajas de ahorro sin las remuneradas de empresas. En diciembre
-        suele subir por el aguinaldo: por eso se compara contra el mismo mes del año anterior.
+        suele subir por el aguinaldo: por eso se compara contra el mismo mes del año anterior, y si está en curso, hasta el mismo día.
       </p>
     </MacroCard>
   );

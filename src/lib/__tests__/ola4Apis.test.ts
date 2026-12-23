@@ -105,6 +105,39 @@ describe("poller ordenado", () => {
   });
 });
 
+describe("reintentos del poller", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("después de una falla prueba a los plazos pedidos, y al agotarlos espera el intervalo", async () => {
+    vi.useFakeTimers();
+    const at: number[] = [];
+    let isDown = true;
+    const start = Date.now();
+    const poller = createPoller<number>({
+      fetcher: () => {
+        at.push((Date.now() - start) / 1000);
+        return isDown ? Promise.reject(new Error("caída")) : Promise.resolve(1);
+      },
+      onData: () => {},
+      intervalMs: 300_000,
+      retryMs: [15_000, 30_000, 60_000],
+    });
+    poller.start();
+    await vi.advanceTimersByTimeAsync(299_000);
+    expect(at).toEqual([0, 15, 45, 105]);
+    isDown = false;
+    await vi.advanceTimersByTimeAsync(301_000);
+    expect(at).toEqual([0, 15, 45, 105, 300, 600]);
+    // Una respuesta buena vuelve a habilitar los reintentos.
+    isDown = true;
+    await vi.advanceTimersByTimeAsync(316_000);
+    expect(at.slice(6)).toEqual([900, 915]);
+    poller.stop();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(at).toHaveLength(8);
+  });
+});
+
 describe("poller ante 429", () => {
   it("respeta Retry-After antes del próximo poll y conserva los últimos datos", async () => {
     let ticks: Array<() => void> = [];
