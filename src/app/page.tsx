@@ -1,13 +1,13 @@
 import remDefaultsData from "@/data/rem_defaults.json";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import type { BondsCatalogFile, RemDefaults } from "@/types/turbonos";
-import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
+import { getLatestSessionISO } from "@/lib/calendarAR";
 import { TurbonosApp } from "@/components/TurbonosApp";
 
 export default function HomePage() {
   const remDefaults = remDefaultsData as RemDefaults;
   const catalogFile = bondsCatalogData as BondsCatalogFile;
-  const initialValuationDateISO = getTodayBuenosAiresISO();
+  const initialValuationDateISO = getLatestSessionISO(new Date());
 
   return (
     <TurbonosApp

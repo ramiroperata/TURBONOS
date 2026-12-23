@@ -18,6 +18,7 @@ import {
 } from "@/engine/dcfEngine";
 import { buildHistoryPayload, inferLastPaymentDate } from "@/engine/historyEngine";
 import { fetchLiveMacro } from "@/lib/bcraMacro";
+import { getLatestSessionISO } from "@/lib/calendarAR";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import { buildFxHistory } from "@/lib/historyBackfill";
 import {
@@ -237,12 +238,13 @@ async function handleGet(req: Request) {
     : undefined;
 
   const catalog = (bondsCatalogData as BondsCatalogFile).bonds;
-  const valuationDateISO = getTodayBuenosAiresISO();
+  const todayISO = getTodayBuenosAiresISO();
+  const valuationDateISO = getLatestSessionISO(new Date());
 
   const [stored, quotes, liveMacro] = await Promise.all([
     readStoredSnapshots(),
     fetchLiveQuotes(),
-    fetchLiveMacro(valuationDateISO),
+    fetchLiveMacro(todayISO),
   ]);
   // Mismo ancla macro en vivo que la app (CER/TAMAR/A3500 del BCRA)
   const rem = applyLiveMacroAnchor(
@@ -297,7 +299,7 @@ async function handleGet(req: Request) {
   );
   const [backfill, publicFx] = await Promise.all([
     covered ? null : buildBackfillSnapshots(valuations),
-    storedCoversFx(stored.snapshots, valuationDateISO) ? [] : fetchPublicFx(valuationDateISO),
+    storedCoversFx(stored.snapshots, todayISO) ? [] : fetchPublicFx(todayISO),
   ]);
   const mergedSnapshots = backfill === null ? stored.snapshots : mergeStoredWithBackfill(stored.snapshots, backfill);
 
