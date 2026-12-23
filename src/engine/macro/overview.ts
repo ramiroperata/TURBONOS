@@ -1,6 +1,7 @@
 import { getMacroSeriesDef, type MacroSeriesId } from "@/data/macro/catalog";
 import { assessFreshness } from "@/engine/macro/freshness";
-import { changeOverSessions, lastOnOrBefore, oneYearBefore } from "@/engine/macro/points";
+import { caucionLabel, type CaucionQuote } from "@/engine/macro/caucionQuote";
+import { changeOverSessions, lastOnOrBefore, oneYearBefore, sessionChanges } from "@/engine/macro/points";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMacroValue, NBSP, signedText } from "@/lib/macro/formatMacro";
@@ -22,18 +23,6 @@ const UNUSUAL_QUANTILE = 0.95;
 /** Un año tiene unas 240 ruedas: con menos que esto, ni el rango ni lo poco común son de 12 meses. */
 const MIN_HISTORY = 200;
 
-/** La caución más corta con cotización: no todas las noches hay a 1 día. */
-export interface CaucionQuote {
-  days: number;
-  /** TNA %. */
-  tna: number;
-  /** Fecha y fuente, ya escritas. */
-  when: string;
-  /** null si la fuente no la dice. */
-  date: string | null;
-}
-export const caucionLabel = (days: number) => `Caución a ${days} día${days === 1 ? "" : "s"}`;
-
 export interface MarketMove {
   text: string;
   unusual: boolean;
@@ -48,8 +37,11 @@ export interface MarketRow {
   /** null si falta el dato. */
   value: string | null;
   moves: Record<MoveSessions, MarketMove | null>;
-  /** Mínimo y máximo de 12 meses, y dónde está hoy: 0 en el mínimo y 1 en el máximo. */
-  range: { min: string; max: string; position: number } | null;
+  /**
+   * Mínimo y máximo de 12 meses, y qué porcentaje de esos días estuvo más abajo que hoy. Se mide en
+   * días y no en distancia: un solo salto estira el máximo y deja a todos los demás pegados al mínimo.
+   */
+  range: { min: string; max: string; percentile: number } | null;
   /** Fecha del dato, o "En vivo". */
   when: string;
   delayed: boolean;
@@ -119,7 +111,7 @@ const WHOLE: Measure = { value: whole, short: whole, change: difference, decimal
 
 /** Si un cambio de `sessions` ruedas supera al 95% de los del último año. */
 function isUnusual(year: readonly MacroPoint[], sessions: number, measure: Measure, change: number): boolean {
-  const sizes = year.slice(sessions).map(([, to], i) => Math.abs(measure.change(year[i][1], to)));
+  const sizes = sessionChanges(year, sessions).map(({ from, to }) => Math.abs(measure.change(from[1], to[1])));
   if (sizes.length < MIN_HISTORY) return false;
   const threshold = sizes.sort((a, b) => a - b)[Math.floor(UNUSUAL_QUANTILE * (sizes.length - 1))];
   return Math.abs(change) > threshold;
@@ -148,7 +140,11 @@ function describe(points: readonly MacroPoint[], measure: Measure): Pick<MarketR
     moves: { 1: move(1), 5: move(5), 20: move(20) },
     range:
       year.length >= MIN_HISTORY && max > min
-        ? { min: measure.short(min), max: measure.short(max), position: (last[1] - min) / (max - min) }
+        ? {
+            min: measure.short(min),
+            max: measure.short(max),
+            percentile: (values.filter((v) => v < last[1]).length / (values.length - 1)) * 100,
+          }
         : null,
   };
 }
@@ -186,9 +182,9 @@ export function buildMarketRows(input: {
   const ceilingNow = room.length > 0 ? ceilingAt(room[room.length - 1][0]) : null;
 
   /** Los cierres guardados y, al final, el precio de ahora en su rueda. */
-  const withLive = (key: "mep" | "ccl" | "caucion1dTna", live: number | null): MacroPoint[] => {
+  const withLive = (key: "mep" | "ccl" | "caucion1dTna", live: number | null, date = session.date): MacroPoint[] => {
     const closes = history.flatMap((h): MacroPoint[] => (h[key] === null ? [] : [[h.date, h[key]]]));
-    return live === null ? closes : [...closes.filter(([date]) => date < session.date), [session.date, live]];
+    return live === null ? closes : [...closes.filter(([day]) => day < date), [date, live]];
   };
   const market = (points: readonly MacroPoint[], live: boolean, measure: Measure) => {
     const last = points.at(-1);
@@ -212,7 +208,7 @@ export function buildMarketRows(input: {
     return then ? [[date, (value / then[1] - 1) * 100]] : [];
   });
   // Los cierres guardados son a 1 día: con otro plazo no se comparan.
-  const overnight = caucion?.days === 1 ? withLive("caucion1dTna", caucion.tna) : [];
+  const overnight = caucion?.days === 1 ? withLive("caucion1dTna", caucion.tna, caucion.date ?? undefined) : [];
 
   const fxGroup = "Dólar, en pesos" as const;
   const rates = "Tasas en pesos, TNA" as const;

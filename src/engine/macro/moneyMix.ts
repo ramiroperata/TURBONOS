@@ -1,4 +1,4 @@
-import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
+import { endOfMonthISO, sameCutISO, shiftMonth } from "@/engine/macro/months";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 
 /**
@@ -21,15 +21,15 @@ export interface MoneyMix {
   other: number;
 }
 
-/** Un punto por mes, con el promedio de los días en que están todas las series. */
-export function buildMoneyMix(series: MacroSeriesPoints): MoneyMix[] {
+/** Un punto por mes, con el promedio de los días en que están todas las series, hasta `untilISO`. */
+export function buildMoneyMix(series: MacroSeriesPoints, untilISO?: string): MoneyMix[] {
   const [deposits, transactional, term, indexed] = (["depositos-privados-pesos", "m2-transaccional", "plazo-fijo-privado", "plazo-fijo-uva"] as const).map(
     (id) => new Map(series[id])
   );
   const months = new Map<string, { days: number; until: string; total: number; transactional: number; term: number }>();
   for (const [date, cash] of series["billetes-publico"]) {
     const day = [deposits.get(date), transactional.get(date), term.get(date), indexed.get(date)];
-    if (day.some((v) => v === undefined)) continue;
+    if (day.some((v) => v === undefined) || (untilISO !== undefined && date > untilISO)) continue;
     const [all, liquid, fixed, uva] = day as number[];
     const sum = months.get(date.slice(0, 7)) ?? { days: 0, until: date, total: 0, transactional: 0, term: 0 };
     months.set(date.slice(0, 7), {
@@ -57,17 +57,20 @@ export function buildMoneyMix(series: MacroSeriesPoints): MoneyMix[] {
 
 export interface MoneyMixReading {
   last: MoneyMix;
-  /** El mismo mes del año anterior: en diciembre suele haber más pesos para gastar. */
+  /**
+   * El mismo mes del año anterior, y si el de ahora está en curso, hasta el mismo día: en diciembre los
+   * pesos para gastar suben con el aguinaldo.
+   */
   yearAgo: MoneyMix | null;
   /** Cambio en 12 meses descontada la inflación, en el último mes con IPC. */
   real: { date: string; transactional: number; total: number } | null;
 }
 
-export function readMoneyMix(rows: readonly MoneyMix[], ipc: MacroSeriesPoints["ipc-indice"]): MoneyMixReading | null {
+export function readMoneyMix(rows: readonly MoneyMix[], series: MacroSeriesPoints): MoneyMixReading | null {
   const last = rows.at(-1);
   if (!last) return null;
   const byDate = new Map(rows.map((r) => [r.date, r]));
-  const prices = new Map(ipc);
+  const prices = new Map(series["ipc-indice"]);
   const before = (date: string) => endOfMonthISO(shiftMonth(date.slice(0, 7), -12));
   const real = [...rows].reverse().flatMap((now) => {
     const then = byDate.get(before(now.date));
@@ -76,5 +79,7 @@ export function readMoneyMix(rows: readonly MoneyMix[], ipc: MacroSeriesPoints["
     const change = (key: "transactional" | "total") => (now[key] / then[key] / (to / from) - 1) * 100;
     return [{ date: now.date, transactional: change("transactional"), total: change("total") }];
   })[0];
-  return { last, yearAgo: byDate.get(before(last.date)) ?? null, real: real ?? null };
+  const cut = sameCutISO(last.until, before(last.date).slice(0, 7));
+  const yearAgo = buildMoneyMix(series, cut).find((r) => r.date === before(last.date));
+  return { last, yearAgo: yearAgo ?? null, real: real ?? null };
 }

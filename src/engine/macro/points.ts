@@ -1,4 +1,5 @@
 import { endOfMonthISO } from "@/engine/macro/months";
+import { isArgBusinessDay, subArgBusinessDays } from "@/lib/calendarAR";
 import type { MacroPoint } from "@/types/macro";
 
 /** Último punto con fecha ≤ `dateISO`. */
@@ -28,11 +29,24 @@ export interface SessionChange {
   change: number;
 }
 
-/** Cambio entre el último dato y el de `sessions` ruedas antes. null si la historia no alcanza. */
+function changeUntil(points: readonly MacroPoint[], to: MacroPoint, sessions: number): SessionChange | null {
+  const from = lastOnOrBefore(points, subArgBusinessDays(to[0], sessions));
+  return from && { from, to, change: to[1] - from[1] };
+}
+
+/**
+ * Cambio entre el último dato y el que regía `sessions` ruedas de Buenos Aires antes. null si la historia
+ * no alcanza. Se cuentan ruedas y no datos: el riesgo país sale también en los feriados argentinos, y
+ * contando datos su mes sería más corto que el del dólar.
+ */
 export function changeOverSessions(points: readonly MacroPoint[], sessions: number): SessionChange | null {
   const to = points.at(-1);
-  const from = points.at(-1 - sessions);
-  return to && from ? { from, to, change: to[1] - from[1] } : null;
+  return to ? changeUntil(points, to, sessions) : null;
+}
+
+/** El mismo cambio, medido en cada rueda de la serie. */
+export function sessionChanges(points: readonly MacroPoint[], sessions: number): SessionChange[] {
+  return points.flatMap((to) => (isArgBusinessDay(to[0]) ? (changeUntil(points, to, sessions) ?? []) : []));
 }
 
 /** Suma un dato que otra consulta trajo antes. No pisa lo que la serie ya tiene. */

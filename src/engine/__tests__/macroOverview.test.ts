@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import remDefaults from "@/data/rem_defaults.json";
 import { MACRO_CATALOG, type MacroSeriesId } from "@/data/macro/catalog";
 import { buildInflationPath, compareFuturesWithBand, createBandProjector } from "@/engine/macro/bandProjection";
+import { readCaucion } from "@/engine/macro/caucionQuote";
 import { buildExpectations } from "@/engine/macro/expectations";
 import { buildMarketRows, OVERVIEW_SERIES } from "@/engine/macro/overview";
 import { buildPanels } from "@/engine/macro/panels";
+import { changeOverSessions, sessionChanges } from "@/engine/macro/points";
+import { expectedInflationPct, realRatePct } from "@/engine/macro/realRate";
 import { latestSurprises } from "@/engine/macro/surprise";
 import { getLatestSessionISO } from "@/lib/calendarAR";
 import type { MacroPoint } from "@/types/macro";
@@ -49,15 +52,36 @@ describe("tabla de mercado", () => {
       ["caucion", "21,0%", "-1,0 pp", null, null, "22/12"],
       ["baibar", "22,6%", "+0,3 pp", "-1,5 pp", "+2,1 pp", "21/12"],
       ["tamar", "24,9%", "+0,4 pp", "-0,4 pp", "+1,5 pp", "21/12"],
-      ["riesgo", "785", "-20", "-186", "-250", "21/12"],
+      ["riesgo", "785", "-20", "-186", "-63", "21/12"],
       ["reservas", "51.833", "+256", "+2.145", "+2.092", "18/12"],
     ]);
   });
 
+  it("mide el riesgo país en las mismas ruedas que el dólar, aunque salga en los feriados argentinos", () => {
+    // El EMBI del 22/12 fue 793. El 23/11, el 7/12 y el 8/12 no hubo rueda acá, y salió igual.
+    const risk: MacroPoint[] = [...series["riesgo-pais"], ["2026-12-22", 793]];
+    const dollar = changeOverSessions(series["dolar-oficial"].filter(([date]) => date <= TODAY), 20)!;
+    const country = changeOverSessions(risk, 20)!;
+    expect([dollar.from[0], country.from[0]]).toEqual(["2026-11-19", "2026-11-19"]);
+    expect(country.change).toBe(793 - 931);
+    // Contando datos se llegaba al 24/11, el máximo del año: −301.
+    expect(risk.at(-21)).toEqual(["2026-11-24", 1094]);
+    expect(changeOverSessions(risk.slice(-5), 20)).toBeNull();
+  });
+
   it("ubica cada nivel en su rango de 12 meses, y sin historia no inventa uno", () => {
     expect(row("riesgo").range).toMatchObject({ min: "402", max: "1.094" });
-    expect(row("riesgo").range!.position).toBeCloseTo((785 - 402) / (1094 - 402), 2);
+    expect(row("reservas").range!.percentile).toBe(100);
     expect(row("mep").range).toBeNull();
+  });
+
+  it("un salto aislado no hace parecer baja a una tasa alta", () => {
+    // La BAIBAR tuvo un solo día de 77,6%: en distancia, 22,6% queda al 6% del rango.
+    const { min, max, percentile } = row("baibar").range!;
+    expect([min, max]).toEqual(["19,3", "77,6"]);
+    const year = series.baibar.filter(([date]) => date >= "2025-12-21").map(([, v]) => v);
+    expect(percentile).toBeCloseTo((year.filter((v) => v < year[year.length - 1]).length / (year.length - 1)) * 100, 8);
+    expect(Math.round(percentile)).toBe(69);
   });
 
   it("resalta un cambio sólo si supera al 95% de los del último año", () => {
@@ -65,7 +89,8 @@ describe("tabla de mercado", () => {
     expect(unusual).toEqual(["riesgo 5", "reservas 5"]);
     // Contado a mano: cuántos cambios de 5 ruedas del último año fueron más grandes que el de ahora.
     const year = series["riesgo-pais"].filter(([date]) => date >= "2025-12-21");
-    const sizes = year.slice(5).map(([, v], i) => Math.abs(v - year[i][1]));
+    const sizes = sessionChanges(year, 5).map(({ change }) => Math.abs(change));
+    expect(sizes.length).toBeGreaterThan(200);
     expect(sizes.filter((s) => s >= 186).length / sizes.length).toBeLessThan(0.05);
   });
 
@@ -88,6 +113,13 @@ describe("tabla de mercado", () => {
     const caucion = row("caucion", { caucion: { days: 7, tna: 20, when: "ArgentinaDatos", date: null } });
     expect(caucion).toMatchObject({ label: "Caución a 7 días", value: "20,0%", note: "No hay a 1 día", when: "Sin fecha", range: null });
     expect(Object.values(caucion.moves)).toEqual([null, null, null]);
+  });
+
+  it("un cierre guardado de la caución va con su fecha, y se compara con el anterior a esa rueda", () => {
+    const saved = readCaucion(null, [...HISTORY.slice(0, 2), { date: "2026-12-22", mep: null, ccl: null, caucion1dTna: 21.5 }]);
+    const caucion = row("caucion", { caucion: saved, session: { date: "2026-12-23", open: false } });
+    expect(caucion).toMatchObject({ value: "21,5%", when: "22/12", note: "" });
+    expect(plain(caucion.moves[1]!.text)).toBe("-0,5 pp");
   });
 
   it("la estimación en vivo del riesgo país va al lado del dato publicado, sin mezclarse", () => {
@@ -149,8 +181,23 @@ describe("qué descuenta el mercado, mes a mes", () => {
     expect(months[4].dollar).not.toBeNull();
     expect(months[4].fixedRate).toBeNull();
     expect(months[1].dollarRate).toBeCloseTo((1.02 / (1 + months[1].dollar! / 100) - 1) * 100, 8);
-    expect(months[1].realRate).toBeCloseTo((1.02 / (1 + months[1].remInflation! / 100) - 1) * 100, 8);
     for (const m of build({ curve: null })) expect([m.fixedRate, m.realRate, m.dollarRate]).toEqual([null, null, null]);
+  });
+
+  it("la tasa real descuenta el REM de los mismos días que la tasa, y en la misma base", () => {
+    const rem = new Map(series["rem-inflacion"].map(([date, v]) => [date.slice(0, 7), v]));
+    const [, january, february] = build();
+    // Del 29/1 al 26/2 hay 28 días: 2 de enero y 26 de febrero.
+    const accrued = Math.pow(1 + rem.get("2027-01")! / 100, 2 / 31) * Math.pow(1 + rem.get("2027-02")! / 100, 26 / 28);
+    const perMonth = (Math.pow(accrued, 365 / 12 / 28) - 1) * 100;
+    expect(expectedInflationPct("2027-01-29", 28, rem)).toBeCloseTo(perMonth, 8);
+    expect(february.realRate).toBeCloseTo(realRatePct(2, perMonth), 8);
+    // Restar el REM del mes entero daba de más en un mes de 28 días.
+    expect(february.realRate!).toBeLessThan(realRatePct(2, february.remInflation!));
+    expect(january.realRate).toBeCloseTo(realRatePct(2, expectedInflationPct("2026-12-30", 30, rem)!), 8);
+    // Sin el REM de alguno de esos meses no hay tasa real.
+    const partial = { ...series, "rem-inflacion": series["rem-inflacion"].filter(([d]) => !d.startsWith("2027-01")) };
+    expect(build({ series: partial })[2]).toMatchObject({ realRate: null, fixedRate: february.fixedRate });
   });
 
   it("el techo sube con la inflación de dos meses antes, y avisa si es estimada", () => {
@@ -199,7 +246,7 @@ describe("paneles por tema", () => {
     expect(text(panels.inflacion)).toEqual(["General: 1,5% (REM: 1,8%)", "Núcleo: 1,4% (REM: 1,8%)", "En 12 meses: 31,9% (REM a 12 meses: 23,5%)"]);
     expect(text(panels.reservas)).toEqual([
       "Por día, 20 ruedas: US$ 38,4 M (En 12 meses: 71,4)",
-      "En dic 26: US$ 507 M (Nov 26: 518)",
+      "En dic 26: US$ 507 M (Nov 26, al 17: 331)",
       "En 12 meses: US$ 17.002 M (Reservas: +9.351)",
     ]);
     expect(text(panels.liquidez)).toEqual([
@@ -209,12 +256,17 @@ describe("paneles por tema", () => {
     ]);
     expect(text(panels.comercio)).toEqual([
       "Saldo: US$ 3.259 M (Un año antes: 2.535)",
-      "Exportaciones: US$ 9.202 M (+13,1% en 12 meses)",
-      "Importaciones: US$ 5.943 M (+6,2% en 12 meses)",
+      "Exportaciones: US$ 9.202 M (+13,1% contra nov 25)",
+      "Importaciones: US$ 5.943 M (+6,2% contra nov 25)",
     ]);
     expect(panels.actividad.figures.slice(0, 2).map((f) => f.value)).toEqual(["0,0%", "-1,8%"]);
     expect(text(panels.riesgo)).toEqual(["Último: 785 ()", "Mínimo, 12 meses: 402 (10/07)", "Máximo, 12 meses: 1.094 (24/11)"]);
     expect(Object.values(panels).every((p) => !p.delayed)).toBe(true);
+  });
+
+  it("un mes de compras ya cerrado se compara con el anterior entero", () => {
+    const upTo = (date: string) => ({ ...series, "compras-bcra": series["compras-bcra"].filter(([d]) => d <= date) });
+    expect(text(panelsOf(upTo("2026-11-30")).reservas)[1]).toMatch(/^En nov 26: US\$ 518 M \(Oct 26: [\d.]+\)$/);
   });
 
   it("si se cae una serie, sólo falta su panel", () => {

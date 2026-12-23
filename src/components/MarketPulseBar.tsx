@@ -1,6 +1,7 @@
 "use client";
 
-import type { CountryRiskEstimate } from "@/engine/curveAnalyticsEngine";
+import { liveUntilPublished, type CountryRiskEstimate } from "@/engine/curveAnalyticsEngine";
+import { caucionLabel, type CaucionQuote } from "@/engine/macro/caucionQuote";
 import { memo, useState } from "react";
 import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
 import { ARS_METRIC_LABEL, displayYieldForBond, usdYieldLabel } from "@/engine/yieldDisplay";
@@ -33,11 +34,16 @@ interface MarketPulseBarProps {
   fxA3500Date: string;
   isFxStale: boolean;
   medianLegislationSpreadBps: number | null;
+  /** Tasas por plazo, para sumar la de 7 días. */
   caucion?: CaucionRates | null;
+  /** La caución que se muestra, con su rueda. null si no hay dato de mercado. */
+  caucionQuote?: CaucionQuote | null;
   embiBps?: number | null;
-  /** true si embiBps es el dato publicado; false si es la estimación en vivo. */
-  embiIsPublished?: boolean;
+  /** Fecha del riesgo país publicado. null si embiBps es la estimación en vivo. */
+  embiDate?: string | null;
   countryRisk?: CountryRiskEstimate | null;
+  /** Rueda de los precios de los bonos. */
+  sessionDate: string;
   usdYieldConvention: UsdYieldConvention;
   /** Curvas principales (pesos y USD) degradadas por falta de cotizaciones limpias. */
   degradedCurves?: Array<{ label: string; detail: string }>;
@@ -62,15 +68,23 @@ function MarketPulseBarImpl({
   isFxStale,
   medianLegislationSpreadBps,
   caucion,
+  caucionQuote = null,
   embiBps,
-  embiIsPublished = false,
+  embiDate = null,
   countryRisk = null,
+  sessionDate,
   usdYieldConvention,
   degradedCurves = [],
   feedMeta,
 }: MarketPulseBarProps) {
   const usdUnitText = usdYieldConvention === "sa" ? "semestral" : "TEA";
-  const caucionDays = caucion?.shortest?.days ?? 1;
+  const caucionDays = caucionQuote?.days ?? 1;
+  const caucion7d = caucion?.shortest?.days === 1 ? caucion.d7Tna : null;
+  const liveRiskBps = liveUntilPublished(countryRisk?.bps ?? null, sessionDate, embiDate);
+  const dollarChange = (pct: number | null) => ({
+    sub: pct !== null ? formatPct(pct, 2, true) : (fx.sourceTicker ?? "live"),
+    subTone: pct === null || pct === 0 ? ("muted" as const) : pct > 0 ? ("neg" as const) : ("pos" as const),
+  });
   return (
     <section
       aria-label="Indicadores macro y cambiarios en vivo"
@@ -80,40 +94,36 @@ function MarketPulseBarImpl({
         label="MEP"
         title={`Dólar MEP (${fx.sourceTicker ?? "live"})`}
         value={fx.mep !== null ? `$${formatNumberAR(fx.mep, 2)}` : "—"}
-        sub={
-          fx.mepPctChange !== null
-            ? formatPct(fx.mepPctChange, 2, true)
-            : (fx.sourceTicker ?? "live")
-        }
-        subTone={
-          fx.mepPctChange !== null
-            ? fx.mepPctChange > 0
-              ? "neg"
-              : fx.mepPctChange < 0
-                ? "pos"
-                : "muted"
-            : "muted"
-        }
+        {...dollarChange(fx.mepPctChange)}
       />
       <TickerDivider />
       <TickerItem
         label="CCL"
-        title={`Dólar CCL · Canje CCL/MEP ${fx.canjePct !== null ? formatPct(fx.canjePct, 2, true) : "—"}`}
+        title={`Dólar CCL (${fx.sourceTicker ?? "live"})`}
         value={fx.ccl !== null ? `$${formatNumberAR(fx.ccl, 2)}` : "—"}
-        sub={fx.canjePct !== null ? formatPct(fx.canjePct, 1, true) : "—"}
-        subPrefix="Canje "
-        subPrefixClass="hidden 2xl:inline"
+        {...dollarChange(fx.cclPctChange)}
+      />
+      <TickerDivider />
+      <TickerItem
+        label="Canje"
+        title="Cuánto más caro está el CCL que el MEP"
+        value={fx.canjePct !== null ? formatPct(fx.canjePct, 1, true) : "—"}
       />
       <TickerDivider />
       <TickerItem
         label="A3500"
-        title={`Dólar Mayorista Com. A 3500 (${formatDateAR(fxA3500Date)}) · Brecha MEP ${fx.brechaMepPct !== null ? formatPct(fx.brechaMepPct, 2, true) : "—"}`}
+        title={`Dólar Mayorista Com. A 3500 (${formatDateAR(fxA3500Date)})`}
         stale={isFxStale}
-        dateLabel={formatDateAR(fxA3500Date).slice(0, 5)}
+        dateLabel={dayMonth(fxA3500Date)}
         value={`$${formatNumberAR(fxA3500Value, 2)}`}
-        sub={fx.brechaMepPct !== null ? formatPct(fx.brechaMepPct, 1, true) : "—"}
-        subPrefix="Brecha "
-        subPrefixClass="hidden 2xl:inline"
+        sub={dayMonth(fxA3500Date)}
+        subClass="hidden min-[1680px]:inline"
+      />
+      <TickerDivider />
+      <TickerItem
+        label="Brecha MEP"
+        title={`Cuánto más caro está el MEP que el A3500 del ${formatDateAR(fxA3500Date)}`}
+        value={fx.brechaMepPct !== null ? formatPct(fx.brechaMepPct, 1, true) : "—"}
       />
       <TickerDivider />
       <TickerItem
@@ -129,19 +139,13 @@ function MarketPulseBarImpl({
       <TickerItem
         label={`Cauc. ${caucionDays}d`}
         title={
-          caucionDays === 1 && caucion?.d7Tna != null
-            ? `Caución 1 día (${CAUCION_SOURCE_LABEL[caucion.source]}) · 7 días ${formatPct(caucion.d7Tna, 2)}`
-            : `Caución ${caucionDays} día${caucionDays === 1 ? "" : "s"} (${caucion ? CAUCION_SOURCE_LABEL[caucion.source] : "sin dato"})${caucionDays === 1 ? "" : ". Sin cotización a 1 día"}`
+          caucionQuote
+            ? `${caucionLabel(caucionDays)} (${caucionQuote.when})${caucionDays === 1 ? "" : ". Sin cotización a 1 día"}${caucion7d !== null ? ` · 7 días ${formatPct(caucion7d, 2)}` : ""}`
+            : "Caución: sin cotización de la última rueda"
         }
-        value={caucion?.d1Tna != null ? formatPct(caucion.d1Tna, 2) : "—"}
-        sub={
-          caucionDays === 1 && caucion?.d7Tna != null
-            ? `7d ${formatPct(caucion.d7Tna, 1)}`
-            : caucion && caucion.source !== "estimated"
-              ? "Live"
-              : "Est."
-        }
-        subClass="hidden xl:inline"
+        value={caucionQuote ? formatPct(caucionQuote.tna, 2) : "—"}
+        sub={caucion7d !== null ? `7d ${formatPct(caucion7d, 1)}` : caucionQuote?.date ? dayMonth(caucionQuote.date) : caucionQuote ? "" : "sin dato"}
+        subClass={caucion7d !== null ? "hidden min-[1680px]:inline" : ""}
       />
       <TickerDivider />
       <TickerItem
@@ -157,11 +161,11 @@ function MarketPulseBarImpl({
       <TickerItem
         label="EMBI"
         title={[
-          embiIsPublished
-            ? "Riesgo país publicado (EMBI, ArgentinaDatos): un dato por día."
+          embiDate
+            ? `Riesgo país publicado del ${formatDateAR(embiDate)} (EMBI, ArgentinaDatos): un dato por día.`
             : "Sin dato publicado: se muestra la estimación en vivo.",
-          countryRisk
-            ? `En vivo ${countryRisk.bps} pb: Z-spread semestral de los Globales en cable, ponderado por valor de mercado. ${countryRisk.members
+          countryRisk && liveRiskBps !== null
+            ? `En vivo ${liveRiskBps} pb: Z-spread semestral de los Globales en cable, ponderado por valor de mercado. ${countryRisk.members
                 .map((m) => `${m.ticker} ${m.zSpreadBps} pb (${Math.round(m.weightPct)}%)`)
                 .join(", ")}.`
             : null,
@@ -169,7 +173,8 @@ function MarketPulseBarImpl({
           .filter(Boolean)
           .join(" ")}
         value={embiBps != null ? `${Math.round(embiBps)} pb` : "—"}
-        sub={embiIsPublished ? (countryRisk ? `en vivo ${countryRisk.bps}` : "publicado") : "en vivo"}
+        sub={!embiDate ? "en vivo" : liveRiskBps !== null ? `en vivo ${liveRiskBps}` : dayMonth(embiDate)}
+        subClass={embiDate && liveRiskBps === null ? "hidden min-[1680px]:inline" : ""}
       />
       <TickerDivider />
       <TickerItem
@@ -205,11 +210,7 @@ function MarketPulseBarImpl({
   );
 }
 
-const CAUCION_SOURCE_LABEL: Record<CaucionRates["source"], string> = {
-  iol: "IOL",
-  argentinadatos: "ArgentinaDatos",
-  estimated: "estimada desde TAMAR",
-};
+const dayMonth = (dateISO: string) => formatDateAR(dateISO).slice(0, 5);
 
 const FEED_SOURCE_LABEL: Record<PriceSourceId, string> = {
   PRIMARY: "Primary",
@@ -263,15 +264,13 @@ function FeedStatusBadge({ meta }: { meta: PriceFeedMeta }) {
 }
 
 function TickerDivider() {
-  return <span className="mx-2 h-4 w-px shrink-0 bg-[var(--border-hairline)]" />;
+  return <span className="mx-1 h-4 w-px shrink-0 min-[1680px]:mx-2 bg-[var(--border-hairline)]" />;
 }
 
 function TickerItem({
   label,
   value,
   sub,
-  subPrefix,
-  subPrefixClass = "",
   subClass = "",
   subTone = "muted",
   stale = false,
@@ -280,9 +279,7 @@ function TickerItem({
 }: {
   label: string;
   value: string;
-  sub: string;
-  subPrefix?: string;
-  subPrefixClass?: string;
+  sub?: string;
   subClass?: string;
   subTone?: "pos" | "neg" | "muted";
   stale?: boolean;
@@ -313,10 +310,7 @@ function TickerItem({
       <span className="font-mono text-[11px] font-bold tabular-nums text-[var(--ink-primary)]">
         {value}
       </span>
-      <span className={`font-mono text-[10px] tabular-nums ${toneClass} ${subClass}`}>
-        {subPrefix && <span className={subPrefixClass}>{subPrefix}</span>}
-        {sub}
-      </span>
+      {sub && <span className={`font-mono text-[10px] tabular-nums ${toneClass} ${subClass}`}>{sub}</span>}
     </div>
   );
 }
