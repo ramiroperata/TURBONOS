@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/cron/history/route";
 import { BACKFILL_FEED_TICKERS } from "@/lib/historyBackfill";
+import { FLOWS_REVISION } from "@/lib/historyFlowFixes";
 import type { DailyMarketSnapshot } from "@/types/turbonos";
 
 const KV = "https://kv.example";
@@ -102,7 +103,7 @@ describe("/api/cron/history", () => {
       familyVolumesArsM: { AL30: 10 },
       bonds: { AL30: { price: 52.94, yieldPct: 13.6, spreadVsCurveBps: 12, volumeArsM: 900 } },
     };
-    store.set(cron.date, JSON.stringify({ ...cron, flowsRevision: 5 }));
+    store.set(cron.date, JSON.stringify({ ...cron, flowsRevision: FLOWS_REVISION }));
     await get();
     const snap = day("2026-12-21");
     expect(snap).toMatchObject({ mep: 1664, embiBps: 455, caucion1dTna: 22.5 });

@@ -23,8 +23,12 @@ import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
  *
  * Revisión 5: TY30P se guardaba con la tasa a su vencimiento de 2030 y ahora va al PUT de mayo de
  * 2027. Se recalcula desde el precio guardado. Su spread, si está, ya se había medido al PUT.
+ *
+ * Revisión 6: TMF28 y TMG27 tenían la fecha de emisión adelantada (17/4 en lugar del 20/4/2026,
+ * Res. Conj. 21/2026, y 30/3 en lugar del 1/4/2026, Res. Conj. 16/2026). Capitalizaban días de
+ * más y la TEA salía entre 0,2 y 0,3 puntos alta.
  */
-export const FLOWS_REVISION = 5;
+export const FLOWS_REVISION = 6;
 const RESPREAD_TICKERS = /^((AL|AE|GD|AO|AN)\d{2}|TX26|TX28|TX31|DICP|DIP0|PARP|PAP0|CUAP)$/;
 const OLD_TO_NEW_FLOWS = 1.40203595 / 1.2699367;
 const DISCOUNT_ARS_TICKERS = ["DICP", "DIP0"] as const;
@@ -128,6 +132,24 @@ export function correctCerBaseYield(ticker: string, date: string, oldYieldPct: n
   return y !== null && Number.isFinite(y) ? Number(y.toFixed(3)) : null;
 }
 
+/**
+ * Pago al vencimiento con la emisión correcta sobre el que daba la vieja. Es estable: cambia
+ * menos de 0,00001 entre agosto y diciembre de 2026, porque casi todo son los días de más.
+ */
+const TAMAR_ISSUE_FIXES: Record<string, { maturityDate: string; payoffRatio: number }> = {
+  TMF28: { maturityDate: "2028-02-25", payoffRatio: 0.997435 },
+  TMG27: { maturityDate: "2027-08-31", payoffRatio: 0.998596 },
+};
+
+/** TEA con la fecha de emisión correcta, a partir de la guardada: mismo precio, pago menor. */
+export function correctTamarIssueYield(ticker: string, date: string, oldYieldPct: number): number | null {
+  const bond = TAMAR_ISSUE_FIXES[ticker];
+  if (!bond || !(oldYieldPct > -100)) return null;
+  const days = diffCalendarDays(getSettlementDateTPlus1(date), adjustFollowingBusinessDay(bond.maturityDate));
+  if (days <= 0) return null;
+  return Number((((1 + oldYieldPct / 100) * Math.pow(bond.payoffRatio, 365 / days) - 1) * 100).toFixed(3));
+}
+
 const FIXED_USD_BONDS = [
   { ticker: "AE38", subType: "BONAR_2020", maturityDate: "2038-01-09" },
   { ticker: "GD38", subType: "GLOBAL_2020", maturityDate: "2038-01-09" },
@@ -200,7 +222,8 @@ export function upgradeStoredSnapshot(raw: unknown): unknown {
       if (RESPREAD_TICKERS.test(tk) && bonds[tk]) bonds[tk] = { ...bonds[tk], spreadVsCurveBps: null };
     }
   }
-  const ty30p = bonds.TY30P;
+  if (revision < 6) fix(Object.keys(TAMAR_ISSUE_FIXES), correctTamarIssueYield);
+  const ty30p = revision < 5 ? bonds.TY30P : undefined;
   if (ty30p) bonds.TY30P = { ...ty30p, yieldPct: ty30pPutTem(snap.date, ty30p.price) };
   return { ...snap, bonds };
 }

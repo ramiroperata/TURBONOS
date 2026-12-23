@@ -147,6 +147,22 @@ function HistoricalAuctions({
         </div>
       </div>
 
+      {(analytics.auction.rolloverNote || analytics.auction.sourceUrl) && (
+        <p className="text-[11px] text-[var(--ink-muted)]">
+          {analytics.auction.rolloverNote && <>Rollover: {analytics.auction.rolloverNote} </>}
+          {analytics.auction.sourceUrl && (
+            <a
+              href={analytics.auction.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:text-[var(--ink-primary)]"
+            >
+              Comunicado de la Secretaría de Finanzas
+            </a>
+          )}
+        </p>
+      )}
+
       {/* Barra apilada horizontal de mix */}
       <div className="space-y-1.5">
         <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">

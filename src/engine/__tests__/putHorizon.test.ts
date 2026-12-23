@@ -15,7 +15,7 @@ import { computePortfolioAnalytics } from "@/engine/portfolioEngine";
 import { computePortfolioRiskAnalysis } from "@/engine/portfolioRiskEngine";
 import { computeCarryTradeTable } from "@/engine/strategyEngine";
 import { buildValuationsCsv } from "@/lib/exportCsv";
-import { ty30pPutTem, upgradeStoredSnapshot } from "@/lib/historyFlowFixes";
+import { FLOWS_REVISION, ty30pPutTem, upgradeStoredSnapshot } from "@/lib/historyFlowFixes";
 import type { BondCatalogItem, BondValuation, MarketQuote, DailyMarketSnapshot, LiveFxSnapshot, RemDefaults, ScenarioAssumptions } from "@/types/turbonos";
 
 const CATALOG = (catalogFile as { bonds: BondCatalogItem[] }).bonds;
@@ -224,7 +224,7 @@ describe("TY30P al PUT en el resto de la app", () => {
     expect(up.bonds.TY30P).toMatchObject({ yieldPct: ty30pPutTem(DATE, 102.05), spreadVsCurveBps: 4 });
     // Lo ya corregido en la revisión 4 no se vuelve a tocar.
     expect(up.bonds.DICP).toEqual(snap.bonds.DICP);
-    const current = { ...snap, flowsRevision: 5 };
+    const current = { ...snap, flowsRevision: FLOWS_REVISION };
     expect(upgradeStoredSnapshot(current)).toBe(current);
   });
 });
