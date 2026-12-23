@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { UsdPriceBasis } from "@/types/turbonos";
-import type { FamilyCurveRow } from "@/engine/curveSimulator";
+import type { BondValuation, UsdPriceBasis } from "@/types/turbonos";
+import { matchesCurveFamily, type FamilyCurveRow } from "@/engine/curveSimulator";
 import {
   HEATMAP_STEPS_PCT,
   buildYieldHeatmap,
@@ -38,7 +38,7 @@ function HeatmapRow({
 }: {
   item: YieldHeatmapRow;
   onSelectBond: (ticker: string) => void;
-  onSelectLevel: (levelPct: number) => void;
+  onSelectLevel?: (levelPct: number) => void;
 }) {
   const { row, cells, currentIndex } = item;
   return (
@@ -65,9 +65,9 @@ function HeatmapRow({
       {cells.map((cell, i) => (
         <td
           key={cell.levelPct}
-          onClick={() => onSelectLevel(cell.levelPct)}
+          onClick={onSelectLevel && (() => onSelectLevel(cell.levelPct))}
           title={`${row.quoteTicker} al ${formatLevel(cell.levelPct)}: ${formatMoney(cell.price, row.displayCurrency)} (${formatPct(cell.priceChangePct, 1, true)}). Hoy: ${formatMoney(row.price, row.displayCurrency)} al ${formatPct(row.yieldPct, 1)}`}
-          className="cursor-pointer p-px"
+          className={`p-px ${onSelectLevel ? "cursor-pointer" : ""}`}
         >
           <span
             style={cell.priceChangePct === null ? undefined : heatBackground(cell.priceChangePct, FULL_COLOR_PCT, MAX_STRENGTH)}
@@ -83,25 +83,29 @@ function HeatmapRow({
   );
 }
 
+/** Lo que dice el mapa, para el título de donde se muestre. */
+export const HEATMAP_SUBTITLE = "Cuánto cambia el precio, en %, si el bono pasa a rendir la TIR de la columna.";
+
 /** Bonares y Globales contra niveles de TIR: todos los escenarios de "Tasa objetivo" a la vez. */
 export function YieldHeatmap({
   rows,
-  missingTickers,
+  valuations,
   usdPriceBasis,
   yieldLabel,
-  selectedLevelPct,
+  selectedLevelPct = null,
   onSelectBond,
   onSelectLevel,
 }: {
   rows: FamilyCurveRow[];
-  /** Bonos del catálogo que no entran por falta de un precio confiable. */
-  missingTickers: string[];
+  /** Todas las del catálogo: con ellas se nombra el soberano que quedó afuera por no tener un precio confiable. */
+  valuations: BondValuation[];
   usdPriceBasis: UsdPriceBasis;
   yieldLabel: string;
   /** TIR objetivo del simulador, si está en uso. */
-  selectedLevelPct: number | null;
+  selectedLevelPct?: number | null;
   onSelectBond: (ticker: string) => void;
-  onSelectLevel: (levelPct: number) => void;
+  /** Lleva una columna al simulador. Donde no hay simulador, las columnas no se tocan. */
+  onSelectLevel?: (levelPct: number) => void;
 }) {
   const [stepPct, setStepPct] = useState<HeatmapStepPct>(1);
   const [anchor, setAnchor] = useState<{ basis: UsdPriceBasis; centerPct: number | null }>({
@@ -117,15 +121,23 @@ export function YieldHeatmap({
   const levels = useMemo(() => (centerPct === null ? [] : heatmapLevels(centerPct, stepPct)), [centerPct, stepPct]);
   const heatmap = useMemo(() => buildYieldHeatmap(rows, "SOBERANOS", levels), [rows, levels]);
 
+  const missingTickers = useMemo(() => {
+    const shown = new Set(rows.map((r) => r.ticker));
+    return valuations
+      .filter((v) => matchesCurveFamily(v, "SOBERANOS") && !shown.has(v.bond.ticker))
+      .map((v) => v.bond.ticker);
+  }, [rows, valuations]);
+
   // En el celular no entran todas las columnas: arranca en el medio, donde están las TIR de hoy.
   const scrollRef = useRef<HTMLDivElement>(null);
+  const hasLevels = levels.length > 0;
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-  }, []);
+    if (hasLevels && el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+  }, [hasLevels]);
 
-  if (levels.length === 0) {
-    return <p className="py-6 text-center text-xs text-[var(--ink-secondary)]">Sin precios de soberanos para armar el mapa.</p>;
+  if (!hasLevels) {
+    return <p className="py-6 text-center text-xs text-[var(--ink-secondary)]">Todavía no hay precios de soberanos para armar el mapa.</p>;
   }
 
   return (
@@ -148,21 +160,24 @@ export function YieldHeatmap({
               </th>
               {levels.map((level) => {
                 const isSelected = selectedLevelPct !== null && Math.abs(selectedLevelPct - level) < 0.01;
+                const look = `block w-full rounded-[3px] py-1 text-center font-mono text-[10.5px] font-semibold tabular-nums @2xl:text-[11px] ${
+                  isSelected ? "accent-solid" : "bg-[var(--surface-subtle)] text-[var(--ink-primary)]"
+                }`;
                 return (
                   <th key={level} scope="col" className="min-w-[38px] px-px pb-1.5">
-                    <button
-                      type="button"
-                      aria-pressed={isSelected}
-                      title={`Llevar ${formatLevel(level)} al simulador`}
-                      onClick={() => onSelectLevel(level)}
-                      className={`w-full cursor-pointer rounded-[3px] py-1 font-mono text-[10.5px] font-semibold tabular-nums transition-colors @2xl:text-[11px] ${
-                        isSelected
-                          ? "accent-solid"
-                          : "bg-[var(--surface-subtle)] text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]"
-                      }`}
-                    >
-                      {formatLevel(level)}
-                    </button>
+                    {onSelectLevel ? (
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        title={`Llevar ${formatLevel(level)} al simulador`}
+                        onClick={() => onSelectLevel(level)}
+                        className={`${look} cursor-pointer transition-colors ${isSelected ? "" : "hover:bg-[var(--surface-hover)]"}`}
+                      >
+                        {formatLevel(level)}
+                      </button>
+                    ) : (
+                      <span className={look}>{formatLevel(level)}</span>
+                    )}
                   </th>
                 );
               })}

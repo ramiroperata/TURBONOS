@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { MACRO_SECTIONS, seriesRowId } from "@/components/macro/sections";
+import type { SovereignSubTab } from "@/components/FamilyMonitorView";
 import { MACRO_CATALOG } from "@/data/macro/catalog";
 import { atPutHorizon } from "@/engine/putHorizon";
 import { displayYieldForBond } from "@/engine/yieldDisplay";
@@ -37,7 +38,7 @@ interface CommandPaletteProps {
   arsYieldMetric: ArsYieldMetric;
   onClose: () => void;
   onSelectBond: (ticker: string) => void;
-  onNavigateMonitor: (family: "ALL" | FamilyKey) => void;
+  onNavigateMonitor: (family: "ALL" | FamilyKey, sovSection?: SovereignSubTab) => void;
   onNavigateStrategy: (subTab: string) => void;
   onNavigateWorkspace: (view: "MATURITIES" | "VOLUME" | "PORTFOLIO") => void;
   /** Abre Macro en una tarjeta o una serie. */
@@ -127,6 +128,14 @@ export function CommandPalette({
         onSelect: () => onNavigateMonitor(m.key),
       });
     }
+    actions.push({
+      id: "mon-heatmap",
+      group: "Monitoreo",
+      label: "Mapa de calor de Soberanos",
+      subtitle: "Cuánto cambia el precio de cada Bonar y Global según la TIR",
+      keywords: "monitoreo heatmap tir objetivo escenarios sensibilidad bonares globales",
+      onSelect: () => onNavigateMonitor("SOBERANOS", "heatmap"),
+    });
 
     for (const m of MACRO_SECTIONS) {
       actions.push({

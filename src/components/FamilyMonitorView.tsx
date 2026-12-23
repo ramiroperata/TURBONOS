@@ -56,9 +56,15 @@ import { SovereignSignalsPanel } from "./SovereignSignalsPanel";
 import { DistressedPanel } from "./RiskPanels";
 import { CouponCutBadge } from "./CouponCut";
 import { UstCurveNote } from "./UstCurveNote";
+import { UsdBasisToggle } from "./UsdBasisToggle";
+import { HEATMAP_SUBTITLE, YieldHeatmap } from "./YieldHeatmap";
+import { buildFamilyCurveRows, getCurveFamilyMeta } from "@/engine/curveSimulator";
 
 interface FamilyMonitorViewProps {
   family: FamilyKey;
+  /** Sección abierta en Soberanos. */
+  sovSubTab: SovereignSubTab;
+  onChangeSovSubTab: (tab: SovereignSubTab) => void;
   valuations: BondValuation[];
   analytics: CrossCurveAnalytics;
   quotes: Record<string, MarketQuote>;
@@ -95,7 +101,7 @@ interface FamilyMonitorViewProps {
 const MARGIN_HELP =
   "Margen sobre TAMAR que paga el precio de hoy (TNA), con la última TAMAR publicada constante. En duales, el de la pata TAMAR.";
 
-type SovereignSubTab = "curve" | "signals" | "risk" | "history";
+export type SovereignSubTab = "curve" | "heatmap" | "signals" | "risk" | "history";
 
 /** Con canje por encima de este umbral, comparar TIRs en MEP distorsiona la lectura vs EMBI. */
 const CANJE_WARNING_PCT = 2;
@@ -122,6 +128,8 @@ function forwardHeatClass(val: number, avg: number): string {
 
 export function FamilyMonitorView({
   family,
+  sovSubTab,
+  onChangeSovSubTab,
   valuations,
   analytics,
   quotes,
@@ -153,7 +161,6 @@ export function FamilyMonitorView({
   const [dlMode, setDlMode] = useState<"curve" | "vs_fixed">("curve");
   const [floatingMode, setFloatingMode] = useState<"curve" | "margin">("margin");
   const [provMode, setProvMode] = useState<"ars" | "mep">("ars");
-  const [sovSubTab, setSovSubTab] = useState<SovereignSubTab>("curve");
 
   const defaultCostPerLegPct = executionCosts
     ? oneWayCostBps(executionCosts) / 100
@@ -603,6 +610,7 @@ export function FamilyMonitorView({
           {(
             [
               { id: "curve" as const, label: "Curva y Tabla" },
+              { id: "heatmap" as const, label: "Mapa de calor" },
               { id: "signals" as const, label: "Señales de Mesa" },
               { id: "risk" as const, label: "Sensibilidad y Distressed" },
               { id: "history" as const, label: "Histórico" },
@@ -614,7 +622,7 @@ export function FamilyMonitorView({
               type="button"
               role="tab"
               aria-selected={sovSubTab === t.id}
-              onClick={() => setSovSubTab(t.id)}
+              onClick={() => onChangeSovSubTab(t.id)}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 sovSubTab === t.id
                   ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
@@ -649,34 +657,7 @@ export function FamilyMonitorView({
           <div className="flex flex-wrap items-center gap-2">
             {(family === "SOBERANOS" || family === "BOPREAL") && (
               <>
-                <div
-                  className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
-                  role="group"
-                  aria-label="Base de dólar para bonos USD"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={usdPriceBasis === "mep"}
-                    title="Dólar MEP (especies D)"
-                    onClick={() => onChangeUsdPriceBasis("mep")}
-                    className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
-                      usdPriceBasis === "mep" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
-                    }`}
-                  >
-                    MEP
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={usdPriceBasis === "ccl"}
-                    title="Dólar CCL / Cable (especies C)"
-                    onClick={() => onChangeUsdPriceBasis("ccl")}
-                    className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold cursor-pointer ${
-                      usdPriceBasis === "ccl" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
-                    }`}
-                  >
-                    CCL
-                  </button>
-                </div>
+                <UsdBasisToggle value={usdPriceBasis} onChange={onChangeUsdPriceBasis} idPrefix="family-usd" />
 
                 <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
                   <button
@@ -1431,6 +1412,27 @@ export function FamilyMonitorView({
               </tbody>
             </table>
           </div>
+        </section>
+      )}
+
+      {family === "SOBERANOS" && sovSubTab === "heatmap" && (
+        <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)]">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-lg font-medium tracking-tight text-[var(--ink-primary)]">
+                Mapa de calor · {getCurveFamilyMeta("SOBERANOS", undefined, usdPriceBasis).yieldLabel}
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">{HEATMAP_SUBTITLE}</p>
+            </div>
+            <UsdBasisToggle value={usdPriceBasis} onChange={onChangeUsdPriceBasis} idPrefix="sov-heatmap-usd" />
+          </div>
+          <YieldHeatmap
+            rows={buildFamilyCurveRows(valuations, analytics, "SOBERANOS")}
+            valuations={valuations}
+            usdPriceBasis={usdPriceBasis}
+            yieldLabel={getCurveFamilyMeta("SOBERANOS", undefined, usdPriceBasis).yieldShortLabel}
+            onSelectBond={onSelectBond}
+          />
         </section>
       )}
 
