@@ -6,6 +6,8 @@ import { NEXT_GOVERNMENT_DATE } from "@/engine/argLawCurve";
 import { buildDiscountTermStructure } from "@/engine/curveEngine";
 import { createGlobalFromRem, diffCalendarDays, valuateCatalog } from "@/engine/dcfEngine";
 import { forwardRates, readElection, THIN_USD, type ElectionMarketId } from "@/engine/macro/election";
+import { getSessionElapsedAR } from "@/lib/calendarAR";
+import { buildQuoteQualityMap } from "@/lib/quoteMid";
 import type { BondCatalogItem, MarketQuote, RemDefaults, RofexFutureQuote } from "@/types/turbonos";
 import close from "./fixtures/close_2026-12-18.json";
 
@@ -29,8 +31,11 @@ for (const [tk, [p]] of Object.entries(tables.usd)) {
 }
 
 const scenario = { ...createGlobalFromRem(rem), discountCurveMode: "market_curve" as const };
+const familyByTicker = Object.fromEntries(catalog.flatMap((b) => [b.ticker, b.tickerMEP, b.tickerCCL].flatMap((tk) => (tk ? [[tk, b.type]] : []))));
 const valuate = (quotes: Record<string, MarketQuote>) =>
   valuateCatalog({
+    // Con la rueda cerrada: si no, el resultado depende de la hora en que corren los tests.
+    quoteQualityByTicker: buildQuoteQualityMap({ quotes, familyByTicker, marketSession: "CLOSED" }),
     catalog,
     rem,
     globalScenario: scenario,
@@ -177,11 +182,17 @@ describe("antes y después de la elección, con los cierres del 18/12/2026", () 
 
   it("marca lo que operó menos de US$ 100.000 en la rueda, o lo que no informa monto", () => {
     const traded = (usd: number) => (usd * SPOT * 100) / QUOTES.TZV27.last!;
-    const withVolume = (volume: number | null) => {
+    const withVolume = (volume: number | null, sessionElapsed = 1) => {
       const quotes = { ...QUOTES, TZV27: { ...QUOTES.TZV27, volume } as MarketQuote };
-      return market("linked", { quotes, valuations: valuate(quotes) }).before!.to.thin;
+      return market("linked", { quotes, valuations: valuate(quotes), sessionElapsed }).before!.to.thin;
     };
     expect([withVolume(traded(THIN_USD * 0.9)), withVolume(traded(THIN_USD * 1.1)), withVolume(null), withVolume(0)]).toEqual([true, false, true, true]);
+    // A las 11:45 pasó un octavo de la rueda: alcanza con un octavo de ese monto.
+    const early = getSessionElapsedAR(new Date("2026-12-23T14:45:00Z"));
+    expect(early).toBeCloseTo(1 / 8, 10);
+    expect([withVolume(traded(THIN_USD * 0.15), early), withVolume(traded(THIN_USD * 0.1), early), withVolume(0, 0)]).toEqual([false, true, true]);
+    // Cerrado, el monto es el de una rueda completa: a la noche, antes de abrir y el fin de semana.
+    for (const at of ["2026-12-23T04:00:00Z", "2026-12-23T13:59:00Z", "2026-12-23T20:00:00Z", "2026-12-26T15:00:00Z"]) expect(getSessionElapsedAR(new Date(at)), at).toBe(1);
   });
 
   it("un precio que quedó afuera de la curva se reemplaza por el bono que sigue", () => {

@@ -1199,8 +1199,8 @@ export function TurbonosApp({
   ]);
 
   const bondMarket = useMemo<BondMarket>(
-    () => ({ catalog, quotes, quality: quoteQualityByTicker, rem: marketBaseRem, curve: marketTermStructure, usdPriceBasis }),
-    [catalog, quotes, quoteQualityByTicker, marketBaseRem, marketTermStructure, usdPriceBasis]
+    () => ({ catalog, quotes, quality: quoteQualityByTicker, rem: marketBaseRem, curve: marketTermStructure, usdPriceBasis, updatedAt }),
+    [catalog, quotes, quoteQualityByTicker, marketBaseRem, marketTermStructure, usdPriceBasis, updatedAt]
   );
   const macroPortfolio = useMemo<MacroPortfolio>(
     () => ({

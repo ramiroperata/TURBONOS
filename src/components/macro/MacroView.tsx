@@ -58,6 +58,7 @@ import { lastOnOrBefore, oneYearBefore, withNewer } from "@/engine/macro/points"
 import { buildRiskCarry } from "@/engine/macro/riskCarry";
 import { SECTORS } from "@/engine/macro/sectorDiffusion";
 import { latestSurprises } from "@/engine/macro/surprise";
+import { getSessionElapsedAR } from "@/lib/calendarAR";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
 import { formatDateTimeAR, formatMonthName } from "@/lib/macro/formatMacro";
 import { useMacroBoard } from "@/lib/macro/useMacroBoard";
@@ -88,6 +89,8 @@ export interface BondMarket {
   rem: RemDefaults;
   curve: DiscountCurveResolver;
   usdPriceBasis: UsdPriceBasis;
+  /** Cuándo se consultaron los precios. null si todavía no llegaron. */
+  updatedAt: string | null;
 }
 
 /** Qué tema está abierto. Sin tema se ve el monitoreo general. */
@@ -317,8 +320,9 @@ function MacroBoard({
         futures,
         spot: series["dolar-oficial"].at(-1)?.[1] ?? null,
         settlementISO,
+        sessionElapsed: bondMarket.updatedAt ? getSessionElapsedAR(new Date(bondMarket.updatedAt)) : 1,
       }),
-    [todayISO, bondValuations, bondMarket.quotes, futures, series, settlementISO]
+    [todayISO, bondValuations, bondMarket.quotes, bondMarket.updatedAt, futures, series, settlementISO]
   );
   const typical = useMemo(() => typicalMoves(series), [series]);
   const typicalInputs = useMemo(() => defaultInputs(typical), [typical]);

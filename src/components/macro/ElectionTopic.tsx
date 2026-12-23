@@ -334,7 +334,7 @@ function StretchesCard({ reading, priceDate }: { reading: ElectionReading | null
       )}
       <HowItWorks>
         Según las puntas: la menor sale de comprar el bono largo y vender el corto; la mayor, de la operación contraria. Poco operado: menos de US${NBSP}
-        {formatNumberAR(THIN_USD, 0)} en la rueda. En los Bonares, los cupones que caen antes se descuentan con la tasa del tramo anterior.
+        {formatNumberAR(THIN_USD, 0)} en la rueda; mientras está abierta, la parte que corresponde a la hora. En los Bonares, los cupones que caen antes se descuentan con la tasa del tramo anterior.
         {uncrossed.length > 0 && ` Sin nada que venza después del voto: ${uncrossed.join(", ")}.`}
       </HowItWorks>
     </MacroCard>

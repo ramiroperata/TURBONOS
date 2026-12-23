@@ -17,7 +17,7 @@ import type { BondCatalogItem, BondType, BondValuation, MarketQuote, RofexFuture
 const MIN_AFTER_DAYS = 90;
 /** Con menos días entre dos contratos, llevar el ritmo a un mes no dice nada. Es el corte de la tabla de expectativas. */
 const MIN_CONTRACT_DAYS = 10;
-/** Con menos de esto operado en la rueda, en dólares, el precio es una referencia y no un mercado. */
+/** Con menos de esto operado en una rueda completa, en dólares, el precio es una referencia y no un mercado. */
 export const THIN_USD = 100_000;
 
 type Flow = { daysFromSettlement: number; nominalAmount: number };
@@ -134,7 +134,7 @@ function readMarket(id: ElectionMarketId, unsorted: readonly ElectionNode[], mon
 
 const tradedOf = (quote: MarketQuote | null) => (quote?.volume && quote.last ? (quote.volume * quote.last) / 100 : quote?.volume === 0 ? 0 : null);
 /** `pesosPerUsd` en 1 si ya cotiza en dólares. Un monto que no se informa no da confianza. */
-const isThin = (quote: MarketQuote | null, pesosPerUsd: number) => (tradedOf(quote) ?? 0) / pesosPerUsd < THIN_USD;
+const isThin = (quote: MarketQuote | null, pesosPerUsd: number, thinUsd: number) => (tradedOf(quote) ?? 0) / pesosPerUsd <= thinUsd;
 /** Un solo pago al final: su tasa es la de ese plazo y nada más. */
 const isZeroCoupon = (bond: BondCatalogItem) => bond.cashflows.length === 1;
 /** Devuelve todo el capital al vencimiento, aunque pague cupones. */
@@ -144,7 +144,7 @@ const isBullet = (bond: BondCatalogItem) => bond.cashflows.filter((f) => (f.amor
  * Un bono sin cupones a partir de su tasa: paga 1 y vale lo que esa tasa descuenta. Sirve para la tasa
  * real de los CER y la de los dólar linked, que el motor ya midió con su índice.
  */
-function zeroCouponNode(v: BondValuation, teaPct: number | null, pesosPerUsd: number): ElectionNode[] {
+function zeroCouponNode(v: BondValuation, teaPct: number | null, pesosPerUsd: number, thinUsd: number): ElectionNode[] {
   const { marketPrice, quote, daysToMaturity: days } = v;
   if (teaPct === null || !marketPrice || days <= 0) return [];
   const price = Math.pow(1 + teaPct / 100, -days / 365);
@@ -158,13 +158,13 @@ function zeroCouponNode(v: BondValuation, teaPct: number | null, pesosPerUsd: nu
       price,
       book: hasTwoSidedBook(quote) ? { bid: quote!.bid! * scale, ask: quote!.ask! * scale } : null,
       traded: tradedOf(quote),
-      thin: isThin(quote, pesosPerUsd),
+      thin: isThin(quote, pesosPerUsd, thinUsd),
     },
   ];
 }
 
 /** Un bono en dólares, con el precio de su especie MEP o cable. */
-function dollarNode(v: BondValuation, quote: MarketQuote | undefined): ElectionNode[] {
+function dollarNode(v: BondValuation, quote: MarketQuote | undefined, thinUsd: number): ElectionNode[] {
   // Un cable calculado con el canje no es un precio de cable.
   if (!quote?.mid || quote.isDerived || v.daysToMaturity <= 0) return [];
   return [
@@ -176,7 +176,7 @@ function dollarNode(v: BondValuation, quote: MarketQuote | undefined): ElectionN
       price: quote.mid,
       book: hasTwoSidedBook(quote) ? { bid: quote.bid!, ask: quote.ask! } : null,
       traded: tradedOf(quote),
-      thin: isThin(quote, 1),
+      thin: isThin(quote, 1, thinUsd),
     },
   ];
 }
@@ -189,16 +189,19 @@ export function readElection(input: {
   /** Último A3500. null si no se conoce: sin él no hay ritmo hasta el primer contrato. */
   spot: number | null;
   settlementISO: string;
+  /** Qué parte de la rueda pasó, de 0 a 1: a la mañana todavía se operó poco de todo. */
+  sessionElapsed?: number;
 }): ElectionReading | null {
-  const { todayISO, valuations, quotes, futures, spot, settlementISO } = input;
+  const { todayISO, valuations, quotes, futures, spot, settlementISO, sessionElapsed = 1 } = input;
   // Después de votar, este corte ya no separa nada.
   if (todayISO > ELECTION.runoff) return null;
+  const thinUsd = THIN_USD * sessionElapsed;
   const usable = valuations.filter((v) => !v.isAnomalousQuote && !v.quoteQuality?.excludedFromCurve);
   const zeros = (type: BondType, rate: (v: BondValuation) => number | null) =>
-    usable.flatMap((v) => (v.bond.type === type && isZeroCoupon(v.bond) ? zeroCouponNode(v, rate(v), spot ?? Infinity) : []));
+    usable.flatMap((v) => (v.bond.type === type && isZeroCoupon(v.bond) ? zeroCouponNode(v, rate(v), spot ?? Infinity, thinUsd) : []));
   // El Tesoro, con ley argentina y todo el capital al final: los AL y AE devuelven de a cuotas y no separan un plazo de otro.
   const bullets = usable.filter((v) => v.bond.type === "HARD_DOLLAR" && v.bond.law === "ARG" && isBullet(v.bond));
-  const dollars = (species: "tickerMEP" | "tickerCCL") => bullets.flatMap((v) => dollarNode(v, quotes[v.bond[species] ?? ""]));
+  const dollars = (species: "tickerMEP" | "tickerCCL") => bullets.flatMap((v) => dollarNode(v, quotes[v.bond[species] ?? ""], thinUsd));
   const contracts = spot ? computeRofexCurveMetrics([...futures], spot, settlementISO) : [];
   return {
     settlementISO,
