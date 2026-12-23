@@ -553,9 +553,10 @@ export function getMarketSessionAR(now: Date): MarketSessionAR {
 
 /** Qué parte de la rueda pasó, de 0 a 1. Con el mercado cerrado es 1: los precios son de una rueda completa. */
 export function getSessionElapsedAR(now: Date): number {
-  if (getMarketSessionAR(now) === "CLOSED") return 1;
   const ba = new Date(now.getTime() - 3 * 60 * 60 * 1000);
-  return (ba.getUTCHours() * 60 + ba.getUTCMinutes() - MARKET_OPEN_MINUTES_AR) / (MARKET_CLOSE_MINUTES_AR - MARKET_OPEN_MINUTES_AR);
+  const close = marketCloseMinutesAR(ba.toISOString().slice(0, 10));
+  if (close === null || getMarketSessionAR(now) === "CLOSED") return 1;
+  return (ba.getUTCHours() * 60 + ba.getUTCMinutes() - MARKET_OPEN_MINUTES_AR) / (close - MARKET_OPEN_MINUTES_AR);
 }
 
 /**
