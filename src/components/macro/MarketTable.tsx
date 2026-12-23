@@ -2,9 +2,10 @@
 
 import { Fragment } from "react";
 import { ChevronRight } from "lucide-react";
-import { OVERVIEW_NUM, OVERVIEW_TH, OverviewCard } from "@/components/macro/overviewParts";
+import { openUnlessSelecting, OVERVIEW_NUM, OVERVIEW_TH, OverviewCard } from "@/components/macro/overviewParts";
 import { topicOf, type MacroTopicId } from "@/components/macro/sections";
 import { MOVE_SESSIONS, type MarketMove, type MarketRow, type MarketRowId, type MoveSessions } from "@/engine/macro/overview";
+import { formatNumberAR } from "@/lib/format";
 
 /** Tarjeta con el detalle de cada renglón. El MEP y el CCL no tienen tema propio: acá se ve todo. */
 const ROW_CARD: Record<MarketRowId, string | null> = {
@@ -21,9 +22,12 @@ const ROW_CARD: Record<MarketRowId, string | null> = {
 };
 
 const MOVE_HEADERS: Record<MoveSessions, string> = { 1: "Rueda", 5: "5 ruedas", 20: "20 ruedas" };
-/** En el celular quedan la rueda y el mes. */
+/** En el celular quedan la rueda y el mes; la semana va debajo del nombre, y sólo si es poco común. */
 const MOVE_CLASS: Record<MoveSessions, string> = { 1: "", 5: "hidden @xl:table-cell", 20: "" };
-const WIDE_ONLY = "hidden @3xl:table-cell";
+/** Con la tarjeta más angosta que esto, el rango no entra y la fecha pasa debajo del nombre. */
+const WIDE_ONLY = "hidden @min-[45rem]:table-cell";
+const WIDE_INLINE = "hidden @min-[45rem]:inline";
+const RANGE_NUM = "text-right font-mono text-xs tabular-nums whitespace-nowrap text-[var(--ink-secondary)]";
 
 export function MarketTable({
   rows,
@@ -36,7 +40,7 @@ export function MarketTable({
 }) {
   const groups = [...new Set(rows.map((r) => r.group))];
   return (
-    <OverviewCard id="macro-mercado" title="Mercado" className={className}>
+    <OverviewCard id="macro-mercado" title="Mercado" className={`@container ${className ?? ""}`}>
       <table className="w-full border-collapse">
         <caption className="sr-only">Dólar, tasas, riesgo país y reservas, con sus cambios y su rango de 12 meses</caption>
         <thead>
@@ -52,8 +56,14 @@ export function MarketTable({
                 {MOVE_HEADERS[sessions]}
               </th>
             ))}
-            <th scope="col" className={`${OVERVIEW_TH} w-46 pl-4 text-center ${WIDE_ONLY}`}>
-              Rango de 12 meses
+            <th scope="col" className={`${OVERVIEW_TH} pl-4 text-right ${WIDE_ONLY}`}>
+              Mín.
+            </th>
+            <th scope="col" className={`${OVERVIEW_TH} pl-3 text-right ${WIDE_ONLY}`}>
+              Máx.
+            </th>
+            <th scope="col" className={`${OVERVIEW_TH} pl-3 text-right ${WIDE_ONLY}`}>
+              Percentil
             </th>
             <th scope="col" className={`${OVERVIEW_TH} pl-3 text-right ${WIDE_ONLY}`}>
               Fecha
@@ -65,7 +75,7 @@ export function MarketTable({
           {groups.map((group) => (
             <Fragment key={group}>
               <tr>
-                <th scope="colgroup" colSpan={8} className="pb-0.5 pt-2.5 text-left text-xs font-medium text-[var(--ink-secondary)]">
+                <th scope="colgroup" colSpan={10} className="pb-0.5 pt-2.5 text-left text-xs font-medium text-[var(--ink-secondary)]">
                   {group}
                 </th>
               </tr>
@@ -82,7 +92,11 @@ export function MarketTable({
       </table>
       <p className="mt-auto pt-3 text-xs leading-snug text-[var(--ink-secondary)]">
         <span className="rounded bg-[var(--brand-soft)] px-1 py-0.5 text-[var(--ink-primary)]">Resaltado</span> Más grande que el 95% de los
-        movimientos de los últimos 12 meses. MEP y CCL con AL30. Fuentes: BCRA, Data912, IOL y ArgentinaDatos.
+        movimientos de los últimos 12 meses.{" "}
+        <span className={WIDE_INLINE}>
+          Mínimo, máximo y percentil, de esos 12 meses: percentil 70 es más alto que el 70% de los días.{" "}
+        </span>
+        MEP y CCL con AL30. Fuentes: BCRA, Data912, IOL y ArgentinaDatos.
       </p>
     </OverviewCard>
   );
@@ -97,10 +111,10 @@ function Row({ row, onOpen }: { row: MarketRow; onOpen: (() => void) | null }) {
   );
   return (
     <tr
-      onClick={onOpen ?? undefined}
+      onClick={onOpen ? openUnlessSelecting(onOpen) : undefined}
       className={`border-b border-[var(--border-hairline)] ${onOpen ? "group cursor-pointer transition-colors hover:bg-[var(--surface-subtle)]" : ""}`}
     >
-      <th scope="row" className="py-1.5 pr-1 text-left font-normal @3xl:whitespace-nowrap">
+      <th scope="row" className="py-1.5 pr-1 text-left font-normal @min-[45rem]:whitespace-nowrap">
         {onOpen ? (
           <button type="button" className="cursor-pointer text-left text-sm leading-snug text-[var(--ink-primary)]">
             {row.label}
@@ -108,11 +122,19 @@ function Row({ row, onOpen }: { row: MarketRow; onOpen: (() => void) | null }) {
         ) : (
           <span className="text-sm leading-snug text-[var(--ink-primary)]">{row.label}</span>
         )}
-        {row.note && <span className="ml-1.5 hidden text-xs text-[var(--ink-secondary)] @3xl:inline">{row.note}</span>}
-        <span className="block text-xs leading-snug text-[var(--ink-secondary)] @3xl:hidden">
+        {row.note && <span className={`text-xs text-[var(--ink-secondary)] ${WIDE_INLINE}`}>&ensp;{row.note}</span>}
+        <span className="block text-xs leading-snug text-[var(--ink-secondary)] @min-[45rem]:hidden">
           {row.note && `${row.note} · `}
           {when}
         </span>
+        {row.moves[5]?.unusual && (
+          <span className="mt-0.5 block text-xs text-[var(--ink-secondary)] @xl:hidden">
+            {MOVE_HEADERS[5]}:{" "}
+            <span className="font-mono tabular-nums">
+              <Move move={row.moves[5]} />
+            </span>
+          </span>
+        )}
       </th>
       <td className={`${OVERVIEW_NUM} font-semibold text-[var(--ink-primary)]`}>{row.value ?? "—"}</td>
       {MOVE_SESSIONS.map((sessions) => (
@@ -120,8 +142,10 @@ function Row({ row, onOpen }: { row: MarketRow; onOpen: (() => void) | null }) {
           <Move move={row.moves[sessions]} />
         </td>
       ))}
-      <td className={`pl-4 ${WIDE_ONLY}`}>
-        <Range range={row.range} />
+      <td className={`${RANGE_NUM} pl-4 ${WIDE_ONLY}`}>{row.range?.min ?? "—"}</td>
+      <td className={`${RANGE_NUM} pl-3 ${WIDE_ONLY}`}>{row.range?.max ?? "—"}</td>
+      <td className={`${RANGE_NUM} pl-3 ${WIDE_ONLY}`}>
+        <Percentile value={row.range?.percentile ?? null} />
       </td>
       <td className={`whitespace-nowrap pl-3 text-right text-xs text-[var(--ink-secondary)] ${WIDE_ONLY}`}>{when}</td>
       <td className={`w-5 pl-1 ${WIDE_ONLY}`}>
@@ -136,29 +160,23 @@ function Move({ move }: { move: MarketMove | null }) {
   return (
     <span className={move.unusual ? "-mr-1 rounded bg-[var(--brand-soft)] px-1 py-0.5 text-[var(--ink-primary)]" : "text-[var(--ink-secondary)]"}>
       {move.text}
-      {move.unusual && <span className="sr-only">, poco común</span>}
+      {move.unusual && <span className="sr-only select-none">, poco común</span>}
     </span>
   );
 }
 
-function Range({ range }: { range: MarketRow["range"] }) {
-  if (!range) return <span className="block text-center text-xs text-[var(--ink-muted)]">Sin historia</span>;
+/** Dónde está hoy entre los días del último año. Todo en línea: copiado a una planilla queda en una celda. */
+function Percentile({ value }: { value: number | null }) {
+  if (value === null) return "—";
   return (
-    <span className="flex items-center gap-2 font-mono text-xs tabular-nums text-[var(--ink-secondary)]">
-      <span className="w-11 shrink-0 text-right">
-        <span className="sr-only">Mínimo </span>
-        {range.min}
-      </span>
-      <span aria-hidden className="relative h-1 min-w-12 flex-1 rounded-full bg-[var(--surface-muted)]">
+    <>
+      <span aria-hidden className="relative mr-2 hidden h-1 w-10 rounded-full bg-[var(--surface-muted)] align-middle @min-[50rem]:inline-block">
         <span
           className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--surface-panel)] bg-[var(--data-series-1)]"
-          style={{ left: `${range.position * 100}%` }}
+          style={{ left: `${value}%` }}
         />
       </span>
-      <span className="w-11 shrink-0">
-        <span className="sr-only">, máximo </span>
-        {range.max}
-      </span>
-    </span>
+      <span className="inline-block min-w-[3ch]">{formatNumberAR(value, 0)}</span>
+    </>
   );
 }

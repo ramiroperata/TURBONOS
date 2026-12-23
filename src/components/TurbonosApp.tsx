@@ -4,6 +4,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -56,6 +57,9 @@ import type {
   ArsYieldMetric,
   UsdYieldConvention,
 } from "@/types/turbonos";
+import { getMacroSeriesDef, type MacroSeriesId } from "@/data/macro/catalog";
+import { readCaucion } from "@/engine/macro/caucionQuote";
+import { assessFreshness } from "@/engine/macro/freshness";
 import type { MacroPoint } from "@/types/macro";
 import { mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
 import { usePolledJson } from "@/lib/usePolledJson";
@@ -418,6 +422,12 @@ export function TurbonosApp({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  // Ya está la vista del enlace: se destapa lo que BootScreen tapó.
+  const [isUrlRead, setIsUrlRead] = useState(false);
+  useLayoutEffect(() => {
+    if (isUrlRead) delete document.documentElement.dataset.booting;
+  }, [isUrlRead]);
+
   // Restaurar vista desde URL (?view=&family=&strat=) en cliente sin mismatch de hidratación
   useEffect(() => {
     const applyFromUrl = () => {
@@ -463,7 +473,10 @@ export function TurbonosApp({
         // Ignorar query inválida
       }
     };
-    const timer = window.setTimeout(applyFromUrl, 0);
+    const timer = window.setTimeout(() => {
+      applyFromUrl();
+      setIsUrlRead(true);
+    }, 0);
     window.addEventListener("popstate", applyFromUrl);
     return () => {
       window.clearTimeout(timer);
@@ -881,6 +894,11 @@ export function TurbonosApp({
     [discountTermStructure, catalog, quotes, effectiveRem, deferredGlobalScenario, valuationDateISO, usdPriceBasis, quoteQualityByTicker]
   );
 
+  const caucionQuote = useMemo(
+    () => readCaucion(marketExtra?.caucion ?? null, historyData?.marketSeries ?? NO_MARKET_HISTORY),
+    [marketExtra, historyData]
+  );
+
   const publishedRisk = useMemo<MacroPoint | null>(
     () => (marketExtra?.embiDate && marketExtra.embiBps !== null ? [marketExtra.embiDate, marketExtra.embiBps] : null),
     [marketExtra]
@@ -1207,7 +1225,7 @@ export function TurbonosApp({
     [valuations, quotes, ust, quoteQualityByTicker]
   );
   /** El publicado manda; sin él, la estimación en vivo. */
-  const effectiveEmbiBps = marketExtra?.embiBps ?? countryRisk?.bps ?? null;
+  const effectiveEmbiBps = publishedRisk?.[1] ?? countryRisk?.bps ?? null;
 
   const alertMarketMetrics = useMemo<AlertMarketMetrics>(
     () => ({
@@ -1270,8 +1288,11 @@ export function TurbonosApp({
   const headerFxDate =
     macroData?.fxA3500?.date ?? effectiveRem.fxA3500AsOfDate ?? effectiveRem.asOfDate;
   const isCerStale = headerCerDate < valuationDateISO;
-  const isTamarStale = headerTamarDate < valuationDateISO;
-  const isFxStale = headerFxDate < valuationDateISO;
+  // El mismo criterio que la vista Macro: la TAMAR de ayer está al día, porque sale con una rueda de atraso.
+  const isLate = (id: MacroSeriesId, date: string, value: number) =>
+    assessFreshness(getMacroSeriesDef(id)!, [[date, value]], todayISO).state === "demorado";
+  const isTamarStale = isLate("tamar", headerTamarDate, headerTamarValue);
+  const isFxStale = isLate("dolar-oficial", headerFxDate, headerFxValue);
 
   const WORKSPACE_ITEMS: Array<{
     key: WorkspaceView;
@@ -1457,9 +1478,11 @@ export function TurbonosApp({
         analytics.sovereignStats.medianLegislationSpreadBps
       }
       caucion={marketExtra?.caucion}
+      caucionQuote={caucionQuote}
       embiBps={effectiveEmbiBps}
-      embiIsPublished={marketExtra?.embiBps != null}
+      embiDate={publishedRisk?.[0] ?? null}
       countryRisk={countryRisk}
+      sessionDate={valuationDateISO}
       usdYieldConvention={usdYieldConvention}
     />
   );
@@ -1973,7 +1996,7 @@ export function TurbonosApp({
               }
               marketInflation={marketImpliedCurves.meta.inflationSourceUsed !== "rem" ? marketImpliedCurves.monthly : null}
               remInflation={effectiveRem.monthly}
-              caucion={marketExtra?.caucion ?? null}
+              caucion={caucionQuote}
               liveCountryRiskBps={countryRisk?.bps ?? null}
               publishedRisk={publishedRisk}
               fx={liveFx}

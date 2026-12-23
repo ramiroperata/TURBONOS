@@ -18,7 +18,7 @@ export const isMacroTopic = (id: string | null | undefined): id is MacroTopicId 
 
 /** Tarjetas de la vista Macro que se pueden abrir desde el buscador, con su tema. */
 export const MACRO_SECTIONS: ReadonlyArray<{ id: string; topic: MacroTopicId | null; label: string; desc: string; keywords: string }> = [
-  { id: "macro-general", topic: null, label: "Macro: monitoreo general", desc: "Dólar, tasas, inflación, reservas y riesgo país", keywords: "estado indicadores tablero" },
+  { id: "macro-general", topic: null, label: "Macro: monitoreo general", desc: "Dólar, tasas, inflación, reservas y riesgo país", keywords: "estado indicadores tablero mep ccl contado con liquidacion brecha canje caucion" },
   { id: "macro-agenda", topic: "proximos", label: "Próximos datos", desc: "Fecha, hora y qué se espera de cada dato", keywords: "calendario agenda indec publicaciones" },
   { id: "macro-sorpresas", topic: "proximos", label: "Sorpresas contra el REM", desc: "Cada dato contra lo que esperaba la encuesta", keywords: "expectativas consenso desvios" },
   { id: "macro-sorpresa-nominal", topic: "proximos", label: "Índice de sorpresa nominal", desc: "Inflación general y núcleo contra el REM, acumuladas", keywords: "sorpresas desvios encuesta" },
@@ -39,8 +39,8 @@ export const MACRO_SECTIONS: ReadonlyArray<{ id: string; topic: MacroTopicId | n
     keywords: "reaccion historica evento ipc emae sorpresa",
   },
   { id: "macro-episodios", topic: "bonos", label: "Cada IPC y lo que hicieron los bonos", desc: "Sorpresa contra el REM y rueda siguiente", keywords: "episodios historia inflacion" },
-  { id: "macro-bandas", topic: "dolar", label: "Bandas cambiarias", desc: "Dólar oficial, techo y piso", keywords: "a3500 mayorista tipo de cambio" },
-  { id: "macro-futuros", topic: "dolar", label: "Futuros contra el techo de la banda", desc: "Margen de cada contrato", keywords: "rofex dlr dolar" },
+  { id: "macro-bandas", topic: "dolar", label: "Bandas cambiarias", desc: "Dólar oficial, techo y piso", keywords: "a3500 mayorista tipo de cambio techo piso" },
+  { id: "macro-futuros", topic: "dolar", label: "Futuros contra el techo de la banda", desc: "Margen de cada contrato", keywords: "matba rofex dlr dolar futuro devaluacion" },
   { id: "macro-tcr", topic: "dolar", label: "Tipo de cambio real", desc: "ITCRM del BCRA y contra cada socio", keywords: "itcrm multilateral bilateral atraso competitividad" },
   { id: "macro-dolarizacion", topic: "dolar", label: "Cobertura de la dolarización privada", desc: "Dólares que entran contra los que compra el sector privado", keywords: "balance cambiario mulc fae atesoramiento" },
   { id: "macro-carry", topic: "dolar", label: "Carry ajustado por riesgo", desc: "Lecaps y Boncaps contra la volatilidad del dólar", keywords: "breakeven equilibrio lecap cubierta sintetico volatilidad" },

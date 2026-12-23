@@ -3,6 +3,7 @@ import type { BandProjector, FutureVsBandRow } from "@/engine/macro/bandProjecti
 import { extremesOf, sumByMonth } from "@/engine/macro/chartRows";
 import { assessFreshness } from "@/engine/macro/freshness";
 import { PACE_SESSIONS, readPesoLiquidity, readPurchases } from "@/engine/macro/liquidity";
+import { endOfMonthISO, sameCutISO, shiftMonth } from "@/engine/macro/months";
 import { changeOverSessions, lastOnOrBefore, oneYearBefore, pointsBetween } from "@/engine/macro/points";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { yearAgo } from "@/engine/macro/trade";
@@ -94,10 +95,16 @@ function reservesPanel(series: MacroSeriesPoints): Content {
   const purchases = readPurchases(series["compras-bcra"]);
   if (!purchases) return EMPTY;
   const [date] = purchases.last;
-  const months = sumByMonth(series["compras-bcra"], 2);
-  const month = months[months.length - 1];
-  const before = months.length > 1 ? months[0] : null;
-  const year = pointsBetween(series["compras-bcra"], oneYearBefore(date), date).reduce((sum, [, v]) => sum + v, 0);
+  const total = (afterISO: string, untilISO: string) =>
+    pointsBetween(series["compras-bcra"], afterISO, untilISO).reduce((sum, [, v]) => sum + v, 0);
+  const [month] = sumByMonth(series["compras-bcra"], 1);
+  const previous = shiftMonth(month.month, -1);
+  const start = endOfMonthISO(shiftMonth(previous, -1));
+  // Un mes en curso se compara con el anterior hasta el mismo día.
+  const cut = sameCutISO(month.until, previous);
+  const upTo = month.closed ? "" : `, al ${Number(cut.slice(8))}`;
+  const hasPrevious = series["compras-bcra"][0][0] <= start;
+  const year = total(oneYearBefore(date), date);
   const reserves = lastOnOrBefore(series.reservas, date);
   const reservesBefore = reserves && lastOnOrBefore(series.reservas, oneYearBefore(date));
   return {
@@ -111,7 +118,7 @@ function reservesPanel(series: MacroSeriesPoints): Content {
       {
         label: `En ${monthOf(month.month).toLowerCase()}`,
         value: show(month.total, "USD_M"),
-        hint: before ? `${monthOf(before.month)}: ${formatNumberAR(before.total, 0)}` : "",
+        hint: hasPrevious ? `${monthOf(previous)}${upTo}: ${formatNumberAR(total(start, cut), 0)}` : "",
       },
       {
         label: "En 12 meses",
@@ -163,11 +170,12 @@ function tradePanel(series: MacroSeriesPoints): Content {
   const last = series["saldo-comercial"].at(-1);
   if (!last) return EMPTY;
   const before = yearAgo(series["saldo-comercial"], last[0]);
+  const sameMonthBefore = monthOf(oneYearBefore(last[0])).toLowerCase();
   const flow = (label: string, points: readonly MacroPoint[]): PanelFigure[] => {
     const value = at(points, last[0]);
     const then = yearAgo(points, last[0]);
     if (value === null) return [];
-    return [{ label, value: show(value, "USD_M"), hint: then ? `${signedText((value / then - 1) * 100, 1, "%")} en 12 meses` : "" }];
+    return [{ label, value: show(value, "USD_M"), hint: then ? `${signedPct((value / then - 1) * 100)} contra ${sameMonthBefore}` : "" }];
   };
   return {
     when: monthOf(last[0]),

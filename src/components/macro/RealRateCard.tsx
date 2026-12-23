@@ -19,7 +19,7 @@ import {
   Y_AXIS_PROPS,
 } from "@/components/macro/parts";
 import { buildRealRateMonths, compoundUntil, HORIZON_DAYS, readRealRates, type RealRateMonth } from "@/engine/macro/realRate";
-import type { CaucionQuote } from "@/engine/macro/overview";
+import type { CaucionQuote } from "@/engine/macro/caucionQuote";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatMonthLabel, formatNumberAR } from "@/lib/format";
@@ -65,7 +65,7 @@ export function RealRateCard({
     <MacroCard
       id="macro-tasa-real"
       title={TITLE}
-      note={`Lo que paga cada tasa por encima de la inflación, en % mensual.${expected ? ` Inflación esperada para los próximos ${HORIZON_DAYS} días: ${expected}.` : " No hay pronóstico de inflación para comparar."}`}
+      note={`Lo que paga cada tasa por encima de la inflación, en % por mes de 30,4 días.${expected ? ` Inflación esperada para los próximos ${HORIZON_DAYS} días, en la misma base: ${expected}.` : " No hay pronóstico de inflación para comparar."}`}
       issue={issue}
       className={className}
     >
@@ -112,7 +112,7 @@ export function RealRateCard({
               rowKey={(r) => r.date}
               columns={[
                 { key: "mes", header: "Mes", align: "left", cell: (r) => formatMonthLabel(r.date.slice(0, 7)) },
-                { key: "tem", header: "TAMAR", cell: (r) => pct(r.tem) },
+                { key: "tamar", header: "TAMAR", cell: (r) => pct(r.yieldPct) },
                 { key: "ipc", header: "IPC", className: "hidden @xl:table-cell", cell: (r) => pct(r.inflation) },
                 {
                   key: "real",
@@ -135,8 +135,8 @@ export function RealRateCard({
         </>
       )}
       <p className="mt-2 text-[13px] leading-snug text-[var(--ink-secondary)]">
-        La tasa real es (1 + tasa efectiva mensual) / (1 + inflación) − 1. En dólares, la misma cuenta contra el cambio del A3500 entre cierres
-        de mes. La TAMAR es el promedio del mes; el mes sin IPC usa la mediana del REM.
+        La tasa real es (1 + tasa) / (1 + inflación) − 1. En dólares, la misma cuenta contra el cambio del A3500 entre cierres de mes. Mes a
+        mes, la TAMAR es lo que rindió su promedio en los días de ese mes; el mes sin IPC usa la mediana del REM.
       </p>
     </MacroCard>
   );
@@ -190,7 +190,7 @@ function RealRateChart({ months }: { months: readonly RealRateMonth[] }) {
                         ? { label: "Real, con el REM", value: pct(row.realExpected), color: MAIN_COLOR }
                         : { label: "Real", value: pct(row.real), color: MAIN_COLOR },
                       { label: "En dólares", value: pct(row.inUsd), color: REFERENCE_COLOR },
-                      { label: "TAMAR mensual", value: pct(row.tem) },
+                      { label: "TAMAR", value: pct(row.yieldPct) },
                       { label: "Inflación", value: pct(row.inflation) },
                       { label: "Dólar", value: pct(row.devaluation) },
                     ]}

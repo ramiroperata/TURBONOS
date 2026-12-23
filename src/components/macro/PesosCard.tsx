@@ -22,7 +22,7 @@ import {
 } from "@/components/macro/parts";
 import { buildPesosRows, rateStressByLiquidity, type PesosRow } from "@/engine/macro/chartRows";
 import { COMFORTABLE_PCT_OF_BASE, PACE_SESSIONS, readPesoLiquidity } from "@/engine/macro/liquidity";
-import { caucionLabel, type CaucionQuote } from "@/engine/macro/overview";
+import { caucionLabel, type CaucionQuote } from "@/engine/macro/caucionQuote";
 import { changeOverSessions, oneYearBefore } from "@/engine/macro/points";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { buildBarAxis, buildLinearAxis } from "@/lib/axisTicks";

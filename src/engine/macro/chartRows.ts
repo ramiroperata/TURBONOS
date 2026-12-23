@@ -1,8 +1,8 @@
 import type { BandProjector } from "@/engine/macro/bandProjection";
 import { COMFORTABLE_PCT_OF_BASE, movingAverage, PACE_SESSIONS } from "@/engine/macro/liquidity";
+import { closesMonth } from "@/engine/macro/months";
 import { lastOnOrBefore } from "@/engine/macro/points";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
-import { addArgBusinessDays } from "@/lib/calendarAR";
 import type { MacroPoint } from "@/types/macro";
 
 /** Mediodía UTC: la fecha se lee igual en cualquier huso. */
@@ -101,7 +101,7 @@ export function sumByMonth(points: readonly MacroPoint[], maxMonths: number): Mo
     months.set(month, row);
   }
   return [...months.values()]
-    .map((row) => ({ ...row, closed: addArgBusinessDays(row.until, 1).slice(0, 7) !== row.month }))
+    .map((row) => ({ ...row, closed: closesMonth(row.until) }))
     .slice(-maxMonths);
 }
 

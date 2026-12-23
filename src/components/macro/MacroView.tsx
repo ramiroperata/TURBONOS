@@ -37,31 +37,32 @@ import { TradeCard, TradeMonthCard } from "@/components/macro/TradeCard";
 import { DiffusionCard, TrimmedInflationCard } from "@/components/macro/TrimmedInflationCard";
 import { WideLiquidityCard } from "@/components/macro/WideLiquidityCard";
 import type { ShockContext } from "@/engine/bondShocks";
+import { liveUntilPublished } from "@/engine/curveAnalyticsEngine";
 import { createGlobalFromRem, valuateCatalog, type DiscountCurveResolver } from "@/engine/dcfEngine";
 import { buildAgenda } from "@/engine/macro/agenda";
 import { buildInflationPath, compareFuturesWithBand, createBandProjector, type BandInflation } from "@/engine/macro/bandProjection";
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
 import { buildBondImpact, defaultInputs, toShock, typicalMoves } from "@/engine/macro/bondImpact";
+import type { CaucionQuote } from "@/engine/macro/caucionQuote";
 import { buildBandRows } from "@/engine/macro/chartRows";
 import { buildDebtCoverage } from "@/engine/macro/debtCoverage";
 import { buildExpectations } from "@/engine/macro/expectations";
 import { convertToUsd } from "@/engine/macro/liquidity";
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
 import { readNetReserves } from "@/engine/macro/netReserves";
-import { buildMarketRows, OVERVIEW_SERIES, type CaucionQuote, type LiveFx } from "@/engine/macro/overview";
+import { buildMarketRows, OVERVIEW_SERIES, type LiveFx } from "@/engine/macro/overview";
 import { buildPanels } from "@/engine/macro/panels";
 import { lastOnOrBefore, oneYearBefore, withNewer } from "@/engine/macro/points";
 import { buildRiskCarry } from "@/engine/macro/riskCarry";
 import { SECTORS } from "@/engine/macro/sectorDiffusion";
 import { latestSurprises } from "@/engine/macro/surprise";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
-import { formatDateTimeAR, formatDayMonth, formatMonthName } from "@/lib/macro/formatMacro";
+import { formatDateTimeAR, formatMonthName } from "@/lib/macro/formatMacro";
 import { useMacroBoard } from "@/lib/macro/useMacroBoard";
 import type { MacroBoardResponse, MacroPoint } from "@/types/macro";
 import type {
   BondCatalogItem,
   BondValuation,
-  CaucionRates,
   MarketHistoryPoint,
   MarketQuote,
   PaymentScheduleRow,
@@ -102,8 +103,8 @@ export interface MacroViewProps {
   /** Inflación por mes que descuentan los bonos. null si los precios todavía no alcanzan para medirla. */
   marketInflation: InflationPath | null;
   remInflation: InflationPath;
-  /** Tasas de caución. null mientras cargan. */
-  caucion: CaucionRates | null;
+  /** La misma que muestra la barra de arriba. null si no hay dato de mercado. */
+  caucion: CaucionQuote | null;
   /** Riesgo país estimado con los Globales en vivo. */
   liveCountryRiskBps: number | null;
   /** El último riesgo país publicado: la barra de arriba lo consulta más seguido que las series. */
@@ -155,14 +156,6 @@ export function MacroView(props: MacroViewProps) {
 /** Meses de la tabla de expectativas: los que cubre el REM. */
 const EXPECTATION_MONTHS = 6;
 
-/** La caución más corta con cotización, con su fecha y su fuente. */
-function readCaucion(rates: CaucionRates | null): CaucionQuote | null {
-  if (!rates?.shortest) return null;
-  const { days, tna, date } = rates.shortest;
-  const source = rates.source === "iol" ? "IOL" : "ArgentinaDatos";
-  return { days, tna, when: date ? `${formatDayMonth(date)}, ${source}` : source, date };
-}
-
 /** "la inflación que descuentan los bonos: 1,6% en diciembre y 2,1% en enero" */
 function describeAssumptions(assumptions: readonly BandInflation[]): string | null {
   const expected = assumptions.filter((a) => a.source !== "IPC");
@@ -211,10 +204,8 @@ function MacroBoard({
     return { ...points, "riesgo-pais": withNewer(points["riesgo-pais"], publishedRisk) };
   }, [board, publishedRisk]);
   const statuses = useMemo(() => listSeriesStatus(board, todayISO), [board, todayISO]);
-  // La estimación en vivo vale hasta que se publica el riesgo país de esa misma rueda.
   const session = priceSession.date;
-  const liveRiskBps = session > (series["riesgo-pais"].at(-1)?.[0] ?? "") ? liveCountryRiskBps : null;
-  const shortTerm = useMemo(() => readCaucion(caucion), [caucion]);
+  const liveRiskBps = liveUntilPublished(liveCountryRiskBps, session, series["riesgo-pais"].at(-1)?.[0] ?? null);
   const market = useMemo(
     () =>
       buildMarketRows({
@@ -224,10 +215,10 @@ function MacroBoard({
         session: { date: priceSession.date, open: priceSession.open },
         fx,
         history: marketHistory,
-        caucion: shortTerm,
+        caucion,
         liveCountryRiskBps: liveRiskBps,
       }),
-    [series, todayISO, board.calendar, priceSession.date, priceSession.open, fx, marketHistory, shortTerm, liveRiskBps]
+    [series, todayISO, board.calendar, priceSession.date, priceSession.open, fx, marketHistory, caucion, liveRiskBps]
   );
   // Este mes y el que viene: más adelante casi no hay pronósticos y la lista se hace larga.
   const agendaUntil = endOfMonthISO(shiftMonth(todayISO.slice(0, 7), 1));
@@ -483,7 +474,7 @@ function MacroBoard({
       <>
         <PesosCard
           series={series}
-          caucion={shortTerm}
+          caucion={caucion}
           issue={describeSourceIssue(board, ["repo-saldo", "baibar", "tamar", "base-monetaria"])}
           className={wide}
         />
@@ -497,7 +488,7 @@ function MacroBoard({
         </div>
         <RealRateCard
           series={series}
-          caucion={shortTerm}
+          caucion={caucion}
           marketInflation={marketInflation}
           todayISO={todayISO}
           issue={describeSourceIssue(board, ["tamar", "plazo-fijo-tasa", "rem-inflacion", "inflacion-mensual", "dolar-oficial"])}
@@ -606,6 +597,7 @@ function MacroBoard({
           updatedAt={board.updatedAt}
           isLoading={isLoading}
           notice={staleNotice ?? describeSourceIssue(board, OVERVIEW_SERIES)}
+          isStale={error !== null}
           onRefresh={onRefresh}
           onOpen={open}
         />

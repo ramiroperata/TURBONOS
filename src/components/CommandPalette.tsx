@@ -18,6 +18,7 @@ import { displayYieldForBond } from "@/engine/yieldDisplay";
 import type { ArsYieldMetric, BondValuation, FamilyKey, UsdYieldConvention } from "@/types/turbonos";
 import type { UiLayout } from "@/lib/storage";
 import { formatMoney, formatPct } from "@/lib/format";
+import { searchPalette } from "@/lib/paletteSearch";
 
 export interface CommandPaletteAction {
   id: string;
@@ -71,9 +72,7 @@ const STRATEGY_ITEMS: Array<{ key: string; label: string; desc: string }> = [
   { key: "curva", label: "Roll-Down y Estructuras", desc: "Bullet, Barbell y Ladder" },
 ];
 
-/** Sin mayúsculas ni acentos: en el teléfono casi nadie los escribe. */
-const normalizeSearch = (text: string) =>
-  text.trim().toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+const MAX_RESULTS = 20;
 
 export function CommandPalette({
   isOpen,
@@ -223,8 +222,7 @@ export function CommandPalette({
   const bondCount = allActions.filter((a) => a.group === "Bonos").length;
 
   const filtered = useMemo(() => {
-    const q = normalizeSearch(query);
-    if (!q) {
+    if (!query.trim()) {
       return [
         ...allActions.filter((a) => a.group === "Monitoreo").slice(0, 4),
         ...allActions.filter((a) => a.group === "Macro").slice(0, 3),
@@ -233,14 +231,15 @@ export function CommandPalette({
         ...allActions.filter((a) => a.group === "Estudio Visual"),
       ];
     }
-    return allActions
-      .filter((a) =>
-        normalizeSearch(`${a.label} ${a.subtitle ?? ""} ${a.keywords ?? ""}`).includes(q)
-      )
-      .slice(0, 20);
+    return searchPalette(allActions, query, MAX_RESULTS);
   }, [allActions, query]);
 
   const safeIndex = Math.min(activeIndex, Math.max(0, filtered.length - 1));
+  const activeId = filtered[safeIndex]?.id;
+  // Con las flechas, el elegido se puede ir de la parte visible de la lista.
+  useEffect(() => {
+    if (isOpen && activeId) document.getElementById(`cmdk-item-${activeId}`)?.scrollIntoView({ block: "nearest" });
+  }, [isOpen, activeId]);
 
   useEffect(() => {
     if (!isOpen) return;

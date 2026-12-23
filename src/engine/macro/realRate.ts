@@ -3,6 +3,7 @@ import { tnaToTea } from "@/engine/decisionEngine";
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
 import { averageOf, lastOnOrBefore } from "@/engine/macro/points";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
+import { DAYS_PER_MONTH } from "@/lib/dayCount";
 import type { MacroPoint } from "@/types/macro";
 
 /**
@@ -23,8 +24,9 @@ export const depositTem = (tna: number, days: number) => teaToTem(tnaToTea(tna, 
 export type InflationByMonth = ReadonlyMap<string, number>;
 
 /**
- * Inflación esperada de los próximos `days` días, en % por 30 días. Cada día suma lo que le toca de
- * su mes. null si falta algún mes: no se completa con otro.
+ * Inflación esperada de los próximos `days` días, en % por mes de 30,4 días: la misma base que una TEM,
+ * para que se puedan restar. Cada día suma lo que le toca de su mes. null si falta algún mes: no se
+ * completa con otro.
  */
 export function expectedInflationPct(fromISO: string, days: number, byMonth: InflationByMonth): number | null {
   let log = 0;
@@ -35,7 +37,7 @@ export function expectedInflationPct(fromISO: string, days: number, byMonth: Inf
     if (monthly === undefined) return null;
     log += Math.log(1 + monthly / 100) / Number(endOfMonthISO(month).slice(8));
   }
-  return (Math.exp((log * 30) / days) - 1) * 100;
+  return (Math.exp((log * DAYS_PER_MONTH) / days) - 1) * 100;
 }
 
 export interface RealRateRow {
@@ -52,7 +54,7 @@ export interface RealRateRow {
 
 export interface RealRateReading {
   rows: RealRateRow[];
-  /** Inflación esperada de los próximos 30 días, en %. */
+  /** Inflación esperada de los próximos 30 días, en % mensual. */
   expectedRem: number | null;
   expectedMarket: number | null;
 }
@@ -97,8 +99,8 @@ export function readRealRates(input: {
 export interface RealRateMonth {
   /** Último día del mes. */
   date: string;
-  /** Efectiva mensual con el promedio del mes. */
-  tem: number;
+  /** Lo que rindió en los días de ese mes, con la tasa promedio. */
+  yieldPct: number;
   inflation: number | null;
   /** Contra la inflación que publicó el INDEC. */
   real: number | null;
@@ -126,19 +128,20 @@ export function buildRealRateMonths(series: MacroSeriesPoints): RealRateMonth[] 
   return [...byMonth].flatMap(([month, points]): RealRateMonth[] => {
     if (points.length < MIN_SESSIONS) return [];
     const date = endOfMonthISO(month);
-    const tem = tamarTem(averageOf(points)!);
+    // El IPC y el dólar son de todo el mes: febrero rinde 28 días y no 30,4.
+    const yieldPct = (Math.pow(1 + tamarTnaToTea(averageOf(points)!) / 100, Number(date.slice(8)) / 365) - 1) * 100;
     const inflation = ipc.get(date) ?? null;
     const expected = rem.get(date) ?? null;
     const devaluation = lastFx.slice(0, 7) > month ? monthChange(series["dolar-oficial"], month) : null;
     return [
       {
         date,
-        tem,
+        yieldPct,
         inflation,
-        real: inflation === null ? null : realRatePct(tem, inflation),
-        realExpected: inflation === null && expected !== null ? realRatePct(tem, expected) : null,
+        real: inflation === null ? null : realRatePct(yieldPct, inflation),
+        realExpected: inflation === null && expected !== null ? realRatePct(yieldPct, expected) : null,
         devaluation,
-        inUsd: devaluation === null ? null : realRatePct(tem, devaluation),
+        inUsd: devaluation === null ? null : realRatePct(yieldPct, devaluation),
       },
     ];
   });
