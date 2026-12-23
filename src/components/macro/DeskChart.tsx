@@ -119,7 +119,7 @@ export function DeskChart({
             )}
           />
           {model.panes.map((pane, i) => (
-            <div key={pane.rowId} className={`flex min-h-0 flex-col ${i === 0 ? "min-h-60 grow-[5] basis-0" : "mt-1 min-h-36 grow-[3] basis-0"}`}>
+            <div key={pane.rowId} className={`flex min-h-0 flex-col ${i > 0 ? "mt-1 min-h-32 grow-[3] basis-0" : model.panes.length > 1 ? "min-h-52 grow-[5] basis-0" : "min-h-60 grow-[5] basis-0"}`}>
               {paneTitles[i] && <p className="text-xs text-[var(--ink-secondary)]">{paneTitles[i]}</p>}
               <Pane model={model} pane={pane} isMain={i === 0} label={`${pane.lines.map((l) => `${l.label}: ${l.last}`).join(". ")}. ${source}`} />
             </div>
