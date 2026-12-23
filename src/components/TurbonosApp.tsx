@@ -149,8 +149,10 @@ import { UpsideComparisonChart } from "./Charts";
 import { DailyHeatmapPanel, MarketPulseBar } from "./MarketPulseBar";
 import { FamilyMonitorView } from "./FamilyMonitorView";
 import { StrategiesView, type StrategyTab } from "./StrategiesView";
-import type { MacroPlace } from "./macro/MacroView";
+import type { BondMarket, MacroPlace } from "./macro/MacroView";
+import type { MacroPortfolio } from "./macro/BondImpactTopic";
 import { topicOf, type MacroTopicId } from "./macro/sections";
+import { SHOCK_PARAM } from "./macro/shockLocation";
 import { leaveTopic, pushTopic, topicFromUrl } from "./macro/topicLocation";
 import { MacroSkeleton } from "./macro/MacroSkeleton";
 import { MaturitiesView } from "./MaturitiesView";
@@ -373,6 +375,7 @@ export function TurbonosApp({
         const url = new URL(window.location.href);
         url.searchParams.set("view", view.toLowerCase());
         url.searchParams.delete("tema");
+        url.searchParams.delete(SHOCK_PARAM);
         if (view === "MONITOR") {
           const nextFamily = family ?? activeTab;
           if (nextFamily === "ALL") url.searchParams.delete("family");
@@ -1195,6 +1198,21 @@ export function TurbonosApp({
     marketSession,
   ]);
 
+  const bondMarket = useMemo<BondMarket>(
+    () => ({ catalog, quotes, quality: quoteQualityByTicker, rem: marketBaseRem, curve: marketTermStructure, usdPriceBasis }),
+    [catalog, quotes, quoteQualityByTicker, marketBaseRem, marketTermStructure, usdPriceBasis]
+  );
+  const macroPortfolio = useMemo<MacroPortfolio>(
+    () => ({
+      positions: portfolioPositions,
+      trades: portfolioTrades,
+      valuations: portfolioUniverse.valuations,
+      quotes: portfolioUniverse.quotes,
+      liveFx,
+    }),
+    [portfolioPositions, portfolioTrades, portfolioUniverse, liveFx]
+  );
+
   const countryRisk = useMemo(
     () =>
       estimateCountryRisk({
@@ -1986,6 +2004,9 @@ export function TurbonosApp({
               session={{ date: valuationDateISO, open: marketSession === "OPEN" }}
               fixedCurve={fixedCurve}
               settlementISO={settlementDateISO}
+              bondMarket={bondMarket}
+              portfolio={macroPortfolio}
+              onOpenPortfolio={() => navigateTo("PORTFOLIO")}
               bonds={macroBonds}
               paymentSchedule={macroSchedule}
               ust={ust}
