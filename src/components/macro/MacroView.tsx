@@ -25,15 +25,19 @@ import { TradeCard, TradeMonthCard } from "@/components/macro/TradeCard";
 import { buildAgenda } from "@/engine/macro/agenda";
 import { buildInflationPath, compareFuturesWithBand, createBandProjector, type BandInflation } from "@/engine/macro/bandProjection";
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
-import { currentSession } from "@/engine/macro/freshness";
+import { buildBandRows } from "@/engine/macro/chartRows";
+import { buildExpectations } from "@/engine/macro/expectations";
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
 import { readNetReserves } from "@/engine/macro/netReserves";
-import { buildOverview, OVERVIEW_SERIES, type CaucionQuote } from "@/engine/macro/overview";
-import { formatNumberAR } from "@/lib/format";
+import { buildMarketRows, OVERVIEW_SERIES, type CaucionQuote, type LiveFx } from "@/engine/macro/overview";
+import { buildPanels } from "@/engine/macro/panels";
+import { lastOnOrBefore, oneYearBefore, withNewer } from "@/engine/macro/points";
+import { latestSurprises } from "@/engine/macro/surprise";
+import { formatDateAR, formatNumberAR } from "@/lib/format";
 import { formatDateTimeAR, formatDayMonth, formatMonthName } from "@/lib/macro/formatMacro";
 import { useMacroBoard } from "@/lib/macro/useMacroBoard";
-import type { MacroBoardResponse } from "@/types/macro";
-import type { CaucionRates, RofexFutureQuote } from "@/types/turbonos";
+import type { MacroBoardResponse, MacroPoint } from "@/types/macro";
+import type { CaucionRates, MarketHistoryPoint, RofexFutureQuote } from "@/types/turbonos";
 
 type InflationPath = ReadonlyArray<{ month: string; inflationMonthlyPct: number }>;
 
@@ -58,6 +62,16 @@ export interface MacroViewProps {
   caucion: CaucionRates | null;
   /** Riesgo país estimado con los Globales en vivo. */
   liveCountryRiskBps: number | null;
+  /** El último riesgo país publicado: la barra de arriba lo consulta más seguido que las series. */
+  publishedRisk: MacroPoint | null;
+  fx: LiveFx;
+  /** Cierres guardados del MEP, el CCL y la caución. */
+  marketHistory: readonly MarketHistoryPoint[];
+  /** Rueda de los precios de bonos, y si sigue abierta. */
+  session: { date: string; open: boolean };
+  /** Curva de Lecaps y desde qué liquidación se cuentan sus días. null si faltan precios. */
+  fixedCurve: { discountAt: (days: number, dateISO: string) => number; untilDays: number } | null;
+  settlementISO: string;
   place: MacroPlace | null;
   onOpen: (topic: MacroTopicId, cardId?: string) => void;
   onBack: () => void;
@@ -86,12 +100,15 @@ export function MacroView(props: MacroViewProps) {
   return <MacroBoard {...props} board={board} error={error} isLoading={isLoading} onRefresh={refresh} />;
 }
 
+/** Meses de la tabla de expectativas: los que cubre el REM. */
+const EXPECTATION_MONTHS = 6;
+
 /** La caución más corta con cotización, con su fecha y su fuente. */
 function readCaucion(rates: CaucionRates | null): CaucionQuote | null {
   if (!rates?.shortest) return null;
   const { days, tna, date } = rates.shortest;
   const source = rates.source === "iol" ? "IOL" : "ArgentinaDatos";
-  return { days, tna, when: date ? `${formatDayMonth(date)}, ${source}` : source };
+  return { days, tna, when: date ? `${formatDayMonth(date)}, ${source}` : source, date };
 }
 
 /** "la inflación que descuentan los bonos: 1,6% en diciembre y 2,1% en enero" */
@@ -121,26 +138,38 @@ function MacroBoard({
   remInflation,
   caucion,
   liveCountryRiskBps,
+  publishedRisk,
+  fx,
+  marketHistory,
+  session: priceSession,
+  fixedCurve,
+  settlementISO,
   place,
   onOpen,
   onBack,
 }: MacroViewProps & { board: MacroBoardResponse; error: string | null; isLoading: boolean; onRefresh: () => void }) {
-  const series = useMemo(() => boardPoints(board), [board]);
+  const series = useMemo(() => {
+    const points = boardPoints(board);
+    return { ...points, "riesgo-pais": withNewer(points["riesgo-pais"], publishedRisk) };
+  }, [board, publishedRisk]);
   const statuses = useMemo(() => listSeriesStatus(board, todayISO), [board, todayISO]);
   // La estimación en vivo vale hasta que se publica el riesgo país de esa misma rueda.
-  const session = currentSession(todayISO);
+  const session = priceSession.date;
   const liveRiskBps = session > (series["riesgo-pais"].at(-1)?.[0] ?? "") ? liveCountryRiskBps : null;
   const shortTerm = useMemo(() => readCaucion(caucion), [caucion]);
-  const tiles = useMemo(
+  const market = useMemo(
     () =>
-      buildOverview({
+      buildMarketRows({
         series,
         todayISO,
         calendar: board.calendar.events,
+        session: { date: priceSession.date, open: priceSession.open },
+        fx,
+        history: marketHistory,
         caucion: shortTerm,
         liveCountryRiskBps: liveRiskBps,
       }),
-    [series, todayISO, board.calendar, shortTerm, liveRiskBps]
+    [series, todayISO, board.calendar, priceSession.date, priceSession.open, fx, marketHistory, shortTerm, liveRiskBps]
   );
   // Este mes y el que viene: más adelante casi no hay pronósticos y la lista se hace larga.
   const agendaUntil = endOfMonthISO(shiftMonth(todayISO.slice(0, 7), 1));
@@ -178,6 +207,36 @@ function MacroBoard({
   const nextTemplate = board.calendar.events.find(
     (e) => e.release === "planilla-reservas" && e.period > (netReserves?.official.date.slice(0, 7) ?? "") && e.date >= todayISO
   );
+  const expectations = useMemo(
+    () =>
+      buildExpectations({
+        fromMonth: todayISO.slice(0, 7),
+        months: EXPECTATION_MONTHS,
+        series,
+        marketInflation,
+        futures,
+        settlementISO,
+        curve: fixedCurve,
+        inflationFor: buildInflationPath({ published: series["inflacion-mensual"], market: marketInflation, rem: remInflation }),
+      }),
+    [todayISO, series, marketInflation, futures, settlementISO, fixedCurve, remInflation]
+  );
+  const panels = useMemo(
+    () => buildPanels({ series, todayISO, calendar: board.calendar.events, band, futures: futureRows, liveCountryRiskBps: liveRiskBps }),
+    [series, todayISO, board.calendar, band, futureRows, liveRiskBps]
+  );
+  const latest = useMemo(() => latestSurprises(series), [series]);
+  const bandRows = useMemo(() => {
+    const lastClose = lastOnOrBefore(series["dolar-oficial"], todayISO)?.[0];
+    if (!band || !lastClose) return [];
+    return buildBandRows({
+      official: series["dolar-oficial"],
+      ceiling: series["banda-techo"],
+      band,
+      futures: futures.filter((f) => f.maturityDate > lastClose),
+      fromISO: oneYearBefore(todayISO),
+    });
+  }, [series, band, futures, todayISO]);
 
   // Un tema se abre desde arriba, y al volver el monitoreo general queda donde estaba.
   const overviewScroll = useRef<number | null>(null);
@@ -351,7 +410,18 @@ function MacroBoard({
         </TopicPage>
       ) : (
         <OverviewPanel
-          tiles={tiles}
+          series={series}
+          market={market}
+          agenda={agenda}
+          latest={latest}
+          expectations={expectations}
+          panels={panels}
+          bandRows={bandRows}
+          futuresDate={futuresDate}
+          futuresOrigin={futuresOrigin}
+          calendarIssue={board.calendar.live ? null : `Calendario guardado el ${formatDateAR(board.calendar.savedOn)}.`}
+          liveRisk={{ bps: liveRiskBps, date: session }}
+          todayISO={todayISO}
           statuses={statuses}
           updatedAt={board.updatedAt}
           isLoading={isLoading}

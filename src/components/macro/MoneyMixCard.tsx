@@ -20,7 +20,7 @@ import {
 import { buildMoneyMix, readMoneyMix, type MoneyMix } from "@/engine/macro/moneyMix";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { formatMonthLabel, formatNumberAR } from "@/lib/format";
-import { formatDayMonth, formatMacroValue, formatMonthName, formatSignedPct } from "@/lib/macro/formatMacro";
+import { formatDayMonth, formatMacroValue, formatMonthName, signedText } from "@/lib/macro/formatMacro";
 
 const TITLE = "Índice de composición monetaria";
 const OTHER_COLOR = "var(--ink-muted)";
@@ -61,7 +61,7 @@ export function MoneyMixCard({ series, issue, className }: { series: MacroSeries
           },
           { label: "M3 privado", value: formatMacroValue(last.total, "ARS_M", { short: true }) },
           ...(real
-            ? [{ label: "Para gastar, real en 12 meses", value: formatSignedPct(real.transactional), hint: `A ${formatMonthName(real.date)}. M3: ${formatSignedPct(real.total)}` }]
+            ? [{ label: "Para gastar, real en 12 meses", value: signedText(real.transactional, 1, "%"), hint: `A ${formatMonthName(real.date)}. M3: ${signedText(real.total, 1, "%")}` }]
             : []),
         ]}
       />

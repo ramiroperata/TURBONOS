@@ -33,6 +33,7 @@ import type {
   ExecutionCostConfig,
   FamilyKey,
   HistoryApiResponse,
+  MarketHistoryPoint,
   MacroApiResponse,
   MarketDevalSource,
   MarketExtraApiResponse,
@@ -56,10 +57,11 @@ import type {
   ArsYieldMetric,
   UsdYieldConvention,
 } from "@/types/turbonos";
+import type { MacroPoint } from "@/types/macro";
 import { mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
 import { usePolledJson } from "@/lib/usePolledJson";
 import { useScenarioPipeline } from "@/lib/useScenarioPipeline";
-import { getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
+import { getLatestSessionISO, getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
 import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
 import { CORPORATE_SUBTYPE, corporateBondsWithSchedule, isCorporateMatured, listRetiredCorporates } from "@/lib/corporateBonds";
@@ -233,6 +235,7 @@ const getServerNull = () => null;
 const getServerScreenerSide = (): ScreenerSide => "buy";
 const getServerExecutionPricingMode = (): ExecutionPricingMode => "executable";
 const subscribeNoop = () => () => {};
+const NO_MARKET_HISTORY: readonly MarketHistoryPoint[] = [];
 const getServerMarketSession = (): MarketSessionAR => "CLOSED";
 
 export function TurbonosApp({
@@ -305,6 +308,11 @@ export function TurbonosApp({
     subscribeNoop,
     () => getMarketSessionAR(new Date()),
     getServerMarketSession
+  );
+  const priceSessionISO = useSyncExternalStore(
+    subscribeNoop,
+    () => getLatestSessionISO(new Date()),
+    () => initialValuationDateISO
   );
 
   const uiPrefs = useMemo(() => parseUiPrefs(rawUiPrefs), [rawUiPrefs]);
@@ -868,6 +876,21 @@ export function TurbonosApp({
           }),
     [discountTermStructure, catalog, quotes, effectiveRem, deferredGlobalScenario, valuationDateISO, usdPriceBasis, quoteQualityByTicker]
   );
+
+  const publishedRisk = useMemo<MacroPoint | null>(
+    () => (marketExtra?.embiDate && marketExtra.embiBps !== null ? [marketExtra.embiDate, marketExtra.embiBps] : null),
+    [marketExtra]
+  );
+
+  // La curva de Lecaps de la vista Macro: sólo hasta el último bono, sin el empalme con TAMAR.
+  const fixedCurve = useMemo(() => {
+    const untilDays = marketTermStructure.summary.maxLecapDays;
+    if (untilDays <= 0) return null;
+    return {
+      discountAt: (days: number, dateISO: string) => marketTermStructure.getArsDiscountFactor(days, dateISO).discountFactor,
+      untilDays,
+    };
+  }, [marketTermStructure]);
 
   const curveCalibration = useMemo(
     () => ({
@@ -1929,6 +1952,12 @@ export function TurbonosApp({
               remInflation={effectiveRem.monthly}
               caucion={marketExtra?.caucion ?? null}
               liveCountryRiskBps={countryRisk?.bps ?? null}
+              publishedRisk={publishedRisk}
+              fx={liveFx}
+              marketHistory={historyData?.marketSeries ?? NO_MARKET_HISTORY}
+              session={{ date: priceSessionISO, open: marketSession === "OPEN" }}
+              fixedCurve={fixedCurve}
+              settlementISO={settlementDateISO}
               place={macroPlace}
               onOpen={openMacroTopic}
               onBack={closeMacroTopic}

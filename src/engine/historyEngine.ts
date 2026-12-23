@@ -364,6 +364,10 @@ export function buildHistoryPayload(params: {
     familyAvgVolumeSource,
     statsByTicker,
     seriesByTicker,
+    marketSeries: sortedSnaps
+      .filter((s) => s.date <= valuationDateISO && diffCalendarDays(s.date, valuationDateISO) <= RANGE_DAYS["1A"])
+      .filter((s) => s.mep !== null || s.ccl !== null || s.caucion1dTna !== null)
+      .map(({ date, mep, ccl, caucion1dTna }) => ({ date, mep, ccl, caucion1dTna })),
   };
 }
 

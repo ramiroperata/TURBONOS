@@ -43,3 +43,20 @@ describe("VaR 95% de GGAL", () => {
     expect(MAX_SNAPSHOTS).toBe(520);
   });
 });
+
+describe("MEP, CCL y caución guardados", () => {
+  const day = (date: string, mep: number | null, caucion1dTna: number | null = null) => ({ ...snaps([null])[0], date, mep, ccl: null, caucion1dTna });
+
+  it("devuelve el último año en orden, sin ruedas futuras ni días sin ningún dato", () => {
+    const payload = buildHistoryPayload({
+      snapshots: [day("2026-12-18", 1662.9), day("2025-12-01", 1450), day("2026-12-17", null), day("2026-01-05", null, 30), day("2026-12-22", 1664.2)],
+      backend: "kv_cron",
+      valuations: [],
+      valuationDateISO: "2026-12-21",
+    });
+    expect(payload.marketSeries).toEqual([
+      { date: "2026-01-05", mep: null, ccl: null, caucion1dTna: 30 },
+      { date: "2026-12-18", mep: 1662.9, ccl: null, caucion1dTna: null },
+    ]);
+  });
+});

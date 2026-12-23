@@ -124,12 +124,15 @@ async function handleGet() {
   );
 
   let embiBps: number | null = null;
+  let embiDate: string | null = null;
   let embiSource: MarketExtraApiResponse["embiSource"] = "sovereign_derived";
   if (embiRes.status === "fulfilled" && embiRes.value && typeof embiRes.value === "object") {
     const val = finOrNull((embiRes.value as { valor?: unknown }).valor);
     if (val !== null && val > 50 && val < 10_000) {
       embiBps = Math.round(val);
       embiSource = "argentinadatos";
+      const date = (embiRes.value as { fecha?: unknown }).fecha;
+      embiDate = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
     }
   }
 
@@ -145,6 +148,7 @@ async function handleGet() {
     updatedAt: new Date().toISOString(),
     caucion,
     embiBps,
+    embiDate,
     embiSource,
     ust: ustRes.status === "fulfilled" ? ustRes.value : STATIC_UST_CURVE,
     corpQuotes,

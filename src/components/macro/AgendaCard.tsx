@@ -10,12 +10,12 @@ import { formatDateAR, formatMonthLabel } from "@/lib/format";
 import { formatDayMonth, formatMacroValue } from "@/lib/macro/formatMacro";
 import type { MacroCalendar } from "@/types/macro";
 
-const dayName = (dateISO: string) => format(parseISO(dateISO), "EEE", { locale: es }).replace(".", "");
+export const dayName = (dateISO: string) => format(parseISO(dateISO), "EEE", { locale: es }).replace(".", "");
 
 const ORDINALS = ["Primer", "Segundo", "Tercer", "Cuarto"];
 
 /** "Dic 26", "Tercer trimestre de 2026" o "Segundo semestre de 2026". */
-function periodLabel({ event, def }: AgendaItem): string {
+export function periodLabel({ event, def }: AgendaItem): string {
   if (def.covers === 1) return formatMonthLabel(event.period);
   const order = Number(event.period.slice(5, 7)) / def.covers;
   return `${ORDINALS[order - 1]} ${def.covers === 3 ? "trimestre" : "semestre"} de ${event.period.slice(0, 4)}`;

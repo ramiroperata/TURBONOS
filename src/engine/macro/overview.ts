@@ -1,30 +1,26 @@
 import { getMacroSeriesDef, type MacroSeriesId } from "@/data/macro/catalog";
 import { assessFreshness } from "@/engine/macro/freshness";
-import { movingAverage, PACE_SESSIONS, readPesoLiquidity, readPurchases } from "@/engine/macro/liquidity";
 import { changeOverSessions, lastOnOrBefore, oneYearBefore } from "@/engine/macro/points";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
-import { yearAgo } from "@/engine/macro/trade";
 import { formatNumberAR } from "@/lib/format";
-import { formatDataDate, formatDayMonth, formatMacroValue, NBSP } from "@/lib/macro/formatMacro";
+import { formatDayMonth, formatMacroValue, NBSP, signedText } from "@/lib/macro/formatMacro";
 import type { MacroPoint, ReleaseEvent } from "@/types/macro";
+import type { MarketHistoryPoint } from "@/types/turbonos";
 
 /**
- * Monitoreo general: los indicadores que resumen cada tema, con su último dato y un número para
- * compararlo. Sin opinión: qué está bien o mal lo decide quien mira.
+ * Tabla de mercado del monitoreo general: nivel, cambios y dónde está cada cosa dentro de su
+ * último año. Sin opinión: qué está bien o mal lo decide quien mira.
  */
-export type OverviewId =
-  | "dolar"
-  | "techo"
-  | "riesgo"
-  | "caucion"
-  | "inflacion"
-  | "inflacion-12m"
-  | "reservas"
-  | "compras"
-  | "pesos"
-  | "baibar"
-  | "comercio"
-  | "actividad";
+export type MarketRowId = "dolar" | "techo" | "mep" | "ccl" | "brecha" | "caucion" | "baibar" | "tamar" | "riesgo" | "reservas";
+
+/** Ruedas de cada columna: la última, una semana y un mes. */
+export const MOVE_SESSIONS = [1, 5, 20] as const;
+export type MoveSessions = (typeof MOVE_SESSIONS)[number];
+
+/** Desde acá un movimiento se resalta: fue más grande que el 95% de los del último año. */
+const UNUSUAL_QUANTILE = 0.95;
+/** Con menos ruedas que esto, ni el rango ni lo poco común dicen algo de un año. */
+const MIN_HISTORY = 120;
 
 /** La caución más corta con cotización: no todas las noches hay a 1 día. */
 export interface CaucionQuote {
@@ -33,247 +29,225 @@ export interface CaucionQuote {
   tna: number;
   /** Fecha y fuente, ya escritas. */
   when: string;
+  /** null si la fuente no la dice. */
+  date: string | null;
 }
 export const caucionLabel = (days: number) => `Caución a ${days} día${days === 1 ? "" : "s"}`;
 
-export interface OverviewTile {
-  id: OverviewId;
-  label: string;
-  /** null si falta el dato. */
-  value: string | null;
-  unit: string;
-  /** Un número para comparar. Vacío si no hay contra qué. */
-  detail: string;
-  /** A qué fecha corresponde, ya escrita. */
-  when: string;
-  delayed: boolean;
-  /** Serie para la línea chica. Vacía si no hay historia. */
-  spark: MacroPoint[];
+export interface MarketMove {
+  text: string;
+  unusual: boolean;
 }
 
-/** Las series que usa: si una falla, se avisa arriba de los indicadores. */
+export interface MarketRow {
+  id: MarketRowId;
+  label: string;
+  group: "Dólar, en pesos" | "Tasas en pesos, TNA" | "Riesgo y reservas";
+  /** Un número para completar el renglón. Vacío si no hace falta. */
+  note: string;
+  /** null si falta el dato. */
+  value: string | null;
+  moves: Record<MoveSessions, MarketMove | null>;
+  /** Mínimo y máximo de 12 meses, y dónde está hoy: 0 en el mínimo y 1 en el máximo. */
+  range: { min: string; max: string; position: number } | null;
+  /** Fecha del dato, o "En vivo". */
+  when: string;
+  delayed: boolean;
+}
+
+export interface LiveFx {
+  mep: number | null;
+  ccl: number | null;
+  mepPctChange: number | null;
+  cclPctChange: number | null;
+}
+
+/** Las series que usa la pantalla general: si una falla, se avisa arriba. */
 export const OVERVIEW_SERIES: readonly MacroSeriesId[] = [
   "dolar-oficial",
   "banda-techo",
+  "banda-piso",
   "riesgo-pais",
-  "inflacion-mensual",
-  "inflacion-interanual",
-  "rem-inflacion",
-  "rem-inflacion-12m",
+  "baibar",
+  "tamar",
   "reservas",
   "compras-bcra",
   "repo-saldo",
   "base-monetaria",
-  "baibar",
-  "tamar",
+  "depositos-dolares",
+  "inflacion-mensual",
+  "inflacion-interanual",
+  "ipc-nucleo",
+  "rem-inflacion",
+  "rem-nucleo",
+  "rem-inflacion-12m",
+  "exportaciones",
+  "importaciones",
   "saldo-comercial",
+  "emae-indice",
   "emae-interanual",
   "emae-mensual",
 ];
 
-const RISK_SESSIONS = 5;
-/** Las mensuales, con dos años: doce puntos dibujan una línea demasiado corta. */
-const MONTHLY_SPARK_POINTS = 24;
+/** Cómo se escribe un valor y cómo se mide su cambio. */
+interface Measure {
+  value: (v: number) => string;
+  /** Sin unidad, para los extremos del rango. */
+  short: (v: number) => string;
+  change: (from: number, to: number) => number;
+  decimals: number;
+  suffix: string;
+}
 
-const LABELS: Record<OverviewId, string> = {
-  dolar: "Dólar oficial",
-  techo: "Distancia al techo de la banda",
-  riesgo: "Riesgo país",
-  caucion: caucionLabel(1),
-  inflacion: "Inflación del mes",
-  "inflacion-12m": "Inflación en 12 meses",
-  reservas: "Reservas brutas",
-  compras: "Compras del BCRA por día",
-  pesos: "Pesos de los bancos en el BCRA",
-  baibar: "Tasa entre bancos (BAIBAR)",
-  comercio: "Balanza comercial",
-  actividad: "Actividad en 12 meses",
+const difference = (from: number, to: number) => to - from;
+const PRICE: Measure = {
+  value: (v) => formatNumberAR(v, 2),
+  short: (v) => formatNumberAR(v, 0),
+  change: (from, to) => (to / from - 1) * 100,
+  decimals: 2,
+  suffix: "%",
 };
-const ORDER = Object.keys(LABELS) as OverviewId[];
+const RATE: Measure = {
+  value: (v) => formatMacroValue(v, "PCT"),
+  short: (v) => formatNumberAR(v, 1),
+  change: difference,
+  decimals: 1,
+  suffix: `${NBSP}pp`,
+};
+const whole = (v: number) => formatNumberAR(v, 0);
+const WHOLE: Measure = { value: whole, short: whole, change: difference, decimals: 0, suffix: "" };
 
-const num = (value: number, decimals: number) => formatNumberAR(value, decimals);
+/** Si un cambio de `sessions` ruedas supera al 95% de los del último año. */
+function isUnusual(year: readonly MacroPoint[], sessions: number, measure: Measure, change: number): boolean {
+  const sizes = year.slice(sessions).map(([, to], i) => Math.abs(measure.change(year[i][1], to)));
+  if (sizes.length < MIN_HISTORY) return false;
+  const threshold = sizes.sort((a, b) => a - b)[Math.floor(UNUSUAL_QUANTILE * (sizes.length - 1))];
+  return Math.abs(change) > threshold;
+}
+
 const lastYear = (points: readonly MacroPoint[]): MacroPoint[] => {
   const from = points.length > 0 ? oneYearBefore(points[points.length - 1][0]) : "";
   return points.filter(([date]) => date >= from);
 };
-const signedUsd = (value: number, decimals: number) => `${value < 0 ? "-" : ""}US$${NBSP}${num(Math.abs(value), decimals)}`;
-/** "+1,2%" o "sin cambios": lo que redondea a cero no lleva signo. */
-function signedText(value: number, decimals: number, suffix = ""): string {
-  const digits = num(Math.abs(value), decimals);
-  return /[1-9]/.test(digits) ? `${value > 0 ? "+" : "-"}${digits}${suffix}` : "Sin cambios";
+
+function describe(points: readonly MacroPoint[], measure: Measure): Pick<MarketRow, "value" | "moves" | "range"> {
+  const last = points.at(-1);
+  if (!last) return { value: null, moves: { 1: null, 5: null, 20: null }, range: null };
+  const year = lastYear(points);
+  const move = (sessions: MoveSessions): MarketMove | null => {
+    const step = changeOverSessions(points, sessions);
+    if (!step) return null;
+    const change = measure.change(step.from[1], step.to[1]);
+    return { text: signedText(change, measure.decimals, measure.suffix), unusual: isUnusual(year, sessions, measure, change) };
+  };
+  const values = year.map(([, v]) => v);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  return {
+    value: measure.value(last[1]),
+    moves: { 1: move(1), 5: move(5), 20: move(20) },
+    range:
+      year.length >= MIN_HISTORY && max > min
+        ? { min: measure.short(min), max: measure.short(max), position: (last[1] - min) / (max - min) }
+        : null,
+  };
 }
 
-export function buildOverview(input: {
+export function buildMarketRows(input: {
   series: MacroSeriesPoints;
   todayISO: string;
   calendar?: readonly ReleaseEvent[];
+  /** Rueda de los precios de bonos, y si sigue abierta. */
+  session: { date: string; open: boolean };
+  fx: LiveFx;
+  /** Cierres guardados del MEP, el CCL y la caución. */
+  history: readonly MarketHistoryPoint[];
   /** null si no hay dato de mercado. */
   caucion: CaucionQuote | null;
   /** Riesgo país estimado en vivo con los Globales, en puntos básicos. */
   liveCountryRiskBps: number | null;
-}): OverviewTile[] {
-  const { series, todayISO, calendar = [], caucion, liveCountryRiskBps } = input;
-  const delayed = (id: MacroSeriesId) =>
-    assessFreshness(getMacroSeriesDef(id)!, series[id], todayISO, calendar).state === "demorado";
-  const found: Partial<Record<OverviewId, Omit<OverviewTile, "id" | "label">>> = {};
-  const month = (date: string) => formatDataDate(date, "M");
+}): MarketRow[] {
+  const { series, todayISO, calendar = [], session, fx, history, caucion, liveCountryRiskBps } = input;
 
-  const fx = lastOnOrBefore(series["dolar-oficial"], todayISO);
-  if (fx) {
-    const move = changeOverSessions(series["dolar-oficial"], PACE_SESSIONS);
-    found.dolar = {
-      value: `$${NBSP}${num(fx[1], 2)}`,
-      unit: "",
-      detail: move ? `${signedText((move.change / move.from[1]) * 100, 1, "%")} en ${PACE_SESSIONS} ruedas` : "",
-      when: formatDayMonth(fx[0]),
-      delayed: delayed("dolar-oficial"),
-      spark: lastYear(series["dolar-oficial"]),
+  const macro = (id: MacroSeriesId, points: readonly MacroPoint[], measure: Measure) => {
+    const last = points.at(-1);
+    return {
+      ...describe(points, measure),
+      when: last ? formatDayMonth(last[0]) : "Sin dato",
+      delayed: last !== undefined && assessFreshness(getMacroSeriesDef(id)!, series[id], todayISO, calendar).state === "demorado",
     };
-    const ceilingAt = (date: string) => lastOnOrBefore(series["banda-techo"], date)?.[1] ?? null;
-    const ceiling = ceilingAt(fx[0]);
-    if (ceiling) {
-      found.techo = {
-        value: num((ceiling / fx[1] - 1) * 100, 1),
-        unit: "%",
-        detail: `Techo: $${NBSP}${num(ceiling, 2)}`,
-        when: formatDayMonth(fx[0]),
-        delayed: delayed("dolar-oficial"),
-        spark: lastYear(series["dolar-oficial"]).flatMap(([date, value]): MacroPoint[] => {
-          const top = ceilingAt(date);
-          return top ? [[date, (top / value - 1) * 100]] : [];
-        }),
-      };
-    }
-  }
+  };
+  const official = series["dolar-oficial"].filter(([date]) => date <= todayISO);
+  const ceilingAt = (date: string) => lastOnOrBefore(series["banda-techo"], date)?.[1] ?? null;
+  const room = official.flatMap(([date, value]): MacroPoint[] => {
+    const ceiling = ceilingAt(date);
+    return ceiling === null ? [] : [[date, (ceiling / value - 1) * 100]];
+  });
+  const ceilingNow = room.length > 0 ? ceilingAt(room[room.length - 1][0]) : null;
 
-  const risk = series["riesgo-pais"].at(-1);
-  if (risk) {
-    const move = changeOverSessions(series["riesgo-pais"], RISK_SESSIONS);
-    found.riesgo = {
-      value: num(risk[1], 0),
-      unit: "puntos",
-      detail: liveCountryRiskBps
-        ? `En vivo, estimado: ${num(liveCountryRiskBps, 0)}`
-        : move
-          ? `${signedText(move.change, 0)} en ${RISK_SESSIONS} ruedas`
-          : "",
-      when: formatDayMonth(risk[0]),
-      delayed: delayed("riesgo-pais"),
-      spark: lastYear(series["riesgo-pais"]),
-    };
-  }
-
-  const baibar = series.baibar.at(-1);
-  if (caucion) {
-    found.caucion = {
-      value: num(caucion.tna, 1),
-      unit: "% TNA",
-      detail: caucion.days > 1 ? "Sin cotización a 1 día" : baibar ? `BAIBAR: ${num(baibar[1], 1)}%` : "",
-      when: caucion.when,
+  /** Los cierres guardados y, al final, el precio de ahora en su rueda. */
+  const withLive = (key: "mep" | "ccl" | "caucion1dTna", live: number | null): MacroPoint[] => {
+    const closes = history.flatMap((h): MacroPoint[] => (h[key] === null ? [] : [[h.date, h[key]]]));
+    return live === null ? closes : [...closes.filter(([date]) => date < session.date), [session.date, live]];
+  };
+  const market = (points: readonly MacroPoint[], live: boolean, measure: Measure) => {
+    const last = points.at(-1);
+    return {
+      ...describe(points, measure),
+      when: !last ? "Sin dato" : live && session.open ? "En vivo" : formatDayMonth(last[0]),
       delayed: false,
-      spark: [],
     };
-  }
-  if (baibar) {
-    const tamar = lastOnOrBefore(series.tamar, baibar[0]);
-    found.baibar = {
-      value: num(baibar[1], 1),
-      unit: "% TNA",
-      detail: tamar ? `TAMAR: ${num(tamar[1], 1)}%` : "",
-      when: formatDayMonth(baibar[0]),
-      delayed: delayed("baibar"),
-      spark: lastYear(series.baibar),
-    };
-  }
+  };
+  // El cambio de la rueda es el mismo que muestra la barra de arriba: sale de los mismos precios.
+  const dollar = (points: readonly MacroPoint[], live: number | null, sessionPct: number | null) => {
+    const row = market(points, live !== null, PRICE);
+    if (live === null || sessionPct === null) return row;
+    const move = { text: signedText(sessionPct, PRICE.decimals, PRICE.suffix), unusual: isUnusual(lastYear(points), 1, PRICE, sessionPct) };
+    return { ...row, moves: { ...row.moves, 1: move } };
+  };
+  const mep = withLive("mep", fx.mep);
+  const ccl = withLive("ccl", fx.ccl);
+  const gap = ccl.flatMap(([date, value]): MacroPoint[] => {
+    const then = lastOnOrBefore(official, date);
+    return then ? [[date, (value / then[1] - 1) * 100]] : [];
+  });
+  // Los cierres guardados son a 1 día: con otro plazo no se comparan.
+  const overnight = caucion?.days === 1 ? withLive("caucion1dTna", caucion.tna) : [];
 
-  const inflation = series["inflacion-mensual"].at(-1);
-  if (inflation) {
-    const expected = series["rem-inflacion"].find(([date]) => date === inflation[0]);
-    found.inflacion = {
-      value: num(inflation[1], 1),
-      unit: "%",
-      detail: expected ? `El REM esperaba ${num(expected[1], 1)}%` : "",
-      when: month(inflation[0]),
-      delayed: delayed("inflacion-mensual"),
-      spark: series["inflacion-mensual"].slice(-MONTHLY_SPARK_POINTS),
-    };
-  }
-  const yearly = series["inflacion-interanual"].at(-1);
-  if (yearly) {
-    const ahead = series["rem-inflacion-12m"].at(-1);
-    found["inflacion-12m"] = {
-      value: num(yearly[1], 1),
-      unit: "%",
-      detail: ahead ? `REM, próximos 12: ${num(ahead[1], 1)}%` : "",
-      when: month(yearly[0]),
-      delayed: delayed("inflacion-interanual"),
-      spark: series["inflacion-interanual"].slice(-MONTHLY_SPARK_POINTS),
-    };
-  }
-
-  const reserves = series.reservas.at(-1);
-  if (reserves) {
-    const move = changeOverSessions(series.reservas, PACE_SESSIONS);
-    found.reservas = {
-      value: `US$${NBSP}${num(reserves[1], 0)}`,
-      unit: "M",
-      detail: move ? `${signedText(move.change, 0)} en ${PACE_SESSIONS} ruedas` : "",
-      when: formatDayMonth(reserves[0]),
-      delayed: delayed("reservas"),
-      spark: lastYear(series.reservas),
-    };
-  }
-  const purchases = readPurchases(series["compras-bcra"]);
-  if (purchases) {
-    found.compras = {
-      value: signedUsd(purchases.avgRecent, 1),
-      unit: "M",
-      detail: `Promedio de ${PACE_SESSIONS} ruedas. En 12 meses: ${num(purchases.avgYear, 1)}`,
-      when: formatDayMonth(purchases.last[0]),
-      delayed: delayed("compras-bcra"),
-      spark: lastYear(movingAverage(series["compras-bcra"], PACE_SESSIONS)),
-    };
-  }
-  const pesos = readPesoLiquidity(series["repo-saldo"], series["base-monetaria"]);
-  if (pesos) {
-    found.pesos = {
-      value: `${pesos.balance[1] < 0 ? "-" : ""}$${NBSP}${num(Math.abs(pesos.balance[1]) / 1e6, 2)}`,
-      unit: "billones",
-      detail: pesos.pctOfBase === null ? "" : `${num(pesos.pctOfBase, 1)}% de la base monetaria`,
-      when: formatDayMonth(pesos.balance[0]),
-      delayed: delayed("repo-saldo"),
-      spark: lastYear(series["repo-saldo"]),
-    };
-  }
-
-  const trade = series["saldo-comercial"].at(-1);
-  if (trade) {
-    const before = yearAgo(series["saldo-comercial"], trade[0]);
-    found.comercio = {
-      value: signedUsd(trade[1], 0),
-      unit: "M",
-      detail: before === null ? "" : `Un año antes: ${num(before, 0)}`,
-      when: month(trade[0]),
-      delayed: delayed("saldo-comercial"),
-      spark: series["saldo-comercial"].slice(-MONTHLY_SPARK_POINTS),
-    };
-  }
-  const activity = series["emae-interanual"].at(-1);
-  if (activity) {
-    const inMonth = series["emae-mensual"].find(([date]) => date === activity[0]);
-    found.actividad = {
-      value: formatMacroValue(activity[1], "PCT").replace("%", ""),
-      unit: "%",
-      detail: inMonth ? `Contra el mes anterior: ${formatMacroValue(inMonth[1], "PCT")}` : "",
-      when: month(activity[0]),
-      delayed: delayed("emae-interanual"),
-      spark: series["emae-interanual"].slice(-MONTHLY_SPARK_POINTS),
-    };
-  }
-
-  return ORDER.map((id) => ({
-    id,
-    label: id === "caucion" && caucion ? caucionLabel(caucion.days) : LABELS[id],
-    ...(found[id] ?? { value: null, unit: "", detail: "", when: "Sin dato", delayed: false, spark: [] }),
-  }));
+  const fxGroup = "Dólar, en pesos" as const;
+  const rates = "Tasas en pesos, TNA" as const;
+  const risk = "Riesgo y reservas" as const;
+  return [
+    { id: "dolar", label: "Oficial", group: fxGroup, note: "", ...macro("dolar-oficial", official, PRICE) },
+    {
+      id: "techo",
+      label: "Distancia al techo",
+      group: fxGroup,
+      note: ceilingNow === null ? "" : `Techo: ${PRICE.value(ceilingNow)}`,
+      ...macro("dolar-oficial", room, RATE),
+    },
+    { id: "mep", label: "MEP", group: fxGroup, note: "", ...dollar(mep, fx.mep, fx.mepPctChange) },
+    { id: "ccl", label: "CCL", group: fxGroup, note: "", ...dollar(ccl, fx.ccl, fx.cclPctChange) },
+    { id: "brecha", label: "Brecha del CCL", group: fxGroup, note: "", ...market(gap, fx.ccl !== null, RATE) },
+    {
+      id: "caucion",
+      label: caucionLabel(caucion?.days ?? 1),
+      group: rates,
+      note: caucion && caucion.days > 1 ? "No hay a 1 día" : "",
+      ...describe(overnight, RATE),
+      value: caucion ? RATE.value(caucion.tna) : null,
+      when: !caucion ? "Sin dato" : caucion.date ? formatDayMonth(caucion.date) : "Sin fecha",
+      delayed: false,
+    },
+    { id: "baibar", label: "BAIBAR", group: rates, note: "Entre bancos", ...macro("baibar", series.baibar, RATE) },
+    { id: "tamar", label: "TAMAR", group: rates, note: "Plazo fijo mayorista", ...macro("tamar", series.tamar, RATE) },
+    {
+      id: "riesgo",
+      label: "Riesgo país",
+      group: risk,
+      note: liveCountryRiskBps !== null && series["riesgo-pais"].length > 0 ? `Estimado en vivo: ${WHOLE.value(liveCountryRiskBps)}` : "",
+      ...macro("riesgo-pais", series["riesgo-pais"], WHOLE),
+    },
+    { id: "reservas", label: "Reservas brutas", group: risk, note: "US$ M", ...macro("reservas", series.reservas, WHOLE) },
+  ];
 }

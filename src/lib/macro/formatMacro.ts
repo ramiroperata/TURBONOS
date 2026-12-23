@@ -50,6 +50,12 @@ const sign = (value: number) => (value < 0 ? "-" : "");
 /** Un número que redondea a cero va sin signo: "-0,0%" no dice nada. */
 const signless = (text: string) => (/[1-9]/.test(text) ? text : text.replace("-", ""));
 
+/** "+1,2%". Lo que redondea a cero va sin signo. */
+export function signedText(value: number, decimals: number, suffix = ""): string {
+  const digits = formatNumberAR(Math.abs(value), decimals);
+  return `${/[1-9]/.test(digits) ? (value > 0 ? "+" : "-") : ""}${digits}${suffix}`;
+}
+
 /** Valor con su unidad. Con `short`, los billones van abreviados para que entren en una columna. */
 export function formatMacroValue(value: number, unit: MacroUnit, { short = false } = {}): string {
   const abs = Math.abs(value);
@@ -73,12 +79,6 @@ export function formatMacroValue(value: number, unit: MacroUnit, { short = false
     case "INDEX":
       return formatNumberAR(value, 1);
   }
-}
-
-/** Una variación, siempre con signo: "+1,2%". */
-export function formatSignedPct(value: number): string {
-  const text = formatNumberAR(Math.abs(value), 1);
-  return `${/[1-9]/.test(text) ? (value > 0 ? "+" : "-") : ""}${text}%`;
 }
 
 /**

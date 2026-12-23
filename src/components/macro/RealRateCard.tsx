@@ -23,7 +23,7 @@ import type { CaucionQuote } from "@/engine/macro/overview";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatMonthLabel, formatNumberAR } from "@/lib/format";
-import { formatDayMonth, formatMonthName, formatSignedPct } from "@/lib/macro/formatMacro";
+import { formatDayMonth, formatMonthName, signedText } from "@/lib/macro/formatMacro";
 
 const TITLE = "Incentivo de tasa real";
 const pct = (value: number | null) => (value === null ? "—" : `${formatNumberAR(value, 2)}%`);
@@ -99,8 +99,8 @@ export function RealRateCard({
           {lastClosed && year && year.real !== null && year.inUsd !== null && (
             <Figures
               items={[
-                { label: `Real, 12 meses a ${formatMonthName(lastClosed.date)}`, value: formatSignedPct(year.real) },
-                { label: "En dólares, mismos meses", value: formatSignedPct(year.inUsd) },
+                { label: `Real, 12 meses a ${formatMonthName(lastClosed.date)}`, value: signedText(year.real, 1, "%") },
+                { label: "En dólares, mismos meses", value: signedText(year.inUsd, 1, "%") },
               ]}
             />
           )}

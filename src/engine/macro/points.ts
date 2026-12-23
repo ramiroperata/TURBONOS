@@ -34,6 +34,12 @@ export function changeOverSessions(points: readonly MacroPoint[], sessions: numb
   return to && from ? { from, to, change: to[1] - from[1] } : null;
 }
 
+/** Suma un dato que otra consulta trajo antes. No pisa lo que la serie ya tiene. */
+export function withNewer(points: readonly MacroPoint[], latest: MacroPoint | null): readonly MacroPoint[] {
+  const last = points.at(-1);
+  return latest && last && latest[0] > last[0] ? [...points, latest] : points;
+}
+
 /** La misma fecha del año anterior. */
 export function oneYearBefore(dateISO: string): string {
   const year = Number(dateISO.slice(0, 4)) - 1;
