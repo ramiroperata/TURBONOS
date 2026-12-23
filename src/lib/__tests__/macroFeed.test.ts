@@ -166,7 +166,7 @@ describe("tablero macro", () => {
       expect(board.series[id].origin, id).toBe("vivo");
       if (onBoard) expect(board.series[id].points, id).toEqual(sources.data[id].filter(([d]) => d >= boardStartISO("2026-12-22", frequency)));
     }
-    expect(board.series["billetes-publico"].points).toEqual([["2026-12-18", 100]]);
+    expect(board.series["cuentas-corrientes-bancos"].points).toEqual([["2026-12-18", 100]]);
     // Dos páginas del listado y una historia por serie del tablero.
     expect(sources.calls.filter((c) => c.includes("monetarias?"))).toHaveLength(2);
     expect(sources.calls.filter((c) => c.includes("monetarias/"))).toHaveLength(MACRO_CATALOG.filter((d) => d.source === "bcra" && d.onBoard).length);
@@ -270,7 +270,7 @@ describe("tablero macro", () => {
     const { board } = await createMacroFeed({ now: () => NIGHT, backend: memoryBackend }).load();
     expect(board.series.reservas.origin).toBe("vivo");
     expect(sources.calls).toContain("/estadisticas/v4.0/monetarias/1?desde=2025-10-01&hasta=2026-12-22&limit=3000");
-    expect(board.series["billetes-publico"].origin).toBe("sin datos");
+    expect(board.series["cuentas-corrientes-bancos"].origin).toBe("sin datos");
   });
 
   it("si el listado trae una corrección del último dato, manda sobre la historia en caché", async () => {

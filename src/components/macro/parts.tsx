@@ -384,12 +384,13 @@ export function DataTable<Row>({
 }
 
 /** Número con signo y color de la app: suma en verde, resta en rojo. */
-export function SignedNumber({ value, decimals = 0 }: { value: number; decimals?: number }) {
+export function SignedNumber({ value, decimals = 0, suffix = "" }: { value: number; decimals?: number; suffix?: string }) {
   const digits = formatNumberAR(Math.abs(value), decimals);
   const isZero = !/[1-9]/.test(digits);
   return (
     <span className={isZero ? undefined : value > 0 ? "text-[var(--signal-pos)]" : "text-[var(--signal-neg)]"}>
       {isZero ? digits : `${value > 0 ? "+" : "-"}${digits}`}
+      {suffix}
     </span>
   );
 }

@@ -17,8 +17,7 @@ export function changeOverMonths(index: readonly MacroPoint[], untilISO: string,
  */
 export function annualizedPace(index: readonly MacroPoint[], months: number): number | null {
   const last = index.at(-1);
-  const change = last ? changeOverMonths(index, last[0], months) : null;
-  return change === null ? null : (Math.pow(1 + change / 100, 12 / months) - 1) * 100;
+  return last ? paceAt(index, last[0], months) : null;
 }
 
 const DIVISION_IDS = [
@@ -81,4 +80,45 @@ export function buildInflationRows(series: MacroSeriesPoints, months: number): I
     })),
     ...series["rem-inflacion"].flatMap(([date, value]) => (date > last[0] ? [{ date, headline: null, core: null, expected: value }] : [])),
   ];
+}
+
+/** Ritmo de los `months` meses hasta `untilISO`, llevado a un año. */
+export function paceAt(index: readonly MacroPoint[], untilISO: string, months: number): number | null {
+  const change = changeOverMonths(index, untilISO, months);
+  return change === null ? null : (Math.pow(1 + change / 100, 12 / months) - 1) * 100;
+}
+
+export interface MomentumRow {
+  date: string;
+  /** Ritmos anualizados, en %. */
+  three: number | null;
+  six: number | null;
+  twelve: number | null;
+}
+
+/** Ritmo de 3 y 6 meses contra el de 12, por mes. */
+export const buildMomentumRows = (index: readonly MacroPoint[], months: number): MomentumRow[] =>
+  index.slice(-months).map(([date]) => ({ date, three: paceAt(index, date, 3), six: paceAt(index, date, 6), twelve: paceAt(index, date, 12) }));
+
+/** Momentum: ritmo de 3 meses menos inflación de 12, en puntos. Positivo si la inflación va más rápido que en el año. */
+export const momentumOf = (row: MomentumRow): number | null => (row.three === null || row.twelve === null ? null : row.three - row.twelve);
+
+export interface DivisionMomentum {
+  id: MacroSeriesId;
+  label: string;
+  three: number;
+  twelve: number;
+  gap: number;
+}
+
+/** Cada rubro contra su propio ritmo del año, del que más se acelera al que más se frena. */
+export function listDivisionMomentum(series: MacroSeriesPoints): { date: string; rows: DivisionMomentum[] } | null {
+  const ranking = rankDivisions(series);
+  if (!ranking) return null;
+  const rows = ranking.rows.flatMap(({ id, label }): DivisionMomentum[] => {
+    const three = paceAt(series[id], ranking.date, 3);
+    const twelve = paceAt(series[id], ranking.date, 12);
+    return three === null || twelve === null ? [] : [{ id, label, three, twelve, gap: three - twelve }];
+  });
+  return rows.length > 0 ? { date: ranking.date, rows: rows.sort((a, b) => b.gap - a.gap) } : null;
 }

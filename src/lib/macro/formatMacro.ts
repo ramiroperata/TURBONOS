@@ -75,6 +75,12 @@ export function formatMacroValue(value: number, unit: MacroUnit, { short = false
   }
 }
 
+/** Una variación, siempre con signo: "+1,2%". */
+export function formatSignedPct(value: number): string {
+  const text = formatNumberAR(Math.abs(value), 1);
+  return `${/[1-9]/.test(text) ? (value > 0 ? "+" : "-") : ""}${text}%`;
+}
+
 /**
  * Diferencia entre dos datos de la misma serie, siempre con signo. En un índice va la variación en %,
  * porque los puntos del índice no dicen nada.
