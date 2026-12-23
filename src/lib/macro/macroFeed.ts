@@ -260,7 +260,9 @@ export function createMacroFeed(
           const merged = mergeStoredSeries(stored, points, nowISO, { fileTag, isForecast: def.forecastMonths !== undefined });
           lastGood[def.id] = merged.stored;
           const isNewFile = fileTag !== null && stored?.fileTag !== fileTag;
-          if (!stored || merged.changes.length > 0 || isNewFile) updates[def.id] = merged;
+          // Una serie que recién se suma al tablero tenía guardado sólo el último dato.
+          const hasMoreHistory = stored !== undefined && points.length > 0 && points[0][0] < (stored.points[0]?.[0] ?? "9999");
+          if (!stored || merged.changes.length > 0 || isNewFile || hasMoreHistory) updates[def.id] = merged;
           const { latestSeenAt, corrections } = merged.stored;
           return [def.id, { points, origin: "vivo", checkedAt: nowISO, error: null, latestSeenAt, corrections }];
         } catch (err) {

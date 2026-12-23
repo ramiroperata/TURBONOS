@@ -114,7 +114,16 @@ export function RealRateCard({
                 { key: "mes", header: "Mes", align: "left", cell: (r) => formatMonthLabel(r.date.slice(0, 7)) },
                 { key: "tem", header: "TAMAR", cell: (r) => pct(r.tem) },
                 { key: "ipc", header: "IPC", className: "hidden @xl:table-cell", cell: (r) => pct(r.inflation) },
-                { key: "real", header: "Real", cell: (r) => <Signed value={r.real} /> },
+                {
+                  key: "real",
+                  header: "Real",
+                  cell: (r) => (
+                    <>
+                      <Signed value={r.real ?? r.realExpected} />
+                      {r.realExpected !== null && <span className="block text-xs text-[var(--ink-secondary)]">con el REM</span>}
+                    </>
+                  ),
+                },
                 { key: "dolar", header: "Dólar", className: "hidden @xl:table-cell", cell: (r) => pct(r.devaluation) },
                 { key: "usd", header: "En dólares", cell: (r) => <Signed value={r.inUsd} /> },
               ]}

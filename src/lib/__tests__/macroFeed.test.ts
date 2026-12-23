@@ -227,6 +227,23 @@ describe("tablero macro", () => {
     expect(sources.calls.filter((c) => c.includes("monetarias")).length).toBeLessThan(40);
   });
 
+  it("una serie que se suma al tablero guarda su historia aunque no haya un dato nuevo", async () => {
+    createMacroSources();
+    const backend = memoryBackend();
+    const load = () => createMacroFeed({ now: () => NIGHT, backend: () => backend }).load();
+    await (await load()).novelties!.save();
+    // Así quedaba guardada mientras no se mostraba: sólo con el último dato.
+    const full = JSON.parse(backend.series["m2-transaccional"]) as { points: unknown[] };
+    expect(full.points.length).toBeGreaterThan(200);
+    backend.series["m2-transaccional"] = JSON.stringify({ ...full, points: full.points.slice(-1) });
+
+    const { novelties } = await load();
+    expect(novelties).toMatchObject({ newPoints: 0, correctedPoints: 0 });
+    await novelties!.save();
+    expect(JSON.parse(backend.series["m2-transaccional"]).points).toEqual(full.points);
+    expect(backend.versions).toEqual({});
+  });
+
   it("sin Redis usa lo que la instancia ya había leído", async () => {
     const sources = createMacroSources();
     let now = NIGHT.getTime();
