@@ -57,6 +57,9 @@ export function signedText(value: number, decimals: number, suffix = ""): string
 }
 
 /** Valor con su unidad. Con `short`, los billones van abreviados para que entren en una columna. */
+/** "800 (+7)": el nivel estimado y lo que cambió en la rueda. */
+export const liveRiskText = (live: { bps: number; changeBps: number }) => `${formatNumberAR(live.bps, 0)} (${signedText(live.changeBps, 0)})`;
+
 export function formatMacroValue(value: number, unit: MacroUnit, { short = false } = {}): string {
   const abs = Math.abs(value);
   switch (unit) {

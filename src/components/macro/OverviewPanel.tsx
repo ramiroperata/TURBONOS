@@ -18,6 +18,7 @@ import {
   TopicPanel,
   TradePanelChart,
 } from "@/components/macro/TopicPanels";
+import type { LiveCountryRisk } from "@/engine/curveAnalyticsEngine";
 import type { AgendaItem } from "@/engine/macro/agenda";
 import type { FamilyImpact, ShockInputs } from "@/engine/macro/bondImpact";
 import type { SeriesStatus } from "@/engine/macro/boardStatus";
@@ -56,7 +57,10 @@ export interface OverviewPanelProps {
   futuresDate: string;
   futuresOrigin: FuturesOrigin;
   calendarIssue: string | null;
-  liveRisk: { bps: number | null; date: string };
+  /** Riesgo país de la rueda en curso. null si ya se publicó. */
+  liveRisk: LiveCountryRisk | null;
+  /** Rueda de los precios de los bonos. */
+  session: string;
   todayISO: string;
   statuses: readonly SeriesStatus[];
   updatedAt: string;
@@ -74,7 +78,7 @@ export interface OverviewPanelProps {
  * sale, qué descuenta el mercado y cómo viene cada tema. Sin una oración que resuma el día.
  */
 export function OverviewPanel(props: OverviewPanelProps) {
-  const { series, panels, bandRows, futuresDate, futuresOrigin, liveRisk, notice, onOpen } = props;
+  const { series, panels, bandRows, futuresDate, futuresOrigin, liveRisk, session, notice, onOpen } = props;
   const futuresNote = describeFutures(futuresOrigin, futuresDate);
   const latestFx = bandRows.findLast((r) => r.official !== null);
   const third = "@2xl:col-span-6 @4xl:col-span-4";
@@ -139,7 +143,7 @@ export function OverviewPanel(props: OverviewPanelProps) {
           <PesosPanelChart series={series} />
         </TopicPanel>
         <TopicPanel {...topic("riesgo")} title="Riesgo país" empty="Falta el riesgo país.">
-          <RiskPanelChart series={series} liveBps={liveRisk.bps} liveDate={liveRisk.date} />
+          <RiskPanelChart series={series} liveBps={liveRisk?.bps ?? null} liveDate={session} />
         </TopicPanel>
         <TopicPanel {...topic("comercio")} title="Balanza comercial" empty="Faltan datos del INDEC para mostrar la balanza.">
           <TradePanelChart series={series} />

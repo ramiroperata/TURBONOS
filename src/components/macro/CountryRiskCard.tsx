@@ -17,25 +17,26 @@ import {
   TooltipBox,
   Y_AXIS_PROPS,
 } from "@/components/macro/parts";
+import type { LiveCountryRisk } from "@/engine/curveAnalyticsEngine";
 import { extremesOf, monthStarts, toTimestamp } from "@/engine/macro/chartRows";
 import { changeOverSessions, lastOnOrBefore, oneYearBefore } from "@/engine/macro/points";
 import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
-import { formatDayMonth, formatMacroChange } from "@/lib/macro/formatMacro";
+import { formatDayMonth, formatMacroChange, signedText } from "@/lib/macro/formatMacro";
 import type { MacroPoint } from "@/types/macro";
 
 const points0 = (value: number) => formatNumberAR(value, 0);
 
 export function CountryRiskCard({
   points,
-  liveBps,
+  live,
   liveDate,
   issue,
   className,
 }: {
   points: readonly MacroPoint[];
-  /** Estimación con los precios de los Globales. null si ya se publicó el dato de esa rueda. */
-  liveBps: number | null;
+  /** El de la rueda en curso, estimado con los Globales. null si ya se publicó. */
+  live: LiveCountryRisk | null;
   /** Rueda de esos precios. */
   liveDate: string;
   issue: string | null;
@@ -52,12 +53,11 @@ export function CountryRiskCard({
   }
   const year = points.filter(([date]) => date > oneYearBefore(last[0]));
   const extremes = extremesOf(year)!;
-  const showLive = liveBps !== null;
   const recent = changeOverSessions(points, 5);
   const yearBefore = lastOnOrBefore(points, oneYearBefore(last[0]));
   const rows = year.map(([date, value]) => ({ date, ts: toTimestamp(date), value: value as number | null, live: null as number | null }));
-  if (showLive) rows.push({ date: liveDate, ts: toTimestamp(liveDate), value: null, live: liveBps });
-  const axis = buildLinearAxis([...year.map(([, v]) => v), ...(showLive ? [liveBps] : [])], { pad: 40, min: 0, targetCount: 5 });
+  if (live) rows.push({ date: liveDate, ts: toTimestamp(liveDate), value: null, live: live.bps });
+  const axis = buildLinearAxis([...year.map(([, v]) => v), ...(live ? [live.bps] : [])], { pad: 40, min: 0, targetCount: 5 });
 
   return (
     <MacroCard
@@ -70,7 +70,7 @@ export function CountryRiskCard({
       <Figures
         items={[
           { label: "Último", value: points0(last[1]), hint: `Al ${formatDayMonth(last[0])}` },
-          ...(showLive ? [{ label: "En vivo, estimado", value: points0(liveBps), hint: "Con los precios de los Globales" }] : []),
+          ...(live ? [{ label: "En vivo, estimado", value: points0(live.bps), hint: `${signedText(live.changeBps, 0)} en la rueda` }] : []),
           ...(recent ? [{ label: "En 5 ruedas", value: formatMacroChange(recent.from[1], recent.to[1], "BPS") }] : []),
           ...(yearBefore ? [{ label: "En 12 meses", value: formatMacroChange(yearBefore[1], last[1], "BPS") }] : []),
         ]}
@@ -88,7 +88,7 @@ export function CountryRiskCard({
         />
       ) : (
         <>
-          {showLive && (
+          {live && (
             <Legend
               items={[
                 { label: "Publicado", color: MAIN_COLOR, mark: "line" },
@@ -125,8 +125,8 @@ export function CountryRiskCard({
                 <Line dataKey="value" stroke={MAIN_COLOR} strokeWidth={2} dot={false} isAnimationActive={false} />
                 {/* Sin trazo propio: sólo hace que el cartel responda sobre el punto en vivo. */}
                 <Line dataKey="live" stroke="none" dot={false} activeDot={false} isAnimationActive={false} />
-                {showLive && (
-                  <ReferenceDot x={toTimestamp(liveDate)} y={liveBps} r={4} fill="var(--surface-panel)" stroke={MAIN_COLOR} strokeWidth={2} />
+                {live && (
+                  <ReferenceDot x={toTimestamp(liveDate)} y={live.bps} r={4} fill="var(--surface-panel)" stroke={MAIN_COLOR} strokeWidth={2} />
                 )}
               </LineChart>
             </ResponsiveContainer>
@@ -138,6 +138,7 @@ export function CountryRiskCard({
         <Insight>
           En 12 meses fue de {points0(extremes.min[1])} ({formatDayMonth(extremes.min[0])}) a {points0(extremes.max[1])} (
           {formatDayMonth(extremes.max[0])}).
+          {live && ` El estimado en vivo es el publicado del ${formatDayMonth(live.from.date)} más lo que cambió en la rueda el spread de los Globales en cable. No incluye lo que se movió hoy la curva del Tesoro de EE.UU.`}
         </Insight>
       </div>
     </MacroCard>

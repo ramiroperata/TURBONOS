@@ -1,7 +1,8 @@
 "use client";
 
-import { liveUntilPublished, type CountryRiskEstimate } from "@/engine/curveAnalyticsEngine";
+import type { CountryRiskEstimate, LiveCountryRisk } from "@/engine/curveAnalyticsEngine";
 import { caucionLabel, type CaucionQuote } from "@/engine/macro/caucionQuote";
+import { liveRiskText, signedText } from "@/lib/macro/formatMacro";
 import { memo, useState } from "react";
 import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
 import { ARS_METRIC_LABEL, displayYieldForBond, usdYieldLabel } from "@/engine/yieldDisplay";
@@ -42,8 +43,8 @@ interface MarketPulseBarProps {
   /** Fecha del riesgo país publicado. null si embiBps es la estimación en vivo. */
   embiDate?: string | null;
   countryRisk?: CountryRiskEstimate | null;
-  /** Rueda de los precios de los bonos. */
-  sessionDate: string;
+  /** El de la rueda en curso. null si ya se publicó o si falta con qué medirlo. */
+  liveRisk?: LiveCountryRisk | null;
   usdYieldConvention: UsdYieldConvention;
   /** Curvas principales (pesos y USD) degradadas por falta de cotizaciones limpias. */
   degradedCurves?: Array<{ label: string; detail: string }>;
@@ -72,7 +73,7 @@ function MarketPulseBarImpl({
   embiBps,
   embiDate = null,
   countryRisk = null,
-  sessionDate,
+  liveRisk = null,
   usdYieldConvention,
   degradedCurves = [],
   feedMeta,
@@ -80,7 +81,6 @@ function MarketPulseBarImpl({
   const usdUnitText = usdYieldConvention === "sa" ? "semestral" : "TEA";
   const caucionDays = caucionQuote?.days ?? 1;
   const caucion7d = caucion?.shortest?.days === 1 ? caucion.d7Tna : null;
-  const liveRiskBps = liveUntilPublished(countryRisk?.bps ?? null, sessionDate, embiDate);
   const dollarChange = (pct: number | null) => ({
     sub: pct !== null ? formatPct(pct, 2, true) : (fx.sourceTicker ?? "live"),
     subTone: pct === null || pct === 0 ? ("muted" as const) : pct > 0 ? ("neg" as const) : ("pos" as const),
@@ -164,8 +164,13 @@ function MarketPulseBarImpl({
           embiDate
             ? `Riesgo país publicado del ${formatDateAR(embiDate)} (EMBI, ArgentinaDatos): un dato por día.`
             : "Sin dato publicado: se muestra la estimación en vivo.",
-          countryRisk && liveRiskBps !== null
-            ? `En vivo ${liveRiskBps} pb: Z-spread semestral de los Globales en cable, ponderado por valor de mercado. ${countryRisk.members
+          embiDate && liveRisk
+            ? `Estimado en vivo ${liveRiskText(liveRisk)}: el publicado más lo que cambió en la rueda el spread de los Globales en cable. ${liveRisk.members
+                .map((m) => `${m.ticker} ${signedText(m.changeBps, 0)} pb`)
+                .join(", ")}.`
+            : null,
+          !embiDate && countryRisk
+            ? `Z-spread semestral de los Globales en cable, ponderado por valor de mercado. ${countryRisk.members
                 .map((m) => `${m.ticker} ${m.zSpreadBps} pb (${Math.round(m.weightPct)}%)`)
                 .join(", ")}.`
             : null,
@@ -173,8 +178,8 @@ function MarketPulseBarImpl({
           .filter(Boolean)
           .join(" ")}
         value={embiBps != null ? `${Math.round(embiBps)} pb` : "—"}
-        sub={!embiDate ? "en vivo" : liveRiskBps !== null ? `en vivo ${liveRiskBps}` : dayMonth(embiDate)}
-        subClass={embiDate && liveRiskBps === null ? "hidden min-[1680px]:inline" : ""}
+        sub={!embiDate ? "en vivo" : liveRisk ? `estimado ${formatNumberAR(liveRisk.bps, 0)}` : dayMonth(embiDate)}
+        subClass={embiDate && !liveRisk ? "hidden min-[1680px]:inline" : ""}
       />
       <TickerDivider />
       <TickerItem

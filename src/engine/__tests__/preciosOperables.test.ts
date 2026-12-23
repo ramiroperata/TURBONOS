@@ -11,7 +11,7 @@ import type {
   PortfolioLedgerHolding,
   StrategiesAnalytics,
 } from "@/types/turbonos";
-import { computeRollDown, computeZSpreads, estimateCountryRisk } from "../curveAnalyticsEngine";
+import { computeRollDown, computeZSpreads, estimateCountryRisk, projectCountryRisk } from "../curveAnalyticsEngine";
 import { createGlobalFromRem, diffDays30_360, teaToSemiannualYield, valuateCatalog } from "../dcfEngine";
 import { computeStrategySignals } from "../decisionEngine";
 import { computeCorporateBondsRows, weightedAverageLife } from "../ecosystemEngine";
@@ -239,6 +239,80 @@ describe("spreads contra el Tesoro", () => {
     expect(weightedAverageLife([{ daysFromSettlement: 180, principal: 0 }, { daysFromSettlement: 730, principal: 100 }])).toBe(2);
     expect(weightedAverageLife([{ daysFromSettlement: 365, principal: 50 }, { daysFromSettlement: 1095, principal: 50 }])).toBe(2);
     expect(weightedAverageLife([{ daysFromSettlement: 365, principal: 0 }])).toBeNull();
+  });
+});
+
+describe("riesgo país de la rueda en curso", () => {
+  /** Cierre del 22/12/2026 en cable (Data912), con la variación contra el 21/12. */
+  const CLOSE: Array<[ticker: string, bid: number, ask: number, last: number, pctChange: number]> = [
+    ["GD29C", 49.7, 51.99, 51.9, 0.97],
+    ["GD30C", 52.04, 52.2, 52.2, 0.02],
+    ["GD35C", 68, 69, 68.28, -0.41],
+    ["GD38C", 72.62, 74, 73.2, -0.38],
+    ["GD41C", 64.58, 65.2, 64.58, -0.37],
+    ["GD46C", 60.13, 60.53, 60.49, 0.27],
+  ];
+  const quotesOf = (rows: typeof CLOSE) =>
+    Object.fromEntries(rows.map(([t, bid, ask, last, pctChange]) => [t, { ...quote(t, bid, ask, last), pctChange }])) as Record<string, MarketQuote>;
+  const run = (quotes: Record<string, MarketQuote>, published: [string, number] | null, sessionISO = "2026-12-22") => {
+    const { valuations } = valuate(quotes, sessionISO);
+    const base = { valuations, quotes, ustCurve: UST, outstandingUsdM: outstanding.vnoUsdM };
+    const estimate = estimateCountryRisk(base);
+    return { estimate: estimate!, live: projectCountryRisk({ ...base, estimate, published, sessionISO }) };
+  };
+
+  it("parte del publicado y le suma el cambio del día: el 22/12 llega al EMBI que salió a la noche", () => {
+    const { estimate, live } = run(quotesOf(CLOSE), ["2026-12-21", 785]);
+    // El nivel de la estimación, solo, daba más de 20 puntos por encima.
+    expect(estimate.bps - 793).toBeGreaterThan(20);
+    expect(Math.abs(live!.bps - 793)).toBeLessThanOrEqual(3);
+    expect(live!.bps).toBe(785 + live!.changeBps);
+    expect(live!.from).toEqual({ date: "2026-12-21", bps: 785 });
+  });
+
+  it("si los bonos no se mueven, queda en el publicado", () => {
+    const still = quotesOf(CLOSE.map(([t, , , last]) => [t, last, last, last, 0]));
+    const { live } = run(still, ["2026-12-21", 785]);
+    expect(Math.abs(live!.changeBps)).toBeLessThanOrEqual(2);
+  });
+
+  it("el cambio es el de hacer la misma estimación con los cierres de la rueda anterior", () => {
+    const today = quotesOf(CLOSE.map(([t, , , last]) => [t, last * 0.99, last * 0.99, last * 0.99, -1]));
+    const yesterday = quotesOf(CLOSE.map(([t, , , last]) => [t, last, last, last, 0]));
+    const { estimate, live } = run(today, ["2026-12-21", 785]);
+    const before = run(yesterday, null, "2026-12-21").estimate;
+    expect(Math.abs(live!.changeBps - (estimate.bps - before.bps))).toBeLessThanOrEqual(1);
+    expect(live!.changeBps).toBeGreaterThan(15);
+  });
+
+  it("el corte de un cupón baja el precio y no sube el riesgo", () => {
+    // Los Globales pagan el 9/1/2027, sábado: cobra quien liquida antes del lunes 11.
+    const coupon = (ticker: string) => CATALOG.find((b) => b.tickerCCL === ticker)!.cashflows.find((f) => f.date === "2027-01-09")!.amount!;
+    const ex = quotesOf(CLOSE.map(([t, , , last]) => [t, last - coupon(t), last - coupon(t), last - coupon(t), (-coupon(t) / last) * 100]));
+    const { live } = run(ex, ["2027-01-07", 785], "2027-01-08");
+    expect(live!.members).toHaveLength(6);
+    expect(Math.abs(live!.changeBps)).toBeLessThanOrEqual(5);
+  });
+
+  it("sin el publicado de la rueda anterior no hay estimación", () => {
+    const quotes = quotesOf(CLOSE);
+    expect(run(quotes, null).live).toBeNull();
+    // Ya salió el de esta rueda, o el último es de dos ruedas antes.
+    expect(run(quotes, ["2026-12-22", 793]).live).toBeNull();
+    expect(run(quotes, ["2026-12-18", 805]).live).toBeNull();
+  });
+
+  it("el lunes 28/12 parte del publicado del 24, que tuvo rueda aunque no liquidara", () => {
+    const quotes = quotesOf(CLOSE);
+    expect(run(quotes, ["2026-12-24", 785], "2026-12-28").live!.from.date).toBe("2026-12-24");
+    expect(run(quotes, ["2026-12-23", 785], "2026-12-28").live).toBeNull();
+  });
+
+  it("sin la variación de al menos tres Globales, tampoco", () => {
+    const some = (count: number) =>
+      Object.fromEntries(Object.entries(quotesOf(CLOSE)).map(([t, q], i) => [t, i < count ? q : { ...q, pctChange: null }]));
+    expect(run(some(2), ["2026-12-21", 785]).live).toBeNull();
+    expect(run(some(4), ["2026-12-21", 785]).live!.members).toHaveLength(4);
   });
 });
 

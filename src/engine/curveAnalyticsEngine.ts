@@ -5,11 +5,13 @@ import type {
   UsdYieldConvention,
   UstCurvePoint,
 } from "@/types/turbonos";
+import { subArgSessions } from "@/lib/calendarAR";
 import { isUnreliableQuote } from "@/lib/quoteMid";
 import { fitYieldCurve } from "./analyticsEngine";
 import { computeImpliedTEA, teaToSemiannualYield, type DiscountCurveResolver } from "./dcfEngine";
 import { interpolateUstYield } from "./ecosystemEngine";
 import { atPutHorizon, horizonFlows, horizonTicker } from "./putHorizon";
+import { usdFlowsAtDate } from "./relativeValueEngine";
 
 /**
  * Analítica de curva para soberanos y tasa fija:
@@ -114,12 +116,12 @@ export interface CountryRiskEstimate {
   members: Array<{ ticker: string; zSpreadBps: number; weightPct: number }>;
 }
 
-/** La estimación en vivo vale hasta que se publica el riesgo país de esa misma rueda. */
-export const liveUntilPublished = (bps: number | null, sessionISO: string, publishedISO: string | null) =>
-  sessionISO > (publishedISO ?? "") ? bps : null;
-
 /** Con menos Globales que estos, un solo precio malo mueve el promedio: no se estima. */
 const MIN_COUNTRY_RISK_MEMBERS = 3;
+
+/** Promedio ponderado por valor de mercado. */
+const weightedSpread = (members: ReadonlyArray<{ zSpreadBps: number; value: number }>) =>
+  members.reduce((s, m) => s + m.zSpreadBps * m.value, 0) / members.reduce((s, m) => s + m.value, 0);
 
 /**
  * Riesgo país en vivo con la receta del EMBI: promedio de los Z-spreads semestrales de los
@@ -151,12 +153,68 @@ export function estimateCountryRisk(params: {
   if (members.length < MIN_COUNTRY_RISK_MEMBERS) return null;
   const total = members.reduce((s, m) => s + m.value, 0);
   return {
-    bps: Math.round(members.reduce((s, m) => s + m.zSpreadBps * m.value, 0) / total),
+    bps: Math.round(weightedSpread(members)),
     members: members.map((m) => ({
       ticker: m.ticker,
       zSpreadBps: m.zSpreadBps,
       weightPct: (m.value / total) * 100,
     })),
+  };
+}
+
+/** El riesgo país de una rueda que todavía no tiene dato publicado. */
+export interface LiveCountryRisk {
+  bps: number;
+  /** Lo que se movió en la rueda. */
+  changeBps: number;
+  /** El publicado del que parte. */
+  from: { date: string; bps: number };
+  /** Globales con precio de las dos ruedas, y cuánto cambió el spread de cada uno. */
+  members: Array<{ ticker: string; changeBps: number }>;
+}
+
+/**
+ * El último riesgo país publicado más lo que cambió en la rueda el spread de los Globales. La
+ * estimación de arriba no tiene el nivel del EMBI, que usa otros precios y ponderadores: el
+ * 22/12/2026 daba 818 contra 793. Al lado del publicado, esa diferencia parece una suba.
+ *
+ * Los dos lados llevan los mismos bonos, la misma receta y la misma curva del Tesoro de EE.UU., así
+ * que mide lo que se movieron los bonos y no lo que se movió esa curva en el día. El cierre anterior
+ * sale del último precio y su variación, y se mide con los flujos de su propia liquidación.
+ *
+ * null si el publicado no es el de la rueda anterior: el cambio de un día no alcanza para llegar a hoy.
+ */
+export function projectCountryRisk(params: {
+  estimate: CountryRiskEstimate | null;
+  published: readonly [date: string, bps: number] | null;
+  sessionISO: string;
+  valuations: BondValuation[];
+  quotes: Record<string, MarketQuote>;
+  ustCurve: UstCurvePoint[];
+  outstandingUsdM: Record<string, number>;
+}): LiveCountryRisk | null {
+  const { estimate, published, sessionISO, valuations, quotes, ustCurve, outstandingUsdM } = params;
+  const previousISO = subArgSessions(sessionISO, 1);
+  if (!estimate || !published || published[0] !== previousISO) return null;
+  const zero = bootstrapUstZeroCurve(ustCurve);
+  const both = estimate.members.flatMap((m) => {
+    const bond = valuations.find((v) => v.bond.ticker === m.ticker)!.bond;
+    const quote = quotes[bond.tickerCCL!];
+    if (!quote.last || quote.pctChange == null || quote.pctChange <= -100) return [];
+    const close = quote.last / (1 + quote.pctChange / 100);
+    const before = computeZSpreadBps(usdFlowsAtDate(bond, previousISO), close, zero, "sa");
+    if (before === null) return [];
+    const vn = outstandingUsdM[m.ticker];
+    return [{ ticker: m.ticker, now: { zSpreadBps: m.zSpreadBps, value: m.weightPct }, before: { zSpreadBps: before, value: vn * close } }];
+  });
+  if (both.length < MIN_COUNTRY_RISK_MEMBERS) return null;
+  const changeBps = Math.round(weightedSpread(both.map((m) => m.now)) - weightedSpread(both.map((m) => m.before)));
+  const from = { date: published[0], bps: Math.round(published[1]) };
+  return {
+    bps: from.bps + changeBps,
+    changeBps,
+    from,
+    members: both.map(({ ticker, now, before }) => ({ ticker, changeBps: now.zSpreadBps - before.zSpreadBps })),
   };
 }
 

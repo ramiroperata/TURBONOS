@@ -38,7 +38,7 @@ import { TradeCard, TradeMonthCard } from "@/components/macro/TradeCard";
 import { DiffusionCard, TrimmedInflationCard } from "@/components/macro/TrimmedInflationCard";
 import { WideLiquidityCard } from "@/components/macro/WideLiquidityCard";
 import type { ShockContext } from "@/engine/bondShocks";
-import { liveUntilPublished } from "@/engine/curveAnalyticsEngine";
+import type { LiveCountryRisk } from "@/engine/curveAnalyticsEngine";
 import { createGlobalFromRem, valuateCatalog, type DiscountCurveResolver } from "@/engine/dcfEngine";
 import { buildAgenda } from "@/engine/macro/agenda";
 import { buildInflationPath, compareFuturesWithBand, createBandProjector, type BandInflation } from "@/engine/macro/bandProjection";
@@ -112,8 +112,8 @@ export interface MacroViewProps {
   remPath: RemPath;
   /** La misma que muestra la barra de arriba. null si no hay dato de mercado. */
   caucion: CaucionQuote | null;
-  /** Riesgo país estimado con los Globales en vivo. */
-  liveCountryRiskBps: number | null;
+  /** Riesgo país de la rueda en curso, estimado con los Globales. */
+  liveRisk: LiveCountryRisk | null;
   /** El último riesgo país publicado: la barra de arriba lo consulta más seguido que las series. */
   publishedRisk: MacroPoint | null;
   fx: LiveFx;
@@ -189,7 +189,7 @@ function MacroBoard({
   marketInflation,
   remPath,
   caucion,
-  liveCountryRiskBps,
+  liveRisk: projectedRisk,
   publishedRisk,
   fx,
   marketHistory,
@@ -212,7 +212,8 @@ function MacroBoard({
   }, [board, publishedRisk]);
   const statuses = useMemo(() => listSeriesStatus(board, todayISO), [board, todayISO]);
   const session = priceSession.date;
-  const liveRiskBps = liveUntilPublished(liveCountryRiskBps, session, series["riesgo-pais"].at(-1)?.[0] ?? null);
+  // Las series pueden traer un dato más nuevo que la barra: ahí la estimación ya no corre.
+  const liveRisk = projectedRisk && projectedRisk.from.date === series["riesgo-pais"].at(-1)?.[0] ? projectedRisk : null;
   const market = useMemo(
     () =>
       buildMarketRows({
@@ -223,9 +224,9 @@ function MacroBoard({
         fx,
         history: marketHistory,
         caucion,
-        liveCountryRiskBps: liveRiskBps,
+        liveRisk,
       }),
-    [series, todayISO, board.calendar, priceSession.date, priceSession.open, fx, marketHistory, caucion, liveRiskBps]
+    [series, todayISO, board.calendar, priceSession.date, priceSession.open, fx, marketHistory, caucion, liveRisk]
   );
   // Este mes y el que viene: más adelante casi no hay pronósticos y la lista se hace larga.
   const agendaUntil = endOfMonthISO(shiftMonth(todayISO.slice(0, 7), 1));
@@ -279,8 +280,8 @@ function MacroBoard({
     [todayISO, series, marketInflation, futures, settlementISO, fixedCurve, remPath]
   );
   const panels = useMemo(
-    () => buildPanels({ series, todayISO, calendar: board.calendar.events, band, futures: futureRows, liveCountryRiskBps: liveRiskBps }),
-    [series, todayISO, board.calendar, band, futureRows, liveRiskBps]
+    () => buildPanels({ series, todayISO, calendar: board.calendar.events, band, futures: futureRows, liveRisk }),
+    [series, todayISO, board.calendar, band, futureRows, liveRisk]
   );
   const latest = useMemo(() => latestSurprises(series), [series]);
 
@@ -584,7 +585,7 @@ function MacroBoard({
       <>
         <CountryRiskCard
           points={series["riesgo-pais"]}
-          liveBps={liveRiskBps}
+          live={liveRisk}
           liveDate={session}
           issue={describeSourceIssue(board, ["riesgo-pais"])}
           className={wide}
@@ -623,7 +624,8 @@ function MacroBoard({
           futuresDate={futuresDate}
           futuresOrigin={futuresOrigin}
           calendarIssue={board.calendar.live ? null : `Calendario guardado el ${formatDateAR(board.calendar.savedOn)}.`}
-          liveRisk={{ bps: liveRiskBps, date: session }}
+          liveRisk={liveRisk}
+          session={session}
           todayISO={todayISO}
           statuses={statuses}
           updatedAt={board.updatedAt}

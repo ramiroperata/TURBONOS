@@ -336,17 +336,13 @@ export function usdFlowsValidFrom(bond: BondCatalogItem): string | null {
 }
 
 /**
- * TIR (TEA %) de un bono en dólares en cada rueda, con los flujos posteriores a la
- * liquidación de esa rueda, incluidos los que ya se pagaron. null antes de usdFlowsValidFrom.
+ * Lo que cobraba quien compró un bono en dólares en una rueda: los flujos posteriores a su
+ * liquidación, incluidos los que ya se pagaron. Vacío antes de usdFlowsValidFrom.
  */
-export function usdYieldAtDate(
-  bond: BondCatalogItem,
-  date: string,
-  price: number
-): number | null {
+export function usdFlowsAtDate(bond: BondCatalogItem, date: string): Array<{ daysFromSettlement: number; nominalAmount: number }> {
   const validFrom = usdFlowsValidFrom(bond);
   const settle = historicalSettlementDate(date);
-  if (validFrom === null || settle < validFrom || !(price > 0)) return null;
+  if (validFrom === null || settle < validFrom) return [];
   const flows: Array<{ daysFromSettlement: number; nominalAmount: number }> = [];
   for (const cf of fullUsdFlows(bond)) {
     const pay = adjustFollowingBusinessDay(cf.date);
@@ -355,9 +351,18 @@ export function usdYieldAtDate(
     const amount = cf.amount ?? (cf.interest ?? 0) + (cf.amortization ?? 0);
     if (amount > 0) flows.push({ daysFromSettlement: days, nominalAmount: amount });
   }
-  if (flows.length === 0) return null;
-  const y = computeImpliedTEA(flows, price);
-  return inUsdYieldRange(y);
+  return flows;
+}
+
+/** TIR (TEA %) de un bono en dólares en una rueda. null antes de usdFlowsValidFrom. */
+export function usdYieldAtDate(
+  bond: BondCatalogItem,
+  date: string,
+  price: number
+): number | null {
+  const flows = usdFlowsAtDate(bond, date);
+  if (flows.length === 0 || !(price > 0)) return null;
+  return inUsdYieldRange(computeImpliedTEA(flows, price));
 }
 
 /** Rango de CER oficial que hace falta para recalcular el par CER. null si no hay bonos. */
