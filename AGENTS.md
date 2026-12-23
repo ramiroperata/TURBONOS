@@ -51,7 +51,7 @@ Cuatro tests cuidan estas reglas. Si uno falla, buscá la causa; cambiar una tol
 ## Pantallas
 
 - Un solo tema, Obsidiana. Usá las variables de `globals.css` (`--surface-*`, `--ink-*`, `--signal-*`), no colores fijos.
-- La vista Macro va de lo general al detalle: arriba el monitoreo general, solo con datos y sin resumen ni títulos que opinen; abajo, un subapartado por tema.
+- La vista Macro va de lo general al detalle: abre con el monitoreo general, solo con datos y sin resumen ni títulos que opinen; cada tema se abre aparte, con una flecha para volver.
 - Números y fechas con `src/lib/format.ts`.
 - Mirá cada cambio visual en el navegador, en escritorio (1440 px) y celular (390 px), con las fuentes respondiendo y caídas.
 

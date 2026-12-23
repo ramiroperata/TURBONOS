@@ -138,7 +138,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 **Objetivo:** Mostrar los datos macro que mueven los bonos argentinos, con fuente, fecha y demora de cada uno, y conectarlos con los precios y la cartera.
 
 - **7.1. Dólar, reservas y pesos (hecha):** vista `Macro` con puente de reservas, bandas, saldo de REPO, riesgo país y tabla de fuentes. Cada serie se baja en CSV.
-- **7.2. Inflación, calendario y sorpresas (hecha):** monitoreo general arriba y un subapartado por tema abajo, sin resumen. IPC con núcleo, regulados y rubros; REM desde 2016, balanza comercial y actividad; próximos datos con hora y lo que esperan el REM y los bonos, y la sorpresa de cada dato en desvíos.
+- **7.2. Inflación, calendario y sorpresas (hecha):** monitoreo general sin resumen, y cada tema en su propia pantalla. IPC con núcleo, regulados y rubros; REM desde 2016, balanza comercial y actividad; próximos datos con hora y lo que esperan el REM y los bonos, y la sorpresa de cada dato en desvíos.
 - **7.3. Del dato a la cartera:** qué está en precio, efecto de cada dato en los bonos del usuario y datos que mueven cada ficha.
 - **7.4. Reservas netas, mercado de cambios y fiscal:** planilla oficial del BCRA, estimación diaria con su margen, quién compra dólares, resultado fiscal y licitaciones cargadas solas.
 - **7.5. Memoria y alertas:** versiones de cada dato, índice de sorpresas argentino y alertas por dato, con un test que impide usar un dato antes de que se publique.

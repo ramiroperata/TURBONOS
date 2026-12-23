@@ -71,7 +71,7 @@ export function MacroCard({
     <section
       id={id}
       aria-labelledby={`${id}-titulo`}
-      className={`flex min-w-0 scroll-mt-28 flex-col rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)] ${className}`}
+      className={`flex min-w-0 scroll-mt-36 flex-col rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)] ${className}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">
         <div className="min-w-0 flex-1 basis-56">
@@ -84,31 +84,6 @@ export function MacroCard({
       </div>
       {issue && <SourceIssue text={issue} />}
       <div className="mt-3 flex min-w-0 flex-1 flex-col">{children}</div>
-    </section>
-  );
-}
-
-/**
- * Un tema de la vista, con sus tarjetas. El título es un nivel más que el de las tarjetas, para que
- * se pueda recorrer la página por encabezados.
- */
-export function MacroSection({
-  id,
-  title,
-  className = "@4xl:col-span-12",
-  children,
-}: {
-  id: string;
-  title: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section id={id} aria-labelledby={`${id}-titulo`} className={`flex min-w-0 scroll-mt-28 flex-col ${className}`}>
-      <h2 id={`${id}-titulo`} className="mb-2.5 text-lg font-semibold leading-snug text-[var(--ink-primary)]">
-        {title}
-      </h2>
-      <div className="grid flex-1 grid-cols-1 gap-3.5 @4xl:grid-cols-12">{children}</div>
     </section>
   );
 }

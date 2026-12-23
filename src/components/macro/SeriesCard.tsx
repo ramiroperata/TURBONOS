@@ -173,7 +173,7 @@ function SeriesName({ status, isOpen, onToggle }: { status: SeriesStatus; isOpen
         aria-expanded={isOpen}
         aria-controls={isOpen ? detailId(def.id) : undefined}
         onClick={onToggle}
-        className="flex scroll-mt-28 cursor-pointer items-baseline gap-1.5 text-left font-medium"
+        className="flex scroll-mt-36 cursor-pointer items-baseline gap-1.5 text-left font-medium"
       >
         <ChevronRight
           aria-hidden

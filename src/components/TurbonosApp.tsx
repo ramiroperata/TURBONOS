@@ -144,7 +144,9 @@ import { UpsideComparisonChart } from "./Charts";
 import { DailyHeatmapPanel, MarketPulseBar } from "./MarketPulseBar";
 import { FamilyMonitorView } from "./FamilyMonitorView";
 import { StrategiesView, type StrategyTab } from "./StrategiesView";
-import type { MacroFocus } from "./macro/MacroView";
+import type { MacroPlace } from "./macro/MacroView";
+import { topicOf, type MacroTopicId } from "./macro/sections";
+import { leaveTopic, pushTopic, topicFromUrl } from "./macro/topicLocation";
 import { MacroSkeleton } from "./macro/MacroSkeleton";
 import { MaturitiesView } from "./MaturitiesView";
 import type { PrimaryAuctionContext } from "@/engine/primaryAuctionEngine";
@@ -173,6 +175,16 @@ interface TurbonosAppProps {
   remDefaults: RemDefaults;
   catalog: BondCatalogItem[];
   initialValuationDateISO: string;
+}
+
+/** Deja el alto del encabezado en una variable de CSS, para lo que se fija justo debajo. */
+function trackHeaderHeight(header: HTMLElement | null) {
+  if (!header) return;
+  const observer = new ResizeObserver(() =>
+    document.documentElement.style.setProperty("--app-header-height", `${header.offsetHeight}px`)
+  );
+  observer.observe(header);
+  return () => observer.disconnect();
 }
 
 type WorkspaceView =
@@ -306,7 +318,7 @@ export function TurbonosApp({
   const [layoutBCurve, setLayoutBCurve] = useState<CurveFamilyKey>("SOBERANOS");
   const [strategySubTab, setStrategySubTab] = useState<StrategyTab>("signals");
   const [isCmdkOpen, setIsCmdkOpen] = useState(false);
-  const [macroFocus, setMacroFocus] = useState<MacroFocus | null>(null);
+  const [macroPlace, setMacroPlace] = useState<MacroPlace | null>(null);
   const [isAlertsOpen, setIsAlertsOpen] = useState(false);
   const [alertPrefill, setAlertPrefill] = useState<{ ticker: string | null; nonce: number }>({
     ticker: null,
@@ -341,12 +353,13 @@ export function TurbonosApp({
   const navigateTo = useCallback(
     (view: WorkspaceView, family?: AppTab, strat?: StrategyTab) => {
       setWorkspaceView(view);
-      setMacroFocus(null);
+      setMacroPlace(null);
       if (family) setActiveTab(family);
       if (strat) setStrategySubTab(strat);
       try {
         const url = new URL(window.location.href);
         url.searchParams.set("view", view.toLowerCase());
+        url.searchParams.delete("tema");
         if (view === "MONITOR") {
           const nextFamily = family ?? activeTab;
           if (nextFamily === "ALL") url.searchParams.delete("family");
@@ -367,6 +380,14 @@ export function TurbonosApp({
     },
     [activeTab, strategySubTab]
   );
+
+  const openMacroTopic = useCallback((topic: MacroTopicId, cardId: string | null = null) => {
+    pushTopic(topic);
+    setMacroPlace({ topic, cardId, nonce: Date.now() });
+  }, []);
+  const closeMacroTopic = useCallback(() => {
+    if (leaveTopic() === "url") setMacroPlace(null);
+  }, []);
 
   // Sincronizar layout activo en <html> (el tema es fijo: Obsidiana)
   useEffect(() => {
@@ -404,6 +425,8 @@ export function TurbonosApp({
         if (v && validViews.includes(v as WorkspaceView)) {
           setWorkspaceView(v as WorkspaceView);
         }
+        const topic = v === "MACRO" ? topicFromUrl(params) : null;
+        setMacroPlace(topic && { topic, cardId: null, nonce: Date.now() });
         if (fam && NAV_TABS.some((t) => t.key === fam)) {
           setActiveTab(fam as AppTab);
         }
@@ -1604,7 +1627,7 @@ export function TurbonosApp({
       <div className="flex min-w-0 flex-1 flex-col">
         {isRailLayout ? (
           /* Compact Utility Bar (48px, single row on desktop) */
-          <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]/95 backdrop-blur-sm">
+          <header ref={trackHeaderHeight} className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]/95 backdrop-blur-sm">
             <div className="mx-auto flex h-12 w-full max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="font-display text-base font-medium tracking-[0.04em] text-[var(--ink-primary)] lg:hidden">
@@ -1673,7 +1696,7 @@ export function TurbonosApp({
           </header>
         ) : (
           /* Single-row Institutional Topbar Header (layout "topbar") */
-          <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]/95 backdrop-blur-sm">
+          <header ref={trackHeaderHeight} className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]/95 backdrop-blur-sm">
             <div className="mx-auto flex min-h-13 w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-2 lg:flex-nowrap sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="flex shrink-0 items-baseline gap-2">
@@ -1902,11 +1925,13 @@ export function TurbonosApp({
               futuresOrigin={
                 rofexData.source === "matbarofex" ? "vivo" : rofexData === ROFEX_FALLBACK ? "cargando" : "respaldo"
               }
-              marketInflation={marketImpliedCurves.meta.hasLiveMarketData ? marketImpliedCurves.monthly : null}
+              marketInflation={marketImpliedCurves.meta.inflationSourceUsed !== "rem" ? marketImpliedCurves.monthly : null}
               remInflation={effectiveRem.monthly}
               caucion={marketExtra?.caucion ?? null}
               liveCountryRiskBps={countryRisk?.bps ?? null}
-              focus={macroFocus}
+              place={macroPlace}
+              onOpen={openMacroTopic}
+              onBack={closeMacroTopic}
             />
           ) : workspaceView === "MATURITIES" ? (
             <MaturitiesView
@@ -2139,8 +2164,9 @@ export function TurbonosApp({
           setIsCmdkOpen(false);
         }}
         onNavigateMacro={(target) => {
-          navigateTo("MACRO");
-          setMacroFocus({ target, nonce: Date.now() });
+          const topic = topicOf(target);
+          if (workspaceView !== "MACRO" || !topic) navigateTo("MACRO");
+          if (topic) openMacroTopic(topic, target);
           setIsCmdkOpen(false);
         }}
         onChangeLayout={(layout) => {
