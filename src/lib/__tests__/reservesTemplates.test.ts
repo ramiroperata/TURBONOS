@@ -25,6 +25,7 @@ describe("lector de la planilla", () => {
     expect(await readReservesTemplate(readTemplatePdf("2026-01"), "2026-01")).toEqual({
       brutas: 44503.12,
       prestamosYDepositos: 22605.91,
+      prestamosYDepositos3m: 21445.38,
       swaps: 18706.39,
       otros: 7503.61,
       encajes: 17250.88,
@@ -121,6 +122,21 @@ describe("descarga de las planillas nuevas", () => {
     // Si el BCRA la corrige, se vuelve a leer.
     files["2026-06"].etag = '"b"';
     expect((await loaded(after.tag)).tag).toContain('\\"b\\"');
+  });
+
+  it("sin ninguna por salir vuelve a pedir la última guardada, y toma la corrección", async () => {
+    const old = { ...savedUntil("2026-06"), "2026-06": { ...SAVED["2026-06"], brutas: 40000 } };
+    const ask = (tag: string | null = null) =>
+      fetchReservesTemplates(new SourceBreaker(), tag, { todayISO: "2026-07-25", months: old, savedOn: "2026-07-24" });
+    files["2026-06"] = { body: readTemplatePdf("2026-06"), etag: '"a"' };
+    const answer = await ask();
+    if (answer === "sin cambios") throw new Error("Tendría que traer las series");
+    expect(asked).toEqual(["0626"]);
+    expect(answer.series.get("brutas")!.at(-1)).toEqual(["2026-06-30", 44870.21]);
+    expect(await ask(answer.tag)).toBe("sin cambios");
+    // Con el BCRA caído falla, y la vista dice que es lo guardado.
+    vi.stubGlobal("fetch", async () => new Response("", { status: 503 }));
+    await expect(ask(answer.tag)).rejects.toThrow("El BCRA respondió con el error 503");
   });
 
   it("un cambio de formato o una caída avisan, sin tocar lo que ya se mostraba", async () => {

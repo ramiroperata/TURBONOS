@@ -270,7 +270,7 @@ describe("tablero macro", () => {
       if (source !== "bcra-planilla") expect(board.series[id]).toMatchObject({ points: [], origin: "sin datos" });
       else expect(board.series[id].origin).toBe("guardado");
     }
-    expect(board.series["reservas-netas"].points.at(-1)).toEqual(["2026-10-31", 11478.21]);
+    expect(board.series["reservas-netas"].points.at(-1)).toEqual(["2026-11-30", 10054.91]);
   });
 
   it("la falla de una serie no toca a las demás", async () => {

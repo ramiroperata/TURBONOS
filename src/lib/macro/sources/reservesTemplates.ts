@@ -17,7 +17,7 @@ import type { MacroPoint } from "@/types/macro";
 const SOURCE = "El BCRA";
 const TIMEOUT_MS = 10_000;
 /** Subirla cuando cambie lo que se lee o la cuenta: obliga a rehacer las series. */
-const VERSION = "1";
+const VERSION = "2";
 
 export type SavedTemplates = Record<string, ReservesTemplate>;
 const SAVED = saved.months as SavedTemplates;
@@ -95,8 +95,11 @@ export async function fetchReservesTemplates(
   knownTag: string | null,
   { todayISO = getTodayBuenosAiresISO(), months = SAVED, savedOn = saved.savedOn } = {}
 ): Promise<MacroFileAnswer> {
+  const lastSaved = Object.keys(months).sort().at(-1)!;
   const pending: string[] = [];
-  for (let month = shiftMonth(Object.keys(months).sort().at(-1)!, 1); month < todayISO.slice(0, 7); month = shiftMonth(month, 1)) pending.push(month);
+  for (let month = shiftMonth(lastSaved, 1); month < todayISO.slice(0, 7); month = shiftMonth(month, 1)) pending.push(month);
+  // Sin ninguna por salir se vuelve a pedir la última: trae la corrección si hubo, y decir que está al día sale de haber preguntado.
+  if (pending.length === 0) pending.push(lastSaved);
 
   const known = readTag(knownTag, savedOn);
   const ask = (etags: Record<string, string>) =>

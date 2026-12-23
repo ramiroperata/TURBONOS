@@ -20,6 +20,8 @@ export interface ReservesTemplate {
   brutas: number;
   /** II.1. Préstamos, títulos y depósitos en moneda extranjera, capital e intereses. */
   prestamosYDepositos: number;
+  /** De II.1, lo que vence en los próximos 3 meses. */
+  prestamosYDepositos3m: number;
   /** II.2. Posiciones a término, con la punta a término de los swaps de monedas. */
   swaps: number;
   /** II.3. Otros: casi todo, REPO. */
@@ -54,14 +56,21 @@ function net(brutas: number, parts: Record<DeductionKey, number>): NetReserves {
 /**
  * Reparte la planilla. El BOPREAL no tiene renglón propio: es lo que queda de II.1 después de restar
  * todo lo que detalla la nota (c). Lanza si las partes suman más que el total.
+ *
+ * Lo de los organismos es de corto plazo y la nota puede nombrar más de lo que entra en el cuadro: en
+ * noviembre de 2026 dice US$ 702,73 M y hasta tres meses sólo quedan US$ 130,42 M después de encajes,
+ * Tesoro y otras cuentas. Se resta lo que entra. Lo que vence después es BOPREAL: ese mes, dos cuotas
+ * iguales de capital y los intereses de las Series 1 y 4, al centavo.
  */
 export function splitTemplate(t: ReservesTemplate): NetReserves {
-  const bopreal = t.prestamosYDepositos - t.encajes - t.tesoro - t.organismos - t.otrasCuentas;
+  const shortTermRoom = Math.max(0, t.prestamosYDepositos3m - t.encajes - t.tesoro - t.otrasCuentas);
+  const organismos = Math.min(t.organismos, shortTermRoom);
+  const bopreal = t.prestamosYDepositos - t.encajes - t.tesoro - organismos - t.otrasCuentas;
   if (bopreal < -1) throw new Error("La nota (c) suma más que el renglón II.1");
   return net(t.brutas, {
     encajes: t.encajes,
     swap: t.swaps,
-    repo: round(t.otros + t.organismos),
+    repo: round(t.otros + organismos),
     otras: t.otrasCuentas,
     tesoro: t.tesoro,
     bopreal: Math.max(0, round(bopreal)),

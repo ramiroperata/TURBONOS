@@ -16,7 +16,22 @@ describe("reservas netas y supernetas", () => {
       netas: 11478.21,
       supernetas: 6426.65,
     });
-    expect(reading.official).toBe(october);
+  });
+
+  it("noviembre de 2026: la nota nombra más deuda con organismos de la que entra en el cuadro", () => {
+    const november = template("2026-11");
+    // La nota (c) dice US$ 702,73 M. Hasta tres meses quedan 15.628,79 − 15.102,98 − 301,84 − 93,55.
+    expect(november).toMatchObject({
+      date: "2026-11-30",
+      brutas: 47433.67,
+      parts: { encajes: 15102.98, swap: 19541.82, repo: 2509.99 + 130.42, otras: 93.55, tesoro: 301.84, bopreal: 4221.53 },
+      netas: 10054.91,
+      supernetas: 5531.54,
+    });
+    // El BOPREAL, por su cronograma: dos cuotas de capital de la Serie 1, su 5% anual y US$ 12,67 M por semestre de la 4.
+    const capital = 4044.51;
+    expect(november.parts.bopreal).toBeCloseTo(capital + 0.025 * capital + 0.0125 * capital + 2 * 12.67, 1);
+    expect(reading.official).toBe(november);
   });
 
   it("las supernetas son el total de la planilla a 12 meses", () => {
@@ -32,14 +47,14 @@ describe("reservas netas y supernetas", () => {
   });
 
   it("una nota que suma más que su renglón no se reparte", () => {
-    const row = { brutas: 100, prestamosYDepositos: 10, swaps: 0, otros: 0, encajes: 12, tesoro: 0, organismos: 0, otrasCuentas: 0 };
+    const row = { brutas: 100, prestamosYDepositos: 10, prestamosYDepositos3m: 10, swaps: 0, otros: 0, encajes: 12, tesoro: 0, organismos: 0, otrasCuentas: 0 };
     expect(() => splitTemplate(row)).toThrow("suma más");
     expect(splitTemplate({ ...row, encajes: 10.4 }).parts.bopreal).toBe(0);
   });
 
   it("un mes al que le falta una parte no se calcula", () => {
     const partial = { ...series, "planilla-swap": series["planilla-swap"].slice(0, -1) };
-    expect(listTemplates(partial).at(-1)!.date).toBe("2026-09-30");
+    expect(listTemplates(partial).at(-1)!.date).toBe("2026-10-31");
     expect(readNetReserves({ ...series, "planilla-brutas": [] })).toBeNull();
   });
 });
@@ -53,9 +68,12 @@ describe("estimación después de la última planilla", () => {
     // 130.000 M de yuanes: el dólar pasó de 6,65 a 6,70 yuanes y el swap vale menos.
     const yuan = (date: string) => series.yuan.filter(([d]) => d <= date).at(-1)![1];
     expect((estimate!.parts.swap * yuan("2026-12-18")) / 1000).toBeCloseTo(130, 0);
-    expect(estimate!.netas).toBeCloseTo(12251, -1);
-    expect(estimate!.supernetas).toBeCloseTo(6399, -1);
-    expect(reading.daily[0].date > "2026-10-31").toBe(true);
+    expect(estimate!.netas).toBeCloseTo(12129, -1);
+    expect(estimate!.supernetas).toBeCloseTo(6277, -1);
+    expect(reading.daily[0].date > "2026-11-30").toBe(true);
+    // Desde octubre daba US$ 12.251 M: la diferencia es lo que cambiaron los REPO y las otras cuentas.
+    const fromOctober = estimateAfter(template("2026-10"), series).at(-1)!;
+    expect(fromOctober.netas - estimate!.netas).toBeCloseTo(2640.41 + 93.55 - 2522.27 - 89.86, 0);
   });
 
   it("sin el yuan arrastra el swap, y sin datos diarios no estima", () => {
@@ -73,8 +91,8 @@ describe("estimación después de la última planilla", () => {
 
   it("el margen sale de comparar planillas con la misma cantidad de meses de atraso", () => {
     const { error } = reading;
-    expect(error).toEqual(measureCarryError(reading.templates, 2));
-    expect(error!.cases).toBe(reading.templates.length - 2);
+    expect(error).toEqual(measureCarryError(reading.templates, 1));
+    expect(error!.cases).toBe(reading.templates.length - 1);
     expect(error!.netas.typical).toBeGreaterThan(0);
     expect(error!.netas.typical).toBeLessThan(error!.netas.max);
     expect(measureCarryError(reading.templates.slice(-5), 1)).toBeNull();

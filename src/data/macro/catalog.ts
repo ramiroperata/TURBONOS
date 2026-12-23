@@ -48,7 +48,7 @@ export const MACRO_FILES: Record<MacroFileId, { name: string; url: string }> = {
   },
   "bcra-planilla": {
     name: "BCRA, planilla de reservas y liquidez en moneda extranjera",
-    url: reservesTemplateUrl("2026-10"),
+    url: reservesTemplateUrl("2026-11"),
   },
 };
 
