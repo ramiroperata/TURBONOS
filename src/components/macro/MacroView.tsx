@@ -6,6 +6,7 @@ import { AgendaCard } from "@/components/macro/AgendaCard";
 import { BandCard, FuturesVsBandCard, type FuturesOrigin } from "@/components/macro/BandCard";
 import { BaseFactorsCard } from "@/components/macro/BaseFactorsCard";
 import { BankDollarsCard } from "@/components/macro/BankDollarsCard";
+import { BondImpactTopic, type MacroPortfolio } from "@/components/macro/BondImpactTopic";
 import { CountryRiskCard } from "@/components/macro/CountryRiskCard";
 import { DebtCoverageCard } from "@/components/macro/DebtCoverageCard";
 import { DollarizationCard } from "@/components/macro/DollarizationCard";
@@ -19,6 +20,7 @@ import { NominalSurpriseCard } from "@/components/macro/NominalSurpriseCard";
 import { SourceIssue } from "@/components/macro/parts";
 import { PesosCard, PesosFactsCard } from "@/components/macro/PesosCard";
 import { PurchasesCard } from "@/components/macro/PurchasesCard";
+import { ReactionCards } from "@/components/macro/ReactionCards";
 import { RealFxCard } from "@/components/macro/RealFxCard";
 import { RealRateCard } from "@/components/macro/RealRateCard";
 import { ReservesBridgeCard } from "@/components/macro/ReservesBridgeCard";
@@ -34,37 +36,55 @@ import { TopicPage } from "@/components/macro/TopicPage";
 import { TradeCard, TradeMonthCard } from "@/components/macro/TradeCard";
 import { DiffusionCard, TrimmedInflationCard } from "@/components/macro/TrimmedInflationCard";
 import { WideLiquidityCard } from "@/components/macro/WideLiquidityCard";
+import type { ShockContext } from "@/engine/bondShocks";
+import { liveUntilPublished } from "@/engine/curveAnalyticsEngine";
+import { createGlobalFromRem, valuateCatalog, type DiscountCurveResolver } from "@/engine/dcfEngine";
 import { buildAgenda } from "@/engine/macro/agenda";
 import { buildInflationPath, compareFuturesWithBand, createBandProjector, type BandInflation } from "@/engine/macro/bandProjection";
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
+import { buildBondImpact, defaultInputs, toShock, typicalMoves } from "@/engine/macro/bondImpact";
+import type { CaucionQuote } from "@/engine/macro/caucionQuote";
 import { buildBandRows } from "@/engine/macro/chartRows";
 import { buildDebtCoverage } from "@/engine/macro/debtCoverage";
 import { buildExpectations } from "@/engine/macro/expectations";
 import { convertToUsd } from "@/engine/macro/liquidity";
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
 import { readNetReserves } from "@/engine/macro/netReserves";
-import { buildMarketRows, OVERVIEW_SERIES, type CaucionQuote, type LiveFx } from "@/engine/macro/overview";
+import { buildMarketRows, OVERVIEW_SERIES, type LiveFx } from "@/engine/macro/overview";
 import { buildPanels } from "@/engine/macro/panels";
 import { lastOnOrBefore, oneYearBefore, withNewer } from "@/engine/macro/points";
 import { buildRiskCarry } from "@/engine/macro/riskCarry";
 import { SECTORS } from "@/engine/macro/sectorDiffusion";
 import { latestSurprises } from "@/engine/macro/surprise";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
-import { formatDateTimeAR, formatDayMonth, formatMonthName } from "@/lib/macro/formatMacro";
+import { formatDateTimeAR, formatMonthName } from "@/lib/macro/formatMacro";
 import { useMacroBoard } from "@/lib/macro/useMacroBoard";
 import type { MacroBoardResponse, MacroPoint } from "@/types/macro";
 import type {
   BondCatalogItem,
   BondValuation,
-  CaucionRates,
   MarketHistoryPoint,
   MarketQuote,
   PaymentScheduleRow,
+  QuoteQuality,
+  RemDefaults,
   RofexFutureQuote,
+  UsdPriceBasis,
   UstCurve,
 } from "@/types/turbonos";
 
 type InflationPath = ReadonlyArray<{ month: string; inflationMonthlyPct: number }>;
+
+/** Lo que hace falta para valuar cada bono con lo que descuenta el mercado. */
+export interface BondMarket {
+  catalog: BondCatalogItem[];
+  quotes: Record<string, MarketQuote>;
+  quality: Record<string, QuoteQuality>;
+  /** Sendero de inflación, TAMAR y dólar que está en los precios. */
+  rem: RemDefaults;
+  curve: DiscountCurveResolver;
+  usdPriceBasis: UsdPriceBasis;
+}
 
 /** Qué tema está abierto. Sin tema se ve el monitoreo general. */
 export interface MacroPlace {
@@ -83,8 +103,8 @@ export interface MacroViewProps {
   /** Inflación por mes que descuentan los bonos. null si los precios todavía no alcanzan para medirla. */
   marketInflation: InflationPath | null;
   remInflation: InflationPath;
-  /** Tasas de caución. null mientras cargan. */
-  caucion: CaucionRates | null;
+  /** La misma que muestra la barra de arriba. null si no hay dato de mercado. */
+  caucion: CaucionQuote | null;
   /** Riesgo país estimado con los Globales en vivo. */
   liveCountryRiskBps: number | null;
   /** El último riesgo país publicado: la barra de arriba lo consulta más seguido que las series. */
@@ -97,6 +117,9 @@ export interface MacroViewProps {
   /** Curva de Lecaps y desde qué liquidación se cuentan sus días. null si faltan precios. */
   fixedCurve: { discountAt: (days: number, dateISO: string) => number; untilDays: number } | null;
   settlementISO: string;
+  bondMarket: BondMarket;
+  portfolio: MacroPortfolio;
+  onOpenPortfolio: () => void;
   /** Bonos con sus precios, para el carry. */
   bonds: { catalog: readonly BondCatalogItem[]; valuations: readonly BondValuation[]; quotes: Record<string, MarketQuote> };
   /** Agenda de pagos de la vista Vencimientos. */
@@ -133,14 +156,6 @@ export function MacroView(props: MacroViewProps) {
 /** Meses de la tabla de expectativas: los que cubre el REM. */
 const EXPECTATION_MONTHS = 6;
 
-/** La caución más corta con cotización, con su fecha y su fuente. */
-function readCaucion(rates: CaucionRates | null): CaucionQuote | null {
-  if (!rates?.shortest) return null;
-  const { days, tna, date } = rates.shortest;
-  const source = rates.source === "iol" ? "IOL" : "ArgentinaDatos";
-  return { days, tna, when: date ? `${formatDayMonth(date)}, ${source}` : source, date };
-}
-
 /** "la inflación que descuentan los bonos: 1,6% en diciembre y 2,1% en enero" */
 function describeAssumptions(assumptions: readonly BandInflation[]): string | null {
   const expected = assumptions.filter((a) => a.source !== "IPC");
@@ -174,6 +189,9 @@ function MacroBoard({
   session: priceSession,
   fixedCurve,
   settlementISO,
+  bondMarket,
+  portfolio,
+  onOpenPortfolio,
   bonds,
   paymentSchedule,
   ust,
@@ -186,10 +204,8 @@ function MacroBoard({
     return { ...points, "riesgo-pais": withNewer(points["riesgo-pais"], publishedRisk) };
   }, [board, publishedRisk]);
   const statuses = useMemo(() => listSeriesStatus(board, todayISO), [board, todayISO]);
-  // La estimación en vivo vale hasta que se publica el riesgo país de esa misma rueda.
   const session = priceSession.date;
-  const liveRiskBps = session > (series["riesgo-pais"].at(-1)?.[0] ?? "") ? liveCountryRiskBps : null;
-  const shortTerm = useMemo(() => readCaucion(caucion), [caucion]);
+  const liveRiskBps = liveUntilPublished(liveCountryRiskBps, session, series["riesgo-pais"].at(-1)?.[0] ?? null);
   const market = useMemo(
     () =>
       buildMarketRows({
@@ -199,10 +215,10 @@ function MacroBoard({
         session: { date: priceSession.date, open: priceSession.open },
         fx,
         history: marketHistory,
-        caucion: shortTerm,
+        caucion,
         liveCountryRiskBps: liveRiskBps,
       }),
-    [series, todayISO, board.calendar, priceSession.date, priceSession.open, fx, marketHistory, shortTerm, liveRiskBps]
+    [series, todayISO, board.calendar, priceSession.date, priceSession.open, fx, marketHistory, caucion, liveRiskBps]
   );
   // Este mes y el que viene: más adelante casi no hay pronósticos y la lista se hace larga.
   const agendaUntil = endOfMonthISO(shiftMonth(todayISO.slice(0, 7), 1));
@@ -259,6 +275,40 @@ function MacroBoard({
     [series, todayISO, board.calendar, band, futureRows, liveRiskBps]
   );
   const latest = useMemo(() => latestSurprises(series), [series]);
+
+  // Del dato a los bonos: se valúan con lo que descuenta el mercado, no con el escenario que haya editado cada uno.
+  const lastIpcMonth = series["inflacion-mensual"].at(-1)?.[0].slice(0, 7);
+  const nextIpcMonth = shiftMonth(lastIpcMonth ?? todayISO.slice(0, 7), lastIpcMonth ? 1 : -1);
+  const impactContext = useMemo<ShockContext>(
+    () => ({
+      rem: bondMarket.rem,
+      globalScenario: { ...createGlobalFromRem(bondMarket.rem), discountCurveMode: "market_curve" },
+      valuationDateISO: session,
+    }),
+    [bondMarket.rem, session]
+  );
+  const bondValuations = useMemo(
+    () =>
+      valuateCatalog({
+        catalog: bondMarket.catalog,
+        rem: bondMarket.rem,
+        globalScenario: impactContext.globalScenario,
+        overridesByTicker: {},
+        quotes: bondMarket.quotes,
+        priceMode: "mid",
+        valuationDateISO: session,
+        usdPriceBasis: bondMarket.usdPriceBasis,
+        discountCurve: bondMarket.curve,
+        quoteQualityByTicker: bondMarket.quality,
+      }).filter((v) => v.projectedFlows.length > 0),
+    [bondMarket, impactContext, session]
+  );
+  const typical = useMemo(() => typicalMoves(series), [series]);
+  const typicalInputs = useMemo(() => defaultInputs(typical), [typical]);
+  const typicalImpact = useMemo(
+    () => buildBondImpact({ valuations: bondValuations, shock: toShock(typicalInputs, nextIpcMonth), ctx: impactContext, currency: "ARS" }),
+    [bondValuations, typicalInputs, nextIpcMonth, impactContext]
+  );
   const topic = place?.topic ?? null;
   // Sólo con el tema abierto: el carry recorre todos los bonos con cada precio nuevo.
   const riskCarry = useMemo(
@@ -328,6 +378,25 @@ function MacroBoard({
           issue={describeSourceIssue(board, ["inflacion-mensual", "ipc-nucleo", "rem-inflacion", "rem-nucleo"])}
           className={full}
         />
+      </>
+    ),
+    bonos: () => (
+      <>
+        <BondImpactTopic
+          valuations={bondValuations}
+          ctx={impactContext}
+          session={priceSession}
+          nextIpcMonth={nextIpcMonth}
+          expected={{
+            rem: series["rem-inflacion"].find(([date]) => date === endOfMonthISO(nextIpcMonth))?.[1] ?? null,
+            market: marketInflation?.find((m) => m.month === nextIpcMonth)?.inflationMonthlyPct ?? null,
+          }}
+          typical={typical}
+          defaults={typicalInputs}
+          portfolio={portfolio}
+          onOpenPortfolio={onOpenPortfolio}
+        />
+        <ReactionCards series={series} issue={describeSourceIssue(board, ["inflacion-mensual", "rem-inflacion"])} />
       </>
     ),
     dolar: () => (
@@ -405,7 +474,7 @@ function MacroBoard({
       <>
         <PesosCard
           series={series}
-          caucion={shortTerm}
+          caucion={caucion}
           issue={describeSourceIssue(board, ["repo-saldo", "baibar", "tamar", "base-monetaria"])}
           className={wide}
         />
@@ -419,7 +488,7 @@ function MacroBoard({
         </div>
         <RealRateCard
           series={series}
-          caucion={shortTerm}
+          caucion={caucion}
           marketInflation={marketInflation}
           todayISO={todayISO}
           issue={describeSourceIssue(board, ["tamar", "plazo-fijo-tasa", "rem-inflacion", "inflacion-mensual", "dolar-oficial"])}
@@ -517,6 +586,7 @@ function MacroBoard({
           latest={latest}
           expectations={expectations}
           panels={panels}
+          impact={{ families: typicalImpact, inputs: typicalInputs, nextIpcMonth }}
           bandRows={bandRows}
           futuresDate={futuresDate}
           futuresOrigin={futuresOrigin}
@@ -527,6 +597,7 @@ function MacroBoard({
           updatedAt={board.updatedAt}
           isLoading={isLoading}
           notice={staleNotice ?? describeSourceIssue(board, OVERVIEW_SERIES)}
+          isStale={error !== null}
           onRefresh={onRefresh}
           onOpen={open}
         />

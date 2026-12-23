@@ -338,7 +338,6 @@ describe("CI vs 24 hs en día de corte", () => {
       sellVal,
       buyVal,
       canjePct: null,
-      isHoliday: false,
       now: new Date("2027-01-08T15:00:00Z"),
     });
     const item = items.find((i) => i.id === "corte_ci_24");

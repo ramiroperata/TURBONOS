@@ -1,3 +1,4 @@
+import { getMarketSessionAR, isTradingOnlyDay, marketCloseMinutesAR } from "@/lib/calendarAR";
 import { DAYS_PER_MONTH } from "@/lib/dayCount";
 import { computeCaucionCft, DEFAULT_LEVERAGE, takerCaucionTna } from "@/engine/leverageEngine";
 import { atPutHorizon } from "@/engine/putHorizon";
@@ -645,7 +646,6 @@ export function buildPreTradeChecklist(params: {
   sellVal: BondValuation;
   buyVal: BondValuation;
   canjePct: number | null;
-  isHoliday: boolean;
   now?: Date;
   /** Volumen diario mínimo en ARS para considerar líquida una especie. */
   minDailyVolume?: number;
@@ -654,7 +654,7 @@ export function buildPreTradeChecklist(params: {
   /** Calibración de las curvas de descuento contra las que se compara el valor. */
   curveCalibration?: { ars?: CurveCalibrationReport; usd?: CurveCalibrationReport };
 }): ChecklistItem[] {
-  const { result, sellVal, buyVal, canjePct, isHoliday, now = new Date(), minDailyVolume = 50_000_000 } = params;
+  const { result, sellVal, buyVal, canjePct, now = new Date(), minDailyVolume = 50_000_000 } = params;
   const fxMep = params.fxMep && params.fxMep > 0 ? params.fxMep : 1500;
   // tradedVolumeMoney está en la moneda de cotización: ARS 50 M ≈ USD 33 mil, no USD 50 M.
   const minVolumeFor = (v: BondValuation) =>
@@ -806,18 +806,24 @@ export function buildPreTradeChecklist(params: {
 
   // 5. Horario y plazo
   const clock = buenosAiresClock(now);
-  const weekend = clock.weekday === 0 || clock.weekday === 6;
-  const closed = weekend || isHoliday || clock.minutes < 11 * 60 || clock.minutes >= 17 * 60;
-  const ciClosed = clock.minutes >= 16 * 60;
+  const close = marketCloseMinutesAR(clock.isoDate);
+  const closed = getMarketSessionAR(now) === "CLOSED";
+  const closeHour = (close ?? 0) / 60;
+  const only24 = isTradingOnlyDay(clock.isoDate);
+  const ciClosed = only24 || clock.minutes >= 16 * 60;
   items.push({
     id: "horario",
     question: "¿Están calzados el plazo de liquidación y el horario de la rueda?",
     status: closed ? "fail" : ciClosed ? "warn" : "ok",
     detail: closed
-      ? "Mercado cerrado ahora (rueda de 11 a 17 hs, días hábiles)."
-      : ciClosed
-        ? "Contado Inmediato ya cerró (16 hs): las dos puntas tienen que ir a 24 hs."
-        : "Rueda abierta. CI cierra a las 16 hs y 24 hs a las 17 hs: no mezcles plazos entre puntas.",
+      ? close === null
+        ? "Hoy no hay rueda."
+        : `Mercado cerrado ahora (la rueda de hoy va de 11 a ${closeHour} hs).`
+      : only24
+        ? `Hoy BYMA negocia hasta las ${closeHour} hs y no liquida: solo hay 24 hs, sin Contado Inmediato ni caución.`
+        : ciClosed
+          ? "Contado Inmediato ya cerró (16 hs): las dos puntas tienen que ir a 24 hs."
+          : "Rueda abierta. CI cierra a las 16 hs y 24 hs a las 17 hs: no mezcles plazos entre puntas.",
   });
 
   // 6–8. Verificaciones manuales

@@ -11,6 +11,7 @@ import {
   realRatePct,
   tamarTem,
 } from "@/engine/macro/realRate";
+import { averageOf } from "@/engine/macro/points";
 import { formatDayMonth } from "@/lib/macro/formatMacro";
 import { loadMacroSeries } from "./helpers/macroFixture";
 
@@ -31,7 +32,8 @@ describe("tasa real", () => {
   it("reparte la inflación esperada por los días de cada mes", () => {
     const byMonth = new Map([["2026-12", 3.1], ["2027-01", 3.1]]);
     // Un mes de 31 días a 3,1% son 3,0% en 30.
-    expect(expectedInflationPct("2026-12-10", 30, byMonth)).toBeCloseTo((Math.pow(1.031, 30 / 31) - 1) * 100, 6);
+    // Por mes de 30,4 días, como una TEM: con 30 días, a la tasa se le restaba de menos.
+    expect(expectedInflationPct("2026-12-10", 30, byMonth)).toBeCloseTo((Math.pow(1.031, 365 / 12 / 31) - 1) * 100, 6);
     const mixed = expectedInflationPct("2026-12-21", 30, new Map([["2026-12", 1], ["2027-01", 2]]))!;
     expect(mixed).toBeGreaterThan(1);
     expect(mixed).toBeLessThan(2);
@@ -42,7 +44,9 @@ describe("tasa real", () => {
     const market = [{ month: "2026-12", inflationMonthlyPct: 1.6 }, { month: "2027-01", inflationMonthlyPct: 2.1 }];
     const reading = readRealRates({ series, caucion: { days: 1, tna: 21, when: "22/12" }, market, todayISO: TODAY, formatDate: formatDayMonth });
     expect(reading.rows.map((r) => r.key)).toEqual(["caucion", "minorista", "tamar"]);
-    expect(reading.expectedRem).toBeCloseTo(1.78, 1);
+    expect(reading.expectedRem).toBeCloseTo(1.8, 1);
+    // Rehecho a mano: el plazo fijo rinde 1,825% por mes y le gana a la inflación por 0,02 y no por 0,05.
+    expect(readRealRates({ series, caucion: null, market: null, todayISO: "2026-12-23", formatDate: formatDayMonth }).rows[0].realRem).toBeCloseTo(0.02, 2);
     const [caucion, minorista, tamar] = reading.rows;
     expect(caucion.tem).toBeCloseTo(depositTem(21, 1), 8);
     expect(minorista).toMatchObject({ tna: 21.9, when: "21/12" });
@@ -60,7 +64,12 @@ describe("tasa real", () => {
     const rows = buildRealRateMonths(series);
     const at = (month: string) => rows.find((r) => r.date.startsWith(month))!;
     expect(at("2026-11").inflation).toBe(1.5);
-    expect(at("2026-11").real).toBeCloseTo(realRatePct(at("2026-11").tem, 1.5), 8);
+    expect(at("2026-11").real).toBeCloseTo(realRatePct(at("2026-11").yieldPct, 1.5), 8);
+    // Cada mes rinde por sus días: el año entero da la efectiva anual.
+    const daily = (month: string, days: number) => Math.pow(1 + at(month).yieldPct / 100, 1 / days);
+    const average = averageOf(series.tamar.filter(([d]) => d.startsWith("2026-02")))!;
+    expect((Math.pow(daily("2026-02", 28), 365) - 1) * 100).toBeCloseTo(annualizePct(tamarTem(average)), 8);
+    expect(at("2026-02").yieldPct).toBeLessThan(tamarTem(average));
     expect(at("2026-11").realExpected).toBeNull();
     // Diciembre no cerró: sin IPC y sin cierre del dólar.
     expect(at("2026-12")).toMatchObject({ inflation: null, real: null, devaluation: null, inUsd: null });
@@ -88,16 +97,23 @@ describe("composición monetaria", () => {
     expect(december.term).toBeCloseTo(45.3, 1);
   });
 
-  it("compara contra el mismo mes del año anterior y descuenta la inflación", () => {
-    const reading = readMoneyMix(rows, series["ipc-indice"])!;
-    expect(reading.yearAgo!.date).toBe("2025-12-31");
-    expect(reading.yearAgo!.index).toBeCloseTo(45.4, 1);
+  it("compara contra el mismo mes del año anterior, hasta el mismo día, y descuenta la inflación", () => {
+    const reading = readMoneyMix(rows, series)!;
+    // Diciembre va por el 17. Contra diciembre entero, con el aguinaldo cobrado, la baja parecía de 1,2 puntos.
+    expect(reading.yearAgo).toMatchObject({ date: "2025-12-31", until: "2025-12-17" });
+    expect(reading.yearAgo!.index).toBeCloseTo(44.5, 1);
+    expect(rows.find((r) => r.date === "2025-12-31")!.index).toBeCloseTo(45.4, 1);
+    // Con el mes cerrado se compara contra el mes entero.
+    const closed = { ...series, "billetes-publico": series["billetes-publico"].filter(([d]) => d <= "2026-11-30") };
+    const november = readMoneyMix(buildMoneyMix(closed), closed)!;
+    expect(november.last).toMatchObject({ date: "2026-11-30", until: "2026-11-30" });
+    expect(november.yearAgo).toEqual(rows.find((r) => r.date === "2025-11-30") ?? null);
     // El IPC de diciembre todavía no salió: la cuenta real no puede ser de diciembre.
     expect(reading.real === null || reading.real.date < "2026-12-31").toBe(true);
     // Con precios constantes el cambio real es el nominal.
-    const flat = readMoneyMix(rows, [["2025-12-31", 100], ["2026-12-31", 100]])!;
-    expect(flat.real!.total).toBeCloseTo((rows.at(-1)!.total / reading.yearAgo!.total - 1) * 100, 8);
-    expect(readMoneyMix([], [])).toBeNull();
+    const flat = readMoneyMix(rows, { ...series, "ipc-indice": [["2025-12-31", 100], ["2026-12-31", 100]] })!;
+    expect(flat.real!.total).toBeCloseTo((rows.at(-1)!.total / rows.find((r) => r.date === "2025-12-31")!.total - 1) * 100, 8);
+    expect(readMoneyMix([], series)).toBeNull();
   });
 
   it("un día sin alguna serie no entra en el promedio", () => {

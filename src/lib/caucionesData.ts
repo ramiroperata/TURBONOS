@@ -1,4 +1,4 @@
-import { addArgBusinessDays, subArgBusinessDays } from "@/lib/calendarAR";
+import { addArgBusinessDays, getLatestSessionISO, isTradingOnlyDay, subArgBusinessDays } from "@/lib/calendarAR";
 import { fetchIol } from "@/lib/iolClient";
 import type { CaucionRates } from "@/types/turbonos";
 
@@ -8,7 +8,8 @@ import type { CaucionRates } from "@/types/turbonos";
  * que la toma de IOL.
  *
  * ArgentinaDatos: después del cierre la fuente ya muestra la rueda siguiente (`fechaOperacion` = próximo
- * día hábil), y puede quedar congelada varios días: por eso siempre se controla la fecha.
+ * día hábil), y puede quedar congelada varios días: por eso siempre se controla la fecha. Desde la
+ * medianoche y hasta que abre, lo que trae son puntas para una rueda que todavía no operó.
  */
 export const CAUCIONES_ARS_URL = "https://api.argentinadatos.com/v1/finanzas/cauciones/ars";
 
@@ -24,6 +25,8 @@ interface CaucionRow {
   maturityDate: string;
   /** Fecha de Buenos Aires en que la fuente actualizó el dato. */
   updatedDate: string | null;
+  /** true si ese día la rueda todavía no había abierto: la punta no es de ninguna rueda. */
+  beforeOpen: boolean;
 }
 
 /** Tasas por plazo tal como las informa la fuente (null = plazo sin dato). */
@@ -49,6 +52,12 @@ function buenosAiresDate(v: unknown): string | null {
   return Number.isFinite(t) ? new Date(t - 3 * 3_600_000).toISOString().slice(0, 10) : null;
 }
 
+/** Actualizado un día sin cauciones, o antes de que abra. */
+const isBeforeOpen = (v: unknown): boolean => {
+  const date = buenosAiresDate(v);
+  return date !== null && (isTradingOnlyDay(date) || getLatestSessionISO(new Date(v as string)) !== date);
+};
+
 function parseRows(data: unknown): CaucionRow[] {
   if (!Array.isArray(data)) return [];
   const out: CaucionRow[] = [];
@@ -65,6 +74,7 @@ function parseRows(data: unknown): CaucionRow[] {
       operationDate,
       maturityDate,
       updatedDate: buenosAiresDate(r?.fechaActualizacion),
+      beforeOpen: isBeforeOpen(r?.fechaActualizacion),
     });
   }
   return out;
@@ -112,9 +122,9 @@ export function parseCaucionRates(data: unknown, todayISO: string): ObservedCauc
   return ratesFromRows(currentRows(data, todayISO));
 }
 
-/** El plazo más corto que publica ArgentinaDatos, con la fecha en que se actualizó. */
+/** El plazo más corto que publica ArgentinaDatos, con su rueda. null si son puntas previas a la apertura. */
 function shortestPublished(data: unknown, todayISO: string): CaucionRates["shortest"] {
-  const terms = pickTerms(currentRows(data, todayISO));
+  const terms = pickTerms(currentRows(data, todayISO).filter((r) => !r.beforeOpen));
   const found = ([[1, terms.d1], [7, terms.d7], [30, terms.d30]] as const).find(([, row]) => row !== null);
   return found?.[1] ? { days: found[0], tna: found[1].tna, date: found[1].updatedDate } : null;
 }
@@ -200,7 +210,7 @@ export async function fetchIolCaucionRates(todayISO: string): Promise<ObservedCa
     const book = res.status === "fulfilled" ? parseIolCaucionBook(res.value) : null;
     if (!book) return [];
     const { days, maturityDate } = used[i];
-    return [{ days, ...book, operationDate: todayISO, maturityDate, updatedDate: todayISO }];
+    return [{ days, ...book, operationDate: todayISO, maturityDate, updatedDate: todayISO, beforeOpen: false }];
   });
   return ratesFromRows(rows);
 }
@@ -255,10 +265,11 @@ export async function fetchCaucionRows(
 
 /**
  * TNA de la caución a 1 día para guardar en el histórico de `dateISO`: solo si la fuente
- * la actualizó ese mismo día, sin estimaciones ni plazos vecinos. Nunca lanza: ante
- * cualquier falla devuelve null.
+ * la actualizó ese mismo día, sin estimaciones ni plazos vecinos. null los días sin cauciones y
+ * ante cualquier falla: nunca lanza.
  */
 export async function fetchCaucion1dTna(dateISO: string, timeoutMs = 5000): Promise<number | null> {
+  if (isTradingOnlyDay(dateISO)) return null;
   try {
     const rows = parseRows(await fetchCaucionRows({ cache: "no-store" }, timeoutMs));
     const next = addArgBusinessDays(dateISO, 1);

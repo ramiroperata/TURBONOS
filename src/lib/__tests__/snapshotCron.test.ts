@@ -3,6 +3,7 @@ import { GET } from "@/app/api/cron/snapshot/route";
 import catalogFile from "@/data/bonds_catalog.json";
 import { MACRO_CATALOG } from "@/data/macro/catalog";
 import { buildCaucionRates, parseCaucionRates } from "@/lib/caucionesData";
+import { readCaucion } from "@/engine/macro/caucionQuote";
 import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
 
 const catalog = (catalogFile as { bonds: BondCatalogItem[] }).bonds;
@@ -115,6 +116,18 @@ describe("/api/cron/snapshot", () => {
     expect(snap.ggalPctChange).toBe(-2.5);
   });
 
+  it("el 24/12 guarda la rueda sin caución; el 31/12 no guarda nada", async () => {
+    vi.setSystemTime(new Date("2026-12-24T21:15:00Z"));
+    cauciones = () =>
+      Response.json([caucion(1, 22.5, { fechaOperacion: "2026-12-28", fechaActualizacion: "2026-12-24T18:00:00Z" })]);
+    expect(await run()).toMatchObject({ date: "2026-12-24", caucion1dTna: null, embiBps: 701 });
+    expect(saved!.bonds[LETRA].price).toBe(110);
+
+    saved = null;
+    vi.setSystemTime(new Date("2026-12-31T21:15:00Z"));
+    expect(await run()).toBeNull();
+  });
+
   describe("reintentos y respaldo de precios", () => {
     const down = () => new Response("", { status: 503 });
     const byma = (symbol: string, trade: number) => () =>
@@ -214,6 +227,34 @@ describe("caucionesData", () => {
     // Mié 23/12 → lun 28/12: el 24 es asueto y el 25, feriado.
     const rows = [caucion(5, 24, { fechaOperacion: "2026-12-23" }), caucion(7, 25, { fechaOperacion: "2026-12-23" })];
     expect(parseCaucionRates(rows, "2026-12-23")).toEqual({ d1: 24, d7: 25, d30: null });
+  });
+
+  it("de madrugada la fuente trae puntas de una rueda que no abrió: no se muestran como tasa", () => {
+    // Respuesta real del 23/12 a las 00:53 de Buenos Aires: $9 M a 7 días.
+    const quote = (fechaActualizacion: string) => [
+      { plazo: 7, montoContado: 8971598, tasaActual: 20, fechaOperacion: "2026-12-23", fechaActualizacion, fechaVencimiento: "2026-12-30T00:00:00" },
+    ];
+    const shortest = (updated: string, today = "2026-12-23") => buildCaucionRates(quote(updated), 30, today).shortest;
+    expect(shortest("2026-12-23T03:53:08.399Z")).toBeNull();
+    expect(shortest("2026-12-23T13:59:00Z")).toBeNull();
+    // Desde que abre es de esa rueda, y después del cierre de la víspera, de la víspera.
+    expect(shortest("2026-12-23T14:05:00Z")).toEqual({ days: 7, tna: 20, date: "2026-12-23" });
+    expect(shortest("2026-12-22T21:15:00Z")).toEqual({ days: 7, tna: 20, date: "2026-12-22" });
+    // Las cuentas que necesitan una tasa la siguen teniendo.
+    expect(buildCaucionRates(quote("2026-12-23T03:53:08.399Z"), 30, "2026-12-23")).toMatchObject({ d7Tna: 20, source: "argentinadatos" });
+  });
+
+  it("la caución que se muestra es la de la rueda, o el último cierre guardado; nunca una estimada", () => {
+    const history = [
+      { date: "2026-12-21", mep: 1, ccl: 1, caucion1dTna: 21 },
+      { date: "2026-12-22", mep: 1, ccl: 1, caucion1dTna: null },
+    ];
+    const live = buildCaucionRates([caucion(7, 25)], 30, "2026-12-21");
+    expect(readCaucion(live, history)).toEqual({ days: 7, tna: 25, when: "21/12, ArgentinaDatos", date: "2026-12-21" });
+    const estimated = buildCaucionRates([], 30, "2026-12-23");
+    expect(readCaucion(estimated, history)).toEqual({ days: 1, tna: 21, when: "21/12, cierre guardado", date: "2026-12-21" });
+    expect(readCaucion(estimated, [])).toBeNull();
+    expect(readCaucion(null, [])).toBeNull();
   });
 
   it("para mostrar completa plazos vecinos; sin datos o con datos viejos, estima", () => {

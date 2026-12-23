@@ -1,6 +1,6 @@
 import type { Grid } from "@/lib/macro/sources/files/xls";
 import { entrySpan, inflateEntry, readSheet, readZipDirectory, sheetPath, SHARED_STRINGS, WORKBOOK, WORKBOOK_RELS } from "@/lib/macro/sources/files/xlsx";
-import { fetchFromSource, SourceError, type SourceBreaker } from "@/lib/macro/sources/sourceFetch";
+import { FILE_START_TIMEOUT_MS, fetchFromSource, SourceError, type SourceBreaker } from "@/lib/macro/sources/sourceFetch";
 
 /**
  * Lee una hoja de un .xlsx pesado sin bajarlo entero. Un .xlsx es un .zip: el índice está al final y
@@ -22,7 +22,7 @@ export async function fetchRemoteXlsxSheet(
   { etag, timeoutMs }: { etag: string | null; timeoutMs: number }
 ): Promise<RemoteSheet | "sin cambios"> {
   const request = <T>(headers: Record<string, string>, read: (res: Response) => Promise<T>) =>
-    fetchFromSource(url, source, breaker, { cache: "no-store", headers }, read, timeoutMs);
+    fetchFromSource(url, source, breaker, { cache: "no-store", headers }, read, timeoutMs, FILE_START_TIMEOUT_MS);
   /** Si el servidor no manda sólo la parte pedida, el resto son 18 MB: no se leen. */
   const partOf = async (res: Response): Promise<Buffer> => {
     if (res.status !== 206) {

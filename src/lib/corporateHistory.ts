@@ -3,7 +3,7 @@ import corporateCatalogData from "@/data/corporate_bonds_catalog.json";
 import { diffCalendarDays, getSettlementDateTPlus1 } from "@/engine/dcfEngine";
 import { computeCorporateBondsRows } from "@/engine/ecosystemEngine";
 import { MIN_DAYS_TO_ANNUALIZE } from "@/engine/yieldToWorstEngine";
-import { adjustFollowingBusinessDay, isArgBusinessDay } from "@/lib/calendarAR";
+import { adjustFollowingBusinessDay, isArgTradingDay } from "@/lib/calendarAR";
 import { writeCorporateSnapshot, type UpsertSnapshotResult } from "@/lib/historyStore";
 import { normalizeData912Quote, type RawData912Quote } from "@/lib/priceProviders";
 import { fetchData912Rows, type FeedFetchOptions } from "@/lib/publicPriceFeeds";
@@ -131,7 +131,7 @@ export function dailyClosesFromIolBars(bars: IolBar[]): Map<string, { close: num
   }
   return new Map(
     [...lastBar]
-      .filter(([date, b]) => b.close > 0 && b.volume > 0 && isArgBusinessDay(date))
+      .filter(([date, b]) => b.close > 0 && b.volume > 0 && isArgTradingDay(date))
       .map(([date, b]) => [date, { close: b.close, volume: b.volume }])
   );
 }

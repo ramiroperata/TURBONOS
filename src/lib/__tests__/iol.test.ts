@@ -90,6 +90,8 @@ describe("activación", () => {
     expect(at("2026-12-21T17:00")).toBe(false);
     expect(at("2026-12-20T12:00")).toBe(false);
     expect(at("2026-12-25T12:00")).toBe(false);
+    expect(at("2026-12-24T14:59")).toBe(true);
+    expect(at("2026-12-24T15:00")).toBe(false);
     vi.stubEnv("IOL_PASSWORD", "");
     expect(at("2026-12-21T12:00")).toBe(false);
   });
@@ -444,9 +446,9 @@ describe("cauciones", () => {
 });
 
 describe("CI vs 24 hs", () => {
-  const spreads = async () => {
+  const spreads = async (now = "2026-12-21T15:00:00Z") => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-21T15:00:00Z"));
+    vi.setSystemTime(new Date(now));
     const res = await getSettlementSpreads(new Request("https://x/api/settlement-spreads?ticker=AL30"));
     return res.json();
   };
@@ -459,6 +461,12 @@ describe("CI vs 24 hs", () => {
     };
   };
   const bymaCi = { symbol: "AL30", settlementType: "1", bidPrice: 99.9, offerPrice: 100.1 };
+
+  it("el 24/12 no hay CI: no lo pide ni muestra una punta vieja", async () => {
+    withBooks([{ price: 100.2, size: 1 }], [bymaCi]);
+    expect(await spreads("2026-12-24T15:00:00Z")).toMatchObject({ hasLiveCI: false, ci: null });
+    expect(calls).toHaveLength(0);
+  });
 
   it("con las dos puntas de IOL no consulta BYMA", async () => {
     withBooks([{ price: 100.2, size: 1 }], [bymaCi]);

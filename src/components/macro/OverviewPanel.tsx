@@ -3,6 +3,7 @@
 import { RefreshCw } from "lucide-react";
 import { BandChart, type FuturesOrigin } from "@/components/macro/BandCard";
 import { ExpectationsTable } from "@/components/macro/ExpectationsTable";
+import { ImpactPanel } from "@/components/macro/ImpactPanel";
 import { MarketTable } from "@/components/macro/MarketTable";
 import { SourceIssue } from "@/components/macro/parts";
 import { ReleasesPanel } from "@/components/macro/ReleasesPanel";
@@ -17,6 +18,7 @@ import {
   TradePanelChart,
 } from "@/components/macro/TopicPanels";
 import type { AgendaItem } from "@/engine/macro/agenda";
+import type { FamilyImpact, ShockInputs } from "@/engine/macro/bondImpact";
 import type { SeriesStatus } from "@/engine/macro/boardStatus";
 import { toTimestamp, type BandChartRow } from "@/engine/macro/chartRows";
 import type { ExpectationMonth } from "@/engine/macro/expectations";
@@ -36,6 +38,8 @@ export interface OverviewPanelProps {
   latest: readonly SurpriseRow[];
   expectations: readonly ExpectationMonth[];
   panels: Record<PanelId, Panel>;
+  /** Lo que gana o pierde cada familia con el movimiento de un mes común. */
+  impact: { families: readonly FamilyImpact[]; inputs: ShockInputs; nextIpcMonth: string };
   /** Dólar, banda y futuros. Vacía si no se puede dibujar la banda. */
   bandRows: BandChartRow[];
   futuresDate: string;
@@ -48,6 +52,8 @@ export interface OverviewPanelProps {
   isLoading: boolean;
   /** Qué falla: la última actualización o alguna fuente de los indicadores. */
   notice: string | null;
+  /** Falló la última actualización: lo que se ve es de `updatedAt`. */
+  isStale: boolean;
   onRefresh: () => void;
   onOpen: (topic: MacroTopicId, cardId?: string) => void;
 }
@@ -102,6 +108,7 @@ export function OverviewPanel(props: OverviewPanelProps) {
             />
           )}
         </TopicPanel>
+        <ImpactPanel {...props.impact} onOpen={() => onOpen("bonos")} className="@2xl:col-span-12" />
         <TopicPanel {...topic("inflacion")} title="Inflación" empty="Faltan datos del IPC para mostrar.">
           <InflationPanelChart series={series} />
         </TopicPanel>
@@ -125,7 +132,7 @@ export function OverviewPanel(props: OverviewPanelProps) {
   );
 }
 
-function Header({ statuses, updatedAt, isLoading, onRefresh, onOpen }: OverviewPanelProps) {
+function Header({ statuses, updatedAt, isStale, isLoading, onRefresh, onOpen }: OverviewPanelProps) {
   const fresh = statuses.filter((s) => s.freshness.state === "al día").length;
   const allFresh = fresh === statuses.length;
   return (
@@ -137,9 +144,9 @@ function Header({ statuses, updatedAt, isLoading, onRefresh, onOpen }: OverviewP
         <button type="button" onClick={() => onOpen("series")} className={`inline-flex min-h-8 items-center gap-2 px-2.5 ${BUTTON}`}>
           <span
             aria-hidden
-            className={`h-2 w-2 rounded-full ${allFresh ? "bg-[var(--signal-pos)]" : fresh > 0 ? "bg-[var(--signal-warn)]" : "bg-[var(--signal-neg)]"}`}
+            className={`h-2 w-2 rounded-full ${allFresh && !isStale ? "bg-[var(--signal-pos)]" : fresh > 0 ? "bg-[var(--signal-warn)]" : "bg-[var(--signal-neg)]"}`}
           />
-          {allFresh ? `${statuses.length} series al día` : `${fresh} de ${statuses.length} series al día`}
+          {isStale ? `Datos del ${formatDateTimeAR(updatedAt)}` : allFresh ? `${statuses.length} series al día` : `${fresh} de ${statuses.length} series al día`}
         </button>
         <button
           type="button"

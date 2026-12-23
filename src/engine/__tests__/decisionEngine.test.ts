@@ -194,7 +194,6 @@ describe("semáforo y checklist", () => {
       sellVal,
       buyVal,
       canjePct: 5.9,
-      isHoliday: false,
       now: new Date("2026-12-18T22:00:00Z"),
     });
     expect(night.find((i) => i.id === "horario")!.status).toBe("fail");
@@ -206,9 +205,15 @@ describe("semáforo y checklist", () => {
       sellVal,
       buyVal,
       canjePct: 5.9,
-      isHoliday: false,
       now: new Date("2026-12-18T19:30:00Z"),
     });
     expect(afternoon.find((i) => i.id === "horario")!.status).toBe("warn");
+
+    const schedule = (now: string) =>
+      buildPreTradeChecklist({ result, sellVal, buyVal, canjePct: 5.9, now: new Date(now) }).find((i) => i.id === "horario")!;
+    // 24/12: solo 24 hs y hasta las 15. 25/12: no hay rueda.
+    expect(schedule("2026-12-24T15:00:00Z")).toMatchObject({ status: "warn", detail: expect.stringContaining("hasta las 15 hs") });
+    expect(schedule("2026-12-24T18:00:00Z")).toMatchObject({ status: "fail", detail: expect.stringContaining("de 11 a 15 hs") });
+    expect(schedule("2026-12-25T15:00:00Z")).toMatchObject({ status: "fail", detail: "Hoy no hay rueda." });
   });
 });

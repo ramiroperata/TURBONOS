@@ -10,6 +10,8 @@
  * - Si el servidor responde 429 con Retry-After, no vuelve a consultar (ni por
  *   intervalo, ni por visibilidad, ni por refresco manual) hasta que pase esa pausa.
  *   Los últimos datos buenos quedan en pantalla: onData no se llama con nada.
+ * - Con `retryMs`, después de una falla prueba de nuevo a esos plazos en vez de esperar el intervalo.
+ *   Al agotarlos vuelve al ritmo normal, y con la primera respuesta buena empieza de cero.
  */
 export interface PollerOptions<T> {
   fetcher: (signal: AbortSignal) => Promise<T>;
@@ -18,6 +20,8 @@ export interface PollerOptions<T> {
   onSettled?: () => void;
   /** null = una sola consulta (más los refrescos manuales). */
   intervalMs: number | null;
+  /** Esperas entre un pedido que falló y el siguiente. */
+  retryMs?: readonly number[];
   /** Inyectables para tests. */
   isVisible?: () => boolean;
   now?: () => number;
@@ -49,6 +53,19 @@ export function createPoller<T>(opts: PollerOptions<T>): Poller {
   let timer: unknown = null;
   let stopped = true;
   let pausedUntil = 0;
+  let failures = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const scheduleRetry = () => {
+    const wait = opts.retryMs?.[failures];
+    failures += 1;
+    if (wait === undefined) return;
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (isVisible()) void run(false);
+    }, Math.max(wait, pausedUntil - now()));
+  };
 
   const run = async (force: boolean): Promise<void> => {
     if (stopped) return;
@@ -64,12 +81,14 @@ export function createPoller<T>(opts: PollerOptions<T>): Poller {
       const data = await opts.fetcher(ctrl.signal);
       if (stopped || mySeq !== seq) return;
       lastSuccessAt = now();
+      failures = 0;
       opts.onData(data);
     } catch (err) {
       if (stopped || mySeq !== seq || ctrl.signal.aborted) return;
       if (err instanceof HttpError && err.status === 429 && err.retryAfterMs !== null) {
         pausedUntil = now() + err.retryAfterMs;
       }
+      scheduleRetry();
       opts.onError?.(err);
     } finally {
       if (mySeq === seq) {
@@ -97,6 +116,8 @@ export function createPoller<T>(opts: PollerOptions<T>): Poller {
       stopped = true;
       if (timer !== null) clearIntervalFn(timer);
       timer = null;
+      if (retryTimer !== null) clearTimeout(retryTimer);
+      retryTimer = null;
       inFlight?.abort();
       inFlight = null;
       seq++;

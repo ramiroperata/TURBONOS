@@ -1,6 +1,6 @@
 import type { BandInflation } from "@/engine/macro/bandProjection";
 import { shiftMonth } from "@/engine/macro/months";
-import { realRatePct } from "@/engine/macro/realRate";
+import { expectedInflationPct, realRatePct } from "@/engine/macro/realRate";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { computeRofexCurveMetrics } from "@/engine/syntheticsEngine";
 import { DAYS_PER_MONTH } from "@/lib/dayCount";
@@ -22,7 +22,7 @@ export interface ExpectationMonth {
   dollar: number | null;
   /** Suba del techo de la banda: la inflación de dos meses antes. */
   ceiling: { pct: number; estimated: boolean } | null;
-  /** Tasa fija descontada la inflación del REM. */
+  /** Tasa fija descontada la inflación del REM en esos mismos días. */
   realRate: number | null;
   /** Tasa fija descontada la suba del dólar futuro. */
   dollarRate: number | null;
@@ -33,7 +33,8 @@ const net = (rate: number | null, by: number | null) => (rate === null || by ===
 
 /**
  * Qué descuenta el mercado mes a mes. La tasa fija se mide entre los mismos días que el dólar futuro
- * y con la misma convención (`computeRofexCurveMetrics`), para que se puedan restar.
+ * y con la misma convención (`computeRofexCurveMetrics`), por mes de 30,4 días. Para restarle el REM, que
+ * es por mes calendario, se lleva a esos días: febrero tiene 28 y de contrato a contrato puede haber 33.
  */
 export function buildExpectations(input: {
   fromMonth: string;
@@ -49,35 +50,37 @@ export function buildExpectations(input: {
 }): ExpectationMonth[] {
   const { fromMonth, months, series, marketInflation, futures, settlementISO, curve, inflationFor } = input;
   const spotA3500 = series["dolar-oficial"].at(-1)?.[1] ?? 0;
-  const byContract = new Map<string, { dollar: number | null; fixedRate: number | null }>();
-  let previous = { days: 0, discount: 1 };
+  const rem = new Map(series["rem-inflacion"].map(([date, value]) => [date.slice(0, 7), value]));
+  const byContract = new Map<string, Pick<ExpectationMonth, "dollar" | "fixedRate" | "realRate">>();
+  let previous = { date: settlementISO, days: 0, discount: 1 };
   for (const contract of computeRofexCurveMetrics([...futures], spotA3500, settlementISO)) {
     const days = contract.days - previous.days;
     const inCurve = curve !== null && contract.days <= curve.untilDays;
     const discount = inCurve ? curve.discountAt(contract.days, contract.maturityDate) : NaN;
     const enough = days >= MIN_DAYS;
     const rate = (Math.pow(previous.discount / discount, DAYS_PER_MONTH / days) - 1) * 100;
+    const fixedRate = enough && Number.isFinite(rate) ? rate : null;
     byContract.set(contract.maturityDate.slice(0, 7), {
       dollar: enough ? contract.monthlyForwardPassPct : null,
-      fixedRate: enough && Number.isFinite(rate) ? rate : null,
+      fixedRate,
+      realRate: net(fixedRate, expectedInflationPct(previous.date, days, rem)),
     });
-    previous = { days: contract.days, discount };
+    previous = { date: contract.maturityDate, days: contract.days, discount };
   }
 
   return Array.from({ length: months }, (_, i) => {
     const month = shiftMonth(fromMonth, i);
-    const { dollar, fixedRate } = byContract.get(month) ?? { dollar: null, fixedRate: null };
-    const remInflation = series["rem-inflacion"].find(([date]) => date.slice(0, 7) === month)?.[1] ?? null;
+    const { dollar, fixedRate, realRate } = byContract.get(month) ?? { dollar: null, fixedRate: null, realRate: null };
     const bond = marketInflation?.find((m) => m.month === month)?.inflationMonthlyPct;
     const behind = inflationFor(shiftMonth(month, -2));
     return {
       month,
-      remInflation,
+      remInflation: rem.get(month) ?? null,
       bondInflation: bond !== undefined && Number.isFinite(bond) ? bond : null,
       fixedRate,
       dollar,
       ceiling: behind && { pct: behind.pct, estimated: behind.source !== "IPC" },
-      realRate: net(fixedRate, remInflation),
+      realRate,
       dollarRate: net(fixedRate, dollar),
     };
   });

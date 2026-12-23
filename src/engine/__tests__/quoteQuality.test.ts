@@ -400,7 +400,6 @@ describe("decisionEngine · precios sucios no dan señal verde", () => {
       sellVal: val("S31G7", fresh),
       buyVal: val("T30J7", quality),
       canjePct: null,
-      isHoliday: false,
       now: new Date("2026-12-18T15:00:00Z"),
     });
     const item = items.find((i) => i.id === "calidad_precio");
@@ -415,7 +414,6 @@ describe("decisionEngine · precios sucios no dan señal verde", () => {
       sellVal: val("S31G7", fresh),
       buyVal: val("T30J7", wide),
       canjePct: null,
-      isHoliday: false,
       now: new Date("2026-12-18T15:00:00Z"),
       curveCalibration: { ars: { calibrationQuality: "DEGRADED", usedTickers: ["S31G7"], excludedTickers: [] } },
     });

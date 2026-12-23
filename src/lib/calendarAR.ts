@@ -510,25 +510,66 @@ export function countArgBusinessDays(startISO: string, endISO: string): number {
 
 export type MarketSessionAR = "OPEN" | "CLOSED";
 
-/** Apertura y cierre de la rueda de BYMA en minutos desde la medianoche de Buenos Aires. */
+/** Apertura y cierre de una rueda común de BYMA en minutos desde la medianoche de Buenos Aires. */
 export const MARKET_OPEN_MINUTES_AR = 11 * 60;
 export const MARKET_CLOSE_MINUTES_AR = 17 * 60;
 
 /**
- * Estado de la rueda en Buenos Aires (UTC−3, sin horario de verano): abierta de lunes a
- * viernes hábiles (feriados de este calendario) entre las 11:00 y las 17:00.
+ * Días en que BYMA negocia y no liquida, con el minuto en que cierra. Para la liquidación y los
+ * rezagos del CER, TAMAR y A3500 no son hábiles: el BCRA no publica tasas ni tipo de cambio, y lo
+ * operado liquida el hábil siguiente. Sin liquidación en el día tampoco hay contado inmediato ni
+ * caución.
+ *
+ * BYMA los define cada año, así que no se suponen. El 24/12 se negocia desde 2024; el 31/12, no.
+ */
+export const TRADING_ONLY_DAYS: ReadonlyMap<string, number> = new Map([
+  ["2024-12-24", 15 * 60], // BYMA, Comunicado 18674
+  ["2025-12-24", 15 * 60], // BYMA, Comunicado 18897
+  ["2026-12-24", 15 * 60], // BYMA, calendario bursátil 2026; la hora, Infobae del 21/12/2026
+]);
+
+const TRADING_ONLY_DAY_NUMS: ReadonlySet<number> = new Set(Array.from(TRADING_ONLY_DAYS.keys(), isoToDayNum));
+
+/** true si ese día se negocia solo a 24 hs, sin contado inmediato ni caución. */
+export function isTradingOnlyDay(isoDate: string): boolean {
+  return TRADING_ONLY_DAYS.has(isoDate);
+}
+
+/** Indica si BYMA negocia ese día. Para liquidar o contar rezagos va `isArgBusinessDay`. */
+export function isArgTradingDay(isoDate: string): boolean {
+  return isArgBusinessDay(isoDate) || isTradingOnlyDay(isoDate);
+}
+
+/** La rueda de `n` ruedas antes de `isoDate`, que no se cuenta. */
+export function subArgSessions(isoDate: string, n: number): string {
+  let dayNum = isoToDayNum(isoDate);
+  if (!Number.isFinite(dayNum)) return subArgBusinessDays(isoDate, n);
+  for (let remaining = n; remaining > 0; ) {
+    dayNum -= 1;
+    if (isBusinessDayNum(dayNum) || TRADING_ONLY_DAY_NUMS.has(dayNum)) remaining -= 1;
+  }
+  return dayNumToIso(dayNum);
+}
+
+/** Minuto en que cierra la rueda de ese día. null si no se negocia. */
+export function marketCloseMinutesAR(isoDate: string): number | null {
+  return TRADING_ONLY_DAYS.get(isoDate) ?? (isArgBusinessDay(isoDate) ? MARKET_CLOSE_MINUTES_AR : null);
+}
+
+/**
+ * Estado de la rueda en Buenos Aires (UTC−3, sin horario de verano): abierta los días de
+ * negociación desde las 11:00 y hasta las 17:00, o antes si BYMA cierra temprano.
  * Pura: el llamador pasa `now`.
  */
 export function getMarketSessionAR(now: Date): MarketSessionAR {
   const ba = new Date(now.getTime() - 3 * 60 * 60 * 1000);
-  const iso = ba.toISOString().slice(0, 10);
-  if (!isArgBusinessDay(iso)) return "CLOSED";
+  const close = marketCloseMinutesAR(ba.toISOString().slice(0, 10));
   const minutes = ba.getUTCHours() * 60 + ba.getUTCMinutes();
-  return minutes >= MARKET_OPEN_MINUTES_AR && minutes < MARKET_CLOSE_MINUTES_AR ? "OPEN" : "CLOSED";
+  return close !== null && minutes >= MARKET_OPEN_MINUTES_AR && minutes < close ? "OPEN" : "CLOSED";
 }
 
 /**
- * Rueda a la que corresponden los últimos precios: hoy desde que abre; antes, la hábil anterior.
+ * Rueda a la que corresponden los últimos precios: hoy desde que abre; antes, la anterior.
  * Es la fecha de valuación: con la de hoy, el cierre de ayer se descontaría desde el T+1 de hoy
  * y las tasas cortas darían de más hasta la apertura.
  */
@@ -536,5 +577,5 @@ export function getLatestSessionISO(now: Date): string {
   const ba = new Date(now.getTime() - 3 * 60 * 60 * 1000);
   const iso = ba.toISOString().slice(0, 10);
   const opened = ba.getUTCHours() * 60 + ba.getUTCMinutes() >= MARKET_OPEN_MINUTES_AR;
-  return isArgBusinessDay(iso) && opened ? iso : subArgBusinessDays(iso, 1);
+  return isArgTradingDay(iso) && opened ? iso : subArgSessions(iso, 1);
 }
