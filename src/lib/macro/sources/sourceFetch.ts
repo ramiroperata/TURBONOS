@@ -16,7 +16,7 @@ export class SourceError extends Error {
 
 /**
  * Después de varias fallas seguidas deja de consultar por un rato. Sin esto, con el BCRA colgado
- * cada una de las 24 series esperaría su propio vencimiento.
+ * cada una de sus series esperaría su propio vencimiento.
  */
 export class SourceBreaker {
   private failures = 0;
@@ -44,38 +44,52 @@ export class SourceBreaker {
   }
 }
 
-export async function fetchSourceJson(
+type SourceInit = RequestInit & { next?: { revalidate: number } };
+
+/**
+ * Pide una dirección y la lee con `read`. Todo lo que falla llega como SourceError, y las caídas
+ * cuentan para el corte. Un 304 (no cambió) es una respuesta buena: sólo llega si se pidió.
+ */
+export async function fetchFromSource<T>(
   url: string,
   source: string,
   breaker: SourceBreaker,
-  init: RequestInit & { next?: { revalidate: number } }
-): Promise<unknown> {
+  init: SourceInit,
+  read: (res: Response) => Promise<T>,
+  timeoutMs = TIMEOUT_MS
+): Promise<T> {
   if (breaker.isOpen) throw new SourceError(`${source} no responde`, true);
   try {
     let res: Response;
     try {
-      res = await fetch(url, {
-        ...init,
-        headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
+      res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     } catch (err) {
       const timedOut = (err as Error)?.name === "TimeoutError";
       throw new SourceError(timedOut ? `${source} tardó demasiado en responder` : `${source} no responde`, true);
     }
-    if (!res.ok) {
+    if (!res.ok && res.status !== 304) {
       throw new SourceError(`${source} respondió con el error ${res.status}`, res.status >= 500 || res.status === 429);
     }
-    let json: unknown;
+    let value: T;
     try {
-      json = await res.json();
-    } catch {
+      value = await read(res);
+    } catch (err) {
+      if (err instanceof SourceError) throw err;
       throw new SourceError(`${source} mandó una respuesta ilegible`, true);
     }
     breaker.succeeded();
-    return json;
+    return value;
   } catch (err) {
     if (err instanceof SourceError && err.isOutage) breaker.failed();
     throw err;
   }
+}
+
+export function fetchSourceJson(
+  url: string,
+  source: string,
+  breaker: SourceBreaker,
+  init: SourceInit
+): Promise<unknown> {
+  return fetchFromSource<unknown>(url, source, breaker, { ...init, headers: { Accept: "application/json" } }, (res) => res.json());
 }

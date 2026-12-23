@@ -1,3 +1,4 @@
+import { shiftMonth } from "@/engine/macro/months";
 import { lastOnOrBefore } from "@/engine/macro/points";
 import type { MacroPoint } from "@/types/macro";
 
@@ -34,11 +35,6 @@ const LAG_MONTHS = 2;
 export function inflationBehindBand(published: readonly MacroPoint[], lastPublished: string): MacroPoint | null {
   const month = shiftMonth(lastPublished.slice(0, 7), -LAG_MONTHS);
   return published.find(([date]) => date.slice(0, 7) === month) ?? null;
-}
-
-export function shiftMonth(month: string, delta: number): string {
-  const index = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + delta;
-  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
 }
 
 const daysInMonth = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();

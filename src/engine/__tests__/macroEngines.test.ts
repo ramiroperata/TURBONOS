@@ -6,18 +6,15 @@ import {
   compareFuturesWithBand,
   createBandProjector,
   inflationBehindBand,
-  shiftMonth,
 } from "@/engine/macro/bandProjection";
-import { buildDayReading, READING_SERIES } from "@/engine/macro/dayReading";
 import { assessFreshness, currentSession } from "@/engine/macro/freshness";
 import {
   convertToUsd,
   movingAverage,
   readPesoLiquidity,
   readPurchases,
-  readShortRate,
-  readTrend,
 } from "@/engine/macro/liquidity";
+import { buildOverview, OVERVIEW_SERIES } from "@/engine/macro/overview";
 import { lastOnOrBefore } from "@/engine/macro/points";
 import {
   BRIDGE_PARTS,
@@ -205,13 +202,9 @@ describe("banda cambiaria", () => {
     expect(inflationBehindBand(ipc, "2026-12-30")![0]).toBe("2026-10-31");
     expect(inflationBehindBand(upTo(ipc, "2026-10-31"), "2027-01-29")).toBeNull();
   });
-
-  it("suma meses cruzando el año", () => {
-    expect([shiftMonth("2026-12", 1), shiftMonth("2027-01", -2), shiftMonth("2026-01", -13)]).toEqual(["2027-01", "2026-11", "2024-12"]);
-  });
 });
 
-describe("pesos, compras y tendencias", () => {
+describe("pesos y compras", () => {
   const series = loadMacroSeries();
 
   it("mide el ritmo de compras contra los últimos 12 meses", () => {
@@ -234,20 +227,6 @@ describe("pesos, compras y tendencias", () => {
     expect(at("2026-12-21").pctOfBase).toBeCloseTo(3.53, 2);
     expect(at("2026-12-15").state).toBe("justo");
     expect(at("2026-12-04")).toMatchObject({ state: "faltan pesos", balance: ["2026-12-04", -1649948.6914] });
-  });
-
-  it("la tasa está tensa cuando BAIBAR supera a TAMAR", () => {
-    const now = readShortRate(series.baibar, series.tamar)!;
-    expect(now.gapPp).toBeCloseTo(22.61 - 24.9375, 6);
-    expect(now.state).toBe("tranquila");
-    expect(readShortRate([["2026-12-21", 30]], series.tamar)!.state).toBe("tensa");
-  });
-
-  it("las tendencias usan el umbral en % o en unidades", () => {
-    expect(readTrend(series.reservas, 20, { pct: 1 })).toMatchObject({ change: 2092, state: "sube" });
-    expect(readTrend(series["riesgo-pais"], 5, { units: 25 })).toMatchObject({ change: -186, state: "baja" });
-    expect(readTrend(series["riesgo-pais"], 5, { units: 200 })!.state).toBe("estable");
-    expect(readTrend(series.reservas.slice(-5), 20, { pct: 1 })).toBeNull();
   });
 
   it("lleva a dólares los depósitos del Tesoro con el A3500 del mismo día", () => {
@@ -304,85 +283,97 @@ describe("frescura", () => {
   });
 });
 
-describe("lectura del día", () => {
+describe("monitoreo general", () => {
   const series = loadMacroSeries();
+  const empty = Object.fromEntries(MACRO_CATALOG.map(({ id }) => [id, []])) as unknown as typeof series;
+  const build = (overrides: Partial<Parameters<typeof buildOverview>[0]> = {}) =>
+    buildOverview({ series, todayISO: TODAY, caucion: { days: 1, tna: 21, when: "22/12, IOL" }, liveCountryRiskBps: null, ...overrides });
+  const IDS = [
+    "dolar",
+    "techo",
+    "riesgo",
+    "caucion",
+    "inflacion",
+    "inflacion-12m",
+    "reservas",
+    "compras",
+    "pesos",
+    "baibar",
+    "comercio",
+    "actividad",
+  ];
 
-  it("lee el 22 de diciembre de 2026", () => {
-    const { sentences, states } = buildDayReading({ series, todayISO: TODAY, overnightTna: 21, liveCountryRiskBps: 771.6 });
-    expect(sentences).toEqual([
-      "El BCRA compra menos dólares que en el último año, pero las reservas suben.",
-      "A los bancos les sobran pesos y el riesgo país bajó 186 puntos en cinco ruedas.",
-    ]);
-    expect(states.map((s) => [s.id, s.value, s.label, s.tone, s.date])).toEqual([
-      ["techo", "24,1", "Holgada", "pos", "2026-12-22"],
-      ["compras", "38,4", "Más lentas", "warn", "2026-12-17"],
-      ["reservas", "51.833", "Suben", "pos", "2026-12-18"],
-      ["repo", "1,81", "Con margen", "pos", "2026-12-21"],
-      ["tasa", "22,6", "Tranquila", "pos", "2026-12-21"],
-      ["riesgo", "785", "Baja", "pos", "2026-12-21"],
-    ]);
-    expect(states.map((s) => plain(s.context))).toEqual([
-      "Dólar oficial a $ 1.627,71 y techo a $ 2.020,08.",
-      "Promedio de 20 ruedas. En 12 meses, 71,4 M por día.",
-      "2.092 M más que hace 20 ruedas.",
-      "3,5% de la base monetaria. Negativo en 3 ruedas de las últimas 20.",
-      "2,3 puntos debajo de la TAMAR. Caución a 1 día: 21,0%.",
-      "186 menos que hace 5 ruedas. En vivo estimamos 772.",
-    ]);
-    expect(states.every((s) => !s.delayed)).toBe(true);
+  it("sin caución a 1 día, nombra el plazo que sí cotiza", () => {
+    const tile = build({ caucion: { days: 7, tna: 20, when: "22/12, ArgentinaDatos" } }).find((t) => t.id === "caucion")!;
+    expect([tile.label, tile.value, tile.detail]).toEqual(["Caución a 7 días", "20,0", "Sin cotización a 1 día"]);
   });
 
-  it("cambia cuando faltan pesos y el dólar se acerca al techo", () => {
-    const cut = Object.fromEntries(
-      Object.entries(series).map(([id, points]) => [id, id.startsWith("banda") ? points : upTo(points, "2026-12-04")])
-    ) as typeof series;
-    const fxNearCeiling = upTo(series["dolar-oficial"], "2026-12-04").map(([d, v]): MacroPoint => [d, d === "2026-12-04" ? 1950 : v]);
-    const { sentences, states } = buildDayReading({
-      series: { ...cut, "dolar-oficial": fxNearCeiling, baibar: [["2026-12-04", 40]] },
-      todayISO: "2026-12-04",
-    });
-    expect(states.find((s) => s.id === "techo")).toMatchObject({ label: "Cerca", tone: "neg" });
-    expect(states.find((s) => s.id === "repo")).toMatchObject({ value: "-1,65", label: "Faltan pesos", tone: "neg" });
-    expect(sentences[0]).toMatch(/^El dólar oficial está a \d,\d% del techo de la banda\.$/);
-    expect(sentences).toContain("A los bancos les faltan pesos y la tasa entre ellos supera a la TAMAR.");
-  });
-
-  it("con una serie caída arma la lectura con lo que hay", () => {
-    const { sentences, states } = buildDayReading({
-      series: { ...series, "compras-bcra": [], "repo-saldo": [], "riesgo-pais": [] },
-      todayISO: TODAY,
-    });
-    expect(states.map((s) => [s.id, s.value === "—" ? s.label : "con dato"])).toEqual([
-      ["techo", "con dato"],
-      ["compras", "Sin datos"],
-      ["reservas", "con dato"],
-      ["repo", "Sin datos"],
-      ["tasa", "con dato"],
-      ["riesgo", "Sin datos"],
+  it("muestra los doce indicadores del 22 de diciembre de 2026", () => {
+    expect(build().map((t) => [t.id, plain(t.value!), t.unit, plain(t.detail), t.when])).toEqual([
+      ["dolar", "$ 1.627,71", "", "+4,1% en 20 ruedas", "22/12"],
+      ["techo", "24,1", "%", "Techo: $ 2.020,08", "22/12"],
+      ["riesgo", "785", "puntos", "-186 en 5 ruedas", "21/12"],
+      ["caucion", "21,0", "% TNA", "BAIBAR: 22,6%", "22/12, IOL"],
+      ["inflacion", "1,5", "%", "El REM esperaba 1,8%", "Nov 26"],
+      ["inflacion-12m", "31,9", "%", "REM, próximos 12: 23,5%", "Nov 26"],
+      ["reservas", "US$ 51.833", "M", "+2.092 en 20 ruedas", "18/12"],
+      ["compras", "US$ 38,4", "M", "Promedio de 20 ruedas. En 12 meses: 71,4", "17/12"],
+      ["pesos", "$ 1,81", "billones", "3,5% de la base monetaria", "21/12"],
+      ["baibar", "22,6", "% TNA", "TAMAR: 24,9%", "21/12"],
+      ["comercio", "US$ 3.259", "M", "Un año antes: 2.535", "Nov 26"],
+      ["actividad", "-1,8", "%", "Contra el mes anterior: 0,0%", "Oct 26"],
     ]);
-    expect(sentences).toEqual(["Las reservas suben."]);
+    expect(build().every((t) => !t.delayed)).toBe(true);
   });
 
-  it("sin datos no dice nada", () => {
-    const empty = Object.fromEntries(MACRO_CATALOG.map(({ id }) => [id, []])) as unknown as typeof series;
-    const { sentences, states } = buildDayReading({ series: empty, todayISO: TODAY });
-    expect(sentences).toEqual([]);
-    expect(states).toHaveLength(6);
-    expect(states.every((s) => s.value === "—" && s.date === null && s.spark.length === 0)).toBe(true);
+  it("con la estimación en vivo, el riesgo país la muestra al lado del dato publicado", () => {
+    const risk = build({ liveCountryRiskBps: 771.6 }).find((t) => t.id === "riesgo")!;
+    expect(risk).toMatchObject({ value: "785", detail: "En vivo, estimado: 772", when: "21/12" });
+  });
+
+  it("un saldo negativo lleva el signo adelante del símbolo", () => {
+    const upToDate = (id: MacroSeriesId) => upTo(series[id], "2026-12-04");
+    const cut = { ...series, "repo-saldo": upToDate("repo-saldo"), "base-monetaria": upToDate("base-monetaria") };
+    const deficit = { ...cut, "saldo-comercial": [["2026-11-30", -412.3]] as MacroPoint[] };
+    const at = (id: string) => build({ series: deficit }).find((t) => t.id === id)!;
+    expect(plain(at("pesos").value!)).toBe("-$ 1,65");
+    expect(plain(at("comercio").value!)).toBe("-US$ 412");
+    // El símbolo y el número van siempre en el mismo renglón.
+    for (const t of build()) expect(t.value, t.id).not.toContain(" ");
+  });
+
+  it("sin datos quedan los doce, en el mismo orden y diciendo que falta el dato", () => {
+    const tiles = build({ series: empty, caucion: null });
+    expect(tiles.map((t) => t.id)).toEqual(IDS);
+    for (const t of tiles) expect(t, t.id).toMatchObject({ value: null, detail: "", when: "Sin dato", delayed: false, spark: [] });
+    expect(build().map((t) => t.id)).toEqual(IDS);
+  });
+
+  it("si se cae una serie, sólo falta su indicador", () => {
+    const tiles = build({ series: { ...series, "compras-bcra": [], "repo-saldo": [], "riesgo-pais": [] }, caucion: null });
+    expect(tiles.filter((t) => t.value === null).map((t) => t.id)).toEqual(["riesgo", "caucion", "compras", "pesos"]);
   });
 
   it("declara todas las series que usa, para avisar si falla alguna", () => {
-    const used = new Set<MacroSeriesId>(READING_SERIES);
+    const used = new Set<MacroSeriesId>(OVERVIEW_SERIES);
     const rest = Object.fromEntries(MACRO_CATALOG.map(({ id }) => [id, used.has(id) ? series[id] : []])) as unknown as typeof series;
-    expect(buildDayReading({ series: rest, todayISO: TODAY })).toEqual(buildDayReading({ series, todayISO: TODAY }));
-    for (const id of READING_SERIES) {
-      const without = buildDayReading({ series: { ...series, [id]: [] }, todayISO: TODAY });
-      expect(without, id).not.toEqual(buildDayReading({ series, todayISO: TODAY }));
-    }
+    expect(build({ series: rest })).toEqual(build());
+    for (const id of OVERVIEW_SERIES) expect(build({ series: { ...series, [id]: [] } }), id).not.toEqual(build());
   });
 
-  it("marca el estado que se apoya en un dato demorado", () => {
-    const { states } = buildDayReading({ series, todayISO: "2026-12-30" });
-    expect(states.find((s) => s.id === "compras")!.delayed).toBe(true);
+  it("marca el indicador que se apoya en un dato demorado", () => {
+    const late = build({ todayISO: "2026-12-30" }).filter((t) => t.delayed);
+    expect(late.map((t) => t.id)).toContain("compras");
+    // Las mensuales todavía tienen plazo.
+    expect(late.map((t) => t.id)).not.toContain("inflacion");
+    const calendar = [{ release: "ipc", date: "2026-12-29", time: "16:00", period: "2026-12" } as const];
+    expect(build({ todayISO: "2026-12-30", calendar }).filter((t) => t.delayed).map((t) => t.id)).toEqual(
+      expect.arrayContaining(["inflacion", "inflacion-12m"])
+    );
+  });
+
+  it("da datos y no opiniones", () => {
+    const text = build({ liveCountryRiskBps: 772 }).flatMap((t) => [t.label, t.detail, t.when]).join(" ");
+    expect(text).not.toMatch(/holgad|cerca|tens[ao]|tranquil|margen|sobran|faltan|just[ao]|lentas|rápidas|estable|buen|mal[ao]?\b|preocup/i);
   });
 });

@@ -137,8 +137,8 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 
 **Objetivo:** Mostrar los datos macro que mueven los bonos argentinos, con fuente, fecha y demora de cada uno, y conectarlos con los precios y la cartera.
 
-- **7.1. Dólar, reservas y pesos (hecha):** vista `Macro` con lectura del día, puente de reservas, bandas, saldo de REPO, riesgo país y tabla de fuentes. Cada serie se baja en CSV.
-- **7.2. Inflación, calendario y sorpresas:** IPC con núcleo y regulados, REM desde 2016, actividad y comercio exterior; próximos datos con hora y lo que espera el REM.
+- **7.1. Dólar, reservas y pesos (hecha):** vista `Macro` con puente de reservas, bandas, saldo de REPO, riesgo país y tabla de fuentes. Cada serie se baja en CSV.
+- **7.2. Inflación, calendario y sorpresas (hecha):** monitoreo general sin resumen, y cada tema en su propia pantalla. IPC con núcleo, regulados y rubros; REM desde 2016, balanza comercial y actividad; próximos datos con hora y lo que esperan el REM y los bonos, y la sorpresa de cada dato en desvíos.
 - **7.3. Del dato a la cartera:** qué está en precio, efecto de cada dato en los bonos del usuario y datos que mueven cada ficha.
 - **7.4. Reservas netas, mercado de cambios y fiscal:** planilla oficial del BCRA, estimación diaria con su margen, quién compra dólares, resultado fiscal y licitaciones cargadas solas.
 - **7.5. Memoria y alertas:** versiones de cada dato, índice de sorpresas argentino y alertas por dato, con un test que impide usar un dato antes de que se publique.
@@ -155,4 +155,4 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 | **Fase 4** | Curva Spot no plana + Estrategias Cross-Curva | Fin de tasa flat, Fisher consistente, BEI, Devaluación implícita, Carry Trade y Presets | Sin DB |
 | **Fase 5** | Opcionalidad + Ejecución BYMA + Vencimientos + Operado | Valor tiempo Duales + PUT `TY30P`/`BPOA8`, costos, Simulador de *Switch*, Vencimientos y Operado sin AL30 | Sin DB |
 | **Fase 6** | Históricos + Licitaciones + Cartera + ONs/ROFEX | `Contra su curva` 1M–1A, Percentil 1A, VaR 95%, `× normal`, Licitaciones, Caución/EMBI/UST, ONs, ROFEX y `pyRofex` | Cron + DB/KV |
-| **Fase 7** | Monitor macro | Puente de reservas, bandas, REPO, riesgo país y fuentes; después inflación y sorpresas, efecto en la cartera, reservas netas y alertas | Cron + DB/KV + GitHub Actions |
+| **Fase 7** | Monitor macro | Monitoreo general, bandas, reservas, liquidez, inflación, balanza comercial, próximos datos y sorpresas; después efecto en la cartera, reservas netas y alertas | Cron + DB/KV + GitHub Actions |

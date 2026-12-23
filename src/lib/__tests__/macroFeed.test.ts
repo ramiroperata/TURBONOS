@@ -16,6 +16,7 @@ import {
   type MacroBackend,
 } from "@/lib/macro/macroStore";
 import { macroTtlMs } from "@/lib/macro/publicationWindow";
+import { fetchSeriesHistory } from "@/lib/macro/seriesHistory";
 import { fetchIndexPoints } from "@/lib/macro/sources/argentinaDatos";
 import { fetchBcraListing, fetchBcraPoints, parseBcraListing, parseBcraPoints } from "@/lib/macro/sources/bcra";
 import { SourceBreaker, SourceError } from "@/lib/macro/sources/sourceFetch";
@@ -161,14 +162,25 @@ describe("tablero macro", () => {
     const sources = createMacroSources();
     const { board } = await createMacroFeed({ now: () => NIGHT, backend: memoryBackend }).load();
     expect(board.complete).toBe(true);
-    for (const { id, onBoard } of MACRO_CATALOG) {
+    for (const { id, onBoard, frequency } of MACRO_CATALOG) {
       expect(board.series[id].origin, id).toBe("vivo");
-      if (onBoard) expect(board.series[id].points, id).toEqual(sources.data[id].filter(([d]) => d >= boardStartISO("2026-12-22")));
+      if (onBoard) expect(board.series[id].points, id).toEqual(sources.data[id].filter(([d]) => d >= boardStartISO("2026-12-22", frequency)));
     }
     expect(board.series["billetes-publico"].points).toEqual([["2026-12-18", 100]]);
     // Dos páginas del listado y una historia por serie del tablero.
     expect(sources.calls.filter((c) => c.includes("monetarias?"))).toHaveLength(2);
     expect(sources.calls.filter((c) => c.includes("monetarias/"))).toHaveLength(MACRO_CATALOG.filter((d) => d.source === "bcra" && d.onBoard).length);
+    // Y un pedido por archivo, para todas sus series.
+    expect(sources.fileAnswers.sort()).toEqual(["bcra-rem 200", "indec-emae 200", "indec-ica 200", "indec-ipc 200"]);
+  });
+
+  it("las diarias llevan catorce meses y las mensuales, cinco años", async () => {
+    createMacroSources();
+    const { board } = await createMacroFeed({ now: () => NIGHT, backend: memoryBackend }).load();
+    expect(boardStartISO("2026-12-22")).toBe("2025-10-01");
+    expect(boardStartISO("2026-12-22", "M")).toBe("2021-12-01");
+    expect(board.series["emae-indice"].points[0][0]).toBe("2021-12-31");
+    expect(board.series["saldo-comercial"].points).toHaveLength(60);
   });
 
   it("la historia lleva la última fecha en la dirección, y las bandas miran hacia adelante", async () => {
@@ -211,7 +223,7 @@ describe("tablero macro", () => {
       error: "El BCRA no responde",
     });
     expect(board.series.reservas.points.at(-1)).toEqual(["2026-12-18", 51833]);
-    // Sin el corte serían 24 pedidos.
+    // Sin el corte sería un pedido por serie.
     expect(sources.calls.filter((c) => c.includes("monetarias")).length).toBeLessThan(40);
   });
 
@@ -316,6 +328,193 @@ describe("tablero macro", () => {
   });
 });
 
+describe("archivos del INDEC y del REM en el tablero", () => {
+  /** Reemplaza un archivo por otra versión: distinto contenido y distinta marca. */
+  const publish = (sources: ReturnType<typeof createMacroSources>, id: "indec-ipc" | "bcra-rem", change: (text: string) => string) => {
+    const file = sources.files[id];
+    file.body = Buffer.from(change(file.body.toString("latin1")), "latin1");
+    file.etag = `"${id}-2"`;
+  };
+
+  it("si no cambiaron, otra instancia usa lo guardado y sigue siendo un dato en vivo", async () => {
+    const sources = createMacroSources();
+    const backend = memoryBackend();
+    const first = await createMacroFeed({ now: () => NIGHT, backend: () => backend }).load();
+    await first.novelties!.save();
+    expect(JSON.parse(backend.series["ipc-nucleo"]).fileTag).toMatch(/\|"indec-ipc-1"$/);
+    expect(JSON.parse(backend.series.reservas)).not.toHaveProperty("fileTag");
+
+    sources.fileAnswers.length = 0;
+    const later = new Date("2026-12-23T15:00:00Z");
+    const { board, novelties } = await createMacroFeed({ now: () => later, backend: () => backend }).load();
+    expect(sources.fileAnswers.sort()).toEqual(["bcra-rem 304", "indec-emae 304", "indec-ica 304", "indec-ipc 304"]);
+    expect(board.complete).toBe(true);
+    expect(board.series["ipc-nucleo"]).toMatchObject({ origin: "vivo", checkedAt: later.toISOString() });
+    expect(board.series["ipc-nucleo"].points).toEqual(first.board.series["ipc-nucleo"].points);
+    expect(novelties).toBeNull();
+  });
+
+  it("sin Redis, la misma instancia tampoco los vuelve a bajar", async () => {
+    const sources = createMacroSources();
+    let now = NIGHT.getTime();
+    const broken = memoryBackend();
+    broken.fail = true;
+    const feed = createMacroFeed({ now: () => new Date(now), backend: () => broken });
+    await feed.load();
+    sources.fileAnswers.length = 0;
+    now += 60 * 60_000;
+    expect((await feed.load()).board.series["saldo-comercial"].origin).toBe("vivo");
+    expect(sources.fileAnswers.every((a) => a.endsWith("304"))).toBe(true);
+  });
+
+  it("si falta guardada una de sus series, el archivo se baja entero", async () => {
+    const sources = createMacroSources();
+    const backend = memoryBackend();
+    await (await createMacroFeed({ now: () => NIGHT, backend: () => backend }).load()).novelties!.save();
+    delete backend.series["ipc-salud"];
+    sources.fileAnswers.length = 0;
+    const { board } = await createMacroFeed({ now: () => NIGHT, backend: () => backend }).load();
+    expect(sources.fileAnswers).toContain("indec-ipc 200");
+    expect(sources.fileAnswers).toContain("indec-emae 304");
+    expect(board.series["ipc-salud"].points.at(-1)![0]).toBe("2026-11-30");
+  });
+
+  it("un IPC nuevo queda anotado con la hora en que se lo vio", async () => {
+    const sources = createMacroSources();
+    const backend = memoryBackend();
+    await (await createMacroFeed({ now: () => NIGHT, backend: () => backend }).load()).novelties!.save();
+    const now = new Date("2027-01-14T19:06:00Z");
+    // Diciembre, con los valores de noviembre: alcanza para ver que entra.
+    publish(sources, "indec-ipc", (csv) => csv + csv.split("\n").filter((l) => l.includes("202611")).join("\n").replaceAll("202611", "202612"));
+    const { board, novelties } = await createMacroFeed({ now: () => now, backend: () => backend }).load();
+    expect(board.series["ipc-nucleo"]).toMatchObject({ latestSeenAt: now.toISOString(), corrections: [] });
+    expect(board.series["ipc-nucleo"].points.at(-1)).toEqual(["2026-12-31", 1.4]);
+    await novelties!.save();
+    expect(JSON.parse(backend.versions["ipc-nucleo"]["2026-12-31"])).toEqual([[1.4, now.toISOString()]]);
+    expect(JSON.parse(backend.series["ipc-nucleo"]).fileTag).toMatch(/\|"indec-ipc-2"$/);
+  });
+
+  it("una encuesta nueva cambia los pronósticos sin figurar como corrección", async () => {
+    const sources = createMacroSources();
+    const backend = memoryBackend();
+    await (await createMacroFeed({ now: () => NIGHT, backend: () => backend }).load()).novelties!.save();
+    // Lo guardado tiene otra mediana para mayo, como antes de una encuesta nueva.
+    for (const id of ["rem-inflacion", "rem-inflacion-desvio"] as const) {
+      const stored = JSON.parse(backend.series[id]);
+      stored.points.at(-1)[1] = 9;
+      backend.series[id] = JSON.stringify(stored);
+    }
+    sources.files["bcra-rem"].etag = '"bcra-rem-2"';
+    const { board, novelties } = await createMacroFeed({ now: () => NIGHT, backend: () => backend }).load();
+    expect(board.series["rem-inflacion"].points.at(-1)).toEqual(["2027-05-31", 1.6]);
+    expect(board.series["rem-inflacion"]).toMatchObject({ corrections: [], latestSeenAt: null });
+    // Se guarda lo nuevo, pero no cuenta como dato nuevo ni corregido.
+    expect(novelties).toMatchObject({ newPoints: 0, correctedPoints: 0 });
+    await novelties!.save();
+    expect(backend.versions).toEqual({});
+    expect(JSON.parse(backend.series["rem-inflacion"]).points.at(-1)).toEqual(["2027-05-31", 1.6]);
+  });
+
+  const withoutIndec = (url: URL) => (url.hostname === "www.indec.gob.ar" ? new Response("", { status: 503 }) : undefined);
+
+  it("con el INDEC caído la inflación sale del BCRA, y lo demás del guardado", async () => {
+    const sources = createMacroSources();
+    const backend = memoryBackend();
+    await (await createMacroFeed({ now: () => NIGHT, backend: () => backend }).load()).novelties!.save();
+    sources.override = withoutIndec;
+    const { board } = await createMacroFeed({ now: () => NIGHT, backend: () => backend }).load();
+    expect(board.series["inflacion-mensual"]).toMatchObject({ origin: "vivo", error: null });
+    expect(board.series["inflacion-mensual"].points.at(-1)).toEqual(["2026-11-30", 1.5]);
+    expect(sources.calls).toContain("/estadisticas/v4.0/monetarias/27?desde=2021-12-01&hasta=2026-11-30&limit=3000");
+    expect(board.series["ipc-nucleo"]).toMatchObject({ origin: "guardado", error: "El INDEC respondió con el error 503" });
+    expect(board.series["rem-inflacion"].origin).toBe("vivo");
+    expect(board.calendar.live).toBe(false);
+    expect(board.complete).toBe(false);
+  });
+
+  it("cuando el INDEC vuelve, el archivo se baja de nuevo y la serie recupera su versión", async () => {
+    const sources = createMacroSources();
+    const backend = memoryBackend();
+    sources.override = withoutIndec;
+    await (await createMacroFeed({ now: () => NIGHT, backend: () => backend }).load()).novelties!.save();
+    expect(JSON.parse(backend.series["inflacion-mensual"])).not.toHaveProperty("fileTag");
+    sources.override = () => undefined;
+    sources.fileAnswers.length = 0;
+    await (await createMacroFeed({ now: () => NIGHT, backend: () => backend }).load()).novelties!.save();
+    expect(sources.fileAnswers).toContain("indec-ipc 200");
+    expect(JSON.parse(backend.series["inflacion-mensual"]).fileTag).toMatch(/"indec-ipc-1"$/);
+  });
+
+  it("si el BCRA publica el mes antes de que el archivo cambie, se suma", async () => {
+    const sources = createMacroSources();
+    sources.bcraIpc.push(["2026-12-31", 1.7]);
+    sources.override = (url) =>
+      url.search.startsWith("?limit=1000&offset=0")
+        ? Response.json({ metadata: { resultset: { count: 1000 } }, results: [{ idVariable: 27, ultFechaInformada: "2026-12-31", ultValorInformado: 1.7 }] })
+        : undefined;
+    const { board } = await createMacroFeed({ now: () => new Date("2027-01-14T19:06:00Z"), backend: memoryBackend }).load();
+    expect(board.series["inflacion-mensual"].points.slice(-2)).toEqual([["2026-11-30", 1.5], ["2026-12-31", 1.7]]);
+    expect(board.series["ipc-nucleo"].points.at(-1)![0]).toBe("2026-11-30");
+  });
+
+  it("la historia completa une el archivo del INDEC con lo anterior del BCRA", async () => {
+    const sources = createMacroSources();
+    const def = MACRO_CATALOG.find((d) => d.id === "inflacion-mensual")!;
+    sources.bcraIpc[2] = [sources.bcraIpc[2][0], 99]; // donde están los dos, manda el INDEC
+    const points = await fetchSeriesHistory(def);
+    expect(points.slice(0, 3)).toEqual([["2016-11-30", 1.6], ["2016-12-31", 1.2], ["2017-01-31", 1.6]]);
+    expect(points.at(-1)).toEqual(["2026-11-30", 1.5]);
+
+    sources.override = (url) => (url.hostname === "api.bcra.gob.ar" ? new Response("", { status: 500 }) : undefined);
+    expect((await fetchSeriesHistory(def))[0]).toEqual(["2017-01-31", 1.6]);
+    sources.override = withoutIndec;
+    expect(await fetchSeriesHistory(def)).toHaveLength(sources.bcraIpc.length);
+    await expect(fetchSeriesHistory(MACRO_CATALOG.find((d) => d.id === "ipc-nucleo")!)).rejects.toThrow("El INDEC respondió con el error 503");
+  });
+});
+
+describe("cuando está por salir un dato", () => {
+  const board = async (iso: string) => (await createMacroFeed({ now: () => new Date(iso), backend: memoryBackend }).load()).board;
+
+  it("el día del IPC la pantalla pregunta cada minuto desde las 15:58 y hasta que aparece", async () => {
+    const sources = createMacroSources();
+    expect((await board("2027-01-14T15:00:00Z")).refreshSec).toBe(300);
+    expect((await board("2027-01-14T18:55:00Z")).refreshSec).toBe(180); // 15:55: la próxima, a las 15:58
+    expect((await board("2027-01-14T19:05:00Z")).refreshSec).toBe(60);
+    const csv = sources.files["indec-ipc"].body.toString("latin1");
+    sources.files["indec-ipc"] = {
+      body: Buffer.from(csv + csv.split("\n").filter((l) => l.includes("202611")).join("\n").replaceAll("202611", "202612"), "latin1"),
+      etag: '"nuevo"',
+    };
+    expect((await board("2027-01-14T19:06:00Z")).refreshSec).toBe(300);
+  });
+
+  it("si no aparece en una hora y media, vuelve al ritmo de siempre", async () => {
+    createMacroSources();
+    expect((await board("2027-01-14T20:31:00Z")).refreshSec).toBe(300);
+  });
+
+  it("lo consultado antes no tapa al dato: vence a las 15:58", async () => {
+    const sources = createMacroSources();
+    let now = Date.parse("2027-01-14T18:51:00Z");
+    const feed = createMacroFeed({ now: () => new Date(now), backend: memoryBackend });
+    await feed.load();
+    const calls = sources.calls.length;
+    now = Date.parse("2027-01-14T18:57:59Z");
+    await feed.load();
+    expect(sources.calls).toHaveLength(calls);
+    now = Date.parse("2027-01-14T18:58:00Z");
+    await feed.load();
+    expect(sources.calls.length).toBeGreaterThan(calls);
+  });
+
+  it("un dato que la vista no sigue no la apura", async () => {
+    createMacroSources();
+    // 19/01/2027: mayoristas a las 16.
+    expect((await board("2027-01-19T19:01:00Z")).refreshSec).toBe(300);
+  });
+});
+
 describe("guardado", () => {
   it("compara sólo desde donde había historia", () => {
     const prev: MacroPoint[] = [["2026-02-01", 1], ["2026-02-02", 2]];
@@ -406,6 +605,11 @@ describe("CSV", () => {
     expect(cell("2026-12-18", "reservas_usd_millones")).toBe("51833");
     expect(cell("2026-12-21", "reservas_usd_millones")).toBe("");
     expect(cell("2026-12-21", "tamar_tna_pct")).toBe("24.9375");
+    // Las mensuales tienen más historia, pero el archivo arranca donde arrancan las diarias.
+    expect(lines[1].slice(0, 10) >= "2025-10-01").toBe(true);
+    expect(cell("2026-11-30", "ipc_nucleo_pct")).toBe("1.4");
+    expect(cell("2027-05-31", "rem_inflacion_pct")).toBe("1.6");
+    expect(cell("2026-10-31", "emae_indice_indice")).toBe("152.1512");
     expect(lines.slice(1).map((l) => l.slice(0, 10))).toEqual(lines.slice(1).map((l) => l.slice(0, 10)).sort());
   });
 });

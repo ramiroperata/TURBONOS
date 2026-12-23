@@ -7,7 +7,7 @@ Es un repositorio público: nunca subas claves, datos personales ni archivos baj
 ## Qué leer
 
 - `README.md`: arquitectura, endpoints, mantenimiento de datos e histórico. Leé la sección de lo que vas a tocar.
-- `ROADMAP.md`: fases del producto. La que está en curso es la Fase 7 (monitor macro), con la 7.1 hecha.
+- `ROADMAP.md`: fases del producto. La que está en curso es la Fase 7 (monitor macro), con la 7.1 y la 7.2 hechas.
 - `PLAN.md` y `PLAN_PRICING_CONVENTION.md`: planes ya ejecutados. Sirven para entender por qué algo es así; si difieren del código, vale el código.
 
 Si un cambio modifica algo que el README o el ROADMAP describen, actualizalos en el mismo PR.
@@ -32,7 +32,7 @@ Si un cambio modifica algo que el README o el ROADMAP describen, actualizalos en
 - **Flujos del catálogo:** cada 100 de valor nominal original y con fecha contractual. Los motores corren el pago al hábil siguiente.
 - **Si corregís flujos o cambiás una convención de tasa,** el histórico guardado queda con el criterio viejo. Sumá una revisión en `historyFlowFixes.ts` (`FLOWS_REVISION`) que lo corrija al leer. No reescribas lo guardado.
 - **Condiciones de un bono:** salen del prospecto, el aviso o la resolución, con el enlace. Si solo hay prensa, aclaralo.
-- **Una serie macro nueva** se agrega en `src/data/macro/catalog.ts`; la descarga, el guardado, la tabla y el buscador la toman de ahí.
+- **Una serie macro nueva** se agrega en `src/data/macro/catalog.ts`; la descarga, el guardado, la tabla y el buscador la toman de ahí. Si viene en un archivo del INDEC o del BCRA, se lee en `src/lib/macro/sources/files/parsers.ts`.
 
 Cuatro tests cuidan estas reglas. Si uno falla, buscá la causa; cambiar una tolerancia o un valor esperado se justifica en el PR.
 
@@ -51,6 +51,7 @@ Cuatro tests cuidan estas reglas. Si uno falla, buscá la causa; cambiar una tol
 ## Pantallas
 
 - Un solo tema, Obsidiana. Usá las variables de `globals.css` (`--surface-*`, `--ink-*`, `--signal-*`), no colores fijos.
+- La vista Macro va de lo general al detalle: abre con el monitoreo general, solo con datos y sin resumen ni títulos que opinen; cada tema se abre aparte, con una flecha para volver.
 - Números y fechas con `src/lib/format.ts`.
 - Mirá cada cambio visual en el navegador, en escritorio (1440 px) y celular (390 px), con las fuentes respondiendo y caídas.
 
@@ -84,6 +85,7 @@ En un contenedor con proxy, Node necesita `NODE_USE_ENV_PROXY=1` para salir a la
 | Primeros días del mes | Cargar el REM nuevo (`npm run rem:update`). `rem:check` avisa a los 45 días |
 | Antes de sacar del catálogo un cupón ya pagado | Confirmar que la historia esté guardada. La completa sola `/api/cron/history` cada día hábil; si falló, `npm run history:backfill`, y después con `-- --write`. Sin ese flujo, el backfill no recalcula las TIR anteriores |
 | Después de cada licitación del Tesoro | Actualizar `treasury_auctions.json` y dar de alta los bonos nuevos (`npm run catalog:add`) |
+| Cuando el BCRA publica su calendario del año, y una vez por trimestre | `npm run calendar:update`: renueva las fechas de respaldo de la vista Macro |
 | Al cambiar una calificación soberana | Actualizar `em_comparables.json` con fuente y fecha |
 
 <!-- BEGIN:nextjs-agent-rules -->

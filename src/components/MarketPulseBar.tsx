@@ -70,6 +70,7 @@ function MarketPulseBarImpl({
   feedMeta,
 }: MarketPulseBarProps) {
   const usdUnitText = usdYieldConvention === "sa" ? "semestral" : "TEA";
+  const caucionDays = caucion?.shortest?.days ?? 1;
   return (
     <section
       aria-label="Indicadores macro y cambiarios en vivo"
@@ -126,15 +127,15 @@ function MarketPulseBarImpl({
       />
       <TickerDivider />
       <TickerItem
-        label="Cauc. 1d"
+        label={`Cauc. ${caucionDays}d`}
         title={
-          caucion?.d7Tna != null
+          caucionDays === 1 && caucion?.d7Tna != null
             ? `Caución 1 día (${CAUCION_SOURCE_LABEL[caucion.source]}) · 7 días ${formatPct(caucion.d7Tna, 2)}`
-            : `Caución 1 día (${caucion ? CAUCION_SOURCE_LABEL[caucion.source] : "sin dato"})`
+            : `Caución ${caucionDays} día${caucionDays === 1 ? "" : "s"} (${caucion ? CAUCION_SOURCE_LABEL[caucion.source] : "sin dato"})${caucionDays === 1 ? "" : ". Sin cotización a 1 día"}`
         }
         value={caucion?.d1Tna != null ? formatPct(caucion.d1Tna, 2) : "—"}
         sub={
-          caucion?.d7Tna != null
+          caucionDays === 1 && caucion?.d7Tna != null
             ? `7d ${formatPct(caucion.d7Tna, 1)}`
             : caucion && caucion.source !== "estimated"
               ? "Live"

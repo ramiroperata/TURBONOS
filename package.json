@@ -13,6 +13,7 @@
     "catalog:add": "tsx scripts/catalog-tool.ts add",
     "rem:update": "tsx scripts/update-rem.ts",
     "rem:check": "tsx scripts/update-rem.ts --check-freshness",
+    "calendar:update": "tsx scripts/update-release-calendar.ts",
     "history:backfill": "tsx scripts/backfill-history.ts",
     "history:status": "tsx scripts/backfill-history.ts --status"
   },

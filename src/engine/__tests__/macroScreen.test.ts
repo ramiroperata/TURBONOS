@@ -40,6 +40,8 @@ function boardWith(overrides: Partial<Record<MacroSeriesId, Partial<MacroSeriesP
   });
   return {
     updatedAt: "2026-12-22T23:40:00.000Z",
+    refreshSec: 300,
+    calendar: { events: [], coverage: { indec: null, bcra: null }, live: true, savedOn: "2026-12-22" },
     complete: true,
     series: Object.fromEntries(MACRO_CATALOG.map(({ id }) => [id, live(id)])) as MacroBoardResponse["series"],
   };
@@ -208,15 +210,30 @@ describe("formato", () => {
   });
 
   it("los cambios llevan signo, salvo cuando no hay cambio", () => {
-    expect(formatMacroChange(256, "USD_M")).toBe("+256");
-    expect(formatMacroChange(-36.05, "USD_M")).toBe("-36,1");
-    expect(formatMacroChange(-1200, "USD_M")).toBe("-1.200");
-    expect(formatMacroChange(0, "USD_M")).toBe("0");
-    expect(formatMacroChange(0.004, "TNA_PCT")).toBe("0 pp");
-    expect(formatMacroChange(-0.25, "TNA_PCT")).toBe("-0,25 pp");
-    expect(formatMacroChange(-450_000, "ARS_M")).toBe("-0,45 bill.");
-    expect(formatMacroChange(5_120, "ARS_M")).toBe("+5.120 M");
-    expect(formatMacroChange(-20, "BPS")).toBe("-20");
+    expect(formatMacroChange(1000, 1256, "USD_M")).toBe("+256");
+    expect(formatMacroChange(0, -36.05, "USD_M")).toBe("-36,1");
+    expect(formatMacroChange(1500, 300, "USD_M")).toBe("-1.200");
+    expect(formatMacroChange(7, 7, "USD_M")).toBe("0");
+    expect(formatMacroChange(24, 24.004, "TNA_PCT")).toBe("0 pp");
+    expect(formatMacroChange(24, 23.75, "TNA_PCT")).toBe("-0,25 pp");
+    expect(formatMacroChange(450_000, 0, "ARS_M")).toBe("-0,45 bill.");
+    expect(formatMacroChange(0, 5_120, "ARS_M")).toBe("+5.120 M");
+    expect(formatMacroChange(805, 785, "BPS")).toBe("-20");
+    expect(formatMacroChange(2.2, 1.5, "PCT")).toBe("-0,7 pp");
+  });
+
+  it("un índice muestra su nivel y cambia en %, no en puntos", () => {
+    expect(shown(12980.678, "INDEX")).toBe("12.980,7");
+    expect(formatMacroChange(12785.9321, 12980.678, "INDEX")).toBe("+1,5%");
+    expect(formatMacroChange(152.21, 152.1512, "INDEX")).toBe("0%");
+    expect(formatMacroChange(150, 147, "INDEX")).toBe("-2,0%");
+  });
+
+  it("lo que redondea a cero no lleva signo", () => {
+    expect(shown(-0.04, "PCT")).toBe("0,0%");
+    expect(shown(-0.05, "PCT")).toBe("-0,1%");
+    expect(shown(-1.84, "PCT")).toBe("-1,8%");
+    expect(shown(0, "PCT")).toBe("0,0%");
   });
 
   it("fechas y horas en castellano y en hora de Buenos Aires", () => {

@@ -43,6 +43,12 @@ export function monthTicksOf(rows: ReadonlyArray<{ date: string }>): string[] {
   return rows.flatMap((row, i) => (i > 0 && rows[i - 1].date.slice(0, 7) !== row.date.slice(0, 7) ? [row.date] : []));
 }
 
+/** Datos mensuales: enero siempre lleva marca, porque es la que dice el año. */
+export function yearTicksOf(rows: ReadonlyArray<{ date: string }>): string[] {
+  const months = rows.length > 36 ? ["01"] : ["01", "07"];
+  return rows.flatMap(({ date }) => (months.includes(date.slice(5, 7)) ? [date] : []));
+}
+
 export function MacroCard({
   id,
   title,
@@ -65,7 +71,7 @@ export function MacroCard({
     <section
       id={id}
       aria-labelledby={`${id}-titulo`}
-      className={`flex min-w-0 scroll-mt-28 flex-col rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)] ${className}`}
+      className={`flex min-w-0 scroll-mt-36 flex-col rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)] ${className}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">
         <div className="min-w-0 flex-1 basis-56">
@@ -79,6 +85,31 @@ export function MacroCard({
       {issue && <SourceIssue text={issue} />}
       <div className="mt-3 flex min-w-0 flex-1 flex-col">{children}</div>
     </section>
+  );
+}
+
+export interface Figure {
+  label: string;
+  value: string;
+  /** Contra qué se compara, o de qué fecha es. */
+  hint?: string;
+}
+
+/** Los números de la tarjeta, arriba del gráfico. */
+export function Figures({ items }: { items: readonly Figure[] }) {
+  if (items.length === 0) return null;
+  return (
+    <dl className="mb-3 grid grid-cols-2 gap-x-4 gap-y-3 @2xl:flex @2xl:flex-wrap @2xl:gap-x-8">
+      {items.map(({ label, value, hint }) => (
+        <div key={label} className="min-w-0">
+          <dt className="text-[13px] text-[var(--ink-secondary)]">{label}</dt>
+          <dd>
+            <span className="text-lg font-semibold tabular-nums text-[var(--ink-primary)]">{value}</span>
+            {hint && <span className="block text-xs leading-snug text-[var(--ink-secondary)]">{hint}</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

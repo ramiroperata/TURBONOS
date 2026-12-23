@@ -433,9 +433,11 @@ describe("cauciones", () => {
       fechaVencimiento: new Date(Date.parse(DATE) + days * 86_400_000).toISOString(),
     }));
     expect(buildCaucionRates(published, 25, DATE, { d1: 22.5, d7: 24, d30: null })).toEqual({
-      d1Tna: 22.5, d7Tna: 24, d30Tna: 33, source: "iol",
+      d1Tna: 22.5, d7Tna: 24, d30Tna: 33, source: "iol", shortest: { days: 1, tna: 22.5, date: DATE },
     });
-    const fromPublished = { d1Tna: 30.1, d7Tna: 30.7, d30Tna: 33, source: "argentinadatos" };
+    const fromPublished = {
+      d1Tna: 30.1, d7Tna: 30.7, d30Tna: 33, source: "argentinadatos", shortest: { days: 1, tna: 30.1, date: null },
+    };
     expect(buildCaucionRates(published, 25, DATE, { d1: null, d7: 24, d30: null })).toEqual(fromPublished);
     expect(buildCaucionRates(published, 25, DATE, null)).toEqual(fromPublished);
   });

@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { macroFeed } from "@/lib/macro/macroFeed";
 import { withRateLimit } from "@/lib/rateLimit";
 
-/** Con el BCRA colgado, entre el listado y los detalles se van unos diez segundos. */
+/** Con el BCRA colgado, entre el listado, los archivos y los detalles se van unos quince segundos. */
 export const maxDuration = 30;
 
 async function handleGet(): Promise<Response> {
@@ -24,7 +24,7 @@ async function handleGet(): Promise<Response> {
       "Cache-Control": !hasData
         ? "no-store"
         : board.complete
-          ? "public, s-maxage=300, stale-while-revalidate=300"
+          ? `public, s-maxage=${board.refreshSec}, stale-while-revalidate=${board.refreshSec}`
           : "public, s-maxage=30, stale-while-revalidate=60",
     },
   });
