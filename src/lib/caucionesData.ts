@@ -1,9 +1,9 @@
 import { addArgBusinessDays, getLatestSessionISO, isTradingOnlyDay, subArgBusinessDays } from "@/lib/calendarAR";
-import { fetchIol } from "@/lib/iolClient";
+import { fetchIol, isIolLive } from "@/lib/iolClient";
 import type { CaucionRates } from "@/types/turbonos";
 
 /**
- * Curva de cauciones colocadoras en pesos, compartida por /api/market-extra y
+ * Curva de cauciones colocadoras en pesos, compartida por /api/market-extra, /api/cron/caucion y
  * /api/cron/snapshot. Con la rueda abierta sale del libro de IOL; si no, de ArgentinaDatos,
  * que la toma de IOL.
  *
@@ -264,23 +264,25 @@ export async function fetchCaucionRows(
 }
 
 /**
- * TNA de la caución a 1 día para guardar en el histórico de `dateISO`: solo si la fuente
- * la actualizó ese mismo día, sin estimaciones ni plazos vecinos. null los días sin cauciones y
+ * TNA de la caución a 1 día para guardar en el histórico de `dateISO`, sin estimaciones ni plazos
+ * vecinos: el libro de IOL si la rueda está abierta y, si no, ArgentinaDatos. De ArgentinaDatos sirve
+ * solo lo de la rueda de ese día: después del cierre ya trae puntas para la siguiente, que no son una
+ * tasa a la que se haya operado y muchas veces no tienen plazo de 1 día. null los días sin cauciones y
  * ante cualquier falla: nunca lanza.
  */
 export async function fetchCaucion1dTna(dateISO: string, timeoutMs = 5000): Promise<number | null> {
   if (isTradingOnlyDay(dateISO)) return null;
+  if (isIolLive()) {
+    try {
+      const { d1 } = await fetchIolCaucionRates(dateISO);
+      if (d1 !== null) return d1;
+    } catch (err) {
+      console.warn("[cauciones] IOL no disponible:", String(err));
+    }
+  }
   try {
     const rows = parseRows(await fetchCaucionRows({ cache: "no-store" }, timeoutMs));
-    const next = addArgBusinessDays(dateISO, 1);
-    const row = deepest(
-      rows.filter(
-        (r) =>
-          isOvernight(r) &&
-          r.updatedDate === dateISO &&
-          (r.operationDate === dateISO || r.operationDate === next)
-      )
-    );
+    const row = deepest(rows.filter((r) => isOvernight(r) && r.updatedDate === dateISO && r.operationDate === dateISO));
     return row?.tna ?? null;
   } catch {
     return null;

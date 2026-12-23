@@ -239,6 +239,7 @@ const NAV_TABS: Array<{ key: AppTab; label: string }> = [
 const POLL_INTERVAL_MS = 15_000;
 const MACRO_POLL_INTERVAL_MS = 5 * 60_000;
 const EXTRA_POLL_INTERVAL_MS = 60_000;
+const HISTORY_POLL_INTERVAL_MS = 30 * 60_000;
 const getServerNull = () => null;
 const getServerScreenerSide = (): ScreenerSide => "buy";
 const getServerExecutionPricingMode = (): ExecutionPricingMode => "executable";
@@ -632,11 +633,13 @@ export function TurbonosApp({
     },
   });
 
-  // Series históricas (KV/local + anclas calibradas 1A): una vez por sesión.
+  // Series históricas (KV/local + anclas calibradas 1A). Se vuelven a pedir porque una pantalla de mesa queda
+  // abierta: sin eso no toma la caución que se guarda antes del cierre ni la foto de las 18:15.
   usePolledJson<HistoryApiResponse>("/api/history?range=1A", {
-    intervalMs: null,
+    intervalMs: HISTORY_POLL_INTERVAL_MS,
     onData: (data) => {
-      if (data?.seriesByTicker) setHistoryData(data);
+      // Si esta vez la base no respondió, queda la historia que ya estaba.
+      if (data?.seriesByTicker) setHistoryData((prev) => (prev && data.snapshotDays === 0 ? prev : data));
     },
   });
 
@@ -2194,7 +2197,7 @@ export function TurbonosApp({
               favorites={favorites}
               onToggleFavorite={handleToggleFavorite}
               tamarSpotTNA={headerTamarValue}
-              caucion1dTna={marketExtra?.caucion.shortest?.days === 1 ? marketExtra.caucion.d1Tna : null}
+              caucion1dTna={caucionQuote?.days === 1 && caucionQuote.date === valuationDateISO ? caucionQuote.tna : null}
               ust={ust}
               ustSpreads={ustSpreads}
               zSpreads={zSpreads}
