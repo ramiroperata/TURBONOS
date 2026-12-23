@@ -1,6 +1,6 @@
 {
   "_metadata": {
-    "description": "56 Obligaciones Negociables (ONs) corporativas argentinas en USD para comparación contra curva UST y soberana Ley NY. Las que tienen scheduleSource dicen de dónde salió su cronograma; callTerms trae el rescate a opción del emisor y, si falta, la cláusula no está verificada. En retired van las que vencieron o se rescataron, con la fecha y la fuente.",
+    "description": "61 Obligaciones Negociables (ONs) corporativas argentinas en USD para comparación contra curva UST y soberana Ley NY. Las que tienen scheduleSource dicen de dónde salió su cronograma; callTerms trae el rescate a opción del emisor y, si falta, la cláusula no está verificada. En retired van las que vencieron o se rescataron, con la fecha y la fuente.",
     "source": "Prospectos CNV / BYMA (condiciones de referencia)"
   },
   "bonds": [
@@ -697,6 +697,69 @@
         {"date":"2027-09-09","interest":2.394521,"amortization":0,"amount":2.394521,"residualBefore":100},
         {"date":"2027-12-09","interest":2.368493,"amortization":0,"amount":2.368493,"residualBefore":100},
         {"date":"2028-03-09","interest":2.368493,"amortization":100,"amount":102.368493,"residualBefore":100}
+      ] },
+    { "ticker": "VMC1O", "tickerMEP": "VMC1D", "tickerCCL": "VMC1C", "issuer": "VMOS", "sector": "Energía", "law": "ARG", "couponTnaPct": 6.25, "maturityDate": "2030-09-22", "paymentsPerYear": 4, "residualPct": 100, "isin": "AR0735310937", "issueDate": "2026-09-22", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2029-03-22","pricePct":100}],"source":"suplemento de prospecto de VMOS"}, "scheduleSource": "aviso de resultados de VMOS", "cashflows": [
+        {"date":"2027-03-22","interest":3.099315,"amortization":0,"amount":3.099315,"residualBefore":100,"accrualStart":"2026-09-22"},
+        {"date":"2027-06-22","interest":1.575342,"amortization":0,"amount":1.575342,"residualBefore":100},
+        {"date":"2027-09-22","interest":1.575342,"amortization":0,"amount":1.575342,"residualBefore":100},
+        {"date":"2027-12-22","interest":1.558219,"amortization":0,"amount":1.558219,"residualBefore":100},
+        {"date":"2028-03-22","interest":1.558219,"amortization":0,"amount":1.558219,"residualBefore":100},
+        {"date":"2028-06-22","interest":1.575342,"amortization":0,"amount":1.575342,"residualBefore":100},
+        {"date":"2028-09-22","interest":1.575342,"amortization":0,"amount":1.575342,"residualBefore":100},
+        {"date":"2028-12-22","interest":1.558219,"amortization":0,"amount":1.558219,"residualBefore":100},
+        {"date":"2029-03-22","interest":1.541096,"amortization":0,"amount":1.541096,"residualBefore":100},
+        {"date":"2029-06-22","interest":1.575342,"amortization":0,"amount":1.575342,"residualBefore":100},
+        {"date":"2029-09-22","interest":1.575342,"amortization":0,"amount":1.575342,"residualBefore":100},
+        {"date":"2029-12-22","interest":1.558219,"amortization":0,"amount":1.558219,"residualBefore":100},
+        {"date":"2030-03-22","interest":1.541096,"amortization":0,"amount":1.541096,"residualBefore":100},
+        {"date":"2030-06-22","interest":1.575342,"amortization":0,"amount":1.575342,"residualBefore":100},
+        {"date":"2030-09-22","interest":1.575342,"amortization":100,"amount":101.575342,"residualBefore":100}
+      ] },
+    { "ticker": "MGCVO", "tickerMEP": "MGCVD", "tickerCCL": "MGCVC", "issuer": "Pampa Energía", "sector": "Energía", "law": "ARG", "couponTnaPct": 6.5, "maturityDate": "2030-11-02", "paymentsPerYear": 2, "residualPct": 100, "issueDate": "2026-11-02", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2030-05-02","pricePct":100}],"minNoticeBdays":10,"source":"suplemento de prospecto de Pampa"}, "scheduleSource": "suplemento de prospecto de Pampa, asesores legales de la emisión y Docta", "cashflows": [
+        {"date":"2027-05-02","interest":3.223288,"amortization":0,"amount":3.223288,"residualBefore":100},
+        {"date":"2027-11-02","interest":3.276712,"amortization":0,"amount":3.276712,"residualBefore":100},
+        {"date":"2028-05-02","interest":3.241096,"amortization":0,"amount":3.241096,"residualBefore":100},
+        {"date":"2028-11-02","interest":3.276712,"amortization":0,"amount":3.276712,"residualBefore":100},
+        {"date":"2029-05-02","interest":3.223288,"amortization":0,"amount":3.223288,"residualBefore":100},
+        {"date":"2029-11-02","interest":3.276712,"amortization":0,"amount":3.276712,"residualBefore":100},
+        {"date":"2030-05-02","interest":3.223288,"amortization":0,"amount":3.223288,"residualBefore":100},
+        {"date":"2030-11-02","interest":3.276712,"amortization":100,"amount":103.276712,"residualBefore":100}
+      ] },
+    { "ticker": "OLC7O", "tickerMEP": "OLC7D", "tickerCCL": "OLC7C", "issuer": "Oldelval", "sector": "Energía", "law": "ARG", "couponTnaPct": 6.9, "maturityDate": "2030-02-23", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0888142434", "issueDate": "2026-02-23", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2029-11-25","pricePct":100}],"source":"suplemento de prospecto de Oldelval"}, "scheduleSource": "suplemento de prospecto de Oldelval, asesores legales de la emisión y Docta", "cashflows": [
+        {"date":"2026-08-23","interest":3.421644,"amortization":0,"amount":3.421644,"residualBefore":100},
+        {"date":"2027-02-23","interest":3.478356,"amortization":0,"amount":3.478356,"residualBefore":100},
+        {"date":"2027-08-23","interest":3.421644,"amortization":0,"amount":3.421644,"residualBefore":100},
+        {"date":"2028-02-23","interest":3.478356,"amortization":0,"amount":3.478356,"residualBefore":100},
+        {"date":"2028-08-23","interest":3.440548,"amortization":0,"amount":3.440548,"residualBefore":100},
+        {"date":"2029-02-23","interest":3.478356,"amortization":0,"amount":3.478356,"residualBefore":100},
+        {"date":"2029-08-23","interest":3.421644,"amortization":0,"amount":3.421644,"residualBefore":100},
+        {"date":"2030-02-23","interest":3.478356,"amortization":100,"amount":103.478356,"residualBefore":100}
+      ] },
+    { "ticker": "MCC3O", "tickerMEP": "MCC3D", "tickerCCL": "MCC3C", "issuer": "Pecom Servicios Energía", "sector": "Energía", "law": "ARG", "couponTnaPct": 7.5, "maturityDate": "2030-05-11", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0922852063", "issueDate": "2026-05-11", "dayCount": "ACT/365", "callTerms": {"steps":[{"from":"2026-05-11","pricePct":103},{"from":"2027-09-11","pricePct":102},{"from":"2029-01-11","pricePct":101}],"minNoticeBdays":5,"source":"suplemento de prospecto de Pecom"}, "scheduleSource": "aviso de resultados de Pecom", "cashflows": [
+        {"date":"2026-11-11","interest":3.780822,"amortization":0,"amount":3.780822,"residualBefore":100},
+        {"date":"2027-05-11","interest":3.719178,"amortization":0,"amount":3.719178,"residualBefore":100},
+        {"date":"2027-11-11","interest":3.780822,"amortization":0,"amount":3.780822,"residualBefore":100},
+        {"date":"2028-05-11","interest":3.739726,"amortization":0,"amount":3.739726,"residualBefore":100},
+        {"date":"2028-11-11","interest":3.780822,"amortization":0,"amount":3.780822,"residualBefore":100},
+        {"date":"2029-05-11","interest":3.719178,"amortization":0,"amount":3.719178,"residualBefore":100},
+        {"date":"2029-11-11","interest":3.780822,"amortization":0,"amount":3.780822,"residualBefore":100},
+        {"date":"2030-05-11","interest":3.719178,"amortization":100,"amount":103.719178,"residualBefore":100}
+      ] },
+    { "ticker": "OTS7O", "tickerMEP": "OTS7D", "tickerCCL": "OTS7C", "issuer": "Otamerica Ebytem", "sector": "Energía", "law": "ARG", "couponTnaPct": 6.25, "maturityDate": "2030-09-25", "paymentsPerYear": 4, "residualPct": 100, "issueDate": "2026-09-25", "dayCount": "ACT/365", "scheduleSource": "aviso de resultados de Otamerica", "cashflows": [
+        {"date":"2027-06-25","interest":4.674658,"amortization":0,"amount":4.674658,"residualBefore":100,"accrualStart":"2026-09-25"},
+        {"date":"2027-09-25","interest":1.575342,"amortization":0,"amount":1.575342,"residualBefore":100},
+        {"date":"2027-12-25","interest":1.558219,"amortization":0,"amount":1.558219,"residualBefore":100},
+        {"date":"2028-03-25","interest":1.558219,"amortization":0,"amount":1.558219,"residualBefore":100},
+        {"date":"2028-06-25","interest":1.575342,"amortization":0,"amount":1.575342,"residualBefore":100},
+        {"date":"2028-09-25","interest":1.575342,"amortization":0,"amount":1.575342,"residualBefore":100},
+        {"date":"2028-12-25","interest":1.558219,"amortization":0,"amount":1.558219,"residualBefore":100},
+        {"date":"2029-03-25","interest":1.541096,"amortization":0,"amount":1.541096,"residualBefore":100},
+        {"date":"2029-06-25","interest":1.575342,"amortization":0,"amount":1.575342,"residualBefore":100},
+        {"date":"2029-09-25","interest":1.575342,"amortization":0,"amount":1.575342,"residualBefore":100},
+        {"date":"2029-12-25","interest":1.558219,"amortization":0,"amount":1.558219,"residualBefore":100},
+        {"date":"2030-03-25","interest":1.541096,"amortization":0,"amount":1.541096,"residualBefore":100},
+        {"date":"2030-06-25","interest":1.575342,"amortization":0,"amount":1.575342,"residualBefore":100},
+        {"date":"2030-09-25","interest":1.575342,"amortization":100,"amount":101.575342,"residualBefore":100}
       ] }
   ],
   "retired": [
