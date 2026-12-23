@@ -1,3 +1,91 @@
+# TURBONOS: guía para trabajar en este repositorio
+
+Plataforma de renta fija argentina (Next.js 16, React 19, TypeScript). Valúa bonos en pesos y en dólares con precios en vivo, arma curvas y estrategias, sigue carteras y muestra datos macro. Todo el texto de la app, los commits y los PR van en español rioplatense.
+
+Es un repositorio público: nunca subas claves, datos personales ni archivos bajados de IOL.
+
+## Qué leer
+
+- `README.md`: arquitectura, endpoints, mantenimiento de datos e histórico. Leé la sección de lo que vas a tocar.
+- `ROADMAP.md`: fases del producto. La que está en curso es la Fase 7 (monitor macro), con la 7.1 hecha.
+- `PLAN.md` y `PLAN_PRICING_CONVENTION.md`: planes ya ejecutados. Sirven para entender por qué algo es así; si difieren del código, vale el código.
+
+Si un cambio modifica algo que el README o el ROADMAP describen, actualizalos en el mismo PR.
+
+## Dónde va cada cosa
+
+| Carpeta | Qué contiene |
+|---|---|
+| `src/engine/` | Cálculos financieros puros: sin red, sin React y con tests |
+| `src/lib/` | Fuentes de datos, caché, guardado, calendario y formato |
+| `src/app/api/` | Rutas livianas que traen datos; la cuenta se hace en `engine` |
+| `src/components/` | Pantallas. La vista Macro está en `components/macro/`, una tarjeta por archivo |
+| `src/data/` | Catálogos y valores de respaldo, con fecha y fuente |
+| `scripts/` | Altas de catálogo, REM y backfill del histórico |
+
+## Reglas de datos y cálculo
+
+- **No inventes datos.** Todo dato lleva fuente y fecha. Si falta, se muestra "sin dato" o "sin verificar", o el último valor guardado con su fecha. Nunca un cero ni un valor de relleno.
+- **Una cuenta, un solo lugar.** Reusá el motor que ya existe: `arsCurveCalibration.ts` para la curva en pesos, `putHorizon.ts` para bonos con put, `yieldDisplay.ts` para las etiquetas de tasa. Dos versiones de la misma cuenta aparecen en pantalla como oportunidades falsas.
+- **Curvas en mid, señales a precios operables.** Las curvas se calibran siempre en mid. Una señal o estrategia compra al ask y vende al bid.
+- **Fechas de Buenos Aires.** Usá `getTodayBuenosAiresISO` y `calendarAR.ts` para hoy, T+1, feriados y rezagos; no la fecha del servidor.
+- **Flujos del catálogo:** cada 100 de valor nominal original y con fecha contractual. Los motores corren el pago al hábil siguiente.
+- **Si corregís flujos o cambiás una convención de tasa,** el histórico guardado queda con el criterio viejo. Sumá una revisión en `historyFlowFixes.ts` (`FLOWS_REVISION`) que lo corrija al leer. No reescribas lo guardado.
+- **Condiciones de un bono:** salen del prospecto, el aviso o la resolución, con el enlace. Si solo hay prensa, aclaralo.
+- **Una serie macro nueva** se agrega en `src/data/macro/catalog.ts`; la descarga, el guardado, la tabla y el buscador la toman de ahí.
+
+Cuatro tests cuidan estas reglas. Si uno falla, buscá la causa; cambiar una tolerancia o un valor esperado se justifica en el PR.
+
+- `marketConsistency.test.ts`: en un mercado sin arbitrajes, ningún bono aparece barato ni caro.
+- `cierre1816.test.ts`: con los precios del 18/12/2026, las tasas coinciden con las que publica 1816.
+- `catalogIntegrity.test.ts`: los catálogos están completos y son coherentes.
+- `obsidianThemeGuard.test.ts`: los componentes no usan colores claros fijos.
+
+## Fuentes externas
+
+- Se consultan desde el servidor, con caché, tiempo máximo de espera y respaldo. Las rutas públicas llevan límite por IP (`rateLimit.ts`).
+- **IOL:** las credenciales permiten operar la cuenta. `iolClient.ts` solo hace login y consultas de precios; no amplíes la lista de rutas permitidas a nada que opere o lea saldos.
+- Las claves van solo como variables de entorno. En el código, los PR y los mensajes se nombra la variable, nunca su valor.
+- Los módulos con `process.env` de claves no se importan desde componentes de cliente.
+
+## Pantallas
+
+- Un solo tema, Obsidiana. Usá las variables de `globals.css` (`--surface-*`, `--ink-*`, `--signal-*`), no colores fijos.
+- Números y fechas con `src/lib/format.ts`.
+- Mirá cada cambio visual en el navegador, en escritorio (1440 px) y celular (390 px), con las fuentes respondiendo y caídas.
+
+## Antes de dar algo por terminado
+
+```bash
+npx vitest run --shard=1/2          # las dos mitades se pueden correr a la vez
+npx vitest run --shard=2/2
+npx next typegen && npx tsc --noEmit
+npm run lint
+npm run catalog:validate            # si tocaste src/data
+npm run build
+```
+
+El CI corre tests, tipos, lint y build. No saltees ni desactives tests para que dé verde.
+
+En un contenedor con proxy, Node necesita `NODE_USE_ENV_PROXY=1` para salir a la red (`NODE_USE_ENV_PROXY=1 npm run dev`). Si una fuente está bloqueada, la app usa su respaldo y lo avisa: decí en el PR qué no pudiste ver en vivo.
+
+## Ramas y PR
+
+- Más de una persona trabaja en este repo a la vez. Antes de empezar, traé `main` y mirá los PR abiertos.
+- Una rama por tarea, desde `main` al día. Nunca se pushea directo a `main`.
+- Se mergea solo si quien pidió el trabajo lo pide, y con el CI en verde.
+- Commits: `Área: qué cambia`, por ejemplo `Tasa fija: TY30P medido al put de mayo de 2027`.
+- La descripción del PR dice qué cambia, qué hay que tener en cuenta (límites y lo que no se pudo probar) y cómo se verificó, con números.
+
+## Tareas con fecha
+
+| Cuándo | Qué |
+|---|---|
+| Primeros días del mes | Cargar el REM nuevo (`npm run rem:update`). `rem:check` avisa a los 45 días |
+| Antes de sacar del catálogo un cupón ya pagado | Guardar la historia: `npm run history:backfill`, y después con `-- --write`. Sin ese flujo, las TIR anteriores no se pueden recalcular |
+| Después de cada licitación del Tesoro | Actualizar `treasury_auctions.json` y dar de alta los bonos nuevos (`npm run catalog:add`) |
+| Al cambiar una calificación soberana | Actualizar `em_comparables.json` con fuente y fecha |
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
