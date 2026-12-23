@@ -1,11 +1,13 @@
 import { MACRO_CATALOG, MACRO_FILES, type MacroCatalogEntry } from "@/data/macro/catalog";
-import { FILE_PARSERS, type FileSeries } from "@/lib/macro/sources/files/parsers";
+import { EXCHANGE_BALANCE_SHEET, FILE_PARSERS, parseExchangeBalance, type FileSeries } from "@/lib/macro/sources/files/parsers";
+import { fetchRemoteXlsxSheet } from "@/lib/macro/sources/files/remoteXlsx";
 import { fetchReservesTemplates } from "@/lib/macro/sources/reservesTemplates";
 import { fetchFromSource, SourceError, type SourceBreaker } from "@/lib/macro/sources/sourceFetch";
 import type { MacroFileId, MacroPoint } from "@/types/macro";
 
 /**
- * Archivos con muchas series: se bajan enteros y pesan hasta 1,7 MB. Cada descarga trae una marca
+ * Archivos con muchas series: se bajan enteros y pesan hasta 3,7 MB. Del balance cambiario, que pesa
+ * 18 MB, se baja sólo la hoja que se usa. Cada descarga trae una marca
  * que identifica esa versión; la próxima vez se manda la marca y, si el archivo no cambió, el
  * servidor contesta "sin cambios" sin volver a mandarlo.
  */
@@ -33,6 +35,21 @@ export async function fetchMacroFile(id: MacroFileId, breaker: SourceBreaker, kn
   if (id === "bcra-planilla") return fetchReservesTemplates(breaker, knownTag);
   const source = HOST_NAME[fileHost(id)];
   const etag = knownTag?.startsWith(`${PARSER_VERSION}|`) ? knownTag.slice(PARSER_VERSION.length + 1) : null;
+  const tagOf = (value: string | null) => (value ? `${PARSER_VERSION}|${value}` : null);
+  /** Un archivo que llegó y no se puede leer es un cambio de formato, no una caída. */
+  const unreadable = (err: unknown): SourceError => {
+    if (err instanceof SourceError) return err;
+    console.warn(`[macro] ${MACRO_FILES[id].name}:`, String(err));
+    return new SourceError(`${source} cambió el formato del archivo`, false);
+  };
+  if (id === "bcra-cambios") {
+    try {
+      const sheet = await fetchRemoteXlsxSheet(MACRO_FILES[id].url, EXCHANGE_BALANCE_SHEET, source, breaker, { etag, timeoutMs: TIMEOUT_MS });
+      return sheet === "sin cambios" ? sheet : { series: parseExchangeBalance(sheet.grid), tag: tagOf(sheet.etag) };
+    } catch (err) {
+      throw unreadable(err);
+    }
+  }
   return fetchFromSource<MacroFileAnswer>(
     MACRO_FILES[id].url,
     source,
@@ -44,15 +61,11 @@ export async function fetchMacroFile(id: MacroFileId, breaker: SourceBreaker, kn
       const body = Buffer.from(await res.arrayBuffer());
       const isPage = (res.headers.get("content-type") ?? "").includes("text/html") || /^\s*<(!doctype|html)/i.test(body.toString("latin1", 0, 64));
       if (isPage) throw new SourceError(`${source} no tiene el archivo donde lo publica siempre`, false);
-      let series: FileSeries;
       try {
-        series = FILE_PARSERS[id](body);
+        return { series: FILE_PARSERS[id](body), tag: tagOf(res.headers.get("etag")) };
       } catch (err) {
-        console.warn(`[macro] ${MACRO_FILES[id].name}:`, String(err));
-        throw new SourceError(`${source} cambió el formato del archivo`, false);
+        throw unreadable(err);
       }
-      const newTag = res.headers.get("etag");
-      return { series, tag: newTag ? `${PARSER_VERSION}|${newTag}` : null };
     },
     TIMEOUT_MS
   );

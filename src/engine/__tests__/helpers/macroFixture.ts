@@ -1,6 +1,7 @@
 import daily from "../fixtures/macro_2026-12-22.json";
 import monthly from "../fixtures/macro_mensual_2026-12-22.json";
 import { MACRO_CATALOG, type MacroSeriesId } from "@/data/macro/catalog";
+import { parsedFileFixtures } from "@/lib/__tests__/helpers/macroFixtures";
 import { savedTemplateSeries } from "@/lib/macro/sources/reservesTemplates";
 import type { MacroPoint } from "@/types/macro";
 
@@ -14,14 +15,15 @@ const pointsOf = ({ dates, values }: Fixture, id: string): MacroPoint[] | undefi
 
 /**
  * Series reales al 22/12/2026 a la noche: las diarias, y las mensuales que salen de los archivos del
- * INDEC, del REM y de las planillas de reservas. Las que no van al tablero quedan vacías.
+ * INDEC, del BCRA y de las planillas de reservas. Las que no van al tablero quedan vacías.
  */
 export function loadMacroSeries(): Record<MacroSeriesId, MacroPoint[]> {
   const templates = savedTemplateSeries();
+  const files = parsedFileFixtures();
   return Object.fromEntries(
     MACRO_CATALOG.map(({ id, source, sourceKey }) => [
       id,
-      (source === "bcra-planilla" ? templates.get(sourceKey) : (pointsOf(monthly, id) ?? pointsOf(daily, id))) ?? [],
+      (source === "bcra-planilla" ? templates.get(sourceKey) : (pointsOf(monthly, id) ?? pointsOf(daily, id) ?? files[source]?.get(sourceKey))) ?? [],
     ])
   ) as Record<MacroSeriesId, MacroPoint[]>;
 }

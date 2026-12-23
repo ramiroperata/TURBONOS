@@ -1,3 +1,4 @@
+import { endOfMonthISO } from "@/engine/macro/months";
 import type { MacroPoint } from "@/types/macro";
 
 /** Último punto con fecha ≤ `dateISO`. */
@@ -45,4 +46,30 @@ export function oneYearBefore(dateISO: string): string {
   const year = Number(dateISO.slice(0, 4)) - 1;
   const rest = dateISO.slice(4);
   return rest === "-02-29" ? `${year}-02-28` : `${year}${rest}`;
+}
+
+/** Promedio de cada mes, con la fecha del último día. */
+export function monthlyAverages(points: readonly MacroPoint[]): MacroPoint[] {
+  const months = new Map<string, { sum: number; days: number }>();
+  for (const [date, value] of points) {
+    const month = months.get(date.slice(0, 7)) ?? { sum: 0, days: 0 };
+    months.set(date.slice(0, 7), { sum: month.sum + value, days: month.days + 1 });
+  }
+  return [...months].map(([month, { sum, days }]) => [endOfMonthISO(month), sum / days]);
+}
+
+/** Desde `fromISO`: qué porcentaje de los datos de los últimos `years` años es igual o menor al de cada fecha. */
+export function rollingPercentile(points: readonly MacroPoint[], years: number, fromISO: string): MacroPoint[] {
+  const out: MacroPoint[] = [];
+  let start = 0;
+  points.forEach(([date, value], i) => {
+    const windowStart = `${Number(date.slice(0, 4)) - years}${date.slice(4)}`;
+    while (points[start][0] < windowStart) start += 1;
+    // Sin la ventana completa, el porcentaje no es de esos años.
+    if (date < fromISO || points[0][0] > windowStart) return;
+    let below = 0;
+    for (let j = start; j <= i; j++) if (points[j][1] <= value) below += 1;
+    out.push([date, (below / (i - start + 1)) * 100]);
+  });
+  return out;
 }
