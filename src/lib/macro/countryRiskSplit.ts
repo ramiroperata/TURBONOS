@@ -22,8 +22,11 @@ let lastGood: RiskSplit | null = null;
 export async function loadRiskSplit(): Promise<RiskSplitResponse> {
   const desde = `${shiftMonth(getTodayBuenosAiresISO().slice(0, 7), -HISTORY_MONTHS)}-01`;
   try {
-    const [embi, spread] = await Promise.all([fetchIndexPoints("riesgo-pais", embiBreaker, desde), fetchEmergingSpread(spreadBreaker, desde)]);
-    const split = splitCountryRisk(embi, spread);
+    // Espera a los dos aunque uno falle: Vercel congela lo que queda a medias, y después parece una caída.
+    const [embi, spread] = await Promise.allSettled([fetchIndexPoints("riesgo-pais", embiBreaker, desde), fetchEmergingSpread(spreadBreaker, desde)]);
+    if (embi.status === "rejected") throw embi.reason;
+    if (spread.status === "rejected") throw spread.reason;
+    const split = splitCountryRisk(embi.value, spread.value);
     if (!split) return { split: lastGood, error: "Faltan semanas de datos para separar el riesgo país." };
     lastGood = split;
     return { split, error: null };
