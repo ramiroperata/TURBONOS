@@ -800,7 +800,7 @@ function cerFallbackAnchor(
 }
 
 /** IPC de un mes: el conocido si es anterior al sendero del escenario; si no, el del escenario. */
-function ipcForMonth(month: string, rem: RemDefaults, scenario: ScenarioAssumptions): number {
+export function ipcForMonth(month: string, rem: RemDefaults, scenario: ScenarioAssumptions): number {
   const first = scenario.monthly[0]?.month;
   const known = first !== undefined && month < first ? rem.ipcByMonth?.[month] : undefined;
   return known ?? getMacroForMonth(month, scenario).inflationMonthlyPct;
