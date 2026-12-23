@@ -12,7 +12,6 @@ import dynamic from "next/dynamic";
 import {
   Activity,
   BarChart3,
-  Calendar,
   CalendarClock,
   ChevronLeft,
   ChevronRight,
@@ -136,7 +135,7 @@ import {
   toggleFavorite,
   upsertPortfolioPosition,
 } from "@/lib/storage";
-import { formatDateAR, formatTimeAR } from "@/lib/format";
+import { formatTimeAR } from "@/lib/format";
 import { CopyCatalogTemplateButton } from "./CopyCatalogTemplateButton";
 import { GlobalScenarioPanel } from "./GlobalScenarioPanel";
 import { ValuationTable } from "./ValuationTable";
@@ -155,6 +154,7 @@ import type { PrimaryAuctionContext } from "@/engine/primaryAuctionEngine";
 import { VolumeView } from "./VolumeView";
 import { PortfolioView } from "./PortfolioView";
 import { AlertsDrawer } from "./AlertsDrawer";
+import { SettlementChip } from "./SettlementChip";
 import type { AlertMarketMetrics } from "@/engine/alertsEngine";
 import { CommandPalette } from "./CommandPalette";
 import { SettingsModal } from "./SettingsModal";
@@ -298,9 +298,15 @@ export function TurbonosApp({
     readExecutionPricingMode,
     getServerExecutionPricingMode
   );
-  const valuationDateISO = useSyncExternalStore(
+  const todayISO = useSyncExternalStore(
     subscribeNoop,
     () => getTodayBuenosAiresISO(),
+    () => initialValuationDateISO
+  );
+  // Las tasas van con la rueda de los precios: el cierre de ayer liquida en su T+1, no en el de hoy.
+  const valuationDateISO = useSyncExternalStore(
+    subscribeNoop,
+    () => getLatestSessionISO(new Date()),
     () => initialValuationDateISO
   );
   // Rueda abierta / cerrada: se reevalúa en cada render (los precios se refrescan por polling).
@@ -308,11 +314,6 @@ export function TurbonosApp({
     subscribeNoop,
     () => getMarketSessionAR(new Date()),
     getServerMarketSession
-  );
-  const priceSessionISO = useSyncExternalStore(
-    subscribeNoop,
-    () => getLatestSessionISO(new Date()),
-    () => initialValuationDateISO
   );
 
   const uiPrefs = useMemo(() => parseUiPrefs(rawUiPrefs), [rawUiPrefs]);
@@ -472,8 +473,8 @@ export function TurbonosApp({
     [remDefaults, macroData, valuationDateISO]
   );
   const remStaleness = useMemo(
-    () => assessRemStaleness(remDefaults, valuationDateISO),
-    [remDefaults, valuationDateISO]
+    () => assessRemStaleness(remDefaults, todayISO),
+    [remDefaults, todayISO]
   );
 
   const overridesByTicker = useMemo(
@@ -1676,13 +1677,7 @@ export function TurbonosApp({
                   <Search className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">⌘K</span>
                 </button>
-                <div className="hidden items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-muted)] md:flex">
-                  <Calendar className="h-3.5 w-3.5" />
-                  <span>T+1</span>
-                  <span className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
-                    {formatDateAR(settlementDateISO)}
-                  </span>
-                </div>
+                <SettlementChip valuationDateISO={valuationDateISO} todayISO={todayISO} className="md:flex" />
                 {alertsBell}
                 {feedStatusBadge}
               </div>
@@ -1780,13 +1775,7 @@ export function TurbonosApp({
                     ⌘K
                   </kbd>
                 </button>
-                <div className="hidden items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-muted)] 2xl:flex">
-                  <Calendar className="h-3.5 w-3.5" />
-                  <span>T+1</span>
-                  <span className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
-                    {formatDateAR(settlementDateISO)}
-                  </span>
-                </div>
+                <SettlementChip valuationDateISO={valuationDateISO} todayISO={todayISO} className="2xl:flex" />
                 {alertsBell}
                 {feedStatusBadge}
                 <button
@@ -1944,7 +1933,7 @@ export function TurbonosApp({
             />
           ) : workspaceView === "MACRO" ? (
             <MacroView
-              todayISO={valuationDateISO}
+              todayISO={todayISO}
               futures={rofexData.futures}
               futuresDate={rofexData.futuresDate}
               futuresOrigin={
@@ -1957,7 +1946,7 @@ export function TurbonosApp({
               publishedRisk={publishedRisk}
               fx={liveFx}
               marketHistory={historyData?.marketSeries ?? NO_MARKET_HISTORY}
-              session={{ date: priceSessionISO, open: marketSession === "OPEN" }}
+              session={{ date: valuationDateISO, open: marketSession === "OPEN" }}
               fixedCurve={fixedCurve}
               settlementISO={settlementDateISO}
               bonds={macroBonds}

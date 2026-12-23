@@ -10,7 +10,7 @@ import {
 import { mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
 import { usePolledJson } from "@/lib/usePolledJson";
 import { useScenarioPipeline } from "@/lib/useScenarioPipeline";
-import { getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
+import { getLatestSessionISO, getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
 import rofexDefaultsData from "@/data/rofex_defaults.json";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -18,7 +18,6 @@ import {
   ArrowDownRight,
   ArrowLeft,
   ArrowUpRight,
-  Calendar,
   RefreshCw,
   Star,
 } from "lucide-react";
@@ -41,7 +40,6 @@ import type {
 } from "@/types/turbonos";
 import {
   applyLiveMacroAnchor,
-  getSettlementDateTPlus1,
   getTodayBuenosAiresISO,
   valuateCatalog,
 } from "@/engine/dcfEngine";
@@ -76,6 +74,7 @@ import { BondTypeBadge, SourceBadge } from "./Badges";
 import { BondCalculatorPanel } from "./BondCalculatorPanel";
 import { CouponCutBadge, CouponCutCard } from "./CouponCut";
 import { BondOverridesAndFlows } from "./BondOverridesAndFlows";
+import { SettlementChip } from "./SettlementChip";
 import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
 
 interface BondDetailPageClientProps {
@@ -128,9 +127,14 @@ export function BondDetailPageClient({
     readPriceMode,
     getServerPriceMode
   );
-  const valuationDateISO = useSyncExternalStore(
+  const todayISO = useSyncExternalStore(
     subscribeNoop,
     () => getTodayBuenosAiresISO(),
+    () => initialValuationDateISO
+  );
+  const valuationDateISO = useSyncExternalStore(
+    subscribeNoop,
+    () => getLatestSessionISO(new Date()),
     () => initialValuationDateISO
   );
 
@@ -200,11 +204,6 @@ export function BondDetailPageClient({
   const favorites = useMemo(
     () => new Set(parseFavorites(rawFavorites)),
     [rawFavorites]
-  );
-
-  const settlementDateISO = useMemo(
-    () => getSettlementDateTPlus1(valuationDateISO),
-    [valuationDateISO]
   );
 
   // Precios: polling ordenado (sin superposición; una respuesta vieja no pisa una nueva).
@@ -487,13 +486,7 @@ export function BondDetailPageClient({
               ))}
             </div>
 
-            <div className="hidden items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-secondary)] md:flex">
-              <Calendar className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
-              <span className="text-[var(--ink-muted)]">T+1</span>
-              <span className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
-                {formatDateAR(settlementDateISO)}
-              </span>
-            </div>
+            <SettlementChip valuationDateISO={valuationDateISO} todayISO={todayISO} className="md:flex" />
 
             <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-xs">
               <span

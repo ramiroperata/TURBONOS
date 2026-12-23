@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import remDefaultsData from "@/data/rem_defaults.json";
-import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
+import { getLatestSessionISO } from "@/lib/calendarAR";
 import type {
   BondCatalogItem,
   BondsCatalogFile,
@@ -78,7 +78,7 @@ export default async function BondDetailPage({
       initialSpecies={match.initialSpecies}
       remDefaults={remDefaults}
       catalog={catalogFile.bonds}
-      initialValuationDateISO={getTodayBuenosAiresISO()}
+      initialValuationDateISO={getLatestSessionISO(new Date())}
     />
   );
 }

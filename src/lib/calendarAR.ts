@@ -510,7 +510,11 @@ export function getMarketSessionAR(now: Date): MarketSessionAR {
   return minutes >= MARKET_OPEN_MINUTES_AR && minutes < MARKET_CLOSE_MINUTES_AR ? "OPEN" : "CLOSED";
 }
 
-/** Rueda a la que corresponden los últimos precios: hoy desde que abre; antes, la hábil anterior. */
+/**
+ * Rueda a la que corresponden los últimos precios: hoy desde que abre; antes, la hábil anterior.
+ * Es la fecha de valuación: con la de hoy, el cierre de ayer se descontaría desde el T+1 de hoy
+ * y las tasas cortas darían de más hasta la apertura.
+ */
 export function getLatestSessionISO(now: Date): string {
   const ba = new Date(now.getTime() - 3 * 60 * 60 * 1000);
   const iso = ba.toISOString().slice(0, 10);
