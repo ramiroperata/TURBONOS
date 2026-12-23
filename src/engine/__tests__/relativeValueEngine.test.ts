@@ -276,12 +276,12 @@ describe("par CER TX28 − DICP en TIR real", () => {
 
   it("no recalcula precios de TX28 anteriores al último corte", () => {
     const from = catalogFlowsValidFrom(TX28)!;
-    expect(from).toBe("2026-11-10");
+    expect(from).toBe("2026-11-11"); // el 9 y el 10 fueron feriado
     // TX28 todavía cotizaba con la amortización del 9/11 (~1.820) hasta el 4/11.
     for (const [date, price] of [
       ["2026-11-04", 1823],
       ["2026-11-05", 1424],
-      ["2026-11-09", 1428],
+      ["2026-11-06", 1428],
     ] as const) {
       expect(cerRealYieldAtDate(TX28, date, price, cerByDate)).toBeNull();
     }

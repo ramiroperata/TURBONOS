@@ -130,13 +130,13 @@ describe("calendarAR — equivalencia con la implementación date-fns", () => {
 });
 
 describe("calendarAR · tabla fija 2022–2030", () => {
-  it("la tabla congelada no cambia (cantidad y huella SHA-256)", () => {
+  it("la tabla no cambia sin querer (cantidad y huella SHA-256)", () => {
     const sorted = [...ARG_HOLIDAYS_SET].sort();
-    expect(sorted).toHaveLength(172);
+    expect(sorted).toHaveLength(183);
     expect(sorted[0]).toBe("2022-01-01");
     expect(sorted[sorted.length - 1]).toBe("2030-12-31");
     expect(createHash("sha256").update(sorted.join(",")).digest("hex")).toBe(
-      "35160dfcc2b10f2d3cb963b9d04a891813139c4f00ef3958193c73a5ec8db0bc"
+      "7f2b791e3ad377316b2004724c7f07743914db13580d63b7a6214a1b24d79d47"
     );
   });
 
@@ -187,6 +187,21 @@ describe("calendarAR · Pascua (Butcher-Meeus)", () => {
     }
   });
 
+  it("el Jueves Santo no es hábil en ningún año: tabla y generador", () => {
+    for (let year = 2022; year <= 2046; year++) {
+      const easter = Date.parse(`${easterSundayISO(year)}T00:00:00Z`);
+      const thursday = new Date(easter - 3 * 86_400_000).toISOString().slice(0, 10);
+      expect(isArgBusinessDay(thursday), thursday).toBe(false);
+    }
+    // 2027: el 24/3 es feriado, así que lo operado el martes 23 liquida el lunes 29.
+    expect(addArgBusinessDays("2027-03-23", 1)).toBe("2027-03-29");
+  });
+
+  it("los feriados de noviembre de 2026 por la visita del Papa", () => {
+    // BYMA: lo operado el viernes 6 liquidó el miércoles 11.
+    expect(addArgBusinessDays("2026-11-06", 1)).toBe("2026-11-11");
+  });
+
   it("genera Carnaval y Viernes Santo desde 2031", () => {
     const y2031 = getHolidaysForYear(2031);
     expect(y2031.has("2031-02-24")).toBe(true);
@@ -231,8 +246,8 @@ describe("calendarAR · trasladables (art. 6 Ley 27.399)", () => {
     }
     expect(y.has("2036-12-24")).toBe(true);
     expect(y.has("2036-12-31")).toBe(true);
-    // 9 inamovibles + 3 religiosos + 4 trasladables + 2 asuetos, sin puentes turísticos.
-    expect(y.size).toBe(18);
+    // 9 inamovibles + 4 religiosos + 4 trasladables + 2 asuetos, sin puentes turísticos.
+    expect(y.size).toBe(19);
   });
 
   it("los asuetos de fin de año mantienen la continuidad con la tabla 2022–2030", () => {

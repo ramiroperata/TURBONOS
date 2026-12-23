@@ -2,8 +2,12 @@ import { addDays, format, parseISO } from "date-fns";
 
 /**
  * Feriados nacionales, trasladables, puentes turísticos y asuetos bancarios/BYMA
- * de la República Argentina (2022–2030). Tabla congelada: benchmarks y series
- * históricas dependen de ella. Desde 2031 ver getHolidaysForYear.
+ * de la República Argentina (2022–2030). De ella dependen los rezagos del CER y la
+ * liquidación: un cambio va con su fuente y con la huella nueva en el test. Desde 2031 ver
+ * getHolidaysForYear.
+ *
+ * El Jueves Santo no es feriado de la Ley 27.399, pero no hay bancos ni mercado (listado de
+ * feriados bancarios del BCRA) y el Tesoro no lo cuenta en los 10 días hábiles del CER.
  * Formato ISO: YYYY-MM-DD.
  */
 export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
@@ -13,6 +17,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2022-03-01",
   "2022-03-24",
   "2022-04-02",
+  "2022-04-14", // Jueves Santo
   "2022-04-15",
   "2022-05-01",
   "2022-05-18",
@@ -21,6 +26,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2022-06-20",
   "2022-07-09",
   "2022-08-15",
+  "2022-09-02", // Feriado nacional (Decreto 573/2022)
   "2022-10-07",
   "2022-10-10",
   "2022-11-21",
@@ -36,6 +42,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2023-02-21",
   "2023-03-24",
   "2023-04-02",
+  "2023-04-06", // Jueves Santo
   "2023-04-07",
   "2023-05-01",
   "2023-05-25",
@@ -57,6 +64,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2024-02-12",
   "2024-02-13",
   "2024-03-24",
+  "2024-03-28", // Jueves Santo
   "2024-03-29",
   "2024-04-01",
   "2024-04-02",
@@ -80,6 +88,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2025-03-04",
   "2025-03-24",
   "2025-04-02",
+  "2025-04-17", // Jueves Santo
   "2025-04-18",
   "2025-05-01",
   "2025-05-02",
@@ -112,6 +121,8 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2026-07-10",
   "2026-08-17",
   "2026-10-12",
+  "2026-11-09", // Visita del Papa: feriado nacional el 9 y bancario el 10 (BCRA, Com. A 8487)
+  "2026-11-10",
   "2026-11-23",
   "2026-12-07",
   "2026-12-08",
@@ -124,6 +135,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2027-02-08",
   "2027-02-09",
   "2027-03-24",
+  "2027-03-25", // Jueves Santo
   "2027-03-26",
   "2027-04-02",
   "2027-05-01",
@@ -144,6 +156,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2028-02-29",
   "2028-03-24",
   "2028-04-02",
+  "2028-04-13", // Jueves Santo
   "2028-04-14",
   "2028-05-01",
   "2028-05-25",
@@ -163,6 +176,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2029-02-12",
   "2029-02-13",
   "2029-03-24",
+  "2029-03-29", // Jueves Santo
   "2029-03-30",
   "2029-04-02",
   "2029-05-01",
@@ -184,6 +198,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2030-03-05",
   "2030-03-24",
   "2030-04-02",
+  "2030-04-18", // Jueves Santo
   "2030-04-19",
   "2030-05-01",
   "2030-05-25",
@@ -254,6 +269,7 @@ const HOLIDAY_DAY_NUMS: ReadonlySet<number> = new Set(
 // - Trasladables (art. 6): 17/6, 17/8, 12/10 y 20/11. Martes y miércoles pasan al lunes
 //   anterior; jueves y viernes, al lunes siguiente; sábado y domingo no se trasladan.
 //
+// - Jueves Santo (Pascua − 3): día no laborable, sin bancos ni mercado.
 // - Asuetos bancarios/bursátiles fijos: 24/12 y 31/12. No son feriados de la ley, pero
 //   el BCRA y BYMA los declaran inhábiles todos los años (están en toda la tabla
 //   2022–2030); asumirlos mantiene la continuidad de los lags de 10 hábiles y de las
@@ -308,6 +324,7 @@ function generateHolidaysForYear(year: number): Set<string> {
   const easter = isoToDayNum(easterSundayISO(year));
   out.add(dayNumToIso(easter - 48)); // lunes de Carnaval
   out.add(dayNumToIso(easter - 47)); // martes de Carnaval
+  out.add(dayNumToIso(easter - 3)); // Jueves Santo
   out.add(dayNumToIso(easter - 2)); // Viernes Santo
   for (const mmdd of TRASLADABLES_MMDD) out.add(applyTrasladoLey27399(`${year}-${mmdd}`));
   for (const mmdd of ASUETOS_BANCARIOS_MMDD) out.add(`${year}-${mmdd}`);

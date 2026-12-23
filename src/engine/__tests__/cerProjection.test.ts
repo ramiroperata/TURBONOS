@@ -211,7 +211,7 @@ describe("projectCerIndex — escalón 16→15 para fechas futuras", () => {
 });
 
 describe("lag de 10 hábiles con feriados que cruza el día 16", () => {
-  // Pago 31/03/2027: con feriados (24/3 y Viernes Santo 26/3) la referencia cae el 15/03
+  // Pago 31/03/2027: con feriados (24/3, Jueves Santo 25/3 y Viernes Santo 26/3) la referencia cae el 12/03
   // (período de febrero, IPC de enero); contando solo fines de semana caería el 17/03.
   const bond: BondCatalogItem = {
     ...getBond("X29E7"),
@@ -224,9 +224,30 @@ describe("lag de 10 hábiles con feriados que cruza el día 16", () => {
 
   it("la fecha de referencia es pago − 10 hábiles argentinos", () => {
     const ref = cerReferenceDate("2027-03-31");
-    expect(ref).toBe("2027-03-15");
+    expect(ref).toBe("2027-03-12");
     expect(isArgBusinessDay(ref)).toBe(true);
     expect(countArgBusinessDays(ref, "2027-03-31")).toBe(10);
+  });
+
+  /**
+   * Reaperturas que liquidaron después de Semana Santa: con el precio y la tasa que publicó la
+   * Secretaría de Finanzas se despeja el CER que usó. CER: BCRA, serie 30.
+   * 24/04/2025: argentina.gob.ar/noticias/resultado-de-la-licitacion-de-lecap-boncap-boncer-y-lelink-0
+   * 11/04/2024: argentina.gob.ar/noticias/resultado-de-la-licitacion-de-lecap-bono-dolar-linked-y-boncer
+   */
+  it.each([
+    { tk: "TZXM7", settle: "2025-04-28", maturity: "2027-03-31", price: 128.66, base: 361.3176, ref: "2025-04-10", cer: 558.3238, cerIfBusiness: 558.7511, rate: 9.98, compound: true },
+    { tk: "TZXD5", settle: "2024-04-15", maturity: "2025-12-15", price: 147, base: 271.0476, ref: "2024-03-26", cer: 310.0441, cerIfBusiness: 311.2866, rate: -13.31, compound: false },
+  ])("el Tesoro no contó el Jueves Santo en el CER de $tk que liquidó el $settle", ({ settle, maturity, price, base, ref, cer, cerIfBusiness, rate, compound }) => {
+    expect(cerReferenceDate(settle)).toBe(ref);
+    const years = diffCalendarDays(settle, maturity) / 365;
+    // En 2024 publicaba la TNA simple; en 2025, la TIREA.
+    const rateWith = (index: number) => {
+      const growth = (100 * index) / base / price;
+      return 100 * (compound ? Math.pow(growth, 1 / years) - 1 : (growth - 1) / years);
+    };
+    expect(Math.abs(rateWith(cer) - rate)).toBeLessThan(0.02);
+    expect(Math.abs(rateWith(cerIfBusiness) - rate)).toBeGreaterThan(0.05);
   });
 
   it("el flujo proyecta con el período de febrero (IPC enero) y expone la auditoría", () => {
@@ -247,11 +268,12 @@ describe("lag de 10 hábiles con feriados que cruza el día 16", () => {
       valuationDateISO: "2026-12-18",
     });
     const flow = val.projectedFlows[0];
-    expect(flow.cerRefDate).toBe("2027-03-15");
+    expect(flow.cerRefDate).toBe("2027-03-12");
     expect(flow.cerSource).toBe("PROJECTED_16_15");
-    // (15/01, 15/02] capitaliza dic (2%) y (15/02, 15/03] capitaliza ene (5%) completos.
-    expect(flow.cerValue).toBeCloseTo(900 * 1.02 * 1.05, 8);
-    expect(flow.nominalAmount).toBeCloseTo(100 * ((900 * 1.02 * 1.05) / 800), 8);
+    // (15/01, 15/02] capitaliza dic (2%) completo y (15/02, 12/03], 25 de los 28 días de ene (5%).
+    const cer = 900 * 1.02 * Math.pow(1.05, 25 / 28);
+    expect(flow.cerValue).toBeCloseTo(cer, 8);
+    expect(flow.nominalAmount).toBeCloseTo((100 * cer) / 800, 8);
     expect(flow.projectionDetail).toContain("proy. 16→15");
   });
 
