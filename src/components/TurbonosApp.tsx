@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import dynamic from "next/dynamic";
 import {
   Activity,
   BarChart3,
@@ -16,6 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
+  Landmark,
   LayoutPanelLeft,
   PanelTop,
   RefreshCw,
@@ -142,6 +144,8 @@ import { UpsideComparisonChart } from "./Charts";
 import { DailyHeatmapPanel, MarketPulseBar } from "./MarketPulseBar";
 import { FamilyMonitorView } from "./FamilyMonitorView";
 import { StrategiesView, type StrategyTab } from "./StrategiesView";
+import type { MacroFocus } from "./macro/MacroView";
+import { MacroSkeleton } from "./macro/MacroSkeleton";
 import { MaturitiesView } from "./MaturitiesView";
 import type { PrimaryAuctionContext } from "@/engine/primaryAuctionEngine";
 import { VolumeView } from "./VolumeView";
@@ -159,6 +163,12 @@ import {
   type CurveFamilyKey,
 } from "@/engine/curveSimulator";
 
+/** Se baja recién al abrir la vista: la portada no carga código que no usa. */
+const MacroView = dynamic(() => import("./macro/MacroView").then((m) => m.MacroView), {
+  ssr: false,
+  loading: () => <MacroSkeleton />,
+});
+
 interface TurbonosAppProps {
   remDefaults: RemDefaults;
   catalog: BondCatalogItem[];
@@ -167,6 +177,7 @@ interface TurbonosAppProps {
 
 type WorkspaceView =
   | "MONITOR"
+  | "MACRO"
   | "STRATEGIES"
   | "MATURITIES"
   | "VOLUME"
@@ -295,6 +306,7 @@ export function TurbonosApp({
   const [layoutBCurve, setLayoutBCurve] = useState<CurveFamilyKey>("SOBERANOS");
   const [strategySubTab, setStrategySubTab] = useState<StrategyTab>("signals");
   const [isCmdkOpen, setIsCmdkOpen] = useState(false);
+  const [macroFocus, setMacroFocus] = useState<MacroFocus | null>(null);
   const [isAlertsOpen, setIsAlertsOpen] = useState(false);
   const [alertPrefill, setAlertPrefill] = useState<{ ticker: string | null; nonce: number }>({
     ticker: null,
@@ -329,6 +341,7 @@ export function TurbonosApp({
   const navigateTo = useCallback(
     (view: WorkspaceView, family?: AppTab, strat?: StrategyTab) => {
       setWorkspaceView(view);
+      setMacroFocus(null);
       if (family) setActiveTab(family);
       if (strat) setStrategySubTab(strat);
       try {
@@ -382,6 +395,7 @@ export function TurbonosApp({
         const strat = params.get("strat")?.toLowerCase();
         const validViews: WorkspaceView[] = [
           "MONITOR",
+          "MACRO",
           "STRATEGIES",
           "MATURITIES",
           "VOLUME",
@@ -1186,6 +1200,7 @@ export function TurbonosApp({
     badge?: number;
   }> = [
     { key: "MONITOR", label: "Monitoreo", short: "Mon", icon: Activity },
+    { key: "MACRO", label: "Macro", short: "Mac", icon: Landmark },
     { key: "STRATEGIES", label: "Estrategias", short: "Est", icon: Compass },
     { key: "MATURITIES", label: "Vencimientos", short: "Vto", icon: CalendarClock },
     { key: "VOLUME", label: "Operado", short: "Vol", icon: BarChart3 },
@@ -1226,11 +1241,13 @@ export function TurbonosApp({
       ? (NAV_TABS.find((t) => t.key === activeTab)?.label ?? "Monitoreo")
       : workspaceView === "STRATEGIES"
         ? `Estrategias · ${STRATEGY_RAIL_ITEMS.find((s) => s.key === strategySubTab)?.label ?? "Semáforo"}`
-        : workspaceView === "MATURITIES"
-          ? "Vencimientos y Licitaciones"
-          : workspaceView === "VOLUME"
-            ? "Volumen Operado"
-            : "Cartera";
+        : workspaceView === "MACRO"
+          ? "Macro"
+          : workspaceView === "MATURITIES"
+            ? "Vencimientos y Licitaciones"
+            : workspaceView === "VOLUME"
+              ? "Volumen Operado"
+              : "Cartera";
 
   const feedStatusBadge = (
     <div className="relative flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-xs">
@@ -1877,6 +1894,23 @@ export function TurbonosApp({
               onOpenSettings={() => setIsSettingsOpen(true)}
               onSelectBond={setSelectedTicker}
             />
+          ) : workspaceView === "MACRO" ? (
+            <MacroView
+              todayISO={valuationDateISO}
+              futures={rofexData.futures}
+              futuresDate={rofexData.futuresDate}
+              futuresOrigin={
+                rofexData.source === "matbarofex" ? "vivo" : rofexData === ROFEX_FALLBACK ? "cargando" : "respaldo"
+              }
+              marketInflation={marketImpliedCurves.meta.hasLiveMarketData ? marketImpliedCurves.monthly : null}
+              remInflation={effectiveRem.monthly}
+              overnightTna={
+                marketExtra && marketExtra.caucion.source !== "estimated" ? marketExtra.caucion.d1Tna : null
+              }
+              overnightSource={marketExtra?.caucion.source ?? null}
+              liveCountryRiskBps={countryRisk?.bps ?? null}
+              focus={macroFocus}
+            />
           ) : workspaceView === "MATURITIES" ? (
             <MaturitiesView
               analytics={maturitiesAnalytics}
@@ -2105,6 +2139,11 @@ export function TurbonosApp({
         }}
         onNavigateWorkspace={(view) => {
           navigateTo(view);
+          setIsCmdkOpen(false);
+        }}
+        onNavigateMacro={(target) => {
+          navigateTo("MACRO");
+          setMacroFocus({ target, nonce: Date.now() });
           setIsCmdkOpen(false);
         }}
         onChangeLayout={(layout) => {

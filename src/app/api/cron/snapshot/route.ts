@@ -20,6 +20,7 @@ import { captureCorporateSnapshot } from "@/lib/corporateHistory";
 import { getPrimaryYieldForBond } from "@/engine/historyEngine";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import { upsertDailySnapshot } from "@/lib/historyStore";
+import { captureMacro } from "@/lib/macro/captureMacro";
 import { resolvePriceFeed } from "@/lib/priceFeedResilience";
 import { fetchBymaQuotes, fetchData912Quotes, fetchData912Rows } from "@/lib/publicPriceFeeds";
 import type {
@@ -82,8 +83,9 @@ export async function GET(req: Request) {
     });
   }
 
-  // Se guardan aparte: ni las ONs frenan a los soberanos ni al revés.
+  // Se guardan aparte: ni las ONs ni las series macro frenan a los soberanos, ni al revés.
   const corporatesPromise = captureCorporateSnapshot(valuationDateISO, DATA912_OPTIONS);
+  const macroSeriesPromise = captureMacro();
 
   const [feed, [stocksRes, embiRes, caucionRes]] = await Promise.all([
     // BYMA entra solo si Data912 falló o respondió en parte.
@@ -120,7 +122,13 @@ export async function GET(req: Request) {
   if (!feed.ok) {
     console.error("[cron/snapshot] Rueda sin guardar:", feed.errors.join(" · "));
     return NextResponse.json(
-      { ok: false, error: "No live quotes available from Data912 or BYMA", details: feed.errors, corporates: await corporatesPromise },
+      {
+        ok: false,
+        error: "No live quotes available from Data912 or BYMA",
+        details: feed.errors,
+        corporates: await corporatesPromise,
+        macroSeries: await macroSeriesPromise,
+      },
       { status: 502 }
     );
   }
@@ -214,7 +222,11 @@ export async function GET(req: Request) {
     bonds,
   };
 
-  const [saved, corporates] = await Promise.all([upsertDailySnapshot(snapshot), corporatesPromise]);
+  const [saved, corporates, macroSeries] = await Promise.all([
+    upsertDailySnapshot(snapshot),
+    corporatesPromise,
+    macroSeriesPromise,
+  ]);
   if (!saved.persisted) {
     return NextResponse.json(
       {
@@ -225,6 +237,7 @@ export async function GET(req: Request) {
         coveragePct,
         macroSource: macro.source ?? "fallback",
         corporates,
+        macroSeries,
         ...saved,
       },
       { status: 503 }
@@ -239,6 +252,7 @@ export async function GET(req: Request) {
     coveragePct,
     macroSource: macro.source ?? "fallback",
     corporates,
+    macroSeries,
     ...saved,
   });
 }

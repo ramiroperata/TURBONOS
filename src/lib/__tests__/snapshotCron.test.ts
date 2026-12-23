@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/cron/snapshot/route";
 import catalogFile from "@/data/bonds_catalog.json";
+import { MACRO_CATALOG } from "@/data/macro/catalog";
 import { buildCaucionRates, parseCaucionRates } from "@/lib/caucionesData";
 import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
 
@@ -142,6 +143,13 @@ describe("/api/cron/snapshot", () => {
       const { status, body } = await get();
       expect(status).toBe(200);
       expect(body.corporates.ok).toBe(false);
+      expect(saved!.bonds[LETRA].price).toBe(110);
+    });
+
+    it("con el BCRA caído guarda igual los precios e informa qué series macro faltaron", async () => {
+      const { status, body } = await get();
+      expect(status).toBe(200);
+      expect(body.macroSeries).toMatchObject({ ok: false, liveSeries: 0, totalSeries: MACRO_CATALOG.length });
       expect(saved!.bonds[LETRA].price).toBe(110);
     });
 
