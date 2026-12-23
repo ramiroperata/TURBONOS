@@ -19,9 +19,11 @@ import {
 import { buildHistoryPayload, inferLastPaymentDate } from "@/engine/historyEngine";
 import { fetchLiveMacro } from "@/lib/bcraMacro";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
+import { buildFxHistory } from "@/lib/historyBackfill";
 import {
   mergeStoredWithBackfill,
   readStoredSnapshots,
+  storedCoversFx,
   storedCoversHistoryWindow,
 } from "@/lib/historyStore";
 import type {
@@ -213,6 +215,12 @@ async function buildBackfillSnapshots(
   return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** MEP y CCL de AL30 con los cierres de Data912, con la misma cuenta que llena la base. */
+async function fetchPublicFx(todayISO: string) {
+  const [ars, mep, cable] = await Promise.all(["AL30", "AL30D", "AL30C"].map(fetchBackfillSeries));
+  return buildFxHistory({ ars, mep, cable }, todayISO);
+}
+
 async function handleGet(req: Request) {
   const url = new URL(req.url);
   const rangeParam = url.searchParams.get("range");
@@ -287,9 +295,11 @@ async function handleGet(req: Request) {
     BACKFILL_MAP.map((m) => m.catalogTicker),
     valuationDateISO
   );
-  const mergedSnapshots = covered
-    ? stored.snapshots
-    : mergeStoredWithBackfill(stored.snapshots, await buildBackfillSnapshots(valuations));
+  const [backfill, publicFx] = await Promise.all([
+    covered ? null : buildBackfillSnapshots(valuations),
+    storedCoversFx(stored.snapshots, valuationDateISO) ? [] : fetchPublicFx(valuationDateISO),
+  ]);
+  const mergedSnapshots = backfill === null ? stored.snapshots : mergeStoredWithBackfill(stored.snapshots, backfill);
 
   const payload = buildHistoryPayload({
     snapshots: mergedSnapshots,
@@ -300,6 +310,7 @@ async function handleGet(req: Request) {
     valuationDateISO,
     tickers,
     range,
+    publicFx,
   });
 
   return NextResponse.json(payload, {

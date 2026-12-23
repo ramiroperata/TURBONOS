@@ -59,4 +59,24 @@ describe("MEP, CCL y caución guardados", () => {
       { date: "2026-12-18", mep: 1662.9, ccl: null, caucion1dTna: null },
     ]);
   });
+
+  it("completa con cierres públicos lo que la base no tiene, y lo guardado gana", () => {
+    const payload = buildHistoryPayload({
+      snapshots: [day("2026-12-18", 1662.9, 22), day("2026-12-21", null, 21)],
+      backend: "kv_cron",
+      valuations: [],
+      valuationDateISO: "2026-12-21",
+      publicFx: [
+        { date: "2026-12-21", mep: 1670.9, ccl: 1763.9 },
+        { date: "2026-12-17", mep: 1660, ccl: 1740 },
+        { date: "2026-12-18", mep: 1, ccl: 1746.4 },
+        { date: "2025-12-01", mep: 1450, ccl: 1500 },
+      ],
+    });
+    expect(payload.marketSeries).toEqual([
+      { date: "2026-12-17", mep: 1660, ccl: 1740, caucion1dTna: null },
+      { date: "2026-12-18", mep: 1662.9, ccl: 1746.4, caucion1dTna: 22 },
+      { date: "2026-12-21", mep: 1670.9, ccl: 1763.9, caucion1dTna: 21 },
+    ]);
+  });
 });

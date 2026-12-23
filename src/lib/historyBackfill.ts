@@ -17,7 +17,7 @@ import {
 } from "@/engine/relativeValueEngine";
 import { countArgBusinessDays, isArgBusinessDay } from "@/lib/calendarAR";
 import { inScenarioRange } from "@/lib/scenarioLimits";
-import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
+import type { BondCatalogItem, DailyMarketSnapshot, MarketHistoryPoint } from "@/types/turbonos";
 
 /** Soberanos hard dollar en especie D (dólar MEP), como los publica Data912. */
 export const BACKFILL_SOVEREIGNS_D = [
@@ -44,6 +44,8 @@ export const BACKFILL_FEED_TICKERS: readonly string[] = [
 
 /** Canje CCL/MEP admisible (%): fuera de esto, algún cierre de AL30 está mal. */
 export const CANJE_SANE_RANGE_PCT = [-15, 30] as const;
+
+export type FxHistoryPoint = Pick<MarketHistoryPoint, "date" | "mep" | "ccl">;
 
 export interface EmbiPoint {
   date: string;
@@ -115,6 +117,25 @@ function impliedFx(
   }
   if (!inRange(mep) || !inRange(ccl)) return discard;
   return { mep, ccl, outlier: false };
+}
+
+const roundFx = (value: number | null) => (value !== null ? Number(value.toFixed(4)) : null);
+
+/** MEP y CCL de cada rueda anterior a `referenceDate`, con los cierres de las tres especies de AL30. */
+export function buildFxHistory(
+  closes: Record<"ars" | "mep" | "cable", ReadonlyArray<{ date: string; close: number }>>,
+  referenceDate: string
+): FxHistoryPoint[] {
+  const mepLeg = new Map(closes.mep.map((p) => [p.date, p.close]));
+  const cableLeg = new Map(closes.cable.map((p) => [p.date, p.close]));
+  return closes.ars
+    .filter(({ date }) => date < referenceDate && isArgBusinessDay(date))
+    .map(({ date, close }) => {
+      const { mep, ccl } = impliedFx(close, mepLeg.get(date), cableLeg.get(date));
+      return { date, mep: roundFx(mep), ccl: roundFx(ccl) };
+    })
+    .filter((p) => p.mep !== null || p.ccl !== null)
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 export function buildHistoricalSnapshotsFromFeeds(params: {
@@ -189,8 +210,8 @@ export function buildHistoricalSnapshotsFromFeeds(params: {
       const snapshot: DailyMarketSnapshot = {
         date,
         capturedAt: `${date}T20:00:00.000Z`,
-        mep: fx.mep !== null ? Number(fx.mep.toFixed(4)) : null,
-        ccl: fx.ccl !== null ? Number(fx.ccl.toFixed(4)) : null,
+        mep: roundFx(fx.mep),
+        ccl: roundFx(fx.ccl),
         embiBps: embi !== undefined ? Math.round(embi) : null,
         caucion1dTna: null,
         ggalPctChange: null,

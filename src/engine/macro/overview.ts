@@ -19,8 +19,8 @@ export type MoveSessions = (typeof MOVE_SESSIONS)[number];
 
 /** Desde acá un movimiento se resalta: fue más grande que el 95% de los del último año. */
 const UNUSUAL_QUANTILE = 0.95;
-/** Con menos ruedas que esto, ni el rango ni lo poco común dicen algo de un año. */
-const MIN_HISTORY = 120;
+/** Un año tiene unas 240 ruedas: con menos que esto, ni el rango ni lo poco común son de 12 meses. */
+const MIN_HISTORY = 200;
 
 /** La caución más corta con cotización: no todas las noches hay a 1 día. */
 export interface CaucionQuote {

@@ -3,6 +3,7 @@ import catalogFile from "@/data/bonds_catalog.json";
 import { catalogFlowsValidFrom, cerRealYieldAtDate, usdYieldAtDate } from "@/engine/relativeValueEngine";
 import {
   BACKFILL_SOVEREIGNS_D,
+  buildFxHistory,
   buildHistoricalSnapshotsFromFeeds,
   parseData912History,
   parseEmbiHistory,
@@ -34,6 +35,27 @@ const feeds = () => ({
   embiSeries: days.filter((d) => d !== "2026-08-04").map((date) => ({ date, value: 700.4 })),
   catalog,
   referenceDate: "2026-08-31",
+});
+
+describe("buildFxHistory", () => {
+  it("da lo mismo que se guarda en la base, sin la rueda de hoy", () => {
+    const { bondSeriesByTicker, referenceDate } = feeds();
+    const fx = buildFxHistory({ ars: bondSeriesByTicker.AL30, mep: flat(60), cable: bondSeriesByTicker.AL30C }, referenceDate);
+    const stored = buildHistoricalSnapshotsFromFeeds({ ...feeds(), minDate: "2026-06-22" }).snapshots;
+    expect(fx).toEqual(stored.map(({ date, mep, ccl }) => ({ date, mep, ccl })));
+    expect(fx.at(-1)).toEqual({ date: "2026-08-28", mep: 1500, ccl: 1562.5 });
+  });
+
+  it("descarta un cierre absurdo y sigue sin las patas que falten", () => {
+    const at = (date: string, close: number) => ({ date, close });
+    const ars = [at("2026-08-26", 90_000), at("2026-08-27", 90_000), at("2026-08-28", 90_000)];
+    const mep = [at("2026-08-26", 60), at("2026-08-27", 6)];
+    expect(buildFxHistory({ ars, mep, cable: [at("2026-08-27", 57.6), at("2026-08-28", 57.6)] }, "2026-08-31")).toEqual([
+      { date: "2026-08-26", mep: 1500, ccl: null },
+      { date: "2026-08-28", mep: null, ccl: 1562.5 },
+    ]);
+    expect(buildFxHistory({ ars: [], mep, cable: [] }, "2026-08-31")).toEqual([]);
+  });
 });
 
 describe("buildHistoricalSnapshotsFromFeeds", () => {
