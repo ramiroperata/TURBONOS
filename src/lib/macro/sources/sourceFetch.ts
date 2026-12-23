@@ -1,6 +1,11 @@
 /** Descarga común de las fuentes macro: vencimiento, mensajes legibles y corte ante una caída. */
 
 const TIMEOUT_MS = 5000;
+/**
+ * Cuánto se espera a que un archivo empiece a llegar. Bajarlo entero puede llevar más, pero un sitio
+ * caído no manda ni la primera respuesta: sin este corte la pantalla espera el plazo completo.
+ */
+export const FILE_START_TIMEOUT_MS = 5000;
 
 /** Error de una fuente, con un texto que se puede mostrar en pantalla. */
 export class SourceError extends Error {
@@ -58,19 +63,25 @@ export async function fetchFromSource<T>(
   breaker: SourceBreaker,
   init: SourceInit,
   read: (res: Response) => Promise<T>,
-  timeoutMs = TIMEOUT_MS
+  timeoutMs = TIMEOUT_MS,
+  /** Plazo para que empiece a contestar, si es más corto que el total. */
+  startTimeoutMs = timeoutMs
 ): Promise<T> {
   if (breaker.isOpen) throw new SourceError(`${source} no responde`, true);
   try {
     let res: Response;
+    const start = new AbortController();
+    const startTimer = setTimeout(() => start.abort(new DOMException("No empezó a contestar", "TimeoutError")), startTimeoutMs);
     try {
-      res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      res = await fetch(url, { ...init, signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), start.signal]) });
     } catch (err) {
       const timedOut = (err as Error)?.name === "TimeoutError";
       // Sólo el código: la dirección puede llevar una clave.
       const code = (err as { cause?: { code?: unknown } })?.cause?.code;
       if (!timedOut) console.warn(`[macro] ${source} no responde:`, typeof code === "string" ? code : (err as Error)?.name);
       throw new SourceError(timedOut ? `${source} tardó demasiado en responder` : `${source} no responde`, true);
+    } finally {
+      clearTimeout(startTimer);
     }
     if (!res.ok && res.status !== 304) {
       throw new SourceError(`${source} respondió con el error ${res.status}`, res.status >= 500 || res.status === 429, res.status);
