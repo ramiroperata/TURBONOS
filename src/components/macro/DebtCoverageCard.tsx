@@ -44,6 +44,7 @@ export function DebtCoverageCard({ coverage, issue, className }: { coverage: Deb
           { key: "acumulado", label: "Tesoro, acumulado" },
         ]}
         frequency="M"
+        upcoming
         caption="Pagos en dólares por mes, en millones"
         summary={`Pagos en dólares por mes en los próximos 12 meses. ${months
           .filter((m) => m.treasury + m.centralBank > 0)

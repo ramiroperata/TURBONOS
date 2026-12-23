@@ -54,6 +54,7 @@ export function TrendBlock({
   min,
   height = "min-h-64",
   dateLabel,
+  upcoming = false,
 }: {
   rows: readonly TrendRow[];
   series: readonly TrendSeries[];
@@ -70,6 +71,8 @@ export function TrendBlock({
   min?: number;
   height?: string;
   dateLabel?: (date: string) => string;
+  /** Las fechas son futuras: la tabla arranca por la más cercana. */
+  upcoming?: boolean;
 }) {
   const [showTable, setShowTable] = useState(false);
   const label = dateLabel ?? ((date: string) => (frequency === "M" ? formatMonthLabel(date.slice(0, 7)) : formatDateAR(date)));
@@ -86,7 +89,7 @@ export function TrendBlock({
         <DataTable
           caption={caption}
           minHeight={height}
-          rows={[...rows].reverse()}
+          rows={upcoming ? [...rows] : [...rows].reverse()}
           rowKey={(r) => r.date}
           columns={[
             { key: "fecha", header: frequency === "M" ? "Mes" : "Día", align: "left", className: "whitespace-nowrap", cell: (r) => label(r.date) },
