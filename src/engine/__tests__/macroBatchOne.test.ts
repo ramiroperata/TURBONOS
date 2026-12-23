@@ -36,6 +36,7 @@ describe("tipo de cambio real", () => {
     expect(reading.last).toEqual(["2026-12-22", 81.7]);
     expect(reading.yearPct).toBeCloseTo(-13.1, 1);
     expect(reading.percentile).toBe(5.7);
+    expect([reading.months.length, reading.months[0][0].slice(0, 7), reading.months.at(-1)![0].slice(0, 7)]).toEqual([120, "2017-01", "2026-12"]);
     const partners = Object.fromEntries(reading.partners.map((p) => [p.label, [p.value, Number(p.yearPct!.toFixed(1))]]));
     expect(partners).toMatchObject({ Brasil: [78.81, -11.6], "Estados Unidos": [94.19, -11.3], "Zona euro": [88.36, -19] });
   });

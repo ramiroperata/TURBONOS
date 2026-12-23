@@ -23,12 +23,17 @@ export interface RealFxRow {
   yearPct: number | null;
 }
 
+/** Diez años, contando el mes en curso. */
+const HISTORY_MONTHS = 120;
+
 export interface RealFxReading {
   last: MacroPoint;
   yearPct: number | null;
   /** % de los días de los últimos diez años con un valor igual o más bajo. */
   percentile: number | null;
-  /** Promedio de los meses del gráfico: diez años. */
+  /** Promedio de cada mes de los últimos diez años. Lo guardado puede traer algún mes más. */
+  months: MacroPoint[];
+  /** Promedio de `months`. */
   average: number | null;
   partners: RealFxRow[];
 }
@@ -42,11 +47,13 @@ export function readRealFx(series: MacroSeriesPoints): RealFxReading | null {
   const last = series.tcr.at(-1);
   if (!last) return null;
   const percentile = series["tcr-percentil"].at(-1);
+  const months = series["tcr-mensual"].slice(-HISTORY_MONTHS);
   return {
     last,
     yearPct: changeInYear(series.tcr),
     percentile: percentile && percentile[0] === last[0] ? percentile[1] : null,
-    average: averageOf(series["tcr-mensual"]),
+    months,
+    average: averageOf(months),
     partners: PARTNERS.flatMap(({ id, label }) => {
       const value = series[id].at(-1);
       return value ? [{ id, label, value: value[1], yearPct: changeInYear(series[id]) }] : [];

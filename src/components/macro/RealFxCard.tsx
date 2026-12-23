@@ -13,15 +13,14 @@ const change = (value: number | null) => (value === null ? "—" : signedText(va
 
 export function RealFxCard({ series, issue, className }: { series: MacroSeriesPoints; issue: string | null; className?: string }) {
   const reading = readRealFx(series);
-  const months = series["tcr-mensual"];
-  if (!reading || months.length < 2) {
+  if (!reading || reading.months.length < 2) {
     return (
       <MacroCard id="macro-tcr" title={TITLE} note="Índice multilateral del BCRA (ITCRM)." issue={issue} className={className}>
         <EmptyChart text="Falta el tipo de cambio real del BCRA." />
       </MacroCard>
     );
   }
-  const { last, yearPct, percentile, average, partners } = reading;
+  const { last, yearPct, percentile, months, average, partners } = reading;
   const lastMonth = months[months.length - 1][0];
   const isPartial = last[0] < lastMonth;
   return (
