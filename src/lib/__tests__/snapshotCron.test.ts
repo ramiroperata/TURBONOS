@@ -222,8 +222,10 @@ describe("caucionesData", () => {
       d7Tna: 25,
       d30Tna: 25,
       source: "argentinadatos",
+      // El número es de 7 días y lo dice, aunque complete el lugar de la de 1 día.
+      shortest: { days: 7, tna: 25, date: "2026-12-21" },
     });
-    const estimated = { d1Tna: 27, d7Tna: 27.6, d30Tna: 28.2, source: "estimated" };
+    const estimated = { d1Tna: 27, d7Tna: 27.6, d30Tna: 28.2, source: "estimated", shortest: null };
     expect(buildCaucionRates([], 30, "2026-12-21")).toEqual(estimated);
     expect(buildCaucionRates([caucion(1, 22, { fechaOperacion: "2026-12-07" })], 30, "2026-12-14")).toEqual(estimated);
   });
