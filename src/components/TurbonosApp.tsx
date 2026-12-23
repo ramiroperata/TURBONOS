@@ -2050,6 +2050,7 @@ export function TurbonosApp({
               executionCosts={executionCosts}
               canjePct={liveFx.canjePct}
               arsDiscountCurve={discountTermStructure.summary}
+              getGlobalForwards={marketTermStructure.getGlobalForwards}
               onNavigateMaturities={() => navigateTo("MATURITIES")}
               onSelectBond={setSelectedTicker}
             />
