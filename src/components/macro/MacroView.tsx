@@ -60,6 +60,7 @@ import { buildExpectations } from "@/engine/macro/expectations";
 import { convertToUsd } from "@/engine/macro/liquidity";
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
 import { readNetReserves } from "@/engine/macro/netReserves";
+import { buildBondRows } from "@/engine/macro/marketBonds";
 import { buildMarketRows, OVERVIEW_SERIES, type LiveFx } from "@/engine/macro/overview";
 import { buildPanels } from "@/engine/macro/panels";
 import { lastOnOrBefore, oneYearBefore, withNewer } from "@/engine/macro/points";
@@ -81,6 +82,7 @@ import type { MacroBoardResponse, MacroPoint } from "@/types/macro";
 import type {
   BondCatalogItem,
   BondValuation,
+  HistoricalPoint,
   MarketHistoryPoint,
   MarketQuote,
   PaymentScheduleRow,
@@ -135,6 +137,8 @@ export interface MacroViewProps {
   fx: LiveFx;
   /** Cierres guardados del MEP, el CCL y la caución. */
   marketHistory: readonly MarketHistoryPoint[];
+  /** Cierres guardados de cada bono. */
+  bondHistory: Readonly<Record<string, readonly HistoricalPoint[]>>;
   /** Rueda de los precios de bonos, y si sigue abierta. */
   session: { date: string; open: boolean };
   /** Curva de Lecaps y desde qué liquidación se cuentan sus días. null si faltan precios. */
@@ -230,6 +234,7 @@ function MacroBoard({
   publishedRisk,
   fx,
   marketHistory,
+  bondHistory,
   session: priceSession,
   fixedCurve,
   settlementISO,
@@ -366,6 +371,20 @@ function MacroBoard({
         quoteQualityByTicker: bondMarket.quality,
       }).filter((v) => v.projectedFlows.length > 0),
     [bondMarket, impactContext, session]
+  );
+  const bondRows = useMemo(
+    () =>
+      buildBondRows({
+        todayISO,
+        session: { date: session, open: priceSession.open },
+        valuations: bondValuations,
+        quotes: bondMarket.quotes,
+        quality: bondMarket.quality,
+        rem: bondMarket.rem,
+        scenario: impactContext.globalScenario,
+        history: bondHistory,
+      }),
+    [todayISO, session, priceSession.open, bondValuations, bondMarket, impactContext, bondHistory]
   );
   // A la mañana todavía se operó poco de todo.
   const sessionElapsed = bondMarket.updatedAt ? getSessionElapsedAR(new Date(bondMarket.updatedAt)) : 1;
@@ -728,6 +747,7 @@ function MacroBoard({
   const overview: OverviewPanelProps = {
     series,
     market,
+    bondRows,
     agenda,
     calendar: board.calendar,
     agendaUntil,

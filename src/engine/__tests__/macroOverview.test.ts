@@ -124,7 +124,7 @@ describe("tabla de mercado", () => {
 
   it("la estimación en vivo del riesgo país va al lado del dato publicado, sin mezclarse", () => {
     const liveRisk = { bps: 793, changeBps: 8, from: { date: "2026-12-21", bps: 785 }, members: [] };
-    expect(row("riesgo", { liveRisk })).toMatchObject({ value: "785", note: "Estimado en vivo: 793 (+8)", when: "21/12" });
+    expect(row("riesgo", { liveRisk })).toMatchObject({ value: "785", note: "Estimado: 793 (+8)", when: "21/12" });
   });
 
   it("sin datos quedan los mismos renglones, y cada uno dice que falta", () => {

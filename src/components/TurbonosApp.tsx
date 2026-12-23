@@ -32,6 +32,7 @@ import type {
   DiscountCurveMode,
   ExecutionCostConfig,
   FamilyKey,
+  HistoricalPoint,
   HistoryApiResponse,
   MarketHistoryPoint,
   MacroApiResponse,
@@ -243,6 +244,7 @@ const getServerScreenerSide = (): ScreenerSide => "buy";
 const getServerExecutionPricingMode = (): ExecutionPricingMode => "executable";
 const subscribeNoop = () => () => {};
 const NO_MARKET_HISTORY: readonly MarketHistoryPoint[] = [];
+const NO_BOND_HISTORY: Readonly<Record<string, readonly HistoricalPoint[]>> = {};
 const getServerMarketSession = (): MarketSessionAR => "CLOSED";
 
 export function TurbonosApp({
@@ -2032,6 +2034,7 @@ export function TurbonosApp({
               publishedRisk={publishedRisk}
               fx={liveFx}
               marketHistory={historyData?.marketSeries ?? NO_MARKET_HISTORY}
+              bondHistory={historyData?.seriesByTicker ?? NO_BOND_HISTORY}
               session={{ date: valuationDateISO, open: marketSession === "OPEN" }}
               fixedCurve={fixedCurve}
               settlementISO={settlementDateISO}
