@@ -9,6 +9,7 @@ import {
 } from "@/engine/arsCurveCalibration";
 import { curveSamplePrice } from "@/engine/curveNodes";
 import { fitArgLawCurve, NEXT_GOVERNMENT_DATE } from "@/engine/argLawCurve";
+import { computeGlobalForwards, type GlobalForwards } from "@/engine/globalForwards";
 import { fitNelsonSiegelZeroCurve, type ZeroCurveBond } from "@/engine/zeroCurve";
 import {
   DEFAULT_LONG_END_SPREAD_BPS,
@@ -210,7 +211,11 @@ export function buildDiscountTermStructure(params: {
   overrideMode?: "flat" | "market_curve" | "fisher_real";
   /** Calidad por ticker de cotización: pondera y filtra nodos (sin mapa todos pesan 1). */
   quoteQuality?: Record<string, QuoteQuality>;
-}): DiscountCurveResolver & { summary: DiscountTermStructureSummary } {
+}): DiscountCurveResolver & {
+  summary: DiscountTermStructureSummary;
+  /** Forwards de los Globales. Reajusta la curva varias veces: se calcula solo al pedirla. */
+  getGlobalForwards?: () => GlobalForwards;
+} {
   const {
     catalog,
     quotes,
@@ -611,6 +616,12 @@ export function buildDiscountTermStructure(params: {
     getArsDiscountFactor,
     getUsdDiscountFactor,
     ...(hasUsdNyCurve ? { getUsdHorizonDiscountFactor } : {}),
+    ...(nyZero
+      ? {
+          getGlobalForwards: () =>
+            computeGlobalForwards(nyBonds, nyZero, new Map(catalog.map((b) => [b.ticker, b.maturityDate]))),
+        }
+      : {}),
     extrapolatedTickers: arsMarket.extrapolatedTickers,
     summary: {
       mode: "market_curve",

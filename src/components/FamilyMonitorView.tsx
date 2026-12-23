@@ -21,6 +21,7 @@ import {
   usdYieldLabel,
 } from "@/engine/yieldDisplay";
 import { isDimmedQuote, QuoteQualityBadge } from "./QuoteQualityBadge";
+import type { GlobalForwards } from "@/engine/globalForwards";
 import type {
   ArsYieldMetric,
   BondValuation,
@@ -50,6 +51,7 @@ import {
 } from "@/lib/format";
 import { YieldCurveChart } from "./YieldCurveChart";
 import { HistoricalYieldChart } from "./HistoricalYieldChart";
+import { GlobalForwardsPanel } from "./GlobalForwardsPanel";
 import { SovereignSignalsPanel } from "./SovereignSignalsPanel";
 import { DistressedPanel } from "./RiskPanels";
 import { CouponCutBadge } from "./CouponCut";
@@ -84,6 +86,8 @@ interface FamilyMonitorViewProps {
   canjePct?: number | null;
   /** Curva de descuento en pesos para superponer en LECAP/BONCAP (solo market_curve). */
   arsDiscountCurve?: DiscountTermStructureSummary;
+  /** De la curva de mercado, aunque el escenario descuente con tasa fija o Fisher. */
+  getGlobalForwards?: () => GlobalForwards;
   onNavigateMaturities?: () => void;
   onSelectBond: (ticker: string) => void;
 }
@@ -141,6 +145,7 @@ export function FamilyMonitorView({
   executionCosts,
   canjePct = null,
   arsDiscountCurve,
+  getGlobalForwards,
   onNavigateMaturities,
   onSelectBond,
 }: FamilyMonitorViewProps) {
@@ -1257,6 +1262,14 @@ export function FamilyMonitorView({
             </div>
           </div>
         </div>
+      )}
+
+      {family === "SOBERANOS" && sovSubTab === "curve" && (
+        <GlobalForwardsPanel
+          getForwards={getGlobalForwards}
+          usdPriceBasis={usdPriceBasis}
+          usdYieldConvention={usdYieldConvention}
+        />
       )}
 
       {family === "FIXED" && forwardTickers.length >= 2 && (
