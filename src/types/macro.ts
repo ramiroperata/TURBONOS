@@ -4,7 +4,18 @@ import type { MacroSeriesId } from "@/data/macro/catalog";
 export type MacroPoint = [date: string, value: number];
 
 /** Archivos con varias series adentro. Se bajan enteros, y sólo si cambiaron. */
-export type MacroFileId = "indec-ipc" | "indec-emae" | "indec-ica" | "bcra-rem" | "bcra-planilla";
+export type MacroFileId =
+  | "indec-ipc"
+  | "indec-aperturas"
+  | "indec-emae"
+  | "indec-emae-sectores"
+  | "indec-ica"
+  | "indec-precios-comercio"
+  | "bcra-rem"
+  | "bcra-planilla"
+  | "bcra-itcrm"
+  | "bcra-ipmp"
+  | "bcra-cambios";
 
 /** bcra: estadísticas monetarias. bcra-cambio: cotizaciones de monedas. */
 export type MacroSourceId = "bcra" | "bcra-cambio" | "argentinadatos" | MacroFileId;
@@ -75,6 +86,8 @@ export interface MacroSeriesDef {
   forecastMonths?: number;
   /** Publicación que la actualiza: con la fecha anunciada, la demora se mide contra ella. */
   release?: ReleaseId;
+  /** Meses de historia en el tablero, si no alcanzan los de su frecuencia. */
+  boardMonths?: number;
   /** Viaja con su historia al tablero. Las demás muestran el último dato y se bajan aparte. */
   onBoard: boolean;
   /** Qué mide, en una oración. */

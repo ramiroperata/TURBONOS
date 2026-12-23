@@ -2,33 +2,55 @@ import { inflateRawSync } from "node:zlib";
 import type { Cell, Grid } from "@/lib/macro/sources/files/xls";
 
 /**
- * Lector mínimo de planillas .xlsx, el formato en que el BCRA publica la historia del REM. Un .xlsx
- * es un .zip con un XML por hoja; acá se leen los valores y nada más.
+ * Lector mínimo de planillas .xlsx, el formato en que el BCRA publica el REM, el tipo de cambio real y
+ * el balance cambiario. Un .xlsx es un .zip con un XML por hoja; acá se leen los valores y nada más.
  */
 const MAX_ENTRY_BYTES = 64 * 1024 * 1024;
 
-/** Archivos de adentro del .zip, todavía comprimidos. */
-function listZipEntries(zip: Buffer): Map<string, () => Buffer> {
-  // El índice está al final, después de un comentario de largo variable.
-  let end = zip.length - 22;
-  while (end >= 0 && zip.readUInt32LE(end) !== 0x06054b50) end -= 1;
+/** Una parte del .zip: dónde empieza y cuánto ocupa comprimida. */
+export interface ZipEntry {
+  method: number;
+  size: number;
+  nameLength: number;
+  offset: number;
+}
+
+/** El índice del .zip, que está al final. `start` es en qué byte del archivo empieza `tail`. */
+export function readZipDirectory(tail: Buffer, start = 0): Map<string, ZipEntry> {
+  // Lo último es un comentario de largo variable.
+  let end = tail.length - 22;
+  while (end >= 0 && tail.readUInt32LE(end) !== 0x06054b50) end -= 1;
   if (end < 0) throw new Error("No es un .xlsx");
-  const entries = new Map<string, () => Buffer>();
-  let at = zip.readUInt32LE(end + 16);
-  for (let i = zip.readUInt16LE(end + 10); i > 0 && zip.readUInt32LE(at) === 0x02014b50; i--) {
-    const method = zip.readUInt16LE(at + 10);
-    const size = zip.readUInt32LE(at + 20);
-    const nameLength = zip.readUInt16LE(at + 28);
-    const name = zip.toString("utf8", at + 46, at + 46 + nameLength);
-    const local = zip.readUInt32LE(at + 42);
-    entries.set(name, () => {
-      const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
-      const data = zip.subarray(start, start + size);
-      return method === 0 ? data : inflateRawSync(data, { maxOutputLength: MAX_ENTRY_BYTES });
+  const entries = new Map<string, ZipEntry>();
+  let at = tail.readUInt32LE(end + 16) - start;
+  if (at < 0) throw new Error("El índice del .xlsx no entra en lo que se leyó");
+  for (let i = tail.readUInt16LE(end + 10); i > 0 && tail.readUInt32LE(at) === 0x02014b50; i--) {
+    const nameLength = tail.readUInt16LE(at + 28);
+    entries.set(tail.toString("utf8", at + 46, at + 46 + nameLength), {
+      method: tail.readUInt16LE(at + 10),
+      size: tail.readUInt32LE(at + 20),
+      nameLength,
+      offset: tail.readUInt32LE(at + 42),
     });
-    at += 46 + nameLength + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
+    at += 46 + nameLength + tail.readUInt16LE(at + 30) + tail.readUInt16LE(at + 32);
   }
   return entries;
+}
+
+/** Lugar que puede ocupar el encabezado de una parte además del nombre. */
+const MAX_EXTRA_BYTES = 1024;
+
+/** Desde y hasta qué byte pedir para tener una parte entera. */
+export const entrySpan = ({ offset, nameLength, size }: ZipEntry): [from: number, to: number] => [
+  offset,
+  offset + 30 + nameLength + MAX_EXTRA_BYTES + size,
+];
+
+/** `bytes` empieza donde empieza la parte. */
+export function inflateEntry(bytes: Buffer, { method, size }: ZipEntry): Buffer {
+  const start = 30 + bytes.readUInt16LE(26) + bytes.readUInt16LE(28);
+  const data = bytes.subarray(start, start + size);
+  return method === 0 ? data : inflateRawSync(data, { maxOutputLength: MAX_ENTRY_BYTES });
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
@@ -79,21 +101,35 @@ function parseSheet(xml: string, strings: readonly string[]): Grid {
   return grid;
 }
 
-/** Una hoja del libro, por su nombre. Lanza si el archivo no es un .xlsx o si la hoja no está. */
-export function readXlsxSheet(file: Buffer, sheetName: string): Grid {
-  const entries = listZipEntries(file);
-  const text = (name: string) => entries.get(name)?.().toString("utf8") ?? null;
-  const sheets = Array.from((text("xl/workbook.xml") ?? "").matchAll(/<sheet\b[^>]*>/g), (m) => m[0]);
+export const WORKBOOK = "xl/workbook.xml";
+export const WORKBOOK_RELS = "xl/_rels/workbook.xml.rels";
+export const SHARED_STRINGS = "xl/sharedStrings.xml";
+
+/** En qué parte del .zip está una hoja. Lanza si el libro no la tiene. */
+export function sheetPath(workbook: string | null, relations: string | null, sheetName: string): string {
+  const sheets = Array.from((workbook ?? "").matchAll(/<sheet\b[^>]*>/g), (m) => m[0]);
   const wanted = sheets.find((tag) => decodeXml(/\bname="([^"]*)"/.exec(tag)?.[1] ?? "").trim() === sheetName);
   const relId = wanted && /\br:id="([^"]+)"/.exec(wanted)?.[1];
-  const relation = Array.from((text("xl/_rels/workbook.xml.rels") ?? "").matchAll(/<Relationship\b[^>]*>/g), (m) => m[0]).find((tag) =>
-    tag.includes(`Id="${relId}"`)
-  );
+  const relation = Array.from((relations ?? "").matchAll(/<Relationship\b[^>]*>/g), (m) => m[0]).find((tag) => tag.includes(`Id="${relId}"`));
   const target = relation && /\bTarget="([^"]+)"/.exec(relation)?.[1];
-  const xml = target ? text(target.startsWith("/") ? target.slice(1) : `xl/${target}`) : null;
-  if (xml === null) throw new Error(`El .xlsx no trae la hoja "${sheetName}"`);
-  const strings = Array.from((text("xl/sharedStrings.xml") ?? "").matchAll(/<si>([\s\S]*?)<\/si>/g), (m) => joinRuns(m[1]));
-  return parseSheet(xml, strings);
+  if (!target) throw new Error(`El .xlsx no trae la hoja "${sheetName}"`);
+  return target.startsWith("/") ? target.slice(1) : `xl/${target}`;
+}
+
+export function readSheet(sheet: string, sharedStrings: string | null): Grid {
+  return parseSheet(sheet, Array.from((sharedStrings ?? "").matchAll(/<si>([\s\S]*?)<\/si>/g), (m) => joinRuns(m[1])));
+}
+
+/** Una hoja del libro, por su nombre. Lanza si el archivo no es un .xlsx o si la hoja no está. */
+export function readXlsxSheet(file: Buffer, sheetName: string): Grid {
+  const directory = readZipDirectory(file);
+  const text = (name: string) => {
+    const entry = directory.get(name);
+    return entry ? inflateEntry(file.subarray(entry.offset), entry).toString("utf8") : null;
+  };
+  const sheet = text(sheetPath(text(WORKBOOK), text(WORKBOOK_RELS), sheetName));
+  if (sheet === null) throw new Error(`El .xlsx no trae la hoja "${sheetName}"`);
+  return readSheet(sheet, text(SHARED_STRINGS));
 }
 
 /** Fecha de una planilla (días desde el 30/12/1899) a YYYY-MM-DD. */

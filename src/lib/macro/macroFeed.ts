@@ -54,8 +54,9 @@ const toISO = (date: Date) => format(date, "yyyy-MM-dd");
 const noon = (iso: string) => parseISO(`${iso}T12:00:00`);
 
 /** Primer día del mes, catorce meses atrás: fijo durante todo el mes para no renovar la caché. */
-export function boardStartISO(todayISO: string, frequency: MacroCatalogEntry["frequency"] = "D"): string {
-  return toISO(startOfMonth(subMonths(noon(todayISO), frequency === "M" ? MONTHLY_BOARD_MONTHS : BOARD_MONTHS)));
+export function boardStartISO(todayISO: string, def: Pick<MacroCatalogEntry, "frequency" | "boardMonths"> = { frequency: "D" }): string {
+  const months = def.boardMonths ?? (def.frequency === "M" ? MONTHLY_BOARD_MONTHS : BOARD_MONTHS);
+  return toISO(startOfMonth(subMonths(noon(todayISO), months)));
 }
 
 type FileAnswers = Partial<Record<MacroFileId, MacroFileAnswer | SourceError>>;
@@ -160,7 +161,7 @@ export function createMacroFeed(
     listing: BcraListing | SourceError,
     todayISO: string
   ): Promise<{ points: MacroPoint[]; fileTag: string | null }> {
-    const desde = boardStartISO(todayISO, def.frequency);
+    const desde = boardStartISO(todayISO, def);
     const backupId = def.backup ? Number(def.backup.sourceKey) : null;
     const backupEntry = backupId === null || listing instanceof SourceError ? undefined : listing.get(backupId);
     if (!answer || answer instanceof SourceError) {
@@ -192,7 +193,7 @@ export function createMacroFeed(
     listing: BcraListing | SourceError,
     todayISO: string
   ): Promise<MacroPoint[]> {
-    const desde = boardStartISO(todayISO, def.frequency);
+    const desde = boardStartISO(todayISO, def);
     if (def.source === "argentinadatos") return fetchIndexPoints(def.sourceKey, indexBreaker, desde);
     if (def.source === "bcra-cambio") {
       return fetchCurrencyPoints(def.sourceKey, { desde, hasta: todayISO, revalidateSec: OPEN_ENDED_REVALIDATE_SEC }, bcraBreaker);

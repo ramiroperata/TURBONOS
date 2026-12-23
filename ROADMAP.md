@@ -140,8 +140,8 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 - **7.1. Dólar, reservas y pesos (hecha):** vista `Macro` con puente de reservas, bandas, saldo de REPO, riesgo país y tabla de fuentes. Cada serie se baja en CSV.
 - **7.2. Inflación, calendario y sorpresas (hecha):** monitoreo general sin resumen, con cambios, rango del año y lo que descuenta el mercado mes a mes, y cada tema en su propia pantalla. IPC con núcleo, regulados y rubros; REM desde 2016, balanza comercial y actividad; próximos datos con hora y lo que esperan el REM y los bonos, y la sorpresa de cada dato en desvíos.
 - **7.3. Del dato a la cartera:** qué está en precio, efecto de cada dato en los bonos del usuario y datos que mueven cada ficha.
-- **7.4. Reservas netas, mercado de cambios y fiscal (en curso):** hechas las reservas netas y supernetas con la planilla oficial del BCRA y su estimación diaria con margen, el incentivo de tasa real, el momentum inflacionario y el índice de composición monetaria. Faltan quién compra dólares, resultado fiscal y licitaciones cargadas solas.
-- **7.5. Memoria y alertas:** versiones de cada dato, índice de sorpresas argentino y alertas por dato, con un test que impide usar un dato antes de que se publique.
+- **7.4. Reservas netas, mercado de cambios y fiscal (en curso):** hechas las reservas netas y supernetas con la planilla oficial del BCRA y su estimación diaria con margen, el incentivo de tasa real, el momentum inflacionario, el índice de composición monetaria y doce indicadores más, repartidos en los temas: tipo de cambio real, dolarización privada con el balance cambiario, carry por riesgo, vencimientos contra los dólares del Tesoro, lo que queda de las compras del BCRA, factores de la base, liquidez ampliada, inflación recortada y difusión, términos de intercambio, difusión de la actividad, riesgo país global y propio, y sorpresa nominal. Faltan resultado fiscal y licitaciones cargadas solas.
+- **7.5. Memoria y alertas:** versiones de cada dato y alertas por dato, con un test que impide usar un dato antes de que se publique.
 
 ---
 
@@ -155,4 +155,4 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 | **Fase 4** | Curva Spot no plana + Estrategias Cross-Curva | Fin de tasa flat, Fisher consistente, BEI, Devaluación implícita, Carry Trade y Presets | Sin DB |
 | **Fase 5** | Opcionalidad + Ejecución BYMA + Vencimientos + Operado | Valor tiempo Duales + PUT `TY30P`/`BPOA8`, costos, Simulador de *Switch*, Vencimientos y Operado sin AL30 | Sin DB |
 | **Fase 6** | Históricos + Licitaciones + Cartera + ONs/ROFEX | `Contra su curva` 1M–1A, Percentil 1A, VaR 95%, `× normal`, Licitaciones, Caución/EMBI/UST, ONs, ROFEX y `pyRofex` | Cron + DB/KV |
-| **Fase 7** | Monitor macro | Monitoreo general, bandas, reservas, liquidez, inflación, balanza comercial, próximos datos y sorpresas; reservas netas y supernetas, tasa real; después efecto en la cartera y alertas | Cron + DB/KV + GitHub Actions |
+| **Fase 7** | Monitor macro | Monitoreo general, bandas, reservas, liquidez, inflación, balanza comercial, próximos datos y sorpresas; reservas netas y supernetas, tasa real y doce indicadores más; después efecto en la cartera y alertas | Cron + DB/KV + GitHub Actions |

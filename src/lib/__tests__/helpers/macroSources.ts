@@ -2,14 +2,28 @@ import { vi } from "vitest";
 import { MACRO_CATALOG, MACRO_FILES, reservesTemplateUrl, type MacroSeriesId } from "@/data/macro/catalog";
 import { CALENDAR_PAGES } from "@/data/macro/releases";
 import { loadMacroSeries } from "@/engine/__tests__/helpers/macroFixture";
-import { FILE_PARSERS, type WholeFileId } from "@/lib/macro/sources/files/parsers";
+import type { WholeFileId } from "@/lib/macro/sources/files/parsers";
 import type { MacroPoint } from "@/types/macro";
-import { FILE_FIXTURES, readPage, WHOLE_FILE_IDS } from "./macroFixtures";
+import { FILE_FIXTURES, parsedFileFixtures, readExchangeFile, readPage, WHOLE_FILE_IDS } from "./macroFixtures";
 
 const files = Object.fromEntries(WHOLE_FILE_IDS.map((id) => [id, FILE_FIXTURES[id]()])) as Record<WholeFileId, Buffer>;
-const parsed = Object.fromEntries(WHOLE_FILE_IDS.map((id) => [id, FILE_PARSERS[id](files[id])]));
+const exchangeFile = readExchangeFile();
+const parsed = parsedFileFixtures();
 const real = loadMacroSeries();
 for (const def of MACRO_CATALOG) if (def.source in parsed) real[def.id] = parsed[def.source].get(def.sourceKey) ?? [];
+
+/** Un servidor que manda sólo los bytes pedidos, como el del BCRA. */
+function answerRange(body: Buffer, etag: string, headers: Record<string, string>): Response {
+  if (headers["If-None-Match"] === etag) return new Response(null, { status: 304 });
+  const [, from, to] = /^bytes=(\d*)-(\d*)$/.exec(headers.Range ?? "") ?? [];
+  if (to === undefined || (headers["If-Range"] ?? etag) !== etag) return new Response(new Uint8Array(body), { headers: { etag } });
+  const start = from === "" ? Math.max(0, body.length - Number(to)) : Number(from);
+  const end = from === "" ? body.length : Math.min(body.length, Number(to) + 1);
+  return new Response(new Uint8Array(body.subarray(start, end)), {
+    status: 206,
+    headers: { etag, "content-range": `bytes ${start}-${end - 1}/${body.length}` },
+  });
+}
 const byKey = new Map(MACRO_CATALOG.map((d) => [`${d.source}:${d.sourceKey}`, d.id]));
 
 /** Páginas de calendario que consulta la app un 22 de diciembre. */
@@ -40,6 +54,8 @@ export function createMacroSources() {
       WholeFileId,
       { body: Buffer; etag: string | null }
     >,
+    /** El balance cambiario, que se lee por partes, y los bytes que se mandaron. */
+    exchange: { body: exchangeFile, etag: '"cambios-1"', acceptsRanges: true, sentBytes: 0 },
     /** Qué se contestó por cada archivo: 200 si se mandó entero y 304 si no había cambiado. */
     fileAnswers: [] as string[],
     down: false,
@@ -54,6 +70,12 @@ export function createMacroSources() {
     if (custom) return custom;
     // La planilla de noviembre salió el 23: el 22 todavía no estaba.
     if (input === reservesTemplateUrl("2026-11")) return new Response("<html></html>", { status: 404 });
+    if (input === MACRO_FILES["bcra-cambios"].url) {
+      const { body, etag, acceptsRanges } = state.exchange;
+      const res = answerRange(body, etag, acceptsRanges ? (init?.headers ?? {}) : {});
+      state.exchange.sentBytes += res.status === 206 ? Number((await res.clone().arrayBuffer()).byteLength) : 0;
+      return res;
+    }
     const file = WHOLE_FILE_IDS.find((id) => MACRO_FILES[id].url === input);
     if (file) {
       const { body, etag } = state.files[file];
