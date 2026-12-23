@@ -15,6 +15,7 @@ import { DollarizationCard } from "@/components/macro/DollarizationCard";
 import { ElectionTopic } from "@/components/macro/ElectionTopic";
 import { FxGapCard } from "@/components/macro/FxGapCard";
 import { DivisionsCard, InflationCard } from "@/components/macro/InflationCard";
+import { RealCard, TreasuryCard } from "@/components/macro/GlobalCards";
 import { MacroSkeleton } from "@/components/macro/MacroSkeleton";
 import { describeFutures, OverviewPanel, STORED_FUTURES, type OverviewPanelProps } from "@/components/macro/OverviewPanel";
 import { DivisionMomentumCard, MomentumCard } from "@/components/macro/MomentumCard";
@@ -61,6 +62,7 @@ import { buildExpectations } from "@/engine/macro/expectations";
 import { convertToUsd } from "@/engine/macro/liquidity";
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
 import { readNetReserves } from "@/engine/macro/netReserves";
+import { buildGlobalRows, GLOBAL_SERIES } from "@/engine/macro/globalContext";
 import { buildBondRows } from "@/engine/macro/marketBonds";
 import { buildMarketRows, OVERVIEW_SERIES, type LiveFx } from "@/engine/macro/overview";
 import { buildPanels } from "@/engine/macro/panels";
@@ -273,6 +275,7 @@ function MacroBoard({
       }),
     [series, todayISO, board.calendar, priceSession.date, priceSession.open, fx, marketHistory, caucion, liveRisk]
   );
+  const globalRows = useMemo(() => buildGlobalRows({ series, todayISO, calendar: board.calendar.events }), [series, todayISO, board.calendar]);
   // Este mes y el que viene: más adelante casi no hay pronósticos y la lista se hace larga.
   const agendaUntil = endOfMonthISO(shiftMonth(todayISO.slice(0, 7), 1));
   const debtUntil = shiftMonth(todayISO.slice(0, 7), PESO_DEBT_MONTHS);
@@ -727,6 +730,13 @@ function MacroBoard({
         <RiskSplitCard className={narrow} />
       </>
     ),
+    global: () => (
+      <>
+        <TreasuryCard series={series} issue={describeSourceIssue(board, ["treasury-10", "treasury-2"])} className={wide} />
+        <RealCard series={series} issue={describeSourceIssue(board, ["real", "dolar-oficial"])} className={narrow} />
+        <CommoditiesCard series={series} issue={describeSourceIssue(board, ["materias-primas"])} className={full} />
+      </>
+    ),
     series: () => (
       <>
         <div className={`min-w-0 ${full}`}>
@@ -750,6 +760,7 @@ function MacroBoard({
     series,
     market,
     bondRows,
+    globalRows,
     agenda,
     calendar: board.calendar,
     agendaUntil,
@@ -773,7 +784,7 @@ function MacroBoard({
     statuses,
     updatedAt: board.updatedAt,
     isLoading,
-    notice: staleNotice ?? describeSourceIssue(board, OVERVIEW_SERIES),
+    notice: staleNotice ?? describeSourceIssue(board, desk ? OVERVIEW_SERIES : [...OVERVIEW_SERIES, ...GLOBAL_SERIES]),
     isStale: error !== null,
     onRefresh,
     onOpen: open,

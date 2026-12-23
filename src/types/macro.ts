@@ -16,7 +16,8 @@ export type MacroFileId =
   | "bcra-planilla"
   | "bcra-itcrm"
   | "bcra-ipmp"
-  | "bcra-cambios";
+  | "bcra-cambios"
+  | "us-treasury";
 
 /** bcra: estadísticas monetarias. bcra-cambio: cotizaciones de monedas. */
 export type MacroSourceId = "bcra" | "bcra-cambio" | "argentinadatos" | MacroFileId;
@@ -26,6 +27,7 @@ export type MacroUnit =
   | "ARS_M"
   | "ARS_PER_USD"
   | "CNY_PER_USD"
+  | "BRL_PER_USD"
   | "TNA_PCT"
   | "PCT"
   | "BPS"
@@ -41,6 +43,7 @@ export type MacroGroup =
   | "Inflación"
   | "Comercio"
   | "Actividad"
+  | "Contexto global"
   | "REM";
 
 /** Publicaciones con fecha anunciada. */

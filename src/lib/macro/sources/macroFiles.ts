@@ -2,6 +2,7 @@ import { MACRO_CATALOG, MACRO_FILES, type MacroCatalogEntry } from "@/data/macro
 import { EXCHANGE_BALANCE_SHEET, FILE_PARSERS, parseExchangeBalance, type FileSeries } from "@/lib/macro/sources/files/parsers";
 import { fetchRemoteXlsxSheet } from "@/lib/macro/sources/files/remoteXlsx";
 import { fetchReservesTemplates } from "@/lib/macro/sources/reservesTemplates";
+import { fetchTreasuryYields, TREASURY_NAME } from "@/lib/macro/sources/treasuryYields";
 import { FILE_START_TIMEOUT_MS, fetchFromSource, SourceError, type SourceBreaker } from "@/lib/macro/sources/sourceFetch";
 import type { MacroFileId, MacroPoint } from "@/types/macro";
 
@@ -19,9 +20,9 @@ export const MACRO_FILE_IDS = Object.keys(MACRO_FILES) as MacroFileId[];
 
 export const isFileSource = (source: string): source is MacroFileId => source in MACRO_FILES;
 
-export type FileHost = "indec" | "bcra";
-export const fileHost = (id: MacroFileId): FileHost => (id.startsWith("bcra") ? "bcra" : "indec");
-const HOST_NAME: Record<FileHost, string> = { indec: "El INDEC", bcra: "El BCRA" };
+export type FileHost = "indec" | "bcra" | "treasury";
+export const fileHost = (id: MacroFileId): FileHost => (id === "us-treasury" ? "treasury" : id.startsWith("bcra") ? "bcra" : "indec");
+const HOST_NAME: Record<FileHost, string> = { indec: "El INDEC", bcra: "El BCRA", treasury: TREASURY_NAME };
 
 export interface MacroFileSnapshot {
   series: FileSeries;
@@ -33,6 +34,7 @@ export type MacroFileAnswer = MacroFileSnapshot | "sin cambios";
 
 export async function fetchMacroFile(id: MacroFileId, breaker: SourceBreaker, knownTag: string | null = null): Promise<MacroFileAnswer> {
   if (id === "bcra-planilla") return fetchReservesTemplates(breaker, knownTag);
+  if (id === "us-treasury") return fetchTreasuryYields(breaker);
   const source = HOST_NAME[fileHost(id)];
   const etag = knownTag?.startsWith(`${PARSER_VERSION}|`) ? knownTag.slice(PARSER_VERSION.length + 1) : null;
   const tagOf = (value: string | null) => (value ? `${PARSER_VERSION}|${value}` : null);

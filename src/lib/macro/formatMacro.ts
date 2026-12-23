@@ -45,6 +45,7 @@ export const UNIT_LABEL: Record<MacroUnit, string> = {
   ARS_M: "$ M",
   ARS_PER_USD: "$ por US$",
   CNY_PER_USD: "yuanes por US$",
+  BRL_PER_USD: "reales por US$",
   TNA_PCT: "%",
   PCT: "%",
   BPS: "pb",
@@ -84,6 +85,7 @@ export function formatMacroValue(value: number, unit: MacroUnit, { short = false
     case "ARS_PER_USD":
       return `$${NBSP}${formatNumberAR(value, 2)}`;
     case "CNY_PER_USD":
+    case "BRL_PER_USD":
       return formatNumberAR(value, 4);
     case "TNA_PCT":
       return `${formatNumberAR(value, 2)}%`;
@@ -114,6 +116,7 @@ export function formatMacroChange(from: number, to: number, unit: MacroUnit): st
     case "ARS_PER_USD":
       return signed(digits(2));
     case "CNY_PER_USD":
+    case "BRL_PER_USD":
       return signed(digits(4));
     case "TNA_PCT":
       return `${signed(digits(2))} pp`;

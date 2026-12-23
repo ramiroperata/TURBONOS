@@ -197,7 +197,8 @@ export function AgendaTable({ rows, todayISO, size }: { rows: readonly AgendaRow
   const hasPayments = rows.some((row) => row.kind === "pago");
   const cell = `${OVERVIEW_NUM} align-top ${pad} text-[var(--ink-primary)]`;
   return (
-    <table className="w-full border-collapse">
+    // Al lado de una tabla más larga, los renglones se reparten el alto que sobra.
+    <table className={`w-full border-collapse ${size === "panel" ? "grow" : ""}`}>
       <caption className="sr-only">Agenda: datos, licitaciones, pagos y feriados</caption>
       <thead>
         <tr className="border-b border-[var(--border-strong)]">

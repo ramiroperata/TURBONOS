@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import saved from "@/data/macro/planilla_reservas.json";
-import { reservesTemplateUrl } from "@/data/macro/catalog";
+import { MACRO_CATALOG, reservesTemplateUrl } from "@/data/macro/catalog";
 import { loadMacroSeries } from "@/engine/__tests__/helpers/macroFixture";
 import { readReservesTemplate } from "@/lib/macro/sources/files/reservesTemplate";
 import { fetchReservesTemplates, templateSeries, type SavedTemplates } from "@/lib/macro/sources/reservesTemplates";
+import { fetchSeriesHistory } from "@/lib/macro/seriesHistory";
 import { fetchCurrencyPoints } from "@/lib/macro/sources/bcraExchange";
 import { SourceBreaker } from "@/lib/macro/sources/sourceFetch";
 import { readTemplatePdf } from "./helpers/macroFixtures";
@@ -166,5 +167,16 @@ describe("cotización del yuan", () => {
     expect(points).toHaveLength(1500);
     expect(points[0]).toEqual(["2022-01-01", 6.7073]);
     expect(urls).toHaveLength(2);
+  });
+
+  it("la historia completa arranca en la primera fecha que acepta el BCRA", async () => {
+    vi.stubGlobal("fetch", async (input: string) =>
+      new URL(input).searchParams.get("fechadesde")! < "1992-01-02"
+        ? new Response("", { status: 400 })
+        : Response.json({ results: [{ fecha: "2026-12-22", detalle: [{ tipoPase: 0.176321 }] }] })
+    );
+    for (const def of MACRO_CATALOG.filter((d) => d.source === "bcra-cambio")) {
+      expect(await fetchSeriesHistory(def), def.id).toEqual([["2026-12-22", 5.6715]]);
+    }
   });
 });

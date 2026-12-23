@@ -12,6 +12,7 @@ export const MACRO_TOPICS = [
   { id: "comercio", label: "Balanza comercial", desc: "Exportaciones, importaciones, saldo y precios" },
   { id: "actividad", label: "Actividad", desc: "EMAE por mes y por rubro" },
   { id: "riesgo", label: "Riesgo país", desc: "Últimos 12 meses, en vivo, y parte global y propia" },
+  { id: "global", label: "Contexto global", desc: "Tasas de EE.UU., real brasileño y materias primas" },
   { id: "series", label: "Series y fuentes", desc: "Último dato, demora y descarga de cada serie" },
 ] as const;
 
@@ -131,12 +132,14 @@ export const MACRO_SECTIONS: ReadonlyArray<{ id: string; topic: MacroTopicId | n
   { id: "macro-difusion", topic: "inflacion", label: "Difusión de las subas", desc: "Qué parte de los precios sube más de 2%", keywords: "ipc aperturas" },
   { id: "macro-comercio", topic: "comercio", label: "Balanza comercial", desc: "Exportaciones, importaciones y saldo", keywords: "ica comercio exterior superavit" },
   { id: "macro-terminos", topic: "comercio", label: "Términos de intercambio", desc: "Precio de exportación sobre precio de importación", keywords: "precios expo impo" },
-  { id: "macro-materias-primas", topic: "comercio", label: "Precios de las materias primas", desc: "Agro, metales e hidrocarburos por día", keywords: "ipmp commodities soja petroleo" },
+  { id: "macro-materias-primas", topic: "global", label: "Precios de las materias primas", desc: "Agro, metales e hidrocarburos por día", keywords: "ipmp commodities soja petroleo" },
   { id: "macro-actividad", topic: "actividad", label: "Actividad económica", desc: "EMAE sin estacionalidad", keywords: "emae pbi crecimiento" },
   { id: "macro-rubros-actividad", topic: "actividad", label: "Actividad por rubro", desc: "Qué rubros crecen y cuáles caen", keywords: "sectores emae industria construccion comercio" },
   { id: "macro-difusion-actividad", topic: "actividad", label: "Difusión de la actividad", desc: "Qué parte de los rubros crece", keywords: "sectorial emae amplitud" },
   { id: "macro-riesgo", topic: "riesgo", label: "Riesgo país", desc: "Últimos 12 meses y estimación en vivo", keywords: "embi" },
   { id: "macro-riesgo-partes", topic: "riesgo", label: "Riesgo país: parte global y parte propia", desc: "Cuánto del cambio acompaña a los emergentes", keywords: "embi spread high yield emergentes beta" },
+  { id: "macro-treasury", topic: "global", label: "Tasas del Tesoro de EE.UU.", desc: "A 2 y a 10 años, y la diferencia entre las dos", keywords: "treasury treasuries ust bono americano curva pendiente fed" },
+  { id: "macro-real", topic: "global", label: "Real brasileño", desc: "Reales por dólar y pesos por real", keywords: "brl brasil moneda cambio" },
   { id: "macro-series", topic: "series", label: "Series macro y fuentes", desc: "Último dato, demora y CSV de cada serie", keywords: "descargar bajar excel" },
 ];
 

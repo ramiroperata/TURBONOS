@@ -24,6 +24,8 @@ export function buildTreasuryCsvUrl(year: number): string {
   return `${TREASURY_BASE}/${year}/all?type=daily_treasury_yield_curve&field_tdr_date_value=${year}&page&_format=csv`;
 }
 
+export const TREASURY_HEADERS = { "User-Agent": "TURBONOS/1.0" };
+
 /** "1.5 Month" → 0,125 años; "10 Yr" → 10. Null para columnas que no son un plazo. */
 function parseTenor(header: string): Omit<UstCurvePoint, "yieldPct"> | null {
   const m = /^(\d+(?:\.\d+)?)\s*(Mo|Month|Yr|Year)s?$/i.exec(header);
@@ -76,7 +78,7 @@ export function parseTreasuryCurves(csv: string): UstCurve[] {
 
 async function fetchYear(year: number): Promise<UstCurve | null> {
   const res = await fetch(buildTreasuryCsvUrl(year), {
-    headers: { "User-Agent": "TURBONOS/1.0" },
+    headers: TREASURY_HEADERS,
     next: { revalidate: UST_REVALIDATE_SEC },
     signal: AbortSignal.timeout(6000),
   });
