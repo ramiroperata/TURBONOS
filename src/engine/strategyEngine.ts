@@ -274,6 +274,9 @@ export function computeImpliedDevaluationCurve(params: {
   return rows.sort((a, b) => a.daysToMaturity - b.daysToMaturity);
 }
 
+/** Dólar con el que la tasa en pesos no gana ni pierde contra quedarse en dólares. */
+export const breakevenFxAt = (spotFx: number, teaPct: number, days: number) => spotFx * Math.pow(1 + teaPct / 100, days / 365);
+
 export function computeCarryTradeTable(params: {
   valuations: BondValuation[];
   globalScenario: ScenarioAssumptions;
@@ -345,8 +348,7 @@ export function computeCarryTradeTable(params: {
 
     if (fxPath.spotFx <= 0 || fxPath.projectedFx <= 0) continue;
 
-    const breakevenFx =
-      fxPath.spotFx * Math.pow(1 + v.impliedTEA / 100, v.daysToMaturity / 365);
+    const breakevenFx = breakevenFxAt(fxPath.spotFx, v.impliedTEA, v.daysToMaturity);
     const cushionVsSpotPct = (breakevenFx / fxPath.spotFx - 1) * 100;
     const marginVsScenarioPct = (breakevenFx / fxPath.projectedFx - 1) * 100;
     const projectedUsdDirectPct = marginVsScenarioPct;

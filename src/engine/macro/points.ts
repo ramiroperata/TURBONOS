@@ -41,6 +41,13 @@ export function withNewer(points: readonly MacroPoint[], latest: MacroPoint | nu
   return latest && last && latest[0] > last[0] ? [...points, latest] : points;
 }
 
+/** Variación en % entre el dato de `fromISO`, o el anterior más cercano, y el último. null si no llega hasta ahí. */
+export function pctChangeSince(points: readonly MacroPoint[], fromISO: string): number | null {
+  const last = points.at(-1);
+  const from = lastOnOrBefore(points, fromISO);
+  return last && from && from[1] > 0 ? (last[1] / from[1] - 1) * 100 : null;
+}
+
 /** La misma fecha del año anterior. */
 export function oneYearBefore(dateISO: string): string {
   const year = Number(dateISO.slice(0, 4)) - 1;

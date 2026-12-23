@@ -1060,6 +1060,8 @@ export function TurbonosApp({
     [historyData, valuations, analytics, valuationDateISO, usdPriceBasis]
   );
 
+  const macroBonds = useMemo(() => ({ catalog, valuations, quotes }), [catalog, valuations, quotes]);
+
   const maturitiesAnalytics = useMemo(
     () =>
       computeMaturitiesAnalytics({
@@ -1958,6 +1960,9 @@ export function TurbonosApp({
               session={{ date: priceSessionISO, open: marketSession === "OPEN" }}
               fixedCurve={fixedCurve}
               settlementISO={settlementDateISO}
+              bonds={macroBonds}
+              paymentSchedule={maturitiesAnalytics.scheduleRows}
+              ust={ust}
               place={macroPlace}
               onOpen={openMacroTopic}
               onBack={closeMacroTopic}

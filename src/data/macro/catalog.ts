@@ -1267,7 +1267,7 @@ export const MACRO_SERIES = [
     normalLag: 1,
     allowsNonPositive: false,
     publishedAhead: false,
-    boardMonths: 121,
+    boardMonths: 120,
     onBoard: true,
     definition: "Promedio del ITCRM diario. Base 17/12/2015 = 100. Cuando sube, el peso se abarata.",
   },
