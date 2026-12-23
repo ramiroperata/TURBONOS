@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
+import { AssumedTermTable, assumedNote, useAssumedTerms } from "@/components/macro/AssumedTermTable";
 import { shortDate } from "@/components/macro/ElectionPanel";
 import {
   ChartFrame,
@@ -19,22 +20,29 @@ import {
 import { KIND } from "@/components/macro/PesoMaturitiesChart";
 import { bondsOf, expectedText, fixedText, pesosText, rangeText, rateText } from "@/components/macro/SameTermPanel";
 import { HowItWorks, pctTick } from "@/components/macro/TrendBlock";
+import { takeArrival } from "@/components/macro/useDeskAssumptions";
 import { monthStarts, toTimestamp } from "@/engine/macro/chartRows";
-import type { SameTermReading, SameTermRow } from "@/engine/macro/sameTerm";
+import type { AssumedTerm, SameTermReading, SameTermRow } from "@/engine/macro/sameTerm";
 import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatDayMonth, formatMonthName, signedText } from "@/lib/macro/formatMacro";
 
 const NO_PRICES = "Faltan los precios de los bonos en pesos para hacer la cuenta.";
 const WIDE = "@4xl:col-span-7";
 const NARROW = "@4xl:col-span-5";
+const FULL = "@4xl:col-span-12";
 const FROM_2XL = "hidden @2xl:table-cell";
 const annualText = (value: number) => signedText(value, 1, "%");
+
+/** Con supuestos cargados, los renglones los traen: van como una columna más, al lado de la del REM. */
+type Row = SameTermRow & { desk?: AssumedTerm };
+const deskColumn = (rows: readonly Row[], text: (desk: AssumedTerm) => string | null): DataColumn<Row>[] =>
+  rows.some((r) => r.desk) ? [{ key: "mesa", header: "Mesa", cell: (r) => (r.desk && text(r.desk)) ?? "—" }] : [];
 
 /** "A, B y C" */
 const listText = (items: readonly string[]) => items.join(", ").replace(/, ([^,]+)$/, " y $1");
 
 /** Primera columna de todas las tablas: el día, qué bonos se comparan y si alguno casi no se operó. */
-const dateColumn = (used: ReadonlyArray<"fixed" | "cer" | "linked">): DataColumn<SameTermRow> => ({
+const dateColumn = (used: ReadonlyArray<"fixed" | "cer" | "linked">): DataColumn<Row> => ({
   key: "vence",
   header: "Vence",
   align: "left",
@@ -55,9 +63,9 @@ const dateColumn = (used: ReadonlyArray<"fixed" | "cer" | "linked">): DataColumn
   },
 });
 
-const fixedColumn: DataColumn<SameTermRow> = { key: "fija", header: "Fija, TEM", className: FROM_2XL, cell: (r) => (r.fixed ? fixedText(r.fixed) : "—") };
-const cerColumn: DataColumn<SameTermRow> = { key: "cer", header: "CER, TEA real", className: FROM_2XL, cell: (r) => (r.cer ? rateText(r.cer.ratePct) : "—") };
-const linkedColumn: DataColumn<SameTermRow> = { key: "linked", header: "Linked, TEA", className: FROM_2XL, cell: (r) => (r.linked ? rateText(r.linked.ratePct) : "—") };
+const fixedColumn: DataColumn<Row> = { key: "fija", header: "Fija, TEM", className: FROM_2XL, cell: (r) => (r.fixed ? fixedText(r.fixed) : "—") };
+const cerColumn: DataColumn<Row> = { key: "cer", header: "CER, TEA real", className: FROM_2XL, cell: (r) => (r.cer ? rateText(r.cer.ratePct) : "—") };
+const linkedColumn: DataColumn<Row> = { key: "linked", header: "Linked, TEA", className: FROM_2XL, cell: (r) => (r.linked ? rateText(r.linked.ratePct) : "—") };
 const strong = (text: string) => <span className="font-semibold">{text}</span>;
 
 /** "dic a abr" */
@@ -84,18 +92,26 @@ export function SameTermTopic({
   inflationIssue: string | null;
 }) {
   const note = `Precios medios del ${formatDayMonth(priceDate)}.`;
-  const { rows } = reading;
+  const assumed = useAssumedTerms(reading.rows);
+  const rows: readonly Row[] = assumed?.rows ?? reading.rows;
+  // Un enlace que abre este tema ya deja los supuestos a la vista: al volver, la tabla no tiene que correrse sola.
+  useEffect(() => void takeArrival(), []);
   return (
     <>
+      {assumed && (
+        <MacroCard id="macro-empate-mesa" title="Si se cumplen los supuestos de la mesa" note={`${assumedNote(assumed.assumptions)} ${note} Se cambian en el monitoreo general.`} className={FULL}>
+          <AssumedTermTable rows={assumed.rows} dateCell={dateColumn(["fixed", "cer", "linked"]).cell} />
+        </MacroCard>
+      )}
       <InflationTieCard rows={rows} note={note} issue={inflationIssue} />
-      <PesosCard reading={reading} note={note} issue={futuresIssue} />
+      <PesosCard fixed={reading.fixed} terms={rows} note={note} issue={futuresIssue} />
       <DollarTieCard rows={rows} note={`${note} A3500 del ${formatDayMonth(officialDate)}. ${futuresNote}`} issue={futuresIssue} />
       <RealDollarCard rows={rows} note={note} />
     </>
   );
 }
 
-function InflationTieCard({ rows, note, issue }: { rows: readonly SameTermRow[]; note: string; issue: string | null }) {
+function InflationTieCard({ rows, note, issue }: { rows: readonly Row[]; note: string; issue: string | null }) {
   const compared = rows.filter((r) => r.inflation);
   const known = rows.filter((r) => r.cerKnown && r.cer).map((r) => r.cer!.ticker);
   return (
@@ -114,6 +130,7 @@ function InflationTieCard({ rows, note, issue }: { rows: readonly SameTermRow[];
             { key: "empata", header: "Empata con", cell: (r) => strong(rateText(r.inflation!.value)) },
             { key: "puntas", header: "Según las puntas", cell: (r) => rangeText(r.inflation!.range, rateText) ?? "—" },
             { key: "rem", header: "REM", cell: (r) => expectedText(r.inflation!.rem, rateText) ?? "—" },
+            ...deskColumn(compared, (desk) => expectedText(desk.inflation, rateText)),
             { key: "faltan", header: "Datos que faltan", className: FROM_2XL, cell: (r) => <span className="font-sans">{monthsText(r.inflation!.months)}</span> },
           ]}
         />
@@ -127,7 +144,7 @@ function InflationTieCard({ rows, note, issue }: { rows: readonly SameTermRow[];
   );
 }
 
-function DollarTieCard({ rows, note, issue }: { rows: readonly SameTermRow[]; note: string; issue: string | null }) {
+function DollarTieCard({ rows, note, issue }: { rows: readonly Row[]; note: string; issue: string | null }) {
   const compared = rows.filter((r) => r.dollar);
   return (
     <MacroCard id="macro-empate-dolar" title="Dólar que empata: tasa fija y linked" note={note} issue={issue} className={WIDE}>
@@ -150,6 +167,7 @@ function DollarTieCard({ rows, note, issue }: { rows: readonly SameTermRow[]; no
               cell: (r) => (r.dollar!.future ? pesosText(r.dollar!.future) : "—"),
             },
             { key: "rem", header: "REM", cell: (r) => expectedText(r.dollar!.rem, pesosText) ?? "—" },
+            ...deskColumn(compared, (desk) => expectedText(desk.dollar, pesosText)),
           ]}
         />
       )}
@@ -161,7 +179,7 @@ function DollarTieCard({ rows, note, issue }: { rows: readonly SameTermRow[]; no
   );
 }
 
-function RealDollarCard({ rows, note }: { rows: readonly SameTermRow[]; note: string }) {
+function RealDollarCard({ rows, note }: { rows: readonly Row[]; note: string }) {
   const compared = rows.filter((r) => r.realDollar);
   return (
     <MacroCard id="macro-empate-real" title="Dólar contra inflación: linked y CER" note={`En % anual. ${note}`} className={NARROW}>
@@ -181,6 +199,7 @@ function RealDollarCard({ rows, note }: { rows: readonly SameTermRow[]; note: st
               cell: (r) => (r.realDollar!.range ? `${annualText(r.realDollar!.range.min)} a ${annualText(r.realDollar!.range.max)}` : "—"),
             },
             { key: "rem", header: "REM", cell: (r) => expectedText(r.realDollar!.rem, annualText) ?? "—" },
+            ...deskColumn(compared, (desk) => expectedText(desk.realDollar, annualText)),
           ]}
         />
       )}
@@ -197,19 +216,22 @@ interface PesosPoint {
   date: string;
   fixedTicker: string | null;
   fixed: number | null;
-  row: SameTermRow | null;
+  row: Row | null;
   cerRem: number | null;
   linkedRem: number | null;
   linkedFuture: number | null;
+  cerDesk: number | null;
+  linkedDesk: number | null;
 }
 
 /** Lo que rinde cada bono en pesos sobre la curva de Lecaps: arriba de la línea, paga más que la tasa fija. */
-function PesosCard({ reading, note, issue }: { reading: SameTermReading; note: string; issue: string | null }) {
+function PesosCard({ fixed, terms, note, issue }: { fixed: SameTermReading["fixed"]; terms: readonly Row[]; note: string; issue: string | null }) {
   const [showTable, setShowTable] = useState(false);
-  const rows = reading.rows.filter((r) => r.fixed);
-  const dates = [...new Set([...reading.fixed.map((f) => f.date), ...rows.map((r) => r.date)])].sort();
+  const rows = terms.filter((r) => r.fixed);
+  const hasDesk = rows.some((r) => r.desk);
+  const dates = [...new Set([...fixed.map((f) => f.date), ...rows.map((r) => r.date)])].sort();
   const points = dates.map((date): PesosPoint => {
-    const own = reading.fixed.find((f) => f.date === date);
+    const own = fixed.find((f) => f.date === date);
     const row = rows.find((r) => r.date === date) ?? null;
     return {
       ts: toTimestamp(date),
@@ -220,6 +242,8 @@ function PesosCard({ reading, note, issue }: { reading: SameTermReading; note: s
       cerRem: row?.pesos.cerRem?.value ?? null,
       linkedRem: row?.pesos.linkedRem?.value ?? null,
       linkedFuture: row?.pesos.linkedFuture ?? null,
+      cerDesk: row?.desk?.pesos.cer?.value ?? null,
+      linkedDesk: row?.desk?.pesos.linked?.value ?? null,
     };
   });
   const id = "macro-empate-pesos";
@@ -236,7 +260,7 @@ function PesosCard({ reading, note, issue }: { reading: SameTermReading; note: s
     <MacroCard id={id} title={title} note={fullNote} issue={issue} className={NARROW}>
       {showTable ? (
         <DataTable
-          caption="Rendimiento mensual en pesos de cada bono hasta su vencimiento, con la inflación y el dólar del REM y con los futuros"
+          caption="Rendimiento mensual en pesos de cada bono hasta su vencimiento, con la inflación y el dólar del REM, con los futuros y con los supuestos cargados"
           rows={rows}
           rowKey={(r) => r.date}
           columns={[
@@ -244,36 +268,65 @@ function PesosCard({ reading, note, issue }: { reading: SameTermReading; note: s
             { key: "fija", header: "Fija", cell: (r) => fixedText(r.fixed!) },
             { key: "cer", header: "CER, REM", cell: (r) => expectedText(r.pesos.cerRem, rateText) ?? "—" },
             { key: "linked", header: "Linked, REM", cell: (r) => expectedText(r.pesos.linkedRem, rateText) ?? "—" },
-            { key: "futuro", header: "Linked, futuro", cell: (r) => (r.pesos.linkedFuture === null ? "—" : rateText(r.pesos.linkedFuture)) },
+            { key: "futuro", header: "Linked, futuro", cell: (r) => seriesText(r, "linkedFuture") ?? "—" },
+            ...(hasDesk ? DESK_SERIES.map(({ key, kind }) => ({ key, header: kind === "cer" ? "CER, mesa" : "Linked, mesa", cell: (r: Row) => seriesText(r, key) ?? "—" })) : []),
           ]}
         />
       ) : (
-        <PesosChart points={points} />
+        <PesosChart points={points} hasDesk={hasDesk} />
       )}
       <TableToggle shown={showTable} onToggle={() => setShowTable((v) => !v)} />
       <HowItWorks>
-        CER y linked, con la inflación y el dólar que espera el REM; el linked también con el dólar futuro. Arriba de la línea, pagan más que la tasa fija si se cumple ese
-        supuesto.
+        CER y linked, con la inflación y el dólar que espera el REM; el linked también con el dólar futuro{hasDesk && ", y los dos con los supuestos de la mesa"}. Arriba de
+        la línea, pagan más que la tasa fija si se cumple ese supuesto.
       </HowItWorks>
     </MacroCard>
   );
 }
 
-const SERIES = [
-  { key: "cerRem", label: "CER, con el REM", color: KIND.cer.color, ring: false },
-  { key: "linkedRem", label: "Linked, con el REM", color: KIND.linked.color, ring: false },
-  { key: "linkedFuture", label: "Linked, con el futuro", color: KIND.linked.color, ring: true },
-] as const;
+type Mark = "dot" | "ring" | "diamond";
+interface PesosSeries {
+  key: "cerRem" | "linkedRem" | "linkedFuture" | "cerDesk" | "linkedDesk";
+  label: string;
+  kind: "cer" | "linked";
+  mark: Mark;
+}
+/** El color dice qué bono es, y la forma, con qué inflación o con qué dólar. */
+const SERIES: readonly PesosSeries[] = [
+  { key: "cerRem", label: "CER, con el REM", kind: "cer", mark: "dot" },
+  { key: "linkedRem", label: "Linked, con el REM", kind: "linked", mark: "dot" },
+  { key: "linkedFuture", label: "Linked, con el futuro", kind: "linked", mark: "ring" },
+];
+const DESK_SERIES: readonly PesosSeries[] = [
+  { key: "cerDesk", label: "CER, con la mesa", kind: "cer", mark: "diamond" },
+  { key: "linkedDesk", label: "Linked, con la mesa", kind: "linked", mark: "diamond" },
+];
 
-function PesosChart({ points }: { points: readonly PesosPoint[] }) {
-  const values = points.flatMap((p) => [p.fixed, p.cerRem, p.linkedRem, p.linkedFuture].filter((v) => v !== null));
+function PesosMark({ cx = 0, cy = 0, color, mark }: { cx?: number; cy?: number; color: string; mark: Mark }) {
+  if (mark === "diamond") return <path d={`M${cx} ${cy - 7}L${cx + 7} ${cy}L${cx} ${cy + 7}L${cx - 7} ${cy}Z`} fill={color} stroke="var(--surface-panel)" strokeWidth={2} />;
+  const isRing = mark === "ring";
+  return <circle cx={cx} cy={cy} r={isRing ? 4 : 5} fill={isRing ? "var(--surface-panel)" : color} stroke={isRing ? color : "var(--surface-panel)"} strokeWidth={2} />;
+}
+
+/** Lo que dice la etiqueta de cada punto. null si ese bono no tiene el dato. */
+function seriesText(row: Row | null, key: PesosSeries["key"]): string | null {
+  if (!row) return null;
+  if (key === "linkedFuture") return row.pesos.linkedFuture === null ? null : rateText(row.pesos.linkedFuture);
+  if (key === "cerDesk") return expectedText(row.desk?.pesos.cer ?? null, rateText);
+  if (key === "linkedDesk") return expectedText(row.desk?.pesos.linked ?? null, rateText);
+  return expectedText(row.pesos[key], rateText);
+}
+
+function PesosChart({ points, hasDesk }: { points: readonly PesosPoint[]; hasDesk: boolean }) {
+  const shown = hasDesk ? [...SERIES, ...DESK_SERIES] : SERIES;
+  const values = points.flatMap((p) => [p.fixed, ...shown.map(({ key }) => p[key])].filter((v) => v !== null));
   const axis = buildLinearAxis(values, { pad: 0.05, targetCount: 5 });
   const first = points[0];
   const last = points.at(-1)!;
   return (
     <>
       <Legend
-        items={[{ label: KIND.fija.label, color: KIND.fija.color, mark: "line" }, ...SERIES.map(({ label, color, ring }) => ({ label, color, mark: ring ? ("ring" as const) : ("dot" as const) }))]}
+        items={[{ label: KIND.fija.label, color: KIND.fija.color, mark: "line" }, ...shown.map(({ label, kind, mark }) => ({ label, color: KIND[kind].color, mark }))]}
       />
       <ChartFrame
         className="min-h-56"
@@ -294,11 +347,9 @@ function PesosChart({ points }: { points: readonly PesosPoint[] }) {
                     title={`Vence el ${shortDate(point.date)}`}
                     rows={[
                       ...(point.fixed === null ? [] : [{ label: point.fixedTicker ?? "Curva de tasa fija", value: rateText(point.fixed), color: KIND.fija.color }]),
-                      ...SERIES.flatMap(({ key, label, color }) => {
-                        const pesos = point.row?.pesos;
-                        const bond = key === "cerRem" ? point.row?.cer : point.row?.linked;
-                        const value = !pesos || point[key] === null ? null : key === "linkedFuture" ? rateText(point[key]) : expectedText(pesos[key], rateText);
-                        return value === null ? [] : [{ label: `${bond?.ticker ?? ""}, ${label.split(", ")[1]}`, value, color }];
+                      ...shown.flatMap(({ key, label, kind }) => {
+                        const value = seriesText(point.row, key);
+                        return value === null ? [] : [{ label: `${point.row?.[kind]?.ticker ?? ""}, ${label.split(", ")[1]}`, value, color: KIND[kind].color }];
                       }),
                     ]}
                   />
@@ -316,18 +367,14 @@ function PesosChart({ points }: { points: readonly PesosPoint[] }) {
               }
               activeDot={false}
             />
-            {SERIES.map(({ key, color, ring }) => (
+            {shown.map(({ key, kind, mark }) => (
               <Scatter
                 key={key}
                 dataKey={key}
                 isAnimationActive={false}
+                // Sin dato, recharts igual pide el punto y lo deja en el borde.
                 shape={({ cx, cy, payload }: { cx?: number; cy?: number; payload?: PesosPoint }) =>
-                  // Sin dato, recharts igual pide el punto y lo deja en el borde.
-                  !payload || payload[key] === null ? (
-                    <g />
-                  ) : (
-                    <circle cx={cx} cy={cy} r={ring ? 4 : 5} fill={ring ? "var(--surface-panel)" : color} stroke={ring ? color : "var(--surface-panel)"} strokeWidth={2} />
-                  )
+                  !payload || payload[key] === null ? <g /> : <PesosMark cx={cx} cy={cy} color={KIND[kind].color} mark={mark} />
                 }
               />
             ))}

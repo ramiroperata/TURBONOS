@@ -199,7 +199,9 @@ export function ChartFrame({ label, className, children }: { label: string; clas
   );
 }
 
-export function Legend({ items }: { items: ReadonlyArray<{ label: string; color: string; mark: "line" | "dashed" | "bar" | "ring" | "dot" }> }) {
+const isFilled = (mark: string) => mark === "bar" || mark === "dot" || mark === "diamond";
+
+export function Legend({ items }: { items: ReadonlyArray<{ label: string; color: string; mark: "line" | "dashed" | "bar" | "ring" | "dot" | "diamond" }> }) {
   return (
     <ul className="mb-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem] text-[var(--ink-secondary)]">
       {items.map(({ label, color, mark }) => (
@@ -207,13 +209,13 @@ export function Legend({ items }: { items: ReadonlyArray<{ label: string; color:
           <span
             aria-hidden
             className={
-              mark === "bar" || mark === "dot"
-                ? `h-2.5 w-2.5 ${mark === "dot" ? "rounded-full" : "rounded-[3px]"}`
+              isFilled(mark)
+                ? `h-2.5 w-2.5 ${mark === "dot" ? "rounded-full" : mark === "diamond" ? "rotate-45" : "rounded-[3px]"}`
                 : mark === "ring"
                   ? "h-2.5 w-2.5 rounded-full border-2"
                   : `w-4 border-t-2 ${mark === "dashed" ? "border-dashed" : ""}`
             }
-            style={mark === "bar" || mark === "dot" ? { backgroundColor: color } : { borderColor: color }}
+            style={isFilled(mark) ? { backgroundColor: color } : { borderColor: color }}
           />
           {label}
         </li>
