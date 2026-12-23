@@ -107,13 +107,28 @@ describe("cobertura de vencimientos en dólares", () => {
 
   it("suma lo mismo que la vista Vencimientos, con el BOPREAL aparte", () => {
     expect(coverage.treasury + coverage.centralBank).toBeCloseTo(maturities.next12mUsdM, 6);
-    expect(coverage.centralBank).toBeCloseTo(6501.5, 1);
     const january = coverage.months.find((m) => m.month === "2027-01")!;
-    expect(january.treasury).toBeCloseTo(4765, 0);
     expect(january.centralBank).toBe(0);
     expect(coverage.heaviest?.month).toBe("2027-01");
     // US$ 1.631 M al 18 de diciembre.
-    expect(january.coveredPct).toBeCloseTo((1630.68 / 4765) * 100, 1);
+    expect(january.coveredPct).toBeCloseTo((1630.68 / january.treasuryToDate) * 100, 1);
+  });
+
+  it("enero coincide con el perfil de vencimientos de la Secretaría de Finanzas", () => {
+    // Hojas A.3.4 y A.3.5 al 30/06/2026: capital e intereses de Globales y Bonares en dólares del 9 de enero.
+    const official = 2583.35 + 1757.51;
+    const step = maturities.scheduleRows.filter((r) => r.contractualDate === "2027-01-09" && r.stockAmountUsdM !== null);
+    expect(step).toHaveLength(11);
+    expect(step.reduce((sum, r) => sum + r.stockAmountUsdM!, 0)).toBeCloseTo(official, 0);
+    // Se suman los intereses mensuales de los tres Bonares del 6%: AO27, AO28 y AO29.
+    expect(coverage.months.find((m) => m.month === "2027-01")!.treasury).toBeCloseTo(official + 0.005 * (2000.37 * 2 + 1226), 0);
+  });
+
+  it("el BOPREAL coincide con la planilla de reservas del BCRA", () => {
+    // Entre el 30/11/2026 y el 30/11/2027, lo mismo que la planilla de noviembre.
+    expect(coverage.centralBank).toBeCloseTo(series["planilla-bopreal"].at(-1)![1], 0);
+    const bopreal = Object.entries(outstanding.vnoUsdM).filter(([ticker]) => ticker.startsWith("BPO"));
+    expect(bopreal.reduce((sum, [, vno]) => sum + vno, 0)).toBeCloseTo(4889.69, 2);
   });
 
   it("sin el dato de los dólares del Tesoro muestra los pagos y no la cobertura", () => {

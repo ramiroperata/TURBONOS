@@ -55,7 +55,7 @@ Ver el plan evolutivo completo en [`ROADMAP.md`](./ROADMAP.md).
     | Dólar | Tipo de cambio real (`realFx.ts`) | ITCRM del BCRA y los bilaterales, con su lugar en los últimos 10 años |
     | Dólar | Cobertura de la dolarización (`dollarization.ts`) | (Cuenta corriente + inversión directa + deuda privada) / compras de billetes y transferencias, desde abril de 2025 |
     | Dólar | Carry ajustado por riesgo (`riskCarry.ts`) | (TEA de la Lecap al ask − Tesoro de EE.UU. a 6 meses) / volatilidad del A3500 en 250 ruedas |
-    | Reservas | Vencimientos y dólares del Tesoro (`debtCoverage.ts`) | Depósitos del Tesoro / pagos de la agenda de Vencimientos. El BOPREAL va aparte: lo paga el BCRA |
+    | Reservas | Vencimientos y dólares del Tesoro (`debtCoverage.ts`) | Depósitos del Tesoro / pagos de la agenda de Vencimientos. El BOPREAL va aparte: lo paga el BCRA. Los montos en circulación, con fecha y fuente, están en `outstanding_usd.json` |
     | Reservas | Cuánto queda de lo que compra el BCRA (`retention.ts`) | Aumento de las reservas brutas / compras del mismo período |
     | Liquidez | Pesos que emite el BCRA al comprar dólares (`baseFactors.ts`) | Aumento de la base / pesos emitidos por compras, y qué absorbió el resto |
     | Liquidez | Liquidez ampliada (`wideLiquidity.ts`) | (Cuentas corrientes en el BCRA + REPO) / depósitos privados en pesos |
