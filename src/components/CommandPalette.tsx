@@ -4,12 +4,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Compass,
+  Landmark,
   LayoutPanelLeft,
   Palette,
   Search,
   Sparkles,
   X,
 } from "lucide-react";
+import { MACRO_SECTIONS, seriesRowId } from "@/components/macro/sections";
+import { MACRO_CATALOG } from "@/data/macro/catalog";
 import { atPutHorizon } from "@/engine/putHorizon";
 import { displayYieldForBond } from "@/engine/yieldDisplay";
 import type { ArsYieldMetric, BondValuation, FamilyKey, UsdYieldConvention } from "@/types/turbonos";
@@ -18,7 +21,7 @@ import { formatMoney, formatPct } from "@/lib/format";
 
 export interface CommandPaletteAction {
   id: string;
-  group: "Bonos" | "Monitoreo" | "Estrategias" | "Vistas" | "Estudio Visual";
+  group: "Bonos" | "Monitoreo" | "Macro" | "Estrategias" | "Vistas" | "Estudio Visual";
   label: string;
   subtitle?: string;
   meta?: string;
@@ -36,6 +39,8 @@ interface CommandPaletteProps {
   onNavigateMonitor: (family: "ALL" | FamilyKey) => void;
   onNavigateStrategy: (subTab: string) => void;
   onNavigateWorkspace: (view: "MATURITIES" | "VOLUME" | "PORTFOLIO") => void;
+  /** Abre Macro en una tarjeta o una serie. */
+  onNavigateMacro: (targetId: string) => void;
   onChangeLayout: (layout: UiLayout) => void;
 }
 
@@ -66,6 +71,10 @@ const STRATEGY_ITEMS: Array<{ key: string; label: string; desc: string }> = [
   { key: "curva", label: "Roll-Down y Estructuras", desc: "Bullet, Barbell y Ladder" },
 ];
 
+/** Sin mayúsculas ni acentos: en el teléfono casi nadie los escribe. */
+const normalizeSearch = (text: string) =>
+  text.trim().toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+
 export function CommandPalette({
   isOpen,
   valuations,
@@ -76,6 +85,7 @@ export function CommandPalette({
   onNavigateMonitor,
   onNavigateStrategy,
   onNavigateWorkspace,
+  onNavigateMacro,
   onChangeLayout,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
@@ -116,6 +126,28 @@ export function CommandPalette({
         subtitle: m.desc,
         keywords: `monitoreo ${m.key} ${m.label} ${m.desc}`,
         onSelect: () => onNavigateMonitor(m.key),
+      });
+    }
+
+    for (const m of MACRO_SECTIONS) {
+      actions.push({
+        id: m.id,
+        group: "Macro",
+        label: m.label,
+        subtitle: m.desc,
+        keywords: `macro ${m.keywords}`,
+        onSelect: () => onNavigateMacro(m.id),
+      });
+    }
+    for (const def of MACRO_CATALOG) {
+      const target = seriesRowId(def.id);
+      actions.push({
+        id: target,
+        group: "Macro",
+        label: def.label,
+        subtitle: def.definition,
+        keywords: `macro serie ${def.group}`,
+        onSelect: () => onNavigateMacro(target),
       });
     }
 
@@ -185,14 +217,17 @@ export function CommandPalette({
     onNavigateMonitor,
     onNavigateStrategy,
     onNavigateWorkspace,
+    onNavigateMacro,
     onChangeLayout,
   ]);
+  const bondCount = allActions.filter((a) => a.group === "Bonos").length;
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = normalizeSearch(query);
     if (!q) {
       return [
         ...allActions.filter((a) => a.group === "Monitoreo").slice(0, 4),
+        ...allActions.filter((a) => a.group === "Macro").slice(0, 3),
         ...allActions.filter((a) => a.group === "Estrategias").slice(0, 4),
         ...allActions.filter((a) => a.group === "Bonos").slice(0, 6),
         ...allActions.filter((a) => a.group === "Estudio Visual"),
@@ -200,9 +235,7 @@ export function CommandPalette({
     }
     return allActions
       .filter((a) =>
-        `${a.label} ${a.subtitle ?? ""} ${a.keywords ?? ""}`
-          .toLowerCase()
-          .includes(q)
+        normalizeSearch(`${a.label} ${a.subtitle ?? ""} ${a.keywords ?? ""}`).includes(q)
       )
       .slice(0, 20);
   }, [allActions, query]);
@@ -239,6 +272,7 @@ export function CommandPalette({
   const groupIcon = (group: CommandPaletteAction["group"]) => {
     if (group === "Estudio Visual") return <Palette className="h-3.5 w-3.5" />;
     if (group === "Vistas") return <LayoutPanelLeft className="h-3.5 w-3.5" />;
+    if (group === "Macro") return <Landmark className="h-3.5 w-3.5" />;
     if (group === "Estrategias") return <Sparkles className="h-3.5 w-3.5" />;
     if (group === "Monitoreo") return <Compass className="h-3.5 w-3.5" />;
     return <ArrowRight className="h-3.5 w-3.5" />;
@@ -353,7 +387,9 @@ export function CommandPalette({
             <span>↵ abrir</span>
             <span>esc cerrar</span>
           </div>
-          <span>74 bonos · 24 vistas y comandos</span>
+          <span>
+            {bondCount} bonos · {allActions.length - bondCount} vistas, series y comandos
+          </span>
         </div>
       </div>
     </div>

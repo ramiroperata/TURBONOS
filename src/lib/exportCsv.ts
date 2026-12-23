@@ -124,8 +124,11 @@ export function buildPortfolioCsv(analytics: { holdings: PortfolioHoldingValuati
 }
 
 export function triggerCsvDownload(filename: string, csvContent: string): void {
+  triggerBlobDownload(filename, new Blob([csvContent], { type: "text/csv;charset=utf-8;" }));
+}
+
+export function triggerBlobDownload(filename: string, blob: Blob): void {
   if (typeof window === "undefined") return;
-  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

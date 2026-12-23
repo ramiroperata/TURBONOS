@@ -1,0 +1,43 @@
+"use client";
+
+import { useState } from "react";
+import { HttpError } from "@/lib/poller";
+import { usePolledJson } from "@/lib/usePolledJson";
+import type { MacroBoardResponse } from "@/types/macro";
+
+const POLL_MS = 5 * 60_000;
+
+/** Último tablero de esta pestaña: volver a la vista lo muestra al instante mientras se actualiza. */
+let lastBoard: MacroBoardResponse | null = null;
+
+export function useMacroBoard() {
+  const [board, setBoard] = useState<MacroBoardResponse | null>(() => lastBoard);
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const { refresh } = usePolledJson<MacroBoardResponse>("/api/macro/board", {
+    intervalMs: POLL_MS,
+    onData: (data) => {
+      lastBoard = data;
+      setBoard(data);
+      setError(null);
+    },
+    onError: (err) =>
+      setError(
+        err instanceof HttpError && err.status === 503
+          ? "Las fuentes no responden y todavía no hay nada guardado."
+          : "No se pudieron traer los datos."
+      ),
+    onSettled: () => setIsLoading(false),
+  });
+
+  return {
+    board,
+    error,
+    isLoading,
+    refresh: () => {
+      setIsLoading(true);
+      void refresh();
+    },
+  };
+}

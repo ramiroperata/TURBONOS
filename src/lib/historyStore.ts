@@ -3,6 +3,7 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { subArgBusinessDays } from "@/lib/calendarAR";
 import { serializableSnapshot, upgradeStoredSnapshot } from "@/lib/historyFlowFixes";
+import { getKvConfig, kvCommand } from "@/lib/kvRest";
 import type { DailyCorporateSnapshot, DailyMarketSnapshot, DailySnapshotBondEntry } from "@/types/turbonos";
 
 /**
@@ -38,15 +39,6 @@ export interface StoredSnapshotsResult {
   snapshots: DailyMarketSnapshot[];
   /** false si el almacenamiento no pudo leerse (error de red, 5xx, JSON corrupto). */
   readOk: boolean;
-}
-
-function getKvConfig(): { url: string; token: string } | null {
-  const url = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (url && token) {
-    return { url: url.replace(/\/+$/, ""), token };
-  }
-  return null;
 }
 
 function normalizeSnapshot(item: unknown): DailyMarketSnapshot | null {
@@ -86,29 +78,6 @@ export function normalizeSnapshots(raw: unknown): DailyMarketSnapshot[] {
   return Array.from(byDate.values())
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(-MAX_SNAPSHOTS);
-}
-
-async function kvCommand(
-  kv: { url: string; token: string },
-  command: Array<string>,
-  timeoutMs = 6000
-): Promise<unknown> {
-  const res = await fetch(kv.url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${kv.token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(command),
-    cache: "no-store",
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!res.ok) {
-    throw new Error(`KV ${command[0]} respondió HTTP ${res.status}`);
-  }
-  const json = (await res.json()) as { result?: unknown; error?: string };
-  if (json.error) throw new Error(`KV ${command[0]}: ${json.error}`);
-  return json.result ?? null;
 }
 
 async function readKvSnapshots(kv: { url: string; token: string }): Promise<DailyMarketSnapshot[]> {
