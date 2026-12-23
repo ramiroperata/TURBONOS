@@ -55,7 +55,8 @@ import {
   type SimulatedBondResult,
 } from "@/engine/curveSimulator";
 import { ArsMetricToggle } from "./ArsMetricToggle";
-import { YieldHeatmap } from "./YieldHeatmap";
+import { UsdBasisToggle } from "./UsdBasisToggle";
+import { HEATMAP_SUBTITLE, YieldHeatmap } from "./YieldHeatmap";
 import emComparablesData from "@/data/em_comparables.json";
 import { formatDateAR,
   formatMoney, formatNumberAR, formatPct } from "@/lib/format";
@@ -1497,13 +1498,6 @@ export function ChartHeroPanels({
   );
   const putRow = rows.find((r) => r.valuation.putHorizon);
   const showHeatmap = activeCurve === "SOBERANOS" && mainView === "heatmap";
-  const missingSovereigns = useMemo(() => {
-    if (!showHeatmap) return [];
-    const shown = new Set(rows.map((r) => r.ticker));
-    return valuations
-      .filter((v) => matchesCurveFamily(v, "SOBERANOS") && !shown.has(v.bond.ticker))
-      .map((v) => v.bond.ticker);
-  }, [showHeatmap, rows, valuations]);
 
   const avgBase =
     rows.length > 0 ? rows.reduce((acc, r) => acc + r.yieldPct, 0) / rows.length : 0;
@@ -1591,7 +1585,7 @@ export function ChartHeroPanels({
             }
             subtitle={
               showHeatmap
-                ? "Cuánto cambia el precio, en %, si el bono pasa a rendir la TIR de la columna."
+                ? HEATMAP_SUBTITLE
                 : putRow
                 ? `${meta.description} ${putRow.valuation.quoteTicker} va al put del ${formatDateAR(putRow.valuation.putHorizon!.date)}, no a su vencimiento de ${putRow.valuation.bond.maturityDate.slice(0, 4)}.`
                 : meta.description
@@ -1604,40 +1598,7 @@ export function ChartHeroPanels({
                   idPrefix="hero-ars"
                 />
               ) : isUsdCurve && onChangeUsdPriceBasis ? (
-                <div
-                  className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]"
-                  role="group"
-                  aria-label="Base de dólar para la curva (MEP o CCL)"
-                >
-                  <button
-                    id="hero-usd-mep"
-                    type="button"
-                    aria-pressed={usdPriceBasis === "mep"}
-                    title="Expresar curva y precios en dólar MEP (especies D)"
-                    onClick={() => onChangeUsdPriceBasis("mep")}
-                    className={`cursor-pointer rounded-md px-2.5 py-1 font-mono font-semibold transition-colors ${
-                      usdPriceBasis === "mep"
-                        ? "accent-solid shadow-xs"
-                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                    }`}
-                  >
-                    MEP
-                  </button>
-                  <button
-                    id="hero-usd-ccl"
-                    type="button"
-                    aria-pressed={usdPriceBasis === "ccl"}
-                    title="Expresar curva y precios en dólar CCL / Cable (especies C)"
-                    onClick={() => onChangeUsdPriceBasis("ccl")}
-                    className={`cursor-pointer rounded-md px-2.5 py-1 font-mono font-semibold transition-colors ${
-                      usdPriceBasis === "ccl"
-                        ? "accent-solid shadow-xs"
-                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                    }`}
-                  >
-                    CCL
-                  </button>
-                </div>
+                <UsdBasisToggle value={usdPriceBasis} onChange={onChangeUsdPriceBasis} idPrefix="hero-usd" />
               ) : undefined
             }
           />
@@ -1695,7 +1656,7 @@ export function ChartHeroPanels({
             {showHeatmap ? (
               <YieldHeatmap
                 rows={rows}
-                missingTickers={missingSovereigns}
+                valuations={valuations}
                 usdPriceBasis={usdPriceBasis}
                 yieldLabel={meta.yieldShortLabel}
                 selectedLevelPct={simState.mode === "target" ? activeSimValue : null}

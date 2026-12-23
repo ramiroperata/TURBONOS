@@ -148,7 +148,7 @@ import { BondDetailDrawer } from "./BondDetailDrawer";
 import { CorporateBondDrawer } from "./CorporateBondDrawer";
 import { UpsideComparisonChart } from "./Charts";
 import { DailyHeatmapPanel, MarketPulseBar } from "./MarketPulseBar";
-import { FamilyMonitorView } from "./FamilyMonitorView";
+import { FamilyMonitorView, type SovereignSubTab } from "./FamilyMonitorView";
 import { StrategiesView, type StrategyTab } from "./StrategiesView";
 import type { BondMarket, MacroPlace } from "./macro/MacroView";
 import type { MacroPortfolio } from "./macro/BondImpactTopic";
@@ -334,6 +334,7 @@ export function TurbonosApp({
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("MONITOR");
   const [activeTab, setActiveTab] = useState<AppTab>("ALL");
   const [layoutBCurve, setLayoutBCurve] = useState<CurveFamilyKey>("SOBERANOS");
+  const [sovSubTab, setSovSubTab] = useState<SovereignSubTab>("curve");
   const [strategySubTab, setStrategySubTab] = useState<StrategyTab>("signals");
   const [isCmdkOpen, setIsCmdkOpen] = useState(false);
   const [macroPlace, setMacroPlace] = useState<MacroPlace | null>(null);
@@ -2178,6 +2179,8 @@ export function TurbonosApp({
           ) : (
             <FamilyMonitorView
               family={activeTab}
+              sovSubTab={sovSubTab}
+              onChangeSovSubTab={setSovSubTab}
               valuations={valuations}
               analytics={analytics}
               quotes={quotes}
@@ -2281,8 +2284,9 @@ export function TurbonosApp({
           setSelectedTicker(ticker);
           setIsCmdkOpen(false);
         }}
-        onNavigateMonitor={(family) => {
+        onNavigateMonitor={(family, sovSection = "curve") => {
           navigateTo("MONITOR", family);
+          setSovSubTab(sovSection);
           setIsCmdkOpen(false);
         }}
         onNavigateStrategy={(sub) => {
