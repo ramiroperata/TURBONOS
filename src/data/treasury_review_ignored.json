@@ -1,0 +1,19 @@
+{
+  "_metadata": {
+    "description": "Títulos del Gobierno Nacional que la revisión de bonos nuevos no propone. Son emisiones viejas que TURBONOS no sigue; para sumar una, sacarla de acá y darla de alta.",
+    "source": "Ficha técnica de BYMA (open.bymadata.com.ar)",
+    "asOfDate": "2026-12-23"
+  },
+  "ignored": [
+    { "isin": "XS2200244072", "ticker": "GE29", "reason": "Global en euros" },
+    { "isin": "XS2177365017", "ticker": "GE38", "reason": "Global en euros" },
+    { "isin": "XS2177365363", "ticker": "GE41", "reason": "Global en euros" },
+    { "isin": "XS0501195993", "ticker": "PAE0", "reason": "Par en euros, canje 2010" },
+    { "isin": "XS0501195647", "ticker": "PAY0", "reason": "Par en dólares, canje 2010" },
+    { "isin": "XS0501195720", "ticker": "PAY5", "reason": "Par en dólares, canje 2010" },
+    { "isin": "ARARGE320CT6", "ticker": "PR17", "reason": "Bono de consolidación" },
+    { "isin": "ARARGE320D33", "ticker": "TB27", "reason": "BONTE 2027 a tasa BADLAR" },
+    { "isin": "ARARGE320C91", "ticker": "TY27P", "reason": "BONTE 2027 a la menor de dos tasas" }
+  ],
+  "ignoredNames": [{ "pattern": "VINCULAD[OA]S? AL PBI", "reason": "Cupón PBI" }]
+}
