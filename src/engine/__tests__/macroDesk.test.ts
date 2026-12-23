@@ -38,7 +38,7 @@ const row = (id: string, rows = desk) => rows.find((r) => r.id === id)!;
 describe("mercado de la pantalla de mesa", () => {
   it("lleva los renglones del monitoreo general tal cual, y suma los que ahí van como gráficos", () => {
     expect(desk.map((r) => r.id)).toEqual([
-      ...["dolar", "techo", "mep", "ccl", "canje", "brecha"],
+      ...["dolar", "techo", "mep", "ccl", "brecha-mep", "brecha", "canje"],
       ...["caucion", "baibar", "tamar", "pesos"],
       ...["riesgo", "reservas", "netas", "supernetas", "compras", "depositos"],
     ]);
@@ -53,6 +53,13 @@ describe("mercado de la pantalla de mesa", () => {
     expect(row("canje").numbers.value).toBeCloseTo((1753.0252 / 1664.2185 - 1) * 100, 10);
     expect(plain(row("canje").moves[1]!.text)).toBe("-0,2 pp");
     expect(row("canje", build(series, { history: [{ ...HISTORY[0], mep: null }] }).desk)).toMatchObject({ value: null, when: "Sin dato" });
+  });
+
+  it("la brecha dice de dónde salen sus dos partes y, si falta el oficial de esa rueda, de cuándo es", () => {
+    expect(row("brecha").source).toBe("AL30, con precios de Data912 e IOL, y A3500 del BCRA");
+    expect(row("canje").source).toBe("AL30, con precios de Data912 e IOL");
+    const pending = { ...series, "dolar-oficial": series["dolar-oficial"].filter(([date]) => date < TODAY) } as typeof series;
+    expect(row("brecha-mep", build(pending).desk).note).toBe("oficial 21/12");
   });
 
   it("las reservas netas son las del tema Reservas, y sus cambios no cruzan la última planilla", () => {

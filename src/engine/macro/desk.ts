@@ -25,7 +25,7 @@ export type EconomyRowId =
   | "saldo"
   | "exportaciones"
   | "importaciones";
-export type DeskRowId = MarketRowId | "canje" | "netas" | "supernetas" | "compras" | "pesos" | "depositos" | EconomyRowId;
+export type DeskRowId = MarketRowId | "netas" | "supernetas" | "compras" | "pesos" | "depositos" | EconomyRowId;
 
 export interface NamedPoints {
   label: string;
@@ -76,6 +76,8 @@ const DOLLARS = "Riesgo país, reservas y depósitos, en US$ M";
 const DESK_GROUP: Record<MarketRow["group"], string> = { "Dólar, en pesos": FX, "Tasas en pesos, TNA": PESOS, "Riesgo y reservas": DOLLARS };
 
 const PRICES = "AL30, con precios de Data912 e IOL";
+const GAP = `${PRICES}, y A3500 del BCRA`;
+const isGap = (id: MarketRowId) => id === "brecha-mep" || id === "brecha";
 /** De dónde sale cada renglón del monitoreo general. */
 const MARKET_SERIES: Record<MarketRowId, MacroSeriesId | null> = {
   dolar: "dolar-oficial",
@@ -83,7 +85,9 @@ const MARKET_SERIES: Record<MarketRowId, MacroSeriesId | null> = {
   techo: null,
   mep: null,
   ccl: null,
+  "brecha-mep": null,
   brecha: null,
+  canje: null,
   caucion: null,
   baibar: "baibar",
   tamar: "tamar",
@@ -131,11 +135,12 @@ export function buildDeskMarket(input: {
           ...row,
           group: DESK_GROUP[row.group],
           // Los nombres de las tasas y la unidad de las reservas ya los dicen el renglón y el título.
-          note: row.id === "techo" ? row.note.replace("Techo: ", "") : row.id === "riesgo" && liveRisk ? `≈${liveRiskText(liveRisk)}` : "",
+          note:
+            row.id === "techo" ? row.note.replace("Techo: ", "") : row.id === "riesgo" && liveRisk ? `≈${liveRiskText(liveRisk)}` : isGap(row.id) ? row.note.replace("Oficial del", "oficial") : "",
           frequency: "D",
           ahead: row.id === "riesgo" && liveRisk ? { label: "Estimado en vivo", points: [[sessionISO, liveRisk.bps]] } : null,
           limit: row.id === "dolar" ? { label: "Techo de la banda", points: series["banda-techo"] } : null,
-          source: seriesId || row.id === "techo" ? sourceOf(seriesId ?? "dolar-oficial") : row.id === "caucion" ? "IOL y, si no responde, ArgentinaDatos" : PRICES,
+          source: seriesId || row.id === "techo" ? sourceOf(seriesId ?? "dolar-oficial") : row.id === "caucion" ? "IOL y, si no responde, ArgentinaDatos" : isGap(row.id) ? GAP : PRICES,
           seriesId,
         },
       ];
@@ -153,25 +158,6 @@ export function buildDeskMarket(input: {
       source: sourceOf(id),
       seriesId: id,
     };
-  };
-
-  const mepByDate = new Map(shared.get("mep")?.points);
-  const swap = (shared.get("ccl")?.points ?? []).flatMap(([date, ccl]): MacroPoint[] => {
-    const mep = mepByDate.get(date);
-    return mep ? [[date, (ccl / mep - 1) * 100]] : [];
-  });
-  const canje: DeskMarketRow = {
-    ...base,
-    id: "canje",
-    label: "Canje CCL/MEP",
-    group: FX,
-    note: "",
-    unit: "PCT",
-    ...describePoints(swap, RATE),
-    when: swap.length > 0 ? shared.get("ccl")!.when : "Sin dato",
-    delayed: false,
-    source: PRICES,
-    seriesId: null,
   };
 
   // Antes de la última planilla hay un dato por mes: ahí un cambio de 20 ruedas no sería de 20 ruedas.
@@ -195,9 +181,7 @@ export function buildDeskMarket(input: {
   const total = of("compras-bcra", bought, WHOLE);
 
   return [
-    ...["dolar", "techo", "mep", "ccl"].flatMap((id) => shared.get(id as MarketRowId) ?? []),
-    canje,
-    ...["brecha", "caucion", "baibar", "tamar"].flatMap((id) => shared.get(id as MarketRowId) ?? []),
+    ...["dolar", "techo", "mep", "ccl", "brecha-mep", "brecha", "canje", "caucion", "baibar", "tamar"].flatMap((id) => shared.get(id as MarketRowId) ?? []),
     { ...of("repo-saldo", series["repo-saldo"], BILLIONS), id: "pesos", label: "Pesos en el BCRA", group: PESOS, note: "" },
     ...["riesgo", "reservas"].flatMap((id) => shared.get(id as MarketRowId) ?? []),
     net("netas", "Reservas netas"),
@@ -301,6 +285,8 @@ export function latestArrival<Row extends Drawable>(rows: readonly Row[], board:
 const PAIR: Partial<Record<DeskRowId, DeskRowId>> = {
   mep: "ccl",
   ccl: "dolar",
+  "brecha-mep": "brecha",
+  brecha: "brecha-mep",
   baibar: "tamar",
   tamar: "baibar",
   netas: "supernetas",
