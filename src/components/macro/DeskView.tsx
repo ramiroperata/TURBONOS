@@ -16,7 +16,7 @@ import { DataStatus, describeFutures, STORED_FUTURES, type OverviewPanelProps } 
 import { SourceIssue } from "@/components/macro/parts";
 import { ReleasesPanel } from "@/components/macro/ReleasesPanel";
 import { placeOf } from "@/components/macro/rowCards";
-import { arrivedToday, latestArrival, selectRow, type DeskRowId, type DeskSelection, type Drawable } from "@/engine/macro/desk";
+import { arrivedToday, deskEconomy, latestArrival, selectRow, type DeskRowId, type DeskSelection, type Drawable } from "@/engine/macro/desk";
 import { buildDeskCells, toClipboardTable } from "@/lib/macro/deskTable";
 import { formatDateTimeAR } from "@/lib/macro/formatMacro";
 import type { MacroBoardResponse } from "@/types/macro";
@@ -69,7 +69,8 @@ export function DeskBar({ status, onLeave, children }: { status: ReactNode; onLe
  * renglón elegido al medio y la agenda a la derecha. `globals.css` agranda la letra con el monitor.
  */
 export function DeskView(props: DeskViewProps) {
-  const { board, status, onLeave, onOpen, notice, todayISO, deskRows: market, economy, futuresDate, futuresOrigin } = props;
+  const { board, status, onLeave, onOpen, notice, todayISO, deskRows: market, futuresDate, futuresOrigin } = props;
+  const economy = useMemo(() => deskEconomy(props.economy), [props.economy]);
   const rows = useMemo<Drawable[]>(() => [...market, ...economy], [market, economy]);
   const groups = useMemo(
     () => [

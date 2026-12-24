@@ -120,7 +120,7 @@ describe("economía de la pantalla de mesa", () => {
   it("compara el último dato con el REM, el mes anterior y un año antes", () => {
     const of = (id: string) => economy.find((r) => r.id === id)!;
     expect(of("inflacion")).toMatchObject({ value: "1,5%", expected: "1,8%", deviations: "-2,0", when: "Nov 26" });
-    expect(of("saldo")).toMatchObject({ value: "3.259", yearAgo: "2.535", expected: null, note: "US$ M" });
+    expect(of("saldo")).toMatchObject({ value: "3.259", yearAgo: "2.535", expected: "2.844", deviations: null, note: "US$ M" });
     expect(of("exportaciones")).toMatchObject({ value: "9.202", expected: "9.047", deviations: "+0,3" });
     expect(of("emae-interanual").value).toBe("-1,8%");
     const points = series["inflacion-mensual"];

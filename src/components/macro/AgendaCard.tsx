@@ -53,7 +53,7 @@ export function AgendaCard({
   const others = picked.filter((row) => !row.main).length;
   const gap = auctionGap(calendar, untilISO);
   const shows = (kind: AgendaRow["kind"]) => KINDS[filter].includes(kind);
-  const bcraUntil = calendar.coverage.bcra;
+  const { bcra: bcraUntil, hacienda: haciendaUntil } = calendar.coverage;
   return (
     <MacroCard
       id="macro-agenda"
@@ -98,7 +98,9 @@ export function AgendaCard({
         {shows("dato") && (
           <p>
             REM es la mediana de la última encuesta; en la balanza comercial, la de exportaciones menos la de importaciones. Bonos, la inflación que
-            descuentan los precios. Fechas del <Source href={indecCalendarUrl(untilISO.slice(0, 7))}>INDEC</Source> y del{" "}
+            descuentan los precios. Fechas del <Source href={indecCalendarUrl(untilISO.slice(0, 7))}>INDEC</Source>, de{" "}
+            <Source href={CALENDAR_PAGES.hacienda}>Hacienda</Source>
+            {haciendaUntil !== null && haciendaUntil < todayISO && ", que todavía no anunció la del próximo resultado fiscal,"} y del{" "}
             <Source href={CALENDAR_PAGES.bcra}>BCRA</Source>
             {bcraUntil !== null && bcraUntil < untilISO && `, que todavía no anunció las suyas después del ${formatDateAR(bcraUntil)}, tampoco la del próximo REM`}.
           </p>

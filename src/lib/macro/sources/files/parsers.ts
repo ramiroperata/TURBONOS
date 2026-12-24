@@ -328,6 +328,8 @@ const REM_VARIABLES: ReadonlyArray<{ key: string; variable: RegExp; reference: R
   { key: "dolar", variable: /^Tipo de cambio nominal$/, reference: /^\$\/USD$/ },
   { key: "tamar", variable: /^Tasa de interés \(TAMAR\)$/, reference: /^TNA; %$/ },
 ];
+/** Se releva por año y no por mes, en miles de millones: acá va en millones, como lo publica Hacienda. */
+const REM_FISCAL = { variable: /^Resultado primario del SPNF$/i, reference: /^miles de millones \$$/ };
 
 function parseRem(file: Buffer): FileSeries {
   const grid = readXlsxSheet(file, "Base de Datos Completa");
@@ -358,6 +360,12 @@ function parseRem(file: Buffer): FileSeries {
     if (typeof name !== "string" || typeof ref !== "string" || surveyedOn === null || value === null) continue;
     const surveyed = excelDateToISO(surveyedOn);
     const periodText = row[period];
+    if (REM_FISCAL.variable.test(name.trim()) && REM_FISCAL.reference.test(ref.trim())) {
+      const ahead = Number(periodText) - Number(surveyed.slice(0, 4));
+      const key = ahead === 0 ? "primario:anio" : ahead === 1 ? "primario:siguiente" : null;
+      if (key) add(out, key, endOfMonthISO(surveyed.slice(0, 7)), round(value * 1000, 1));
+      continue;
+    }
     if (typeof periodText === "string") {
       // Los períodos anuales y trimestrales también vienen como texto; los mensuales, como fecha.
       if (/^próx\. 12 meses$/i.test(periodText.trim()) && REM_VARIABLES[0].variable.test(name.trim())) {
@@ -389,8 +397,12 @@ function parseRem(file: Buffer): FileSeries {
   return sorted(out);
 }
 
-/** Archivos que se bajan enteros. La planilla de reservas es un PDF por mes, la curva de EE.UU. un archivo por año y del balance cambiario se baja una hoja. */
-export type WholeFileId = Exclude<MacroFileId, "bcra-planilla" | "bcra-cambios" | "us-treasury">;
+/**
+ * Archivos que se bajan enteros y están siempre en la misma dirección. La planilla de reservas es un PDF por
+ * mes, la curva de EE.UU. un archivo por año, del balance cambiario se baja una hoja y el resultado fiscal se
+ * busca en las noticias de Hacienda.
+ */
+export type WholeFileId = Exclude<MacroFileId, "bcra-planilla" | "bcra-cambios" | "us-treasury" | "hacienda-imig">;
 
 /** Lee un archivo entero. Lanza si no tiene el formato esperado. */
 export const FILE_PARSERS: Record<WholeFileId, (file: Buffer) => FileSeries> = {

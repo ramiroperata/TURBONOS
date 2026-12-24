@@ -44,7 +44,7 @@ function boardWith(overrides: Partial<Record<MacroSeriesId, Partial<MacroSeriesP
     calendar: {
       events: [],
       auctions: { events: [], until: "2026-12-31", live: true },
-      coverage: { indec: null, bcra: null },
+      coverage: { indec: null, bcra: null, hacienda: null },
       live: true,
       savedOn: "2026-12-22",
     },

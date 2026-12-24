@@ -1,5 +1,6 @@
 /**
- * Actualización de src/data/macro/release_calendar.json: cuándo sale cada dato del INDEC y del BCRA.
+ * Actualización de src/data/macro/release_calendar.json: cuándo sale cada dato del INDEC, del BCRA y de la
+ * Secretaría de Hacienda.
  *
  *   npm run calendar:update [-- --from YYYY-MM] [--dry-run]
  *
@@ -11,6 +12,7 @@ import { getReleaseDef } from "@/data/macro/releases";
 import { shiftMonth } from "@/engine/macro/months";
 import {
   fetchBcraReports,
+  fetchFiscalDates,
   fetchIndecMonth,
   fetchReservesTemplate,
   mergeCalendar,
@@ -53,6 +55,10 @@ async function main() {
   const bcra = [...(await fetchBcraReports(breaker)), ...(await fetchReservesTemplate(breaker))];
   pages.push({ events: bcra, covers: () => false });
   console.log(`BCRA: ${bcra.length} publicaciones, hasta el ${bcra.map((e) => e.date).sort().at(-1)}`);
+
+  const fiscal = await fetchFiscalDates(breaker);
+  pages.push(fiscal);
+  console.log(`Hacienda: ${fiscal.events.length} publicaciones, hasta el ${fiscal.events.map((e) => e.date).sort().at(-1)}`);
 
   const before = savedEvents();
   const after = mergeCalendar(before, pages);

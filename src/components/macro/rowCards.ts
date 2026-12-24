@@ -35,6 +35,8 @@ const ROW_CARD: Record<OverviewRowId, string> = {
   saldo: "macro-comercio",
   exportaciones: "macro-comercio",
   importaciones: "macro-comercio",
+  "fiscal-primario": "macro-fiscal-meta",
+  "fiscal-financiero": "macro-fiscal-mes",
   treasury: "macro-treasury",
   real: "macro-real",
   agro: "macro-materias-primas",
