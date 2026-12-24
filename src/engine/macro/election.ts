@@ -42,6 +42,8 @@ export interface Stretch {
   /** Desde qué vencimiento. null: desde hoy. */
   from: Pick<ElectionNode, "label" | "date" | "thin"> | null;
   to: Pick<ElectionNode, "label" | "date" | "thin">;
+  /** Cuánto dura: los tramos de dos mercados pueden ser muy distintos. */
+  days: number;
   ratePct: number;
   /** La menor y la mayor según de qué lado de las puntas se opere. null si falta alguna. */
   range: { min: number; max: number } | null;
@@ -121,6 +123,7 @@ function readMarket(id: ElectionMarketId, unsorted: readonly ElectionNode[], mon
     return {
       from: chain[i - 1] ?? null,
       to: node,
+      days: node.days - (chain[i - 1]?.days ?? 0),
       ratePct: unit(rate),
       range: min !== null && max !== null ? { min: unit(min), max: unit(max) } : null,
     };

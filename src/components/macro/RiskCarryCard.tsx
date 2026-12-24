@@ -71,7 +71,7 @@ export function RiskCarryCard({
           { key: "tea", header: "TEA", cell: (r) => pct(r.teaPct) },
           {
             key: "equilibrio",
-            header: "Dólar de equilibrio",
+            header: "Oficial de equilibrio",
             cell: (r) => (
               <>
                 {pesos(r.breakevenFx)}
@@ -99,7 +99,7 @@ export function RiskCarryCard({
       />
       <HowItWorks>
         Por riesgo: puntos de tasa por encima del Tesoro de EE.UU. por cada punto de volatilidad del dólar. La volatilidad mira para atrás: no
-        anticipa un cambio de régimen. Dólar de equilibrio: con ese dólar al final, el bono rinde lo mismo que quedarse en dólares.
+        anticipa un cambio de régimen. Oficial de equilibrio: con ese dólar oficial al final, el bono rinde lo mismo que quedarse en dólares.
         <span className="hidden @2xl:inline">
           {" "}
           Cubierta: tasa en dólares si además se compra el futuro que vence con el bono, sin comisiones ni garantías; va sin dato cuando el bono

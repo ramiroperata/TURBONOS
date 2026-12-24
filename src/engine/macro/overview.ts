@@ -80,29 +80,35 @@ export interface LiveFx {
   cclPctChange: number | null;
 }
 
-/** Las series que usan la pantalla general y la de mesa: si una falla, se avisa arriba. */
+/**
+ * Las series que usan la pantalla general y la de mesa: si una falla, se avisa arriba. De la planilla de
+ * reservas y del REM va una por archivo: el resto falla junto.
+ */
 export const OVERVIEW_SERIES: readonly MacroSeriesId[] = [
   "dolar-oficial",
   "banda-techo",
-  "banda-piso",
   "riesgo-pais",
   "baibar",
   "tamar",
   "reservas",
+  "reservas-netas",
+  "encajes-dolares",
+  "tesoro-dolares",
+  "yuan",
   "compras-bcra",
   "repo-saldo",
-  "base-monetaria",
   "depositos-dolares",
   "inflacion-mensual",
   "inflacion-interanual",
   "ipc-nucleo",
   "rem-inflacion",
   "rem-nucleo",
-  "rem-inflacion-12m",
+  "rem-dolar",
+  "rem-exportaciones",
+  "rem-importaciones",
   "exportaciones",
   "importaciones",
   "saldo-comercial",
-  "emae-indice",
   "emae-interanual",
   "emae-mensual",
 ];

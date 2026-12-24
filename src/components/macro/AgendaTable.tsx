@@ -12,7 +12,7 @@ import type { DuePayment, Payer, PaymentGroup } from "@/engine/macro/payments";
 import { formatDateAR, formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMacroValue, NBSP } from "@/lib/macro/formatMacro";
 import { BANK_HOLIDAY, type MarketClosure } from "@/lib/marketClosures";
-import type { AuctionInstrument, MacroCalendar, MacroUnit } from "@/types/macro";
+import type { AuctionInstrument, MacroCalendar, MacroPoint, MacroUnit } from "@/types/macro";
 import type { BondType } from "@/types/turbonos";
 
 const dayName = (dateISO: string) => format(parseISO(dateISO), "EEE", { locale: es }).replace(".", "");
@@ -48,6 +48,10 @@ function names(payments: readonly DuePayment[], payer: Payer, short: boolean): s
   }
   return listText([...payments.slice(0, max - 1).map((p) => p.ticker), `${payments.length - max + 1} más`]);
 }
+
+/** "El Tesoro tiene US$ 1.677 M (18/12)": con qué paga lo que vence en dólares. */
+const cashText = (payer: Payer, cash: MacroPoint | null) =>
+  payer === "TESORO_USD" && cash ? `El Tesoro tiene ${formatMacroValue(cash[1], "USD_M", { short: true })} (${formatDayMonth(cash[0])})` : null;
 
 const hasCouponsAside = ({ payments }: PaymentGroup) => payments.some((p) => p.matures) && payments.some((p) => !p.matures);
 
@@ -103,7 +107,7 @@ function dateNote(row: AgendaRow, size: Size): string | null {
 }
 
 /** Qué dice cada renglón cuando la agenda va corta. */
-function describeShort(row: AgendaRow, size: Size): { title: string; detail: string | null } {
+function describeShort(row: AgendaRow, size: Size, cash: MacroPoint | null): { title: string; detail: string | null } {
   switch (row.kind) {
     case "dato": {
       const { def, actual, previous, expected } = row.item;
@@ -124,13 +128,13 @@ function describeShort(row: AgendaRow, size: Size): { title: string; detail: str
       return { title: from === to ? "Sin rueda" : `Sin rueda hasta el ${dayText(to)}`, detail: listText(own) || "Feriado" };
     }
     case "pago":
-      return { title: paymentTitle(row.group, true), detail: hasCouponsAside(row.group) ? "+ cupones" : null };
+      return { title: paymentTitle(row.group, true), detail: hasCouponsAside(row.group) ? "+ cupones" : cashText(row.group.payer, cash) };
   }
 }
 
 const closureTitle = ({ tradesUntil }: MarketClosure) => (tradesUntil ? `Rueda hasta las ${tradesUntil}, sin liquidación` : "Sin rueda");
 
-function describeFull(row: AgendaRow): { title: ReactNode; detail: ReactNode } {
+function describeFull(row: AgendaRow, cash: MacroPoint | null): { title: ReactNode; detail: ReactNode } {
   switch (row.kind) {
     case "dato": {
       const { item } = row;
@@ -165,7 +169,7 @@ function describeFull(row: AgendaRow): { title: ReactNode; detail: ReactNode } {
         ),
         detail: (
           <>
-            {PAYER_TEXT[payer]}
+            {[PAYER_TEXT[payer], cashText(payer, cash)].filter(Boolean).join(". ")}
             {contractual.length > 0 && `. Fecha contractual: ${listText(contractual.map(dayText))}`}
             {payments.length > 1 && (
               <span className="flex flex-wrap gap-x-3">
@@ -189,16 +193,26 @@ function describeFull(row: AgendaRow): { title: ReactNode; detail: ReactNode } {
 const HEAD = `${OVERVIEW_TH} pl-3 text-right`;
 
 /** La agenda por fecha. En la pantalla general va corta y en la de mesa, además, con un renglón por fila. */
-export function AgendaTable({ rows, todayISO, size }: { rows: readonly AgendaRow[]; todayISO: string; size: Size }) {
+export function AgendaTable({
+  rows,
+  todayISO,
+  treasuryUsd = null,
+  size,
+}: {
+  rows: readonly AgendaRow[];
+  todayISO: string;
+  /** Dólares del Tesoro en el BCRA. */
+  treasuryUsd?: MacroPoint | null;
+  size: Size;
+}) {
   const full = size === "completa";
   const desk = size === "mesa";
-  const pad = desk ? "py-px" : full ? "py-2" : "py-1.5";
+  const pad = desk ? "py-px" : full ? "py-2" : "py-1";
   const hasReleases = rows.some((row) => row.kind === "dato");
   const hasPayments = rows.some((row) => row.kind === "pago");
   const cell = `${OVERVIEW_NUM} align-top ${pad} text-[var(--ink-primary)]`;
   return (
-    // Al lado de una tabla más larga, los renglones se reparten el alto que sobra.
-    <table className={`w-full border-collapse ${size === "panel" ? "grow" : ""}`}>
+    <table className="w-full border-collapse">
       <caption className="sr-only">Agenda: datos, licitaciones, pagos y feriados</caption>
       <thead>
         <tr className="border-b border-[var(--border-strong)]">
@@ -228,7 +242,7 @@ export function AgendaTable({ rows, todayISO, size }: { rows: readonly AgendaRow
       <tbody>
         {rows.map((row) => {
           const note = dateNote(row, size);
-          const { title, detail } = full ? describeFull(row) : describeShort(row, size);
+          const { title, detail } = full ? describeFull(row, treasuryUsd) : describeShort(row, size, treasuryUsd);
           const Icon = ICONS[row.kind];
           const time = desk && row.kind === "dato" ? row.item.event.time : null;
           const hasFigures = row.kind === "dato" && Boolean(row.item.expected ?? row.item.market ?? (full && row.item.previous));

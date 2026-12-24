@@ -1,4 +1,4 @@
-import { isMacroTopic, type MacroTopicId } from "./sections";
+import { findTopic, type MacroTopicId } from "./sections";
 import { SHOCK_PARAM } from "./shockLocation";
 
 /**
@@ -16,10 +16,7 @@ const urlWith = (topic: MacroTopicId | null): string => {
   return url.toString();
 };
 
-export function topicFromUrl(params: URLSearchParams): MacroTopicId | null {
-  const topic = params.get(PARAM);
-  return isMacroTopic(topic) ? topic : null;
-}
+export const topicFromUrl = (params: URLSearchParams) => findTopic(params.get(PARAM));
 
 /** De un tema a otro no suma entradas: volver siempre lleva al monitoreo general. */
 export function pushTopic(topic: MacroTopicId): void {

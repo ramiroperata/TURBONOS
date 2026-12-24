@@ -3,9 +3,9 @@ import { MACRO_CATALOG, type MacroSeriesId } from "@/data/macro/catalog";
 import { arrivedToday, buildDeskMarket, buildEconomyRows, latestArrival, periodFor } from "@/engine/macro/desk";
 import { readNetReserves } from "@/engine/macro/netReserves";
 import { buildMarketRows } from "@/engine/macro/overview";
-import { buildPanels } from "@/engine/macro/panels";
+import { oneYearBefore } from "@/engine/macro/points";
 import { buildDeskCells, toClipboardTable } from "@/lib/macro/deskTable";
-import type { MacroBoardResponse, MacroPoint, MacroSeriesPayload } from "@/types/macro";
+import type { MacroBoardResponse, MacroPoint, MacroSeriesPayload, ReleaseEvent } from "@/types/macro";
 import type { MarketHistoryPoint } from "@/types/turbonos";
 import { loadMacroSeries, plain } from "./helpers/macroFixture";
 
@@ -85,8 +85,9 @@ describe("mercado de la pantalla de mesa", () => {
     expect(numbers.moves[5]).toBeCloseTo(sum(5), 6);
     expect(numbers.moves[20]).toBeCloseTo(sum(20), 6);
     expect(range).toBeNull();
-    const panel = buildPanels({ series, todayISO: TODAY, band: null, futures: [], liveRisk: null }).reservas.figures.find((f) => f.label === "En 12 meses")!;
-    expect(plain(panel.value)).toBe(`US$ ${value} M`);
+    const year = bought.filter(([date]) => date > oneYearBefore(bought.at(-1)![0])).reduce((total, [, v]) => total + v, 0);
+    expect(numbers.value).toBeCloseTo(year, 6);
+    expect(value).toBe("17.002");
   });
 
   it("los pesos en el BCRA van en billones, y para copiar en la unidad de la fuente", () => {
@@ -132,6 +133,12 @@ describe("economía de la pantalla de mesa", () => {
     expect(ahead!.points.every(([date]) => date > points.at(-1)![0])).toBe(true);
     expect(ahead!.points[0][0]).toBe("2026-12-31");
     expect(economy.find((r) => r.id === "saldo")!.ahead).toBeNull();
+  });
+
+  it("avisa si el dato tendría que haber salido, según el calendario", () => {
+    const late = (calendar: ReleaseEvent[]) => buildEconomyRows(series, "2026-12-30", calendar).flatMap((r) => (r.delayed ? [r.id] : []));
+    expect(late([])).not.toContain("inflacion");
+    expect(late([{ release: "ipc", date: "2026-12-29", time: "16:00", period: "2026-12" }])).toEqual(expect.arrayContaining(["inflacion", "nucleo", "interanual"]));
   });
 
   it("no compara un dato con la encuesta de otro mes", () => {

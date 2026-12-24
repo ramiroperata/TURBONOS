@@ -15,41 +15,11 @@ import { ImpactPanel } from "@/components/macro/ImpactPanel";
 import { DataStatus, describeFutures, STORED_FUTURES, type OverviewPanelProps } from "@/components/macro/OverviewPanel";
 import { SourceIssue } from "@/components/macro/parts";
 import { ReleasesPanel } from "@/components/macro/ReleasesPanel";
-import { topicOf } from "@/components/macro/sections";
-import { arrivedToday, buildDeskMarket, buildEconomyRows, latestArrival, selectRow, type DeskRowId, type DeskSelection, type Drawable } from "@/engine/macro/desk";
-import type { NetReservesReading } from "@/engine/macro/netReserves";
+import { placeOf } from "@/components/macro/rowCards";
+import { arrivedToday, latestArrival, selectRow, type DeskRowId, type DeskSelection, type Drawable } from "@/engine/macro/desk";
 import { buildDeskCells, toClipboardTable } from "@/lib/macro/deskTable";
 import { formatDateTimeAR } from "@/lib/macro/formatMacro";
 import type { MacroBoardResponse } from "@/types/macro";
-
-/** Tarjeta con el detalle de cada renglón. */
-const ROW_CARD: Record<DeskRowId, string> = {
-  dolar: "macro-bandas",
-  techo: "macro-futuros",
-  mep: "macro-brechas",
-  ccl: "macro-brechas",
-  "brecha-mep": "macro-brechas",
-  brecha: "macro-brechas",
-  canje: "macro-brechas",
-  caucion: "macro-pesos",
-  baibar: "macro-pesos",
-  tamar: "macro-pesos",
-  riesgo: "macro-riesgo",
-  reservas: "macro-puente",
-  netas: "macro-netas",
-  supernetas: "macro-netas",
-  compras: "macro-compras",
-  pesos: "macro-pesos",
-  depositos: "macro-dolares",
-  inflacion: "macro-ipc",
-  nucleo: "macro-ipc",
-  interanual: "macro-ipc",
-  emae: "macro-actividad",
-  "emae-interanual": "macro-actividad",
-  saldo: "macro-comercio",
-  exportaciones: "macro-comercio",
-  importaciones: "macro-comercio",
-};
 
 const subscribeFullscreen = (onChange: () => void) => {
   document.addEventListener("fullscreenchange", onChange);
@@ -71,7 +41,6 @@ const COLUMN = "contents min-[110rem]:flex min-[110rem]:min-w-0 min-[110rem]:fle
 
 export interface DeskViewProps extends OverviewPanelProps {
   board: MacroBoardResponse;
-  netReserves: NetReservesReading | null;
   /** Alertas y estado de los precios: el encabezado de la app, que los lleva, acá no está. */
   status: ReactNode;
   onLeave: () => void;
@@ -100,12 +69,7 @@ export function DeskBar({ status, onLeave, children }: { status: ReactNode; onLe
  * renglón elegido al medio y la agenda a la derecha. `globals.css` agranda la letra con el monitor.
  */
 export function DeskView(props: DeskViewProps) {
-  const { board, netReserves, status, onLeave, onOpen, notice, todayISO, series, liveRisk, session, futuresDate, futuresOrigin } = props;
-  const market = useMemo(
-    () => buildDeskMarket({ market: props.market, series, todayISO, calendar: board.calendar.events, netReserves, liveRisk, sessionISO: session }),
-    [props.market, series, todayISO, board.calendar, netReserves, liveRisk, session]
-  );
-  const economy = useMemo(() => buildEconomyRows(series, todayISO, board.calendar.events), [series, todayISO, board.calendar]);
+  const { board, status, onLeave, onOpen, notice, todayISO, deskRows: market, economy, futuresDate, futuresOrigin } = props;
   const rows = useMemo<Drawable[]>(() => [...market, ...economy], [market, economy]);
   const groups = useMemo(
     () => [
@@ -159,8 +123,7 @@ export function DeskView(props: DeskViewProps) {
 
   const isFullscreen = useSyncExternalStore(subscribeFullscreen, () => document.fullscreenElement !== null, () => false);
   const row = rows.find((r) => r.id === selection.row)!;
-  const card = ROW_CARD[row.id];
-  const topic = topicOf(card);
+  const place = placeOf(row.id);
   const arrival = latestArrival(rows, board);
   const futuresNote = describeFutures(futuresOrigin, futuresDate);
   const table = { selected: selection.row, versus: selection.versus, onSelect: select, openedAt, arrivedAt: (r: Drawable) => arrivedToday(r, board, todayISO) };
@@ -212,7 +175,7 @@ export function DeskView(props: DeskViewProps) {
             months={selection.months}
             groups={groups}
             onChange={(part) => change({ ...selection, ...part })}
-            onOpen={topic ? () => onOpen(topic, card) : null}
+            onOpen={place && (() => onOpen(place.topic, place.card))}
             className="order-1 min-h-[30rem] xl:order-2 min-[110rem]:min-h-[25rem] min-[110rem]:flex-1"
           />
           <ExpectationsTable
@@ -237,7 +200,7 @@ export function DeskView(props: DeskViewProps) {
           {props.election && (
             <ElectionPanel reading={props.election} priceDate={props.priceDate} futuresNote={futuresNote} dense onOpen={() => onOpen("eleccion")} className="order-6" />
           )}
-          <ImpactPanel {...props.impact} dense onOpen={() => onOpen("bonos")} className="@container order-7 min-[110rem]:flex-1" />
+          <ImpactPanel {...props.impact} onOpen={() => onOpen("bonos")} className="@container order-7 min-[110rem]:flex-1" />
         </div>
       </div>
     </section>

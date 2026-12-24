@@ -1,6 +1,6 @@
 "use client";
 
-import type { MouseEvent, ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { SourceIssue } from "@/components/macro/parts";
 
@@ -69,6 +69,32 @@ export function OverviewCard({
       )}
       {children}
     </section>
+  );
+}
+
+/** La nota al pie: a la vista, lo que hace falta para leer los números; plegado, cómo se calculan. */
+export function Folded({ lead, children }: { lead?: ReactNode; children: ReactNode }) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <div className="mt-auto pt-2.5 text-xs leading-snug text-[var(--ink-secondary)]">
+      <p>
+        {lead}
+        {lead && " "}
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          onClick={(event) => {
+            // El panel entero abre el tema: este botón, no.
+            event.stopPropagation();
+            setIsOpen((v) => !v);
+          }}
+          className="-my-1 cursor-pointer py-1 underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
+        >
+          {isOpen ? "Ocultar cómo se calcula" : "Cómo se calcula"}
+        </button>
+      </p>
+      {isOpen && <p className="pt-1.5">{children}</p>}
+    </div>
   );
 }
 

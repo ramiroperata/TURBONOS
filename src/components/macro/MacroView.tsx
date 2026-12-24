@@ -55,8 +55,8 @@ import { buildInflationPath, compareFuturesWithBand, createBandProjector, type B
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
 import { buildBondImpact, defaultInputs, toShock, typicalMoves } from "@/engine/macro/bondImpact";
 import type { CaucionQuote } from "@/engine/macro/caucionQuote";
-import { buildBandRows } from "@/engine/macro/chartRows";
 import { buildDebtCoverage } from "@/engine/macro/debtCoverage";
+import { buildDeskMarket, buildEconomyRows } from "@/engine/macro/desk";
 import { readElection } from "@/engine/macro/election";
 import { buildExpectations } from "@/engine/macro/expectations";
 import { convertToUsd } from "@/engine/macro/liquidity";
@@ -65,12 +65,11 @@ import { readNetReserves } from "@/engine/macro/netReserves";
 import { buildGlobalRows, GLOBAL_SERIES } from "@/engine/macro/globalContext";
 import { buildBondRows } from "@/engine/macro/marketBonds";
 import { buildMarketRows, OVERVIEW_SERIES, type LiveFx } from "@/engine/macro/overview";
-import { buildPanels } from "@/engine/macro/panels";
-import { lastOnOrBefore, oneYearBefore, withNewer } from "@/engine/macro/points";
+import { buildOverviewTable } from "@/engine/macro/overviewTable";
+import { withNewer } from "@/engine/macro/points";
 import { buildRiskCarry } from "@/engine/macro/riskCarry";
 import { buildSameTerm } from "@/engine/macro/sameTerm";
 import { SECTORS } from "@/engine/macro/sectorDiffusion";
-import { latestSurprises } from "@/engine/macro/surprise";
 import outstandingArs from "@/data/outstanding_ars.json";
 import outstandingUsd from "@/data/outstanding_usd.json";
 import { ELECTION } from "@/data/macro/election";
@@ -343,11 +342,11 @@ function MacroBoard({
       }),
     [todayISO, series, marketInflation, futures, settlementISO, fixedCurve, remPath]
   );
-  const panels = useMemo(
-    () => buildPanels({ series, todayISO, calendar: board.calendar.events, band, futures: futureRows, liveRisk }),
-    [series, todayISO, board.calendar, band, futureRows, liveRisk]
+  const deskRows = useMemo(
+    () => buildDeskMarket({ market, series, todayISO, calendar: board.calendar.events, netReserves, liveRisk, sessionISO: session }),
+    [market, series, todayISO, board.calendar, netReserves, liveRisk, session]
   );
-  const latest = useMemo(() => latestSurprises(series), [series]);
+  const economy = useMemo(() => buildEconomyRows(series, todayISO, board.calendar.events), [series, todayISO, board.calendar]);
 
   // Del dato a los bonos: se valúan con lo que descuenta el mercado, no con el escenario que haya editado cada uno.
   const lastIpcMonth = series["inflacion-mensual"].at(-1)?.[0].slice(0, 7);
@@ -390,6 +389,11 @@ function MacroBoard({
         history: bondHistory,
       }),
     [todayISO, session, priceSession.open, bondValuations, bondMarket, impactContext, fx.mepPctChange, bondHistory]
+  );
+  const caucionDays = caucion?.days ?? 1;
+  const marketTable = useMemo(
+    () => buildOverviewTable({ desk: deskRows, bonds: bondRows, global: globalRows, caucionDays }),
+    [deskRows, bondRows, globalRows, caucionDays]
   );
   // A la mañana todavía se operó poco de todo.
   const sessionElapsed = bondMarket.updatedAt ? getSessionElapsedAR(new Date(bondMarket.updatedAt)) : 1;
@@ -446,30 +450,14 @@ function MacroBoard({
   const topic = place?.topic ?? null;
   // Sólo con el tema abierto: el carry recorre todos los bonos con cada precio nuevo.
   const riskCarry = useMemo(
-    () => (topic === "dolar" ? buildRiskCarry({ ...bonds, futures, dollar: series["dolar-oficial"], band, ust, settlementISO }) : null),
+    () => (topic === "empates" ? buildRiskCarry({ ...bonds, futures, dollar: series["dolar-oficial"], band, ust, settlementISO }) : null),
     [topic, bonds, futures, series, band, ust, settlementISO]
   );
+  const treasuryUsd = useMemo(() => convertToUsd(series["tesoro-dolares"], series["dolar-oficial"]).at(-1) ?? null, [series]);
   const debtCoverage = useMemo(
-    () =>
-      buildDebtCoverage({
-        schedule: paymentSchedule,
-        cash: convertToUsd(series["tesoro-dolares"], series["dolar-oficial"]).at(-1) ?? null,
-        settlementISO,
-      }),
-    [paymentSchedule, series, settlementISO]
+    () => buildDebtCoverage({ schedule: paymentSchedule, cash: treasuryUsd, settlementISO }),
+    [paymentSchedule, treasuryUsd, settlementISO]
   );
-  const bandRows = useMemo(() => {
-    const lastClose = lastOnOrBefore(series["dolar-oficial"], todayISO)?.[0];
-    if (!band || !lastClose) return [];
-    return buildBandRows({
-      official: series["dolar-oficial"],
-      ceiling: series["banda-techo"],
-      band,
-      futures: futures.filter((f) => f.maturityDate > lastClose),
-      fromISO: oneYearBefore(todayISO),
-    });
-  }, [series, band, futures, todayISO]);
-
   // Un tema se abre desde arriba, y al volver el monitoreo general queda donde estaba.
   const overviewScroll = useRef<number | null>(null);
   const cardId = place?.cardId ?? null;
@@ -501,7 +489,16 @@ function MacroBoard({
   const renderTopic: Record<MacroTopicId, () => ReactNode> = {
     proximos: () => (
       <>
-        <AgendaCard rows={agenda} calendar={board.calendar} todayISO={todayISO} untilISO={agendaUntil} awaiting={awaitingSoon} className={wide} />
+        <AgendaCard
+          rows={agenda}
+          calendar={board.calendar}
+          todayISO={todayISO}
+          untilISO={agendaUntil}
+          awaiting={awaitingSoon}
+          treasuryUsd={treasuryUsd}
+          onOpenImpact={() => open("bonos")}
+          className={wide}
+        />
         <SurprisesCard
           series={series}
           issue={describeSourceIssue(board, ["inflacion-mensual", "ipc-nucleo", "exportaciones", "importaciones", "rem-inflacion"])}
@@ -515,14 +512,22 @@ function MacroBoard({
       </>
     ),
     empates: () => (
-      <SameTermTopic
-        reading={sameTerm}
-        priceDate={session}
-        officialDate={bondMarket.rem.fxA3500AsOfDate ?? bondMarket.rem.asOfDate}
-        futuresNote={describeFutures(futuresOrigin, futuresDate)}
-        futuresIssue={futuresOrigin === "respaldo" ? STORED_FUTURES : null}
-        inflationIssue={describeSourceIssue(board, ["inflacion-mensual", "rem-inflacion"])}
-      />
+      <>
+        <SameTermTopic
+          reading={sameTerm}
+          priceDate={session}
+          officialDate={bondMarket.rem.fxA3500AsOfDate ?? bondMarket.rem.asOfDate}
+          futuresNote={describeFutures(futuresOrigin, futuresDate)}
+          futuresIssue={futuresOrigin === "respaldo" ? STORED_FUTURES : null}
+          inflationIssue={describeSourceIssue(board, ["inflacion-mensual", "rem-inflacion"])}
+        />
+        <RiskCarryCard
+          reading={riskCarry}
+          priceDate={priceSession.date}
+          issue={describeSourceIssue(board, ["dolar-oficial", "banda-techo"])}
+          className={full}
+        />
+      </>
     ),
     bonos: () => (
       <>
@@ -578,12 +583,6 @@ function MacroBoard({
           series={series}
           issue={describeSourceIssue(board, ["cambios-dolarizacion", "dolar-oficial", "m2-transaccional"])}
           className={narrow}
-        />
-        <RiskCarryCard
-          reading={riskCarry}
-          priceDate={priceSession.date}
-          issue={describeSourceIssue(board, ["dolar-oficial", "banda-techo"])}
-          className={full}
         />
       </>
     ),
@@ -698,18 +697,6 @@ function MacroBoard({
         <DiffusionCard series={series} issue={describeSourceIssue(board, ["ipc-difusion"])} className={narrow} />
       </>
     ),
-    comercio: () => (
-      <>
-        <TradeCard series={series} issue={describeSourceIssue(board, ["exportaciones", "importaciones", "saldo-comercial"])} className={wide} />
-        <TradeMonthCard
-          series={series}
-          issue={describeSourceIssue(board, ["exportaciones", "importaciones", "saldo-comercial", "rem-exportaciones"])}
-          className={narrow}
-        />
-        <TermsOfTradeCard series={series} issue={describeSourceIssue(board, ["precio-exportaciones", "precio-importaciones"])} className={wide} />
-        <CommoditiesCard series={series} issue={describeSourceIssue(board, ["materias-primas"])} className={narrow} />
-      </>
-    ),
     actividad: () => (
       <>
         <div className={`flex min-w-0 flex-col gap-3.5 ${wide}`}>
@@ -717,6 +704,13 @@ function MacroBoard({
           <SectorDiffusionCard series={series} issue={describeSourceIssue(board, SECTORS.map((s) => s.id))} />
         </div>
         <SectorsCard series={series} issue={describeSourceIssue(board, SECTORS.map((s) => s.id))} className={narrow} />
+        <TradeCard series={series} issue={describeSourceIssue(board, ["exportaciones", "importaciones", "saldo-comercial"])} className={wide} />
+        <TradeMonthCard
+          series={series}
+          issue={describeSourceIssue(board, ["exportaciones", "importaciones", "saldo-comercial", "rem-exportaciones"])}
+          className={narrow}
+        />
+        <TermsOfTradeCard series={series} issue={describeSourceIssue(board, ["precio-exportaciones", "precio-importaciones"])} className={full} />
       </>
     ),
     riesgo: () => (
@@ -729,10 +723,6 @@ function MacroBoard({
           className={wide}
         />
         <RiskSplitCard className={narrow} />
-      </>
-    ),
-    global: () => (
-      <>
         <TreasuryCard series={series} issue={describeSourceIssue(board, ["treasury-10", "treasury-2"])} className={wide} />
         <RealCard series={series} issue={describeSourceIssue(board, ["real", "dolar-oficial"])} className={narrow} />
         <CommoditiesCard series={series} issue={describeSourceIssue(board, ["materias-primas"])} className={full} />
@@ -758,16 +748,14 @@ function MacroBoard({
     );
   }
   const overview: OverviewPanelProps = {
-    series,
-    market,
-    bondRows,
-    globalRows,
+    marketTable,
+    deskRows,
+    economy,
     agenda,
     calendar: board.calendar,
     agendaUntil,
-    latest,
+    treasuryUsd,
     expectations,
-    panels,
     sameTerm: sameTerm.rows,
     election,
     priceDate: session,
@@ -775,12 +763,9 @@ function MacroBoard({
     lastAuction: auctions[0] ?? null,
     auctionIssue,
     impact: { families: typicalImpact, inputs: typicalInputs, nextIpcMonth },
-    bandRows,
     futuresDate,
     futuresOrigin,
     calendarIssue: agendaIssue(board.calendar),
-    liveRisk,
-    session,
     todayISO,
     statuses,
     updatedAt: board.updatedAt,
@@ -792,7 +777,7 @@ function MacroBoard({
     onOpenDesk,
   };
   return desk ? (
-    <DeskView {...overview} {...desk} board={board} netReserves={netReserves} />
+    <DeskView {...overview} {...desk} board={board} />
   ) : (
     <div className="@container">
       <OverviewPanel {...overview} />

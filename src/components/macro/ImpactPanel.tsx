@@ -13,20 +13,17 @@ const sizeOf = (inputs: ShockInputs): Record<ImpactFactor, string> => ({
   riesgo: signedText(inputs.countryRiskBps, 0, `${NBSP}pb`),
 });
 
-/** En la pantalla general: cada familia con el movimiento de un mes común. Acostada en la computadora y parada en el celular. */
+/** En la pantalla de mesa: cada familia con el movimiento de un mes común. Con lugar, acostada; si no, parada. */
 export function ImpactPanel({
   families,
   inputs,
   nextIpcMonth,
-  dense = false,
   onOpen,
   className,
 }: {
   families: readonly FamilyImpact[];
   inputs: ShockInputs;
   nextIpcMonth: string;
-  /** En la pantalla de mesa: renglones más bajos y la nota corta. */
-  dense?: boolean;
   onOpen: () => void;
   className?: string;
 }) {
@@ -94,17 +91,13 @@ export function ImpactPanel({
                     {f.label}
                   </th>
                   {IMPACT_FACTORS.map((factor) => (
-                    <ImpactCell key={factor} value={f.byFactor[factor]} scale={scale} dense={dense} />
+                    <ImpactCell key={factor} value={f.byFactor[factor]} scale={scale} dense />
                   ))}
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className={`mt-auto text-xs leading-snug text-[var(--ink-secondary)] ${dense ? "pt-1.5" : "pt-3"}`}>
-            {dense
-              ? "Cada movimiento, del tamaño de un mes común."
-              : "Cada movimiento por separado, del tamaño de un mes común: la mediana de 20 ruedas en el último año y, en el IPC, lo que se equivoca el REM. Es una cuenta con los precios de los bonos y el promedio de cada familia, no un pronóstico."}
-          </p>
+          <p className="mt-auto pt-1.5 text-xs leading-snug text-[var(--ink-secondary)]">Cada movimiento, del tamaño de un mes común.</p>
         </>
       )}
     </OverviewCard>
