@@ -101,7 +101,7 @@ describe("tasa de cada bono", () => {
     for (const [id, theirs] of published) expect(Math.abs(at.get(id)!.numbers.value! - theirs) * 100, id).toBeLessThan(1);
   });
 
-  it("los que están en dólares van en MEP aunque la app esté mirando el cable, con la misma TIR que Monitoreo en MEP", () => {
+  it("los que están en dólares van en MEP aunque la app esté mirando el cable, con la misma TIR que Renta fija en MEP", () => {
     const moved = inputFor({ ...mids, GD35C: mids.GD35C * 0.95 });
     const mep = valuateCatalog({
       catalog: [bondOf("GD35")], rem: base.rem, globalScenario: base.scenario, overridesByTicker: {}, quotes: moved.quotes, priceMode: "mid",

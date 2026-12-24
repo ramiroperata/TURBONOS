@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Panel principal de Monitoreo:
+ * Panel principal de Renta fija:
  * curva interactiva multi-familia, simulador de tasa, dumbbell precio vs valor presente
  * y barras de margen frente al modelo.
  */
@@ -1407,7 +1407,7 @@ function CurveSimulatorPanel({
 }
 
 /* ------------------------------------------------------------------ */
-/* Vista definitiva de curvas y simulador en Monitoreo                  */
+/* Vista definitiva de curvas y simulador en Renta fija                 */
 /* ------------------------------------------------------------------ */
 
 interface ChartHeroBaseProps {
