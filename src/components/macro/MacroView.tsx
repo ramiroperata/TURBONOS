@@ -11,6 +11,7 @@ import { BankDollarsCard } from "@/components/macro/BankDollarsCard";
 import { BondImpactTopic, type MacroPortfolio } from "@/components/macro/BondImpactTopic";
 import { CountryRiskCard } from "@/components/macro/CountryRiskCard";
 import { DebtCoverageCard } from "@/components/macro/DebtCoverageCard";
+import { DollarDebtYearsCard } from "@/components/macro/DollarDebtYearsCard";
 import { DeskBar, DeskView } from "@/components/macro/DeskView";
 import { DollarizationCard } from "@/components/macro/DollarizationCard";
 import { ElectionTopic } from "@/components/macro/ElectionTopic";
@@ -25,6 +26,7 @@ import { MoneyMixCard } from "@/components/macro/MoneyMixCard";
 import { NetReservesBreakdownCard, NetReservesCard } from "@/components/macro/NetReservesCard";
 import { NominalSurpriseCard } from "@/components/macro/NominalSurpriseCard";
 import { SourceIssue } from "@/components/macro/parts";
+import { NextAuctionCard } from "@/components/macro/NextAuctionCard";
 import { AuctionCutoffsCard, AuctionsCard, missingResultText, PesoBondsCard, PesoMaturitiesCard } from "@/components/macro/PesoDebtCards";
 import { PesosCard, PesosFactsCard } from "@/components/macro/PesosCard";
 import { PurchasesCard } from "@/components/macro/PurchasesCard";
@@ -74,6 +76,8 @@ import { withNewer } from "@/engine/macro/points";
 import { buildRiskCarry } from "@/engine/macro/riskCarry";
 import { buildSameTerm } from "@/engine/macro/sameTerm";
 import { SECTORS } from "@/engine/macro/sectorDiffusion";
+import { computeMaturitiesAnalytics } from "@/engine/maturityEngine";
+import type { PrimaryAuctionContext } from "@/engine/primaryAuctionEngine";
 import { OUTSTANDING_VNO_M } from "@/data/outstanding";
 import outstandingArs from "@/data/outstanding_ars.json";
 import { ELECTION } from "@/data/macro/election";
@@ -92,7 +96,6 @@ import type {
   HistoricalPoint,
   MarketHistoryPoint,
   MarketQuote,
-  PaymentScheduleRow,
   QuoteQuality,
   RemDefaults,
   RofexFutureQuote,
@@ -156,8 +159,9 @@ export interface MacroViewProps {
   onOpenPortfolio: () => void;
   /** Bonos con sus precios, para el carry. */
   bonds: { catalog: readonly BondCatalogItem[]; valuations: readonly BondValuation[]; quotes: Record<string, MarketQuote> };
-  /** Agenda de pagos de la vista Vencimientos. */
-  paymentSchedule: readonly PaymentScheduleRow[];
+  /** Con qué se valúa la próxima licitación: el escenario y los precios de Renta fija. */
+  primaryAuction: PrimaryAuctionContext;
+  onSelectBond: (ticker: string) => void;
   ust: UstCurve;
   place: MacroPlace | null;
   onOpen: (topic: MacroTopicId, cardId?: string) => void;
@@ -243,7 +247,8 @@ function MacroBoard({
   portfolio,
   onOpenPortfolio,
   bonds,
-  paymentSchedule,
+  primaryAuction,
+  onSelectBond,
   ust,
   place,
   onOpen,
@@ -458,10 +463,10 @@ function MacroBoard({
     [topic, series, band, futures, remPath]
   );
   const treasuryUsd = useMemo(() => convertToUsd(series["tesoro-dolares"], series["dolar-oficial"]).at(-1) ?? null, [series]);
-  const debtCoverage = useMemo(
-    () => buildDebtCoverage({ schedule: paymentSchedule, cash: treasuryUsd, settlementISO }),
-    [paymentSchedule, treasuryUsd, settlementISO]
-  );
+  const debtCoverage = useMemo(() => {
+    const { scheduleRows } = computeMaturitiesAnalytics({ catalog: bonds.catalog, outstandingVnoUsdM: OUTSTANDING_VNO_M, valuationDateISO: session, lawFilter: "ALL" });
+    return buildDebtCoverage({ schedule: scheduleRows, cash: treasuryUsd, settlementISO });
+  }, [bonds.catalog, session, treasuryUsd, settlementISO]);
   // Un tema se abre desde arriba, y al volver el monitoreo general queda donde estaba.
   const overviewScroll = useRef<number | null>(null);
   const cardId = place?.cardId ?? null;
@@ -613,6 +618,13 @@ function MacroBoard({
         <AuctionsCard auctions={auctions} calendar={board.calendar} untilISO={agendaUntil} issue={auctionIssue} className={narrow} />
         <PesoBondsCard debt={pesoDebt} className={wide} />
         <AuctionCutoffsCard auctions={auctions} priceDate={session} className={narrow} />
+        <NextAuctionCard
+          context={primaryAuction}
+          valuations={bonds.valuations}
+          next={board.calendar.auctions.events[0] ?? null}
+          onSelectBond={onSelectBond}
+          className={full}
+        />
         <FiscalTargetCard reading={fiscalTarget} issue={describeSourceIssue(board, ["fiscal-primario", "rem-primario"])} className={wide} />
         <FiscalLedgerCard reading={fiscalTarget} className={narrow} />
         <FiscalMonthsCard series={series} issue={describeSourceIssue(board, ["fiscal-primario"])} className={wide} />
@@ -654,6 +666,7 @@ function MacroBoard({
           ])}
           className={narrow}
         />
+        <DollarDebtYearsCard catalog={bonds.catalog} priceDate={session} className={full} />
       </>
     ),
     liquidez: () => (

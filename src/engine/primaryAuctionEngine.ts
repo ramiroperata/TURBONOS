@@ -1140,7 +1140,7 @@ function addMonthsISO(iso: string, months: number): string {
  */
 export function buildPrimaryAuctionTemplate(params: {
   catalog: BondCatalogItem[];
-  valuations: BondValuation[];
+  valuations: readonly BondValuation[];
   valuationDateISO: string;
 }): PrimaryAuctionCall {
   const auctionDate = addArgBusinessDays(params.valuationDateISO, 1);

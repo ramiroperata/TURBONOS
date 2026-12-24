@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import catalog from "@/data/bonds_catalog.json";
-import { computeCouponCut, listUpcomingCouponCuts } from "@/engine/couponCutEngine";
+import { computeCouponCut } from "@/engine/couponCutEngine";
 import type { BondCatalogItem, BondsCatalogFile } from "@/types/turbonos";
 
 const bonds = (catalog as unknown as BondsCatalogFile).bonds;
@@ -64,15 +64,6 @@ describe("couponCutEngine", () => {
       expect(info.amountPer100).toBeNull();
       expect(info.amountCurrency).toBeNull();
     }
-  });
-
-  it("lista los cortes dentro de la ventana ordenados por registro", () => {
-    const list = listUpcomingCouponCuts(bonds, "2027-01-04", { windowBdays: 5 });
-    expect(list.some((x) => x.ticker === "GD30")).toBe(true);
-    for (let i = 1; i < list.length; i++) {
-      expect(list[i - 1].recordDate <= list[i].recordDate).toBe(true);
-    }
-    expect(list.every((x) => x.phase !== "far")).toBe(true);
   });
 });
 

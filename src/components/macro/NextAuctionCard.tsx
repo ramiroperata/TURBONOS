@@ -2,7 +2,7 @@
 
 import { formatTamarPlusSpread } from "@/engine/curveNodes";
 import { useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
-import { AlertTriangle, Download, FileJson, Gavel, Plus, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Download, FileJson, Plus, Trash2, Upload } from "lucide-react";
 import {
   CartesianGrid,
   ResponsiveContainer,
@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { MacroCard } from "@/components/macro/parts";
 import type {
   AuctionBidInputMode,
   AuctionFamily,
@@ -44,10 +45,13 @@ import {
 } from "@/lib/storage";
 import { formatNumberAR, formatPct, formatShortDateAR } from "@/lib/format";
 
-interface UpcomingAuctionPanelProps {
+interface NextAuctionCardProps {
   context: PrimaryAuctionContext;
-  valuations: BondValuation[];
+  valuations: readonly BondValuation[];
+  /** La próxima con fecha oficial: con ella arranca un llamado vacío. null si no hay ninguna. */
+  next: { date: string; settlement: string } | null;
   onSelectBond: (ticker: string) => void;
+  className?: string;
 }
 
 const FAMILY_LABEL: Record<AuctionFamily, string> = {
@@ -172,7 +176,8 @@ function rateText(family: AuctionFamily, r: PrimaryAuctionEvaluation["bidRate"])
   return `${NATIVE_RATE_LABEL[family]} ${formatPct(r.nativePct, 2)}`;
 }
 
-export function UpcomingAuctionPanel({ context, valuations, onSelectBond }: UpcomingAuctionPanelProps) {
+/** Qué tasa conviene ofrecer en la próxima licitación del Tesoro, frente a comprar hoy en el secundario. */
+export function NextAuctionCard({ context, valuations, next, onSelectBond, className }: NextAuctionCardProps) {
   const raw = useSyncExternalStore(subscribeStorage, readRawUpcomingAuction, getServerNull);
   const parsed = useMemo(() => (raw ? parsePrimaryAuctionCall(raw) : null), [raw]);
   const call = parsed?.ok ? parsed.call : null;
@@ -210,12 +215,12 @@ export function UpcomingAuctionPanel({ context, valuations, onSelectBond }: Upco
   };
 
   const startEmpty = () => {
-    const auctionDate = addArgBusinessDays(context.valuationDateISO, 1);
+    const auctionDate = next?.date ?? addArgBusinessDays(context.valuationDateISO, 1);
     commit({
       schemaVersion: 1,
       title: "Próxima licitación",
       auctionDate,
-      settlementDate: defaultAuctionSettlementDate(auctionDate),
+      settlementDate: next?.settlement ?? defaultAuctionSettlementDate(auctionDate),
       primaryCommissionPct: 0,
       items: [],
     });
@@ -270,45 +275,41 @@ export function UpcomingAuctionPanel({ context, valuations, onSelectBond }: Upco
     </p>
   );
 
-  const header = (
-    <div>
-      <h3 className="flex items-center gap-2 text-sm font-bold tracking-tight text-[var(--ink-primary)]">
-        <Gavel className="h-4 w-4 text-[var(--brand-accent)]" />
-        Licitación primaria vs curva secundaria
-      </h3>
-      <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
-        Breakeven contra comprar en BYMA (T+1) y fondear con caución hasta la liquidación del Tesoro.
-      </p>
-    </div>
-  );
+  const frame = {
+    id: "macro-tesoro-proxima",
+    title: "Próxima licitación contra el secundario",
+    note: "Qué tasa empata con comprar en BYMA (T+1) y fondear con caución hasta la liquidación del Tesoro.",
+    className,
+  };
 
   if (!call) {
     return (
-      <div className="space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)] sm:p-5">
-        {header}
-        {parsed && !parsed.ok && (
-          <p className="rounded-md bg-[var(--signal-warn-soft)] px-2.5 py-1.5 text-[11px] text-[var(--signal-warn)]">
-            El borrador guardado no es válido ({parsed.errors[0]}). Cargá uno nuevo.
+      <MacroCard {...frame}>
+        <div className="space-y-3">
+          {parsed && !parsed.ok && (
+            <p className="rounded-md bg-[var(--signal-warn-soft)] px-2.5 py-1.5 text-[11px] text-[var(--signal-warn)]">
+              El borrador guardado no es válido ({parsed.errors[0]}). Cargá uno nuevo.
+            </p>
+          )}
+          <p className="text-xs text-[var(--ink-muted)]">
+            Todavía no cargaste un llamado. Importá el JSON del llamado oficial, empezá uno vacío o probá con la
+            plantilla editable.
           </p>
-        )}
-        <p className="text-xs text-[var(--ink-muted)]">
-          Todavía no cargaste un llamado. Importá el JSON del llamado oficial, empezá uno vacío o probá con la
-          plantilla editable.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={ghostBtn} onClick={startEmpty}>
-            <Plus className="h-3.5 w-3.5" /> Llamado vacío
-          </button>
-          <button type="button" className={ghostBtn} onClick={() => fileRef.current?.click()}>
-            <Upload className="h-3.5 w-3.5" /> Importar JSON
-          </button>
-          <button type="button" className={ghostBtn} onClick={loadTemplate}>
-            <FileJson className="h-3.5 w-3.5" /> Cargar plantilla de ejemplo
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={ghostBtn} onClick={startEmpty}>
+              <Plus className="h-3.5 w-3.5" /> Llamado vacío
+            </button>
+            <button type="button" className={ghostBtn} onClick={() => fileRef.current?.click()}>
+              <Upload className="h-3.5 w-3.5" /> Importar JSON
+            </button>
+            <button type="button" className={ghostBtn} onClick={loadTemplate}>
+              <FileJson className="h-3.5 w-3.5" /> Cargar plantilla de ejemplo
+            </button>
+          </div>
+          {noticeEl}
+          {fileInput}
         </div>
-        {noticeEl}
-        {fileInput}
-      </div>
+      </MacroCard>
     );
   }
 
@@ -387,9 +388,9 @@ export function UpcomingAuctionPanel({ context, valuations, onSelectBond }: Upco
   };
 
   return (
-    <div className="space-y-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)] sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        {header}
+    <MacroCard
+      {...frame}
+      controls={
         <div className="flex flex-wrap gap-1.5">
           <button type="button" className={ghostBtn} onClick={() => fileRef.current?.click()}>
             <Upload className="h-3.5 w-3.5" /> Importar JSON
@@ -411,156 +412,158 @@ export function UpcomingAuctionPanel({ context, valuations, onSelectBond }: Upco
             <Trash2 className="h-3.5 w-3.5" /> Borrar borrador
           </button>
         </div>
-      </div>
-
-      {isTemplate && (
-        <p className="rounded-md border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--signal-warn)]">
-          {TEMPLATE_TITLE}. No es un llamado oficial: los tickers son reales solo como estructura.
-        </p>
-      )}
-
-      {/* Barra del llamado */}
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2.5 text-[11px] text-[var(--ink-secondary)]">
-        <label className="flex flex-col gap-1">
-          Licitación
-          <input
-            type="date"
-            className={dateCls}
-            value={call.auctionDate}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (!v) return;
-              commit({ ...call, auctionDate: v, settlementDate: defaultAuctionSettlementDate(v) });
-            }}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span>
-            Liquidación{" "}
-            <span className="text-[var(--ink-muted)]">
-              {call.settlementDate === autoSettlement ? "(T+2 hábiles)" : "(manual)"}
-            </span>
-          </span>
-          <input
-            type="date"
-            className={dateCls}
-            value={call.settlementDate}
-            min={call.auctionDate}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v) commit({ ...call, settlementDate: v });
-            }}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span>
-            Caución % TNA{" "}
-            <span className="text-[var(--ink-muted)]">
-              {call.fundingCaucionTNA !== undefined
-                ? "(manual)"
-                : liveCaucion !== null
-                  ? `(${caucion?.source === "estimated" ? "estimada" : "en vivo"})`
-                  : "(sin dato)"}
-            </span>
-          </span>
-          <NumberField
-            value={call.fundingCaucionTNA}
-            decimals={2}
-            allowEmpty
-            placeholder={liveCaucion !== null ? toInputText(liveCaucion, 2) : "curva"}
-            ariaLabel="Caución de fondeo (% TNA)"
-            onCommit={(v) => {
-              const next: PrimaryAuctionCall = { ...call };
-              if (v === null) delete next.fundingCaucionTNA;
-              else next.fundingCaucionTNA = v;
-              return commit(next);
-            }}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          Comisión primaria %
-          <NumberField
-            value={call.primaryCommissionPct}
-            decimals={3}
-            ariaLabel="Comisión primaria (%)"
-            onCommit={(v) => v !== null && commit({ ...call, primaryCommissionPct: v })}
-          />
-        </label>
-        {funding && (
-          <div className="ml-auto text-right font-mono tabular-nums text-[var(--ink-muted)]">
-            <div>
-              Secundario T+1 {formatShortDateAR(t1)} → Tesoro {formatShortDateAR(call.settlementDate)} ·{" "}
-              <strong className="text-[var(--ink-primary)]">{funding.days} días</strong>
-            </div>
-            <div>
-              Fondeo {formatPct(funding.tnaPct, 2)} TNA ({fundingSourceLabel(funding.source)}) · factor{" "}
-              {formatNumberAR(funding.factor, 6)}
-            </div>
-          </div>
+      }
+    >
+      <div className="space-y-4">
+        {isTemplate && (
+          <p className="rounded-md border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--signal-warn)]">
+            {TEMPLATE_TITLE}. No es un llamado oficial: los tickers son reales solo como estructura.
+          </p>
         )}
-      </div>
 
-      {noticeEl}
+        {/* Barra del llamado */}
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2.5 text-[11px] text-[var(--ink-secondary)]">
+          <label className="flex flex-col gap-1">
+            Licitación
+            <input
+              type="date"
+              className={dateCls}
+              value={call.auctionDate}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (!v) return;
+                commit({ ...call, auctionDate: v, settlementDate: defaultAuctionSettlementDate(v) });
+              }}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span>
+              Liquidación{" "}
+              <span className="text-[var(--ink-muted)]">
+                {call.settlementDate === autoSettlement ? "(T+2 hábiles)" : "(manual)"}
+              </span>
+            </span>
+            <input
+              type="date"
+              className={dateCls}
+              value={call.settlementDate}
+              min={call.auctionDate}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v) commit({ ...call, settlementDate: v });
+              }}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span>
+              Caución % TNA{" "}
+              <span className="text-[var(--ink-muted)]">
+                {call.fundingCaucionTNA !== undefined
+                  ? "(manual)"
+                  : liveCaucion !== null
+                    ? `(${caucion?.source === "estimated" ? "estimada" : "en vivo"})`
+                    : "(sin dato)"}
+              </span>
+            </span>
+            <NumberField
+              value={call.fundingCaucionTNA}
+              decimals={2}
+              allowEmpty
+              placeholder={liveCaucion !== null ? toInputText(liveCaucion, 2) : "curva"}
+              ariaLabel="Caución de fondeo (% TNA)"
+              onCommit={(v) => {
+                const next: PrimaryAuctionCall = { ...call };
+                if (v === null) delete next.fundingCaucionTNA;
+                else next.fundingCaucionTNA = v;
+                return commit(next);
+              }}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            Comisión primaria %
+            <NumberField
+              value={call.primaryCommissionPct}
+              decimals={3}
+              ariaLabel="Comisión primaria (%)"
+              onCommit={(v) => v !== null && commit({ ...call, primaryCommissionPct: v })}
+            />
+          </label>
+          {funding && (
+            <div className="ml-auto text-right font-mono tabular-nums text-[var(--ink-muted)]">
+              <div>
+                Secundario T+1 {formatShortDateAR(t1)} → Tesoro {formatShortDateAR(call.settlementDate)} ·{" "}
+                <strong className="text-[var(--ink-primary)]">{funding.days} días</strong>
+              </div>
+              <div>
+                Fondeo {formatPct(funding.tnaPct, 2)} TNA ({fundingSourceLabel(funding.source)}) · factor{" "}
+                {formatNumberAR(funding.factor, 6)}
+              </div>
+            </div>
+          )}
+        </div>
 
-      {/* Editor */}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[1080px] border-collapse text-left text-xs">
-          <thead>
-            <tr className="border-b border-[var(--border-hairline)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              <th className="py-2 pr-2">Instrumento</th>
-              <th className="px-2 py-2 text-right">Plazo (días)</th>
-              <th className="px-2 py-2">Oferta</th>
-              <th className="px-2 py-2 text-right">Tasa ofertada</th>
-              <th className="px-2 py-2 text-right">Ref. secundario</th>
-              <th className="px-2 py-2 text-right">Breakeven</th>
-              <th
-                className="px-2 py-2 text-right"
-                title="Contado: premio de la oferta sobre la tasa de breakeven en pb de TEA (en tasa fija, la sublínea agrega pb de TEM). Canje: pickup en % frente a vender el título entregado."
-              >
-                Premio pb TEA · Pickup canje %
-              </th>
-              <th className="py-2 pl-2" aria-label="Acciones" />
-            </tr>
-          </thead>
-          <tbody>
-            {call.items.map((item, idx) => (
-              <AuctionRow
-                key={item.id}
-                item={item}
-                result={results[idx]}
-                eligible={eligible}
-                deliverable={eligible}
-                seedRate={seedRate}
-                onPatch={(patch) => updateItem(item.id, patch)}
-                onRemove={() => commit({ ...call, items: call.items.filter((it) => it.id !== item.id) })}
-                onSelectBond={onSelectBond}
-              />
-            ))}
-            {call.items.length === 0 && (
-              <tr>
-                <td colSpan={8} className="py-4 text-center text-[var(--ink-muted)]">
-                  Sin renglones. Agregá una reapertura, una emisión nueva o un canje.
-                </td>
+        {noticeEl}
+
+        {/* Editor */}
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1080px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-[var(--border-hairline)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                <th className="py-2 pr-2">Instrumento</th>
+                <th className="px-2 py-2 text-right">Plazo (días)</th>
+                <th className="px-2 py-2">Oferta</th>
+                <th className="px-2 py-2 text-right">Tasa ofertada</th>
+                <th className="px-2 py-2 text-right">Ref. secundario</th>
+                <th className="px-2 py-2 text-right">Breakeven</th>
+                <th
+                  className="px-2 py-2 text-right"
+                  title="Contado: premio de la oferta sobre la tasa de breakeven en pb de TEA (en tasa fija, la sublínea agrega pb de TEM). Canje: pickup en % frente a vender el título entregado."
+                >
+                  Premio pb TEA · Pickup canje %
+                </th>
+                <th className="py-2 pl-2" aria-label="Acciones" />
               </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        <button type="button" className={ghostBtn} onClick={() => addItem("REOPENING")}>
-          <Plus className="h-3.5 w-3.5" /> Reapertura
-        </button>
-        <button type="button" className={ghostBtn} onClick={() => addItem("NEW_ISSUE")}>
-          <Plus className="h-3.5 w-3.5" /> Emisión nueva
-        </button>
-        <button type="button" className={ghostBtn} onClick={() => addItem("SWAP")}>
-          <Plus className="h-3.5 w-3.5" /> Canje
-        </button>
-      </div>
+            </thead>
+            <tbody>
+              {call.items.map((item, idx) => (
+                <AuctionRow
+                  key={item.id}
+                  item={item}
+                  result={results[idx]}
+                  eligible={eligible}
+                  deliverable={eligible}
+                  seedRate={seedRate}
+                  onPatch={(patch) => updateItem(item.id, patch)}
+                  onRemove={() => commit({ ...call, items: call.items.filter((it) => it.id !== item.id) })}
+                  onSelectBond={onSelectBond}
+                />
+              ))}
+              {call.items.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="py-4 text-center text-[var(--ink-muted)]">
+                    Sin renglones. Agregá una reapertura, una emisión nueva o un canje.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" className={ghostBtn} onClick={() => addItem("REOPENING")}>
+            <Plus className="h-3.5 w-3.5" /> Reapertura
+          </button>
+          <button type="button" className={ghostBtn} onClick={() => addItem("NEW_ISSUE")}>
+            <Plus className="h-3.5 w-3.5" /> Emisión nueva
+          </button>
+          <button type="button" className={ghostBtn} onClick={() => addItem("SWAP")}>
+            <Plus className="h-3.5 w-3.5" /> Canje
+          </button>
+        </div>
 
-      <AuctionCurveChart context={context} valuations={valuations} results={results} />
-      {fileInput}
-    </div>
+        <AuctionCurveChart context={context} valuations={valuations} results={results} />
+        {fileInput}
+      </div>
+    </MacroCard>
   );
 }
 
@@ -918,7 +921,7 @@ function AuctionCurveChart({
   results,
 }: {
   context: PrimaryAuctionContext;
-  valuations: BondValuation[];
+  valuations: readonly BondValuation[];
   results: PrimaryAuctionItemResult[];
 }) {
   const [family, setFamily] = useState<"FIXED" | "CER">("FIXED");

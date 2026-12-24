@@ -94,7 +94,7 @@ interface FamilyMonitorViewProps {
   arsDiscountCurve?: DiscountTermStructureSummary;
   /** De la curva de mercado, aunque el escenario descuente con tasa fija o Fisher. */
   getGlobalForwards?: () => GlobalForwards;
-  onNavigateMaturities?: () => void;
+  onOpenAuctions?: () => void;
   onSelectBond: (ticker: string) => void;
 }
 
@@ -154,7 +154,7 @@ export function FamilyMonitorView({
   canjePct = null,
   arsDiscountCurve,
   getGlobalForwards,
-  onNavigateMaturities,
+  onOpenAuctions,
   onSelectBond,
 }: FamilyMonitorViewProps) {
   const [cerMode, setCerMode] = useState<"curve" | "vs_fixed">("curve");
@@ -1474,14 +1474,14 @@ export function FamilyMonitorView({
           />
         )}
 
-      {family === "FIXED" && onNavigateMaturities && (
+      {family === "FIXED" && onOpenAuctions && (
         <div className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-4 py-3 text-xs shadow-[var(--shadow-card)]">
           <span className="text-[var(--ink-secondary)]">
-            El calendario y resultado de <strong>Licitaciones del Tesoro</strong> ahora vive centralizado en Vencimientos.
+            Los resultados de las <strong>licitaciones del Tesoro</strong> y el comparador de la próxima están en Macro.
           </span>
           <button
             type="button"
-            onClick={onNavigateMaturities}
+            onClick={onOpenAuctions}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-1.5 font-semibold text-[var(--brand-accent)] hover:bg-[var(--brand-soft)] cursor-pointer"
           >
             Ver licitaciones

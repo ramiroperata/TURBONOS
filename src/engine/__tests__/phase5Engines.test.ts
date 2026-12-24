@@ -2,11 +2,7 @@ import { describe, expect, it } from "vitest";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import outstandingUsdData from "@/data/outstanding_usd.json";
 import remDefaultsData from "@/data/rem_defaults.json";
-import {
-  createGlobalFromRem,
-  valuateBond,
-  valuateCatalog,
-} from "@/engine/dcfEngine";
+import { createGlobalFromRem, valuateBond } from "@/engine/dcfEngine";
 import {
   computeEmbeddedPutAnalysis,
   normalCdf,
@@ -296,45 +292,14 @@ describe("executionEngine — BYMA Costs & Switch Simulator", () => {
 
 describe("maturityEngine & volumeEngine", () => {
   it("filters maturities profile by law and extends to 2046", () => {
-    const valuations = valuateCatalog({
-      catalog,
-      rem: baseRem,
-      globalScenario,
-      overridesByTicker: {},
-      quotes: {},
-      priceMode: "mid",
-      valuationDateISO: VAL_DATE,
-      usdPriceBasis: "mep",
-    });
-
-    const all = computeMaturitiesAnalytics({
-      catalog,
-      valuations,
-      outstandingVnoUsdM: outstandingUsdData.vnoUsdM,
-      valuationDateISO: VAL_DATE,
-      lawFilter: "ALL",
-    });
-    const arg = computeMaturitiesAnalytics({
-      catalog,
-      valuations,
-      outstandingVnoUsdM: outstandingUsdData.vnoUsdM,
-      valuationDateISO: VAL_DATE,
-      lawFilter: "ARG",
-    });
-    const ny = computeMaturitiesAnalytics({
-      catalog,
-      valuations,
-      outstandingVnoUsdM: outstandingUsdData.vnoUsdM,
-      valuationDateISO: VAL_DATE,
-      lawFilter: "NY",
-    });
-    const bopreal = computeMaturitiesAnalytics({
-      catalog,
-      valuations,
-      outstandingVnoUsdM: outstandingUsdData.vnoUsdM,
-      valuationDateISO: VAL_DATE,
-      lawFilter: "BOPREAL",
-    });
+    const [all, arg, ny, bopreal] = (["ALL", "ARG", "NY", "BOPREAL"] as const).map((lawFilter) =>
+      computeMaturitiesAnalytics({
+        catalog,
+        outstandingVnoUsdM: outstandingUsdData.vnoUsdM,
+        valuationDateISO: VAL_DATE,
+        lawFilter,
+      })
+    );
 
     expect(all.totalCapitalUsdM).toBeGreaterThan(0);
     expect(all.totalInterestUsdM).toBeGreaterThan(0);
@@ -343,6 +308,7 @@ describe("maturityEngine & volumeEngine", () => {
       all.totalCapitalUsdM,
       1
     );
+    expect(all.byYear.reduce((sum, y) => sum + y.totalUsdM, 0)).toBeCloseTo(all.totalCapitalUsdM + all.totalInterestUsdM, 6);
   });
 
   it("isolates AL30 (ARS+D+C) from Bonares (sin AL30) in volume breakdown", () => {

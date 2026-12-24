@@ -19,7 +19,7 @@ import type {
 const cache = new WeakMap<BondCatalogItem, { date: string; info: CouponCutInfo | null }>();
 
 /** Flujos proyectados de la valuación, incluidos los ex-cupón con pago pendiente. */
-export function allProjectedFlows(valuation: BondValuation): ProjectedCashFlow[] {
+function allProjectedFlows(valuation: BondValuation): ProjectedCashFlow[] {
   return [...valuation.projectedFlows, ...(valuation.exCouponFlows ?? [])];
 }
 
@@ -229,86 +229,5 @@ export function CouponCutCard({
         todavía cobra y 24 hs no.
       </p>
     </section>
-  );
-}
-
-/** Lista de cortes dentro de los próximos hábiles, con estado CI / 24 hs. */
-export function UpcomingCouponCutsPanel({
-  items,
-  onSelectBond,
-  windowBdays,
-}: {
-  items: Array<{ info: CouponCutInfo; quoteTicker: string }>;
-  onSelectBond?: (ticker: string) => void;
-  windowBdays: number;
-}) {
-  return (
-    <div
-      id="upcoming-coupon-cuts"
-      className="surface-card rounded-xl border p-4 sm:p-5"
-    >
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-[var(--ink-primary)]">
-          <Scissors className="h-4 w-4" aria-hidden />
-          Próximos cortes de cupón
-        </h2>
-        <p className="text-[11px] text-[var(--ink-muted)]">
-          Registro dentro de {windowBdays} días hábiles · el día de registro CI todavía cobra y 24 hs ya opera ex
-        </p>
-      </div>
-      {items.length === 0 ? (
-        <p className="py-3 text-xs text-[var(--ink-muted)]">Ningún bono del catálogo corta cupón en los próximos {windowBdays} días hábiles.</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-[11px]">
-            <thead>
-              <tr className="text-left text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                <th className="py-1.5 pr-2 font-semibold">Bono</th>
-                <th className="py-1.5 pr-2 font-semibold">Registro</th>
-                <th className="py-1.5 pr-2 font-semibold">Pago</th>
-                <th className="py-1.5 pr-8 text-right font-semibold">Monto c/100 VN</th>
-                <th className="py-1.5 pr-2 font-semibold">CI hoy</th>
-                <th className="py-1.5 pr-2 font-semibold">24 hs hoy</th>
-                <th className="py-1.5 font-semibold">Último día con cupón (24 hs / CI)</th>
-              </tr>
-            </thead>
-            <tbody className="font-mono">
-              {items.map(({ info, quoteTicker }) => (
-                <tr
-                  key={info.ticker}
-                  onClick={() => onSelectBond?.(info.ticker)}
-                  className={`border-t border-[var(--border-hairline)] ${onSelectBond ? "cursor-pointer hover:bg-[var(--surface-subtle)]" : ""} ${
-                    info.phase === "split" ? "bg-[var(--signal-neg-soft)]" : ""
-                  }`}
-                >
-                  <td className="py-1.5 pr-2 font-bold text-[var(--ink-primary)]">{quoteTicker}</td>
-                  <td className="py-1.5 pr-2 text-[var(--ink-secondary)]">
-                    {formatDateAR(info.recordDate)}
-                    <span className="ml-1 text-[var(--ink-muted)]">
-                      {info.bdaysToRecord > 0 ? `(${info.bdaysToRecord}d)` : info.bdaysToRecord === 0 ? "(hoy)" : ""}
-                    </span>
-                  </td>
-                  <td className="py-1.5 pr-2 text-[var(--ink-secondary)]">{formatDateAR(info.paymentDate)}</td>
-                  <td className="py-1.5 pr-8 text-right tabular-nums text-[var(--ink-secondary)]">
-                    {info.amountPer100 !== null && info.amountCurrency
-                      ? `${info.amountIsProjected ? "≈ " : ""}${info.amountCurrency === "USD" ? "USD" : "$"} ${formatNumberAR(info.amountPer100, 2)}`
-                      : "variable"}
-                  </td>
-                  <td className="py-1.5 pr-2"><StatusPill status={info.ci.status} amort={info.includesAmortization} /></td>
-                  <td className="py-1.5 pr-2"><StatusPill status={info.h24.status} amort={info.includesAmortization} /></td>
-                  <td className="py-1.5 text-[var(--ink-secondary)]">
-                    {info.phase === "split" || info.phase === "ex_pending"
-                      ? info.ci.status === "cum"
-                        ? `24 hs: ya pasó · CI: hoy`
-                        : "Ambos ya pasaron"
-                      : `${formatDateAR(info.h24.lastCumTradeDate)} / ${formatDateAR(info.ci.lastCumTradeDate)}`}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
   );
 }

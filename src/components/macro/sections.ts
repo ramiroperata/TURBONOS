@@ -126,6 +126,13 @@ export const MACRO_SECTIONS: ReadonlyArray<{ id: string; topic: MacroTopicId | n
   },
   { id: "macro-tesoro-licitaciones", topic: "tesoro", label: "Últimas licitaciones del Tesoro", desc: "Lo que vencía, lo que adjudicó, renovación y plazo", keywords: "rollover subasta ofertas primario" },
   { id: "macro-tesoro-bonos", topic: "tesoro", label: "Qué vence en pesos, bono por bono", desc: "Día de pago, monto y acumulado", keywords: "deuda vencimientos lecap cer agenda" },
+  {
+    id: "macro-tesoro-proxima",
+    topic: "tesoro",
+    label: "Próxima licitación contra el secundario",
+    desc: "Qué tasa conviene ofrecer, frente a comprar en BYMA",
+    keywords: "licitaciones subasta primaria comparador breakeven canje reapertura oferta llamado",
+  },
   { id: "macro-tesoro-cortes", topic: "tesoro", label: "Tasa de corte de las licitaciones", desc: "Contra la tasa de hoy de cada bono", keywords: "corte adjudicado tem premio subasta" },
   {
     id: "macro-fiscal-meta",
@@ -148,6 +155,13 @@ export const MACRO_SECTIONS: ReadonlyArray<{ id: string; topic: MacroTopicId | n
   { id: "macro-puente", topic: "reservas", label: "Puente de reservas", desc: "De lo que compró el BCRA a lo que subieron las reservas", keywords: "bcra organismos fmi encajes" },
   { id: "macro-compras", topic: "reservas", label: "Compras de dólares del BCRA", desc: "Por día y por mes", keywords: "mulc intervencion" },
   { id: "macro-vencimientos", topic: "reservas", label: "Vencimientos en dólares y dólares del Tesoro", desc: "Pagos de 12 meses y cuánto cubre el Tesoro", keywords: "deuda globales bonares bopreal cobertura" },
+  {
+    id: "macro-dolares-anios",
+    topic: "reservas",
+    label: "Pagos en dólares por año",
+    desc: "Capital e intereses hasta 2046, por ley y BOPREAL",
+    keywords: "vencimientos deuda perfil bonares globales ley nueva york argentina renta amortizacion",
+  },
   { id: "macro-retencion", topic: "reservas", label: "Cuánto queda de lo que compra el BCRA", desc: "Aumento de las reservas sobre las compras", keywords: "retencion acumulacion" },
   { id: "macro-pesos", topic: "liquidez", label: "Pesos y tasas cortas", desc: "REPO, BAIBAR, TAMAR y caución", keywords: "liquidez base monetaria" },
   { id: "macro-dolares", topic: "liquidez", label: "Dólares en los bancos y en el Tesoro", desc: "Depósitos, préstamos y encajes", keywords: "encajes" },

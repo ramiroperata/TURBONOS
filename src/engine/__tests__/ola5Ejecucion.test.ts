@@ -18,7 +18,6 @@ import { simulateBondSwitch } from "../executionEngine";
 import { buildPreTradeChecklist, computeCiVs24, computeCiVs24Breakevens } from "../decisionEngine";
 import { computeNetYield, DEFAULT_TAX_PROFILE } from "../taxEngine";
 import { buildCalculatorContext, computeCalculatorSnapshot } from "../bondCalculator";
-import { computeMaturitiesAnalytics } from "../maturityEngine";
 import { computePortfolioLedgerAnalytics } from "../portfolioEngine";
 import { computePortfolioRiskAnalysis } from "../portfolioRiskEngine";
 import { computeSyntheticTradeSizing } from "../syntheticsEngine";
@@ -266,22 +265,6 @@ describe("corrido 30/360", () => {
     const frac = diffDays30_360(prev, v.settlementDate) / diffDays30_360(prev, next.date);
     // accruedInterest está en la moneda de la especie (USD por 100 VN).
     expect(v.accruedInterest!).toBeCloseTo((next.interest ?? 0) * frac, 6);
-  });
-});
-
-describe("vencimientos", () => {
-  it("el residual de CER y DL no queda clavado en 100%", () => {
-    const m = computeMaturitiesAnalytics({
-      catalog,
-      valuations: vals,
-      outstandingVnoUsdM: {},
-      valuationDateISO: VAL_DATE,
-      lawFilter: "ALL",
-    });
-    const tx28 = m.scheduleRows.filter((r) => r.ticker === "TX28");
-    expect(tx28.length).toBeGreaterThan(1);
-    const last = tx28[tx28.length - 1];
-    expect(last.residualPct).toBeLessThan(tx28[0].residualPct);
   });
 });
 
