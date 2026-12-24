@@ -51,7 +51,7 @@ export function ElectionPanel({
   /** Rueda de los precios de los bonos. */
   priceDate: string;
   futuresNote: string;
-  /** En la pantalla de mesa: renglones más bajos y la nota corta. */
+  /** En la pantalla de mesa: renglones más bajos y la nota corta. Con tres renglones de nota, la columna no entra a 1920 × 940. */
   dense?: boolean;
   onOpen: () => void;
   className?: string;
@@ -63,7 +63,7 @@ export function ElectionPanel({
   const between = markets.flatMap((m) => (m.before && m.before.to.date > ELECTION.firstRound ? [{ id: m.id, end: m.before.to }] : []))[0];
   const lead = (
     <>
-      Dólar futuro y Lecaps, % mensual; el resto, TEA. Debajo, hasta qué bono y los días del tramo.{hasThin && " * Poco operado."} Precios del{" "}
+      Dólar futuro y Lecaps, % mensual; el resto, TEA. Debajo, {dense ? "el bono y los días" : "hasta qué bono y los días del tramo"}.{hasThin && " * Poco operado."} Precios del{" "}
       {formatDayMonth(priceDate)}.
     </>
   );
