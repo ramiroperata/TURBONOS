@@ -87,6 +87,10 @@ export async function loadReleaseCalendar(
     auctions,
     coverage: { indec: until("INDEC"), bcra: until("BCRA") },
     live: results.every((r) => r.status === "fulfilled"),
+    liveOrgs: {
+      indec: results.slice(0, LIVE_MONTHS).every((r) => r.status === "fulfilled"),
+      bcra: results.slice(LIVE_MONTHS).every((r) => r.status === "fulfilled"),
+    },
     savedOn: savedCalendar.savedOn,
   };
 }

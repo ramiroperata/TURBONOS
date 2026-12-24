@@ -14,6 +14,7 @@ import {
 } from "@/engine/dcfEngine";
 import { fetchLiveMacro } from "@/lib/bcraMacro";
 import { isArgTradingDay } from "@/lib/calendarAR";
+import { captureCalendar } from "@/lib/calendar/calendarFeed";
 import { fetchCaucion1dTna } from "@/lib/caucionesData";
 import { captureCorporateSnapshot } from "@/lib/corporateHistory";
 import { rejectUnauthorizedCron } from "@/lib/cronAuth";
@@ -69,6 +70,7 @@ export async function GET(req: Request) {
   // Se guardan aparte: ni las ONs ni las series macro frenan a los soberanos, ni al revés.
   const corporatesPromise = captureCorporateSnapshot(valuationDateISO, DATA912_OPTIONS);
   const macroSeriesPromise = captureMacro();
+  const calendarPromise = captureCalendar();
 
   const [feed, [stocksRes, embiRes, caucionRes]] = await Promise.all([
     // BYMA entra solo si Data912 falló o respondió en parte.
@@ -111,6 +113,7 @@ export async function GET(req: Request) {
         details: feed.errors,
         corporates: await corporatesPromise,
         macroSeries: await macroSeriesPromise,
+        calendar: await calendarPromise,
       },
       { status: 502 }
     );
@@ -205,10 +208,11 @@ export async function GET(req: Request) {
     bonds,
   };
 
-  const [saved, corporates, macroSeries] = await Promise.all([
+  const [saved, corporates, macroSeries, calendar] = await Promise.all([
     upsertDailySnapshot(snapshot),
     corporatesPromise,
     macroSeriesPromise,
+    calendarPromise,
   ]);
   if (!saved.persisted) {
     return NextResponse.json(
@@ -221,6 +225,7 @@ export async function GET(req: Request) {
         macroSource: macro.source ?? "fallback",
         corporates,
         macroSeries,
+        calendar,
         ...saved,
       },
       { status: 503 }
@@ -236,6 +241,7 @@ export async function GET(req: Request) {
     macroSource: macro.source ?? "fallback",
     corporates,
     macroSeries,
+    calendar,
     ...saved,
   });
 }

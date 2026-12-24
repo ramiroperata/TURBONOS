@@ -40,7 +40,7 @@ interface CommandPaletteProps {
   onSelectBond: (ticker: string) => void;
   onNavigateMonitor: (family: "ALL" | FamilyKey, sovSection?: SovereignSubTab) => void;
   onNavigateStrategy: (subTab: string) => void;
-  onNavigateWorkspace: (view: "MATURITIES" | "VOLUME" | "INSIDERS" | "PORTFOLIO") => void;
+  onNavigateWorkspace: (view: "CALENDAR" | "MATURITIES" | "VOLUME" | "INSIDERS" | "PORTFOLIO") => void;
   /** Abre Macro en una tarjeta o una serie. */
   onNavigateMacro: (targetId: string) => void;
   onChangeLayout: (layout: UiLayout) => void;
@@ -171,6 +171,14 @@ export function CommandPalette({
     }
 
     actions.push(
+      {
+        id: "ws-calendar",
+        group: "Vistas",
+        label: "Calendario financiero",
+        subtitle: "Ruedas, liquidación, datos, licitaciones y pagos",
+        keywords: "calendario feriados rueda liquidacion agenda eventos fomc ipc vencimientos",
+        onSelect: () => onNavigateWorkspace("CALENDAR"),
+      },
       {
         id: "ws-maturities",
         group: "Vistas",
