@@ -1345,7 +1345,7 @@ export function TurbonosApp({
     icon: typeof Activity;
     badge?: number;
   }> = [
-    { key: "MONITOR", label: "Monitoreo", short: "Mon", icon: Activity },
+    { key: "MONITOR", label: "Renta fija", short: "RF", icon: Activity },
     { key: "MACRO", label: "Macro", short: "Mac", icon: Landmark },
     { key: "CALENDAR", label: "Calendario", short: "Cal", icon: CalendarDays },
     { key: "STRATEGIES", label: "Estrategias", short: "Est", icon: Compass },
@@ -1386,7 +1386,7 @@ export function TurbonosApp({
 
   const activeSectionTitle =
     workspaceView === "MONITOR"
-      ? (NAV_TABS.find((t) => t.key === activeTab)?.label ?? "Monitoreo")
+      ? (NAV_TABS.find((t) => t.key === activeTab)?.label ?? "Renta fija")
       : workspaceView === "STRATEGIES"
         ? `Estrategias · ${STRATEGY_RAIL_ITEMS.find((s) => s.key === strategySubTab)?.label ?? "Semáforo"}`
         : workspaceView === "MACRO"
@@ -1935,10 +1935,10 @@ export function TurbonosApp({
             </div>
           )}
 
-          {/* Strip horizontal de familias en Monitoreo (oculto en Todos, donde el selector único de curva reemplaza este strip) */}
+          {/* Strip horizontal de familias en Renta fija (oculto en Todos, donde el selector único de curva reemplaza este strip) */}
           {workspaceView === "MONITOR" && activeTab !== "ALL" && (
             <nav
-              aria-label="Vistas de monitoreo por familia"
+              aria-label="Vistas de renta fija por familia"
               className={`flex gap-1 overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-card)] no-scrollbar ${
                 isRailLayout ? "lg:hidden" : ""
               }`}
@@ -2167,7 +2167,7 @@ export function TurbonosApp({
                 familyFilter={layoutBCurve}
               />
 
-              {/* Heatmap táctico diario (exclusivo de Monitoreo, colapsado por defecto) */}
+              {/* Heatmap táctico diario (exclusivo de Renta fija, colapsado por defecto) */}
               <DailyHeatmapPanel
                 valuations={layoutBFilteredValuations}
                 usdYieldConvention={usdYieldConvention}

@@ -33,6 +33,9 @@ export const AUCTION_CALL_URL = "https://www.argentina.gob.ar/noticias/llamado-l
 const PAGES = [
   [CALENDAR_PAGES.tesoro, readPage("tesoro_noticias")],
   [AUCTION_CALL_URL, readPage("tesoro_llamado_18")],
+  // El resultado de noviembre ya está en el repositorio: alcanza con el listado.
+  [MACRO_FILES["hacienda-imig"].url, readPage("hacienda_noticias")],
+  [CALENDAR_PAGES.hacienda, readPage("hacienda_calendario")],
   [`${CALENDAR_PAGES.bcra}`, readPage("bcra_calendario")],
   [`${CALENDAR_PAGES.bcraReservas}`, readPage("bcra_planilla")],
   ...["Diciembre-2026", "Enero-2027", "Febrero-2027"].map((m) => [`/mes/${m}/ES`, readPage(`indec_${m}`)]),

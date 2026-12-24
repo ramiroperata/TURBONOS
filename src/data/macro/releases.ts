@@ -6,6 +6,7 @@ export const CALENDAR_PAGES = {
   bcraReservas: "https://www.bcra.gob.ar/normas-especiales-para-la-divulgacion-de-datos-fmi/",
   /** Noticias de la Secretaría de Finanzas: el llamado y el resultado de cada licitación. */
   tesoro: "https://www.argentina.gob.ar/economia/finanzas/noticias",
+  hacienda: "https://www.argentina.gob.ar/economia/sechacienda/calendariodepublicacion",
 } as const;
 
 const INDEC_MONTHS = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -14,9 +15,11 @@ const INDEC_MONTHS = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Ju
 export const indecCalendarUrl = (month: string) =>
   `https://www.indec.gob.ar/Calendario/FiltrosCalendario/mes/${INDEC_MONTHS[Number(month.slice(5, 7)) - 1]}-${month.slice(0, 4)}/ES`;
 
+export type ReleaseOrg = "INDEC" | "BCRA" | "Hacienda";
+
 export interface ReleaseDef {
   id: ReleaseId;
-  org: "INDEC" | "BCRA";
+  org: ReleaseOrg;
   /** Nombre en la lista de próximos datos. */
   label: string;
   /** Cómo la nombra el organismo en su calendario. */
@@ -42,6 +45,7 @@ export const RELEASES: readonly ReleaseDef[] = [
     main: true,
   },
   { id: "planilla-reservas", org: "BCRA", label: "Planilla de reservas", title: /^planilla de reservas/i, covers: 1, main: true },
+  { id: "fiscal", org: "Hacienda", label: "Resultado fiscal", title: /^resultado fiscal de/i, covers: 1, main: true },
   { id: "mayoristas", org: "INDEC", label: "Precios mayoristas", title: /^sistema de índices de precios mayoristas/i, covers: 1, main: false },
   { id: "salarios", org: "INDEC", label: "Salarios", title: /^índice de salarios/i, covers: 1, main: false },
   {

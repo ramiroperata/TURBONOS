@@ -57,6 +57,7 @@ const RELEASES: Partial<Record<ReleaseId, EventProfile>> = {
   ica: release(score(0, 2, 0, 1, 0), ["Dólar linked", "Futuros de dólar", "Soberanos en dólares"], "El saldo comercial es una de las fuentes de dólares del país."),
   cambios: release(score(0, 2, 0, 1, 0), ["Dólar linked", "Futuros de dólar", "Soberanos en dólares"], "Muestra quién compró y vendió dólares en el mercado oficial."),
   "planilla-reservas": release(score(0, 2, 0, 1, 0), ["Soberanos en dólares", "BOPREAL"], "Permite calcular las reservas netas y lo que hay que pagar en dólares en los próximos meses."),
+  fiscal: release(score(0, 2, 0, 1, 1), ["Soberanos en dólares", "Tasa fija", "CER"], "Muestra si el Tesoro llega a la meta con el FMI y cuánto necesita renovar o emitir en pesos."),
   pbi: release(score(0, 2, 0, 1, 1), ["Acciones", "Soberanos en dólares"], "Confirma o corrige lo que venía mostrando el EMAE."),
   mayoristas: release(score(0, 1, 0, 0, 0), ["CER"], "Suele adelantar parte de los precios al consumidor. No entra en el CER."),
   salarios: release(score(0, 1, 0, 0, 0), ["CER"], "Pesa en el consumo y en la inflación de servicios."),

@@ -3,7 +3,7 @@ import globalEvents from "@/data/calendar/global_events.json";
 import marketDays from "@/data/calendar/market_days.json";
 import regulatory from "@/data/calendar/regulatory.json";
 import { ELECTION } from "@/data/macro/election";
-import { CALENDAR_PAGES, getReleaseDef, indecCalendarUrl } from "@/data/macro/releases";
+import { CALENDAR_PAGES, getReleaseDef, indecCalendarUrl, type ReleaseOrg } from "@/data/macro/releases";
 import cronograma from "@/data/macro/treasury_calendar.json";
 import auctionResults from "@/data/treasury_auctions.json";
 import { addDays, dayRange, isWeekend, lastDayOfMonth, toBuenosAires, weekdayOf } from "@/engine/calendar/dates";
@@ -195,13 +195,26 @@ export function buildUsHolidays(range: Range, added: NewHolidays, checkedAt: str
 }
 
 // ---------------------------------------------------------------------------
-// INDEC, BCRA y Tesoro
+// INDEC, BCRA, Hacienda y Tesoro
 // ---------------------------------------------------------------------------
 
 const ORDINALS = ["primer", "segundo", "tercer", "cuarto"];
 function periodText(period: string, months: 1 | 3 | 6): string {
   if (months === 1) return formatMonthLabel(period);
   return `${ORDINALS[Number(period.slice(5, 7)) / months - 1]} ${months === 3 ? "trimestre" : "semestre"} de ${period.slice(0, 4)}`;
+}
+
+const PUBLISHER: Record<ReleaseOrg, { name: string; of: string }> = {
+  INDEC: { name: "El INDEC", of: "del INDEC" },
+  BCRA: { name: "El BCRA", of: "del BCRA" },
+  Hacienda: { name: "La Secretaría de Hacienda", of: "de la Secretaría de Hacienda" },
+};
+
+function releaseSource({ release, date }: ReleaseEvent): CalendarSource {
+  const { org } = getReleaseDef(release);
+  if (org === "INDEC") return source("INDEC, Calendario de difusión", indecCalendarUrl(date.slice(0, 7)));
+  if (org === "Hacienda") return source("Secretaría de Hacienda, Calendario de publicación", CALENDAR_PAGES.hacienda);
+  return source("BCRA, Calendario de informes", release === "planilla-reservas" ? CALENDAR_PAGES.bcraReservas : CALENDAR_PAGES.bcra);
 }
 
 export function buildReleases(events: readonly ReleaseEvent[], checkedAt: string): CalendarEvent[] {
@@ -211,18 +224,15 @@ export function buildReleases(events: readonly ReleaseEvent[], checkedAt: string
     return makeEvent(releaseProfile(event.release), {
       id: `macro-${event.release}-${event.period}`,
       title: `${def.label}: ${period}`,
-      description: `Publicación del ${def.org}. Dato de ${period}.`,
+      description: `Publicación ${PUBLISHER[def.org].of}. Dato de ${period}.`,
       category: "MACRO",
       subcategory: def.label,
       org: def.org,
       date: event.date,
       time: event.time,
-      ...(event.time ? {} : { confirmationNote: `El ${def.org} informa el día y no la hora.` }),
+      ...(event.time ? {} : { confirmationNote: `${PUBLISHER[def.org].name} informa el día y no la hora.` }),
       confirmation: "CONFIRMADO",
-      source:
-        def.org === "INDEC"
-          ? source("INDEC, Calendario de difusión", indecCalendarUrl(event.date.slice(0, 7)))
-          : source("BCRA, Calendario de informes", event.release === "planilla-reservas" ? CALENDAR_PAGES.bcraReservas : CALENDAR_PAGES.bcra),
+      source: releaseSource(event),
       checkedAt,
     });
   });

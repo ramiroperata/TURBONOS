@@ -14,7 +14,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
    - KPIs vivos con fecha de corte explícita: `MEP`, `CCL`, `Canje %`, `Mayorista A3500`, `Brecha %`, `Caución`, `TAMAR`, `CER`, `T+1` y estado del feed.
    - **Heatmap táctico diario en `pb`** (Soberanos USD + LECAP/BONCAP) con tarjeta lateral contextual al seleccionar cualquier ticker.
 2. **Navegación por Vistas (Tabs superiores):**
-   - **`Monitoreo`** (sub-tabs por familia: `Todos | Soberanos | BOPREAL | Provinciales | LECAP y BONCAP | TAMAR | Duales | CER | Dólar Linked`) — layout limpio de doble panel: **Curva a la izquierda + Tabla nativa a la derecha** + titular automático de 1 línea (*Editorial Analytics*) arriba de cada módulo.
+   - **`Renta fija`** (sub-tabs por familia: `Todos | Soberanos | BOPREAL | Provinciales | LECAP y BONCAP | TAMAR | Duales | CER | Dólar Linked`) — layout limpio de doble panel: **Curva a la izquierda + Tabla nativa a la derecha** + titular automático de 1 línea (*Editorial Analytics*) arriba de cada módulo.
    - **`Estrategias`** — Arbitrajes cross-curva (*Inflación Breakeven*, *Devaluación Implícita*, *Carry Trade en USD MEP*, *Simulador de Switch*).
    - **`Vencimientos`** — Perfil macro-fiscal de pagos (Capital vs Renta) y calendario filtrable.
    - **`Operado`** — Volumen por familia (`Dónde estuvo la plata`), separando explícitamente `AL30` como vehículo cambiario.
@@ -59,7 +59,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 
 ---
 
-## Fase 2 — Métricas Institucionales, Curvas de Rendimiento y Monitoreo por Familia (*El idioma de la mesa*)
+## Fase 2 — Métricas Institucionales, Curvas de Rendimiento y Renta Fija por Familia (*El idioma de la mesa*)
 
 **Objetivo:** Transformar la interfaz en un monitor profesional por curva con métricas nativas, titulares editoriales automáticos y lectura inmediata de valor relativo.
 
@@ -74,7 +74,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 - **2.2. Header Macro + Puente Cambiario en Vivo:**
   - Calcular en vivo desde Data912 (`AL30`/`AL30D`/`AL30C` y `GD30`/`GD30D`/`GD30C`): **MEP**, **CCL**, **Canje (%)** y **Brecha vs A3500 (%)**.
   - Heatmap táctico superior de variación diaria (`pb` / `%`) para Soberanos y LECAP/BONCAP con tarjeta resumen al clic.
-- **2.3. Vistas de Monitoreo por Familia (`Curva izquierda | Tabla nativa derecha` + Titular automático):**
+- **2.3. Vistas de Renta Fija por Familia (`Curva izquierda | Tabla nativa derecha` + Titular automático):**
   - **Soberanos:** toggle `MEP | Cable`, scatter de burbujas ponderadas por volumen (`Ley ARG | Ley NY | Bopreal`), 6 KPIs (`TIR Mediana`, `Duration Mediana`, `Paridad Mediana`, `Operado Hoy`, `TIR Tramo Corto` vs `TIR Tramo Largo`) y `Más se movieron hoy`.
   - **BOPREAL:** curva comparada contra Tesoro Ley Argentina.
   - **Provinciales:** suma de provinciales líquidos (`BA37D`, `BB37D`, `PBA28`, `CO35`, `PBA27`, `BDC28/33/36`, `CO32`, etc.) ordenados por volumen operado.
@@ -141,7 +141,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 - **7.1. Dólar, reservas y pesos (hecha):** vista `Macro` con puente de reservas, bandas, brechas del MEP y del CCL y canje, saldo de REPO, riesgo país y tabla de fuentes. Cada serie se baja en CSV.
 - **7.2. Inflación, calendario y sorpresas (hecha):** monitoreo general sin resumen y con un tope de siete tarjetas, con cambios, percentil del año y lo que descuenta el mercado mes a mes, con los supuestos de la mesa al lado, qué bono paga más si se cumplen y un enlace para pasarlos, y once temas, cada uno en su propia pantalla y con una tira que queda siempre a la vista. Pantalla de mesa: todo a la vista en un monitor grande, con el gráfico de cada renglón, comparación entre dos y copia del enlace, las tablas y la imagen. IPC con núcleo, regulados y rubros; REM desde 2016, balanza comercial y actividad; agenda con los datos y lo que esperan el REM y los bonos, las licitaciones del Tesoro, lo que se paga cada día con su monto y los feriados; y la sorpresa de cada dato en desvíos.
 - **7.3. Del dato a la cartera (en curso):** hecho el efecto del IPC, el dólar, la tasa en pesos y el riesgo país en cada bono y en la cartera del navegador, con lo que descuentan los bonos al lado, y lo que hicieron los bonos en cada publicación desde 2023; qué paga cada mercado antes, durante y después de la elección de octubre de 2027; y con qué inflación y con qué dólar empatan la tasa fija, el CER y el dólar linked que vencen el mismo día. La tabla de mercado lleva la tasa de los bonos que marcan cada curva y la forward electoral, y cierra con el contexto global: tasa a 10 años de EE.UU., real y materias primas. Faltan los datos que mueven cada ficha y las marcas en los gráficos históricos.
-- **7.4. Reservas netas, mercado de cambios y fiscal (en curso):** hechas las reservas netas y supernetas con la planilla oficial del BCRA y su estimación diaria con margen, el incentivo de tasa real, el momentum inflacionario, el índice de composición monetaria y doce indicadores más, repartidos en los temas: tipo de cambio real, dolarización privada con el balance cambiario, carry por riesgo, vencimientos contra los dólares del Tesoro, lo que queda de las compras del BCRA, factores de la base, liquidez ampliada, inflación recortada y difusión, términos de intercambio, difusión de la actividad, riesgo país global y propio, y sorpresa nominal. También los pesos que vencen del Tesoro por mes y tipo de bono, y las últimas licitaciones. Faltan resultado fiscal y licitaciones cargadas solas.
+- **7.4. Reservas netas, mercado de cambios y fiscal (en curso):** hechas las reservas netas y supernetas con la planilla oficial del BCRA y su estimación diaria con margen, el incentivo de tasa real, el momentum inflacionario, el índice de composición monetaria y doce indicadores más, repartidos en los temas: tipo de cambio real, dolarización privada con el balance cambiario, carry por riesgo, vencimientos contra los dólares del Tesoro, lo que queda de las compras del BCRA, factores de la base, liquidez ampliada, inflación recortada y difusión, términos de intercambio, difusión de la actividad, riesgo país global y propio, y sorpresa nominal. También los pesos que vencen del Tesoro por mes y tipo de bono, y las últimas licitaciones, y el resultado fiscal contra la meta del FMI. Faltan las licitaciones cargadas solas.
 - **7.5. Memoria y alertas:** versiones de cada dato y alertas por dato, con un test que impide usar un dato antes de que se publique.
 
 ---
@@ -160,7 +160,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 | Fase | Foco | Qué entrega al usuario | Infraestructura |
 | :--- | :--- | :--- | :--- |
 | **Fase 1** | Precisión matemática + BCRA vivo + Catálogo + Tests | Motor sin bugs (CER lag 45d, BCRA histórico/forward, feriados AR, `M10Y7` 4%, 74 bonos + BOPREAL) | Sin DB |
-| **Fase 2** | Métricas nativas + Curvas + Monitoreo por familia | Header MEP/CCL/Brecha, Heatmap `pb`, Curvas `Yield vs MD`, Matriz Forward, Breakevens, Sensibilidad ±50/±100 pb | Sin DB |
+| **Fase 2** | Métricas nativas + Curvas + Renta fija por familia | Header MEP/CCL/Brecha, Heatmap `pb`, Curvas `Yield vs MD`, Matriz Forward, Breakevens, Sensibilidad ±50/±100 pb | Sin DB |
 | **Fase 3** | Detalle y Calculadora profesional por bono | Calculadora bidireccional `Precio ⇄ TIR` sobre nominales, Convexidad visual, Reinversión y *Horizon Return* | Sin DB |
 | **Fase 4** | Curva Spot no plana + Estrategias Cross-Curva | Fin de tasa flat, Fisher consistente, BEI, Devaluación implícita, Carry Trade y Presets | Sin DB |
 | **Fase 5** | Opcionalidad + Ejecución BYMA + Vencimientos + Operado | Valor tiempo Duales + PUT `TY30P`/`BPOA8`, costos, Simulador de *Switch*, Vencimientos y Operado sin AL30 | Sin DB |

@@ -99,7 +99,7 @@ describe("lo que entra en el monitoreo general", () => {
     const date = `2027-01-${String(i + 1).padStart(2, "0")}`;
     return { kind: "feriado", id: `feriado-${date}`, date, main: true, closure: { from: date, to: date, names: ["Feriado"], tradesUntil: null } } as unknown as AgendaRow;
   });
-  const calendar = { events: [], auctions: { events: [], until: "2027-12-31", live: true }, coverage: { indec: null, bcra: null }, live: true } as unknown as MacroCalendar;
+  const calendar = { events: [], auctions: { events: [], until: "2027-12-31", live: true }, coverage: { indec: null, bcra: null, hacienda: null }, live: true } as unknown as MacroCalendar;
   const none = () => {};
   const props: OverviewPanelProps = {
     marketTable: groups,

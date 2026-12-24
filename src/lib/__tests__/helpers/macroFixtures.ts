@@ -32,6 +32,9 @@ export const WHOLE_FILE_IDS = Object.keys(FILE_FIXTURES) as WholeFileId[];
 /** El balance cambiario con sus títulos, desde diciembre de 2020. La app lo lee por partes. */
 export const readExchangeFile = () => readFixture("balance_cambiario.xlsx");
 
+/** El informe de Hacienda. El de noviembre trae todos los meses del año; el de diciembre de 2025, sólo ese y el del año anterior. */
+export const readFiscalFixture = (month: "2026-11" | "2025-12") => readFixture(`resultado_fiscal_${month}.xlsx`);
+
 let parsed: Record<string, FileSeries> | null = null;
 
 /** Las series que la app lee de cada archivo, menos las planillas de reservas. */

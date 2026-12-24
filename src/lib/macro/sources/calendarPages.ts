@@ -2,7 +2,7 @@ import { RELEASES, type ReleaseDef } from "@/data/macro/releases";
 import { endOfMonthISO, monthNumber, shiftMonth } from "@/engine/macro/months";
 import type { ReleaseEvent } from "@/types/macro";
 
-/** Lectores de los calendarios de difusión del INDEC y del BCRA, que son páginas web. */
+/** Lectores de los calendarios de difusión del INDEC, del BCRA y de la Secretaría de Hacienda, que son páginas web. */
 
 const NAMED: Record<string, string> = {
   nbsp: " ", amp: "&", quot: '"', aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", ntilde: "ñ",
@@ -100,6 +100,22 @@ export function parseReservesTemplateCalendar(html: string): ReleaseEvent[] | nu
     // El dato es siempre de un fin de mes; cualquier otro par es de otro informe.
     if (dataDate !== endOfMonthISO(dataDate.slice(0, 7))) continue;
     events.push({ release: "planilla-reservas", date: `${m[6]}-${m[5]}-${m[4]}`, time: null, period: dataDate.slice(0, 7) });
+  }
+  return events.length > 0 ? events : null;
+}
+
+/**
+ * Calendario de la Secretaría de Hacienda: las fechas del año vienen adentro del código de la página, con las
+ * de la recaudación. null si no trae ninguna del resultado fiscal.
+ */
+export function parseFiscalCalendar(html: string): ReleaseEvent[] | null {
+  const events: ReleaseEvent[] = [];
+  for (const [, day, month, year, label] of html.matchAll(/"date":\s*"(\d{2})\/(\d{2})\/(\d{4})",\s*"label":\s*"([^"]+)"/g)) {
+    const release = findRelease("Hacienda", textOf(label));
+    const period = shiftMonth(`${year}-${month}`, -1);
+    // La etiqueta nombra el mes del dato: si no es el anterior a la fecha, la página está mal cargada.
+    if (!release || monthNumber(/(\p{L}+)\s*$/u.exec(textOf(label))?.[1] ?? "") !== Number(period.slice(5))) continue;
+    events.push({ release: release.id, date: `${year}-${month}-${day}`, time: null, period });
   }
   return events.length > 0 ? events : null;
 }

@@ -164,7 +164,7 @@ export function BondDetailPageClient({
     [remDefaults, macroData, valuationDateISO]
   );
 
-  // Futuros ROFEX y overrides de sintéticos: los mismos insumos que usa el Monitor para
+  // Futuros ROFEX y overrides de sintéticos: los mismos insumos que usa Renta fija para
   // la curva de mercado implícita.
   const [rofexData, setRofexData] = useState<RofexApiResponse>(ROFEX_FALLBACK_DETAIL);
   usePolledJson<RofexApiResponse>("/api/rofex", {
@@ -263,7 +263,7 @@ export function BondDetailPageClient({
         scenario: globalScenario,
         valuationDateISO,
         usdPriceBasis,
-        // La curva se calibra siempre con mid, como en el Monitor.
+        // La curva se calibra siempre con mid, como en Renta fija.
         priceMode: "mid",
         quoteQuality: quoteQualityByTicker,
       }),
@@ -390,7 +390,7 @@ export function BondDetailPageClient({
           className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[var(--brand-accent)] px-4 py-2 text-xs font-semibold text-[var(--brand-ink-on)]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Volver al Monitor
+          Volver a Renta fija
         </Link>
       </div>
     );
@@ -417,7 +417,7 @@ export function BondDetailPageClient({
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Monitor
+              Renta fija
             </Link>
 
             <div className="flex items-center gap-2">

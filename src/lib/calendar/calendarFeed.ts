@@ -1,7 +1,7 @@
 import globalEvents from "@/data/calendar/global_events.json";
 import marketDays from "@/data/calendar/market_days.json";
 import regulatory from "@/data/calendar/regulatory.json";
-import { CALENDAR_PAGES } from "@/data/macro/releases";
+import { CALENDAR_PAGES, type ReleaseOrg } from "@/data/macro/releases";
 import cronograma from "@/data/macro/treasury_calendar.json";
 import {
   buildAuctions,
@@ -39,6 +39,7 @@ const breakers = {
   indec: new SourceBreaker(),
   bcra: new SourceBreaker(),
   tesoro: new SourceBreaker(1, 10 * 60_000),
+  hacienda: new SourceBreaker(1, 10 * 60_000),
   feriados: new SourceBreaker(),
   ust: new SourceBreaker(),
 };
@@ -90,15 +91,16 @@ export async function loadCalendar({
   const holidays = liveHolidays ?? snapshot?.holidays ?? { years: [], days: [] };
   const added = findNewHolidays(holidays.days);
 
-  const live = macro.liveOrgs ?? { indec: macro.live, bcra: macro.live };
+  const live = macro.liveOrgs ?? { indec: macro.live, bcra: macro.live, hacienda: macro.live };
   const readAt = (isLive: boolean, savedOn: string) => (isLive ? nowISO : savedOn);
   const inRange = macro.events.filter((e) => e.date <= range.until);
-  const releases = (org: "INDEC" | "BCRA", isLive: boolean) =>
+  const releases = (org: ReleaseOrg, isLive: boolean) =>
     buildReleases(inRange, readAt(isLive, macro.savedOn)).filter((e) => e.org === org);
 
   const batches: SourceBatch[] = [
     { id: "indec", live: live.indec, until: macro.coverage.indec, events: releases("INDEC", live.indec) },
     { id: "bcra", live: live.bcra, until: macro.coverage.bcra, events: releases("BCRA", live.bcra) },
+    { id: "hacienda", live: live.hacienda, until: macro.coverage.hacienda, events: releases("Hacienda", live.hacienda) },
     {
       id: "tesoro",
       live: macro.auctions.live,
@@ -146,6 +148,7 @@ export async function loadCalendar({
   const sources: SourceStatus[] = [
     auto("indec", "INDEC, Calendario de difusión", "https://www.indec.gob.ar/Calendario/Fecha/0", live.indec, macro.savedOn, macro.coverage.indec, live.indec ? "Se leen los próximos tres meses; más adelante, lo guardado." : savedNote),
     auto("bcra", "BCRA, Calendario de informes", CALENDAR_PAGES.bcra, live.bcra, macro.savedOn, macro.coverage.bcra, live.bcra ? "REM, mercado de cambios y planilla de reservas." : savedNote),
+    auto("hacienda", "Secretaría de Hacienda, Calendario de publicación", CALENDAR_PAGES.hacienda, live.hacienda, macro.savedOn, macro.coverage.hacienda, live.hacienda ? "Resultado fiscal de cada mes." : savedNote),
     auto(
       "tesoro",
       "Secretaría de Finanzas, llamados y cronograma",

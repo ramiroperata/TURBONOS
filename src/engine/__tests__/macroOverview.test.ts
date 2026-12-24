@@ -4,6 +4,7 @@ import { MACRO_CATALOG, type MacroSeriesId } from "@/data/macro/catalog";
 import { buildInflationPath } from "@/engine/macro/bandProjection";
 import { readCaucion } from "@/engine/macro/caucionQuote";
 import { buildDeskMarket, buildEconomyRows } from "@/engine/macro/desk";
+import { FISCAL_SERIES } from "@/engine/macro/fiscal";
 import { buildExpectations } from "@/engine/macro/expectations";
 import { buildFxGaps } from "@/engine/macro/fxGaps";
 import { readNetReserves } from "@/engine/macro/netReserves";
@@ -317,9 +318,10 @@ it("la lista de series que se controlan cubre todo lo que usan la pantalla gener
   };
   const base = JSON.stringify(everything(series));
   const used = MACRO_CATALOG.map(({ id }) => id).filter((id) => JSON.stringify(everything(without(id))) !== base);
-  // Los renglones de la planilla y los desvíos del REM fallan junto con su archivo: avisa una sola serie.
-  const file = (id: MacroSeriesId) => (id.startsWith("planilla-") ? "reservas-netas" : id.replace(/-desvio$/, ""));
-  expect([...new Set(used.map(file))].sort()).toEqual([...OVERVIEW_SERIES].sort());
+  // Los renglones de la planilla y de Hacienda y los desvíos del REM fallan junto con su archivo: avisa una sola serie.
+  const file = (id: MacroSeriesId) =>
+    id.startsWith("planilla-") ? "reservas-netas" : id.startsWith("fiscal-") ? "fiscal-primario" : id.replace(/-desvio$/, "");
+  expect([...new Set(used.map(file))].sort()).toEqual([...OVERVIEW_SERIES, ...FISCAL_SERIES].sort());
 });
 
 describe("rueda de los últimos precios", () => {

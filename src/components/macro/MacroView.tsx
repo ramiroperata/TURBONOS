@@ -13,6 +13,7 @@ import { DebtCoverageCard } from "@/components/macro/DebtCoverageCard";
 import { DeskBar, DeskView } from "@/components/macro/DeskView";
 import { DollarizationCard } from "@/components/macro/DollarizationCard";
 import { ElectionTopic } from "@/components/macro/ElectionTopic";
+import { FiscalGrowthCard, FiscalLedgerCard, FiscalMonthsCard, FiscalTargetCard } from "@/components/macro/FiscalCards";
 import { FxGapCard } from "@/components/macro/FxGapCard";
 import { DivisionsCard, InflationCard } from "@/components/macro/InflationCard";
 import { RealCard, TreasuryCard } from "@/components/macro/GlobalCards";
@@ -59,6 +60,7 @@ import { buildDebtCoverage } from "@/engine/macro/debtCoverage";
 import { buildDeskMarket, buildEconomyRows } from "@/engine/macro/desk";
 import { readElection } from "@/engine/macro/election";
 import { buildExpectations } from "@/engine/macro/expectations";
+import { FISCAL_SERIES, readFiscalTarget } from "@/engine/macro/fiscal";
 import { convertToUsd } from "@/engine/macro/liquidity";
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
 import { readNetReserves } from "@/engine/macro/netReserves";
@@ -73,6 +75,7 @@ import { SECTORS } from "@/engine/macro/sectorDiffusion";
 import { OUTSTANDING_VNO_M } from "@/data/outstanding";
 import outstandingArs from "@/data/outstanding_ars.json";
 import { ELECTION } from "@/data/macro/election";
+import { FISCAL_TARGET } from "@/data/macro/fiscalTarget";
 import cronograma from "@/data/macro/treasury_calendar.json";
 import treasuryAuctions from "@/data/treasury_auctions.json";
 import { getSessionElapsedAR } from "@/lib/calendarAR";
@@ -340,6 +343,7 @@ function MacroBoard({
     () => buildDeskMarket({ market, series, todayISO, calendar: board.calendar.events, netReserves, liveRisk, sessionISO: session }),
     [market, series, todayISO, board.calendar, netReserves, liveRisk, session]
   );
+  const fiscalTarget = useMemo(() => readFiscalTarget(series, FISCAL_TARGET.marks), [series]);
   const economy = useMemo(() => buildEconomyRows(series, todayISO, board.calendar.events), [series, todayISO, board.calendar]);
 
   // Del dato a los bonos: se valúan con lo que descuenta el mercado, no con el escenario que haya editado cada uno.
@@ -593,6 +597,10 @@ function MacroBoard({
         <AuctionsCard auctions={auctions} calendar={board.calendar} untilISO={agendaUntil} issue={auctionIssue} className={narrow} />
         <PesoBondsCard debt={pesoDebt} className={wide} />
         <AuctionCutoffsCard auctions={auctions} priceDate={session} className={narrow} />
+        <FiscalTargetCard reading={fiscalTarget} issue={describeSourceIssue(board, ["fiscal-primario", "rem-primario"])} className={wide} />
+        <FiscalLedgerCard reading={fiscalTarget} className={narrow} />
+        <FiscalMonthsCard series={series} issue={describeSourceIssue(board, ["fiscal-primario"])} className={wide} />
+        <FiscalGrowthCard series={series} issue={describeSourceIssue(board, ["fiscal-ingresos", "ipc-indice"])} className={narrow} />
       </>
     ),
     reservas: () => (
@@ -764,7 +772,7 @@ function MacroBoard({
     statuses,
     updatedAt: board.updatedAt,
     isLoading,
-    notice: staleNotice ?? describeSourceIssue(board, desk ? OVERVIEW_SERIES : [...OVERVIEW_SERIES, ...GLOBAL_SERIES]),
+    notice: staleNotice ?? describeSourceIssue(board, desk ? OVERVIEW_SERIES : [...OVERVIEW_SERIES, ...GLOBAL_SERIES, ...FISCAL_SERIES]),
     isStale: error !== null,
     onRefresh,
     onOpen: open,

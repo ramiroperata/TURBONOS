@@ -23,7 +23,7 @@ import { searchPalette } from "@/lib/paletteSearch";
 
 export interface CommandPaletteAction {
   id: string;
-  group: "Bonos" | "Monitoreo" | "Macro" | "Estrategias" | "Vistas" | "Estudio Visual";
+  group: "Bonos" | "Renta fija" | "Macro" | "Estrategias" | "Vistas" | "Estudio Visual";
   label: string;
   subtitle?: string;
   meta?: string;
@@ -121,19 +121,19 @@ export function CommandPalette({
     for (const m of MONITOR_ITEMS) {
       actions.push({
         id: `mon-${m.key}`,
-        group: "Monitoreo",
+        group: "Renta fija",
         label: m.label,
         subtitle: m.desc,
-        keywords: `monitoreo ${m.key} ${m.label} ${m.desc}`,
+        keywords: `renta fija monitoreo ${m.key} ${m.label} ${m.desc}`,
         onSelect: () => onNavigateMonitor(m.key),
       });
     }
     actions.push({
       id: "mon-heatmap",
-      group: "Monitoreo",
+      group: "Renta fija",
       label: "Mapa de calor de Soberanos",
       subtitle: "Cuánto cambia el precio de cada Bonar y Global según la TIR",
-      keywords: "monitoreo heatmap tir objetivo escenarios sensibilidad bonares globales",
+      keywords: "renta fija monitoreo heatmap tir objetivo escenarios sensibilidad bonares globales",
       onSelect: () => onNavigateMonitor("SOBERANOS", "heatmap"),
     });
 
@@ -249,7 +249,7 @@ export function CommandPalette({
   const filtered = useMemo(() => {
     if (!query.trim()) {
       return [
-        ...allActions.filter((a) => a.group === "Monitoreo").slice(0, 4),
+        ...allActions.filter((a) => a.group === "Renta fija").slice(0, 4),
         ...allActions.filter((a) => a.group === "Macro").slice(0, 3),
         ...allActions.filter((a) => a.group === "Estrategias").slice(0, 4),
         ...allActions.filter((a) => a.group === "Bonos").slice(0, 6),
@@ -298,7 +298,7 @@ export function CommandPalette({
     if (group === "Vistas") return <LayoutPanelLeft className="h-3.5 w-3.5" />;
     if (group === "Macro") return <Landmark className="h-3.5 w-3.5" />;
     if (group === "Estrategias") return <Sparkles className="h-3.5 w-3.5" />;
-    if (group === "Monitoreo") return <Compass className="h-3.5 w-3.5" />;
+    if (group === "Renta fija") return <Compass className="h-3.5 w-3.5" />;
     return <ArrowRight className="h-3.5 w-3.5" />;
   };
 

@@ -358,7 +358,7 @@ interface DailyHeatmapPanelProps {
 }
 
 /**
- * Heatmap táctico diario (exclusivo de Monitoreo, colapsado por defecto).
+ * Heatmap táctico diario (exclusivo de Renta fija, colapsado por defecto).
  */
 function DailyHeatmapPanelImpl({
   valuations,

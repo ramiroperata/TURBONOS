@@ -24,6 +24,8 @@ import {
   seriesInFile,
   type MacroFileAnswer,
 } from "@/lib/macro/sources/macroFiles";
+import type { FileSeries } from "@/lib/macro/sources/files/parsers";
+import { savedFiscalSeries } from "@/lib/macro/sources/fiscalResult";
 import { savedTemplateSeries } from "@/lib/macro/sources/reservesTemplates";
 import { SourceBreaker, SourceError } from "@/lib/macro/sources/sourceFetch";
 import type { MacroBoardResponse, MacroCalendar, MacroFileId, MacroPoint, MacroSeriesPayload } from "@/types/macro";
@@ -95,9 +97,12 @@ function errorText(err: unknown): string {
   return err instanceof SourceError ? err.message : "No se pudo leer la serie";
 }
 
-/** La planilla de reservas tiene su historia en el repositorio: se muestra aunque nunca se haya podido leer. */
-const savedInRepository = (def: MacroCatalogEntry): MacroPoint[] =>
-  def.source === "bcra-planilla" ? (savedTemplateSeries().get(def.sourceKey) ?? []) : [];
+/** Las que tienen su historia en el repositorio se muestran aunque nunca se hayan podido leer. */
+const SAVED_SERIES: Partial<Record<MacroCatalogEntry["source"], () => FileSeries>> = {
+  "bcra-planilla": savedTemplateSeries,
+  "hacienda-imig": savedFiscalSeries,
+};
+const savedInRepository = (def: MacroCatalogEntry): MacroPoint[] => SAVED_SERIES[def.source]?.().get(def.sourceKey) ?? [];
 
 /** Lo que trajo esta consulta y todavía no está guardado. */
 export interface MacroNovelties {
@@ -127,6 +132,8 @@ export function createMacroFeed(
     indec: new SourceBreaker(undefined, undefined, clock),
     bcra: new SourceBreaker(undefined, undefined, clock),
     treasury: new SourceBreaker(undefined, undefined, clock),
+    // El dato sale una vez por mes y los anteriores están en el repositorio: si el sitio no abre, no hace falta insistir.
+    hacienda: new SourceBreaker(1, 10 * 60_000, clock),
   };
   // Aparte: una página del calendario que no abre no puede frenar la descarga de los datos.
   const calendarBreakers = {
@@ -134,6 +141,7 @@ export function createMacroFeed(
     bcra: new SourceBreaker(undefined, undefined, clock),
     // Un llamado sale unos días antes: si el sitio no abre, alcanza con probar cada diez minutos.
     tesoro: new SourceBreaker(1, 10 * 60_000, clock),
+    hacienda: new SourceBreaker(1, 10 * 60_000, clock),
   };
   /** Último dato bueno de esta instancia, por si falla la fuente y tampoco hay Redis. */
   const lastGood: StoredMacro = {};

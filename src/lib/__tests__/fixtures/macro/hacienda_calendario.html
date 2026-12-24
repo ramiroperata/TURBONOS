@@ -1,0 +1,46 @@
+<script>
+const holidays2026 = [
+
+{ "date": "02/01/2026", "label": "Recaudación de diciembre", "type": "Recaudación" },
+    { "date": "16/01/2026", "label": "Resultado fiscal de diciembre", "type": "Resultado Fiscal" },
+{ "date": "02/02/2026", "label": "Recaudación de enero", "type": "Recaudación" },
+    { "date": "18/02/2026", "label": "Resultado fiscal de enero", "type": "Resultado Fiscal" },
+{ "date": "02/03/2026", "label": "Recaudación de febrero", "type": "Recaudación" },
+    { "date": "16/03/2026", "label": "Resultado fiscal de febrero", "type": "Resultado Fiscal" },
+{ "date": "01/04/2026", "label": "Recaudación de marzo", "type": "Recaudación" },
+    { "date": "16/04/2026", "label": "Resultado fiscal de marzo", "type": "Resultado Fiscal" },
+{ "date": "04/05/2026", "label": "Recaudación de abril", "type": "Recaudación" },
+    { "date": "18/05/2026", "label": "Resultado fiscal de abril", "type": "Resultado Fiscal" },
+{ "date": "01/06/2026", "label": "Recaudación de mayo", "type": "Recaudación" },
+    { "date": "17/06/2026", "label": "Resultado fiscal de mayo", "type": "Resultado Fiscal" },
+{ "date": "01/07/2026", "label": "Recaudación de junio", "type": "Recaudación" },
+    { "date": "16/07/2026", "label": "Resultado fiscal de junio", "type": "Resultado Fiscal" },
+{ "date": "03/08/2026", "label": "Recaudación de julio", "type": "Recaudación" },
+    { "date": "18/08/2026", "label": "Resultado fiscal de julio", "type": "Resultado Fiscal" },
+{ "date": "01/09/2026", "label": "Recaudación de agosto", "type": "Recaudación" },
+    { "date": "18/09/2026", "label": "Resultado fiscal de agosto", "type": "Resultado Fiscal" },
+{ "date": "01/10/2026", "label": "Recaudación de septiembre", "type": "Recaudación" },
+    { "date": "16/10/2026", "label": "Resultado fiscal de septiembre", "type": "Resultado Fiscal" },
+{ "date": "02/11/2026", "label": "Recaudación de octubre", "type": "Recaudación" },
+    { "date": "16/11/2026", "label": "Resultado fiscal de octubre", "type": "Resultado Fiscal" },
+{ "date": "01/12/2026", "label": "Recaudación de noviembre", "type": "Recaudación" },
+    { "date": "17/12/2026", "label": "Resultado fiscal de noviembre", "type": "Resultado Fiscal" },
+
+
+];
+
+document.addEventListener("DOMContentLoaded", function() {
+    const calendarOptions = {
+        "calendarYear": 2026,
+        "allowHTML": true,
+        "containerId": "#calendar-container",
+        "templateId": "#month-tpl",
+        "markers": [holidays2026],
+        "holidays_type": {
+            "Resultado Fiscal": "primary",
+            "Recaudación": "success"
+                 }
+    }
+    calendar.render(calendarOptions);
+});
+</script>

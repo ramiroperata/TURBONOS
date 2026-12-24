@@ -105,10 +105,12 @@ export const WORKBOOK = "xl/workbook.xml";
 export const WORKBOOK_RELS = "xl/_rels/workbook.xml.rels";
 export const SHARED_STRINGS = "xl/sharedStrings.xml";
 
+const sheetTags = (workbook: string | null) =>
+  Array.from((workbook ?? "").matchAll(/<sheet\b[^>]*>/g), ([tag]) => ({ tag, name: decodeXml(/\bname="([^"]*)"/.exec(tag)?.[1] ?? "").trim() }));
+
 /** En qué parte del .zip está una hoja. Lanza si el libro no la tiene. */
 export function sheetPath(workbook: string | null, relations: string | null, sheetName: string): string {
-  const sheets = Array.from((workbook ?? "").matchAll(/<sheet\b[^>]*>/g), (m) => m[0]);
-  const wanted = sheets.find((tag) => decodeXml(/\bname="([^"]*)"/.exec(tag)?.[1] ?? "").trim() === sheetName);
+  const wanted = sheetTags(workbook).find(({ name }) => name === sheetName)?.tag;
   const relId = wanted && /\br:id="([^"]+)"/.exec(wanted)?.[1];
   const relation = Array.from((relations ?? "").matchAll(/<Relationship\b[^>]*>/g), (m) => m[0]).find((tag) => tag.includes(`Id="${relId}"`));
   const target = relation && /\bTarget="([^"]+)"/.exec(relation)?.[1];
@@ -120,13 +122,20 @@ export function readSheet(sheet: string, sharedStrings: string | null): Grid {
   return parseSheet(sheet, Array.from((sharedStrings ?? "").matchAll(/<si>([\s\S]*?)<\/si>/g), (m) => joinRuns(m[1])));
 }
 
-/** Una hoja del libro, por su nombre. Lanza si el archivo no es un .xlsx o si la hoja no está. */
-export function readXlsxSheet(file: Buffer, sheetName: string): Grid {
+function textReader(file: Buffer): (part: string) => string | null {
   const directory = readZipDirectory(file);
-  const text = (name: string) => {
-    const entry = directory.get(name);
+  return (part) => {
+    const entry = directory.get(part);
     return entry ? inflateEntry(file.subarray(entry.offset), entry).toString("utf8") : null;
   };
+}
+
+/** Los nombres de las hojas del libro. Lanza si el archivo no es un .xlsx. */
+export const listXlsxSheets = (file: Buffer): string[] => sheetTags(textReader(file)(WORKBOOK)).map(({ name }) => name);
+
+/** Una hoja del libro, por su nombre. Lanza si el archivo no es un .xlsx o si la hoja no está. */
+export function readXlsxSheet(file: Buffer, sheetName: string): Grid {
+  const text = textReader(file);
   const sheet = text(sheetPath(text(WORKBOOK), text(WORKBOOK_RELS), sheetName));
   if (sheet === null) throw new Error(`El .xlsx no trae la hoja "${sheetName}"`);
   return readSheet(sheet, text(SHARED_STRINGS));
