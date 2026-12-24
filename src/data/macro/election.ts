@@ -17,3 +17,15 @@ export const ELECTION = {
   runoff: "2027-11-21",
   runoffConfirmed: false,
 } as const;
+
+/**
+ * Cuánto se movió el dólar oficial antes de la última elección nacional, la legislativa del 26/10/2025, ya
+ * con bandas. Va guardado porque la serie que baja la vista Macro no llega hasta ahí.
+ *
+ * Es el desvío de la variación diaria del A3500 en las 60 ruedas hasta el viernes anterior al voto,
+ * llevado a un año (BCRA, serie 5, consultada el 24/12/2026).
+ */
+export const PREVIOUS_ELECTION = {
+  date: "2025-10-26",
+  volatility: { pct: 29.3, sessions: 60, until: "2025-10-24" },
+} as const;

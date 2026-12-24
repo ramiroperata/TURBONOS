@@ -15,17 +15,19 @@ import type { MacroPoint } from "@/types/macro";
  * sintético de la vista Sintéticos: son los mismos motores.
  */
 export const VOLATILITY_SESSIONS = 250;
+/** Ruedas de un año, para llevar a un año el desvío diario. */
+const SESSIONS_PER_YEAR = 250;
 /** Debajo de esto, anualizar la tasa agranda cualquier centavo del precio. Es el corte de Estrategias. */
 const MIN_DAYS = 7;
 
-/** Desvío de la variación diaria del dólar, llevado a un año, en %. null si no hay 250 ruedas. */
+/** Desvío de la variación diaria del dólar en las últimas `sessions` ruedas, llevado a un año, en %. null si no hay tantas. */
 export function annualVolatilityPct(points: readonly MacroPoint[], sessions = VOLATILITY_SESSIONS): number | null {
   const window = points.slice(-1 - sessions);
   if (window.length < sessions + 1) return null;
   const changes = window.slice(1).map(([, value], i) => Math.log(value / window[i][1]));
   const mean = changes.reduce((sum, c) => sum + c, 0) / changes.length;
   const variance = changes.reduce((sum, c) => sum + (c - mean) ** 2, 0) / (changes.length - 1);
-  return Math.sqrt(variance * sessions) * 100;
+  return Math.sqrt(variance * SESSIONS_PER_YEAR) * 100;
 }
 
 export interface RiskCarryRow {

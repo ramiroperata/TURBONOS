@@ -97,6 +97,7 @@ Ver el plan evolutivo completo en [`ROADMAP.md`](./ROADMAP.md).
     | Tema | Indicador | Cómo se calcula |
     |---|---|---|
     | Dólar | Brechas y canje (`overview.ts`, `fxGaps.ts`) | MEP o CCL de AL30 / A3500 − 1, y CCL / MEP − 1. Si el A3500 de esa rueda no salió, va el anterior y se dice de cuándo es |
+    | Dólar | Probabilidad de tocar la banda (`bandTouch.ts`) | Primer toque de una opción de barrera: el dólar sigue en promedio a los futuros y se mueve con la volatilidad del último año, o con la de las 60 ruedas previas a la elección de 2025 desde 60 ruedas antes del voto. Aparte, sin volatilidad: (futuro − dólar del REM) / (techo − dólar del REM), que mira solo dónde termina. La volatilidad es histórica porque las opciones de dólar de Matba Rofex no llegan a la elección: al 23/12/2026 había de diciembre y una sola de enero, casi sin operar |
     | Dólar | Tipo de cambio real (`realFx.ts`) | ITCRM del BCRA y los bilaterales, con su lugar en los últimos 10 años |
     | Dólar | Cobertura de la dolarización (`dollarization.ts`) | (Cuenta corriente + inversión directa + deuda privada) / compras de billetes y transferencias, desde abril de 2025 |
     | Tasa fija, CER y linked | Carry ajustado por riesgo (`riskCarry.ts`) | (TEA de la Lecap al ask − Tesoro de EE.UU. a 6 meses) / volatilidad del A3500 en 250 ruedas |
