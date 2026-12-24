@@ -34,6 +34,7 @@ import { ReactionCards } from "@/components/macro/ReactionCards";
 import { RealFxCard } from "@/components/macro/RealFxCard";
 import { RealRateCard } from "@/components/macro/RealRateCard";
 import { ReservesBridgeCard } from "@/components/macro/ReservesBridgeCard";
+import { ReservesMarksCard, ReservesTargetCard } from "@/components/macro/ReservesTargetCards";
 import { RetentionCard } from "@/components/macro/RetentionCard";
 import { RiskCarryCard } from "@/components/macro/RiskCarryCard";
 import { RiskSplitCard } from "@/components/macro/RiskSplitCard";
@@ -68,6 +69,7 @@ import { FISCAL_SERIES, readFiscalTarget } from "@/engine/macro/fiscal";
 import { convertToUsd } from "@/engine/macro/liquidity";
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
 import { readNetReserves } from "@/engine/macro/netReserves";
+import { readReservesTarget } from "@/engine/macro/reservesTarget";
 import { buildGlobalRows, GLOBAL_SERIES } from "@/engine/macro/globalContext";
 import { buildBondRows } from "@/engine/macro/marketBonds";
 import { buildMarketRows, OVERVIEW_SERIES, type LiveFx } from "@/engine/macro/overview";
@@ -82,6 +84,7 @@ import { OUTSTANDING_VNO_M } from "@/data/outstanding";
 import outstandingArs from "@/data/outstanding_ars.json";
 import { ELECTION } from "@/data/macro/election";
 import { FISCAL_TARGET } from "@/data/macro/fiscalTarget";
+import { FUND_FLOWS, RESERVES_TARGET } from "@/data/macro/reservesTarget";
 import cronograma from "@/data/macro/treasury_calendar.json";
 import treasuryAuctions from "@/data/treasury_auctions.json";
 import { getSessionElapsedAR } from "@/lib/calendarAR";
@@ -328,6 +331,7 @@ function MacroBoard({
   }, [series, futures, marketInflation, remPath, todayISO]);
 
   const netReserves = useMemo(() => readNetReserves(series), [series]);
+  const reservesTarget = useMemo(() => readReservesTarget(series, RESERVES_TARGET, FUND_FLOWS), [series]);
   const nextTemplate = board.calendar.events.find(
     (e) => e.release === "planilla-reservas" && e.period > (netReserves?.official.date.slice(0, 7) ?? "") && e.date >= todayISO
   );
@@ -640,6 +644,8 @@ function MacroBoard({
           className={wide}
         />
         <NetReservesBreakdownCard reading={netReserves} issue={describeSourceIssue(board, ["reservas-netas"])} className={narrow} />
+        <ReservesTargetCard reading={reservesTarget} issue={describeSourceIssue(board, ["reservas", "encajes-dolares"])} className={wide} />
+        <ReservesMarksCard className={narrow} />
         <ReservesBridgeCard
           series={series}
           issue={describeSourceIssue(board, [
