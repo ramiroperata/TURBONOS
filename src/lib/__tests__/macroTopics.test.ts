@@ -59,9 +59,10 @@ describe("temas de la vista Macro", () => {
     }
   });
 
-  it("la tira tiene diez temas, y los demás se abren desde otro lado", () => {
-    expect(MACRO_NAV).toHaveLength(10);
-    expect(MACRO_TOPICS.filter((t) => !t.inNav).map((t) => t.id)).toEqual(["bonos", "series"]);
+  it("la tira tiene todos los temas menos las series, con los bonos afectados al lado de la agenda", () => {
+    expect(MACRO_NAV).toHaveLength(11);
+    expect(MACRO_NAV.slice(0, 2).map((t) => t.label)).toEqual(["Agenda", "Bonos afectados"]);
+    expect(MACRO_TOPICS.filter((t) => !t.inNav).map((t) => t.id)).toEqual(["series"]);
   });
 
   it("volver lleva al monitoreo general aunque se haya pasado de un tema a otro", () => {

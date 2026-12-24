@@ -1,9 +1,10 @@
 /**
- * Temas de la vista Macro. El `id` va en la URL. Los que no llevan `inNav` se abren desde otro lado: qué
- * bonos mueve cada dato, desde la agenda y desde Cartera; las series, desde el botón que dice cuántas están al día.
+ * Temas de la vista Macro. El `id` va en la URL. Las series no llevan `inNav`: se abren desde el botón
+ * que dice cuántas están al día. `navLabel` es el nombre en la tira, cuando el del tema es muy largo.
  */
 export const MACRO_TOPICS = [
   { id: "proximos", label: "Agenda", inNav: true },
+  { id: "bonos", label: "Qué bonos mueve cada dato", navLabel: "Bonos afectados", inNav: true },
   { id: "empates", label: "Tasa fija, CER y linked", inNav: true },
   { id: "eleccion", label: "Elección", inNav: true },
   { id: "dolar", label: "Dólar", inNav: true },
@@ -13,12 +14,11 @@ export const MACRO_TOPICS = [
   { id: "inflacion", label: "Inflación", inNav: true },
   { id: "actividad", label: "Actividad y comercio", inNav: true },
   { id: "riesgo", label: "Riesgo país y afuera", inNav: true },
-  { id: "bonos", label: "Qué bonos mueve cada dato", inNav: false },
   { id: "series", label: "Series y fuentes", inNav: false },
 ] as const;
 
 /** Los de la tira que está siempre a la vista. */
-export const MACRO_NAV = MACRO_TOPICS.filter((t) => t.inNav);
+export const MACRO_NAV = MACRO_TOPICS.filter((t) => t.inNav).map((t) => ({ id: t.id, label: "navLabel" in t ? t.navLabel : t.label }));
 
 export type MacroTopicId = (typeof MACRO_TOPICS)[number]["id"];
 
