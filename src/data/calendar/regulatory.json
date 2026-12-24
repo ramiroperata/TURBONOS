@@ -1,0 +1,95 @@
+{
+  "readOn": "2026-12-24",
+  "events": [
+    {
+      "id": "cnv-rg-1115",
+      "date": "2026-03-02",
+      "org": "CNV",
+      "title": "RG 1115/2026: régimen informativo de emisoras",
+      "description": "Reordena el régimen informativo periódico. El balance anual se presenta a los 70 días corridos del cierre y el trimestral a los 42, o dos días hábiles después de que lo apruebe el directorio.",
+      "operational": "Fija el último día para que salgan los balances: están en el calendario como plazos.",
+      "relevance": null,
+      "instruments": ["Acciones", "ONs"],
+      "markets": ["BYMA"],
+      "scores": { "operativa": 1, "macro": 0, "liquidez": 0, "volatilidad": 1, "posiciones": 1 },
+      "dateMeans": "Publicación en el Boletín Oficial",
+      "source": { "name": "Boletín Oficial, RG CNV 1115/2026", "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/338937/20260302" }
+    },
+    {
+      "id": "bcra-a-8483",
+      "date": "2026-09-17",
+      "org": "BCRA",
+      "title": "Com. \"A\" 8483: encajes con títulos públicos",
+      "description": "Amplía los títulos en pesos con los que los bancos pueden integrar encajes, incluidos dólar linked y duales, comprados en licitación o en el mercado, y estira la salida de las franquicias atadas a los puts.",
+      "operational": null,
+      "relevance": "Cambia la demanda de los bancos por títulos en pesos.",
+      "instruments": ["Tasa fija", "CER", "TAMAR", "Duales", "Dólar linked"],
+      "markets": ["Bancos", "BYMA", "Mercado primario"],
+      "scores": { "operativa": 0, "macro": 2, "liquidez": 2, "volatilidad": 1, "posiciones": 1 },
+      "dateMeans": "Vigencia",
+      "source": { "name": "El Cronista, 17/09/2026", "url": "https://www.cronista.com/finanzas-mercados/bancos-y-titulos-publicos-bcra-cambia-el-esquema-de-encajes-y-extiende-el-desarme-de-los-puts/" }
+    },
+    {
+      "id": "byma-19031",
+      "date": "2026-11-02",
+      "org": "BYMA",
+      "title": "Comunicado 19031: horarios nuevos",
+      "description": "Acciones, CEDEARs y opciones pasan a operar hasta las 18:00 a 24 hs. La renta fija, el contado inmediato y las cauciones siguen de 10:30 a 17:00.",
+      "operational": "Entre las 17:00 y las 18:00 se puede operar renta variable, pero no bonos, contado inmediato ni caución.",
+      "relevance": null,
+      "instruments": ["Acciones", "CEDEARs", "Opciones", "Futuros de índice"],
+      "markets": ["BYMA"],
+      "scores": { "operativa": 2, "macro": 0, "liquidez": 1, "volatilidad": 0, "posiciones": 0 },
+      "dateMeans": "Vigencia",
+      "source": {
+        "name": "BYMA, Comunicado 19031",
+        "url": "https://www.byma.com.ar/comunicados/com19031-horarios"
+      }
+    },
+    {
+      "id": "ley-27833",
+      "date": "2026-12-09",
+      "org": "Congreso",
+      "title": "Ley 27.833: nueva Carta Orgánica del BCRA",
+      "description": "El mandato principal del BCRA pasa a ser preservar el valor de la moneda. Le prohíbe financiar al Tesoro y comprarle deuda en el mercado primario, elimina los adelantos transitorios y limita el giro de utilidades a las realizadas y líquidas.",
+      "operational": null,
+      "relevance": "El Tesoro depende más de renovar sus vencimientos en el mercado.",
+      "instruments": ["Tasa fija", "CER", "TAMAR", "Soberanos en dólares", "BOPREAL"],
+      "markets": ["Mercado primario", "Bancos"],
+      "scores": { "operativa": 0, "macro": 3, "liquidez": 1, "volatilidad": 1, "posiciones": 1 },
+      "dateMeans": "Publicación en el Boletín Oficial",
+      "source": { "name": "La Nación, 09/12/2026", "url": "https://www.lanacion.com.ar/economia/cuales-son-las-claves-de-la-nueva-carta-organica-del-banco-central-nid09122026/" }
+    },
+    {
+      "id": "bcra-b-13278",
+      "date": "2026-12-24",
+      "org": "BCRA",
+      "title": "Com. \"B\" 13278: horarios del MEP el 24/12",
+      "description": "Horarios especiales de los sistemas de pago. MEP de 8:00 a 15:00, pedidos de efectivo hasta las 11:00, haberes hasta las 13:00, cheques cancelatorios hasta las 14:30, CEDIN hasta las 13:00 y CRyL de 8:00 a 15:00. El SML no funciona.",
+      "operational": "Las transferencias grandes en pesos cierran a las 15:00.",
+      "relevance": null,
+      "instruments": ["Cauciones"],
+      "markets": ["Bancos", "Caja de Valores"],
+      "scores": { "operativa": 2, "macro": 0, "liquidez": 2, "volatilidad": 0, "posiciones": 1 },
+      "dateMeans": "Día en que rige",
+      "source": { "name": "BCRA, Comunicación \"B\" 13278", "url": "https://www.bcra.gob.ar/archivos/Pdfs/comytexord/B13278.pdf" }
+    },
+    {
+      "id": "byma-19051",
+      "date": "2027-03-31",
+      "org": "BYMA",
+      "title": "Vencen bonificaciones de derechos de mercado",
+      "description": "Último día de dos bonificaciones de BYMA: la de renta fija con vencimiento menor a un año, que deja un cargo de $ 10 por millón (Com. 19051), y la del 50% para la caución colocadora en dólares y en dólar cable (Com. 19050).",
+      "operational": "Si BYMA no las extiende, desde el 1/4 sube el costo de operar letras, bonos cortos y caución en dólares.",
+      "relevance": null,
+      "instruments": ["Tasa fija", "CER", "ONs", "Cauciones"],
+      "markets": ["BYMA"],
+      "scores": { "operativa": 2, "macro": 0, "liquidez": 1, "volatilidad": 0, "posiciones": 1 },
+      "dateMeans": "Último día de vigencia",
+      "source": {
+        "name": "BYMA, Comunicados 19050 y 19051",
+        "url": "https://www.byma.com.ar/comunicados/bonificaciones-aplicables-a-instrumentos-de-rf-con-vto-menor-a-1-ano"
+      }
+    }
+  ]
+}

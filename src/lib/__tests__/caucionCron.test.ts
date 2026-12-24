@@ -110,7 +110,7 @@ describe("/api/cron/caucion", () => {
     ["feriado", "2026-12-25T19:30:00Z"],
     ["24/12, sin cauciones", "2026-12-24T16:30:00Z"],
     ["después del cierre", "2026-12-23T20:05:00Z"],
-    ["antes de abrir", "2026-12-23T13:30:00Z"],
+    ["antes de abrir", "2026-12-23T13:29:00Z"],
   ])("sin rueda de cauciones abierta no consulta ni escribe: %s", async (_name, now) => {
     vi.setSystemTime(new Date(now));
     expect(await run()).toMatchObject({ status: 200, body: { ok: true, skipped: true } });

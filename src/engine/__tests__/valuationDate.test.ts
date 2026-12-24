@@ -32,12 +32,12 @@ describe("las tasas van con la rueda de los precios", () => {
     const close = s29e7At("2026-12-22T21:00:00Z"); // 18:00 del 22
     expect(close.settlementDate).toBe("2026-12-23");
     expect(close.impliedTEM).toBeCloseTo(2.05, 2);
-    for (const now of ["2026-12-23T03:07:00Z", "2026-12-23T13:59:00Z"]) { // 00:07 y 10:59 del 23
+    for (const now of ["2026-12-23T03:07:00Z", "2026-12-23T13:29:00Z"]) { // 00:07 y 10:29 del 23
       expect(s29e7At(now).settlementDate).toBe("2026-12-23");
       expect(s29e7At(now).impliedTEM).toBe(close.impliedTEM);
     }
     // Abierta la rueda del 23, los precios liquidan después de los feriados.
-    expect(s29e7At("2026-12-23T14:00:00Z").settlementDate).toBe("2026-12-28");
+    expect(s29e7At("2026-12-23T13:30:00Z").settlementDate).toBe("2026-12-28");
   });
 
   it("ninguna pantalla ni ruta valúa con la fecha de hoy", () => {

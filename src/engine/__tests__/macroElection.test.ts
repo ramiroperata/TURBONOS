@@ -198,14 +198,14 @@ describe("antes y después de la elección, con los cierres del 18/12/2026", () 
       return market("linked", { quotes, valuations: valuate(quotes), sessionElapsed }).before!.to.thin;
     };
     expect([withVolume(traded(THIN_USD * 0.9)), withVolume(traded(THIN_USD * 1.1)), withVolume(null), withVolume(0)]).toEqual([true, false, true, true]);
-    // A las 11:45 pasó un octavo de la rueda: alcanza con un octavo de ese monto.
-    const early = getSessionElapsedAR(new Date("2026-12-23T14:45:00Z"));
-    expect(early).toBeCloseTo(1 / 8, 10);
+    // A las 11:15 pasaron 45 de los 390 minutos de la rueda: alcanza con esa parte del monto.
+    const early = getSessionElapsedAR(new Date("2026-12-23T14:15:00Z"));
+    expect(early).toBeCloseTo(45 / 390, 10);
     expect([withVolume(traded(THIN_USD * 0.15), early), withVolume(traded(THIN_USD * 0.1), early), withVolume(0, 0)]).toEqual([false, true, true]);
-    // El 24/12 cierra a las 15: a las 13 va la mitad.
-    expect(getSessionElapsedAR(new Date("2026-12-24T16:00:00Z"))).toBeCloseTo(1 / 2, 10);
+    // El 24/12 cierra a las 15: a las 12:45 va la mitad.
+    expect(getSessionElapsedAR(new Date("2026-12-24T15:45:00Z"))).toBeCloseTo(1 / 2, 10);
     // Cerrado, el monto es el de una rueda completa: a la noche, antes de abrir y el fin de semana.
-    for (const at of ["2026-12-23T04:00:00Z", "2026-12-23T13:59:00Z", "2026-12-23T20:00:00Z", "2026-12-26T15:00:00Z"]) expect(getSessionElapsedAR(new Date(at)), at).toBe(1);
+    for (const at of ["2026-12-23T04:00:00Z", "2026-12-23T13:29:00Z", "2026-12-23T20:00:00Z", "2026-12-26T15:00:00Z"]) expect(getSessionElapsedAR(new Date(at)), at).toBe(1);
   });
 
   it("un precio que quedó afuera de la curva se reemplaza por el bono que sigue", () => {

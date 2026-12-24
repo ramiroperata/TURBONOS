@@ -105,7 +105,7 @@ describe("cierre del 18/12/2026 contra 1816", () => {
   it("margen de mercado sobre TAMAR", () => {
     const d = diffs(tables.tamar, (tk) => cross.metricsByTicker[tk]?.marketMarginPct);
     expect(Object.keys(d).length).toBeGreaterThanOrEqual(12);
-    expect(outside(d, 1.5).map((s) => s.split(" ")[0]).sort()).toEqual(["M30A7", "TMG27"]);
+    expect(outside(d, 1.5).map((s) => s.split(" ")[0]).sort()).toEqual(["TMG27"]);
     expect(outside(d, 25)).toEqual([]);
   });
 });

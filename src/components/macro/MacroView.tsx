@@ -72,8 +72,8 @@ import { withNewer } from "@/engine/macro/points";
 import { buildRiskCarry } from "@/engine/macro/riskCarry";
 import { buildSameTerm } from "@/engine/macro/sameTerm";
 import { SECTORS } from "@/engine/macro/sectorDiffusion";
+import { OUTSTANDING_VNO_M } from "@/data/outstanding";
 import outstandingArs from "@/data/outstanding_ars.json";
-import outstandingUsd from "@/data/outstanding_usd.json";
 import { ELECTION } from "@/data/macro/election";
 import { FISCAL_TARGET } from "@/data/macro/fiscalTarget";
 import cronograma from "@/data/macro/treasury_calendar.json";
@@ -196,12 +196,6 @@ export function MacroView(props: MacroViewProps) {
   }
   return <MacroBoard {...props} board={board} error={error} isLoading={isLoading} onRefresh={refresh} />;
 }
-
-/** Valor nominal en circulación de cada título, en millones de su moneda. */
-const OUTSTANDING_VNO_M: Readonly<Record<string, number>> = {
-  ...outstandingUsd.vnoUsdM,
-  ...Object.fromEntries(Object.entries(outstandingArs.stocks).map(([ticker, { vnoM }]) => [ticker, vnoM])),
-};
 
 /** Hasta dónde se ven los vencimientos en pesos: dos años, para que entre lo que quedó después de la elección. */
 const PESO_DEBT_MONTHS = 24;

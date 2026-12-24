@@ -1,0 +1,185 @@
+{
+  "byma": {
+    "years": [2026],
+    "source": { "name": "BYMA, Calendario bursátil 2026", "url": "https://byma.com.ar/mercado/calendario-bursatil" },
+    "publishedOn": "2026-10-05",
+    "readOn": "2026-12-24",
+    "noTrading": [
+      ["2026-01-01", "Año Nuevo"],
+      ["2026-02-16", "Carnaval"],
+      ["2026-02-17", "Carnaval"],
+      ["2026-03-24", "Día de la Memoria"],
+      ["2026-04-02", "Día del Veterano y Jueves Santo"],
+      ["2026-04-03", "Viernes Santo"],
+      ["2026-05-01", "Día del Trabajador"],
+      ["2026-05-25", "25 de Mayo"],
+      ["2026-06-15", "Güemes"],
+      ["2026-07-09", "Día de la Independencia"],
+      ["2026-08-17", "San Martín"],
+      ["2026-10-12", "Diversidad Cultural"],
+      ["2026-11-09", "Visita del Papa León XIV"],
+      ["2026-11-10", "Visita del Papa León XIV"],
+      ["2026-11-23", "Soberanía Nacional"],
+      ["2026-12-08", "Inmaculada Concepción"],
+      ["2026-12-25", "Navidad"],
+      ["2026-12-31", "Fin de año"]
+    ],
+    "noSettlement": [
+      ["2026-03-23", "Puente turístico"],
+      ["2026-07-10", "Puente turístico"],
+      ["2026-11-06", "Día del Bancario"],
+      ["2026-12-07", "Puente turístico"],
+      ["2026-12-24", "Nochebuena"]
+    ]
+  },
+  "bcra": {
+    "years": [2026],
+    "source": { "name": "BCRA, Feriados bancarios", "url": "https://www.bcra.gob.ar/consulta-feriados-bancarios/" },
+    "readOn": "2026-12-24",
+    "closed": [
+      "2026-01-01", "2026-02-16", "2026-02-17", "2026-03-23", "2026-03-24", "2026-04-02", "2026-04-03", "2026-05-01",
+      "2026-05-25", "2026-06-15", "2026-07-09", "2026-07-10", "2026-08-17", "2026-10-12", "2026-11-09", "2026-11-10",
+      "2026-11-23", "2026-12-07", "2026-12-08", "2026-12-25"
+    ]
+  },
+  "fed": {
+    "source": { "name": "Reserva Federal, K.8 Holidays", "url": "https://www.federalreserve.gov/aboutthefed/k8.htm" },
+    "readOn": "2026-12-24",
+    "years": [2026, 2027],
+    "closed": [
+      ["2026-01-01", "Año Nuevo"],
+      ["2026-01-19", "Martin Luther King Jr."],
+      ["2026-02-16", "Día de los Presidentes"],
+      ["2026-05-25", "Memorial Day"],
+      ["2026-06-19", "Juneteenth"],
+      ["2026-09-07", "Día del Trabajo"],
+      ["2026-10-12", "Columbus Day"],
+      ["2026-11-11", "Día de los Veteranos"],
+      ["2026-11-26", "Acción de Gracias"],
+      ["2026-12-25", "Navidad"],
+      ["2027-01-01", "Año Nuevo"],
+      ["2027-01-18", "Martin Luther King Jr."],
+      ["2027-02-15", "Día de los Presidentes"],
+      ["2027-05-31", "Memorial Day"],
+      ["2027-07-05", "Día de la Independencia"],
+      ["2027-09-06", "Día del Trabajo"],
+      ["2027-10-11", "Columbus Day"],
+      ["2027-11-11", "Día de los Veteranos"],
+      ["2027-11-25", "Acción de Gracias"]
+    ]
+  },
+  "nyse": {
+    "source": { "name": "NYSE, Holidays & Trading Hours", "url": "https://www.nyse.com/trade/hours-calendars" },
+    "readOn": "2026-12-24",
+    "closed": [
+      ["2026-01-01", "Año Nuevo"],
+      ["2026-01-19", "Martin Luther King Jr."],
+      ["2026-02-16", "Día de los Presidentes"],
+      ["2026-04-03", "Viernes Santo"],
+      ["2026-05-25", "Memorial Day"],
+      ["2026-06-19", "Juneteenth"],
+      ["2026-07-03", "Día de la Independencia (trasladado)"],
+      ["2026-09-07", "Día del Trabajo"],
+      ["2026-11-26", "Acción de Gracias"],
+      ["2026-12-25", "Navidad"],
+      ["2027-01-01", "Año Nuevo"],
+      ["2027-01-18", "Martin Luther King Jr."],
+      ["2027-02-15", "Día de los Presidentes"],
+      ["2027-03-26", "Viernes Santo"],
+      ["2027-05-31", "Memorial Day"],
+      ["2027-06-18", "Juneteenth (trasladado)"],
+      ["2027-07-05", "Día de la Independencia (trasladado)"],
+      ["2027-09-06", "Día del Trabajo"],
+      ["2027-11-25", "Acción de Gracias"],
+      ["2027-12-24", "Navidad (trasladado)"]
+    ],
+    "earlyClose": [
+      ["2026-11-27", "13:00", "Día posterior a Acción de Gracias"],
+      ["2026-12-24", "13:00", "Nochebuena"],
+      ["2027-11-26", "13:00", "Día posterior a Acción de Gracias"]
+    ]
+  },
+  "overrides": [
+    {
+      "date": "2026-12-24",
+      "venue": "BYMA_RUEDA",
+      "state": "REDUCIDO",
+      "confirmation": "CONFIRMADO",
+      "hours": "hasta las 15:00",
+      "note": "Se opera sin liquidación: lo concertado a 24 hs liquida el lunes 28/12.",
+      "source": { "name": "BYMA, Calendario bursátil 2026", "url": "https://byma.com.ar/mercado/calendario-bursatil" }
+    },
+    {
+      "date": "2026-12-24",
+      "venue": "CAJA",
+      "state": "REDUCIDO",
+      "confirmation": "CONFIRMADO",
+      "hours": "hasta las 15:00; transferencias libres de pago hasta las 21:00",
+      "note": "Trabaja aunque BYMA no liquide.",
+      "source": { "name": "Ámbito, 22/12/2026", "url": "https://www.ambito.com/finanzas/mercados-las-fiestas-como-sera-la-operatoria-la-bolsa-local-y-wall-street-este-fin-ano-n6358620" }
+    },
+    {
+      "date": "2026-12-24",
+      "venue": "BANCOS",
+      "state": "REDUCIDO",
+      "confirmation": "CONFIRMADO",
+      "hours": "MEP de 8:00 a 15:00",
+      "note": "No es feriado bancario. Efectivo hasta las 11:00 y acreditación de haberes hasta las 13:00.",
+      "source": { "name": "BCRA, Comunicación \"B\" 13278", "url": "https://www.bcra.gob.ar/archivos/Pdfs/comytexord/B13278.pdf" }
+    },
+    {
+      "date": "2026-12-24",
+      "venue": "A3",
+      "state": "PENDIENTE",
+      "confirmation": "TENTATIVO",
+      "hours": null,
+      "note": "No encontramos el comunicado de A3 para este día: confirmalo con tu agente.",
+      "source": { "name": "A3 Mercados, Calendario 2026", "url": "https://matbarofex.com.ar/index.php/documentos/legales/calendario-2026" }
+    },
+    {
+      "date": "2026-12-31",
+      "venue": "CAJA",
+      "state": "CERRADO",
+      "confirmation": "CONFIRMADO",
+      "hours": null,
+      "note": null,
+      "source": { "name": "Ámbito, 22/12/2026", "url": "https://www.ambito.com/finanzas/mercados-las-fiestas-como-sera-la-operatoria-la-bolsa-local-y-wall-street-este-fin-ano-n6358620" }
+    },
+    {
+      "date": "2026-12-31",
+      "venue": "BANCOS",
+      "state": "PENDIENTE",
+      "confirmation": "TENTATIVO",
+      "hours": null,
+      "note": "No figura como feriado bancario y el Decreto 1512/2026 excluyó a los bancos del asueto. Al 23/12 el BCRA no había publicado los horarios de ese día.",
+      "source": { "name": "Infobae, 23/12/2026", "url": "https://www.infobae.com/economia/2026/12/23/habra-bancos-el-24-y-el-31-de-diciembre-las-dudas-y-definiciones-sobre-la-atencion-al-publico-en-las-fiestas/" }
+    },
+    {
+      "date": "2026-12-31",
+      "venue": "A3",
+      "state": "PENDIENTE",
+      "confirmation": "TENTATIVO",
+      "hours": null,
+      "note": "No encontramos el comunicado de A3 para este día. Importa para el último día del contrato de diciembre.",
+      "source": { "name": "A3 Mercados, Calendario 2026", "url": "https://matbarofex.com.ar/index.php/documentos/legales/calendario-2026" }
+    }
+  ],
+  "hours": {
+    "source": {
+      "name": "BYMA, Comunicado 19031 (vigente desde el 02/11/2026)",
+      "url": "https://cdn.prod.website-files.com/6697a441a50c6b926e1972e0/6ae39100dbd9381f5489d706_BYMA-COM19031-Horarios_Negociacion_liquidacion_recepcion_de_informacion.pdf"
+    },
+    "rows": [
+      ["Acciones y CEDEARs, 24 hs", "10:30 a 18:00"],
+      ["Bonos, letras y ONs, 24 hs", "10:30 a 17:00"],
+      ["Contado inmediato", "10:30 a 17:00"],
+      ["Cauciones y pases", "10:30 a 17:00"],
+      ["Opciones", "10:30 a 18:00"],
+      ["Ejercicio de opciones", "10:30 a 15:59"],
+      ["SENEBI", "10:30 a 17:00"],
+      ["Futuros de índice y acciones", "10:30 a 18:00"],
+      ["Futuros de títulos públicos", "10:30 a 17:00"],
+      ["Futuro de dólar de BYMA", "10:00 a 15:00; el día que vence, hasta las 14:00"]
+    ]
+  }
+}

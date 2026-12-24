@@ -42,9 +42,9 @@ describe("getMarketSessionAR", () => {
     expect(getMarketSessionAR(at("2027-01-07T14:30:00Z"))).toBe("OPEN");
     expect(getMarketSessionAR(at("2027-01-07T21:00:00Z"))).toBe("CLOSED");
   });
-  it("bordes: 10:59 cerrado, 11:00 abierto, 17:00 cerrado", () => {
-    expect(getMarketSessionAR(at("2027-01-07T13:59:00Z"))).toBe("CLOSED");
-    expect(getMarketSessionAR(at("2027-01-07T14:00:00Z"))).toBe("OPEN");
+  it("bordes: 10:29 cerrado, 10:30 abierto, 17:00 cerrado", () => {
+    expect(getMarketSessionAR(at("2027-01-07T13:29:00Z"))).toBe("CLOSED");
+    expect(getMarketSessionAR(at("2027-01-07T13:30:00Z"))).toBe("OPEN");
     expect(getMarketSessionAR(at("2027-01-07T20:00:00Z"))).toBe("CLOSED");
   });
   it("sábado cerrado", () => {

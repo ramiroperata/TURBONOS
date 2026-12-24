@@ -226,7 +226,7 @@ describe("caucionesData", () => {
   });
 
   it("antes de un feriado largo la caución a 1 día hábil tiene más días corridos", () => {
-    // Mié 23/12 → lun 28/12: el 24 es asueto y el 25, feriado.
+    // Mié 23/12 → lun 28/12: el 24 no se liquida y el 25, feriado.
     const rows = [caucion(5, 24, { fechaOperacion: "2026-12-23" }), caucion(7, 25, { fechaOperacion: "2026-12-23" })];
     expect(parseCaucionRates(rows, "2026-12-23")).toEqual({ d1: 24, d7: 25, d30: null });
   });
@@ -238,9 +238,9 @@ describe("caucionesData", () => {
     ];
     const shortest = (updated: string, today = "2026-12-23") => buildCaucionRates(quote(updated), 30, today).shortest;
     expect(shortest("2026-12-23T03:53:08.399Z")).toBeNull();
-    expect(shortest("2026-12-23T13:59:00Z")).toBeNull();
+    expect(shortest("2026-12-23T13:29:00Z")).toBeNull();
     // Desde que abre es de esa rueda, y después del cierre de la víspera, de la víspera.
-    expect(shortest("2026-12-23T14:05:00Z")).toEqual({ days: 7, tna: 20, date: "2026-12-23" });
+    expect(shortest("2026-12-23T13:35:00Z")).toEqual({ days: 7, tna: 20, date: "2026-12-23" });
     expect(shortest("2026-12-22T21:15:00Z")).toEqual({ days: 7, tna: 20, date: "2026-12-22" });
     // Las cuentas que necesitan una tasa la siguen teniendo.
     expect(buildCaucionRates(quote("2026-12-23T03:53:08.399Z"), 30, "2026-12-23")).toMatchObject({ d7Tna: 20, source: "argentinadatos" });

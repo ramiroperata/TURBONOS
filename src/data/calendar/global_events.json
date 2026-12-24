@@ -1,0 +1,96 @@
+{
+  "readOn": "2026-12-24",
+  "timeZone": "America/New_York",
+  "sources": {
+    "fomc": {
+      "name": "Reserva Federal, comunicado del 12/11/2026",
+      "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm"
+    },
+    "nfp": {
+      "name": "BLS, calendario 2027",
+      "url": "https://www.bls.gov/schedule/2027/home.htm"
+    },
+    "cpi": {
+      "name": "BLS, calendario 2027",
+      "url": "https://www.bls.gov/schedule/2027/home.htm"
+    },
+    "pce": {
+      "name": "BEA, calendario 2027",
+      "url": "https://www.bea.gov/news/schedule/next-year"
+    },
+    "wasde": {
+      "name": "USDA, fechas del WASDE 2027",
+      "url": "https://usda.gov/WASDE"
+    },
+    "copom": {
+      "name": "InvestNews, con el calendario del Banco Central do Brasil",
+      "url": "https://investnews.com.br/economia/calendario-do-copom-2027-selic-juros/"
+    }
+  },
+  "events": [
+    {"kind": "nfp", "key": "2026-12", "date": "2027-01-08", "time": "08:30"},
+    {"kind": "wasde", "key": "2027-01", "date": "2027-01-12", "time": "12:00"},
+    {"kind": "cpi", "key": "2026-12", "date": "2027-01-13", "time": "08:30"},
+    {"kind": "copom", "key": "2027-1", "date": "2027-01-27", "start": "2027-01-26", "time": null},
+    {"kind": "fomc", "key": "2027-1", "date": "2027-01-27", "start": "2027-01-26", "time": "14:00"},
+    {"kind": "pce", "key": "2026-12", "date": "2027-01-28", "time": "08:30", "detail": "El mismo día sale el PBI del 4.º trimestre, primera estimación."},
+    {"kind": "nfp", "key": "2027-01", "date": "2027-02-05", "time": "08:30"},
+    {"kind": "wasde", "key": "2027-02", "date": "2027-02-10", "time": "12:00"},
+    {"kind": "cpi", "key": "2027-01", "date": "2027-02-11", "time": "08:30"},
+    {"kind": "pce", "key": "2027-01", "date": "2027-02-25", "time": "08:30", "detail": "El mismo día sale el PBI del 4.º trimestre, segunda estimación."},
+    {"kind": "nfp", "key": "2027-02", "date": "2027-03-05", "time": "08:30"},
+    {"kind": "cpi", "key": "2027-02", "date": "2027-03-10", "time": "08:30"},
+    {"kind": "wasde", "key": "2027-03", "date": "2027-03-10", "time": "12:00"},
+    {"kind": "copom", "key": "2027-2", "date": "2027-03-17", "start": "2027-03-16", "time": null},
+    {"kind": "fomc", "key": "2027-2", "date": "2027-03-17", "start": "2027-03-16", "time": "14:00", "detail": "Con proyecciones económicas de la Fed."},
+    {"kind": "pce", "key": "2027-02", "date": "2027-03-31", "time": "08:30", "detail": "El mismo día sale el PBI del 4.º trimestre, tercera estimación."},
+    {"kind": "nfp", "key": "2027-03", "date": "2027-04-02", "time": "08:30"},
+    {"kind": "wasde", "key": "2027-04", "date": "2027-04-09", "time": "12:00"},
+    {"kind": "cpi", "key": "2027-03", "date": "2027-04-13", "time": "08:30"},
+    {"kind": "copom", "key": "2027-3", "date": "2027-04-28", "start": "2027-04-27", "time": null},
+    {"kind": "fomc", "key": "2027-3", "date": "2027-04-28", "start": "2027-04-27", "time": "14:00"},
+    {"kind": "pce", "key": "2027-03", "date": "2027-04-29", "time": "08:30", "detail": "El mismo día sale el PBI del 1.er trimestre, primera estimación."},
+    {"kind": "nfp", "key": "2027-04", "date": "2027-05-07", "time": "08:30"},
+    {"kind": "cpi", "key": "2027-04", "date": "2027-05-12", "time": "08:30"},
+    {"kind": "wasde", "key": "2027-05", "date": "2027-05-12", "time": "12:00"},
+    {"kind": "pce", "key": "2027-04", "date": "2027-05-27", "time": "08:30", "detail": "El mismo día sale el PBI del 1.er trimestre, segunda estimación."},
+    {"kind": "nfp", "key": "2027-05", "date": "2027-06-04", "time": "08:30"},
+    {"kind": "fomc", "key": "2027-4", "date": "2027-06-09", "start": "2027-06-08", "time": "14:00", "detail": "Con proyecciones económicas de la Fed."},
+    {"kind": "cpi", "key": "2027-05", "date": "2027-06-10", "time": "08:30"},
+    {"kind": "wasde", "key": "2027-06", "date": "2027-06-11", "time": "12:00"},
+    {"kind": "copom", "key": "2027-4", "date": "2027-06-16", "start": "2027-06-15", "time": null},
+    {"kind": "pce", "key": "2027-05", "date": "2027-06-25", "time": "08:30", "detail": "El mismo día sale el PBI del 1.er trimestre, tercera estimación."},
+    {"kind": "nfp", "key": "2027-06", "date": "2027-07-02", "time": "08:30"},
+    {"kind": "wasde", "key": "2027-07", "date": "2027-07-09", "time": "12:00"},
+    {"kind": "cpi", "key": "2027-06", "date": "2027-07-14", "time": "08:30"},
+    {"kind": "fomc", "key": "2027-5", "date": "2027-07-28", "start": "2027-07-27", "time": "14:00"},
+    {"kind": "pce", "key": "2027-06", "date": "2027-07-29", "time": "08:30", "detail": "El mismo día sale el PBI del 2.º trimestre, primera estimación."},
+    {"kind": "copom", "key": "2027-5", "date": "2027-08-04", "start": "2027-08-03", "time": null},
+    {"kind": "nfp", "key": "2027-07", "date": "2027-08-06", "time": "08:30"},
+    {"kind": "cpi", "key": "2027-07", "date": "2027-08-11", "time": "08:30"},
+    {"kind": "wasde", "key": "2027-08", "date": "2027-08-12", "time": "12:00"},
+    {"kind": "pce", "key": "2027-07", "date": "2027-08-25", "time": "08:30", "detail": "El mismo día sale el PBI del 2.º trimestre, segunda estimación."},
+    {"kind": "nfp", "key": "2027-08", "date": "2027-09-03", "time": "08:30"},
+    {"kind": "wasde", "key": "2027-09", "date": "2027-09-10", "time": "12:00"},
+    {"kind": "cpi", "key": "2027-08", "date": "2027-09-14", "time": "08:30"},
+    {"kind": "fomc", "key": "2027-6", "date": "2027-09-15", "start": "2027-09-14", "time": "14:00", "detail": "Con proyecciones económicas de la Fed."},
+    {"kind": "copom", "key": "2027-6", "date": "2027-09-22", "start": "2027-09-21", "time": null},
+    {"kind": "pce", "key": "2027-08", "date": "2027-09-30", "time": "08:30", "detail": "El mismo día sale el PBI del 2.º trimestre, tercera estimación."},
+    {"kind": "nfp", "key": "2027-09", "date": "2027-10-08", "time": "08:30"},
+    {"kind": "wasde", "key": "2027-10", "date": "2027-10-08", "time": "12:00"},
+    {"kind": "cpi", "key": "2027-09", "date": "2027-10-14", "time": "08:30"},
+    {"kind": "copom", "key": "2027-7", "date": "2027-10-27", "start": "2027-10-26", "time": null},
+    {"kind": "fomc-estrategia", "key": "2027-7", "date": "2027-10-27", "start": "2027-10-26", "time": null, "detail": "Desde el comunicado del 12/11/2026 se dedica a la estrategia de política monetaria, sin anuncio de tasas."},
+    {"kind": "pce", "key": "2027-09", "date": "2027-10-28", "time": "08:30", "detail": "El mismo día sale el PBI del 3.er trimestre, primera estimación."},
+    {"kind": "nfp", "key": "2027-10", "date": "2027-11-05", "time": "08:30"},
+    {"kind": "cpi", "key": "2027-10", "date": "2027-11-10", "time": "08:30"},
+    {"kind": "wasde", "key": "2027-11", "date": "2027-11-10", "time": "12:00"},
+    {"kind": "fomc", "key": "2027-8", "date": "2027-11-17", "start": "2027-11-16", "time": "14:00", "detail": "Con proyecciones económicas de la Fed.", "history": [{"kind": "FECHA", "from": "2027-12-08", "to": "2027-11-17", "seenAt": "2026-11-12", "sourceUrl": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm"}]},
+    {"kind": "pce", "key": "2027-10", "date": "2027-11-24", "time": "08:30", "detail": "El mismo día sale el PBI del 3.er trimestre, segunda estimación."},
+    {"kind": "nfp", "key": "2027-11", "date": "2027-12-03", "time": "08:30"},
+    {"kind": "copom", "key": "2027-8", "date": "2027-12-08", "start": "2027-12-07", "time": null},
+    {"kind": "cpi", "key": "2027-11", "date": "2027-12-10", "time": "08:30"},
+    {"kind": "wasde", "key": "2027-12", "date": "2027-12-10", "time": "12:00"},
+    {"kind": "pce", "key": "2027-11", "date": "2027-12-22", "time": "08:30", "detail": "El mismo día sale el PBI del 3.er trimestre, tercera estimación."}
+  ]
+}

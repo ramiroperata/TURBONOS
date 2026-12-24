@@ -22,9 +22,9 @@ import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
 const ba = (dateTime: string) => new Date(`${dateTime}:00-03:00`);
 
 describe("24/12: BYMA negocia hasta las 15 y no liquida", () => {
-  it("la rueda abre a las 11 y cierra a las 15; el 31/12 no hay", () => {
-    expect(getMarketSessionAR(ba("2026-12-24T10:59"))).toBe("CLOSED");
-    expect(getMarketSessionAR(ba("2026-12-24T11:00"))).toBe("OPEN");
+  it("la rueda abre a las 10:30 y cierra a las 15; el 31/12 no hay", () => {
+    expect(getMarketSessionAR(ba("2026-12-24T10:29"))).toBe("CLOSED");
+    expect(getMarketSessionAR(ba("2026-12-24T10:30"))).toBe("OPEN");
     expect(getMarketSessionAR(ba("2026-12-24T14:59"))).toBe("OPEN");
     expect(getMarketSessionAR(ba("2026-12-24T15:00"))).toBe("CLOSED");
     // Una rueda común sigue hasta las 17.
@@ -38,11 +38,11 @@ describe("24/12: BYMA negocia hasta las 15 y no liquida", () => {
   });
 
   it("los precios son del 24 desde que abre hasta la rueda del 28", () => {
-    expect(getLatestSessionISO(ba("2026-12-24T10:59"))).toBe("2026-12-23");
-    for (const now of ["2026-12-24T11:00", "2026-12-24T20:00", "2026-12-27T12:00", "2026-12-28T10:59"]) {
+    expect(getLatestSessionISO(ba("2026-12-24T10:29"))).toBe("2026-12-23");
+    for (const now of ["2026-12-24T10:30", "2026-12-24T20:00", "2026-12-27T12:00", "2026-12-28T10:29"]) {
       expect(getLatestSessionISO(ba(now)), now).toBe("2026-12-24");
     }
-    expect(getLatestSessionISO(ba("2026-12-28T11:00"))).toBe("2026-12-28");
+    expect(getLatestSessionISO(ba("2026-12-28T10:30"))).toBe("2026-12-28");
     expect(getLatestSessionISO(ba("2027-01-03T12:00"))).toBe("2026-12-30");
   });
 

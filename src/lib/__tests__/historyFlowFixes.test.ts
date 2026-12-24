@@ -3,12 +3,16 @@ import catalogFile from "@/data/bonds_catalog.json";
 import remData from "@/data/rem_defaults.json";
 import { cerReferenceDate } from "@/engine/cerProjection";
 import { buildCerRealFlows, computeImpliedTEA, createGlobalFromRem, getSettlementDateTPlus1, valuateBond } from "@/engine/dcfEngine";
-import { cerRealYieldAtDate, usdYieldAtDate } from "@/engine/relativeValueEngine";
+import { cerRealYieldAtDate, usdFlowsAtDate, usdYieldAtDate } from "@/engine/relativeValueEngine";
+import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import {
+  correctAoCouponDates,
+  correctBankDayYield,
   correctCerBaseYield,
   correctDiscountArsYield,
   correctTamarIssueYield,
   correctUsdYield,
+  FLOWS_REVISION,
   upgradeStoredSnapshot,
 } from "@/lib/historyFlowFixes";
 import { mergeDailySnapshots, readStoredSnapshots, upsertDailySnapshot } from "@/lib/historyStore";
@@ -231,7 +235,66 @@ describe("TEA de TMF28 y TMG27 guardadas con la emisión equivocada", () => {
     expect(bonds.TMF28.yieldPct).toBe(correctTamarIssueYield("TMF28", snap.date, 38));
     expect(bonds.TMF28.spreadVsCurveBps).toBeNull();
     expect(bonds.TY30P).toEqual(snap.bonds.TY30P);
-    const current = { ...snap, flowsRevision: 6 };
+    const current = { ...snap, flowsRevision: FLOWS_REVISION };
+    expect(upgradeStoredSnapshot(current)).toBe(current);
+  });
+});
+
+describe("revisión 7: cupones de los Bonares del 6% y Día del Bancario", () => {
+  it.each([
+    ["AO27", 103.4, ["2026-12-29", "2027-01-29", "2027-03-01"]],
+    ["AO28", 84.89, ["2027-01-04", "2027-02-01", "2027-03-01"]],
+    ["AO29", 78.12, ["2027-01-04", "2027-02-01", "2027-03-01"]],
+  ])("%s: da la misma TIR que recalcular desde el precio", (tk, price, firstOldPayments) => {
+    const oldBond = {
+      ...bond(tk),
+      cashflows: bond(tk).cashflows.map((c) => {
+        const [y, m] = c.date.split("-").map(Number);
+        const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+        return { ...c, date: `${c.date.slice(0, 8)}${Math.min(tk === "AO27" ? 29 : 31, last)}` };
+      }),
+    };
+    expect(oldBond.cashflows.slice(0, 3).map((c) => adjustFollowingBusinessDay(c.date))).toEqual(firstOldPayments);
+    const [old, right] = [oldBond, bond(tk)].map((b) => usdYieldAtDate(b, "2026-12-22", price)!);
+    expect(old).not.toBeCloseTo(right, 4);
+    expect(correctAoCouponDates(tk, "2026-12-22", old)).toBeCloseTo(right, 3);
+  });
+
+  it("GD30 del 5/11/2026: liquidó el 11 y no el 6", () => {
+    const right = usdYieldAtDate(bond("GD30"), "2026-11-05", 60)!;
+    // Con la liquidación vieja, cada flujo quedaba cinco días más lejos.
+    const flows = usdFlowsAtDate(bond("GD30"), "2026-11-05").map((f) => ({ ...f, daysFromSettlement: f.daysFromSettlement + 5 }));
+    const old = computeImpliedTEA(flows, 60)!;
+    expect(Math.abs(right - old)).toBeGreaterThan(0.02);
+    expect(correctBankDayYield("GD30", "2026-11-05", old)).toBeCloseTo(right, 2);
+    expect(correctBankDayYield("GD30", "2026-11-06", old)).toBe(old);
+    expect(correctBankDayYield("GD30", "2026-11-04", old)).toBe(old);
+  });
+
+  it("DICP y TX28: el CER es el de un día hábil antes, hasta que el 6/11 sale del rezago", () => {
+    // Serie 30 del BCRA.
+    const cer = new Map([["2026-10-26", 860.18437604432], ["2026-10-27", 860.70679845991], ["2026-11-05", 865.42290125649], ["2026-11-06", 865.94850522602]]);
+    for (const [tk, price] of [["DICP", 49700], ["TX28", 1900]] as const) {
+      for (const [date, right, wrong] of [["2026-11-11", "2026-10-26", "2026-10-27"], ["2026-11-24", "2026-11-05", "2026-11-06"]] as const) {
+        const settle = getSettlementDateTPlus1(date);
+        if (cerReferenceDate(settle, 10) !== right) continue;
+        const y = (d: string) => computeImpliedTEA(buildCerRealFlows(bond(tk), settle, cer.get(d)! / bond(tk).cerBase!), price)!;
+        expect(correctBankDayYield(tk, date, y(wrong))).toBeCloseTo(y(right), 2);
+      }
+      expect(correctBankDayYield(tk, "2026-11-25", 9.5)).toBe(9.5);
+    }
+    expect(cerReferenceDate(getSettlementDateTPlus1("2026-11-11"), 10)).toBe("2026-10-26");
+  });
+
+  it("corrige una vez, y lo que no cambia conserva su spread", () => {
+    const entry = (yieldPct: number) => ({ price: 60, yieldPct, spreadVsCurveBps: 5, volumeArsM: 1 });
+    const snap = { ...day(12.15), date: "2026-11-12", flowsRevision: 6 };
+    snap.bonds = { DICP: entry(8), GD30: entry(9) };
+    const { bonds } = upgradeStoredSnapshot(snap) as DailyMarketSnapshot;
+    expect(bonds.DICP.yieldPct).toBe(correctBankDayYield("DICP", "2026-11-12", 8));
+    expect(bonds.DICP.spreadVsCurveBps).toBeNull();
+    expect(bonds.GD30).toEqual(snap.bonds.GD30);
+    const current = { ...snap, flowsRevision: 7 };
     expect(upgradeStoredSnapshot(current)).toBe(current);
   });
 });

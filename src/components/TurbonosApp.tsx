@@ -14,6 +14,7 @@ import {
   Activity,
   BarChart3,
   CalendarClock,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -23,6 +24,7 @@ import {
   RefreshCw,
   Search,
   Settings2,
+  UserCheck,
   Wallet,
 } from "lucide-react";
 import type {
@@ -154,6 +156,7 @@ import type { BondMarket, MacroPlace } from "./macro/MacroView";
 import type { MacroPortfolio } from "./macro/BondImpactTopic";
 import { DESK_SECTION, topicOf, type MacroTopicId } from "./macro/sections";
 import { SHOCK_PARAM } from "./macro/shockLocation";
+import { clearCalendarParams } from "./calendar/calendarUrl";
 import { clearDeskParams, isDeskUrl, leaveDesk, pushDesk } from "./macro/deskLocation";
 import { leaveTopic, pushTopic, topicFromUrl } from "./macro/topicLocation";
 import { MacroSkeleton } from "./macro/MacroSkeleton";
@@ -181,6 +184,9 @@ const MacroView = dynamic(() => import("./macro/MacroView").then((m) => m.MacroV
   loading: () => <MacroSkeleton />,
 });
 
+const CalendarView = dynamic(() => import("./calendar/CalendarView").then((m) => m.CalendarView), { ssr: false });
+const InsidersView = dynamic(() => import("./InsidersView").then((m) => m.InsidersView), { ssr: false });
+
 interface TurbonosAppProps {
   remDefaults: RemDefaults;
   catalog: BondCatalogItem[];
@@ -200,9 +206,11 @@ function trackHeaderHeight(header: HTMLElement | null) {
 type WorkspaceView =
   | "MONITOR"
   | "MACRO"
+  | "CALENDAR"
   | "STRATEGIES"
   | "MATURITIES"
   | "VOLUME"
+  | "INSIDERS"
   | "PORTFOLIO";
 type AppTab = "ALL" | FamilyKey;
 
@@ -385,6 +393,7 @@ export function TurbonosApp({
         url.searchParams.delete("tema");
         url.searchParams.delete(SHOCK_PARAM);
         clearDeskParams(url.searchParams);
+        clearCalendarParams(url.searchParams);
         if (view === "MONITOR") {
           const nextFamily = family ?? activeTab;
           if (nextFamily === "ALL") url.searchParams.delete("family");
@@ -456,9 +465,11 @@ export function TurbonosApp({
         const validViews: WorkspaceView[] = [
           "MONITOR",
           "MACRO",
+          "CALENDAR",
           "STRATEGIES",
           "MATURITIES",
           "VOLUME",
+          "INSIDERS",
           "PORTFOLIO",
         ];
         if (v && validViews.includes(v as WorkspaceView)) {
@@ -1336,9 +1347,11 @@ export function TurbonosApp({
   }> = [
     { key: "MONITOR", label: "Monitoreo", short: "Mon", icon: Activity },
     { key: "MACRO", label: "Macro", short: "Mac", icon: Landmark },
+    { key: "CALENDAR", label: "Calendario", short: "Cal", icon: CalendarDays },
     { key: "STRATEGIES", label: "Estrategias", short: "Est", icon: Compass },
     { key: "MATURITIES", label: "Vencimientos", short: "Vto", icon: CalendarClock },
     { key: "VOLUME", label: "Operado", short: "Vol", icon: BarChart3 },
+    { key: "INSIDERS", label: "Insiders", short: "Ins", icon: UserCheck },
     {
       key: "PORTFOLIO",
       label: "Cartera",
@@ -1378,11 +1391,15 @@ export function TurbonosApp({
         ? `Estrategias · ${STRATEGY_RAIL_ITEMS.find((s) => s.key === strategySubTab)?.label ?? "Semáforo"}`
         : workspaceView === "MACRO"
           ? "Macro"
-          : workspaceView === "MATURITIES"
-            ? "Vencimientos y Licitaciones"
-            : workspaceView === "VOLUME"
-              ? "Volumen Operado"
-              : "Cartera";
+          : workspaceView === "CALENDAR"
+            ? "Calendario financiero"
+            : workspaceView === "MATURITIES"
+              ? "Vencimientos y Licitaciones"
+              : workspaceView === "VOLUME"
+                ? "Volumen Operado"
+                : workspaceView === "INSIDERS"
+                  ? "Insiders"
+                  : "Cartera";
 
   const feedStatusBadge = (
     <div className="relative flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-xs">
@@ -2070,6 +2087,14 @@ export function TurbonosApp({
               }
               onOpenDesk={openMacroDesk}
             />
+          ) : workspaceView === "CALENDAR" ? (
+            <CalendarView
+              todayISO={todayISO}
+              valuations={valuations}
+              catalog={catalog}
+              corporates={CORPORATE_BONDS_CATALOG}
+              onSelectBond={setSelectedTicker}
+            />
           ) : workspaceView === "MATURITIES" ? (
             <MaturitiesView
               analytics={maturitiesAnalytics}
@@ -2088,6 +2113,8 @@ export function TurbonosApp({
               statsByTicker={historyData?.statsByTicker}
               onSelectBond={setSelectedTicker}
             />
+          ) : workspaceView === "INSIDERS" ? (
+            <InsidersView todayISO={todayISO} />
           ) : workspaceView === "STRATEGIES" ? (
             <StrategiesView
               analytics={strategiesAnalytics}
