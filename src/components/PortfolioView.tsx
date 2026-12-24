@@ -305,7 +305,7 @@ export function PortfolioView({
       )}
 
       {/* KPIs principales */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6 font-mono tabular-nums">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6 font-mono tabular-nums">
         <div className={`${CARD} p-3.5`}>
           <div className="font-sans text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
             Valuación ARS
@@ -507,7 +507,7 @@ export function PortfolioView({
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
               Próximos cobros (12m)
             </h3>
-            <div className="grid grid-cols-2 gap-2 font-mono text-xs tabular-nums">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2 font-mono text-xs tabular-nums">
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-2.5">
                 <div className="font-sans text-[0.625rem] uppercase text-[var(--ink-rail-muted)]">En dólares</div>
                 <div className="mt-0.5 text-sm font-bold text-[var(--signal-pos)]">
