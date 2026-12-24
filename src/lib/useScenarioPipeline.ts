@@ -35,7 +35,7 @@ const sameMacroPath = (a: MacroPath, b: MacroPath) => {
 };
 
 /**
- * Escenario global compartido por el Monitor y la ficha /bono/[ticker]: mismo modo de
+ * Escenario global compartido por Renta fija y la ficha /bono/[ticker]: mismo modo de
  * descuento por defecto, misma curva de mercado implícita (LECAP/CER/TAMAR + ROFEX o
  * DL) y mismo precio de calibración (mid). Antes la ficha armaba su propio escenario
  * en modo "flat", sin ROFEX y calibrando con ask/bid, y un mismo bono mostraba VP y

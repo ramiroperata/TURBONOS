@@ -67,7 +67,7 @@ function addDaysISO(isoDate: string, days: number): string {
 
 /**
  * Punta con la que la tabla valuó el bono (ask/bid/mid). La calculadora usa la misma
- * para que un bono no muestre un precio en el Monitor y otro en la calculadora (antes
+ * para que un bono no muestre un precio en Renta fija y otro en la calculadora (antes
  * priorizaba el último operado, que puede ser de horas atrás).
  */
 function priceModeOf(valuation: BondValuation): PriceMode {

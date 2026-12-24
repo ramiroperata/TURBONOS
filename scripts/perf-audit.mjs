@@ -465,7 +465,7 @@ function printSummary(cpu, s) {
     "Vivo: long task máx (ms)": s.liveLongTaskMaxMs,
     "Heap tras carga (MB)": s.heapAfterLoadMB,
     "Heap tras interacciones (MB)": s.heapAfterInteractionsMB,
-    "DOM elementos (Monitoreo)": s.domElementsMonitor,
+    "DOM elementos (Renta fija)": s.domElementsMonitor,
     "DOM elementos (Estrategias)": s.domElementsStrategies,
     "INP global (ms)": s.inpOverallMs,
   });

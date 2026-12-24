@@ -238,7 +238,7 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-/* Con un enlace a otra vista, tapa el Monitoreo que manda el servidor hasta que se lee la URL (BootScreen). */
+/* Con un enlace a otra vista, tapa la vista Renta fija que manda el servidor hasta que se lee la URL (BootScreen). */
 [data-booting] .turbonos-shell main > * {
   display: none;
 }
