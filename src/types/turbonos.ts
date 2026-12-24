@@ -1048,37 +1048,23 @@ export interface MaturityYearBucket {
   totalUsdM: number;
 }
 
-export interface UpcomingPaymentGroup {
-  date: string;
-  totalUsdM: number;
-  capitalUsdM: number;
-  interestUsdM: number;
-  tickers: string[];
-}
-
+/** Un pago en dólares de un bono del catálogo. */
 export interface PaymentScheduleRow {
   date: string;
   contractualDate: string;
   ticker: string;
-  familyLabel: string;
-  law: string;
-  currency: "ARS" | "USD";
-  residualPct: number;
-  couponPer100: number;
-  amortizationPer100: number;
-  totalPer100: number;
+  isBopreal: boolean;
+  /** En millones. null sin el monto en circulación. */
   stockAmountUsdM: number | null;
 }
 
 export interface MaturitiesAnalytics {
   byYear: MaturityYearBucket[];
-  upcomingUsd: UpcomingPaymentGroup[];
   scheduleRows: PaymentScheduleRow[];
   totalCapitalUsdM: number;
   totalInterestUsdM: number;
   next12mUsdM: number;
   lastPaymentDate: string | null;
-  bondCount: number;
 }
 
 export interface VolumeFamilyBucket {

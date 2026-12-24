@@ -26,7 +26,7 @@ export function DebtCoverageCard({ coverage, issue, className }: { coverage: Deb
     <MacroCard
       id="macro-vencimientos"
       title={TITLE}
-      note="Capital e intereses de los próximos 12 meses, en millones de dólares. Es la misma agenda de la vista Vencimientos."
+      note="Capital e intereses de los próximos 12 meses, en millones de dólares."
       issue={issue}
       className={className}
     >

@@ -60,10 +60,9 @@ describe("pagos de la agenda", () => {
     expect(payment.amountM! / 1e6).toBeCloseTo(20.1, 1);
   });
 
-  it("en dólares, son los mismos pagos que muestra Vencimientos", () => {
+  it("en dólares, son los mismos pagos que suma el perfil por año", () => {
     const { scheduleRows } = computeMaturitiesAnalytics({
       catalog: CATALOG,
-      valuations,
       outstandingVnoUsdM: outstandingUsd.vnoUsdM,
       valuationDateISO: FAIR_DATE,
       lawFilter: "ALL",
@@ -74,7 +73,7 @@ describe("pagos de la agenda", () => {
     const own = listPayments({ valuations, vnoM, fromISO: "2026-12-24", untilISO: "2027-12-31" }).filter((p) => p.currency === "USD");
     expect(own.length).toBeGreaterThan(50);
     expect(own.map((p) => `${p.ticker} ${p.date}`).sort()).toEqual([...expected.keys()].sort());
-    // Vencimientos suma capital e intereses y la valuación toma el total del catálogo: difieren en el cuarto decimal.
+    // El perfil suma capital e intereses y la valuación toma el total del catálogo: difieren en el cuarto decimal.
     for (const p of own) expect(p.amountM, `${p.ticker} ${p.date}`).toBeCloseTo(expected.get(`${p.ticker} ${p.date}`)!, 1);
   });
 

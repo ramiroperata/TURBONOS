@@ -5,8 +5,8 @@ import type { PaymentScheduleRow } from "@/types/turbonos";
 
 /**
  * Vencimientos en dólares de los próximos doce meses contra los dólares que el Tesoro tiene en el
- * BCRA. Los pagos salen de la agenda de la vista Vencimientos: los flujos del catálogo por lo que hay
- * en circulación de cada bono. El BOPREAL va aparte porque lo paga el BCRA, no el Tesoro.
+ * BCRA. Los pagos salen de `computeMaturitiesAnalytics`: los flujos del catálogo por lo que hay en
+ * circulación de cada bono. El BOPREAL va aparte porque lo paga el BCRA, no el Tesoro.
  */
 export interface DebtMonth {
   /** YYYY-MM */
@@ -37,18 +37,18 @@ const NEAR_MONTHS = 6;
 export function buildDebtCoverage(input: {
   schedule: readonly PaymentScheduleRow[];
   cash: MacroPoint | null;
-  /** Liquidación de los bonos: los pagos se cuentan desde el día siguiente, igual que en Vencimientos. */
+  /** Liquidación de los bonos: los pagos se cuentan desde el día siguiente, igual que en `computeMaturitiesAnalytics`. */
   settlementISO: string;
 }): DebtCoverage {
   const { schedule, cash, settlementISO } = input;
   const until = addDaysISO(settlementISO, WINDOW_DAYS);
-  const due = schedule.filter((row) => row.currency === "USD" && row.stockAmountUsdM !== null && row.date > settlementISO && row.date <= until);
+  const due = schedule.filter((row) => row.stockAmountUsdM !== null && row.date > settlementISO && row.date <= until);
   const months: DebtMonth[] = [];
   let treasuryToDate = 0;
   for (let month = settlementISO.slice(0, 7); month <= until.slice(0, 7); month = shiftMonth(month, 1)) {
     const rows = due.filter((row) => row.date.slice(0, 7) === month);
     const total = (isCentralBank: boolean) =>
-      rows.reduce((sum, row) => sum + ((row.familyLabel === "BOPREAL") === isCentralBank ? row.stockAmountUsdM! : 0), 0);
+      rows.reduce((sum, row) => sum + (row.isBopreal === isCentralBank ? row.stockAmountUsdM! : 0), 0);
     const treasury = total(false);
     treasuryToDate += treasury;
     const coveredPct = cash && treasuryToDate > 0 ? (cash[1] / treasuryToDate) * 100 : null;

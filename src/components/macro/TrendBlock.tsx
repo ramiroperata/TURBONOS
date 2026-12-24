@@ -60,7 +60,8 @@ export function TrendBlock({
 }: {
   rows: readonly TrendRow[];
   series: readonly TrendSeries[];
-  frequency: "D" | "M";
+  /** Con "Y" cada fila es un año. */
+  frequency: "D" | "M" | "Y";
   /** Qué dice el dibujo, para quien no lo ve. */
   summary: string;
   caption: string;
@@ -79,7 +80,8 @@ export function TrendBlock({
   zeroLine?: boolean;
 }) {
   const [showTable, setShowTable] = useState(false);
-  const label = dateLabel ?? ((date: string) => (frequency === "M" ? formatMonthLabel(date.slice(0, 7)) : formatDateAR(date)));
+  const yearOf = (date: string) => date.slice(0, 4);
+  const label = dateLabel ?? ((date: string) => (frequency === "Y" ? yearOf(date) : frequency === "M" ? formatMonthLabel(date.slice(0, 7)) : formatDateAR(date)));
   const cell = (value: number | null | undefined) => (value === null || value === undefined ? "—" : format(value));
   const drawn = series.filter((s) => s.color !== undefined);
   const hasBars = drawn.some((s) => s.mark === "bar" || s.mark === "stack");
@@ -87,6 +89,9 @@ export function TrendBlock({
   const values = rows.flatMap((r) => drawn.map((s) => r.values[s.key])).filter((v): v is number => v !== null && v !== undefined);
   const withReference = reference ? [...values, reference.value] : values;
   const axis = hasBars ? buildBarAxis([...withReference, ...stacked], 6) : buildLinearAxis(withReference, { pad, min, targetCount: 5 });
+  const yTick = (v: number) => tick(v, axis.decimals);
+  // El ancho de siempre alcanza para cinco caracteres: "20.000" necesita más.
+  const yWidth = Math.max(Y_AXIS_PROPS.width, ...axis.ticks.map((v) => yTick(v).length * 7 + 10));
   return (
     <>
       {showTable ? (
@@ -96,7 +101,7 @@ export function TrendBlock({
           rows={upcoming ? [...rows] : [...rows].reverse()}
           rowKey={(r) => r.date}
           columns={[
-            { key: "fecha", header: frequency === "M" ? "Mes" : "Día", align: "left", className: "whitespace-nowrap", cell: (r) => label(r.date) },
+            { key: "fecha", header: { Y: "Año", M: "Mes", D: "Día" }[frequency], align: "left", className: "whitespace-nowrap", cell: (r) => label(r.date) },
             ...series.map((s) => ({ key: s.key, header: s.label, cell: (r: TrendRow) => cell(r.values[s.key]) })),
           ]}
         />
@@ -114,8 +119,11 @@ export function TrendBlock({
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={rows as TrendRow[]} margin={{ top: 6, right: 10, bottom: 0, left: 0 }} barCategoryGap="20%" barGap={1} accessibilityLayer={false}>
                 <CartesianGrid {...GRID_PROPS} />
-                <XAxis {...SESSION_AXIS_PROPS} ticks={frequency === "M" ? (rows.length > 18 ? yearTicksOf(rows) : undefined) : monthTicksOf(rows)} />
-                <YAxis {...Y_AXIS_PROPS} domain={axis.domain} ticks={axis.ticks} tickFormatter={(v: number) => tick(v, axis.decimals)} />
+                <XAxis
+                  {...SESSION_AXIS_PROPS}
+                  {...(frequency === "Y" ? { tickFormatter: yearOf } : { ticks: frequency === "M" ? (rows.length > 18 ? yearTicksOf(rows) : undefined) : monthTicksOf(rows) })}
+                />
+                <YAxis {...Y_AXIS_PROPS} width={yWidth} domain={axis.domain} ticks={axis.ticks} tickFormatter={yTick} />
                 {(hasBars || zeroLine) && <ReferenceLine y={0} stroke="var(--border-strong)" />}
                 {reference && <ReferenceLine y={reference.value} stroke="var(--ink-secondary)" strokeDasharray="4 4" />}
                 <Tooltip

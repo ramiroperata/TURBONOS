@@ -391,25 +391,6 @@ export function computeCouponCut(
   };
 }
 
-/** Bonos cuyo corte cae dentro de la ventana (soon, split o ex_pending), ordenados por fecha de registro. */
-export function listUpcomingCouponCuts(
-  bonds: BondCatalogItem[],
-  todayISO: string,
-  opts: { windowBdays?: number; projectedFlowsByTicker?: Record<string, ProjectedCashFlow[]> } = {}
-): CouponCutInfo[] {
-  const out: CouponCutInfo[] = [];
-  for (const b of bonds) {
-    const info = computeCouponCut(b, todayISO, {
-      windowBdays: opts.windowBdays,
-      projectedFlows: opts.projectedFlowsByTicker?.[b.ticker],
-    });
-    if (info && info.phase !== "far") out.push(info);
-  }
-  return out.sort(
-    (a, b) => a.recordDate.localeCompare(b.recordDate) || a.ticker.localeCompare(b.ticker)
-  );
-}
-
 /** Texto corto para la UI: "con cupón" / "ex-cupón". */
 export function legStatusLabel(s: CutLegStatus, includesAmortization = false): string {
   if (s === "cum") return includesAmortization ? "con pago" : "con cupón";

@@ -97,7 +97,6 @@ describe("retención de las compras del BCRA", () => {
 describe("cobertura de vencimientos en dólares", () => {
   const maturities = computeMaturitiesAnalytics({
     catalog: CATALOG,
-    valuations: [],
     outstandingVnoUsdM: outstanding.vnoUsdM,
     valuationDateISO: "2026-12-22",
     lawFilter: "ALL",
@@ -105,7 +104,7 @@ describe("cobertura de vencimientos en dólares", () => {
   const cash = convertToUsd(series["tesoro-dolares"], series["dolar-oficial"]).at(-1)!;
   const coverage = buildDebtCoverage({ schedule: maturities.scheduleRows, cash, settlementISO: "2026-12-23" });
 
-  it("suma lo mismo que la vista Vencimientos, con el BOPREAL aparte", () => {
+  it("suma lo mismo que los pagos por año en 12 meses, con el BOPREAL aparte", () => {
     expect(coverage.treasury + coverage.centralBank).toBeCloseTo(maturities.next12mUsdM, 6);
     const january = coverage.months.find((m) => m.month === "2027-01")!;
     expect(january.centralBank).toBe(0);

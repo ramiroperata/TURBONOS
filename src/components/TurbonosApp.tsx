@@ -13,7 +13,6 @@ import dynamic from "next/dynamic";
 import {
   Activity,
   BarChart3,
-  CalendarClock,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -54,7 +53,6 @@ import type {
   StrategyFxBasis,
   SyntheticsRofexOverrides,
   TickerOverride,
-  TreasuryAuction,
   UncatalogedTickerInfo,
   UsdPriceBasis,
   ArsYieldMetric,
@@ -71,7 +69,6 @@ import { getLatestSessionISO, getMarketSessionAR, type MarketSessionAR } from "@
 import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
 import { CORPORATE_SUBTYPE, corporateBondsWithSchedule, isCorporateMatured, listRetiredCorporates } from "@/lib/corporateBonds";
-import treasuryAuctionsData from "@/data/treasury_auctions.json";
 import outstandingUsdData from "@/data/outstanding_usd.json";
 import rofexDefaultsData from "@/data/rofex_defaults.json";
 import {
@@ -92,7 +89,6 @@ import {
   deriveMarketImpliedMacroCurves,
 } from "@/engine/curveEngine";
 import { computeStrategiesAnalytics } from "@/engine/strategyEngine";
-import { computeMaturitiesAnalytics } from "@/engine/maturityEngine";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import {
   computeCorporateBondsRows,
@@ -160,7 +156,6 @@ import { clearCalendarParams } from "./calendar/calendarUrl";
 import { clearDeskParams, isDeskUrl, leaveDesk, pushDesk } from "./macro/deskLocation";
 import { leaveTopic, pushTopic, topicFromUrl } from "./macro/topicLocation";
 import { MacroSkeleton } from "./macro/MacroSkeleton";
-import { MaturitiesView } from "./MaturitiesView";
 import type { PrimaryAuctionContext } from "@/engine/primaryAuctionEngine";
 import { VolumeView } from "./VolumeView";
 import { PortfolioView } from "./PortfolioView";
@@ -208,7 +203,6 @@ type WorkspaceView =
   | "MACRO"
   | "CALENDAR"
   | "STRATEGIES"
-  | "MATURITIES"
   | "VOLUME"
   | "INSIDERS"
   | "PORTFOLIO";
@@ -227,9 +221,6 @@ const CORPORATE_BONDS_FILE = corporateBondsCatalogData as CorporateBondsFile;
 const CORPORATE_BONDS_CATALOG = CORPORATE_BONDS_FILE.bonds;
 /** ONs con cronograma verificado: las únicas que se pueden cargar en Cartera. */
 const CORPORATE_PORTFOLIO_CATALOG = corporateBondsWithSchedule(CORPORATE_BONDS_CATALOG);
-const TREASURY_AUCTIONS = (
-  treasuryAuctionsData as { auctions: TreasuryAuction[] }
-).auctions;
 
 const NAV_TABS: Array<{ key: AppTab; label: string }> = [
   { key: "ALL", label: "Todos (DCF)" },
@@ -356,9 +347,6 @@ export function TurbonosApp({
   });
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
-  const [lawFilter, setLawFilter] = useState<"ALL" | "ARG" | "NY" | "BOPREAL">(
-    "ALL"
-  );
   const [usdPriceBasis, setUsdPriceBasis] = useState<UsdPriceBasis>("ccl");
   const [usdYieldConvention, setUsdYieldConvention] =
     useState<UsdYieldConvention>("tea");
@@ -459,6 +447,12 @@ export function TurbonosApp({
     const applyFromUrl = () => {
       try {
         const params = new URLSearchParams(window.location.search);
+        // La vista Vencimientos pasó a Macro: sus enlaces abren la deuda del Tesoro.
+        if (params.get("view")?.toLowerCase() === "maturities") {
+          params.set("view", "macro");
+          params.set("tema", "tesoro");
+          window.history.replaceState({}, "", `?${params}`);
+        }
         const v = params.get("view")?.toUpperCase();
         const fam = params.get("family")?.toUpperCase();
         const strat = params.get("strat")?.toLowerCase();
@@ -467,7 +461,6 @@ export function TurbonosApp({
           "MACRO",
           "CALENDAR",
           "STRATEGIES",
-          "MATURITIES",
           "VOLUME",
           "INSIDERS",
           "PORTFOLIO",
@@ -1115,32 +1108,6 @@ export function TurbonosApp({
 
   const macroBonds = useMemo(() => ({ catalog, valuations, quotes }), [catalog, valuations, quotes]);
 
-  const maturitiesAnalytics = useMemo(
-    () =>
-      computeMaturitiesAnalytics({
-        catalog,
-        valuations,
-        outstandingVnoUsdM: outstandingUsdData.vnoUsdM,
-        valuationDateISO,
-        lawFilter,
-      }),
-    [catalog, valuations, valuationDateISO, lawFilter]
-  );
-  // Macro mira todos los pagos, aunque en Vencimientos haya quedado elegida una sola ley.
-  const macroSchedule = useMemo(
-    () =>
-      lawFilter === "ALL"
-        ? maturitiesAnalytics.scheduleRows
-        : computeMaturitiesAnalytics({
-            catalog,
-            valuations,
-            outstandingVnoUsdM: outstandingUsdData.vnoUsdM,
-            valuationDateISO,
-            lawFilter: "ALL",
-          }).scheduleRows,
-    [lawFilter, maturitiesAnalytics, catalog, valuations, valuationDateISO]
-  );
-
   const volumeAnalytics = useMemo(
     () =>
       computeVolumeAnalytics({
@@ -1349,7 +1316,6 @@ export function TurbonosApp({
     { key: "MACRO", label: "Macro", short: "Mac", icon: Landmark },
     { key: "CALENDAR", label: "Calendario", short: "Cal", icon: CalendarDays },
     { key: "STRATEGIES", label: "Estrategias", short: "Est", icon: Compass },
-    { key: "MATURITIES", label: "Vencimientos", short: "Vto", icon: CalendarClock },
     { key: "VOLUME", label: "Operado", short: "Vol", icon: BarChart3 },
     { key: "INSIDERS", label: "Insiders", short: "Ins", icon: UserCheck },
     {
@@ -1393,13 +1359,11 @@ export function TurbonosApp({
           ? "Macro"
           : workspaceView === "CALENDAR"
             ? "Calendario financiero"
-            : workspaceView === "MATURITIES"
-              ? "Vencimientos y Licitaciones"
-              : workspaceView === "VOLUME"
-                ? "Volumen Operado"
-                : workspaceView === "INSIDERS"
-                  ? "Insiders"
-                  : "Cartera";
+            : workspaceView === "VOLUME"
+              ? "Volumen Operado"
+              : workspaceView === "INSIDERS"
+                ? "Insiders"
+                : "Cartera";
 
   const feedStatusBadge = (
     <div className="relative flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-xs">
@@ -2067,7 +2031,8 @@ export function TurbonosApp({
               portfolio={macroPortfolio}
               onOpenPortfolio={() => navigateTo("PORTFOLIO")}
               bonds={macroBonds}
-              paymentSchedule={macroSchedule}
+              primaryAuction={primaryAuctionContext}
+              onSelectBond={setSelectedTicker}
               ust={ust}
               place={macroPlace}
               onOpen={openMacroTopic}
@@ -2093,16 +2058,6 @@ export function TurbonosApp({
               valuations={valuations}
               catalog={catalog}
               corporates={CORPORATE_BONDS_CATALOG}
-              onSelectBond={setSelectedTicker}
-            />
-          ) : workspaceView === "MATURITIES" ? (
-            <MaturitiesView
-              analytics={maturitiesAnalytics}
-              lawFilter={lawFilter}
-              onChangeLawFilter={setLawFilter}
-              auctions={TREASURY_AUCTIONS}
-              valuations={valuations}
-              primaryAuctionContext={primaryAuctionContext}
               onSelectBond={setSelectedTicker}
             />
           ) : workspaceView === "VOLUME" ? (
@@ -2239,7 +2194,10 @@ export function TurbonosApp({
               canjePct={liveFx.canjePct}
               arsDiscountCurve={discountTermStructure.summary}
               getGlobalForwards={marketTermStructure.getGlobalForwards}
-              onNavigateMaturities={() => navigateTo("MATURITIES")}
+              onOpenAuctions={() => {
+                navigateTo("MACRO");
+                openMacroTopic("tesoro", "macro-tesoro-licitaciones");
+              }}
               onSelectBond={setSelectedTicker}
             />
           )}
