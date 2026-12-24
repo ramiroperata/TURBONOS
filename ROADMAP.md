@@ -18,6 +18,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
    - **`Estrategias`** — Arbitrajes cross-curva (*Inflación Breakeven*, *Devaluación Implícita*, *Carry Trade en USD MEP*, *Simulador de Switch*).
    - **`Vencimientos`** — Perfil macro-fiscal de pagos (Capital vs Renta) y calendario filtrable.
    - **`Operado`** — Volumen por familia (`Dónde estuvo la plata`), separando explícitamente `AL30` como vehículo cambiario.
+   - **`Insiders`** — Compras y ventas de directores, ejecutivos y grandes accionistas de empresas argentinas con ADR o acción en EE.UU. (Form 4 de la SEC).
 3. **Panel Macro Colapsable (Capa 2 Global):** modo rápido (`Manual / REM` + presets de mesa) y modo expandido (grilla 12m + LP + selector de curva de descuento).
 4. **Vista / Drawer de Detalle de Bono (Capa 3 + Calculadora):** profundidad completa por especie sin ensuciar la tabla principal.
 

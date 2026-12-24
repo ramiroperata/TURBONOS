@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Search,
   Settings2,
+  UserCheck,
   Wallet,
 } from "lucide-react";
 import type {
@@ -181,6 +182,8 @@ const MacroView = dynamic(() => import("./macro/MacroView").then((m) => m.MacroV
   loading: () => <MacroSkeleton />,
 });
 
+const InsidersView = dynamic(() => import("./InsidersView").then((m) => m.InsidersView), { ssr: false });
+
 interface TurbonosAppProps {
   remDefaults: RemDefaults;
   catalog: BondCatalogItem[];
@@ -203,6 +206,7 @@ type WorkspaceView =
   | "STRATEGIES"
   | "MATURITIES"
   | "VOLUME"
+  | "INSIDERS"
   | "PORTFOLIO";
 type AppTab = "ALL" | FamilyKey;
 
@@ -459,6 +463,7 @@ export function TurbonosApp({
           "STRATEGIES",
           "MATURITIES",
           "VOLUME",
+          "INSIDERS",
           "PORTFOLIO",
         ];
         if (v && validViews.includes(v as WorkspaceView)) {
@@ -1339,6 +1344,7 @@ export function TurbonosApp({
     { key: "STRATEGIES", label: "Estrategias", short: "Est", icon: Compass },
     { key: "MATURITIES", label: "Vencimientos", short: "Vto", icon: CalendarClock },
     { key: "VOLUME", label: "Operado", short: "Vol", icon: BarChart3 },
+    { key: "INSIDERS", label: "Insiders", short: "Ins", icon: UserCheck },
     {
       key: "PORTFOLIO",
       label: "Cartera",
@@ -1382,7 +1388,9 @@ export function TurbonosApp({
             ? "Vencimientos y Licitaciones"
             : workspaceView === "VOLUME"
               ? "Volumen Operado"
-              : "Cartera";
+              : workspaceView === "INSIDERS"
+                ? "Insiders"
+                : "Cartera";
 
   const feedStatusBadge = (
     <div className="relative flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-xs">
@@ -2088,6 +2096,8 @@ export function TurbonosApp({
               statsByTicker={historyData?.statsByTicker}
               onSelectBond={setSelectedTicker}
             />
+          ) : workspaceView === "INSIDERS" ? (
+            <InsidersView todayISO={todayISO} />
           ) : workspaceView === "STRATEGIES" ? (
             <StrategiesView
               analytics={strategiesAnalytics}
