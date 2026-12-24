@@ -1991,7 +1991,7 @@ export const MACRO_SERIES = [
     publishedAhead: false,
     release: "fiscal",
     onBoard: true,
-    definition: "Cuenta de Hacienda: resultado primario sin los recursos extraordinarios y sin los pagos a la Ciudad de Buenos Aires por el fallo de la Corte.",
+    definition: "Cuenta de Hacienda: resultado primario sin los recursos extraordinarios y sin los pagos a la Ciudad de Buenos Aires por la cautelar de la Corte. Desde diciembre de 2026 el FMI mide la meta así.",
   },
   {
     id: "rem-primario",

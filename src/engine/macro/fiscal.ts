@@ -8,10 +8,10 @@ import type { MacroPoint } from "@/types/macro";
 /**
  * Resultado fiscal del Sector Público Nacional y su meta con el FMI, en millones de pesos.
  *
- * El FMI cuenta el resultado primario de Hacienda sin los recursos extraordinarios: así dan los $4.426,8
- * miles de millones que publicó para marzo de 2026 y los $11.769,2 de 2025. Hacienda informa además un
- * resultado "según programa" que suma los pagos a la Ciudad por la medida cautelar de la Corte; el FMI no los
- * sumó, y por eso va aparte.
+ * El FMI cuenta el resultado primario de Hacienda sin los recursos extraordinarios: así dan los $4.426,8 y
+ * $6.287,1 miles de millones que publicó para marzo y junio de 2026, y los $11.769,2 de 2025. Desde la tercera
+ * revisión, de diciembre de 2026, tampoco cuenta como gasto lo que se le paga a la Ciudad por la cautelar de la
+ * Corte. Con eso llega al resultado "según programa" que informa Hacienda, de donde salen esos pagos.
  */
 export interface FiscalCheck {
   mark: FiscalMark;
@@ -19,12 +19,12 @@ export interface FiscalCheck {
   until: string;
   primary: number;
   extraordinary: number;
+  /** Los pagos a la Ciudad por la cautelar de la Corte. null si esta meta los cuenta como gasto. */
+  court: number | null;
   /** El primario como lo cuenta el FMI. */
   counted: number;
   /** Lo que sobra o falta para la meta. */
   gap: number;
-  /** El primario según el programa, como lo informa Hacienda. null si falta algún mes. */
-  official: number | null;
 }
 
 export interface FiscalYearMonth {
@@ -48,7 +48,13 @@ export interface FiscalTargetReading {
   next: { check: FiscalCheck; months: string[]; needed: number; sameMonthsBefore: number | null } | null;
   /** Lo que espera el REM para todo el año. null si ya cerró o si la última encuesta es de otro año. */
   rem: { surveyed: string; year: number; rest: number; following: number | null } | null;
-  /** Meses sin el dato de recursos extraordinarios: la cuenta no los descuenta. */
+  /** La primera meta que ya se fijó para después de este año. */
+  later: FiscalMark | null;
+  /** El acumulado del año deja afuera los pagos a la Ciudad por la cautelar de la Corte. */
+  courtExcluded: boolean;
+  /** El del año anterior no: falta el resultado según programa de algún mes. */
+  courtInBefore: boolean;
+  /** Meses del año en que Hacienda no informó alguna de las partidas que se ajustan. */
   unadjusted: string[];
 }
 
@@ -70,29 +76,36 @@ export function readFiscalTarget(series: MacroSeriesPoints, marks: readonly Fisc
   const upTo = (month: string) => Array.from({ length: Number(month.slice(5)) }, (_, i) => `${month.slice(0, 4)}-${String(i + 1).padStart(2, "0")}`);
   const sumOf = (points: ReadonlyMap<string, number>, months: readonly string[]) =>
     months.every((m) => points.has(m)) ? total(months.map((m) => points.get(m)!)) : null;
-  const countedIn = (months: readonly string[]) => {
+  const own = marks.filter((m) => m.month.startsWith(year)).sort((a, b) => a.month.localeCompare(b.month));
+  const upcoming = own.find((m) => m.month > last) ?? null;
+  /** La definición con la que se mide el año: la de su próxima meta o, sin ninguna, la última que rigió. */
+  const courtExcluded = (upcoming ?? own.at(-1) ?? marks.filter((m) => m.month < last).at(-1))?.courtExcluded ?? false;
+
+  const extraordinaryIn = (months: readonly string[]) => total(months.map((m) => extraordinary.get(m) ?? 0));
+  /** Hacienda no los publica sueltos: son lo que separa su resultado según programa del primario sin extraordinarios. */
+  const courtIn = (months: readonly string[]) =>
+    total(months.map((m) => (program.has(m) && primary.has(m) ? program.get(m)! - primary.get(m)! + (extraordinary.get(m) ?? 0) : 0)));
+  const countedIn = (months: readonly string[], excludesCourt = courtExcluded) => {
     const sum = sumOf(primary, months);
-    return sum === null ? null : sum - total(months.map((m) => extraordinary.get(m) ?? 0));
+    return sum === null ? null : sum - extraordinaryIn(months) + (excludesCourt ? courtIn(months) : 0);
   };
   const counted = countedIn(upTo(last));
   if (counted === null) return null;
 
-  const own = marks.filter((m) => m.month.startsWith(year)).sort((a, b) => a.month.localeCompare(b.month));
-  const upcoming = own.find((m) => m.month > last) ?? null;
   const checks = own
     .filter((m) => m.month <= last || m === upcoming)
     .map((mark): FiscalCheck => {
       const until = mark.month < last ? mark.month : last;
       const months = upTo(until);
-      const value = countedIn(months)!;
+      const value = countedIn(months, mark.courtExcluded)!;
       return {
         mark,
         until,
         primary: sumOf(primary, months)!,
-        extraordinary: total(months.map((m) => extraordinary.get(m) ?? 0)),
+        extraordinary: extraordinaryIn(months),
+        court: mark.courtExcluded ? courtIn(months) : null,
         counted: value,
         gap: value - mark.amountM,
-        official: sumOf(program, months),
       };
     });
 
@@ -121,7 +134,10 @@ export function readFiscalTarget(series: MacroSeriesPoints, marks: readonly Fisc
             following: series["rem-primario-siguiente"].find(([date]) => date === survey[0])?.[1] ?? null,
           }
         : null,
-    unadjusted: upTo(last).filter((m) => !extraordinary.has(m)),
+    later: marks.find((m) => m.month > `${year}-12`) ?? null,
+    courtExcluded,
+    courtInBefore: courtExcluded && upTo(`${Number(year) - 1}-12`).some((m) => !program.has(m)),
+    unadjusted: upTo(last).filter((m) => !extraordinary.has(m) || (courtExcluded && !program.has(m))),
   };
 }
 

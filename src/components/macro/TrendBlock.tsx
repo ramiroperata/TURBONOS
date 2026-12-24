@@ -153,7 +153,12 @@ export function TrendBlock({
                       stroke={s.color}
                       strokeWidth={s.mark === "dot" ? 0 : 2}
                       strokeDasharray={s.mark === "dashed" ? "5 4" : undefined}
-                      dot={s.mark === "dot" ? { r: 5, fill: s.color, stroke: "var(--surface-panel)", strokeWidth: 2 } : false}
+                      // Con un solo dato no hay línea que dibujar: sin el punto, no se vería.
+                      dot={
+                        s.mark === "dot"
+                          ? { r: 5, fill: s.color, stroke: "var(--surface-panel)", strokeWidth: 2 }
+                          : rows.filter((r) => r.values[s.key] != null).length === 1 && { r: 3, fill: s.color, strokeWidth: 0 }
+                      }
                       isAnimationActive={false}
                     />
                   )
