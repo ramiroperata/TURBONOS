@@ -102,6 +102,7 @@ export async function loadReleaseCalendar(
     liveOrgs: {
       indec: results.slice(0, LIVE_MONTHS).every((r) => r.status === "fulfilled"),
       bcra: results.slice(LIVE_MONTHS).every((r) => r.status === "fulfilled"),
+      hacienda: fiscalPage !== null,
     },
     savedOn: savedCalendar.savedOn,
   };

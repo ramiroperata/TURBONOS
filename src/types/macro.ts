@@ -170,7 +170,7 @@ export interface MacroCalendar {
   /** false si se usan las fechas guardadas en el repositorio porque la página no respondió. */
   live: boolean;
   /** Lo mismo, por organismo. */
-  liveOrgs?: { indec: boolean; bcra: boolean };
+  liveOrgs?: { indec: boolean; bcra: boolean; hacienda: boolean };
   /** Cuándo se cargaron las fechas guardadas. */
   savedOn: string;
 }

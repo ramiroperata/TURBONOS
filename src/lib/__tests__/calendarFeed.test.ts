@@ -58,9 +58,10 @@ describe("Carga del calendario", () => {
   it("con el INDEC, el BCRA y el Tesoro caídos usa lo guardado y lo dice", async () => {
     const { calendar } = await loadCalendar({ backend, now });
     const status = Object.fromEntries(calendar.sources.map((s) => [s.id, s.ok]));
-    expect(status).toMatchObject({ indec: false, bcra: false, tesoro: false, feriados: true, ust: true, byma: null });
+    expect(status).toMatchObject({ indec: false, bcra: false, hacienda: false, tesoro: false, feriados: true, ust: true, byma: null });
     expect(calendar.tracking).toBe(false);
     expect(calendar.events.find((e) => e.id === "macro-ipc-2026-12")!.checkedAt).toHaveLength(10);
+    expect(calendar.events.find((e) => e.id === "macro-fiscal-2026-11")).toMatchObject({ date: "2026-12-17", org: "Hacienda" });
     expect(new Set(calendar.events.map((e) => e.id)).size).toBe(calendar.events.length);
     expect(calendar.sources.find((s) => s.id === "feriados")!.note).toContain("Falta el archivo de 2027");
   });
@@ -96,7 +97,7 @@ describe("Carga del calendario", () => {
   it("la captura diaria no lanza aunque no haya dónde guardar", async () => {
     vi.stubEnv("KV_REST_API_URL", "https://kv.example");
     vi.stubEnv("KV_REST_API_TOKEN", "t");
-    await expect(captureCalendar()).resolves.toMatchObject({ ok: false, totalSources: 5 });
+    await expect(captureCalendar()).resolves.toMatchObject({ ok: false, totalSources: 6 });
     vi.unstubAllEnvs();
   });
 });
