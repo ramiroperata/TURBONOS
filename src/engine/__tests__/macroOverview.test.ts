@@ -45,28 +45,28 @@ describe("tabla de mercado", () => {
   it("muestra nivel y cambios del 22 de diciembre de 2026", () => {
     const moves = (r: ReturnType<typeof row>) => ([1, 5, 20] as const).map((n) => (r.moves[n] ? plain(r.moves[n].text) : null));
     expect(build().map((r) => [r.id, r.value, ...moves(r), r.when])).toEqual([
-      ["dolar", "1.627,71", "-0,01%", "-0,02%", "+4,14%", "22/12"],
-      ["techo", "24,1%", "+0,1 pp", "+0,6 pp", "-2,3 pp", "22/12"],
+      ["dolar", "1.627,71", "-0,01%", "-0,02%", "+3,28%", "22/12"],
+      ["techo", "24,1%", "+0,1 pp", "+0,6 pp", "-1,3 pp", "22/12"],
       ["mep", "1.664,22", "-0,40%", null, null, "22/12"],
       ["ccl", "1.753,03", "-0,62%", null, null, "22/12"],
       ["brecha-mep", "2,2%", "-0,4 pp", null, null, "22/12"],
       ["brecha", "7,7%", "-0,7 pp", null, null, "22/12"],
       ["canje", "5,3%", "-0,2 pp", null, null, "22/12"],
       ["caucion", "21,0%", "-1,0 pp", null, null, "22/12"],
-      ["baibar", "22,6%", "+0,3 pp", "-1,5 pp", "+2,1 pp", "21/12"],
-      ["tamar", "24,9%", "+0,4 pp", "-0,4 pp", "+1,5 pp", "21/12"],
-      ["riesgo", "785", "-20", "-186", "-63", "21/12"],
-      ["reservas", "51.833", "+256", "+2.145", "+2.092", "18/12"],
+      ["baibar", "22,6%", "+0,3 pp", "-1,5 pp", "+2,2 pp", "21/12"],
+      ["tamar", "24,9%", "+0,4 pp", "-0,4 pp", "+1,3 pp", "21/12"],
+      ["riesgo", "785", "-20", "-186", "-146", "21/12"],
+      ["reservas", "51.833", "+256", "+2.145", "+2.280", "18/12"],
     ]);
   });
 
   it("mide el riesgo país en las mismas ruedas que el dólar, aunque salga en los feriados argentinos", () => {
-    // El EMBI del 22/12 fue 793. El 23/11, el 7/12 y el 8/12 no hubo rueda acá, y salió igual.
+    // El EMBI del 22/12 fue 793. El 23/11 y el 8/12 no hubo rueda acá, y salió igual.
     const risk: MacroPoint[] = [...series["riesgo-pais"], ["2026-12-22", 793]];
     const dollar = changeOverSessions(series["dolar-oficial"].filter(([date]) => date <= TODAY), 20)!;
     const country = changeOverSessions(risk, 20)!;
-    expect([dollar.from[0], country.from[0]]).toEqual(["2026-11-19", "2026-11-19"]);
-    expect(country.change).toBe(793 - 931);
+    expect([dollar.from[0], country.from[0]]).toEqual(["2026-11-20", "2026-11-20"]);
+    expect(country.change).toBe(793 - 1070);
     // Contando datos se llegaba al 24/11, el máximo del año: −301.
     expect(risk.at(-21)).toEqual(["2026-11-24", 1094]);
     expect(changeOverSessions(risk.slice(-5), 20)).toBeNull();
@@ -326,8 +326,8 @@ describe("rueda de los últimos precios", () => {
   const at = (iso: string) => getLatestSessionISO(new Date(iso));
   it("antes de abrir y en los días sin rueda es la anterior", () => {
     expect(at("2026-12-23T02:30:00Z")).toBe("2026-12-22"); // 23:30 del 22
-    expect(at("2026-12-23T13:59:00Z")).toBe("2026-12-22"); // 10:59
-    expect(at("2026-12-23T14:00:00Z")).toBe("2026-12-23"); // 11:00
+    expect(at("2026-12-23T13:29:00Z")).toBe("2026-12-22"); // 10:29
+    expect(at("2026-12-23T13:30:00Z")).toBe("2026-12-23"); // 10:30
     expect(at("2026-12-23T23:00:00Z")).toBe("2026-12-23"); // cerrado, pero ya hubo rueda
     expect(at("2026-12-27T18:00:00Z")).toBe("2026-12-24"); // domingo: el 24 hay rueda, el 25 no
   });

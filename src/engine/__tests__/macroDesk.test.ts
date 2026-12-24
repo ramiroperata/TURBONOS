@@ -4,6 +4,7 @@ import { arrivedToday, buildDeskMarket, buildEconomyRows, latestArrival, periodF
 import { readNetReserves } from "@/engine/macro/netReserves";
 import { buildMarketRows } from "@/engine/macro/overview";
 import { oneYearBefore } from "@/engine/macro/points";
+import { subArgSessions } from "@/lib/calendarAR";
 import { buildDeskCells, toClipboardTable } from "@/lib/macro/deskTable";
 import type { MacroBoardResponse, MacroPoint, MacroSeriesPayload, ReleaseEvent } from "@/types/macro";
 import type { MarketHistoryPoint } from "@/types/turbonos";
@@ -79,7 +80,8 @@ describe("mercado de la pantalla de mesa", () => {
 
   it("en las compras del BCRA cada columna suma lo comprado en esas ruedas", () => {
     const bought = series["compras-bcra"];
-    const sum = (n: number) => bought.slice(-n).reduce((total, [, v]) => total + v, 0);
+    // Se cuentan ruedas: el 7/12 hubo rueda y el BCRA no operó.
+    const sum = (n: number) => bought.filter(([date]) => date > subArgSessions(bought.at(-1)![0], n)).reduce((total, [, v]) => total + v, 0);
     const { numbers, value, range } = row("compras");
     expect(numbers.moves[1]).toBeCloseTo(sum(1), 6);
     expect(numbers.moves[5]).toBeCloseTo(sum(5), 6);

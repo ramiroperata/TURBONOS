@@ -5,7 +5,7 @@ import { aroundVote, forwardRates, isBulletBonar, isZeroCoupon } from "@/engine/
 import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
 import { describePoints, withSessionMove, yieldMeasure, type MarketRow } from "@/engine/macro/overview";
 import { usdFlowsAtDate, usdYieldAtDate } from "@/engine/relativeValueEngine";
-import { subArgSessions } from "@/lib/calendarAR";
+import { isArgBusinessDay, subArgBusinessDays, subArgSessions } from "@/lib/calendarAR";
 import { formatDayMonth } from "@/lib/macro/formatMacro";
 import type { MacroPoint } from "@/types/macro";
 import type {
@@ -57,17 +57,16 @@ export function sessionFactor(quote: MarketQuote | undefined): number | null {
 
 /**
  * El catálogo pierde cada cupón después de pagarlo, y sin él una rueda anterior se mediría mal. Los
- * Bonares de cupón mensual pagan siempre lo mismo: se vuelven a poner los que faltan desde `sinceISO`.
+ * Bonares de cupón mensual pagan siempre lo mismo, el último hábil del mes, como fijan sus resoluciones
+ * (Res. Conj. 11, 16 y 44/2026): se vuelven a poner los que faltan desde `sinceISO`.
  */
 export function withPaidCoupons(bond: BondCatalogItem, sinceISO: string): BondCatalogItem {
   if (bond.couponFrequency !== "MONTHLY" || !bond.couponTNA || bond.cashflows.length === 0) return bond;
   const interest = (bond.couponTNA * 100) / 12;
-  const day = bond.maturityDate.slice(8);
   const paid: BaseCashFlow[] = [];
   for (let first = bond.cashflows[0].date; first > sinceISO; first = paid[0].date) {
     const end = endOfMonthISO(shiftMonth(first.slice(0, 7), -1));
-    const date = `${end.slice(0, 8)}${day}`;
-    paid.unshift({ date: date < end ? date : end, interest, amortization: 0, amount: interest });
+    paid.unshift({ date: isArgBusinessDay(end) ? end : subArgBusinessDays(end, 1), interest, amortization: 0, amount: interest });
   }
   return { ...bond, cashflows: [...paid, ...bond.cashflows] };
 }

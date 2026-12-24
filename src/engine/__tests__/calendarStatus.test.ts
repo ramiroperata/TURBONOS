@@ -59,7 +59,7 @@ describe("Estado operativo de cada día", () => {
     expect(getDayStatus("2027-06-18", added)).toMatchObject({ kind: "PENDIENTE", reason: "Puente turístico" });
   });
 
-  it("coincide con calendarAR, que es el que valúa, salvo en las excepciones conocidas", () => {
+  it("coincide con calendarAR, que es el que valúa, día por día", () => {
     const settles: string[] = [];
     const trades: string[] = [];
     for (const iso of dayRange("2026-01-01", "2027-12-31").filter((d) => !isWeekend(d))) {
@@ -67,9 +67,8 @@ describe("Estado operativo de cada día", () => {
       if (day.canSettle !== null && day.canSettle !== isArgBusinessDay(iso)) settles.push(iso);
       if (day.canTrade !== null && day.canTrade !== isArgTradingDay(iso)) trades.push(iso);
     }
-    // Puentes turísticos con rueda y Día del Bancario: están en el calendario de BYMA y no en calendarAR.
-    expect(settles).toEqual(["2026-11-06"]);
-    expect(trades).toEqual(["2026-03-23", "2026-07-10", "2026-12-07"]);
+    expect(settles).toEqual([]);
+    expect(trades).toEqual([]);
   });
 
   it("la liquidación a 24 hs es la misma que usa la valuación", () => {

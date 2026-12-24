@@ -10,8 +10,8 @@ export interface MarketClosure {
   tradesUntil: string | null;
 }
 
-/** El 24 y el 31 de diciembre: no son feriados de la ley, pero no hay bancos. */
-export const BANK_HOLIDAY = "Asueto bancario";
+/** No son feriados de la ley: BYMA no liquida, y si atienden los bancos lo define el BCRA cada año. */
+export const NOT_IN_LAW: ReadonlySet<string> = new Set(["Día del Bancario", "Nochebuena", "Fin de año", "Jueves Santo"]);
 
 const FIXED: Readonly<Record<string, string>> = {
   "01-01": "Año Nuevo",
@@ -21,10 +21,11 @@ const FIXED: Readonly<Record<string, string>> = {
   "05-25": "25 de Mayo",
   "06-20": "Día de la Bandera",
   "07-09": "Día de la Independencia",
+  "11-06": "Día del Bancario",
   "12-08": "Inmaculada Concepción",
-  "12-24": BANK_HOLIDAY,
+  "12-24": "Nochebuena",
   "12-25": "Navidad",
-  "12-31": BANK_HOLIDAY,
+  "12-31": "Fin de año",
 };
 const MOVABLE: Readonly<Record<string, string>> = {
   "06-17": "Güemes",
@@ -38,7 +39,7 @@ const EASTER: Readonly<Record<number, string>> = { [-48]: "Carnaval", [-47]: "Ca
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const nextDay = (iso: string) => new Date(Date.parse(iso) + 864e5).toISOString().slice(0, 10);
 
-/** Nombre del feriado. null si la fecha no es de las que fija la Ley 27.399. */
+/** Nombre del feriado o del día sin liquidación. null si es un puente o un feriado de una sola vez. */
 export function holidayName(iso: string): string | null {
   const year = Number(iso.slice(0, 4));
   const moved = Object.keys(MOVABLE).find((day) => applyTrasladoLey27399(`${year}-${day}`) === iso);

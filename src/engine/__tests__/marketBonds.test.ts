@@ -205,9 +205,10 @@ describe("cambios con lo guardado", () => {
 
 describe("cupones ya pagados", () => {
   it("vuelve a poner los que el catálogo todavía tiene", () => {
-    for (const ticker of ["AO27", "AO28"]) {
+    for (const ticker of ["AO27", "AO28", "AO29"]) {
       const bond = bondOf(ticker);
-      const cut = { ...bond, cashflows: bond.cashflows.slice(4) };
+      // Hasta enero de 2028: ese febrero la resolución fija el 29, que es Carnaval, y no el último hábil.
+      const cut = { ...bond, cashflows: bond.cashflows.slice(Math.min(14, bond.cashflows.length - 1)) };
       const back = withPaidCoupons(cut, bond.cashflows[0].date).cashflows;
       expect(back.map((f) => [f.date, f.amount]), ticker).toEqual(bond.cashflows.map((f) => [f.date, f.amount]));
     }

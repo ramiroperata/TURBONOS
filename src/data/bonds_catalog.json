@@ -1556,8 +1556,8 @@
       "maturityDate": "2027-04-30",
       "tamarLagBusinessDays": 10,
       "spreadTNA": 0.025,
-      "historicalTamarAvgTNA": 24.2694,
-      "historicalTamarObsDays": 29,
+      "historicalTamarAvgTNA": 24.252,
+      "historicalTamarObsDays": 32,
       "historicalTamarAsOf": "2026-12-17",
       "accruedValueAtAsOf": 102.53,
       "dayCount": "30/360",
@@ -3645,7 +3645,7 @@
       "priceUnit": 100,
       "cashflows": [
         {
-          "date": "2026-12-29",
+          "date": "2026-12-30",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -3657,49 +3657,49 @@
           "amount": 0.5
         },
         {
-          "date": "2027-02-28",
+          "date": "2027-02-26",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
         },
         {
-          "date": "2027-03-29",
+          "date": "2027-03-31",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
         },
         {
-          "date": "2027-04-29",
+          "date": "2027-04-30",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
         },
         {
-          "date": "2027-05-29",
+          "date": "2027-05-31",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
         },
         {
-          "date": "2027-06-29",
+          "date": "2027-06-30",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
         },
         {
-          "date": "2027-07-29",
+          "date": "2027-07-30",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
         },
         {
-          "date": "2027-08-29",
+          "date": "2027-08-31",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
         },
         {
-          "date": "2027-09-29",
+          "date": "2027-09-30",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -3729,19 +3729,19 @@
       "priceUnit": 100,
       "cashflows": [
         {
-          "date": "2026-12-31",
+          "date": "2026-12-30",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
         },
         {
-          "date": "2027-01-31",
+          "date": "2027-01-29",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
         },
         {
-          "date": "2027-02-28",
+          "date": "2027-02-26",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -3771,7 +3771,7 @@
           "amount": 0.5
         },
         {
-          "date": "2027-07-31",
+          "date": "2027-07-30",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -3789,7 +3789,7 @@
           "amount": 0.5
         },
         {
-          "date": "2027-10-31",
+          "date": "2027-10-29",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -3801,7 +3801,7 @@
           "amount": 0.5
         },
         {
-          "date": "2027-12-31",
+          "date": "2027-12-30",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -3825,7 +3825,7 @@
           "amount": 0.5
         },
         {
-          "date": "2028-04-30",
+          "date": "2028-04-28",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -3855,7 +3855,7 @@
           "amount": 0.5
         },
         {
-          "date": "2028-09-30",
+          "date": "2028-09-29",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -3885,19 +3885,19 @@
       "priceUnit": 100,
       "cashflows": [
         {
-          "date": "2026-12-31",
+          "date": "2026-12-30",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
         },
         {
-          "date": "2027-01-31",
+          "date": "2027-01-29",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
         },
         {
-          "date": "2027-02-28",
+          "date": "2027-02-26",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -3927,7 +3927,7 @@
           "amount": 0.5
         },
         {
-          "date": "2027-07-31",
+          "date": "2027-07-30",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -3945,7 +3945,7 @@
           "amount": 0.5
         },
         {
-          "date": "2027-10-31",
+          "date": "2027-10-29",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -3957,7 +3957,7 @@
           "amount": 0.5
         },
         {
-          "date": "2027-12-31",
+          "date": "2027-12-30",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -3981,7 +3981,7 @@
           "amount": 0.5
         },
         {
-          "date": "2028-04-30",
+          "date": "2028-04-28",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -4011,7 +4011,7 @@
           "amount": 0.5
         },
         {
-          "date": "2028-09-30",
+          "date": "2028-09-29",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -4029,7 +4029,7 @@
           "amount": 0.5
         },
         {
-          "date": "2028-12-31",
+          "date": "2028-12-29",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -4047,7 +4047,7 @@
           "amount": 0.5
         },
         {
-          "date": "2029-03-31",
+          "date": "2029-03-28",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -4065,7 +4065,7 @@
           "amount": 0.5
         },
         {
-          "date": "2029-06-30",
+          "date": "2029-06-29",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5
@@ -4083,7 +4083,7 @@
           "amount": 0.5
         },
         {
-          "date": "2029-09-30",
+          "date": "2029-09-28",
           "interest": 0.5,
           "amortization": 0,
           "amount": 0.5

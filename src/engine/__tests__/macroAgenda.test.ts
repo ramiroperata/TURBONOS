@@ -117,9 +117,9 @@ describe("pagos de la agenda", () => {
 describe("feriados de la agenda", () => {
   it("las fiestas de 2026: el 24 hay rueda y no se liquida, y el 31 y el 1 van juntos", () => {
     expect(listMarketClosures("2026-12-23", "2027-01-31")).toEqual([
-      { from: "2026-12-24", to: "2026-12-24", names: ["Asueto bancario"], tradesUntil: "15:00" },
+      { from: "2026-12-24", to: "2026-12-24", names: ["Nochebuena"], tradesUntil: "15:00" },
       { from: "2026-12-25", to: "2026-12-25", names: ["Navidad"], tradesUntil: null },
-      { from: "2026-12-31", to: "2027-01-01", names: ["Asueto bancario", "Año Nuevo"], tradesUntil: null },
+      { from: "2026-12-31", to: "2027-01-01", names: ["Fin de año", "Año Nuevo"], tradesUntil: null },
     ]);
   });
 
@@ -136,8 +136,8 @@ describe("feriados de la agenda", () => {
       ["2027-08-16", "2027-08-16", "San Martín"],
       ["2027-10-11", "2027-10-11", "Diversidad Cultural"],
       ["2027-12-08", "2027-12-08", "Inmaculada Concepción"],
-      ["2027-12-24", "2027-12-24", "Asueto bancario"],
-      ["2027-12-31", "2027-12-31", "Asueto bancario"],
+      ["2027-12-24", "2027-12-24", "Nochebuena"],
+      ["2027-12-31", "2027-12-31", "Fin de año"],
     ]);
   });
 
@@ -167,9 +167,8 @@ describe("orden de la agenda y avisos", () => {
     expect(rows.map((r) => `${r.date} ${r.kind}${r.main ? "" : " (chico)"}`)).toEqual([
       "2026-12-24 feriado",
       "2026-12-25 feriado",
-      "2026-12-29 pago (chico)",
+      "2026-12-30 pago (chico)",
       "2026-12-31 feriado",
-      "2027-01-04 pago (chico)",
       "2027-01-04 pago",
       "2027-01-11 pago",
       "2027-01-15 licitacion",

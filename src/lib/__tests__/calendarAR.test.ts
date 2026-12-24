@@ -132,11 +132,11 @@ describe("calendarAR — equivalencia con la implementación date-fns", () => {
 describe("calendarAR · tabla fija 2022–2030", () => {
   it("la tabla no cambia sin querer (cantidad y huella SHA-256)", () => {
     const sorted = [...ARG_HOLIDAYS_SET].sort();
-    expect(sorted).toHaveLength(183);
+    expect(sorted).toHaveLength(190);
     expect(sorted[0]).toBe("2022-01-01");
     expect(sorted[sorted.length - 1]).toBe("2030-12-31");
     expect(createHash("sha256").update(sorted.join(",")).digest("hex")).toBe(
-      "7f2b791e3ad377316b2004724c7f07743914db13580d63b7a6214a1b24d79d47"
+      "5caf40950a33c4d111116532638c792dd2bd5c17ca21b039ff25d726bdf95e03"
     );
   });
 
@@ -197,9 +197,20 @@ describe("calendarAR · Pascua (Butcher-Meeus)", () => {
     expect(addArgBusinessDays("2027-03-23", 1)).toBe("2027-03-29");
   });
 
-  it("los feriados de noviembre de 2026 por la visita del Papa", () => {
-    // BYMA: lo operado el viernes 6 liquidó el miércoles 11.
-    expect(addArgBusinessDays("2026-11-06", 1)).toBe("2026-11-11");
+  it("noviembre de 2026: Día del Bancario y visita del Papa", () => {
+    // BYMA: lo operado el jueves 5 y el viernes 6 liquidó el miércoles 11.
+    for (const day of ["2026-11-05", "2026-11-06"]) expect(addArgBusinessDays(day, 1)).toBe("2026-11-11");
+    expect(subArgBusinessDays("2026-11-13", 10)).toBe("2026-10-27");
+  });
+
+  it("los días sin A3500 del BCRA cerca del 6/11 y de las fiestas no son hábiles", () => {
+    // Serie 5 del BCRA, consultada el 24/12/2026.
+    for (const day of ["2023-11-06", "2024-11-06", "2025-11-06", "2026-11-06", "2024-12-24", "2025-12-24", "2024-12-31", "2025-12-31"]) {
+      expect(isArgBusinessDay(day), day).toBe(false);
+    }
+    for (const day of ["2022-11-07", "2024-11-05", "2024-11-07", "2025-11-07", "2026-11-05", "2025-12-26", "2025-12-30"]) {
+      expect(isArgBusinessDay(day), day).toBe(true);
+    }
   });
 
   it("genera Carnaval y Viernes Santo desde 2031", () => {
@@ -246,8 +257,9 @@ describe("calendarAR · trasladables (art. 6 Ley 27.399)", () => {
     }
     expect(y.has("2036-12-24")).toBe(true);
     expect(y.has("2036-12-31")).toBe(true);
-    // 9 inamovibles + 4 religiosos + 4 trasladables + 2 asuetos, sin puentes turísticos.
-    expect(y.size).toBe(19);
+    expect(y.has("2036-11-06")).toBe(true);
+    // 9 inamovibles + 4 religiosos + 4 trasladables + 3 días sin liquidación, sin puentes turísticos.
+    expect(y.size).toBe(20);
   });
 
   it("los asuetos de fin de año mantienen la continuidad con la tabla 2022–2030", () => {

@@ -1,5 +1,6 @@
 import bondsCatalog from "@/data/bonds_catalog.json";
-import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
+import { addArgBusinessDays, adjustFollowingBusinessDay } from "@/lib/calendarAR";
+import { cerReferenceDate } from "@/engine/cerProjection";
 import { computeImpliedTEA, diffCalendarDays, getSettlementDateTPlus1, teaToTem } from "@/engine/dcfEngine";
 import { contractualUsdFlows } from "@/lib/sovereignUsdTerms";
 import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
@@ -27,8 +28,13 @@ import type { BondCatalogItem, DailyMarketSnapshot } from "@/types/turbonos";
  * Revisión 6: TMF28 y TMG27 tenían la fecha de emisión adelantada (17/4 en lugar del 20/4/2026,
  * Res. Conj. 21/2026, y 30/3 en lugar del 1/4/2026, Res. Conj. 16/2026). Capitalizaban días de
  * más y la TEA salía entre 0,2 y 0,3 puntos alta.
+ *
+ * Revisión 7: AO27, AO28 y AO29 tenían los cupones el 29 o a fin de mes, y sus resoluciones fijan otras
+ * fechas (menos de 0,5 pb). Además, el 6/11 (Día del Bancario) contaba como hábil y no hubo
+ * liquidación: lo operado el 5/11/2026 se midió como si liquidara el 6 y liquidó el 11, el CER de
+ * las dos semanas siguientes era el de un día después, y al promedio TAMAR de M30A7 le faltaba un día.
  */
-export const FLOWS_REVISION = 6;
+export const FLOWS_REVISION = 7;
 const RESPREAD_TICKERS = /^((AL|AE|GD|AO|AN)\d{2}|TX26|TX28|TX31|DICP|DIP0|PARP|PAP0|CUAP)$/;
 const OLD_TO_NEW_FLOWS = 1.40203595 / 1.2699367;
 const DISCOUNT_ARS_TICKERS = ["DICP", "DIP0"] as const;
@@ -139,6 +145,7 @@ export function correctCerBaseYield(ticker: string, date: string, oldYieldPct: n
 const TAMAR_ISSUE_FIXES: Record<string, { maturityDate: string; payoffRatio: number }> = {
   TMF28: { maturityDate: "2028-02-25", payoffRatio: 0.997435 },
   TMG27: { maturityDate: "2027-08-31", payoffRatio: 0.998596 },
+  M30A7: { maturityDate: "2027-04-30", payoffRatio: 1.000023 },
 };
 
 /** TEA con la fecha de emisión correcta, a partir de la guardada: mismo precio, pago menor. */
@@ -197,6 +204,92 @@ export function correctUsdYield(ticker: string, date: string, oldYieldPct: numbe
   return y !== null && Number.isFinite(y) ? Number(y.toFixed(3)) : null;
 }
 
+type DatedFlow = { payDate: string; amount: number };
+
+/** La TIR guardada dice qué precio se pagó: con ese precio, la TIR de los flujos y la liquidación correctos. */
+function reprice(
+  oldYieldPct: number,
+  old: { settle: string; flows: DatedFlow[] },
+  right: { settle: string; flows: DatedFlow[] },
+  priceRatio = 1
+): number | null {
+  if (!(oldYieldPct > -100)) return null;
+  const pending = ({ settle, flows }: typeof old) =>
+    flows
+      .map((f) => ({ daysFromSettlement: diffCalendarDays(settle, f.payDate), nominalAmount: f.amount }))
+      .filter((f) => f.daysFromSettlement > 0);
+  const price = pending(old).reduce(
+    (acc, f) => acc + f.nominalAmount * Math.pow(1 + oldYieldPct / 100, -f.daysFromSettlement / 365),
+    0
+  );
+  const y = price > 0 ? computeImpliedTEA(pending(right), price * priceRatio) : null;
+  return y !== null && Number.isFinite(y) ? Number(y.toFixed(3)) : null;
+}
+
+/** Día del mes en que el catálogo tenía los cupones hasta la revisión 6. 31 es fin de mes. */
+const AO_OLD_COUPON_DAY: Record<string, number> = { AO27: 29, AO28: 31, AO29: 31 };
+
+/** TIR de los Bonares del 6% con las fechas de cupón de sus resoluciones, a partir de la guardada. */
+export function correctAoCouponDates(ticker: string, date: string, oldYieldPct: number): number | null {
+  const day = AO_OLD_COUPON_DAY[ticker];
+  const flows = CATALOG.find((b) => b.ticker === ticker)?.cashflows ?? [];
+  // Antes del primer cupón que lista el catálogo no se sabe qué flujos tenía: queda como estaba.
+  if (!day || flows.length === 0 || date < "2026-11-30") return oldYieldPct;
+  const settle = getSettlementDateTPlus1(date);
+  const oldDate = (iso: string) => {
+    const [year, month] = iso.split("-").map(Number);
+    const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return `${iso.slice(0, 8)}${String(Math.min(day, last)).padStart(2, "0")}`;
+  };
+  const schedule = (dateOf: (iso: string) => string) =>
+    flows.map((c) => ({ payDate: adjustFollowingBusinessDay(dateOf(c.date)), amount: c.amount ?? 0 }));
+  return reprice(oldYieldPct, { settle, flows: schedule(oldDate) }, { settle, flows: schedule((iso) => iso) });
+}
+
+/** Última rueda que liquidaba el 6/11/2026 según el calendario viejo, y esa fecha. */
+const BANK_DAY = { tradeDate: "2026-11-05", settle: "2026-11-06" };
+
+/** CER del BCRA (serie 30) en los días hábiles que quedaron corridos por el 6/11/2026. */
+const CER_AROUND_BANK_DAY: Record<string, number> = {
+  "2026-10-23": 858.61901059334,
+  "2026-10-26": 860.18437604432,
+  "2026-10-27": 860.70679845991,
+  "2026-10-28": 861.22953816233,
+  "2026-10-29": 861.75259534429,
+  "2026-10-30": 862.27597019861,
+  "2026-11-02": 863.84800272562,
+  "2026-11-03": 864.37265019987,
+  "2026-11-04": 864.89761631232,
+  "2026-11-05": 865.42290125649,
+  "2026-11-06": 865.94850522602,
+};
+
+/** TIR guardada con el 6/11/2026 como hábil: cambia la liquidación del 5/11 y el CER de las ruedas siguientes. */
+export function correctBankDayYield(ticker: string, date: string, oldYieldPct: number): number | null {
+  if (date < BANK_DAY.tradeDate || date > "2026-11-24") return oldYieldPct;
+  const bond = CATALOG.find((b) => b.ticker === ticker);
+  if (!bond) return oldYieldPct;
+  const settle = getSettlementDateTPlus1(date);
+  const oldSettle = date === BANK_DAY.tradeDate ? BANK_DAY.settle : settle;
+  if (bond.type === "HARD_DOLLAR") {
+    const terms = contractualUsdFlows(bond);
+    if (!terms || oldSettle === settle) return oldYieldPct;
+    const flows = terms.map((f) => ({ payDate: adjustFollowingBusinessDay(f.date), amount: f.amount ?? 0 }));
+    return reprice(oldYieldPct, { settle: oldSettle, flows }, { settle, flows });
+  }
+  if (bond.type !== "CER") return oldYieldPct;
+  const flows =
+    ticker === "DICP" || ticker === "DIP0"
+      ? DISCOUNT_ARS_FLOWS
+      : bond.cashflows.map((c) => ({ payDate: adjustFollowingBusinessDay(c.date), amount: c.realAmount ?? 0 }));
+  const reference = cerReferenceDate(settle, bond.cerLagBusinessDays);
+  // El 6/11 en el medio dejaba la referencia un día hábil más adelante. El 5/11 las dos cuentas dan el mismo día.
+  const next = reference === "2026-11-05" ? "2026-11-06" : addArgBusinessDays(reference, 1);
+  const shifted = oldSettle === settle && reference < "2026-11-06";
+  const cerRatio = shifted ? CER_AROUND_BANK_DAY[next] / CER_AROUND_BANK_DAY[reference] : 1;
+  return reprice(oldYieldPct, { settle: oldSettle, flows }, { settle, flows }, cerRatio);
+}
+
 /** Aplica las correcciones pendientes a un día leído del almacenamiento. */
 export function upgradeStoredSnapshot(raw: unknown): unknown {
   if (!raw || typeof raw !== "object") return raw;
@@ -222,7 +315,17 @@ export function upgradeStoredSnapshot(raw: unknown): unknown {
       if (RESPREAD_TICKERS.test(tk) && bonds[tk]) bonds[tk] = { ...bonds[tk], spreadVsCurveBps: null };
     }
   }
-  if (revision < 6) fix(Object.keys(TAMAR_ISSUE_FIXES), correctTamarIssueYield);
+  if (revision < 6) fix(["TMF28", "TMG27"], correctTamarIssueYield);
+  if (revision < 7) {
+    fix(Object.keys(AO_OLD_COUPON_DAY), correctAoCouponDates);
+    fix(["M30A7"], correctTamarIssueYield);
+    // Las que no cambian conservan su spread.
+    const affected = Object.keys(bonds).filter((tk) => {
+      const y = bonds[tk]?.yieldPct;
+      return typeof y === "number" && correctBankDayYield(tk, snap.date!, y) !== y;
+    });
+    fix(affected, correctBankDayYield);
+  }
   const ty30p = revision < 5 ? bonds.TY30P : undefined;
   if (ty30p) bonds.TY30P = { ...ty30p, yieldPct: ty30pPutTem(snap.date, ty30p.price) };
   return { ...snap, bonds };
