@@ -47,7 +47,7 @@ export function CostProfileSelector({
               id={`${idPrefix}-${id}`}
               type="button"
               onClick={() => select(id)}
-              className={`flex-1 rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`flex-1 rounded-md px-1.5 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                 active === id ? "bg-[var(--surface-panel)] text-indigo-700 shadow-xs" : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
               }`}
             >
@@ -55,7 +55,7 @@ export function CostProfileSelector({
             </button>
           ))}
         </div>
-        <div className="mt-1 font-mono text-[10px] text-[var(--ink-muted)]">
+        <div className="mt-1 font-mono text-[0.625rem] text-[var(--ink-muted)]">
           {active === null ? "Personalizado · " : ""}
           {formatNumberAR(perLeg, 1)} pb por punta · ida y vuelta {formatNumberAR((perLeg * 2) / 100, 2)}%
         </div>
@@ -70,21 +70,21 @@ export function CostProfileSelector({
       aria-label="Perfil de costos"
       title={title}
     >
-      <span className="px-1 font-mono text-[10px] text-[var(--ink-muted)]">Costos</span>
+      <span className="px-1 font-mono text-[0.625rem] text-[var(--ink-muted)]">Costos</span>
       {(Object.keys(COST_PROFILES) as CostProfileId[]).map((id) => (
         <button
           key={id}
           id={`${idPrefix}-${id}`}
           type="button"
           onClick={() => select(id)}
-          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+          className={`rounded px-1.5 py-0.5 text-[0.625rem] font-semibold transition-colors cursor-pointer ${
             active === id ? "bg-[var(--surface-panel)] text-indigo-700 shadow-xs" : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
           }`}
         >
           {COST_PROFILES[id].label}
         </button>
       ))}
-      <span className="px-1 font-mono text-[10px] text-[var(--ink-muted)]">{formatNumberAR(perLeg, 1)}pb</span>
+      <span className="px-1 font-mono text-[0.625rem] text-[var(--ink-muted)]">{formatNumberAR(perLeg, 1)}pb</span>
     </div>
   );
 }

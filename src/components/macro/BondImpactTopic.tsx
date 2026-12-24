@@ -66,7 +66,7 @@ const REPEAT_OPTIONS = [
 ] as const;
 
 const LINK_BUTTON =
-  "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-2.5 text-[13px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]";
+  "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-2.5 text-[0.8125rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]";
 
 export function BondImpactTopic(props: BondImpactTopicProps) {
   const { valuations, ctx, nextIpcMonth, defaults } = props;
@@ -123,7 +123,7 @@ export function BondImpactTopic(props: BondImpactTopicProps) {
 function Field({ id, label, hint, children }: { id: string; label: string; hint: ReactNode; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col">
-      <label htmlFor={id} className="mb-1 text-[13px] font-medium text-[var(--ink-primary)]">
+      <label htmlFor={id} className="mb-1 text-[0.8125rem] font-medium text-[var(--ink-primary)]">
         {label}
       </label>
       {children}
@@ -199,7 +199,7 @@ function EffectCard({
             aria-label="Cuántos meses da distinto"
             value={inputs.ipcMonths}
             onChange={(e) => set("ipcMonths")(Number(e.target.value))}
-            className="mt-1.5 h-9 w-full cursor-pointer rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 text-[13px] text-[var(--ink-primary)]"
+            className="mt-1.5 h-9 w-full cursor-pointer rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 text-[0.8125rem] text-[var(--ink-primary)]"
           >
             {!REPEAT_OPTIONS.some((o) => o.value === inputs.ipcMonths) && <option value={inputs.ipcMonths}>{inputs.ipcMonths} meses</option>}
             {REPEAT_OPTIONS.map((o) => (
@@ -244,7 +244,7 @@ function EffectCard({
           </button>
         )}
       </div>
-      <div className="mt-3 grid gap-x-8 gap-y-1.5 text-[13px] leading-snug text-[var(--ink-secondary)] @3xl:grid-cols-2">
+      <div className="mt-3 grid gap-x-8 gap-y-1.5 text-[0.8125rem] leading-snug text-[var(--ink-secondary)] @3xl:grid-cols-2">
         <p>
           <Term>Inflación.</Term> Puntos de más {shockMonths.length > 1 ? `por mes, de ${formatMonthLabel(shockMonths[0])} a ${formatMonthLabel(shockMonths[shockMonths.length - 1])}` : `en ${formatMonthLabel(shockMonths[0])}`}.
           Suben los pagos que toman un CER que todavía no se conoce, y las tasas quedan quietas.
@@ -260,7 +260,7 @@ function EffectCard({
         </p>
       </div>
       {unpriced.length > 0 && families.length > 0 && (
-        <p className="mt-2 text-[13px] text-[var(--ink-secondary)]">Sin precio: {unpriced.join(", ")}.</p>
+        <p className="mt-2 text-[0.8125rem] text-[var(--ink-secondary)]">Sin precio: {unpriced.join(", ")}.</p>
       )}
     </MacroCard>
   );
@@ -293,13 +293,13 @@ function RankingCard({ families, currency }: { families: readonly FamilyImpact[]
 function RankedList({ title, rows, scale, empty }: { title: string; rows: readonly BondImpactRow[]; scale: number; empty: string }) {
   return (
     <div>
-      <h4 className="mb-1 text-[13px] text-[var(--ink-secondary)]">{title}</h4>
+      <h4 className="mb-1 text-[0.8125rem] text-[var(--ink-secondary)]">{title}</h4>
       {rows.length === 0 ? (
-        <p className="text-[13px] text-[var(--ink-secondary)]">{empty}</p>
+        <p className="text-[0.8125rem] text-[var(--ink-secondary)]">{empty}</p>
       ) : (
         <ul className="grid gap-1">
           {rows.map((r) => (
-            <li key={r.ticker} className="grid grid-cols-[4rem_1fr_4.25rem] items-center gap-2 text-[13px]">
+            <li key={r.ticker} className="grid grid-cols-[4rem_1fr_4.25rem] items-center gap-2 text-[0.8125rem]">
               <span className="font-mono text-[var(--ink-primary)]">{r.ticker}</span>
               <span aria-hidden className="h-2.5">
                 <span
@@ -345,7 +345,7 @@ function PortfolioCard({
       className={wide}
     >
       {!impact?.holdings.length ? (
-        <div className="flex min-h-40 flex-1 flex-col items-center justify-center gap-3 rounded-lg bg-[var(--surface-subtle)] px-6 text-center text-[13px] text-[var(--ink-secondary)]">
+        <div className="flex min-h-40 flex-1 flex-col items-center justify-center gap-3 rounded-lg bg-[var(--surface-subtle)] px-6 text-center text-[0.8125rem] text-[var(--ink-secondary)]">
           <p>
             {impact
               ? `Sin precio para hacer la cuenta: ${impact.unpriced.join(", ")}.`
@@ -377,7 +377,7 @@ function PortfolioCard({
             ]}
           />
           {impact.unpriced.length > 0 && (
-            <p className="mt-2 text-[13px] text-[var(--ink-secondary)]">Fuera de la cuenta por falta de precio: {impact.unpriced.join(", ")}.</p>
+            <p className="mt-2 text-[0.8125rem] text-[var(--ink-secondary)]">Fuera de la cuenta por falta de precio: {impact.unpriced.join(", ")}.</p>
           )}
         </>
       )}
@@ -387,7 +387,7 @@ function PortfolioCard({
 
 const Result = ({ label, value, hint }: { label: string; value: string; hint?: string }) => (
   <div className="min-w-0">
-    <dt className="text-[13px] text-[var(--ink-secondary)]">{label}</dt>
+    <dt className="text-[0.8125rem] text-[var(--ink-secondary)]">{label}</dt>
     <dd>
       <span className="text-base font-semibold tabular-nums text-[var(--ink-primary)]">{value}</span>
       {hint && <span className="block text-xs leading-snug text-[var(--ink-secondary)]">{hint}</span>}

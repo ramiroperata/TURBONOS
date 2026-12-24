@@ -55,7 +55,7 @@ const formatBps = (bps: number | null) =>
 
 function BucketBadge({ bucket }: { bucket: RatingBucket }) {
   return (
-    <span className="rounded border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-primary)]">
+    <span className="rounded border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold text-[var(--ink-primary)]">
       {BUCKET_LABEL[bucket]}
     </span>
   );
@@ -110,7 +110,7 @@ function SegmentedButton({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`cursor-pointer rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold ${
+      className={`cursor-pointer rounded-md px-2.5 py-1 font-mono text-[0.6875rem] font-semibold ${
         active ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
       }`}
     >
@@ -187,17 +187,17 @@ export function EmComparablesPanel({
           <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
             Comparables soberanos emergentes por rating
           </h3>
-          <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+          <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-secondary)]">
             Ratings verificados al {formatDateAR(ratingsAsOf)} · TIR en TEA, cada una con su fuente y fecha de corte
           </p>
-          <p className="text-[11px] text-[var(--ink-rail-muted)]">
+          <p className="text-[0.6875rem] text-[var(--ink-rail-muted)]">
             {embigLive
               ? "EMBIG diario del BCRP."
               : "La API del BCRP no respondió: se muestra el último EMBIG guardado, con su fecha."}{" "}
             ≈ marca una TIR aproximada como Treasury a 5 años ({formatPct(ust5y.value, 2)} al {formatDateAR(ust5y.asOf)}) + EMBIG, no la cotización de un eurobono.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[0.6875rem] tabular-nums">
           <span
             title={outlookDetail(argentina)}
             className="inline-flex items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-2 py-1 text-[var(--ink-primary)]"
@@ -241,7 +241,7 @@ export function EmComparablesPanel({
             data-testid={`em-bucket-${s.bucket}`}
             className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2"
           >
-            <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
+            <div className="flex items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-secondary)]">
               <span>
                 Argentina vs mediana <BucketBadge bucket={s.bucket} />
               </span>
@@ -249,16 +249,16 @@ export function EmComparablesPanel({
                 {formatBps(s.argVsMedianBps)}
               </strong>
             </div>
-            <div className="mt-1 font-mono text-[11px] tabular-nums text-[var(--ink-primary)]">
+            <div className="mt-1 font-mono text-[0.6875rem] tabular-nums text-[var(--ink-primary)]">
               TIR {formatPct(s.medianYieldPct, 2)} · MD {formatNumberAR(s.medianModifiedDuration, 2)} · EMBI{" "}
               {s.medianSpreadBps === null
                 ? "—"
                 : `${formatNumberAR(s.medianSpreadBps, 0)} pb (${s.embiCountries.join(", ")})`}
             </div>
-            <div className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+            <div className="mt-0.5 text-[0.6875rem] text-[var(--ink-secondary)]">
               {s.countries.map((c) => (s.derivedCountries.includes(c) ? `${c} ≈` : c)).join(", ")}
             </div>
-            <div className="mt-0.5 text-[11px] text-[var(--ink-rail-muted)]">
+            <div className="mt-0.5 text-[0.6875rem] text-[var(--ink-rail-muted)]">
               TIR al {cutLabel(s)} · Fuentes: {s.sources.join("; ")}
             </div>
           </div>
@@ -267,7 +267,7 @@ export function EmComparablesPanel({
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         <div className="xl:col-span-4">
-          <div className="mb-1 flex flex-wrap gap-3 text-[11px] text-[var(--ink-secondary)]">
+          <div className="mb-1 flex flex-wrap gap-3 text-[0.6875rem] text-[var(--ink-secondary)]">
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-2 rounded-full bg-[var(--data-series-2)]" />
               Comparables EM
@@ -277,22 +277,22 @@ export function EmComparablesPanel({
               Curva Argentina Ley NY
             </span>
           </div>
-          <div className="h-[240px] w-full">
+          <div className="h-[15rem] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart margin={{ top: 8, right: 12, bottom: 4, left: -8 }}>
+              <ComposedChart margin={{ top: 8, right: 12, bottom: 4, left: -3 }}>
                 <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
                 <XAxis
                   type="number"
                   dataKey="x"
                   domain={["auto", "auto"]}
                   allowDuplicatedCategory={false}
-                  tick={{ fill: "var(--ink-rail-muted)", fontSize: 11 }}
+                  tick={{ fill: "var(--ink-rail-muted)", fontSize: "0.6875rem" }}
                   stroke="var(--border-strong)"
                   tickFormatter={(v: number) => `${formatNumberAR(v, 1)}a`}
                 />
                 <YAxis
                   domain={["auto", "auto"]}
-                  tick={{ fill: "var(--ink-rail-muted)", fontSize: 11 }}
+                  tick={{ fill: "var(--ink-rail-muted)", fontSize: "0.6875rem" }}
                   stroke="var(--border-strong)"
                   tickFormatter={(v: number) => `${formatNumberAR(v, 0)}%`}
                 />
@@ -308,7 +308,7 @@ export function EmComparablesPanel({
                           {point.country} · {point.bucket}
                         </div>
                         <div className="text-[var(--ink-secondary)]">{point.detail}</div>
-                        <div className="max-w-[320px] text-[var(--ink-secondary)]">{point.source}</div>
+                        <div className="max-w-[20rem] text-[var(--ink-secondary)]">{point.source}</div>
                         <div className="font-mono tabular-nums">
                           TIR {formatPct(point.peerYield, 2)} · MD {formatNumberAR(point.x, 2)} · ARG {formatBps(point.spread)}
                         </div>
@@ -339,9 +339,9 @@ export function EmComparablesPanel({
         </div>
 
         <div className="overflow-x-auto xl:col-span-8">
-          <table className="w-full min-w-[720px] border-collapse text-xs">
+          <table className="w-full min-w-[45rem] border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 <th className="py-2 pl-3 pr-2 text-left">País</th>
                 <th className="px-2 py-2 text-left">S&amp;P / Moody&apos;s / Fitch</th>
                 <th className="px-2 py-2 text-left">Perspectiva</th>
@@ -370,7 +370,7 @@ export function EmComparablesPanel({
                     <div className="whitespace-nowrap font-mono text-[var(--ink-primary)]">
                       {r.embi ? `${formatNumberAR(r.embi.value, 0)} pb` : "—"}
                     </div>
-                    <div className="text-[10px] text-[var(--ink-rail-muted)]">
+                    <div className="text-[0.625rem] text-[var(--ink-rail-muted)]">
                       {r.embi ? `${r.embi.source.split(" (")[0]} ${formatDateAR(r.embi.asOf)}` : "Sin fuente verificada"}
                     </div>
                   </td>
@@ -378,7 +378,7 @@ export function EmComparablesPanel({
                     <div className="whitespace-nowrap font-mono text-[var(--ink-primary)]">
                       {r.tir ? `${r.derivedFrom ? "≈ " : ""}${formatPct(r.tir.value, 2)}` : "—"}
                     </div>
-                    <div className="text-[10px] text-[var(--ink-rail-muted)]">
+                    <div className="text-[0.625rem] text-[var(--ink-rail-muted)]">
                       {r.tir
                         ? `${r.peer.yieldMethod === "EUROBOND" ? `${r.peer.instrument.name} · ${r.peer.yieldsSource}` : "UST 5A + EMBIG"} ${formatDateAR(r.tir.asOf)}`
                         : "Sin fuente verificada"}
@@ -388,7 +388,7 @@ export function EmComparablesPanel({
                     {r.modifiedDuration === null ? "—" : formatNumberAR(r.modifiedDuration, 2)}
                   </td>
                   <td className="px-2 py-2 whitespace-nowrap text-right font-mono font-semibold text-[var(--brand-accent)]">{formatBps(r.argSpreadBps)}</td>
-                  <td className="py-2 pl-3 pr-2 text-[11px] text-[var(--ink-secondary)]">{r.peer.note}</td>
+                  <td className="py-2 pl-3 pr-2 text-[0.6875rem] text-[var(--ink-secondary)]">{r.peer.note}</td>
                 </tr>
               ))}
             </tbody>

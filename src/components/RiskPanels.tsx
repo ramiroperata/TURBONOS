@@ -121,13 +121,13 @@ export function DistressedPanel({
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
               Escenario distressed: recupero ante un canje hipotético
             </h3>
-            <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+            <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-secondary)]">
               Si hubiera un default con aceleración, se negocia sobre el capital residual. El recupero es el
               valor de los bonos nuevos a la exit yield. Los bonos con menor precio por cada 100 de reclamo
               protegen mejor el capital. Escenario hipotético: no incluye lo cobrado antes del evento.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2 text-[11px] text-[var(--ink-secondary)] sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 text-[0.6875rem] text-[var(--ink-secondary)] sm:grid-cols-4">
             <label className="space-y-0.5">
               <span className="block">Quita capital</span>
               <NumericInput value={terms.haircutPct} onChange={setTerm("haircutPct")} decimals={1} suffix="%" ariaLabel="Quita de capital" />
@@ -147,7 +147,7 @@ export function DistressedPanel({
           </div>
         </div>
 
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-[var(--ink-secondary)]">
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-[0.6875rem] text-[var(--ink-secondary)]">
           <span>Exit yields</span>
           {exitYields.map((y, i) => (
             <NumericInput
@@ -175,9 +175,9 @@ export function DistressedPanel({
         <ModelTransparencyStrip transparency={table.transparency} className="mb-3" />
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse text-xs">
+          <table className="w-full min-w-[45rem] border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 <th className="py-2 pl-3 pr-2 text-left">Bono</th>
                 <th className={th}>Precio</th>
                 <th className={th}>Residual</th>
@@ -229,14 +229,14 @@ export function DistressedPanel({
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
               Probabilidad de default implícita y recupero de mercado (RFV)
             </h3>
-            <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+            <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-secondary)]">
               Lectura inversa sobre la curva cero cupón del Tesoro de EE.UU.: dado un recupero supuesto R,
               calcula el hazard rate anual λ y la probabilidad acumulada de evento crediticio por horizonte.
             </p>
           </div>
-          <div className="flex flex-wrap items-end gap-2 text-[11px] text-[var(--ink-secondary)]">
+          <div className="flex flex-wrap items-end gap-2 text-[0.6875rem] text-[var(--ink-secondary)]">
             <div>
-              <span className="mb-0.5 block text-[10px] uppercase tracking-wider">Recupero supuesto (R)</span>
+              <span className="mb-0.5 block text-[0.625rem] uppercase tracking-wider">Recupero supuesto (R)</span>
               <div className="flex items-center gap-1">
                 {[30, 35, 40].map((r) => (
                   <button
@@ -265,7 +265,7 @@ export function DistressedPanel({
                     id="btn-use-exit12-recovery"
                     type="button"
                     onClick={() => setRecoveryPct(Number(Math.min(90, Math.max(5, recoveryFromExit12)).toFixed(1)))}
-                    className="cursor-pointer rounded border border-[var(--border-hairline)] px-2 py-1 text-[10.5px] font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
+                    className="cursor-pointer rounded border border-[var(--border-hairline)] px-2 py-1 text-[0.66rem] font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
                   >
                     Usar canje ({formatNumberAR(recoveryFromExit12, 0)}%)
                   </button>
@@ -273,7 +273,7 @@ export function DistressedPanel({
               </div>
             </div>
             <label className="space-y-0.5">
-              <span className="block text-[10px] uppercase tracking-wider">λ ref. (recup. impl.)</span>
+              <span className="block text-[0.625rem] uppercase tracking-wider">λ ref. (recup. impl.)</span>
               <div className="flex items-center gap-1">
                 <NumericInput
                   value={refHazardOverride ?? defaultAnalysis.summary.nyHazardPct ?? undefined}
@@ -287,7 +287,7 @@ export function DistressedPanel({
                   <button
                     type="button"
                     onClick={() => setRefHazardOverride(null)}
-                    className="cursor-pointer rounded border border-[var(--border-hairline)] px-1.5 py-1 text-[10px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                    className="cursor-pointer rounded border border-[var(--border-hairline)] px-1.5 py-1 text-[0.625rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                   >
                     Med. NY
                   </button>
@@ -308,13 +308,13 @@ export function DistressedPanel({
             { label: "PD 5A Ley ARG", value: defaultAnalysis.summary.pd5yArgPct, sub: `λ med. ${formatPct(defaultAnalysis.summary.argHazardPct, 2)}` },
           ].map((k) => (
             <div key={k.label} className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-3 py-2.5">
-              <div className="font-sans text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
+              <div className="font-sans text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
                 {k.label}
               </div>
               <div className="mt-1 text-xl font-bold text-[var(--ink-primary)]">
                 {formatPct(k.value, 1)}
               </div>
-              <div className="font-sans text-[10.5px] text-[var(--ink-secondary)]">{k.sub}</div>
+              <div className="font-sans text-[0.66rem] text-[var(--ink-secondary)]">{k.sub}</div>
             </div>
           ))}
         </div>
@@ -323,11 +323,11 @@ export function DistressedPanel({
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
           {/* Gráfico PD acumulada por horizonte */}
           <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3 xl:col-span-4">
-            <div className="mb-2 flex items-center justify-between text-[11px]">
+            <div className="mb-2 flex items-center justify-between text-[0.6875rem]">
               <span className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 PD acumulada por horizonte
               </span>
-              <div className="flex items-center gap-3 text-[10.5px] text-[var(--ink-secondary)]">
+              <div className="flex items-center gap-3 text-[0.66rem] text-[var(--ink-secondary)]">
                 <span className="inline-flex items-center gap-1">
                   <span className="h-2 w-2 rounded-full bg-[var(--brand-accent)]" />
                   Ley NY
@@ -338,14 +338,14 @@ export function DistressedPanel({
                 </span>
               </div>
             </div>
-            <div className="h-[220px] w-full">
+            <div className="h-[13.75rem] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={defaultAnalysis.termStructure} margin={{ top: 8, right: 12, bottom: 4, left: -8 }}>
+                <LineChart data={defaultAnalysis.termStructure} margin={{ top: 8, right: 12, bottom: 4, left: -3 }}>
                   <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
-                  <XAxis dataKey="label" tick={{ fill: "var(--ink-rail-muted)", fontSize: 11 }} stroke="var(--border-strong)" />
+                  <XAxis dataKey="label" tick={{ fill: "var(--ink-rail-muted)", fontSize: "0.6875rem" }} stroke="var(--border-strong)" />
                   <YAxis
                     domain={[0, 100]}
-                    tick={{ fill: "var(--ink-rail-muted)", fontSize: 11 }}
+                    tick={{ fill: "var(--ink-rail-muted)", fontSize: "0.6875rem" }}
                     stroke="var(--border-strong)"
                     tickFormatter={(v: number) => `${v}%`}
                   />
@@ -354,7 +354,7 @@ export function DistressedPanel({
                       background: "var(--surface-elevated)",
                       border: "1px solid var(--border-hairline)",
                       borderRadius: 8,
-                      fontSize: 12,
+                      fontSize: "0.75rem",
                     }}
                     formatter={(val) => [`${formatNumberAR(Number(val), 1)}%`, ""]}
                   />
@@ -367,9 +367,9 @@ export function DistressedPanel({
 
           {/* Tabla detallada por bono */}
           <div className="overflow-x-auto xl:col-span-8">
-            <table className="w-full min-w-[480px] border-collapse text-[11px]">
+            <table className="w-full min-w-[30rem] border-collapse text-[0.6875rem]">
               <thead>
-                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                   <th className="py-2 pl-2 pr-1 text-left">Bono</th>
                   <th className="px-1.5 py-2 text-right">Ley</th>
                   <th className="px-1.5 py-2 text-right">Vto (a)</th>
@@ -472,7 +472,7 @@ export function LeveragePanel({
         <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
           Apalancamiento con caución tomadora
         </h3>
-        <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+        <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
           Tomar caución para comprar más del activo solo suma si su TEA supera el costo financiero total.
           El riesgo real no es solo la caída de precios: BYMA puede recortar aforos en picos de volatilidad.
           Solo para cuentas sofisticadas y con liquidez fuera de garantía.
@@ -481,7 +481,7 @@ export function LeveragePanel({
 
       <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4 lg:grid-cols-9">
         <label className="col-span-2 space-y-1">
-          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Activo</span>
+          <span className="text-[0.625rem] uppercase text-[var(--ink-muted)]">Activo</span>
           <select
             value={selected?.bond.ticker ?? ""}
             onChange={(e) => {
@@ -499,28 +499,28 @@ export function LeveragePanel({
           </select>
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-[var(--ink-muted)]">TEA activo</span>
+          <span className="text-[0.625rem] uppercase text-[var(--ink-muted)]">TEA activo</span>
           <NumericInput value={assetTeaPct} onChange={setManualTea} decimals={2} suffix="%" ariaLabel="TEA del activo" />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Capital propio</span>
+          <span className="text-[0.625rem] uppercase text-[var(--ink-muted)]">Capital propio</span>
           <NumericInput value={equity} onChange={(v) => v !== undefined && v > 0 && setEquity(v)} decimals={0} ariaLabel="Capital propio" />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Apalancamiento</span>
+          <span className="text-[0.625rem] uppercase text-[var(--ink-muted)]">Apalancamiento</span>
           <NumericInput value={leverage} onChange={(v) => v !== undefined && v >= 1 && setLeverage(v)} decimals={2} suffix="x" ariaLabel="Apalancamiento" />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Plazo (días)</span>
+          <span className="text-[0.625rem] uppercase text-[var(--ink-muted)]">Plazo (días)</span>
           <NumericInput value={days} onChange={(v) => v !== undefined && v >= 1 && setDays(Math.round(v))} decimals={0} ariaLabel="Plazo de la caución" />
         </label>
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Colocadora TNA</span>
+          <span className="text-[0.625rem] uppercase text-[var(--ink-muted)]">Colocadora TNA</span>
           <NumericInput value={caucionTnaPct} onChange={setCaucionOverride} decimals={2} suffix="%" ariaLabel="Caución colocadora TNA" />
         </label>
         <CaucionTakerMarginField value={takerMarginPct} />
         <label className="space-y-1">
-          <span className="text-[10px] uppercase text-[var(--ink-muted)]">Comisión ALyC</span>
+          <span className="text-[0.625rem] uppercase text-[var(--ink-muted)]">Comisión ALyC</span>
           <NumericInput value={brokerTnaPct} onChange={(v) => v !== undefined && setBrokerTnaPct(v)} decimals={2} suffix="% TNA" ariaLabel="Comisión del ALyC" />
         </label>
       </div>
@@ -529,7 +529,7 @@ export function LeveragePanel({
         takerMarginPct={takerMarginPct}
         source={caucionOverride === undefined ? caucionSource : null}
       />
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[var(--ink-muted)]">
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
         <span>Aforo</span>
         {AFORO_PRESETS.map((p) => (
           <button
@@ -547,30 +547,30 @@ export function LeveragePanel({
 
       <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-5">
         <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
-          <div className="text-[10px] uppercase text-[var(--ink-muted)]">CFT</div>
+          <div className="text-[0.625rem] uppercase text-[var(--ink-muted)]">CFT</div>
           <div className="mt-0.5 font-mono text-base font-bold text-[var(--ink-primary)]">{formatPct(res.cftTnaPct, 2)} TNA</div>
         </div>
         <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
-          <div className="text-[10px] uppercase text-[var(--ink-muted)]">Spread vs CFT</div>
+          <div className="text-[0.625rem] uppercase text-[var(--ink-muted)]">Spread vs CFT</div>
           <div className={`mt-0.5 font-mono text-base font-bold ${tone(res.carrySpreadPct)}`}>
             {formatPct(res.carrySpreadPct, 2, true)}
           </div>
         </div>
         <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
-          <div className="text-[10px] uppercase text-[var(--ink-muted)]">Rinde apalancado</div>
+          <div className="text-[0.625rem] uppercase text-[var(--ink-muted)]">Rinde apalancado</div>
           <div className={`mt-0.5 font-mono text-base font-bold ${tone(res.roeTeaPct - res.unleveredTeaPct)}`}>
             {formatPct(res.roeTeaPct, 2)} TEA
           </div>
-          <div className="font-mono text-[10px] text-[var(--ink-muted)]">sin apalancar {formatPct(res.unleveredTeaPct, 2)}</div>
+          <div className="font-mono text-[0.625rem] text-[var(--ink-muted)]">sin apalancar {formatPct(res.unleveredTeaPct, 2)}</div>
         </div>
         <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
-          <div className="text-[10px] uppercase text-[var(--ink-muted)]">Distancia a margin call</div>
+          <div className="text-[0.625rem] uppercase text-[var(--ink-muted)]">Distancia a margin call</div>
           <div className={`mt-0.5 font-mono text-base font-bold ${res.immediateCall ? "text-rose-700" : "text-[var(--ink-primary)]"}`}>
             {res.marginCallDropPct === null ? "Sin deuda" : res.immediateCall ? "Ya en margin call" : `−${formatNumberAR(res.marginCallDropPct, 2)}%`}
           </div>
         </div>
         <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
-          <div className="text-[10px] uppercase text-[var(--ink-muted)]">Con aforo −10 pts</div>
+          <div className="text-[0.625rem] uppercase text-[var(--ink-muted)]">Con aforo −10 pts</div>
           <div
             className={`mt-0.5 font-mono text-base font-bold ${
               res.marginCallDropStressPct !== null && res.marginCallDropStressPct <= 0 ? "text-rose-700" : "text-amber-800"
@@ -588,7 +588,7 @@ export function LeveragePanel({
       <div className="mt-4 overflow-x-auto">
         <table className="w-full border-collapse text-xs">
           <thead>
-            <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+            <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
               <th className="py-2 pl-3 pr-2 text-left">Apalancamiento</th>
               <th className={th}>Deuda</th>
               <th className={th}>Rinde (TEA)</th>
@@ -618,7 +618,7 @@ export function LeveragePanel({
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-[11px] text-[var(--ink-muted)]">
+        <p className="mt-2 text-[0.6875rem] text-[var(--ink-muted)]">
           Gasto de garantías 0,045% cada 30 días e IVA sobre comisión y gastos incluidos en el CFT. Riesgos:
           liquidación forzosa en mínimos, saltos de tasa de caución a fin de mes o en licitaciones y cupos
           máximos por especie.

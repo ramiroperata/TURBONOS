@@ -160,12 +160,12 @@ export function RelativeValuePanel({
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
               Valor relativo con historia real · Z-scores de spreads
             </h3>
-            <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+            <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-secondary)]">
               Series históricas reales desde Data912, CER oficial (BCRA) y EMBI (ArgentinaDatos). Z-score causal móvil, bandas ±1σ / ±2σ, vida media de reversión y qué pasó en cinco años siguiendo cada señal.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]">
+            <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]">
               {([60, 120, 252] as const).map((w) => (
                 <button
                   key={w}
@@ -191,7 +191,7 @@ export function RelativeValuePanel({
               type="button"
               onClick={() => void loadData(windowDays)}
               disabled={loading}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-hairline)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-hairline)] px-2.5 py-1 text-[0.6875rem] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-50"
             >
               <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
               Actualizar
@@ -207,7 +207,7 @@ export function RelativeValuePanel({
                 key={c.key}
                 type="button"
                 onClick={() => setCategory(c.key)}
-                className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-semibold ${
+                className={`cursor-pointer rounded-md border px-2 py-1 text-[0.6875rem] font-semibold ${
                   category === c.key
                     ? "border-[var(--brand-accent)] bg-[var(--brand-soft)] text-[var(--brand-accent)]"
                     : "border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]"
@@ -218,7 +218,7 @@ export function RelativeValuePanel({
             ))}
           </div>
           {data && (
-            <span className="font-mono text-[10.5px] text-[var(--ink-rail-muted)]">
+            <span className="font-mono text-[0.66rem] text-[var(--ink-rail-muted)]">
               {data.source === "data912_historical"
                 ? `Historia real · ${data.tickersLoaded.length} especies`
                 : data.source === "partial"
@@ -245,10 +245,10 @@ export function RelativeValuePanel({
         ) : (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
             {/* Tabla rankeada por |z-score| */}
-            <div className="overflow-x-auto xl:col-span-6">
-              <table className="w-full min-w-[520px] border-collapse text-xs">
+            <div className="overflow-x-auto xl:col-span-7 2xl:col-span-6">
+              <table className="w-full min-w-[32.5rem] border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                     <th className="py-2 pl-2.5 pr-1.5 text-left">Par / Spread</th>
                     <th className="px-2 py-2 text-right">Actual</th>
                     <th className="px-2 py-2 text-right">Media</th>
@@ -284,7 +284,7 @@ export function RelativeValuePanel({
                         <td className="py-2 pl-2.5 pr-1.5 font-sans font-semibold text-[var(--ink-primary)]">
                           {s.label}
                           {s.category === "cer_relative" && (
-                            <span className="block text-[10px] font-normal text-[var(--ink-rail-muted)]">
+                            <span className="block text-[0.625rem] font-normal text-[var(--ink-rail-muted)]">
                               {formatNumberAR(s.totalPoints, 0)} ruedas reales
                             </span>
                           )}
@@ -307,15 +307,15 @@ export function RelativeValuePanel({
                         <td className="whitespace-nowrap px-2 py-2 text-right text-[var(--ink-secondary)]">
                           {s.halfLifeDays !== null ? `${formatNumberAR(s.halfLifeDays, 0)}d` : "—"}
                         </td>
-                        <td className="whitespace-nowrap py-2 pl-2 pr-2.5 font-sans text-[11px]">
+                        <td className="whitespace-nowrap py-2 pl-2 pr-2.5 font-sans text-[0.6875rem]">
                           <span
-                            className="inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                            className="inline-block rounded px-1.5 py-0.5 text-[0.625rem] font-semibold"
                             style={{ backgroundColor: badge.background, color: badge.color }}
                           >
                             {badge.text}
                           </span>
                           {verdict && (
-                            <span className="mt-0.5 block text-[10px] font-semibold" style={{ color: verdict.color }}>
+                            <span className="mt-0.5 block text-[0.625rem] font-semibold" style={{ color: verdict.color }}>
                               {verdict.label}
                             </span>
                           )}
@@ -328,7 +328,7 @@ export function RelativeValuePanel({
             </div>
 
             {/* Gráfico con bandas ±1σ y ±2σ */}
-            <div className="flex flex-col rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3 xl:col-span-6">
+            <div className="flex flex-col rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3 xl:col-span-5 2xl:col-span-6">
               {selected && (
                 <>
                   <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
@@ -336,7 +336,7 @@ export function RelativeValuePanel({
                       <h4 className="text-sm font-semibold text-[var(--ink-primary)]">
                         {selected.label}
                       </h4>
-                      <p className="text-[11px] text-[var(--ink-secondary)]">
+                      <p className="text-[0.6875rem] text-[var(--ink-secondary)]">
                         {selected.description} {selected.signalLabel}.
                         {selected.category === "cer_relative" &&
                           ` ${formatNumberAR(selected.totalPoints, 0)} ruedas reales.`}
@@ -348,12 +348,12 @@ export function RelativeValuePanel({
                           ? `${selected.zScore > 0 ? "+" : ""}${formatNumberAR(selected.zScore, 2)}σ`
                           : "—"}
                       </div>
-                      <div className="text-[10px] text-[var(--ink-rail-muted)]">
+                      <div className="text-[0.625rem] text-[var(--ink-rail-muted)]">
                         {selected.latestDate ? `al ${formatShortDateAR(selected.latestDate)}` : ""}
                       </div>
                     </div>
                   </div>
-                  <div className="mb-2 flex flex-wrap gap-3 text-[10.5px] text-[var(--ink-secondary)]">
+                  <div className="mb-2 flex flex-wrap gap-3 text-[0.66rem] text-[var(--ink-secondary)]">
                     <span className="inline-flex items-center gap-1">
                       <span className="h-0.5 w-3 bg-[var(--brand-accent)]" />
                       Spread
@@ -374,27 +374,27 @@ export function RelativeValuePanel({
                   {chartPoints.length === 0 ? (
                     <p
                       id="rv-insufficient"
-                      className="flex h-[290px] items-center justify-center px-6 text-center text-xs text-[var(--ink-secondary)]"
+                      className="flex h-[18.125rem] items-center justify-center px-6 text-center text-xs text-[var(--ink-secondary)]"
                     >
                       {selected.insufficientReason ??
                         "Todavía no hay ruedas suficientes para calcular la media y el z-score."}
                     </p>
                   ) : (
-                    <div className="relative min-h-[290px] w-full flex-1">
+                    <div className="relative min-h-[18.125rem] w-full flex-1">
                       <div className="absolute inset-0">
                       <ResponsiveContainer width="100%" height="100%">
-                        <ComposedChart data={chartPoints} margin={{ top: 8, right: 12, bottom: 4, left: -4 }}>
+                        <ComposedChart data={chartPoints} margin={{ top: 8, right: 12, bottom: 4, left: 2 }}>
                           <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" />
                           <XAxis
                             dataKey="date"
-                            tick={{ fill: "var(--ink-rail-muted)", fontSize: 10 }}
+                            tick={{ fill: "var(--ink-rail-muted)", fontSize: "0.625rem" }}
                             stroke="var(--border-strong)"
                             tickFormatter={(d: string) => formatShortDateAR(d)}
                             minTickGap={28}
                           />
                           <YAxis
                             domain={["auto", "auto"]}
-                            tick={{ fill: "var(--ink-rail-muted)", fontSize: 10 }}
+                            tick={{ fill: "var(--ink-rail-muted)", fontSize: "0.625rem" }}
                             stroke="var(--border-strong)"
                             tickFormatter={(v: number) =>
                               selected.unit === "pb"
@@ -409,7 +409,7 @@ export function RelativeValuePanel({
                               background: "var(--surface-elevated)",
                               border: "1px solid var(--border-hairline)",
                               borderRadius: 8,
-                              fontSize: 12,
+                              fontSize: "0.75rem",
                             }}
                             labelFormatter={(d) => formatShortDateAR(String(d))}
                             formatter={(val, name) => {

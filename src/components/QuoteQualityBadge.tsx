@@ -33,7 +33,7 @@ export function QuoteQualityBadge({ quality }: { quality: QuoteQuality | undefin
   return (
     <span
       title={`${quality.reason ?? LABEL[quality.status]} · ${spread}${quality.excludedFromCurve ? " · fuera de la curva" : ""}`}
-      className={`inline-flex items-center whitespace-nowrap rounded border px-1 py-0.5 font-mono text-[10px] font-semibold ${tone}`}
+      className={`inline-flex items-center whitespace-nowrap rounded border px-1 py-0.5 font-mono text-[0.625rem] font-semibold ${tone}`}
     >
       {LABEL[quality.status]}
     </span>

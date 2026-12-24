@@ -88,7 +88,7 @@ export function SyntheticsTradeDrawer({
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--brand-accent)]">
+              <span className="inline-flex items-center gap-1 rounded bg-[var(--brand-soft)] px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wider text-[var(--brand-accent)]">
                 <Calculator className="h-3 w-3" />
                 {isModeA ? "Sintético Tasa Fija" : "Sintético Dollar-Linked"}
               </span>
@@ -117,25 +117,25 @@ export function SyntheticsTradeDrawer({
           {/* Resumen tasa y spread */}
           <div className="grid grid-cols-3 gap-2.5">
             <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Tasa Neta (TEA)
               </div>
               <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-[var(--ink-primary)]">
                 {formatPct(row.teaNetPct, 2)}
               </div>
-              <div className="font-mono text-[10px] text-[var(--ink-muted)]">
+              <div className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
                 TEM {formatPct(row.temNetPct, 2)}
               </div>
             </div>
 
             <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Benchmark
               </div>
               <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-[var(--ink-primary)]">
                 {formatPct(row.benchmarkTeaPct, 2)}
               </div>
-              <div className="truncate font-mono text-[10px] text-[var(--ink-muted)]">
+              <div className="truncate font-mono text-[0.625rem] text-[var(--ink-muted)]">
                 {row.benchmarkLabel}
               </div>
             </div>
@@ -147,7 +147,7 @@ export function SyntheticsTradeDrawer({
                   : "border-[var(--border-hairline)] bg-[var(--surface-subtle)]"
               }`}
             >
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Spread Neto
               </div>
               <div
@@ -159,7 +159,7 @@ export function SyntheticsTradeDrawer({
                   ? `${row.spreadBps > 0 ? "+" : ""}${row.spreadBps} bps`
                   : "—"}
               </div>
-              <div className="font-mono text-[10px] text-[var(--ink-muted)]">
+              <div className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
                 Com. {commissionBps} bps
               </div>
             </div>
@@ -183,7 +183,7 @@ export function SyntheticsTradeDrawer({
             <div>
               <label
                 htmlFor="synth-calc-investment"
-                className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]"
+                className="text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]"
               >
                 Monto a invertir (ARS)
               </label>
@@ -206,7 +206,7 @@ export function SyntheticsTradeDrawer({
                     key={p.label}
                     type="button"
                     onClick={() => setInvestmentArs(p.value)}
-                    className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors cursor-pointer ${
+                    className={`rounded border px-2 py-0.5 font-mono text-[0.625rem] font-semibold transition-colors cursor-pointer ${
                       investmentArs === p.value
                         ? "border-[var(--brand-accent)] bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
                         : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
@@ -221,7 +221,7 @@ export function SyntheticsTradeDrawer({
             <div>
               <label
                 htmlFor="synth-calc-margin"
-                className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]"
+                className="text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]"
               >
                 Garantía A3 / ROFEX (%)
               </label>
@@ -238,7 +238,7 @@ export function SyntheticsTradeDrawer({
                   className="px-2.5 py-1.5 text-sm font-semibold"
                 />
               </div>
-              <p className="mt-1.5 text-[10px] text-[var(--ink-muted)]">
+              <p className="mt-1.5 text-[0.625rem] text-[var(--ink-muted)]">
                 % del nocional de futuros en USD.
               </p>
             </div>
@@ -249,7 +249,7 @@ export function SyntheticsTradeDrawer({
             {/* Pata 1: Bono */}
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                <span className="inline-flex items-center gap-1 text-[0.6875rem] font-bold uppercase tracking-wider text-emerald-800">
                   <ArrowUpRight className="h-3.5 w-3.5" />
                   Pata 1 · Comprar Bono
                 </span>
@@ -259,7 +259,7 @@ export function SyntheticsTradeDrawer({
               </div>
 
               <div>
-                <div className="text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+                <div className="text-[0.625rem] uppercase tracking-wider text-[var(--ink-muted)]">
                   Cantidad exacta de VN
                 </div>
                 <div
@@ -270,7 +270,7 @@ export function SyntheticsTradeDrawer({
                 </div>
               </div>
 
-              <div className="space-y-1 border-t border-emerald-200/70 pt-2 font-mono text-[11px] tabular-nums">
+              <div className="space-y-1 border-t border-emerald-200/70 pt-2 font-mono text-[0.6875rem] tabular-nums">
                 <div className="flex justify-between text-[var(--ink-secondary)]">
                   <span>Precio ({row.bondPriceField}):</span>
                   <span className="font-semibold text-[var(--ink-primary)]">
@@ -300,7 +300,7 @@ export function SyntheticsTradeDrawer({
             >
               <div className="flex items-center justify-between">
                 <span
-                  className={`inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider ${
+                  className={`inline-flex items-center gap-1 text-[0.6875rem] font-bold uppercase tracking-wider ${
                     sizing.futureDirection === "SELL"
                       ? "text-rose-800"
                       : "text-[var(--brand-accent)]"
@@ -319,7 +319,7 @@ export function SyntheticsTradeDrawer({
               </div>
 
               <div>
-                <div className="text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+                <div className="text-[0.625rem] uppercase tracking-wider text-[var(--ink-muted)]">
                   Contratos (USD 1.000 c/u)
                 </div>
                 <div
@@ -328,13 +328,13 @@ export function SyntheticsTradeDrawer({
                 >
                   {sizing.roundedContracts} contratos
                 </div>
-                <div className="font-mono text-[10px] text-[var(--ink-muted)]">
+                <div className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
                   Exacto: {formatNumberAR(sizing.exactContracts, 2)} · Cobertura{" "}
                   {formatPct(sizing.coveragePct, 1)}
                 </div>
               </div>
 
-              <div className="space-y-1 border-t border-[var(--border-hairline)] pt-2 font-mono text-[11px] tabular-nums">
+              <div className="space-y-1 border-t border-[var(--border-hairline)] pt-2 font-mono text-[0.6875rem] tabular-nums">
                 <div className="flex justify-between text-[var(--ink-secondary)]">
                   <span>Precio futuro ({row.futurePriceField}):</span>
                   <span className="font-semibold text-[var(--ink-primary)]">
@@ -379,7 +379,7 @@ export function SyntheticsTradeDrawer({
                 {formatMoney(sizing.estimatedMarginArs, "ARS")}
               </span>
             </div>
-            <p className="text-[11px] leading-relaxed text-indigo-900/80">
+            <p className="text-[0.6875rem] leading-relaxed text-indigo-900/80">
               Esta garantía puede integrarse <strong>aforando el mismo bono {sizing.bondTicker} comprado</strong> en garantía ante Argentina Clearing / A3 (sujeto al porcentaje de aforo vigente de la especie), lo que permite armar el sintético sin inmovilizar ese efectivo adicional.
             </p>
           </div>
@@ -445,7 +445,7 @@ export function SyntheticsTradeDrawer({
               </div>
             )}
             {isModeA && sizing.residualFxRiskArsPer10Pct > 0 && (
-              <p className="pt-1 font-sans text-[10px] text-amber-700">
+              <p className="pt-1 font-sans text-[0.625rem] text-amber-700">
                 US${formatNumberAR(Math.abs(sizing.residualUsd), 0)} quedan sin cubrir por el redondeo de
                 contratos: cada 10% de desvío del dólar mueve el resultado ±
                 {formatMoney(sizing.residualFxRiskArsPer10Pct, "ARS")}.

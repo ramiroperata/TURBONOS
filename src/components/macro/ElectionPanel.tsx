@@ -138,7 +138,9 @@ function StretchCell({
           <span className="block text-xs leading-tight text-[var(--ink-secondary)]">
             {stretch.to.label}
             {isThinStretch(stretch) && "*"}, {formatNumberAR(stretch.days, 0)}
-            <span aria-hidden>{NBSP}d</span>
+            <span aria-hidden className="@max-[20rem]:hidden">
+              {NBSP}d
+            </span>
             <span className="sr-only"> días</span>
           </span>
         </>

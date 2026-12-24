@@ -145,7 +145,7 @@ export function HistoricalYieldChart({
           </h3>
           <span
             title="Cierres diarios guardados por la app y, donde faltan, cierres históricos de Data912. El último punto puede ser el precio en vivo de hoy. No hay datos simulados: los días sin dato quedan vacíos."
-            className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+            className={`rounded-md border px-2 py-0.5 font-mono text-[0.625rem] font-semibold ${
               minCount >= MIN_REAL_POINTS_FOR_STATS
                 ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                 : maxCount === 0
@@ -163,7 +163,7 @@ export function HistoricalYieldChart({
               key={r}
               type="button"
               onClick={() => setRange(r)}
-              className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`rounded-md px-2 py-0.5 font-mono text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                 range === r
                   ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
                   : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -180,7 +180,7 @@ export function HistoricalYieldChart({
           <button
             type="button"
             onClick={() => setMode("yield")}
-            className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+            className={`rounded-md px-2.5 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
               mode === "yield"
                 ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
                 : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -191,7 +191,7 @@ export function HistoricalYieldChart({
           <button
             type="button"
             onClick={() => setMode("spread")}
-            className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+            className={`rounded-md px-2.5 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
               mode === "spread"
                 ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
                 : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -211,7 +211,7 @@ export function HistoricalYieldChart({
                   key={tk}
                   type="button"
                   onClick={() => toggleTicker(tk)}
-                  className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold transition-colors cursor-pointer ${
+                  className={`rounded-full border px-2.5 py-0.5 font-mono text-[0.625rem] font-semibold transition-colors cursor-pointer ${
                     isSelected
                       ? "border-transparent text-[var(--surface-canvas)]"
                       : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
@@ -231,7 +231,7 @@ export function HistoricalYieldChart({
       </div>
 
       {/* Leyenda rápida con último valor */}
-      <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums">
+      <div className="flex flex-wrap items-center gap-3 font-mono text-[0.6875rem] tabular-nums">
         {activeTickers.map((tk, idx) => {
           const val = chartData.findLast((row) => typeof row[tk] === "number")?.[tk];
           const stats = statsByTicker?.[tk];
@@ -252,7 +252,7 @@ export function HistoricalYieldChart({
                 <span className="text-[var(--ink-muted)]">sin datos</span>
               )}
               {mode === "yield" && stats?.percentile1Y !== null && stats?.percentile1Y !== undefined && (
-                <span className="text-[10px] text-[var(--ink-muted)]">
+                <span className="text-[0.625rem] text-[var(--ink-muted)]">
                   (P{Math.round(stats.percentile1Y)})
                 </span>
               )}
@@ -268,11 +268,11 @@ export function HistoricalYieldChart({
           cierre diario.
         </p>
       ) : (
-        <div className="h-[230px] w-full">
+        <div className="h-[14.375rem] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart
               data={chartData}
-              margin={{ top: 8, right: 16, left: -8, bottom: 2 }}
+              margin={{ top: 8, right: 16, left: -3, bottom: 2 }}
             >
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-hairline)" />
               <XAxis
@@ -281,7 +281,7 @@ export function HistoricalYieldChart({
                 domain={["dataMin", "dataMax"]}
                 ticks={timeTicks}
                 minTickGap={36}
-                tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+                tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
                 tickLine={false}
                 axisLine={{ stroke: "var(--border-strong)" }}
                 tickFormatter={(ts: number) => formatShortDateAR(isoOfTs(ts)).replace(/ \d{2}$/, "")}
@@ -289,7 +289,7 @@ export function HistoricalYieldChart({
               <YAxis
                 orientation="right"
                 domain={["auto", "auto"]}
-                tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+                tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
                 tickLine={false}
                 axisLine={false}
                 tickFormatter={(v: number) =>

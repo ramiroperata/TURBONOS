@@ -369,7 +369,7 @@ function BondCalculatorInner({
       >
         {/* Card 1: Próximo cobro inmediato */}
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+          <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
             Próximo cobro
           </div>
           {snapshot.payback.nextPaymentDays !== null &&
@@ -393,7 +393,7 @@ function BondCalculatorInner({
                 </span>{" "}
                 de cada {currency === "USD" ? "US$" : "$"}100 de hoy
               </div>
-              <div className="mt-1.5 font-mono text-[11px] text-[var(--ink-muted)]">
+              <div className="mt-1.5 font-mono text-[0.6875rem] text-[var(--ink-muted)]">
                 {formatDateAR(snapshot.payback.nextPaymentDate ?? "")} ·{" "}
                 {formatMoney(
                   snapshot.payback.nextPaymentForPosition,
@@ -414,11 +414,11 @@ function BondCalculatorInner({
         {/* Card 2: Mini-gráfico visual de Payback de flujos */}
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+            <span className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
               Payback de flujos
             </span>
             {snapshot.payback.totalReturnPer100Invested !== null && (
-              <span className="font-mono text-[10px] font-semibold text-emerald-700">
+              <span className="font-mono text-[0.625rem] font-semibold text-emerald-700">
                 {formatMoney(
                   snapshot.payback.totalReturnPer100Invested,
                   currency
@@ -469,7 +469,7 @@ function BondCalculatorInner({
                   );
                 })}
               </div>
-              <div className="mt-1.5 flex items-center justify-between text-[10px] text-[var(--ink-muted)]">
+              <div className="mt-1.5 flex items-center justify-between text-[0.625rem] text-[var(--ink-muted)]">
                 <span className="font-mono">
                   {snapshot.payback.paybackDate
                     ? `Recuperás: ${formatShortDateAR(snapshot.payback.paybackDate)} (${formatNumberAR(snapshot.payback.paybackYears, 1)}a)`
@@ -496,12 +496,12 @@ function BondCalculatorInner({
         {diagnosticCard ?? (
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              <span className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Diagnóstico DCF
               </span>
               {spreadVsCurveBps !== null && (
                 <span
-                  className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                  className={`rounded border px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold tabular-nums ${
                     spreadVsCurveBps > 5
                       ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                       : spreadVsCurveBps < -5
@@ -516,7 +516,7 @@ function BondCalculatorInner({
             </div>
             <div className="mt-1.5 grid grid-cols-2 gap-2 text-xs">
               <div>
-                <div className="text-[10px] text-[var(--ink-muted)]">VP Modelo</div>
+                <div className="text-[0.625rem] text-[var(--ink-muted)]">VP Modelo</div>
                 <div className="font-mono font-bold tabular-nums text-[var(--ink-primary)]">
                   {formatMoney(
                     valuation.presentValue,
@@ -525,7 +525,7 @@ function BondCalculatorInner({
                 </div>
               </div>
               <div>
-                <div className="text-[10px] text-[var(--ink-muted)]">Edge Long / Ask</div>
+                <div className="text-[0.625rem] text-[var(--ink-muted)]">Edge Long / Ask</div>
                 <div
                   className={`font-mono font-bold tabular-nums ${
                     valuation.isExecutableArbitrage
@@ -539,7 +539,7 @@ function BondCalculatorInner({
                 </div>
               </div>
             </div>
-            <div className="mt-1 font-mono text-[10px] text-[var(--ink-muted)]">
+            <div className="mt-1 font-mono text-[0.625rem] text-[var(--ink-muted)]">
               Desc. {formatPct(valuation.effectiveDiscountRateTEA, 2)} TEA · Vto.{" "}
               {formatDateAR(bond.maturityDate)}
             </div>
@@ -551,7 +551,7 @@ function BondCalculatorInner({
       {bondHistoryStats && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-2">
-            <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+            <div className="flex items-center justify-between gap-2 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
               <span>Percentil de rendimiento (1A)</span>
               <span className="font-mono text-[var(--ink-muted)]">
                 {bondHistoryStats.realPoints > 0
@@ -593,7 +593,7 @@ function BondCalculatorInner({
                       title={`Hoy: ${formatPct(bondHistoryStats.currentYield, 2)}`}
                     />
                   </div>
-                  <div className="flex justify-between font-mono text-[10px] text-[var(--ink-muted)] tabular-nums">
+                  <div className="flex justify-between font-mono text-[0.625rem] text-[var(--ink-muted)] tabular-nums">
                     <span>Mín. {formatPct(bondHistoryStats.minYield1Y, 2)}</span>
                     <span>Máx. {formatPct(bondHistoryStats.maxYield1Y, 2)}</span>
                   </div>
@@ -607,7 +607,7 @@ function BondCalculatorInner({
           </div>
 
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-1.5">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+            <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
               Riesgo diario · VaR 95% (1A)
             </div>
             {bondHistoryStats.var95DailyPct !== null ? (
@@ -620,7 +620,7 @@ function BondCalculatorInner({
                   </strong>
                   .
                 </div>
-                <div className="font-mono text-[11px] text-[var(--ink-muted)] tabular-nums">
+                <div className="font-mono text-[0.6875rem] text-[var(--ink-muted)] tabular-nums">
                   Ref. GGAL:{" "}
                   <strong className="text-[var(--ink-secondary)]">
                     {formatPct(bondHistoryStats.ggalVar95DailyPct, 1)}
@@ -648,7 +648,7 @@ function BondCalculatorInner({
               Calculadora de Bonos
             </h3>
             <span
-              className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+              className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold ${
                 isSimulated
                   ? "bg-amber-100 text-amber-800"
                   : context.hasLiveQuote
@@ -663,7 +663,7 @@ function BondCalculatorInner({
                   : "VP Modelo"}
             </span>
             {snapshot.fxApplied !== null && (
-              <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-secondary)]">
+              <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[0.625rem] text-[var(--ink-secondary)]">
                 TC MEP ${formatNumberAR(snapshot.fxApplied, 2)}
               </span>
             )}
@@ -672,7 +672,7 @@ function BondCalculatorInner({
           <div className="flex flex-wrap items-center gap-2">
             {isUsdBond && (
               <div
-                className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[10px]"
+                className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.625rem]"
                 role="group"
                 aria-label="Convención de TIR USD"
               >
@@ -716,7 +716,7 @@ function BondCalculatorInner({
 
             {context.putHorizon && (
               <div
-                className="flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px] font-semibold"
+                className="flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem] font-semibold"
                 role="group"
                 aria-label="Hasta cuándo se mide la tasa"
               >
@@ -749,7 +749,7 @@ function BondCalculatorInner({
                 id="btn-calc-reset-market"
                 type="button"
                 onClick={handleResetToMarket}
-                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-[11px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-[0.6875rem] font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
               >
                 <RotateCcw className="h-3 w-3" />
                 Usar precio mercado
@@ -768,7 +768,7 @@ function BondCalculatorInner({
           <div className="space-y-1">
             <label
               htmlFor="calc-bond-select"
-              className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
+              className="block text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
             >
               Bono
             </label>
@@ -790,7 +790,7 @@ function BondCalculatorInner({
           <div className="space-y-1">
             <label
               htmlFor="calc-species-select"
-              className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
+              className="block text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
             >
               Especie
             </label>
@@ -810,7 +810,7 @@ function BondCalculatorInner({
                 ))}
               </select>
             ) : (
-              <div className="flex h-[38px] items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 font-mono text-sm font-semibold text-[var(--ink-secondary)]">
+              <div className="flex h-[2.375rem] items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 font-mono text-sm font-semibold text-[var(--ink-secondary)]">
                 ARS
               </div>
             )}
@@ -820,7 +820,7 @@ function BondCalculatorInner({
           <div className="space-y-1">
             <label
               htmlFor="calc-price-input"
-              className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
+              className="block text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
             >
               Precio {snapshot.quoteTicker}
             </label>
@@ -844,7 +844,7 @@ function BondCalculatorInner({
           <div className="space-y-1">
             <label
               htmlFor="calc-yield-input"
-              className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
+              className="block text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
             >
               {snapshot.yieldLabel}
             </label>
@@ -872,7 +872,7 @@ function BondCalculatorInner({
             <div className="flex items-center justify-between gap-1">
               <label
                 htmlFor="calc-nominal-input"
-                className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
+                className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
               >
                 Nominal (VN)
               </label>
@@ -894,7 +894,7 @@ function BondCalculatorInner({
                   key={preset}
                   type="button"
                   onClick={() => setNominalVN(preset)}
-                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors cursor-pointer ${
+                  className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] transition-colors cursor-pointer ${
                     nominalVN === preset
                       ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] font-semibold"
                       : "bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]"
@@ -912,7 +912,7 @@ function BondCalculatorInner({
         {/* Tira técnica viva */}
         <div className="grid grid-cols-3 gap-2 border-t border-[var(--border-hairline)] pt-3 sm:grid-cols-6">
           <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-2">
-            <div className="text-[10px] text-[var(--ink-muted)]">Paridad</div>
+            <div className="text-[0.625rem] text-[var(--ink-muted)]">Paridad</div>
             <div className="font-mono text-sm font-bold tabular-nums text-[var(--ink-primary)]">
               {snapshot.parityPct !== null
                 ? formatPct(snapshot.parityPct, 2)
@@ -920,7 +920,7 @@ function BondCalculatorInner({
             </div>
           </div>
           <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-2">
-            <div className="text-[10px] text-[var(--ink-muted)]">Duration Mac.</div>
+            <div className="text-[0.625rem] text-[var(--ink-muted)]">Duration Mac.</div>
             <div className="font-mono text-sm font-bold tabular-nums text-[var(--ink-primary)]">
               {snapshot.macaulayDuration !== null
                 ? `${formatNumberAR(snapshot.macaulayDuration, 2)}a`
@@ -928,7 +928,7 @@ function BondCalculatorInner({
             </div>
           </div>
           <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-2">
-            <div className="text-[10px] text-[var(--ink-muted)]">Duration Mod.</div>
+            <div className="text-[0.625rem] text-[var(--ink-muted)]">Duration Mod.</div>
             <div className="font-mono text-sm font-bold tabular-nums text-[var(--ink-primary)]">
               {snapshot.modifiedDuration !== null
                 ? `${formatNumberAR(snapshot.modifiedDuration, 2)}a`
@@ -936,7 +936,7 @@ function BondCalculatorInner({
             </div>
           </div>
           <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-2">
-            <div className="text-[10px] text-[var(--ink-muted)]">Convexidad</div>
+            <div className="text-[0.625rem] text-[var(--ink-muted)]">Convexidad</div>
             <div className="font-mono text-sm font-bold tabular-nums text-[var(--ink-primary)]">
               {snapshot.convexity !== null
                 ? formatNumberAR(snapshot.convexity, 2)
@@ -944,7 +944,7 @@ function BondCalculatorInner({
             </div>
           </div>
           <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-2">
-            <div className="text-[10px] text-[var(--ink-muted)]">DV01</div>
+            <div className="text-[0.625rem] text-[var(--ink-muted)]">DV01</div>
             <div className="font-mono text-sm font-bold tabular-nums text-[var(--ink-primary)]">
               {snapshot.dv01 !== null
                 ? formatMoney(snapshot.dv01, currency, false, Math.abs(snapshot.dv01) < 0.1 ? 4 : smallDecimals)
@@ -952,7 +952,7 @@ function BondCalculatorInner({
             </div>
           </div>
           <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-2">
-            <div className="text-[10px] text-[var(--ink-muted)]">Interés Corrido</div>
+            <div className="text-[0.625rem] text-[var(--ink-muted)]">Interés Corrido</div>
             <div className="font-mono text-sm font-bold tabular-nums text-[var(--ink-primary)]">
               {formatMoney(
                 snapshot.accruedInterest,
@@ -965,7 +965,7 @@ function BondCalculatorInner({
         </div>
 
         {/* Resumen operativo */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
           <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
             <span>
               Inversión inicial:{" "}
@@ -1016,7 +1016,7 @@ function BondCalculatorInner({
             )}
           </div>
           {isUsdBond && (
-            <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+            <span className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
               TEA {formatPct(snapshot.yieldSolved ? snapshot.yieldTeaPct : null, 2)} · Semestral{" "}
               {formatPct(snapshot.yieldSolved ? snapshot.yieldSaPct : null, 2)}
             </span>
@@ -1037,7 +1037,7 @@ function BondCalculatorInner({
             </h3>
 
             <div
-              className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]"
+              className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]"
               role="group"
               aria-label="Modo de sensibilidad"
             >
@@ -1092,7 +1092,7 @@ function BondCalculatorInner({
                       key={p}
                       type="button"
                       onClick={() => setStepBps(p)}
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] cursor-pointer ${
+                      className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] cursor-pointer ${
                         stepBps === p
                           ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
                           : "bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]"
@@ -1125,7 +1125,7 @@ function BondCalculatorInner({
                       key={p}
                       type="button"
                       onClick={() => setStepPricePct(p)}
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] cursor-pointer ${
+                      className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] cursor-pointer ${
                         stepPricePct === p
                           ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
                           : "bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]"
@@ -1147,11 +1147,11 @@ function BondCalculatorInner({
         >
           {/* Gráfico dual precio exacto vs duration lineal */}
           <div className={layout === "page" ? "lg:col-span-6" : ""}>
-            <div className="h-[240px] w-full">
+            <div className="h-[15rem] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
                   data={chartData}
-                  margin={{ top: 12, right: 16, left: 0, bottom: 6 }}
+                  margin={{ top: 12, right: 16, left: 6, bottom: 6 }}
                 >
                   <CartesianGrid
                     strokeDasharray="3 3"
@@ -1161,7 +1161,7 @@ function BondCalculatorInner({
                   <XAxis
                     dataKey="xLabel"
                     tick={{
-                      fontSize: 10,
+                      fontSize: "0.625rem",
                       fill: "var(--ink-muted)",
                       fontFamily: "var(--font-mono)",
                     }}
@@ -1173,7 +1173,7 @@ function BondCalculatorInner({
                     domain={yAxis.domain}
                     ticks={yAxis.ticks}
                     tick={{
-                      fontSize: 10,
+                      fontSize: "0.625rem",
                       fill: "var(--ink-muted)",
                       fontFamily: "var(--font-mono)",
                     }}
@@ -1189,7 +1189,7 @@ function BondCalculatorInner({
                         <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums">
                           <div className="flex items-center justify-between gap-4 border-b border-[var(--border-hairline)] pb-1 font-bold text-[var(--ink-primary)]">
                             <span>TIR {formatPct(d.yieldPct, 2)}</span>
-                            <span className="text-[10px] text-[var(--ink-muted)]">
+                            <span className="text-[0.625rem] text-[var(--ink-muted)]">
                               {d.deltaBps > 0 ? "+" : ""}
                               {Math.round(d.deltaBps)} pb
                             </span>
@@ -1252,7 +1252,7 @@ function BondCalculatorInner({
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
-            <div className="mt-1 flex items-center justify-center gap-4 text-[11px] text-[var(--ink-muted)]">
+            <div className="mt-1 flex items-center justify-center gap-4 text-[0.6875rem] text-[var(--ink-muted)]">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-0.5 w-4 bg-[var(--brand-accent)]" />
                 el precio
@@ -1278,7 +1278,7 @@ function BondCalculatorInner({
           >
             <table className="w-full border-collapse text-right text-xs font-mono tabular-nums">
               <thead>
-                <tr className="border-b border-[var(--border-hairline)] text-[10px] font-sans font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                <tr className="border-b border-[var(--border-hairline)] text-[0.625rem] font-sans font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   {sensitivityMode === "yield" ? (
                     <>
                       <th className="py-1.5 px-2 text-left">{snapshot.yieldLabel}</th>
@@ -1322,7 +1322,7 @@ function BondCalculatorInner({
                         <td className="py-1.5 px-2 text-[var(--ink-muted)]">
                           {formatNumberAR(row.approxPrice, 2)}
                           {!row.isBase && Math.abs(row.convexityDiff) >= 0.01 && (
-                            <span className="ml-1 text-[10px] text-[var(--ink-muted)]">
+                            <span className="ml-1 text-[0.625rem] text-[var(--ink-muted)]">
                               ({formatNumberAR(row.convexityDiff, 2)})
                             </span>
                           )}
@@ -1411,7 +1411,7 @@ function BondCalculatorInner({
 
           <table className="w-full border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[var(--border-hairline)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              <tr className="border-b border-[var(--border-hairline)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 <th className="py-1.5 pr-2 text-left">Con cada pago</th>
                 <th className="py-1.5 px-2 text-right">
                   {currency === "USD" ? "US$" : "$"}100 terminan en
@@ -1456,7 +1456,7 @@ function BondCalculatorInner({
               <button
                 type="button"
                 onClick={() => setCustomTargetPrice(null)}
-                className="text-[10px] font-medium text-[var(--brand-accent)] hover:underline cursor-pointer"
+                className="text-[0.625rem] font-medium text-[var(--brand-accent)] hover:underline cursor-pointer"
               >
                 A TIR constante
               </button>
@@ -1500,7 +1500,7 @@ function BondCalculatorInner({
               />
             </div>
             <span>días</span>
-            <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+            <span className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
               ({formatDateAR(horizon.exitDateISO)})
             </span>
           </div>
@@ -1516,7 +1516,7 @@ function BondCalculatorInner({
                   setHorizonDays(d);
                   setCustomTargetPrice(null);
                 }}
-                className={`rounded px-2 py-0.5 font-mono text-[10px] cursor-pointer ${
+                className={`rounded px-2 py-0.5 font-mono text-[0.625rem] cursor-pointer ${
                   horizonDays === d
                     ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] font-semibold"
                     : "bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]"
@@ -1529,7 +1529,7 @@ function BondCalculatorInner({
 
           <table className="w-full border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[var(--border-hairline)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              <tr className="border-b border-[var(--border-hairline)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 <th className="py-1.5 pr-2 text-left">Lo que te queda</th>
                 <th className="py-1.5 pl-2 text-right">
                   Sobre {formatCompactNominal(snapshot.nominalVN)}
@@ -1541,7 +1541,7 @@ function BondCalculatorInner({
                 <td className="py-1.5 pr-2 font-sans text-[var(--ink-secondary)]">
                   por precio
                   {horizon.exitImpliedYieldPct !== null && (
-                    <span className="ml-1 font-mono text-[10px] text-[var(--ink-muted)]">
+                    <span className="ml-1 font-mono text-[0.625rem] text-[var(--ink-muted)]">
                       (TIR salida {formatPct(horizon.exitImpliedYieldPct, 1)})
                     </span>
                   )}
@@ -1562,7 +1562,7 @@ function BondCalculatorInner({
                 <td className="py-1.5 pr-2 font-sans text-[var(--ink-secondary)]">
                   lo que cobrás en el plazo
                   {horizon.couponsCount > 0 && (
-                    <span className="ml-1 font-mono text-[10px] text-[var(--ink-muted)]">
+                    <span className="ml-1 font-mono text-[0.625rem] text-[var(--ink-muted)]">
                       ({horizon.couponsCount}{" "}
                       {horizon.couponsCount === 1 ? "pago" : "pagos"})
                     </span>
@@ -1614,7 +1614,7 @@ function BondCalculatorInner({
                   </span>
                   {horizon.annualizedTeaPct !== null &&
                     horizon.horizonDays < 3650 && (
-                      <span className="ml-1.5 text-[10px] font-normal text-[var(--ink-muted)]">
+                      <span className="ml-1.5 text-[0.625rem] font-normal text-[var(--ink-muted)]">
                         ({formatPct(horizon.annualizedTeaPct, 1)} TEA)
                       </span>
                     )}

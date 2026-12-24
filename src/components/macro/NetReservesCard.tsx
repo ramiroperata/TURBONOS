@@ -91,7 +91,7 @@ export function NetReservesCard({
               { key: "supernetas", header: "Supernetas", cell: (r) => millions(r.supernetas) },
             ]}
           />
-          <p className="mt-2 text-[13px] leading-snug text-[var(--ink-secondary)]">
+          <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
             La planilla de diciembre de 2025 no detalla US$ 2.500 M que vencían entre uno y tres meses. Acá van con los préstamos de organismos,
             que es como figuran en enero. Contados como BOPREAL, las netas de ese mes darían US$ 2.500 M más; las supernetas no cambian.
           </p>
@@ -178,7 +178,7 @@ function NetReservesChart({ reading }: { reading: NetReservesReading }) {
           <LineChart data={rows} margin={{ top: 6, right: 10, bottom: 0, left: 0 }} accessibilityLayer={false}>
             <CartesianGrid {...GRID_PROPS} />
             <XAxis {...TIME_AXIS_PROPS} ticks={ticks} />
-            <YAxis {...Y_AXIS_PROPS} width={52} domain={axis.domain} ticks={axis.ticks} tickFormatter={(v: number) => formatNumberAR(v, 0)} />
+            <YAxis {...Y_AXIS_PROPS} width={60} domain={axis.domain} ticks={axis.ticks} tickFormatter={(v: number) => formatNumberAR(v, 0)} />
             <ReferenceLine y={0} stroke="var(--border-strong)" />
             <Tooltip
               cursor={{ stroke: "var(--ink-secondary)", strokeDasharray: "3 3" }}
@@ -301,13 +301,13 @@ export function NetReservesBreakdownCard({ reading, issue, className }: { readin
             : []),
         ]}
       />
-      <p className="mt-2 text-[13px] leading-snug text-[var(--ink-secondary)]">
+      <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
         {estimate && "En gris, lo que se repite de la planilla. El swap está en yuanes y va al cambio de cada fecha. "}
         La planilla no nombra al BOPREAL: es lo que queda después de restar todo lo que sí detalla.
       </p>
       {then && (
         <>
-          <h4 className="mb-1 mt-4 text-[13px] font-medium text-[var(--ink-primary)]">
+          <h4 className="mb-1 mt-4 text-[0.8125rem] font-medium text-[var(--ink-primary)]">
             Netas a fin de {formatMonthName(month)} de {month.slice(0, 4)}, según quién las calcula
           </h4>
           <DataTable
@@ -333,7 +333,7 @@ export function NetReservesBreakdownCard({ reading, issue, className }: { readin
               { key: "netas", header: "Netas", cell: (r) => millions(r.value) },
             ]}
           />
-          <p className="mt-2 text-[13px] leading-snug text-[var(--ink-secondary)]">
+          <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
             Fuente de las dos cuentas oficiales:{" "}
             <a href={source.url} target="_blank" rel="noreferrer" className="underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]">
               {source.name}

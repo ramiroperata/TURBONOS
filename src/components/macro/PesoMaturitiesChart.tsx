@@ -48,8 +48,8 @@ export function PesoMaturitiesChart({ months, height }: { months: readonly PesoM
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={rows} margin={{ top: 18, right: 8, bottom: 0, left: 0 }} barCategoryGap="18%" accessibilityLayer={false}>
             <CartesianGrid {...GRID_PROPS} />
-            <XAxis {...SESSION_AXIS_PROPS} height={20} interval={0} ticks={rows.filter((r) => QUARTERS.includes(r.month.slice(5))).map((r) => r.date)} />
-            <YAxis {...Y_AXIS_PROPS} width={32} domain={axis.domain} ticks={axis.ticks} tickFormatter={(v: number) => plainTick(v, axis.decimals)} />
+            <XAxis {...SESSION_AXIS_PROPS} height={22} interval={0} ticks={rows.filter((r) => QUARTERS.includes(r.month.slice(5))).map((r) => r.date)} />
+            <YAxis {...Y_AXIS_PROPS} width={35} domain={axis.domain} ticks={axis.ticks} tickFormatter={(v: number) => plainTick(v, axis.decimals)} />
             <ReferenceLine y={0} stroke="var(--border-strong)" />
             {election && (
               <ReferenceLine
@@ -57,7 +57,7 @@ export function PesoMaturitiesChart({ months, height }: { months: readonly PesoM
                 stroke="var(--ink-secondary)"
                 strokeWidth={1.5}
                 strokeDasharray="6 4"
-                label={{ value: `Elección ${formatDayMonth(ELECTION.firstRound)}`, position: rows.indexOf(election) < LABEL_MONTHS ? "insideTopLeft" : "insideTopRight", fontSize: 11, fill: "var(--ink-secondary)", dy: -4 }}
+                label={{ value: `Elección ${formatDayMonth(ELECTION.firstRound)}`, position: rows.indexOf(election) < LABEL_MONTHS ? "insideTopLeft" : "insideTopRight", fontSize: "0.6875rem", fill: "var(--ink-secondary)", dy: -4 }}
               />
             )}
             <Tooltip
@@ -92,7 +92,7 @@ export function PesoMaturitiesChart({ months, height }: { months: readonly PesoM
                 position="top"
                 offset={4}
                 className="hidden @2xl:inline"
-                fontSize={11}
+                fontSize="0.6875rem"
                 fill="var(--ink-secondary)"
               />
             </Line>

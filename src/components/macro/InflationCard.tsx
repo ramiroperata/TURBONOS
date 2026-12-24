@@ -164,7 +164,7 @@ function InflationChart({ rows }: { rows: readonly InflationRow[] }) {
               <ReferenceLine
                 x={latest.date}
                 stroke="var(--border-strong)"
-                label={{ value: "Último dato", position: "insideTopLeft", fontSize: 11, fill: "var(--ink-secondary)" }}
+                label={{ value: "Último dato", position: "insideTopLeft", fontSize: "0.6875rem", fill: "var(--ink-secondary)" }}
               />
             )}
             <Line dataKey="core" stroke={REFERENCE_COLOR} strokeWidth={2} dot={false} isAnimationActive={false} />

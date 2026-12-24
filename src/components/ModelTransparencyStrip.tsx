@@ -22,7 +22,7 @@ function BandRow({ band }: { band: SensitivityBand }) {
   const basePos = span > 1e-12 ? ((band.base - band.low) / span) * 100 : 50;
   return (
     <div className="grid grid-cols-[minmax(0,9rem)_1fr] items-center gap-2 sm:grid-cols-[minmax(0,12rem)_1fr]">
-      <span className="truncate text-[10px] text-[var(--ink-muted)]" title={band.metricLabel}>
+      <span className="truncate text-[0.625rem] text-[var(--ink-muted)]" title={band.metricLabel}>
         {band.metricLabel ?? "Rango"}
       </span>
       <div className="space-y-0.5">
@@ -34,7 +34,7 @@ function BandRow({ band }: { band: SensitivityBand }) {
             aria-hidden
           />
         </div>
-        <div className="flex justify-between gap-2 font-mono text-[10px] tabular-nums">
+        <div className="flex justify-between gap-2 font-mono text-[0.625rem] tabular-nums">
           <span className="text-[var(--ink-secondary)]" title={band.lowLabel}>
             Bajo {formatBandValue(band.low, band.unit)}{" "}
             <span className="text-[var(--ink-muted)]">({band.lowLabel})</span>
@@ -71,16 +71,16 @@ export function ModelTransparencyStrip({
       aria-label={`Supuestos y rango: ${transparency.modelLabel}`}
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+        <span className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
           Supuestos y rango
         </span>
-        <span className="text-[10px] text-[var(--ink-muted)]">· {transparency.modelLabel}</span>
+        <span className="text-[0.625rem] text-[var(--ink-muted)]">· {transparency.modelLabel}</span>
       </div>
       <div className="flex flex-wrap gap-1">
         {transparency.assumptions.map((a) => (
           <span
             key={a}
-            className="rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-1.5 py-0.5 text-[10px] text-[var(--ink-secondary)]"
+            className="rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-1.5 py-0.5 text-[0.625rem] text-[var(--ink-secondary)]"
           >
             {a}
           </span>
@@ -92,7 +92,7 @@ export function ModelTransparencyStrip({
       {transparency.warnings.length > 0 && (
         <ul className="space-y-0.5">
           {transparency.warnings.map((w) => (
-            <li key={w} className="flex items-start gap-1 text-[10px] text-[var(--signal-warn)]">
+            <li key={w} className="flex items-start gap-1 text-[0.625rem] text-[var(--signal-warn)]">
               <AlertTriangle className="mt-px h-3 w-3 shrink-0" aria-hidden />
               {w}
             </li>

@@ -87,7 +87,7 @@ function WindowCard({
 }) {
   return (
     <div className={`${CARD} p-3.5 font-mono tabular-nums`}>
-      <div className="font-sans text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
+      <div className="font-sans text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
         {title}
       </div>
       <div className="mt-1 text-lg font-bold text-[var(--brand-accent)]">
@@ -97,7 +97,7 @@ function WindowCard({
         {formatMoney(totals.arsTotal, "ARS", false, 0)}
       </div>
       {showUsdEquivalent && (
-        <div className="mt-0.5 font-sans text-[10.5px] text-[var(--ink-secondary)]">
+        <div className="mt-0.5 font-sans text-[0.66rem] text-[var(--ink-secondary)]">
           Equiv. {totals.totalUsdEquivalent !== undefined ? formatMoney(totals.totalUsdEquivalent, "USD", false, 0) : "—"}
         </div>
       )}
@@ -161,7 +161,7 @@ export function PortfolioCashflowPanel({
             <CalendarDays className="h-4 w-4 text-[var(--brand-accent)]" />
             Mis cobros
           </h3>
-          <p className="text-[11px] text-[var(--ink-secondary)]">
+          <p className="text-[0.6875rem] text-[var(--ink-secondary)]">
             Renta y amortización de tus nominales con derecho al cobro en cada fecha de registro, en la moneda
             de pago del bono. Los montos de CER, TAMAR y dólar linked siguen el escenario.
           </p>
@@ -178,7 +178,7 @@ export function PortfolioCashflowPanel({
             />
             Equiv. USD al MEP
             {mepRate !== null && (
-              <span className="font-mono text-[10.5px] text-[var(--ink-muted)]">
+              <span className="font-mono text-[0.66rem] text-[var(--ink-muted)]">
                 (${formatNumberAR(mepRate, 2)})
               </span>
             )}
@@ -218,7 +218,7 @@ export function PortfolioCashflowPanel({
           <div
             role="tablist"
             aria-label="Moneda del gráfico"
-            className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]"
+            className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]"
           >
             {(["USD", "ARS"] as const).map((c) => (
               <button
@@ -245,10 +245,10 @@ export function PortfolioCashflowPanel({
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} margin={{ top: 8, right: 12, bottom: 4, left: 0 }}>
                 <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="label" tick={{ fill: "var(--ink-rail-muted)", fontSize: 11 }} stroke="var(--border-strong)" />
+                <XAxis dataKey="label" tick={{ fill: "var(--ink-rail-muted)", fontSize: "0.6875rem" }} stroke="var(--border-strong)" />
                 <YAxis
-                  width={64}
-                  tick={{ fill: "var(--ink-rail-muted)", fontSize: 11 }}
+                  width={70}
+                  tick={{ fill: "var(--ink-rail-muted)", fontSize: "0.6875rem" }}
                   stroke="var(--border-strong)"
                   tickFormatter={(v: number) => formatAxisCompact(v, { prefix })}
                 />
@@ -258,14 +258,14 @@ export function PortfolioCashflowPanel({
                     background: "var(--surface-elevated)",
                     border: "1px solid var(--border-hairline)",
                     borderRadius: 8,
-                    fontSize: 12,
+                    fontSize: "0.75rem",
                   }}
                   labelStyle={{ color: "var(--ink-primary)" }}
                   formatter={(val, name) => [formatMoney(Number(val), chartCurrency), name === "renta" ? "Renta" : "Amortización"]}
                 />
                 <Legend
                   formatter={(value: string) => (
-                    <span className="text-[11px] text-[var(--ink-secondary)]">
+                    <span className="text-[0.6875rem] text-[var(--ink-secondary)]">
                       {value === "renta" ? "Renta" : "Amortización"}
                     </span>
                   )}
@@ -289,9 +289,9 @@ export function PortfolioCashflowPanel({
             Cargá operaciones en la pestaña Operaciones para ver tus próximos cobros.
           </p>
         ) : (
-          <div className="max-h-[420px] overflow-auto">
+          <div className="max-h-[26.25rem] overflow-auto">
             <table className="w-full text-xs">
-              <thead className="sticky top-0 bg-[var(--surface-panel)] text-[10px] uppercase tracking-wider text-[var(--ink-rail-muted)]">
+              <thead className="sticky top-0 bg-[var(--surface-panel)] text-[0.625rem] uppercase tracking-wider text-[var(--ink-rail-muted)]">
                 <tr className="border-b border-[var(--border-hairline)]">
                   <th className="px-3 py-2 text-left font-semibold">Pago</th>
                   <th className="px-3 py-2 text-left font-semibold">Bono</th>
@@ -311,7 +311,7 @@ export function PortfolioCashflowPanel({
                       <td className="whitespace-nowrap px-3 py-2 text-[var(--ink-primary)]">
                         {formatDateAR(e.paymentDate)}
                         {e.contractualDate !== e.paymentDate && (
-                          <span className="ml-1 font-sans text-[10px] text-[var(--ink-muted)]" title={`Fecha contractual ${formatDateAR(e.contractualDate)}`}>
+                          <span className="ml-1 font-sans text-[0.625rem] text-[var(--ink-muted)]" title={`Fecha contractual ${formatDateAR(e.contractualDate)}`}>
                             (ctr. {formatDateAR(e.contractualDate)})
                           </span>
                         )}
@@ -324,7 +324,7 @@ export function PortfolioCashflowPanel({
                         >
                           {e.ticker}
                         </button>
-                        <span className="ml-1.5 font-sans text-[10.5px] text-[var(--ink-muted)]">{e.family}</span>
+                        <span className="ml-1.5 font-sans text-[0.66rem] text-[var(--ink-muted)]">{e.family}</span>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-[var(--ink-secondary)]">{formatDateAR(e.recordDate)}</td>
                       <td className="px-3 py-2 text-right text-[var(--ink-secondary)]">{formatNumberAR(e.eligibleNominals, 0)}</td>
@@ -334,7 +334,7 @@ export function PortfolioCashflowPanel({
                       <td className="px-3 py-2 font-sans">
                         <span
                           title={e.projectionDetail ? `${badge.title}. ${e.projectionDetail}` : badge.title}
-                          className={`inline-flex whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}
+                          className={`inline-flex whitespace-nowrap rounded border px-1.5 py-0.5 text-[0.625rem] font-semibold ${badge.className}`}
                         >
                           {badge.label}
                         </span>

@@ -80,7 +80,7 @@ export function VolumeView({
           <div className="overflow-x-auto lg:col-span-5">
             <table className="w-full border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[var(--border-hairline)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                <tr className="border-b border-[var(--border-hairline)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="py-2 pr-2 text-left">Familia</th>
                   <th className="py-2 px-2 text-right">Miles de M $</th>
                   <th className="py-2 px-2 text-right">Share</th>
@@ -132,7 +132,7 @@ export function VolumeView({
                       <span className="h-2.5 w-2.5 rounded-[3px] bg-[var(--ink-muted)]" />
                       AL30 (dólar)
                     </span>
-                    <div className="mt-0.5 pl-4 font-mono text-[10px] text-[var(--ink-muted)]">
+                    <div className="mt-0.5 pl-4 font-mono text-[0.625rem] text-[var(--ink-muted)]">
                       ARS {formatNumberAR(analytics.al30Breakdown.arsM / 1000, 1)} · D{" "}
                       {formatNumberAR(analytics.al30Breakdown.mepM / 1000, 1)} · C{" "}
                       {formatNumberAR(analytics.al30Breakdown.cclM / 1000, 1)}
@@ -141,7 +141,7 @@ export function VolumeView({
                   <td className="py-2 px-2 text-right font-bold text-[var(--ink-secondary)] align-top">
                     {formatNumberAR(analytics.al30TotalArsM / 1000, 0)}
                   </td>
-                  <td className="py-2 px-2 text-right text-[11px] text-[var(--ink-muted)] align-top">
+                  <td className="py-2 px-2 text-right text-[0.6875rem] text-[var(--ink-muted)] align-top">
                     {formatPct(analytics.al30ShareOfGrandTotalPct, 1)} tot.
                   </td>
                   {!familyAvgIsReference && (
@@ -156,7 +156,7 @@ export function VolumeView({
 
           {/* Gráfico de barras horizontales */}
           <div className="lg:col-span-7">
-            <div className="h-[300px] w-full">
+            <div className="h-[18.75rem] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={chartData}
@@ -166,7 +166,7 @@ export function VolumeView({
                   <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--border-hairline)" />
                   <XAxis
                     type="number"
-                    tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+                    tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
                     tickLine={false}
                     axisLine={{ stroke: "var(--border-strong)" }}
                     tickFormatter={(v: number) => formatAxisCompact(v * 1_000_000, { prefix: "$" })}
@@ -174,8 +174,8 @@ export function VolumeView({
                   <YAxis
                     type="category"
                     dataKey="label"
-                    width={120}
-                    tick={{ fontSize: 11, fill: "var(--ink-primary)", fontWeight: 500 }}
+                    width={132}
+                    tick={{ fontSize: "0.6875rem", fill: "var(--ink-primary)", fontWeight: 500 }}
                     tickLine={false}
                     axisLine={false}
                   />
@@ -204,7 +204,7 @@ export function VolumeView({
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            <p className="mt-1 text-center text-[11px] text-[var(--ink-muted)]">
+            <p className="mt-1 text-center text-[0.6875rem] text-[var(--ink-muted)]">
               Nota: AL30 se separa explícitamente porque concentra operatoria cambiaria MEP/CCL.
               {familyAvgIsReference
                 ? " La comparación contra un día normal aparece cuando haya 5 ruedas guardadas."
@@ -223,7 +223,7 @@ export function VolumeView({
           <button
             type="button"
             onClick={() => setIncludeAl30InTop((prev) => !prev)}
-            className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+            className={`rounded-md border px-2.5 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
               includeAl30InTop
                 ? "border-[var(--brand-accent)] bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
                 : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
@@ -233,9 +233,9 @@ export function VolumeView({
           </button>
         </div>
 
-        <table className="w-full min-w-[740px] border-collapse text-left text-xs">
+        <table className="w-full min-w-[46.25rem] border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+            <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
               <th className="px-4 py-2.5">Ticker</th>
               <th className="px-2 py-2.5">Familia</th>
               <th className="px-2 py-2.5 text-right">Operado ARS (M)</th>

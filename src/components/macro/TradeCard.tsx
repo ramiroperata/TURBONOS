@@ -118,7 +118,7 @@ function TradeCharts({ rows }: { rows: TradeChartRow[] }) {
           <LineChart data={rows} syncId="macro-comercio" margin={{ top: 4, right: 4, bottom: 0, left: 0 }} accessibilityLayer={false}>
             <CartesianGrid {...GRID_PROPS} />
             <XAxis {...SESSION_AXIS_PROPS} ticks={yearTicksOf(rows)} padding={{ left: 8, right: 8 }} />
-            <YAxis {...Y_AXIS_PROPS} width={52} domain={flows.domain} ticks={flows.ticks} tickFormatter={(v: number) => formatNumberAR(v, 0)} />
+            <YAxis {...Y_AXIS_PROPS} width={57} domain={flows.domain} ticks={flows.ticks} tickFormatter={(v: number) => formatNumberAR(v, 0)} />
             <Tooltip
               cursor={{ stroke: "var(--ink-secondary)", strokeDasharray: "3 3" }}
               content={({ active, payload }) => (active && payload?.[0] ? tooltip(payload[0].payload as TradeChartRow) : null)}
@@ -128,13 +128,13 @@ function TradeCharts({ rows }: { rows: TradeChartRow[] }) {
           </LineChart>
         </ResponsiveContainer>
       </ChartFrame>
-      <p className="mb-1 mt-4 text-[13px] font-medium text-[var(--ink-primary)]">Saldo</p>
+      <p className="mb-1 mt-4 text-[0.8125rem] font-medium text-[var(--ink-primary)]">Saldo</p>
       <ChartFrame className="min-h-36" label={`Saldo comercial por mes desde ${first}. En ${formatMonthLabel(last.date.slice(0, 7))}: ${usd(last.balance)}.`}>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={rows} syncId="macro-comercio" margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barCategoryGap="25%" accessibilityLayer={false}>
             <CartesianGrid {...GRID_PROPS} />
             <XAxis {...SESSION_AXIS_PROPS} ticks={yearTicksOf(rows)} />
-            <YAxis {...Y_AXIS_PROPS} width={52} domain={balance.domain} ticks={balance.ticks} tickFormatter={(v: number) => formatNumberAR(v, 0)} />
+            <YAxis {...Y_AXIS_PROPS} width={57} domain={balance.domain} ticks={balance.ticks} tickFormatter={(v: number) => formatNumberAR(v, 0)} />
             <ReferenceLine y={0} stroke="var(--border-strong)" />
             <Tooltip cursor={{ fill: "var(--surface-subtle)" }} content={() => null} />
             <Bar dataKey="balance" isAnimationActive={false}>
@@ -154,7 +154,7 @@ function RollingChart({ rows }: { rows: Array<{ date: string; total: number }> }
   const last = rows[rows.length - 1];
   return (
     <>
-      <p className="mb-1 mt-4 text-[13px] font-medium text-[var(--ink-primary)]">Saldo acumulado en 12 meses</p>
+      <p className="mb-1 mt-4 text-[0.8125rem] font-medium text-[var(--ink-primary)]">Saldo acumulado en 12 meses</p>
       <ChartFrame
         className="mb-2 min-h-40"
         label={`Saldo comercial acumulado en 12 meses, desde ${formatMonthLabel(rows[0].date.slice(0, 7))}. En ${formatMonthLabel(last.date.slice(0, 7))}: ${usd(last.total)}.`}
@@ -163,7 +163,7 @@ function RollingChart({ rows }: { rows: Array<{ date: string; total: number }> }
           <LineChart data={rows} margin={{ top: 4, right: 8, bottom: 0, left: 0 }} accessibilityLayer={false}>
             <CartesianGrid {...GRID_PROPS} />
             <XAxis {...SESSION_AXIS_PROPS} ticks={yearTicksOf(rows)} />
-            <YAxis {...Y_AXIS_PROPS} width={52} domain={axis.domain} ticks={axis.ticks} tickFormatter={(v: number) => formatNumberAR(v, 0)} />
+            <YAxis {...Y_AXIS_PROPS} width={57} domain={axis.domain} ticks={axis.ticks} tickFormatter={(v: number) => formatNumberAR(v, 0)} />
             {axis.domain[0] < 0 && <ReferenceLine y={0} stroke="var(--border-strong)" />}
             <Tooltip
               cursor={{ stroke: "var(--ink-secondary)", strokeDasharray: "3 3" }}
@@ -223,7 +223,7 @@ export function TradeMonthCard({ series, issue, className }: { series: MacroSeri
               </Insight>
             </>
           )}
-          <p className="mt-auto pt-2 text-[13px] leading-snug text-[var(--ink-secondary)]">
+          <p className="mt-auto pt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
             Es lo que se embarca y se despacha en el mes. Lo que se cobra y se paga pasa por el mercado de cambios, y puede ir a otro ritmo. En
             el saldo, el REM es la mediana de exportaciones menos la de importaciones.
           </p>

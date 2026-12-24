@@ -374,19 +374,19 @@ export function CommandPalette({
                           <span className="truncate font-mono text-xs font-semibold text-[var(--ink-primary)]">
                             {item.label}
                           </span>
-                          <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink-muted)]">
+                          <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[0.625rem] font-medium text-[var(--ink-muted)]">
                             {item.group}
                           </span>
                         </div>
                         {item.subtitle && (
-                          <div className="truncate text-[11px] text-[var(--ink-muted)]">
+                          <div className="truncate text-[0.6875rem] text-[var(--ink-muted)]">
                             {item.subtitle}
                           </div>
                         )}
                       </div>
                     </div>
                     {item.meta && (
-                      <span className="shrink-0 font-mono text-[11px] font-medium tabular-nums text-[var(--ink-secondary)]">
+                      <span className="shrink-0 font-mono text-[0.6875rem] font-medium tabular-nums text-[var(--ink-secondary)]">
                         {item.meta}
                       </span>
                     )}
@@ -397,7 +397,7 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]/60 px-4 py-2 text-[10px] text-[var(--ink-muted)]">
+        <div className="flex items-center justify-between border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]/60 px-4 py-2 text-[0.625rem] text-[var(--ink-muted)]">
           <div className="flex items-center gap-3 font-mono">
             <span>↑↓ navegar</span>
             <span>↵ abrir</span>

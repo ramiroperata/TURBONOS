@@ -31,7 +31,7 @@ const PERIODS: ReadonlyArray<{ days: number | null; label: string }> = [
 
 const CARD = "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
 const HEAD_ROW =
-  "border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]";
+  "border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]";
 
 const fmtUsd = (value: number) => formatAxisCompact(value, { prefix: "US$" });
 const plural = (n: number, one: string, many: string) => `${formatNumberAR(n, 0)} ${n === 1 ? one : many}`;
@@ -75,14 +75,14 @@ function Segmented<T>({
 function SideTotal({ label, tone, total }: { label: string; tone: string; total: InsiderSideTotal }) {
   return (
     <div className="px-4 py-3 sm:px-5">
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">{label}</div>
+      <div className="text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">{label}</div>
       <div className="mt-0.5 flex items-baseline gap-2">
         <span className="font-mono text-xl font-semibold tabular-nums" style={{ color: tone }}>
           {total.count > total.withoutUsd ? fmtUsd(total.usd) : "—"}
         </span>
         <span className="text-xs text-[var(--ink-secondary)]">{plural(total.count, "operación", "operaciones")}</span>
       </div>
-      <div className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+      <div className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
         {total.top ? `${total.top.person}: ${formatPct(total.top.sharePct, 0)} del monto` : "Sin operaciones en dólares"}
         {total.withoutUsd > 0 && ` · ${total.withoutUsd} sin sumar`}
       </div>
@@ -94,7 +94,7 @@ function SideTag({ side }: { side: InsiderSide }) {
   const isBuy = side === "COMPRA";
   return (
     <span
-      className="inline-block rounded px-1.5 py-0.5 font-sans text-[10px] font-semibold"
+      className="inline-block rounded px-1.5 py-0.5 font-sans text-[0.625rem] font-semibold"
       style={{
         color: isBuy ? "var(--signal-pos)" : "var(--signal-neg)",
         backgroundColor: isBuy ? "var(--signal-pos-soft)" : "var(--signal-neg-soft)",
@@ -118,7 +118,7 @@ function TradeRow({ trade: t }: { trade: InsiderTrade }) {
       </td>
       <td className="px-2 py-2 font-sans">
         <div className="font-medium text-[var(--ink-primary)]">{t.person}</div>
-        <div className="text-[11px] text-[var(--ink-muted)]">
+        <div className="text-[0.6875rem] text-[var(--ink-muted)]">
           {t.roles.join(" · ") || "Cargo sin dato"}
           {notes && ` · ${notes}`}
         </div>
@@ -217,7 +217,7 @@ export function InsidersView({ todayISO }: { todayISO: string }) {
             <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
               Compras y ventas de directores, ejecutivos y grandes accionistas, según los Form 4 que presentan en la SEC.
             </p>
-            <p className={`mt-1 text-[11px] ${isStale ? "text-[var(--signal-warn)]" : "text-[var(--ink-muted)]"}`}>
+            <p className={`mt-1 text-[0.6875rem] ${isStale ? "text-[var(--signal-warn)]" : "text-[var(--ink-muted)]"}`}>
               {isStale ? "Último dato guardado: " : "Leído de la SEC el "}
               {formatDateAR(data.generatedAt.slice(0, 10))} · presentados desde el {formatDateAR(data.windowStart)}
             </p>
@@ -268,11 +268,11 @@ export function InsidersView({ todayISO }: { todayISO: string }) {
                   >
                     <span className="min-w-0">
                       <span className="block font-mono font-bold text-[var(--brand-accent)]">{c.ticker}</span>
-                      <span className="block truncate text-[11px] text-[var(--ink-muted)]" title={c.company}>
+                      <span className="block truncate text-[0.6875rem] text-[var(--ink-muted)]" title={c.company}>
                         {c.company} · {plural(c.people, "persona", "personas")}
                       </span>
                     </span>
-                    <span className="space-y-1 font-mono text-[11px] tabular-nums">
+                    <span className="space-y-1 font-mono text-[0.6875rem] tabular-nums">
                       {(
                         [
                           { name: "Compras", n: c.buys, usd: c.buysUsd, color: "var(--signal-pos)" },
@@ -329,7 +329,7 @@ export function InsidersView({ todayISO }: { todayISO: string }) {
             <p className="px-4 py-6 text-xs text-[var(--ink-muted)]">Sin operaciones con este filtro.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[45rem] border-collapse text-left text-xs">
                 <thead>
                   <tr className={HEAD_ROW}>
                     <th className="px-4 py-2.5">Fecha</th>
@@ -363,7 +363,7 @@ export function InsidersView({ todayISO }: { todayISO: string }) {
         </div>
       </div>
 
-      <ul className="space-y-1 px-1 text-[11px] text-[var(--ink-muted)]">
+      <ul className="space-y-1 px-1 text-[0.6875rem] text-[var(--ink-muted)]">
         <li>
           Solo empresas que presentan Form 4 en la SEC: las que cotizan únicamente en BYMA no aparecen.
           {silent.length > 0 && ` Sin presentaciones en el período: ${silent.join(", ")}.`}

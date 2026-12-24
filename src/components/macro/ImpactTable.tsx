@@ -131,9 +131,9 @@ export function ImpactTable({ families }: { families: readonly FamilyImpact[] })
                 {isOpen &&
                   family.rows.map((row) => (
                     <tr key={row.ticker} className="bg-[var(--surface-subtle)]">
-                      <th scope="row" className="py-1 pl-[18px] pr-1 text-left align-middle font-normal">
+                      <th scope="row" className="py-1 pl-[1.125rem] pr-1 text-left align-middle font-normal">
                         <span className="block font-mono text-xs text-[var(--ink-primary)] @xl:text-[0.8125rem]">{row.ticker}</span>
-                        <span className="block text-[11px] leading-tight text-[var(--ink-secondary)]">
+                        <span className="block text-[0.6875rem] leading-tight text-[var(--ink-secondary)]">
                           <BondFacts row={row} isCer={family.id === "cer" || family.id === "dual-cer"} />
                         </span>
                       </th>

@@ -49,11 +49,28 @@
   color-scheme: dark;
 }
 
+/* Los cortes de pantalla van un 10% más arriba que los de Tailwind, igual que la letra (ver `html`, más abajo):
+ * así un diseño ancho aparece cuando de verdad entra. `sm` queda igual, porque ahí la letra no cambia. */
+@theme {
+  --breakpoint-md: 52.8rem;
+  --breakpoint-lg: 70.4rem;
+  --breakpoint-xl: 88rem;
+  --breakpoint-2xl: 105.6rem;
+}
+
 @theme inline {
   --color-background: var(--surface-canvas);
   --color-foreground: var(--ink-primary);
   --font-sans: var(--font-sans-active), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-mono-active), ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Tamaño de toda la app. Letras, espacios, tablas y gráficos se miden en rem, así que este número los agranda
+ * juntos. En el celular queda en 100%: ahí más letra son menos columnas a la vista. */
+@media (min-width: 48rem) {
+  html {
+    font-size: 110%;
+  }
 }
 
 /* Display typography */

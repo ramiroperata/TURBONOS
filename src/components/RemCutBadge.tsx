@@ -26,7 +26,7 @@ export function RemCutBadge({
       <span
         id="rem-cut-date"
         title={hint}
-        className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-secondary)]"
+        className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[0.6875rem] text-[var(--ink-secondary)]"
       >
         Corte REM {formatDateAR(surveyDate)}
       </span>
@@ -34,7 +34,7 @@ export function RemCutBadge({
         <span
           id="rem-freshness-badge"
           title={hint}
-          className="inline-flex items-center rounded-md border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--signal-warn)]"
+          className="inline-flex items-center rounded-md border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-2 py-0.5 text-[0.6875rem] font-semibold text-[var(--signal-warn)]"
         >
           {status === "STALE" ? "REM vencido" : "REM por vencer"} · {ageDays} días
         </span>

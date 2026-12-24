@@ -64,7 +64,7 @@ export function AgendaCard({
           <button
             type="button"
             onClick={onOpenImpact}
-            className="inline-flex min-h-8 cursor-pointer items-center rounded-lg border border-[var(--border-hairline)] px-2.5 text-[13px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            className="inline-flex min-h-8 cursor-pointer items-center rounded-lg border border-[var(--border-hairline)] px-2.5 text-[0.8125rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
           >
             Qué bonos mueve cada dato
           </button>
@@ -83,12 +83,12 @@ export function AgendaCard({
         <button
           type="button"
           onClick={() => setShowAll((v) => !v)}
-          className="mt-2 inline-flex min-h-8 cursor-pointer items-center self-start text-[13px] text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
+          className="mt-2 inline-flex min-h-8 cursor-pointer items-center self-start text-[0.8125rem] text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
         >
           {showAll ? "Ver sólo lo principal" : `Ver ${others} más: ${filter === "datos" ? "salarios, industria, mayoristas y otros" : filter === "deuda" ? "pagos chicos" : "datos secundarios y pagos chicos"}`}
         </button>
       )}
-      <div className="mt-auto space-y-1.5 pt-3 text-[13px] leading-snug text-[var(--ink-secondary)]">
+      <div className="mt-auto space-y-1.5 pt-3 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
         {gap && shows("licitacion") && (
           <p>
             {gap}: la próxima aparece cuando el Tesoro publica el <Source href={cronograma.sourceUrl}>cronograma</Source> nuevo o el{" "}

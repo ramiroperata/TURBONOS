@@ -197,7 +197,7 @@ const ValuationRow = memo(function ValuationRow({
       {/* Bono + Badge compacto + indicador ajuste propio */}
       <td className="py-2.5 pl-1 pr-2">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[13px] font-bold tracking-tight text-[var(--ink-primary)]">
+          <span className="font-mono text-[0.8125rem] font-bold tracking-tight text-[var(--ink-primary)]">
             {row.quoteTicker}
           </span>
           <BondTypeBadge type={row.bond.type} />
@@ -212,7 +212,7 @@ const ValuationRow = memo(function ValuationRow({
           {row.quote?.isDerived && (
             <span
               title="Precio derivado de especie D por canje"
-              className="font-mono text-[11px] font-semibold text-amber-600"
+              className="font-mono text-[0.6875rem] font-semibold text-amber-600"
             >
               ≈
             </span>
@@ -224,7 +224,7 @@ const ValuationRow = memo(function ValuationRow({
                   ? "Sin volumen ni operaciones registradas hoy: el precio puede estar desactualizado"
                   : "Sin puntas bid/ask activas en el libro"
               }
-              className="rounded border border-amber-500/40 bg-amber-500/10 px-1 py-0.5 text-[9.5px] font-semibold uppercase tracking-tight text-amber-400"
+              className="rounded border border-amber-500/40 bg-amber-500/10 px-1 py-0.5 text-[0.625rem] font-semibold uppercase tracking-tight text-amber-400"
             >
               {row.quote.stalenessReason === "no_volume_today"
                 ? "Sin rueda"
@@ -232,7 +232,7 @@ const ValuationRow = memo(function ValuationRow({
             </span>
           )}
         </div>
-        <div className="mt-0.5 max-w-[210px] truncate text-[11px] text-[var(--ink-muted)]">
+        <div className="mt-0.5 max-w-[13.125rem] truncate text-[0.6875rem] text-[var(--ink-muted)]">
           {row.bond.name}
         </div>
       </td>
@@ -243,7 +243,7 @@ const ValuationRow = memo(function ValuationRow({
           {formatDateAR(row.bond.maturityDate)}
         </div>
         <div
-          className="text-[10px] text-[var(--ink-muted)]"
+          className="text-[0.625rem] text-[var(--ink-muted)]"
           title={putHorizonNote(row, arsYieldMetric) ?? undefined}
         >
           {row.putHorizon ? "put · " : ""}
@@ -258,12 +258,12 @@ const ValuationRow = memo(function ValuationRow({
         }`}
       >
         <div className="text-xs font-semibold text-[var(--ink-primary)]">
-          <span className="mr-1 text-[10px] font-normal text-emerald-700">A</span>
+          <span className="mr-1 text-[0.625rem] font-normal text-emerald-700">A</span>
           {formatMoney(row.quote?.ask ?? null, row.displayCurrency)}
         </div>
-        <div className="flex items-center justify-end gap-1.5 text-[11px] text-[var(--ink-muted)]">
+        <div className="flex items-center justify-end gap-1.5 text-[0.6875rem] text-[var(--ink-muted)]">
           <span>
-            <span className="mr-1 text-[10px] text-rose-700">B</span>
+            <span className="mr-1 text-[0.625rem] text-rose-700">B</span>
             {formatMoney(row.quote?.bid ?? null, row.displayCurrency)}
           </span>
           {row.bidAskSpreadPct !== null && (
@@ -271,7 +271,7 @@ const ValuationRow = memo(function ValuationRow({
               className={
                 isWideSpread
                   ? "font-semibold text-amber-700"
-                  : "text-[10px] opacity-80"
+                  : "text-[0.625rem] opacity-80"
               }
             >
               ({formatPct(row.bidAskSpreadPct, 2)})
@@ -294,7 +294,7 @@ const ValuationRow = memo(function ValuationRow({
             ? formatPct(nativeYield.value, 2)
             : "—"}
         </div>
-        <div className="text-[10px] uppercase text-[var(--ink-muted)]">
+        <div className="text-[0.625rem] uppercase text-[var(--ink-muted)]">
           {nativeYield.label}
           {row.putHorizon ? " al put" : ""}
         </div>
@@ -321,7 +321,7 @@ const ValuationRow = memo(function ValuationRow({
               ? formatPct(activeEdgePct, 2, true)
               : "—"}
           </span>
-          <div className="flex items-center gap-1.5 whitespace-nowrap text-[10px] text-[var(--ink-muted)]">
+          <div className="flex items-center gap-1.5 whitespace-nowrap text-[0.625rem] text-[var(--ink-muted)]">
             {activeEdgeMoney !== null && (
               <span className="whitespace-nowrap">
                 {formatMoney(activeEdgeMoney, row.displayCurrency, true)}
@@ -571,7 +571,7 @@ function ValuationTableImpl({
             {familyFilter ? (
               onClearFamilyFilter ? (
                 <div
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--brand-accent)]/40 bg-[var(--brand-soft)] px-2.5 py-1 text-[11px]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--brand-accent)]/40 bg-[var(--brand-soft)] px-2.5 py-1 text-[0.6875rem]"
                   role="status"
                   aria-label={`Tabla filtrada por curva ${familyFilterLabel ?? familyFilter}`}
                 >
@@ -609,7 +609,7 @@ function ValuationTableImpl({
                     id={`filter-ccy-${opt.value.toLowerCase()}`}
                     type="button"
                     onClick={() => setCurrencyFilter(opt.value)}
-                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    className={`rounded-md px-2.5 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                       currencyFilter === opt.value
                         ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
                         : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
@@ -627,7 +627,7 @@ function ValuationTableImpl({
               : currencyFilter !== "ARS") &&
               onChangeUsdPriceBasis && (
                 <div
-                  className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]"
+                  className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]"
                   role="group"
                   aria-label="Base de dólar para bonos USD"
                 >
@@ -671,7 +671,7 @@ function ValuationTableImpl({
 
             {/* Selector unificado de lado operativo del screener */}
             <div
-              className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]"
+              className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]"
               role="group"
               aria-label="Lado operativo del screener"
             >
@@ -723,7 +723,7 @@ function ValuationTableImpl({
             </div>
 
             {/* Filtros ejecutables */}
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5 text-[0.6875rem]">
               <button
                 id="filter-only-executable"
                 type="button"
@@ -829,7 +829,7 @@ function ValuationTableImpl({
         </div>
 
         {/* Fila meta compacta: Spread + Perfil de Costos + Conteo */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
           <div className="flex flex-wrap items-center gap-2">
             <div
               className="inline-flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5"
@@ -848,7 +848,7 @@ function ValuationTableImpl({
                   id={`filter-spread-${opt.value === null ? "all" : String(opt.value).replace(".", "_")}`}
                   type="button"
                   onClick={() => setMaxSpreadPct(opt.value)}
-                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold cursor-pointer ${
+                  className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold cursor-pointer ${
                     maxSpreadPct === opt.value
                       ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
                       : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -885,11 +885,11 @@ function ValuationTableImpl({
         </div>
       </div>
 
-      {/* Tabla principal: 10 columnas diseñadas para entrar limpias en 1280px sin scroll horizontal */}
+      {/* Tabla principal: 10 columnas que entran sin correrse de costado desde 1366 px; hasta 1408 px, con menos aire entre ellas */}
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[920px] border-collapse text-left">
+        <table className="w-full min-w-[55rem] border-collapse text-left lg:max-xl:[&_:is(td,th)]:px-1">
           <thead>
-            <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)]/70 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+            <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)]/70 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
               <th className="w-8 py-2.5 pl-3 pr-1 text-center">
                 <span className="sr-only">Favorito</span>
                 <Star className="mx-auto h-3 w-3 opacity-40" />

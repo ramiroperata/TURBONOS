@@ -7,7 +7,7 @@ export function UstCurveNote({ ust, className = "" }: { ust: UstCurve; className
   return (
     <p
       data-testid="ust-curve-note"
-      className={`text-[11px] ${official ? "text-[var(--ink-secondary)]" : "text-[var(--signal-warn)]"} ${className}`}
+      className={`text-[0.6875rem] ${official ? "text-[var(--ink-secondary)]" : "text-[var(--signal-warn)]"} ${className}`}
     >
       {official
         ? `Curva UST: Tesoro de EE.UU., oficial al ${formatDateAR(ust.asOfDate)}.`

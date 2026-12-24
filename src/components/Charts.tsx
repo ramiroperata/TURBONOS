@@ -45,11 +45,11 @@ export function MacroCurveChart({
   const maxRate = Math.ceil(Math.max(...tamarValues, discountRateTNA) + 3);
 
   return (
-    <div className="h-[200px] w-full">
+    <div className="h-[12.5rem] w-full">
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart
           data={data}
-          margin={{ top: 10, right: 12, left: -12, bottom: 0 }}
+          margin={{ top: 10, right: 12, left: -7, bottom: 0 }}
         >
           <CartesianGrid
             strokeDasharray="3 3"
@@ -58,13 +58,13 @@ export function MacroCurveChart({
           />
           <XAxis
             dataKey="label"
-            tick={{ fontSize: 11, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+            tick={{ fontSize: "0.6875rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
             tickLine={false}
             axisLine={{ stroke: "var(--border-strong)" }}
           />
           <YAxis
             yAxisId="left"
-            tick={{ fontSize: 11, fill: "#0F766E", fontFamily: "var(--font-mono)" }}
+            tick={{ fontSize: "0.6875rem", fill: "#0F766E", fontFamily: "var(--font-mono)" }}
             tickLine={false}
             axisLine={false}
             tickFormatter={(v: number) => `${formatNumberAR(v, 1)}%`}
@@ -73,7 +73,7 @@ export function MacroCurveChart({
           <YAxis
             yAxisId="right"
             orientation="right"
-            tick={{ fontSize: 11, fill: "var(--brand-accent)", fontFamily: "var(--font-mono)" }}
+            tick={{ fontSize: "0.6875rem", fill: "var(--brand-accent)", fontFamily: "var(--font-mono)" }}
             tickLine={false}
             axisLine={false}
             tickFormatter={(v: number) => `${Math.round(v)}%`}
@@ -227,7 +227,7 @@ export function UpsideComparisonChart({
 
   if (data.length === 0) {
     return (
-      <div className="flex h-[170px] items-center justify-center text-xs text-[var(--ink-muted)]">
+      <div className="flex h-[10.625rem] items-center justify-center text-xs text-[var(--ink-muted)]">
         No hay oportunidades ejecutables (VP &gt; Ask o Bid &gt; VP) en el escenario actual.
       </div>
     );
@@ -250,7 +250,7 @@ export function UpsideComparisonChart({
           />
           <XAxis
             type="number"
-            tick={{ fontSize: 11, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+            tick={{ fontSize: "0.6875rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
             tickLine={false}
             axisLine={{ stroke: "var(--border-strong)" }}
             tickFormatter={(v: number) =>
@@ -260,9 +260,9 @@ export function UpsideComparisonChart({
           <YAxis
             type="category"
             dataKey="displayTicker"
-            width={68}
+            width={75}
             tick={{
-              fontSize: 11,
+              fontSize: "0.6875rem",
               fontWeight: 600,
               fill: "var(--ink-primary)",
               fontFamily: "var(--font-mono)",
@@ -283,7 +283,7 @@ export function UpsideComparisonChart({
                       {row.displayTicker}
                     </span>
                     <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                      className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] font-bold ${
                         row.side === "LONG"
                           ? "bg-emerald-600 text-white"
                           : "bg-rose-600 text-white"
@@ -379,7 +379,7 @@ export function BondFlowsChart({ valuation }: BondFlowsChartProps) {
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
         <span className="font-medium text-[var(--ink-secondary)]">
           Flujos Proyectados por fecha (c/ 100 VN · {currency})
         </span>
@@ -397,11 +397,11 @@ export function BondFlowsChart({ valuation }: BondFlowsChartProps) {
         </div>
       </div>
 
-      <div className="h-[175px] w-full">
+      <div className="h-[10.9375rem] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={flowData}
-            margin={{ top: 8, right: 12, left: -2, bottom: 0 }}
+            margin={{ top: 8, right: 12, left: 4, bottom: 0 }}
           >
             <CartesianGrid
               strokeDasharray="3 3"
@@ -411,7 +411,7 @@ export function BondFlowsChart({ valuation }: BondFlowsChartProps) {
             <XAxis
               dataKey="dateLabel"
               tick={{
-                fontSize: 10,
+                fontSize: "0.625rem",
                 fill: "var(--ink-secondary)",
                 fontFamily: "var(--font-mono)",
               }}
@@ -420,7 +420,7 @@ export function BondFlowsChart({ valuation }: BondFlowsChartProps) {
             />
             <YAxis
               tick={{
-                fontSize: 10,
+                fontSize: "0.625rem",
                 fill: "var(--ink-muted)",
                 fontFamily: "var(--font-mono)",
               }}
@@ -439,7 +439,7 @@ export function BondFlowsChart({ valuation }: BondFlowsChartProps) {
                       <span className="font-mono font-bold text-[var(--ink-primary)]">
                         {row.dateLabel}
                       </span>
-                      <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                      <span className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
                         {row.daysFromSettlement} d (T+1)
                       </span>
                     </div>

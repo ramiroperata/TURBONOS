@@ -21,7 +21,7 @@ export function ArsMetricToggle({
 }) {
   return (
     <div
-      className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]"
+      className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]"
       role="group"
       aria-label="Tasa en pesos: TNA, TEM o TEA"
     >

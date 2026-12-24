@@ -142,27 +142,27 @@ const QUICK_SWITCH_PAIRS: Array<{ sell: string; buy: string; label: string }> = 
 function signalBadge(signal: "CER" | "DL" | "FIXED" | "NEUTRAL") {
   if (signal === "CER") {
     return (
-      <span className="rounded bg-teal-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+      <span className="rounded bg-teal-600 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
         CER
       </span>
     );
   }
   if (signal === "DL") {
     return (
-      <span className="rounded bg-amber-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+      <span className="rounded bg-amber-600 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
         DL
       </span>
     );
   }
   if (signal === "FIXED") {
     return (
-      <span className="rounded bg-[var(--brand-accent)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--brand-ink-on)]">
+      <span className="rounded bg-[var(--brand-accent)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--brand-ink-on)]">
         FIJA
       </span>
     );
   }
   return (
-    <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--ink-muted)]">
+    <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[0.625rem] font-medium text-[var(--ink-muted)]">
       NEUTRO
     </span>
   );
@@ -304,7 +304,7 @@ export function StrategiesView({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {/* Grupo 1: Panorama */}
             <div className="flex items-center gap-1.5">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">
+              <span className="text-[0.625rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">
                 Panorama
               </span>
               <button
@@ -326,7 +326,7 @@ export function StrategiesView({
 
             {/* Grupo 2: Curvas y Arbitrajes */}
             <div className="flex flex-wrap items-center gap-1">
-              <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">
+              <span className="mr-1 text-[0.625rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">
                 Arbitrajes
               </span>
               {(
@@ -360,7 +360,7 @@ export function StrategiesView({
 
             {/* Grupo 3: Ejecución y Estructuras */}
             <div className="flex flex-wrap items-center gap-1">
-              <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">
+              <span className="mr-1 text-[0.625rem] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">
                 Ejecución
               </span>
               {(
@@ -390,7 +390,7 @@ export function StrategiesView({
             </div>
           </div>
 
-          <span className="hidden shrink-0 items-center gap-1.5 font-mono text-[11px] text-[var(--ink-muted)] 2xl:inline-flex">
+          <span className="hidden shrink-0 items-center gap-1.5 font-mono text-[0.6875rem] text-[var(--ink-muted)] 2xl:inline-flex">
             <Compass className="h-3.5 w-3.5" />
             Brecha {formatPct(analytics.currentBrechaPct, 1)} · Obj. 12m{" "}
             {formatPct(analytics.targetBrecha12mPct, 1)}
@@ -463,7 +463,7 @@ export function StrategiesView({
       {subTab === "bei" && (
         <div className="space-y-4">
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-700">
+            <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-teal-700">
               CER vs Curva Tasa Fija / Forward TAMAR
             </div>
             <p className="mt-0.5 text-sm font-semibold text-[var(--ink-primary)]">
@@ -473,7 +473,7 @@ export function StrategiesView({
           {macroPanel("inflation")}
 
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
               <span className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 Inflación implícita vs {benchmark} (%/mes promedio a su plazo)
               </span>
@@ -490,11 +490,11 @@ export function StrategiesView({
             </div>
 
             {openBeiRows.length > 0 ? (
-              <div className="h-[240px] w-full">
+              <div className="h-[15rem] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart
                     data={openBeiRows}
-                    margin={{ top: 10, right: 16, left: -10, bottom: 4 }}
+                    margin={{ top: 10, right: 16, left: -5, bottom: 4 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -504,7 +504,7 @@ export function StrategiesView({
                     <XAxis
                       dataKey="ticker"
                       tick={{
-                        fontSize: 10,
+                        fontSize: "0.625rem",
                         fill: "var(--ink-secondary)",
                         fontFamily: "var(--font-mono)",
                       }}
@@ -513,7 +513,7 @@ export function StrategiesView({
                     />
                     <YAxis
                       tick={{
-                        fontSize: 10,
+                        fontSize: "0.625rem",
                         fill: "var(--ink-muted)",
                         fontFamily: "var(--font-mono)",
                       }}
@@ -575,16 +575,16 @@ export function StrategiesView({
                 </ResponsiveContainer>
               </div>
             ) : (
-              <div className="flex h-[180px] items-center justify-center text-xs text-[var(--ink-muted)]">
+              <div className="flex h-[11.25rem] items-center justify-center text-xs text-[var(--ink-muted)]">
                 Sin cotizaciones suficientes para graficar BEI.
               </div>
             )}
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[48.75rem] border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="px-4 py-2.5">Ticker</th>
                   <th className="px-2 py-2.5 text-right">Vto.</th>
                   <th
@@ -622,7 +622,7 @@ export function StrategiesView({
                     </td>
                     <td className="px-2 py-2.5 text-right text-[var(--ink-secondary)]">
                       {formatPct(row.fixedRefTeaPct, 1)}
-                      <span className="ml-1 rounded bg-[var(--surface-muted)] px-1 py-0.5 text-[9px] text-[var(--ink-muted)]">
+                      <span className="ml-1 rounded bg-[var(--surface-muted)] px-1 py-0.5 text-[0.625rem] text-[var(--ink-muted)]">
                         {row.fixedRefSource === "fixed_curve" ? "Fija" : "TAMAR"}
                       </span>
                     </td>
@@ -647,7 +647,7 @@ export function StrategiesView({
                       {row.cerFixed ? (
                         <span
                           title="El CER que paga al vencimiento ya se publicó: es un papel a tasa fija y su implícita no dice nada de la inflación futura."
-                          className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--ink-muted)]"
+                          className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[0.625rem] font-medium text-[var(--ink-muted)]"
                         >
                           CER YA FIJO
                         </span>
@@ -667,7 +667,7 @@ export function StrategiesView({
       {subTab === "deval" && (
         <div className="space-y-4">
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">
+            <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-amber-700">
               Dólar Linked vs Curva Tasa Fija / Forward TAMAR
             </div>
             <p className="mt-0.5 text-sm font-semibold text-[var(--ink-primary)]">
@@ -677,7 +677,7 @@ export function StrategiesView({
           {macroPanel("deval")}
 
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
               <span className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 Devaluación A3500 implícita vs {benchmark} (%/mes)
               </span>
@@ -694,11 +694,11 @@ export function StrategiesView({
             </div>
 
             {analytics.devalRows.length > 0 ? (
-              <div className="h-[240px] w-full">
+              <div className="h-[15rem] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart
                     data={analytics.devalRows}
-                    margin={{ top: 10, right: 16, left: -10, bottom: 4 }}
+                    margin={{ top: 10, right: 16, left: -5, bottom: 4 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -708,7 +708,7 @@ export function StrategiesView({
                     <XAxis
                       dataKey="ticker"
                       tick={{
-                        fontSize: 10,
+                        fontSize: "0.625rem",
                         fill: "var(--ink-secondary)",
                         fontFamily: "var(--font-mono)",
                       }}
@@ -717,7 +717,7 @@ export function StrategiesView({
                     />
                     <YAxis
                       tick={{
-                        fontSize: 10,
+                        fontSize: "0.625rem",
                         fill: "var(--ink-muted)",
                         fontFamily: "var(--font-mono)",
                       }}
@@ -779,16 +779,16 @@ export function StrategiesView({
                 </ResponsiveContainer>
               </div>
             ) : (
-              <div className="flex h-[180px] items-center justify-center text-xs text-[var(--ink-muted)]">
+              <div className="flex h-[11.25rem] items-center justify-center text-xs text-[var(--ink-muted)]">
                 Sin cotizaciones Dollar Linked suficientes.
               </div>
             )}
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[48.75rem] border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="px-4 py-2.5">Ticker</th>
                   <th className="px-2 py-2.5 text-right">Vto.</th>
                   <th className="px-2 py-2.5 text-right">TIR A3500</th>
@@ -817,7 +817,7 @@ export function StrategiesView({
                     </td>
                     <td className="px-2 py-2.5 text-right text-[var(--ink-secondary)]">
                       {formatPct(row.arsRefTeaPct, 1)}
-                      <span className="ml-1 rounded bg-[var(--surface-muted)] px-1 py-0.5 text-[9px] text-[var(--ink-muted)]">
+                      <span className="ml-1 rounded bg-[var(--surface-muted)] px-1 py-0.5 text-[0.625rem] text-[var(--ink-muted)]">
                         {row.arsRefSource === "fixed_curve" ? "Fija" : "TAMAR"}
                       </span>
                     </td>
@@ -847,7 +847,7 @@ export function StrategiesView({
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-2.5">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
+                <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-emerald-700">
                   Carry Trade · Dólar de equilibrio ({fxBasisLabel})
                 </div>
                 <p className="mt-0.5 text-sm font-semibold text-[var(--ink-primary)]">
@@ -882,7 +882,7 @@ export function StrategiesView({
                         onChangeFxBasis(opt.key);
                         onChangeCustomTargetFx12m(null);
                       }}
-                      className={`rounded px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                      className={`rounded px-2.5 py-1 font-mono text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                         fxBasis === opt.key
                           ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
                           : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -898,7 +898,7 @@ export function StrategiesView({
                   id="carry-toggle-all-ars"
                   type="button"
                   onClick={() => onChangeIncludeAllArs(!includeAllArs)}
-                  className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`rounded-md border px-2.5 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                     includeAllArs
                       ? "border-[var(--brand-accent)] bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
                       : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
@@ -910,11 +910,11 @@ export function StrategiesView({
 
               {/* Stress FX 12m */}
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-[var(--ink-muted)]">Stress 12m:</span>
+                <span className="text-[0.6875rem] text-[var(--ink-muted)]">Stress 12m:</span>
                 <button
                   type="button"
                   onClick={() => onChangeCustomTargetFx12m(null)}
-                  className={`rounded px-2 py-0.5 font-mono text-[10px] cursor-pointer ${
+                  className={`rounded px-2 py-0.5 font-mono text-[0.625rem] cursor-pointer ${
                     customTargetFx12m === null
                       ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] font-semibold"
                       : "bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
@@ -936,7 +936,7 @@ export function StrategiesView({
                       key={st.pct}
                       type="button"
                       onClick={() => onChangeCustomTargetFx12m(target)}
-                      className={`rounded px-2 py-0.5 font-mono text-[10px] cursor-pointer ${
+                      className={`rounded px-2 py-0.5 font-mono text-[0.625rem] cursor-pointer ${
                         isActive
                           ? "bg-amber-600 text-white font-semibold"
                           : "bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
@@ -959,7 +959,7 @@ export function StrategiesView({
                     onChange={(val) =>
                       onChangeCustomTargetFx12m(val !== undefined ? val : null)
                     }
-                    className="px-1.5 py-0.5 text-center text-[11px] font-semibold"
+                    className="px-1.5 py-0.5 text-center text-[0.6875rem] font-semibold"
                     ariaLabel="Dólar objetivo 12 meses"
                   />
                 </div>
@@ -968,7 +968,7 @@ export function StrategiesView({
           </div>
 
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
               <span className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 Colchón contra el dólar proyectado ({fxBasisLabel})
               </span>
@@ -976,14 +976,14 @@ export function StrategiesView({
             </div>
 
             {analytics.carryRows.length > 0 ? (
-              <div className="h-[245px] w-full">
+              <div className="h-[15.3125rem] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart
                     data={analytics.carryRows.slice(0, 16).map((row) => ({
                       ...row,
                       cushionPct: (row.breakevenFx / row.projectedFxAtMaturity - 1) * 100,
                     }))}
-                    margin={{ top: 20, right: 16, left: 4, bottom: 4 }}
+                    margin={{ top: 20, right: 16, left: 10, bottom: 4 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -993,7 +993,7 @@ export function StrategiesView({
                     <XAxis
                       dataKey="ticker"
                       tick={{
-                        fontSize: 10,
+                        fontSize: "0.625rem",
                         fill: "var(--ink-secondary)",
                         fontFamily: "var(--font-mono)",
                       }}
@@ -1002,7 +1002,7 @@ export function StrategiesView({
                     />
                     <YAxis
                       tick={{
-                        fontSize: 10,
+                        fontSize: "0.625rem",
                         fill: "var(--ink-muted)",
                         fontFamily: "var(--font-mono)",
                       }}
@@ -1064,23 +1064,23 @@ export function StrategiesView({
                         dataKey="cushionPct"
                         position="top"
                         formatter={(v) => `${formatNumberAR(Number(v), 1)}%`}
-                        style={{ fontSize: 10, fill: "var(--ink-secondary)", fontFamily: "var(--font-mono)" }}
+                        style={{ fontSize: "0.625rem", fill: "var(--ink-secondary)", fontFamily: "var(--font-mono)" }}
                       />
                     </Bar>
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
             ) : (
-              <div className="flex h-[180px] items-center justify-center text-xs text-[var(--ink-muted)]">
+              <div className="flex h-[11.25rem] items-center justify-center text-xs text-[var(--ink-muted)]">
                 Sin cotizaciones suficientes para calcular carry trade.
               </div>
             )}
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <table className="w-full min-w-[900px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[56.25rem] border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="px-4 py-2.5">Ticker</th>
                   <th className="px-2 py-2.5 text-right">Vto.</th>
                   <th className="px-2 py-2.5 text-right">Días</th>
@@ -1105,7 +1105,7 @@ export function StrategiesView({
                       <span className="font-bold text-[var(--ink-primary)]">
                         {row.ticker}
                       </span>
-                      <span className="ml-1.5 rounded bg-[var(--surface-muted)] px-1 py-0.5 text-[9px] text-[var(--ink-muted)]">
+                      <span className="ml-1.5 rounded bg-[var(--surface-muted)] px-1 py-0.5 text-[0.625rem] text-[var(--ink-muted)]">
                         {row.bondType === "FIXED" ? "FIJA" : row.bondType.replace("DUAL_", "D.")}
                       </span>
                     </td>
@@ -1114,7 +1114,7 @@ export function StrategiesView({
                       {row.toPut && (
                         <span
                           title="Fecha en que el tenedor puede pedir la par más el cupón (put). Es la salida con monto cierto; el vencimiento final es posterior."
-                          className="ml-1 text-[10px] text-[var(--ink-muted)]"
+                          className="ml-1 text-[0.625rem] text-[var(--ink-muted)]"
                         >
                           put
                         </span>
@@ -1174,7 +1174,7 @@ export function StrategiesView({
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-700">
+                <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-indigo-700">
                   Arbitraje y Rotación · Ejecución Real BYMA (Bid → Ask)
                 </div>
                 <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
@@ -1196,7 +1196,7 @@ export function StrategiesView({
                         setSellTicker(pair.sell);
                         setBuyTicker(pair.buy);
                       }}
-                      className={`rounded-md border px-2 py-1 font-mono text-[10px] font-semibold transition-colors cursor-pointer ${
+                      className={`rounded-md border px-2 py-1 font-mono text-[0.625rem] font-semibold transition-colors cursor-pointer ${
                         active
                           ? "border-[var(--brand-accent)] bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
                           : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
@@ -1213,7 +1213,7 @@ export function StrategiesView({
               <div>
                 <label
                   htmlFor="switch-sell-ticker"
-                  className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-rose-700"
+                  className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wider text-rose-700"
                 >
                   Vender (@ Bid)
                 </label>
@@ -1234,7 +1234,7 @@ export function StrategiesView({
               <div>
                 <label
                   htmlFor="switch-buy-ticker"
-                  className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-emerald-700"
+                  className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wider text-emerald-700"
                 >
                   Comprar (@ Ask)
                 </label>
@@ -1255,7 +1255,7 @@ export function StrategiesView({
               <div>
                 <label
                   htmlFor="switch-nominal-vn"
-                  className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
+                  className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]"
                 >
                   Nominales a vender (VN)
                 </label>
@@ -1275,7 +1275,7 @@ export function StrategiesView({
               </div>
 
               <div>
-                <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                <span className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   Criterio de sizing
                 </span>
                 <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5">
@@ -1283,7 +1283,7 @@ export function StrategiesView({
                     id="switch-sizing-cash"
                     type="button"
                     onClick={() => setSizingMode("cash_neutral")}
-                    className={`flex-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    className={`flex-1 rounded-md px-2 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                       sizingMode === "cash_neutral"
                         ? "bg-[var(--surface-panel)] text-[var(--brand-accent)] shadow-xs"
                         : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -1295,7 +1295,7 @@ export function StrategiesView({
                     id="switch-sizing-dv01"
                     type="button"
                     onClick={() => setSizingMode("dv01_neutral")}
-                    className={`flex-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    className={`flex-1 rounded-md px-2 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                       sizingMode === "dv01_neutral"
                         ? "bg-[var(--surface-panel)] text-[var(--brand-accent)] shadow-xs"
                         : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -1307,7 +1307,7 @@ export function StrategiesView({
               </div>
 
               <div>
-                <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                <span className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   Perfil de costos
                 </span>
                 <CostProfileSelector
@@ -1343,19 +1343,19 @@ export function StrategiesView({
 
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                     Ratio de Canje
                   </div>
                   <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[var(--ink-primary)]">
                     {formatNumberAR(sim.switchRatio, 4)}x
                   </div>
-                  <div className="mt-0.5 font-mono text-[10px] text-[var(--ink-muted)]">
+                  <div className="mt-0.5 font-mono text-[0.625rem] text-[var(--ink-muted)]">
                     Comprás {formatNumberAR(sim.nominalBuyVN, 0)} VN de {sim.buyTicker}
                   </div>
                 </div>
 
                 <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                     Pickup {sim.yieldMetricLabel} (Neto / Bruto)
                   </div>
                   <div
@@ -1371,7 +1371,7 @@ export function StrategiesView({
                       ? `${sim.yieldPickupNetBps >= 0 ? "+" : ""}${Math.round(sim.yieldPickupNetBps)} pb`
                       : "Cross-FX"}
                   </div>
-                  <div className="mt-0.5 font-mono text-[10px] text-[var(--ink-muted)]">
+                  <div className="mt-0.5 font-mono text-[0.625rem] text-[var(--ink-muted)]">
                     {sim.yieldPickupGrossBps !== null
                       ? `Bruto: ${sim.yieldPickupGrossBps >= 0 ? "+" : ""}${Math.round(sim.yieldPickupGrossBps)} pb`
                       : sim.fxConversionUsed
@@ -1381,7 +1381,7 @@ export function StrategiesView({
                 </div>
 
                 <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                     Ganancia VP DCF Neta
                   </div>
                   <div
@@ -1393,13 +1393,13 @@ export function StrategiesView({
                   >
                     {formatPct(sim.netPvGainPct, 2, true)}
                   </div>
-                  <div className="mt-0.5 font-mono text-[10px] text-[var(--ink-muted)]">
+                  <div className="mt-0.5 font-mono text-[0.625rem] text-[var(--ink-muted)]">
                     {formatMoney(sim.netPvGainInBuyCurrency, sim.buyCurrency, true)}
                   </div>
                 </div>
 
                 <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                     Ticket Máx. en Punta
                   </div>
                   <div
@@ -1411,7 +1411,7 @@ export function StrategiesView({
                       ? `${formatCompactVolume(sim.maxExecutableSellVN)} VN`
                       : "Sin punta"}
                   </div>
-                  <div className="mt-0.5 font-mono text-[10px] text-[var(--ink-muted)]">
+                  <div className="mt-0.5 font-mono text-[0.625rem] text-[var(--ink-muted)]">
                     {sim.limitingLeg === "sell_bid"
                       ? `Limita Bid ${sim.sellTicker}`
                       : sim.limitingLeg === "buy_ask"
@@ -1423,7 +1423,7 @@ export function StrategiesView({
 
               <div className="grid grid-cols-2 gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-4 py-3 text-xs font-mono tabular-nums shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:grid-cols-3 lg:grid-cols-6">
                 <div>
-                  <span className="block text-[10px] font-sans uppercase text-[var(--ink-muted)]">
+                  <span className="block text-[0.625rem] font-sans uppercase text-[var(--ink-muted)]">
                     Bid Neto ({sim.sellTicker})
                   </span>
                   <strong className="text-[var(--ink-primary)]">
@@ -1431,7 +1431,7 @@ export function StrategiesView({
                   </strong>
                 </div>
                 <div>
-                  <span className="block text-[10px] font-sans uppercase text-[var(--ink-muted)]">
+                  <span className="block text-[0.625rem] font-sans uppercase text-[var(--ink-muted)]">
                     Ask Neto ({sim.buyTicker})
                   </span>
                   <strong className="text-[var(--ink-primary)]">
@@ -1439,7 +1439,7 @@ export function StrategiesView({
                   </strong>
                 </div>
                 <div>
-                  <span className="block text-[10px] font-sans uppercase text-[var(--ink-muted)]">
+                  <span className="block text-[0.625rem] font-sans uppercase text-[var(--ink-muted)]">
                     Costos totales
                   </span>
                   <strong className="text-indigo-700">
@@ -1448,7 +1448,7 @@ export function StrategiesView({
                   </strong>
                 </div>
                 <div>
-                  <span className="block text-[10px] font-sans uppercase text-[var(--ink-muted)]">
+                  <span className="block text-[0.625rem] font-sans uppercase text-[var(--ink-muted)]">
                     Cash Residual
                   </span>
                   <strong className="text-[var(--ink-primary)]">
@@ -1456,7 +1456,7 @@ export function StrategiesView({
                   </strong>
                 </div>
                 <div>
-                  <span className="block text-[10px] font-sans uppercase text-[var(--ink-muted)]">
+                  <span className="block text-[0.625rem] font-sans uppercase text-[var(--ink-muted)]">
                     Δ Mod. Duration
                   </span>
                   <strong className="text-[var(--ink-primary)]">
@@ -1466,7 +1466,7 @@ export function StrategiesView({
                   </strong>
                 </div>
                 <div>
-                  <span className="block text-[10px] font-sans uppercase text-[var(--ink-muted)]">
+                  <span className="block text-[0.625rem] font-sans uppercase text-[var(--ink-muted)]">
                     Δ Paridad
                   </span>
                   <strong className="text-[var(--ink-primary)]">
@@ -1497,16 +1497,16 @@ export function StrategiesView({
           {/* Top Switches Intra-Familia */}
           <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-2.5">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+              <h3 className="text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 Top Switches Intra-Familia (neto de comisiones · base 100k VN)
               </h3>
-              <span className="text-[10px] text-[var(--ink-muted)]">
+              <span className="text-[0.625rem] text-[var(--ink-muted)]">
                 Clic en una fila para cargarlo en el simulador
               </span>
             </div>
-            <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[48.75rem] border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="px-4 py-2">Par (Vender → Comprar)</th>
                   <th className="px-2 py-2 text-right">Ratio</th>
                   <th className="px-2 py-2 text-right">Pickup Neto</th>

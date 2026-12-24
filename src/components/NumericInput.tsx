@@ -135,7 +135,7 @@ export function NumericInput({
         className={`${widthClass} rounded-md border font-mono tabular-nums transition-colors focus:outline-none focus:ring-2 placeholder:text-[var(--ink-muted)] ${toneClass} ${paddingClass} ${className}`}
       />
       {suffix && (
-        <span className="pointer-events-none absolute right-2 font-mono text-[11px] text-[var(--ink-muted)]">
+        <span className="pointer-events-none absolute right-2 font-mono text-[0.6875rem] text-[var(--ink-muted)]">
           {suffix}
         </span>
       )}

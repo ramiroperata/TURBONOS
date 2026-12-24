@@ -16,8 +16,8 @@ interface Box {
 }
 
 const SIDES: LabelSide[] = ["top", "bottom", "right", "left"];
-const CHAR_PX = 6;
-const HEIGHT_PX = 11;
+const CHAR_PX = 6.6;
+const HEIGHT_PX = 12;
 const DOT_PX = 7;
 const GAP_PX = 4;
 
