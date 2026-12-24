@@ -52,6 +52,12 @@ describe("Pagos en el calendario", () => {
     expect(dicp.confirmationNote).toContain("31/12/2026");
   });
 
+  it("los cupones de AO27 no van como confirmados: el catálogo no tiene la fecha de la resolución", () => {
+    const ao27 = events.filter((e) => e.category === "PAGOS" && e.tickers?.includes("AO27"));
+    expect(ao27.length).toBeGreaterThan(0);
+    for (const e of ao27) expect(e.confirmation, e.id).not.toBe("CONFIRMADO");
+  });
+
   it("las ONs llevan renta, capital y registro de cada una", () => {
     const on = events.filter((e) => e.subcategory === "Pagos de ONs");
     expect(on.length).toBeGreaterThan(20);

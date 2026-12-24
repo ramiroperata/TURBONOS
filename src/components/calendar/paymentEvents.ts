@@ -59,6 +59,12 @@ function paymentScores({ payer, amountM }: PaymentGroup): ImpactScores {
   return (amountM ?? 0) >= BIG_ARS_M ? score(2, 1, 3, 1, 3) : score(2, 0, 1, 0, 2);
 }
 
+/**
+ * Sus resoluciones fijan cada cupón en una fecha puntual, en general el último hábil del mes, y el
+ * catálogo los tiene el 29 o a fin de mes. Hasta corregir el catálogo, no van como confirmados.
+ */
+const COUPON_DATE_IN_DOUBT = ["AO27", "AO28", "AO29"];
+
 /** El día de cobro se puede correr si en el medio hay un día que todavía no se sabe si es hábil. */
 function dateFirmness(contractual: string, paid: string, added: NewHolidays): { confirmation: Confirmation; confirmationNote?: string } {
   const unknown = dayRange(contractual, paid).filter((day) => {
@@ -102,6 +108,7 @@ function treasuryEvents({ valuations, catalog, range, added, todayISO }: Payment
       const record = computeFlowRecordDates(p.contractualDate, bonds.get(p.ticker)).recordDate;
       byRecord.set(record, [...(byRecord.get(record) ?? []), p]);
     }
+    const inDoubt = group.payments.map((p) => p.ticker).filter((t) => COUPON_DATE_IN_DOUBT.includes(t));
     return makeEvent(
       {
         scores: paymentScores(group),
@@ -126,6 +133,9 @@ function treasuryEvents({ valuations, catalog, range, added, todayISO }: Payment
         time: null,
         tickers: group.payments.map((p) => p.ticker),
         ...dateFirmness(contractual[0], group.date, added),
+        ...(inDoubt.length > 0
+          ? { confirmation: "TENTATIVO" as const, confirmationNote: `La resolución de ${listText(inDoubt)} fija el pago, en general, el último hábil del mes. El catálogo usa otra fecha y puede diferir en un día.` }
+          : {}),
         facts: [
           { label: "Fecha contractual", value: contractual.map(formatDateAR).join(", ") },
           { label: "Fecha de registro", value: records.map(formatDateAR).join(", ") },
