@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import close from "./fixtures/close_2026-12-18.json";
 import { ELECTION } from "@/data/macro/election";
 import { readElection } from "@/engine/macro/election";
-import { buildBondRows, previousClose, withPaidCoupons, type BondRowId } from "@/engine/macro/marketBonds";
+import { buildBondRows, sessionFactor, withPaidCoupons, type BondRowId } from "@/engine/macro/marketBonds";
 import { usdYieldAtDate } from "@/engine/relativeValueEngine";
 import { valuateCatalog } from "@/engine/dcfEngine";
 import { subArgSessions } from "@/lib/calendarAR";
@@ -32,6 +32,7 @@ function inputFor(prices: Record<string, number>, edits: Record<string, Partial<
     quality,
     rem: FAIR_REM,
     scenario,
+    mepPctChange: 0,
     history: {},
     valuations: valuateCatalog({
       catalog: CATALOG, rem: FAIR_REM, globalScenario: scenario, overridesByTicker: {}, quotes, priceMode: "mid",
@@ -46,13 +47,13 @@ const row = (id: BondRowId, input = base) => rowsOf(input).get(id)!;
 const stored = (date: string, price: number, yieldPct: number | null = null): HistoricalPoint => ({ date, price, yieldPct, spreadVsCurveBps: null, volumeArsM: null, isReal: true });
 
 describe("qué bonos van", () => {
-  it("los extremos de la tasa fija, un CER de cada lado del voto, dos Globales y la forward", () => {
+  it("los extremos de la tasa fija, un CER de cada lado del voto, AL30, GD35 y la forward", () => {
     expect([...rows.values()].map((r) => [r.id, r.label])).toEqual([
       ["fija-corta", "S29E7"],
       ["fija-larga", "S31G7"],
       ["cer-corto", "TZXS7"],
       ["cer-largo", "TZXD7"],
-      ["gd30", "GD30"],
+      ["al30", "AL30"],
       ["gd35", "GD35"],
       ["forward-eleccion", "AO27 a AO28"],
     ]);
@@ -94,19 +95,19 @@ describe("tasa de cada bono", () => {
     const published: Array<[BondRowId, number]> = [
       ["fija-corta", tables.fixed.S29E7[1]],
       ["fija-larga", tables.fixed.S31G7[1]],
-      ["gd30", tables.usd.GD30[1]],
+      ["al30", tables.usd.AL30[1]],
       ["gd35", tables.usd.GD35[1]],
     ];
     for (const [id, theirs] of published) expect(Math.abs(at.get(id)!.numbers.value! - theirs) * 100, id).toBeLessThan(1);
   });
 
-  it("los Globales van en MEP aunque la app esté mirando el cable, con la misma TIR que Monitoreo en MEP", () => {
-    const moved = inputFor({ ...mids, GD30C: mids.GD30C * 0.95 });
+  it("los que están en dólares van en MEP aunque la app esté mirando el cable, con la misma TIR que Monitoreo en MEP", () => {
+    const moved = inputFor({ ...mids, GD35C: mids.GD35C * 0.95 });
     const mep = valuateCatalog({
-      catalog: [bondOf("GD30")], rem: base.rem, globalScenario: base.scenario, overridesByTicker: {}, quotes: moved.quotes, priceMode: "mid",
+      catalog: [bondOf("GD35")], rem: base.rem, globalScenario: base.scenario, overridesByTicker: {}, quotes: moved.quotes, priceMode: "mid",
       valuationDateISO: FAIR_DATE, usdPriceBasis: "mep",
     })[0];
-    expect(row("gd30", moved).numbers.value).toBeCloseTo(mep.impliedTEA!, 6);
+    expect(row("gd35", moved).numbers.value).toBeCloseTo(mep.impliedTEA!, 6);
   });
 
   it("la forward es la del panel de la elección", () => {
@@ -116,14 +117,16 @@ describe("tasa de cada bono", () => {
   });
 
   it("un precio que no sirve para la curva no se muestra", () => {
-    const wide = inputFor(mids, { GD30D: { bid: mids.GD30D * 0.8, ask: mids.GD30D * 1.2 } });
-    expect(row("gd30", wide)).toMatchObject({ value: null, when: "Sin dato" });
-    expect(row("gd30", { ...wide, history: { GD30: [stored("2026-12-21", 54.87)] } })).toMatchObject({ when: "21/12" });
+    const wide = inputFor(mids, { GD35D: { bid: mids.GD35D * 0.8, ask: mids.GD35D * 1.2 } });
+    expect(row("gd35", wide)).toMatchObject({ value: null, when: "Sin dato" });
+    expect(row("gd35", { ...wide, history: { GD35: [stored("2026-12-21", 72.64)] } })).toMatchObject({ when: "21/12" });
   });
 });
 
 describe("cambio de la rueda", () => {
   const previousISO = subArgSessions(FAIR_DATE, 1);
+  /** El mercado sin arbitrajes trae las especies en dólares: acá van también en pesos, a 1.660 por dólar. */
+  const both = { ...mids, ...Object.fromEntries(["AO27", "AO28", "GD35"].map((tk) => [tk, mids[`${tk}D`] * 1660])) };
 
   it("mide el cierre anterior con la liquidación de su rueda: si la tasa no cambia, no hay cambio aunque el precio suba", () => {
     // Las Lecaps valen lo que descuenta la misma tasa un día antes, así que hoy cotizan más caras.
@@ -134,26 +137,44 @@ describe("cambio de la rueda", () => {
     expect(Math.abs(row("fija-larga").numbers.moves[1]!)).toBeGreaterThan(0.5);
   });
 
-  it("en los Globales es la TIR de ahora menos la del cierre anterior, en puntos básicos", () => {
-    const up = inputFor(mids, { GD30D: { pctChange: 1 } });
-    const before = usdYieldAtDate(bondOf("GD30"), previousISO, mids.GD30D / 1.01)!;
-    const { numbers, moves } = row("gd30", up);
+  it("en dólares, lo que se movió sale de la especie en pesos y del MEP", () => {
+    // El bono sube 3% en pesos y el MEP, 2%: en dólares subió 0,98%.
+    const up = { ...inputFor(both, { GD35: { pctChange: 3 } }), mepPctChange: 2 };
+    const before = usdYieldAtDate(bondOf("GD35"), previousISO, mids.GD35D / (1.03 / 1.02))!;
+    const { numbers, moves } = row("gd35", up);
     expect(numbers.moves[1]).toBeCloseTo((numbers.value! - before) * 100, 6);
     expect(plain(moves[1]!.text)).toBe(`-${Math.abs(Math.round(numbers.moves[1]!))} pb`);
   });
 
+  it("si la especie en pesos no operó o no hay MEP, sale de la propia", () => {
+    const before = usdYieldAtDate(bondOf("GD35"), previousISO, mids.GD35D / 1.01)!;
+    const own = { GD35D: { pctChange: 1 }, GD35: { pctChange: 3, volume: 0 } };
+    const idle = row("gd35", inputFor(both, own)).numbers;
+    expect(idle.moves[1]).toBeCloseTo((idle.value! - before) * 100, 6);
+    const noMep = row("gd35", { ...inputFor(both, { GD35D: { pctChange: 1 }, GD35: { pctChange: 3 } }), mepPctChange: null }).numbers;
+    expect(noMep.moves[1]).toBeCloseTo((noMep.value! - before) * 100, 6);
+  });
+
+  it("con puntas anchas no aparece un salto: el GD30 del 23/12/2026, 55 y 56 contra 54,81 de ayer", () => {
+    // El último pegó en la punta vendedora: la especie D informa +2,17%, y en pesos el bono casi no se movió.
+    const wide = { bid: 55, ask: 56, last: 56, mid: 55.5, pctChange: 2.17 };
+    const day = inputFor({ ...both, GD35D: 55.5 }, { GD35D: wide, GD35: { pctChange: -0.11 } });
+    expect(Math.abs(row("gd35", { ...day, mepPctChange: -0.23 }).numbers.moves[1]!)).toBeLessThan(10);
+  });
+
   it("en la forward se mueven los dos bonos: si sube el largo, baja", () => {
     const flat = row("forward-eleccion").numbers.moves[1]!;
-    expect(row("forward-eleccion", inputFor(mids, { AO28D: { pctChange: 1 } })).numbers.moves[1]!).toBeLessThan(flat - 50);
-    expect(row("forward-eleccion", inputFor(mids, { AO27D: { pctChange: 1 } })).numbers.moves[1]!).toBeGreaterThan(flat + 50);
+    expect(row("forward-eleccion", inputFor(both, { AO28: { pctChange: 1 } })).numbers.moves[1]!).toBeLessThan(flat - 50);
+    expect(row("forward-eleccion", inputFor(both, { AO27: { pctChange: 1 } })).numbers.moves[1]!).toBeGreaterThan(flat + 50);
   });
 
   it("sin operar en la rueda no hay cambio: la variación que informan es la de otro día", () => {
-    expect(previousClose({ last: 100, volume: 0, pctChange: 2 } as MarketQuote)).toBeNull();
-    expect(previousClose({ last: 100, volume: 5, pctChange: null } as MarketQuote)).toBeNull();
-    expect(previousClose({ last: 102, volume: 5, pctChange: 2 } as MarketQuote)).toBeCloseTo(100, 10);
-    const idle = inputFor(mids, { GD30D: { volume: 0, pctChange: 2 }, AO28D: { volume: 0, pctChange: 2 } });
-    expect([row("gd30", idle).moves[1], row("forward-eleccion", idle).moves[1]]).toEqual([null, null]);
+    expect(sessionFactor({ volume: 0, pctChange: 2 } as MarketQuote)).toBeNull();
+    expect(sessionFactor({ volume: 5, pctChange: null } as MarketQuote)).toBeNull();
+    expect(sessionFactor({ volume: 5, pctChange: 2 } as MarketQuote)).toBeCloseTo(1.02, 10);
+    const stale = { volume: 0, pctChange: 2 };
+    const idle = inputFor(both, { S31G7: stale, GD35: stale, GD35D: stale, AO28: stale, AO28D: stale });
+    expect([row("fija-larga", idle).moves[1], row("gd35", idle).moves[1], row("forward-eleccion", idle).moves[1]]).toEqual([null, null, null]);
   });
 });
 
@@ -173,12 +194,12 @@ describe("cambios con lo guardado", () => {
     expect(row("cer-corto", { ...base, history }).points).toHaveLength(1);
   });
 
-  it("en los Globales vuelve a medir la TIR desde el precio, y con un año da rango", () => {
+  it("en dólares vuelve a medir la TIR desde el precio, y con un año da rango", () => {
     const dates = Array.from({ length: 230 }, (_, i) => subArgSessions(FAIR_DATE, 230 - i));
-    const gd30 = row("gd30", { ...base, history: { GD30: dates.map((d, i) => stored(d, 60 + (i % 7))) } });
-    expect(gd30.points).toHaveLength(231);
-    expect(gd30.points[3][1]).toBeCloseTo(usdYieldAtDate(bondOf("GD30"), dates[3], 63)!, 8);
-    expect(gd30.range).not.toBeNull();
+    const gd35 = row("gd35", { ...base, history: { GD35: dates.map((d, i) => stored(d, 60 + (i % 7))) } });
+    expect(gd35.points).toHaveLength(231);
+    expect(gd35.points[3][1]).toBeCloseTo(usdYieldAtDate(bondOf("GD35"), dates[3], 63)!, 8);
+    expect(gd35.range).not.toBeNull();
   });
 });
 

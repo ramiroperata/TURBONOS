@@ -35,7 +35,7 @@ Ver el plan evolutivo completo en [`ROADMAP.md`](./ROADMAP.md).
   - **Límites:** las puntas son las de hoy (las históricas eran más anchas) y no se descuenta el alquiler de títulos en las posiciones con venta en corto.
 - **Endpoints livianos cacheados:**
   - `GET /api/prices` (`revalidate = 15`): consulta `https://data912.com/live/arg_bonds` y `arg_notes`, normalizando a `{ source: "data912", updatedAt, quotes }` (incluye `pctChange`, `operationsCount` y protección ante libro cruzado o puntas sueltas al cierre).
-  - `GET /api/macro` (`revalidate = 300`; caché por serie: A3500 15 min, CER y TAMAR 12 h): consulta series históricas y forward en `https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/{30,44,5}`:
+  - `GET /api/macro` (`revalidate = 300`; caché por serie: A3500 y TAMAR 15 min, CER 12 h): consulta series históricas y forward en `https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/{30,44,5}`:
     - **CER (30):** mapa `cerByDate` (últimos ~45 días + forward ya publicado hasta el día 15 del mes siguiente) + lag oficial de publicación (~45 días).
     - **TAMAR TNA (44):** histórico diario desde 2026-01-01 para recalcular dinámicamente el promedio aritmético real de todos los TAMAR y Duales.
     - **A3500 (5):** cotización mayorista de referencia con ancla independiente.

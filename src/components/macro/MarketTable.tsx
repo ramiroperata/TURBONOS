@@ -27,7 +27,7 @@ const ROW_CARD: Record<MarketRowId | BondRowId | GlobalRowId, string> = {
   "fija-larga": "macro-empate-inflacion",
   "cer-corto": "macro-empate-inflacion",
   "cer-largo": "macro-eleccion-tramos",
-  gd30: "macro-riesgo",
+  al30: "macro-riesgo",
   gd35: "macro-riesgo",
   "forward-eleccion": "macro-eleccion-tramos",
   riesgo: "macro-riesgo",

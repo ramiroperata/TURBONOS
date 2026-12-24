@@ -386,9 +386,10 @@ function MacroBoard({
         quality: bondMarket.quality,
         rem: bondMarket.rem,
         scenario: impactContext.globalScenario,
+        mepPctChange: fx.mepPctChange,
         history: bondHistory,
       }),
-    [todayISO, session, priceSession.open, bondValuations, bondMarket, impactContext, bondHistory]
+    [todayISO, session, priceSession.open, bondValuations, bondMarket, impactContext, fx.mepPctChange, bondHistory]
   );
   // A la mañana todavía se operó poco de todo.
   const sessionElapsed = bondMarket.updatedAt ? getSessionElapsedAR(new Date(bondMarket.updatedAt)) : 1;
