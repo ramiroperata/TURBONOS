@@ -21,10 +21,10 @@ import type {
 
 /**
  * Los bonos de la tabla de mercado: los dos extremos de la curva en pesos, un CER de cada lado del
- * voto, dos Globales y lo que paga cruzar la elección. En tasa, porque el precio de una Lecap sube
+ * voto, el Bonar y el Global más seguidos y lo que paga cruzar la elección. En tasa, porque el precio de una Lecap sube
  * todos los días aunque el mercado no se mueva.
  */
-export type BondRowId = "fija-corta" | "fija-larga" | "cer-corto" | "cer-largo" | "gd30" | "gd35" | "forward-eleccion";
+export type BondRowId = "fija-corta" | "fija-larga" | "cer-corto" | "cer-largo" | "al30" | "gd35" | "forward-eleccion";
 
 /** Lleva la unidad de cada tasa, para no repetirla en los renglones. */
 export const BOND_GROUP = "Bonos: fija en TEM, CER en TEA real, dólares en TIR MEP";
@@ -49,10 +49,10 @@ interface Reading {
   closes: MacroPoint[];
 }
 
-/** El cierre de la rueda anterior, que los precios informan como variación. */
-export function previousClose(quote: MarketQuote | undefined): number | null {
-  if (!quote?.volume || !quote.last || quote.pctChange == null || quote.pctChange <= -100) return null;
-  return quote.last / (1 + quote.pctChange / 100);
+/** Por cuánto se multiplicó el precio en la rueda. null si no operó: la variación que informan es la de otro día. */
+export function sessionFactor(quote: MarketQuote | undefined): number | null {
+  if (!quote?.volume || quote.pctChange == null || quote.pctChange <= -100) return null;
+  return 1 + quote.pctChange / 100;
 }
 
 /**
@@ -82,10 +82,12 @@ export function buildBondRows(input: {
   quality: Readonly<Record<string, QuoteQuality>>;
   rem: RemDefaults;
   scenario: ScenarioAssumptions;
+  /** Variación del MEP en la rueda, en %. null si todavía no hay. */
+  mepPctChange: number | null;
   /** Cierres guardados de cada bono. Los de los que están en dólares son en MEP. */
   history: Readonly<Record<string, readonly HistoricalPoint[]>>;
 }): BondRow[] {
-  const { todayISO, session, valuations, quotes, quality, rem, scenario, history } = input;
+  const { todayISO, session, valuations, quotes, quality, rem, scenario, mepPctChange, history } = input;
   const previousISO = subArgSessions(session.date, 1);
   const stored = (ticker: string) => (history[ticker] ?? []).filter((p) => p.isReal !== false && p.date < session.date);
 
@@ -104,9 +106,22 @@ export function buildBondRows(input: {
     return [short, long === short ? null : long];
   };
 
+  /**
+   * El precio de la rueda anterior: el de ahora, llevado para atrás con lo que se movió. Así los dos se
+   * miden igual. Contra el último operado de ayer, unas puntas anchas al cierre parecían un salto (GD30
+   * el 23/12/2026: 55 y 56, 75 pb que no existieron).
+   */
+  const before = (price: number | null, factor: number | null) => (price === null || factor === null ? null : price / factor);
+  const mepFactor = mepPctChange === null || mepPctChange <= -100 ? null : 1 + mepPctChange / 100;
+  /** En dólares, lo que se movió sale de la especie en pesos, que opera más, y del MEP. Sin ellos, de la propia. */
+  const dollarFactor = (bond: BondCatalogItem) => {
+    const inPesos = sessionFactor(quotes[bond.ticker]);
+    return inPesos !== null && mepFactor !== null ? inPesos / mepFactor : sessionFactor(quotes[bond.tickerMEP ?? ""]);
+  };
+
   const pesos = (v: BondValuation): Reading => {
-    const { bond, quote } = v;
-    const close = previousClose(quote ?? undefined);
+    const { bond } = v;
+    const close = before(v.marketPrice, sessionFactor(v.quote ?? undefined));
     const usable = !v.isAnomalousQuote && !v.quoteQuality?.excludedFromCurve;
     return {
       now: usable ? getPrimaryYieldForBond(v) : null,
@@ -135,9 +150,10 @@ export function buildBondRows(input: {
   // Lo guardado se vuelve a medir desde el precio: antes del 10/7/2026 está el precio y no la TIR.
   const dollars = (bond: BondCatalogItem): Reading => {
     const rate = (date: string, price: number | null) => (price === null ? null : usdYieldAtDate(bond, date, price));
+    const price = midOf(bond.tickerMEP);
     return {
-      now: rate(session.date, midOf(bond.tickerMEP)),
-      before: rate(previousISO, previousClose(quotes[bond.tickerMEP ?? ""])),
+      now: rate(session.date, price),
+      before: rate(previousISO, before(price, dollarFactor(bond))),
       closes: stored(bond.ticker).flatMap((p) => point(p.date, rate(p.date, p.price))),
     };
   };
@@ -154,9 +170,10 @@ export function buildBondRows(input: {
       });
       return nodes.length === legs.length ? forwardRates(nodes)[1] : null;
     };
+    const prices = legs.map((b) => midOf(b.tickerMEP));
     return {
-      now: rate(session.date, legs.map((b) => midOf(b.tickerMEP))),
-      before: rate(previousISO, legs.map((b) => previousClose(quotes[b.tickerMEP ?? ""]))),
+      now: rate(session.date, prices),
+      before: rate(previousISO, legs.map((b, i) => before(prices[i], dollarFactor(b)))),
       closes: past.short.flatMap((p) => point(p.date, rate(p.date, [p.price, past.long.get(p.date)]))),
     };
   };
@@ -181,7 +198,6 @@ export function buildBondRows(input: {
   const vote = aroundVote(cer);
   const [fixedShort, fixedLong] = ends(zeros("FIXED"));
   const [cerShort, cerLong] = voted ? ends(cer) : [vote.before, vote.crossing];
-  const global = (ticker: string) => valuations.find((v) => v.bond.ticker === ticker)?.bond;
   const bonares = aroundVote(
     valuations
       .filter((v) => isBulletBonar(v.bond))
@@ -189,17 +205,17 @@ export function buildBondRows(input: {
       .sort((a, b) => a.date.localeCompare(b.date))
   );
   const pesoRow = (id: BondRowId, pick: { v: BondValuation } | null, note: string) => (pick ? [row(id, pick.v.bond.ticker, note, pesos(pick.v))] : []);
-  const globalRow = (id: BondRowId, ticker: string) => {
-    const bond = global(ticker);
-    return bond ? [row(id, ticker, "Global", dollars(bond))] : [];
+  const dollarRow = (id: BondRowId, ticker: string, note: string) => {
+    const bond = valuations.find((v) => v.bond.ticker === ticker)?.bond;
+    return bond ? [row(id, ticker, note, dollars(bond))] : [];
   };
   return [
     ...pesoRow("fija-corta", fixedShort, "Fija corta"),
     ...pesoRow("fija-larga", fixedLong, "Fija larga"),
     ...pesoRow("cer-corto", cerShort, voted ? "CER corto" : "CER antes del voto"),
     ...pesoRow("cer-largo", cerLong, voted ? "CER largo" : "CER después del voto"),
-    ...globalRow("gd30", "GD30"),
-    ...globalRow("gd35", "GD35"),
+    ...dollarRow("al30", "AL30", "Bonar"),
+    ...dollarRow("gd35", "GD35", "Global"),
     ...(!voted && bonares.before && bonares.crossing
       ? [
           row(

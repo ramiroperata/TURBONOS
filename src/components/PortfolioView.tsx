@@ -65,6 +65,8 @@ interface PortfolioViewProps {
   onRemoveTrade: (id: string) => void;
   onOpenSettings?: () => void;
   onSelectBond: (ticker: string) => void;
+  /** En Macro: cuánto mueve cada dato a los bonos y a esta cartera. */
+  onOpenImpact: () => void;
 }
 
 type PortfolioTab = "summary" | "cashflows" | "trades" | "risk";
@@ -96,6 +98,7 @@ export function PortfolioView({
   onRemoveTrade,
   onOpenSettings,
   onSelectBond,
+  onOpenImpact,
 }: PortfolioViewProps) {
   const [activeTab, setActiveTab] = useState<PortfolioTab>("summary");
 
@@ -910,7 +913,10 @@ export function PortfolioView({
               Estrés de escenarios sobre la cartera real
             </h3>
             <p className="mb-3 text-[11px] text-[var(--ink-secondary)]">
-              Revaluación flujo por flujo de cada tenencia frente a shocks macro típicos de Argentina.
+              Revaluación flujo por flujo de cada tenencia frente a shocks macro típicos de Argentina.{" "}
+              <button type="button" onClick={onOpenImpact} className="cursor-pointer underline underline-offset-4 hover:text-[var(--ink-primary)]">
+                Con tus propios movimientos, en Macro
+              </button>
             </p>
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
               <div className="h-[220px] xl:col-span-5">

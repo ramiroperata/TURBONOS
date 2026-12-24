@@ -14,10 +14,10 @@ export const BCRA_SERIES = {
   A3500: 5,
 } as const;
 
-/** Caché de CER y TAMAR en el servidor (12 h). */
+/** Caché del CER en el servidor (12 h): se publica un mes entero junto. */
 export const BCRA_REVALIDATE_SEC = 43_200;
-/** El A3500 se publica a la tarde de cada día hábil: 15 min para no arrastrar el dato anterior. */
-export const A3500_REVALIDATE_SEC = 900;
+/** El A3500 y la TAMAR salen cada día hábil: 15 min para no arrastrar el dato anterior. */
+export const BCRA_DAILY_REVALIDATE_SEC = 900;
 
 export type BcraSeriesId = (typeof BCRA_SERIES)[keyof typeof BCRA_SERIES];
 

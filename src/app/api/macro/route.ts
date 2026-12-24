@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { fetchLiveMacro } from "@/lib/bcraMacro";
 import { withRateLimit } from "@/lib/rateLimit";
 
-// 5 minutos: el A3500 cambia a la tarde. CER y TAMAR siguen con 12 h en su propia consulta
-// al BCRA (ver bcraMacro.ts), así que esto no suma pedidos por esas series.
+// 5 minutos. Cada serie tiene su propia caché en la consulta al BCRA (ver bcraMacro.ts): 15 minutos el
+// A3500 y la TAMAR, que salen cada día hábil, y 12 horas el CER.
 export const revalidate = 300;
 
 async function handleGet() {

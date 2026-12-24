@@ -109,6 +109,17 @@ describe("antes y después de la elección, con los cierres del 18/12/2026", () 
     expect(ends("cable")).toEqual([null, null, null]);
   });
 
+  it("cada tramo dice cuántos días mide: no todos miden el mismo plazo", () => {
+    const days = (id: ElectionMarketId) => market(id).crossing!.days;
+    expect({ futuros: days("futuros"), cer: days("cer"), linked: days("linked"), mep: days("mep") }).toEqual({ futuros: 61, cer: 76, linked: 153, mep: 368 });
+    for (const id of ["futuros", "cer", "linked", "mep"] as const) {
+      const { from, to, days: crossing } = market(id).crossing!;
+      expect(crossing, id).toBe(diffCalendarDays(from!.date, to.date));
+    }
+    // El primero arranca en la liquidación.
+    expect(market("cer").before!.days).toBe(diffCalendarDays(SETTLEMENT, market("cer").before!.to.date));
+  });
+
   it("los CER y los dólar linked dan la forward que sale de las tasas que publica 1816", () => {
     const byPublished = (table: Table, short: string, long: string) => {
       const days = (tk: string) => diffCalendarDays(SETTLEMENT, catalog.find((b) => b.ticker === tk)!.maturityDate);

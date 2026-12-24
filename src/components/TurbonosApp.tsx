@@ -464,8 +464,8 @@ export function TurbonosApp({
         if (v && validViews.includes(v as WorkspaceView)) {
           setWorkspaceView(v as WorkspaceView);
         }
-        const topic = v === "MACRO" ? topicFromUrl(params) : null;
-        setMacroPlace(topic && { topic, cardId: null, nonce: Date.now() });
+        const place = v === "MACRO" ? topicFromUrl(params) : null;
+        setMacroPlace(place && { topic: place.topic, cardId: place.card, nonce: Date.now() });
         setIsMacroDesk(v === "MACRO" && isDeskUrl(params));
         if (fam && NAV_TABS.some((t) => t.key === fam)) {
           setActiveTab(fam as AppTab);
@@ -2022,6 +2022,10 @@ export function TurbonosApp({
               onRemoveTrade={handleRemovePortfolioTrade}
               onOpenSettings={() => setIsSettingsOpen(true)}
               onSelectBond={setSelectedTicker}
+              onOpenImpact={() => {
+                navigateTo("MACRO");
+                openMacroTopic("bonos", "macro-mi-cartera");
+              }}
             />
           ) : workspaceView === "MACRO" ? (
             <MacroView

@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import remDefaults from "@/data/rem_defaults.json";
 import { MACRO_CATALOG, type MacroSeriesId } from "@/data/macro/catalog";
-import { buildInflationPath, compareFuturesWithBand, createBandProjector } from "@/engine/macro/bandProjection";
+import { buildInflationPath } from "@/engine/macro/bandProjection";
 import { readCaucion } from "@/engine/macro/caucionQuote";
+import { buildDeskMarket, buildEconomyRows } from "@/engine/macro/desk";
 import { buildExpectations } from "@/engine/macro/expectations";
 import { buildFxGaps } from "@/engine/macro/fxGaps";
+import { readNetReserves } from "@/engine/macro/netReserves";
 import { buildMarketRows, OVERVIEW_SERIES } from "@/engine/macro/overview";
-import { buildPanels } from "@/engine/macro/panels";
 import { changeOverSessions, sessionChanges } from "@/engine/macro/points";
 import { expectedInflationPct, realRatePct } from "@/engine/macro/realRate";
-import { latestSurprises } from "@/engine/macro/surprise";
 import { getLatestSessionISO } from "@/lib/calendarAR";
 import type { MacroPoint } from "@/types/macro";
 import type { MarketHistoryPoint, RofexFutureQuote } from "@/types/turbonos";
@@ -295,101 +295,31 @@ describe("qué descuenta el mercado, mes a mes", () => {
   });
 });
 
-describe("paneles por tema", () => {
-  const FUTURES = [
-    { symbol: "DLR012027", maturityDate: "2027-01-29", settlement: 1663 },
-    { symbol: "DLR022027", maturityDate: "2027-02-26", settlement: 1694 },
-  ];
-  const panelsOf = (from: typeof series, overrides: Partial<Parameters<typeof buildPanels>[0]> = {}) => {
-    const band = createBandProjector({
-      floor: from["banda-piso"],
-      ceiling: from["banda-techo"],
-      inflationFor: buildInflationPath({ published: from["inflacion-mensual"], market: null, rem: remDefaults.monthly }),
-    });
-    return buildPanels({
-      series: from,
-      todayISO: TODAY,
-      band,
-      futures: band ? compareFuturesWithBand(FUTURES, band) : [],
-      liveRisk: null,
-      ...overrides,
-    });
+it("la lista de series que se controlan cubre todo lo que usan la pantalla general y la de mesa", () => {
+  const FUTURES = [{ symbol: "DLR012027", maturityDate: "2027-01-29", settlement: 1663 }] as RofexFutureQuote[];
+  const everything = (from: typeof series) => {
+    const market = buildMarketRows({ series: from, todayISO: TODAY, session: { date: TODAY, open: false }, fx: NO_FX, history: HISTORY, caucion: null, liveRisk: null });
+    return [
+      buildDeskMarket({ market, series: from, todayISO: TODAY, netReserves: readNetReserves(from), liveRisk: null, sessionISO: TODAY }),
+      buildEconomyRows(from, TODAY),
+      buildExpectations({
+        fromMonth: "2026-12",
+        months: 6,
+        series: from,
+        marketInflation: null,
+        remPath: remDefaults.monthly,
+        futures: FUTURES,
+        settlementISO: "2026-12-23",
+        curve: null,
+        inflationFor: buildInflationPath({ published: from["inflacion-mensual"], market: null, rem: remDefaults.monthly }),
+      }),
+    ];
   };
-  const text = (panel: ReturnType<typeof panelsOf>["dolar"]) => panel.figures.map((f) => plain(`${f.label}: ${f.value} (${f.hint})`));
-
-  it("da los números del 22 de diciembre de 2026", () => {
-    const panels = panelsOf(series);
-    expect(text(panels.dolar)).toEqual([
-      "Techo: $ 2.020,08 (A 24,1%)",
-      "Piso: $ 687,50 (A 57,8%)",
-      "Futuro más cerca del techo: Ene 27 (A 24,0%)",
-    ]);
-    expect(text(panels.inflacion)).toEqual(["General: 1,5% (REM: 1,8%)", "Núcleo: 1,4% (REM: 1,8%)", "En 12 meses: 31,9% (REM a 12 meses: 23,5%)"]);
-    expect(text(panels.reservas)).toEqual([
-      "Por día, 20 ruedas: US$ 38,4 M (En 12 meses: 71,4)",
-      "En dic 26: US$ 507 M (Nov 26, al 17: 331)",
-      "En 12 meses: US$ 17.002 M (Reservas: +9.351)",
-    ]);
-    expect(text(panels.liquidez)).toEqual([
-      "Pesos en el BCRA: $ 1,81 bill. (3,5% de la base)",
-      "BAIBAR menos TAMAR: -2,3 pp (22,6% y 24,9%)",
-      "Depósitos en US$: US$ 44.889 M (+1.950 en 20 ruedas)",
-    ]);
-    expect(text(panels.comercio)).toEqual([
-      "Saldo: US$ 3.259 M (Un año antes: 2.535)",
-      "Exportaciones: US$ 9.202 M (+13,1% contra nov 25)",
-      "Importaciones: US$ 5.943 M (+6,2% contra nov 25)",
-    ]);
-    expect(panels.actividad.figures.slice(0, 2).map((f) => f.value)).toEqual(["0,0%", "-1,8%"]);
-    expect(text(panels.riesgo)).toEqual(["Último: 785 ()", "Mínimo, 12 meses: 402 (10/07)", "Máximo, 12 meses: 1.094 (24/11)"]);
-    expect(Object.values(panels).every((p) => !p.delayed)).toBe(true);
-  });
-
-  it("un mes de compras ya cerrado se compara con el anterior entero", () => {
-    const upTo = (date: string) => ({ ...series, "compras-bcra": series["compras-bcra"].filter(([d]) => d <= date) });
-    expect(text(panelsOf(upTo("2026-11-30")).reservas)[1]).toMatch(/^En nov 26: US\$ 518 M \(Oct 26: [\d.]+\)$/);
-  });
-
-  it("si se cae una serie, sólo falta su panel", () => {
-    const missing = (from: typeof series) => Object.entries(panelsOf(from)).flatMap(([id, p]) => (p.figures.length === 0 ? [id] : []));
-    expect(missing(without("compras-bcra", "riesgo-pais"))).toEqual(["reservas", "riesgo"]);
-    expect(missing(without("banda-techo"))).toEqual(["dolar"]);
-    expect(missing(empty)).toEqual(["dolar", "inflacion", "reservas", "liquidez", "comercio", "actividad", "riesgo"]);
-  });
-
-  it("un saldo negativo lleva el signo adelante del símbolo", () => {
-    const deficit = { ...series, "saldo-comercial": [["2026-11-30", -412.3]] as MacroPoint[] };
-    expect(plain(panelsOf(deficit).comercio.figures[0].value)).toBe("-US$ 412 M");
-  });
-
-  it("avisa si el dato principal tendría que haber salido", () => {
-    const late = (calendar: Parameters<typeof buildPanels>[0]["calendar"]) =>
-      Object.entries(panelsOf(series, { todayISO: "2026-12-30", calendar })).flatMap(([id, p]) => (p.delayed ? [id] : []));
-    expect(late([])).toContain("reservas");
-    expect(late([])).not.toContain("inflacion");
-    expect(late([{ release: "ipc", date: "2026-12-29", time: "16:00", period: "2026-12" }])).toContain("inflacion");
-  });
-
-  it("la lista de series que se controlan cubre todo lo que usa la pantalla general", () => {
-    const used = new Set<MacroSeriesId>(OVERVIEW_SERIES);
-    const only = Object.fromEntries(MACRO_CATALOG.map(({ id }) => [id, used.has(id) ? series[id] : []])) as unknown as typeof series;
-    const rows = (from: typeof series) =>
-      buildMarketRows({ series: from, todayISO: TODAY, session: { date: TODAY, open: false }, fx: NO_FX, history: HISTORY, caucion: null, liveRisk: null });
-    expect([panelsOf(only), rows(only)]).toEqual([panelsOf(series), rows(series)]);
-    for (const id of OVERVIEW_SERIES) expect([panelsOf(without(id)), rows(without(id))], id).not.toEqual([panelsOf(series), rows(series)]);
-  });
-});
-
-describe("últimos datos contra el REM", () => {
-  it("trae el último mes de cada dato, y saltea el que no se puede comparar", () => {
-    expect(latestSurprises(series).map((r) => [r.id, r.surprise.actual, r.surprise.expected])).toEqual([
-      ["inflacion", 1.5, 1.8],
-      ["nucleo", 1.4, 1.75],
-      ["exportaciones", 9201.86, 9046.5],
-      ["importaciones", 5943.01, 6202.2877],
-    ]);
-    expect(latestSurprises(without("ipc-nucleo", "rem-importaciones")).map((r) => r.id)).toEqual(["inflacion", "exportaciones"]);
-  });
+  const base = JSON.stringify(everything(series));
+  const used = MACRO_CATALOG.map(({ id }) => id).filter((id) => JSON.stringify(everything(without(id))) !== base);
+  // Los renglones de la planilla y los desvíos del REM fallan junto con su archivo: avisa una sola serie.
+  const file = (id: MacroSeriesId) => (id.startsWith("planilla-") ? "reservas-netas" : id.replace(/-desvio$/, ""));
+  expect([...new Set(used.map(file))].sort()).toEqual([...OVERVIEW_SERIES].sort());
 });
 
 describe("rueda de los últimos precios", () => {

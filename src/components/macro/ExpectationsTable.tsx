@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useRef, type ClipboardEvent } from "react";
 import { AssumptionsBar, assumptionsAuthor } from "@/components/macro/AssumptionsBar";
 import { ASSUMPTION_LIMITS, parsePasted } from "@/components/macro/assumptionsLocation";
-import { OVERVIEW_NUM, OVERVIEW_TH, OverviewCard } from "@/components/macro/overviewParts";
+import { Folded, OVERVIEW_NUM, OVERVIEW_TH, OverviewCard } from "@/components/macro/overviewParts";
 import { editAssumptions, takeArrival, useDeskAssumptions } from "@/components/macro/useDeskAssumptions";
 import { NumericInput } from "@/components/NumericInput";
 import { ELECTION } from "@/data/macro/election";
@@ -184,7 +184,7 @@ export function ExpectationsTable({
             {GROUPS.map(({ title, lines }) => (
               <Fragment key={title}>
                 <tr>
-                  <th scope="colgroup" className={`${STICKY} pb-0.5 ${dense ? "pt-1.5" : "pt-2.5"} text-left text-xs font-medium text-[var(--ink-secondary)]`}>
+                  <th scope="colgroup" className={`${STICKY} pb-0.5 ${dense ? "pt-1.5" : "pt-2"} text-left text-xs font-medium text-[var(--ink-secondary)]`}>
                     {title}
                   </th>
                   {months.map((m) => (
@@ -195,7 +195,7 @@ export function ExpectationsTable({
                   <tr key={line.label} className="border-b border-[var(--border-hairline)] last:border-b-0">
                     <th
                       scope="row"
-                      className={`${STICKY} ${dense ? "whitespace-nowrap py-0.5" : "py-1.5"} text-left text-sm font-normal leading-snug text-[var(--ink-primary)]`}
+                      className={`${STICKY} ${dense ? "whitespace-nowrap py-0.5" : "py-1"} text-left text-sm font-normal leading-snug text-[var(--ink-primary)]`}
                     >
                       {dense ? line.label.replace(", pp", "") : line.label}
                     </th>
@@ -224,12 +224,12 @@ export function ExpectationsTable({
       {dense ? (
         <p className="mt-auto pt-2 text-xs leading-snug text-[var(--ink-secondary)]">≈ es estimado. Cómo se calcula cada renglón está en el monitoreo general. {futuresNote}</p>
       ) : (
-        <p className="mt-auto pt-3 text-xs leading-snug text-[var(--ink-secondary)]">
-          ≈ es estimado. El REM releva seis meses: después va el ritmo parejo que completa su pronóstico a 12 meses. Donde no llegan las Lecaps, la
+        <Folded lead={<>≈ es estimado. {futuresNote}</>}>
+          El REM releva seis meses: después va el ritmo parejo que completa su pronóstico a 12 meses. Donde no llegan las Lecaps, la
           inflación de los bonos sale de una curva que completan los TAMAR, y no muestra saltos de un mes. El techo sube con la inflación de dos
           meses antes. Los futuros y la tasa fija van de un vencimiento al siguiente, llevados a un mes de 30,4 días; a menos de 10 días no se
-          miden. El dólar del REM es el promedio de cada mes. {futuresNote}
-        </p>
+          miden. El dólar del REM es el promedio de cada mes.
+        </Folded>
       )}
     </OverviewCard>
   );

@@ -1,24 +1,38 @@
-/** Temas de la vista Macro: cada uno se abre desde el monitoreo general. El `id` va en la URL. */
+/**
+ * Temas de la vista Macro. El `id` va en la URL. Los que no llevan `inNav` se abren desde otro lado: qué
+ * bonos mueve cada dato, desde la agenda y desde Cartera; las series, desde el botón que dice cuántas están al día.
+ */
 export const MACRO_TOPICS = [
-  { id: "proximos", label: "Agenda y sorpresas", desc: "Datos, licitaciones, pagos y feriados, y cada dato contra el REM" },
-  { id: "empates", label: "Tasa fija, CER y linked", desc: "Con qué inflación y con qué dólar pagan lo mismo, por vencimiento" },
-  { id: "bonos", label: "Qué bonos mueve cada dato", desc: "Qué gana y qué pierde cada bono, y qué pasó otras veces" },
-  { id: "eleccion", label: "Elección 2027", desc: "Qué paga cada mercado antes y después del voto" },
-  { id: "dolar", label: "Dólar y bandas", desc: "Techo y piso, brechas, futuros, tipo de cambio real y carry" },
-  { id: "tesoro", label: "Deuda en pesos", desc: "Qué vence cada mes, por tipo de bono, y las últimas licitaciones" },
-  { id: "reservas", label: "Reservas", desc: "Netas y supernetas, qué las movió y vencimientos en dólares" },
-  { id: "liquidez", label: "Liquidez", desc: "Pesos y dólares de los bancos, tasas y qué mueve la base" },
-  { id: "inflacion", label: "Inflación", desc: "General, núcleo, recortada, momentum, rubros y REM" },
-  { id: "comercio", label: "Balanza comercial", desc: "Exportaciones, importaciones, saldo y precios" },
-  { id: "actividad", label: "Actividad", desc: "EMAE por mes y por rubro" },
-  { id: "riesgo", label: "Riesgo país", desc: "Últimos 12 meses, en vivo, y parte global y propia" },
-  { id: "global", label: "Contexto global", desc: "Tasas de EE.UU., real brasileño y materias primas" },
-  { id: "series", label: "Series y fuentes", desc: "Último dato, demora y descarga de cada serie" },
+  { id: "proximos", label: "Agenda", inNav: true },
+  { id: "empates", label: "Tasa fija, CER y linked", inNav: true },
+  { id: "eleccion", label: "Elección", inNav: true },
+  { id: "dolar", label: "Dólar", inNav: true },
+  { id: "tesoro", label: "Deuda en pesos", inNav: true },
+  { id: "reservas", label: "Reservas", inNav: true },
+  { id: "liquidez", label: "Liquidez", inNav: true },
+  { id: "inflacion", label: "Inflación", inNav: true },
+  { id: "actividad", label: "Actividad y comercio", inNav: true },
+  { id: "riesgo", label: "Riesgo país y afuera", inNav: true },
+  { id: "bonos", label: "Qué bonos mueve cada dato", inNav: false },
+  { id: "series", label: "Series y fuentes", inNav: false },
 ] as const;
+
+/** Los de la tira que está siempre a la vista. */
+export const MACRO_NAV = MACRO_TOPICS.filter((t) => t.inNav);
 
 export type MacroTopicId = (typeof MACRO_TOPICS)[number]["id"];
 
-export const isMacroTopic = (id: string | null | undefined): id is MacroTopicId => MACRO_TOPICS.some((t) => t.id === id);
+/** Temas que ahora son parte de otro: los enlaces que ya se compartieron siguen abriendo lo mismo. */
+const MOVED: Readonly<Record<string, { topic: MacroTopicId; card: string }>> = {
+  comercio: { topic: "actividad", card: "macro-comercio" },
+  global: { topic: "riesgo", card: "macro-treasury" },
+};
+
+/** Qué abre un enlace: el tema y, si estaba en otro, la tarjeta. null si no existe. */
+export function findTopic(id: string | null | undefined): { topic: MacroTopicId; card: string | null } | null {
+  const own = MACRO_TOPICS.find((t) => t.id === id);
+  return own ? { topic: own.id, card: null } : id && Object.hasOwn(MOVED, id) ? MOVED[id] : null;
+}
 
 /** La pantalla de mesa, en el buscador. */
 export const DESK_SECTION = "macro-mesa";
@@ -95,7 +109,7 @@ export const MACRO_SECTIONS: ReadonlyArray<{ id: string; topic: MacroTopicId | n
   { id: "macro-brechas", topic: "dolar", label: "Brechas del dólar", desc: "MEP y CCL contra el oficial, y canje, con su historia", keywords: "brecha mep ccl contado con liquidacion bolsa canje oficial a3500 financieros" },
   { id: "macro-tcr", topic: "dolar", label: "Tipo de cambio real", desc: "ITCRM del BCRA y contra cada socio", keywords: "itcrm multilateral bilateral atraso competitividad" },
   { id: "macro-dolarizacion", topic: "dolar", label: "Cobertura de la dolarización privada", desc: "Dólares que entran contra los que compra el sector privado", keywords: "balance cambiario mulc fae atesoramiento" },
-  { id: "macro-carry", topic: "dolar", label: "Carry ajustado por riesgo", desc: "Lecaps y Boncaps contra la volatilidad del dólar", keywords: "breakeven equilibrio lecap cubierta sintetico volatilidad" },
+  { id: "macro-carry", topic: "empates", label: "Carry ajustado por riesgo", desc: "Lecaps y Boncaps contra la volatilidad del dólar", keywords: "breakeven equilibrio lecap cubierta sintetico volatilidad" },
   {
     id: "macro-tesoro-vencimientos",
     topic: "tesoro",
@@ -130,16 +144,16 @@ export const MACRO_SECTIONS: ReadonlyArray<{ id: string; topic: MacroTopicId | n
   { id: "macro-momentum-rubros", topic: "inflacion", label: "Momentum por rubro", desc: "Qué rubros se aceleran", keywords: "difusion ipc divisiones" },
   { id: "macro-recortada", topic: "inflacion", label: "Inflación recortada y mediana", desc: "Sin los precios que más subieron y más bajaron", keywords: "tendencia subyacente media" },
   { id: "macro-difusion", topic: "inflacion", label: "Difusión de las subas", desc: "Qué parte de los precios sube más de 2%", keywords: "ipc aperturas" },
-  { id: "macro-comercio", topic: "comercio", label: "Balanza comercial", desc: "Exportaciones, importaciones y saldo", keywords: "ica comercio exterior superavit" },
-  { id: "macro-terminos", topic: "comercio", label: "Términos de intercambio", desc: "Precio de exportación sobre precio de importación", keywords: "precios expo impo" },
-  { id: "macro-materias-primas", topic: "global", label: "Precios de las materias primas", desc: "Agro, metales e hidrocarburos por día", keywords: "ipmp commodities soja petroleo" },
+  { id: "macro-comercio", topic: "actividad", label: "Balanza comercial", desc: "Exportaciones, importaciones y saldo", keywords: "ica comercio exterior superavit" },
+  { id: "macro-terminos", topic: "actividad", label: "Términos de intercambio", desc: "Precio de exportación sobre precio de importación", keywords: "precios expo impo" },
+  { id: "macro-materias-primas", topic: "riesgo", label: "Precios de las materias primas", desc: "Agro, metales e hidrocarburos por día", keywords: "ipmp commodities soja petroleo" },
   { id: "macro-actividad", topic: "actividad", label: "Actividad económica", desc: "EMAE sin estacionalidad", keywords: "emae pbi crecimiento" },
   { id: "macro-rubros-actividad", topic: "actividad", label: "Actividad por rubro", desc: "Qué rubros crecen y cuáles caen", keywords: "sectores emae industria construccion comercio" },
   { id: "macro-difusion-actividad", topic: "actividad", label: "Difusión de la actividad", desc: "Qué parte de los rubros crece", keywords: "sectorial emae amplitud" },
   { id: "macro-riesgo", topic: "riesgo", label: "Riesgo país", desc: "Últimos 12 meses y estimación en vivo", keywords: "embi" },
   { id: "macro-riesgo-partes", topic: "riesgo", label: "Riesgo país: parte global y parte propia", desc: "Cuánto del cambio acompaña a los emergentes", keywords: "embi spread high yield emergentes beta" },
-  { id: "macro-treasury", topic: "global", label: "Tasas del Tesoro de EE.UU.", desc: "A 2 y a 10 años, y la diferencia entre las dos", keywords: "treasury treasuries ust bono americano curva pendiente fed" },
-  { id: "macro-real", topic: "global", label: "Real brasileño", desc: "Reales por dólar y pesos por real", keywords: "brl brasil moneda cambio" },
+  { id: "macro-treasury", topic: "riesgo", label: "Tasas del Tesoro de EE.UU.", desc: "A 2 y a 10 años, y la diferencia entre las dos", keywords: "treasury treasuries ust bono americano curva pendiente fed" },
+  { id: "macro-real", topic: "riesgo", label: "Real brasileño", desc: "Reales por dólar y pesos por real", keywords: "brl brasil moneda cambio" },
   { id: "macro-series", topic: "series", label: "Series macro y fuentes", desc: "Último dato, demora y CSV de cada serie", keywords: "descargar bajar excel" },
 ];
 

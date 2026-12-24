@@ -9,7 +9,7 @@ import usdStock from "@/data/outstanding_usd.json";
 import arsStock from "@/data/outstanding_ars.json";
 import type { AgendaRow } from "@/engine/macro/agendaRows";
 import { formatDateAR } from "@/lib/format";
-import type { MacroCalendar } from "@/types/macro";
+import type { MacroCalendar, MacroPoint } from "@/types/macro";
 
 type Filter = "todo" | "datos" | "deuda" | "feriados";
 const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
@@ -31,6 +31,8 @@ export function AgendaCard({
   todayISO,
   untilISO,
   awaiting,
+  treasuryUsd,
+  onOpenImpact,
   className,
 }: {
   rows: readonly AgendaRow[];
@@ -40,6 +42,9 @@ export function AgendaCard({
   untilISO: string;
   /** Títulos de la lista a los que les falta sumar un canje con el BCRA. */
   awaiting: readonly string[];
+  /** Dólares del Tesoro en el BCRA. */
+  treasuryUsd: MacroPoint | null;
+  onOpenImpact: () => void;
   className?: string;
 }) {
   const [filter, setFilter] = useState<Filter>("todo");
@@ -54,14 +59,25 @@ export function AgendaCard({
       id="macro-agenda"
       title="Agenda"
       note={`Datos, licitaciones, pagos y feriados hasta el ${formatDateAR(untilISO)}. Hora de Buenos Aires.`}
-      controls={<Segmented label="Qué mostrar en la agenda" value={filter} onChange={setFilter} options={FILTERS} />}
+      controls={
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenImpact}
+            className="inline-flex min-h-8 cursor-pointer items-center rounded-lg border border-[var(--border-hairline)] px-2.5 text-[13px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+          >
+            Qué bonos mueve cada dato
+          </button>
+          <Segmented label="Qué mostrar en la agenda" value={filter} onChange={setFilter} options={FILTERS} />
+        </div>
+      }
       issue={agendaIssue(calendar)}
       className={className}
     >
       {picked.length === 0 ? (
         <EmptyChart text="No hay nada con fecha hasta fin del mes que viene." />
       ) : (
-        <AgendaTable rows={picked.filter((row) => showAll || row.main)} todayISO={todayISO} size="completa" />
+        <AgendaTable rows={picked.filter((row) => showAll || row.main)} todayISO={todayISO} treasuryUsd={treasuryUsd} size="completa" />
       )}
       {others > 0 && (
         <button

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MACRO_SECTIONS, MACRO_TOPICS, seriesRowId, topicOf } from "@/components/macro/sections";
+import { MACRO_NAV, MACRO_SECTIONS, MACRO_TOPICS, seriesRowId, topicOf } from "@/components/macro/sections";
 import { clearDeskParams, isDeskUrl, leaveDesk, pushDesk, readSelection, writeSelection } from "@/components/macro/deskLocation";
 import { leaveTopic, pushTopic, topicFromUrl } from "@/components/macro/topicLocation";
 import { FIRST_SELECTION, selectRow, type Drawable } from "@/engine/macro/desk";
@@ -46,16 +46,29 @@ describe("temas de la vista Macro", () => {
   });
 
   it("lee el tema de la URL y descarta los que no existen", () => {
-    expect(topicFromUrl(new URLSearchParams("view=macro&tema=inflacion"))).toBe("inflacion");
+    expect(topicFromUrl(new URLSearchParams("view=macro&tema=inflacion"))).toEqual({ topic: "inflacion", card: null });
     expect(topicFromUrl(new URLSearchParams("view=macro&tema=otro"))).toBeNull();
+    expect(topicFromUrl(new URLSearchParams("view=macro&tema=toString"))).toBeNull();
     expect(topicFromUrl(new URLSearchParams("view=macro"))).toBeNull();
+  });
+
+  it("los enlaces de los temas que se juntaron con otro abren la misma tarjeta", () => {
+    for (const old of ["comercio", "global"]) {
+      const { topic, card } = topicFromUrl(new URLSearchParams(`view=macro&tema=${old}`))!;
+      expect(topicOf(card!), old).toBe(topic);
+    }
+  });
+
+  it("la tira tiene diez temas, y los demás se abren desde otro lado", () => {
+    expect(MACRO_NAV).toHaveLength(10);
+    expect(MACRO_TOPICS.filter((t) => !t.inNav).map((t) => t.id)).toEqual(["bonos", "series"]);
   });
 
   it("volver lleva al monitoreo general aunque se haya pasado de un tema a otro", () => {
     const browser = fakeBrowser("https://app.test/?view=macro");
     pushTopic("inflacion");
-    pushTopic("comercio");
-    expect(browser.search()).toBe("?view=macro&tema=comercio");
+    pushTopic("actividad");
+    expect(browser.search()).toBe("?view=macro&tema=actividad");
     expect(browser.size()).toBe(2);
     expect(leaveTopic()).toBe("historial");
     expect(browser.search()).toBe("?view=macro");

@@ -2,7 +2,7 @@ import { addDays, format, parseISO, subDays } from "date-fns";
 import remDefaultsData from "@/data/rem_defaults.json";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import {
-  A3500_REVALIDATE_SEC,
+  BCRA_DAILY_REVALIDATE_SEC,
   BCRA_REVALIDATE_SEC,
   BCRA_SERIES,
   buildBcraSeriesUrl,
@@ -117,8 +117,8 @@ export async function fetchLiveMacro(
 
   const [cerResult, tamarResult, fxResult] = await Promise.allSettled([
     fetchBcraSeries(BCRA_SERIES.CER, cerFrom, cerTo),
-    fetchBcraSeries(BCRA_SERIES.TAMAR_TNA, "2026-01-01", todayBA),
-    fetchBcraSeries(BCRA_SERIES.A3500, fxFrom, todayBA, A3500_REVALIDATE_SEC),
+    fetchBcraSeries(BCRA_SERIES.TAMAR_TNA, "2026-01-01", todayBA, BCRA_DAILY_REVALIDATE_SEC),
+    fetchBcraSeries(BCRA_SERIES.A3500, fxFrom, todayBA, BCRA_DAILY_REVALIDATE_SEC),
   ]);
 
   const cerSeries = cerResult.status === "fulfilled" ? cerResult.value : [];

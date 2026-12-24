@@ -1,5 +1,5 @@
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
-import type { MacroPoint, MacroUnit } from "@/types/macro";
+import type { MacroPoint } from "@/types/macro";
 
 /**
  * Sorpresa: el dato menos la mediana del REM, medida en desvíos. El desvío es el de la misma
@@ -52,27 +52,4 @@ export function readSurprises(series: MacroSeriesPoints): Record<SurpriseId, Sur
     exportaciones: listSurprises(series.exportaciones, series["rem-exportaciones"], series["rem-exportaciones-desvio"]),
     importaciones: listSurprises(series.importaciones, series["rem-importaciones"], series["rem-importaciones-desvio"]),
   };
-}
-
-export interface SurpriseRow {
-  id: SurpriseId;
-  label: string;
-  unit: MacroUnit;
-  surprise: Surprise;
-}
-
-const LATEST: ReadonlyArray<Omit<SurpriseRow, "surprise">> = [
-  { id: "inflacion", label: "Inflación", unit: "PCT" },
-  { id: "nucleo", label: "Núcleo", unit: "PCT" },
-  { id: "exportaciones", label: "Exportaciones", unit: "USD_M" },
-  { id: "importaciones", label: "Importaciones", unit: "USD_M" },
-];
-
-/** El último mes de cada dato, contra lo que esperaba el REM. Falta el que no se puede comparar. */
-export function latestSurprises(series: MacroSeriesPoints): SurpriseRow[] {
-  const all = readSurprises(series);
-  return LATEST.flatMap((row) => {
-    const surprise = all[row.id].at(-1);
-    return surprise ? [{ ...row, surprise }] : [];
-  });
 }
