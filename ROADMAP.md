@@ -146,6 +146,15 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 
 ---
 
+## Fase 8 — Calendario financiero
+
+**Objetivo:** Saber qué pasa, cuándo y qué se puede operar, liquidar o cobrar cada día.
+
+- **8.1. Calendario operativo (hecha):** estado de cada día por infraestructura, eventos con fuente y firmeza de la fecha, importancia, filtros, cinco vistas, `.ics` y seguimiento de cambios en las cinco fuentes que se leen solas.
+- **8.2. Pendiente, por orden:** avisos cuando cambia una fecha que toca la cartera; calendario y comunicados de A3; dividendos, asambleas y fechas ex de acciones y CEDEARs, que hoy no tienen una fuente pública confiable; vencimientos con el FMI; pagos de provinciales, que no tienen cronograma en el catálogo.
+
+---
+
 ## Resumen ejecutivo
 
 | Fase | Foco | Qué entrega al usuario | Infraestructura |
@@ -157,3 +166,4 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 | **Fase 5** | Opcionalidad + Ejecución BYMA + Vencimientos + Operado | Valor tiempo Duales + PUT `TY30P`/`BPOA8`, costos, Simulador de *Switch*, Vencimientos y Operado sin AL30 | Sin DB |
 | **Fase 6** | Históricos + Licitaciones + Cartera + ONs/ROFEX | `Contra su curva` 1M–1A, Percentil 1A, VaR 95%, `× normal`, Licitaciones, Caución/EMBI/UST, ONs, ROFEX y `pyRofex` | Cron + DB/KV |
 | **Fase 7** | Monitor macro | Monitoreo general, bandas, reservas, liquidez, inflación, balanza comercial, próximos datos y sorpresas; reservas netas y supernetas, tasa real y doce indicadores más; después efecto en la cartera y alertas | Cron + DB/KV + GitHub Actions |
+| **Fase 8** | Calendario financiero | Ruedas, liquidación, licitaciones, datos, pagos y derivados, con fuente y cambios de fecha | Cron + DB/KV |
