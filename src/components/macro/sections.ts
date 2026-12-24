@@ -141,7 +141,7 @@ export const MACRO_SECTIONS: ReadonlyArray<{ id: string; topic: MacroTopicId | n
     desc: "Acumulado del año, próxima meta y lo que espera el REM",
     keywords: "fiscal superavit deficit hacienda acuerdo programa primario pbi",
   },
-  { id: "macro-fiscal-cuenta", topic: "tesoro", label: "De la caja a la meta del FMI", desc: "Recursos extraordinarios y diferencia en cada fecha", keywords: "fiscal primario programa cuenta" },
+  { id: "macro-fiscal-cuenta", topic: "tesoro", label: "De la caja a la meta del FMI", desc: "Lo que el FMI no cuenta y la diferencia en cada fecha", keywords: "fiscal primario programa cuenta extraordinarios cautelar ciudad caba corte" },
   { id: "macro-fiscal-mes", topic: "tesoro", label: "Resultado fiscal por mes", desc: "Primario, intereses y financiero", keywords: "superavit deficit hacienda imig base caja" },
   { id: "macro-fiscal-real", topic: "tesoro", label: "Ingresos y gasto, sin inflación", desc: "Contra un año antes, por mes y en el año", keywords: "fiscal recaudacion gasto primario real interanual ajuste" },
   {

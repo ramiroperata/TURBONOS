@@ -44,7 +44,7 @@ function targetFigures({ year, last, counted, checks, next, rem }: FiscalTargetR
   if (next) {
     const { months, needed, sameMonthsBefore } = next;
     figures.push({
-      label: `${needed > 0 ? "Falta en" : "Déficit que admite"} ${monthsText(months)}`,
+      label: `${needed > 0 ? (months.length === 1 ? "Falta en" : "Falta de") : "Déficit que admite"} ${monthsText(months)}`,
       value: money(Math.abs(needed)),
       ...(sameMonthsBefore === null ? {} : { hint: `En ${Number(year) - 1} fue ${money(sameMonthsBefore)}` }),
     });
@@ -66,7 +66,7 @@ export function FiscalTargetCard({ reading, issue, className }: { reading: Fisca
       </MacroCard>
     );
   }
-  const { year, last, counted, months, unadjusted, rem, checks } = reading;
+  const { year, last, counted, months, unadjusted, rem, checks, later, courtExcluded, courtInBefore } = reading;
   const hasTarget = checks.length > 0;
   const before = String(Number(year) - 1);
   const scaled = (value: number | null) => (value === null ? null : value / BILLION);
@@ -74,7 +74,7 @@ export function FiscalTargetCard({ reading, issue, className }: { reading: Fisca
     <MacroCard
       id="macro-fiscal-meta"
       title={title}
-      note="Acumulado del año, en billones de pesos. Sin los recursos extraordinarios, como lo cuenta el FMI."
+      note={`Acumulado del año, en billones de pesos. Como lo cuenta el FMI: sin los recursos extraordinarios${courtExcluded ? " ni los pagos a la Ciudad por la cautelar de la Corte" : ""}.`}
       issue={issue}
       className={className}
     >
@@ -101,9 +101,10 @@ export function FiscalTargetCard({ reading, issue, className }: { reading: Fisca
             Meta: <TargetLink />.{" "}
           </>
         )}
-        {before} va en pesos de ese año.
-        {rem && " El REM pregunta por el resultado primario de Hacienda, que sí incluye los recursos extraordinarios."}
-        {unadjusted.length > 0 && ` Hacienda no informó los recursos extraordinarios de ${unadjusted.map((m) => formatMonthLabel(m).toLowerCase()).join(", ")}: no están descontados.`}
+        {later && `La de ${formatMonthName(later.month)} de ${later.month.slice(0, 4)} es ${money(later.amountM)} `}
+        {before} va en pesos de ese año{courtInBefore && " y cuenta como gasto los pagos a la Ciudad, como lo midió el FMI ese año"}.
+        {rem && ` El REM pregunta por el resultado primario de Hacienda, ${courtExcluded ? "sin ninguno de los dos ajustes" : "que sí incluye los recursos extraordinarios"}.`}
+        {unadjusted.length > 0 && ` Hacienda no informó todos los ajustes de ${unadjusted.map((m) => formatMonthLabel(m).toLowerCase()).join(", ")}: la cuenta va sin ellos.`}
       </HowItWorks>
     </MacroCard>
   );
@@ -117,11 +118,11 @@ interface LedgerRow {
 
 const LEDGER: readonly LedgerRow[] = [
   { key: "primario", label: "Resultado primario", cell: (c) => inBillions(c.primary / BILLION) },
-  { key: "extraordinarios", label: "Recursos extraordinarios", cell: (c) => inBillions(-c.extraordinary / BILLION) },
+  { key: "extraordinarios", label: "Recursos extraordinarios", cell: (c) => inBillions(-c.extraordinary / BILLION + 0) },
+  { key: "corte", label: "Pagos a la Ciudad", cell: (c) => (c.court === null ? "—" : `+${inBillions(c.court / BILLION)}`) },
   { key: "fmi", label: "Como lo cuenta el FMI", cell: (c) => <strong className="font-semibold">{inBillions(c.counted / BILLION)}</strong> },
   { key: "meta", label: "Meta", cell: (c) => inBillions(c.mark.amountM / BILLION) },
   { key: "diferencia", label: "Diferencia", cell: (c) => <SignedNumber value={c.gap / BILLION} decimals={2} /> },
-  { key: "programa", label: "Según programa, de Hacienda", cell: (c) => (c.official === null ? "—" : inBillions(c.official / BILLION)) },
 ];
 
 /** Del resultado que publica Hacienda al que se compara con la meta, en cada fecha. */
@@ -151,8 +152,10 @@ export function FiscalLedgerCard({ reading, className }: { reading: FiscalTarget
       {checks.length > 0 && (
         <HowItWorks>
           {next && `La meta de la última columna es la de ${formatMonthName(next.mark.month)}. `}
-          Los recursos extraordinarios son ventas de acciones de empresas públicas. El resultado según programa que informa Hacienda suma además los
-          pagos a la Ciudad de Buenos Aires por la medida cautelar de la Corte. El FMI no los sumó en los resultados que ya publicó.
+          Los recursos extraordinarios son ventas de acciones de empresas públicas.{" "}
+          {checks.some((c) => c.court !== null) &&
+            "Desde la tercera revisión, de diciembre de 2026, el FMI no cuenta como gasto lo que se le paga a la Ciudad de Buenos Aires por la medida cautelar de la Corte: así llega al resultado según programa que informa Hacienda. "}
+          {checks.some((c) => c.court === null) && "En las fechas con guion, esos pagos sí contaron como gasto."}
         </HowItWorks>
       )}
     </MacroCard>
