@@ -40,7 +40,7 @@ interface CommandPaletteProps {
   onSelectBond: (ticker: string) => void;
   onNavigateMonitor: (family: "ALL" | FamilyKey, sovSection?: SovereignSubTab) => void;
   onNavigateStrategy: (subTab: string) => void;
-  onNavigateWorkspace: (view: "MATURITIES" | "VOLUME" | "PORTFOLIO") => void;
+  onNavigateWorkspace: (view: "MATURITIES" | "VOLUME" | "INSIDERS" | "PORTFOLIO") => void;
   /** Abre Macro en una tarjeta o una serie. */
   onNavigateMacro: (targetId: string) => void;
   onChangeLayout: (layout: UiLayout) => void;
@@ -186,6 +186,14 @@ export function CommandPalette({
         subtitle: "Liquidez por familia y especies líderes",
         keywords: "operado volumen liquidez",
         onSelect: () => onNavigateWorkspace("VOLUME"),
+      },
+      {
+        id: "ws-insiders",
+        group: "Vistas",
+        label: "Insiders",
+        subtitle: "Compras y ventas de directores y ejecutivos de empresas argentinas",
+        keywords: "insiders form 4 sec acciones adr directores ejecutivos accionistas",
+        onSelect: () => onNavigateWorkspace("INSIDERS"),
       },
       {
         id: "ws-portfolio",
