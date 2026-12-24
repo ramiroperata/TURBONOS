@@ -11,13 +11,14 @@ import type { EconomyRow, EconomyRowId } from "@/engine/macro/desk";
 const GROUPS: ReadonlyArray<{ label: string; rows: ReadonlyArray<readonly [EconomyRowId, string]> }> = [
   { label: "Inflación", rows: [["inflacion", "General"], ["nucleo", "Núcleo"], ["interanual", "En 12 meses"]] },
   { label: "Actividad", rows: [["emae", "Mensual"], ["emae-interanual", "Interanual"]] },
-  { label: "Comercio, US$ M", rows: [["saldo", "Saldo"], ["exportaciones", "Exportaciones"], ["importaciones", "Importaciones"]] },
+  { label: "Comercio, US$ M", rows: [["saldo", "Saldo"]] },
+  { label: "Resultado fiscal, $ billones", rows: [["fiscal-primario", "Primario"], ["fiscal-financiero", "Financiero"]] },
 ];
 
 const HEAD = `${OVERVIEW_TH} pl-3 text-right`;
 const MUTED = `${OVERVIEW_NUM} text-[var(--ink-secondary)]`;
 
-/** Los datos mensuales, los mismos de la pantalla de mesa: el último contra lo que esperaba el REM y contra el mes anterior. */
+/** Los datos mensuales: el último contra lo que esperaba el REM y contra el mes anterior. */
 export function EconomyTable({
   rows,
   className,
@@ -31,7 +32,7 @@ export function EconomyTable({
   return (
     <OverviewCard id="macro-economia" title="Economía" className={className}>
       <table className="w-full border-collapse">
-        <caption className="sr-only">Inflación, actividad y comercio exterior: último dato, lo que esperaba el REM y el mes anterior</caption>
+        <caption className="sr-only">Inflación, actividad, comercio exterior y resultado fiscal: último dato, lo que esperaba el REM y el mes anterior</caption>
         <thead>
           <tr className="border-b border-[var(--border-strong)]">
             <th scope="col" className={`${OVERVIEW_TH} text-left`}>

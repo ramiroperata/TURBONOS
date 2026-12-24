@@ -7,6 +7,7 @@ import { buenosAiresTime, msUntilReleaseCheck } from "@/lib/macro/publicationWin
 import { loadReleaseCalendar, mergeCalendar, savedEvents } from "@/lib/macro/releaseCalendar";
 import {
   parseBcraCalendar,
+  parseFiscalCalendar,
   parseIndecCalendar,
   parseReservesTemplateCalendar,
   periodFromTitle,
@@ -110,11 +111,21 @@ describe("lectura de los calendarios", () => {
     expect(events.some((e) => e.date === "2026-12-03")).toBe(false);
   });
 
+  it("Hacienda: sólo el resultado fiscal, cada uno del mes anterior", () => {
+    const page = readPage("hacienda_calendario");
+    const events = parseFiscalCalendar(page)!;
+    expect(events.map((e) => e.period)).toEqual(Array.from({ length: 12 }, (_, i) => shiftMonth("2025-12", i)));
+    expect(events.at(-1)).toEqual({ release: "fiscal", date: "2026-12-17", time: null, period: "2026-11" });
+    // Si la etiqueta nombra otro mes, la fecha está mal cargada y no se toma.
+    expect(parseFiscalCalendar(page.replace("Resultado fiscal de noviembre", "Resultado fiscal de octubre"))).toHaveLength(11);
+  });
+
   it("una página que no es el calendario da null: no hay fechas, que no es lo mismo que cero fechas", () => {
     for (const html of ["", "<html><title>INDEC</title></html>"]) {
       expect(parseIndecCalendar(html, "2027-01")).toBeNull();
       expect(parseBcraCalendar(html)).toBeNull();
       expect(parseReservesTemplateCalendar(html)).toBeNull();
+      expect(parseFiscalCalendar(html)).toBeNull();
     }
   });
 
@@ -156,13 +167,13 @@ describe("lo leído contra lo guardado", () => {
     expect(mergeCalendar(saved, [page("2027-01", [])]).map((e) => e.date)).toEqual(["2027-01-05", "2027-03-12"]);
   });
 
-  const breakers = () => ({ indec: new SourceBreaker(), bcra: new SourceBreaker(), tesoro: new SourceBreaker() });
+  const breakers = () => ({ indec: new SourceBreaker(), bcra: new SourceBreaker(), tesoro: new SourceBreaker(), hacienda: new SourceBreaker() });
 
-  it("con las páginas en línea lee tres meses del INDEC, las dos del BCRA y las noticias de Finanzas", async () => {
+  it("con las páginas en línea lee tres meses del INDEC, las dos del BCRA, la de Hacienda y las noticias de Finanzas", async () => {
     const sources = createMacroSources();
     const calendar = await loadReleaseCalendar("2026-12-22", "2026-12-01", breakers());
-    expect(sources.calls).toHaveLength(6);
-    expect(calendar).toMatchObject({ live: true, coverage: { indec: "2027-09-30", bcra: "2026-12-30" }, savedOn: savedCalendar.savedOn });
+    expect(sources.calls).toHaveLength(7);
+    expect(calendar).toMatchObject({ live: true, coverage: { indec: "2027-09-30", bcra: "2026-12-30", hacienda: "2026-12-17" }, savedOn: savedCalendar.savedOn });
     expect(calendar.events.every((e) => e.date >= "2026-12-01")).toBe(true);
     // Lo leído coincide con lo guardado: el archivo se armó con las mismas páginas.
     expect(calendar.events).toEqual(savedEvents().filter((e) => e.date >= "2026-12-01"));
@@ -178,6 +189,15 @@ describe("lo leído contra lo guardado", () => {
     const { live, events } = await loadReleaseCalendar("2026-12-22", "2026-12-23", breakers());
     expect(live).toBe(false);
     expect(of(events, "ipc").slice(0, 3).map((e) => e.date)).toEqual(["2027-01-14", "2027-02-15", "2027-03-12"]);
+  });
+
+  it("si no abre la de Hacienda valen sus fechas guardadas, sin aviso", async () => {
+    const sources = createMacroSources();
+    sources.override = (url) => (url.pathname.startsWith("/economia/sechacienda/") ? new Response("", { status: 503 }) : undefined);
+    const { live, events, coverage } = await loadReleaseCalendar("2026-12-10", "2026-12-10", breakers());
+    expect(live).toBe(true);
+    expect(coverage.hacienda).toBe("2026-12-17");
+    expect(of(events, "fiscal")).toEqual([{ release: "fiscal", date: "2026-12-17", time: null, period: "2026-11" }]);
   });
 
   it("sin ninguna página quedan las fechas guardadas", async () => {

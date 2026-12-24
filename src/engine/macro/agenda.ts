@@ -62,6 +62,7 @@ export function buildAgenda(input: {
           expected: figure(exports !== null && imports !== null ? exports - imports : null, "USD_M"),
         };
       }
+      if (event.release === "fiscal") return { ...base, ...track(series["fiscal-primario"], "ARS_M") };
       if (event.release === "emae") return { ...base, ...track(series["emae-mensual"], "PCT") };
       return base;
     });

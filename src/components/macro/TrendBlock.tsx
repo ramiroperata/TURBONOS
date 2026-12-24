@@ -28,7 +28,8 @@ export interface TrendSeries {
   label: string;
   /** Sin color la serie va sólo en el cartel y en la tabla. */
   color?: string;
-  mark?: "line" | "dashed" | "bar" | "stack";
+  /** dot: puntos sueltos, para lo que sólo existe en algunas fechas. */
+  mark?: "line" | "dashed" | "bar" | "stack" | "dot";
 }
 
 /** Una marca de referencia que cruza todo el gráfico. */
@@ -55,6 +56,7 @@ export function TrendBlock({
   height = "min-h-64",
   dateLabel,
   upcoming = false,
+  zeroLine = false,
 }: {
   rows: readonly TrendRow[];
   series: readonly TrendSeries[];
@@ -73,6 +75,8 @@ export function TrendBlock({
   dateLabel?: (date: string) => string;
   /** Las fechas son futuras: la tabla arranca por la más cercana. */
   upcoming?: boolean;
+  /** Marca el cero en un gráfico de líneas. En los de barras va siempre. */
+  zeroLine?: boolean;
 }) {
   const [showTable, setShowTable] = useState(false);
   const label = dateLabel ?? ((date: string) => (frequency === "M" ? formatMonthLabel(date.slice(0, 7)) : formatDateAR(date)));
@@ -112,7 +116,7 @@ export function TrendBlock({
                 <CartesianGrid {...GRID_PROPS} />
                 <XAxis {...SESSION_AXIS_PROPS} ticks={frequency === "M" ? (rows.length > 18 ? yearTicksOf(rows) : undefined) : monthTicksOf(rows)} />
                 <YAxis {...Y_AXIS_PROPS} domain={axis.domain} ticks={axis.ticks} tickFormatter={(v: number) => tick(v, axis.decimals)} />
-                {hasBars && <ReferenceLine y={0} stroke="var(--border-strong)" />}
+                {(hasBars || zeroLine) && <ReferenceLine y={0} stroke="var(--border-strong)" />}
                 {reference && <ReferenceLine y={reference.value} stroke="var(--ink-secondary)" strokeDasharray="4 4" />}
                 <Tooltip
                   cursor={hasBars ? { fill: "var(--surface-subtle)" } : { stroke: "var(--ink-secondary)", strokeDasharray: "3 3" }}
@@ -139,9 +143,9 @@ export function TrendBlock({
                       key={s.key}
                       dataKey={(r: TrendRow) => r.values[s.key]}
                       stroke={s.color}
-                      strokeWidth={2}
+                      strokeWidth={s.mark === "dot" ? 0 : 2}
                       strokeDasharray={s.mark === "dashed" ? "5 4" : undefined}
-                      dot={false}
+                      dot={s.mark === "dot" ? { r: 5, fill: s.color, stroke: "var(--surface-panel)", strokeWidth: 2 } : false}
                       isAnimationActive={false}
                     />
                   )

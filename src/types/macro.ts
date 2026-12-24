@@ -17,7 +17,8 @@ export type MacroFileId =
   | "bcra-itcrm"
   | "bcra-ipmp"
   | "bcra-cambios"
-  | "us-treasury";
+  | "us-treasury"
+  | "hacienda-imig";
 
 /** bcra: estadísticas monetarias. bcra-cambio: cotizaciones de monedas. */
 export type MacroSourceId = "bcra" | "bcra-cambio" | "argentinadatos" | MacroFileId;
@@ -43,6 +44,7 @@ export type MacroGroup =
   | "Inflación"
   | "Comercio"
   | "Actividad"
+  | "Fiscal"
   | "Contexto global"
   | "REM";
 
@@ -61,7 +63,8 @@ export type ReleaseId =
   | "pobreza"
   | "rem"
   | "cambios"
-  | "planilla-reservas";
+  | "planilla-reservas"
+  | "fiscal";
 
 export interface MacroSeriesDef {
   id: string;
@@ -163,11 +166,11 @@ export interface MacroCalendar {
     live: boolean;
   };
   /** Hasta qué fecha tiene fechas cada organismo. */
-  coverage: { indec: string | null; bcra: string | null };
+  coverage: { indec: string | null; bcra: string | null; hacienda: string | null };
   /** false si se usan las fechas guardadas en el repositorio porque la página no respondió. */
   live: boolean;
   /** Lo mismo, por organismo. */
-  liveOrgs?: { indec: boolean; bcra: boolean };
+  liveOrgs?: { indec: boolean; bcra: boolean; hacienda: boolean };
   /** Cuándo se cargaron las fechas guardadas. */
   savedOn: string;
 }

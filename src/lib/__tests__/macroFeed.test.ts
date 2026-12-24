@@ -266,8 +266,8 @@ describe("tablero macro", () => {
     for (const { id, source } of MACRO_CATALOG) {
       expect(board.series[id].checkedAt, id).toBeNull();
       expect(board.series[id].error).toMatch(/no responde$/);
-      // Las planillas de reservas tienen su historia en el repositorio.
-      if (source !== "bcra-planilla") expect(board.series[id]).toMatchObject({ points: [], origin: "sin datos" });
+      // Las planillas de reservas y el resultado fiscal tienen su historia en el repositorio.
+      if (source !== "bcra-planilla" && source !== "hacienda-imig") expect(board.series[id]).toMatchObject({ points: [], origin: "sin datos" });
       else expect(board.series[id].origin).toBe("guardado");
     }
     expect(board.series["reservas-netas"].points.at(-1)).toEqual(["2026-11-30", 10054.91]);

@@ -125,6 +125,13 @@ describe("historia del REM", () => {
     for (const key of ["ipc", "nucleo", "expo", "impo", "dolar", "tamar"]) expect(series.get(`${key}:mediana`)!.at(-1)![0], key).toBe("2027-05-31");
   });
 
+  it("el resultado primario del año y el del siguiente, en millones", () => {
+    expect(series.get("primario:anio")!.at(-1)).toEqual(["2026-11-30", 15_220_000]);
+    expect(series.get("primario:siguiente")!.at(-1)).toEqual(["2026-11-30", 18_479_000.8]);
+    // Hasta octubre la encuesta lo escribía con otra mayúscula.
+    expect(series.get("primario:anio")!.at(-2)![0]).toBe("2026-10-31");
+  });
+
   it("avisa si la hoja o las columnas no están", () => {
     expect(() => readXlsxSheet(FILE_FIXTURES["bcra-rem"](), "Otra hoja")).toThrow('no trae la hoja "Otra hoja"');
     expect(() => FILE_PARSERS["bcra-rem"](Buffer.from("no es un zip, pero tiene más de veintidós letras"))).toThrow("No es un .xlsx");

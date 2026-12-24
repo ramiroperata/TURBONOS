@@ -7,7 +7,7 @@ import { describePoints, difference, RATE, WHOLE, type MarketRow, type MarketRow
 import { pointsBetween, oneYearBefore } from "@/engine/macro/points";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { readSurprises, type SurpriseId } from "@/engine/macro/surprise";
-import { yearAgo } from "@/engine/macro/trade";
+import { readTrade, yearAgo } from "@/engine/macro/trade";
 import { formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMacroValue, liveRiskText, signedText } from "@/lib/macro/formatMacro";
 import type { MacroBoardResponse, MacroPoint, MacroUnit, ReleaseEvent } from "@/types/macro";
@@ -24,7 +24,9 @@ export type EconomyRowId =
   | "emae-interanual"
   | "saldo"
   | "exportaciones"
-  | "importaciones";
+  | "importaciones"
+  | "fiscal-primario"
+  | "fiscal-financiero";
 export type DeskRowId = MarketRowId | "netas" | "supernetas" | "compras" | "pesos" | "depositos" | EconomyRowId;
 
 export interface NamedPoints {
@@ -208,6 +210,8 @@ interface EconomyLine {
   /** Lo que espera el REM para los meses que faltan. */
   ahead?: MacroSeriesId;
   signed?: boolean;
+  /** Va sólo en el monitoreo general: en la pantalla de mesa no entra otro renglón. */
+  offDesk?: boolean;
 }
 
 const ECONOMY: readonly EconomyLine[] = [
@@ -219,22 +223,30 @@ const ECONOMY: readonly EconomyLine[] = [
   { id: "saldo", label: "Saldo comercial", series: "saldo-comercial" },
   { id: "exportaciones", label: "Exportaciones", series: "exportaciones", surprise: "exportaciones", ahead: "rem-exportaciones" },
   { id: "importaciones", label: "Importaciones", series: "importaciones", surprise: "importaciones", ahead: "rem-importaciones" },
+  { id: "fiscal-primario", label: "Resultado primario", series: "fiscal-primario", offDesk: true },
+  { id: "fiscal-financiero", label: "Resultado financiero", series: "fiscal-financiero", offDesk: true },
 ];
+const OFF_DESK: ReadonlySet<DeskRowId> = new Set(ECONOMY.flatMap(({ id, offDesk }) => (offDesk ? [id] : [])));
+
+/** Los renglones de Economía que van en la pantalla de mesa. */
+export const deskEconomy = (rows: readonly EconomyRow[]) => rows.filter((row) => !OFF_DESK.has(row.id));
 
 /** Los datos mensuales: el último contra lo que esperaba el REM, contra el mes anterior y contra un año antes. */
 export function buildEconomyRows(series: MacroSeriesPoints, todayISO: string, calendar: readonly ReleaseEvent[] = []): EconomyRow[] {
   const surprises = readSurprises(series);
+  const balance = readTrade(series)?.rows.find((row) => row.key === "saldo");
   return ECONOMY.map(({ id, label, series: seriesId, surprise, ahead, signed }): EconomyRow => {
     const def = getMacroSeriesDef(seriesId)!;
     const points = series[seriesId];
     const last = points.at(-1);
     const write = (v: number | null) =>
-      v === null ? null : def.unit === "USD_M" ? formatNumberAR(v, 0) : signed ? signedText(v, 1, "%") : formatMacroValue(v, def.unit);
+      v === null ? null : def.unit === "USD_M" ? formatNumberAR(v, 0) : def.unit === "ARS_M" ? formatNumberAR(v / 1e6, 2) : signed ? signedText(v, 1, "%") : formatMacroValue(v, def.unit);
     // El REM es de otro mes si todavía no salió el dato que pronostica.
     const against = surprise && last ? surprises[surprise].findLast((s) => s.date === last[0]) : undefined;
+    const expected = id === "saldo" ? balance?.expected : against?.expected;
     const numbers = {
       value: last?.[1] ?? null,
-      expected: against?.expected ?? null,
+      expected: expected ?? null,
       deviations: against?.deviations ?? null,
       previous: points.at(-2)?.[1] ?? null,
       yearAgo: last ? yearAgo(points, last[0]) : null,
@@ -243,11 +255,11 @@ export function buildEconomyRows(series: MacroSeriesPoints, todayISO: string, ca
     return {
       id,
       label,
-      note: def.unit === "USD_M" ? "US$ M" : "",
+      note: def.unit === "USD_M" ? "US$ M" : def.unit === "ARS_M" ? "$ billones" : "",
       unit: def.unit,
       frequency: "M",
       points,
-      measure: def.unit === "USD_M" ? WHOLE : RATE,
+      measure: def.unit === "USD_M" ? WHOLE : def.unit === "ARS_M" ? BILLIONS : RATE,
       ahead: next.length > 0 ? { label: "REM", points: next } : null,
       limit: null,
       source: sourceOf(seriesId),

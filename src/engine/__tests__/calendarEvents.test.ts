@@ -51,6 +51,16 @@ describe("Eventos del calendario", () => {
     }
   });
 
+  it("cada publicación lleva el organismo que la anuncia y su página", () => {
+    expect(get("macro-fiscal-2026-11")).toMatchObject({
+      title: "Resultado fiscal: Nov 26",
+      description: "Publicación de la Secretaría de Hacienda. Dato de Nov 26.",
+      confirmationNote: "La Secretaría de Hacienda informa el día y no la hora.",
+      source: { url: "https://www.argentina.gob.ar/economia/sechacienda/calendariodepublicacion" },
+    });
+    expect(get("macro-rem-2026-11")).toMatchObject({ confirmationNote: "El BCRA informa el día y no la hora.", source: { name: "BCRA, Calendario de informes" } });
+  });
+
   it("lo que no está confirmado dice por qué", () => {
     for (const e of ALL.filter((x) => x.confirmation !== "CONFIRMADO")) expect(e.confirmationNote, e.id).toBeTruthy();
   });
