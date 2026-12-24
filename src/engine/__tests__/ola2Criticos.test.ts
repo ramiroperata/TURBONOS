@@ -104,8 +104,8 @@ describe("Ola 2 · backfill histórico: último pago inferido", () => {
   it("AL30 (semestral, próximo pago 9/1/2027) -> último pago 9/7/2026", () => {
     expect(inferLastPaymentDate(val("AL30"))).toBe("2026-07-09");
   });
-  it("AO27 (mensual, próximo pago 29/12/2026) -> último pago 29/11/2026", () => {
-    expect(inferLastPaymentDate(val("AO27"))).toBe("2026-11-29");
+  it("AO27 (mensual, próximo pago 30/12/2026) -> último pago 30/11/2026", () => {
+    expect(inferLastPaymentDate(val("AO27"))).toBe("2026-11-30");
   });
   it("cero cupón (LECAP) -> sin pagos intermedios", () => {
     expect(inferLastPaymentDate(val("S31G7"))).toBeNull();

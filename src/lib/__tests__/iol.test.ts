@@ -84,8 +84,8 @@ const logins = () => calls.filter((c) => c.url.pathname === "/auth/token");
 describe("activación", () => {
   it("se usa solo con la rueda abierta", () => {
     const at = (time: string) => isIolLive(new Date(`${time}:00-03:00`));
-    expect(at("2026-12-21T10:59")).toBe(false);
-    expect(at("2026-12-21T11:00")).toBe(true);
+    expect(at("2026-12-21T10:29")).toBe(false);
+    expect(at("2026-12-21T10:30")).toBe(true);
     expect(at("2026-12-21T16:59")).toBe(true);
     expect(at("2026-12-21T17:00")).toBe(false);
     expect(at("2026-12-20T12:00")).toBe(false);

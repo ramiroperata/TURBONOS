@@ -18,10 +18,10 @@ const cells = (row: ReturnType<typeof build>[number]) => [
 describe("contexto global en la tabla de mercado", () => {
   it("muestra nivel y cambios del 22 de diciembre de 2026, cada uno con su fecha", () => {
     expect(build(series).map(cells)).toEqual([
-      ["treasury", "5,02%", "+4 pb", "+16 pb", "-5 pb", "21/12"],
-      ["real", "5,67", "-0,01%", "-1,92%", "-3,94%", "22/12"],
-      ["agro", "230,1", "-0,04%", "+0,22%", "-1,63%", "21/12"],
-      ["hidrocarburos", "488,2", "+0,22%", "+0,93%", "+0,70%", "21/12"],
+      ["treasury", "5,02%", "+4 pb", "+16 pb", "-2 pb", "21/12"],
+      ["real", "5,67", "-0,01%", "-1,92%", "-4,53%", "22/12"],
+      ["agro", "230,1", "-0,04%", "+0,22%", "-0,70%", "21/12"],
+      ["hidrocarburos", "488,2", "+0,22%", "+0,93%", "-0,20%", "21/12"],
     ]);
   });
 
@@ -51,7 +51,7 @@ describe("tasas del Tesoro de EE.UU.", () => {
     // FRED: 5,02% y 4,86% el 21/12/2026; 4,16% y 3,48% el 19/12/2025, la última rueda antes del 21.
     expect(reading).toEqual({
       last: { date: "2026-12-21", ten: 5.02, two: 4.86 },
-      monthBps: -5,
+      monthBps: -2,
       yearBps: 86,
       slopeBps: 16,
       slopeYearAgoBps: 68,
@@ -75,7 +75,7 @@ describe("real brasileño", () => {
     const { days, ...reading } = readReal(series)!;
     expect(reading).toEqual({
       last: ["2026-12-22", 5.6715],
-      monthPct: expect.closeTo(-3.94, 2),
+      monthPct: expect.closeTo(-4.53, 2),
       yearPct: expect.closeTo(1.42, 2),
       pesos: { date: "2026-12-22", value: expect.closeTo(1627.707 / 5.6715, 6), yearPct: expect.closeTo(10.65, 2) },
     });

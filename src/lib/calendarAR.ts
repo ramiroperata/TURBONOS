@@ -6,6 +6,10 @@ import { addDays, format, parseISO } from "date-fns";
  * liquidación: un cambio va con su fuente y con la huella nueva en el test. Desde 2031 ver
  * getHolidaysForYear.
  *
+ * El 24/12, el 31/12 y el 6/11 (Día del Bancario) tampoco lo son. Van en la tabla porque el BCRA no
+ * publica ese día ni el A3500 ni las tasas y BYMA no liquida, aunque los bancos atiendan. Los años
+ * 2022 a 2026 coinciden, día por día, con las fechas en que el BCRA publicó el A3500.
+ *
  * El Jueves Santo no es feriado de la Ley 27.399, pero no hay bancos ni mercado (listado de
  * feriados bancarios del BCRA) y el Tesoro no lo cuenta en los 10 días hábiles del CER.
  * Formato ISO: YYYY-MM-DD.
@@ -53,6 +57,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2023-08-21",
   "2023-10-13",
   "2023-10-16",
+  "2023-11-06", // Día del Bancario
   "2023-11-20",
   "2023-12-08",
   "2023-12-24",
@@ -76,6 +81,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2024-07-09",
   "2024-08-17",
   "2024-10-11",
+  "2024-11-06", // Día del Bancario
   "2024-11-18",
   "2024-12-08",
   "2024-12-24",
@@ -98,6 +104,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2025-07-09",
   "2025-08-15",
   "2025-10-10",
+  "2025-11-06", // Día del Bancario
   "2025-11-21",
   "2025-11-24",
   "2025-12-08",
@@ -121,6 +128,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2026-07-10",
   "2026-08-17",
   "2026-10-12",
+  "2026-11-06", // Día del Bancario
   "2026-11-09", // Visita del Papa: feriado nacional el 9 y bancario el 10 (BCRA, Com. A 8487)
   "2026-11-10",
   "2026-11-23",
@@ -165,6 +173,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2028-07-09",
   "2028-08-21",
   "2028-10-16", // Diversidad Cultural (12/10 jueves → lunes siguiente)
+  "2028-11-06", // Día del Bancario
   "2028-11-20",
   "2028-12-08",
   "2028-12-24",
@@ -186,6 +195,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2029-07-09",
   "2029-08-20", // San Martín (17/8 viernes → lunes siguiente)
   "2029-10-15", // Diversidad Cultural (12/10 viernes → lunes siguiente)
+  "2029-11-06", // Día del Bancario
   "2029-11-19",
   "2029-12-08",
   "2029-12-24",
@@ -206,6 +216,7 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
   "2030-06-20",
   "2030-07-09",
   "2030-08-17",
+  "2030-11-06", // Día del Bancario
   "2030-11-18",
   "2030-12-08",
   "2030-12-24",
@@ -270,8 +281,8 @@ const HOLIDAY_DAY_NUMS: ReadonlySet<number> = new Set(
 //   anterior; jueves y viernes, al lunes siguiente; sábado y domingo no se trasladan.
 //
 // - Jueves Santo (Pascua − 3): día no laborable, sin bancos ni mercado.
-// - Asuetos bancarios/bursátiles fijos: 24/12 y 31/12. No son feriados de la ley, pero
-//   el BCRA y BYMA los declaran inhábiles todos los años (están en toda la tabla
+// - Días fijos sin liquidación: 6/11, 24/12 y 31/12. No son feriados de la ley, pero todos los
+//   años el BCRA no publica tasas ni A3500 y BYMA no liquida (están en toda la tabla
 //   2022–2030); asumirlos mantiene la continuidad de los lags de 10 hábiles y de las
 //   fechas de registro de los pagos de principios de enero.
 //
@@ -286,8 +297,8 @@ const FIXED_TABLE_LAST_DAY = isoToDayNum(`${ALGORITHMIC_HOLIDAYS_FROM_YEAR - 1}-
 
 const INAMOVIBLES_MMDD = ["01-01", "03-24", "04-02", "05-01", "05-25", "06-20", "07-09", "12-08", "12-25"];
 const TRASLADABLES_MMDD = ["06-17", "08-17", "10-12", "11-20"];
-/** Asuetos bancarios/BYMA que se repiten todos los años (no son de la Ley 27.399). */
-const ASUETOS_BANCARIOS_MMDD = ["12-24", "12-31"];
+/** Días sin liquidación que se repiten todos los años (no son de la Ley 27.399). */
+const NO_SETTLEMENT_MMDD = ["11-06", "12-24", "12-31"];
 
 /** Desplazamiento en días según el día de la semana (0 = domingo), art. 6 Ley 27.399. */
 const TRASLADO_OFFSET_BY_DOW: readonly number[] = [0, 0, -1, -2, 4, 3, 0];
@@ -327,7 +338,7 @@ function generateHolidaysForYear(year: number): Set<string> {
   out.add(dayNumToIso(easter - 3)); // Jueves Santo
   out.add(dayNumToIso(easter - 2)); // Viernes Santo
   for (const mmdd of TRASLADABLES_MMDD) out.add(applyTrasladoLey27399(`${year}-${mmdd}`));
-  for (const mmdd of ASUETOS_BANCARIOS_MMDD) out.add(`${year}-${mmdd}`);
+  for (const mmdd of NO_SETTLEMENT_MMDD) out.add(`${year}-${mmdd}`);
   return out;
 }
 
@@ -403,7 +414,7 @@ function toIsoDate(date: Date): string {
 }
 
 /**
- * Indica si la fecha ISO corresponde a un feriado o asueto bancario/BYMA en Argentina.
+ * Indica si la fecha ISO es un feriado o un día sin liquidación en Argentina.
  */
 export function isArgHoliday(isoDate: string): boolean {
   if (ARG_HOLIDAYS_SET.has(isoDate)) return true;
@@ -510,8 +521,11 @@ export function countArgBusinessDays(startISO: string, endISO: string): number {
 
 export type MarketSessionAR = "OPEN" | "CLOSED";
 
-/** Apertura y cierre de una rueda común de BYMA en minutos desde la medianoche de Buenos Aires. */
-export const MARKET_OPEN_MINUTES_AR = 11 * 60;
+/**
+ * Apertura y cierre de una rueda común de bonos, letras y ONs en BYMA, en minutos desde la medianoche
+ * de Buenos Aires. BYMA, Comunicado 19031, vigente desde el 2/11/2026.
+ */
+export const MARKET_OPEN_MINUTES_AR = 10 * 60 + 30;
 export const MARKET_CLOSE_MINUTES_AR = 17 * 60;
 
 /**
@@ -520,11 +534,20 @@ export const MARKET_CLOSE_MINUTES_AR = 17 * 60;
  * operado liquida el hábil siguiente. Sin liquidación en el día tampoco hay contado inmediato ni
  * caución.
  *
- * BYMA los define cada año, así que no se suponen. El 24/12 se negocia desde 2024; el 31/12, no.
+ * BYMA los define cada año, así que no se suponen: son el 24/12, el 6/11 (Día del Bancario) y, desde
+ * fines de 2025, los puentes turísticos. El 31/12 no se negocia.
  */
 export const TRADING_ONLY_DAYS: ReadonlyMap<string, number> = new Map([
+  ["2024-11-06", MARKET_CLOSE_MINUTES_AR], // Operado de ese día en Data912
   ["2024-12-24", 15 * 60], // BYMA, Comunicado 18674
+  ["2025-11-06", MARKET_CLOSE_MINUTES_AR], // Operado de ese día en Data912
+  ["2025-11-21", MARKET_CLOSE_MINUTES_AR], // Operado de ese día en Data912
   ["2025-12-24", 15 * 60], // BYMA, Comunicado 18897
+  // BYMA, calendario bursátil 2026: tres puentes turísticos y el Día del Bancario.
+  ["2026-03-23", MARKET_CLOSE_MINUTES_AR],
+  ["2026-07-10", MARKET_CLOSE_MINUTES_AR],
+  ["2026-11-06", MARKET_CLOSE_MINUTES_AR],
+  ["2026-12-07", MARKET_CLOSE_MINUTES_AR],
   ["2026-12-24", 15 * 60], // BYMA, calendario bursátil 2026; la hora, Infobae del 21/12/2026
 ]);
 
@@ -558,7 +581,7 @@ export function marketCloseMinutesAR(isoDate: string): number | null {
 
 /**
  * Estado de la rueda en Buenos Aires (UTC−3, sin horario de verano): abierta los días de
- * negociación desde las 11:00 y hasta las 17:00, o antes si BYMA cierra temprano.
+ * negociación desde las 10:30 y hasta las 17:00, o antes si BYMA cierra temprano.
  * Pura: el llamador pasa `now`.
  */
 export function getMarketSessionAR(now: Date): MarketSessionAR {

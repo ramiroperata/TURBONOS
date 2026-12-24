@@ -1,7 +1,7 @@
 import marketDays from "@/data/calendar/market_days.json";
 import { addDays, dayRange, isWeekend } from "@/engine/calendar/dates";
 import { isArgBusinessDay, isTradingOnlyDay, marketCloseMinutesAR } from "@/lib/calendarAR";
-import { BANK_HOLIDAY, holidayName } from "@/lib/marketClosures";
+import { holidayName, NOT_IN_LAW } from "@/lib/marketClosures";
 import type {
   CalendarSource,
   Confirmation,
@@ -101,7 +101,7 @@ function bymaState(iso: string, added: NewHolidays): { trading: Base; settlement
   const name = holidayName(iso);
   if (YEAR_END.has(iso.slice(5))) {
     const note = `${unpublished} En 2026 el 24/12 tuvo rueda sin liquidación y el 31/12 no tuvo rueda.`;
-    return { trading: pending(source, note), settlement: pending(source, note), reason: iso.slice(5) === "12-24" ? "Nochebuena" : "Fin de año" };
+    return { trading: pending(source, note), settlement: pending(source, note), reason: name };
   }
   const byLaw = closed(name === "Jueves Santo" ? source : LAW, "ESTIMADO", `${unpublished} Los feriados nacionales no tienen rueda.`);
   return { trading: byLaw, settlement: byLaw, reason: name ?? "Feriado" };
@@ -110,14 +110,14 @@ function bymaState(iso: string, added: NewHolidays): { trading: Base; settlement
 function bankState(iso: string, added: NewHolidays): Base {
   const { source } = marketDays.bcra;
   if (hasBankCalendar(iso)) {
-    if (iso === "2026-11-06") return pending(source, "Día del Bancario: el BCRA no lo incluye en su lista de feriados, y BYMA no liquidó.");
+    if (iso === "2026-11-06") return pending(source, "Día del Bancario: el BCRA no lo incluye en su lista de feriados, pero ese día no publicó el A3500 y BYMA no liquidó.");
     return bankClosed.has(iso) ? closed(source) : open(source);
   }
   const unpublished = `El BCRA todavía no publicó los feriados bancarios de ${iso.slice(0, 4)}.`;
   if (added.has(iso) || YEAR_END.has(iso.slice(5))) return pending(source, unpublished);
   if (isArgBusinessDay(iso)) return open(source, "ESTIMADO", unpublished);
   const name = holidayName(iso);
-  return name && name !== BANK_HOLIDAY && name !== "Jueves Santo" ? closed(LAW) : closed(source, "ESTIMADO", unpublished);
+  return name && !NOT_IN_LAW.has(name) ? closed(LAW) : closed(source, "ESTIMADO", unpublished);
 }
 
 function a3State(iso: string, trading: Base): Base {

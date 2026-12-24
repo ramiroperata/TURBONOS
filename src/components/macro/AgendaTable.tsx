@@ -11,7 +11,7 @@ import type { AgendaRow } from "@/engine/macro/agendaRows";
 import type { DuePayment, Payer, PaymentGroup } from "@/engine/macro/payments";
 import { formatDateAR, formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMacroValue, NBSP } from "@/lib/macro/formatMacro";
-import { BANK_HOLIDAY, type MarketClosure } from "@/lib/marketClosures";
+import type { MarketClosure } from "@/lib/marketClosures";
 import type { AuctionInstrument, MacroCalendar, MacroPoint, MacroUnit } from "@/types/macro";
 import type { BondType } from "@/types/turbonos";
 
@@ -123,8 +123,8 @@ function describeShort(row: AgendaRow, size: Size, cash: MacroPoint | null): { t
     case "feriado": {
       const { from, to, names, tradesUntil } = row.closure;
       if (tradesUntil) return { title: closureTitle(row.closure), detail: null };
-      // Con otro feriado al lado, el asueto no agrega nada.
-      const own = names.length > 1 ? names.filter((name) => name !== BANK_HOLIDAY) : names;
+      // Pegado al Año Nuevo, el 31/12 no agrega nada.
+      const own = names.length > 1 ? names.filter((name) => name !== "Fin de año") : names;
       return { title: from === to ? "Sin rueda" : `Sin rueda hasta el ${dayText(to)}`, detail: listText(own) || "Feriado" };
     }
     case "pago":

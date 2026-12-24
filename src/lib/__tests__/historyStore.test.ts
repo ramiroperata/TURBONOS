@@ -11,7 +11,7 @@ import {
   upsertDailySnapshot,
   upsertDailySnapshotsBatch,
 } from "@/lib/historyStore";
-import { subArgBusinessDays } from "@/lib/calendarAR";
+import { subArgSessions } from "@/lib/calendarAR";
 import type { DailyMarketSnapshot } from "@/types/turbonos";
 
 const snap = (date: string, mep = 1500): DailyMarketSnapshot => ({
@@ -135,7 +135,7 @@ describe("historyStore (KV hash por día)", () => {
 
   it("lote: escribe ordenado de a 25, conserva los días de v1 y la segunda corrida no escribe", async () => {
     const hash = new Map<string, string>();
-    const days = Array.from({ length: 60 }, (_, i) => subArgBusinessDays("2026-12-21", i + 1));
+    const days = Array.from({ length: 60 }, (_, i) => subArgSessions("2026-12-21", i + 1));
     const legacyDay = { ...snap(days[3], 1111), ggalPctChange: -2 };
     fakeRedis(hash, JSON.stringify([legacyDay]));
     const incoming = days.map((d) => ({ ...snap(d, 1500), embiBps: 700 }));
@@ -188,7 +188,7 @@ describe("historyStore (archivo local)", () => {
 
 describe("cobertura de la ventana de 252 ruedas", () => {
   const TODAY = "2026-12-21";
-  const days = (n: number) => Array.from({ length: n }, (_, i) => subArgBusinessDays(TODAY, i)).reverse();
+  const days = (n: number) => Array.from({ length: n }, (_, i) => subArgSessions(TODAY, i)).reverse();
   const withBonds = (date: string, price: number, tickers: string[]): DailyMarketSnapshot => ({
     ...snap(date),
     bonds: Object.fromEntries(
