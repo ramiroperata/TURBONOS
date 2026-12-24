@@ -106,6 +106,13 @@ export const MACRO_SECTIONS: ReadonlyArray<{ id: string; topic: MacroTopicId | n
   { id: "macro-eleccion-fechas", topic: "eleccion", label: "Fechas de la elección", desc: "Primera vuelta, balotaje y cambio de gobierno", keywords: "electoral calendario paso asuncion" },
   { id: "macro-bandas", topic: "dolar", label: "Bandas cambiarias", desc: "Dólar oficial, techo y piso", keywords: "a3500 mayorista tipo de cambio techo piso" },
   { id: "macro-futuros", topic: "dolar", label: "Futuros contra el techo de la banda", desc: "Margen de cada contrato", keywords: "matba rofex dlr dolar futuro devaluacion" },
+  {
+    id: "macro-tocar-banda",
+    topic: "dolar",
+    label: "Probabilidad de tocar la banda",
+    desc: "Techo y piso, con los futuros y la volatilidad del dólar",
+    keywords: "probabilidad implicita techo piso barrera volatilidad salto devaluacion romper",
+  },
   { id: "macro-brechas", topic: "dolar", label: "Brechas del dólar", desc: "MEP y CCL contra el oficial, y canje, con su historia", keywords: "brecha mep ccl contado con liquidacion bolsa canje oficial a3500 financieros" },
   { id: "macro-tcr", topic: "dolar", label: "Tipo de cambio real", desc: "ITCRM del BCRA y contra cada socio", keywords: "itcrm multilateral bilateral atraso competitividad" },
   { id: "macro-dolarizacion", topic: "dolar", label: "Cobertura de la dolarización privada", desc: "Dólares que entran contra los que compra el sector privado", keywords: "balance cambiario mulc fae atesoramiento" },

@@ -5,6 +5,7 @@ import { ActivityCard } from "@/components/macro/ActivityCard";
 import { AgendaCard } from "@/components/macro/AgendaCard";
 import { agendaIssue, EXCHANGE } from "@/components/macro/AgendaTable";
 import { BandCard, FuturesVsBandCard, type FuturesOrigin } from "@/components/macro/BandCard";
+import { BandTouchCard } from "@/components/macro/BandTouchCard";
 import { BaseFactorsCard } from "@/components/macro/BaseFactorsCard";
 import { BankDollarsCard } from "@/components/macro/BankDollarsCard";
 import { BondImpactTopic, type MacroPortfolio } from "@/components/macro/BondImpactTopic";
@@ -53,6 +54,7 @@ import { buildAgendaRows } from "@/engine/macro/agendaRows";
 import { groupPayments, listPayments } from "@/engine/macro/payments";
 import { awaitingExchange, buildPesoMaturities, missingResults, readAuctions } from "@/engine/macro/pesoDebt";
 import { buildInflationPath, compareFuturesWithBand, createBandProjector, type BandInflation } from "@/engine/macro/bandProjection";
+import { readBandTouch } from "@/engine/macro/bandTouch";
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
 import { buildBondImpact, defaultInputs, toShock, typicalMoves } from "@/engine/macro/bondImpact";
 import type { CaucionQuote } from "@/engine/macro/caucionQuote";
@@ -451,6 +453,10 @@ function MacroBoard({
     () => (topic === "empates" ? buildRiskCarry({ ...bonds, futures, dollar: series["dolar-oficial"], band, ust, settlementISO }) : null),
     [topic, bonds, futures, series, band, ust, settlementISO]
   );
+  const bandTouch = useMemo(
+    () => (topic === "dolar" ? readBandTouch({ dollar: series["dolar-oficial"], band, futures, remPath }) : null),
+    [topic, series, band, futures, remPath]
+  );
   const treasuryUsd = useMemo(() => convertToUsd(series["tesoro-dolares"], series["dolar-oficial"]).at(-1) ?? null, [series]);
   const debtCoverage = useMemo(
     () => buildDebtCoverage({ schedule: paymentSchedule, cash: treasuryUsd, settlementISO }),
@@ -574,6 +580,16 @@ function MacroBoard({
           alternative={alternative}
           issue={describeSourceIssue(board, ["banda-techo", "banda-piso", "inflacion-mensual"])}
           className={narrow}
+        />
+        <BandTouchCard
+          reading={bandTouch}
+          futuresNote={describeFutures(futuresOrigin, futuresDate)}
+          assumptionText={assumptionText}
+          issue={
+            describeSourceIssue(board, ["dolar-oficial", "banda-techo", "banda-piso", "inflacion-mensual"]) ??
+            (futuresOrigin === "respaldo" ? STORED_FUTURES : null)
+          }
+          className={full}
         />
         <FxGapCard market={market} issue={describeSourceIssue(board, ["dolar-oficial"])} className={full} />
         <RealFxCard series={series} issue={describeSourceIssue(board, ["tcr", "tcr-mensual", "tcr-percentil"])} className={wide} />
