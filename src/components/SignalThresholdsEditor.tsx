@@ -48,7 +48,7 @@ export function SignalThresholdsEditor({ overrides }: { overrides: Partial<Signa
     <div className="flex flex-col items-end gap-2">
       <div className="flex items-center gap-1.5">
         {isCustom && (
-          <span className="rounded-md border border-[var(--brand-accent)] bg-[var(--brand-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--brand-accent)]">
+          <span className="rounded-md border border-[var(--brand-accent)] bg-[var(--brand-soft)] px-1.5 py-0.5 text-[0.625rem] font-semibold text-[var(--brand-accent)]">
             Personalizado
           </span>
         )}
@@ -56,7 +56,7 @@ export function SignalThresholdsEditor({ overrides }: { overrides: Partial<Signa
           type="button"
           onClick={toggle}
           aria-expanded={open}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[0.6875rem] font-semibold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
         >
           <SlidersHorizontal className="h-3.5 w-3.5" /> Umbrales
         </button>
@@ -68,9 +68,9 @@ export function SignalThresholdsEditor({ overrides }: { overrides: Partial<Signa
               const [lo, hi] = SIGNAL_THRESHOLD_LIMITS[f.key];
               const changed = draft[f.key] !== DEFAULT_SIGNAL_THRESHOLDS[f.key];
               return (
-                <label key={f.key} className="flex items-center justify-between gap-2 text-[11px]">
+                <label key={f.key} className="flex items-center justify-between gap-2 text-[0.6875rem]">
                   <span className="text-[var(--ink-secondary)]">
-                    <span className="block text-[10px] text-[var(--ink-muted)]">{f.group}</span>
+                    <span className="block text-[0.625rem] text-[var(--ink-muted)]">{f.group}</span>
                     {f.label}
                   </span>
                   <span className="flex items-center gap-1">
@@ -87,14 +87,14 @@ export function SignalThresholdsEditor({ overrides }: { overrides: Partial<Signa
                       title={`Rango ${formatNumberAR(lo, 2)} a ${formatNumberAR(hi, 2)} ${f.unit} · default ${formatNumberAR(DEFAULT_SIGNAL_THRESHOLDS[f.key], 2)}`}
                       className="w-20"
                     />
-                    <span className="w-5 text-[10px] text-[var(--ink-muted)]">{f.unit}</span>
+                    <span className="w-5 text-[0.625rem] text-[var(--ink-muted)]">{f.unit}</span>
                   </span>
                 </label>
               );
             })}
           </div>
           {check.warnings.length > 0 && (
-            <ul className="space-y-0.5 rounded-md bg-[var(--signal-warn-soft)] px-2 py-1.5 text-[10px] text-[var(--signal-warn)]">
+            <ul className="space-y-0.5 rounded-md bg-[var(--signal-warn-soft)] px-2 py-1.5 text-[0.625rem] text-[var(--signal-warn)]">
               {check.warnings.map((w) => (
                 <li key={w}>{w}</li>
               ))}
@@ -107,7 +107,7 @@ export function SignalThresholdsEditor({ overrides }: { overrides: Partial<Signa
                 setDraft({ ...DEFAULT_SIGNAL_THRESHOLDS });
                 saveSignalThresholdOverrides({});
               }}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-hairline)] px-2.5 py-1 text-[11px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-hairline)] px-2.5 py-1 text-[0.6875rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
             >
               <RotateCcw className="h-3 w-3" /> Restaurar defaults
             </button>
@@ -118,7 +118,7 @@ export function SignalThresholdsEditor({ overrides }: { overrides: Partial<Signa
                 saveSignalThresholdOverrides(check.overrides);
                 setDraft(check.thresholds);
               }}
-              className="cursor-pointer rounded-md border border-[var(--brand-accent)] bg-[var(--brand-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-accent)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded-md border border-[var(--brand-accent)] bg-[var(--brand-soft)] px-2.5 py-1 text-[0.6875rem] font-semibold text-[var(--brand-accent)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               Aplicar
             </button>

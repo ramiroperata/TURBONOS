@@ -43,7 +43,7 @@ const EVAL_INTERVAL_MS = 30_000;
 
 const INPUT =
   "w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-2 py-1.5 text-xs text-[var(--ink-primary)]";
-const LABEL = "mb-1 block text-[10px] font-semibold uppercase text-[var(--ink-rail-muted)]";
+const LABEL = "mb-1 block text-[0.625rem] font-semibold uppercase text-[var(--ink-rail-muted)]";
 
 const STATUS_META: Record<AlertRuleStatus, { label: string; className: string }> = {
   WATCHING: {
@@ -220,30 +220,30 @@ function AlertRuleForm({
   return (
     <div className="space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
       <div className="flex flex-wrap gap-1.5">
-        <span className="text-[10px] font-semibold uppercase text-[var(--ink-rail-muted)]">Accesos rápidos:</span>
+        <span className="text-[0.625rem] font-semibold uppercase text-[var(--ink-rail-muted)]">Accesos rápidos:</span>
         <button
           type="button"
           onClick={() => applyQuick({ type: "PAIR_SPREAD_BPS", operator: "ABOVE", tickerA: "AL30", tickerB: "GD30" })}
-          className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-0.5 text-[10.5px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+          className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-0.5 text-[0.66rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
         >
           Spread AL30 − GD30
         </button>
         <button
           type="button"
           onClick={() => applyQuick({ type: "MARKET_METRIC", marketMetric: "BRECHA_PCT", operator: "ABOVE" })}
-          className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-0.5 text-[10.5px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+          className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-0.5 text-[0.66rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
         >
           Brecha MEP
         </button>
         <button
           type="button"
           onClick={() => applyQuick({ type: "BOND_METRIC", bondMetric: "TIR", operator: "ABOVE" })}
-          className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-0.5 text-[10.5px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+          className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-0.5 text-[0.66rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
         >
           TIR de {draft.ticker || "un bono"}
         </button>
       </div>
-      <p className="text-[10.5px] text-[var(--ink-muted)]">
+      <p className="text-[0.66rem] text-[var(--ink-muted)]">
         Los accesos rápidos precargan el valor vivo como umbral: ajustalo antes de guardar.
       </p>
 
@@ -314,7 +314,7 @@ function AlertRuleForm({
                 {tickerOptions}
               </select>
             </div>
-            <p className="col-span-2 text-[10.5px] text-[var(--ink-muted)]">Spread = TIR A − TIR B, en puntos básicos de TIR.</p>
+            <p className="col-span-2 text-[0.66rem] text-[var(--ink-muted)]">Spread = TIR A − TIR B, en puntos básicos de TIR.</p>
           </>
         )}
 
@@ -378,7 +378,7 @@ function AlertRuleForm({
           />
         </div>
         <div className="flex items-end pb-1.5">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-[var(--ink-secondary)]">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[0.6875rem] text-[var(--ink-secondary)]">
             <input
               type="checkbox"
               checked={draft.onlyFreshQuotes}
@@ -391,7 +391,7 @@ function AlertRuleForm({
       </div>
 
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[11px] text-[var(--ink-secondary)]">Ahora: {fmtValue(current, unit)}</span>
+        <span className="font-mono text-[0.6875rem] text-[var(--ink-secondary)]">Ahora: {fmtValue(current, unit)}</span>
         <button
           type="button"
           onClick={handleSubmit}
@@ -403,9 +403,9 @@ function AlertRuleForm({
         </button>
       </div>
       {!canAdd && (
-        <p className="text-[11px] text-[var(--signal-warn)]">Llegaste al máximo de {ALERT_LIMITS.maxRules} alertas.</p>
+        <p className="text-[0.6875rem] text-[var(--signal-warn)]">Llegaste al máximo de {ALERT_LIMITS.maxRules} alertas.</p>
       )}
-      {error && <p className="text-[11px] text-[var(--signal-neg)]">{error}</p>}
+      {error && <p className="text-[0.6875rem] text-[var(--signal-neg)]">{error}</p>}
     </div>
   );
 }
@@ -541,7 +541,7 @@ export function AlertsDrawer({
       >
         {unread > 0 ? <BellRing className="h-3.5 w-3.5 text-[var(--brand-accent)]" /> : <Bell className="h-3.5 w-3.5" />}
         {unread > 0 && (
-          <span className="accent-solid absolute -right-1.5 -top-1.5 min-w-4 rounded-full px-1 text-center font-mono text-[9.5px] font-bold leading-4">
+          <span className="accent-solid absolute -right-1.5 -top-1.5 min-w-4 rounded-full px-1 text-center font-mono text-[0.625rem] font-bold leading-4">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
@@ -555,14 +555,14 @@ export function AlertsDrawer({
             onClick={() => onOpenChange(false)}
             className="absolute inset-0 cursor-default bg-[var(--overlay-scrim)]"
           />
-          <aside className="relative flex h-full w-full max-w-[440px] flex-col border-l border-[var(--border-strong)] bg-[var(--surface-panel)] shadow-[var(--shadow-popover)]">
+          <aside className="relative flex h-full w-full max-w-[27.5rem] flex-col border-l border-[var(--border-strong)] bg-[var(--surface-panel)] shadow-[var(--shadow-popover)]">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
               <div>
                 <h2 id="alerts-title" className="font-display flex items-center gap-2 text-base font-medium text-[var(--ink-primary)]">
                   <Bell className="h-4 w-4 text-[var(--brand-accent)]" />
                   Alertas
                 </h2>
-                <p className="text-[11px] text-[var(--ink-secondary)]">
+                <p className="text-[0.6875rem] text-[var(--ink-secondary)]">
                   Se evalúan con cada precio nuevo. Sin precio firme o con el feed en caché, no disparan.
                 </p>
               </div>
@@ -577,7 +577,7 @@ export function AlertsDrawer({
             </div>
 
             <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-2">
-              <div role="tablist" aria-label="Secciones de alertas" className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]">
+              <div role="tablist" aria-label="Secciones de alertas" className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]">
                 {(
                   [
                     { key: "rules", label: `Reglas (${rules.length})` },
@@ -598,7 +598,7 @@ export function AlertsDrawer({
                   </button>
                 ))}
               </div>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-[var(--ink-secondary)]">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[0.6875rem] text-[var(--ink-secondary)]">
                 <input
                   type="checkbox"
                   checked={desktopNotify}
@@ -609,7 +609,7 @@ export function AlertsDrawer({
               </label>
             </div>
             {notifyNote && (
-              <p className="border-b border-[var(--border-hairline)] px-4 py-1.5 text-[11px] text-[var(--signal-warn)]">{notifyNote}</p>
+              <p className="border-b border-[var(--border-hairline)] px-4 py-1.5 text-[0.6875rem] text-[var(--signal-warn)]">{notifyNote}</p>
             )}
 
             <div className="flex-1 space-y-3 overflow-y-auto p-4">
@@ -640,12 +640,12 @@ export function AlertsDrawer({
                               <span className="text-xs font-semibold text-[var(--ink-primary)]">{describeAlertRule(r, val)}</span>
                               <span
                                 title={ev?.pauseReason}
-                                className={`shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold ${meta.className}`}
+                                className={`shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[0.625rem] font-semibold ${meta.className}`}
                               >
                                 {meta.label}
                               </span>
                             </div>
-                            <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
+                            <div className="flex items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-secondary)]">
                               <span className="font-mono tabular-nums">
                                 Ahora {fmtValue(ev?.currentValue ?? null, unit)}
                                 {ev?.distanceToThreshold !== null && ev?.distanceToThreshold !== undefined && (
@@ -656,7 +656,7 @@ export function AlertsDrawer({
                                 <button
                                   type="button"
                                   onClick={() => toggleRule(r.id)}
-                                  className="cursor-pointer rounded px-1.5 py-0.5 text-[10.5px] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+                                  className="cursor-pointer rounded px-1.5 py-0.5 text-[0.66rem] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
                                 >
                                   {r.enabled ? "Pausar" : "Activar"}
                                 </button>
@@ -671,9 +671,9 @@ export function AlertsDrawer({
                               </span>
                             </div>
                             {ev?.pauseReason && (
-                              <p className="text-[10.5px] text-[var(--signal-warn)]">{ev.pauseReason}</p>
+                              <p className="text-[0.66rem] text-[var(--signal-warn)]">{ev.pauseReason}</p>
                             )}
-                            <p className="text-[10px] text-[var(--ink-muted)]">
+                            <p className="text-[0.625rem] text-[var(--ink-muted)]">
                               Cooldown {formatNumberAR(r.cooldownMinutes, 0)} min
                               {r.onlyFreshQuotes ? " · solo puntas firmes" : ""}
                               {r.lastTriggeredAt
@@ -689,14 +689,14 @@ export function AlertsDrawer({
               ) : (
                 <>
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-[var(--ink-secondary)]">
+                    <span className="text-[0.6875rem] text-[var(--ink-secondary)]">
                       Últimos {ALERT_LIMITS.maxHistory} disparos
                     </span>
                     <button
                       type="button"
                       onClick={markAllRead}
                       disabled={unread === 0}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-hairline)] px-2 py-1 text-[0.6875rem] font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Check className="h-3.5 w-3.5" />
                       Marcar leídas
@@ -710,14 +710,14 @@ export function AlertsDrawer({
                         <li key={e.id} className={`px-3 py-2 ${e.read ? "" : "bg-[var(--brand-soft)]"}`}>
                           <div className="flex items-start justify-between gap-2">
                             <span className="text-xs font-semibold text-[var(--ink-primary)]">{e.ruleSummary}</span>
-                            <span className="shrink-0 font-mono text-[10.5px] text-[var(--ink-muted)]">
+                            <span className="shrink-0 font-mono text-[0.66rem] text-[var(--ink-muted)]">
                               {formatDateAR(e.triggeredAt.slice(0, 10))} {formatTimeAR(e.triggeredAt)}
                             </span>
                           </div>
-                          <div className="font-mono text-[11px] tabular-nums text-[var(--ink-secondary)]">
+                          <div className="font-mono text-[0.6875rem] tabular-nums text-[var(--ink-secondary)]">
                             Observado {fmtValue(e.observedValue, e.unit)} · umbral {fmtValue(e.threshold, e.unit)}
                           </div>
-                          {e.qualityNote && <p className="text-[10.5px] text-[var(--signal-warn)]">{e.qualityNote}</p>}
+                          {e.qualityNote && <p className="text-[0.66rem] text-[var(--signal-warn)]">{e.qualityNote}</p>}
                         </li>
                       ))}
                     </ul>

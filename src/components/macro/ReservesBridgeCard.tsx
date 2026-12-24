@@ -128,7 +128,7 @@ export function ReservesBridgeCard({
       {showTable ? (
         <>
           <DataTable caption="Puente de reservas mes a mes, en millones de dólares" columns={TABLE_COLUMNS} rows={months} rowKey={(m) => m.month} />
-          <p className="mt-2 text-[13px] leading-snug text-[var(--ink-secondary)]">
+          <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
             «Sin explicar» es el cambio de las reservas menos la suma de las partes. El BCRA publica el saldo sin decimales y las
             partes con ellos, así que cerca de cero es correcto.{" "}
             {allClose
@@ -225,7 +225,7 @@ function BridgeChart({ bridge }: { bridge: ReservesBridge }) {
             className="grid grid-cols-[7.5rem_1fr] items-center gap-x-2 @2xl:grid-cols-1 @2xl:grid-rows-[1fr_auto] @2xl:gap-y-2"
             style={vars}
           >
-            <span className="text-[13px] leading-tight text-[var(--ink-secondary)] @2xl:row-start-2 @2xl:min-h-[2.6em] @2xl:text-center">
+            <span className="text-[0.8125rem] leading-tight text-[var(--ink-secondary)] @2xl:row-start-2 @2xl:min-h-[2.6em] @2xl:text-center">
               {step.label}
             </span>
             {/* Los márgenes dejan lugar a los números de las puntas. */}
@@ -252,7 +252,7 @@ function BridgeChart({ bridge }: { bridge: ReservesBridge }) {
                 <span aria-hidden className="absolute -inset-2" />
                 <span
                   aria-hidden
-                  className={`absolute left-[calc(100%+6px)] top-1/2 -translate-y-1/2 whitespace-nowrap text-[13px] font-medium tabular-nums text-[var(--ink-primary)] @2xl:left-1/2 @2xl:-translate-x-1/2 @2xl:translate-y-0 ${
+                  className={`absolute left-[calc(100%+6px)] top-1/2 -translate-y-1/2 whitespace-nowrap text-[0.8125rem] font-medium tabular-nums text-[var(--ink-primary)] @2xl:left-1/2 @2xl:-translate-x-1/2 @2xl:translate-y-0 ${
                     rises ? "@2xl:bottom-[calc(100%+4px)] @2xl:top-auto" : "@2xl:top-[calc(100%+4px)]"
                   }`}
                 >
@@ -262,7 +262,7 @@ function BridgeChart({ bridge }: { bridge: ReservesBridge }) {
               {/* En el celular ocupa el ancho de la tarjeta, debajo de la barra; con lugar, va al costado. */}
               <span
                 aria-hidden
-                className={`pointer-events-none absolute -left-32 -right-14 top-full z-20 hidden rounded-lg border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3 py-2 text-[13px] leading-snug text-[var(--ink-secondary)] shadow-[var(--shadow-popover)] peer-hover:block peer-focus:block @2xl:top-[calc(100%-var(--hi))] @2xl:w-60 ${
+                className={`pointer-events-none absolute -left-32 -right-14 top-full z-20 hidden rounded-lg border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3 py-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)] shadow-[var(--shadow-popover)] peer-hover:block peer-focus:block @2xl:top-[calc(100%-var(--hi))] @2xl:w-60 ${
                   i < 4 ? "@2xl:left-full @2xl:right-auto" : "@2xl:left-auto @2xl:right-full"
                 }`}
               >

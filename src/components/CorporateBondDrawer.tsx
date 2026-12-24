@@ -45,7 +45,7 @@ const formatBps = (bps: number | null) => (bps === null ? "—" : `${bps > 0 ? "
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">{label}</dt>
+      <dt className="text-[0.625rem] uppercase tracking-wider text-[var(--ink-muted)]">{label}</dt>
       <dd className="truncate font-mono text-xs font-semibold tabular-nums text-[var(--ink-primary)]" title={value}>
         {value}
       </dd>
@@ -118,11 +118,11 @@ export function CorporateBondDrawer({
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-mono text-xl font-bold tracking-tight text-[var(--ink-primary)]">{row.displayTicker}</h2>
               {row.displayTicker !== item.ticker && (
-                <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[var(--ink-secondary)]">
+                <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium text-[var(--ink-secondary)]">
                   Base: {item.ticker}
                 </span>
               )}
-              <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
+              <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 text-[0.625rem] font-semibold text-[var(--ink-secondary)]">
                 ON · {item.law === "NY" ? "Ley NY" : "Ley AR"}
               </span>
               <CouponCutBadge valuation={valuation} />
@@ -180,14 +180,14 @@ export function CorporateBondDrawer({
             </dl>
             <p
               data-testid="corporate-record-date-note"
-              className={`mt-3 text-[11px] ${lag.isDefault ? "text-[var(--signal-warn)]" : "text-[var(--ink-secondary)]"}`}
+              className={`mt-3 text-[0.6875rem] ${lag.isDefault ? "text-[var(--signal-warn)]" : "text-[var(--ink-secondary)]"}`}
             >
               {lag.isDefault
                 ? "Fecha de registro sin verificar en el prospecto: se usa el día hábil anterior al pago."
                 : "Fecha de registro según el prospecto de la emisión."}
             </p>
             {item.scheduleSource && (
-              <p className="mt-1 text-[11px] text-[var(--ink-muted)]">Cronograma: {item.scheduleSource}.</p>
+              <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]">Cronograma: {item.scheduleSource}.</p>
             )}
           </section>
 
@@ -209,7 +209,7 @@ export function CorporateBondDrawer({
               onSelectBond={onSelectBond}
               diagnosticCard={
                 <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                     Spread de crédito
                   </div>
                   <dl className="mt-1.5 grid grid-cols-2 gap-2">
@@ -230,9 +230,9 @@ export function CorporateBondDrawer({
               Cronograma de pagos (USD c/100 VN)
             </h3>
             <div className="overflow-x-auto">
-              <table id="corporate-flows-table" className="w-full min-w-[560px] text-xs">
+              <table id="corporate-flows-table" className="w-full min-w-[35rem] text-xs">
                 <thead>
-                  <tr className="border-y border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-right text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+                  <tr className="border-y border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-right text-[0.625rem] uppercase tracking-wider text-[var(--ink-muted)]">
                     <th className="py-2 pl-4 pr-2 text-left font-semibold">Pago</th>
                     <th className="px-2 py-2 text-left font-semibold">Registro</th>
                     <th className="px-2 py-2 font-semibold">Renta</th>
@@ -249,7 +249,7 @@ export function CorporateBondDrawer({
                         title={f.paymentDate === f.contractualDate ? undefined : `Contractual ${formatDateAR(f.contractualDate)}`}
                       >
                         {formatDateAR(f.paymentDate)}
-                        {f.isPaid && <span className="ml-1.5 font-sans text-[10px] text-[var(--ink-muted)]">Pagado</span>}
+                        {f.isPaid && <span className="ml-1.5 font-sans text-[0.625rem] text-[var(--ink-muted)]">Pagado</span>}
                       </td>
                       <td className="px-2 py-1.5 text-left">{formatDateAR(f.recordDate)}</td>
                       <td className="px-2 py-1.5">{formatNumberAR(f.interest, 4)}</td>

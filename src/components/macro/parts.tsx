@@ -11,11 +11,11 @@ import type { MacroPoint } from "@/types/macro";
 export const MAIN_COLOR = "var(--data-series-1)";
 export const REFERENCE_COLOR = "var(--data-series-2)";
 
-const AXIS_TICK = { fontSize: 11, fill: "var(--ink-secondary)", fontFamily: "var(--font-mono)" };
+const AXIS_TICK = { fontSize: "0.6875rem", fill: "var(--ink-secondary)", fontFamily: "var(--font-mono)" };
 
 export const GRID_PROPS = { strokeDasharray: "3 3", vertical: false, stroke: "var(--border-hairline)" } as const;
 
-export const Y_AXIS_PROPS = { tick: AXIS_TICK, tickLine: false, axisLine: false, width: 46 } as const;
+export const Y_AXIS_PROPS = { tick: AXIS_TICK, tickLine: false, axisLine: false, width: 51 } as const;
 
 const X_AXIS_BASE = {
   tick: AXIS_TICK,

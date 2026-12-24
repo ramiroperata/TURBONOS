@@ -72,7 +72,7 @@ export function CurvePortfolioPanel({
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
               Retorno esperado con curva estática: carry + roll-down
             </h3>
-            <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+            <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
               Si la curva no se mueve, cada bono rinde su propia TIR (carry) más lo que gana o pierde al
               deslizarse a un plazo más corto (roll-down).{" "}
               {group === "USD"
@@ -84,7 +84,7 @@ export function CurvePortfolioPanel({
                 : ""}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 text-[0.6875rem]">
             <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5">
               {(
                 [
@@ -117,9 +117,9 @@ export function CurvePortfolioPanel({
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-xs">
+          <table className="w-full min-w-[40rem] border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 <th className="py-2 pl-3 pr-2 text-left">Bono</th>
                 <th className={th}>Años</th>
                 <th className={th}>TIR hoy</th>
@@ -160,12 +160,12 @@ export function CurvePortfolioPanel({
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
               Constructor de cartera: bullet, barbell o ladder
             </h3>
-            <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+            <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
               Tres maneras de armar la cartera soberana en dólares para una duration objetivo, con su
               convexidad, TIR ponderada y flujo de los próximos 12 meses.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--ink-muted)]">
+          <div className="flex flex-wrap items-center gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
             <label className="flex items-center gap-1">
               Duration objetivo
               <NumericInput
@@ -205,24 +205,24 @@ export function CurvePortfolioPanel({
               <article key={st.kind} className="rounded-lg border border-[var(--border-hairline)] p-3">
                 <div className="flex items-baseline justify-between">
                   <h4 className="text-sm font-bold text-[var(--ink-primary)]">{STRUCTURE_INFO[st.kind].name}</h4>
-                  <span className="font-mono text-[11px] text-[var(--ink-muted)]">MD {formatNumberAR(st.durationYears, 2)}</span>
+                  <span className="font-mono text-[0.6875rem] text-[var(--ink-muted)]">MD {formatNumberAR(st.durationYears, 2)}</span>
                 </div>
-                <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">{STRUCTURE_INFO[st.kind].when}</p>
-                <div className="mt-2 grid grid-cols-3 gap-2 font-mono text-[11px]">
+                <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">{STRUCTURE_INFO[st.kind].when}</p>
+                <div className="mt-2 grid grid-cols-3 gap-2 font-mono text-[0.6875rem]">
                   <div>
-                    <div className="font-sans text-[10px] uppercase text-[var(--ink-muted)]">TIR</div>
+                    <div className="font-sans text-[0.625rem] uppercase text-[var(--ink-muted)]">TIR</div>
                     <div className="font-bold text-[var(--ink-primary)]">{formatPct(st.yieldPct, 2)}</div>
                   </div>
                   <div>
-                    <div className="font-sans text-[10px] uppercase text-[var(--ink-muted)]">Convexidad</div>
+                    <div className="font-sans text-[0.625rem] uppercase text-[var(--ink-muted)]">Convexidad</div>
                     <div className="font-bold text-[var(--ink-primary)]">{formatNumberAR(st.convexity, 1)}</div>
                   </div>
                   <div>
-                    <div className="font-sans text-[10px] uppercase text-[var(--ink-muted)]">Flujo 12m</div>
+                    <div className="font-sans text-[0.625rem] uppercase text-[var(--ink-muted)]">Flujo 12m</div>
                     <div className="font-bold text-[var(--ink-primary)]">{formatMoney(st.cashflow12mPer100k, "USD")}</div>
                   </div>
                 </div>
-                <div className="mt-2 space-y-0.5 font-mono text-[11px] text-[var(--ink-secondary)]">
+                <div className="mt-2 space-y-0.5 font-mono text-[0.6875rem] text-[var(--ink-secondary)]">
                   {st.legs.map((l) => (
                     <div key={l.ticker} className="flex justify-between">
                       <button type="button" className="cursor-pointer hover:underline" onClick={() => onSelectBond(l.ticker)}>
@@ -238,7 +238,7 @@ export function CurvePortfolioPanel({
             ))}
           </div>
         )}
-        <p className="mt-2 text-[11px] text-[var(--ink-muted)]">Flujo 12m: cupones y amortizaciones por cada USD 100.000 invertidos.</p>
+        <p className="mt-2 text-[0.6875rem] text-[var(--ink-muted)]">Flujo 12m: cupones y amortizaciones por cada USD 100.000 invertidos.</p>
       </section>
     </div>
   );

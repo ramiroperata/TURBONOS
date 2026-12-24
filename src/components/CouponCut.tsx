@@ -83,7 +83,7 @@ export function cutFlowsTooltip(flows: CouponCutFlow[]): string {
 }
 
 const BADGE_BASE =
-  "inline-flex items-center gap-0.5 whitespace-nowrap rounded border px-1 py-0.5 font-mono text-[10px] font-semibold";
+  "inline-flex items-center gap-0.5 whitespace-nowrap rounded border px-1 py-0.5 font-mono text-[0.625rem] font-semibold";
 
 /** Badge de estado de corte: "Corta hoy (24h ex)" o "Ex-cupón". */
 export function CouponCutoffBadge({
@@ -135,7 +135,7 @@ export function CouponCutBadge({ valuation }: { valuation: BondValuation }) {
 function StatusPill({ status, amort }: { status: "cum" | "ex"; amort: boolean }) {
   return (
     <span
-      className={`inline-flex rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+      className={`inline-flex rounded-full border px-2 py-0.5 font-mono text-[0.625rem] font-semibold ${
         status === "cum"
           ? "border-[var(--signal-pos)] bg-[var(--signal-pos-soft)] text-[var(--signal-pos)]"
           : "border-[var(--signal-neg)] bg-[var(--signal-neg-soft)] text-[var(--signal-neg)]"
@@ -191,17 +191,17 @@ export function CouponCutCard({
           <Scissors className="h-3.5 w-3.5" aria-hidden />
           Corte de {amort ? "pago" : "cupón"}
         </h3>
-        <span className="font-mono text-[11px] text-[var(--ink-secondary)]">
+        <span className="font-mono text-[0.6875rem] text-[var(--ink-secondary)]">
           Pago {formatDateAR(info.paymentDate)}
           {info.paymentDate !== info.contractualDate && ` (contractual ${formatDateAR(info.contractualDate)})`}
           {" · "}
           {amountText(info)}
         </span>
       </div>
-      <p className="mb-2 text-[11px] text-[var(--ink-primary)]">{headline}</p>
-      <table className="w-full text-[11px]">
+      <p className="mb-2 text-[0.6875rem] text-[var(--ink-primary)]">{headline}</p>
+      <table className="w-full text-[0.6875rem]">
         <thead>
-          <tr className="text-left text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+          <tr className="text-left text-[0.625rem] uppercase tracking-wider text-[var(--ink-muted)]">
             <th className="py-1 pr-2 font-semibold">Plazo</th>
             <th className="py-1 pr-2 font-semibold">Liquida</th>
             <th className="py-1 pr-2 font-semibold">{isToday ? "Hoy" : formatDateAR(info.tradeDate)}</th>
@@ -223,7 +223,7 @@ export function CouponCutCard({
           </tr>
         </tbody>
       </table>
-      <p className="mt-2 text-[10px] text-[var(--ink-muted)]">
+      <p className="mt-2 text-[0.625rem] text-[var(--ink-muted)]">
         Cobra quien tiene los títulos acreditados al cierre de la fecha de registro ({formatDateAR(info.recordDate)},{" "}
         {lagText(info)}). CI liquida en el día y 24 hs al día hábil siguiente, por eso el día de registro CI
         todavía cobra y 24 hs no.

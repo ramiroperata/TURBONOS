@@ -18,7 +18,7 @@ export function YieldToWorstCell({ row, convention }: { row: CorporateBondRow; c
   const worst = row.yieldToWorst;
   if (!worst) {
     return (
-      <span className="font-sans text-[10px] text-[var(--ink-muted)]" title="No pudimos leer la cláusula de rescate de esta ON: puede ser rescatable.">
+      <span className="font-sans text-[0.625rem] text-[var(--ink-muted)]" title="No pudimos leer la cláusula de rescate de esta ON: puede ser rescatable.">
         sin verificar
       </span>
     );
@@ -40,7 +40,7 @@ export function YieldToWorstCell({ row, convention }: { row: CorporateBondRow; c
   return (
     <span title={`Si el emisor la rescata el ${formatDateAR(worst.date)} al ${formatPct(worst.callPricePct, 2)} del capital.`}>
       <span className="whitespace-nowrap font-bold text-[var(--signal-warn)]">{yieldText(worst, convention)}</span>
-      <span className="block whitespace-nowrap font-sans text-[10px] text-[var(--ink-muted)]">rescate {formatDateAR(worst.date)}</span>
+      <span className="block whitespace-nowrap font-sans text-[0.625rem] text-[var(--ink-muted)]">rescate {formatDateAR(worst.date)}</span>
     </span>
   );
 }
@@ -82,7 +82,7 @@ export function CallScenariosCard({
           {scenarios.length > 0 && (
             <table id="corporate-call-table" className="w-full text-right">
               <thead>
-                <tr className="border-y border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+                <tr className="border-y border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="py-2 pl-4 pr-2 text-left font-semibold">Escenario</th>
                   <th className="px-2 py-2 font-semibold">Fecha</th>
                   <th className="px-2 py-2 font-semibold">Precio</th>
@@ -101,7 +101,7 @@ export function CallScenariosCard({
               </tbody>
             </table>
           )}
-          <p className="px-4 py-3 text-[11px] text-[var(--ink-muted)]">
+          <p className="px-4 py-3 text-[0.6875rem] text-[var(--ink-muted)]">
             Precio en % del capital, más el interés corrido.
             {callTerms.makeWholeBeforeFirst &&
               ` Antes del ${formatDateAR(callTerms.steps[0].from)} solo puede rescatarla compensando al tenedor.`}

@@ -75,7 +75,7 @@ function explain(s: BacktestSummary): string {
 function Stat({ label, value, color, title }: { label: string; value: string; color?: string; title?: string }) {
   return (
     <div className="rounded-lg bg-[var(--surface-subtle)] px-2.5 py-1.5" title={title}>
-      <div className="text-[10px] text-[var(--ink-secondary)]">{label}</div>
+      <div className="text-[0.625rem] text-[var(--ink-secondary)]">{label}</div>
       <div className="font-mono text-sm font-semibold tabular-nums" style={{ color: color ?? "var(--ink-primary)" }}>
         {value}
       </div>
@@ -96,9 +96,9 @@ export function RotationEvidenceTable({
   if (rows.length === 0) return null;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-[11px]">
+      <table className="w-full text-[0.6875rem]">
         <thead>
-          <tr className="text-[10px] text-[var(--ink-secondary)]">
+          <tr className="text-[0.625rem] text-[var(--ink-secondary)]">
             <th className="py-1 pr-2 text-left font-medium">Par</th>
             <th className="px-1.5 py-1 text-right font-medium">5 años</th>
             <th className="px-1.5 py-1 text-right font-medium">Últimos 2</th>
@@ -165,12 +165,12 @@ export function LegislationRuleEvidence({
   if (rows.length === 0) return null;
   return (
     <div id="legislation-rule-evidence" className="mt-2 rounded-lg bg-[var(--surface-subtle)] px-2.5 py-2">
-      <p className="text-[11px] text-[var(--ink-secondary)]">
+      <p className="text-[0.6875rem] text-[var(--ink-secondary)]">
         <strong className="font-semibold text-[var(--ink-primary)]">¿Funcionó esta regla?</strong> Ventaja anual sobre
         quedarse quieto en el mejor de los dos bonos, después de tus costos.
       </p>
       <RotationEvidenceTable rows={rows} oneWayBps={oneWayBps} quotes={quotes} />
-      <p className="mt-1 text-[10px] text-[var(--ink-secondary)]">
+      <p className="mt-1 text-[0.625rem] text-[var(--ink-secondary)]">
         Si con demora la ventaja se va, dependía de operar justo al día siguiente. Son pocos cambios: tomalo como
         indicio.
       </p>
@@ -220,7 +220,7 @@ export function SignalEvidenceCard({
 
   const rotationBlock = evidence.rotation && (
     <div className="sm:col-span-2">
-      <div className="text-[10.5px] text-[var(--ink-secondary)]">
+      <div className="text-[0.66rem] text-[var(--ink-secondary)]">
         La otra regla, la del semáforo (≥ 150 pb a Ley ARG, ≤ 50 pb a Ley NY): ventaja anual neta sobre quedarse quieto
         en el mejor de los dos
       </div>
@@ -240,13 +240,13 @@ export function SignalEvidenceCard({
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="text-xs font-semibold text-[var(--ink-primary)]">{label}: ¿seguir la señal ganó plata?</h4>
         <span
-          className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
+          className="rounded px-1.5 py-0.5 text-[0.625rem] font-semibold"
           style={{ backgroundColor: badge.background, color: badge.color }}
         >
           {badge.label}
         </span>
       </div>
-      <p className="mt-1 text-[11px] text-[var(--ink-secondary)]">{explain(s)}</p>
+      <p className="mt-1 text-[0.6875rem] text-[var(--ink-secondary)]">{explain(s)}</p>
 
       {s.trades > 0 && (
         <div className="mt-2 grid grid-cols-1 gap-x-6 gap-y-3 xl:grid-cols-2">
@@ -275,19 +275,19 @@ export function SignalEvidenceCard({
               />
             </div>
 
-            <div className="mt-3 text-[10.5px] text-[var(--ink-secondary)]">
+            <div className="mt-3 text-[0.66rem] text-[var(--ink-secondary)]">
               Ganancia neta acumulada, sumando operaciones (% de lo comprado en cada una)
             </div>
-            <div className="h-[170px] w-full">
+            <div className="h-[10.625rem] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={curve} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
+                <LineChart data={curve} margin={{ top: 8, right: 12, bottom: 0, left: -7 }}>
                   <CartesianGrid stroke="var(--border-hairline)" vertical={false} />
                   <XAxis
                     dataKey="t"
                     type="number"
                     scale="time"
                     domain={["dataMin", "dataMax"]}
-                    tick={{ fill: "var(--ink-rail-muted)", fontSize: 10 }}
+                    tick={{ fill: "var(--ink-rail-muted)", fontSize: "0.625rem" }}
                     stroke="var(--border-strong)"
                     tickFormatter={(t: number) => iso(t).slice(0, 4)}
                     ticks={[2022, 2023, 2024, 2025, 2026, 2027]
@@ -295,7 +295,7 @@ export function SignalEvidenceCard({
                       .filter((t) => t >= curve[0].t && t <= curve[curve.length - 1].t)}
                   />
                   <YAxis
-                    tick={{ fill: "var(--ink-rail-muted)", fontSize: 10 }}
+                    tick={{ fill: "var(--ink-rail-muted)", fontSize: "0.625rem" }}
                     stroke="var(--border-strong)"
                     tickFormatter={(v: number) => `${formatNumberAR(v, 0)}%`}
                   />
@@ -307,7 +307,7 @@ export function SignalEvidenceCard({
                     label={{
                       value: "últimos 2 años",
                       position: "insideTopLeft",
-                      fontSize: 9.5,
+                      fontSize: "0.625rem",
                       fill: "var(--ink-secondary)",
                     }}
                   />
@@ -316,7 +316,7 @@ export function SignalEvidenceCard({
                       background: "var(--surface-elevated)",
                       border: "1px solid var(--border-hairline)",
                       borderRadius: 8,
-                      fontSize: 12,
+                      fontSize: "0.75rem",
                     }}
                     labelFormatter={(t) => `Cierre ${formatShortDateAR(iso(Number(t)))} ${iso(Number(t)).slice(0, 4)}`}
                     formatter={(v, _name, item) => [
@@ -338,14 +338,14 @@ export function SignalEvidenceCard({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 content-start gap-x-5 gap-y-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 content-start gap-x-5 gap-y-3 sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
             <div>
-              <div className="text-[10.5px] text-[var(--ink-secondary)]">
+              <div className="text-[0.66rem] text-[var(--ink-secondary)]">
                 Neto por operación con otras reglas: {s.gridWins} de {s.gridCells} ganan
               </div>
-              <table className="mt-1 w-full text-[11px]">
+              <table className="mt-1 w-full text-[0.6875rem]">
                 <thead>
-                  <tr className="text-[10px] text-[var(--ink-secondary)]">
+                  <tr className="text-[0.625rem] text-[var(--ink-secondary)]">
                     <th className="py-1 text-left font-medium">Ventana</th>
                     {BACKTEST_GRID_Z.map((z) => (
                       <th key={z} className="py-1 text-right font-medium">
@@ -381,10 +381,10 @@ export function SignalEvidenceCard({
               </table>
             </div>
             <div>
-              <div className="text-[10.5px] text-[var(--ink-secondary)]">Últimas operaciones</div>
-              <table className="mt-1 w-full text-[11px]">
+              <div className="text-[0.66rem] text-[var(--ink-secondary)]">Últimas operaciones</div>
+              <table className="mt-1 w-full text-[0.6875rem]">
                 <thead>
-                  <tr className="text-[10px] text-[var(--ink-secondary)]">
+                  <tr className="text-[0.625rem] text-[var(--ink-secondary)]">
                     <th className="py-1 text-left font-medium">Entrada → salida</th>
                     <th className="px-2 py-1 text-left font-medium">Posición</th>
                     <th className="py-1 text-right font-medium">Neto</th>
@@ -424,7 +424,7 @@ export function SignalEvidenceCard({
       )}
       {s.trades === 0 && rotationBlock}
 
-      <details className="mt-2 text-[10.5px] text-[var(--ink-secondary)]">
+      <details className="mt-2 text-[0.66rem] text-[var(--ink-secondary)]">
         <summary className="cursor-pointer font-semibold">Cómo se prueba</summary>
         <ul className="mt-1 list-disc space-y-0.5 pl-4">
           <li>

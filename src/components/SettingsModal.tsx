@@ -146,7 +146,7 @@ export function SettingsModal({
         <div className="macro-scroll flex-1 space-y-6 overflow-y-auto px-5 py-5">
           {/* 1. Arquitectura de Layout */}
           <section className="space-y-3">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+            <div className="text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
               1. Arquitectura de Navegación
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -192,7 +192,7 @@ export function SettingsModal({
                       <div className="text-xs font-bold text-[var(--ink-primary)]">
                         {opt.label}
                       </div>
-                      <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-muted)]">
+                      <p className="mt-0.5 text-[0.6875rem] leading-snug text-[var(--ink-muted)]">
                         {opt.desc}
                       </p>
                     </div>
@@ -204,16 +204,16 @@ export function SettingsModal({
 
           {/* 2. Perfil Operativo Unificado */}
           <section className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+            <div className="flex items-center gap-1.5 text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
               <Settings2 className="h-3.5 w-3.5" />
               2. Perfil Operativo Global
             </div>
-            <p className="text-[11px] text-[var(--ink-muted)]">
+            <p className="text-[0.6875rem] text-[var(--ink-muted)]">
               Aplica de forma consistente a Valuación DCF, Señales de Mesa, Sintéticos, Canje C↔D y Simulador de Switch.
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-3">
-                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                <div className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   Perfil de comisiones (+ derechos BYMA)
                 </div>
                 <CostProfileSelector
@@ -225,7 +225,7 @@ export function SettingsModal({
               </div>
 
               <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3">
-                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                <div className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   Base USD Soberanos
                 </div>
                 <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-xs">
@@ -234,7 +234,7 @@ export function SettingsModal({
                       key={b}
                       type="button"
                       onClick={() => onChangeUsdPriceBasis(b)}
-                      className={`flex-1 rounded-md py-1 font-mono text-[11px] font-semibold cursor-pointer ${
+                      className={`flex-1 rounded-md py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
                         usdPriceBasis === b
                           ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
                           : "text-[var(--ink-muted)]"
@@ -247,7 +247,7 @@ export function SettingsModal({
               </div>
 
               <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-2">
-                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                <div className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   Tasa en dólares
                 </div>
                 <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-xs">
@@ -261,7 +261,7 @@ export function SettingsModal({
                       key={opt.key}
                       type="button"
                       onClick={() => onChangeUsdYieldConvention(opt.key)}
-                      className={`flex-1 rounded-md py-1 font-mono text-[11px] font-semibold cursor-pointer ${
+                      className={`flex-1 rounded-md py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
                         usdYieldConvention === opt.key
                           ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
                           : "text-[var(--ink-muted)]"
@@ -275,10 +275,10 @@ export function SettingsModal({
 
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-3">
                 <div>
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                     Tasa en pesos
                   </div>
-                  <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                  <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
                     Tasa fija, TAMAR y duales. CER sigue en TIR real y dólar linked en TIR A3500.
                   </p>
                 </div>
@@ -291,10 +291,10 @@ export function SettingsModal({
 
               <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-3">
                 <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  <span className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                     Convención de precios (Estrategias multi-pata)
                   </span>
-                  <span className="font-mono text-[10px] text-[var(--brand-accent)]">
+                  <span className="font-mono text-[0.625rem] text-[var(--brand-accent)]">
                     Curvas siempre en Mid
                   </span>
                 </div>
@@ -310,7 +310,7 @@ export function SettingsModal({
                       id={`settings-exec-${opt.key}`}
                       type="button"
                       onClick={() => onChangeExecutionPricingMode?.(opt.key)}
-                      className={`flex-1 whitespace-nowrap rounded-md px-3 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer sm:flex-none ${
+                      className={`flex-1 whitespace-nowrap rounded-md px-3 py-1 font-mono text-[0.6875rem] font-semibold transition-colors cursor-pointer sm:flex-none ${
                         executionPricingMode === opt.key
                           ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
                           : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -320,7 +320,7 @@ export function SettingsModal({
                     </button>
                   ))}
                 </div>
-                <p className="mt-1.5 text-[11px] text-[var(--ink-muted)]">
+                <p className="mt-1.5 text-[0.6875rem] text-[var(--ink-muted)]">
                   Curvas y TIRs calibran siempre en Mid. Estrategias multi-pata cruzan puntas reales en Ejecutable (Ask compra / Bid venta).
                 </p>
               </div>
@@ -338,7 +338,7 @@ export function SettingsModal({
                 <Plug className="h-3.5 w-3.5 text-[var(--brand-accent)]" />
                 Conector Primary / pyRofex (Avanzado)
               </span>
-              <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+              <span className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
                 {showPrimary ? "Ocultar" : "Mostrar"}
               </span>
             </button>
@@ -346,7 +346,7 @@ export function SettingsModal({
             {showPrimary && (
               <div className="mt-3 space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/40 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <p className="text-[11px] text-[var(--ink-muted)]">
+                  <p className="text-[0.6875rem] text-[var(--ink-muted)]">
                     Definí <code className="font-mono">PRIMARY_API_URL</code>,{" "}
                     <code className="font-mono">PRIMARY_USERNAME</code> y{" "}
                     <code className="font-mono">PRIMARY_PASSWORD</code> o ejecutá el bridge local.
@@ -360,7 +360,7 @@ export function SettingsModal({
                           onClick={() =>
                             onChangePrimaryConfig({ ...primaryConfig, environment: env })
                           }
-                          className={`rounded-md px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                          className={`rounded-md px-2 py-0.5 text-[0.6875rem] font-semibold cursor-pointer ${
                             primaryConfig.environment === env
                               ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
                               : "text-[var(--ink-muted)]"
@@ -378,7 +378,7 @@ export function SettingsModal({
                           onClick={() =>
                             onChangePrimaryConfig({ ...primaryConfig, settlement: stl })
                           }
-                          className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold cursor-pointer ${
+                          className={`rounded-md px-2 py-0.5 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
                             primaryConfig.settlement === stl
                               ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
                               : "text-[var(--ink-muted)]"
@@ -391,11 +391,11 @@ export function SettingsModal({
                   </div>
                 </div>
 
-                <div className="relative overflow-x-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-rail)] p-3 font-mono text-[11px] text-[var(--ink-primary)]">
+                <div className="relative overflow-x-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-rail)] p-3 font-mono text-[0.6875rem] text-[var(--ink-primary)]">
                   <button
                     type="button"
                     onClick={() => void handleCopySnippet()}
-                    className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded bg-[var(--brand-accent)] px-2 py-1 font-sans text-[10px] font-semibold text-[var(--brand-ink-on)] hover:bg-[var(--brand-accent-hover)] cursor-pointer"
+                    className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded bg-[var(--brand-accent)] px-2 py-1 font-sans text-[0.625rem] font-semibold text-[var(--brand-ink-on)] hover:bg-[var(--brand-accent-hover)] cursor-pointer"
                   >
                     {copiedSnippet ? (
                       <Check className="h-3 w-3 text-emerald-400" />

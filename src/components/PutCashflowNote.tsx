@@ -14,7 +14,7 @@ export function PutCashflowNote({
   );
   if (withPut.length === 0) return null;
   return (
-    <div className="space-y-1 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
+    <div className="space-y-1 text-[0.6875rem] leading-relaxed text-[var(--ink-secondary)]">
       {withPut.map((v) => (
         <p key={v.bond.ticker}>
           <strong className="font-mono text-[var(--ink-primary)]">{v.bond.ticker}</strong>: las fechas

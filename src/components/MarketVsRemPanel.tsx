@@ -60,7 +60,7 @@ export function MarketVsRemPanel({
 
   return (
     <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
         <h3 className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
           Mes a mes: mercado contra REM ({cfg.unit})
         </h3>
@@ -97,22 +97,22 @@ export function MarketVsRemPanel({
         </div>
       </div>
 
-      <div className="h-[200px] w-full">
+      <div className="h-[12.5rem] w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={rows} margin={{ top: 8, right: 24, left: -8, bottom: 2 }}>
+          <LineChart data={rows} margin={{ top: 8, right: 24, left: -3, bottom: 2 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-hairline)" />
             <XAxis
               dataKey="month"
               tickFormatter={formatMonthLabel}
               minTickGap={16}
-              tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+              tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
               tickLine={false}
               axisLine={{ stroke: "var(--border-strong)" }}
             />
             <YAxis
               domain={axis.domain}
               ticks={axis.ticks}
-              tick={{ fontSize: 10, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+              tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
               tickLine={false}
               axisLine={false}
               tickFormatter={(v: number) => `${formatNumberAR(v, axis.decimals)}%`}
@@ -145,9 +145,9 @@ export function MarketVsRemPanel({
       </div>
 
       <div className="mt-2 overflow-x-auto">
-        <table className="w-full min-w-[720px] border-collapse text-right font-mono text-[11px] tabular-nums">
+        <table className="w-full min-w-[45rem] border-collapse text-right font-mono text-[0.6875rem] tabular-nums">
           <thead>
-            <tr className="border-b border-[var(--border-hairline)] text-[10px] text-[var(--ink-muted)]">
+            <tr className="border-b border-[var(--border-hairline)] text-[0.625rem] text-[var(--ink-muted)]">
               <th className="py-1.5 pr-2 text-left font-sans font-semibold">{cfg.label}</th>
               {rows.map((r) => (
                 <th key={r.month} className="px-1.5 py-1.5 font-medium">
@@ -176,7 +176,7 @@ export function MarketVsRemPanel({
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[11px] text-[var(--ink-muted)]">
+      <p className="mt-2 text-[0.6875rem] text-[var(--ink-muted)]">
         {cfg.source} REM: mediana de los analistas que releva el BCRA
         {rem.remSurveyDate ? `, encuesta del ${formatDateAR(rem.remSurveyDate)}` : ""}. La diferencia incluye primas de
         riesgo y liquidez: no es un pronóstico.

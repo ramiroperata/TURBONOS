@@ -23,7 +23,7 @@ export function TopicNav({ topic, onOpen, onBack }: { topic: MacroTopicId | null
           type="button"
           onClick={onBack}
           title="Volver al monitoreo general (Escape)"
-          className="inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-lg border border-[var(--border-hairline)] pl-2 pr-3 text-[13px] text-[var(--ink-secondary)] lg:max-2xl:pr-2 hover:text-[var(--ink-primary)]"
+          className="inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-lg border border-[var(--border-hairline)] pl-2 pr-3 text-[0.8125rem] text-[var(--ink-secondary)] lg:max-2xl:pr-2 hover:text-[var(--ink-primary)]"
         >
           <ArrowLeft aria-hidden className="h-4 w-4" />
           <span className="lg:max-2xl:sr-only">Volver</span>
@@ -37,7 +37,7 @@ export function TopicNav({ topic, onOpen, onBack }: { topic: MacroTopicId | null
                 type="button"
                 aria-current={id === topic ? "page" : undefined}
                 onClick={() => onOpen(id)}
-                className={`min-h-8 cursor-pointer whitespace-nowrap rounded-lg px-2.5 text-[13px] transition-colors hover:text-[var(--ink-primary)] lg:max-2xl:px-2 ${
+                className={`min-h-8 cursor-pointer whitespace-nowrap rounded-lg px-2.5 text-[0.8125rem] transition-colors hover:text-[var(--ink-primary)] lg:max-2xl:px-2 ${
                   id === topic ? "bg-[var(--surface-hover)] font-medium text-[var(--ink-primary)]" : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]"
                 }`}
               >

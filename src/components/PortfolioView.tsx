@@ -248,7 +248,7 @@ export function PortfolioView({
                   role="tab"
                   aria-selected={isAct}
                   onClick={() => setActiveTab(t.key)}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[0.6875rem] font-semibold transition-colors ${
                     isAct
                       ? "accent-solid shadow-xs"
                       : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
@@ -293,7 +293,7 @@ export function PortfolioView({
       </div>
 
       {ledger.oversoldTrades.length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[0.6875rem] text-amber-900">
           <strong>Ventas por más de lo que tenías:</strong>{" "}
           {ledger.oversoldTrades
             .slice(0, 4)
@@ -307,7 +307,7 @@ export function PortfolioView({
       {/* KPIs principales */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6 font-mono tabular-nums">
         <div className={`${CARD} p-3.5`}>
-          <div className="font-sans text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
+          <div className="font-sans text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
             Valuación ARS
           </div>
           <div className="mt-1 text-lg font-bold text-[var(--ink-primary)]">
@@ -315,7 +315,7 @@ export function PortfolioView({
           </div>
         </div>
         <div className={`${CARD} p-3.5`}>
-          <div className="font-sans text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
+          <div className="font-sans text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
             Valuación USD MEP
           </div>
           <div className="mt-1 text-lg font-bold text-[var(--brand-accent)]">
@@ -323,7 +323,7 @@ export function PortfolioView({
           </div>
         </div>
         <div className={`${CARD} p-3.5`}>
-          <div className="font-sans text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
+          <div className="font-sans text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
             P&amp;L Total (USD MEP)
           </div>
           <div className="mt-1 text-lg font-bold" style={{ color: pnlColor(ledger.totalPnlUsd) }}>
@@ -331,12 +331,12 @@ export function PortfolioView({
               ? formatMoney(ledger.totalPnlUsd, "USD", true, 0)
               : "—"}
           </div>
-          <div className="font-sans text-[10px] text-[var(--ink-secondary)]">
+          <div className="font-sans text-[0.625rem] text-[var(--ink-secondary)]">
             {ledger.totalReturnUsdPct !== null ? formatPct(ledger.totalReturnUsdPct, 1, true) : "Sin costo cargado"}
           </div>
         </div>
         <div className={`${CARD} p-3.5`}>
-          <div className="font-sans text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
+          <div className="font-sans text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
             Realizado / Cupones
           </div>
           <div
@@ -346,7 +346,7 @@ export function PortfolioView({
           >
             Real. {formatMoney(ledger.realizedPnlUsd, "USD", true, 0)}
           </div>
-          <div className="text-[10.5px] text-[var(--ink-secondary)]">
+          <div className="text-[0.66rem] text-[var(--ink-secondary)]">
             Cup. US${formatNumberAR(ledger.collectedCouponsUsd, 0)}
             {ledger.collectedAmortUsd > 0 && (
               <span title="Capital devuelto: ya computado en el realizado contra costo, no suma aparte al P&L">
@@ -356,7 +356,7 @@ export function PortfolioView({
           </div>
         </div>
         <div className={`${CARD} p-3.5`}>
-          <div className="font-sans text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
+          <div className="font-sans text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
             Duration Mod. Pond.
           </div>
           <div className="mt-1 text-lg font-bold text-[var(--ink-primary)]">
@@ -364,13 +364,13 @@ export function PortfolioView({
           </div>
         </div>
         <div className={`${CARD} p-3.5`}>
-          <div className="font-sans text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
+          <div className="font-sans text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
             DV01 Total
           </div>
           <div className="mt-1 text-lg font-bold text-[var(--ink-primary)]">
             US${formatNumberAR(ledger.totalDv01Usd, 2)}
           </div>
-          <div className="text-[10px] text-[var(--ink-secondary)]">
+          <div className="text-[0.625rem] text-[var(--ink-secondary)]">
             ${formatNumberAR(ledger.totalDv01Ars, 0)} ARS
           </div>
         </div>
@@ -387,7 +387,7 @@ export function PortfolioView({
               <button
                 type="button"
                 onClick={() => setActiveTab("trades")}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-semibold text-[var(--brand-accent)] hover:bg-[var(--surface-subtle)]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[0.6875rem] font-semibold text-[var(--brand-accent)] hover:bg-[var(--surface-subtle)]"
               >
                 <Plus className="h-3 w-3" />
                 Cargar operación
@@ -407,9 +407,9 @@ export function PortfolioView({
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[540px] border-collapse text-[11px]">
+                <table className="w-full min-w-[33.75rem] border-collapse text-[0.6875rem]">
                   <thead>
-                    <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                    <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                       <th className="py-2 pl-2.5 pr-1.5 text-left">Bono</th>
                       <th className="px-1.5 py-2 text-right">VN</th>
                       <th className="px-1.5 py-2 text-right">PPP / FX</th>
@@ -437,10 +437,10 @@ export function PortfolioView({
                             <span className="font-bold text-[var(--ink-primary)] hover:text-[var(--brand-accent)]">
                               {h.position.ticker}
                             </span>
-                            <span className="ml-1.5 text-[10px] uppercase text-[var(--ink-rail-muted)]">
+                            <span className="ml-1.5 text-[0.625rem] uppercase text-[var(--ink-rail-muted)]">
                               {h.position.species}
                             </span>
-                            <span className="block font-sans text-[10.5px] text-[var(--ink-secondary)]">
+                            <span className="block font-sans text-[0.66rem] text-[var(--ink-secondary)]">
                               {h.familyLabel}
                             </span>
                           </button>
@@ -448,12 +448,12 @@ export function PortfolioView({
                         <td className="px-1.5 py-2 text-right text-[var(--ink-primary)]">
                           {formatNumberAR(h.position.nominalVN, 0)}
                         </td>
-                        <td className="px-1.5 py-2 text-right text-[10.5px] text-[var(--ink-secondary)]">
+                        <td className="px-1.5 py-2 text-right text-[0.66rem] text-[var(--ink-secondary)]">
                           {h.avgCostPriceNative !== null
                             ? formatMoney(h.avgCostPriceNative, h.currency)
                             : "—"}
                           {h.avgFxMep !== null && (
-                            <span className="block text-[9.5px] text-[var(--ink-rail-muted)]">
+                            <span className="block text-[0.625rem] text-[var(--ink-rail-muted)]">
                               MEP ${formatNumberAR(h.avgFxMep, 0)}
                             </span>
                           )}
@@ -474,7 +474,7 @@ export function PortfolioView({
                             ? formatMoney(h.unrealizedPnlUsd, "USD", true, 0)
                             : "—"}
                           {h.unrealizedPnlUsdPct !== null && (
-                            <span className="block text-[10px]">
+                            <span className="block text-[0.625rem]">
                               {formatPct(h.unrealizedPnlUsdPct, 1, true)}
                             </span>
                           )}
@@ -509,25 +509,25 @@ export function PortfolioView({
             </h3>
             <div className="grid grid-cols-2 gap-2 font-mono text-xs tabular-nums">
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-2.5">
-                <div className="font-sans text-[10px] uppercase text-[var(--ink-rail-muted)]">En dólares</div>
+                <div className="font-sans text-[0.625rem] uppercase text-[var(--ink-rail-muted)]">En dólares</div>
                 <div className="mt-0.5 text-sm font-bold text-[var(--signal-pos)]">
                   US${formatNumberAR(ledger.next12mUsd, 0)}
                 </div>
               </div>
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-2.5">
-                <div className="font-sans text-[10px] uppercase text-[var(--ink-rail-muted)]">En pesos</div>
+                <div className="font-sans text-[0.625rem] uppercase text-[var(--ink-rail-muted)]">En pesos</div>
                 <div className="mt-0.5 text-sm font-bold text-[var(--ink-primary)]">
                   ${formatNumberAR(ledger.next12mArs, 0)}
                 </div>
               </div>
             </div>
             <PutCashflowNote tickers={ledger.holdings.map((h) => h.position.ticker)} valuations={valuations} />
-            <div className="max-h-[280px] overflow-y-auto divide-y divide-[var(--border-hairline)] text-xs">
+            <div className="max-h-[17.5rem] overflow-y-auto divide-y divide-[var(--border-hairline)] text-xs">
               {ledger.upcomingCashflows.slice(0, 14).map((cf) => (
                 <div key={`${cf.date}-${cf.ticker}-${cf.currency}`} className="flex items-center justify-between py-2">
                   <div>
                     <span className="font-mono font-semibold text-[var(--ink-primary)]">{cf.ticker}</span>
-                    <span className="ml-2 text-[11px] text-[var(--ink-secondary)]">
+                    <span className="ml-2 text-[0.6875rem] text-[var(--ink-secondary)]">
                       {formatShortDateAR(cf.date)}
                     </span>
                   </div>
@@ -553,7 +553,7 @@ export function PortfolioView({
             </h3>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-9">
               <div>
-                <label htmlFor="pf-trade-side" className="mb-1 block text-[10px] font-semibold uppercase text-[var(--ink-rail-muted)]">
+                <label htmlFor="pf-trade-side" className="mb-1 block text-[0.625rem] font-semibold uppercase text-[var(--ink-rail-muted)]">
                   Lado
                 </label>
                 <select
@@ -567,7 +567,7 @@ export function PortfolioView({
                 </select>
               </div>
               <div>
-                <label htmlFor="pf-trade-date" className="mb-1 block text-[10px] font-semibold uppercase text-[var(--ink-rail-muted)]">
+                <label htmlFor="pf-trade-date" className="mb-1 block text-[0.625rem] font-semibold uppercase text-[var(--ink-rail-muted)]">
                   Fecha
                 </label>
                 <input
@@ -579,7 +579,7 @@ export function PortfolioView({
                 />
               </div>
               <div>
-                <label htmlFor="pf-trade-term" className="mb-1 block text-[10px] font-semibold uppercase text-[var(--ink-rail-muted)]">
+                <label htmlFor="pf-trade-term" className="mb-1 block text-[0.625rem] font-semibold uppercase text-[var(--ink-rail-muted)]">
                   Plazo
                 </label>
                 <select
@@ -592,12 +592,12 @@ export function PortfolioView({
                   <option value="24H">24 hs</option>
                   <option value="CI">CI</option>
                 </select>
-                <span id="pf-trade-settles" className="mt-1 block whitespace-nowrap text-[10px] text-[var(--ink-secondary)]">
+                <span id="pf-trade-settles" className="mt-1 block whitespace-nowrap text-[0.625rem] text-[var(--ink-secondary)]">
                   Liquida: <span className="font-mono">{formatDateAR(tradeSettlesOn)}</span>
                 </span>
               </div>
               <div>
-                <label htmlFor="pf-ticker" className="mb-1 block text-[10px] font-semibold uppercase text-[var(--ink-rail-muted)]">
+                <label htmlFor="pf-ticker" className="mb-1 block text-[0.625rem] font-semibold uppercase text-[var(--ink-rail-muted)]">
                   Bono
                 </label>
                 <select
@@ -614,7 +614,7 @@ export function PortfolioView({
                 </select>
               </div>
               <div>
-                <label htmlFor="pf-species" className="mb-1 block text-[10px] font-semibold uppercase text-[var(--ink-rail-muted)]">
+                <label htmlFor="pf-species" className="mb-1 block text-[0.625rem] font-semibold uppercase text-[var(--ink-rail-muted)]">
                   Especie
                 </label>
                 <select
@@ -629,7 +629,7 @@ export function PortfolioView({
                 </select>
               </div>
               <div>
-                <label htmlFor="pf-nominal" className="mb-1 block text-[10px] font-semibold uppercase text-[var(--ink-rail-muted)]">
+                <label htmlFor="pf-nominal" className="mb-1 block text-[0.625rem] font-semibold uppercase text-[var(--ink-rail-muted)]">
                   Nominales (VN)
                 </label>
                 <NumericInput
@@ -643,7 +643,7 @@ export function PortfolioView({
                 />
               </div>
               <div>
-                <label htmlFor="pf-cost" className="mb-1 block text-[10px] font-semibold uppercase text-[var(--ink-rail-muted)]">
+                <label htmlFor="pf-cost" className="mb-1 block text-[0.625rem] font-semibold uppercase text-[var(--ink-rail-muted)]">
                   Precio c/100
                 </label>
                 <NumericInput
@@ -659,7 +659,7 @@ export function PortfolioView({
                 />
               </div>
               <div>
-                <label htmlFor="pf-fee" className="mb-1 block text-[10px] font-semibold uppercase text-[var(--ink-rail-muted)]">
+                <label htmlFor="pf-fee" className="mb-1 block text-[0.625rem] font-semibold uppercase text-[var(--ink-rail-muted)]">
                   Comis. % / MEP
                 </label>
                 <div className="flex gap-1">
@@ -683,7 +683,7 @@ export function PortfolioView({
                   />
                 </div>
               </div>
-              <div className="flex items-start gap-1 pt-[19px]">
+              <div className="flex items-start gap-1 pt-[1.1875rem]">
                 <button
                   id="pf-add-btn"
                   type="button"
@@ -695,14 +695,14 @@ export function PortfolioView({
                 </button>
               </div>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-secondary)]">
               <span>
                 Comisiones acumuladas: <strong className="font-mono text-[var(--ink-primary)]">US${formatNumberAR(ledger.totalFeesUsd, 2)}</strong> (${formatNumberAR(ledger.totalFeesArs, 0)} ARS). El FX MEP histórico separa la ganancia del bono del movimiento del dólar.
               </span>
               <button
                 type="button"
                 onClick={handleQuickAddLegacy}
-                className="cursor-pointer text-[10.5px] font-medium text-[var(--ink-rail-muted)] underline hover:text-[var(--ink-primary)]"
+                className="cursor-pointer text-[0.66rem] font-medium text-[var(--ink-rail-muted)] underline hover:text-[var(--ink-primary)]"
               >
                 Carga rápida sin fecha
               </button>
@@ -720,9 +720,9 @@ export function PortfolioView({
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[540px] border-collapse text-xs">
+                  <table className="w-full min-w-[33.75rem] border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                      <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                         <th className="py-2 pl-3 pr-2 text-left">Fecha</th>
                         <th className="px-2 py-2 text-left">Plazo</th>
                         <th className="px-2 py-2 text-left">Lado</th>
@@ -746,7 +746,7 @@ export function PortfolioView({
                           </td>
                           <td className="px-2 py-1.5">
                             <span
-                              className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              className={`rounded px-1.5 py-0.5 text-[0.625rem] font-bold ${
                                 tr.side === "BUY"
                                   ? "bg-emerald-500/15 text-[var(--signal-pos)]"
                                   : "bg-rose-500/15 text-[var(--signal-neg)]"
@@ -756,7 +756,7 @@ export function PortfolioView({
                             </span>
                           </td>
                           <td className="px-2 py-1.5 font-bold text-[var(--ink-primary)]">
-                            {tr.ticker} <span className="text-[10px] font-normal text-[var(--ink-rail-muted)]">{tr.species}</span>
+                            {tr.ticker} <span className="text-[0.625rem] font-normal text-[var(--ink-rail-muted)]">{tr.species}</span>
                           </td>
                           <td className="px-2 py-1.5 text-right text-[var(--ink-primary)]">{formatNumberAR(tr.nominalVN, 0)}</td>
                           <td className="px-2 py-1.5 text-right text-[var(--ink-primary)]">{formatNumberAR(tr.pricePer100, 2)}</td>
@@ -785,7 +785,7 @@ export function PortfolioView({
                 Cupones y amortizaciones cobrados
               </div>
               {hasPendingIndex && (
-                <div className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-2 text-[11px] text-[var(--ink-secondary)]">
+                <div className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-2 text-[0.6875rem] text-[var(--ink-secondary)]">
                   {ledger.pendingIndexCashflows.length === 1
                     ? "1 pago vencido todavía no se puede liquidar"
                     : `${ledger.pendingIndexCashflows.length} pagos vencidos todavía no se pueden liquidar`}{" "}
@@ -804,7 +804,7 @@ export function PortfolioView({
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                      <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                         <th className="py-2 pl-3 pr-2 text-left">Fecha</th>
                         <th className="px-2 py-2 text-left">Bono</th>
                         <th className="px-2 py-2 text-right">Monto</th>
@@ -850,21 +850,21 @@ export function PortfolioView({
                 <Activity className="h-4 w-4 text-[var(--brand-accent)]" />
                 DV01 por tramo de duración (USD MEP)
               </h3>
-              <p className="mb-3 text-[11px] text-[var(--ink-secondary)]">
+              <p className="mb-3 text-[0.6875rem] text-[var(--ink-secondary)]">
                 Cuánto pierde la cartera por cada +1 pb en cada tramo. En TAMAR y duales es +1 pb de margen: si sube la tasa, su pago sube con ella.
               </p>
-              <div className="h-[220px] w-full">
+              <div className="h-[13.75rem] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={risk.dv01Buckets} margin={{ top: 8, right: 12, bottom: 4, left: 0 }}>
                     <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="label" tick={{ fill: "var(--ink-rail-muted)", fontSize: 11 }} stroke="var(--border-strong)" />
-                    <YAxis width={54} tick={{ fill: "var(--ink-rail-muted)", fontSize: 11 }} stroke="var(--border-strong)" tickFormatter={(v: number) => maxBucketDv01 >= 1_000 ? formatAxisCompact(v, { prefix: "US$" }) : `US$${formatNumberAR(v, dv01TickDecimals)}`} />
+                    <XAxis dataKey="label" tick={{ fill: "var(--ink-rail-muted)", fontSize: "0.6875rem" }} stroke="var(--border-strong)" />
+                    <YAxis width={60} tick={{ fill: "var(--ink-rail-muted)", fontSize: "0.6875rem" }} stroke="var(--border-strong)" tickFormatter={(v: number) => maxBucketDv01 >= 1_000 ? formatAxisCompact(v, { prefix: "US$" }) : `US$${formatNumberAR(v, dv01TickDecimals)}`} />
                     <Tooltip
                       contentStyle={{
                         background: "var(--surface-elevated)",
                         border: "1px solid var(--border-hairline)",
                         borderRadius: 8,
-                        fontSize: 12,
+                        fontSize: "0.75rem",
                       }}
                       formatter={(val) => [`US$${formatNumberAR(Number(val), 2)}`, "DV01"]}
                     />
@@ -879,7 +879,7 @@ export function PortfolioView({
               <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
                 Exposición y DV01 por factor
               </h3>
-              <p className="mb-3 text-[11px] text-[var(--ink-secondary)]">
+              <p className="mb-3 text-[0.6875rem] text-[var(--ink-secondary)]">
                 Distribución real del riesgo entre Hard Dollar, BOPREAL, Tasa Fija, CER, TAMAR/Dual y DL.
               </p>
               {risk.dv01Factors.length === 0 ? (
@@ -912,26 +912,26 @@ export function PortfolioView({
             <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
               Estrés de escenarios sobre la cartera real
             </h3>
-            <p className="mb-3 text-[11px] text-[var(--ink-secondary)]">
+            <p className="mb-3 text-[0.6875rem] text-[var(--ink-secondary)]">
               Revaluación flujo por flujo de cada tenencia frente a shocks macro típicos de Argentina.{" "}
               <button type="button" onClick={onOpenImpact} className="cursor-pointer underline underline-offset-4 hover:text-[var(--ink-primary)]">
                 Con tus propios movimientos, en Macro
               </button>
             </p>
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-              <div className="h-[220px] xl:col-span-5">
+              <div className="h-[13.75rem] xl:col-span-5">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={risk.stressScenarios} layout="vertical" margin={{ top: 4, right: 20, bottom: 4, left: 20 }}>
                     <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" horizontal={false} />
-                    <XAxis type="number" tick={{ fill: "var(--ink-rail-muted)", fontSize: 10 }} stroke="var(--border-strong)" tickFormatter={(v: number) => `${formatNumberAR(v, 0)}%`} />
-                    <YAxis type="category" dataKey="label" width={145} tick={{ fill: "var(--ink-primary)", fontSize: 10.5 }} stroke="var(--border-strong)" />
+                    <XAxis type="number" tick={{ fill: "var(--ink-rail-muted)", fontSize: "0.625rem" }} stroke="var(--border-strong)" tickFormatter={(v: number) => `${formatNumberAR(v, 0)}%`} />
+                    <YAxis type="category" dataKey="label" width={160} tick={{ fill: "var(--ink-primary)", fontSize: "0.66rem" }} stroke="var(--border-strong)" />
                     <ReferenceLine x={0} stroke="var(--ink-rail-muted)" />
                     <Tooltip
                       contentStyle={{
                         background: "var(--surface-elevated)",
                         border: "1px solid var(--border-hairline)",
                         borderRadius: 8,
-                        fontSize: 12,
+                        fontSize: "0.75rem",
                       }}
                       formatter={(val) => [formatPct(Number(val), 2, true), "Impacto"]}
                     />
@@ -944,9 +944,9 @@ export function PortfolioView({
                 </ResponsiveContainer>
               </div>
               <div className="overflow-x-auto xl:col-span-7">
-                <table className="w-full min-w-[540px] border-collapse text-xs">
+                <table className="w-full min-w-[33.75rem] border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                    <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                       <th className="py-2 pl-3 pr-2 text-left">Escenario</th>
                       <th className="px-2 py-2 text-right">Impacto ARS</th>
                       <th className="px-2 py-2 text-right">Impacto USD</th>
@@ -967,7 +967,7 @@ export function PortfolioView({
                         <td className="px-2 py-2 text-right font-bold" style={{ color: pnlColor(sc.pnlPct) }}>
                           {formatPct(sc.pnlPct, 2, true)}
                         </td>
-                        <td className="py-2 pl-2 pr-3 text-right text-[11px] text-[var(--ink-secondary)]">
+                        <td className="py-2 pl-2 pr-3 text-right text-[0.6875rem] text-[var(--ink-secondary)]">
                           {sc.pnlArs < 0 && sc.worstTicker
                             ? `${sc.worstTicker} (${formatPct(sc.worstPnlPct, 1, true)})`
                             : sc.bestTicker
@@ -989,7 +989,7 @@ export function PortfolioView({
             </h3>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3 text-xs">
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
+                <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
                   Cobertura cambiaria (pesos → USD)
                 </div>
                 <div className="mt-1 font-mono text-lg font-bold text-[var(--brand-accent)]">
@@ -997,7 +997,7 @@ export function PortfolioView({
                     ? `${formatNumberAR(risk.hedges.recommendedDlrContracts, 0)} contratos DLR`
                     : "Sin pata en pesos"}
                 </div>
-                <p className="mt-1 text-[11px] text-[var(--ink-secondary)]">
+                <p className="mt-1 text-[0.6875rem] text-[var(--ink-secondary)]">
                   Exposición en pesos que no acompaña al dólar (de los duales con pata dólar, solo la
                   parte sin cubrir): US${formatNumberAR(risk.hedges.arsExposureUsdEq, 0)} eq.
                   {risk.hedges.dlrSymbol && risk.hedges.dlrPrice
@@ -1006,7 +1006,7 @@ export function PortfolioView({
                 </p>
               </div>
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
+                <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
                   Referencia neutral DV01 (USD)
                 </div>
                 <div className="mt-1 font-mono text-base font-bold text-[var(--ink-primary)]">
@@ -1014,12 +1014,12 @@ export function PortfolioView({
                     ? `${formatNumberAR(risk.hedges.usdDv01RefNominalVN, 0)} VN de ${risk.hedges.usdDv01RefTicker}`
                     : "—"}
                 </div>
-                <p className="mt-1 text-[11px] text-[var(--ink-secondary)]">
+                <p className="mt-1 text-[0.6875rem] text-[var(--ink-secondary)]">
                   Bono líquido de duration parecida que neutraliza la tuya (el short local es ilíquido; preferí rotación interna).
                 </p>
               </div>
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
+                <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]">
                   Referencia neutral DV01 (ARS) / Rotación
                 </div>
                 <div className="mt-1 font-mono text-sm font-bold text-[var(--ink-primary)]">
@@ -1034,11 +1034,11 @@ export function PortfolioView({
                     ? `${formatNumberAR(risk.hedges.cerDv01RefNominalVN, 0)} VN de ${risk.hedges.cerDv01RefTicker}`
                     : "—"}
                 </div>
-                <p className="mt-1 text-[11px] text-[var(--ink-secondary)]">
+                <p className="mt-1 text-[0.6875rem] text-[var(--ink-secondary)]">
                   Tasa nominal y tasa real son factores distintos: cada uno se neutraliza con su
                   familia. TAMAR, duales y DL no suman DV01 de tasa fija.
                 </p>
-                <p className="mt-1 text-[11px] text-[var(--ink-secondary)]">
+                <p className="mt-1 text-[0.6875rem] text-[var(--ink-secondary)]">
                   {risk.hedges.rotationHint ?? "Duration controlada: sin concentración larga ≥ 3a."}
                 </p>
               </div>

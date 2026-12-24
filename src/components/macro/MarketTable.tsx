@@ -14,7 +14,9 @@ const MOVE_HEADERS: Record<MoveSessions, string> = { 1: "Rueda", 5: "5 ruedas", 
 /** En el celular quedan la rueda y el mes; la semana va debajo del nombre, y sólo si es poco común. */
 const MOVE_CLASS: Record<MoveSessions, string> = { 1: "", 5: "hidden @xl:table-cell", 20: "" };
 /** Con la tarjeta más angosta que esto, la línea no entra y la fecha pasa debajo del nombre. */
-const WIDE_ONLY = "hidden @min-[45rem]:table-cell";
+const WIDE_ONLY = "hidden @min-[40.5rem]:table-cell";
+/** A 1440 px la línea entra, pero el percentil no. */
+const WIDEST_ONLY = "hidden @min-[45rem]:table-cell";
 
 export function MarketTable({
   groups,
@@ -45,7 +47,7 @@ export function MarketTable({
             <th scope="col" className={`${OVERVIEW_TH} pl-4 text-center ${WIDE_ONLY}`}>
               12 meses
             </th>
-            <th scope="col" className={`${OVERVIEW_TH} pl-3 text-right ${WIDE_ONLY}`}>
+            <th scope="col" className={`${OVERVIEW_TH} pl-3 text-right ${WIDEST_ONLY}`}>
               Percentil
             </th>
             <th scope="col" className={`${OVERVIEW_TH} pl-3 text-right ${WIDE_ONLY}`}>
@@ -98,7 +100,7 @@ function Row({ row, onOpen }: { row: OverviewRow; onOpen: (() => void) | null })
       onClick={onOpen ? openUnlessSelecting(onOpen) : undefined}
       className={`border-b border-[var(--border-hairline)] ${onOpen ? "group cursor-pointer transition-colors hover:bg-[var(--surface-subtle)]" : ""}`}
     >
-      <th scope="row" className="py-1.5 pr-1 text-left text-sm font-normal leading-snug text-[var(--ink-primary)] @min-[45rem]:py-[0.1875rem] @min-[45rem]:pr-0">
+      <th scope="row" className="py-1.5 pr-1 text-left text-sm font-normal leading-snug text-[var(--ink-primary)] @min-[40.5rem]:py-[0.1875rem] @min-[40.5rem]:pr-0">
         {onOpen ? (
           <button type="button" className="cursor-pointer text-left">
             {row.label}
@@ -106,8 +108,8 @@ function Row({ row, onOpen }: { row: OverviewRow; onOpen: (() => void) | null })
         ) : (
           row.label
         )}
-        {row.note && <span className="hidden whitespace-nowrap text-xs text-[var(--ink-secondary)] @min-[45rem]:inline">&ensp;{row.note}</span>}
-        <span className="block text-xs leading-snug text-[var(--ink-secondary)] @min-[45rem]:hidden">
+        {row.note && <span className="hidden whitespace-nowrap text-xs text-[var(--ink-secondary)] @min-[40.5rem]:inline">&ensp;{row.note}</span>}
+        <span className="block text-xs leading-snug text-[var(--ink-secondary)] @min-[40.5rem]:hidden">
           {row.note && `${row.note} · `}
           {when}
         </span>
@@ -129,7 +131,7 @@ function Row({ row, onOpen }: { row: OverviewRow; onOpen: (() => void) | null })
       <td className={`w-20 pl-4 ${WIDE_ONLY}`}>
         <Sparkline points={row.line} className="h-4" />
       </td>
-      <td className={`${OVERVIEW_NUM} !text-xs text-[var(--ink-secondary)] ${WIDE_ONLY}`}>{row.percentile === null ? "—" : formatNumberAR(row.percentile, 0)}</td>
+      <td className={`${OVERVIEW_NUM} !text-xs text-[var(--ink-secondary)] ${WIDEST_ONLY}`}>{row.percentile === null ? "—" : formatNumberAR(row.percentile, 0)}</td>
       <td className={`whitespace-nowrap pl-3 text-right text-xs text-[var(--ink-secondary)] ${WIDE_ONLY}`}>{when}</td>
       <td className={`w-4.5 pl-1 ${WIDE_ONLY}`}>
         {onOpen && <ChevronRight aria-hidden className="h-3.5 w-3.5 text-[var(--ink-muted)] group-hover:text-[var(--ink-primary)]" />}

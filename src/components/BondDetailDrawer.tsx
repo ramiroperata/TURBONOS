@@ -166,7 +166,7 @@ export function BondDetailDrawer({
                 {valuation.quoteTicker}
               </h2>
               {valuation.quoteTicker !== bond.ticker && (
-                <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[var(--ink-secondary)]">
+                <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium text-[var(--ink-secondary)]">
                   Base: {bond.ticker}
                 </span>
               )}
@@ -275,7 +275,7 @@ export function BondDetailDrawer({
         {/* Contenido scrolleable */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
           {/* Referencia Mid y spread Bid-Ask */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-1.5 font-mono text-[11px] text-[var(--ink-secondary)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-1.5 font-mono text-[0.6875rem] text-[var(--ink-secondary)]">
             <span>
               {isMidFromLast(quote) ? "Ref. cierre" : "Ref. Mid"}:{" "}
               <strong className="text-[var(--ink-primary)]">
@@ -310,20 +310,20 @@ export function BondDetailDrawer({
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-rose-700">
+                <span className="inline-flex items-center gap-1 text-[0.625rem] font-bold uppercase tracking-wider text-rose-700">
                   <ArrowDownRight className="h-3.5 w-3.5" />
                   Vender / Rotar (@ Bid)
                 </span>
                 {netExec.isNetRotateExecutable ? (
-                  <span className="rounded bg-rose-600 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
+                  <span className="rounded bg-rose-600 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
                     NETO EJEC.
                   </span>
                 ) : valuation.isExecutableShort ? (
-                  <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
+                  <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
                     BRUTO
                   </span>
                 ) : (
-                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                  <span className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
                     Prof. {formatCompactVolume(quote?.bidSize)} VN
                   </span>
                 )}
@@ -342,7 +342,7 @@ export function BondDetailDrawer({
                   Bruto {formatPct(valuation.shortEdgePct, 2, true)}
                 </span>
               </div>
-              <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-[var(--ink-muted)]">
+              <div className="mt-1 flex items-center justify-between font-mono text-[0.625rem] text-[var(--ink-muted)]">
                 <span>{sideYield(rated.impliedTeaBid).label} Bid {formatPct(sideYield(rated.impliedTeaBid).value, 2)}</span>
                 <span>
                   Rotar neto:{" "}
@@ -358,7 +358,7 @@ export function BondDetailDrawer({
                   ({formatMoney(netExec.effectiveBidRotate, displayCurrency)})
                 </span>
               </div>
-              <div className="mt-1.5 flex items-center justify-between border-t border-[var(--border-hairline)] pt-1.5 font-mono text-[10px] text-[var(--ink-muted)]">
+              <div className="mt-1.5 flex items-center justify-between border-t border-[var(--border-hairline)] pt-1.5 font-mono text-[0.625rem] text-[var(--ink-muted)]">
                 <span>
                   Short c/ Borrow ({executionCosts.shortBorrowTnaPct}% TNA ·{" "}
                   {executionCosts.shortHorizonDays}d)
@@ -386,20 +386,20 @@ export function BondDetailDrawer({
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                <span className="inline-flex items-center gap-1 text-[0.625rem] font-bold uppercase tracking-wider text-emerald-700">
                   <ArrowUpRight className="h-3.5 w-3.5" />
                   Comprar (@ Ask)
                 </span>
                 {netExec.isNetLongExecutable ? (
-                  <span className="rounded bg-emerald-600 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
+                  <span className="rounded bg-emerald-600 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
                     NETO EJEC.
                   </span>
                 ) : valuation.isExecutableArbitrage ? (
-                  <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
+                  <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
                     BRUTO
                   </span>
                 ) : (
-                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                  <span className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
                     Prof. {formatCompactVolume(quote?.askSize)} VN
                   </span>
                 )}
@@ -418,13 +418,13 @@ export function BondDetailDrawer({
                   Bruto {formatPct(valuation.longEdgePct, 2, true)}
                 </span>
               </div>
-              <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-[var(--ink-muted)]">
+              <div className="mt-1 flex items-center justify-between font-mono text-[0.625rem] text-[var(--ink-muted)]">
                 <span>{sideYield(rated.impliedTeaAsk).label} Ask {formatPct(sideYield(rated.impliedTeaAsk).value, 2)}</span>
                 <span>
                   Edge {formatMoney(valuation.longEdge, displayCurrency, true)}
                 </span>
               </div>
-              <div className="mt-1.5 flex items-center justify-between border-t border-[var(--border-hairline)] pt-1.5 font-mono text-[10px] text-[var(--ink-muted)]">
+              <div className="mt-1.5 flex items-center justify-between border-t border-[var(--border-hairline)] pt-1.5 font-mono text-[0.625rem] text-[var(--ink-muted)]">
                 <span>
                   Neto 1 punta ({netExec.totalOneWayBps} pb ·{" "}
                   {formatMoney(netExec.effectiveAsk, displayCurrency)})
@@ -458,7 +458,7 @@ export function BondDetailDrawer({
                   loadBook(valuation.quoteTicker, bookSettlement);
                 }
               }}
-              className="flex w-full items-center justify-between px-3.5 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
+              className="flex w-full items-center justify-between px-3.5 py-2 text-left text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
             >
               <span>Profundidad 5 Puntas · {bookSettlement} (Primary / pyRofex)</span>
               {bookOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -466,7 +466,7 @@ export function BondDetailDrawer({
             {bookOpen && (
               <div className="border-t border-[var(--border-hairline)] p-3 space-y-2.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 font-mono text-[10px]">
+                  <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 font-mono text-[0.625rem]">
                     {(["24hs", "CI"] as const).map((stl) => (
                       <button
                         key={stl}
@@ -486,7 +486,7 @@ export function BondDetailDrawer({
                     ))}
                   </div>
                   {bookData && (
-                    <span className="rounded border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-secondary)]">
+                    <span className="rounded border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold text-[var(--ink-secondary)]">
                       {bookData.source === "primary_live"
                         ? "Primary vivo"
                         : bookData.source === "iol_live"
@@ -497,14 +497,14 @@ export function BondDetailDrawer({
                 </div>
 
                 {bookLoading ? (
-                  <div className="py-3 text-center text-[11px] text-[var(--ink-muted)]">
+                  <div className="py-3 text-center text-[0.6875rem] text-[var(--ink-muted)]">
                     Consultando puntas {bookSettlement}…
                   </div>
                 ) : bookData ? (
                   <div className="space-y-1.5">
-                    <div className="grid grid-cols-2 gap-2 font-mono text-[11px] tabular-nums">
+                    <div className="grid grid-cols-2 gap-2 font-mono text-[0.6875rem] tabular-nums">
                       <div>
-                        <div className="mb-1 text-[10px] font-sans font-semibold text-emerald-700">
+                        <div className="mb-1 text-[0.625rem] font-sans font-semibold text-emerald-700">
                           Compra (Bid)
                         </div>
                         {bookData.bids.length > 0 ? (
@@ -521,7 +521,7 @@ export function BondDetailDrawer({
                         )}
                       </div>
                       <div>
-                        <div className="mb-1 text-[10px] font-sans font-semibold text-rose-700">
+                        <div className="mb-1 text-[0.625rem] font-sans font-semibold text-rose-700">
                           Venta (Ask)
                         </div>
                         {bookData.asks.length > 0 ? (
@@ -539,12 +539,12 @@ export function BondDetailDrawer({
                       </div>
                     </div>
                     {bookData.settlement !== bookData.requestedSettlement && (
-                      <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800">
+                      <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[0.625rem] font-semibold text-amber-800">
                         Sin puntas {bookData.requestedSettlement} disponibles: se muestran las de{" "}
                         {bookData.settlement}, no son precios de {bookData.requestedSettlement}.
                       </p>
                     )}
-                    <p className="text-[10px] text-[var(--ink-muted)]">{bookData.note}</p>
+                    <p className="text-[0.625rem] text-[var(--ink-muted)]">{bookData.note}</p>
                   </div>
                 ) : null}
               </div>

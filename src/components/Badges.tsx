@@ -3,7 +3,7 @@ import type { BondType, ScenarioSource } from "@/types/turbonos";
 export function SourceBadge({ source }: { source: ScenarioSource }) {
   if (source === "Custom") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-300/90 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-amber-800">
+      <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-300/90 bg-amber-50 px-2 py-0.5 text-[0.6875rem] font-semibold tracking-wide text-amber-800">
         <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
         Custom
       </span>
@@ -12,7 +12,7 @@ export function SourceBadge({ source }: { source: ScenarioSource }) {
 
   if (source === "Global") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[var(--brand-accent)]">
+      <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[0.6875rem] font-semibold tracking-wide text-[var(--brand-accent)]">
         <span className="h-1.5 w-1.5 rounded-full bg-[var(--brand-accent)]" />
         Global
       </span>
@@ -20,7 +20,7 @@ export function SourceBadge({ source }: { source: ScenarioSource }) {
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-muted)] px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[var(--ink-secondary)]">
+    <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-muted)] px-2 py-0.5 text-[0.6875rem] font-semibold tracking-wide text-[var(--ink-secondary)]">
       <span className="h-1.5 w-1.5 rounded-full bg-[var(--ink-muted)]" />
       REM
     </span>
@@ -66,7 +66,7 @@ export function BondTypeBadge({ type }: { type: BondType }) {
   const meta = BOND_TYPE_META[type];
   return (
     <span
-      className={`inline-flex items-center whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider ${meta.className}`}
+      className={`inline-flex items-center whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold tracking-wider ${meta.className}`}
     >
       {meta.label}
     </span>

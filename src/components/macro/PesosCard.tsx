@@ -185,7 +185,7 @@ function PesosCharts({ rows, dense }: { rows: PesosRow[]; dense: boolean }) {
   const barColor = (r: PesosRow) => (r.repo !== null && r.repo < 0 ? "var(--signal-neg)" : MAIN_COLOR);
   return (
     <>
-      <p className="mb-1 text-[13px] font-medium text-[var(--ink-primary)]">Saldo en el BCRA, en billones de pesos</p>
+      <p className="mb-1 text-[0.8125rem] font-medium text-[var(--ink-primary)]">Saldo en el BCRA, en billones de pesos</p>
       <ChartFrame
         className="min-h-44"
         label={`Pesos que los bancos dejan en el BCRA por rueda, desde el ${formatDateAR(rows[0].date)}. El ${formatDateAR(last.date)}: ${bill(last.repo)}.`}
@@ -212,7 +212,7 @@ function PesosCharts({ rows, dense }: { rows: PesosRow[]; dense: boolean }) {
         </ResponsiveContainer>
       </ChartFrame>
 
-      <p className="mb-1 mt-4 text-[13px] font-medium text-[var(--ink-primary)]">Tasas en pesos, TNA %</p>
+      <p className="mb-1 mt-4 text-[0.8125rem] font-medium text-[var(--ink-primary)]">Tasas en pesos, TNA %</p>
       <Legend
         items={[
           ...(rows.some((r) => r.baibar !== null) ? [{ label: "BAIBAR, entre bancos hasta 15 días", color: MAIN_COLOR, mark: "line" as const }] : []),

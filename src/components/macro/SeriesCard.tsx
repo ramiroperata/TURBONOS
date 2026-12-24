@@ -124,7 +124,7 @@ export function SeriesCard({
         <button
           type="button"
           onClick={() => triggerCsvDownload(`turbonos_macro_${getTodayBuenosAiresISO(new Date(board.updatedAt))}.csv`, buildBoardCsv(board))}
-          className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-2.5 text-[13px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+          className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-2.5 text-[0.8125rem] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
         >
           <Download aria-hidden className="h-3.5 w-3.5" />
           Los últimos 14 meses, en un CSV
@@ -138,7 +138,7 @@ export function SeriesCard({
             type="button"
             aria-pressed={name === group}
             onClick={() => setPicked(name)}
-            className={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[13px] ${
+            className={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[0.8125rem] ${
               name === group
                 ? "border-[var(--border-strong)] bg-[var(--surface-muted)] text-[var(--ink-primary)]"
                 : "border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
@@ -261,7 +261,7 @@ function CsvButton({ id, label }: { id: string; label: string }) {
         onClick={() => void download()}
         disabled={state === "bajando"}
         aria-label={`Bajar ${label} en CSV`}
-        className="inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] text-[13px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] disabled:cursor-default disabled:opacity-60 @xl:min-h-8 @xl:px-2.5"
+        className="inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] text-[0.8125rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] disabled:cursor-default disabled:opacity-60 @xl:min-h-8 @xl:px-2.5"
       >
         <Download aria-hidden className="h-3.5 w-3.5" />
         <span className="hidden @xl:inline">CSV</span>

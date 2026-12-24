@@ -202,7 +202,7 @@ export function BandChart({
             <ReferenceLine
               x={todayTs}
               stroke="var(--border-strong)"
-              label={{ value: "Último dato", position: "insideBottomRight", fontSize: 11, fill: "var(--ink-secondary)" }}
+              label={{ value: "Último dato", position: "insideBottomRight", fontSize: "0.6875rem", fill: "var(--ink-secondary)" }}
             />
             <Line dataKey="official" stroke={MAIN_COLOR} strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
             <Line
@@ -242,7 +242,7 @@ function BandTable({ rows, lastOfficial }: { rows: BandChartRow[]; lastOfficial:
           { key: "techo", header: "Techo", cell: (r) => cell((r.published ?? r.estimated)?.[1], !r.published) },
         ]}
       />
-      <p className="mt-2 text-[13px] text-[var(--ink-secondary)]">≈ es banda estimada. Cada futuro va en el día en que vence.</p>
+      <p className="mt-2 text-[0.8125rem] text-[var(--ink-secondary)]">≈ es banda estimada. Cada futuro va en el día en que vence.</p>
     </>
   );
 }

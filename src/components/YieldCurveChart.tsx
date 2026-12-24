@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { formatTamarPlusSpread } from "@/engine/curveNodes";
 import {
   CartesianGrid,
@@ -68,8 +69,8 @@ const renderNoDot = () => <g />;
 /** AO27, AO28, AO29 y AN29: pagan el capital al final y cotizan aparte de los del canje. */
 const NEW_BONARS = "Bonares 2026";
 
-/** Área útil del gráfico en el ancho de escritorio más chico: ahí se decide qué etiquetas entran. */
-const PLOT_PX = { width: 300, height: 228 };
+/** Lo que se llevan los ejes y los márgenes del gráfico: el resto es el área útil, donde se decide qué etiquetas entran. */
+const FRAME_PX = { width: 80, height: 60 };
 const LABEL_SIDES: LabelSide[] = ["top", "bottom", "right", "left"];
 
 interface DotShapeProps {
@@ -122,6 +123,7 @@ export function YieldCurveChart({
   arsDiscountCurve,
   onSelectBond,
 }: YieldCurveChartProps) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const valid = valuations.filter((v) => !v.isAnomalousQuote);
 
   const arsLabel = ARS_METRIC_LABEL[arsYieldMetric];
@@ -688,24 +690,25 @@ export function YieldCurveChart({
   const yAxis = buildLinearAxis(showZeroRef ? [...yValues, 0] : yValues, { pad: Math.max(0.1, ySpan * 0.08) });
   const toPx = (v: number, [lo, hi]: [number, number], size: number) => ((v - lo) / (hi - lo)) * size;
   const labelKey = (seriesName: string, d: ScatterDatum) => `${seriesName}|${d.ticker}`;
+  const plot = { width: size.width - FRAME_PX.width, height: size.height - FRAME_PX.height };
   const labelSides = placeLabels(
     scatterSeries.flatMap((l) =>
       l.data.map((d) => ({
         z: d.z,
         key: labelKey(l.name, d),
         label: l.showLabels ? d.label : "",
-        x: toPx(d.x, xAxis.domain, PLOT_PX.width),
-        y: PLOT_PX.height - toPx(d.y, yAxis.domain, PLOT_PX.height),
+        x: toPx(d.x, xAxis.domain, plot.width),
+        y: plot.height - toPx(d.y, yAxis.domain, plot.height),
       }))
     )
       // Los más operados eligen primero: si alguna etiqueta no entra, que no sea la suya.
       .sort((a, b) => b.z - a.z),
-    PLOT_PX
+    plot
   );
   const hasPoints = scatterSeries.some((s) => s.data.length > 0);
   if (!hasPoints) {
     return (
-      <div className="flex h-[290px] items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-xs text-[var(--ink-muted)]">
+      <div className="flex h-[18.125rem] items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-xs text-[var(--ink-muted)]">
         Esperando cotizaciones en vivo para graficar la curva…
       </div>
     );
@@ -713,9 +716,9 @@ export function YieldCurveChart({
 
   return (
     <div className="space-y-2">
-      <div className="h-[290px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <ScatterChart margin={{ top: 18, right: 18, bottom: 12, left: -4 }}>
+      <div className="h-[18.125rem] w-full">
+        <ResponsiveContainer width="100%" height="100%" onResize={(width, height) => setSize({ width, height })}>
+          <ScatterChart margin={{ top: 18, right: 18, bottom: 12, left: 2 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border-hairline)" />
             <XAxis
               type="number"
@@ -724,7 +727,7 @@ export function YieldCurveChart({
               tickFormatter={(v: number) => `${formatNumberAR(v, xAxis.decimals)}${xUnit}`}
               domain={xAxis.domain}
               ticks={xAxis.ticks}
-              tick={{ fontSize: 11, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+              tick={{ fontSize: "0.6875rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
               tickLine={false}
               axisLine={{ stroke: "var(--border-strong)" }}
             />
@@ -735,7 +738,7 @@ export function YieldCurveChart({
               tickFormatter={yFormatter}
               domain={yAxis.domain}
               ticks={yAxis.ticks}
-              tick={{ fontSize: 11, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+              tick={{ fontSize: "0.6875rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
               tickLine={false}
               axisLine={false}
             />
@@ -753,7 +756,7 @@ export function YieldCurveChart({
                       <span className="font-mono font-bold text-[var(--ink-primary)]">
                         {d.ticker || d.label || d.series}
                       </span>
-                      <span className="text-[10px] font-medium text-[var(--ink-muted)]">
+                      <span className="text-[0.625rem] font-medium text-[var(--ink-muted)]">
                         {d.series}
                       </span>
                     </div>
@@ -764,10 +767,10 @@ export function YieldCurveChart({
                       <div>
                         {yLabel}: <strong>{formatPct(d.y, 2)}</strong>
                       </div>
-                      {d.extra && <div className="max-w-[260px] text-[10px] text-[var(--ink-muted)]">{d.extra}</div>}
+                      {d.extra && <div className="max-w-[16.25rem] text-[0.625rem] text-[var(--ink-muted)]">{d.extra}</div>}
                       {d.qualityReason && (
                         <div
-                          className={`text-[10px] ${d.excluded ? "text-[var(--signal-warn)]" : "text-[var(--ink-muted)]"}`}
+                          className={`text-[0.625rem] ${d.excluded ? "text-[var(--signal-warn)]" : "text-[var(--ink-muted)]"}`}
                         >
                           {d.excluded ? "Fuera de la curva: " : ""}
                           {d.qualityReason}
@@ -825,7 +828,7 @@ export function YieldCurveChart({
                       position={side}
                       offset={6}
                       style={{
-                        fontSize: 10,
+                        fontSize: "0.625rem",
                         fontWeight: 600,
                         fill: "var(--ink-secondary)",
                         fontFamily: "var(--font-mono)",
@@ -839,7 +842,7 @@ export function YieldCurveChart({
       </div>
 
       {/* Leyenda limpia */}
-      <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] text-[var(--ink-muted)]">
+      <div className="flex flex-wrap items-center justify-center gap-4 text-[0.6875rem] text-[var(--ink-muted)]">
         {scatterSeries.map((s) => (
           <span key={s.name} className="inline-flex items-center gap-1.5">
             <span

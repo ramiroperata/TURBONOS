@@ -144,7 +144,7 @@ function CurveChart({ market, fromISO }: { market: ElectionMarket; fromISO: stri
   const isQuarter = (date: string) => ["01", "04", "07", "10"].includes(date.slice(5, 7));
   return (
     <figure className="flex min-w-0 flex-col">
-      <figcaption className="mb-1 text-[13px] font-medium text-[var(--ink-primary)]">
+      <figcaption className="mb-1 text-[0.8125rem] font-medium text-[var(--ink-primary)]">
         {label} <span className="font-normal text-[var(--ink-secondary)]">{unit}</span>
       </figcaption>
       <ChartFrame className="min-h-52" label={`${label}, ${unit}: ${describe(market)}.`}>
@@ -190,7 +190,7 @@ function CurveChart({ market, fromISO }: { market: ElectionMarket; fromISO: stri
                     x={x + width / 2}
                     y={y + (isUnderCurve(s, rows) ? 16 : -7)}
                     textAnchor="middle"
-                    fontSize={12}
+                    fontSize="0.75rem"
                     fontWeight={600}
                     fill="var(--ink-primary)"
                   >
@@ -364,7 +364,7 @@ function DatesCard({ todayISO }: { todayISO: string }) {
             <li key={date}>
               <p className="flex items-baseline justify-between gap-3 text-sm text-[var(--ink-primary)]">
                 <span>{name}</span>
-                <span className="font-mono text-[13px] tabular-nums">{formatDateAR(date)}</span>
+                <span className="font-mono text-[0.8125rem] tabular-nums">{formatDateAR(date)}</span>
               </p>
               <p className="mt-0.5 text-xs leading-snug text-[var(--ink-secondary)]">
                 {days > 0 && `Faltan ${formatNumberAR(days, 0)} días. `}

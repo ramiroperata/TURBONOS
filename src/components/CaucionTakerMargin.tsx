@@ -28,7 +28,7 @@ export function CaucionTakerMarginField({ value }: { value: number }) {
   const [min, max] = CAUCION_TAKER_MARGIN_LIMITS;
   return (
     <div className="space-y-1">
-      <span className="flex items-center justify-between gap-1 text-[10px] uppercase text-[var(--ink-muted)]">
+      <span className="flex items-center justify-between gap-1 text-[0.625rem] uppercase text-[var(--ink-muted)]">
         <span>Margen tomador</span>
         {value !== DEFAULT_CAUCION_TAKER_MARGIN_PCT && (
           <button
@@ -68,7 +68,7 @@ export function CaucionTakerBreakdown({
   source: CaucionRates["source"] | null;
 }) {
   return (
-    <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-[var(--ink-muted)]">
+    <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.6875rem] text-[var(--ink-muted)]">
       <span>
         Colocadora <span className="font-mono text-[var(--ink-secondary)]">{formatPct(placementTnaPct, 2)}</span>
         {" + "}Margen tomador{" "}
@@ -81,7 +81,7 @@ export function CaucionTakerBreakdown({
       {source === "estimated" && (
         <span
           title="Sin dato de caución en vivo: la colocadora se estima desde la TAMAR."
-          className="rounded border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--signal-warn)]"
+          className="rounded border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-1.5 py-0.5 text-[0.625rem] font-semibold text-[var(--signal-warn)]"
         >
           Estimada desde TAMAR
         </span>

@@ -313,19 +313,19 @@ export function SyntheticsView({
                   Curva ROFEX (DLR) y Spot A3500
                 </h2>
                 {rofexData.source === "matbarofex" ? (
-                  <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-muted)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-secondary)]">
+                  <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface-muted)] px-2 py-0.5 font-mono text-[0.625rem] font-semibold text-[var(--ink-secondary)]">
                     Matba Rofex · ajuste {formatDateAR(rofexData.futuresDate)}
                   </span>
                 ) : (
                   <span
                     title="No se pudo traer el cierre de Matba Rofex. Estos precios se cargaron a mano y pueden estar viejos."
-                    className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800"
+                    className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[0.625rem] font-semibold text-amber-800"
                   >
                     Curva de respaldo del {formatDateAR(rofexData.futuresDate)}, no es de mercado
                   </span>
                 )}
                 {appliedRofex.hasAnyOverride && (
-                  <span className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                  <span className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[0.625rem] font-semibold text-amber-800">
                     Editada (localStorage)
                   </span>
                 )}
@@ -337,7 +337,7 @@ export function SyntheticsView({
                   <strong className="font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
                     ${formatNumberAR(appliedRofex.spotA3500, 2)}
                   </strong>{" "}
-                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                  <span className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
                     ({formatDateAR(rofexData.spotA3500.date)})
                   </span>
                 </span>
@@ -356,14 +356,14 @@ export function SyntheticsView({
                       <strong className="font-mono font-semibold text-[var(--ink-primary)]">
                         ${formatNumberAR(frontFuture.midPrice, 2)}
                       </strong>{" "}
-                      <span className="font-mono text-[11px] text-violet-700">
+                      <span className="font-mono text-[0.6875rem] text-violet-700">
                         (TEA {formatPct(frontFuture.impliedTeaPct, 1)})
                       </span>
                     </span>
                   </>
                 )}
                 <span className="text-[var(--ink-muted)]">|</span>
-                <span className="font-mono text-[11px] text-[var(--ink-muted)]">
+                <span className="font-mono text-[0.6875rem] text-[var(--ink-muted)]">
                   Act. {formatTimeAR(rofexData.updatedAt)}
                 </span>
                 {rofexData.source === "matbarofex" && (
@@ -429,11 +429,11 @@ export function SyntheticsView({
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="synth-spot-a3500"
-                    className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]"
+                    className="text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]"
                   >
                     Spot Mayorista A3500 ($)
                   </label>
-                  <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                  <span className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
                     BCRA {formatDateAR(rofexData.spotA3500.date)}
                   </span>
                 </div>
@@ -455,15 +455,15 @@ export function SyntheticsView({
                 </div>
               </div>
 
-              <p className="text-[11px] text-[var(--ink-muted)]">
+              <p className="text-[0.6875rem] text-[var(--ink-muted)]">
                 Base T+1: <strong className="font-mono">{formatDateAR(settlementDateISO)}</strong> · Convención <strong>ACT/365</strong> · Todos los cambios se guardan en este navegador.
               </p>
             </div>
 
             <div className="overflow-x-auto rounded-lg border border-[var(--border-hairline)]">
-              <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[47.5rem] border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                     <th className="px-3 py-2">Contrato</th>
                     <th className="px-2 py-2 text-right">Vencimiento</th>
                     <th className="px-2 py-2 text-right">Días</th>
@@ -592,7 +592,7 @@ export function SyntheticsView({
               id="synth-match-interpolated"
               type="button"
               onClick={() => setMatchMode("interpolated")}
-              className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`rounded-md px-2 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                 matchMode === "interpolated"
                   ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
                   : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -604,7 +604,7 @@ export function SyntheticsView({
               id="synth-match-nearest"
               type="button"
               onClick={() => setMatchMode("nearest")}
-              className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`rounded-md px-2 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                 matchMode === "nearest"
                   ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
                   : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -624,7 +624,7 @@ export function SyntheticsView({
               id="synth-basis-executable"
               type="button"
               onClick={() => setPriceBasis("executable")}
-              className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`rounded-md px-2 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                 priceBasis === "executable"
                   ? "bg-emerald-600 text-white shadow-xs"
                   : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -636,7 +636,7 @@ export function SyntheticsView({
               id="synth-basis-mid"
               type="button"
               onClick={() => setPriceBasis("mid")}
-              className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`rounded-md px-2 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                 priceBasis === "mid"
                   ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
                   : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -650,7 +650,7 @@ export function SyntheticsView({
           <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1">
             <label
               htmlFor="synth-commission-bps"
-              className="text-[11px] font-medium text-[var(--ink-secondary)] whitespace-nowrap"
+              className="text-[0.6875rem] font-medium text-[var(--ink-secondary)] whitespace-nowrap"
             >
               Comisión
             </label>
@@ -667,7 +667,7 @@ export function SyntheticsView({
                 className="px-1.5 py-0.5 text-right text-xs font-semibold"
               />
             </div>
-            <span className="font-mono text-[10px] text-[var(--ink-muted)]">bps</span>
+            <span className="font-mono text-[0.625rem] text-[var(--ink-muted)]">bps</span>
           </div>
 
           {/* Costo de la garantía ROFEX */}
@@ -675,7 +675,7 @@ export function SyntheticsView({
             className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1"
             title="La garantía inmovilizada en ROFEX resigna su rendimiento hasta el vencimiento. Poné 0% de costo si la integrás aforando el mismo bono comprado."
           >
-            <label htmlFor="synth-margin-pct" className="text-[11px] font-medium text-[var(--ink-secondary)] whitespace-nowrap">
+            <label htmlFor="synth-margin-pct" className="text-[0.6875rem] font-medium text-[var(--ink-secondary)] whitespace-nowrap">
               Garantía
             </label>
             <div className="w-12">
@@ -691,7 +691,7 @@ export function SyntheticsView({
                 className="px-1.5 py-0.5 text-right text-xs font-semibold"
               />
             </div>
-            <span className="font-mono text-[10px] text-[var(--ink-muted)]">% a</span>
+            <span className="font-mono text-[0.625rem] text-[var(--ink-muted)]">% a</span>
             <div className="w-14">
               <NumericInput
                 id="synth-collateral-tna"
@@ -706,7 +706,7 @@ export function SyntheticsView({
                 ariaLabel="Costo de oportunidad de la garantía (TNA)"
               />
             </div>
-            <span className="font-mono text-[10px] text-[var(--ink-muted)]">% TNA</span>
+            <span className="font-mono text-[0.625rem] text-[var(--ink-muted)]">% TNA</span>
           </div>
         </div>
       </section>
@@ -726,7 +726,7 @@ export function SyntheticsView({
             </h3>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--ink-muted)]">
+          <div className="flex flex-wrap items-center gap-3 text-[0.6875rem] text-[var(--ink-muted)]">
             <span className="inline-flex items-center gap-1.5">
               <span
                 className={`h-0.5 w-4 ${
@@ -750,7 +750,7 @@ export function SyntheticsView({
                   id="synth-chart-tem"
                   type="button"
                   onClick={() => setRateMetric("tem")}
-                  className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold cursor-pointer ${
+                  className={`rounded px-2 py-0.5 font-mono text-[0.625rem] font-semibold cursor-pointer ${
                     rateMetric === "tem"
                       ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
                       : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -762,7 +762,7 @@ export function SyntheticsView({
                   id="synth-chart-tea"
                   type="button"
                   onClick={() => setRateMetric("tea")}
-                  className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold cursor-pointer ${
+                  className={`rounded px-2 py-0.5 font-mono text-[0.625rem] font-semibold cursor-pointer ${
                     rateMetric === "tea"
                       ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
                       : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -776,11 +776,11 @@ export function SyntheticsView({
         </div>
 
         {chartData.length > 0 ? (
-          <div className="h-[260px] w-full">
+          <div className="h-[16.25rem] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart
                 data={chartData}
-                margin={{ top: 10, right: 20, left: -8, bottom: 8 }}
+                margin={{ top: 10, right: 20, left: -3, bottom: 8 }}
               >
                 <CartesianGrid
                   strokeDasharray="3 3"
@@ -792,7 +792,7 @@ export function SyntheticsView({
                   dataKey="days"
                   domain={["dataMin - 15", "dataMax + 15"]}
                   tick={{
-                    fontSize: 11,
+                    fontSize: "0.6875rem",
                     fill: "var(--ink-muted)",
                     fontFamily: "var(--font-mono)",
                   }}
@@ -802,7 +802,7 @@ export function SyntheticsView({
                 />
                 <YAxis
                   tick={{
-                    fontSize: 11,
+                    fontSize: "0.6875rem",
                     fill: "var(--ink-muted)",
                     fontFamily: "var(--font-mono)",
                   }}
@@ -879,7 +879,7 @@ export function SyntheticsView({
             </ResponsiveContainer>
           </div>
         ) : (
-          <div className="flex h-[200px] items-center justify-center text-xs text-[var(--ink-muted)]">
+          <div className="flex h-[12.5rem] items-center justify-center text-xs text-[var(--ink-muted)]">
             No hay suficientes cotizaciones para graficar la curva en este modo.
           </div>
         )}
@@ -900,15 +900,15 @@ export function SyntheticsView({
               {positiveCount} con arbitraje neto positivo
             </span>
           </div>
-          <span className="text-[11px] text-[var(--ink-muted)]">
+          <span className="text-[0.6875rem] text-[var(--ink-muted)]">
             Ordenado por Spread (bps) ↓ · Clic en una fila para calcular armado
           </span>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] border-collapse text-left text-xs">
+          <table className="w-full min-w-[61.25rem] border-collapse text-left text-xs lg:min-w-[55rem]">
             <thead>
-              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 <th className="py-2.5 pl-4 pr-2 sm:pl-5">Bono</th>
                 <th className="px-2 py-2.5 text-right">Vto</th>
                 <th className="px-2 py-2.5">Futuro DLR</th>
@@ -952,7 +952,7 @@ export function SyntheticsView({
                       <div className="font-mono text-sm font-bold text-[var(--ink-primary)]">
                         {r.bondTicker}
                       </div>
-                      <div className="max-w-[180px] truncate text-[10px] text-[var(--ink-muted)]">
+                      <div className="max-w-[11.25rem] truncate text-[0.625rem] text-[var(--ink-muted)]">
                         {r.bondName}
                       </div>
                     </td>
@@ -961,7 +961,7 @@ export function SyntheticsView({
                       <div className="text-[var(--ink-primary)] font-medium">
                         {formatDateAR(r.maturityDate)}
                       </div>
-                      <div className="text-[10px] text-[var(--ink-muted)]">
+                      <div className="text-[0.625rem] text-[var(--ink-muted)]">
                         {r.days} d
                       </div>
                     </td>
@@ -970,7 +970,7 @@ export function SyntheticsView({
                       <div className="font-semibold text-[var(--ink-primary)]">
                         {r.futureLabel}
                       </div>
-                      <div className="text-[10px] text-[var(--ink-muted)]">
+                      <div className="text-[0.625rem] text-[var(--ink-muted)]">
                         {r.isInterpolated
                           ? `Ref: ${r.futureSymbol}`
                           : formatDateAR(r.futureMaturityDate)}
@@ -982,13 +982,13 @@ export function SyntheticsView({
                         <span
                           id={`synth-mismatch-${r.bondTicker}`}
                           title="Diferencia entre vencimiento del futuro DLR y vencimiento del bono (riesgo de basis)"
-                          className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-800"
+                          className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[0.6875rem] font-bold text-amber-800"
                         >
                           <AlertTriangle className="h-3 w-3 text-amber-600" />
                           {r.mismatchDays > 0 ? `+${r.mismatchDays}` : r.mismatchDays}d
                         </span>
                       ) : (
-                        <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)]">
+                        <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-[var(--ink-muted)]">
                           0d
                         </span>
                       )}
@@ -1005,7 +1005,7 @@ export function SyntheticsView({
                       >
                         ${formatNumberAR(r.bondPriceUnit, 2)}
                       </div>
-                      <div className="text-[10px] text-[var(--ink-muted)]">
+                      <div className="text-[0.625rem] text-[var(--ink-muted)]">
                         {r.bondPriceWasNormalized
                           ? "norm. ÷100"
                           : r.mode === "SYNTHETIC_FIXED"
@@ -1019,7 +1019,7 @@ export function SyntheticsView({
                       <div className="font-semibold text-[var(--ink-primary)]">
                         ${formatNumberAR(r.futurePrice, 2)}
                       </div>
-                      <div className="text-[10px] text-[var(--ink-muted)]">
+                      <div className="text-[0.625rem] text-[var(--ink-muted)]">
                         {r.isInterpolated ? "interp." : r.futurePriceField}
                       </div>
                     </td>
@@ -1030,7 +1030,7 @@ export function SyntheticsView({
                         <span className="text-[var(--ink-muted)] font-normal">/</span>{" "}
                         {formatPct(r.teaNetPct, 2)}
                       </div>
-                      <div className="text-[10px] text-[var(--ink-muted)]">
+                      <div className="text-[0.625rem] text-[var(--ink-muted)]">
                         Bruta TEA {formatPct(r.teaGrossPct, 2)}
                       </div>
                     </td>
@@ -1039,7 +1039,7 @@ export function SyntheticsView({
                       <div className="font-semibold text-[var(--ink-primary)]">
                         {formatPct(r.benchmarkTeaPct, 2)}
                       </div>
-                      <div className="text-[10px] text-[var(--ink-muted)]">
+                      <div className="text-[0.625rem] text-[var(--ink-muted)]">
                         {r.benchmarkLabel}
                         {r.benchmarkDaysDiff !== null && r.benchmarkDaysDiff !== 0
                           ? ` (${r.benchmarkDaysDiff > 0 ? "+" : ""}${r.benchmarkDaysDiff}d)`
@@ -1130,7 +1130,7 @@ export function SyntheticsView({
                 <span className="font-semibold text-[var(--ink-secondary)]">
                   Vista previa detectada
                 </span>
-                <span className="font-mono text-[11px] font-bold text-[var(--brand-accent)]">
+                <span className="font-mono text-[0.6875rem] font-bold text-[var(--brand-accent)]">
                   {parsedPreview.length}{" "}
                   {parsedPreview.length === 1 ? "contrato" : "contratos"}
                 </span>
@@ -1140,14 +1140,14 @@ export function SyntheticsView({
                   {parsedPreview.map((p) => (
                     <span
                       key={p.symbol}
-                      className="rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-secondary)]"
+                      className="rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-1.5 py-0.5 font-mono text-[0.625rem] text-[var(--ink-secondary)]"
                     >
                       {p.symbol}: <strong>${formatNumberAR(p.settlement, 2)}</strong>
                     </span>
                   ))}
                 </div>
               ) : (
-                <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
+                <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]">
                   Esperando datos válidos…
                 </p>
               )}

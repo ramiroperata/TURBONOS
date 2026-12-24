@@ -95,7 +95,7 @@ export function RealRateCard({
       )}
       {months.length > 1 && (
         <>
-          <h4 className="mb-1 mt-4 text-[13px] font-medium text-[var(--ink-primary)]">Lo que rindió la TAMAR cada mes</h4>
+          <h4 className="mb-1 mt-4 text-[0.8125rem] font-medium text-[var(--ink-primary)]">Lo que rindió la TAMAR cada mes</h4>
           {lastClosed && year && year.real !== null && year.inUsd !== null && (
             <Figures
               items={[
@@ -134,7 +134,7 @@ export function RealRateCard({
           <TableToggle shown={showTable} onToggle={() => setShowTable((v) => !v)} />
         </>
       )}
-      <p className="mt-2 text-[13px] leading-snug text-[var(--ink-secondary)]">
+      <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
         La tasa real es (1 + tasa) / (1 + inflación) − 1. En dólares, la misma cuenta contra el cambio del A3500 entre cierres de mes. Mes a
         mes, la TAMAR es lo que rindió su promedio en los días de ese mes; el mes sin IPC usa la mediana del REM.
       </p>

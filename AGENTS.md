@@ -39,7 +39,7 @@ Cuatro tests cuidan estas reglas. Si uno falla, buscá la causa; cambiar una tol
 - `marketConsistency.test.ts`: en un mercado sin arbitrajes, ningún bono aparece barato ni caro.
 - `cierre1816.test.ts`: con los precios del 18/12/2026, las tasas coinciden con las que publica 1816.
 - `catalogIntegrity.test.ts`: los catálogos están completos y son coherentes.
-- `obsidianThemeGuard.test.ts`: los componentes no usan colores claros fijos.
+- `obsidianThemeGuard.test.ts`: los componentes no usan colores claros fijos ni letras en `px`.
 
 ## Fuentes externas
 
@@ -52,6 +52,7 @@ Cuatro tests cuidan estas reglas. Si uno falla, buscá la causa; cambiar una tol
 
 - Un solo tema, Obsidiana. Usá las variables de `globals.css` (`--surface-*`, `--ink-*`, `--signal-*`), no colores fijos.
 - La vista Macro va de lo general al detalle: abre con el monitoreo general, que tiene que servir por sí solo y va solo con datos, sin resumen ni títulos que opinen; cada tema se abre aparte, con una flecha para volver.
+- **Letras, anchos y altos en `rem`, no en `px`** (`text-[0.6875rem]`, y en los gráficos `fontSize: "0.6875rem"`). El tamaño de toda la app es un solo número: `html` en `globals.css`, 110% desde 768 px de ancho y 100% en el celular. Los cortes `md` a `2xl` están corridos en la misma proporción. La letra más chica es `0.625rem`, 11 px en la computadora.
 - La pantalla de mesa (`DeskView.tsx`) crece con el monitor: todo lo que se ve ahí se mide en `rem`, no en `px`, y tiene que entrar sin desplazarse a 1920 × 1080 y a 1920 × 940 px.
 - Números y fechas con `src/lib/format.ts`.
 - Mirá cada cambio visual en el navegador, en escritorio (1440 px) y celular (390 px), con las fuentes respondiendo y caídas.

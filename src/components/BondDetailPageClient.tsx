@@ -445,14 +445,14 @@ export function BondDetailPageClient({
               <SourceBadge source={valuation.source} />
             </div>
 
-            <span className="hidden max-w-[260px] truncate text-xs text-[var(--ink-muted)] lg:inline">
+            <span className="hidden max-w-[16.25rem] truncate text-xs text-[var(--ink-muted)] lg:inline">
               {bond.name}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {liveFx.mep !== null && (
-              <div className="hidden items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 font-mono text-[11px] text-[var(--ink-secondary)] xl:flex">
+              <div className="hidden items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 font-mono text-[0.6875rem] text-[var(--ink-secondary)] xl:flex">
                 <span className="text-[var(--ink-muted)]">MEP</span>
                 <span className="font-semibold text-[var(--ink-primary)]">
                   ${formatNumberAR(liveFx.mep, 0)}
@@ -476,7 +476,7 @@ export function BondDetailPageClient({
                   key={m.key}
                   type="button"
                   onClick={() => savePriceMode(m.key)}
-                  className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`rounded-md px-2 py-1 font-mono text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                     priceMode === m.key
                       ? m.active
                       : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -499,10 +499,10 @@ export function BondDetailPageClient({
                       : "bg-emerald-500"
                 }`}
               />
-              <span className="font-mono text-[11px] uppercase text-[var(--ink-secondary)]">
+              <span className="font-mono text-[0.6875rem] uppercase text-[var(--ink-secondary)]">
                 {feedSource}
               </span>
-              <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
+              <span className="font-mono text-[0.6875rem] tabular-nums text-[var(--ink-muted)]">
                 {updatedAt ? formatTimeAR(updatedAt) : "cargando…"}
               </span>
               <button
@@ -540,7 +540,7 @@ export function BondDetailPageClient({
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
           <div className="flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:col-span-6">
             <div>
-              <div className="text-[11px] font-medium text-[var(--ink-muted)]">
+              <div className="text-[0.6875rem] font-medium text-[var(--ink-muted)]">
                 {bond.name}
                 {rated.putHorizon
                 ? ` · Put ${formatDateAR(rated.putHorizon.date)} (${rated.daysToMaturity} días)`
@@ -574,7 +574,7 @@ export function BondDetailPageClient({
                 </span>
               </div>
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-[var(--border-hairline)] pt-2.5 font-mono text-[11px] text-[var(--ink-muted)]">
+            <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-[var(--border-hairline)] pt-2.5 font-mono text-[0.6875rem] text-[var(--ink-muted)]">
               <span>
                 Spread{" "}
                 <strong className="text-[var(--ink-primary)]">
@@ -604,20 +604,20 @@ export function BondDetailPageClient({
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-rose-700">
+              <span className="inline-flex items-center gap-1 text-[0.625rem] font-bold uppercase tracking-wider text-rose-700">
                 <ArrowDownRight className="h-3.5 w-3.5" />
                 Shortear (@ Bid)
               </span>
               {valuation.isExtrapolatedValue && (valuation.shortEdge ?? 0) > 0 && (
                 <span
                   title="Vence después del último bono bien cotizado de su curva: el desvío es contra una extrapolación, no una oportunidad."
-                  className="rounded border border-[var(--border-hairline)] px-1.5 py-0.5 font-mono text-[9px] font-bold text-[var(--ink-muted)]"
+                  className="rounded border border-[var(--border-hairline)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--ink-muted)]"
                 >
                   CURVA EXTRAPOLADA
                 </span>
               )}
               {valuation.isExecutableShort && (
-                <span className="rounded bg-rose-600 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
+                <span className="rounded bg-rose-600 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
                   EJECUTABLE
                 </span>
               )}
@@ -636,7 +636,7 @@ export function BondDetailPageClient({
                 {formatPct(valuation.shortEdgePct, 2, true)}
               </span>
             </div>
-            <div className="mt-1.5 font-mono text-[10px] text-[var(--ink-muted)]">
+            <div className="mt-1.5 font-mono text-[0.625rem] text-[var(--ink-muted)]">
               Prof. {formatCompactVolume(quote?.bidSize)} VN · {sideYield(rated.impliedTeaBid).label}{" "}
               {formatPct(sideYield(rated.impliedTeaBid).value, 2)}
             </div>
@@ -650,20 +650,20 @@ export function BondDetailPageClient({
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+              <span className="inline-flex items-center gap-1 text-[0.625rem] font-bold uppercase tracking-wider text-emerald-700">
                 <ArrowUpRight className="h-3.5 w-3.5" />
                 Comprar (@ Ask)
               </span>
               {valuation.isExtrapolatedValue && (valuation.longEdge ?? 0) > 0 && (
                 <span
                   title="Vence después del último bono bien cotizado de su curva: el desvío es contra una extrapolación, no una oportunidad."
-                  className="rounded border border-[var(--border-hairline)] px-1.5 py-0.5 font-mono text-[9px] font-bold text-[var(--ink-muted)]"
+                  className="rounded border border-[var(--border-hairline)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--ink-muted)]"
                 >
                   CURVA EXTRAPOLADA
                 </span>
               )}
               {valuation.isExecutableArbitrage && (
-                <span className="rounded bg-emerald-600 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
+                <span className="rounded bg-emerald-600 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
                   EJECUTABLE
                 </span>
               )}
@@ -682,7 +682,7 @@ export function BondDetailPageClient({
                 {formatPct(valuation.longEdgePct, 2, true)}
               </span>
             </div>
-            <div className="mt-1.5 font-mono text-[10px] text-[var(--ink-muted)]">
+            <div className="mt-1.5 font-mono text-[0.625rem] text-[var(--ink-muted)]">
               Prof. {formatCompactVolume(quote?.askSize)} VN · {sideYield(rated.impliedTeaAsk).label}{" "}
               {formatPct(sideYield(rated.impliedTeaAsk).value, 2)}
             </div>

@@ -29,7 +29,7 @@ const formatLevel = (pct: number) => `${formatNumberAR(pct, Number.isInteger(pct
 const formatCell = (pct: number | null) => formatPct(pct, 1, true).replace("%", "");
 
 const STICKY = "sticky left-0 z-10 bg-[var(--surface-panel)]";
-const HEAD = "pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]";
+const HEAD = "pb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-rail-muted)]";
 
 function HeatmapRow({
   item,
@@ -51,15 +51,15 @@ function HeatmapRow({
           className="cursor-pointer text-left font-mono text-xs font-semibold text-[var(--ink-primary)] hover:text-[var(--brand-accent)]"
         >
           {row.quoteTicker}
-          <span className="block text-[10px] font-normal tabular-nums text-[var(--ink-secondary)] @lg:hidden">
+          <span className="block text-[0.625rem] font-normal tabular-nums text-[var(--ink-secondary)] @lg:hidden">
             {formatPct(row.yieldPct, 1)}
           </span>
         </button>
       </th>
-      <td className="hidden pr-2 text-right font-mono text-[11px] tabular-nums text-[var(--ink-secondary)] @2xl:table-cell">
+      <td className="hidden pr-2 text-right font-mono text-[0.6875rem] tabular-nums text-[var(--ink-secondary)] @2xl:table-cell">
         {formatNumberAR(row.price, 2)}
       </td>
-      <td className="hidden pr-2 text-right font-mono text-[11px] tabular-nums text-[var(--ink-primary)] @lg:table-cell">
+      <td className="hidden pr-2 text-right font-mono text-[0.6875rem] tabular-nums text-[var(--ink-primary)] @lg:table-cell">
         {formatPct(row.yieldPct, 1)}
       </td>
       {cells.map((cell, i) => (
@@ -71,7 +71,7 @@ function HeatmapRow({
         >
           <span
             style={cell.priceChangePct === null ? undefined : heatBackground(cell.priceChangePct, FULL_COLOR_PCT, MAX_STRENGTH)}
-            className={`block rounded-[3px] py-2 text-center font-mono text-[10.5px] tabular-nums text-[var(--ink-primary)] @lg:py-1 @2xl:text-[11px] ${
+            className={`block rounded-[3px] py-2 text-center font-mono text-[0.66rem] tabular-nums text-[var(--ink-primary)] @lg:py-1 @2xl:text-[0.6875rem] ${
               i === currentIndex ? "font-bold ring-1 ring-inset ring-[var(--ink-primary)]" : ""
             }`}
           >
@@ -160,11 +160,11 @@ export function YieldHeatmap({
               </th>
               {levels.map((level) => {
                 const isSelected = selectedLevelPct !== null && Math.abs(selectedLevelPct - level) < 0.01;
-                const look = `block w-full rounded-[3px] py-1 text-center font-mono text-[10.5px] font-semibold tabular-nums @2xl:text-[11px] ${
+                const look = `block w-full rounded-[3px] py-1 text-center font-mono text-[0.66rem] font-semibold tabular-nums @2xl:text-[0.6875rem] ${
                   isSelected ? "accent-solid" : "bg-[var(--surface-subtle)] text-[var(--ink-primary)]"
                 }`;
                 return (
-                  <th key={level} scope="col" className="min-w-[38px] px-px pb-1.5">
+                  <th key={level} scope="col" className="min-w-[2.375rem] px-px pb-1.5">
                     {onSelectLevel ? (
                       <button
                         type="button"
@@ -190,7 +190,7 @@ export function YieldHeatmap({
               <tbody key={group.law}>
                 <tr>
                   <th scope="rowgroup" colSpan={levels.length + 3} className={`pb-1 text-left ${g > 0 ? "pt-2" : ""}`}>
-                    <span className="sticky left-0 text-[11px] font-semibold text-[var(--ink-secondary)]">{group.label}</span>
+                    <span className="sticky left-0 text-[0.6875rem] font-semibold text-[var(--ink-secondary)]">{group.label}</span>
                   </th>
                 </tr>
                 {items.map((item) => (
@@ -202,7 +202,7 @@ export function YieldHeatmap({
         </table>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[11px] text-[var(--ink-secondary)]">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[0.6875rem] text-[var(--ink-secondary)]">
         <div className="flex flex-col gap-1">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-3 w-5 shrink-0 rounded-[3px] ring-1 ring-inset ring-[var(--ink-primary)]" />

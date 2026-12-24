@@ -178,5 +178,5 @@ export const pctTick = (value: number, decimals: number) => `${formatNumberAR(va
 
 /** Cómo se hace la cuenta y qué límites tiene. */
 export function HowItWorks({ children }: { children: React.ReactNode }) {
-  return <p className="mt-2 text-pretty text-[13px] leading-snug text-[var(--ink-secondary)]">{children}</p>;
+  return <p className="mt-2 text-pretty text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">{children}</p>;
 }

@@ -133,7 +133,7 @@ function ReactionTable({ bonds, window }: { bonds: readonly BondReaction[]; wind
   return (
     <>
       <DataTable caption="Movimiento de cada bono al salir cada dato, en veces un día común" rows={REACTION_RELEASES} rowKey={(r) => r.id} columns={columns} />
-      <div className="mt-auto grid gap-1.5 pt-3 text-[13px] leading-snug text-[var(--ink-secondary)]">
+      <div className="mt-auto grid gap-1.5 pt-3 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
         <p>
           De {Math.min(...releases)} a {Math.max(...releases)} datos por casillero. Un dato que no mueve nada puede dar hasta {times(Math.min(...limits))} o{" "}
           {times(Math.max(...limits))} por azar, según el bono; lo que pasa de ahí va resaltado.{" "}
@@ -192,8 +192,8 @@ function EpisodeTable({ episodes, bonds }: { episodes: readonly IpcEpisode[]; bo
   return (
     <>
       <DataTable caption="Sorpresa de cada IPC y cambio de precio de cada bono" minHeight="min-h-72" rows={episodes.slice(0, EPISODES)} rowKey={(e) => e.date} columns={columns} />
-      <table className="mt-3 w-full border-collapse text-[13px]">
-        <caption className="pb-1 text-left text-[13px] text-[var(--ink-secondary)]">
+      <table className="mt-3 w-full border-collapse text-[0.8125rem]">
+        <caption className="pb-1 text-left text-[0.8125rem] text-[var(--ink-secondary)]">
           Cuántas veces subió, desde {formatMonthName(oldest.date)} de {oldest.date.slice(0, 4)}
         </caption>
         <thead>

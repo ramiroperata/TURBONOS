@@ -41,3 +41,29 @@ describe("guardia del tema Obsidiana en src/components", () => {
     expect(hits).toEqual([]);
   });
 });
+
+/** Letras en px: no crecen con el tamaño general de la app, que se fija en `html` (globals.css). */
+const FIXED_TEXT: Array<{ label: string; pattern: RegExp }> = [
+  { label: "text-[…px]", pattern: /(?<![\w-])text-\[[\d.]+px\]/g },
+  { label: "fontSize con un número", pattern: /(?<![\w-])fontSize(?:: |=\{)["']?[\d.]+(?:px["']?)?(?=\s*[,}\n])/g },
+];
+
+describe("letras en rem en src/components", () => {
+  const files = listSourceFiles(COMPONENTS_DIR);
+
+  it("reconoce una letra en px y deja pasar una en rem", () => {
+    const [byClass, byStyle] = FIXED_TEXT.map(({ pattern }) => pattern);
+    expect('className="sm:text-[13px]"'.match(byClass)).toHaveLength(1);
+    expect('className="text-[0.8125rem]"'.match(byClass)).toBeNull();
+    expect("tick={{ fontSize: 11, fill }} fontSize={12} style={{ fontSize: \"11px\" }}".match(byStyle)).toHaveLength(3);
+    expect('fontSize: "0.6875rem", fontSize="0.75rem" fontSize: 0.6875 * rem, fontSize={0.75 * rem}'.match(byStyle)).toBeNull();
+  });
+
+  it.each(FIXED_TEXT)("0 ocurrencias de $label", ({ pattern }) => {
+    const hits = files.flatMap((file) => {
+      const matches = stripComments(readFileSync(file, "utf8")).match(pattern) ?? [];
+      return matches.length > 0 ? [`${path.relative(COMPONENTS_DIR, file)} (${matches.length})`] : [];
+    });
+    expect(hits).toEqual([]);
+  });
+});

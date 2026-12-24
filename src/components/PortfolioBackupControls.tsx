@@ -190,7 +190,7 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
       {(notice || errors) && (
         <div
           role={errors ? "alert" : "status"}
-          className={`basis-full rounded-lg border px-3 py-2 text-[11px] ${
+          className={`basis-full rounded-lg border px-3 py-2 text-[0.6875rem] ${
             errors
               ? "border-[var(--signal-neg)] bg-[var(--signal-neg-soft)] text-[var(--ink-primary)]"
               : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)]"
@@ -242,7 +242,7 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
             >
               Confirmar importación
             </h3>
-            <p className="mt-0.5 truncate text-[11px] text-[var(--ink-muted)]">{pending.fileName}</p>
+            <p className="mt-0.5 truncate text-[0.6875rem] text-[var(--ink-muted)]">{pending.fileName}</p>
 
             <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
               <dt className="text-[var(--ink-secondary)]">Fecha del respaldo</dt>
@@ -276,7 +276,7 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
             </dl>
 
             {pending.warnings.length > 0 && (
-              <div className="mt-3 rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-2.5 py-2 text-[11px] text-[var(--ink-primary)]">
+              <div className="mt-3 rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-2.5 py-2 text-[0.6875rem] text-[var(--ink-primary)]">
                 <strong className="text-[var(--signal-warn)]">Advertencias</strong>
                 <ul className="mt-1 list-disc space-y-0.5 pl-4">
                   {pending.warnings.slice(0, 8).map((w) => (
@@ -290,7 +290,7 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
             )}
 
             <fieldset className="mt-3 space-y-1.5 text-xs text-[var(--ink-primary)]">
-              <legend className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              <legend className="mb-1 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Modo
               </legend>
               <label className="flex cursor-pointer items-center gap-2">
@@ -325,14 +325,14 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
                 </label>
               )}
               {hasSettings(d) && restoreSettings && d.signalThresholds !== undefined && (
-                <p className="pl-5 text-[11px] text-[var(--signal-warn)]">
+                <p className="pl-5 text-[0.6875rem] text-[var(--signal-warn)]">
                   Tus umbrales del semáforo se reemplazan por los del respaldo.
                 </p>
               )}
             </fieldset>
 
             {mode === "replace" && (
-              <p className="mt-2 text-[11px] text-[var(--signal-warn)]">
+              <p className="mt-2 text-[0.6875rem] text-[var(--signal-warn)]">
                 Se van a reemplazar las operaciones que tenés cargadas hoy ({ops(trades.length)}).
               </p>
             )}

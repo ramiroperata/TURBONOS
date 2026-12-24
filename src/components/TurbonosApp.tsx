@@ -1444,7 +1444,7 @@ export function TurbonosApp({
               Cerrar
             </button>
           </div>
-          <p className="mb-2 text-[10.5px] text-[var(--ink-secondary)]">
+          <p className="mb-2 text-[0.66rem] text-[var(--ink-secondary)]">
             Tickers con operaciones reales hoy en el feed que todavía no figuran en `bonds_catalog.json`.
           </p>
           <div className="max-h-56 space-y-1 overflow-y-auto font-mono text-[0.6875rem]">
@@ -1514,7 +1514,7 @@ export function TurbonosApp({
         <aside
           aria-label="Navegación lateral"
           className={`surface-rail sticky top-0 hidden h-screen shrink-0 flex-col border-r border-[var(--border-hairline)] transition-[width] duration-200 lg:flex ${
-            isRailCollapsed ? "w-[68px]" : "w-[232px]"
+            isRailCollapsed ? "w-[4.25rem]" : "w-[14.5rem]"
           }`}
           style={{
             backgroundColor: "var(--surface-rail)",
@@ -1529,7 +1529,7 @@ export function TurbonosApp({
                   TURBONOS
                 </span>
                 <span
-                  className="font-mono text-[10px] uppercase tracking-wider opacity-60"
+                  className="font-mono text-[0.625rem] uppercase tracking-wider opacity-60"
                   style={{ color: "var(--ink-rail-muted)" }}
                 >
                   AR
@@ -1573,7 +1573,7 @@ export function TurbonosApp({
                 {!isRailCollapsed && <span>Buscar…</span>}
               </span>
               {!isRailCollapsed && (
-                <kbd className="rounded border border-current/20 px-1 py-0.5 font-mono text-[10px]">
+                <kbd className="rounded border border-current/20 px-1 py-0.5 font-mono text-[0.625rem]">
                   ⌘K
                 </kbd>
               )}
@@ -1616,7 +1616,7 @@ export function TurbonosApp({
                         {!isRailCollapsed && <span>{item.label}</span>}
                       </span>
                       {!isRailCollapsed && item.badge !== undefined && (
-                        <span className="rounded-full bg-current/15 px-1.5 py-0.5 font-mono text-[10px] leading-none">
+                        <span className="rounded-full bg-current/15 px-1.5 py-0.5 font-mono text-[0.625rem] leading-none">
                           {item.badge}
                         </span>
                       )}
@@ -1632,7 +1632,7 @@ export function TurbonosApp({
                               key={tab.key}
                               type="button"
                               onClick={() => navigateTo("MONITOR", tab.key)}
-                              className={`flex items-center rounded-md px-2 py-1 text-left text-[11px] transition-colors cursor-pointer ${
+                              className={`flex items-center rounded-md px-2 py-1 text-left text-[0.6875rem] transition-colors cursor-pointer ${
                                 subActive
                                   ? "font-semibold bg-black/10"
                                   : "opacity-75 hover:opacity-100 hover:bg-black/5"
@@ -1657,7 +1657,7 @@ export function TurbonosApp({
                               onClick={() =>
                                 navigateTo("STRATEGIES", undefined, sub.key)
                               }
-                              className={`flex items-center rounded-md px-2 py-1 text-left text-[11px] transition-colors cursor-pointer ${
+                              className={`flex items-center rounded-md px-2 py-1 text-left text-[0.6875rem] transition-colors cursor-pointer ${
                                 subActive
                                   ? "font-semibold bg-black/10"
                                   : "opacity-75 hover:opacity-100 hover:bg-black/5"
@@ -1694,7 +1694,7 @@ export function TurbonosApp({
                   type="button"
                   onClick={() => handleChangeLayout("topbar")}
                   title="Cambiar a layout Barra Superior"
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10px] hover:bg-black/10 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[0.625rem] hover:bg-black/10 cursor-pointer"
                   style={{ color: "var(--ink-rail-muted)" }}
                 >
                   <PanelTop className="h-3 w-3" />
@@ -1725,15 +1725,15 @@ export function TurbonosApp({
         {isDeskShown ? null : isRailLayout ? (
           /* Compact Utility Bar (48px, single row on desktop) */
           <header ref={trackHeaderHeight} className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]/95 backdrop-blur-sm">
-            <div className="mx-auto flex h-12 w-full max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
+            <div className="mx-auto flex h-12 w-full max-w-[90rem] items-center justify-between gap-3 px-4 sm:px-6">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="font-display text-base font-medium tracking-[0.04em] text-[var(--ink-primary)] lg:hidden">
                   TURBONOS
                 </span>
-                <h1 className="font-display truncate text-base font-medium text-[var(--ink-primary)] sm:text-[17px]">
+                <h1 className="font-display truncate text-base font-medium text-[var(--ink-primary)] sm:text-[1.0625rem]">
                   {activeSectionTitle}
                 </h1>
-                <span className="hidden whitespace-nowrap font-mono text-[11px] text-[var(--ink-muted)] 2xl:inline">
+                <span className="hidden whitespace-nowrap font-mono text-[0.6875rem] text-[var(--ink-muted)] 2xl:inline">
                   · {catalog.length} bonos + {PROVINCIALES_CATALOG.length} prov.
                 </span>
               </div>
@@ -1788,13 +1788,13 @@ export function TurbonosApp({
         ) : (
           /* Single-row Institutional Topbar Header (layout "topbar") */
           <header ref={trackHeaderHeight} className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]/95 backdrop-blur-sm">
-            <div className="mx-auto flex min-h-13 w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-2 lg:flex-nowrap sm:px-6">
+            <div className="mx-auto flex min-h-13 w-full max-w-[90rem] flex-wrap items-center justify-between gap-2 px-4 py-2 lg:flex-nowrap sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="flex shrink-0 items-baseline gap-2">
                   <h1 className="font-display text-lg font-semibold tracking-[0.06em] text-[var(--ink-primary)]">
                     TURBONOS
                   </h1>
-                  <span className="hidden whitespace-nowrap font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)] 2xl:inline">
+                  <span className="hidden whitespace-nowrap font-mono text-[0.625rem] uppercase tracking-wider text-[var(--ink-muted)] 2xl:inline">
                     {catalog.length} bonos
                   </span>
                 </div>
@@ -1822,7 +1822,7 @@ export function TurbonosApp({
                       >
                         {item.label}
                         {item.badge !== undefined && (
-                          <span className="ml-1 rounded bg-current/15 px-1 font-mono text-[10px]">
+                          <span className="ml-1 rounded bg-current/15 px-1 font-mono text-[0.625rem]">
                             {item.badge}
                           </span>
                         )}
@@ -1842,7 +1842,7 @@ export function TurbonosApp({
                 >
                   <Search className="h-3.5 w-3.5" />
                   <span className="hidden 2xl:inline">Buscar</span>
-                  <kbd className="rounded border border-[var(--border-hairline)] px-1 font-mono text-[10px]">
+                  <kbd className="rounded border border-[var(--border-hairline)] px-1 font-mono text-[0.625rem]">
                     ⌘K
                   </kbd>
                 </button>
@@ -1879,7 +1879,7 @@ export function TurbonosApp({
 
         {/* Main Workspace */}
         <main
-          className={`mx-auto flex w-full flex-1 flex-col ${isDeskShown ? "gap-2.5 px-3 py-2.5" : "max-w-[1440px] gap-3.5 px-4 py-4 sm:px-6"}`}
+          className={`mx-auto flex w-full flex-1 flex-col ${isDeskShown ? "gap-2.5 px-3 py-2.5" : "max-w-[90rem] gap-3.5 px-4 py-4 sm:px-6"}`}
         >
           {feedError && (
             <div
@@ -2145,7 +2145,7 @@ export function TurbonosApp({
                         ` (${usdPriceBasis === "mep" ? "MEP" : "CCL"})`}
                     </h2>
                   </div>
-                  <div className="flex items-center gap-3 text-[11px] text-[var(--ink-muted)]">
+                  <div className="flex items-center gap-3 text-[0.6875rem] text-[var(--ink-muted)]">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="h-2.5 w-2.5 rounded-xs bg-[var(--signal-pos)]" />
                       Long (VP &gt; Ask)

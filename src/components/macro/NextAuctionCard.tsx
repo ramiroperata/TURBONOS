@@ -164,7 +164,7 @@ const selectCls =
   "rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-1.5 py-1 text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--brand-accent)]";
 const dateCls = `${selectCls} font-mono tabular-nums`;
 const ghostBtn =
-  "inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]";
+  "inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[0.6875rem] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]";
 
 function newItemId(): string {
   return `item-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`;
@@ -265,7 +265,7 @@ export function NextAuctionCard({ context, valuations, next, onSelectBond, class
   const noticeEl = notice && (
     <p
       role={notice.tone === "error" ? "alert" : "status"}
-      className={`rounded-md px-2.5 py-1.5 text-[11px] ${
+      className={`rounded-md px-2.5 py-1.5 text-[0.6875rem] ${
         notice.tone === "error"
           ? "bg-[var(--signal-neg-soft)] text-[var(--signal-neg)]"
           : "bg-[var(--surface-subtle)] text-[var(--ink-secondary)]"
@@ -287,7 +287,7 @@ export function NextAuctionCard({ context, valuations, next, onSelectBond, class
       <MacroCard {...frame}>
         <div className="space-y-3">
           {parsed && !parsed.ok && (
-            <p className="rounded-md bg-[var(--signal-warn-soft)] px-2.5 py-1.5 text-[11px] text-[var(--signal-warn)]">
+            <p className="rounded-md bg-[var(--signal-warn-soft)] px-2.5 py-1.5 text-[0.6875rem] text-[var(--signal-warn)]">
               El borrador guardado no es válido ({parsed.errors[0]}). Cargá uno nuevo.
             </p>
           )}
@@ -416,13 +416,13 @@ export function NextAuctionCard({ context, valuations, next, onSelectBond, class
     >
       <div className="space-y-4">
         {isTemplate && (
-          <p className="rounded-md border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--signal-warn)]">
+          <p className="rounded-md border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--signal-warn)]">
             {TEMPLATE_TITLE}. No es un llamado oficial: los tickers son reales solo como estructura.
           </p>
         )}
 
         {/* Barra del llamado */}
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2.5 text-[11px] text-[var(--ink-secondary)]">
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2.5 text-[0.6875rem] text-[var(--ink-secondary)]">
           <label className="flex flex-col gap-1">
             Licitación
             <input
@@ -506,9 +506,9 @@ export function NextAuctionCard({ context, valuations, next, onSelectBond, class
 
         {/* Editor */}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1080px] border-collapse text-left text-xs">
+          <table className="w-full min-w-[67.5rem] border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-[var(--border-hairline)] text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              <tr className="border-b border-[var(--border-hairline)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 <th className="py-2 pr-2">Instrumento</th>
                 <th className="px-2 py-2 text-right">Plazo (días)</th>
                 <th className="px-2 py-2">Oferta</th>
@@ -639,7 +639,7 @@ function AuctionRow({
       <td className="py-2 pr-2 align-top">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1.5">
-            <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
+            <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[0.625rem] font-semibold text-[var(--ink-secondary)]">
               {isSwap ? "Canje" : item.mode === "REOPENING" ? "Reapertura" : "Emisión nueva"}
             </span>
             <select
@@ -678,14 +678,14 @@ function AuctionRow({
                 <button
                   type="button"
                   onClick={() => item.reopeningTicker && onSelectBond(item.reopeningTicker)}
-                  className="cursor-pointer text-[10px] text-[var(--brand-accent)] hover:underline"
+                  className="cursor-pointer text-[0.625rem] text-[var(--brand-accent)] hover:underline"
                 >
                   ficha
                 </button>
               )}
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--ink-muted)]">
+            <div className="flex flex-wrap items-center gap-1.5 text-[0.625rem] text-[var(--ink-muted)]">
               <input
                 type="date"
                 aria-label="Vencimiento"
@@ -720,7 +720,7 @@ function AuctionRow({
             </div>
           )}
           {isSwap && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--ink-muted)]">
+            <div className="flex flex-wrap items-center gap-1.5 text-[0.625rem] text-[var(--ink-muted)]">
               Entregás
               <select
                 aria-label="Título entregado"
@@ -747,7 +747,7 @@ function AuctionRow({
             </div>
           )}
           {ev?.entryType === "SWAP" && (
-            <div className="font-mono text-[10px] tabular-nums text-[var(--ink-muted)]">
+            <div className="font-mono text-[0.625rem] tabular-nums text-[var(--ink-muted)]">
               Bid {ev.deliveredTicker} {formatNumberAR(ev.deliveredBidPer100, 3)}
               {ev.deliveredPriceSource === "CURVE_FALLBACK" ? " (curva)" : ""} · Ratio VN{" "}
               {formatNumberAR(ev.ratioVN, 4)}
@@ -758,7 +758,7 @@ function AuctionRow({
       <td className={`${cell} text-right font-mono tabular-nums text-[var(--ink-primary)]`}>
         {ev ? ev.daysToMaturity : "—"}
         {ev && (
-          <div className="text-[10px] text-[var(--ink-muted)]">{formatShortDateAR(ev.maturityDate)}</div>
+          <div className="text-[0.625rem] text-[var(--ink-muted)]">{formatShortDateAR(ev.maturityDate)}</div>
         )}
       </td>
       <td className={cell}>
@@ -783,7 +783,7 @@ function AuctionRow({
           />
         </div>
         {ev && (
-          <div className="mt-1 font-mono text-[10px] tabular-nums text-[var(--ink-muted)]">
+          <div className="mt-1 font-mono text-[0.625rem] tabular-nums text-[var(--ink-muted)]">
             {formatNumberAR(ev.bidPricePer100, 4)} c/100 · {formatNumberAR(ev.bidPricePer1000, 3)} c/1.000
           </div>
         )}
@@ -795,7 +795,7 @@ function AuctionRow({
         {ev && (
           <div className="flex flex-col items-end gap-1">
             <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+              className={`rounded-full px-2 py-0.5 text-[0.625rem] font-semibold ${
                 ev.benchmarkSource === "SECONDARY_ASK"
                   ? "bg-[var(--brand-soft)] text-[var(--brand-accent)]"
                   : "bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]"
@@ -803,7 +803,7 @@ function AuctionRow({
             >
               {ev.benchmarkSource === "SECONDARY_ASK" ? "Ask BYMA" : "Curva"}
             </span>
-            <span className="font-mono text-[11px] tabular-nums text-[var(--ink-secondary)]">
+            <span className="font-mono text-[0.6875rem] tabular-nums text-[var(--ink-secondary)]">
               {formatNumberAR(ev.benchmarkPricePer100, 4)}
             </span>
           </div>
@@ -815,10 +815,10 @@ function AuctionRow({
             <div className="font-semibold text-[var(--ink-primary)]">
               {formatNumberAR(ev.breakevenPricePer100, 4)}
             </div>
-            <div className="text-[10px] text-[var(--ink-muted)]">
+            <div className="text-[0.625rem] text-[var(--ink-muted)]">
               {formatNumberAR(ev.breakevenPricePer1000, 3)} c/1.000
             </div>
-            <div className="text-[10px] text-[var(--ink-muted)]">{rateText(item.family, ev.breakevenRate)}</div>
+            <div className="text-[0.625rem] text-[var(--ink-muted)]">{rateText(item.family, ev.breakevenRate)}</div>
           </>
         )}
         {ev?.entryType === "SWAP" && (
@@ -826,16 +826,16 @@ function AuctionRow({
             <div className="font-semibold text-[var(--ink-primary)]">
               Máx. {formatNumberAR(ev.maxBidPricePer100, 4)}
             </div>
-            <div className="text-[10px] text-[var(--ink-muted)]">
+            <div className="text-[0.625rem] text-[var(--ink-muted)]">
               {formatNumberAR(ev.maxBidPricePer1000, 3)} c/1.000
             </div>
-            <div className="text-[10px] text-[var(--ink-muted)]">Mín. {rateText(item.family, ev.minBidRate)}</div>
+            <div className="text-[0.625rem] text-[var(--ink-muted)]">Mín. {rateText(item.family, ev.minBidRate)}</div>
           </>
         )}
       </td>
       <td className={`${cell} text-right`}>
         {result && !result.ok && (
-          <span className="text-[11px] text-[var(--signal-neg)]">{result.error}</span>
+          <span className="text-[0.6875rem] text-[var(--signal-neg)]">{result.error}</span>
         )}
         {ev && (
           <div className="flex flex-col items-end gap-1">
@@ -859,14 +859,14 @@ function AuctionRow({
                   : formatPct(ev.pickupPct, 2, true)}
               </strong>
             </div>
-            <span className="font-mono text-[10px] tabular-nums text-[var(--ink-muted)]">
+            <span className="font-mono text-[0.625rem] tabular-nums text-[var(--ink-muted)]">
               {ev.entryType === "CASH"
                 ? `${formatPct(ev.pickupPricePct, 2, true)} en precio${
                     ev.premiumTemBps !== null ? ` · ${fmtSignedBps(ev.premiumTemBps)} TEM` : ""
                   }`
                 : "pickup vs vender"}
             </span>
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${SIGNAL_STYLE[ev.signal].cls}`}>
+            <span className={`rounded-full px-2 py-0.5 text-[0.625rem] font-semibold ${SIGNAL_STYLE[ev.signal].cls}`}>
               {SIGNAL_STYLE[ev.signal].label}
             </span>
           </div>
@@ -997,13 +997,13 @@ function AuctionCurveChart({
 
   const yLabel = family === "FIXED" ? "TEM" : "TIR real";
   const hasData = chart.nodes.length > 0 || chart.auctions.length > 0;
-  const tick = { fontSize: 11, fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" };
+  const tick = { fontSize: "0.6875rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" };
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-xs font-semibold text-[var(--ink-primary)]">Ofertas sobre la curva secundaria</h4>
-        <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[11px]">
+        <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]">
           {(["FIXED", "CER"] as const).map((f) => (
             <button
               key={f}
@@ -1021,13 +1021,13 @@ function AuctionCurveChart({
         </div>
       </div>
       {!hasData ? (
-        <div className="flex h-[260px] items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] text-xs text-[var(--ink-muted)]">
+        <div className="flex h-[16.25rem] items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] text-xs text-[var(--ink-muted)]">
           Sin nodos líquidos ni ofertas de esta familia para graficar.
         </div>
       ) : (
-        <div className="h-[260px] w-full">
+        <div className="h-[16.25rem] w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <ScatterChart margin={{ top: 12, right: 18, bottom: 8, left: -4 }}>
+            <ScatterChart margin={{ top: 12, right: 18, bottom: 8, left: 2 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border-hairline)" />
               <XAxis
                 type="number"
@@ -1114,7 +1114,7 @@ function AuctionCurveChart({
           </ResponsiveContainer>
         </div>
       )}
-      <p className="text-[10px] text-[var(--ink-muted)]">
+      <p className="text-[0.625rem] text-[var(--ink-muted)]">
         Puntos grises: nodos líquidos del secundario. Rombos: ofertas en efectivo; estrellas: canjes.
         {family === "FIXED" && chart.tCutDays !== null
           ? ` Línea punteada: tramo extrapolado desde ${summary.lastLiquidMarketTicker ?? "el último nodo"} (${formatTamarPlusSpread(summary.longEndSpreadBps ?? 0)}).`

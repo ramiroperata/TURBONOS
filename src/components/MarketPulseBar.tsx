@@ -118,7 +118,7 @@ function MarketPulseBarImpl({
         dateLabel={dayMonth(fxA3500Date)}
         value={`$${formatNumberAR(fxA3500Value, 2)}`}
         sub={dayMonth(fxA3500Date)}
-        subClass="hidden min-[1680px]:inline"
+        subClass="hidden min-[1848px]:inline"
       />
       <TickerDivider />
       <TickerItem
@@ -146,7 +146,7 @@ function MarketPulseBarImpl({
         }
         value={caucionQuote ? formatPct(caucionQuote.tna, 2) : "—"}
         sub={caucion7d !== null ? `7d ${formatPct(caucion7d, 1)}` : caucionQuote?.date ? dayMonth(caucionQuote.date) : caucionQuote ? "" : "sin dato"}
-        subClass={caucion7d !== null ? "hidden min-[1680px]:inline" : ""}
+        subClass={caucion7d !== null ? "hidden min-[1848px]:inline" : ""}
       />
       <TickerDivider />
       <TickerItem
@@ -180,7 +180,7 @@ function MarketPulseBarImpl({
           .join(" ")}
         value={embiBps != null ? `${Math.round(embiBps)} pb` : "—"}
         sub={!embiDate ? "en vivo" : liveRisk ? `estimado ${formatNumberAR(liveRisk.bps, 0)}` : dayMonth(embiDate)}
-        subClass={embiDate && !liveRisk ? "hidden min-[1680px]:inline" : ""}
+        subClass={embiDate && !liveRisk ? "hidden min-[1848px]:inline" : ""}
       />
       <TickerDivider />
       <TickerItem
@@ -205,7 +205,7 @@ function MarketPulseBarImpl({
           <TickerDivider />
           <span
             title={degradedCurves.map((c) => `${c.label}: ${c.detail}`).join("\n")}
-            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--signal-warn)]"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-1.5 py-0.5 text-[0.625rem] font-semibold text-[var(--signal-warn)]"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-[var(--signal-warn)]" />
             Curva degradada (poca liquidez)
@@ -260,7 +260,7 @@ function FeedStatusBadge({ meta }: { meta: PriceFeedMeta }) {
     <span
       title={feedStatusTooltip(meta)}
       aria-label={`Feed de precios: ${FEED_SOURCE_LABEL[meta.primarySource]}, cobertura ${formatNumberAR(meta.coveragePct, 0)}%${meta.degraded ? ", degradado" : ""}`}
-      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold ${tone}`}
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[0.625rem] font-semibold ${tone}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
       {FEED_SOURCE_LABEL[meta.primarySource]}
@@ -270,7 +270,7 @@ function FeedStatusBadge({ meta }: { meta: PriceFeedMeta }) {
 }
 
 function TickerDivider() {
-  return <span className="mx-1 h-4 w-px shrink-0 min-[1680px]:mx-2 bg-[var(--border-hairline)]" />;
+  return <span className="mx-1 h-4 w-px shrink-0 min-[1848px]:mx-2 bg-[var(--border-hairline)]" />;
 }
 
 function TickerItem({
@@ -304,7 +304,7 @@ function TickerItem({
       title={title}
       className="flex shrink-0 items-baseline gap-1 py-2 whitespace-nowrap"
     >
-      <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.05em] text-[var(--ink-muted)]">
+      <span className="inline-flex items-center gap-1 text-[0.625rem] font-semibold uppercase tracking-[0.05em] text-[var(--ink-muted)]">
         {stale && (
           <span
             title={dateLabel ? `Último dato publicado: ${dateLabel}` : "Dato previo"}
@@ -313,10 +313,10 @@ function TickerItem({
         )}
         {label}
       </span>
-      <span className="font-mono text-[11px] font-bold tabular-nums text-[var(--ink-primary)]">
+      <span className="font-mono text-[0.6875rem] font-bold tabular-nums text-[var(--ink-primary)]">
         {value}
       </span>
-      {sub && <span className={`font-mono text-[10px] tabular-nums ${toneClass} ${subClass}`}>{sub}</span>}
+      {sub && <span className={`font-mono text-[0.625rem] tabular-nums ${toneClass} ${subClass}`}>{sub}</span>}
     </div>
   );
 }
@@ -392,7 +392,7 @@ function DailyHeatmapPanelImpl({
         type="button"
         aria-expanded={heatmapOpen}
         onClick={() => setHeatmapOpen((p) => !p)}
-        className="flex w-full items-center justify-between px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-primary)] cursor-pointer"
+        className="flex w-full items-center justify-between px-4 py-2 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-primary)] cursor-pointer"
       >
         <span>Heatmap táctico diario · Soberanos USD y LECAP / BONCAP</span>
         {heatmapOpen ? (
@@ -406,7 +406,7 @@ function DailyHeatmapPanelImpl({
         <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-hairline)] px-4 py-3 lg:grid-cols-12">
           <div className="space-y-2.5 lg:col-span-9">
             <div>
-              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              <div className="mb-1 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Soberanos en dólares · {usdYieldLabel(usdYieldConvention)}
               </div>
               <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
@@ -425,13 +425,13 @@ function DailyHeatmapPanelImpl({
                           : "hover:brightness-95"
                       }`}
                     >
-                      <div className="font-mono text-[11px] font-bold leading-tight">
+                      <div className="font-mono text-[0.6875rem] font-bold leading-tight">
                         {v.bond.ticker}
                       </div>
-                      <div className="mt-0.5 font-mono text-[10px] tabular-nums opacity-85">
+                      <div className="mt-0.5 font-mono text-[0.625rem] tabular-nums opacity-85">
                         {y.value !== null ? `${formatNumberAR(y.value, 1)}%` : "—"}
                       </div>
-                      <div className="font-mono text-[10px] font-semibold tabular-nums">
+                      <div className="font-mono text-[0.625rem] font-semibold tabular-nums">
                         {pct !== null ? formatPct(pct, 1, true) : "—"}
                       </div>
                     </button>
@@ -441,7 +441,7 @@ function DailyHeatmapPanelImpl({
             </div>
 
             <div>
-              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              <div className="mb-1 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 LECAP y BONCAP ({ARS_METRIC_LABEL[arsYieldMetric]})
               </div>
               <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
@@ -459,15 +459,15 @@ function DailyHeatmapPanelImpl({
                           : "hover:brightness-95"
                       }`}
                     >
-                      <div className="font-mono text-[11px] font-bold leading-tight">
+                      <div className="font-mono text-[0.6875rem] font-bold leading-tight">
                         {v.bond.ticker}
                       </div>
-                      <div className="mt-0.5 font-mono text-[10px] tabular-nums opacity-85">
+                      <div className="mt-0.5 font-mono text-[0.625rem] tabular-nums opacity-85">
                         {displayYieldFor(v).value !== null
                           ? `${formatNumberAR(displayYieldFor(v).value!, arsYieldMetric === "tem" ? 2 : 1)}%`
                           : `${v.daysToMaturity}d`}
                       </div>
-                      <div className="font-mono text-[10px] font-semibold tabular-nums">
+                      <div className="font-mono text-[0.625rem] font-semibold tabular-nums">
                         {pct !== null
                           ? formatPct(pct, 2, true)
                           : `${v.daysToMaturity}d`}
@@ -487,7 +487,7 @@ function DailyHeatmapPanelImpl({
                     <span className="font-mono text-sm font-bold text-[var(--ink-primary)]">
                       {activeBond.quoteTicker}
                     </span>
-                    <span className="ml-1.5 text-[11px] text-[var(--ink-muted)]">
+                    <span className="ml-1.5 text-[0.6875rem] text-[var(--ink-muted)]">
                       {activeBond.bond.law
                         ? `Ley ${activeBond.bond.law}`
                         : activeBond.bond.subType}
@@ -495,7 +495,7 @@ function DailyHeatmapPanelImpl({
                   </div>
                   {activeBond.quote?.pctChange != null && (
                     <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                      className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold tabular-nums ${
                         activeBond.quote.pctChange >= 0
                           ? "bg-emerald-100 text-emerald-800"
                           : "bg-rose-100 text-rose-800"
@@ -505,7 +505,7 @@ function DailyHeatmapPanelImpl({
                     </span>
                   )}
                 </div>
-                <div className="mt-0.5 truncate text-[11px] text-[var(--ink-muted)]">
+                <div className="mt-0.5 truncate text-[0.6875rem] text-[var(--ink-muted)]">
                   {activeBond.bond.name}
                 </div>
 
@@ -515,12 +515,12 @@ function DailyHeatmapPanelImpl({
                       ? formatPct(displayYieldFor(activeBond).value, 2)
                       : "—"}
                   </span>
-                  <span className="text-[11px] font-medium text-[var(--ink-muted)]">
+                  <span className="text-[0.6875rem] font-medium text-[var(--ink-muted)]">
                     {displayYieldFor(activeBond).label}
                   </span>
                 </div>
 
-                <div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-[var(--ink-secondary)]">
+                <div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 text-[0.6875rem] text-[var(--ink-secondary)]">
                   <span>
                     MD:{" "}
                     <strong className="font-mono text-[var(--ink-primary)]">
@@ -564,7 +564,7 @@ function DailyHeatmapPanelImpl({
                 className="mt-2.5 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2.5 py-1.5 text-xs font-semibold text-[var(--brand-accent)] transition-colors hover:bg-[var(--brand-soft)] cursor-pointer"
               >
                 <span>Abrir detalle</span>
-                <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                <span className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
                   {formatMoney(activeBond.marketPrice, activeBond.displayCurrency)}
                 </span>
                 <ArrowRight className="h-3.5 w-3.5" />
