@@ -89,6 +89,7 @@ import {
   deriveMarketImpliedMacroCurves,
 } from "@/engine/curveEngine";
 import { computeStrategiesAnalytics } from "@/engine/strategyEngine";
+import { computeCorporatePurchase } from "@/engine/corporatePurchase";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import {
   computeCorporateBondsRows,
@@ -1158,6 +1159,17 @@ export function TurbonosApp({
     ]
   );
 
+  const corporatePurchases = useMemo(
+    () =>
+      Object.fromEntries(
+        corporateRows.map(({ item }) => [
+          item.ticker,
+          computeCorporatePurchase({ item, corpQuotes: marketExtra?.corpQuotes ?? {}, costs: executionCosts, valuationDateISO }),
+        ])
+      ),
+    [corporateRows, marketExtra, executionCosts, valuationDateISO]
+  );
+
   const retiredCorporates = useMemo(
     () => listRetiredCorporates(CORPORATE_BONDS_CATALOG, CORPORATE_BONDS_FILE.retired ?? [], valuationDateISO),
     [valuationDateISO]
@@ -2191,6 +2203,8 @@ export function TurbonosApp({
               zSpreads={zSpreads}
               onOpenIssuer={setOpenIssuer}
               corporateRows={corporateRows}
+              corporatePurchases={corporatePurchases}
+              onChangeExecutionCosts={handleChangeExecutionCosts}
               retiredCorporates={retiredCorporates}
               historyData={liveHistoryData}
               executionCosts={executionCosts}
@@ -2252,6 +2266,10 @@ export function TurbonosApp({
       {selectedCorporate && (
         <CorporateBondDrawer
           row={selectedCorporate.row}
+          purchase={corporatePurchases[selectedCorporate.row.item.ticker]}
+          marketOpen={marketSession === "OPEN"}
+          executionCosts={executionCosts}
+          onChangeExecutionCosts={handleChangeExecutionCosts}
           valuation={selectedCorporate.valuation}
           catalog={corporateValuations.map((v) => v.bond)}
           quotes={portfolioUniverse.quotes}

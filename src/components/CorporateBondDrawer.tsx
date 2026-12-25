@@ -11,6 +11,8 @@ import type {
   BondCatalogItem,
   BondValuation,
   CorporateBondRow,
+  CorporatePurchase,
+  ExecutionCostConfig,
   LiveFxSnapshot,
   MarketQuote,
   RemDefaults,
@@ -20,6 +22,7 @@ import type {
   UstCurve,
 } from "@/types/turbonos";
 import { BondCalculatorPanel } from "./BondCalculatorPanel";
+import { CorporatePurchaseCard } from "./CorporatePurchase";
 import { CouponCutBadge, CouponCutCard } from "./CouponCut";
 import { UstCurveNote } from "./UstCurveNote";
 import { CallScenariosCard } from "./YieldToWorst";
@@ -28,6 +31,10 @@ const IssuerCreditCard = dynamic(() => import("./credit/IssuerCreditCard").then(
 
 interface CorporateBondDrawerProps {
   row: CorporateBondRow;
+  purchase: CorporatePurchase;
+  marketOpen: boolean;
+  executionCosts: ExecutionCostConfig;
+  onChangeExecutionCosts: (next: ExecutionCostConfig) => void;
   valuation: BondValuation;
   catalog: BondCatalogItem[];
   quotes: Record<string, MarketQuote>;
@@ -60,6 +67,10 @@ function Stat({ label, value }: { label: string; value: string }) {
 /** Detalle de una ON: condiciones de emisión, mercado, corte de cupón, calculadora y cronograma. */
 export function CorporateBondDrawer({
   row,
+  purchase,
+  marketOpen,
+  executionCosts,
+  onChangeExecutionCosts,
   valuation,
   catalog,
   quotes,
@@ -151,9 +162,9 @@ export function CorporateBondDrawer({
           <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4">
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">Mercado</h3>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
-              <Stat label="Último" value={formatMoney(row.price, "USD")} />
+              <Stat label={row.price !== null && !row.priceWarning ? "Punto medio" : "Último"} value={formatMoney(row.price, "USD")} />
               <Stat label="Compra / Venta" value={`${formatNumberAR(row.bid, 2)} / ${formatNumberAR(row.ask, 2)}`} />
-              <Stat label={`${usdYieldLabel(usdYieldConvention)} al último`} value={formatPct(tir, 2)} />
+              <Stat label={`${usdYieldLabel(usdYieldConvention)} a ese precio`} value={formatPct(tir, 2)} />
               <Stat label="Duration mod." value={row.modifiedDuration === null ? "—" : `${formatNumberAR(row.modifiedDuration, 2)} años`} />
               <Stat label="Paridad" value={formatPct(parity, 2)} />
               <Stat label="Valor técnico" value={formatMoney(technicalValue, "USD")} />
@@ -162,6 +173,15 @@ export function CorporateBondDrawer({
             </dl>
             <UstCurveNote ust={ust} className="mt-3" />
           </section>
+
+          <CorporatePurchaseCard
+            item={item}
+            purchase={purchase}
+            convention={usdYieldConvention}
+            marketOpen={marketOpen}
+            costs={executionCosts}
+            onChangeCosts={onChangeExecutionCosts}
+          />
 
           <CallScenariosCard
             row={row}
