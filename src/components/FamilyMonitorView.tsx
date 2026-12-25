@@ -3,18 +3,8 @@
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { ArrowRight, Star } from "lucide-react";
-import {
-  CartesianGrid,
-  ResponsiveContainer,
-  Scatter,
-  ScatterChart,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { ArsMetricToggle } from "./ArsMetricToggle";
 import {
-  DOLLAR_NAME,
   ARS_METRICS,
   ARS_METRIC_LABEL,
   displayYieldForBond,
@@ -41,9 +31,8 @@ import type {
   UsdYieldConvention,
   UstCurve,
 } from "@/types/turbonos";
-import { PurchaseYieldCell } from "./CorporatePurchase";
+import { CorporateBondsPanel } from "./CorporateBondsPanel";
 import { CostProfileSelector } from "./CostProfileSelector";
-import { YieldToWorstCell } from "./YieldToWorst";
 import { oneWayCostBps } from "@/engine/executionEngine";
 import { atPutHorizon, putHorizonNote } from "@/engine/putHorizon";
 import {
@@ -95,6 +84,9 @@ interface FamilyMonitorViewProps {
   /** Z-spread sobre la curva UST cero cupón, en pb. */
   zSpreads?: Record<string, number>;
   corporateRows?: CorporateBondRow[];
+  /** Dólar de las ONs, aparte del de los soberanos. */
+  corporatePriceBasis: UsdPriceBasis;
+  onChangeCorporatePriceBasis: (basis: UsdPriceBasis) => void;
   /** Rendimiento de compra de cada ON, por ticker del catálogo. */
   corporatePurchases?: Record<string, CorporatePurchase>;
   /** ONs vencidas o rescatadas: se listan aparte, fuera de la tabla y del gráfico. */
@@ -163,6 +155,8 @@ export function FamilyMonitorView({
   ustSpreads,
   zSpreads,
   corporateRows,
+  corporatePriceBasis,
+  onChangeCorporatePriceBasis,
   corporatePurchases,
   retiredCorporates = [],
   historyData,
@@ -299,21 +293,6 @@ export function FamilyMonitorView({
   }
 
   if (family === "CORPORATES") {
-    const rows = corporateRows ?? [];
-    const unpriced = rows.filter((r) => r.price === null).length;
-    const scatterData = rows
-      .filter((r) => r.modifiedDuration !== null && (usdYieldConvention === "sa" ? r.impliedTirSaPct : r.impliedTirTeaPct) !== null)
-      .map((r) => ({
-        ticker: r.displayTicker,
-        issuer: r.item.issuer,
-        x: Number(r.modifiedDuration!.toFixed(2)),
-        y: Number((usdYieldConvention === "sa" ? r.impliedTirSaPct! : r.impliedTirTeaPct!).toFixed(2)),
-        ust: r.spreadOverUstBps,
-        baseTicker: r.item.ticker,
-      }))
-      // Una ON en su último pago puede dar TIR negativa y aplastar la escala: queda solo en la tabla.
-      .filter((d) => d.y > 0);
-
     return (
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
@@ -350,34 +329,7 @@ export function FamilyMonitorView({
             </div>
             {corporateMode === "bonds" && (
               <>
-                <div
-                  className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
-                  role="group"
-                  aria-label="Base de dólar para ONs"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={usdPriceBasis === "mep"}
-                    title="Dólar MEP (especies D)"
-                    onClick={() => onChangeUsdPriceBasis("mep")}
-                    className={`rounded-md px-2.5 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                      usdPriceBasis === "mep" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
-                    }`}
-                  >
-                    MEP
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={usdPriceBasis === "ccl"}
-                    title="Dólar CCL / Cable (especies C)"
-                    onClick={() => onChangeUsdPriceBasis("ccl")}
-                    className={`rounded-md px-2.5 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                      usdPriceBasis === "ccl" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
-                    }`}
-                  >
-                    CCL
-                  </button>
-                </div>
+                <UsdBasisToggle value={corporatePriceBasis} onChange={onChangeCorporatePriceBasis} idPrefix="corporate-usd" />
                 <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
                   <button
                     type="button"
@@ -410,156 +362,14 @@ export function FamilyMonitorView({
           <IssuersTable onOpenIssuer={onOpenIssuer} />
         ) : (
           <>
-            <div className="space-y-4 p-4">
-              <div className="h-[16.25rem]">
-                {scatterData.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <ScatterChart margin={{ top: 10, right: 16, left: -7, bottom: 8 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border-hairline)" />
-                      <XAxis
-                        type="number"
-                        dataKey="x"
-                        name="MD"
-                        tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
-                        tickFormatter={(v: number) => `${formatNumberAR(v, 1)}a`}
-                      />
-                      <YAxis
-                        type="number"
-                        dataKey="y"
-                        name="TIR"
-                        tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
-                        tickFormatter={(v: number) => `${formatNumberAR(v, 1)}%`}
-                      />
-                      <Tooltip
-                        content={({ active, payload }) => {
-                          if (!active || !payload || payload.length === 0) return null;
-                          const d = payload[0].payload as (typeof scatterData)[number];
-                          return (
-                            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums">
-                              <div className="font-bold text-[var(--ink-primary)]">{d.ticker} · {d.issuer}</div>
-                              <div>MD {formatNumberAR(d.x, 2)}a · TIR {formatPct(d.y, 2)}</div>
-                              {d.ust !== null && <div className="text-[var(--ink-muted)]">vs UST {d.ust > 0 ? "+" : ""}{d.ust} pb</div>}
-                            </div>
-                          );
-                        }}
-                      />
-                      <Scatter
-                        name="ONs"
-                        data={scatterData}
-                        fill="var(--brand-accent)"
-                        isAnimationActive={false}
-                        cursor="pointer"
-                        onClick={(_, index) => onSelectBond(scatterData[index].baseTicker)}
-                      />
-                    </ScatterChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] text-xs text-[var(--ink-muted)]">
-                    Sin cotizaciones en vivo de ONs{unpriced < rows.length ? "" : ` en ${DOLLAR_NAME[usdPriceBasis]}`}.
-                  </div>
-                )}
-              </div>
-
-              {unpriced > 0 && unpriced < rows.length && (
-                <p id="corporate-unpriced-note" className="text-[0.6875rem] text-[var(--ink-muted)]">
-                  Precios y TIR en {DOLLAR_NAME[usdPriceBasis]}. {unpriced} de {rows.length} ONs no tienen precio en{" "}
-                  {DOLLAR_NAME[usdPriceBasis]}: van al final de la tabla y no están en el gráfico.
-                </p>
-              )}
-
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[58rem] border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                      <th className="py-2 pl-2 pr-2">Ticker</th>
-                      <th className="px-2 py-2">Emisor</th>
-                      <th className="px-1.5 py-2 text-center">Ley</th>
-                      <th className="px-1.5 py-2 text-right">Cupón</th>
-                      <th className="px-1.5 py-2 text-right">Precio</th>
-                      <th className="px-1.5 py-2 text-right">TIR</th>
-                      <th
-                        className="px-1.5 py-2 text-right"
-                        title="La menor entre la TIR a vencimiento y la de cada rescate que el emisor puede ejercer"
-                      >
-                        Peor TIR
-                      </th>
-                      <th className="px-1.5 py-2 text-right" title="TIR y peor TIR comprando la especie D a la punta vendedora, con comisión">
-                        Compra MEP
-                      </th>
-                      <th className="px-1.5 py-2 text-right" title="TIR y peor TIR comprando la especie C a la punta vendedora, con comisión">
-                        Compra cable
-                      </th>
-                      <th className="px-1.5 py-2 text-right">MD</th>
-                      <th className="px-1.5 py-2 text-right">vs UST</th>
-                      <th className="px-2 py-2 text-right">Op. (M)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
-                    {rows.map((r) => {
-                      const tir = usdYieldConvention === "sa" ? r.impliedTirSaPct : r.impliedTirTeaPct;
-                      return (
-                        <tr
-                          key={r.item.ticker}
-                          onClick={() => onSelectBond(r.item.ticker)}
-                          className="cursor-pointer hover:bg-[var(--surface-hover)]"
-                        >
-                          <td className="py-2 pl-2 pr-2 font-bold text-[var(--ink-primary)]">
-                            <button type="button" aria-label={`Ver detalle de ${r.displayTicker}`} className="cursor-pointer hover:underline">
-                              {r.displayTicker}
-                            </button>
-                          </td>
-                          <td className="px-2 py-2 font-sans text-[var(--ink-secondary)]">
-                            <div>{r.item.issuer}</div>
-                            <div className="text-[0.625rem] text-[var(--ink-muted)]">{r.item.sector}</div>
-                          </td>
-                          <td className="px-1.5 py-2 text-center">
-                            <span className="whitespace-nowrap rounded bg-[var(--surface-muted)] px-1 py-0.5 text-[0.625rem] font-semibold text-[var(--ink-secondary)]">
-                              {r.item.law === "NY" ? "Ley NY" : "Ley AR"}
-                            </span>
-                          </td>
-                          <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">{formatPct(r.item.couponTnaPct, 2)}</td>
-                          <td className="px-1.5 py-2 text-right font-semibold text-[var(--ink-primary)]">
-                            {r.price !== null ? (
-                              formatMoney(r.price, "USD")
-                            ) : (
-                              <span className="whitespace-nowrap font-sans text-[0.625rem] font-normal text-[var(--ink-muted)]">
-                                sin precio
-                              </span>
-                            )}
-                            {r.price !== null && r.priceWarning && (
-                              <span title={r.priceWarning} aria-label={r.priceWarning} className="ml-1 text-[var(--signal-warn)]">
-                                ≈
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-1.5 py-2 text-right font-bold text-[var(--brand-accent)]">
-                            {tir !== null ? formatPct(tir, 2) : "—"}
-                          </td>
-                          <td className="px-1.5 py-2 text-right">
-                            <YieldToWorstCell row={r} convention={usdYieldConvention} />
-                          </td>
-                          <td className="px-1.5 py-2 text-right">
-                            <PurchaseYieldCell side={corporatePurchases?.[r.item.ticker]?.mep} convention={usdYieldConvention} />
-                          </td>
-                          <td className="px-1.5 py-2 text-right">
-                            <PurchaseYieldCell side={corporatePurchases?.[r.item.ticker]?.cable} convention={usdYieldConvention} />
-                          </td>
-                          <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">
-                            {r.modifiedDuration !== null ? formatNumberAR(r.modifiedDuration, 2) : "—"}
-                          </td>
-                          <td className="whitespace-nowrap px-1.5 py-2 text-right text-[var(--ink-secondary)]">
-                            {r.spreadOverUstBps !== null ? `${r.spreadOverUstBps > 0 ? "+" : ""}${r.spreadOverUstBps} pb` : "—"}
-                          </td>
-                          <td className="px-2 py-2 text-right text-[var(--ink-muted)]">
-                            {r.volumeArsM !== null ? formatNumberAR(r.volumeArsM, 1) : "—"}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <CorporateBondsPanel
+              rows={corporateRows ?? []}
+              purchases={corporatePurchases}
+              basis={corporatePriceBasis}
+              convention={usdYieldConvention}
+              canjePct={canjePct}
+              onSelectBond={onSelectBond}
+            />
             {retiredCorporates.length > 0 && (
               <details id="retired-corporates" className="border-t border-[var(--border-hairline)] px-5 py-3 text-xs">
                 <summary className="cursor-pointer font-semibold text-[var(--ink-secondary)]">

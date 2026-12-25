@@ -351,6 +351,8 @@ export function TurbonosApp({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const [usdPriceBasis, setUsdPriceBasis] = useState<UsdPriceBasis>("ccl");
+  // Las ONs abren en MEP: es donde más operan, y el canje infla la TIR en cable de las cortas.
+  const [corporatePriceBasis, setCorporatePriceBasis] = useState<UsdPriceBasis>("mep");
   const [usdYieldConvention, setUsdYieldConvention] =
     useState<UsdYieldConvention>("tea");
   const [arsYieldMetric, setArsYieldMetric] = useState<ArsYieldMetric>("tna");
@@ -1140,28 +1142,21 @@ export function TurbonosApp({
   // El mismo precio de cada ON para la tabla, el detalle, la calculadora, el buscador y la cartera.
   const corpQuotes = useMemo(() => withCorporatePrices(marketExtra?.corpQuotes ?? {}), [marketExtra]);
 
-  const corporateRows = useMemo(
-    () =>
+  const corporateRowsByBasis = useMemo(() => {
+    const rowsIn = (basis: UsdPriceBasis) =>
       computeCorporateBondsRows({
         catalog: CORPORATE_BONDS_CATALOG,
         corpQuotes,
         ustCurve: ust.points,
         sovereignNyCurve: analytics.sovereignNyCurve,
-        usdPriceBasis,
+        usdPriceBasis: basis,
         usdYieldConvention,
         valuationDateISO,
         fxMep: liveFx.mep,
-      }),
-    [
-      liveFx.mep,
-      corpQuotes,
-      ust,
-      analytics.sovereignNyCurve,
-      usdPriceBasis,
-      usdYieldConvention,
-      valuationDateISO,
-    ]
-  );
+      });
+    return { mep: rowsIn("mep"), ccl: rowsIn("ccl") };
+  }, [liveFx.mep, corpQuotes, ust, analytics.sovereignNyCurve, usdYieldConvention, valuationDateISO]);
+  const corporateRows = corporateRowsByBasis[corporatePriceBasis];
 
   const corporatePurchases = useMemo(
     () =>
@@ -1194,7 +1189,7 @@ export function TurbonosApp({
           quotes: corpQuotes,
           priceMode: "mid",
           valuationDateISO,
-          usdPriceBasis,
+          usdPriceBasis: corporatePriceBasis,
           discountCurve: discountTermStructure,
           marketSession,
         }),
@@ -1208,7 +1203,7 @@ export function TurbonosApp({
     effectiveRem,
     deferredGlobalScenario,
     valuationDateISO,
-    usdPriceBasis,
+    corporatePriceBasis,
     discountTermStructure,
     marketSession,
   ]);
@@ -2109,7 +2104,7 @@ export function TurbonosApp({
               marketExtra={marketExtra}
               embiBps={effectiveEmbiBps}
               valuationDateISO={valuationDateISO}
-              corporateRows={corporateRows}
+              corporateRows={corporateRowsByBasis[usdPriceBasis]}
               usdPriceBasis={usdPriceBasis}
               defaultExecutionPricingMode={executionPricingMode}
               activeSubTab={strategySubTab}
@@ -2207,6 +2202,8 @@ export function TurbonosApp({
               zSpreads={zSpreads}
               onOpenIssuer={setOpenIssuer}
               corporateRows={corporateRows}
+              corporatePriceBasis={corporatePriceBasis}
+              onChangeCorporatePriceBasis={setCorporatePriceBasis}
               corporatePurchases={corporatePurchases}
               onChangeExecutionCosts={handleChangeExecutionCosts}
               retiredCorporates={retiredCorporates}
@@ -2281,8 +2278,8 @@ export function TurbonosApp({
           rem={effectiveRem}
           globalScenario={globalScenario}
           liveFx={liveFx}
-          usdPriceBasis={usdPriceBasis}
-          onChangeUsdPriceBasis={setUsdPriceBasis}
+          usdPriceBasis={corporatePriceBasis}
+          onChangeUsdPriceBasis={setCorporatePriceBasis}
           usdYieldConvention={usdYieldConvention}
           onChangeUsdYieldConvention={setUsdYieldConvention}
           valuationDateISO={valuationDateISO}

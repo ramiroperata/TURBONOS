@@ -131,7 +131,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 - **6.3. Expansión de universo:** Caución bursátil (1d/7d/30d), Riesgo País (EMBI) + curva UST (Spread sobre UST), ONs corporativas (`/live/arg_corp`) y futuros A3 / Matba-ROFEX (sintético vs Dollar-Linked).
 - **6.3.b. Análisis crediticio de emisores (en curso):** hecha la ficha del emisor con los balances de la CNV. Medidas las falsas alarmas de las señales de liquidez: ninguna alcanza para una alerta, y la de caja y patrimonio juntos va en la ficha como dato. Falta cruzarlas con los precios y el perfil de vencimientos.
 - **6.3.c. Rendimiento de compra de ONs:** hecho. TIR y peor TIR a la punta vendedora con comisión, en MEP y en cable, en la tabla y en el detalle.
-- **6.3.d. Apartado de ONs, correcciones de la auditoría (en curso):** hecho el precio único y la separación de MEP y cable. Falta abrir en MEP y explicar el canje en la tabla, y sumar vencimiento, orden y filtros.
+- **6.3.d. Apartado de ONs, correcciones de la auditoría:** hecho. Precio único, MEP y cable sin mezclar, apertura en MEP con el canje explicado, vencimiento, filtros, orden por columna y marcas en las tasas fuera de lo común.
 - **6.4. Cartera, Exportación y Conector `pyRofex` / Primary:** tenencias por nominales, duration ponderada, calendario personal, exportación CSV/Excel y conector WebSocket con plazos `CI` / `24hs` y profundidad de 5 puntas.
 
 ---

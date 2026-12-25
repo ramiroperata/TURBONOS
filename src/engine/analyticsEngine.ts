@@ -1027,7 +1027,7 @@ export function computeCrossCurveAnalytics(
     SOBERANOS: sovHeadline,
     BOPREAL: bopHeadline,
     PROVINCIALES: "17 bonos provinciales líquidos · cotizaciones en vivo (ARS / USD MEP)",
-    CORPORATES: "Obligaciones Negociables en USD · spread vs UST y curva soberana Ley NY",
+    CORPORATES: "TIR, peor caso por rescate y spread contra el Tesoro de EE.UU.",
     FIXED: fixedHeadline,
     TAMAR: tamarHeadline,
     DUAL: dualHeadline,
