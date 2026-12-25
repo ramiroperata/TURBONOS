@@ -76,6 +76,8 @@ interface BondCalculatorPanelProps {
   onSelectBond: (ticker: string) => void;
   /** Reemplaza la tarjeta de diagnóstico DCF (las ONs no se comparan contra el VP soberano). */
   diagnosticCard?: ReactNode;
+  /** Especies con precio. Si viene, las demás no se pueden elegir y no se parte de un precio teórico (ONs). */
+  pricedSpecies?: readonly CalculatorSpecies[];
 }
 
 const SPECIES_LABELS: Record<CalculatorSpecies, string> = {
@@ -190,20 +192,19 @@ function BondCalculatorInner({
   layout = "drawer",
   onSelectBond,
   diagnosticCard,
+  pricedSpecies,
 }: BondCalculatorPanelProps) {
   const { bond } = valuation;
   const availableSpecies = useMemo(() => getAvailableSpecies(bond), [bond]);
-  const defaultSpecies: CalculatorSpecies = useMemo(() => {
-    if (initialSpecies && availableSpecies.includes(initialSpecies)) {
-      return initialSpecies;
-    }
-    if (availableSpecies.includes(usdPriceBasis)) {
-      return usdPriceBasis;
-    }
-    return availableSpecies[0];
-  }, [availableSpecies, initialSpecies, usdPriceBasis]);
+  const isSelectable = (sp: CalculatorSpecies) => availableSpecies.includes(sp) && (pricedSpecies?.includes(sp) ?? true);
+  const defaultSpecies: CalculatorSpecies =
+    [initialSpecies, usdPriceBasis].find((sp) => sp !== undefined && isSelectable(sp)) ??
+    availableSpecies.find(isSelectable) ??
+    availableSpecies[0];
 
-  const [species, setSpecies] = useState<CalculatorSpecies>(defaultSpecies);
+  const [chosenSpecies, setSpecies] = useState<CalculatorSpecies>(defaultSpecies);
+  // Si la especie elegida se quedó sin precio en una actualización, vuelve a una que lo tenga.
+  const species = isSelectable(chosenSpecies) ? chosenSpecies : defaultSpecies;
   const [localConvention, setLocalConvention] =
     useState<UsdYieldConvention>(usdYieldConvention);
   const [customInput, setCustomInput] = useState<CustomInputState | null>(null);
@@ -804,8 +805,9 @@ function BondCalculatorInner({
                 className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 py-2 font-mono text-sm font-semibold text-[var(--ink-primary)] focus:border-[var(--brand-accent)] focus:bg-[var(--surface-panel)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]/20 cursor-pointer"
               >
                 {availableSpecies.map((sp) => (
-                  <option key={sp} value={sp}>
+                  <option key={sp} value={sp} disabled={!isSelectable(sp)}>
                     {SPECIES_LABELS[sp]}
+                    {isSelectable(sp) ? "" : " · sin precio"}
                   </option>
                 ))}
               </select>

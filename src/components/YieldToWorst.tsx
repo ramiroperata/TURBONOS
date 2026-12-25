@@ -88,7 +88,9 @@ export function CallScenariosCard({
           <p className={`px-4 pb-3 ${worst?.kind === "CALL" ? "text-[var(--signal-warn)]" : "text-[var(--ink-secondary)]"}`}>
             {worst?.kind === "CALL"
               ? `A este precio, el peor caso es que el emisor la rescate el ${formatDateAR(worst.date)}: ${yieldText(worst, convention)}.`
-              : "A este precio, ningún rescate rinde menos que llegar al vencimiento."}
+              : worst === null
+                ? "El emisor puede rescatarla antes del vencimiento. Sin precio no se puede medir cuánto rinde en cada rescate."
+                : "A este precio, ningún rescate rinde menos que llegar al vencimiento."}
           </p>
           {scenarios.length > 0 && (
             <table id="corporate-call-table" className="w-full text-right">

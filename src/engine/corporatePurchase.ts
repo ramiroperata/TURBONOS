@@ -1,5 +1,6 @@
 import { computeImpliedTEA, getSettlementDateTPlus1, teaToSemiannualYield } from "@/engine/dcfEngine";
-import { buildCorporateFlows, CORPORATE_MAX_BOOK_SPREAD, isPlausibleCorporatePrice } from "@/engine/ecosystemEngine";
+import { CORPORATE_MAX_BOOK_SPREAD, isPlausibleCorporatePrice } from "@/engine/corporatePrice";
+import { buildCorporateFlows } from "@/engine/ecosystemEngine";
 import { oneWayCostBps } from "@/engine/executionEngine";
 import { computeYieldToWorst } from "@/engine/yieldToWorstEngine";
 import type {

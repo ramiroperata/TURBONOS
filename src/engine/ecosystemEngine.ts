@@ -1,4 +1,5 @@
 import { corporateContractualCashflows, isCorporateMatured } from "@/lib/corporateBonds";
+import { corporatePrice, corporateSpeciesTicker, isPlausibleCorporatePrice } from "@/engine/corporatePrice";
 import { computeFlowRecordDates } from "@/engine/couponCutEngine";
 import { computeYieldToWorst } from "@/engine/yieldToWorstEngine";
 import {
@@ -135,14 +136,10 @@ function evalCurveAt(curve: CurveFitResult | undefined, x: number): number | nul
   return null;
 }
 
-/** Spread bid-ask máximo para tomar el punto medio de una ON; por encima manda el último operado. */
-export const CORPORATE_MAX_BOOK_SPREAD = 0.035;
-
-/** El precio es c/100 VN originales: una ON que ya amortizó cotiza sobre su residual. */
-export function isPlausibleCorporatePrice(price: number, residual: number): boolean {
-  return residual > 0 && price > residual * 0.2 && price < residual * 1.6;
-}
-
+/**
+ * Las ONs en una sola especie, D (MEP) o C (cable). Sin precio en esa especie la fila queda sin precio
+ * ni TIR: no se completa con la otra.
+ */
 export function computeCorporateBondsRows(params: {
   catalog: CorporateBondItem[];
   corpQuotes: Record<string, MarketQuote>;
@@ -169,48 +166,20 @@ export function computeCorporateBondsRows(params: {
   return catalog
     .filter((item) => !isCorporateMatured(item, valuationDateISO))
     .map((item): CorporateBondRow => {
-      const preferredTicker =
-        usdPriceBasis === "ccl" && item.tickerCCL
-          ? item.tickerCCL
-          : item.tickerMEP ?? item.ticker;
-      const quote =
-        corpQuotes[preferredTicker] ??
-        corpQuotes[item.tickerMEP ?? ""] ??
-        corpQuotes[item.ticker] ??
-        null;
-      const displayTicker = quote?.ticker ?? preferredTicker;
+      const speciesTicker = corporateSpeciesTicker(item, usdPriceBasis);
+      const quote = (speciesTicker && corpQuotes[speciesTicker]) || null;
       const bid = quote?.bid ?? null;
       const ask = quote?.ask ?? null;
-      const bookSpread =
-        bid !== null && ask !== null && bid > 0 && ask > bid ? (ask - bid) / ((ask + bid) / 2) : null;
-      // Con puntas razonables manda el punto medio: el último puede ser de hace horas o días.
-      const hasTightBook = bookSpread !== null && bookSpread <= CORPORATE_MAX_BOOK_SPREAD;
-      const price = (hasTightBook ? quote?.mid : quote?.last) ?? quote?.last ?? quote?.mid ?? null;
-      const priceWarning =
-        price === null || hasTightBook
-          ? null
-          : bookSpread === null
-            ? "Sin las dos puntas: precio del último operado"
-            : `Puntas abiertas (${(bookSpread * 100).toFixed(1).replace(".", ",")}%): precio del último operado`;
+      const { price, label: priceLabel, warning: priceWarning } = corporatePrice(quote);
       const spreadPct =
         bid !== null && ask !== null && ask > 0
           ? ((ask - bid) / ask) * 100
           : null;
-      // Especies D/C cotizan en USD: su monto operado se pasa a ARS con el MEP para
-      // que el ranking por volumen no mezcle millones de USD con millones de ARS.
-      const isUsdSpecies =
-        !!quote &&
-        (quote.ticker === item.tickerMEP || quote.ticker === item.tickerCCL);
-      const tradedMoney =
-        quote?.volume && price !== null ? (quote.volume * price) / 100 : null;
+      // Las especies D y C operan en USD: el monto se pasa a ARS con el MEP.
       const volumeArsM =
-        tradedMoney === null
-          ? null
-          : isUsdSpecies
-            ? fxMep !== null
-              ? Number(((tradedMoney * fxMep) / 1_000_000).toFixed(2))
-              : null
-            : Number((tradedMoney / 1_000_000).toFixed(2));
+        quote?.volume && price !== null && fxMep !== null
+          ? Number((((quote.volume * price) / 100) * fxMep / 1_000_000).toFixed(2))
+          : null;
 
       let impliedTirTeaPct: number | null = null;
       let impliedTirSaPct: number | null = null;
@@ -249,8 +218,9 @@ export function computeCorporateBondsRows(params: {
 
       return {
         item,
-        displayTicker,
+        displayTicker: speciesTicker ?? item.ticker,
         price,
+        priceLabel,
         bid,
         ask,
         spreadPct,
@@ -265,7 +235,10 @@ export function computeCorporateBondsRows(params: {
         priceWarning,
       };
     })
-    .sort((a, b) => (b.volumeArsM ?? 0) - (a.volumeArsM ?? 0));
+    .sort(
+      (a, b) =>
+        Number(b.price !== null) - Number(a.price !== null) || (b.volumeArsM ?? 0) - (a.volumeArsM ?? 0)
+    );
 }
 
 function findClosestByDays<T extends { daysToMaturity: number }>(
