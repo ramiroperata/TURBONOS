@@ -1,4 +1,5 @@
 import { addDays, format, parseISO } from "date-fns";
+import { corporatePrice, corporateSpeciesTicker } from "@/engine/corporatePrice";
 import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
 import { computeFlowRecordDates } from "@/engine/couponCutEngine";
 import {
@@ -48,12 +49,43 @@ function nativeYieldFor(v: BondValuation): { value: number | null; label: string
   }
 }
 
+/**
+ * Precio de una ON en la especie que se tiene, con el mismo criterio que la tabla. Si esa especie no
+ * cotiza se pasa el precio de otra con el MEP y el CCL: en dólares cable no es el mismo número que en MEP.
+ */
+function resolveCorporateQuote(
+  bond: BondValuation["bond"],
+  species: PortfolioPosition["species"],
+  quotes: Record<string, MarketQuote>,
+  fxMep: number,
+  fxCcl: number
+): { pricePer100: number | null; currency: "ARS" | "USD" } {
+  const legs = {
+    mep: { ticker: corporateSpeciesTicker(bond, "mep"), toArs: fxMep },
+    ccl: { ticker: corporateSpeciesTicker(bond, "ccl"), toArs: fxCcl },
+    ars: { ticker: bond.ticker, toArs: 1 },
+  };
+  for (const key of [species, "mep", "ccl", "ars"] as const) {
+    const { ticker, toArs } = legs[key];
+    const { price } = corporatePrice(ticker ? quotes[ticker] : null);
+    if (price !== null) {
+      return {
+        pricePer100: key === species ? price : (price * toArs) / legs[species].toArs,
+        currency: species === "ars" ? "ARS" : "USD",
+      };
+    }
+  }
+  return { pricePer100: null, currency: species === "ars" ? "ARS" : "USD" };
+}
+
 function resolveSpeciesQuote(
   val: BondValuation,
   species: PortfolioPosition["species"],
   quotes: Record<string, MarketQuote>,
-  fxMep: number
+  fxMep: number,
+  fxCcl: number
 ): { pricePer100: number | null; currency: "ARS" | "USD" } {
+  if (val.bond.subType === CORPORATE_SUBTYPE) return resolveCorporateQuote(val.bond, species, quotes, fxMep, fxCcl);
   const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
   if (species === "mep" && isUsdBond) {
     const q = quotes[val.bond.tickerMEP ?? ""];
@@ -125,7 +157,8 @@ export function computePortfolioAnalytics(params: {
       val,
       position.species,
       quotes,
-      fxMep
+      fxMep,
+      fxCcl
     );
     const pvFallback =
       isUsdBond && currency === "ARS" ? val.presentValue * fxMep : val.presentValue;
@@ -634,7 +667,8 @@ export function computePortfolioLedgerAnalytics(params: {
       val,
       lot.species,
       quotes,
-      fxMepNow
+      fxMepNow,
+      fxCclNow
     );
     const pvFallback =
       isUsdBond && currency === "ARS" ? val.presentValue * fxMepNow : val.presentValue;

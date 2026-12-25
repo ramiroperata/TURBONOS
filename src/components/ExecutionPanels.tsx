@@ -6,6 +6,7 @@ import type {
   BondValuation,
   CorporateBondRow,
   MarketQuote,
+  UsdPriceBasis,
 } from "@/types/turbonos";
 import { formatNumberAR, formatPct, formatCompactVolume } from "@/lib/format";
 import { computeCanjeArbitrage } from "@/engine/marketSignalsEngine";
@@ -19,6 +20,7 @@ import {
 } from "@/engine/taxEngine";
 import { tnaToTea } from "@/engine/decisionEngine";
 import { atPutHorizon } from "@/engine/putHorizon";
+import { DOLLAR_NAME } from "@/engine/yieldDisplay";
 import { NumericInput } from "./NumericInput";
 import { ModelTransparencyStrip } from "./ModelTransparencyStrip";
 
@@ -162,10 +164,12 @@ export function CanjeArbitragePanel({
 export function NetYieldPanel({
   valuations,
   corporateRows,
+  usdPriceBasis,
   caucion30dTna,
 }: {
   valuations: BondValuation[];
   corporateRows: CorporateBondRow[];
+  usdPriceBasis: UsdPriceBasis;
   caucion30dTna: number | null;
 }) {
   const [profile, setProfile] = useState<TaxProfile>(DEFAULT_TAX_PROFILE);
@@ -240,6 +244,7 @@ export function NetYieldPanel({
           <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
             Ranking después de Ganancias y Bienes Personales según tu perfil. Aproximación del período
             fiscal 2026: validalo con tu contador.
+            {currency === "USD" && ` Precios en ${DOLLAR_NAME[usdPriceBasis]}: lo que no cotiza ahí no aparece.`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[0.6875rem] text-[var(--ink-muted)]">

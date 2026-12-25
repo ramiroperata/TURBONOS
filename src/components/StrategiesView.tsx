@@ -47,6 +47,7 @@ import type {
   StrategyFxBasis,
   SwitchSizingMode,
   SyntheticsRofexOverrides,
+  UsdPriceBasis,
 } from "@/types/turbonos";
 import {
   findTopIntraFamilySwitches,
@@ -105,6 +106,7 @@ interface StrategiesViewProps {
   valuationDateISO?: string;
   /** ONs corporativas con TIR (para el ranking de TIR neta). */
   corporateRows?: CorporateBondRow[];
+  usdPriceBasis: UsdPriceBasis;
   defaultExecutionPricingMode?: "executable" | "mid";
   activeSubTab?: StrategyTab;
   onChangeSubTab?: (tab: StrategyTab) => void;
@@ -191,6 +193,7 @@ export function StrategiesView({
   embiBps = null,
   valuationDateISO = new Date().toISOString().slice(0, 10),
   corporateRows = [],
+  usdPriceBasis,
   defaultExecutionPricingMode = "executable",
   activeSubTab,
   onChangeSubTab,
@@ -455,6 +458,7 @@ export function StrategiesView({
         <NetYieldPanel
           valuations={valuations}
           corporateRows={corporateRows}
+          usdPriceBasis={usdPriceBasis}
           caucion30dTna={marketExtra?.caucion.d30Tna ?? null}
         />
       )}

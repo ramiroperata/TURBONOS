@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { ArsMetricToggle } from "./ArsMetricToggle";
 import {
+  DOLLAR_NAME,
   ARS_METRICS,
   ARS_METRIC_LABEL,
   displayYieldForBond,
@@ -299,6 +300,7 @@ export function FamilyMonitorView({
 
   if (family === "CORPORATES") {
     const rows = corporateRows ?? [];
+    const unpriced = rows.filter((r) => r.price === null).length;
     const scatterData = rows
       .filter((r) => r.modifiedDuration !== null && (usdYieldConvention === "sa" ? r.impliedTirSaPct : r.impliedTirTeaPct) !== null)
       .map((r) => ({
@@ -453,10 +455,17 @@ export function FamilyMonitorView({
                   </ResponsiveContainer>
                 ) : (
                   <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] text-xs text-[var(--ink-muted)]">
-                    Sin cotizaciones en vivo de ONs.
+                    Sin cotizaciones en vivo de ONs{unpriced < rows.length ? "" : ` en ${DOLLAR_NAME[usdPriceBasis]}`}.
                   </div>
                 )}
               </div>
+
+              {unpriced > 0 && unpriced < rows.length && (
+                <p id="corporate-unpriced-note" className="text-[0.6875rem] text-[var(--ink-muted)]">
+                  Precios y TIR en {DOLLAR_NAME[usdPriceBasis]}. {unpriced} de {rows.length} ONs no tienen precio en{" "}
+                  {DOLLAR_NAME[usdPriceBasis]}: van al final de la tabla y no están en el gráfico.
+                </p>
+              )}
 
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[58rem] border-collapse text-left text-xs">
@@ -510,7 +519,13 @@ export function FamilyMonitorView({
                           </td>
                           <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">{formatPct(r.item.couponTnaPct, 2)}</td>
                           <td className="px-1.5 py-2 text-right font-semibold text-[var(--ink-primary)]">
-                            {r.price !== null ? formatMoney(r.price, "USD") : "—"}
+                            {r.price !== null ? (
+                              formatMoney(r.price, "USD")
+                            ) : (
+                              <span className="whitespace-nowrap font-sans text-[0.625rem] font-normal text-[var(--ink-muted)]">
+                                sin precio
+                              </span>
+                            )}
                             {r.price !== null && r.priceWarning && (
                               <span title={r.priceWarning} aria-label={r.priceWarning} className="ml-1 text-[var(--signal-warn)]">
                                 ≈

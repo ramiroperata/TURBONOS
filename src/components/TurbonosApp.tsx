@@ -89,6 +89,7 @@ import {
   deriveMarketImpliedMacroCurves,
 } from "@/engine/curveEngine";
 import { computeStrategiesAnalytics } from "@/engine/strategyEngine";
+import { withCorporatePrices } from "@/engine/corporatePrice";
 import { computeCorporatePurchase } from "@/engine/corporatePurchase";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import {
@@ -1136,11 +1137,14 @@ export function TurbonosApp({
     [valuations, ust, usdYieldConvention]
   );
 
+  // El mismo precio de cada ON para la tabla, el detalle, la calculadora, el buscador y la cartera.
+  const corpQuotes = useMemo(() => withCorporatePrices(marketExtra?.corpQuotes ?? {}), [marketExtra]);
+
   const corporateRows = useMemo(
     () =>
       computeCorporateBondsRows({
         catalog: CORPORATE_BONDS_CATALOG,
-        corpQuotes: marketExtra?.corpQuotes ?? {},
+        corpQuotes,
         ustCurve: ust.points,
         sovereignNyCurve: analytics.sovereignNyCurve,
         usdPriceBasis,
@@ -1150,7 +1154,7 @@ export function TurbonosApp({
       }),
     [
       liveFx.mep,
-      marketExtra,
+      corpQuotes,
       ust,
       analytics.sovereignNyCurve,
       usdPriceBasis,
@@ -1177,10 +1181,9 @@ export function TurbonosApp({
 
   // Cartera suma las ONs a los soberanos; el resto de las vistas sigue con su propio catálogo.
   const portfolioUniverse = useMemo(() => {
-    const corpQuotes = marketExtra?.corpQuotes ?? {};
     return {
       catalog: [...catalog, ...CORPORATE_PORTFOLIO_CATALOG],
-      quotes: { ...corpQuotes, ...quotes },
+      quotes: { ...quotes, ...corpQuotes },
       valuations: [
         ...valuations,
         ...valuateCatalog({
@@ -1199,7 +1202,7 @@ export function TurbonosApp({
     };
   }, [
     catalog,
-    marketExtra,
+    corpQuotes,
     quotes,
     valuations,
     effectiveRem,
@@ -2107,6 +2110,7 @@ export function TurbonosApp({
               embiBps={effectiveEmbiBps}
               valuationDateISO={valuationDateISO}
               corporateRows={corporateRows}
+              usdPriceBasis={usdPriceBasis}
               defaultExecutionPricingMode={executionPricingMode}
               activeSubTab={strategySubTab}
               onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
@@ -2278,6 +2282,7 @@ export function TurbonosApp({
           globalScenario={globalScenario}
           liveFx={liveFx}
           usdPriceBasis={usdPriceBasis}
+          onChangeUsdPriceBasis={setUsdPriceBasis}
           usdYieldConvention={usdYieldConvention}
           onChangeUsdYieldConvention={setUsdYieldConvention}
           valuationDateISO={valuationDateISO}

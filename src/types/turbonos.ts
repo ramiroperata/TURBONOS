@@ -1490,8 +1490,12 @@ export interface CorporateBondsFile {
 
 export interface CorporateBondRow {
   item: CorporateBondItem;
+  /** Especie que se muestra: la D en MEP y la C en cable, tenga o no precio. */
   displayTicker: string;
+  /** Precio en esa especie; null si no cotiza. Nunca el de la otra. */
   price: number | null;
+  /** Qué precio es: "Punto medio", "Último" o la única punta. */
+  priceLabel: string;
   bid: number | null;
   ask: number | null;
   spreadPct: number | null;
