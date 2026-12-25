@@ -185,6 +185,20 @@ export function buildIssuerCredit(issuer: CreditIssuer, filings: readonly Issuer
 export const pointYearBefore = (credit: IssuerCredit): IssuerCreditPoint | null =>
   credit.latest ? (credit.points.find((p) => p.closeISO === yearBefore(credit.latest!.closeISO)) ?? null) : null;
 
+/** Límites de la condición medida en data/credit/thinBalanceRecord.ts: si cambian, ese historial deja de valer. */
+export const THIN_BALANCE = { liquidityToShortDebt: 0.5, equityToAssetsPct: 15 } as const;
+
+/**
+ * Poca caja y poco patrimonio a la vez. No es un pronóstico ni una calificación.
+ * null si es un banco o si falta la caja o la deuda de corto plazo y el patrimonio solo no alcanza para descartarlo.
+ */
+export function isThinBalance(issuer: CreditIssuer, point: Pick<IssuerCreditPoint, "liquidityToShortDebt" | "equityToAssetsPct">): boolean | null {
+  if (issuer.isBank) return null;
+  if (point.equityToAssetsPct >= THIN_BALANCE.equityToAssetsPct) return false;
+  if (point.liquidityToShortDebt === null) return null;
+  return point.liquidityToShortDebt < THIN_BALANCE.liquidityToShortDebt;
+}
+
 export function medianOf(values: ReadonlyArray<number | null>): number | null {
   const sorted = values.filter((v): v is number => v !== null).sort((a, b) => a - b);
   if (sorted.length === 0) return null;

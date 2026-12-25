@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildIssuerCredit,
   ebitdaGapReason,
+  isThinBalance,
   medianOf,
   missingCloses,
   pointYearBefore,
@@ -127,5 +128,29 @@ describe("indicadores", () => {
     expect(medianOf([3, null, 1, 2])).toBe(2);
     expect(medianOf([4, 1])).toBe(2.5);
     expect(medianOf([null])).toBeNull();
+  });
+});
+
+describe("poca caja y poco patrimonio", () => {
+  const check = (over: Partial<IssuerFiling>, issuer = ISSUER) =>
+    isThinBalance(issuer, buildIssuerCredit(issuer, [filing("2026-09-30", over)], {}).latest!);
+
+  it("pide las dos cosas a la vez, y en el límite no se cumple", () => {
+    expect(check({ cash: 20, investments: 20, equity: 100 })).toBe(true);
+    expect(check({ cash: 20, investments: 20, equity: 400 })).toBe(false);
+    expect(check({ cash: 50, investments: 50, equity: 100 })).toBe(false);
+    expect(check({ cash: 25, investments: 25, equity: 100 })).toBe(false);
+    expect(check({ cash: 20, investments: 20, equity: 150 })).toBe(false);
+    expect(check({ cash: 20, investments: 20, equity: -100 })).toBe(true);
+  });
+
+  it("sin el dato de deuda o caja no se afirma nada, salvo que el patrimonio alcance para descartarlo", () => {
+    expect(check({ debtShort: null, equity: 100 })).toBeNull();
+    expect(check({ cash: null, equity: 100 })).toBeNull();
+    expect(check({ debtShort: null, equity: 400 })).toBe(false);
+  });
+
+  it("no se aplica a un banco", () => {
+    expect(check({ cash: 1, investments: 0, equity: 50 }, { ...ISSUER, isBank: true })).toBeNull();
   });
 });
