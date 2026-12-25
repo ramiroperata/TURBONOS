@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { typedDecimal } from "@/lib/format";
 
 interface NumericInputProps {
   id?: string;
@@ -11,6 +12,8 @@ interface NumericInputProps {
   decimals?: number;
   /** Muestra la coma decimal, para que no desentone al lado de números ya formateados. */
   comma?: boolean;
+  /** Lee "31.000" como treinta y un mil. Para plata y cantidades: siempre con `comma`. */
+  thousands?: boolean;
   suffix?: string;
   min?: number;
   max?: number;
@@ -45,6 +48,7 @@ export function NumericInput({
   allowEmpty = false,
   decimals,
   comma = false,
+  thousands = false,
   suffix,
   min,
   max,
@@ -67,10 +71,13 @@ export function NumericInput({
   };
 
   const handleChange = (raw: string) => {
-    const sanitized = raw.replace(",", ".");
-    if (!/^-?\d*\.?\d*$/.test(sanitized)) return;
+    const sanitized = typedDecimal(raw, thousands);
+    const isNumber = /^-?\d*\.?\d*$/.test(sanitized);
+    // "1.850.0" todavía no es un número, pero hay que poder terminar de escribirlo.
+    if (!isNumber && !(thousands && /^[\d.]*,?\d*$/.test(raw))) return;
 
     setDraftText(raw);
+    if (!isNumber) return;
 
     if (sanitized === "" || sanitized === "-" || sanitized === ".") {
       if (allowEmpty && sanitized === "") {
@@ -88,7 +95,7 @@ export function NumericInput({
   };
 
   const handleBlur = () => {
-    const sanitized = draftText.replace(",", ".").trim();
+    const sanitized = typedDecimal(draftText, thousands).trim();
     setFocused(false);
 
     if (sanitized === "") {

@@ -460,7 +460,7 @@ export function computePortfolioRiskAnalysis(params: {
     .filter((h) => (h.modifiedDuration ?? 0) >= 3)
     .sort((a, b) => (b.modifiedDuration ?? 0) - (a.modifiedDuration ?? 0))[0];
   const rotationHint = longest
-    ? `Para bajar duration sin shortear en BYMA, considerá rotar parte de ${longest.position.ticker} (MD ${longest.modifiedDuration?.toFixed(1)}a) hacia un bono corto de la misma moneda.`
+    ? `Para bajar duration sin shortear en BYMA, considerá rotar parte de ${longest.position.ticker} (MD ${longest.modifiedDuration?.toFixed(1).replace(".", ",")} años) hacia un bono corto de la misma moneda.`
     : null;
 
   return {

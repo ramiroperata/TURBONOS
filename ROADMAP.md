@@ -130,6 +130,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 - **6.2. Módulo `Última licitación` del Tesoro:** adjudicado, *rollover %*, *bid-to-cover*, mix por ajuste y corte `contra el mercado` en `pb`.
 - **6.3. Expansión de universo:** Caución bursátil (1d/7d/30d), Riesgo País (EMBI) + curva UST (Spread sobre UST), ONs corporativas (`/live/arg_corp`) y futuros A3 / Matba-ROFEX (sintético vs Dollar-Linked).
 - **6.4. Cartera, Exportación y Conector `pyRofex` / Primary:** tenencias por nominales, duration ponderada, calendario personal, exportación CSV/Excel y conector WebSocket con plazos `CI` / `24hs` y profundidad de 5 puntas.
+- **6.5. Cartera completa (hecha, falta el archivo real de Cocos):** acciones, CEDEARs, fondos y efectivo además de bonos; importación del CSV de Cocos; rendimiento en cada tipo de cambio, contribución por activo y benchmarks propios; composición por sector, vencimiento y crédito; volatilidad, correlaciones, beta, caída máxima, VaR, sensibilidad al dólar y escenarios. Pendiente: ajustar el importador con un archivo real, dividendos automáticos de acciones y CEDEARs, y la historia de los papeles que Data912 no tiene.
 
 ---
 

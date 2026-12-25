@@ -9,6 +9,8 @@ import {
   sanitizeSignalThresholds,
   type ScenarioLimitField,
 } from "@/lib/scenarioLimits";
+import { isValidIsoDate } from "@/lib/isoDate";
+import { sanitizePortfolioAssets } from "@/lib/portfolio/assetsStorage";
 import { DEFAULT_EXECUTION_COSTS, parseExecutionCosts } from "@/lib/storage";
 import type {
   AlertRule,
@@ -17,10 +19,12 @@ import type {
   GlobalScenarioOverrides,
   MonthlyMacroOverride,
   OverridesByTicker,
+  PortfolioPosition,
   PortfolioTrade,
   SignalThresholds,
   TickerOverride,
 } from "@/types/turbonos";
+import type { PortfolioAssets } from "@/types/portfolio";
 
 /**
  * Respaldo JSON versionado de la cartera y los escenarios (puro, sin React ni fetch).
@@ -38,6 +42,10 @@ export interface TurbonosBackupV2 {
   exportedAt: string;
   app: "TURBONOS";
   portfolioTrades: PortfolioTrade[];
+  /** Bonos y ONs cargados sin fecha de compra (backups viejos no lo traen: ahí no se toca lo cargado). */
+  portfolioPositions?: PortfolioPosition[];
+  /** Acciones, CEDEARs, fondos y efectivo (igual que las tenencias: puede faltar en un backup viejo). */
+  portfolioAssets?: PortfolioAssets;
   globalScenario?: GlobalScenarioOverrides;
   tickerOverrides?: OverridesByTicker;
   costProfile?: ExecutionCostConfig;
@@ -55,6 +63,8 @@ export type BackupParseResult =
 
 export interface CreateBackupParams {
   portfolioTrades: PortfolioTrade[];
+  portfolioPositions?: PortfolioPosition[] | null;
+  portfolioAssets?: PortfolioAssets | null;
   globalScenario?: GlobalScenarioOverrides | null;
   tickerOverrides?: OverridesByTicker | null;
   costProfile?: ExecutionCostConfig | null;
@@ -71,6 +81,9 @@ export function createBackupPayload(params: CreateBackupParams): TurbonosBackupV
     app: "TURBONOS",
     portfolioTrades: params.portfolioTrades.map((t) => ({ ...t })),
   };
+  // Van aunque estén vacíos: si faltan, es un respaldo de antes, que no los guardaba.
+  if (params.portfolioPositions) payload.portfolioPositions = params.portfolioPositions.map((p) => ({ ...p }));
+  if (params.portfolioAssets) payload.portfolioAssets = params.portfolioAssets;
   if (params.globalScenario && Object.keys(params.globalScenario).length > 0) {
     payload.globalScenario = params.globalScenario;
   }
@@ -109,13 +122,6 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 function isFiniteNumber(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);
-}
-
-/** Fecha YYYY-MM-DD que existe en el calendario (rechaza 2026-02-30). */
-export function isValidIsoDate(v: unknown): v is string {
-  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
-  const d = new Date(`${v}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
 
 function isSpecies(v: unknown): v is CalculatorSpecies {
@@ -218,6 +224,42 @@ function validateTrade(
   }
   return trade;
 }
+
+// ---------------------------------------------------------------------------
+// Tenencias sin fecha de compra y activos que no son bonos
+// ---------------------------------------------------------------------------
+
+const isPositiveNumber = (v: unknown): v is number => isFiniteNumber(v) && v > 0;
+
+function readPositions(raw: unknown, warnings: string[]): PortfolioPosition[] | null {
+  if (raw === undefined || raw === null) return null;
+  if (!Array.isArray(raw)) {
+    warnings.push("Tenencias sin fecha con formato inválido: se ignoran.");
+    return null;
+  }
+  const out: PortfolioPosition[] = [];
+  raw.forEach((item: unknown, i) => {
+    const ticker = isRecord(item) && typeof item.ticker === "string" ? item.ticker.trim().toUpperCase() : "";
+    if (!isRecord(item) || !isValidTickerKey(ticker) || !isSpecies(item.species) || !isPositiveNumber(item.nominalVN)) {
+      warnings.push(`Tenencia #${i + 1}: no se puede leer, se descarta.`);
+      return;
+    }
+    out.push({
+      id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : `imp-${ticker}-${item.species}`,
+      ticker,
+      species: item.species,
+      nominalVN: item.nominalVN,
+      ...(isPositiveNumber(item.avgCostPrice) ? { avgCostPrice: item.avgCostPrice } : {}),
+      ...(typeof item.notes === "string" && item.notes.trim() ? { notes: item.notes.trim() } : {}),
+    });
+  });
+  return out;
+}
+
+export const countAssets = (a: PortfolioAssets): number => a.positions.length + a.trades.length + a.incomes.length;
+
+const rawAssetsCount = (raw: Record<string, unknown>): number =>
+  [raw.positions, raw.trades, raw.incomes].reduce<number>((n, list) => n + (Array.isArray(list) ? list.length : 0), 0);
 
 // ---------------------------------------------------------------------------
 // Escenarios (acotados por lib/scenarioLimits)
@@ -427,6 +469,14 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
     app: "TURBONOS",
     portfolioTrades: trades,
   };
+  const positions = readPositions(parsed.portfolioPositions, warnings);
+  if (positions) data.portfolioPositions = positions;
+  if (isRecord(parsed.portfolioAssets)) {
+    const assets = sanitizePortfolioAssets(parsed.portfolioAssets);
+    const dropped = rawAssetsCount(parsed.portfolioAssets) - countAssets(assets);
+    if (dropped > 0) warnings.push(`Acciones, CEDEARs y fondos: ${dropped} registro(s) ilegible(s) descartado(s).`);
+    data.portfolioAssets = assets;
+  }
   const globalScenario = sanitizeGlobalScenario(parsed.globalScenario, warnings);
   if (globalScenario) data.globalScenario = globalScenario;
   const tickerOverrides = sanitizeTickerOverrides(parsed.tickerOverrides, warnings);
@@ -498,6 +548,33 @@ export function mergePortfolioTrades(
   }
   merged.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   return { merged, addedCount, skippedDuplicates };
+}
+
+/**
+ * Suma las tenencias sin fecha que falten. Una del mismo papel y especie no se pisa: es la misma
+ * tenencia, y la que vale es la que está cargada hoy.
+ */
+export function mergePortfolioPositions(
+  existing: PortfolioPosition[],
+  incoming: PortfolioPosition[]
+): PortfolioPosition[] {
+  const seen = new Set(existing.flatMap((p) => [p.id, `${p.ticker}|${p.species}`]));
+  return [...existing, ...incoming.filter((p) => !seen.has(p.id) && !seen.has(`${p.ticker}|${p.species}`))];
+}
+
+/** Lo mismo para acciones, CEDEARs, fondos y efectivo: operaciones y cobros por id, tenencias por papel. */
+export function mergePortfolioAssets(existing: PortfolioAssets, incoming: PortfolioAssets): PortfolioAssets {
+  const missing = <T extends { id: string }>(have: T[], add: T[]): T[] => {
+    const ids = new Set(have.map((x) => x.id));
+    return [...have, ...add.filter((x) => !ids.has(x.id))];
+  };
+  const keyOf = (p: PortfolioAssets["positions"][number]) => `${p.assetClass}|${p.symbol}|${p.currency}`;
+  const held = new Set(existing.positions.map(keyOf));
+  return {
+    positions: [...existing.positions, ...incoming.positions.filter((p) => !held.has(keyOf(p)))],
+    trades: missing(existing.trades, incoming.trades),
+    incomes: missing(existing.incomes, incoming.incomes),
+  };
 }
 
 /** Ajustes del respaldo que se van a escribir al importar (sin operaciones). */

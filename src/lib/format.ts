@@ -73,6 +73,15 @@ export function formatShortDateAR(isoDate: string): string {
 }
 
 /**
+ * Lo que se escribe en un campo, con punto decimal para `Number`. Con `thousands`, "31.000" son treinta y
+ * un mil; "0.125" y "64.95" siguen siendo decimales, porque ahí el punto no puede separar miles.
+ */
+export function typedDecimal(raw: string, thousands = false): string {
+  const plain = thousands && /^[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(raw.trim()) ? raw.replaceAll(".", "") : raw;
+  return plain.replace(",", ".");
+}
+
+/**
  * Formatea un número decimal con convenciones es-AR.
  */
 export function formatNumberAR(value: number | null, decimals = 2): string {

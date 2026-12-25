@@ -63,6 +63,8 @@ const FAVORITES_KEY = "turbonos:v1:favorites";
 const EXECUTION_COSTS_KEY = "turbonos:v1:execution_costs";
 const PORTFOLIO_KEY = "turbonos:v1:portfolio";
 const PORTFOLIO_TRADES_KEY = "turbonos:v2:portfolio_trades";
+/** Lo que suma la Cartera completa (activos, benchmarks, escenarios): ver `src/lib/portfolio/`. */
+export const PORTFOLIO_EXTRA_PREFIX = "turbonos:v1:portfolio_";
 const PRIMARY_CONFIG_KEY = "turbonos:v1:primary_config";
 const SYNTHETICS_OVERRIDES_KEY = "turbonos:v1:synthetics_rofex_overrides";
 const UI_PREFS_KEY = "turbonos:v1:ui_prefs";
@@ -120,6 +122,7 @@ export function subscribeStorage(listener: Listener): () => void {
         e.key === ALERTS_KEY ||
         e.key === ALERT_HISTORY_KEY ||
         e.key === ALERT_DESKTOP_NOTIFY_KEY ||
+        e.key?.startsWith(PORTFOLIO_EXTRA_PREFIX) ||
         e.key === null
       ) {
         listener();
@@ -1041,7 +1044,7 @@ export function saveCaucionTakerMargin(value: number): void {
 
 // ─── Alertas operativas ──────────────────────────────────────────────────────
 
-function readRawKey(key: string): string | null {
+export function readRawKey(key: string): string | null {
   if (!isBrowser()) return null;
   try {
     return window.localStorage.getItem(key);
@@ -1050,7 +1053,7 @@ function readRawKey(key: string): string | null {
   }
 }
 
-function writeKey(key: string, value: string | null): void {
+export function writeKey(key: string, value: string | null): void {
   if (!isBrowser()) return;
   try {
     if (value === null) window.localStorage.removeItem(key);

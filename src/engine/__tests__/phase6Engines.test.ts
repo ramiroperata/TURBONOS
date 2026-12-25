@@ -22,7 +22,7 @@ import {
   sliceSeriesByRange,
 } from "@/engine/historyEngine";
 import { computePortfolioAnalytics } from "@/engine/portfolioEngine";
-import { buildPortfolioCsv, buildValuationsCsv } from "@/lib/exportCsv";
+import { buildValuationsCsv } from "@/lib/exportCsv";
 import {
   buildData912FallbackBook,
   formatPrimarySymbol,
@@ -330,9 +330,6 @@ describe("portfolioEngine, exportCsv & primaryConnector", () => {
 
     const valCsv = buildValuationsCsv([al30, lecap]);
     expect(valCsv.startsWith("\uFEFFTicker,")).toBe(true);
-    const pfCsv = buildPortfolioCsv(pf);
-    expect(pfCsv.startsWith("\uFEFFTicker,")).toBe(true);
-    expect(pfCsv).toContain("AL30");
   });
 
   it("formats Primary symbols, normalizes 5-level book, builds L1 fallback, and generates pyRofex snippet", () => {

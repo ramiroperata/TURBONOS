@@ -138,6 +138,8 @@ import {
   toggleFavorite,
   upsertPortfolioPosition,
 } from "@/lib/storage";
+import { countOpenAssets } from "@/engine/portfolio/assetLedger";
+import { parsePortfolioAssets, readRawPortfolioAssets } from "@/lib/portfolio/assetsStorage";
 import { formatTimeAR } from "@/lib/format";
 import { CopyCatalogTemplateButton } from "./CopyCatalogTemplateButton";
 import { GlobalScenarioPanel } from "./GlobalScenarioPanel";
@@ -280,6 +282,11 @@ export function TurbonosApp({
   const rawPortfolioTrades = useSyncExternalStore(
     subscribeStorage,
     readRawPortfolioTrades,
+    getServerNull
+  );
+  const rawPortfolioAssets = useSyncExternalStore(
+    subscribeStorage,
+    readRawPortfolioAssets,
     getServerNull
   );
   const rawPrimaryConfig = useSyncExternalStore(
@@ -536,7 +543,7 @@ export function TurbonosApp({
     [rawPortfolioTrades]
   );
   // Posiciones abiertas para el badge del menú: libro de operaciones (compras − ventas
-  // por ticker y especie) más las posiciones legacy sin operaciones cargadas.
+  // por ticker y especie), las posiciones legacy sin operaciones cargadas y el resto de los activos.
   const openPositionsCount = useMemo(() => {
     const net = new Map<string, number>();
     const chronological = [...portfolioTrades].sort((a, b) => a.date.localeCompare(b.date));
@@ -548,8 +555,8 @@ export function TurbonosApp({
     for (const p of portfolioPositions) {
       if (!net.has(`${p.ticker}|${p.species}`) && p.nominalVN > 0) count++;
     }
-    return count;
-  }, [portfolioTrades, portfolioPositions]);
+    return count + countOpenAssets(parsePortfolioAssets(rawPortfolioAssets));
+  }, [portfolioTrades, portfolioPositions, rawPortfolioAssets]);
   const primaryConfig = useMemo(
     () => parsePrimaryConfig(rawPrimaryConfig),
     [rawPrimaryConfig]
@@ -1993,7 +2000,9 @@ export function TurbonosApp({
               valuations={portfolioUniverse.valuations}
               quotes={portfolioUniverse.quotes}
               liveFx={liveFx}
+              officialFx={headerFxValue}
               valuationDateISO={valuationDateISO}
+              todayISO={todayISO}
               rem={effectiveRem}
               globalScenario={globalScenario}
               rofexData={rofexData}
