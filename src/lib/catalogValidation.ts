@@ -1,6 +1,7 @@
 import { resolveRecordDateLag } from "@/engine/couponCutEngine";
 import { corporateToBondCatalogItem } from "@/lib/corporateBonds";
 import { accrualFraction } from "@/lib/dayCount";
+import { isValidIsoDate } from "@/lib/isoDate";
 import type {
   BaseCashFlow,
   BondCatalogItem,
@@ -16,13 +17,7 @@ import type {
  * (catalogBuilder) y `npm run catalog:validate`.
  */
 
-const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-export function isValidIsoDate(d: unknown): d is string {
-  if (typeof d !== "string" || !ISO_RE.test(d)) return false;
-  const t = Date.parse(`${d}T12:00:00Z`);
-  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d;
-}
+export { isValidIsoDate };
 
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 

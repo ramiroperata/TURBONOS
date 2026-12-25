@@ -8,6 +8,7 @@ import {
 } from "@/engine/realizedFlowEngine";
 import { atPutHorizon } from "@/engine/putHorizon";
 import { buildLotMoves, lotNominalsAtRecord } from "@/engine/tradeSettlement";
+import { bondFlowsSince, type DatedFlow } from "@/lib/pastBondFlows";
 import type {
   BondType,
   BondValuation,
@@ -20,6 +21,7 @@ import type {
   PortfolioHoldingValuation,
   PortfolioLedgerAnalytics,
   PortfolioLedgerHolding,
+  PortfolioLotResult,
   PortfolioPosition,
   PortfolioTrade,
 } from "@/types/turbonos";
@@ -313,6 +315,8 @@ export function computePortfolioLedgerAnalytics(params: {
   valuationDateISO: string;
   /** Series BCRA publicadas (CER, TAMAR, A3500) para liquidar flujos vencidos indexados */
   indexHistory?: IndexHistory;
+  /** MEP de cierre de una fecha, para pasar un cobro a la otra moneda. null: no hay dato. */
+  mepAt?: (dateISO: string) => number | null;
 }): PortfolioLedgerAnalytics {
   const { trades, legacyPositions, valuations, quotes, liveFx, valuationDateISO } = params;
   const indexHistory: IndexHistory = params.indexHistory ?? {};
@@ -331,7 +335,14 @@ export function computePortfolioLedgerAnalytics(params: {
     firstBuyDate: string | null;
     isFromTrades: boolean;
     id: string;
+    investedArs: number;
+    investedUsd: number;
+    realizedArs: number;
+    realizedUsd: number;
+    couponsArs: number;
+    couponsUsd: number;
   }
+  const NO_RESULT = { investedArs: 0, investedUsd: 0, realizedArs: 0, realizedUsd: 0, couponsArs: 0, couponsUsd: 0 };
 
   const lots = new Map<string, LotState>();
   const lotKey = (tk: string, sp: PortfolioTrade["species"]) => `${tk}|${sp}`;
@@ -357,12 +368,14 @@ export function computePortfolioLedgerAnalytics(params: {
   let collectedAmortArs = 0;
   let collectedAmortUsd = 0;
 
-  // Sin serie histórica de MEP: se aproxima el FX de la fecha de pago con el MEP
-  // registrado en la operación más cercana en el tiempo (fallback: MEP de hoy).
+  // Sin el MEP de la fecha de pago se aproxima con el de la operación más cercana en el
+  // tiempo (fallback: MEP de hoy).
   const fxSamples = sortedTrades
     .filter((t) => t.fxMepAtTrade > 0)
     .map((t) => ({ ms: parseISO(`${t.date}T12:00:00`).getTime(), fx: t.fxMepAtTrade }));
   const fxMepAt = (dateISO: string): number => {
+    const known = params.mepAt?.(dateISO) ?? null;
+    if (known !== null && known > 0) return known;
     if (fxSamples.length === 0) return fxMepNow;
     const ms = parseISO(`${dateISO}T12:00:00`).getTime();
     let best = fxSamples[0];
@@ -376,6 +389,25 @@ export function computePortfolioLedgerAnalytics(params: {
 
   // Índice de próximo flujo a procesar por lote
   const nextCfIdx = new Map<string, number>();
+
+  // El catálogo solo trae lo que falta cobrar: los pagos desde la primera compra se reconstruyen.
+  const flowsByLot = new Map<string, DatedFlow[]>();
+  const firstTradeDate = new Map<string, string>();
+  for (const t of sortedTrades) {
+    const key = lotKey(t.ticker, t.species);
+    if (!firstTradeDate.has(key)) firstTradeDate.set(key, t.date);
+  }
+  const flowsOf = (key: string, bond: BondValuation["bond"]): DatedFlow[] => {
+    let flows = flowsByLot.get(key);
+    if (!flows) {
+      const since = firstTradeDate.get(key);
+      flows = (since === undefined ? bond.cashflows : bondFlowsSince(bond, since))
+        .filter((cf) => !!cf.date && (since === undefined || cf.date >= since))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      flowsByLot.set(key, flows);
+    }
+    return flows;
+  };
 
   /**
    * Acredita los flujos del lote cuya fecha de registro ya quedó fijada, liquidados con
@@ -402,12 +434,10 @@ export function computePortfolioLedgerAnalytics(params: {
     if (!val) return;
     const bond = val.bond;
     const lotMoves = movesByTicker.get(lot.ticker)?.get(lot.species) ?? [];
-    const cfs = [...bond.cashflows]
-      .filter((cf) => !!cf.date)
-      .sort((a, b) => a.date.localeCompare(b.date));
+    const cfs = flowsOf(key, bond);
 
-    // El catálogo arranca en su fecha de corte: el residual inicial es la suma de
-    // las amortizaciones listadas (no 100), en la unidad contractual del bono.
+    // El residual inicial es la suma de las amortizaciones desde la primera compra (no 100),
+    // en la unidad contractual del bono.
     const listedResidual = cfs.reduce((a, cf) => a + contractualAmortUnits(bond, cf), 0);
     const rawRes = bond.residualPct;
     const fallbackResidual =
@@ -429,7 +459,9 @@ export function computePortfolioLedgerAnalytics(params: {
       const heldVN = lotNominalsAtRecord(lotMoves, recordDate);
       if (!(heldVN > 0)) continue;
 
-      const res = resolveRealizedCashflow(bond, cf, indexHistory);
+      const res = cf.isUnknown
+        ? ({ ok: false, reason: "Pago anterior al catálogo, sin el monto" } as const)
+        : resolveRealizedCashflow(bond, cf, indexHistory);
       if (!res.ok) {
         pendingIndexCashflows.push({
           date: cf.date,
@@ -452,6 +484,8 @@ export function computePortfolioLedgerAnalytics(params: {
 
       collectedCouponsArs += toArs(couponAmt);
       collectedCouponsUsd += toUsd(couponAmt);
+      lot.couponsArs += toArs(couponAmt);
+      lot.couponsUsd += toUsd(couponAmt);
       collectedAmortArs += toArs(amortAmt);
       collectedAmortUsd += toUsd(amortAmt);
 
@@ -465,6 +499,8 @@ export function computePortfolioLedgerAnalytics(params: {
         const costRemovedUsd = lot.openCostUsd * frac;
         realizedPnlArs += toArs(amortAmt) - costRemovedArs;
         realizedPnlUsd += toUsd(amortAmt) - costRemovedUsd;
+        lot.realizedArs += toArs(amortAmt) - costRemovedArs;
+        lot.realizedUsd += toUsd(amortAmt) - costRemovedUsd;
         lot.openCostArs = Math.max(0, lot.openCostArs - costRemovedArs);
         lot.openCostUsd = Math.max(0, lot.openCostUsd - costRemovedUsd);
       }
@@ -472,6 +508,7 @@ export function computePortfolioLedgerAnalytics(params: {
       collectedCashflows.push({
         date: cf.date,
         ticker: lot.ticker,
+        species: lot.species,
         currency: flow.currency,
         nominalHeld: heldVN,
         couponAmount: couponAmt,
@@ -527,6 +564,7 @@ export function computePortfolioLedgerAnalytics(params: {
         firstBuyDate: null,
         isFromTrades: true,
         id: tr.id,
+        ...NO_RESULT,
       };
       lots.set(key, lot);
     }
@@ -540,6 +578,8 @@ export function computePortfolioLedgerAnalytics(params: {
       lot.openCostUsd += grossUsd + feeUsd;
       investedArs += grossArs + feeArs;
       investedUsd += grossUsd + feeUsd;
+      lot.investedArs += grossArs + feeArs;
+      lot.investedUsd += grossUsd + feeUsd;
       if (!lot.firstBuyDate || tr.date < lot.firstBuyDate) {
         lot.firstBuyDate = tr.date;
       }
@@ -562,6 +602,8 @@ export function computePortfolioLedgerAnalytics(params: {
 
       realizedPnlArs += netProceedsArs - costRemovedArs;
       realizedPnlUsd += netProceedsUsd - costRemovedUsd;
+      lot.realizedArs += netProceedsArs - costRemovedArs;
+      lot.realizedUsd += netProceedsUsd - costRemovedUsd;
       lot.openVN = Math.max(0, lot.openVN - sellVN);
       lot.openCostArs = Math.max(0, lot.openCostArs - costRemovedArs);
       lot.openCostUsd = Math.max(0, lot.openCostUsd - costRemovedUsd);
@@ -598,6 +640,9 @@ export function computePortfolioLedgerAnalytics(params: {
       firstBuyDate: null,
       isFromTrades: false,
       id: pos.id,
+      ...NO_RESULT,
+      investedArs: costArs,
+      investedUsd: costUsd,
     });
   }
 
@@ -816,8 +861,28 @@ export function computePortfolioLedgerAnalytics(params: {
   const totalPnlArs = unrealizedPnlArs + realizedPnlArs + collectedCouponsArs;
   const totalPnlUsd = unrealizedPnlUsd + realizedPnlUsd + collectedCouponsUsd;
 
+  const lotResults: PortfolioLotResult[] = Array.from(lots.values()).flatMap((lot) => {
+    const bond = valByTicker.get(lot.ticker)?.bond;
+    if (!bond) return [];
+    return {
+      ticker: lot.ticker,
+      species: lot.species,
+      bondName: bond.name,
+      familyLabel: familyInfo(bond.type, bond.subType).label,
+      isOpen: lot.openVN > 0,
+      isFromTrades: lot.isFromTrades,
+      investedArs: lot.investedArs,
+      investedUsd: lot.investedUsd,
+      realizedArs: lot.realizedArs,
+      realizedUsd: lot.realizedUsd,
+      couponsArs: lot.couponsArs,
+      couponsUsd: lot.couponsUsd,
+    };
+  });
+
   return {
     holdings,
+    lotResults,
     totalValueArs,
     totalValueUsd,
     openCostArs,
