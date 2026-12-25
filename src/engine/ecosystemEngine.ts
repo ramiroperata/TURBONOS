@@ -101,7 +101,7 @@ export function computeSovereignUstSpreads(
 }
 
 /** Flujos que cobra quien liquida en `settlementDate` (excluye los ex-cupón, como dcfEngine) y su capital. */
-function buildCorporateFlows(
+export function buildCorporateFlows(
   item: CorporateBondItem,
   settlementDate: string
 ): {
@@ -136,7 +136,12 @@ function evalCurveAt(curve: CurveFitResult | undefined, x: number): number | nul
 }
 
 /** Spread bid-ask máximo para tomar el punto medio de una ON; por encima manda el último operado. */
-const CORPORATE_MAX_BOOK_SPREAD = 0.035;
+export const CORPORATE_MAX_BOOK_SPREAD = 0.035;
+
+/** El precio es c/100 VN originales: una ON que ya amortizó cotiza sobre su residual. */
+export function isPlausibleCorporatePrice(price: number, residual: number): boolean {
+  return residual > 0 && price > residual * 0.2 && price < residual * 1.6;
+}
 
 export function computeCorporateBondsRows(params: {
   catalog: CorporateBondItem[];
@@ -215,8 +220,7 @@ export function computeCorporateBondsRows(params: {
       let spreadVsSovereignNyBps: number | null = null;
 
       const { flows, residual } = buildCorporateFlows(item, settlementDate);
-      // El precio es c/100 VN originales: una ON que ya amortizó cotiza sobre su residual.
-      if (price !== null && residual > 0 && price > residual * 0.2 && price < residual * 1.6) {
+      if (price !== null && isPlausibleCorporatePrice(price, residual)) {
         impliedTirTeaPct = computeImpliedTEA(flows, price);
         if (impliedTirTeaPct !== null) {
           impliedTirSaPct = teaToSemiannualYield(impliedTirTeaPct);

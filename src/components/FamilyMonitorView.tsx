@@ -27,6 +27,7 @@ import type {
   ArsYieldMetric,
   BondValuation,
   CorporateBondRow,
+  CorporatePurchase,
   CrossCurveAnalytics,
   DiscountTermStructureSummary,
   ExecutionCostConfig,
@@ -39,6 +40,8 @@ import type {
   UsdYieldConvention,
   UstCurve,
 } from "@/types/turbonos";
+import { PurchaseYieldCell } from "./CorporatePurchase";
+import { CostProfileSelector } from "./CostProfileSelector";
 import { YieldToWorstCell } from "./YieldToWorst";
 import { oneWayCostBps } from "@/engine/executionEngine";
 import { atPutHorizon, putHorizonNote } from "@/engine/putHorizon";
@@ -91,10 +94,13 @@ interface FamilyMonitorViewProps {
   /** Z-spread sobre la curva UST cero cupón, en pb. */
   zSpreads?: Record<string, number>;
   corporateRows?: CorporateBondRow[];
+  /** Rendimiento de compra de cada ON, por ticker del catálogo. */
+  corporatePurchases?: Record<string, CorporatePurchase>;
   /** ONs vencidas o rescatadas: se listan aparte, fuera de la tabla y del gráfico. */
   retiredCorporates?: RetiredCorporateBond[];
   historyData?: HistoryApiResponse | null;
   executionCosts?: ExecutionCostConfig;
+  onChangeExecutionCosts?: (next: ExecutionCostConfig) => void;
   /** Canje CCL/MEP en % (para avisar cuando se compara en MEP con canje alto). */
   canjePct?: number | null;
   /** Curva de descuento en pesos para superponer en LECAP/BONCAP (solo market_curve). */
@@ -156,9 +162,11 @@ export function FamilyMonitorView({
   ustSpreads,
   zSpreads,
   corporateRows,
+  corporatePurchases,
   retiredCorporates = [],
   historyData,
   executionCosts,
+  onChangeExecutionCosts,
   canjePct = null,
   arsDiscountCurve,
   getGlobalForwards,
@@ -388,6 +396,9 @@ export function FamilyMonitorView({
                     Semestral
                   </button>
                 </div>
+                {executionCosts && onChangeExecutionCosts && (
+                  <CostProfileSelector costs={executionCosts} onChange={onChangeExecutionCosts} idPrefix="corporate-table-cost" />
+                )}
               </>
             )}
           </div>
@@ -448,7 +459,7 @@ export function FamilyMonitorView({
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[47.5rem] border-collapse text-left text-xs">
+                <table className="w-full min-w-[58rem] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                       <th className="py-2 pl-2 pr-2">Ticker</th>
@@ -462,6 +473,12 @@ export function FamilyMonitorView({
                         title="La menor entre la TIR a vencimiento y la de cada rescate que el emisor puede ejercer"
                       >
                         Peor TIR
+                      </th>
+                      <th className="px-1.5 py-2 text-right" title="TIR y peor TIR comprando la especie D a la punta vendedora, con comisión">
+                        Compra MEP
+                      </th>
+                      <th className="px-1.5 py-2 text-right" title="TIR y peor TIR comprando la especie C a la punta vendedora, con comisión">
+                        Compra cable
                       </th>
                       <th className="px-1.5 py-2 text-right">MD</th>
                       <th className="px-1.5 py-2 text-right">vs UST</th>
@@ -506,10 +523,16 @@ export function FamilyMonitorView({
                           <td className="px-1.5 py-2 text-right">
                             <YieldToWorstCell row={r} convention={usdYieldConvention} />
                           </td>
+                          <td className="px-1.5 py-2 text-right">
+                            <PurchaseYieldCell side={corporatePurchases?.[r.item.ticker]?.mep} convention={usdYieldConvention} />
+                          </td>
+                          <td className="px-1.5 py-2 text-right">
+                            <PurchaseYieldCell side={corporatePurchases?.[r.item.ticker]?.cable} convention={usdYieldConvention} />
+                          </td>
                           <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">
                             {r.modifiedDuration !== null ? formatNumberAR(r.modifiedDuration, 2) : "—"}
                           </td>
-                          <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">
+                          <td className="whitespace-nowrap px-1.5 py-2 text-right text-[var(--ink-secondary)]">
                             {r.spreadOverUstBps !== null ? `${r.spreadOverUstBps > 0 ? "+" : ""}${r.spreadOverUstBps} pb` : "—"}
                           </td>
                           <td className="px-2 py-2 text-right text-[var(--ink-muted)]">

@@ -1,11 +1,11 @@
 import { computeCallScenarios, DEFAULT_CALL_NOTICE_BDAYS, MIN_DAYS_TO_ANNUALIZE } from "@/engine/yieldToWorstEngine";
 import { formatDateAR, formatPct } from "@/lib/format";
-import type { CorporateBondRow, UsdYieldConvention, YieldToWorst } from "@/types/turbonos";
+import type { CorporateBondItem, CorporateBondRow, UsdYieldConvention, YieldToWorst } from "@/types/turbonos";
 
 const signed = (pct: number) => `${pct > 0 ? "+" : ""}${formatPct(pct, 2)}`;
 
 /** Anualizado si el plazo lo admite; en rescates a pocos días, el resultado directo. */
-function yieldText(s: YieldToWorst, convention: UsdYieldConvention): string {
+export function yieldText(s: YieldToWorst, convention: UsdYieldConvention): string {
   const annual = convention === "sa" ? s.saPct : s.teaPct;
   if (annual === null || (s.kind === "CALL" && s.daysToDate < MIN_DAYS_TO_ANNUALIZE)) {
     return `${signed(s.directReturnPct)} directo`;
@@ -15,7 +15,18 @@ function yieldText(s: YieldToWorst, convention: UsdYieldConvention): string {
 
 export function YieldToWorstCell({ row, convention }: { row: CorporateBondRow; convention: UsdYieldConvention }) {
   if (row.impliedTirTeaPct === null) return <>—</>;
-  const worst = row.yieldToWorst;
+  return <WorstYield item={row.item} worst={row.yieldToWorst} convention={convention} />;
+}
+
+export function WorstYield({
+  item,
+  worst,
+  convention,
+}: {
+  item: CorporateBondItem;
+  worst: YieldToWorst | null;
+  convention: UsdYieldConvention;
+}) {
   if (!worst) {
     return (
       <span className="font-sans text-[0.625rem] text-[var(--ink-muted)]" title="No pudimos leer la cláusula de rescate de esta ON: puede ser rescatable.">
@@ -28,7 +39,7 @@ export function YieldToWorstCell({ row, convention }: { row: CorporateBondRow; c
       <span
         className="text-[var(--ink-muted)]"
         title={
-          row.item.callTerms?.steps.length === 0
+          item.callTerms?.steps.length === 0
             ? "El emisor no puede rescatarla a su opción."
             : "Ningún rescate rinde menos que llegar al vencimiento."
         }

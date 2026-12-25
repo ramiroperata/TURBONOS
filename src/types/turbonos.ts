@@ -1509,6 +1509,26 @@ export interface CorporateBondRow {
   spreadVsSovereignNyBps: number | null;
 }
 
+/** Compra de una ON a la punta vendedora, en una especie. */
+export interface CorporatePurchaseSide {
+  ticker: string | null;
+  ask: number | null;
+  /** Precio de venta más comisión, IVA y derechos de mercado. */
+  paidPrice: number | null;
+  teaPct: number | null;
+  saPct: number | null;
+  /** null sin TIR o con la cláusula de rescate sin verificar. */
+  yieldToWorst: YieldToWorst | null;
+  /** Por qué no hay TIR de compra; null si la hay. */
+  missing: "NO_SPECIES" | "NO_QUOTE" | "NO_ASK" | "NOT_COMPUTABLE" | null;
+  warning: string | null;
+}
+
+export interface CorporatePurchase {
+  mep: CorporatePurchaseSide;
+  cable: CorporatePurchaseSide;
+}
+
 export interface CaucionRates {
   d1Tna: number | null;
   d7Tna: number | null;
