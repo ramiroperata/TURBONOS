@@ -6,7 +6,7 @@ import { formatDateAR, formatMonthLabel } from "@/lib/format";
 import { CREDIT_METADATA, ISSUER_CREDITS, formatIndicator, indicator, type IndicatorKey } from "./issuerCredits";
 
 const COLUMNS = (
-  ["debt", "netDebt", "debtToEbitda", "netDebtToEbitda", "liquidityToShortDebt", "shortDebtPct", "equityToAssetsPct"] as const
+  ["ebitda", "debt", "netDebt", "debtToEbitda", "netDebtToEbitda", "ebitdaToFinanceCosts", "liquidityToShortDebt", "shortDebtPct", "liabilitiesToEquity"] as const
 ).map(indicator);
 
 type Sort = { key: IndicatorKey | "name"; desc: boolean };
@@ -37,7 +37,7 @@ export function IssuersTable({ onOpenIssuer }: { onOpenIssuer: (name: string) =>
       <button
         type="button"
         onClick={() => setSort((s) => ({ key, desc: s.key === key ? !s.desc : key !== "name" }))}
-        className="cursor-pointer uppercase tracking-wider hover:text-[var(--ink-primary)]"
+        className={`cursor-pointer uppercase tracking-wider hover:text-[var(--ink-primary)] ${key === "name" ? "text-left" : "text-right"}`}
       >
         {label}
         {sort.key === key && (sort.desc ? " ↓" : " ↑")}
@@ -48,7 +48,7 @@ export function IssuersTable({ onOpenIssuer }: { onOpenIssuer: (name: string) =>
   return (
     <div className="space-y-3 p-4">
       <div className="overflow-x-auto">
-        <table id="issuers-table" className="w-full min-w-[56rem] border-collapse text-left text-xs">
+        <table id="issuers-table" className="w-full min-w-[60rem] border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold text-[var(--ink-muted)]">
               {header("name", "Emisor")}
@@ -80,7 +80,7 @@ export function IssuersTable({ onOpenIssuer }: { onOpenIssuer: (name: string) =>
                     return (
                       <td
                         key={c.key}
-                        title={empty && c.key.endsWith("Ebitda") ? (gap ?? undefined) : undefined}
+                        title={empty && c.key.toLowerCase().includes("ebitda") ? (gap ?? undefined) : undefined}
                         className={`whitespace-nowrap px-1.5 py-2 text-right ${
                           empty ? "font-sans text-[0.6875rem] text-[var(--ink-muted)]" : "text-[var(--ink-primary)]"
                         }`}

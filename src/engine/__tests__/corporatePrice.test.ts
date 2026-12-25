@@ -133,3 +133,20 @@ describe("MEP y cable no se mezclan", () => {
     expect(value("ars", onlyCable, "ccl")).toMatchObject({ pricePer100: 159_000, currency: "ARS" });
   });
 });
+
+describe("current yield", () => {
+  it("es el mismo en la tabla y en la calculadora, y un primer cupón largo cuenta por lo que dura", () => {
+    const raw = byTicker(...catalog.map((c) => quote(c.tickerMEP!, 99.5, 100.5, 100)));
+    const { quotes, valuations, find } = market(raw, "mep");
+    let checked = 0;
+    for (const valuation of valuations) {
+      if (valuation.currentYieldPct === null) continue;
+      const context = buildCalculatorContext({ valuation, species: "mep", quotes, liveFx, rem, globalScenario });
+      expect((context.annualizedNextCoupon! / valuation.marketPrice!) * 100, valuation.bond.ticker).toBeCloseTo(valuation.currentYieldPct, 8);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(50);
+    // YM43O paga 5,5% anual; su primer cupón junta nueve meses.
+    expect(find("YM43O").valuation.currentYieldPct).toBeCloseTo(5.5, 1);
+  });
+});

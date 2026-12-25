@@ -139,6 +139,7 @@ describe("computeYieldAtPrice via simulateBondSwitch (CER MD inversion)", () => 
       cleanPrice: mid,
       parityPct: 100,
       currentYieldPct: 2,
+    couponsPerYear: 2,
       edgeBps: 0,
       edgePerDuration: 0,
       bidDepthMoney: null,

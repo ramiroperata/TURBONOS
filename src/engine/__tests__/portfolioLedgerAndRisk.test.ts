@@ -83,6 +83,7 @@ function makeVal(params: {
     cleanPrice: params.price,
     parityPct: 70,
     currentYieldPct: 5,
+    couponsPerYear: 2,
     edgeBps: 0,
     edgePerDuration: 0,
     bidDepthMoney: null,

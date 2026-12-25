@@ -102,8 +102,6 @@ export function CorporateBondDrawer({
   const { bond, technicalValue } = valuation;
   const lag = resolveRecordDateLag(bond);
   const tir = usdYieldConvention === "sa" ? row.impliedTirSaPct : row.impliedTirTeaPct;
-  const parity =
-    row.price !== null && technicalValue !== null && technicalValue > 0 ? (row.price / technicalValue) * 100 : null;
 
   const flows = bond.cashflows.map((cf) => {
     const { adjustedPaymentDate, recordDate } = computeFlowRecordDates(cf.date, bond);
@@ -175,8 +173,9 @@ export function CorporateBondDrawer({
               <Stat label="Compra / Venta" value={`${formatNumberAR(row.bid, 2)} / ${formatNumberAR(row.ask, 2)}`} />
               <Stat label={`${usdYieldLabel(usdYieldConvention)} a ese precio`} value={formatPct(tir, 2)} />
               <Stat label="Duration mod." value={row.modifiedDuration === null ? "—" : `${formatNumberAR(row.modifiedDuration, 2)} años`} />
-              <Stat label="Paridad" value={formatPct(parity, 2)} />
+              <Stat label="Paridad" value={formatPct(valuation.parityPct, 2)} />
               <Stat label="Valor técnico" value={formatMoney(technicalValue, "USD")} />
+              <Stat label="Current yield" value={formatPct(valuation.currentYieldPct, 2)} />
               <Stat label="Interés corrido" value={formatMoney(valuation.accruedInterest, "USD")} />
               <Stat label="Operado (M ARS)" value={formatNumberAR(row.volumeArsM, 1)} />
             </dl>

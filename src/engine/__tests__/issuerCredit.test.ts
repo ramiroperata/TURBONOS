@@ -154,3 +154,12 @@ describe("poca caja y poco patrimonio", () => {
     expect(check({ cash: 1, investments: 0, equity: 50 }, { ...ISSUER, isBank: true })).toBeNull();
   });
 });
+
+describe("endeudamiento", () => {
+  it("es pasivo sobre patrimonio, y sin patrimonio positivo no se calcula", () => {
+    const latest = (equity: number) => buildIssuerCredit(ISSUER, [filing("2026-09-30", { assets: 1000, equity })], {}).latest!;
+    expect(latest(400).liabilitiesToEquity).toBeCloseTo(1.5, 10);
+    expect(latest(0).liabilitiesToEquity).toBeNull();
+    expect(latest(-50).liabilitiesToEquity).toBeNull();
+  });
+});

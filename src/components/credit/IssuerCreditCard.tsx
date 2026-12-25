@@ -1,15 +1,19 @@
 "use client";
 
+import { ebitdaGapReason } from "@/engine/issuerCredit";
 import { formatDateAR } from "@/lib/format";
 import { findIssuerCredit, formatIndicator, indicator } from "./issuerCredits";
 
-const SHOWN = (["debtToEbitda", "netDebtToEbitda", "liquidityToShortDebt", "shortDebtPct"] as const).map(indicator);
-const SHOWN_BANK = (["liquidity", "equityToAssetsPct"] as const).map(indicator);
+const SHOWN = (
+  ["ebitda", "netDebt", "netDebtToEbitda", "ebitdaToFinanceCosts", "liabilitiesToEquity", "debtToEbitda", "liquidityToShortDebt", "shortDebtPct"] as const
+).map(indicator);
+const SHOWN_BANK = (["liquidity", "equityToAssetsPct", "liabilitiesToEquity"] as const).map(indicator);
 
 /** Resumen del emisor dentro del detalle de una ON. */
 export function IssuerCreditCard({ issuerName, onOpen }: { issuerName: string; onOpen: () => void }) {
   const credit = findIssuerCredit(issuerName);
   if (!credit?.latest) return null;
+  const gap = credit.issuer.isBank ? null : ebitdaGapReason(credit);
   return (
     <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -34,6 +38,7 @@ export function IssuerCreditCard({ issuerName, onOpen }: { issuerName: string; o
           </div>
         ))}
       </dl>
+      {gap && <p className="mt-3 text-[0.6875rem] text-[var(--ink-muted)]">Sin EBITDA de 12 meses: {gap}</p>}
     </section>
   );
 }

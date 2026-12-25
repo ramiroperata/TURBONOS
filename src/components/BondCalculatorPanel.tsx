@@ -1010,7 +1010,7 @@ function BondCalculatorInner({
             )}
             {snapshot.currentYieldPct !== null && (
               <span>
-                CY:{" "}
+                Current yield:{" "}
                 <strong className="text-[var(--ink-secondary)]">
                   {formatPct(snapshot.currentYieldPct, 2)}
                 </strong>
