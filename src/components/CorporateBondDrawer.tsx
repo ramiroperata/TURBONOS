@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect } from "react";
 import { X } from "lucide-react";
 import { computeFlowRecordDates, resolveRecordDateLag } from "@/engine/couponCutEngine";
@@ -23,6 +24,8 @@ import { CouponCutBadge, CouponCutCard } from "./CouponCut";
 import { UstCurveNote } from "./UstCurveNote";
 import { CallScenariosCard } from "./YieldToWorst";
 
+const IssuerCreditCard = dynamic(() => import("./credit/IssuerCreditCard").then((m) => m.IssuerCreditCard), { ssr: false });
+
 interface CorporateBondDrawerProps {
   row: CorporateBondRow;
   valuation: BondValuation;
@@ -37,6 +40,7 @@ interface CorporateBondDrawerProps {
   onChangeUsdYieldConvention: (conv: UsdYieldConvention) => void;
   valuationDateISO: string;
   onSelectBond: (ticker: string) => void;
+  onOpenIssuer: (issuerName: string) => void;
   onClose: () => void;
 }
 
@@ -68,6 +72,7 @@ export function CorporateBondDrawer({
   onChangeUsdYieldConvention,
   valuationDateISO,
   onSelectBond,
+  onOpenIssuer,
   onClose,
 }: CorporateBondDrawerProps) {
   useEffect(() => {
@@ -163,6 +168,8 @@ export function CorporateBondDrawer({
             settlementDate={getSettlementDateTPlus1(valuationDateISO)}
             convention={usdYieldConvention}
           />
+
+          <IssuerCreditCard issuerName={item.issuer} onOpen={() => onOpenIssuer(item.issuer)} />
 
           <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4">
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">

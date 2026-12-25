@@ -126,7 +126,8 @@ function textReader(file: Buffer): (part: string) => string | null {
   const directory = readZipDirectory(file);
   return (part) => {
     const entry = directory.get(part);
-    return entry ? inflateEntry(file.subarray(entry.offset), entry).toString("utf8") : null;
+    // Algunos programas (el de la CNV, por ejemplo) escriben las etiquetas con prefijo: <x:row> es <row>.
+    return entry ? inflateEntry(file.subarray(entry.offset), entry).toString("utf8").replace(/<(\/?)x:/g, "<$1") : null;
   };
 }
 

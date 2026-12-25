@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { ArrowRight, Star } from "lucide-react";
 import {
@@ -60,6 +61,12 @@ import { UsdBasisToggle } from "./UsdBasisToggle";
 import { HEATMAP_SUBTITLE, YieldHeatmap } from "./YieldHeatmap";
 import { buildFamilyCurveRows, getCurveFamilyMeta } from "@/engine/curveSimulator";
 
+/** Los balances se bajan recién al abrir "Emisores". */
+const IssuersTable = dynamic(() => import("./credit/IssuersTable").then((m) => m.IssuersTable), {
+  ssr: false,
+  loading: () => <p className="p-4 text-xs text-[var(--ink-muted)]">Cargando balances…</p>,
+});
+
 interface FamilyMonitorViewProps {
   family: FamilyKey;
   /** Sección abierta en Soberanos. */
@@ -95,6 +102,7 @@ interface FamilyMonitorViewProps {
   /** De la curva de mercado, aunque el escenario descuente con tasa fija o Fisher. */
   getGlobalForwards?: () => GlobalForwards;
   onOpenAuctions?: () => void;
+  onOpenIssuer: (issuerName: string) => void;
   onSelectBond: (ticker: string) => void;
 }
 
@@ -155,12 +163,14 @@ export function FamilyMonitorView({
   arsDiscountCurve,
   getGlobalForwards,
   onOpenAuctions,
+  onOpenIssuer,
   onSelectBond,
 }: FamilyMonitorViewProps) {
   const [cerMode, setCerMode] = useState<"curve" | "vs_fixed">("curve");
   const [dlMode, setDlMode] = useState<"curve" | "vs_fixed">("curve");
   const [floatingMode, setFloatingMode] = useState<"curve" | "margin">("margin");
   const [provMode, setProvMode] = useState<"ars" | "mep">("ars");
+  const [corporateMode, setCorporateMode] = useState<"bonds" | "issuers">("bonds");
 
   const defaultCostPerLegPct = executionCosts
     ? oneWayCostBps(executionCosts) / 100
@@ -299,201 +309,236 @@ export function FamilyMonitorView({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
           <div>
             <h2 className="text-sm font-bold text-[var(--ink-primary)]">Obligaciones Negociables (ONs)</h2>
-            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{headline}</p>
-            <UstCurveNote ust={ust} />
+            {corporateMode === "bonds" ? (
+              <>
+                <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{headline}</p>
+                <UstCurveNote ust={ust} />
+              </>
+            ) : (
+              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Quién emite: deuda, caja y resultados según el último balance</p>
+            )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div
               className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
               role="group"
-              aria-label="Base de dólar para ONs"
+              aria-label="Qué mostrar de las ONs"
             >
-              <button
-                type="button"
-                aria-pressed={usdPriceBasis === "mep"}
-                title="Dólar MEP (especies D)"
-                onClick={() => onChangeUsdPriceBasis("mep")}
-                className={`rounded-md px-2.5 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                  usdPriceBasis === "mep" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
-                }`}
-              >
-                MEP
-              </button>
-              <button
-                type="button"
-                aria-pressed={usdPriceBasis === "ccl"}
-                title="Dólar CCL / Cable (especies C)"
-                onClick={() => onChangeUsdPriceBasis("ccl")}
-                className={`rounded-md px-2.5 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                  usdPriceBasis === "ccl" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
-                }`}
-              >
-                CCL
-              </button>
+              {(["bonds", "issuers"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={corporateMode === mode}
+                  onClick={() => setCorporateMode(mode)}
+                  className={`rounded-md px-2.5 py-1 text-[0.6875rem] font-semibold cursor-pointer ${
+                    corporateMode === mode ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
+                  }`}
+                >
+                  {mode === "bonds" ? "ONs" : "Emisores"}
+                </button>
+              ))}
             </div>
-            <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => onChangeUsdYieldConvention("tea")}
-                className={`rounded-md px-2 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                  usdYieldConvention === "tea" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
-                }`}
-              >
-                TEA
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeUsdYieldConvention("sa")}
-                className={`rounded-md px-2 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                  usdYieldConvention === "sa" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
-                }`}
-              >
-                Semestral
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-4 p-4">
-          <div className="h-[16.25rem]">
-            {scatterData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <ScatterChart margin={{ top: 10, right: 16, left: -7, bottom: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border-hairline)" />
-                  <XAxis
-                    type="number"
-                    dataKey="x"
-                    name="MD"
-                    tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
-                    tickFormatter={(v: number) => `${formatNumberAR(v, 1)}a`}
-                  />
-                  <YAxis
-                    type="number"
-                    dataKey="y"
-                    name="TIR"
-                    tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
-                    tickFormatter={(v: number) => `${formatNumberAR(v, 1)}%`}
-                  />
-                  <Tooltip
-                    content={({ active, payload }) => {
-                      if (!active || !payload || payload.length === 0) return null;
-                      const d = payload[0].payload as (typeof scatterData)[number];
-                      return (
-                        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums">
-                          <div className="font-bold text-[var(--ink-primary)]">{d.ticker} · {d.issuer}</div>
-                          <div>MD {formatNumberAR(d.x, 2)}a · TIR {formatPct(d.y, 2)}</div>
-                          {d.ust !== null && <div className="text-[var(--ink-muted)]">vs UST {d.ust > 0 ? "+" : ""}{d.ust} pb</div>}
-                        </div>
-                      );
-                    }}
-                  />
-                  <Scatter
-                    name="ONs"
-                    data={scatterData}
-                    fill="var(--brand-accent)"
-                    isAnimationActive={false}
-                    cursor="pointer"
-                    onClick={(_, index) => onSelectBond(scatterData[index].baseTicker)}
-                  />
-                </ScatterChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] text-xs text-[var(--ink-muted)]">
-                Sin cotizaciones en vivo de ONs.
-              </div>
+            {corporateMode === "bonds" && (
+              <>
+                <div
+                  className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
+                  role="group"
+                  aria-label="Base de dólar para ONs"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={usdPriceBasis === "mep"}
+                    title="Dólar MEP (especies D)"
+                    onClick={() => onChangeUsdPriceBasis("mep")}
+                    className={`rounded-md px-2.5 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
+                      usdPriceBasis === "mep" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
+                    }`}
+                  >
+                    MEP
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={usdPriceBasis === "ccl"}
+                    title="Dólar CCL / Cable (especies C)"
+                    onClick={() => onChangeUsdPriceBasis("ccl")}
+                    className={`rounded-md px-2.5 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
+                      usdPriceBasis === "ccl" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
+                    }`}
+                  >
+                    CCL
+                  </button>
+                </div>
+                <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => onChangeUsdYieldConvention("tea")}
+                    className={`rounded-md px-2 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
+                      usdYieldConvention === "tea" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
+                    }`}
+                  >
+                    TEA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeUsdYieldConvention("sa")}
+                    className={`rounded-md px-2 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
+                      usdYieldConvention === "sa" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
+                    }`}
+                  >
+                    Semestral
+                  </button>
+                </div>
+              </>
             )}
           </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[47.5rem] border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  <th className="py-2 pl-2 pr-2">Ticker</th>
-                  <th className="px-2 py-2">Emisor</th>
-                  <th className="px-1.5 py-2 text-center">Ley</th>
-                  <th className="px-1.5 py-2 text-right">Cupón</th>
-                  <th className="px-1.5 py-2 text-right">Precio</th>
-                  <th className="px-1.5 py-2 text-right">TIR</th>
-                  <th
-                    className="px-1.5 py-2 text-right"
-                    title="La menor entre la TIR a vencimiento y la de cada rescate que el emisor puede ejercer"
-                  >
-                    Peor TIR
-                  </th>
-                  <th className="px-1.5 py-2 text-right">MD</th>
-                  <th className="px-1.5 py-2 text-right">vs UST</th>
-                  <th className="px-2 py-2 text-right">Op. (M)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
-                {rows.map((r) => {
-                  const tir = usdYieldConvention === "sa" ? r.impliedTirSaPct : r.impliedTirTeaPct;
-                  return (
-                    <tr
-                      key={r.item.ticker}
-                      onClick={() => onSelectBond(r.item.ticker)}
-                      className="cursor-pointer hover:bg-[var(--surface-hover)]"
-                    >
-                      <td className="py-2 pl-2 pr-2 font-bold text-[var(--ink-primary)]">
-                        <button type="button" aria-label={`Ver detalle de ${r.displayTicker}`} className="cursor-pointer hover:underline">
-                          {r.displayTicker}
-                        </button>
-                      </td>
-                      <td className="px-2 py-2 font-sans text-[var(--ink-secondary)]">
-                        <div>{r.item.issuer}</div>
-                        <div className="text-[0.625rem] text-[var(--ink-muted)]">{r.item.sector}</div>
-                      </td>
-                      <td className="px-1.5 py-2 text-center">
-                        <span className="whitespace-nowrap rounded bg-[var(--surface-muted)] px-1 py-0.5 text-[0.625rem] font-semibold text-[var(--ink-secondary)]">
-                          {r.item.law === "NY" ? "Ley NY" : "Ley AR"}
-                        </span>
-                      </td>
-                      <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">{formatPct(r.item.couponTnaPct, 2)}</td>
-                      <td className="px-1.5 py-2 text-right font-semibold text-[var(--ink-primary)]">
-                        {r.price !== null ? formatMoney(r.price, "USD") : "—"}
-                        {r.price !== null && r.priceWarning && (
-                          <span title={r.priceWarning} aria-label={r.priceWarning} className="ml-1 text-[var(--signal-warn)]">
-                            ≈
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-1.5 py-2 text-right font-bold text-[var(--brand-accent)]">
-                        {tir !== null ? formatPct(tir, 2) : "—"}
-                      </td>
-                      <td className="px-1.5 py-2 text-right">
-                        <YieldToWorstCell row={r} convention={usdYieldConvention} />
-                      </td>
-                      <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">
-                        {r.modifiedDuration !== null ? formatNumberAR(r.modifiedDuration, 2) : "—"}
-                      </td>
-                      <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">
-                        {r.spreadOverUstBps !== null ? `${r.spreadOverUstBps > 0 ? "+" : ""}${r.spreadOverUstBps} pb` : "—"}
-                      </td>
-                      <td className="px-2 py-2 text-right text-[var(--ink-muted)]">
-                        {r.volumeArsM !== null ? formatNumberAR(r.volumeArsM, 1) : "—"}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
         </div>
-        {retiredCorporates.length > 0 && (
-          <details id="retired-corporates" className="border-t border-[var(--border-hairline)] px-5 py-3 text-xs">
-            <summary className="cursor-pointer font-semibold text-[var(--ink-secondary)]">
-              Vencidas o rescatadas ({retiredCorporates.length})
-            </summary>
-            <ul className="mt-2 space-y-1 text-[var(--ink-muted)]">
-              {retiredCorporates.map((r) => (
-                <li key={r.ticker}>
-                  <span className="font-mono font-semibold text-[var(--ink-secondary)]">{r.ticker}</span> · {r.issuer} ·{" "}
-                  {r.status === "REDEEMED" ? "rescatada" : "vencida"}{" "}
-                  {r.endedOn.length === 10 ? `el ${formatDateAR(r.endedOn)}` : `en ${formatMonthLabel(r.endedOn)}`} · {r.source}
-                </li>
-              ))}
-            </ul>
-          </details>
+
+        {corporateMode === "issuers" ? (
+          <IssuersTable onOpenIssuer={onOpenIssuer} />
+        ) : (
+          <>
+            <div className="space-y-4 p-4">
+              <div className="h-[16.25rem]">
+                {scatterData.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ScatterChart margin={{ top: 10, right: 16, left: -7, bottom: 8 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border-hairline)" />
+                      <XAxis
+                        type="number"
+                        dataKey="x"
+                        name="MD"
+                        tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+                        tickFormatter={(v: number) => `${formatNumberAR(v, 1)}a`}
+                      />
+                      <YAxis
+                        type="number"
+                        dataKey="y"
+                        name="TIR"
+                        tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+                        tickFormatter={(v: number) => `${formatNumberAR(v, 1)}%`}
+                      />
+                      <Tooltip
+                        content={({ active, payload }) => {
+                          if (!active || !payload || payload.length === 0) return null;
+                          const d = payload[0].payload as (typeof scatterData)[number];
+                          return (
+                            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums">
+                              <div className="font-bold text-[var(--ink-primary)]">{d.ticker} · {d.issuer}</div>
+                              <div>MD {formatNumberAR(d.x, 2)}a · TIR {formatPct(d.y, 2)}</div>
+                              {d.ust !== null && <div className="text-[var(--ink-muted)]">vs UST {d.ust > 0 ? "+" : ""}{d.ust} pb</div>}
+                            </div>
+                          );
+                        }}
+                      />
+                      <Scatter
+                        name="ONs"
+                        data={scatterData}
+                        fill="var(--brand-accent)"
+                        isAnimationActive={false}
+                        cursor="pointer"
+                        onClick={(_, index) => onSelectBond(scatterData[index].baseTicker)}
+                      />
+                    </ScatterChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] text-xs text-[var(--ink-muted)]">
+                    Sin cotizaciones en vivo de ONs.
+                  </div>
+                )}
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[47.5rem] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                      <th className="py-2 pl-2 pr-2">Ticker</th>
+                      <th className="px-2 py-2">Emisor</th>
+                      <th className="px-1.5 py-2 text-center">Ley</th>
+                      <th className="px-1.5 py-2 text-right">Cupón</th>
+                      <th className="px-1.5 py-2 text-right">Precio</th>
+                      <th className="px-1.5 py-2 text-right">TIR</th>
+                      <th
+                        className="px-1.5 py-2 text-right"
+                        title="La menor entre la TIR a vencimiento y la de cada rescate que el emisor puede ejercer"
+                      >
+                        Peor TIR
+                      </th>
+                      <th className="px-1.5 py-2 text-right">MD</th>
+                      <th className="px-1.5 py-2 text-right">vs UST</th>
+                      <th className="px-2 py-2 text-right">Op. (M)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
+                    {rows.map((r) => {
+                      const tir = usdYieldConvention === "sa" ? r.impliedTirSaPct : r.impliedTirTeaPct;
+                      return (
+                        <tr
+                          key={r.item.ticker}
+                          onClick={() => onSelectBond(r.item.ticker)}
+                          className="cursor-pointer hover:bg-[var(--surface-hover)]"
+                        >
+                          <td className="py-2 pl-2 pr-2 font-bold text-[var(--ink-primary)]">
+                            <button type="button" aria-label={`Ver detalle de ${r.displayTicker}`} className="cursor-pointer hover:underline">
+                              {r.displayTicker}
+                            </button>
+                          </td>
+                          <td className="px-2 py-2 font-sans text-[var(--ink-secondary)]">
+                            <div>{r.item.issuer}</div>
+                            <div className="text-[0.625rem] text-[var(--ink-muted)]">{r.item.sector}</div>
+                          </td>
+                          <td className="px-1.5 py-2 text-center">
+                            <span className="whitespace-nowrap rounded bg-[var(--surface-muted)] px-1 py-0.5 text-[0.625rem] font-semibold text-[var(--ink-secondary)]">
+                              {r.item.law === "NY" ? "Ley NY" : "Ley AR"}
+                            </span>
+                          </td>
+                          <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">{formatPct(r.item.couponTnaPct, 2)}</td>
+                          <td className="px-1.5 py-2 text-right font-semibold text-[var(--ink-primary)]">
+                            {r.price !== null ? formatMoney(r.price, "USD") : "—"}
+                            {r.price !== null && r.priceWarning && (
+                              <span title={r.priceWarning} aria-label={r.priceWarning} className="ml-1 text-[var(--signal-warn)]">
+                                ≈
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-1.5 py-2 text-right font-bold text-[var(--brand-accent)]">
+                            {tir !== null ? formatPct(tir, 2) : "—"}
+                          </td>
+                          <td className="px-1.5 py-2 text-right">
+                            <YieldToWorstCell row={r} convention={usdYieldConvention} />
+                          </td>
+                          <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">
+                            {r.modifiedDuration !== null ? formatNumberAR(r.modifiedDuration, 2) : "—"}
+                          </td>
+                          <td className="px-1.5 py-2 text-right text-[var(--ink-secondary)]">
+                            {r.spreadOverUstBps !== null ? `${r.spreadOverUstBps > 0 ? "+" : ""}${r.spreadOverUstBps} pb` : "—"}
+                          </td>
+                          <td className="px-2 py-2 text-right text-[var(--ink-muted)]">
+                            {r.volumeArsM !== null ? formatNumberAR(r.volumeArsM, 1) : "—"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            {retiredCorporates.length > 0 && (
+              <details id="retired-corporates" className="border-t border-[var(--border-hairline)] px-5 py-3 text-xs">
+                <summary className="cursor-pointer font-semibold text-[var(--ink-secondary)]">
+                  Vencidas o rescatadas ({retiredCorporates.length})
+                </summary>
+                <ul className="mt-2 space-y-1 text-[var(--ink-muted)]">
+                  {retiredCorporates.map((r) => (
+                    <li key={r.ticker}>
+                      <span className="font-mono font-semibold text-[var(--ink-secondary)]">{r.ticker}</span> · {r.issuer} ·{" "}
+                      {r.status === "REDEEMED" ? "rescatada" : "vencida"}{" "}
+                      {r.endedOn.length === 10 ? `el ${formatDateAR(r.endedOn)}` : `en ${formatMonthLabel(r.endedOn)}`} · {r.source}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </>
         )}
       </section>
     );
