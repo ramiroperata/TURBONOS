@@ -98,6 +98,7 @@ En un contenedor con proxy, Node necesita `NODE_USE_ENV_PROXY=1` para salir a la
 | En diciembre, y cuando la Fed cambia sus fechas | Cargar en `src/data/calendar/global_events.json` y en `market_days.json` (`fed`, `nyse`) el año que se suma: Fed, BLS, BEA, USDA, Copom y feriados de EE.UU. |
 | Cuando sale una norma de la CNV, el BCRA o BYMA que cambia cómo se opera | Sumarla a `src/data/calendar/regulatory.json`, con el enlace |
 | Cuando la Secretaría de Finanzas publica los datos trimestrales de la deuda, o el BCRA rescata BOPREAL | Actualizar `outstanding_usd.json`: Tesoro, hoja A.1.9; BOPREAL, serie 158 del BCRA. Los títulos en pesos, con `npm run stock:update -- --trimestral` |
+| A mediados de marzo, mayo, agosto y noviembre, cuando vencen los plazos de los balances | `npm run issuers:update`: suma los balances nuevos de los emisores de ONs. Mirar los que avisa como descartados o dudosos. Si el catálogo suma un emisor, darlo de alta en `src/data/credit/issuers.ts` con su CUIT y su moneda funcional: sin eso falla `cnvFilings.test.ts` |
 | Al cambiar una calificación soberana | Actualizar `em_comparables.json` con fuente y fecha |
 
 <!-- BEGIN:nextjs-agent-rules -->

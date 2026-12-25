@@ -180,6 +180,7 @@ const MacroView = dynamic(() => import("./macro/MacroView").then((m) => m.MacroV
 });
 
 const CalendarView = dynamic(() => import("./calendar/CalendarView").then((m) => m.CalendarView), { ssr: false });
+const IssuerDrawer = dynamic(() => import("./credit/IssuerDrawer").then((m) => m.IssuerDrawer), { ssr: false });
 const InsidersView = dynamic(() => import("./InsidersView").then((m) => m.InsidersView), { ssr: false });
 
 interface TurbonosAppProps {
@@ -574,6 +575,7 @@ export function TurbonosApp({
   const [isLoadingQuotes, setIsLoadingQuotes] = useState<boolean>(true);
   const [feedError, setFeedError] = useState<string | null>(null);
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
+  const [openIssuer, setOpenIssuer] = useState<string | null>(null);
 
   const {
     quoteQualityByTicker,
@@ -2187,6 +2189,7 @@ export function TurbonosApp({
               ust={ust}
               ustSpreads={ustSpreads}
               zSpreads={zSpreads}
+              onOpenIssuer={setOpenIssuer}
               corporateRows={corporateRows}
               retiredCorporates={retiredCorporates}
               historyData={liveHistoryData}
@@ -2261,7 +2264,24 @@ export function TurbonosApp({
           onChangeUsdYieldConvention={setUsdYieldConvention}
           valuationDateISO={valuationDateISO}
           onSelectBond={setSelectedTicker}
+          onOpenIssuer={(name) => {
+            setSelectedTicker(null);
+            setOpenIssuer(name);
+          }}
           onClose={() => setSelectedTicker(null)}
+        />
+      )}
+
+      {openIssuer && (
+        <IssuerDrawer
+          issuerName={openIssuer}
+          corporateRows={corporateRows}
+          usdYieldConvention={usdYieldConvention}
+          onSelectBond={(ticker) => {
+            setOpenIssuer(null);
+            setSelectedTicker(ticker);
+          }}
+          onClose={() => setOpenIssuer(null)}
         />
       )}
 

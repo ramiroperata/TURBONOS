@@ -1,0 +1,235 @@
+import { readXlsxSheet, listXlsxSheets } from "@/lib/macro/sources/files/xlsx";
+import type { FilingIssue, IssuerFiling } from "@/engine/issuerCredit";
+
+/**
+ * Lectura de los balances que las emisoras presentan en la CNV: la página pública de cada empresa lista las
+ * presentaciones, y cada balance se baja como planilla con los mismos rubros para todas.
+ * Cada empresa carga los importes a su manera (pesos, miles o millones; con punto o con coma).
+ */
+export const CNV_SITE = "https://www.cnv.gov.ar/SitioWeb";
+export const cnvIssuerUrl = (cuit: string, sinceISO: string) => {
+  const [y, m, d] = sinceISO.split("-").map(Number);
+  return `${CNV_SITE}/Empresas/Empresa/${cuit}?fdesde=${d}/${m}/${y}`;
+};
+export const cnvFilingUrl = ({ id, cnvId }: CnvFilingRef) => `${CNV_SITE}/Reportes/EstadosContables?presentacionId=${id}&cucnv=${cnvId}`;
+
+export interface CnvFilingRef {
+  id: string;
+  cnvId: string;
+  closeISO: string;
+  basis: IssuerFiling["basis"];
+  filedISO: string;
+  url: string;
+  dateFixed: boolean;
+  /** La CNV lo lista sin fecha ni tipo: se dedujeron del individual presentado el mismo día. */
+  inferred?: boolean;
+}
+
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const isQuarterEnd = (iso: string) => /-(03-31|06-30|09-30|12-31)$/.test(iso);
+
+/** Último fin de trimestre anterior a la presentación. Los ejercicios de estos emisores cierran en junio o diciembre. */
+function lastQuarterEnd(iso: string): string {
+  const [year, month] = iso.split("-").map(Number);
+  return new Date(Date.UTC(year, Math.floor((month - 1) / 3) * 3, 0)).toISOString().slice(0, 10);
+}
+
+/** Balances listados en la página de la empresa, del más nuevo al más viejo. */
+export function parseCnvIssuerPage(html: string): CnvFilingRef[] {
+  const refs = new Map<string, CnvFilingRef>();
+  const links = new Map<string, string>();
+  const undeclared: Array<Pick<CnvFilingRef, "id" | "cnvId" | "filedISO">> = [];
+  for (const [row] of html.matchAll(/<tr[\s>][\s\S]*?<\/tr>/g)) {
+    const text = row.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const id = /EstadosContables\?presentacionId=(\d+)&(?:amp;)?cucnv=(\d+)/.exec(row);
+    const link = /href="(https:\/\/aif2\.cnv\.gov\.ar\/presentations\/publicview\/[\w-]+)"/i.exec(row)?.[1];
+    const number = id?.[1] ?? / (\d{7}) /.exec(text)?.[1];
+    if (number && link) links.set(number, link);
+    const filed = /(\d{1,2}) (\w{3})\w*\.? (\d{4})/.exec(text);
+    const close = /FECHA CIERRE:\s*(\d{4}-\d{2}-\d{2})/.exec(text)?.[1];
+    const basis = /TIPO BALANCE:\s*(CONSOLIDADO|INDIVIDUAL)/.exec(text)?.[1];
+    const month = filed ? MONTHS.indexOf(filed[2].toLowerCase()) : -1;
+    if (!id || !filed || month < 0) continue;
+    const filedISO = `${filed[3]}-${String(month + 1).padStart(2, "0")}-${filed[1].padStart(2, "0")}`;
+    if (!close || !basis) {
+      undeclared.push({ id: id[1], cnvId: id[2], filedISO });
+      continue;
+    }
+    const dateFixed = !isQuarterEnd(close) || close >= filedISO;
+    refs.set(id[1], {
+      id: id[1],
+      cnvId: id[2],
+      closeISO: dateFixed ? lastQuarterEnd(filedISO) : close,
+      basis: basis as IssuerFiling["basis"],
+      filedISO,
+      url: "",
+      dateFixed,
+    });
+  }
+  for (const loose of undeclared) {
+    const sameDay = Array.from(refs.values()).filter((r) => r.filedISO === loose.filedISO);
+    // Se presentan de a dos. Si el que está identificado es el individual, el otro es el consolidado.
+    if (sameDay.length === 1 && sameDay[0].basis === "INDIVIDUAL")
+      refs.set(loose.id, { ...sameDay[0], ...loose, basis: "CONSOLIDADO", inferred: true });
+  }
+  return Array.from(refs.values(), (ref) => ({ ...ref, url: links.get(ref.id) ?? cnvFilingUrl(ref) }));
+}
+
+/**
+ * Un balance por cierre: el consolidado si lo hay y, si se presentó más de una vez, el último.
+ * Un individual suelto entre dos consolidados se deja afuera: mostraría un salto de deuda y caja que no existió.
+ */
+export function pickFilings(refs: readonly CnvFilingRef[]): CnvFilingRef[] {
+  const best = new Map<string, CnvFilingRef>();
+  const rank = (r: CnvFilingRef) => (r.basis === "CONSOLIDADO" ? 1e9 : 0) + Number(r.id);
+  for (const ref of refs) {
+    const current = best.get(ref.closeISO);
+    if (!current || rank(ref) > rank(current)) best.set(ref.closeISO, ref);
+  }
+  return Array.from(best.values())
+    .sort((a, b) => a.closeISO.localeCompare(b.closeISO))
+    .filter((ref, i, all) => !(ref.basis === "INDIVIDUAL" && all[i - 1]?.basis === "CONSOLIDADO" && all[i + 1]?.basis === "CONSOLIDADO"));
+}
+
+/** Importe de la planilla. null si está vacío; NaN si no se puede leer sin adivinar. */
+export function parseCnvAmount(raw: unknown): number | null {
+  if (typeof raw === "number") return raw;
+  let text = String(raw ?? "").trim();
+  if (text === "" || text === "-") return null;
+  const negative = text.startsWith("(") && text.endsWith(")");
+  if (negative) text = text.slice(1, -1);
+  // "4.149.54000" es 4.149.540,00 sin la coma: el último grupo trae los dos decimales pegados.
+  if (/^-?\d{1,3}(\.\d{3})*\.\d{3}00$/.test(text)) text = text.slice(0, -2).replace(/\./g, "");
+  else if (/^-?\d{1,3}(\.\d{3}){2,}(,\d+)?$/.test(text) || /^-?\d{1,3}(\.\d{3})+,\d+$/.test(text)) text = text.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(,\d{3}){2,}(\.\d+)?$/.test(text) || /^-?\d{1,3}(,\d{3})+\.\d+$/.test(text)) text = text.replace(/,/g, "");
+  else if (/^-?\d+,\d{1,2}$/.test(text)) text = text.replace(",", ".");
+  // "1.234" puede ser mil doscientos o uno con decimales: los decimales de la CNV son dos.
+  else if (/^-?\d{1,3}\.\d{3}$/.test(text)) text = text.replace(".", "");
+  else if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return NaN;
+  const value = Number(text);
+  return negative ? -value : value;
+}
+
+const CODES = {
+  assets: "1999999",
+  liabilities: "2399999",
+  equity: "2299999",
+  liabilitiesAndEquity: "2999999",
+  cash: "1122500",
+  investments: "1122300",
+  debtShort: "2322200",
+  debtLong: "2312300",
+  revenue: "3000100",
+  operatingResult: "3019999",
+  ebitda: "8000004",
+  financeCosts: "3021500",
+  depreciation: "3011600",
+} as const;
+type Field = keyof typeof CODES;
+
+export interface CnvStatement {
+  values: Record<Field, number | null>;
+  unreadable: boolean;
+}
+
+/** Los importes que se usan, en la unidad en que los cargó la empresa. Lanza si el balance no cierra. */
+export function parseCnvStatement(file: Buffer): CnvStatement {
+  const grid = readXlsxSheet(file, listXlsxSheets(file)[0]);
+  const rows = new Map(grid.map((row) => [String(row[0] ?? "").trim(), row[2]]));
+  let unreadable = false;
+  const values = Object.fromEntries(
+    (Object.keys(CODES) as Field[]).map((field) => {
+      const value = parseCnvAmount(rows.get(CODES[field]));
+      if (Number.isNaN(value)) unreadable = true;
+      return [field, Number.isNaN(value) ? null : value];
+    })
+  ) as Record<Field, number | null>;
+  // Las dos mitades del balance suman lo mismo: si el total del activo está mal escrito, sirve el otro.
+  values.assets ??= values.liabilitiesAndEquity;
+  const { assets, liabilities, equity } = values;
+  if (!assets || assets <= 0 || equity === null || liabilities === null) throw new Error("no trae activo, pasivo y patrimonio");
+  if (Math.abs(assets - liabilities - equity) > assets * 0.001) throw new Error("el activo no es igual al pasivo más el patrimonio");
+  return { values, unreadable };
+}
+
+/** Los activos de estos emisores van de US$50 millones a US$50.000 millones: hay una sola unidad que cae ahí. */
+export function unitToMillions(assets: number, fxClose: number): number {
+  const scale = [1, 1e-3, 1e-6].find((s) => {
+    const usdM = (assets * s) / fxClose;
+    return usdM >= 50 && usdM < 50_000;
+  });
+  if (scale === undefined) throw new Error("no se reconoce si está en pesos, miles o millones");
+  return scale;
+}
+
+const millions = (value: number | null, scale: number) => (value === null ? null : Math.round(value * scale * 10) / 10);
+
+export type DraftFiling = IssuerFiling & { depreciation: number | null };
+
+export function toDraftFiling(ref: CnvFilingRef, { values, unreadable }: CnvStatement, fx: { fxClose: number; fxAverage: number }): DraftFiling {
+  const scale = unitToMillions(values.assets!, fx.fxClose);
+  const issues: FilingIssue[] = [];
+  if (ref.dateFixed) issues.push("fecha-corregida");
+  if (ref.inferred) issues.push("base-deducida");
+  if (unreadable) issues.push("monto-ilegible");
+  if (values.financeCosts !== null && values.financeCosts > 0) issues.push("costos-netos");
+  return {
+    closeISO: ref.closeISO,
+    basis: ref.basis,
+    filingId: ref.id,
+    filedISO: ref.filedISO,
+    url: ref.url,
+    ...fx,
+    assets: millions(values.assets, scale)!,
+    equity: millions(values.equity, scale)!,
+    cash: millions(values.cash, scale),
+    investments: millions(values.investments, scale),
+    debtShort: millions(values.debtShort, scale),
+    debtLong: millions(values.debtLong, scale),
+    revenue: millions(values.revenue, scale),
+    operatingResult: millions(values.operatingResult, scale),
+    // Cero es un campo que la empresa no completó.
+    ebitda: millions(values.ebitda || null, scale),
+    financeCosts: values.financeCosts !== null && values.financeCosts < 0 ? millions(-values.financeCosts, scale) : null,
+    depreciation: millions(values.depreciation || null, scale),
+    issues,
+  };
+}
+
+const DEBT_JUMP = 3;
+
+/** Controles entre trimestres. Lo que no pasa queda en null con su motivo: no se corrige ni se estima. */
+export function checkAcrossQuarters(drafts: readonly DraftFiling[], fiscalYearEndMonth: number): IssuerFiling[] {
+  const sorted = [...drafts].sort((a, b) => a.closeISO.localeCompare(b.closeISO));
+  const debtUsd = (f: DraftFiling | undefined) =>
+    f && f.debtShort !== null && f.debtLong !== null && f.debtShort >= 0 && f.debtLong >= 0 ? (f.debtShort + f.debtLong) / f.fxClose : null;
+  return sorted.map((filing, i) => {
+    const { depreciation, ...out } = filing;
+    const issues = [...(filing.issues ?? [])];
+    const before = sorted[i - 1];
+    const [mine, prev, next] = [debtUsd(filing), debtUsd(before), debtUsd(sorted[i + 1])];
+    const odd =
+      mine === null
+        ? (filing.debtShort ?? 0) < 0 || (filing.debtLong ?? 0) < 0
+        : !!prev && !!next && (mine * DEBT_JUMP < Math.min(prev, next) || mine > DEBT_JUMP * Math.max(prev, next));
+    if (odd) {
+      issues.push("deuda-dudosa");
+      out.debtShort = null;
+      out.debtLong = null;
+    }
+    const startsYear = before && Number(before.closeISO.slice(5, 7)) === fiscalYearEndMonth;
+    if (before && !startsYear) {
+      const nonCash = (f: DraftFiling) => (f.ebitda === null || f.operatingResult === null ? null : f.ebitda - f.operatingResult);
+      const [now, prior] = [nonCash(filing), nonCash(before)];
+      const repeated = depreciation !== null && depreciation === before.depreciation;
+      const shrinks = now !== null && prior !== null && prior > 0 && now < prior / 2;
+      if (filing.ebitda !== null && (repeated || shrinks)) {
+        issues.push("ebitda-dudoso");
+        out.ebitda = null;
+      }
+    }
+    if (issues.length) out.issues = issues;
+    else delete out.issues;
+    return out;
+  });
+}

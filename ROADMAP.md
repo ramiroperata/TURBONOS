@@ -129,6 +129,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 - **6.1. Ingesta diaria y analítica histórica:** sparklines reales, histórico `1M | 3M | 6M | 1A` (`TIR/TEM` y `Contra su curva`), percentil 1A, VaR 95% vs `GGAL` y volumen relativo `× normal` (vs 20 ruedas).
 - **6.2. Módulo `Última licitación` del Tesoro:** adjudicado, *rollover %*, *bid-to-cover*, mix por ajuste y corte `contra el mercado` en `pb`.
 - **6.3. Expansión de universo:** Caución bursátil (1d/7d/30d), Riesgo País (EMBI) + curva UST (Spread sobre UST), ONs corporativas (`/live/arg_corp`) y futuros A3 / Matba-ROFEX (sintético vs Dollar-Linked).
+- **6.3.b. Análisis crediticio de emisores (en curso):** hecha la ficha del emisor con los balances de la CNV. Falta medir cuántas falsas alarmas dan las señales de liquidez antes de cruzarlas con los precios, y el perfil de vencimientos.
 - **6.4. Cartera, Exportación y Conector `pyRofex` / Primary:** tenencias por nominales, duration ponderada, calendario personal, exportación CSV/Excel y conector WebSocket con plazos `CI` / `24hs` y profundidad de 5 puntas.
 
 ---
