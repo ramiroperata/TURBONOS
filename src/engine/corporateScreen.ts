@@ -1,5 +1,6 @@
 import { MIN_DAYS_TO_ANNUALIZE } from "@/engine/yieldToWorstEngine";
-import type { CorporateBondRow, CorporatePurchase, UsdYieldConvention } from "@/types/turbonos";
+import type { IssuerCreditPoint } from "@/engine/issuerCredit";
+import type { BondValuation, CorporateBondRow, CorporatePurchase, UsdYieldConvention } from "@/types/turbonos";
 
 /** Rescate a opción del emisor: lo tiene, no lo tiene o no se pudo leer la cláusula. */
 export type CallStatus = "CALLABLE" | "NOT_CALLABLE" | "UNVERIFIED";
@@ -16,7 +17,23 @@ export interface CorporateFilters {
 
 export const NO_CORPORATE_FILTERS: CorporateFilters = { issuer: null, law: null, maxYear: null, minYieldPct: null, call: null };
 
+/** Indicadores del emisor que se pueden ver y ordenar en la tabla de ONs. */
+export const CORPORATE_CREDIT_KEYS = ["ebitda", "netDebt", "netDebtToEbitda", "ebitdaToFinanceCosts", "liabilitiesToEquity"] as const;
+export type CorporateCreditKey = (typeof CORPORATE_CREDIT_KEYS)[number];
+
+/** Lo que la tabla muestra además de cada fila, con el ticker del catálogo o el emisor como clave. */
+export interface CorporateRowData {
+  purchases?: Record<string, CorporatePurchase>;
+  valuations?: Record<string, Pick<BondValuation, "technicalValue" | "parityPct" | "currentYieldPct">>;
+  /** Último balance por emisor. */
+  credits?: Record<string, Pick<IssuerCreditPoint, CorporateCreditKey> | null>;
+}
+
 export type CorporateSortKey =
+  | CorporateCreditKey
+  | "technicalValue"
+  | "parity"
+  | "currentYield"
   | "ticker"
   | "maturity"
   | "price"
@@ -59,7 +76,9 @@ export function filterCorporateRows(
   });
 }
 
-function sortValue(row: CorporateBondRow, key: CorporateSortKey, purchase: CorporatePurchase | undefined): number | string | null {
+function sortValue(row: CorporateBondRow, key: CorporateSortKey, data: CorporateRowData): number | string | null {
+  const purchase = data.purchases?.[row.item.ticker];
+  const valuation = data.valuations?.[row.item.ticker];
   switch (key) {
     case "ticker":
       return row.displayTicker;
@@ -78,6 +97,12 @@ function sortValue(row: CorporateBondRow, key: CorporateSortKey, purchase: Corpo
       return purchase?.mep.teaPct ?? null;
     case "buyCable":
       return purchase?.cable.teaPct ?? null;
+    case "technicalValue":
+      return valuation?.technicalValue ?? null;
+    case "parity":
+      return valuation?.parityPct ?? null;
+    case "currentYield":
+      return valuation?.currentYieldPct ?? null;
     case "duration":
       return row.modifiedDuration;
     case "spread":
@@ -86,6 +111,8 @@ function sortValue(row: CorporateBondRow, key: CorporateSortKey, purchase: Corpo
       return row.item.couponTnaPct;
     case "volume":
       return row.volumeArsM;
+    default:
+      return data.credits?.[row.item.issuer]?.[key] ?? null;
   }
 }
 
@@ -93,11 +120,11 @@ function sortValue(row: CorporateBondRow, key: CorporateSortKey, purchase: Corpo
 export function sortCorporateRows(
   rows: CorporateBondRow[],
   sort: CorporateSort,
-  purchases: Record<string, CorporatePurchase> = {}
+  data: CorporateRowData = {}
 ): CorporateBondRow[] {
   const direction = sort.desc ? -1 : 1;
   return rows
-    .map((row) => ({ row, value: sortValue(row, sort.key, purchases[row.item.ticker]) }))
+    .map((row) => ({ row, value: sortValue(row, sort.key, data) }))
     .sort((a, b) => {
       const tie =
         Number(b.row.price !== null) - Number(a.row.price !== null) ||

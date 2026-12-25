@@ -1293,6 +1293,10 @@ export function TurbonosApp({
       ),
     [portfolioUniverse, valuationDateISO]
   );
+  const corporateValuationByTicker = useMemo(
+    () => Object.fromEntries(corporateValuations.map((v) => [v.bond.ticker, v])),
+    [corporateValuations]
+  );
   const selectedCorporate = useMemo(() => {
     const valuation = corporateValuations.find((v) => v.bond.ticker === selectedTicker);
     const row = corporateRows.find((r) => r.item.ticker === selectedTicker);
@@ -2205,6 +2209,7 @@ export function TurbonosApp({
               corporatePriceBasis={corporatePriceBasis}
               onChangeCorporatePriceBasis={setCorporatePriceBasis}
               corporatePurchases={corporatePurchases}
+              corporateValuations={corporateValuationByTicker}
               onChangeExecutionCosts={handleChangeExecutionCosts}
               retiredCorporates={retiredCorporates}
               historyData={liveHistoryData}

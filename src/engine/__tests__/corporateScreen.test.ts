@@ -67,10 +67,19 @@ describe("orden de ONs", () => {
 
   it("ordena por la compra y no mezcla un rescate a pocos días con tasas anuales", () => {
     const side = (teaPct: number | null) => ({ mep: { teaPct }, cable: { teaPct: null } }) as unknown as CorporatePurchase;
-    expect(tickers(sortCorporateRows(rows, { key: "buyMep", desc: true }, { A: side(6), B: side(8), D: side(null) }))).toBe("B A D C");
+    expect(tickers(sortCorporateRows(rows, { key: "buyMep", desc: true }, { purchases: { A: side(6), B: side(8), D: side(null) } }))).toBe("B A D C");
     const worst = (teaPct: number, daysToDate: number) => ({ yieldToWorst: { kind: "CALL", teaPct, daysToDate } }) as unknown as Partial<CorporateBondRow>;
     const near = [row("X", 7, worst(40, 10)), row("Y", 7, worst(5, 400))];
     expect(tickers(sortCorporateRows(near, { key: "worst", desc: true }))).toBe("Y X");
+  });
+
+  it("ordena por los indicadores de la ON y por los del emisor, con lo que falta al final", () => {
+    const valuation = (parityPct: number | null) => ({ technicalValue: 101, parityPct, currentYieldPct: null });
+    expect(tickers(sortCorporateRows(rows, { key: "parity", desc: false }, { valuations: { A: valuation(103), B: valuation(98), C: valuation(null) } }))).toBe("B A D C");
+    const credit = (netDebtToEbitda: number | null) => ({ ebitda: null, netDebt: null, netDebtToEbitda, ebitdaToFinanceCosts: null, liabilitiesToEquity: null });
+    // Una deuda neta negativa es menos que cero, no un dato que falta.
+    expect(tickers(sortCorporateRows(rows, { key: "netDebtToEbitda", desc: false }, { credits: { YPF: credit(1.8), Vista: credit(-0.2) } }))).toBe("B A D C");
+    expect(tickers(sortCorporateRows(rows, { key: "netDebtToEbitda", desc: true }, { credits: { YPF: credit(null), Vista: credit(1) } }))).toBe("B A D C");
   });
 });
 

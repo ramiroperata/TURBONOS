@@ -89,6 +89,8 @@ interface FamilyMonitorViewProps {
   onChangeCorporatePriceBasis: (basis: UsdPriceBasis) => void;
   /** Rendimiento de compra de cada ON, por ticker del catálogo. */
   corporatePurchases?: Record<string, CorporatePurchase>;
+  /** Valor técnico, paridad y current yield de cada ON, por ticker del catálogo. */
+  corporateValuations?: Record<string, BondValuation>;
   /** ONs vencidas o rescatadas: se listan aparte, fuera de la tabla y del gráfico. */
   retiredCorporates?: RetiredCorporateBond[];
   historyData?: HistoryApiResponse | null;
@@ -158,6 +160,7 @@ export function FamilyMonitorView({
   corporatePriceBasis,
   onChangeCorporatePriceBasis,
   corporatePurchases,
+  corporateValuations,
   retiredCorporates = [],
   historyData,
   executionCosts,
@@ -365,6 +368,7 @@ export function FamilyMonitorView({
             <CorporateBondsPanel
               rows={corporateRows ?? []}
               purchases={corporatePurchases}
+              valuations={corporateValuations}
               basis={corporatePriceBasis}
               convention={usdYieldConvention}
               canjePct={canjePct}

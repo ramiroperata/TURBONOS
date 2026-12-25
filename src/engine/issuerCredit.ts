@@ -87,6 +87,8 @@ export interface IssuerCreditPoint extends Record<FlowKey, number | null> {
   liquidityToShortDebt: number | null;
   shortDebtPct: number | null;
   equityToAssetsPct: number;
+  /** Endeudamiento: pasivo total sobre patrimonio, como lo define la planilla de la CNV. null sin patrimonio positivo. */
+  liabilitiesToEquity: number | null;
 }
 
 export interface IssuerCredit {
@@ -176,6 +178,7 @@ export function buildIssuerCredit(issuer: CreditIssuer, filings: readonly Issuer
         liquidityToShortDebt: issuer.isBank ? null : ratio(liquidity, usd(filing.debtShort)),
         shortDebtPct: debt === null || debt <= 0 ? null : (filing.debtShort! / (filing.debtShort! + filing.debtLong!)) * 100,
         equityToAssetsPct: (filing.equity / filing.assets) * 100,
+        liabilitiesToEquity: ratio(filing.assets - filing.equity, filing.equity),
       };
     });
   return { issuer, points, latest: points.at(-1) ?? null };

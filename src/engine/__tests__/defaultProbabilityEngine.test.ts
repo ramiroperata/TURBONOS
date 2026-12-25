@@ -87,6 +87,7 @@ function makeSov(params: {
     cleanPrice: params.price,
     parityPct: params.price,
     currentYieldPct: params.couponPct,
+    couponsPerYear: 2,
     edgeBps: 0,
     edgePerDuration: 0,
     bidDepthMoney: null,

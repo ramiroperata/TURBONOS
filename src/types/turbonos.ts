@@ -551,6 +551,8 @@ export interface BondValuation {
   cleanPrice: number | null;
   parityPct: number | null;
   currentYieldPct: number | null;
+  /** Cupones por año al ritmo del que corre; en un cupón largo o corto no es el regular. */
+  couponsPerYear: number;
   edgeBps: number | null;
   edgePerDuration: number | null;
   bidDepthMoney: number | null;
