@@ -14,6 +14,7 @@ import {
 import { usdYieldLabel } from "@/engine/yieldDisplay";
 import { formatDateAR, formatMonthLabel, formatNumberAR, formatPct } from "@/lib/format";
 import type { CorporateBondRow, UsdYieldConvention } from "@/types/turbonos";
+import { ThinBalanceCard } from "./ThinBalanceCard";
 import {
   CREDIT_METADATA,
   INDICATORS,
@@ -184,6 +185,8 @@ export function IssuerDrawer({ issuerName, corporateRows, usdYieldConvention, on
               </table>
             </div>
           </section>
+
+          <ThinBalanceCard credit={credit} />
 
           {!issuer.isBank && (
             <section className={`${CARD} p-4`}>
