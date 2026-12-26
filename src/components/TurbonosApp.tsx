@@ -2157,6 +2157,7 @@ export function TurbonosApp({
               fx={liveFx}
               bondCcl={bondCcl}
               todayISO={todayISO}
+              tabsClassName={isRailLayout ? "lg:hidden" : ""}
             />
           ) : workspaceView === "STRATEGIES" ? (
             <StrategiesView

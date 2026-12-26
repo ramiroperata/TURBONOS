@@ -69,6 +69,8 @@ export interface EquityHistoryResponse extends PortfolioHistoryResponse {
   turnover: Record<string, Array<number | null>>;
   /** En cuántas partes viene la lista. */
   parts: number;
+  /** Alguna fuente no contestó: conviene volver a pedir pronto. */
+  isPartial: boolean;
 }
 
 export type EquityPeriod = "DAY" | "W1" | "M1" | "YTD" | "Y1";
