@@ -1,5 +1,8 @@
 /**
- * Actualización de src/data/credit/issuer_financials.json: balances trimestrales de los emisores de ONs.
+ * Balances trimestrales de los emisores de ONs y de las empresas que cotizan como acción, en una sola pasada:
+ *
+ *   src/data/credit/issuer_financials.json    emisores de ONs
+ *   src/data/equity/equity_financials.json    empresas sin ONs y, de todas las que cotizan, lo que suma la acción
  *
  *   npm run issuers:update [-- --dry-run] [--issuer "Tecpetrol"] [--cache carpeta]
  *
@@ -9,12 +12,28 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { CREDIT_ISSUERS } from "@/data/credit/issuers";
+import { COMPANIES, CREDIT_ISSUERS, EQUITY_ONLY_ISSUERS } from "@/data/credit/issuers";
+import type { EquityFiling } from "@/engine/equity/fundamentals";
 import { previousYearEnd, type IssuerFinancialsFile, type IssuerFiling } from "@/engine/issuerCredit";
-import { checkAcrossQuarters, cnvFilingUrl, cnvIssuerUrl, parseCnvIssuerPage, parseCnvStatement, pickFilings, toDraftFiling, type DraftFiling } from "@/lib/cnvFilings";
+import {
+  checkAcrossQuarters,
+  cnvFilingUrl,
+  cnvIssuerUrl,
+  pairSeparateFilings,
+  parseCnvIssuerPage,
+  parseCnvStatement,
+  pickFilings,
+  toDraftFiling,
+  toEquityFiling,
+  type CnvFilingRef,
+  type DraftFiling,
+} from "@/lib/cnvFilings";
+import { STOCK_LISTINGS } from "@/lib/equity/catalog";
+import type { EquityFinancialsFile } from "@/lib/equity/fundamentals";
 import { BCRA_SERIES, DATA_DIR, fetchBcraSeriesCli, flagString, hasFlag, parseArgs, readJsonFile, todayBuenosAires, writeTextFile } from "./cliUtils";
 
 const FILE = path.join(DATA_DIR, "credit", "issuer_financials.json");
+const EQUITY_FILE = path.join(DATA_DIR, "equity", "equity_financials.json");
 /** Con dos años y medio de balances alcanza para comparar los 12 meses de cada trimestre con el año anterior. */
 const FIRST_CLOSE = "2023-09-30";
 const FX_FROM = "2022-07-01";
@@ -66,56 +85,91 @@ async function main() {
     return { fxClose: round(period.at(-1)!.value), fxAverage: round(period.reduce((sum, p) => sum + p.value, 0) / period.length) };
   };
 
+  const savedEquity = (fs.existsSync(EQUITY_FILE) ? readJsonFile(EQUITY_FILE) : null) as EquityFinancialsFile | null;
   const issuers: Record<string, IssuerFiling[]> = { ...saved?.issuers };
+  const filingsOnlyEquity: Record<string, IssuerFiling[]> = { ...savedEquity?.filings };
+  const equity: Record<string, EquityFiling[]> = { ...savedEquity?.equity };
+  const listedCuits = new Set(STOCK_LISTINGS.map((s) => s.cuit));
+  const onlyEquity = new Set(EQUITY_ONLY_ISSUERS);
+
+  const download = async (ref: CnvFilingRef): Promise<Buffer> => {
+    const cached = cache && path.join(cache, `${ref.id}.xlsx`);
+    const file = cached && fs.existsSync(cached) ? fs.readFileSync(cached) : await get(cnvFilingUrl(ref));
+    if (cached && !fs.existsSync(cached)) fs.writeFileSync(cached, file);
+    return file;
+  };
+  /** La CNV puede dejar de listar un balance viejo: lo guardado no se pierde. */
+  const merge = <T extends { closeISO: string }>(old: readonly T[] = [], next: readonly T[]): T[] =>
+    [...old.filter((o) => !next.some((n) => n.closeISO === o.closeISO)), ...next].sort((a, b) => a.closeISO.localeCompare(b.closeISO));
+
   let failed = false;
-  for (const issuer of CREDIT_ISSUERS) {
+  for (const issuer of COMPANIES) {
     if (only && issuer.name !== only) continue;
+    const isListed = onlyEquity.has(issuer) || listedCuits.has(issuer.cuit);
     try {
-      const refs = pickFilings(parseCnvIssuerPage((await get(cnvIssuerUrl(issuer.cuit, FIRST_CLOSE))).toString("utf8"))).filter((r) => r.closeISO >= FIRST_CLOSE);
-      if (!refs.length) throw new Error("la CNV no lista balances");
+      const refs = parseCnvIssuerPage((await get(cnvIssuerUrl(issuer.cuit, FIRST_CLOSE))).toString("utf8"));
+      const picked = pickFilings(refs).filter((r) => r.closeISO >= FIRST_CLOSE);
+      if (!picked.length) throw new Error("la CNV no lista balances");
+      const separates = pairSeparateFilings(refs, picked);
       const drafts: DraftFiling[] = [];
-      for (const ref of refs) {
-        const cached = cache && path.join(cache, `${ref.id}.xlsx`);
-        const file = cached && fs.existsSync(cached) ? fs.readFileSync(cached) : await get(cnvFilingUrl(ref));
-        if (cached && !fs.existsSync(cached)) fs.writeFileSync(cached, file);
+      const extras: EquityFiling[] = [];
+      for (const ref of picked) {
+        const fx = rates(ref.closeISO, issuer.fiscalYearEndMonth);
         try {
-          drafts.push(toDraftFiling(ref, parseCnvStatement(file), rates(ref.closeISO, issuer.fiscalYearEndMonth)));
+          const statement = parseCnvStatement(await download(ref));
+          drafts.push(toDraftFiling(ref, statement, fx));
+          if (!isListed) continue;
+          const separateRef = separates.get(ref.id);
+          let separate = null;
+          try {
+            if (separateRef) separate = { ref: separateRef, statement: parseCnvStatement(await download(separateRef)) };
+          } catch (error) {
+            console.log(`  ${issuer.name} ${ref.closeISO}: sin el individual, ${(error as Error).message}`);
+          }
+          extras.push(toEquityFiling(ref, statement, separate, fx.fxClose));
         } catch (error) {
           console.log(`  ${issuer.name} ${ref.closeISO}: se descarta, ${(error as Error).message}`);
         }
       }
       if (!drafts.length) throw new Error("no se pudo leer ningún balance");
       const filings = checkAcrossQuarters(drafts, issuer.fiscalYearEndMonth);
-      // La CNV puede dejar de listar un balance viejo: lo guardado no se pierde.
-      const kept = (saved?.issuers[issuer.name] ?? []).filter((old) => !refs.some((r) => r.closeISO === old.closeISO));
-      issuers[issuer.name] = [...kept, ...filings].sort((a, b) => a.closeISO.localeCompare(b.closeISO));
+      const target = onlyEquity.has(issuer) ? filingsOnlyEquity : issuers;
+      target[issuer.name] = merge(target[issuer.name], filings);
+      if (isListed) equity[issuer.name] = merge(equity[issuer.name], extras);
       const flagged = filings.filter((f) => f.issues).map((f) => `${f.closeISO} ${f.issues!.join(", ")}`);
-      console.log(`${issuer.name}: ${filings.length} balances, hasta ${filings.at(-1)?.closeISO}${flagged.length ? ` · ${flagged.join(" · ")}` : ""}`);
+      const noOwners = extras.filter((e) => e.netIncomeOwners === null || e.minorityInterest === null).map((e) => e.closeISO);
+      console.log(
+        `${issuer.name}: ${filings.length} balances, hasta ${filings.at(-1)?.closeISO}` +
+          (flagged.length ? ` · ${flagged.join(" · ")}` : "") +
+          (noOwners.length ? ` · sin separar terceros: ${noOwners.join(", ")}` : "")
+      );
     } catch (error) {
       failed = true;
       console.error(`${issuer.name}: ${(error as Error).message}. Queda lo guardado.`);
     }
   }
 
-  const next: IssuerFinancialsFile = {
-    _metadata: {
-      source: "CNV, estados contables presentados por cada emisora",
-      url: "https://www.cnv.gov.ar/sitioweb/empresas?seccion=buscador",
-      updatedISO: today,
-      fxSource: "BCRA, tipo de cambio mayorista A3500",
-      ipcSource: "INDEC, IPC nacional, vía ArgentinaDatos",
-    },
-    ipc,
-    issuers,
+  const metadata = {
+    source: "CNV, estados contables presentados por cada emisora",
+    url: "https://www.cnv.gov.ar/sitioweb/empresas?seccion=buscador",
+    updatedISO: today,
+    fxSource: "BCRA, tipo de cambio mayorista A3500",
+    ipcSource: "INDEC, IPC nacional, vía ArgentinaDatos",
   };
   if (hasFlag(args, "dry-run")) console.log("Simulación: no se escribió nada.");
   else {
     // Un balance por línea: así el diff muestra qué trimestre cambió.
-    const body = Object.entries(next.issuers)
-      .map(([name, filings]) => `    ${JSON.stringify(name)}: [\n${filings.map((f) => `      ${JSON.stringify(f)}`).join(",\n")}\n    ]`)
-      .join(",\n");
-    writeTextFile(FILE, `{\n  "_metadata": ${JSON.stringify(next._metadata)},\n  "ipc": ${JSON.stringify(next.ipc)},\n  "issuers": {\n${body}\n  }\n}\n`);
-    console.log(`Guardado ${path.relative(process.cwd(), FILE)}`);
+    const byName = (data: Record<string, unknown[]>, order: readonly { name: string }[]) =>
+      order
+        .filter(({ name }) => data[name])
+        .map(({ name }) => `    ${JSON.stringify(name)}: [\n${data[name].map((f) => `      ${JSON.stringify(f)}`).join(",\n")}\n    ]`)
+        .join(",\n");
+    const save = (file: string, sections: string[]) => {
+      writeTextFile(file, `{\n  "_metadata": ${JSON.stringify(metadata)},\n${sections.join(",\n")}\n}\n`);
+      console.log(`Guardado ${path.relative(process.cwd(), file)}`);
+    };
+    save(FILE, [`  "ipc": ${JSON.stringify(ipc)}`, `  "issuers": {\n${byName(issuers, CREDIT_ISSUERS)}\n  }`]);
+    save(EQUITY_FILE, [`  "filings": {\n${byName(filingsOnlyEquity, EQUITY_ONLY_ISSUERS)}\n  }`, `  "equity": {\n${byName(equity, COMPANIES)}\n  }`]);
   }
   if (failed) process.exitCode = 1;
 }

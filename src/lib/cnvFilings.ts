@@ -1,4 +1,5 @@
 import { readXlsxSheet, listXlsxSheets } from "@/lib/macro/sources/files/xlsx";
+import type { EquityFiling } from "@/engine/equity/fundamentals";
 import type { FilingIssue, IssuerFiling } from "@/engine/issuerCredit";
 
 /**
@@ -34,6 +35,18 @@ function lastQuarterEnd(iso: string): string {
   return new Date(Date.UTC(year, Math.floor((month - 1) / 3) * 3, 0)).toISOString().slice(0, 10);
 }
 
+/** La CNV escribe 2026-09-30 y, a veces, 30/09/26. */
+function parseCloseDate(text: string): string | null {
+  const iso = /FECHA CIERRE:\s*(\d{4}-\d{2}-\d{2})/.exec(text)?.[1];
+  if (iso) return iso;
+  const [, day, month, year] = /FECHA CIERRE:\s*(\d{2})\/(\d{2})\/(\d{4}|\d{2})\b/.exec(text) ?? [];
+  return day ? `${year.length === 2 ? `20${year}` : year}-${month}-${day}` : null;
+}
+
+/** Ninguna presenta un balance un año y medio después del cierre: es otra fecha mal cargada. */
+const MAX_FILING_DELAY_DAYS = 550;
+const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
+
 /** Balances listados en la página de la empresa, del más nuevo al más viejo. */
 export function parseCnvIssuerPage(html: string): CnvFilingRef[] {
   const refs = new Map<string, CnvFilingRef>();
@@ -46,7 +59,7 @@ export function parseCnvIssuerPage(html: string): CnvFilingRef[] {
     const number = id?.[1] ?? / (\d{7}) /.exec(text)?.[1];
     if (number && link) links.set(number, link);
     const filed = /(\d{1,2}) (\w{3})\w*\.? (\d{4})/.exec(text);
-    const close = /FECHA CIERRE:\s*(\d{4}-\d{2}-\d{2})/.exec(text)?.[1];
+    const close = parseCloseDate(text);
     const basis = /TIPO BALANCE:\s*(CONSOLIDADO|INDIVIDUAL)/.exec(text)?.[1];
     const month = filed ? MONTHS.indexOf(filed[2].toLowerCase()) : -1;
     if (!id || !filed || month < 0) continue;
@@ -55,7 +68,7 @@ export function parseCnvIssuerPage(html: string): CnvFilingRef[] {
       undeclared.push({ id: id[1], cnvId: id[2], filedISO });
       continue;
     }
-    const dateFixed = !isQuarterEnd(close) || close >= filedISO;
+    const dateFixed = !isQuarterEnd(close) || close >= filedISO || daysBetween(close, filedISO) > MAX_FILING_DELAY_DAYS;
     refs.set(id[1], {
       id: id[1],
       cnvId: id[2],
@@ -138,6 +151,13 @@ const CODES = {
   ebitda: "8000004",
   financeCosts: "3021500",
   depreciation: "3011600",
+  capital: "2210999",
+  minorityInterest: "2211300",
+  netIncome: "3049999",
+  eps: "8000000",
+  operatingCashFlow: "3241100",
+  investingCashFlow: "3241200",
+  financingCashFlow: "3241300",
 } as const;
 type Field = keyof typeof CODES;
 
@@ -207,6 +227,43 @@ export function toDraftFiling(ref: CnvFilingRef, { values, unreadable }: CnvStat
     financeCosts: values.financeCosts !== null && values.financeCosts < 0 ? millions(-values.financeCosts, scale) : null,
     depreciation: millions(values.depreciation || null, scale),
     issues,
+  };
+}
+
+/** El patrimonio del individual y el de los dueños en el consolidado son la misma cuenta: hasta acá, es redondeo. */
+const SAME_EQUITY = 0.001;
+
+/**
+ * Lo que el balance le agrega a una acción. `separate` es el individual del mismo cierre: su resultado es el de
+ * los accionistas. Una empresa que solo presenta individual no consolida a nadie, así que no hay terceros.
+ */
+export function toEquityFiling(
+  ref: CnvFilingRef,
+  { values }: CnvStatement,
+  separate: { ref: CnvFilingRef; statement: CnvStatement } | null,
+  fxClose: number
+): EquityFiling {
+  const scale = unitToMillions(values.assets!, fxClose);
+  const own = separate?.statement.values ?? (ref.basis === "INDIVIDUAL" ? values : null);
+  const ownScale = own ? unitToMillions(own.assets!, fxClose) : null;
+  const equity = values.equity! * scale;
+  const separateEquity = own ? own.equity! * ownScale! : null;
+  const sameEquity = separateEquity !== null && Math.abs(equity - separateEquity) <= Math.abs(equity) * SAME_EQUITY;
+  // El campo vacío no dice que no haya terceros: lo dice que el patrimonio de los dos balances sea el mismo.
+  const minorityInterest = values.minorityInterest !== null ? millions(values.minorityInterest, scale) : sameEquity ? 0 : null;
+  return {
+    closeISO: ref.closeISO,
+    filingId: ref.id,
+    // El capital necesita más decimales: Edenor tiene 906 millones y Transener, 444,67.
+    capital: values.capital === null ? null : Math.round(values.capital * scale * 1000) / 1000,
+    netIncome: millions(values.netIncome, scale),
+    netIncomeOwners: own ? millions(own.netIncome, ownScale!) : null,
+    minorityInterest,
+    eps: values.eps || null,
+    operatingCashFlow: millions(values.operatingCashFlow, scale),
+    investingCashFlow: millions(values.investingCashFlow, scale),
+    financingCashFlow: millions(values.financingCashFlow, scale),
+    ...(separate && { ownersUrl: separate.ref.url }),
   };
 }
 

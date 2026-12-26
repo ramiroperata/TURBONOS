@@ -15,6 +15,10 @@ import {
   type DraftFiling,
 } from "@/lib/cnvFilings";
 
+const NO_EQUITY_DATA = {
+  capital: null, minorityInterest: null, netIncome: null, eps: null, operatingCashFlow: null, investingCashFlow: null, financingCashFlow: null,
+};
+
 const row = (filed: string, detail: string, id: string) =>
   `<tr class="x"><td>${filed} 11:33</td><td>${detail} - ESTADOS CONTABLES - NIIF</td><td> ${id} </td>` +
   `<td><a href="https://aif2.cnv.gov.ar/presentations/publicview/abc-${id}">ver</a>` +
@@ -117,7 +121,7 @@ describe("controles", () => {
       unreadable: false,
       values: {
         assets: 1e6, liabilities: 6e5, equity: 4e5, liabilitiesAndEquity: 1e6, cash: 1, investments: null, debtShort: 1, debtLong: 1,
-        revenue: 1, operatingResult: 1, ebitda: 0, financeCosts: 20, depreciation: 0,
+        revenue: 1, operatingResult: 1, ebitda: 0, financeCosts: 20, depreciation: 0, ...NO_EQUITY_DATA,
       },
     };
     const ref: CnvFilingRef = { id: "1", cnvId: "1", closeISO: "2026-09-30", basis: "CONSOLIDADO", filedISO: "2026-11-01", url: "", dateFixed: false };
