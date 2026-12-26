@@ -163,9 +163,9 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 
 **Objetivo:** Acciones y CEDEARs con la misma vara que los bonos, y la empresa completa en un solo lugar: acción, ADR, ONs y balance.
 
-- **9.0. Guardar datos (hecha, falta verla en rueda):** captura diaria de puntas, volumen y especies D y C, horario hasta las 18 y archivos comunes con fuente. Falta completar valor nominal, clase listada y fuente de los ratios de ADR.
+- **9.0. Guardar datos (hecha, falta verla en rueda):** captura diaria de puntas, volumen y especies D y C, horario hasta las 18 y archivos comunes con fuente. Falta completar la clase listada, la fuente de los ratios de ADR y el valor nominal de las que no tienen balance cargado.
 - **9.1. Panel (hecha, falta verla en rueda):** líder, general y CEDEARs con la misma tabla, retornos en pesos, MEP, CCL y reales, volumen contra lo normal, CCL por ADR y ficha básica de cada papel. Falta la prima de los CEDEARs, que depende de los ratios de la 9.3.
-- **9.2. Ficha integrada:** acción, ONs, deuda neta, insiders y hechos relevantes, con fundamentales de la CNV.
+- **9.2. Ficha integrada (datos y cuentas hechos, falta la pantalla):** acción, ONs, deuda neta, insiders y hechos relevantes, con fundamentales de la CNV. Están los balances de 23 empresas, cotejados contra el PDF, los múltiplos y la mora de los bancos.
 - **9.3. CEDEARs completos:** ratios con historia y fuente, prima, pesos contra D y C, y fundamentales de la SEC.
 - **9.4. Puente con renta fija:** contra Lecap y soberanos, sensibilidad al riesgo país y dividendos.
 

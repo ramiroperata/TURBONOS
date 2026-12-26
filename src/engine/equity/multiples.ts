@@ -1,0 +1,93 @@
+import type { EquityModel } from "@/types/equityData";
+import type { FundamentalBase } from "./fundamentals";
+
+/**
+ * Múltiplos de una acción. No depende de la fuente: recibe importes de los accionistas de la empresa, en una
+ * sola moneda, y devuelve cada cociente con lo que lo forma, o el motivo por el que no se calcula.
+ */
+
+export const MULTIPLE_GAPS = {
+  "no-aplica-banco": "En un banco la deuda es parte del negocio: este múltiplo no se aplica.",
+  "no-aplica-inmobiliaria": "El EBITDA incluye el cambio de valor de campos e inmuebles, que no es caja: no se usa.",
+  "no-aplica-mercado": "Su caja incluye fondos de los participantes del mercado: el valor empresa no se aplica.",
+  perdida: "El resultado de los últimos 12 meses es una pérdida.",
+  "ebitda-negativo": "El EBITDA de los últimos 12 meses no es positivo.",
+  "patrimonio-negativo": "El patrimonio de los accionistas no es positivo.",
+  "sin-capitalizacion": "Falta el precio, la cantidad de acciones o el tipo de cambio.",
+  "sin-resultado": "Falta el resultado de los accionistas de algún balance de los últimos 12 meses.",
+  "sin-terceros": "El balance no informa cuánto del patrimonio es de terceros.",
+  "sin-deuda": "Falta la deuda o la caja del último balance.",
+  "sin-ebitda": "Falta el EBITDA de algún balance de los últimos 12 meses.",
+} as const;
+export type MultipleGap = keyof typeof MULTIPLE_GAPS;
+
+export interface Multiple {
+  value: number | null;
+  numerator: number | null;
+  denominator: number | null;
+  /** Por qué no hay valor. */
+  gap: MultipleGap | null;
+}
+
+/** Importes en millones, todos en la misma moneda. Los resultados, de 12 meses. */
+export interface MultipleInputs {
+  model: EquityModel;
+  marketCap: number | null;
+  netIncomeOwners: number | null;
+  equityOwners: number | null;
+  minorityInterest: number | null;
+  netDebt: number | null;
+  ebitda: number | null;
+}
+
+export interface Multiples {
+  /** Capitalización / resultado de los accionistas. */
+  pe: Multiple;
+  /** Capitalización / patrimonio de los accionistas. */
+  pb: Multiple;
+  /** Valor empresa / EBITDA. */
+  evEbitda: Multiple;
+  /** Capitalización + deuda neta + parte de terceros, a valor de libros. */
+  enterpriseValue: number | null;
+  /** Resultado de los accionistas / capitalización, en %. Negativo si hubo pérdida. No es un rendimiento contractual. */
+  earningsYieldPct: number | null;
+}
+
+function divide(numerator: number | null, denominator: number | null, gaps: { top: MultipleGap; bottom: MultipleGap; negative: MultipleGap }): Multiple {
+  const gap = numerator === null ? gaps.top : denominator === null ? gaps.bottom : denominator <= 0 ? gaps.negative : null;
+  return { value: gap === null ? numerator! / denominator! : null, numerator, denominator, gap };
+}
+
+const EV_NOT_APPLICABLE: Partial<Record<EquityModel, MultipleGap>> = {
+  banco: "no-aplica-banco",
+  inmobiliaria: "no-aplica-inmobiliaria",
+  mercado: "no-aplica-mercado",
+};
+
+export function computeMultiples({ model, marketCap, netIncomeOwners, equityOwners, minorityInterest, netDebt, ebitda }: MultipleInputs): Multiples {
+  // El valor empresa de una inmobiliaria existe; lo que no sirve es compararlo con su EBITDA.
+  const hasEnterpriseValue = model === "no_financiera" || model === "inmobiliaria";
+  const enterpriseValue =
+    !hasEnterpriseValue || marketCap === null || netDebt === null || minorityInterest === null ? null : marketCap + netDebt + minorityInterest;
+  const notApplicable = EV_NOT_APPLICABLE[model];
+  return {
+    pe: divide(marketCap, netIncomeOwners, { top: "sin-capitalizacion", bottom: "sin-resultado", negative: "perdida" }),
+    pb: divide(marketCap, equityOwners, { top: "sin-capitalizacion", bottom: "sin-terceros", negative: "patrimonio-negativo" }),
+    evEbitda: notApplicable
+      ? { value: null, numerator: null, denominator: null, gap: notApplicable }
+      : divide(enterpriseValue, ebitda, {
+          top: marketCap === null ? "sin-capitalizacion" : netDebt === null ? "sin-deuda" : "sin-terceros",
+          bottom: "sin-ebitda",
+          negative: "ebitda-negativo",
+        }),
+    enterpriseValue,
+    earningsYieldPct: marketCap === null || marketCap <= 0 || netIncomeOwners === null ? null : (netIncomeOwners / marketCap) * 100,
+  };
+}
+
+/** Capitalización en millones, en la base de los fundamentales. En dólares necesita el CCL: el precio es en pesos. */
+export function marketCapIn(base: FundamentalBase, { priceArs, sharesM, ccl }: { priceArs: number | null; sharesM: number | null; ccl: number | null }): number | null {
+  if (priceArs === null || priceArs <= 0 || sharesM === null) return null;
+  if (base === "ARS") return priceArs * sharesM;
+  return ccl !== null && ccl > 0 ? (priceArs * sharesM) / ccl : null;
+}

@@ -9,8 +9,11 @@ export interface DataSource {
   asOf?: string;
 }
 
-/** Qué vara corresponde: a un banco no se le mide EV/EBITDA, y en una inmobiliaria el resultado incluye revalúos. */
-export type EquityModel = "no_financiera" | "banco" | "inmobiliaria";
+/**
+ * Qué vara corresponde: a un banco no se le mide EV/EBITDA, en una inmobiliaria el resultado incluye revalúos y la
+ * caja de un mercado incluye fondos de sus participantes.
+ */
+export type EquityModel = "no_financiera" | "banco" | "inmobiliaria" | "mercado";
 
 export interface AdrLink {
   /** Especie en Nueva York: YPF para YPFD. */

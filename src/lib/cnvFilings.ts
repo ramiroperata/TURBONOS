@@ -1,4 +1,5 @@
 import { readXlsxSheet, listXlsxSheets } from "@/lib/macro/sources/files/xlsx";
+import type { EquityFiling } from "@/engine/equity/fundamentals";
 import type { FilingIssue, IssuerFiling } from "@/engine/issuerCredit";
 
 /**
@@ -34,6 +35,18 @@ function lastQuarterEnd(iso: string): string {
   return new Date(Date.UTC(year, Math.floor((month - 1) / 3) * 3, 0)).toISOString().slice(0, 10);
 }
 
+/** La CNV escribe 2026-09-30 y, a veces, 30/09/26. */
+function parseCloseDate(text: string): string | null {
+  const iso = /FECHA CIERRE:\s*(\d{4}-\d{2}-\d{2})/.exec(text)?.[1];
+  if (iso) return iso;
+  const [, day, month, year] = /FECHA CIERRE:\s*(\d{2})\/(\d{2})\/(\d{4}|\d{2})\b/.exec(text) ?? [];
+  return day ? `${year.length === 2 ? `20${year}` : year}-${month}-${day}` : null;
+}
+
+/** Ninguna presenta un balance un año y medio después del cierre: es otra fecha mal cargada. */
+const MAX_FILING_DELAY_DAYS = 550;
+const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
+
 /** Balances listados en la página de la empresa, del más nuevo al más viejo. */
 export function parseCnvIssuerPage(html: string): CnvFilingRef[] {
   const refs = new Map<string, CnvFilingRef>();
@@ -46,7 +59,7 @@ export function parseCnvIssuerPage(html: string): CnvFilingRef[] {
     const number = id?.[1] ?? / (\d{7}) /.exec(text)?.[1];
     if (number && link) links.set(number, link);
     const filed = /(\d{1,2}) (\w{3})\w*\.? (\d{4})/.exec(text);
-    const close = /FECHA CIERRE:\s*(\d{4}-\d{2}-\d{2})/.exec(text)?.[1];
+    const close = parseCloseDate(text);
     const basis = /TIPO BALANCE:\s*(CONSOLIDADO|INDIVIDUAL)/.exec(text)?.[1];
     const month = filed ? MONTHS.indexOf(filed[2].toLowerCase()) : -1;
     if (!id || !filed || month < 0) continue;
@@ -55,7 +68,7 @@ export function parseCnvIssuerPage(html: string): CnvFilingRef[] {
       undeclared.push({ id: id[1], cnvId: id[2], filedISO });
       continue;
     }
-    const dateFixed = !isQuarterEnd(close) || close >= filedISO;
+    const dateFixed = !isQuarterEnd(close) || close >= filedISO || daysBetween(close, filedISO) > MAX_FILING_DELAY_DAYS;
     refs.set(id[1], {
       id: id[1],
       cnvId: id[2],
@@ -91,6 +104,20 @@ export function pickFilings(refs: readonly CnvFilingRef[]): CnvFilingRef[] {
     .filter((ref, i, all) => !(ref.basis === "INDIVIDUAL" && all[i - 1]?.basis === "CONSOLIDADO" && all[i + 1]?.basis === "CONSOLIDADO"));
 }
 
+/**
+ * El balance individual que acompaña a cada consolidado. En el individual las controladas entran por su valor
+ * patrimonial, así que su resultado y su patrimonio son los de los accionistas de la empresa, sin terceros.
+ */
+export function pairSeparateFilings(refs: readonly CnvFilingRef[], picked: readonly CnvFilingRef[]): Map<string, CnvFilingRef> {
+  const pairs = new Map<string, CnvFilingRef>();
+  for (const { id, closeISO, basis } of picked) {
+    if (basis !== "CONSOLIDADO") continue;
+    const separate = refs.filter((r) => r.basis === "INDIVIDUAL" && r.closeISO === closeISO).sort((a, b) => Number(b.id) - Number(a.id))[0];
+    if (separate) pairs.set(id, separate);
+  }
+  return pairs;
+}
+
 /** Importe de la planilla. null si está vacío; NaN si no se puede leer sin adivinar. */
 export function parseCnvAmount(raw: unknown): number | null {
   if (typeof raw === "number") return raw;
@@ -124,18 +151,54 @@ const CODES = {
   ebitda: "8000004",
   financeCosts: "3021500",
   depreciation: "3011600",
+  capital: "2210999",
+  minorityInterest: "2211300",
+  netIncome: "3049999",
+  eps: "8000000",
+  operatingCashFlow: "3241100",
+  investingCashFlow: "3241200",
+  financingCashFlow: "3241300",
 } as const;
 type Field = keyof typeof CODES;
 
+type StatementValues = Record<Field, number | null>;
+
 export interface CnvStatement {
-  values: Record<Field, number | null>;
+  values: StatementValues;
   unreadable: boolean;
+  /** El individual, si la empresa lo cargó en la misma planilla que el consolidado. */
+  separate?: StatementValues;
 }
 
 /** Los importes que se usan, en la unidad en que los cargó la empresa. Lanza si el balance no cierra. */
 export function parseCnvStatement(file: Buffer): CnvStatement {
-  const grid = readXlsxSheet(file, listXlsxSheets(file)[0]);
-  const rows = new Map(grid.map((row) => [String(row[0] ?? "").trim(), row[2]]));
+  return parseCnvRows(readXlsxSheet(file, listXlsxSheets(file)[0]).map((row) => [String(row[0] ?? "").trim(), row[2]]));
+}
+
+const isCode = (code: string) => /^\d{7}$/.test(code);
+
+/**
+ * La planilla puede traer el formulario dos veces. Casi siempre es el mismo balance con algún dato corregido, y vale
+ * el último. Banco de Valores carga ahí el consolidado y el individual: se distinguen porque el activo es otro.
+ */
+export function parseCnvRows(rows: ReadonlyArray<readonly [code: string, amount: unknown]>): CnvStatement {
+  const coded = rows.filter(([code]) => isCode(code));
+  const restart = coded.findIndex(([code], i) => i > 0 && code === coded[0][0]);
+  if (restart > 0) {
+    const [first, second] = [coded.slice(0, restart), coded.slice(restart)].map((half) => {
+      const amounts = new Map(half);
+      return { half, assets: parseCnvAmount(amounts.get(CODES.assets)), minority: parseCnvAmount(amounts.get(CODES.minorityInterest)) };
+    });
+    if (first.assets && second.assets && first.assets !== second.assets) {
+      const [group, own] = first.minority === null && second.minority !== null ? [second, first] : [first, second];
+      return { ...readAmounts(group.half), separate: readAmounts(own.half).values };
+    }
+  }
+  return readAmounts(coded);
+}
+
+function readAmounts(coded: ReadonlyArray<readonly [code: string, amount: unknown]>): CnvStatement {
+  const rows = new Map(coded);
   let unreadable = false;
   const values = Object.fromEntries(
     (Object.keys(CODES) as Field[]).map((field) => {
@@ -143,7 +206,7 @@ export function parseCnvStatement(file: Buffer): CnvStatement {
       if (Number.isNaN(value)) unreadable = true;
       return [field, Number.isNaN(value) ? null : value];
     })
-  ) as Record<Field, number | null>;
+  ) as StatementValues;
   // Las dos mitades del balance suman lo mismo: si el total del activo está mal escrito, sirve el otro.
   values.assets ??= values.liabilitiesAndEquity;
   const { assets, liabilities, equity } = values;
@@ -196,6 +259,43 @@ export function toDraftFiling(ref: CnvFilingRef, { values, unreadable }: CnvStat
   };
 }
 
+/** El patrimonio del individual y el de los dueños en el consolidado son la misma cuenta: hasta acá, es redondeo. */
+const SAME_EQUITY = 0.001;
+
+/**
+ * Lo que el balance le agrega a una acción. `separate` es el individual del mismo cierre: su resultado es el de
+ * los accionistas. Una empresa que solo presenta individual no consolida a nadie, así que no hay terceros.
+ */
+export function toEquityFiling(
+  ref: CnvFilingRef,
+  { values, separate: sameFile }: CnvStatement,
+  separate: { ref: CnvFilingRef; statement: CnvStatement } | null,
+  fxClose: number
+): EquityFiling {
+  const scale = unitToMillions(values.assets!, fxClose);
+  const own = separate?.statement.values ?? sameFile ?? (ref.basis === "INDIVIDUAL" ? values : null);
+  const ownScale = own ? unitToMillions(own.assets!, fxClose) : null;
+  const equity = values.equity! * scale;
+  const separateEquity = own ? own.equity! * ownScale! : null;
+  const sameEquity = separateEquity !== null && Math.abs(equity - separateEquity) <= Math.abs(equity) * SAME_EQUITY;
+  // El campo vacío no dice que no haya terceros: lo dice que el patrimonio de los dos balances sea el mismo.
+  const minorityInterest = values.minorityInterest !== null ? millions(values.minorityInterest, scale) : sameEquity ? 0 : null;
+  return {
+    closeISO: ref.closeISO,
+    filingId: ref.id,
+    // El capital necesita más decimales: Edenor tiene 906 millones y Transener, 444,67.
+    capital: values.capital === null ? null : Math.round(values.capital * scale * 1000) / 1000,
+    netIncome: millions(values.netIncome, scale),
+    netIncomeOwners: own ? millions(own.netIncome, ownScale!) : null,
+    minorityInterest,
+    eps: values.eps || null,
+    operatingCashFlow: millions(values.operatingCashFlow, scale),
+    investingCashFlow: millions(values.investingCashFlow, scale),
+    financingCashFlow: millions(values.financingCashFlow, scale),
+    ...(separate && { ownersUrl: separate.ref.url }),
+  };
+}
+
 const DEBT_JUMP = 3;
 
 /** Controles entre trimestres. Lo que no pasa queda en null con su motivo: no se corrige ni se estima. */
@@ -212,7 +312,8 @@ export function checkAcrossQuarters(drafts: readonly DraftFiling[], fiscalYearEn
       mine === null
         ? (filing.debtShort ?? 0) < 0 || (filing.debtLong ?? 0) < 0
         : !!prev && !!next && (mine * DEBT_JUMP < Math.min(prev, next) || mine > DEBT_JUMP * Math.max(prev, next));
-    if (odd) {
+    // El control es para la planilla: un salto en lo que se leyó del balance es un salto de verdad.
+    if (odd && !issues.includes("leido-del-balance")) {
       issues.push("deuda-dudosa");
       out.debtShort = null;
       out.debtLong = null;
@@ -221,7 +322,7 @@ export function checkAcrossQuarters(drafts: readonly DraftFiling[], fiscalYearEn
     if (before && !startsYear) {
       const nonCash = (f: DraftFiling) => (f.ebitda === null || f.operatingResult === null ? null : f.ebitda - f.operatingResult);
       const [now, prior] = [nonCash(filing), nonCash(before)];
-      const repeated = depreciation !== null && depreciation === before.depreciation;
+      const repeated = (depreciation !== null && depreciation === before.depreciation) || filing.ebitda === before.ebitda;
       const shrinks = now !== null && prior !== null && prior > 0 && now < prior / 2;
       if (filing.ebitda !== null && (repeated || shrinks)) {
         issues.push("ebitda-dudoso");

@@ -1,0 +1,32 @@
+/**
+ * Fundamentales de cada acción por su especie: une el papel (universe.json), la empresa (credit/issuers.ts) y sus
+ * balances. Los de un emisor de ONs salen del mismo archivo que usa su ficha crediticia. Módulo puro, sin red.
+ */
+import creditData from "@/data/credit/issuer_financials.json";
+import { COMPANIES } from "@/data/credit/issuers";
+import equityData from "@/data/equity/equity_financials.json";
+import { buildFundamentals, type EquityFiling, type Fundamentals } from "@/engine/equity/fundamentals";
+import type { IssuerFinancialsFile, IssuerFiling } from "@/engine/issuerCredit";
+import { stockListing } from "./catalog";
+
+export interface EquityFinancialsFile {
+  _metadata: IssuerFinancialsFile["_metadata"];
+  /** Balances de las empresas que cotizan y no tienen ONs en el catálogo. */
+  filings: Record<string, IssuerFiling[]>;
+  /** De todas las que cotizan, lo que el balance le agrega a la acción. */
+  equity: Record<string, EquityFiling[]>;
+}
+
+const CREDIT = creditData as unknown as IssuerFinancialsFile;
+const EQUITY = equityData as unknown as EquityFinancialsFile;
+
+export const EQUITY_FINANCIALS_METADATA = EQUITY._metadata;
+
+/** null: el papel no está cubierto. Se muestra "sin cobertura", no un dato vacío. */
+export function fundamentalsOf(ticker: string): Fundamentals | null {
+  const cuit = stockListing(ticker)?.cuit;
+  const issuer = cuit ? COMPANIES.find((c) => c.cuit === cuit) : undefined;
+  const extras = issuer && EQUITY.equity[issuer.name];
+  if (!issuer || !extras) return null;
+  return buildFundamentals(issuer, EQUITY.filings[issuer.name] ?? CREDIT.issuers[issuer.name] ?? [], extras, CREDIT.ipc);
+}

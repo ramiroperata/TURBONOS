@@ -1,0 +1,35 @@
+import { fundamentalYearBefore, type Fundamentals } from "./fundamentals";
+
+/**
+ * Rentabilidad y apalancamiento de un banco o de su holding, con el balance de la sociedad que cotiza.
+ * Un banco no se mide con EV/EBITDA ni con deuda neta: los depósitos son su materia prima.
+ */
+export interface BankMetrics {
+  closeISO: string;
+  /** Resultado de 12 meses de los accionistas sobre su patrimonio promedio, en %. Real: todo en pesos del mismo mes. */
+  roePct: number | null;
+  /** Resultado de 12 meses, con terceros, sobre el activo promedio, en %. */
+  roaPct: number | null;
+  /** Activo sobre patrimonio total, en veces. */
+  leverage: number | null;
+}
+
+/** El promedio se toma entre el último cierre y el de un año antes. */
+const onAverage = (flow: number | null, end: number | null, start: number | null | undefined) => {
+  if (flow === null || end === null || start == null) return null;
+  const average = (end + start) / 2;
+  return average > 0 ? (flow / average) * 100 : null;
+};
+
+/** null si la empresa no es un banco o no tiene balances. */
+export function buildBankMetrics(data: Fundamentals): BankMetrics | null {
+  const { issuer, latest } = data;
+  if (!issuer.isBank || !latest) return null;
+  const before = fundamentalYearBefore(data);
+  return {
+    closeISO: latest.closeISO,
+    roePct: onAverage(latest.netIncomeOwners, latest.equityOwners, before?.equityOwners),
+    roaPct: onAverage(latest.netIncome, latest.assets, before?.assets),
+    leverage: latest.equity > 0 ? latest.assets / latest.equity : null,
+  };
+}
