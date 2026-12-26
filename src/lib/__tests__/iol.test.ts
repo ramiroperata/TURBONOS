@@ -96,6 +96,16 @@ describe("activación", () => {
     expect(at("2026-12-21T12:00")).toBe(false);
   });
 
+  it("acciones y CEDEARs, hasta las 18", () => {
+    const at = (time: string) => isIolLive(new Date(`${time}:00-03:00`), "equity");
+    expect(at("2026-12-21T10:30")).toBe(true);
+    expect(at("2026-12-21T17:59")).toBe(true);
+    expect(at("2026-12-21T18:00")).toBe(false);
+    expect(at("2026-12-24T15:00")).toBe(false);
+    vi.stubEnv("IOL_PASSWORD", "");
+    expect(at("2026-12-21T12:00")).toBe(false);
+  });
+
   it("alcanza con las credenciales: la contraseña de la app es opcional", () => {
     vi.stubEnv("APP_PASSWORD", "");
     expect(readIolEnv()).not.toBeNull();
@@ -197,6 +207,12 @@ describe("tipos y paneles reales de IOL (21/12/2026)", () => {
     ]),
     obligaciones_negociables: list([["argobligacionesnegociablestodas", "Todas"]]),
   };
+  /** Supuestos: los tipos son los reales, y los paneles de renta variable no se vieron todavía. */
+  const EQUITY_PANELS: Record<string, unknown> = {
+    acciones: list([["argaccioneslideres", "Líderes"], ["argaccionesgeneral", "Panel general"], ["argaccionescedears", "Cedears"]]),
+    cedears: list([["argcedearstodos", "Todos"], ["argcedearstech", "Tecnología"]]),
+    etfs: list([["argetfstodos", "Todos"]]),
+  };
 
   it("alcanza con tres consultas: el panel completo de cada tipo", async () => {
     override = (url) => {
@@ -211,6 +227,26 @@ describe("tipos y paneles reales de IOL (21/12/2026)", () => {
     expect(used()).toEqual(["argbonostodos", "argletrastodas"]);
     await fetchIolQuotes("corporate");
     expect(used()).toEqual(["argbonostodos", "argletrastodas", "argobligacionesnegociablestodas"]);
+  });
+
+  it("acciones y CEDEARs usan sus propios paneles, sin tocar los de renta fija ni las opciones", async () => {
+    override = (url) => {
+      if (url.pathname.endsWith("/types")) return ok(TYPES);
+      if (url.pathname.endsWith("/panels")) return ok(EQUITY_PANELS[url.searchParams.get("asset_type")!]);
+      if (url.pathname.endsWith("/screener")) return ok([row(url.searchParams.get("panel")!.slice(3), 100, 101, 100)]);
+      return null;
+    };
+    const stocks = await fetchIolQuotes("stock");
+    expect(Object.keys(stocks.quotes)).toEqual(["ACCIONESLIDERES", "ACCIONESGENERAL"]);
+    const cedears = await fetchIolQuotes("cedear");
+    expect(Object.keys(cedears.quotes)).toEqual(["ACCIONESCEDEARS", "CEDEARSTODOS", "ETFSTODOS"]);
+    const asked = calls.filter((c) => c.url.pathname.endsWith("/panels")).map((c) => c.url.searchParams.get("asset_type"));
+    expect(asked).toEqual(["acciones", "cedears", "etfs"]);
+  });
+
+  it("sin paneles de acciones, lo dice", async () => {
+    override = (url) => (url.pathname.endsWith("/types") ? ok(list([["bonos", "Bonos"]])) : null);
+    await expect(fetchIolQuotes("stock")).rejects.toThrow("sin paneles de acciones");
   });
 });
 

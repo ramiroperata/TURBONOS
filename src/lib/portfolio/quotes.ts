@@ -2,12 +2,14 @@
  * Cotizaciones de acciones y CEDEARs (Data912) y valor de las cuotapartes (CNV, vía argentinadatos).
  * Las funciones que leen y emparejan son puras; la descarga está al final.
  */
-import { toFiniteNumberOrNull, toPositiveNumberOrNull, type RawData912Quote } from "@/lib/priceProviders";
-import { fetchData912Rows } from "@/lib/publicPriceFeeds";
+import type { MarketSessionAR } from "@/lib/calendarAR";
+import { normalizeData912Quote, toFiniteNumberOrNull, toPositiveNumberOrNull, type RawData912Quote } from "@/lib/priceProviders";
+import { DATA912_EQUITY_URL, fetchData912Rows } from "@/lib/publicPriceFeeds";
 import type { AssetQuote, Ccy, PortfolioQuotesResponse } from "@/types/portfolio";
+import type { MarketQuote } from "@/types/turbonos";
 
 // ---------------------------------------------------------------------------
-// Especies en pesos
+// Especies: pesos, D (MEP) y C (cable)
 // ---------------------------------------------------------------------------
 
 /** Un papel en pesos vale cientos de veces su especie en dólares: por debajo de esto son dos papeles. */
@@ -26,27 +28,24 @@ function isAbbreviation(short: string, full: string): boolean {
 }
 
 /**
- * Los papeles en pesos de una lista, sin las especies D (MEP) y C (cable). La letra no alcanza: YPFD, AMD y
- * BBD son papeles, y BA.C es Bank of America mientras BAC es la especie cable de Boeing. Decide el precio.
+ * De cada especie en dólares de una lista, su papel en pesos. La letra no alcanza: YPFD, AMD y BBD son
+ * papeles, y BA.C es Bank of America mientras BAC es la especie cable de Boeing. Decide el precio.
  */
-export function pesoSymbols(rows: readonly RawData912Quote[]): string[] {
-  const prices = new Map<string, number | null>();
-  for (const row of rows) {
-    if (typeof row.symbol === "string" && row.symbol.trim()) prices.set(row.symbol.trim().toUpperCase(), toPositiveNumberOrNull(row.c));
-  }
+export function matchDollarSpecies(prices: ReadonlyMap<string, number | null>): Map<string, { paper: string; basis: "mep" | "ccl" }> {
   const stemOf = (symbol: string) => (/[DC]$/.test(symbol) ? symbol.slice(0, -1).replace(/\.$/, "") : null);
   const ratio = (base: string, symbol: string) => {
     const [b, s] = [prices.get(base), prices.get(symbol)];
     return b && s ? b / s : null;
   };
-  const species = new Set<string>();
+  const species = new Map<string, { paper: string; basis: "mep" | "ccl" }>();
+  const add = (symbol: string, paper: string) => species.set(symbol, { paper, basis: symbol.endsWith("D") ? "mep" : "ccl" });
   const ratios: number[] = [];
   for (const symbol of prices.keys()) {
     const stem = stemOf(symbol);
     if (stem === null || !prices.has(stem)) continue;
     const r = ratio(stem, symbol);
     if (r !== null && r < MIN_SPECIES_RATIO) continue;
-    species.add(symbol);
+    add(symbol, stem);
     if (r !== null) ratios.push(r);
   }
   const usual = ratios.length > 0 ? median(ratios) : null;
@@ -55,42 +54,86 @@ export function pesoSymbols(rows: readonly RawData912Quote[]): string[] {
     for (const symbol of candidates) {
       const stem = stemOf(symbol);
       if (stem === null) continue;
-      const isShort = candidates.some((full) => {
-        if (full === symbol || !isAbbreviation(stem, full)) return false;
+      const distance = (full: string) => {
         const r = ratio(full, symbol);
-        return r !== null && Math.abs(r / usual - 1) < SPECIES_TOLERANCE;
-      });
-      if (isShort) species.add(symbol);
+        return r === null ? Infinity : Math.abs(r / usual - 1);
+      };
+      const papers = candidates.filter((full) => full !== symbol && isAbbreviation(stem, full) && distance(full) < SPECIES_TOLERANCE);
+      if (papers.length > 0) add(symbol, papers.reduce((best, full) => (distance(full) < distance(best) ? full : best)));
     }
   }
+  return species;
+}
+
+const symbolOf = (row: RawData912Quote) => (typeof row.symbol === "string" ? row.symbol.trim().toUpperCase() : "");
+
+/** Los papeles en pesos de una lista, sin sus especies D y C. */
+export function pesoSymbols(rows: readonly RawData912Quote[]): string[] {
+  const prices = new Map(rows.filter(symbolOf).map((row) => [symbolOf(row), toPositiveNumberOrNull(row.c)]));
+  const species = matchDollarSpecies(prices);
   return [...prices.keys()].filter((s) => !species.has(s)).sort();
 }
 
 /**
- * Con el mercado cerrado Data912 pone en cero el volumen de toda la lista, y deja el precio y la variación.
- * Ahí el cero no dice que un papel no operó: queda en null, y el libro lo resuelve con la historia.
+ * Filas de acciones o CEDEARs de Data912, por especie. Con el mercado cerrado Data912 pone en cero el
+ * volumen de toda la lista, y deja el precio, la variación y las operaciones, que pueden ser de otra
+ * rueda. Ahí el cero no dice que un papel no operó: volumen y operaciones quedan en null. En rueda, un
+ * papel sin operaciones tiene volumen 0.
  */
-export function parseAssetQuotes(rows: readonly RawData912Quote[], assetClass: AssetQuote["assetClass"]): Record<string, AssetQuote> {
-  const symbols = new Set(pesoSymbols(rows));
+export function normalizeEquityRows(rows: readonly RawData912Quote[], session: MarketSessionAR): Record<string, MarketQuote> {
   const isVolumeCleared = !rows.some((row) => (toFiniteNumberOrNull(row.v) ?? 0) > 0);
-  const out: Record<string, AssetQuote> = {};
+  const out: Record<string, MarketQuote> = {};
   for (const row of rows) {
-    const symbol = typeof row.symbol === "string" ? row.symbol.trim().toUpperCase() : "";
-    if (!symbols.has(symbol)) continue;
-    const volume = isVolumeCleared ? null : (toFiniteNumberOrNull(row.v) ?? 0);
-    out[symbol] = {
-      symbol,
-      assetClass,
-      currency: "ARS",
-      last: toPositiveNumberOrNull(row.c),
-      bid: toPositiveNumberOrNull(row.px_bid),
-      ask: toPositiveNumberOrNull(row.px_ask),
-      // Sin operaciones, la variación que informa Data912 es la de otra rueda.
-      pctChange: volume === 0 ? null : toFiniteNumberOrNull(row.pct_change),
-      volume,
-    };
+    const quote = normalizeData912Quote(row, session);
+    if (!quote) continue;
+    const volume = isVolumeCleared ? null : (quote.volume ?? 0);
+    out[quote.ticker] = { ...quote, volume, operationsCount: volume ? quote.operationsCount : volume };
   }
   return out;
+}
+
+/** Un papel con sus tres especies. `mep` y `ccl` van en null si no están listadas. */
+export interface PaperSpecies {
+  ars: MarketQuote;
+  /** Especie D, en dólares MEP. */
+  mep: MarketQuote | null;
+  /** Especie C, en dólares cable. */
+  ccl: MarketQuote | null;
+}
+
+/** Junta cada papel en pesos con su D y su C. Sirve para cualquier fuente: usa solo símbolos y precios. */
+export function groupSpecies(quotes: Readonly<Record<string, MarketQuote>>): Record<string, PaperSpecies> {
+  const species = matchDollarSpecies(new Map(Object.entries(quotes).map(([symbol, q]) => [symbol, q.last ?? q.mid])));
+  // Sin operaciones, la variación que informa la fuente es la de otra rueda.
+  const clean = (q: MarketQuote) => (q.volume === 0 ? { ...q, pctChange: null } : q);
+  const out: Record<string, PaperSpecies> = {};
+  for (const [symbol, quote] of Object.entries(quotes)) {
+    if (!species.has(symbol)) out[symbol] = { ars: clean(quote), mep: null, ccl: null };
+  }
+  for (const [symbol, { paper, basis }] of species) {
+    if (out[paper]) out[paper][basis] = clean(quotes[symbol]);
+  }
+  return out;
+}
+
+export function parseAssetQuotes(rows: readonly RawData912Quote[], assetClass: AssetQuote["assetClass"]): Record<string, AssetQuote> {
+  // La Cartera no usa el punto medio: la rueda no cambia nada de lo que se lee acá.
+  const papers = groupSpecies(normalizeEquityRows(rows, "CLOSED"));
+  return Object.fromEntries(
+    Object.entries(papers).map(([symbol, { ars }]) => [
+      symbol,
+      {
+        symbol,
+        assetClass,
+        currency: "ARS",
+        last: ars.last,
+        bid: ars.bid,
+        ask: ars.ask,
+        pctChange: ars.pctChange ?? null,
+        volume: ars.volume ?? null,
+      },
+    ])
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -237,8 +280,8 @@ export async function loadQuotesSources(withFunds: boolean): Promise<QuotesSourc
     return parseFundRows(await res.json(), list === "mercadoDinero");
   };
   const [stocks, cedears, ...funds] = await Promise.allSettled([
-    fetchData912Rows("https://data912.com/live/arg_stocks", FEED_OPTIONS),
-    fetchData912Rows("https://data912.com/live/arg_cedears", FEED_OPTIONS),
+    fetchData912Rows(DATA912_EQUITY_URL.stock, FEED_OPTIONS),
+    fetchData912Rows(DATA912_EQUITY_URL.cedear, FEED_OPTIONS),
     ...(withFunds ? FUND_LISTS.map(loadFunds) : []),
   ]);
   return {
