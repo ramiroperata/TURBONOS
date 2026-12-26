@@ -1,0 +1,187 @@
+/**
+ * Fundamentales de empresas de EE.UU. a partir de lo que presentan a la SEC.
+ *
+ * Los 10-Q traen los resultados acumulados desde el inicio del ejercicio, y el flujo de caja solo así. Los 12
+ * meses son: acumulado de este ejercicio + ejercicio anterior completo − mismo acumulado del ejercicio
+ * anterior. Nunca se anualiza un trimestre.
+ *
+ * Un ejercicio puede tener 52 o 53 semanas y no cierra siempre el mismo día, así que los períodos se
+ * emparejan por fecha con unos días de tolerancia, no por el número de trimestre que declara la empresa.
+ */
+
+/** Un dato presentado a la SEC. `start` es null en los saldos de balance. */
+export interface SecFact {
+  start: string | null;
+  end: string;
+  value: number;
+  /** Número de presentación. */
+  accession: string;
+  form: string;
+  filedISO: string;
+}
+
+export const FUNDAMENTAL_ISSUES = {
+  reexpresado:
+    "La empresa cambió después los números del ejercicio anterior, por una venta de negocio o un cambio de criterio: los 12 meses mezclan las dos bases.",
+} as const;
+export type FundamentalIssue = keyof typeof FUNDAMENTAL_ISSUES;
+
+export interface TrailingValue {
+  value: number;
+  issue?: FundamentalIssue;
+}
+
+const DAY_MS = 86_400_000;
+const toDay = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / DAY_MS;
+/** Días del período, con los dos extremos. */
+const lengthOf = (fact: SecFact) => (fact.start === null ? 0 : toDay(fact.end) - toDay(fact.start) + 1);
+const isNear = (a: number, b: number, days: number) => Math.abs(a - b) <= days;
+
+/** 52 semanas son 364 días y 53 son 371. */
+const isYear = (fact: SecFact) => lengthOf(fact) >= 350 && lengthOf(fact) <= 380;
+const EDGE_TOLERANCE = 3;
+/** Entre un ejercicio de 52 semanas y uno de 53, un acumulado puede correrse una semana. */
+const LENGTH_TOLERANCE = 10;
+/** Diferencia desde la que un número presentado de nuevo cuenta como reexpresado, sobre el ejercicio completo. */
+const RESTATED = 0.01;
+
+/** La última presentación manda: es la que incorpora las correcciones. */
+const newest = (facts: readonly SecFact[]): SecFact | null =>
+  facts.reduce<SecFact | null>((best, f) => (best === null || f.filedISO > best.filedISO ? f : best), null);
+
+/**
+ * Suma de los 12 meses que terminan en `closeISO`. null si falta alguno de los tres períodos.
+ *
+ * El ejercicio anterior y su acumulado se restan entre sí, así que tienen que estar en la misma base: del
+ * acumulado se toma lo que se había presentado hasta ese 10-K, no la versión reexpresada del 10-Q de este año.
+ */
+export function trailingYear(facts: readonly SecFact[], closeISO: string): TrailingValue | null {
+  const flows = facts.filter((f) => f.start !== null);
+  const closing = flows.filter((f) => f.end === closeISO && lengthOf(f) <= 380);
+  if (closing.length === 0) return null;
+  const longest = Math.max(...closing.map(lengthOf));
+  const current = newest(closing.filter((f) => lengthOf(f) === longest))!;
+  if (isYear(current)) return { value: current.value };
+
+  const start = toDay(current.start!);
+  const year = newest(flows.filter((f) => isYear(f) && isNear(toDay(f.end) + 1, start, EDGE_TOLERANCE)));
+  if (!year) return null;
+  const same = flows.filter(
+    (f) => isNear(toDay(f.start!), toDay(year.start!), EDGE_TOLERANCE) && isNear(lengthOf(f), longest, LENGTH_TOLERANCE)
+  );
+  const latest = newest(same);
+  if (!latest) return null;
+  const original = newest(same.filter((f) => f.filedISO <= year.filedISO)) ?? latest;
+  const isRestated = Math.abs(latest.value - original.value) > Math.abs(year.value) * RESTATED;
+  const value = current.value + year.value - original.value;
+  return isRestated ? { value, issue: "reexpresado" } : { value };
+}
+
+/** Saldo al cierre. */
+export function balanceAt(facts: readonly SecFact[], closeISO: string): number | null {
+  return newest(facts.filter((f) => f.start === null && f.end === closeISO))?.value ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Un cierre
+// ---------------------------------------------------------------------------
+
+/** Resultados y flujo de caja: se llevan a 12 meses. */
+export const US_FLOWS = [
+  "revenue",
+  "operatingIncome",
+  "depreciation",
+  "pretaxIncome",
+  "incomeTax",
+  "netIncome",
+  "preferredDividends",
+  "operatingCashFlow",
+  "capex",
+  "buybacks",
+  "dividends",
+  "stockCompensation",
+] as const;
+export type UsFlow = (typeof US_FLOWS)[number];
+
+/** Saldos al cierre. */
+export const US_BALANCES = ["equity", "preferredEquity", "minorityInterest", "debt", "cash", "shortInvestments", "longInvestments"] as const;
+export type UsBalance = (typeof US_BALANCES)[number];
+
+/**
+ * De qué etiqueta sale un renglón. Cada empresa elige la suya y algunas la cambian: `anyOf` son nombres del mismo
+ * renglón en distintos años, y sus datos se leen juntos. `sumOf` son renglones distintos que se suman, y tienen
+ * que estar todos los que no son opcionales.
+ */
+export type ConceptRule = { anyOf: readonly string[] } | { sumOf: ReadonlyArray<{ anyOf: readonly string[]; optional?: true }> };
+
+export type UsConcepts = Partial<Record<UsFlow | UsBalance, ConceptRule | "no-tiene">>;
+
+export type UsModel = "no_financiera" | "banco" | "mercado";
+
+/** Importes en millones de dólares; los resultados y flujos, de los últimos 12 meses. */
+export interface UsFundamentalPoint extends Record<UsFlow | UsBalance, number | null> {
+  closeISO: string;
+  form: string;
+  filedISO: string;
+  /** El 10-Q o 10-K de ese cierre. */
+  url: string;
+  /** Millones de acciones, todas las clases, según la tapa de la presentación. */
+  shares: number | null;
+  sharesAsOfISO: string | null;
+  issues?: Partial<Record<UsFlow, FundamentalIssue>>;
+}
+
+type ReadConcept = (concept: string) => readonly SecFact[];
+
+const MILLION = 1e6;
+const toMillions = (value: number) => Math.round((value / MILLION) * 10) / 10;
+
+/** Evalúa una regla. `measure` es la cuenta que se le hace a cada renglón: 12 meses o saldo. */
+function applyRule<T extends { value: number; issue?: FundamentalIssue }>(
+  rule: ConceptRule,
+  read: ReadConcept,
+  measure: (facts: readonly SecFact[]) => T | null
+): { value: number; issue?: FundamentalIssue } | null {
+  const one = (concepts: readonly string[]) => measure(concepts.flatMap((c) => read(c)));
+  if ("anyOf" in rule) return one(rule.anyOf);
+  let value = 0;
+  let issue: FundamentalIssue | undefined;
+  let found = false;
+  for (const { anyOf, optional } of rule.sumOf) {
+    const part = one(anyOf);
+    if (part === null) {
+      if (optional) continue;
+      return null;
+    }
+    found = true;
+    value += part.value;
+    issue ??= part.issue;
+  }
+  return found ? { value, ...(issue && { issue }) } : null;
+}
+
+/** Los renglones de un cierre. Lo que la empresa no informa queda en null; "no-tiene" es un cero comprobado. */
+export function readUsPoint(concepts: UsConcepts, read: ReadConcept, closeISO: string): Pick<UsFundamentalPoint, UsFlow | UsBalance | "issues"> {
+  const issues: Partial<Record<UsFlow, FundamentalIssue>> = {};
+  const flow = (key: UsFlow) => {
+    const rule = concepts[key];
+    if (rule === undefined) return null;
+    if (rule === "no-tiene") return 0;
+    const result = applyRule(rule, read, (facts) => trailingYear(facts, closeISO));
+    if (result?.issue) issues[key] = result.issue;
+    return result === null ? null : toMillions(result.value);
+  };
+  const balance = (key: UsBalance) => {
+    const rule = concepts[key];
+    if (rule === undefined) return null;
+    if (rule === "no-tiene") return 0;
+    const result = applyRule(rule, read, (facts) => {
+      const value = balanceAt(facts, closeISO);
+      return value === null ? null : { value };
+    });
+    return result === null ? null : toMillions(result.value);
+  };
+  const flows = Object.fromEntries(US_FLOWS.map((key) => [key, flow(key)])) as Record<UsFlow, number | null>;
+  const balances = Object.fromEntries(US_BALANCES.map((key) => [key, balance(key)])) as Record<UsBalance, number | null>;
+  return { ...flows, ...balances, ...(Object.keys(issues).length > 0 && { issues }) };
+}
