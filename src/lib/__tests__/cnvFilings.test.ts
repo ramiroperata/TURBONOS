@@ -5,6 +5,7 @@ import { CREDIT_ISSUERS } from "@/data/credit/issuers";
 import { FILING_ISSUES, buildIssuerCredit, type IssuerFinancialsFile } from "@/engine/issuerCredit";
 import {
   checkAcrossQuarters,
+  pairSeparateFilings,
   parseCnvAmount,
   parseCnvIssuerPage,
   pickFilings,
@@ -60,6 +61,11 @@ describe("elección de balances", () => {
   it("deja afuera un individual suelto entre dos consolidados", () => {
     const picked = pickFilings([ref("2026-03-31", "CONSOLIDADO", "1"), ref("2026-06-30", "INDIVIDUAL", "2"), ref("2026-09-30", "CONSOLIDADO", "3")]);
     expect(picked.map((r) => r.id)).toEqual(["1", "3"]);
+  });
+
+  it("a cada consolidado le corresponde el último individual del mismo cierre", () => {
+    const refs = [ref("2026-06-30", "INDIVIDUAL", "2"), ref("2026-09-30", "CONSOLIDADO", "7"), ref("2026-09-30", "INDIVIDUAL", "8"), ref("2026-09-30", "INDIVIDUAL", "9")];
+    expect(Array.from(pairSeparateFilings(refs, pickFilings(refs)), ([id, r]) => [id, r.id])).toEqual([["7", "9"]]);
   });
 });
 

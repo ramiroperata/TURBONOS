@@ -91,6 +91,20 @@ export function pickFilings(refs: readonly CnvFilingRef[]): CnvFilingRef[] {
     .filter((ref, i, all) => !(ref.basis === "INDIVIDUAL" && all[i - 1]?.basis === "CONSOLIDADO" && all[i + 1]?.basis === "CONSOLIDADO"));
 }
 
+/**
+ * El balance individual que acompaña a cada consolidado. En el individual las controladas entran por su valor
+ * patrimonial, así que su resultado y su patrimonio son los de los accionistas de la empresa, sin terceros.
+ */
+export function pairSeparateFilings(refs: readonly CnvFilingRef[], picked: readonly CnvFilingRef[]): Map<string, CnvFilingRef> {
+  const pairs = new Map<string, CnvFilingRef>();
+  for (const { id, closeISO, basis } of picked) {
+    if (basis !== "CONSOLIDADO") continue;
+    const separate = refs.filter((r) => r.basis === "INDIVIDUAL" && r.closeISO === closeISO).sort((a, b) => Number(b.id) - Number(a.id))[0];
+    if (separate) pairs.set(id, separate);
+  }
+  return pairs;
+}
+
 /** Importe de la planilla. null si está vacío; NaN si no se puede leer sin adivinar. */
 export function parseCnvAmount(raw: unknown): number | null {
   if (typeof raw === "number") return raw;
