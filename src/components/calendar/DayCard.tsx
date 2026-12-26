@@ -1,7 +1,8 @@
 "use client";
 
 import { VENUES } from "@/engine/calendar/marketStatus";
-import { CONFIRMATION_LABEL, longDay, Panel, shortDay, SourceLink, STATUS_COLOR, STATUS_LABEL, VENUE_LABEL, VENUE_STATE } from "@/components/calendar/calendarParts";
+import { CONFIRMATION_LABEL, longDay, Panel, shortDay, STATUS_COLOR, STATUS_LABEL, VENUE_LABEL, VENUE_STATE } from "@/components/calendar/calendarParts";
+import { SourceLink } from "@/components/SourceLink";
 import type { DayStatus } from "@/types/calendar";
 
 const answer = (value: boolean | null) => (value === null ? "Sin confirmar" : value ? "Sí" : "No");

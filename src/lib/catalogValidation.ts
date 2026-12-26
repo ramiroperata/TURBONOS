@@ -193,12 +193,14 @@ function callTermsErrors(c: CorporateBondItem): string[] {
   if (!terms) return [];
   const t = c.ticker;
   const errors: string[] = [];
+  const notices = [terms.minNoticeBdays, terms.minNoticeDays].filter((n) => n !== undefined);
   if (!terms.source) errors.push(`${t}: el rescate no tiene fuente.`);
+  if (terms.sourceUrl !== undefined && !isHttpsUrl(terms.sourceUrl)) errors.push(`${t}: enlace del rescate inválido.`);
   // Sin escalones = verificado que no hay rescate a opción: no puede traer condiciones de uno.
-  if (terms.steps.length === 0 && (terms.makeWholeBeforeFirst || terms.minNoticeBdays !== undefined)) {
+  if (terms.steps.length === 0 && (terms.makeWholeBeforeFirst || notices.length > 0)) {
     errors.push(`${t}: rescate sin escalones pero con condiciones.`);
   }
-  if (terms.minNoticeBdays !== undefined && !(Number.isInteger(terms.minNoticeBdays) && terms.minNoticeBdays >= 0)) {
+  if (notices.length > 1 || notices.some((n) => !(Number.isInteger(n) && n >= 0))) {
     errors.push(`${t}: preaviso de rescate inválido.`);
   }
   terms.steps.forEach((s, i) => {
@@ -214,6 +216,19 @@ function callTermsErrors(c: CorporateBondItem): string[] {
   return errors;
 }
 
+const isHttpsUrl = (url: string) => /^https:\/\/\S+$/.test(url);
+
+/** Un plazo de registro cargado lleva su documento, y un documento que se contradice no lleva plazo. */
+function recordDateErrors(c: CorporateBondItem): string[] {
+  const hasLag = c.recordDateLagBdays !== undefined || c.recordDateLagCalendarDays !== undefined;
+  const src = c.recordDateSource;
+  if (!src) return hasLag ? [`${c.ticker}: la fecha de registro no tiene fuente.`] : [];
+  const errors: string[] = [];
+  if (!src.label || !isHttpsUrl(src.url)) errors.push(`${c.ticker}: fuente de la fecha de registro inválida.`);
+  if (hasLag === Boolean(src.conflict)) errors.push(`${c.ticker}: la fecha de registro va con plazo o con la contradicción, no con los dos.`);
+  return errors;
+}
+
 export function validateCorporateEntry(c: CorporateBondItem): string[] {
   const errors: string[] = [];
   const t = c.ticker || "(sin ticker)";
@@ -226,7 +241,7 @@ export function validateCorporateEntry(c: CorporateBondItem): string[] {
     errors.push(`${t}: residual fuera de (0, 100].`);
   }
   if (c.law !== "NY" && c.law !== "ARG") errors.push(`${t}: ley inválida.`);
-  if (errors.length === 0) errors.push(...callTermsErrors(c));
+  if (errors.length === 0) errors.push(...callTermsErrors(c), ...recordDateErrors(c));
   if (!c.cashflows || errors.length > 0) return errors;
 
   // Con cronograma: las mismas reglas que un soberano hard dollar, más la renta contra el cupón.

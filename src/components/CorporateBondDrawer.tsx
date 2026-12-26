@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { X } from "lucide-react";
 import { getSpeciesQuoteTicker } from "@/engine/bondCalculator";
 import { corporateSpeciesTicker, pricedCorporateSpecies } from "@/engine/corporatePrice";
-import { computeFlowRecordDates, resolveRecordDateLag } from "@/engine/couponCutEngine";
+import { computeFlowRecordDates, resolveRecordDateLag, type RecordDateLag } from "@/engine/couponCutEngine";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { DOLLAR_NAME, usdYieldLabel } from "@/engine/yieldDisplay";
 import { getSettlementDateTPlus1 } from "@/engine/dcfEngine";
@@ -26,6 +26,7 @@ import type {
 import { BondCalculatorPanel } from "./BondCalculatorPanel";
 import { CorporatePurchaseCard } from "./CorporatePurchase";
 import { CouponCutBadge, CouponCutCard } from "./CouponCut";
+import { SourceLink } from "./SourceLink";
 import { UstCurveNote } from "./UstCurveNote";
 import { CallScenariosCard } from "./YieldToWorst";
 
@@ -55,6 +56,12 @@ interface CorporateBondDrawerProps {
 }
 
 const formatBps = (bps: number | null) => (bps === null ? "—" : `${bps > 0 ? "+" : ""}${formatNumberAR(bps, 0)} pb`);
+
+/** Cuándo hay que tener la ON para cobrar el pago, según el plazo de registro. */
+function recordLagText({ kind, days }: RecordDateLag): string {
+  if (days === 1) return kind === "calendar" ? "el día anterior al pago, sea o no hábil" : "el día hábil anterior al pago";
+  return `${days} días ${kind === "calendar" ? "corridos" : "hábiles"} antes del pago`;
+}
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -101,6 +108,7 @@ export function CorporateBondDrawer({
   const { item } = row;
   const { bond, technicalValue } = valuation;
   const lag = resolveRecordDateLag(bond);
+  const recordSource = item.recordDateSource;
   const tir = usdYieldConvention === "sa" ? row.impliedTirSaPct : row.impliedTirTeaPct;
 
   const flows = bond.cashflows.map((cf) => {
@@ -238,9 +246,17 @@ export function CorporateBondDrawer({
               data-testid="corporate-record-date-note"
               className={`mt-3 text-[0.6875rem] ${lag.isDefault ? "text-[var(--signal-warn)]" : "text-[var(--ink-secondary)]"}`}
             >
-              {lag.isDefault
-                ? "Fecha de registro sin verificar en el prospecto: se usa el día hábil anterior al pago."
-                : "Fecha de registro según el prospecto de la emisión."}
+              {recordSource?.conflict
+                ? `Fecha de registro sin verificar: ${recordSource.conflict}. Se usa el día hábil anterior al pago.`
+                : lag.isDefault
+                  ? "Fecha de registro sin verificar en el prospecto: se usa el día hábil anterior al pago."
+                  : `Para cobrar hay que tenerla ${recordLagText(lag)}.`}
+              {recordSource && (
+                <>
+                  {" Fuente: "}
+                  <SourceLink name={recordSource.label} url={recordSource.url} />.
+                </>
+              )}
             </p>
             {item.scheduleSource && (
               <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]">Cronograma: {item.scheduleSource}.</p>
