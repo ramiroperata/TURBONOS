@@ -44,6 +44,12 @@ function pickRefPrice(quote: MarketQuote | undefined): number | null {
   return null;
 }
 
+/** Los bonos con que se mide el dólar, en orden: especie en pesos, en MEP y en cable. */
+const FX_REFERENCE_BONDS = [
+  ["AL30", "AL30D", "AL30C"],
+  ["GD30", "GD30D", "GD30C"],
+] as const;
+
 /**
  * Calcula MEP, CCL, Canje (%) y Brechas (%) con los precios en vivo (AL30 -> fallback GD30).
  */
@@ -51,12 +57,7 @@ export function computeLiveFxSnapshot(
   quotes: Record<string, MarketQuote>,
   fxA3500: number
 ): LiveFxSnapshot {
-  const candidates: Array<[string, string, string]> = [
-    ["AL30", "AL30D", "AL30C"],
-    ["GD30", "GD30D", "GD30C"],
-  ];
-
-  for (const [arsTk, mepTk, cclTk] of candidates) {
+  for (const [arsTk, mepTk, cclTk] of FX_REFERENCE_BONDS) {
     const qArs = quotes[arsTk];
     const qMep = quotes[mepTk];
     const qCcl = quotes[cclTk];
@@ -119,6 +120,13 @@ export function computeLiveFxSnapshot(
     sourceTicker: null,
   };
 }
+
+/** El CCL que da cada bono de referencia por separado, con la misma cuenta que el de la cinta. */
+export const bondCclReferences = (quotes: Record<string, MarketQuote>, fxA3500: number) =>
+  FX_REFERENCE_BONDS.map((species) => ({
+    ticker: species[0],
+    ccl: computeLiveFxSnapshot(Object.fromEntries(species.flatMap((t) => (quotes[t] ? [[t, quotes[t]]] : []))), fxA3500).ccl,
+  }));
 
 function solveLinearSystem(A: number[][], b: number[]): number[] | null {
   const n = b.length;

@@ -106,7 +106,7 @@ function firstIndexFrom(dates: readonly string[], iso: string): number {
 }
 
 /** Pesos por unidad de la moneda elegida. En pesos reales, la unidad es el peso de la última rueda. */
-function targetScale(panel: ReturnPanel, currency: ReturnCurrency): Array<number | null> {
+export function targetScale(panel: ReturnPanel, currency: ReturnCurrency): Array<number | null> {
   const per = pesosPer(panel, currency);
   const last = per.at(-1);
   return currency === "REAL" && last ? per.map((v) => (v === null ? null : v / last)) : per;
@@ -237,14 +237,14 @@ export interface Track {
 }
 
 /** Cierre inicial del período. El feriado de un borde no lo invalida. */
-function periodBase(dates: readonly string[], period: Exclude<PeriodId, "MAX">): { index: number; isClipped: boolean } {
+export function periodBase(dates: readonly string[], period: Exclude<PeriodId, "MAX">): { index: number; isClipped: boolean } {
   const start = periodStartISO(period, dates[dates.length - 1]);
   const index = lastIndexUntil(dates, start);
   return index >= 0 ? { index, isClipped: false } : { index: 0, isClipped: daysAfter(start, dates[0]) > 7 };
 }
 
 /** Hay un precio reciente en el cierre inicial y en todas las ruedas que siguen. */
-function isContinuous(values: ReadonlyArray<number | null>, base: number): boolean {
+export function isContinuous(values: ReadonlyArray<number | null>, base: number): boolean {
   let seen = values.findLastIndex((v, i) => v !== null && i <= base);
   if (seen < 0) return false;
   for (let i = base; i < values.length; i++) {
@@ -254,7 +254,7 @@ function isContinuous(values: ReadonlyArray<number | null>, base: number): boole
   return true;
 }
 
-function chain(returns: ReturnSeries, base: number): number[] {
+export function chain(returns: ReturnSeries, base: number): number[] {
   let level = 1;
   return returns.slice(base).map((r, i) => (i === 0 ? 0 : (level *= 1 + (r ?? 0)) - 1));
 }
