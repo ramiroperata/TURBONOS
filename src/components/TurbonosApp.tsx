@@ -14,6 +14,7 @@ import {
   Activity,
   BarChart3,
   CalendarDays,
+  CandlestickChart,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -23,7 +24,6 @@ import {
   RefreshCw,
   Search,
   Settings2,
-  UserCheck,
   Wallet,
 } from "lucide-react";
 import type {
@@ -81,6 +81,7 @@ import {
 } from "@/engine/dcfEngine";
 import { withAppValuationToday } from "@/engine/historyEngine";
 import {
+  bondCclReferences,
   computeCrossCurveAnalytics,
   computeLiveFxSnapshot,
 } from "@/engine/analyticsEngine";
@@ -157,6 +158,17 @@ import type { MacroPortfolio } from "./macro/BondImpactTopic";
 import { DESK_SECTION, topicOf, type MacroTopicId } from "./macro/sections";
 import { SHOCK_PARAM } from "./macro/shockLocation";
 import { clearCalendarParams } from "./calendar/calendarUrl";
+import {
+  EQUITY_SECTIONS,
+  clearEquityParams,
+  leaveSymbol,
+  pushSymbol,
+  readEquityPlace,
+  redirectInsiders,
+  writeEquityPlace,
+  type EquityPlace,
+  type EquitySection,
+} from "./equity/equityLocation";
 import { clearDeskParams, isDeskUrl, leaveDesk, pushDesk } from "./macro/deskLocation";
 import { leaveTopic, pushTopic, topicFromUrl } from "./macro/topicLocation";
 import { MacroSkeleton } from "./macro/MacroSkeleton";
@@ -185,7 +197,7 @@ const MacroView = dynamic(() => import("./macro/MacroView").then((m) => m.MacroV
 
 const CalendarView = dynamic(() => import("./calendar/CalendarView").then((m) => m.CalendarView), { ssr: false });
 const IssuerDrawer = dynamic(() => import("./credit/IssuerDrawer").then((m) => m.IssuerDrawer), { ssr: false });
-const InsidersView = dynamic(() => import("./InsidersView").then((m) => m.InsidersView), { ssr: false });
+const EquityView = dynamic(() => import("./equity/EquityView").then((m) => m.EquityView), { ssr: false });
 
 interface TurbonosAppProps {
   remDefaults: RemDefaults;
@@ -205,11 +217,11 @@ function trackHeaderHeight(header: HTMLElement | null) {
 
 type WorkspaceView =
   | "MONITOR"
+  | "EQUITY"
   | "MACRO"
   | "CALENDAR"
   | "STRATEGIES"
   | "VOLUME"
-  | "INSIDERS"
   | "PORTFOLIO";
 type AppTab = "ALL" | FamilyKey;
 
@@ -347,6 +359,7 @@ export function TurbonosApp({
   const [sovSubTab, setSovSubTab] = useState<SovereignSubTab>("curve");
   const [strategySubTab, setStrategySubTab] = useState<StrategyTab>("signals");
   const [isCmdkOpen, setIsCmdkOpen] = useState(false);
+  const [equityPlace, setEquityPlace] = useState<EquityPlace>({ section: "panel", symbol: null });
   const [macroPlace, setMacroPlace] = useState<MacroPlace | null>(null);
   /** Pantalla de mesa: al cerrar un tema se vuelve a ella y no al monitoreo general. */
   const [isMacroDesk, setIsMacroDesk] = useState(false);
@@ -381,8 +394,10 @@ export function TurbonosApp({
   );
 
   const navigateTo = useCallback(
-    (view: WorkspaceView, family?: AppTab, strat?: StrategyTab) => {
+    (view: WorkspaceView, family?: AppTab, strat?: StrategyTab, equitySection?: EquitySection) => {
+      const nextEquity: EquityPlace = { section: equitySection ?? equityPlace.section, symbol: null };
       setWorkspaceView(view);
+      setEquityPlace(nextEquity);
       setMacroPlace(null);
       setIsMacroDesk(false);
       if (family) setActiveTab(family);
@@ -394,6 +409,8 @@ export function TurbonosApp({
         url.searchParams.delete(SHOCK_PARAM);
         clearDeskParams(url.searchParams);
         clearCalendarParams(url.searchParams);
+        clearEquityParams(url.searchParams);
+        if (view === "EQUITY") writeEquityPlace(url.searchParams, nextEquity);
         if (view === "MONITOR") {
           const nextFamily = family ?? activeTab;
           if (nextFamily === "ALL") url.searchParams.delete("family");
@@ -412,8 +429,16 @@ export function TurbonosApp({
         // Ignorar errores de history API
       }
     },
-    [activeTab, strategySubTab]
+    [activeTab, strategySubTab, equityPlace.section]
   );
+
+  const openEquity = useCallback((place: EquityPlace) => {
+    pushSymbol(place);
+    setEquityPlace(place);
+  }, []);
+  const closeEquitySymbol = useCallback(() => {
+    if (leaveSymbol(equityPlace.section) === "url") setEquityPlace({ section: equityPlace.section, symbol: null });
+  }, [equityPlace.section]);
 
   const openMacroTopic = useCallback((topic: MacroTopicId, cardId: string | null = null) => {
     pushTopic(topic);
@@ -465,21 +490,23 @@ export function TurbonosApp({
           params.set("tema", "tesoro");
           window.history.replaceState({}, "", `?${params}`);
         }
+        if (redirectInsiders(params)) window.history.replaceState({}, "", `?${params}`);
         const v = params.get("view")?.toUpperCase();
         const fam = params.get("family")?.toUpperCase();
         const strat = params.get("strat")?.toLowerCase();
         const validViews: WorkspaceView[] = [
           "MONITOR",
+          "EQUITY",
           "MACRO",
           "CALENDAR",
           "STRATEGIES",
           "VOLUME",
-          "INSIDERS",
           "PORTFOLIO",
         ];
         if (v && validViews.includes(v as WorkspaceView)) {
           setWorkspaceView(v as WorkspaceView);
         }
+        if (v === "EQUITY") setEquityPlace(readEquityPlace(params));
         const place = v === "MACRO" ? topicFromUrl(params) : null;
         setMacroPlace(place && { topic: place.topic, cardId: place.card, nonce: Date.now() });
         setIsMacroDesk(v === "MACRO" && isDeskUrl(params));
@@ -1044,6 +1071,7 @@ export function TurbonosApp({
     () => computeLiveFxSnapshot(quotes, effectiveRem.fxA3500Current),
     [quotes, effectiveRem.fxA3500Current]
   );
+  const bondCcl = useMemo(() => bondCclReferences(quotes, effectiveRem.fxA3500Current), [quotes, effectiveRem.fxA3500Current]);
 
   const analytics = useMemo(
     () =>
@@ -1336,11 +1364,11 @@ export function TurbonosApp({
     badge?: number;
   }> = [
     { key: "MONITOR", label: "Renta fija", short: "RF", icon: Activity },
+    { key: "EQUITY", label: "Acciones", short: "Acc", icon: CandlestickChart },
     { key: "MACRO", label: "Macro", short: "Mac", icon: Landmark },
     { key: "CALENDAR", label: "Calendario", short: "Cal", icon: CalendarDays },
     { key: "STRATEGIES", label: "Estrategias", short: "Est", icon: Compass },
     { key: "VOLUME", label: "Operado", short: "Vol", icon: BarChart3 },
-    { key: "INSIDERS", label: "Insiders", short: "Ins", icon: UserCheck },
     {
       key: "PORTFOLIO",
       label: "Cartera",
@@ -1384,8 +1412,8 @@ export function TurbonosApp({
             ? "Calendario financiero"
             : workspaceView === "VOLUME"
               ? "Volumen Operado"
-              : workspaceView === "INSIDERS"
-                ? "Insiders"
+              : workspaceView === "EQUITY"
+                ? `Acciones · ${EQUITY_SECTIONS.find((s) => s.id === equityPlace.section)?.label ?? "Panel"}`
                 : "Cartera";
 
   const feedStatusBadge = (
@@ -1589,7 +1617,7 @@ export function TurbonosApp({
                 isRailCollapsed ? "justify-center px-0" : "justify-between"
               }`}
               style={{ color: "var(--ink-rail-muted)" }}
-              title="Buscar bonos y vistas (⌘K)"
+              title="Buscar bonos, acciones y vistas (⌘K)"
             >
               <span className="flex items-center gap-2">
                 <Search className="h-3.5 w-3.5 shrink-0" />
@@ -1663,6 +1691,30 @@ export function TurbonosApp({
                               style={{ color: "var(--ink-rail)" }}
                             >
                               {tab.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {!isRailCollapsed && active && item.key === "EQUITY" && (
+                      <div className="mt-1 mb-2 ml-4 flex flex-col gap-0.5 border-l border-current/15 pl-2.5">
+                        {EQUITY_SECTIONS.map((sub) => {
+                          const subActive = equityPlace.section === sub.id;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              aria-current={subActive ? "page" : undefined}
+                              onClick={() => navigateTo("EQUITY", undefined, undefined, sub.id)}
+                              className={`flex items-center rounded-md px-2 py-1 text-left text-[0.6875rem] transition-colors cursor-pointer ${
+                                subActive
+                                  ? "font-semibold bg-black/10"
+                                  : "opacity-75 hover:opacity-100 hover:bg-black/5"
+                              }`}
+                              style={{ color: "var(--ink-rail)" }}
+                            >
+                              {sub.label}
                             </button>
                           );
                         })}
@@ -1861,7 +1913,7 @@ export function TurbonosApp({
                   type="button"
                   onClick={() => setIsCmdkOpen(true)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-primary)] cursor-pointer"
-                  title="Buscar bonos y vistas (⌘K)"
+                  title="Buscar bonos, acciones y vistas (⌘K)"
                 >
                   <Search className="h-3.5 w-3.5" />
                   <span className="hidden 2xl:inline">Buscar</span>
@@ -2094,8 +2146,19 @@ export function TurbonosApp({
               statsByTicker={historyData?.statsByTicker}
               onSelectBond={setSelectedTicker}
             />
-          ) : workspaceView === "INSIDERS" ? (
-            <InsidersView todayISO={todayISO} />
+          ) : workspaceView === "EQUITY" ? (
+            <EquityView
+              section={equityPlace.section}
+              onChangeSection={(section) => navigateTo("EQUITY", undefined, undefined, section)}
+              symbol={equityPlace.symbol}
+              onOpenSymbol={(symbol) =>
+                symbol ? openEquity({ section: equityPlace.section, symbol }) : closeEquitySymbol()
+              }
+              fx={liveFx}
+              bondCcl={bondCcl}
+              todayISO={todayISO}
+              tabsClassName={isRailLayout ? "lg:hidden" : ""}
+            />
           ) : workspaceView === "STRATEGIES" ? (
             <StrategiesView
               analytics={strategiesAnalytics}
@@ -2342,6 +2405,11 @@ export function TurbonosApp({
         }}
         onNavigateWorkspace={(view) => {
           navigateTo(view);
+          setIsCmdkOpen(false);
+        }}
+        onNavigateEquity={(place) => {
+          navigateTo("EQUITY", undefined, undefined, place.section);
+          if (place.symbol) openEquity(place);
           setIsCmdkOpen(false);
         }}
         onNavigateMacro={(target) => {

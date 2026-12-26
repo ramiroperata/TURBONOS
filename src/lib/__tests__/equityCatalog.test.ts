@@ -32,6 +32,8 @@ describe("universe.json", () => {
     const withCuit = STOCK_LISTINGS.filter((s) => s.cuit !== null);
     for (const s of withCuit) expect(isValidCuit(s.cuit!), s.ticker).toBe(true);
     expect(new Set(withCuit.map((s) => s.cuit)).size).toBe(withCuit.length);
+    // La CNV no lista al REIT como empresa.
+    expect(STOCK_LISTINGS.filter((s) => s.cuit === null).map((s) => s.ticker)).toEqual(["REIT"]);
     const issuers = new Set(CREDIT_ISSUERS.map((i) => i.cuit));
     for (const ticker of ["YPFD", "PAMP", "TECO2", "EDN", "IRSA", "TGSU2", "LOMA", "CRES", "BMA", "CEPU", "MIRG"]) {
       expect(issuers.has(stockListing(ticker)!.cuit!), ticker).toBe(true);

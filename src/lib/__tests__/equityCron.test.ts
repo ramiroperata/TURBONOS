@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/cron/equity/route";
+import { GET as getStatus } from "@/app/api/equity/status/route";
 import { isArgTradingDay, subArgSessions } from "@/lib/calendarAR";
 import { MAX_EQUITY_SESSIONS, readEquityDays, readEquityHistory } from "@/lib/equity/snapshotStore";
 import { __resetIolClient } from "@/lib/iolClient";
@@ -223,6 +224,20 @@ describe("/api/cron/equity", () => {
       ["2026-12-28", false, 31_000, null],
     ]);
     expect(await readEquityHistory("cedear", "NOEXISTE", ["2026-12-28"])).toEqual([]);
+  });
+
+  it("el estado dice cuándo fue la última muestra y qué trajo, sin precios", async () => {
+    const status = async () => {
+      const res = await getStatus(new Request("https://x/api/equity/status"));
+      return { status: res.status, body: await res.json() };
+    };
+    expect(await status()).toEqual({ status: 200, body: { stocks: { ok: true, last: null }, cedears: { ok: true, last: null } } });
+    await run(at("12:10"));
+    expect((await status()).body.stocks.last).toEqual({
+      date: "2026-12-28", at: "2026-12-28T15:10:00.000Z", session: "OPEN", sources: { DATA912: 3 }, species: 3, withBook: 3, withVolume: 2,
+    });
+    kvDown = () => true;
+    expect((await status()).status).toBe(503);
   });
 
   it("los horarios caen tres veces en rueda y una después del cierre, aunque Vercel los corra tarde", async () => {

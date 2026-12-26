@@ -26,9 +26,9 @@ Si un cambio modifica algo que el README o el ROADMAP describen, actualizalos en
 ## Reglas de datos y cálculo
 
 - **No inventes datos.** Todo dato lleva fuente y fecha. Si falta, se muestra "sin dato" o "sin verificar", o el último valor guardado con su fecha. Nunca un cero ni un valor de relleno.
-- **Una cuenta, un solo lugar.** Reusá el motor que ya existe: `arsCurveCalibration.ts` para la curva en pesos, `putHorizon.ts` para bonos con put, `yieldDisplay.ts` para las etiquetas de tasa, `portfolio/returnPanel.ts` para los retornos diarios de la cartera, `lib/pastBondFlows.ts` para lo que un bono ya pagó. Dos versiones de la misma cuenta aparecen en pantalla como oportunidades falsas.
+- **Una cuenta, un solo lugar.** Reusá el motor que ya existe: `arsCurveCalibration.ts` para la curva en pesos, `putHorizon.ts` para bonos con put, `yieldDisplay.ts` para las etiquetas de tasa, `portfolio/returnPanel.ts` para los retornos diarios de la cartera y de Acciones, `equity/impliedFx.ts` para el dólar implícito de un ADR o un CEDEAR, `lib/pastBondFlows.ts` para lo que un bono ya pagó. Dos versiones de la misma cuenta aparecen en pantalla como oportunidades falsas.
 - **Curvas en mid, señales a precios operables.** Las curvas se calibran siempre en mid. Una señal o estrategia compra al ask y vende al bid.
-- **Fechas de Buenos Aires.** Usá `getTodayBuenosAiresISO` y `calendarAR.ts` para hoy, T+1, feriados y rezagos; no la fecha del servidor. `isArgBusinessDay` dice si se liquida y `isArgTradingDay` si hay rueda: el 24/12 y el 6/11 se negocia y no se liquida. Las tasas se valúan con la rueda de los precios (`getLatestSessionISO`), no con hoy: antes de abrir, el precio es del cierre anterior.
+- **Fechas de Buenos Aires.** Usá `getTodayBuenosAiresISO` y `calendarAR.ts` para hoy, T+1, feriados y rezagos; no la fecha del servidor. Acciones y CEDEARs cierran a las 18: van con `getEquitySessionAR`, no con `getMarketSessionAR`. `isArgBusinessDay` dice si se liquida y `isArgTradingDay` si hay rueda: el 24/12 y el 6/11 se negocia y no se liquida. Las tasas se valúan con la rueda de los precios (`getLatestSessionISO`), no con hoy: antes de abrir, el precio es del cierre anterior.
 - **Flujos del catálogo:** cada 100 de valor nominal original y con fecha contractual. Los motores corren el pago al hábil siguiente.
 - **Si corregís flujos o cambiás una convención de tasa,** el histórico guardado queda con el criterio viejo. Sumá una revisión en `historyFlowFixes.ts` (`FLOWS_REVISION`) que lo corrija al leer. No reescribas lo guardado.
 - **Condiciones de un bono:** salen del prospecto, el aviso o la resolución, con el enlace. Si solo hay prensa, aclaralo.
@@ -99,6 +99,8 @@ En un contenedor con proxy, Node necesita `NODE_USE_ENV_PROXY=1` para salir a la
 | Cuando sale una norma de la CNV, el BCRA o BYMA que cambia cómo se opera | Sumarla a `src/data/calendar/regulatory.json`, con el enlace |
 | Cuando la Secretaría de Finanzas publica los datos trimestrales de la deuda, o el BCRA rescata BOPREAL | Actualizar `outstanding_usd.json`: Tesoro, hoja A.1.9; BOPREAL, serie 158 del BCRA. Los títulos en pesos, con `npm run stock:update -- --trimestral` |
 | A mediados de marzo, mayo, agosto y noviembre, cuando vencen los plazos de los balances | `npm run issuers:update`: suma los balances nuevos de los emisores de ONs. Mirar los que avisa como descartados o dudosos. Si el catálogo suma un emisor, darlo de alta en `src/data/credit/issuers.ts` con su CUIT y su moneda funcional: sin eso falla `cnvFilings.test.ts` |
+| En febrero, mayo, agosto y noviembre, cuando se revisa el MSCI Merval | Cargar la composición nueva en `src/data/equity/index_members.json`: cerrar el período anterior con `to` y sumar el que empieza, con la fuente |
+| Al anunciarse un split, un cambio de ratio de CEDEAR o un cambio de código | Cargarlo en `src/data/equity/corporate_actions.json` antes de la fecha efectiva, con el enlace |
 | Al cambiar una calificación soberana | Actualizar `em_comparables.json` con fuente y fecha |
 
 <!-- BEGIN:nextjs-agent-rules -->

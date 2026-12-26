@@ -1,0 +1,120 @@
+import type { ImpliedFxRead } from "@/engine/equity/impliedFx";
+import type { FeedKey, PortfolioHistoryResponse } from "./portfolio";
+
+/** Las dos listas de la vista Acciones. Cada una comparte la tabla, la ficha y las cuentas. */
+export type EquityList = "stocks" | "cedears";
+
+/** `history`: no contestó ninguna fuente en vivo y el precio es el último cierre guardado. */
+export type EquitySource = "iol" | "data912" | "bymadata" | "history";
+
+/** Cotización de la especie en pesos. */
+export interface EquityQuote {
+  symbol: string;
+  last: number | null;
+  bid: number | null;
+  ask: number | null;
+  bidSize: number | null;
+  askSize: number | null;
+  /** Variación de la rueda en pesos, en %, contra el cierre oficial anterior. null: no operó. */
+  pctChange: number | null;
+  /** Nominales operados en la rueda. null: la fuente ya los borró, como hace con el mercado cerrado. 0: no operó. */
+  volume: number | null;
+  /** Operaciones. Con `volume` en null son las de la última rueda que operó, que puede no ser la última. */
+  operations: number | null;
+  source: EquitySource;
+}
+
+/** Un ADR en Nueva York, en dólares. */
+export interface AdrQuote {
+  symbol: string;
+  last: number | null;
+  pctChange: number | null;
+}
+
+/** `GET /api/equity/panel?list=stocks|cedears`. Precios en vivo. */
+export interface EquityPanelResponse {
+  list: EquityList;
+  /** Cuándo contestaron las fuentes. En `isStored`, de cuándo son los precios. */
+  updatedAt: string;
+  /** Por especie en pesos, sin las especies D y C. */
+  quotes: Record<string, EquityQuote>;
+  /** Por símbolo del ADR (YPF, no YPFD). Solo con `list=stocks`. */
+  adrs: Record<string, AdrQuote>;
+  sources: EquitySource[];
+  /** Qué fuente falla, para avisarlo en la pantalla. */
+  issue: string | null;
+  /** Nada contestó en vivo: son los últimos precios guardados. */
+  isStored: boolean;
+}
+
+/** Lo que un papel opera en una rueda normal. */
+export interface NormalTurnover {
+  /** Mediana de lo operado en pesos por rueda, contando en cero las que no operó. */
+  medianArs: number;
+  /** Ruedas que entran en la mediana. */
+  sessions: number;
+  /** En cuántas de esas ruedas operó. */
+  traded: number;
+}
+
+/**
+ * `GET /api/equity/history?list=stocks`, `?list=cedears&part=0` o `?key=stocks:GGAL`. Es la misma historia
+ * de Cartera, con la liquidez. Las listas traen algo más de un año; un papel solo, desde 2019.
+ */
+export interface EquityHistoryResponse extends PortfolioHistoryResponse {
+  /** La rueda en curso o la última: la historia puede terminar en la anterior. */
+  today: { date: string; cer: number | null; official: number | null };
+  normal: Record<string, NormalTurnover>;
+  /** Operado en cada rueda, en pesos, alineado con `dates`. null: no operó. Solo con `key`. */
+  turnover: Record<string, Array<number | null>>;
+  /** En cuántas partes viene la lista. */
+  parts: number;
+  /** Alguna fuente no contestó: conviene volver a pedir pronto. */
+  isPartial: boolean;
+}
+
+export type EquityPeriod = "DAY" | "W1" | "M1" | "YTD" | "Y1";
+
+export interface PeriodReturn {
+  /** En %, en la moneda elegida. */
+  pct: number | null;
+  /** Cierre contra el que se mide. */
+  baseDate: string | null;
+  /** Por qué no hay número. */
+  missing: "noHistory" | "late" | "gaps" | "notTraded" | "noFx" | null;
+}
+
+export type EquityReturns = Record<EquityPeriod, PeriodReturn>;
+
+/** Un renglón de la tabla. Todo lo que no se sabe va en null: la pantalla dice "sin dato". */
+export interface EquityRow {
+  key: FeedKey;
+  list: EquityList;
+  symbol: string;
+  name: string;
+  sector: string | null;
+  /** Está en el índice MSCI Merval vigente. En CEDEARs, false. */
+  isLeader: boolean;
+  isEtf: boolean;
+  last: number | null;
+  /** Rueda del precio. null: la fuente no la informa. */
+  priceDate: string | null;
+  source: EquitySource;
+  bid: number | null;
+  ask: number | null;
+  /** Diferencia entre puntas sobre el punto medio, en %. null con la rueda cerrada o sin las dos puntas. */
+  spreadPct: number | null;
+  returns: EquityReturns;
+  /** Operado en la rueda de `sessionISO`. 0: no operó. */
+  turnoverArs: number | null;
+  /** Al CCL. */
+  turnoverUsd: number | null;
+  normalUsd: number | null;
+  /** Operado sobre lo normal a esta altura de la rueda. 1 es lo de siempre. */
+  volumeRatio: number | null;
+  operations: number | null;
+  /** Opera poco: el precio puede ser viejo y salir cuesta. */
+  isThin: boolean;
+  /** Solo papeles con ADR. */
+  implied: ImpliedFxRead | null;
+}

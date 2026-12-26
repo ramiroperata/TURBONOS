@@ -36,6 +36,8 @@ export interface CleanHistory {
   adjustments: PriceAdjustment[];
   /** Solo acciones y CEDEARs: lo operado de un bono suma todas sus especies. */
   lastTrade?: LastTrade;
+  /** Operado en cada rueda, en pesos y sin ajustar por splits: el monto no cambia. Solo acciones y CEDEARs. */
+  turnoverArs?: ReadonlyMap<string, number>;
 }
 
 /** Lo que no llegó en este tiempo queda como falla, para contestar antes de que corte el servidor. */
@@ -217,6 +219,7 @@ export async function loadHistoryBundle(keys: readonly FeedKey[]): Promise<Histo
         payments: [],
         ...adjustSplits(key, points),
         ...(volume !== undefined && volume > 0 ? { lastTrade: { date, volume } } : {}),
+        turnoverArs: new Map(points.flatMap((p): Array<[string, number]> => (p.volume ? [[p.date, p.close * p.volume]] : []))),
       };
       continue;
     }

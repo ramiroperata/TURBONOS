@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { sectionOfSymbol } from "@/components/equity/equityLocation";
 import { MACRO_SECTIONS } from "@/components/macro/sections";
 import { MACRO_CATALOG } from "@/data/macro/catalog";
+import { STOCKS_WITH_ADR } from "@/lib/equity/catalog";
+import { equitySearchItems } from "@/lib/equity/search";
 import { searchPalette } from "@/lib/paletteSearch";
 
 const BONDS = [
@@ -38,5 +41,22 @@ describe("buscador", () => {
     expect(labels("dólar zzz")).toEqual([]);
     expect(labels("   ")).toEqual([]);
     expect(searchPalette(OPTIONS, "a", 3)).toHaveLength(3);
+  });
+});
+
+describe("buscador de acciones y CEDEARs", () => {
+  const papers = equitySearchItems().map((p) => ({ label: p.symbol, subtitle: p.name, keywords: p.keywords }));
+  const find = (query: string) => searchPalette([...BONDS, ...papers], query, 20).map((o) => o.label);
+
+  it("encuentra un papel por código, por empresa y por el símbolo del ADR", () => {
+    expect(find("ggal")[0]).toBe("GGAL");
+    expect(find("ypf")[0]).toBe("YPFD");
+    expect(find("banco macro")).toContain("BMA");
+    expect(find("apple")[0]).toBe("AAPL");
+    for (const { ticker, adr } of STOCKS_WITH_ADR) expect(find(adr!.symbol), ticker).toContain(ticker);
+  });
+
+  it("cada papel del buscador abre una sección que existe", () => {
+    for (const { symbol, section } of equitySearchItems()) expect(sectionOfSymbol(symbol), symbol).toBe(section);
   });
 });
