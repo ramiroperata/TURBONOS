@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import corporateData from "@/data/corporate_bonds_catalog.json";
-import { computeCallScenarios, computeYieldToWorst } from "@/engine/yieldToWorstEngine";
+import { computeCallScenarios, computeYieldToWorst, earliestCallDate } from "@/engine/yieldToWorstEngine";
 import { validateCorporateEntry } from "@/lib/catalogValidation";
 import type { CorporateBondItem, CorporateCallTerms } from "@/types/turbonos";
 
@@ -56,6 +56,14 @@ describe("peor TIR con rescate anticipado", () => {
     expect(call.directReturnPct).toBeCloseTo(((100 + (8 * accruedDays) / 360) / 105 - 1) * 100, 1);
   });
 
+  it("el preaviso en días corridos se cuenta en el calendario, no en hábiles", () => {
+    const t: [string, number][] = [["2026-01-01", 100]];
+    expect(earliestCallDate(terms(t, { minNoticeDays: 30 }), SETTLE)).toBe("2027-01-21");
+    expect(earliestCallDate(terms(t, { minNoticeBdays: 10 }), SETTLE)).toBe(earliestCallDate(undefined, SETTLE));
+    const [, call] = computeCallScenarios(bond(terms(t, { minNoticeDays: 30 })), SETTLE, 105);
+    expect(call.date).toBe("2027-01-21");
+  });
+
   it("saltea el escalón que termina antes de que se cumpla el preaviso", () => {
     const scenarios = computeCallScenarios(bond(terms([["2026-01-01", 103], ["2026-12-28", 101]])), SETTLE, 105);
     expect(scenarios.filter((s) => s.kind === "CALL").map((s) => s.callPricePct)).toEqual([101]);
@@ -100,7 +108,8 @@ describe("cláusulas del catálogo", () => {
 
   it("toda ON con rescate cita la fuente y pasa el validador", () => {
     const callable = corporates.filter((c) => c.callTerms);
-    expect(callable.length).toBeGreaterThan(20);
+    expect(callable).toHaveLength(corporates.length);
+    expect(callable.filter((c) => !c.callTerms?.sourceUrl).map((c) => c.ticker)).toEqual([]);
     for (const c of callable) expect(validateCorporateEntry(c), c.ticker).toEqual([]);
   });
 
@@ -113,6 +122,18 @@ describe("cláusulas del catálogo", () => {
     expect(errors(terms([]))).toBe("");
     expect(errors(terms([], { makeWholeBeforeFirst: true }))).toMatch(/sin escalones/);
     expect(errors(terms([], { minNoticeBdays: 10 }))).toMatch(/sin escalones/);
+    expect(errors(terms([], { minNoticeDays: 10 }))).toMatch(/sin escalones/);
+    expect(errors(terms([["2027-12-22", 100]], { minNoticeBdays: 10, minNoticeDays: 10 }))).toMatch(/preaviso/);
     expect(errors({ ...terms([["2027-12-22", 100]]), source: "" })).toMatch(/no tiene fuente/);
+    expect(errors(terms([["2027-12-22", 100]], { sourceUrl: "cnv" }))).toMatch(/enlace/);
+  });
+
+  it("la fecha de registro cargada lleva su documento, y si el documento se contradice no lleva plazo", () => {
+    const url = "https://aif2.cnv.gov.ar/x";
+    const errors = (extra: Partial<CorporateBondItem>) => validateCorporateEntry({ ...bond(), ...extra }).join(" ");
+    expect(errors({ recordDateLagBdays: 1 })).toMatch(/no tiene fuente/);
+    expect(errors({ recordDateLagBdays: 1, recordDateSource: { label: "suplemento", url } })).toBe("");
+    expect(errors({ recordDateSource: { label: "suplemento", url } })).toMatch(/con plazo o con la contradicción/);
+    expect(errors({ recordDateSource: { label: "suplemento", url, conflict: "dos plazos" } })).toBe("");
   });
 });

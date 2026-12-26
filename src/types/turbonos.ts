@@ -1294,7 +1294,19 @@ export interface CorporateCallTerms {
   makeWholeBeforeFirst?: boolean;
   /** Preaviso mínimo en días hábiles. Si el prospecto no se leyó completo, se asume DEFAULT_CALL_NOTICE_BDAYS. */
   minNoticeBdays?: number;
+  /** Preaviso mínimo en días corridos, como lo fijan las emisiones internacionales. Prevalece sobre el de días hábiles. */
+  minNoticeDays?: number;
   source: string;
+  /** Documento de la CNV donde se leyó. */
+  sourceUrl?: string;
+}
+
+/** Documento del que salió la fecha de registro de una ON. */
+export interface CorporateRecordDateSource {
+  label: string;
+  url: string;
+  /** El documento se contradice: no hay plazo cargado y se cuenta qué dice. */
+  conflict?: string;
 }
 
 /** Rendimiento más bajo entre llegar al vencimiento y cada rescate posible. */
@@ -1331,6 +1343,7 @@ export interface CorporateBondItem {
   /** Registro en días hábiles / corridos, igual que BondCatalogItem. Cargar solo con el prospecto. */
   recordDateLagBdays?: number;
   recordDateLagCalendarDays?: number;
+  recordDateSource?: CorporateRecordDateSource;
   /** Rescate a opción del emisor. Si falta, la cláusula no está verificada (no significa que no exista). */
   callTerms?: CorporateCallTerms;
   /** De dónde salió el cronograma. */

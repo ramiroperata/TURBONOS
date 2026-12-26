@@ -146,12 +146,3 @@ export function EventRow({ event, onOpen }: { event: CalendarEvent; onOpen: (id:
 export function Panel({ className = "", children }: { className?: string; children: ReactNode }) {
   return <section className={`min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)] ${className}`}>{children}</section>;
 }
-
-export function SourceLink({ name, url }: { name: string; url: string | null }) {
-  if (!url) return <>{name}</>;
-  return (
-    <a href={url} target="_blank" rel="noreferrer" className="underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]">
-      {name}
-    </a>
-  );
-}

@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { CATEGORY_LABEL } from "@/engine/calendar/profiles";
-import { CATEGORY_STYLE, FirmnessBadge, ImpactBadge, longDay, SourceLink } from "@/components/calendar/calendarParts";
+import { CATEGORY_STYLE, FirmnessBadge, ImpactBadge, longDay } from "@/components/calendar/calendarParts";
+import { SourceLink } from "@/components/SourceLink";
 import { formatDateAR } from "@/lib/format";
 import { formatDateTimeAR } from "@/lib/macro/formatMacro";
 import type { CalendarChange, CalendarEvent, ImpactAssessment, ImpactLevel } from "@/types/calendar";
