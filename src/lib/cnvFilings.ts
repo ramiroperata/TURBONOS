@@ -312,7 +312,8 @@ export function checkAcrossQuarters(drafts: readonly DraftFiling[], fiscalYearEn
       mine === null
         ? (filing.debtShort ?? 0) < 0 || (filing.debtLong ?? 0) < 0
         : !!prev && !!next && (mine * DEBT_JUMP < Math.min(prev, next) || mine > DEBT_JUMP * Math.max(prev, next));
-    if (odd) {
+    // El control es para la planilla: un salto en lo que se leyó del balance es un salto de verdad.
+    if (odd && !issues.includes("leido-del-balance")) {
       issues.push("deuda-dudosa");
       out.debtShort = null;
       out.debtLong = null;

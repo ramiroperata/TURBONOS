@@ -7,7 +7,7 @@ import type { EquityFiling } from "@/engine/equity/fundamentals";
 import type { FilingIssue, IssuerFiling } from "@/engine/issuerCredit";
 import type { DraftFiling } from "./cnvFilings";
 
-const CREDIT_FIELDS = ["debtShort", "debtLong", "ebitda"] as const;
+const CREDIT_FIELDS = ["debtShort", "debtLong", "investments", "ebitda"] as const;
 type CreditField = (typeof CREDIT_FIELDS)[number];
 type EquityField = "capital" | "netIncomeOwners" | "minorityInterest";
 

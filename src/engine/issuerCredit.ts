@@ -31,7 +31,7 @@ export const FILING_ISSUES = {
   "deuda-dudosa": "La deuda informada no es coherente con los trimestres vecinos y no se usa.",
   "ebitda-dudoso": "El EBITDA acumulado no es coherente con el resultado operativo o repite el del trimestre anterior: no se usa.",
   "costos-netos": "Los costos financieros figuran con signo positivo, netos de otras ganancias: no se usan.",
-  "leido-del-balance": "La planilla de la CNV no coincide con el balance: la deuda o el EBITDA se leyeron del balance.",
+  "leido-del-balance": "La planilla de la CNV no coincide con el balance: se usa la deuda, las inversiones o el EBITDA del balance.",
   "sin-planilla": "La CNV tiene este balance solo en PDF: los importes se cargaron a mano.",
 } as const;
 export type FilingIssue = keyof typeof FILING_ISSUES;

@@ -95,6 +95,27 @@ const SEPTEMBER_2026: Record<string, [sharesM: number, equity: number, minority:
   YPFD: [3921, 21197884, 412900, 4069032],
 };
 
+/** Las no financieras: caja, inversiones corrientes, deuda financiera corriente y no corriente, en millones de pesos. */
+const SEPTEMBER_2026_DEBT: Record<string, [cash: number, investments: number | null, debtShort: number, debtLong: number]> = {
+  ALUA: [175558.2, 276417.8, 292396.1, 313761.3],
+  CEPU: [241192.4, 271238.1, 172038.4, 861813.8],
+  COME: [7222.5, 69730.8, 53671, 19056.4],
+  CRES: [290223, 447752, 547958, 1442196],
+  ECOG: [71469.7, 71455, 0, 0],
+  EDN: [1006452, 840244, 473811, 1971137],
+  IRSA: [127378, 401811, 145527, 851172],
+  LOMA: [71611.3, null, 201320.7, 90776.8],
+  METR: [198432, 7137, 50896, 13083],
+  MIRG: [51277, 21066, 554307, 118106],
+  PAMP: [807435, 762777, 112730, 4083939],
+  TECO2: [368809, 842300, 1119348, 4532059],
+  TGNO4: [77532.1, 210181.7, 0, 0],
+  TGSU2: [392945.1, 1936070.7, 182126.9, 1837157.9],
+  TRAN: [38648.9, 0, 0, 0],
+  TXAR: [130946, 969013, 4, 0],
+  YPFD: [3005538, 2521108, 2877975, 13784895],
+};
+
 describe("balances al 30/9/2026", () => {
   it("son todas las empresas con fundamentales", () => {
     expect(STOCK_LISTINGS.filter((s) => fundamentalsOf(s.ticker)?.latest).map((s) => s.ticker).sort()).toEqual(Object.keys(SEPTEMBER_2026).sort());
@@ -107,5 +128,10 @@ describe("balances al 30/9/2026", () => {
     const extra = savedEquity[name].find((f) => f.closeISO === "2026-09-30")!;
     expect(extra.capital! / listing.nominalValue!).toBeCloseTo(sharesM, 3);
     expect([filing.equity, extra.minorityInterest, extra.netIncomeOwners]).toEqual([total, minority, owners]);
+  });
+
+  it.each(Object.entries(SEPTEMBER_2026_DEBT))("%s: la deuda y la caja son las del balance", (ticker, expected) => {
+    const { cash, investments, debtShort, debtLong } = fundamentalsOf(ticker)!.latest!.filing;
+    expect([cash, investments, debtShort, debtLong]).toEqual(expected);
   });
 });

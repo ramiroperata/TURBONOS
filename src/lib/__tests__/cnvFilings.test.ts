@@ -139,6 +139,14 @@ describe("controles", () => {
     expect([middle.debtShort, middle.debtLong, middle.issues]).toEqual([null, null, ["deuda-dudosa"]]);
   });
 
+  it("no duda de una deuda que se leyó del balance", () => {
+    const [, middle] = checkAcrossQuarters(
+      [draft("2025-12-31"), draft("2026-03-31", { debtShort: 1, debtLong: 0, issues: ["leido-del-balance"] }), draft("2026-06-30", { operatingResult: 200, ebitda: 300, depreciation: 100 })],
+      12
+    );
+    expect([middle.debtShort, middle.issues]).toEqual([1, ["leido-del-balance"]]);
+  });
+
   it("descarta un EBITDA acumulado que repite las amortizaciones del trimestre anterior", () => {
     const [, second] = checkAcrossQuarters([draft("2026-03-31"), draft("2026-06-30", { operatingResult: 200, ebitda: 250 })], 12);
     expect([second.ebitda, second.issues]).toEqual([null, ["ebitda-dudoso"]]);

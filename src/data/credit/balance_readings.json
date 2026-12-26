@@ -224,6 +224,237 @@
       }
     },
     {
+      "issuer": "Metrogas",
+      "field": "debtShort",
+      "everyClose": true,
+      "reason": "La planilla suma remuneraciones y otras deudas. Quedan las deudas financieras del balance, sin arrendamientos.",
+      "values": {
+        "2023-09-30": {"reported": 15516, "value": 10820, "page": 5},
+        "2023-12-31": {"reported": 25276, "value": 17407, "page": 5},
+        "2024-03-31": {"reported": 41419, "value": 31017, "page": 5},
+        "2024-06-30": {"reported": 43498, "value": 33196, "page": 5},
+        "2024-09-30": {"reported": 19929, "value": 6314, "page": 5},
+        "2024-12-31": {"reported": 24823, "value": 8951, "page": 5},
+        "2025-03-31": {"reported": 28311, "value": 11846, "page": 5},
+        "2025-06-30": {"reported": 30898, "value": 15632, "page": 5},
+        "2025-09-30": {"reported": 59129, "value": 28788, "page": 5},
+        "2025-12-31": {"reported": 71079, "value": 34418, "page": 6},
+        "2026-03-31": {"reported": 79787, "value": 42268, "page": 5},
+        "2026-06-30": {"reported": 87592, "value": 47628, "page": 5},
+        "2026-09-30": {"reported": 96214, "value": 50896, "page": 5}
+      }
+    },
+    {
+      "issuer": "Metrogas",
+      "field": "debtLong",
+      "everyClose": true,
+      "reason": "La planilla suma remuneraciones y otras deudas. Quedan las deudas financieras del balance, sin arrendamientos.",
+      "values": {
+        "2023-09-30": {"reported": 11512, "value": 11086, "page": 5},
+        "2023-12-31": {"reported": 8214, "value": 8058, "page": 5},
+        "2024-03-31": {"reported": 364, "value": 0, "page": 5},
+        "2024-06-30": {"reported": 810, "value": 0, "page": 5},
+        "2024-09-30": {"reported": 22139, "value": 21296, "page": 5},
+        "2024-12-31": {"reported": 19455, "value": 18560, "page": 5},
+        "2025-03-31": {"reported": 15091, "value": 14575, "page": 5},
+        "2025-06-30": {"reported": 11115, "value": 10612, "page": 5},
+        "2025-09-30": {"reported": 86087, "value": 61574, "page": 5},
+        "2025-12-31": {"reported": 73480, "value": 52119, "page": 6},
+        "2026-03-31": {"reported": 56224, "value": 39160, "page": 5},
+        "2026-06-30": {"reported": 38499, "value": 26142, "page": 5},
+        "2026-09-30": {"reported": 22443, "value": 13083, "page": 5}
+      }
+    },
+    {
+      "issuer": "Metrogas",
+      "field": "investments",
+      "everyClose": true,
+      "reason": "La planilla suma otros créditos, que no son inversiones.",
+      "values": {
+        "2023-09-30": {"reported": 5201, "value": 0, "page": 5},
+        "2023-12-31": {"reported": 6608, "value": 0, "page": 5},
+        "2024-03-31": {"reported": 7670, "value": 0, "page": 5},
+        "2024-06-30": {"reported": 7334, "value": 20, "page": 5},
+        "2024-09-30": {"reported": 20310, "value": 21, "page": 5},
+        "2024-12-31": {"reported": 10872, "value": 28, "page": 5},
+        "2025-03-31": {"reported": 8384, "value": 28, "page": 5},
+        "2025-06-30": {"reported": 5653, "value": 0, "page": 5},
+        "2025-09-30": {"reported": 9548, "value": 349, "page": 5},
+        "2025-12-31": {"reported": 14624, "value": 2555, "page": 6},
+        "2026-03-31": {"reported": 22559, "value": 8776, "page": 5},
+        "2026-06-30": {"reported": 21187, "value": 9821, "page": 5},
+        "2026-09-30": {"reported": 22724, "value": 7137, "page": 5}
+      }
+    },
+    {
+      "issuer": "Ternium Argentina",
+      "field": "debtShort",
+      "everyClose": true,
+      "reason": "La planilla suma otras deudas y arrendamientos. Quedan las deudas bancarias y financieras del balance.",
+      "values": {
+        "2023-09-30": {"reported": 18205, "value": 22, "page": 4},
+        "2023-12-31": {"reported": 41695, "value": 10219, "page": 4},
+        "2024-03-31": {"reported": 112581, "value": 70050, "page": 4},
+        "2024-06-30": {"reported": 253787, "value": 200966, "page": 4},
+        "2024-09-30": {"reported": 247281, "value": 201146, "page": 4},
+        "2024-12-31": {"reported": 243127, "value": 198986, "page": 4},
+        "2025-03-31": {"reported": 262508, "value": 211794, "page": 4},
+        "2025-06-30": {"reported": 124184, "value": 64948, "page": 4},
+        "2025-09-30": {"reported": 63943, "value": 37, "page": 4},
+        "2025-12-31": {"reported": 55383, "value": 4, "page": 4},
+        "2026-03-31": {"reported": 191524, "value": 1, "page": 4},
+        "2026-06-30": {"reported": 77222, "value": 142, "page": 4},
+        "2026-09-30": {"reported": 76539, "value": 4, "page": 4}
+      }
+    },
+    {
+      "issuer": "Ternium Argentina",
+      "field": "debtLong",
+      "everyClose": true,
+      "reason": "La planilla suma otras deudas y arrendamientos. Quedan las deudas bancarias y financieras del balance.",
+      "values": {
+        "2023-09-30": {"reported": 26378, "value": 0, "page": 4},
+        "2023-12-31": {"reported": 55772, "value": 0, "page": 4},
+        "2024-03-31": {"reported": 59379, "value": 0, "page": 4},
+        "2024-06-30": {"reported": 63110, "value": 0, "page": 4},
+        "2024-09-30": {"reported": 66964, "value": 0, "page": 4},
+        "2024-12-31": {"reported": 66934, "value": 0, "page": 4},
+        "2025-03-31": {"reported": 69081, "value": 0, "page": 4},
+        "2025-06-30": {"reported": 74413, "value": 0, "page": 4},
+        "2025-09-30": {"reported": 82493, "value": 0, "page": 4},
+        "2025-12-31": {"reported": 87152, "value": 0, "page": 4},
+        "2026-03-31": {"reported": 107821, "value": 0, "page": 4},
+        "2026-06-30": {"reported": 115516, "value": 0, "page": 4},
+        "2026-09-30": {"reported": 115868, "value": 0, "page": 4}
+      }
+    },
+    {
+      "issuer": "Transener",
+      "field": "debtShort",
+      "everyClose": true,
+      "reason": "La planilla suma remuneraciones, beneficios al personal, provisiones y pasivos del contrato. Quedan los préstamos del balance.",
+      "values": {
+        "2023-09-30": {"reported": 8247.9, "value": 359.7, "page": 12},
+        "2023-12-31": {"reported": 14279.2, "value": 249.9, "page": 12},
+        "2024-03-31": {"reported": 18231.1, "value": 129, "page": 12},
+        "2024-06-30": {"reported": 20214.9, "value": 28.6, "page": 12},
+        "2024-09-30": {"reported": 26042.4, "value": 0, "page": 12},
+        "2024-12-31": {"reported": 33134.7, "value": 0, "page": 13},
+        "2025-03-31": {"reported": 23288.3, "value": 0, "page": 11},
+        "2025-06-30": {"reported": 30680.7, "value": 0, "page": 12},
+        "2025-09-30": {"reported": 40175.9, "value": 3168.9, "page": 12},
+        "2025-12-31": {"reported": 45880.8, "value": 0, "page": 12},
+        "2026-03-31": {"reported": 32917.8, "value": 0, "page": 11},
+        "2026-06-30": {"reported": 44008.9, "value": 0, "page": 11},
+        "2026-09-30": {"reported": 54669.8, "value": 0, "page": 11}
+      }
+    },
+    {
+      "issuer": "Transener",
+      "field": "debtLong",
+      "everyClose": true,
+      "reason": "La planilla suma remuneraciones, beneficios al personal, provisiones y pasivos del contrato. Quedan los préstamos del balance.",
+      "values": {
+        "2023-09-30": {"reported": 4979.8, "value": 0, "page": 12},
+        "2023-12-31": {"reported": 9600, "value": 0, "page": 12},
+        "2024-03-31": {"reported": 14444.9, "value": 0, "page": 12},
+        "2024-06-30": {"reported": 16445.4, "value": 0, "page": 12},
+        "2024-09-30": {"reported": 17772, "value": 0, "page": 12},
+        "2024-12-31": {"reported": 21940.7, "value": 0, "page": 13},
+        "2025-03-31": {"reported": 23633.6, "value": 0, "page": 11},
+        "2025-06-30": {"reported": 25124.8, "value": 0, "page": 12},
+        "2025-09-30": {"reported": 26556.8, "value": 0, "page": 12},
+        "2025-12-31": {"reported": 28480.8, "value": 0, "page": 12},
+        "2026-03-31": {"reported": 30400.7, "value": 0, "page": 11},
+        "2026-06-30": {"reported": 32318.1, "value": 0, "page": 11},
+        "2026-09-30": {"reported": 34301.1, "value": 0, "page": 11}
+      }
+    },
+    {
+      "issuer": "Transener",
+      "field": "investments",
+      "everyClose": true,
+      "reason": "La planilla suma otros créditos. Quedan las inversiones a valor razonable.",
+      "values": {
+        "2023-09-30": {"reported": 3263.1, "value": 3125.5, "page": 12},
+        "2023-12-31": {"reported": 3738.9, "value": 3543.2, "page": 12},
+        "2024-03-31": {"reported": 4954, "value": 4692.9, "page": 12},
+        "2024-06-30": {"reported": 225, "value": 0, "page": 12},
+        "2024-09-30": {"reported": 12387.5, "value": 12103.5, "page": 12},
+        "2024-12-31": {"reported": 331.8, "value": 0, "page": 13},
+        "2025-03-31": {"reported": 487.1, "value": 0, "page": 11},
+        "2025-06-30": {"reported": 6986.2, "value": 0, "page": 12},
+        "2025-09-30": {"reported": 7728.9, "value": 4012.4, "page": 12},
+        "2025-12-31": {"reported": 48052.5, "value": 47060.5, "page": 12},
+        "2026-03-31": {"reported": 38286.6, "value": 37154.8, "page": 11},
+        "2026-06-30": {"reported": 38892.6, "value": 33611, "page": 11},
+        "2026-09-30": {"reported": 2445.3, "value": 0, "page": 11}
+      }
+    },
+    {
+      "issuer": "Transportadora de Gas del Norte",
+      "field": "debtShort",
+      "everyClose": true,
+      "reason": "La planilla suma arrendamientos y otras deudas. Quedan los préstamos del balance.",
+      "values": {
+        "2023-09-30": {"reported": 5914.5, "value": 56.9, "page": 5},
+        "2023-12-31": {"reported": 59355.9, "value": 52906, "page": 44},
+        "2024-03-31": {"reported": 55149.6, "value": 47929.7, "page": 5},
+        "2024-06-30": {"reported": 76017, "value": 68362, "page": 5},
+        "2024-09-30": {"reported": 115580, "value": 36190.7, "page": 5},
+        "2024-12-31": {"reported": 98689, "value": 82761, "page": 41},
+        "2025-03-31": {"reported": 65592.8, "value": 59126.8, "page": 5},
+        "2025-06-30": {"reported": 73055.1, "value": 66400.9, "page": 5},
+        "2025-09-30": {"reported": 83794, "value": 76952.1, "page": 5},
+        "2025-12-31": {"reported": 23437.5, "value": 16194.2, "page": 37},
+        "2026-03-31": {"reported": 6888.5, "value": 0, "page": 5},
+        "2026-06-30": {"reported": 3163, "value": 0, "page": 5},
+        "2026-09-30": {"reported": 2877.7, "value": 0, "page": 5}
+      }
+    },
+    {
+      "issuer": "Transportadora de Gas del Norte",
+      "field": "debtLong",
+      "everyClose": true,
+      "reason": "La planilla suma arrendamientos y otras deudas. Quedan los préstamos del balance.",
+      "values": {
+        "2023-09-30": {"reported": 21209, "value": 19181.9, "page": 5},
+        "2023-12-31": {"reported": 4274.6, "value": 0, "page": 44},
+        "2024-03-31": {"reported": 4532.6, "value": 0, "page": 5},
+        "2024-06-30": {"reported": 4819.5, "value": 0, "page": 5},
+        "2024-09-30": {"reported": 58480.6, "value": 53377.5, "page": 5},
+        "2024-12-31": {"reported": 5595.8, "value": 0, "page": 41},
+        "2025-03-31": {"reported": 5755.9, "value": 0, "page": 5},
+        "2025-06-30": {"reported": 6344.4, "value": 0, "page": 5},
+        "2025-09-30": {"reported": 7160.9, "value": 0, "page": 5},
+        "2025-12-31": {"reported": 7882.9, "value": 0, "page": 37},
+        "2026-03-31": {"reported": 7719.4, "value": 0, "page": 5},
+        "2026-06-30": {"reported": 12337.3, "value": 0, "page": 5},
+        "2026-09-30": {"reported": 12557, "value": 0, "page": 5}
+      }
+    },
+    {
+      "issuer": "Transportadora de Gas del Norte",
+      "field": "investments",
+      "everyClose": true,
+      "reason": "La planilla suma otras cuentas por cobrar. Quedan las inversiones corrientes, sin las de disponibilidad restringida.",
+      "values": {
+        "2023-09-30": {"reported": 53148.1, "value": 35769.8, "page": 4},
+        "2023-12-31": {"reported": 155637.9, "value": 68266, "page": 43},
+        "2024-03-31": {"reported": 171470.7, "value": 80216.6, "page": 4},
+        "2024-06-30": {"reported": 200208, "value": 99051.6, "page": 4},
+        "2024-09-30": {"reported": 162504.1, "value": 100105.9, "page": 4},
+        "2024-12-31": {"reported": 249937.5, "value": 124885.5, "page": 40},
+        "2025-03-31": {"reported": 301149, "value": 143447.6, "page": 4},
+        "2025-06-30": {"reported": 317312.2, "value": 139852.6, "page": 4},
+        "2025-09-30": {"reported": 285949.3, "value": 142293.4, "page": 4},
+        "2025-12-31": {"reported": 392396.9, "value": 169703.8, "page": 36},
+        "2026-03-31": {"reported": 341118.1, "value": 191179.9, "page": 4},
+        "2026-06-30": {"reported": 374580.8, "value": 212059.3, "page": 4},
+        "2026-09-30": {"reported": 303683.3, "value": 210181.7, "page": 4}
+      }
+    },
+    {
       "issuer": "Mirgor",
       "field": "capital",
       "everyClose": true,
