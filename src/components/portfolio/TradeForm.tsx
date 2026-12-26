@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { NumericInput } from "@/components/NumericInput";
 import { speciesTicker } from "@/engine/portfolio/book";
+import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
 import { tradeSettlementDate } from "@/engine/tradeSettlement";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
 import { updatePortfolioAssets } from "@/lib/portfolio/assetsStorage";
@@ -107,7 +108,9 @@ export function TradeForm({
   // El precio de la especie elegida: el de la valuación puede ser el de otra.
   const valuation = isBond ? valuations.find((v) => v.bond.ticker === ticker) : undefined;
   const quote = valuation ? quotes[speciesTicker(valuation, species)] : undefined;
-  const suggestedPrice = isBond ? (quote?.last ?? quote?.mid ?? null) : currency === "ARS" ? (assetQuotes[cleanSymbol]?.last ?? null) : null;
+  // En una ON, el mismo precio que muestra la tabla: `withCorporatePrices` lo deja en `mid`.
+  const bondPrice = valuation?.bond.subType === CORPORATE_SUBTYPE ? quote?.mid : (quote?.last ?? quote?.mid);
+  const suggestedPrice = isBond ? (bondPrice ?? null) : currency === "ARS" ? (assetQuotes[cleanSymbol]?.last ?? null) : null;
   const symbolOptions = assetClass === "stock" ? universe.stocks : assetClass === "cedear" ? universe.cedears : [];
 
   const pickClass = (next: FormClass) => {
