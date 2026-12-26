@@ -1,4 +1,5 @@
-import type { BondValuation, PortfolioHoldingValuation } from "@/types/turbonos";
+import type { PortfolioBook } from "@/types/portfolio";
+import type { BondValuation } from "@/types/turbonos";
 
 function escapeCsvCell(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return "";
@@ -74,53 +75,72 @@ export function buildValuationsCsv(valuations: BondValuation[]): string {
 }
 
 /** Acepta el libro de operaciones (ledger) o el análisis legacy: ambos exponen holdings. */
-export function buildPortfolioCsv(analytics: { holdings: PortfolioHoldingValuation[] }): string {
+/** Las tenencias de la cartera, una por fila. Los números van con punto decimal, para Excel y Python. */
+export function buildBookCsv(book: Pick<PortfolioBook, "holdings">): string {
   const headers = [
-    "Ticker",
+    "Activo",
     "Nombre",
-    "Familia",
+    "Tipo",
     "Especie",
     "Moneda",
-    "Nominales_VN",
-    "Precio_c100",
+    "Cantidad",
+    "Precio",
+    "Precio_cada",
+    "Origen_precio",
+    "Fecha_precio",
     "Valor_ARS",
     "Valor_USD_MEP",
     "Peso_Pct",
-    "MD",
-    "DV01_ARS",
-    "TIR_Nativa_Pct",
-    "Tipo_TIR",
+    "Var_dia_Pct",
+    "Costo_unitario",
     "Costo_ARS",
+    "Costo_USD",
     "PnL_ARS",
-    "PnL_Pct",
+    "PnL_ARS_Pct",
+    "PnL_USD",
+    "PnL_USD_Pct",
+    "Primera_compra",
+    "Vencimiento",
+    "MD",
+    "DV01_USD",
+    "Tasa_Pct",
+    "Tipo_tasa",
   ];
-
-  const lines = [headers.join(",")];
-  for (const h of analytics.holdings) {
-    lines.push(
-      [
-        escapeCsvCell(h.position.ticker),
-        escapeCsvCell(h.bondName),
-        escapeCsvCell(h.familyLabel),
-        escapeCsvCell(h.position.species.toUpperCase()),
-        escapeCsvCell(h.currency),
-        escapeCsvCell(h.position.nominalVN),
-        escapeCsvCell(toFixedOrEmpty(h.pricePer100, 4)),
-        escapeCsvCell(toFixedOrEmpty(h.marketValueArs, 2)),
-        escapeCsvCell(toFixedOrEmpty(h.marketValueUsd, 2)),
-        escapeCsvCell(toFixedOrEmpty(h.weightPct, 2)),
-        escapeCsvCell(toFixedOrEmpty(h.modifiedDuration, 3)),
-        escapeCsvCell(toFixedOrEmpty(h.dv01Ars, 2)),
-        escapeCsvCell(toFixedOrEmpty(h.nativeYieldPct, 2)),
-        escapeCsvCell(h.nativeYieldLabel),
-        escapeCsvCell(toFixedOrEmpty(h.costValueArs, 2)),
-        escapeCsvCell(toFixedOrEmpty(h.unrealizedPnlArs, 2)),
-        escapeCsvCell(toFixedOrEmpty(h.unrealizedPnlPct, 2)),
-      ].join(",")
-    );
-  }
-
-  return `\uFEFF${lines.join("\r\n")}`;
+  const source = { live: "cotizacion", file: "cargado", model: "teorico" } as const;
+  const lines = book.holdings.map((h) =>
+    [
+      h.symbol,
+      h.name,
+      h.familyLabel,
+      h.species?.toUpperCase(),
+      h.currency,
+      h.quantity,
+      toFixedOrEmpty(h.price, 4),
+      h.priceUnit,
+      source[h.priceSource],
+      h.priceDate,
+      toFixedOrEmpty(h.valueArs, 2),
+      toFixedOrEmpty(h.valueUsd, 2),
+      toFixedOrEmpty(h.weightPct, 2),
+      toFixedOrEmpty(h.dayChangePct, 2),
+      toFixedOrEmpty(h.avgCost, 4),
+      toFixedOrEmpty(h.costArs, 2),
+      toFixedOrEmpty(h.costUsd, 2),
+      toFixedOrEmpty(h.pnlArs, 2),
+      toFixedOrEmpty(h.pnlArsPct, 2),
+      toFixedOrEmpty(h.pnlUsd, 2),
+      toFixedOrEmpty(h.pnlUsdPct, 2),
+      h.firstBuyDate,
+      h.maturityDate,
+      toFixedOrEmpty(h.modifiedDuration, 3),
+      toFixedOrEmpty(h.dv01Usd, 4),
+      toFixedOrEmpty(h.yieldPct, 2),
+      h.yieldLabel,
+    ]
+      .map(escapeCsvCell)
+      .join(",")
+  );
+  return `\uFEFF${[headers.join(","), ...lines].join("\r\n")}`;
 }
 
 export function triggerCsvDownload(filename: string, csvContent: string): void {

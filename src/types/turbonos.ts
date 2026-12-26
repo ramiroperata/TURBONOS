@@ -1683,6 +1683,7 @@ export type TradeSettlementTerm = "CI" | "24H";
 export interface CollectedCashflowItem {
   date: string;
   ticker: string;
+  species: CalculatorSpecies;
   currency: "ARS" | "USD";
   nominalHeld: number;
   couponAmount: number;
@@ -1704,6 +1705,7 @@ export interface CollectedCashflowItem {
 }
 
 /** Flujo vencido que todavía no se puede liquidar porque falta el índice publicado */
+/** Pago vencido que no se puede liquidar: falta el índice, o el monto si es anterior al catálogo. */
 export interface PendingIndexCashflow {
   date: string;
   ticker: string;
@@ -1721,8 +1723,27 @@ export interface PortfolioLedgerHolding extends PortfolioHoldingValuation {
   isFromTrades: boolean;
 }
 
+/** Resultado de un lote (bono y especie) desde la primera compra, siga abierto o no. */
+export interface PortfolioLotResult {
+  ticker: string;
+  species: CalculatorSpecies;
+  bondName: string;
+  familyLabel: string;
+  isOpen: boolean;
+  isFromTrades: boolean;
+  /** Plata puesta en compras, con comisiones. */
+  investedArs: number;
+  investedUsd: number;
+  /** Ventas y amortizaciones contra su costo. */
+  realizedArs: number;
+  realizedUsd: number;
+  couponsArs: number;
+  couponsUsd: number;
+}
+
 export interface PortfolioLedgerAnalytics {
   holdings: PortfolioLedgerHolding[];
+  lotResults: PortfolioLotResult[];
   totalValueArs: number;
   totalValueUsd: number;
   openCostArs: number;

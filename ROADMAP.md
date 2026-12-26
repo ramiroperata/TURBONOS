@@ -134,6 +134,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 - **6.3.d. Apartado de ONs, correcciones de la auditoría:** hecho. Precio único, MEP y cable sin mezclar, apertura en MEP con el canje explicado, vencimiento, filtros, orden por columna y marcas en las tasas fuera de lo común.
 - **6.3.e. Indicadores de la ON y de su emisor en la tabla:** hecho. Valor técnico, paridad, current yield, EBITDA, deuda neta, deuda neta / EBITDA, EBITDA / costos financieros y endeudamiento.
 - **6.4. Cartera, Exportación y Conector `pyRofex` / Primary:** tenencias por nominales, duration ponderada, calendario personal, exportación CSV/Excel y conector WebSocket con plazos `CI` / `24hs` y profundidad de 5 puntas.
+- **6.5. Cartera completa (hecha, falta el archivo real de Cocos):** acciones, CEDEARs, fondos y efectivo además de bonos; importación del CSV de Cocos; rendimiento en cada tipo de cambio, contribución por activo y benchmarks propios; composición por sector, vencimiento y crédito; volatilidad, correlaciones, beta, caída máxima, VaR, sensibilidad al dólar y escenarios. Pendiente: ajustar el importador con un archivo real, dividendos automáticos de acciones y CEDEARs, y la historia de los papeles que Data912 no tiene.
 
 ---
 
