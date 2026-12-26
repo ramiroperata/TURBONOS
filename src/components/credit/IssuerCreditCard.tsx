@@ -18,7 +18,7 @@ export function IssuerCreditCard({ issuerName, onOpen }: { issuerName: string; o
     <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-          Emisor · balance al {formatDateAR(credit.latest.closeISO)}
+          Deuda de {credit.issuer.name} · balance al {formatDateAR(credit.latest.closeISO)}
         </h3>
         <button
           type="button"
