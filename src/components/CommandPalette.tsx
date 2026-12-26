@@ -112,8 +112,8 @@ export function CommandPalette({
         group: "Bonos",
         label: v.quoteTicker,
         subtitle: v.bond.name,
-        meta: `${formatMoney(v.marketPrice, v.displayCurrency)} · ${y}`,
-        keywords: `${v.bond.ticker} ${v.quoteTicker} ${v.bond.name} ${v.bond.type} ${v.bond.law ?? ""}`,
+        meta: v.marketPrice === null ? "sin precio" : `${formatMoney(v.marketPrice, v.displayCurrency)} · ${y}`,
+        keywords: `${v.bond.ticker} ${v.bond.tickerMEP ?? ""} ${v.bond.tickerCCL ?? ""} ${v.bond.name} ${v.bond.type} ${v.bond.law ?? ""}`,
         onSelect: () => onSelectBond(v.bond.ticker),
       });
     }

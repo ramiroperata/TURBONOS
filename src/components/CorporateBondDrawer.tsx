@@ -1,15 +1,20 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect } from "react";
 import { X } from "lucide-react";
+import { getSpeciesQuoteTicker } from "@/engine/bondCalculator";
+import { corporateSpeciesTicker, pricedCorporateSpecies } from "@/engine/corporatePrice";
 import { computeFlowRecordDates, resolveRecordDateLag } from "@/engine/couponCutEngine";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
-import { usdYieldLabel } from "@/engine/yieldDisplay";
+import { DOLLAR_NAME, usdYieldLabel } from "@/engine/yieldDisplay";
 import { getSettlementDateTPlus1 } from "@/engine/dcfEngine";
 import type {
   BondCatalogItem,
   BondValuation,
   CorporateBondRow,
+  CorporatePurchase,
+  ExecutionCostConfig,
   LiveFxSnapshot,
   MarketQuote,
   RemDefaults,
@@ -19,12 +24,19 @@ import type {
   UstCurve,
 } from "@/types/turbonos";
 import { BondCalculatorPanel } from "./BondCalculatorPanel";
+import { CorporatePurchaseCard } from "./CorporatePurchase";
 import { CouponCutBadge, CouponCutCard } from "./CouponCut";
 import { UstCurveNote } from "./UstCurveNote";
 import { CallScenariosCard } from "./YieldToWorst";
 
+const IssuerCreditCard = dynamic(() => import("./credit/IssuerCreditCard").then((m) => m.IssuerCreditCard), { ssr: false });
+
 interface CorporateBondDrawerProps {
   row: CorporateBondRow;
+  purchase: CorporatePurchase;
+  marketOpen: boolean;
+  executionCosts: ExecutionCostConfig;
+  onChangeExecutionCosts: (next: ExecutionCostConfig) => void;
   valuation: BondValuation;
   catalog: BondCatalogItem[];
   quotes: Record<string, MarketQuote>;
@@ -34,9 +46,11 @@ interface CorporateBondDrawerProps {
   liveFx: LiveFxSnapshot;
   usdPriceBasis: UsdPriceBasis;
   usdYieldConvention: UsdYieldConvention;
+  onChangeUsdPriceBasis: (basis: UsdPriceBasis) => void;
   onChangeUsdYieldConvention: (conv: UsdYieldConvention) => void;
   valuationDateISO: string;
   onSelectBond: (ticker: string) => void;
+  onOpenIssuer: (issuerName: string) => void;
   onClose: () => void;
 }
 
@@ -56,6 +70,10 @@ function Stat({ label, value }: { label: string; value: string }) {
 /** Detalle de una ON: condiciones de emisión, mercado, corte de cupón, calculadora y cronograma. */
 export function CorporateBondDrawer({
   row,
+  purchase,
+  marketOpen,
+  executionCosts,
+  onChangeExecutionCosts,
   valuation,
   catalog,
   quotes,
@@ -65,9 +83,11 @@ export function CorporateBondDrawer({
   liveFx,
   usdPriceBasis,
   usdYieldConvention,
+  onChangeUsdPriceBasis,
   onChangeUsdYieldConvention,
   valuationDateISO,
   onSelectBond,
+  onOpenIssuer,
   onClose,
 }: CorporateBondDrawerProps) {
   useEffect(() => {
@@ -82,8 +102,6 @@ export function CorporateBondDrawer({
   const { bond, technicalValue } = valuation;
   const lag = resolveRecordDateLag(bond);
   const tir = usdYieldConvention === "sa" ? row.impliedTirSaPct : row.impliedTirTeaPct;
-  const parity =
-    row.price !== null && technicalValue !== null && technicalValue > 0 ? (row.price / technicalValue) * 100 : null;
 
   const flows = bond.cashflows.map((cf) => {
     const { adjustedPaymentDate, recordDate } = computeFlowRecordDates(cf.date, bond);
@@ -99,6 +117,11 @@ export function CorporateBondDrawer({
     };
   });
   const residualNow = flows.reduce((sum, f) => (f.isPaid ? sum : sum + f.amortization), 0);
+
+  const pricedSpecies = pricedCorporateSpecies({ bond, quotes, residual: residualNow, fxMep: liveFx.mep });
+  const otherBasis: UsdPriceBasis = usdPriceBasis === "ccl" ? "mep" : "ccl";
+  const otherTicker = corporateSpeciesTicker(item, otherBasis);
+  const calculatorTicker = pricedSpecies.length > 0 ? getSpeciesQuoteTicker(bond, pricedSpecies[0]) : null;
 
   return (
     <div
@@ -146,23 +169,56 @@ export function CorporateBondDrawer({
           <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4">
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">Mercado</h3>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
-              <Stat label="Último" value={formatMoney(row.price, "USD")} />
+              <Stat label={row.priceLabel} value={formatMoney(row.price, "USD")} />
               <Stat label="Compra / Venta" value={`${formatNumberAR(row.bid, 2)} / ${formatNumberAR(row.ask, 2)}`} />
-              <Stat label={`${usdYieldLabel(usdYieldConvention)} al último`} value={formatPct(tir, 2)} />
+              <Stat label={`${usdYieldLabel(usdYieldConvention)} a ese precio`} value={formatPct(tir, 2)} />
               <Stat label="Duration mod." value={row.modifiedDuration === null ? "—" : `${formatNumberAR(row.modifiedDuration, 2)} años`} />
-              <Stat label="Paridad" value={formatPct(parity, 2)} />
+              <Stat label="Paridad" value={formatPct(valuation.parityPct, 2)} />
               <Stat label="Valor técnico" value={formatMoney(technicalValue, "USD")} />
+              <Stat label="Current yield" value={formatPct(valuation.currentYieldPct, 2)} />
               <Stat label="Interés corrido" value={formatMoney(valuation.accruedInterest, "USD")} />
               <Stat label="Operado (M ARS)" value={formatNumberAR(row.volumeArsM, 1)} />
             </dl>
+            {row.priceWarning && <p className="mt-3 text-[0.6875rem] text-[var(--signal-warn)]">{row.priceWarning}.</p>}
+            {row.price === null && (
+              <div
+                id="corporate-no-price"
+                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-[var(--border-hairline)] p-3 text-xs text-[var(--ink-secondary)]"
+              >
+                <p>
+                  {row.displayTicker} no tiene precio en {DOLLAR_NAME[usdPriceBasis]}.
+                  {calculatorTicker && ` La calculadora parte del precio de ${calculatorTicker}.`}
+                </p>
+                {pricedSpecies.includes(otherBasis) && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeUsdPriceBasis(otherBasis)}
+                    className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2.5 py-1 font-semibold text-[var(--brand-accent)] hover:bg-[var(--surface-hover)]"
+                  >
+                    Ver {otherTicker} en {DOLLAR_NAME[otherBasis]}
+                  </button>
+                )}
+              </div>
+            )}
             <UstCurveNote ust={ust} className="mt-3" />
           </section>
+
+          <CorporatePurchaseCard
+            item={item}
+            purchase={purchase}
+            convention={usdYieldConvention}
+            marketOpen={marketOpen}
+            costs={executionCosts}
+            onChangeCosts={onChangeExecutionCosts}
+          />
 
           <CallScenariosCard
             row={row}
             settlementDate={getSettlementDateTPlus1(valuationDateISO)}
             convention={usdYieldConvention}
           />
+
+          <IssuerCreditCard issuerName={item.issuer} onOpen={() => onOpenIssuer(item.issuer)} />
 
           <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4">
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
@@ -193,7 +249,7 @@ export function CorporateBondDrawer({
 
           <CouponCutCard valuation={valuation} />
 
-          {row.price !== null ? (
+          {pricedSpecies.length > 0 ? (
             <BondCalculatorPanel
               valuation={valuation}
               catalog={catalog}
@@ -206,6 +262,7 @@ export function CorporateBondDrawer({
               usdYieldConvention={usdYieldConvention}
               onChangeUsdYieldConvention={onChangeUsdYieldConvention}
               layout="drawer"
+              pricedSpecies={pricedSpecies}
               onSelectBond={onSelectBond}
               diagnosticCard={
                 <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
@@ -221,7 +278,7 @@ export function CorporateBondDrawer({
             />
           ) : (
             <p className="rounded-xl border border-dashed border-[var(--border-hairline)] p-4 text-xs text-[var(--ink-muted)]">
-              Sin cotización en vivo: la calculadora se habilita cuando haya precio.
+              Sin precio en ninguna especie: la calculadora se habilita cuando haya uno.
             </p>
           )}
 

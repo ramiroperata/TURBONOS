@@ -1885,6 +1885,7 @@ export function valuateBond(params: {
     cleanPrice,
     parityPct,
     currentYieldPct,
+    couponsPerYear,
     edgeBps,
     edgePerDuration,
     bidDepthMoney,

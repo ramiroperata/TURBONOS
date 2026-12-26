@@ -78,14 +78,6 @@ function priceModeOf(valuation: BondValuation): PriceMode {
       : "mid";
 }
 
-function inferCouponPeriodMonthsLocal(bond: BondCatalogItem): number {
-  if (bond.cashflows.length < 2) return 6;
-  const gapDays = diffCalendarDays(bond.cashflows[0].date, bond.cashflows[1].date);
-  if (gapDays <= 45) return 1;
-  if (gapDays <= 120) return 3;
-  return 6;
-}
-
 export function getAvailableSpecies(bond: BondCatalogItem): CalculatorSpecies[] {
   if (bond.type === "HARD_DOLLAR" || bond.type === "BOPREAL") {
     const out: CalculatorSpecies[] = ["mep"];
@@ -221,8 +213,7 @@ export function buildCalculatorContext(params: {
     })
   );
 
-  const periodMonths = inferCouponPeriodMonthsLocal(bond);
-  const annualFactor = 12 / periodMonths;
+  const annualFactor = valuation.couponsPerYear;
 
   let currency: "ARS" | "USD" = isUsdBond ? "USD" : "ARS";
   let fxApplied: number | null = null;

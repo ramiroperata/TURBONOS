@@ -144,6 +144,7 @@ function makeValuation(params: {
     cleanPrice: params.price,
     parityPct: 80,
     currentYieldPct: 5,
+    couponsPerYear: 2,
     edgeBps: 50,
     edgePerDuration: 10,
     bidDepthMoney: null,
