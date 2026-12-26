@@ -119,8 +119,10 @@ describe("ONs del catálogo en dcfEngine y cartera", () => {
     if (!item) throw new Error("falta TLCPO");
     const firstFlow = (extra: Partial<CorporateBondItem>) =>
       valuate(corporateToBondCatalogItem({ ...item, ...extra }), 104, "2027-05-18").projectedFlows[0].date;
-    expect(firstFlow({})).toBe("2027-05-28");
-    expect(firstFlow({ recordDateLagCalendarDays: 15 })).toBe("2027-11-28");
+    expect(firstFlow({ recordDateLagCalendarDays: undefined })).toBe("2027-05-28");
+    // Lo que dice el aviso de resultados: 13 de mayo y 13 de noviembre para pagos del 28.
+    expect(item.recordDateLagCalendarDays).toBe(15);
+    expect(firstFlow({})).toBe("2027-11-28");
   });
 });
 
@@ -258,7 +260,14 @@ describe("ONs vencidas, rescatadas y fecha de registro", () => {
       recordDate: "2027-09-10",
     });
     expect(resolveRecordDateLag(byTicker("MGCRO"))).toEqual({ kind: "bdays", days: 1, isDefault: false });
-    const verified = corporates.filter((c) => !resolveRecordDateLag(c).isDefault).map((c) => c.ticker);
-    expect(verified.sort()).toEqual(["IRCPO", "MGCRO", "VSCVO", "YM34O", "YMCXO"]);
+    // YM34O paga el domingo 17/01/2027: el suplemento cuenta el día anterior sea o no hábil.
+    expect(resolveRecordDateLag(byTicker("YM34O"))).toEqual({ kind: "calendar", days: 1, isDefault: false });
+    const unverified = corporates.filter((c) => resolveRecordDateLag(c).isDefault).map((c) => c.ticker);
+    expect(unverified.sort()).toEqual([
+      "CP40O", "DNC7O", "DNCBO", "MGCTO", "MGCVO", "NPCDO", "OLC7O", "PFC3O", "PLC1O", "PLC2O", "PLC6O", "PN35O",
+      "TLCWO", "TTC9O", "TTCBO", "TTCEO", "VMC1O", "YFCJO", "YM38O", "YM42O", "YM43O",
+    ]);
+    // Edenor: el documento da dos plazos y no se elige uno.
+    expect(corporates.filter((c) => c.recordDateSource?.conflict).map((c) => c.ticker).sort()).toEqual(["DNC7O", "DNCBO"]);
   });
 });

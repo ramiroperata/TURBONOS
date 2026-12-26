@@ -1,7 +1,7 @@
 "use client";
 
 import marketDays from "@/data/calendar/market_days.json";
-import { SourceLink } from "@/components/calendar/calendarParts";
+import { SourceLink } from "@/components/SourceLink";
 import { formatDateAR } from "@/lib/format";
 import { formatDateTimeAR } from "@/lib/macro/formatMacro";
 import type { SourceStatus } from "@/types/calendar";
