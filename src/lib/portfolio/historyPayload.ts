@@ -9,7 +9,7 @@ import { adjustFollowingBusinessDay, isArgTradingDay } from "@/lib/calendarAR";
 import { DATA912_TICKER } from "@/lib/data912History";
 import { bondFlowsSince, flowAmount, isCorporate, paysInDollars, type PayingBond } from "@/lib/pastBondFlows";
 import { contractualUsdFlows } from "@/lib/sovereignUsdTerms";
-import type { Ccy, FeedKey, FeedKind, FxRoute, HistoryPayment, PortfolioHistoryResponse, PriceAdjustment } from "@/types/portfolio";
+import type { Ccy, FeedKey, FeedKind, FxRoute, HistoryPayment, LastTrade, PortfolioHistoryResponse, PriceAdjustment } from "@/types/portfolio";
 import type { DailySeriesPoint } from "@/types/turbonos";
 
 /** Desde acá se guarda historia: antes no están ni los pagos ni el calendario. */
@@ -225,6 +225,7 @@ export interface SeriesHistory {
   closes: DatedClose[];
   payments: HistoryPayment[];
   adjustments: PriceAdjustment[];
+  lastTrade?: LastTrade;
 }
 
 export interface HistoryPayloadInput {
@@ -269,6 +270,7 @@ export function buildHistoryPayload(input: HistoryPayloadInput): PortfolioHistor
   const currency: PortfolioHistoryResponse["currency"] = {};
   const payments: PortfolioHistoryResponse["payments"] = {};
   const adjustments: PriceAdjustment[] = [];
+  const lastTrades: PortfolioHistoryResponse["lastTrades"] = {};
   const missing: string[] = [];
   for (const key of keys) {
     const history = histories[key];
@@ -283,6 +285,7 @@ export function buildHistoryPayload(input: HistoryPayloadInput): PortfolioHistor
     prices[key] = closes;
     currency[key] = history.currency;
     payments[key] = history.payments.filter((p) => p.date > dates[0]);
+    if (history.lastTrade) lastTrades[key] = history.lastTrade;
   }
 
   const fxOf = (route: "mep" | "ccl") => align(input.fx.map((p) => ({ date: p.date, value: p[route] })));
@@ -294,6 +297,7 @@ export function buildHistoryPayload(input: HistoryPayloadInput): PortfolioHistor
     currency,
     payments,
     adjustments,
+    lastTrades,
     missing,
     fx,
     cer: align(input.cer, 4),

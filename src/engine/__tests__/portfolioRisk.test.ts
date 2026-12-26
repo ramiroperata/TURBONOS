@@ -67,6 +67,7 @@ function panelOf(prices: Record<string, Array<number | null>>, mep?: number[]): 
     fx: { mep: mep ?? flat, ccl: mep ?? flat, official: flat },
     cer: flat,
     rates: { plazoFijo: flat, tamar: flat },
+    lastTrades: {},
   };
   return buildReturnPanel(history);
 }

@@ -494,7 +494,7 @@ function LiquidityCard({ book, moneyMarketFunds }: { book: PortfolioBook; moneyM
                 Tomando el {share}% de lo operado, en una rueda venderías el {formatPct(inOneSessionPct, 0)} de lo que tiene volumen.{" "}
               </>
             )}
-            {withoutVolume.length > 0 && <>Sin volumen: {withoutVolume.join(", ")}. </>}
+            {withoutVolume.length > 0 && <>Sin dato de lo operado: {withoutVolume.join(", ")}. </>}
             Lo operado es de una sola rueda, la del {formatDayMonth(book.dateISO)}: si recién abrió o cerró antes, estos plazos dan de más.
           </p>
         </div>

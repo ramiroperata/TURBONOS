@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { FileUp, Plus } from "lucide-react";
-import { bondKey, buildPortfolioBook } from "@/engine/portfolio/book";
+import { bondKey, buildPortfolioBook, sessionVolumes } from "@/engine/portfolio/book";
 import { feedKeyOf } from "@/engine/portfolio/performance";
 import { BENCHMARK_PRESETS, benchmarkFeedKeys } from "@/engine/portfolio/returnPanel";
 import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
@@ -17,6 +17,7 @@ import type { AssetPosition, Benchmark, BookHolding, FeedKey } from "@/types/por
 import type {
   BondCatalogItem,
   BondValuation,
+  HistoricalPoint,
   LiveFxSnapshot,
   MarketQuote,
   PortfolioPosition,
@@ -51,6 +52,8 @@ interface PortfolioViewProps {
   rem?: RemDefaults;
   globalScenario?: ScenarioAssumptions;
   rofexData?: RofexApiResponse | null;
+  /** Ruedas guardadas de cada bono. */
+  bondHistory: Readonly<Record<string, readonly HistoricalPoint[]>>;
   onUpsertPosition: (pos: PortfolioPosition) => void;
   onRemovePosition: (id: string) => void;
   onAddTrade: (trade: PortfolioTrade) => void;
@@ -96,6 +99,7 @@ export function PortfolioView({
   rem,
   globalScenario,
   rofexData,
+  bondHistory,
   onUpsertPosition,
   onRemovePosition,
   onAddTrade,
@@ -168,6 +172,10 @@ export function PortfolioView({
       }),
     [trades, positions, valuations, quotes, liveFx, valuationDateISO, rem, pastIndexes]
   );
+  const volumes = useMemo(
+    () => sessionVolumes(valuationDateISO, bondHistory, panel?.history.lastTrades ?? {}),
+    [valuationDateISO, bondHistory, panel]
+  );
   const book = useMemo(
     () =>
       buildPortfolioBook({
@@ -179,11 +187,12 @@ export function PortfolioView({
         assetQuotes: market.quotes,
         funds: market.funds,
         adjustments: splits.adjustments,
+        sessionVolumes: volumes,
         liveFx,
         officialFx,
         dateISO: valuationDateISO,
       }),
-    [ledger, trades, valuations, quotes, assets, market.quotes, market.funds, splits, liveFx, officialFx, valuationDateISO]
+    [ledger, trades, valuations, quotes, assets, market.quotes, market.funds, splits, volumes, liveFx, officialFx, valuationDateISO]
   );
 
   const moneyMarketFunds = useMemo(

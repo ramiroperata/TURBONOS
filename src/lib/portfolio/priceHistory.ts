@@ -17,7 +17,7 @@ import {
   parseFeedKey,
   type RawClose,
 } from "@/lib/portfolio/historyPayload";
-import type { Ccy, FeedKey, HistoryPayment, PriceAdjustment } from "@/types/portfolio";
+import type { Ccy, FeedKey, HistoryPayment, LastTrade, PriceAdjustment } from "@/types/portfolio";
 import type {
   BondCatalogItem,
   CorporateBondItem,
@@ -34,6 +34,8 @@ export interface CleanHistory {
   closes: Array<{ date: string; close: number }>;
   payments: HistoryPayment[];
   adjustments: PriceAdjustment[];
+  /** Solo acciones y CEDEARs: lo operado de un bono suma todas sus especies. */
+  lastTrade?: LastTrade;
 }
 
 /** Lo que no llegó en este tiempo queda como falla, para contestar antes de que corte el servidor. */
@@ -209,7 +211,13 @@ export async function loadHistoryBundle(keys: readonly FeedKey[]): Promise<Histo
     const points = cleaned.get(key) ?? [];
     if (points.length === 0) continue;
     if (kind !== "bonds") {
-      histories[key] = { currency: "ARS", payments: [], ...adjustSplits(key, points) };
+      const { date, volume } = points[points.length - 1];
+      histories[key] = {
+        currency: "ARS",
+        payments: [],
+        ...adjustSplits(key, points),
+        ...(volume !== undefined && volume > 0 ? { lastTrade: { date, volume } } : {}),
+      };
       continue;
     }
     // Sin el bono en el catálogo no se sabe qué pagó, y cada pago parecería una caída.

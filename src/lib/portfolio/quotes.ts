@@ -66,13 +66,18 @@ export function pesoSymbols(rows: readonly RawData912Quote[]): string[] {
   return [...prices.keys()].filter((s) => !species.has(s)).sort();
 }
 
+/**
+ * Con el mercado cerrado Data912 pone en cero el volumen de toda la lista, y deja el precio y la variación.
+ * Ahí el cero no dice que un papel no operó: queda en null, y el libro lo resuelve con la historia.
+ */
 export function parseAssetQuotes(rows: readonly RawData912Quote[], assetClass: AssetQuote["assetClass"]): Record<string, AssetQuote> {
   const symbols = new Set(pesoSymbols(rows));
+  const isVolumeCleared = !rows.some((row) => (toFiniteNumberOrNull(row.v) ?? 0) > 0);
   const out: Record<string, AssetQuote> = {};
   for (const row of rows) {
     const symbol = typeof row.symbol === "string" ? row.symbol.trim().toUpperCase() : "";
     if (!symbols.has(symbol)) continue;
-    const volume = toFiniteNumberOrNull(row.v);
+    const volume = isVolumeCleared ? null : (toFiniteNumberOrNull(row.v) ?? 0);
     out[symbol] = {
       symbol,
       assetClass,
@@ -81,7 +86,7 @@ export function parseAssetQuotes(rows: readonly RawData912Quote[], assetClass: A
       bid: toPositiveNumberOrNull(row.px_bid),
       ask: toPositiveNumberOrNull(row.px_ask),
       // Sin operaciones, la variación que informa Data912 es la de otra rueda.
-      pctChange: volume !== null && volume > 0 ? toFiniteNumberOrNull(row.pct_change) : null,
+      pctChange: volume === 0 ? null : toFiniteNumberOrNull(row.pct_change),
       volume,
     };
   }

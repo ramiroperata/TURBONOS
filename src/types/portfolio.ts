@@ -83,9 +83,9 @@ export interface AssetQuote {
   last: number | null;
   bid: number | null;
   ask: number | null;
-  /** Variación del día, en %. */
+  /** Variación de la rueda, en %. Con `volume` en null es la de la última que operó, que puede no ser la última. */
   pctChange: number | null;
-  /** Nominales operados en la rueda. */
+  /** Nominales operados en la rueda. null: la fuente ya los borró, como hace con el mercado cerrado. */
   volume: number | null;
 }
 
@@ -127,6 +127,11 @@ export interface PriceAdjustment {
   factor: number;
 }
 
+export interface LastTrade {
+  date: string;
+  volume: number;
+}
+
 export type FxRoute = "mep" | "ccl" | "official";
 
 /**
@@ -141,6 +146,8 @@ export interface PortfolioHistoryResponse {
   currency: Record<string, Ccy>;
   payments: Record<string, HistoryPayment[]>;
   adjustments: PriceAdjustment[];
+  /** Última rueda con operaciones de cada acción y CEDEAR, y los nominales operados. */
+  lastTrades: Record<string, LastTrade>;
   /** Claves pedidas sin historia. */
   missing: string[];
   /** Pesos por dólar. */
@@ -199,7 +206,7 @@ export interface BookHolding {
   maturityDate: string | null;
   yieldPct: number | null;
   yieldLabel: string | null;
-  /** Monto operado hoy en pesos, sumando la especie en pesos y la D de los bonos. */
+  /** Monto operado en la rueda, en pesos, sumando la especie en pesos y la D de los bonos. */
   tradedArs: number | null;
   /** Historia de su precio. null: no hay (efectivo, fondos). */
   feedKey: FeedKey | null;

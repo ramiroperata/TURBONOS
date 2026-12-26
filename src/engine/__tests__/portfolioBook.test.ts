@@ -3,7 +3,7 @@ import bondsCatalogData from "@/data/bonds_catalog.json";
 import remDefaultsData from "@/data/rem_defaults.json";
 import { createGlobalFromRem, valuateBond } from "@/engine/dcfEngine";
 import { buildAssetLedger, countOpenAssets } from "@/engine/portfolio/assetLedger";
-import { buildPortfolioBook } from "@/engine/portfolio/book";
+import { buildPortfolioBook, sessionVolumes } from "@/engine/portfolio/book";
 import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
 import { buildBookCsv } from "@/lib/exportCsv";
 import type { AssetPosition, AssetQuote, AssetTrade, PortfolioAssets } from "@/types/portfolio";
@@ -178,6 +178,27 @@ describe("cartera completa", () => {
     // El fondo no tiene variación del día: queda fuera y se dice cuánto cubre.
     expect(row("COCOS AHORRO").dayPnlArs).toBeNull();
     expect(b.dayCoveragePct).toBeCloseTo((1 - 1_250_000 / 14_875_000) * 100, 6);
+  });
+
+  it("con el mercado cerrado, lo operado y la variación salen de lo guardado de esa misma rueda", () => {
+    const point = (date: string, volumeArsM: number | null, isReal = true) => ({ date, price: 65, yieldPct: null, spreadVsCurveBps: null, volumeArsM, isReal });
+    const read = (lastTradeISO: string, al30: ReturnType<typeof point>[], volume: number | null = null) => {
+      const quotes = { AL30D: { ...al30Quote, volume: null } };
+      const b = book({
+        quotes,
+        assetQuotes: { AAPL: { ...aaplQuote, volume } },
+        sessionVolumes: sessionVolumes(VAL_DATE, { AL30: al30 }, { "cedears:AAPL": { date: lastTradeISO, volume: 200 } }),
+      });
+      const row = (symbol: string) => b.holdings.find((h) => h.symbol === symbol)!;
+      return [row("AAPL").dayChangePct, row("AAPL").tradedArs, row("AL30").tradedArs];
+    };
+    expect(read(VAL_DATE, [point("2026-12-17", 9), point(VAL_DATE, 3)])).toEqual([2, 200 * 12_500, 3_000_000]);
+    // Si lo último guardado es de otra rueda, esa variación y ese volumen no son de hoy.
+    expect(read("2026-12-17", [point("2026-12-17", 9)])).toEqual([null, null, null]);
+    expect(read(VAL_DATE, [point(VAL_DATE, 3, false)])[2]).toBeNull();
+    // Con la rueda abierta manda la cotización: un cero es que no operó.
+    expect(read(VAL_DATE, [], 0)).toEqual([null, null, null]);
+    expect(read(VAL_DATE, [], 100)[1]).toBe(100 * 12_500);
   });
 
   it("sin cotización usa el precio del archivo, con su fecha", () => {
