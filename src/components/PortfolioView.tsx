@@ -246,7 +246,7 @@ export function PortfolioView({
                 aria-selected={activeTab === key}
                 aria-controls="pf-panel"
                 onClick={() => setActiveTab(key)}
-                className={`min-h-9 cursor-pointer rounded-lg px-3 text-[0.8125rem] font-medium transition-colors ${
+                className={`min-h-9 cursor-pointer rounded-lg px-3 lg:max-xl:px-2 text-[0.8125rem] font-medium transition-colors ${
                   activeTab === key
                     ? "accent-solid"
                     : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"

@@ -290,7 +290,7 @@ export function PortfolioCashflowPanel({
           </p>
         ) : (
           <div className="max-h-[26.25rem] overflow-auto">
-            <table className="w-full text-xs">
+            <table className="w-full text-xs lg:max-xl:[&_:is(td,th)]:px-1.5">
               <thead className="sticky top-0 bg-[var(--surface-panel)] text-[0.625rem] uppercase tracking-wider text-[var(--ink-rail-muted)]">
                 <tr className="border-b border-[var(--border-hairline)]">
                   <th className="px-3 py-2 text-left font-semibold">Pago</th>

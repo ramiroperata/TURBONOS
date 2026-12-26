@@ -329,7 +329,7 @@ export function InsidersView({ todayISO }: { todayISO: string }) {
             <p className="px-4 py-6 text-xs text-[var(--ink-muted)]">Sin operaciones con este filtro.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[45rem] border-collapse text-left text-xs">
+              <table className="w-full min-w-[45rem] border-collapse text-left text-xs xl:max-2xl:min-w-0 xl:max-2xl:[&_:is(td,th)]:px-1.5">
                 <thead>
                   <tr className={HEAD_ROW}>
                     <th className="px-4 py-2.5">Fecha</th>
