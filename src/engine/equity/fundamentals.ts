@@ -18,9 +18,6 @@ import {
  * - Con moneda funcional dólar: dólares, que es la moneda en la que la empresa mide su resultado.
  */
 
-/** Cómo se lee la empresa: decide qué múltiplos tienen sentido. */
-export type CompanyModel = "no_financiera" | "banco" | "inmobiliaria" | "mercado";
-
 /**
  * Lo que el balance le agrega a `IssuerFiling`. Importes en millones de pesos, como los informó la empresa;
  * los resultados y los flujos son acumulados desde el inicio del ejercicio.
@@ -29,7 +26,7 @@ export interface EquityFiling {
   closeISO: string;
   /** El mismo balance que usa la deuda: si no coincide, no se combinan. */
   filingId: string;
-  /** Capital social a valor nominal, sin ajuste por inflación. */
+  /** Capital en circulación a valor nominal, sin ajuste por inflación ni acciones propias en cartera. */
   capital: number | null;
   /** Resultado del período completo, con la parte de terceros. */
   netIncome: number | null;
@@ -54,7 +51,7 @@ export interface FundamentalPoint {
   closeISO: string;
   base: FundamentalBase;
   filing: IssuerFiling;
-  /** Millones de pesos de valor nominal. */
+  /** Capital en circulación, en millones de pesos de valor nominal. */
   capital: number | null;
   revenue: number | null;
   operatingResult: number | null;

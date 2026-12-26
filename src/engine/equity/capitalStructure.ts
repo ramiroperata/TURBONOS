@@ -1,4 +1,5 @@
-import { sharesOutstandingM, type CompanyModel, type FundamentalBase, type Fundamentals } from "./fundamentals";
+import type { EquityModel } from "@/types/equityData";
+import { sharesOutstandingM, type FundamentalBase, type Fundamentals } from "./fundamentals";
 import { computeMultiples, marketCapIn, type Multiples } from "./multiples";
 
 /** Precio de la acción en pesos y CCL, con su fecha. */
@@ -35,7 +36,7 @@ export interface CapitalStructure {
 
 export function buildCapitalStructure(
   { latest, ipcMonth }: Fundamentals,
-  { model, nominalValue }: { model: CompanyModel; nominalValue: number },
+  { model, nominalValue }: { model: EquityModel; nominalValue: number },
   { priceArs, priceISO, ccl }: EquityQuote
 ): CapitalStructure | null {
   if (!latest) return null;

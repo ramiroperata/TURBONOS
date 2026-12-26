@@ -1,4 +1,5 @@
-import type { CompanyModel, FundamentalBase } from "./fundamentals";
+import type { EquityModel } from "@/types/equityData";
+import type { FundamentalBase } from "./fundamentals";
 
 /**
  * Múltiplos de una acción. No depende de la fuente: recibe importes de los accionistas de la empresa, en una
@@ -30,7 +31,7 @@ export interface Multiple {
 
 /** Importes en millones, todos en la misma moneda. Los resultados, de 12 meses. */
 export interface MultipleInputs {
-  model: CompanyModel;
+  model: EquityModel;
   marketCap: number | null;
   netIncomeOwners: number | null;
   equityOwners: number | null;
@@ -57,7 +58,7 @@ function divide(numerator: number | null, denominator: number | null, gaps: { to
   return { value: gap === null ? numerator! / denominator! : null, numerator, denominator, gap };
 }
 
-const EV_NOT_APPLICABLE: Partial<Record<CompanyModel, MultipleGap>> = {
+const EV_NOT_APPLICABLE: Partial<Record<EquityModel, MultipleGap>> = {
   banco: "no-aplica-banco",
   inmobiliaria: "no-aplica-inmobiliaria",
   mercado: "no-aplica-mercado",

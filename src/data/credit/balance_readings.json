@@ -1,0 +1,253 @@
+{
+  "_metadata": {
+    "description": "Lo que hubo que leer a mano en los balances en PDF que las emisoras presentan en la CNV, porque la planilla lo trae mal o no está. Lo aplica npm run issuers:update.",
+    "rules": [
+      "Importes en millones de pesos, como en issuer_financials.json. page: hoja del PDF del balance consolidado de ese cierre.",
+      "reported es lo que trae la planilla: si la empresa la corrige, la lectura deja de aplicarse y el script avisa.",
+      "everyClose: la empresa lo informa siempre así, y hay que leerlo en cada balance nuevo. Si falta, balanceReadings.test.ts no pasa."
+    ],
+    "source": "CNV, estados contables presentados por cada emisora",
+    "asOf": "2026-12-26"
+  },
+  "corrections": [
+    {
+      "issuer": "YPF",
+      "field": "debtShort",
+      "everyClose": true,
+      "reason": "La planilla suma «Otros pasivos» (concesiones, acuerdos y reclamos), que no son deuda financiera. Queda préstamos más arrendamientos.",
+      "values": {
+        "2023-09-30": {"reported": 682043, "value": 641638, "page": 5},
+        "2023-12-31": {"reported": 1590510, "value": 1492034, "page": 5},
+        "2024-03-31": {"reported": 1724142, "value": 1623325, "page": 5},
+        "2024-06-30": {"reported": 1898327, "value": 1786424, "page": 8},
+        "2024-09-30": {"reported": 2237408, "value": 2061974, "page": 8},
+        "2024-12-31": {"reported": 2768132, "value": 2345923, "page": 15},
+        "2025-03-31": {"reported": 2822789, "value": 2543613, "page": 8},
+        "2025-06-30": {"reported": 3503010, "value": 3116996, "page": 8},
+        "2025-09-30": {"reported": 4586357, "value": 4075115, "page": 8},
+        "2025-12-31": {"reported": 4427776, "value": 3847465, "page": 13},
+        "2026-03-31": {"reported": 3349988, "value": 2614550, "page": 8},
+        "2026-06-30": {"reported": 3911425, "value": 2822504, "page": 8},
+        "2026-09-30": {"reported": 3703526, "value": 2877975, "page": 9}
+      }
+    },
+    {
+      "issuer": "YPF",
+      "field": "debtLong",
+      "everyClose": true,
+      "reason": "La planilla suma «Otros pasivos» (concesiones, acuerdos y reclamos), que no son deuda financiera. Queda préstamos más arrendamientos.",
+      "values": {
+        "2023-09-30": {"reported": 2432180, "value": 2394531, "page": 5},
+        "2023-12-31": {"reported": 5743820, "value": 5653635, "page": 5},
+        "2024-03-31": {"reported": 6530850, "value": 6467604, "page": 5},
+        "2024-06-30": {"reported": 6891159, "value": 6821523, "page": 8},
+        "2024-09-30": {"reported": 7005895, "value": 6936701, "page": 8},
+        "2024-12-31": {"reported": 7744786, "value": 7668225, "page": 15},
+        "2025-03-31": {"reported": 8603708, "value": 8458179, "page": 8},
+        "2025-06-30": {"reported": 10011478, "value": 9550277, "page": 8},
+        "2025-09-30": {"reported": 11999934, "value": 11378540, "page": 8},
+        "2025-12-31": {"reported": 12869842, "value": 12328234, "page": 13},
+        "2026-03-31": {"reported": 12679790, "value": 12202737, "page": 8},
+        "2026-06-30": {"reported": 14004644, "value": 13196937, "page": 8},
+        "2026-09-30": {"reported": 14645880, "value": 13784895, "page": 9}
+      }
+    },
+    {
+      "issuer": "Pampa Energía",
+      "field": "debtShort",
+      "everyClose": true,
+      "reason": "La planilla suma los derivados con los que cubre el precio del petróleo, que no son deuda financiera.",
+      "values": {
+        "2026-03-31": {"reported": 304510, "value": 53821, "page": 11},
+        "2026-06-30": {"reported": 116653, "value": 37087, "page": 11},
+        "2026-09-30": {"reported": 365494, "value": 112730, "page": 11}
+      }
+    },
+    {
+      "issuer": "Ecogas",
+      "field": "debtShort",
+      "everyClose": true,
+      "reason": "La planilla pone los sueldos a pagar como pasivo financiero. El balance no tiene préstamos.",
+      "values": {
+        "2025-12-31": {"reported": 5767.4, "value": 0, "page": 3},
+        "2026-09-30": {"reported": 6675.2, "value": 0, "page": 3}
+      }
+    },
+    {
+      "issuer": "Ecogas",
+      "field": "debtLong",
+      "everyClose": true,
+      "reason": "La planilla pone los sueldos a pagar como pasivo financiero. El balance no tiene préstamos.",
+      "values": {
+        "2025-12-31": {"reported": null, "value": 0, "page": 3},
+        "2026-09-30": {"reported": null, "value": 0, "page": 3}
+      }
+    },
+    {
+      "issuer": "Transportadora de Gas del Norte",
+      "field": "ebitda",
+      "everyClose": false,
+      "reason": "La planilla repite el EBITDA de junio. Es el EBITDA de gestión de la nota de segmentos.",
+      "values": {
+        "2025-09-30": {"reported": 151179.2, "value": 239031, "page": 21}
+      }
+    },
+    {
+      "issuer": "Cresud",
+      "field": "netIncomeOwners",
+      "everyClose": true,
+      "reason": "El balance individual da otro resultado que el atribuible a los accionistas del consolidado, que es el que vale.",
+      "values": {
+        "2023-09-30": {"reported": 40938, "value": 40780, "page": 6},
+        "2023-12-31": {"reported": 47039, "value": 48800, "page": 6},
+        "2024-03-31": {"reported": 7955, "value": 22340, "page": 6},
+        "2024-06-30": {"reported": 70799, "value": 84576, "page": 6},
+        "2024-09-30": {"reported": -41489, "value": -39562, "page": 6},
+        "2024-12-31": {"reported": -61752, "value": -61541, "page": 6},
+        "2025-03-31": {"reported": 15173, "value": 22228, "page": 6},
+        "2025-06-30": {"reported": 75606, "value": 96148, "page": 6},
+        "2025-09-30": {"reported": 26716, "value": 36844, "page": 6},
+        "2025-12-31": {"reported": 64236, "value": 74448, "page": 6},
+        "2026-03-31": {"reported": 179675, "value": 121665, "page": 6},
+        "2026-06-30": {"reported": 244516, "value": 177256, "page": 6},
+        "2026-09-30": {"reported": 2660, "value": 2655, "page": 6}
+      }
+    },
+    {
+      "issuer": "Cresud",
+      "field": "capital",
+      "everyClose": true,
+      "reason": "La planilla informa el capital emitido. Se descuentan las acciones propias en cartera.",
+      "values": {
+        "2024-06-30": {"reported": 596, "value": 594, "page": 7},
+        "2024-09-30": {"reported": 598, "value": 596, "page": 7},
+        "2024-12-31": {"reported": 603, "value": 596, "page": 7},
+        "2025-03-31": {"reported": 605, "value": 598, "page": 7},
+        "2025-06-30": {"reported": 614, "value": 607, "page": 7},
+        "2025-09-30": {"reported": 632, "value": 625, "page": 7},
+        "2025-12-31": {"reported": 649, "value": 647, "page": 7},
+        "2026-03-31": {"reported": 709, "value": 707, "page": 7},
+        "2026-06-30": {"reported": 709, "value": 707, "page": 7},
+        "2026-09-30": {"reported": 709, "value": 707, "page": 7}
+      }
+    },
+    {
+      "issuer": "IRSA",
+      "field": "netIncomeOwners",
+      "everyClose": true,
+      "reason": "El balance individual da otro resultado que el atribuible a los accionistas del consolidado, que es el que vale.",
+      "values": {
+        "2025-06-30": {"reported": 195678, "value": 195182, "page": 6},
+        "2026-03-31": {"reported": 227789, "value": 227537, "page": 6},
+        "2026-06-30": {"reported": 394081, "value": 393510, "page": 6},
+        "2026-09-30": {"reported": -9290, "value": -10566, "page": 6}
+      }
+    },
+    {
+      "issuer": "IRSA",
+      "field": "capital",
+      "everyClose": true,
+      "reason": "La planilla informa el capital emitido. Se descuentan las acciones propias en cartera.",
+      "values": {
+        "2023-09-30": {"reported": 7364, "value": 7220, "page": 7},
+        "2023-12-31": {"reported": 7368, "value": 7276, "page": 7},
+        "2024-03-31": {"reported": 7389, "value": 7265, "page": 7},
+        "2024-06-30": {"reported": 7415, "value": 7181, "page": 7},
+        "2024-09-30": {"reported": 7469, "value": 7120, "page": 7},
+        "2024-12-31": {"reported": 7483, "value": 7390, "page": 7},
+        "2025-03-31": {"reported": 7577, "value": 7485, "page": 7},
+        "2025-06-30": {"reported": 7625, "value": 7533, "page": 7},
+        "2025-09-30": {"reported": 7731, "value": 7639, "page": 7},
+        "2025-12-31": {"reported": 7742, "value": 7650, "page": 7},
+        "2026-03-31": {"reported": 8108, "value": 8020, "page": 7},
+        "2026-06-30": {"reported": 8461, "value": 8370, "page": 7},
+        "2026-09-30": {"reported": 8461, "value": 8370, "page": 7}
+      }
+    },
+    {
+      "issuer": "Telecom Argentina",
+      "field": "netIncomeOwners",
+      "everyClose": false,
+      "reason": "El balance individual da otro resultado que el atribuible a la sociedad controlante del consolidado, que es el que vale.",
+      "values": {
+        "2025-03-31": {"reported": 127062, "value": 89060, "page": 6},
+        "2025-06-30": {"reported": -43505, "value": -83792, "page": 6},
+        "2025-09-30": {"reported": -246465, "value": -289156, "page": 6},
+        "2025-12-31": {"reported": -123939, "value": -170006, "page": 8}
+      }
+    },
+    {
+      "issuer": "Edenor",
+      "field": "capital",
+      "everyClose": true,
+      "reason": "La planilla informa el capital emitido. Se descuentan las acciones propias en cartera.",
+      "values": {
+        "2023-09-30": {"reported": 906, "value": 875.603, "page": 4},
+        "2023-12-31": {"reported": 906, "value": 875.603, "page": 4},
+        "2024-03-31": {"reported": 906, "value": 875.603, "page": 4},
+        "2024-06-30": {"reported": 906, "value": 875.682, "page": 4},
+        "2024-09-30": {"reported": 906, "value": 875.682, "page": 4},
+        "2024-12-31": {"reported": 906, "value": 875.682, "page": 4},
+        "2025-03-31": {"reported": 906, "value": 875.682, "page": 4},
+        "2025-06-30": {"reported": 906, "value": 875.682, "page": 4},
+        "2025-09-30": {"reported": 906, "value": 875.682, "page": 4},
+        "2025-12-31": {"reported": 906, "value": 875.682, "page": 4},
+        "2026-03-31": {"reported": 906, "value": 875.682, "page": 4},
+        "2026-06-30": {"reported": 906, "value": 875.682, "page": 4},
+        "2026-09-30": {"reported": 906, "value": 875.682, "page": 4}
+      }
+    },
+    {
+      "issuer": "Grupo Supervielle",
+      "field": "capital",
+      "everyClose": true,
+      "reason": "La planilla informa el capital emitido. Se descuentan las acciones propias en cartera.",
+      "values": {
+        "2023-09-30": {"reported": 456.722, "value": 442.672, "page": 6},
+        "2023-12-31": {"reported": 456.722, "value": 442.672, "page": 6},
+        "2025-03-31": {"reported": 456.722, "value": 437.731, "page": 6},
+        "2025-06-30": {"reported": 456.722, "value": 437.731, "page": 6},
+        "2025-09-30": {"reported": 452.467, "value": 437.731, "page": 6},
+        "2025-12-31": {"reported": 444.411, "value": 437.731, "page": 6},
+        "2026-03-31": {"reported": 442.672, "value": 437.731, "page": 6},
+        "2026-06-30": {"reported": 442.672, "value": 437.731, "page": 6},
+        "2026-09-30": {"reported": 442.672, "value": 437.731, "page": 6}
+      }
+    },
+    {
+      "issuer": "BYMA",
+      "field": "capital",
+      "everyClose": true,
+      "reason": "La planilla informa el capital emitido. Se descuentan las acciones propias en cartera.",
+      "values": {
+        "2026-09-30": {"reported": 7625, "value": 7616.108, "page": 3}
+      }
+    },
+    {
+      "issuer": "Mirgor",
+      "field": "capital",
+      "everyClose": true,
+      "reason": "La planilla informa el capital emitido. Se descuentan las acciones propias en cartera.",
+      "values": {
+        "2026-09-30": {"reported": 180, "value": 178.968, "page": 44}
+      }
+    },
+    {
+      "issuer": "Banco de Valores",
+      "field": "netIncomeOwners",
+      "everyClose": false,
+      "reason": "El individual da un resultado apenas mayor que el que el consolidado atribuye a los propietarios de la controladora.",
+      "values": {
+        "2026-09-30": {"reported": 63517.9, "value": 63481.9, "page": 6}
+      }
+    }
+  ],
+  "filings": {
+    "Banco de Valores": [
+      {"closeISO": "2025-06-30", "basis": "CONSOLIDADO", "filingId": "3404391", "filedISO": "2025-08-21", "url": "https://aif2.cnv.gov.ar/presentations/publicview/edcedcfe-8f9d-4497-8462-59207c1b2c76", "pages": [5, 6], "assets": 1720802.3, "equity": 235241.9, "revenue": 189149.8, "capital": 996.987, "netIncome": 27941.4, "netIncomeOwners": 27935.5, "minorityInterest": 916.3},
+      {"closeISO": "2025-09-30", "basis": "CONSOLIDADO", "filingId": "3445544", "filedISO": "2025-11-20", "url": "https://aif2.cnv.gov.ar/presentations/publicview/145ba8fd-843f-45a0-9d24-fe284d6374b1", "pages": [5, 6], "assets": 2395930.4, "equity": 257849.5, "revenue": 259960.6, "capital": 996.987, "netIncome": 36639.3, "netIncomeOwners": 36721.7, "minorityInterest": 1188},
+      {"closeISO": "2025-12-31", "basis": "CONSOLIDADO", "filingId": "3490985", "filedISO": "2026-03-05", "url": "https://aif2.cnv.gov.ar/presentations/publicview/2d334746-b0a5-471c-9047-8e205e1e74b9", "pages": [69, 70], "assets": 2062949, "equity": 365418.1, "revenue": 376819.8, "capital": 1149.735, "netIncome": 55870.5, "netIncomeOwners": 56020.6, "minorityInterest": 1287.1},
+      {"closeISO": "2026-03-31", "basis": "CONSOLIDADO", "filingId": "3526933", "filedISO": "2026-05-20", "url": "https://aif2.cnv.gov.ar/presentations/publicview/e9fb2a80-3e63-4150-b21f-1ac5e40b16d1", "pages": [5, 6], "assets": 2865979.1, "equity": 412185.1, "revenue": 115764.8, "capital": 1146.544, "netIncome": 14774.4, "netIncomeOwners": 14801.6, "minorityInterest": 1207}
+    ]
+  }
+}

@@ -161,15 +161,44 @@ const CODES = {
 } as const;
 type Field = keyof typeof CODES;
 
+type StatementValues = Record<Field, number | null>;
+
 export interface CnvStatement {
-  values: Record<Field, number | null>;
+  values: StatementValues;
   unreadable: boolean;
+  /** El individual, si la empresa lo cargó en la misma planilla que el consolidado. */
+  separate?: StatementValues;
 }
 
 /** Los importes que se usan, en la unidad en que los cargó la empresa. Lanza si el balance no cierra. */
 export function parseCnvStatement(file: Buffer): CnvStatement {
-  const grid = readXlsxSheet(file, listXlsxSheets(file)[0]);
-  const rows = new Map(grid.map((row) => [String(row[0] ?? "").trim(), row[2]]));
+  return parseCnvRows(readXlsxSheet(file, listXlsxSheets(file)[0]).map((row) => [String(row[0] ?? "").trim(), row[2]]));
+}
+
+const isCode = (code: string) => /^\d{7}$/.test(code);
+
+/**
+ * La planilla puede traer el formulario dos veces. Casi siempre es el mismo balance con algún dato corregido, y vale
+ * el último. Banco de Valores carga ahí el consolidado y el individual: se distinguen porque el activo es otro.
+ */
+export function parseCnvRows(rows: ReadonlyArray<readonly [code: string, amount: unknown]>): CnvStatement {
+  const coded = rows.filter(([code]) => isCode(code));
+  const restart = coded.findIndex(([code], i) => i > 0 && code === coded[0][0]);
+  if (restart > 0) {
+    const [first, second] = [coded.slice(0, restart), coded.slice(restart)].map((half) => {
+      const amounts = new Map(half);
+      return { half, assets: parseCnvAmount(amounts.get(CODES.assets)), minority: parseCnvAmount(amounts.get(CODES.minorityInterest)) };
+    });
+    if (first.assets && second.assets && first.assets !== second.assets) {
+      const [group, own] = first.minority === null && second.minority !== null ? [second, first] : [first, second];
+      return { ...readAmounts(group.half), separate: readAmounts(own.half).values };
+    }
+  }
+  return readAmounts(coded);
+}
+
+function readAmounts(coded: ReadonlyArray<readonly [code: string, amount: unknown]>): CnvStatement {
+  const rows = new Map(coded);
   let unreadable = false;
   const values = Object.fromEntries(
     (Object.keys(CODES) as Field[]).map((field) => {
@@ -177,7 +206,7 @@ export function parseCnvStatement(file: Buffer): CnvStatement {
       if (Number.isNaN(value)) unreadable = true;
       return [field, Number.isNaN(value) ? null : value];
     })
-  ) as Record<Field, number | null>;
+  ) as StatementValues;
   // Las dos mitades del balance suman lo mismo: si el total del activo está mal escrito, sirve el otro.
   values.assets ??= values.liabilitiesAndEquity;
   const { assets, liabilities, equity } = values;
@@ -239,12 +268,12 @@ const SAME_EQUITY = 0.001;
  */
 export function toEquityFiling(
   ref: CnvFilingRef,
-  { values }: CnvStatement,
+  { values, separate: sameFile }: CnvStatement,
   separate: { ref: CnvFilingRef; statement: CnvStatement } | null,
   fxClose: number
 ): EquityFiling {
   const scale = unitToMillions(values.assets!, fxClose);
-  const own = separate?.statement.values ?? (ref.basis === "INDIVIDUAL" ? values : null);
+  const own = separate?.statement.values ?? sameFile ?? (ref.basis === "INDIVIDUAL" ? values : null);
   const ownScale = own ? unitToMillions(own.assets!, fxClose) : null;
   const equity = values.equity! * scale;
   const separateEquity = own ? own.equity! * ownScale! : null;
@@ -292,7 +321,7 @@ export function checkAcrossQuarters(drafts: readonly DraftFiling[], fiscalYearEn
     if (before && !startsYear) {
       const nonCash = (f: DraftFiling) => (f.ebitda === null || f.operatingResult === null ? null : f.ebitda - f.operatingResult);
       const [now, prior] = [nonCash(filing), nonCash(before)];
-      const repeated = depreciation !== null && depreciation === before.depreciation;
+      const repeated = (depreciation !== null && depreciation === before.depreciation) || filing.ebitda === before.ebitda;
       const shrinks = now !== null && prior !== null && prior > 0 && now < prior / 2;
       if (filing.ebitda !== null && (repeated || shrinks)) {
         issues.push("ebitda-dudoso");

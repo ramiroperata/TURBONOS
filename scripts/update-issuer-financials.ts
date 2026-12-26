@@ -8,7 +8,8 @@
  *
  * Correrlo después de cada cierre: hasta 42 días tras el trimestre y 70 tras el año. Baja de la CNV la lista
  * de presentaciones y las planillas de cada balance; con --cache guarda las planillas para no volver a pedirlas.
- * El A3500 sale del BCRA y el IPC, de ArgentinaDatos (INDEC).
+ * El A3500 sale del BCRA y el IPC, de ArgentinaDatos (INDEC). Lo que la planilla trae mal se lee del balance en PDF
+ * y se carga en src/data/credit/balance_readings.json: el script avisa qué falta leer en cada balance nuevo.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -28,6 +29,7 @@ import {
   type CnvFilingRef,
   type DraftFiling,
 } from "@/lib/cnvFilings";
+import { applyCorrections, manualFilings } from "@/lib/balanceReadings";
 import { STOCK_LISTINGS } from "@/lib/equity/catalog";
 import type { EquityFinancialsFile } from "@/lib/equity/fundamentals";
 import { BCRA_SERIES, DATA_DIR, fetchBcraSeriesCli, flagString, hasFlag, parseArgs, readJsonFile, todayBuenosAires, writeTextFile } from "./cliUtils";
@@ -132,12 +134,23 @@ async function main() {
         }
       }
       if (!drafts.length) throw new Error("no se pudo leer ningún balance");
-      const filings = checkAcrossQuarters(drafts, issuer.fiscalYearEndMonth);
+      for (const manual of manualFilings(issuer.name, (closeISO) => rates(closeISO, issuer.fiscalYearEndMonth))) {
+        if (drafts.some((d) => d.closeISO === manual.draft.closeISO)) {
+          console.log(`  ${issuer.name} ${manual.draft.closeISO}: la CNV ya publicó la planilla. Sacarlo de balance_readings.json.`);
+          continue;
+        }
+        drafts.push(manual.draft);
+        if (isListed) extras.push(manual.extra);
+      }
+      const corrected = applyCorrections(issuer.name, drafts, extras);
+      for (const line of corrected.stale) console.log(`  ${issuer.name} ${line}. Volver a leer el balance.`);
+      for (const line of corrected.missing) console.log(`  ${issuer.name} ${line}: falta leerlo del balance y cargarlo en balance_readings.json.`);
+      const filings = checkAcrossQuarters(corrected.drafts, issuer.fiscalYearEndMonth);
       const target = onlyEquity.has(issuer) ? filingsOnlyEquity : issuers;
       target[issuer.name] = merge(target[issuer.name], filings);
-      if (isListed) equity[issuer.name] = merge(equity[issuer.name], extras);
+      if (isListed) equity[issuer.name] = merge(equity[issuer.name], corrected.extras);
       const flagged = filings.filter((f) => f.issues).map((f) => `${f.closeISO} ${f.issues!.join(", ")}`);
-      const noOwners = extras.filter((e) => e.netIncomeOwners === null || e.minorityInterest === null).map((e) => e.closeISO);
+      const noOwners = corrected.extras.filter((e) => e.netIncomeOwners === null || e.minorityInterest === null).map((e) => e.closeISO);
       console.log(
         `${issuer.name}: ${filings.length} balances, hasta ${filings.at(-1)?.closeISO}` +
           (flagged.length ? ` · ${flagged.join(" · ")}` : "") +
