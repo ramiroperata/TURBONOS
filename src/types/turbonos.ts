@@ -551,6 +551,8 @@ export interface BondValuation {
   cleanPrice: number | null;
   parityPct: number | null;
   currentYieldPct: number | null;
+  /** Cupones por año al ritmo del que corre; en un cupón largo o corto no es el regular. */
+  couponsPerYear: number;
   edgeBps: number | null;
   edgePerDuration: number | null;
   bidDepthMoney: number | null;
@@ -1490,8 +1492,12 @@ export interface CorporateBondsFile {
 
 export interface CorporateBondRow {
   item: CorporateBondItem;
+  /** Especie que se muestra: la D en MEP y la C en cable, tenga o no precio. */
   displayTicker: string;
+  /** Precio en esa especie; null si no cotiza. Nunca el de la otra. */
   price: number | null;
+  /** Qué precio es: "Punto medio", "Último" o la única punta. */
+  priceLabel: string;
   bid: number | null;
   ask: number | null;
   spreadPct: number | null;
@@ -1507,6 +1513,26 @@ export interface CorporateBondRow {
   /** Motivo por el que el precio no es un punto medio con puntas activas; null si lo es. */
   priceWarning: string | null;
   spreadVsSovereignNyBps: number | null;
+}
+
+/** Compra de una ON a la punta vendedora, en una especie. */
+export interface CorporatePurchaseSide {
+  ticker: string | null;
+  ask: number | null;
+  /** Precio de venta más comisión, IVA y derechos de mercado. */
+  paidPrice: number | null;
+  teaPct: number | null;
+  saPct: number | null;
+  /** null sin TIR o con la cláusula de rescate sin verificar. */
+  yieldToWorst: YieldToWorst | null;
+  /** Por qué no hay TIR de compra; null si la hay. */
+  missing: "NO_SPECIES" | "NO_QUOTE" | "NO_ASK" | "NOT_COMPUTABLE" | null;
+  warning: string | null;
+}
+
+export interface CorporatePurchase {
+  mep: CorporatePurchaseSide;
+  cable: CorporatePurchaseSide;
 }
 
 export interface CaucionRates {
@@ -1657,6 +1683,7 @@ export type TradeSettlementTerm = "CI" | "24H";
 export interface CollectedCashflowItem {
   date: string;
   ticker: string;
+  species: CalculatorSpecies;
   currency: "ARS" | "USD";
   nominalHeld: number;
   couponAmount: number;
@@ -1678,6 +1705,7 @@ export interface CollectedCashflowItem {
 }
 
 /** Flujo vencido que todavía no se puede liquidar porque falta el índice publicado */
+/** Pago vencido que no se puede liquidar: falta el índice, o el monto si es anterior al catálogo. */
 export interface PendingIndexCashflow {
   date: string;
   ticker: string;
@@ -1695,8 +1723,27 @@ export interface PortfolioLedgerHolding extends PortfolioHoldingValuation {
   isFromTrades: boolean;
 }
 
+/** Resultado de un lote (bono y especie) desde la primera compra, siga abierto o no. */
+export interface PortfolioLotResult {
+  ticker: string;
+  species: CalculatorSpecies;
+  bondName: string;
+  familyLabel: string;
+  isOpen: boolean;
+  isFromTrades: boolean;
+  /** Plata puesta en compras, con comisiones. */
+  investedArs: number;
+  investedUsd: number;
+  /** Ventas y amortizaciones contra su costo. */
+  realizedArs: number;
+  realizedUsd: number;
+  couponsArs: number;
+  couponsUsd: number;
+}
+
 export interface PortfolioLedgerAnalytics {
   holdings: PortfolioLedgerHolding[];
+  lotResults: PortfolioLotResult[];
   totalValueArs: number;
   totalValueUsd: number;
   openCostArs: number;

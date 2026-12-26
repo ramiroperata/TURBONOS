@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   BACKUP_MAX_BYTES,
   createBackupPayload,
+  mergePortfolioAssets,
+  mergePortfolioPositions,
   mergePortfolioTrades,
   parseAndValidateBackup,
   selectSettingsToRestore,
@@ -9,7 +11,8 @@ import {
 } from "@/lib/portfolioBackup";
 import remJson from "@/data/rem_defaults.json";
 import { parseCaucionTakerMargin, parseGlobalScenario } from "@/lib/storage";
-import type { AlertRule, PortfolioTrade, RemDefaults } from "@/types/turbonos";
+import type { PortfolioAssets } from "@/types/portfolio";
+import type { AlertRule, PortfolioPosition, PortfolioTrade, RemDefaults } from "@/types/turbonos";
 
 const rem = remJson as RemDefaults;
 
@@ -361,5 +364,78 @@ describe("margen tomador de la caución", () => {
     expect(parseCaucionTakerMargin("{roto")).toBe(1.5);
     expect(parseCaucionTakerMargin("0")).toBe(0);
     expect(parseCaucionTakerMargin("99")).toBe(15);
+  });
+});
+
+describe("tenencias sin fecha y activos que no son bonos", () => {
+  const positions: PortfolioPosition[] = [
+    { id: "p1", ticker: "GD35", species: "mep", nominalVN: 5_000, avgCostPrice: 70, notes: "vieja" },
+    { id: "p2", ticker: "TX28", species: "ars", nominalVN: 100_000 },
+  ];
+  const assets: PortfolioAssets = {
+    positions: [{ id: "c1", assetClass: "cash", symbol: "USD", currency: "USD", quantity: 300, source: "manual" }],
+    trades: [
+      {
+        id: "t1",
+        date: "2026-10-01",
+        side: "BUY",
+        assetClass: "cedear",
+        symbol: "AAPL",
+        currency: "ARS",
+        quantity: 10,
+        price: 12_000,
+        feeAmount: 100,
+        fxMepAtTrade: 1450,
+        source: "cocos",
+      },
+    ],
+    incomes: [],
+  };
+  const parsed = (text: string) => {
+    const res = parseAndValidateBackup(text);
+    if (!res.ok) throw new Error(res.errors.join(" "));
+    return res;
+  };
+
+  it("van y vuelven enteras en el respaldo", () => {
+    const text = serializeBackup(createBackupPayload({ portfolioTrades: [], portfolioPositions: positions, portfolioAssets: assets }));
+    const res = parsed(text);
+    expect(res.data.portfolioPositions).toEqual(positions);
+    expect(res.data.portfolioAssets).toEqual(assets);
+    expect(res.warnings).toEqual([]);
+  });
+
+  it("un respaldo viejo, que no las guardaba, se distingue de uno con la lista vacía", () => {
+    expect(parsed(payloadText()).data.portfolioPositions).toBeUndefined();
+    expect(parsed(payloadText()).data.portfolioAssets).toBeUndefined();
+    const empty = serializeBackup(
+      createBackupPayload({ portfolioTrades: [], portfolioPositions: [], portfolioAssets: { positions: [], trades: [], incomes: [] } })
+    );
+    expect(parsed(empty).data.portfolioPositions).toEqual([]);
+    expect(parsed(empty).data.portfolioAssets).toEqual({ positions: [], trades: [], incomes: [] });
+  });
+
+  it("descarta lo ilegible y lo avisa, sin tirar el resto", () => {
+    const res = parsed(
+      payloadText({
+        portfolioPositions: [positions[0], { ticker: "GD35", species: "mep", nominalVN: -1 }],
+        portfolioAssets: { ...assets, trades: [...assets.trades, { ...assets.trades[0], id: "t2", quantity: 0 }] },
+      })
+    );
+    expect(res.data.portfolioPositions).toEqual([positions[0]]);
+    expect(res.data.portfolioAssets?.trades).toHaveLength(1);
+    expect(res.warnings).toHaveLength(2);
+  });
+
+  it("al fusionar no duplica ni pisa lo cargado", () => {
+    const same = { ...positions[0], id: "otro", nominalVN: 1 };
+    expect(mergePortfolioPositions(positions, [same, { ...same, id: "p3", ticker: "AE38" }]).map((p) => p.id)).toEqual(["p1", "p2", "p3"]);
+    const merged = mergePortfolioAssets(assets, {
+      positions: [{ ...assets.positions[0], id: "c2", quantity: 9 }],
+      trades: [assets.trades[0], { ...assets.trades[0], id: "t9" }],
+      incomes: [],
+    });
+    expect(merged.positions).toEqual(assets.positions);
+    expect(merged.trades.map((t) => t.id)).toEqual(["t1", "t9"]);
   });
 });

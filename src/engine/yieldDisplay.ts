@@ -2,6 +2,7 @@ import type {
   ArsYieldMetric,
   BondType,
   BondValuation,
+  UsdPriceBasis,
   UsdYieldConvention,
   YieldUnit,
 } from "@/types/turbonos";
@@ -46,6 +47,9 @@ export const ARS_METRIC_LABEL: Record<ArsYieldMetric, string> = {
   tem: "TEM",
   tea: "TEA",
 };
+
+/** Nombre del dólar de cada especie, para usar en una frase: "sin precio en cable". */
+export const DOLLAR_NAME: Record<UsdPriceBasis, string> = { mep: "MEP", ccl: "cable" };
 
 export function usdYieldLabel(convention: UsdYieldConvention): string {
   return convention === "sa" ? "TIR (semestral)" : "TIR (TEA)";

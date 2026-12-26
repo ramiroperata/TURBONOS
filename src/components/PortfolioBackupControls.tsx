@@ -2,10 +2,13 @@
 
 import { useRef, useState } from "react";
 import { FileDown, FileUp, X } from "lucide-react";
-import type { PortfolioTrade } from "@/types/turbonos";
+import type { PortfolioPosition, PortfolioTrade } from "@/types/turbonos";
 import {
   backupFileName,
+  countAssets,
   createBackupPayload,
+  mergePortfolioAssets,
+  mergePortfolioPositions,
   mergePortfolioTrades,
   selectSettingsToRestore,
   parseAndValidateBackup,
@@ -31,8 +34,11 @@ import {
   parseSignalThresholdOverrides,
   readRawSignalThresholds,
   saveOverridesByTicker,
+  savePortfolio,
   savePortfolioTrades,
 } from "@/lib/storage";
+import { savePortfolioAssets } from "@/lib/portfolio/assetsStorage";
+import { EMPTY_ASSETS, type PortfolioAssets } from "@/types/portfolio";
 import { formatDateAR, formatNumberAR, formatTimeAR } from "@/lib/format";
 
 type ImportMode = "merge" | "replace";
@@ -44,10 +50,18 @@ interface PendingImport {
 }
 
 const BTN =
-  "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]";
+  "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 text-[0.8125rem] font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]";
 
 function ops(n: number): string {
   return `${formatNumberAR(n, 0)} ${n === 1 ? "operación" : "operaciones"}`;
+}
+
+/** Todo lo que se guarda de la cartera, en palabras: "3 operaciones, 2 tenencias sin fecha y 5 registros de otros activos". */
+function contents(trades: number, positions: number, assets: number): string {
+  const parts = [ops(trades)];
+  if (positions > 0) parts.push(`${formatNumberAR(positions, 0)} ${positions === 1 ? "tenencia" : "tenencias"} de bonos sin fecha`);
+  if (assets > 0) parts.push(`${formatNumberAR(assets, 0)} ${assets === 1 ? "registro" : "registros"} de acciones, CEDEARs, fondos y efectivo`);
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} y ${parts[parts.length - 1]}`;
 }
 
 function readStoredGlobalDelta() {
@@ -74,11 +88,19 @@ function downloadJson(filename: string, content: string): void {
 }
 
 /**
- * Exportar / importar respaldo JSON de la cartera, el escenario global, los
+ * Exportar / importar respaldo JSON de la cartera entera, el escenario global, los
  * overrides por ticker y el perfil de costos. Nada se escribe en localStorage
  * hasta que el usuario confirma.
  */
-export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }) {
+export function PortfolioBackupControls({
+  trades,
+  positions,
+  assets,
+}: {
+  trades: PortfolioTrade[];
+  positions: PortfolioPosition[];
+  assets: PortfolioAssets;
+}) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [errors, setErrors] = useState<string[] | null>(null);
@@ -90,6 +112,8 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
     const rawCosts = readRawExecutionCosts();
     const payload = createBackupPayload({
       portfolioTrades: trades,
+      portfolioPositions: positions,
+      portfolioAssets: assets,
       globalScenario: readStoredGlobalDelta(),
       tickerOverrides: parseOverridesByTicker(readRawOverridesByTicker()),
       costProfile: rawCosts ? parseExecutionCosts(rawCosts) : null,
@@ -98,7 +122,7 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
       caucionTakerMarginPct: parseCaucionTakerMargin(readRawCaucionTakerMargin()),
     });
     downloadJson(backupFileName(payload), serializeBackup(payload));
-    setNotice(`Respaldo exportado con ${ops(trades.length)}.`);
+    setNotice(`Respaldo bajado con ${contents(trades.length, positions.length, countAssets(assets))}.`);
   };
 
   const handleFile = async (file: File) => {
@@ -128,15 +152,29 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
     if (!pending) return;
     const { data } = pending;
     let summary: string;
+    const incomingPositions = data.portfolioPositions ?? [];
+    const incomingAssets = data.portfolioAssets ?? EMPTY_ASSETS;
     if (mode === "replace") {
       savePortfolioTrades(data.portfolioTrades);
-      summary = `Cartera reemplazada: ${ops(data.portfolioTrades.length)}.`;
+      // Un respaldo de antes no trae estas dos listas: lo que haya cargado se deja como está.
+      if (data.portfolioPositions) savePortfolio(incomingPositions);
+      if (data.portfolioAssets) savePortfolioAssets(incomingAssets);
+      summary = `Cartera reemplazada: ${contents(data.portfolioTrades.length, incomingPositions.length, countAssets(incomingAssets))}.`;
     } else {
       const res = mergePortfolioTrades(trades, data.portfolioTrades);
+      const nextPositions = mergePortfolioPositions(positions, incomingPositions);
+      const nextAssets = mergePortfolioAssets(assets, incomingAssets);
       savePortfolioTrades(res.merged);
-      summary = `${res.addedCount === 1 ? "Se sumó" : "Se sumaron"} ${ops(res.addedCount)}${
+      savePortfolio(nextPositions);
+      savePortfolioAssets(nextAssets);
+      const added = contents(
+        res.addedCount,
+        nextPositions.length - positions.length,
+        countAssets(nextAssets) - countAssets(assets)
+      );
+      summary = `Se sumaron ${added}${
         res.skippedDuplicates > 0
-          ? ` (${formatNumberAR(res.skippedDuplicates, 0)} ${res.skippedDuplicates === 1 ? "repetida salteada" : "repetidas salteadas"})`
+          ? ` (${formatNumberAR(res.skippedDuplicates, 0)} ${res.skippedDuplicates === 1 ? "operación repetida salteada" : "operaciones repetidas salteadas"})`
           : ""
       }.`;
     }
@@ -168,11 +206,11 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
     <>
       <button type="button" onClick={handleExport} className={BTN}>
         <FileDown className="h-3.5 w-3.5" />
-        Exportar respaldo (.json)
+        Bajar respaldo
       </button>
       <button type="button" onClick={() => fileRef.current?.click()} className={BTN}>
         <FileUp className="h-3.5 w-3.5" />
-        Importar respaldo
+        Restaurar respaldo
       </button>
       <input
         ref={fileRef}
@@ -252,6 +290,14 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
               <dt className="text-[var(--ink-secondary)]">Operaciones</dt>
               <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
                 {formatNumberAR(d.portfolioTrades.length, 0)}
+              </dd>
+              <dt className="text-[var(--ink-secondary)]">Bonos sin fecha de compra</dt>
+              <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                {formatNumberAR(d.portfolioPositions?.length ?? 0, 0)}
+              </dd>
+              <dt className="text-[var(--ink-secondary)]">Acciones, CEDEARs, fondos y efectivo</dt>
+              <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                {formatNumberAR(countAssets(d.portfolioAssets ?? EMPTY_ASSETS), 0)}
               </dd>
               <dt className="text-[var(--ink-secondary)]">Escenario global</dt>
               <dd className="text-[var(--ink-primary)]">{d.globalScenario ? "Sí" : "No"}</dd>
@@ -333,7 +379,13 @@ export function PortfolioBackupControls({ trades }: { trades: PortfolioTrade[] }
 
             {mode === "replace" && (
               <p className="mt-2 text-[0.6875rem] text-[var(--signal-warn)]">
-                Se van a reemplazar las operaciones que tenés cargadas hoy ({ops(trades.length)}).
+                Se borra lo que tenés cargado hoy:{" "}
+                {contents(
+                  trades.length,
+                  d.portfolioPositions ? positions.length : 0,
+                  d.portfolioAssets ? countAssets(assets) : 0
+                )}
+                .
               </p>
             )}
 

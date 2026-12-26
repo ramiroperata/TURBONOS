@@ -89,6 +89,8 @@ import {
   deriveMarketImpliedMacroCurves,
 } from "@/engine/curveEngine";
 import { computeStrategiesAnalytics } from "@/engine/strategyEngine";
+import { withCorporatePrices } from "@/engine/corporatePrice";
+import { computeCorporatePurchase } from "@/engine/corporatePurchase";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import {
   computeCorporateBondsRows,
@@ -138,6 +140,8 @@ import {
   toggleFavorite,
   upsertPortfolioPosition,
 } from "@/lib/storage";
+import { countOpenAssets } from "@/engine/portfolio/assetLedger";
+import { parsePortfolioAssets, readRawPortfolioAssets } from "@/lib/portfolio/assetsStorage";
 import { formatTimeAR } from "@/lib/format";
 import { CopyCatalogTemplateButton } from "./CopyCatalogTemplateButton";
 import { GlobalScenarioPanel } from "./GlobalScenarioPanel";
@@ -180,6 +184,7 @@ const MacroView = dynamic(() => import("./macro/MacroView").then((m) => m.MacroV
 });
 
 const CalendarView = dynamic(() => import("./calendar/CalendarView").then((m) => m.CalendarView), { ssr: false });
+const IssuerDrawer = dynamic(() => import("./credit/IssuerDrawer").then((m) => m.IssuerDrawer), { ssr: false });
 const InsidersView = dynamic(() => import("./InsidersView").then((m) => m.InsidersView), { ssr: false });
 
 interface TurbonosAppProps {
@@ -282,6 +287,11 @@ export function TurbonosApp({
     readRawPortfolioTrades,
     getServerNull
   );
+  const rawPortfolioAssets = useSyncExternalStore(
+    subscribeStorage,
+    readRawPortfolioAssets,
+    getServerNull
+  );
   const rawPrimaryConfig = useSyncExternalStore(
     subscribeStorage,
     readRawPrimaryConfig,
@@ -348,6 +358,8 @@ export function TurbonosApp({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const [usdPriceBasis, setUsdPriceBasis] = useState<UsdPriceBasis>("ccl");
+  // Las ONs abren en MEP: es donde más operan, y el canje infla la TIR en cable de las cortas.
+  const [corporatePriceBasis, setCorporatePriceBasis] = useState<UsdPriceBasis>("mep");
   const [usdYieldConvention, setUsdYieldConvention] =
     useState<UsdYieldConvention>("tea");
   const [arsYieldMetric, setArsYieldMetric] = useState<ArsYieldMetric>("tna");
@@ -536,7 +548,7 @@ export function TurbonosApp({
     [rawPortfolioTrades]
   );
   // Posiciones abiertas para el badge del menú: libro de operaciones (compras − ventas
-  // por ticker y especie) más las posiciones legacy sin operaciones cargadas.
+  // por ticker y especie), las posiciones legacy sin operaciones cargadas y el resto de los activos.
   const openPositionsCount = useMemo(() => {
     const net = new Map<string, number>();
     const chronological = [...portfolioTrades].sort((a, b) => a.date.localeCompare(b.date));
@@ -548,8 +560,8 @@ export function TurbonosApp({
     for (const p of portfolioPositions) {
       if (!net.has(`${p.ticker}|${p.species}`) && p.nominalVN > 0) count++;
     }
-    return count;
-  }, [portfolioTrades, portfolioPositions]);
+    return count + countOpenAssets(parsePortfolioAssets(rawPortfolioAssets));
+  }, [portfolioTrades, portfolioPositions, rawPortfolioAssets]);
   const primaryConfig = useMemo(
     () => parsePrimaryConfig(rawPrimaryConfig),
     [rawPrimaryConfig]
@@ -574,6 +586,7 @@ export function TurbonosApp({
   const [isLoadingQuotes, setIsLoadingQuotes] = useState<boolean>(true);
   const [feedError, setFeedError] = useState<string | null>(null);
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
+  const [openIssuer, setOpenIssuer] = useState<string | null>(null);
 
   const {
     quoteQualityByTicker,
@@ -1133,27 +1146,34 @@ export function TurbonosApp({
     [valuations, ust, usdYieldConvention]
   );
 
-  const corporateRows = useMemo(
-    () =>
+  // El mismo precio de cada ON para la tabla, el detalle, la calculadora, el buscador y la cartera.
+  const corpQuotes = useMemo(() => withCorporatePrices(marketExtra?.corpQuotes ?? {}), [marketExtra]);
+
+  const corporateRowsByBasis = useMemo(() => {
+    const rowsIn = (basis: UsdPriceBasis) =>
       computeCorporateBondsRows({
         catalog: CORPORATE_BONDS_CATALOG,
-        corpQuotes: marketExtra?.corpQuotes ?? {},
+        corpQuotes,
         ustCurve: ust.points,
         sovereignNyCurve: analytics.sovereignNyCurve,
-        usdPriceBasis,
+        usdPriceBasis: basis,
         usdYieldConvention,
         valuationDateISO,
         fxMep: liveFx.mep,
-      }),
-    [
-      liveFx.mep,
-      marketExtra,
-      ust,
-      analytics.sovereignNyCurve,
-      usdPriceBasis,
-      usdYieldConvention,
-      valuationDateISO,
-    ]
+      });
+    return { mep: rowsIn("mep"), ccl: rowsIn("ccl") };
+  }, [liveFx.mep, corpQuotes, ust, analytics.sovereignNyCurve, usdYieldConvention, valuationDateISO]);
+  const corporateRows = corporateRowsByBasis[corporatePriceBasis];
+
+  const corporatePurchases = useMemo(
+    () =>
+      Object.fromEntries(
+        corporateRows.map(({ item }) => [
+          item.ticker,
+          computeCorporatePurchase({ item, corpQuotes: marketExtra?.corpQuotes ?? {}, costs: executionCosts, valuationDateISO }),
+        ])
+      ),
+    [corporateRows, marketExtra, executionCosts, valuationDateISO]
   );
 
   const retiredCorporates = useMemo(
@@ -1163,10 +1183,9 @@ export function TurbonosApp({
 
   // Cartera suma las ONs a los soberanos; el resto de las vistas sigue con su propio catálogo.
   const portfolioUniverse = useMemo(() => {
-    const corpQuotes = marketExtra?.corpQuotes ?? {};
     return {
       catalog: [...catalog, ...CORPORATE_PORTFOLIO_CATALOG],
-      quotes: { ...corpQuotes, ...quotes },
+      quotes: { ...quotes, ...corpQuotes },
       valuations: [
         ...valuations,
         ...valuateCatalog({
@@ -1177,7 +1196,7 @@ export function TurbonosApp({
           quotes: corpQuotes,
           priceMode: "mid",
           valuationDateISO,
-          usdPriceBasis,
+          usdPriceBasis: corporatePriceBasis,
           discountCurve: discountTermStructure,
           marketSession,
         }),
@@ -1185,13 +1204,13 @@ export function TurbonosApp({
     };
   }, [
     catalog,
-    marketExtra,
+    corpQuotes,
     quotes,
     valuations,
     effectiveRem,
     deferredGlobalScenario,
     valuationDateISO,
-    usdPriceBasis,
+    corporatePriceBasis,
     discountTermStructure,
     marketSession,
   ]);
@@ -1280,6 +1299,10 @@ export function TurbonosApp({
         (v) => v.bond.subType === CORPORATE_SUBTYPE && !isCorporateMatured(v.bond, valuationDateISO)
       ),
     [portfolioUniverse, valuationDateISO]
+  );
+  const corporateValuationByTicker = useMemo(
+    () => Object.fromEntries(corporateValuations.map((v) => [v.bond.ticker, v])),
+    [corporateValuations]
   );
   const selectedCorporate = useMemo(() => {
     const valuation = corporateValuations.find((v) => v.bond.ticker === selectedTicker);
@@ -1993,7 +2016,9 @@ export function TurbonosApp({
               valuations={portfolioUniverse.valuations}
               quotes={portfolioUniverse.quotes}
               liveFx={liveFx}
+              officialFx={headerFxValue}
               valuationDateISO={valuationDateISO}
+              todayISO={todayISO}
               rem={effectiveRem}
               globalScenario={globalScenario}
               rofexData={rofexData}
@@ -2092,7 +2117,8 @@ export function TurbonosApp({
               marketExtra={marketExtra}
               embiBps={effectiveEmbiBps}
               valuationDateISO={valuationDateISO}
-              corporateRows={corporateRows}
+              corporateRows={corporateRowsByBasis[usdPriceBasis]}
+              usdPriceBasis={usdPriceBasis}
               defaultExecutionPricingMode={executionPricingMode}
               activeSubTab={strategySubTab}
               onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
@@ -2187,7 +2213,13 @@ export function TurbonosApp({
               ust={ust}
               ustSpreads={ustSpreads}
               zSpreads={zSpreads}
+              onOpenIssuer={setOpenIssuer}
               corporateRows={corporateRows}
+              corporatePriceBasis={corporatePriceBasis}
+              onChangeCorporatePriceBasis={setCorporatePriceBasis}
+              corporatePurchases={corporatePurchases}
+              corporateValuations={corporateValuationByTicker}
+              onChangeExecutionCosts={handleChangeExecutionCosts}
               retiredCorporates={retiredCorporates}
               historyData={liveHistoryData}
               executionCosts={executionCosts}
@@ -2249,6 +2281,10 @@ export function TurbonosApp({
       {selectedCorporate && (
         <CorporateBondDrawer
           row={selectedCorporate.row}
+          purchase={corporatePurchases[selectedCorporate.row.item.ticker]}
+          marketOpen={marketSession === "OPEN"}
+          executionCosts={executionCosts}
+          onChangeExecutionCosts={handleChangeExecutionCosts}
           valuation={selectedCorporate.valuation}
           catalog={corporateValuations.map((v) => v.bond)}
           quotes={portfolioUniverse.quotes}
@@ -2256,12 +2292,30 @@ export function TurbonosApp({
           rem={effectiveRem}
           globalScenario={globalScenario}
           liveFx={liveFx}
-          usdPriceBasis={usdPriceBasis}
+          usdPriceBasis={corporatePriceBasis}
+          onChangeUsdPriceBasis={setCorporatePriceBasis}
           usdYieldConvention={usdYieldConvention}
           onChangeUsdYieldConvention={setUsdYieldConvention}
           valuationDateISO={valuationDateISO}
           onSelectBond={setSelectedTicker}
+          onOpenIssuer={(name) => {
+            setSelectedTicker(null);
+            setOpenIssuer(name);
+          }}
           onClose={() => setSelectedTicker(null)}
+        />
+      )}
+
+      {openIssuer && (
+        <IssuerDrawer
+          issuerName={openIssuer}
+          corporateRows={corporateRows}
+          usdYieldConvention={usdYieldConvention}
+          onSelectBond={(ticker) => {
+            setOpenIssuer(null);
+            setSelectedTicker(ticker);
+          }}
+          onClose={() => setOpenIssuer(null)}
         />
       )}
 

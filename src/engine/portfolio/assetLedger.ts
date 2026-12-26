@@ -1,0 +1,173 @@
+/**
+ * Libro de lo que no está en el catálogo de bonos: acciones, CEDEARs, fondos y efectivo. Mismo criterio
+ * que el de bonos (`portfolioEngine.ts`): precio promedio ponderado, gastos dentro del costo, y el
+ * costo en dólares al MEP del día de cada compra.
+ */
+import type { AssetClass, AssetIncome, AssetPosition, AssetTrade, BookMove, Ccy, PortfolioAssets, PriceAdjustment } from "@/types/portfolio";
+
+export interface AssetLot {
+  key: string;
+  assetClass: AssetClass;
+  symbol: string;
+  name: string;
+  /** Moneda en la que se muestra: dólares solo si todas las compras fueron en dólares. */
+  currency: Ccy;
+  quantity: number;
+  /** null: la tenencia no tiene costo cargado. */
+  costArs: number | null;
+  costUsd: number | null;
+  investedArs: number;
+  investedUsd: number;
+  realizedArs: number;
+  realizedUsd: number;
+  incomeArs: number;
+  incomeUsd: number;
+  feesArs: number;
+  feesUsd: number;
+  firstBuyDate: string | null;
+  fromTrades: boolean;
+  position: AssetPosition | null;
+  /** El último precio que se conoce por el archivo del broker o por una operación, si no hay uno de mercado. */
+  savedPrice: { price: number; date: string | null } | null;
+}
+
+export interface AssetLedger {
+  lots: AssetLot[];
+  moves: BookMove[];
+  /** Ventas por más de lo que había: el excedente no se cuenta. */
+  oversold: Array<{ date: string; ticker: string; excessVN: number }>;
+}
+
+export const assetKey = (a: { assetClass: AssetClass; symbol: string }): string => `${a.assetClass}:${a.symbol}`;
+
+const EPS = 1e-9;
+
+/** Por cuánto se multiplica una cantidad vieja para tenerla en unidades de hoy. */
+function splitMultiplier(asset: { assetClass: AssetClass; symbol: string }, date: string, adjustments: readonly PriceAdjustment[]): number {
+  const feed = asset.assetClass === "stock" ? "stocks" : asset.assetClass === "cedear" ? "cedears" : null;
+  if (feed === null) return 1;
+  return adjustments
+    .filter((a) => a.key === `${feed}:${asset.symbol}` && date < a.date && a.factor > 0)
+    .reduce((m, a) => m / a.factor, 1);
+}
+
+const newLot = (a: AssetTrade | AssetPosition | AssetIncome): AssetLot => ({
+  key: assetKey(a),
+  assetClass: a.assetClass,
+  symbol: a.symbol,
+  name: ("name" in a && a.name) || a.symbol,
+  currency: a.currency,
+  quantity: 0,
+  costArs: 0,
+  costUsd: 0,
+  investedArs: 0,
+  investedUsd: 0,
+  realizedArs: 0,
+  realizedUsd: 0,
+  incomeArs: 0,
+  incomeUsd: 0,
+  feesArs: 0,
+  feesUsd: 0,
+  firstBuyDate: null,
+  fromTrades: true,
+  position: null,
+  savedPrice: null,
+});
+
+/** El último precio con fecha le gana a uno anterior o sin fecha. */
+function keepNewest(lot: AssetLot, saved: NonNullable<AssetLot["savedPrice"]>): void {
+  if (lot.savedPrice === null || (saved.date ?? "") >= (lot.savedPrice.date ?? "")) lot.savedPrice = saved;
+}
+
+export function buildAssetLedger(assets: PortfolioAssets, fxMepNow: number, adjustments: readonly PriceAdjustment[] = []): AssetLedger {
+  const lots = new Map<string, AssetLot>();
+  const moves: BookMove[] = [];
+  const oversold: AssetLedger["oversold"] = [];
+
+  const trades = [...assets.trades].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  for (const t of trades) {
+    const key = assetKey(t);
+    const lot = lots.get(key) ?? newLot(t);
+    lots.set(key, lot);
+    const fx = t.fxMepAtTrade > 0 ? t.fxMepAtTrade : fxMepNow;
+    const toArs = (x: number) => (t.currency === "USD" ? x * fx : x);
+    const toUsd = (x: number) => (t.currency === "USD" ? x : x / fx);
+    const gross = t.quantity * t.price;
+    const units = t.quantity * splitMultiplier(t, t.date, adjustments);
+    if (t.name) lot.name = t.name;
+    lot.feesArs += toArs(t.feeAmount);
+    lot.feesUsd += toUsd(t.feeAmount);
+
+    if (t.side === "BUY") {
+      const paid = gross + t.feeAmount;
+      if (t.currency === "ARS") lot.currency = "ARS";
+      lot.quantity += units;
+      lot.costArs = (lot.costArs ?? 0) + toArs(paid);
+      lot.costUsd = (lot.costUsd ?? 0) + toUsd(paid);
+      lot.investedArs += toArs(paid);
+      lot.investedUsd += toUsd(paid);
+      lot.firstBuyDate ??= t.date;
+      moves.push({ date: t.date, key, kind: "BUY", quantity: units, amountArs: toArs(paid), amountUsd: toUsd(paid) });
+      continue;
+    }
+
+    if (units > lot.quantity * (1 + EPS) + EPS) oversold.push({ date: t.date, ticker: t.symbol, excessVN: units - lot.quantity });
+    const sold = Math.min(units, lot.quantity);
+    if (!(sold > 0)) continue;
+    const received = (gross - t.feeAmount) * (sold / units);
+    const share = sold / lot.quantity;
+    const costArs = (lot.costArs ?? 0) * share;
+    const costUsd = (lot.costUsd ?? 0) * share;
+    lot.realizedArs += toArs(received) - costArs;
+    lot.realizedUsd += toUsd(received) - costUsd;
+    lot.quantity = lot.quantity - sold < EPS ? 0 : lot.quantity - sold;
+    lot.costArs = (lot.costArs ?? 0) - costArs;
+    lot.costUsd = (lot.costUsd ?? 0) - costUsd;
+    moves.push({ date: t.date, key, kind: "SELL", quantity: sold, amountArs: toArs(received), amountUsd: toUsd(received) });
+  }
+
+  // Una foto del broker solo cuenta si el papel no tiene operaciones, igual que en los bonos. El precio que trae, sí.
+  for (const p of assets.positions) {
+    const key = assetKey(p);
+    const known = lots.get(key);
+    // Lo que hubo después de la foto cambia la cantidad, no lo que costó.
+    const split = p.refPriceDate ? splitMultiplier(p, p.refPriceDate, adjustments) : 1;
+    const lot = known ?? { ...newLot(p), fromTrades: false, position: p, costArs: null, costUsd: null };
+    if (p.refPrice !== undefined && p.currency === lot.currency) keepNewest(lot, { price: p.refPrice / split, date: p.refPriceDate ?? null });
+    if (lot.fromTrades) continue;
+    lots.set(key, lot);
+    lot.quantity += p.quantity * split;
+    if (p.assetClass === "cash" || !(p.avgCost !== undefined && p.avgCost > 0)) continue;
+    const fx = p.costFxMep !== undefined && p.costFxMep > 0 ? p.costFxMep : fxMepNow;
+    const cost = p.quantity * p.avgCost;
+    const costArs = p.currency === "USD" ? cost * fx : cost;
+    const costUsd = p.currency === "USD" ? cost : cost / fx;
+    lot.costArs = (lot.costArs ?? 0) + costArs;
+    lot.costUsd = (lot.costUsd ?? 0) + costUsd;
+    lot.investedArs += costArs;
+    lot.investedUsd += costUsd;
+  }
+
+  for (const income of assets.incomes) {
+    const lot = lots.get(assetKey(income)) ?? newLot(income);
+    lots.set(lot.key, lot);
+    const fx = income.fxMepAtDate > 0 ? income.fxMepAtDate : fxMepNow;
+    const amountArs = income.currency === "USD" ? income.amount * fx : income.amount;
+    const amountUsd = income.currency === "USD" ? income.amount : income.amount / fx;
+    lot.incomeArs += amountArs;
+    lot.incomeUsd += amountUsd;
+    moves.push({ date: income.date, key: lot.key, kind: "INCOME", quantity: 0, amountArs, amountUsd });
+  }
+
+  // Un fondo o un activo sin cotización pública: a falta de otro precio, el de su última operación.
+  for (const t of trades) {
+    const lot = lots.get(assetKey(t))!;
+    if ((t.assetClass === "fci" || t.assetClass === "other") && t.currency === lot.currency) keepNewest(lot, { price: t.price, date: t.date });
+  }
+
+  return { lots: [...lots.values()], moves, oversold };
+}
+
+/** Cuántos activos quedan abiertos, sin contar el efectivo. */
+export const countOpenAssets = (assets: PortfolioAssets): number =>
+  buildAssetLedger(assets, 1).lots.filter((l) => l.assetClass !== "cash" && l.quantity > 0).length;
