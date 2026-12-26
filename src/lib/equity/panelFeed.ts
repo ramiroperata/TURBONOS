@@ -2,10 +2,12 @@
  * Precios en vivo de acciones y CEDEARs: junta las fuentes, se queda con la especie en pesos y, si nadie
  * contesta, devuelve lo último que llegó.
  */
-import { getEquitySessionAR, type MarketSessionAR } from "@/lib/calendarAR";
+import { getEquitySessionAR, getLatestSessionISO, type MarketSessionAR } from "@/lib/calendarAR";
 import { STOCKS_WITH_ADR } from "@/lib/equity/catalog";
+import { equityProviders, type EquityClass } from "@/lib/equity/quotes";
+import { readEquityDays } from "@/lib/equity/snapshotStore";
 import { assetInfo } from "@/lib/portfolio/assetInfo";
-import { pesoSymbols } from "@/lib/portfolio/quotes";
+import { groupSpecies, normalizeEquityRows, pesoSymbols } from "@/lib/portfolio/quotes";
 import {
   CircuitBreaker,
   SOURCE_LABEL,
@@ -17,18 +19,17 @@ import {
 } from "@/lib/priceFeedResilience";
 import {
   normalizeBymaQuote,
-  normalizeData912Quote,
   parseBymaRows,
   toPositiveNumberOrNull,
   type RawBymaRow,
-  type RawData912Quote,
 } from "@/lib/priceProviders";
-import { fetchData912Rows, type FeedFetchOptions } from "@/lib/publicPriceFeeds";
+import { DATA912_EQUITY_URL, fetchData912Rows, type FeedFetchOptions } from "@/lib/publicPriceFeeds";
+import type { EquityDay } from "@/types/equityData";
 import type { AdrQuote, EquityList, EquityPanelResponse, EquityQuote, EquitySource } from "@/types/equity";
 import type { MarketQuote, PriceFeedMeta } from "@/types/turbonos";
 
-const DATA912_LIVE = "https://data912.com/live";
-const DATA912_LISTS: Record<EquityList, string> = { stocks: `${DATA912_LIVE}/arg_stocks`, cedears: `${DATA912_LIVE}/arg_cedears` };
+const CLASS_OF: Record<EquityList, EquityClass> = { stocks: "stock", cedears: "cedear" };
+const DATA912_ADRS = "https://data912.com/live/usa_adrs";
 
 const BYMA_FREE = "https://open.bymadata.com.ar/vanoms-be-core/rest/api/bymadata/free";
 const BYMA_LISTS: Record<EquityList, readonly string[]> = {
@@ -51,21 +52,6 @@ type Quotes = Record<string, MarketQuote>;
 // Lectura de cada fuente
 // ---------------------------------------------------------------------------
 
-/**
- * Con el mercado cerrado las fuentes ponen en cero el volumen de toda la lista. Ahí el cero no dice que un papel
- * no operó, y queda en null. Con volumen en la lista, el que no tiene es porque no operó.
- */
-function readRows<T>(rows: readonly T[], normalize: (row: T) => MarketQuote | null): Quotes {
-  const quotes = rows.flatMap((row) => normalize(row) ?? []);
-  const isCleared = !quotes.some((q) => (q.volume ?? 0) > 0);
-  const out: Quotes = {};
-  for (const q of quotes) out[q.ticker] ??= { ...q, volume: isCleared ? null : (q.volume ?? 0) };
-  return out;
-}
-
-export const readData912Equity = (rows: readonly RawData912Quote[], session: MarketSessionAR): Quotes =>
-  readRows(rows, (row) => normalizeData912Quote(row, session));
-
 export type RawBymaEquityRow = RawBymaRow & { previousClosingPrice?: number | string | null };
 
 /**
@@ -85,12 +71,20 @@ function normalizeBymaEquity(row: RawBymaEquityRow, session: MarketSessionAR): M
   };
 }
 
-/** BYMA mezcla especies dadas de baja y de negociación bilateral (AAPLB): solo entran los papeles conocidos. */
-export const readBymaEquity = (rows: readonly RawBymaEquityRow[], list: EquityList, session: MarketSessionAR): Quotes =>
-  readRows(rows, (row) => {
+/**
+ * BYMA mezcla especies dadas de baja y de negociación bilateral (AAPLB): solo entran los papeles conocidos. El
+ * volumen se lee como en `normalizeEquityRows`: con toda la lista en cero no se sabe quién operó.
+ */
+export function readBymaEquity(rows: readonly RawBymaEquityRow[], list: EquityList, session: MarketSessionAR): Quotes {
+  const quotes = rows.flatMap((row) => {
     const quote = normalizeBymaEquity(row, session);
-    return quote && assetInfo(list === "stocks" ? "stock" : "cedear", quote.ticker) ? quote : null;
+    return quote && assetInfo(CLASS_OF[list], quote.ticker) ? [quote] : [];
   });
+  const isCleared = !quotes.some((q) => (q.volume ?? 0) > 0);
+  const out: Quotes = {};
+  for (const q of quotes) out[q.ticker] ??= { ...q, volume: isCleared ? null : (q.volume ?? 0) };
+  return out;
+}
 
 async function fetchBymaEquity(list: EquityList, session: MarketSessionAR, signal: AbortSignal): Promise<ProviderFetchResult> {
   const results = await Promise.allSettled(
@@ -130,18 +124,15 @@ const adrBreaker = new CircuitBreaker();
 /** Los ADR se guardan con las acciones: un dólar implícito con precios de momentos distintos no existió. */
 const lastGood: Partial<Record<EquityList, { snapshot: PriceSnapshot; adrs: EquityPanelResponse["adrs"] }>> = {};
 
-function providersOf(list: EquityList, now: Date): PriceProvider[] {
-  const session = getEquitySessionAR(now);
-  return [
-    // Acá va IOL: { source: "IOL", enabled: isIolLive(now, "equity"), fetchQuotes: () => fetchIolQuotes("stock" o "cedear") }.
-    {
-      source: "DATA912",
-      enabled: true,
-      fetchQuotes: async (signal) => ({ quotes: readData912Equity(await fetchData912Rows(DATA912_LISTS[list], LIVE_OPTIONS, signal), session) }),
-    },
-    { source: "BYMA", enabled: true, fallbackOnly: true, fetchQuotes: (signal) => fetchBymaEquity(list, session, signal) },
-  ];
-}
+const providersOf = (list: EquityList, now: Date): PriceProvider[] => [
+  ...equityProviders(CLASS_OF[list], "LIVE", LIVE_OPTIONS, now),
+  {
+    source: "BYMA",
+    enabled: true,
+    fallbackOnly: true,
+    fetchQuotes: (signal) => fetchBymaEquity(list, getEquitySessionAR(now), signal),
+  },
+];
 
 const ADR_SYMBOLS = STOCKS_WITH_ADR.flatMap((s) => s.adr?.symbol ?? []);
 
@@ -149,7 +140,7 @@ const ADR_SYMBOLS = STOCKS_WITH_ADR.flatMap((s) => s.adr?.symbol ?? []);
 async function fetchAdrs(session: MarketSessionAR): Promise<EquityPanelResponse["adrs"] | null> {
   if (!adrBreaker.canRequest()) return null;
   try {
-    const quotes = readData912Equity(await fetchData912Rows(`${DATA912_LIVE}/usa_adrs`, LIVE_OPTIONS), session);
+    const quotes = normalizeEquityRows(await fetchData912Rows(DATA912_ADRS, LIVE_OPTIONS), session);
     adrBreaker.recordSuccess();
     return Object.fromEntries(
       ADR_SYMBOLS.flatMap((symbol): Array<[string, AdrQuote]> => {
@@ -162,6 +153,28 @@ async function fetchAdrs(session: MarketSessionAR): Promise<EquityPanelResponse[
     console.warn("[equity/panel] No llegaron los ADR:", String(err));
     return null;
   }
+}
+
+/** Última rueda guardada de cada lista: no cambia después del cierre. */
+const savedDays: Partial<Record<EquityList, EquityDay>> = {};
+const SAVED_BUDGET_MS = 1_500;
+
+/**
+ * Con el mercado cerrado las fuentes borran el volumen, y sin él no se sabe si un precio es de la última rueda. Lo
+ * completa la captura diaria de esa rueda, si está. null: no hace falta, no está completa o la base no contesta.
+ */
+async function savedVolumes(list: EquityList, quotes: Quotes, now: Date): Promise<EquityDay | null> {
+  if (getEquitySessionAR(now) === "OPEN" || Object.values(quotes).some((q) => (q.volume ?? null) !== null)) return null;
+  const date = getLatestSessionISO(now);
+  if (savedDays[list]?.date === date) return savedDays[list];
+  const late = new Promise<EquityDay[]>((resolve) => setTimeout(() => resolve([]), SAVED_BUDGET_MS));
+  const days = await Promise.race([readEquityDays(CLASS_OF[list], [date]), late]).catch((err) => {
+    console.warn("[equity/panel] No se pudo leer la rueda guardada:", String(err));
+    return [];
+  });
+  const day = days.find((d) => d.isFinal) ?? null;
+  if (day) savedDays[list] = day;
+  return day;
 }
 
 // ---------------------------------------------------------------------------
@@ -213,14 +226,15 @@ export async function loadEquityPanel(list: EquityList, now: Date = new Date()):
     }),
     list === "stocks" ? fetchAdrs(getEquitySessionAR(now)) : {},
   ]);
-  // Sin precios en vivo ni en memoria, acá van los de las fotos guardadas (source "history", isStored).
   if (!feed.ok) return null;
   if (feed.snapshot) lastGood[list] = { snapshot: feed.snapshot, adrs: adrs ?? {} };
 
+  const saved = await savedVolumes(list, feed.quotes, now);
   const quotes: EquityPanelResponse["quotes"] = {};
-  for (const symbol of pesoSymbols(Object.values(feed.quotes).map((q) => ({ symbol: q.ticker, c: q.last })))) {
+  for (const [symbol, { ars }] of Object.entries(groupSpecies(feed.quotes))) {
     const source = SOURCES[feed.sourceByTicker[symbol]];
-    if (source) quotes[symbol] = toEquityQuote(feed.quotes[symbol], source);
+    const day = saved?.papers[symbol]?.ars;
+    if (source) quotes[symbol] = toEquityQuote(day ? { ...ars, volume: day.volume, operationsCount: day.operations } : ars, source);
   }
   const used = new Set(Object.values(quotes).map((q) => q.source));
   return {
@@ -236,5 +250,5 @@ export async function loadEquityPanel(list: EquityList, now: Date = new Date()):
 
 /** Los papeles en pesos de la lista en vivo. Para la historia alcanza con la de hace una hora. */
 export async function liveSymbols(list: EquityList): Promise<string[]> {
-  return pesoSymbols(await fetchData912Rows(DATA912_LISTS[list], { init: { next: { revalidate: 3600 } }, attemptTimeoutMs: 2_500 }));
+  return pesoSymbols(await fetchData912Rows(DATA912_EQUITY_URL[CLASS_OF[list]], { init: { next: { revalidate: 3600 } }, attemptTimeoutMs: 2_500 }));
 }

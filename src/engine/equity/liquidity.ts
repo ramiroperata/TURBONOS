@@ -42,11 +42,11 @@ export function relativeVolume(turnoverArs: number | null, normalArs: number | n
 
 /**
  * Opera poco: menos de `THIN_NORMAL_USD` en una rueda normal, o falta en más de una de cada cuatro. Sin historia
- * decide la cantidad de operaciones, y sin ningún dato se marca.
+ * decide la cantidad de operaciones, y sin ningún dato no se marca: no se sabe.
  */
 export function isThinPaper(input: { normalUsd: number | null; normal: NormalTurnover | null; operations: number | null }): boolean {
   const { normalUsd, normal, operations } = input;
   if (normal && normal.traded / normal.sessions < THIN_TRADED_SESSIONS / NORMAL_SESSIONS) return true;
   if (normalUsd !== null) return normalUsd < THIN_NORMAL_USD;
-  return operations === null || operations < THIN_OPERATIONS;
+  return operations !== null && operations < THIN_OPERATIONS;
 }

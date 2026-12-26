@@ -158,6 +158,6 @@ describe("liquidez", () => {
   it("opera poco por monto, por ruedas o, sin historia, por operaciones", () => {
     const thin = (normalUsd: number | null, traded: number | null, operations: number | null) =>
       isThinPaper({ normalUsd, normal: traded === null ? null : { ...NORMAL, traded }, operations });
-    expect([thin(19_999, 20, 500), thin(20_000, 20, 1), thin(1e6, 14, 500), thin(null, null, 19), thin(null, null, 20), thin(null, null, null)]).toEqual([true, false, true, true, false, true]);
+    expect([thin(19_999, 20, 500), thin(20_000, 20, 1), thin(1e6, 14, 500), thin(null, null, 19), thin(null, null, 20), thin(null, null, null)]).toEqual([true, false, true, true, false, false]);
   });
 });

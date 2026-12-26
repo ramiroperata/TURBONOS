@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { historyOf } from "@/engine/__tests__/equityFixtures";
 import { historyParts, normalByKey, partSymbols } from "@/lib/equity/historyFeed";
 import { mergeEquityHistories } from "@/lib/equity/mergeHistory";
-import { readBymaEquity, readData912Equity } from "@/lib/equity/panelFeed";
+import { readBymaEquity } from "@/lib/equity/panelFeed";
 import { createSharedResource } from "@/lib/equity/sharedResource";
 import { STOCKS_WITH_ADR } from "@/lib/equity/catalog";
 
@@ -12,13 +12,6 @@ const CLOSED = new Date("2026-12-26T12:00:00-03:00");
 const row = (symbol: string, extra: object = {}) => ({ symbol, c: 5605, pct_change: 1.5, v: 1000, q_op: 50, px_bid: 5600, px_ask: 5610, q_bid: 10, q_ask: 20, ...extra });
 
 describe("lectura de las listas", () => {
-  it("con la lista en cero el volumen no se sabe; con volumen, el que no tiene no operó", () => {
-    const cleared = readData912Equity([row("GGAL", { v: 0 }), row("YPFD", { v: 0 })], "CLOSED");
-    expect([cleared.GGAL.volume, cleared.YPFD.volume]).toEqual([null, null]);
-    const live = readData912Equity([row("GGAL"), row("YPFD", { v: 0 })], "OPEN");
-    expect([live.GGAL.volume, live.YPFD.volume]).toEqual([1000, 0]);
-  });
-
   it("BYMA: la cantidad es de papeles, no cada 100, y solo entran los conocidos", () => {
     const byma = (symbol: string, extra: object = {}) => ({
       symbol,
@@ -94,6 +87,20 @@ describe("GET /api/equity/panel", () => {
     const stored = await (await get("list=stocks")).json();
     expect(stored).toMatchObject({ isStored: true, updatedAt: good.updatedAt, adrs: good.adrs });
     expect(stored.quotes.GGAL.last).toBe(5605);
+  });
+
+  it("cerrado, la rueda guardada dice quién operó; si no contesta, no se sabe", async () => {
+    vi.setSystemTime(CLOSED);
+    vi.stubGlobal("fetch", respond({ arg_stocks: [row("GGAL", { v: 0 }), row("ALUA", { v: 0 })], usa_adrs: [] }));
+    const ars = (volume: number) => ({ ars: { volume, operations: volume && 7 }, mep: null, ccl: null });
+    const read = vi.fn().mockRejectedValueOnce(new Error("base caída")).mockResolvedValue([{ date: "2026-12-24", isFinal: true, papers: { GGAL: ars(900), ALUA: ars(0) } }]);
+    vi.doMock("@/lib/equity/snapshotStore", () => ({ readEquityDays: read }));
+    expect((await (await get("list=stocks")).json()).quotes.GGAL.volume).toBeNull();
+    const { quotes } = await (await get("list=stocks")).json();
+    expect(quotes.GGAL).toMatchObject({ volume: 900, operations: 7, pctChange: 1.5 });
+    expect(quotes.ALUA).toMatchObject({ volume: 0, pctChange: null });
+    expect(read).toHaveBeenLastCalledWith("stock", ["2026-12-24"]);
+    vi.doUnmock("@/lib/equity/snapshotStore");
   });
 
   it("rechaza lo que no entiende", async () => {
