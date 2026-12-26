@@ -30,11 +30,21 @@ const CALL_LABEL: Record<CallStatus, string> = {
   UNVERIFIED: "Sin verificar",
 };
 
+/** "issuer" es la deuda del emisor ON por ON; "company", la comparación entre empresas. */
+export type CorporateView = TableView | "company";
 type TableView = "price" | "purchase" | "issuer";
 type ColumnKey = Exclude<CorporateSortKey, "ticker">;
 type IssuerCreditsModule = typeof import("./credit/issuerCredits");
 
-const VIEW_LABEL: Record<TableView, string> = { price: "Precio y tasa", purchase: "Compra", issuer: "Riesgo del emisor" };
+const TABS: ReadonlyArray<{ view: TableView; label: string }> = [
+  { view: "price", label: "Precio y tasa" },
+  { view: "purchase", label: "Compra" },
+  { view: "issuer", label: "Deuda de la empresa" },
+];
+const DEBT_VIEWS: ReadonlyArray<{ view: CorporateView; label: string }> = [
+  { view: "issuer", label: "Por ON" },
+  { view: "company", label: "Por empresa" },
+];
 
 /** Columnas de cada vista, además de la ON (primera) y lo operado (última). */
 const VIEW_COLUMNS: Record<TableView, readonly ColumnKey[]> = {
@@ -128,7 +138,10 @@ export function CorporateBondsPanel({
   basis,
   convention,
   canjePct,
+  view,
+  onChangeView,
   onSelectBond,
+  children,
 }: {
   rows: CorporateBondRow[];
   purchases?: Record<string, CorporatePurchase>;
@@ -136,11 +149,14 @@ export function CorporateBondsPanel({
   basis: UsdPriceBasis;
   convention: UsdYieldConvention;
   canjePct: number | null;
+  view: CorporateView;
+  onChangeView: (view: CorporateView) => void;
   onSelectBond: (ticker: string) => void;
+  /** La comparación entre empresas: se muestra en su vista, sin perder los filtros de la tabla. */
+  children: ReactNode;
 }) {
   const [filters, setFilters] = useState<CorporateFilters>(NO_CORPORATE_FILTERS);
   const [sort, setSort] = useState<CorporateSort>({ key: "volume", desc: true });
-  const [view, setView] = useState<TableView>("price");
   // Los balances pesan: se bajan recién al abrir la vista del emisor.
   const [creditsModule, setCreditsModule] = useState<IssuerCreditsModule | null>(null);
   const [creditsFailed, setCreditsFailed] = useState(false);
@@ -156,9 +172,10 @@ export function CorporateBondsPanel({
     };
   }, [view, creditsModule]);
 
-  const changeView = (next: TableView) => {
-    setView(next);
+  const changeView = (next: CorporateView) => {
+    onChangeView(next);
     setCreditsFailed(false);
+    if (next === "company") return;
     // Sin la columna a la vista no se entendería el orden.
     setSort((s) => (s.key === "ticker" || s.key === "volume" || VIEW_COLUMNS[next].includes(s.key) ? s : { key: "volume", desc: true }));
   };
@@ -301,218 +318,258 @@ export function CorporateBondsPanel({
   };
   const closeOf = (issuer: string) => creditsModule?.findIssuerCredit(issuer)?.latest?.closeISO ?? null;
 
-  return (
-    <div className="space-y-4 p-4">
-      <DollarNote basis={basis} canjePct={canjePct} />
-
-      <div id="corporate-filters" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" role="group" aria-label="Filtros de ONs">
-        <FilterSelect
-          id="corporate-filter-issuer"
-          label="Emisor"
-          value={filters.issuer}
-          options={issuers.map((i) => ({ value: i, label: i }))}
-          onChange={(issuer) => patch({ issuer })}
-        />
-        <FilterSelect
-          id="corporate-filter-year"
-          label="Vence hasta"
-          value={filters.maxYear}
-          options={years.map((y) => ({ value: y, label: `Fin de ${y}` }))}
-          onChange={(v) => patch({ maxYear: v === null ? null : Number(v) })}
-        />
-        <FilterSelect
-          id="corporate-filter-yield"
-          label={`TIR mínima (${convention === "sa" ? "semestral" : "TEA"})`}
-          value={filters.minYieldPct}
-          options={MIN_YIELDS.map((y) => ({ value: y, label: `${y}% o más` }))}
-          onChange={(v) => patch({ minYieldPct: v === null ? null : Number(v) })}
-        />
-        <FilterSelect
-          id="corporate-filter-law"
-          label="Ley"
-          value={filters.law}
-          options={[
-            { value: "NY", label: "Nueva York" },
-            { value: "ARG", label: "Argentina" },
-          ]}
-          onChange={(law) => patch({ law: law as CorporateFilters["law"] })}
-        />
-        <FilterSelect
-          id="corporate-filter-call"
-          label="Rescate anticipado"
-          value={filters.call}
-          options={(Object.keys(CALL_LABEL) as CallStatus[]).map((c) => ({ value: c, label: CALL_LABEL[c] }))}
-          onChange={(call) => patch({ call: call as CallStatus | null })}
-        />
+  const isDebt = view === "issuer" || view === "company";
+  const tabs = (
+    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-[var(--border-hairline)] px-4 pt-2">
+      <div id="corporate-table-view" className="flex max-w-full gap-1 overflow-x-auto" role="group" aria-label="Qué ver de las ONs">
+        {TABS.map((tab) => {
+          const active = tab.view === "issuer" ? isDebt : view === tab.view;
+          return (
+            <button
+              key={tab.view}
+              id={`corporate-view-${tab.view}`}
+              type="button"
+              aria-pressed={active}
+              onClick={() => changeView(tab.view)}
+              className={`cursor-pointer whitespace-nowrap border-b-2 px-2.5 py-2 text-xs font-semibold ${
+                active
+                  ? "border-[var(--brand-accent)] text-[var(--brand-accent)]"
+                  : "border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
-
-      <div className="h-[16.25rem]">
-        {points.length > 0 ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <ScatterChart margin={{ top: 10, right: 16, left: -7, bottom: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border-hairline)" />
-              <XAxis
-                type="number"
-                dataKey="x"
-                name="MD"
-                tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
-                tickFormatter={(v: number) => `${formatNumberAR(v, 1)}a`}
-              />
-              <YAxis
-                type="number"
-                dataKey="y"
-                name="TIR"
-                tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
-                tickFormatter={(v: number) => `${formatNumberAR(v, 1)}%`}
-              />
-              <Tooltip
-                content={({ active, payload }) => {
-                  if (!active || !payload || payload.length === 0) return null;
-                  const d = payload[0].payload as (typeof points)[number];
-                  return (
-                    <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 font-mono text-xs tabular-nums shadow-md">
-                      <div className="font-bold text-[var(--ink-primary)]">
-                        {d.ticker} · {d.issuer}
-                      </div>
-                      <div>Vence {formatDateAR(d.maturity)}</div>
-                      <div>
-                        MD {formatNumberAR(d.x, 2)}a · TIR {formatPct(d.y, 2)}
-                      </div>
-                      {d.ust !== null && (
-                        <div className="text-[var(--ink-muted)]">
-                          vs UST {d.ust > 0 ? "+" : ""}
-                          {d.ust} pb
-                        </div>
-                      )}
-                    </div>
-                  );
-                }}
-              />
-              <Scatter
-                name="ONs"
-                data={points}
-                fill="var(--brand-accent)"
-                isAnimationActive={false}
-                cursor="pointer"
-                onClick={(_, index) => onSelectBond(points[index].baseTicker)}
-              />
-            </ScatterChart>
-          </ResponsiveContainer>
-        ) : (
-          <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] text-xs text-[var(--ink-muted)]">
-            {hasPrices ? "Ninguna ON con estos filtros tiene TIR para graficar." : `Sin cotizaciones en vivo de ONs en ${DOLLAR_NAME[basis]}.`}
-          </div>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-secondary)]">
-        <p id="corporate-count" aria-live="polite">
-          {isFiltered ? `${shown.length} de ${rows.length} ONs` : `${rows.length} ONs`}
-          {notes.length > 0 && `. Fuera del gráfico: ${notes.join(" y ")}`}.
-          {shown.some((r) => r.priceWarning) && " ≈: precio sin puntas razonables, es el último operado."}
-        </p>
-        {isFiltered && (
-          <button
-            type="button"
-            id="corporate-clear-filters"
-            onClick={() => setFilters(NO_CORPORATE_FILTERS)}
-            className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-1 font-semibold text-[var(--brand-accent)] hover:bg-[var(--surface-hover)]"
-          >
-            Limpiar filtros
-          </button>
-        )}
-      </div>
-
-      <div
-        id="corporate-table-view"
-        className="inline-flex max-w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5"
-        role="group"
-        aria-label="Columnas de la tabla"
-      >
-        {(Object.keys(VIEW_LABEL) as TableView[]).map((v) => (
-          <button
-            key={v}
-            id={`corporate-view-${v}`}
-            type="button"
-            aria-pressed={view === v}
-            onClick={() => changeView(v)}
-            className={`cursor-pointer rounded-md px-2.5 py-1 text-[0.6875rem] font-semibold ${
-              view === v ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
-            }`}
-          >
-            {VIEW_LABEL[v]}
-          </button>
-        ))}
-      </div>
-
-      {shown.length > 0 && (
-        <div className="overflow-x-auto">
-          <table id="corporate-table" className="w-full min-w-[58rem] border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold text-[var(--ink-muted)]">
-                {header("ticker", "ON", undefined, "sticky left-0 z-10 bg-[var(--surface-subtle)] py-2 pl-2 pr-2")}
-                {VIEW_COLUMNS[view].map((key) => header(key, column(key).label, column(key).help))}
-                {view === "issuer" ? (
-                  <th className="px-1.5 py-2 text-right uppercase tracking-wider">Balance</th>
-                ) : (
-                  <th className="px-1.5 py-2 text-center uppercase tracking-wider">Ley</th>
-                )}
-                {header("volume", COLUMNS.volume.label, COLUMNS.volume.help, "px-2 py-2 text-right")}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
-              {shown.map((r) => {
-                const closeISO = closeOf(r.item.issuer);
-                return (
-                  <tr key={r.item.ticker} onClick={() => onSelectBond(r.item.ticker)} className="group cursor-pointer hover:bg-[var(--surface-hover)]">
-                    <td className="sticky left-0 z-10 max-w-[8.5rem] bg-[var(--surface-panel)] py-2 pl-2 pr-2 group-hover:bg-[var(--surface-hover)]">
-                      <button
-                        type="button"
-                        aria-label={`Ver detalle de ${r.displayTicker}`}
-                        className="cursor-pointer font-bold text-[var(--ink-primary)] hover:underline"
-                      >
-                        {r.displayTicker}
-                      </button>
-                      <div className="truncate font-sans text-[0.625rem] text-[var(--ink-secondary)]" title={`${r.item.issuer} · ${r.item.sector}`}>
-                        {r.item.issuer}
-                      </div>
-                    </td>
-                    {VIEW_COLUMNS[view].map((key) => (
-                      <td key={key} className={`px-1.5 py-2 text-right text-[var(--ink-secondary)] ${wraps(key) ? "" : "whitespace-nowrap"}`}>
-                        {cell(r, key)}
-                      </td>
-                    ))}
-                    {view === "issuer" ? (
-                      <td className="whitespace-nowrap px-1.5 py-2 text-right text-[var(--ink-secondary)]">
-                        {closeISO ? formatMonthLabel(closeISO.slice(0, 7)) : "—"}
-                      </td>
-                    ) : (
-                      <td className="whitespace-nowrap px-1.5 py-2 text-center text-[var(--ink-secondary)]">{r.item.law === "NY" ? "NY" : "AR"}</td>
-                    )}
-                    <td className="whitespace-nowrap px-2 py-2 text-right text-[var(--ink-muted)]">{cell(r, "volume")}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {isDebt && (
+        <div
+          className="mb-1.5 inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5"
+          role="group"
+          aria-label="Cómo ver la deuda"
+        >
+          {DEBT_VIEWS.map((option) => (
+            <button
+              key={option.view}
+              id={`corporate-debt-${option.view}`}
+              type="button"
+              aria-pressed={view === option.view}
+              onClick={() => changeView(option.view)}
+              className={`cursor-pointer rounded-md px-2.5 py-1 text-[0.6875rem] font-semibold ${
+                view === option.view ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
         </div>
       )}
-      {view === "issuer" && (
-        <p id="corporate-credit-note" className="text-[0.6875rem] leading-relaxed text-[var(--ink-muted)]">
-          {creditsFailed && "No se pudieron cargar los balances: probá de nuevo. "}
-          EBITDA de los últimos 12 meses. Los costos financieros pueden incluir diferencias de cambio, además de los intereses: la CNV no
-          los separa. Endeudamiento: pasivo total sobre patrimonio. Son datos de balance, no una calificación. Si falta el EBITDA, el
-          motivo está en la ficha de la ON.
-          {creditsModule &&
-            ` Fuente: ${creditsModule.CREDIT_METADATA.source}; dólares al A3500. Actualizado el ${formatDateAR(creditsModule.CREDIT_METADATA.updatedISO)}.`}
-        </p>
-      )}
-      {Object.keys(flags).length > 0 && (
-        <p className="text-[0.6875rem] leading-relaxed text-[var(--ink-muted)]">
-          Las TIR marcadas se salen de lo común: negativas, por debajo del Treasury o más de 400 pb por encima de la mediana de las
-          ONs. Puede ser riesgo del emisor, un vencimiento muy cercano o un precio viejo.
-        </p>
-      )}
     </div>
+  );
+
+  if (view === "company")
+    return (
+      <>
+        {tabs}
+        {children}
+      </>
+    );
+
+  return (
+    <>
+      {tabs}
+      <div className="space-y-4 p-4">
+        {!isDebt && <DollarNote basis={basis} canjePct={canjePct} />}
+
+        <div id="corporate-filters" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" role="group" aria-label="Filtros de ONs">
+          <FilterSelect
+            id="corporate-filter-issuer"
+            label="Emisor"
+            value={filters.issuer}
+            options={issuers.map((i) => ({ value: i, label: i }))}
+            onChange={(issuer) => patch({ issuer })}
+          />
+          <FilterSelect
+            id="corporate-filter-year"
+            label="Vence hasta"
+            value={filters.maxYear}
+            options={years.map((y) => ({ value: y, label: `Fin de ${y}` }))}
+            onChange={(v) => patch({ maxYear: v === null ? null : Number(v) })}
+          />
+          <FilterSelect
+            id="corporate-filter-yield"
+            label={`TIR mínima (${convention === "sa" ? "semestral" : "TEA"})`}
+            value={filters.minYieldPct}
+            options={MIN_YIELDS.map((y) => ({ value: y, label: `${y}% o más` }))}
+            onChange={(v) => patch({ minYieldPct: v === null ? null : Number(v) })}
+          />
+          <FilterSelect
+            id="corporate-filter-law"
+            label="Ley"
+            value={filters.law}
+            options={[
+              { value: "NY", label: "Nueva York" },
+              { value: "ARG", label: "Argentina" },
+            ]}
+            onChange={(law) => patch({ law: law as CorporateFilters["law"] })}
+          />
+          <FilterSelect
+            id="corporate-filter-call"
+            label="Rescate anticipado"
+            value={filters.call}
+            options={(Object.keys(CALL_LABEL) as CallStatus[]).map((c) => ({ value: c, label: CALL_LABEL[c] }))}
+            onChange={(call) => patch({ call: call as CallStatus | null })}
+          />
+        </div>
+
+        {!isDebt && (
+          <div className="h-[16.25rem]">
+            {points.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <ScatterChart margin={{ top: 10, right: 16, left: -7, bottom: 8 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border-hairline)" />
+                  <XAxis
+                    type="number"
+                    dataKey="x"
+                    name="MD"
+                    tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+                    tickFormatter={(v: number) => `${formatNumberAR(v, 1)}a`}
+                  />
+                  <YAxis
+                    type="number"
+                    dataKey="y"
+                    name="TIR"
+                    tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+                    tickFormatter={(v: number) => `${formatNumberAR(v, 1)}%`}
+                  />
+                  <Tooltip
+                    content={({ active, payload }) => {
+                      if (!active || !payload || payload.length === 0) return null;
+                      const d = payload[0].payload as (typeof points)[number];
+                      return (
+                        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 font-mono text-xs tabular-nums shadow-md">
+                          <div className="font-bold text-[var(--ink-primary)]">
+                            {d.ticker} · {d.issuer}
+                          </div>
+                          <div>Vence {formatDateAR(d.maturity)}</div>
+                          <div>
+                            MD {formatNumberAR(d.x, 2)}a · TIR {formatPct(d.y, 2)}
+                          </div>
+                          {d.ust !== null && (
+                            <div className="text-[var(--ink-muted)]">
+                              vs UST {d.ust > 0 ? "+" : ""}
+                              {d.ust} pb
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }}
+                  />
+                  <Scatter
+                    name="ONs"
+                    data={points}
+                    fill="var(--brand-accent)"
+                    isAnimationActive={false}
+                    cursor="pointer"
+                    onClick={(_, index) => onSelectBond(points[index].baseTicker)}
+                  />
+                </ScatterChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] text-xs text-[var(--ink-muted)]">
+                {hasPrices ? "Ninguna ON con estos filtros tiene TIR para graficar." : `Sin cotizaciones en vivo de ONs en ${DOLLAR_NAME[basis]}.`}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-secondary)]">
+          <p id="corporate-count" aria-live="polite">
+            {isFiltered ? `${shown.length} de ${rows.length} ONs` : `${rows.length} ONs`}
+            {!isDebt && notes.length > 0 && `. Fuera del gráfico: ${notes.join(" y ")}`}.
+            {!isDebt && shown.some((r) => r.priceWarning) && " ≈: precio sin puntas razonables, es el último operado."}
+          </p>
+          {isFiltered && (
+            <button
+              type="button"
+              id="corporate-clear-filters"
+              onClick={() => setFilters(NO_CORPORATE_FILTERS)}
+              className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-1 font-semibold text-[var(--brand-accent)] hover:bg-[var(--surface-hover)]"
+            >
+              Limpiar filtros
+            </button>
+          )}
+        </div>
+
+        {shown.length > 0 && (
+          <div className="overflow-x-auto">
+            <table id="corporate-table" className="w-full min-w-[58rem] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold text-[var(--ink-muted)]">
+                  {header("ticker", "ON", undefined, "sticky left-0 z-10 bg-[var(--surface-subtle)] py-2 pl-2 pr-2")}
+                  {VIEW_COLUMNS[view].map((key) => header(key, column(key).label, column(key).help))}
+                  {view === "issuer" ? (
+                    <th className="px-1.5 py-2 text-right uppercase tracking-wider">Balance</th>
+                  ) : (
+                    <th className="px-1.5 py-2 text-center uppercase tracking-wider">Ley</th>
+                  )}
+                  {header("volume", COLUMNS.volume.label, COLUMNS.volume.help, "px-2 py-2 text-right")}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
+                {shown.map((r) => {
+                  const closeISO = closeOf(r.item.issuer);
+                  return (
+                    <tr key={r.item.ticker} onClick={() => onSelectBond(r.item.ticker)} className="group cursor-pointer hover:bg-[var(--surface-hover)]">
+                      <td className="sticky left-0 z-10 max-w-[8.5rem] bg-[var(--surface-panel)] py-2 pl-2 pr-2 group-hover:bg-[var(--surface-hover)]">
+                        <button
+                          type="button"
+                          aria-label={`Ver detalle de ${r.displayTicker}`}
+                          className="cursor-pointer font-bold text-[var(--ink-primary)] hover:underline"
+                        >
+                          {r.displayTicker}
+                        </button>
+                        <div className="truncate font-sans text-[0.625rem] text-[var(--ink-secondary)]" title={`${r.item.issuer} · ${r.item.sector}`}>
+                          {r.item.issuer}
+                        </div>
+                      </td>
+                      {VIEW_COLUMNS[view].map((key) => (
+                        <td key={key} className={`px-1.5 py-2 text-right text-[var(--ink-secondary)] ${wraps(key) ? "" : "whitespace-nowrap"}`}>
+                          {cell(r, key)}
+                        </td>
+                      ))}
+                      {view === "issuer" ? (
+                        <td className="whitespace-nowrap px-1.5 py-2 text-right text-[var(--ink-secondary)]">
+                          {closeISO ? formatMonthLabel(closeISO.slice(0, 7)) : "—"}
+                        </td>
+                      ) : (
+                        <td className="whitespace-nowrap px-1.5 py-2 text-center text-[var(--ink-secondary)]">{r.item.law === "NY" ? "NY" : "AR"}</td>
+                      )}
+                      <td className="whitespace-nowrap px-2 py-2 text-right text-[var(--ink-muted)]">{cell(r, "volume")}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {view === "issuer" && (
+          <p id="corporate-credit-note" className="text-[0.6875rem] leading-relaxed text-[var(--ink-muted)]">
+            {creditsFailed && "No se pudieron cargar los balances: probá de nuevo. "}
+            EBITDA de los últimos 12 meses. Los costos financieros pueden incluir diferencias de cambio, además de los intereses: la CNV no
+            los separa. Endeudamiento: pasivo total sobre patrimonio. Son datos de balance, no una calificación. Si falta el EBITDA, el
+            motivo está en la ficha de la ON.
+            {creditsModule &&
+              ` Fuente: ${creditsModule.CREDIT_METADATA.source}; dólares al A3500. Actualizado el ${formatDateAR(creditsModule.CREDIT_METADATA.updatedISO)}.`}
+          </p>
+        )}
+        {Object.keys(flags).length > 0 && (
+          <p className="text-[0.6875rem] leading-relaxed text-[var(--ink-muted)]">
+            Las TIR marcadas se salen de lo común: negativas, por debajo del Treasury o más de 400 pb por encima de la mediana de las
+            ONs. Puede ser riesgo del emisor, un vencimiento muy cercano o un precio viejo.
+          </p>
+        )}
+      </div>
+    </>
   );
 }

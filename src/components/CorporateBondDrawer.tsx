@@ -203,6 +203,8 @@ export function CorporateBondDrawer({
             <UstCurveNote ust={ust} className="mt-3" />
           </section>
 
+          <IssuerCreditCard issuerName={item.issuer} onOpen={() => onOpenIssuer(item.issuer)} />
+
           <CorporatePurchaseCard
             item={item}
             purchase={purchase}
@@ -217,8 +219,6 @@ export function CorporateBondDrawer({
             settlementDate={getSettlementDateTPlus1(valuationDateISO)}
             convention={usdYieldConvention}
           />
-
-          <IssuerCreditCard issuerName={item.issuer} onOpen={() => onOpenIssuer(item.issuer)} />
 
           <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4">
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">

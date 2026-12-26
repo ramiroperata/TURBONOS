@@ -31,7 +31,7 @@ import type {
   UsdYieldConvention,
   UstCurve,
 } from "@/types/turbonos";
-import { CorporateBondsPanel } from "./CorporateBondsPanel";
+import { CorporateBondsPanel, type CorporateView } from "./CorporateBondsPanel";
 import { CostProfileSelector } from "./CostProfileSelector";
 import { oneWayCostBps } from "@/engine/executionEngine";
 import { atPutHorizon, putHorizonNote } from "@/engine/putHorizon";
@@ -54,7 +54,7 @@ import { UsdBasisToggle } from "./UsdBasisToggle";
 import { HEATMAP_SUBTITLE, YieldHeatmap } from "./YieldHeatmap";
 import { buildFamilyCurveRows, getCurveFamilyMeta } from "@/engine/curveSimulator";
 
-/** Los balances se bajan recién al abrir "Emisores". */
+/** Los balances se bajan recién al abrir "Deuda de la empresa". */
 const IssuersTable = dynamic(() => import("./credit/IssuersTable").then((m) => m.IssuersTable), {
   ssr: false,
   loading: () => <p className="p-4 text-xs text-[var(--ink-muted)]">Cargando balances…</p>,
@@ -176,7 +176,7 @@ export function FamilyMonitorView({
   const [dlMode, setDlMode] = useState<"curve" | "vs_fixed">("curve");
   const [floatingMode, setFloatingMode] = useState<"curve" | "margin">("margin");
   const [provMode, setProvMode] = useState<"ars" | "mep">("ars");
-  const [corporateMode, setCorporateMode] = useState<"bonds" | "issuers">("bonds");
+  const [corporateView, setCorporateView] = useState<CorporateView>("price");
 
   const defaultCostPerLegPct = executionCosts
     ? oneWayCostBps(executionCosts) / 100
@@ -301,7 +301,7 @@ export function FamilyMonitorView({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
           <div>
             <h2 className="text-sm font-bold text-[var(--ink-primary)]">Obligaciones Negociables (ONs)</h2>
-            {corporateMode === "bonds" ? (
+            {corporateView !== "company" ? (
               <>
                 <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{headline}</p>
                 <UstCurveNote ust={ust} />
@@ -311,26 +311,7 @@ export function FamilyMonitorView({
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div
-              className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
-              role="group"
-              aria-label="Qué mostrar de las ONs"
-            >
-              {(["bonds", "issuers"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  aria-pressed={corporateMode === mode}
-                  onClick={() => setCorporateMode(mode)}
-                  className={`rounded-md px-2.5 py-1 text-[0.6875rem] font-semibold cursor-pointer ${
-                    corporateMode === mode ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
-                  }`}
-                >
-                  {mode === "bonds" ? "ONs" : "Emisores"}
-                </button>
-              ))}
-            </div>
-            {corporateMode === "bonds" && (
+            {corporateView !== "company" && (
               <>
                 <UsdBasisToggle value={corporatePriceBasis} onChange={onChangeCorporatePriceBasis} idPrefix="corporate-usd" />
                 <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
@@ -361,36 +342,34 @@ export function FamilyMonitorView({
           </div>
         </div>
 
-        {corporateMode === "issuers" ? (
+        <CorporateBondsPanel
+          rows={corporateRows ?? []}
+          purchases={corporatePurchases}
+          valuations={corporateValuations}
+          basis={corporatePriceBasis}
+          convention={usdYieldConvention}
+          canjePct={canjePct}
+          view={corporateView}
+          onChangeView={setCorporateView}
+          onSelectBond={onSelectBond}
+        >
           <IssuersTable onOpenIssuer={onOpenIssuer} />
-        ) : (
-          <>
-            <CorporateBondsPanel
-              rows={corporateRows ?? []}
-              purchases={corporatePurchases}
-              valuations={corporateValuations}
-              basis={corporatePriceBasis}
-              convention={usdYieldConvention}
-              canjePct={canjePct}
-              onSelectBond={onSelectBond}
-            />
-            {retiredCorporates.length > 0 && (
-              <details id="retired-corporates" className="border-t border-[var(--border-hairline)] px-5 py-3 text-xs">
-                <summary className="cursor-pointer font-semibold text-[var(--ink-secondary)]">
-                  Vencidas o rescatadas ({retiredCorporates.length})
-                </summary>
-                <ul className="mt-2 space-y-1 text-[var(--ink-muted)]">
-                  {retiredCorporates.map((r) => (
-                    <li key={r.ticker}>
-                      <span className="font-mono font-semibold text-[var(--ink-secondary)]">{r.ticker}</span> · {r.issuer} ·{" "}
-                      {r.status === "REDEEMED" ? "rescatada" : "vencida"}{" "}
-                      {r.endedOn.length === 10 ? `el ${formatDateAR(r.endedOn)}` : `en ${formatMonthLabel(r.endedOn)}`} · {r.source}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </>
+        </CorporateBondsPanel>
+        {corporateView !== "company" && retiredCorporates.length > 0 && (
+          <details id="retired-corporates" className="border-t border-[var(--border-hairline)] px-5 py-3 text-xs">
+            <summary className="cursor-pointer font-semibold text-[var(--ink-secondary)]">
+              Vencidas o rescatadas ({retiredCorporates.length})
+            </summary>
+            <ul className="mt-2 space-y-1 text-[var(--ink-muted)]">
+              {retiredCorporates.map((r) => (
+                <li key={r.ticker}>
+                  <span className="font-mono font-semibold text-[var(--ink-secondary)]">{r.ticker}</span> · {r.issuer} ·{" "}
+                  {r.status === "REDEEMED" ? "rescatada" : "vencida"}{" "}
+                  {r.endedOn.length === 10 ? `el ${formatDateAR(r.endedOn)}` : `en ${formatMonthLabel(r.endedOn)}`} · {r.source}
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
       </section>
     );
