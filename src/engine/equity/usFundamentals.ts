@@ -107,16 +107,17 @@ export type UsFlow = (typeof US_FLOWS)[number];
 export const US_BALANCES = ["equity", "preferredEquity", "minorityInterest", "debt", "cash", "shortInvestments", "longInvestments"] as const;
 export type UsBalance = (typeof US_BALANCES)[number];
 
+/** Etiquetas del mismo renglón, en orden de preferencia: cada empresa elige la suya y algunas la cambian con los años. */
+type Line = readonly string[];
+
 /**
- * De qué etiqueta sale un renglón. Cada empresa elige la suya y algunas la cambian: `anyOf` son nombres del mismo
- * renglón en distintos años, y sus datos se leen juntos. `sumOf` son renglones distintos que se suman, y tienen
- * que estar todos los que no son opcionales.
+ * De dónde sale un dato. `anyOf` es un renglón del balance. `sumOf` son renglones distintos que se suman, o se
+ * restan con `minus`; tienen que estar todos, salvo los opcionales, que la empresa no informa cuando son cero.
  */
-export type ConceptRule = { anyOf: readonly string[] } | { sumOf: ReadonlyArray<{ anyOf: readonly string[]; optional?: true }> };
+export type ConceptRule = { anyOf: Line } | { sumOf: ReadonlyArray<{ anyOf: Line; minus?: true; optional?: true }> };
 
+/** `no-tiene`: consta en el balance que la empresa no tiene ese renglón, y vale cero. */
 export type UsConcepts = Partial<Record<UsFlow | UsBalance, ConceptRule | "no-tiene">>;
-
-export type UsModel = "no_financiera" | "banco" | "mercado";
 
 /** Importes en millones de dólares; los resultados y flujos, de los últimos 12 meses. */
 export interface UsFundamentalPoint extends Record<UsFlow | UsBalance, number | null> {
@@ -131,57 +132,53 @@ export interface UsFundamentalPoint extends Record<UsFlow | UsBalance, number | 
   issues?: Partial<Record<UsFlow, FundamentalIssue>>;
 }
 
-type ReadConcept = (concept: string) => readonly SecFact[];
-
-const MILLION = 1e6;
-const toMillions = (value: number) => Math.round((value / MILLION) * 10) / 10;
-
-/** Evalúa una regla. `measure` es la cuenta que se le hace a cada renglón: 12 meses o saldo. */
-function applyRule<T extends { value: number; issue?: FundamentalIssue }>(
-  rule: ConceptRule,
-  read: ReadConcept,
-  measure: (facts: readonly SecFact[]) => T | null
-): { value: number; issue?: FundamentalIssue } | null {
-  const one = (concepts: readonly string[]) => measure(concepts.flatMap((c) => read(c)));
-  if ("anyOf" in rule) return one(rule.anyOf);
-  let value = 0;
-  let issue: FundamentalIssue | undefined;
-  let found = false;
-  for (const { anyOf, optional } of rule.sumOf) {
-    const part = one(anyOf);
-    if (part === null) {
-      if (optional) continue;
-      return null;
-    }
-    found = true;
-    value += part.value;
-    issue ??= part.issue;
-  }
-  return found ? { value, ...(issue && { issue }) } : null;
+/** `src/data/equity/us_financials.json`. Lo escribe `npm run us:update`. */
+export interface UsFinancialsFile {
+  _metadata: { source: string; url: string; updatedISO: string; units: string };
+  /** Por símbolo en EE.UU., del cierre más viejo al más nuevo. */
+  companies: Record<string, UsFundamentalPoint[]>;
 }
 
-/** Los renglones de un cierre. Lo que la empresa no informa queda en null; "no-tiene" es un cero comprobado. */
+type ReadConcept = (concept: string) => readonly SecFact[];
+type Measure = (facts: readonly SecFact[]) => TrailingValue | null;
+
+const toMillions = (value: number) => Math.round(value / 1e5) / 10;
+
+/**
+ * Cada etiqueta se mide sola y vale la primera que alcanza. Solo si ninguna cubre los 12 meses se leen juntas:
+ * es una empresa que cambió de etiqueta en el medio.
+ */
+const measureLine = (line: Line, read: ReadConcept, measure: Measure): TrailingValue | null =>
+  line.reduce<TrailingValue | null>((found, concept) => found ?? measure(read(concept)), null) ?? measure(line.flatMap((c) => read(c)));
+
+function applyRule(rule: ConceptRule | "no-tiene" | undefined, read: ReadConcept, measure: Measure): TrailingValue | null {
+  if (rule === undefined) return null;
+  if (rule === "no-tiene") return { value: 0 };
+  if ("anyOf" in rule) return measureLine(rule.anyOf, read, measure);
+  const parts = rule.sumOf.map((part) => ({ ...part, result: measureLine(part.anyOf, read, measure) }));
+  if (parts.some((p) => p.result === null && !p.optional) || parts.every((p) => p.result === null)) return null;
+  const issue = parts.find((p) => p.result?.issue)?.result?.issue;
+  return { value: parts.reduce((sum, p) => sum + (p.minus ? -1 : 1) * (p.result?.value ?? 0), 0), ...(issue && { issue }) };
+}
+
+/** Los renglones de un cierre, en millones. Lo que la empresa no informa queda en null. */
 export function readUsPoint(concepts: UsConcepts, read: ReadConcept, closeISO: string): Pick<UsFundamentalPoint, UsFlow | UsBalance | "issues"> {
   const issues: Partial<Record<UsFlow, FundamentalIssue>> = {};
-  const flow = (key: UsFlow) => {
-    const rule = concepts[key];
-    if (rule === undefined) return null;
-    if (rule === "no-tiene") return 0;
-    const result = applyRule(rule, read, (facts) => trailingYear(facts, closeISO));
-    if (result?.issue) issues[key] = result.issue;
-    return result === null ? null : toMillions(result.value);
-  };
-  const balance = (key: UsBalance) => {
-    const rule = concepts[key];
-    if (rule === undefined) return null;
-    if (rule === "no-tiene") return 0;
-    const result = applyRule(rule, read, (facts) => {
-      const value = balanceAt(facts, closeISO);
-      return value === null ? null : { value };
-    });
-    return result === null ? null : toMillions(result.value);
-  };
-  const flows = Object.fromEntries(US_FLOWS.map((key) => [key, flow(key)])) as Record<UsFlow, number | null>;
-  const balances = Object.fromEntries(US_BALANCES.map((key) => [key, balance(key)])) as Record<UsBalance, number | null>;
+  const flows = Object.fromEntries(
+    US_FLOWS.map((key) => {
+      const result = applyRule(concepts[key], read, (facts) => trailingYear(facts, closeISO));
+      if (result?.issue) issues[key] = result.issue;
+      return [key, result && toMillions(result.value)];
+    })
+  ) as Record<UsFlow, number | null>;
+  const balances = Object.fromEntries(
+    US_BALANCES.map((key) => {
+      const result = applyRule(concepts[key], read, (facts) => {
+        const value = balanceAt(facts, closeISO);
+        return value === null ? null : { value };
+      });
+      return [key, result && toMillions(result.value)];
+    })
+  ) as Record<UsBalance, number | null>;
   return { ...flows, ...balances, ...(Object.keys(issues).length > 0 && { issues }) };
 }
