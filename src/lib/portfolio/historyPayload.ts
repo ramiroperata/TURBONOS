@@ -7,6 +7,7 @@ import { cerReferenceDate } from "@/engine/cerProjection";
 import { computeFlowRecordDates } from "@/engine/couponCutEngine";
 import { adjustFollowingBusinessDay, isArgTradingDay } from "@/lib/calendarAR";
 import { DATA912_TICKER } from "@/lib/data912History";
+import { corporateActionsOf } from "@/lib/equity/catalog";
 import { bondFlowsSince, flowAmount, isCorporate, paysInDollars, type PayingBond } from "@/lib/pastBondFlows";
 import { contractualUsdFlows } from "@/lib/sovereignUsdTerms";
 import type { Ccy, FeedKey, FeedKind, FxRoute, HistoryPayment, LastTrade, PortfolioHistoryResponse, PriceAdjustment } from "@/types/portfolio";
@@ -104,18 +105,21 @@ export function cleanCloses(points: readonly RawClose[]): RawClose[] {
 // ---------------------------------------------------------------------------
 
 /**
- * Dividendos en acciones cuya proporción no es un entero, así que no se pueden deducir del precio.
- * null: se sabe por el precio que hubo uno y no se encontró la proporción; la historia arranca ahí.
+ * Un evento cargado manda sobre lo que se deduce del precio, salvo que el precio diga que la fuente ya venía
+ * corregida: aplicarlo de nuevo dejaría un salto al revés. Los chicos no se pueden distinguir de un día común.
  */
-const KNOWN_ACTIONS: Partial<Record<FeedKey, Record<string, number | null>>> = {
-  // 3.880.987.280 acciones nuevas sobre 3.119.012.720 (hecho relevante de SCP, 11/8/2025).
-  "stocks:COME": { "2025-08-13": 3_119_012_720 / 7_000_000_000 },
-  // Investing.com, historial de splits de Ferrum.
-  "stocks:FERR": { "2022-02-11": 1 / 1.773408, "2024-11-28": 1 / 4.875447 },
-  "stocks:FIPL": { "2022-11-18": null },
-  "stocks:MORI": { "2025-09-05": null },
-  "stocks:SEMI": { "2024-12-17": null },
-};
+const MIN_CHECKABLE_FACTOR = Math.log(1.5);
+
+/** Factor de los eventos cargados en `corporate_actions.json` entre dos ruedas. undefined: no hay ninguno. */
+function knownFactor(key: FeedKey, before: DatedClose, day: RawClose): number | null | undefined {
+  const actions = corporateActionsOf(key).filter((a) => a.date > before.date && a.date <= day.date);
+  if (actions.length === 0) return undefined;
+  const factor = actions.reduce<number | null>((f, a) => (f === null || a.factor === null ? null : f * a.factor), 1);
+  if (factor === null) return null;
+  const jump = Math.log((day.open ?? day.close) / before.close);
+  const isAlreadyAdjusted = Math.abs(Math.log(factor)) > MIN_CHECKABLE_FACTOR && Math.abs(jump) < Math.abs(jump - Math.log(factor));
+  return isAlreadyAdjusted ? undefined : factor;
+}
 
 const RATIOS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 50, 60, 75, 80, 90, 100, 120, 150, 200];
 /** Cuánto puede alejarse la apertura del precio teórico. El 12/8/2019 GGAL abrió 40% abajo y no fue un split. */
@@ -151,7 +155,7 @@ export function adjustSplits(
   for (let i = 1; i < points.length; i++) {
     const day = points[i];
     const before = points[i - 1].close;
-    const known = Object.entries(KNOWN_ACTIONS[key] ?? {}).find(([date]) => date > points[i - 1].date && date <= day.date)?.[1];
+    const known = knownFactor(key, points[i - 1], day);
     const factor = known === undefined ? splitFactor(before, day) : known;
     if (factor !== null) {
       adjustments.push({ key, date: day.date, factor });
