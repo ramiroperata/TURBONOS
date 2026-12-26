@@ -42,6 +42,7 @@ export type CorporateSortKey =
   | "buyMep"
   | "buyCable"
   | "duration"
+  | "rateRise"
   | "spread"
   | "coupon"
   | "volume";
@@ -105,6 +106,8 @@ function sortValue(row: CorporateBondRow, key: CorporateSortKey, data: Corporate
       return valuation?.currentYieldPct ?? null;
     case "duration":
       return row.modifiedDuration;
+    case "rateRise":
+      return row.rateRisePct;
     case "spread":
       return row.spreadOverUstBps;
     case "coupon":

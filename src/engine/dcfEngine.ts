@@ -984,6 +984,21 @@ export function priceChangeAtYield(
   return (pv / basePrice - 1) * 100;
 }
 
+/** Cambio de precio, en %, si los mismos flujos pasan a rendir `teaPct`. Exacto: incluye la convexidad. */
+export function priceChangeAtTeaPct(
+  flows: Array<{ daysFromSettlement: number; nominalAmount: number }>,
+  basePrice: number,
+  teaPct: number
+): number {
+  const r = Math.max(-0.95, teaPct / 100);
+  let sum = 0;
+  for (const f of flows) {
+    if (f.daysFromSettlement <= 0) continue;
+    sum += f.nominalAmount / Math.pow(1 + r, f.daysFromSettlement / 365);
+  }
+  return (sum / basePrice - 1) * 100;
+}
+
 /**
  * Calcula variación porcentual exacta de precio ante shocks paralelos de tasa (±50, ±100, ±200 pb).
  */
@@ -996,18 +1011,8 @@ export function computeRateShocks(
     return undefined;
   }
 
-  const pvAt = (ratePct: number): number => {
-    const r = Math.max(-0.95, ratePct / 100);
-    let sum = 0;
-    for (const f of flows) {
-      if (f.daysFromSettlement <= 0) continue;
-      sum += f.nominalAmount / Math.pow(1 + r, f.daysFromSettlement / 365);
-    }
-    return sum;
-  };
-
   const shockPct = (deltaPctPts: number) =>
-    (pvAt(baseRateTeaPct + deltaPctPts) / basePrice - 1) * 100;
+    priceChangeAtTeaPct(flows, basePrice, baseRateTeaPct + deltaPctPts);
 
   return {
     minus200: shockPct(-2),

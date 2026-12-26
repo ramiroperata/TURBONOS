@@ -40,6 +40,17 @@ export function unitToTea(valuePct: number, unit: YieldUnit): number {
   }
 }
 
+/** TEA a la que se llega si la tasa, medida en `unit`, sube `bps`. 100 pb de TNA son más que 100 pb de TEA. */
+export function teaAfterRise(teaPct: number, bps: number, unit: YieldUnit): number {
+  return unitToTea(teaToUnit(teaPct, unit) + bps / 100, unit);
+}
+
+/** Suba de tasa de la columna "+100 pb" de las tablas. */
+export const TABLE_RATE_RISE_BPS = 100;
+
+/** Unidad de esa suba en pesos: la que se muestra, salvo con TEM, donde 100 pb serían más de 12 puntos de TNA. */
+export const arsRiseUnit = (metric: ArsYieldMetric): "tna" | "tea" => (metric === "tea" ? "tea" : "tna");
+
 export const ARS_METRICS: ArsYieldMetric[] = ["tna", "tem", "tea"];
 
 export const ARS_METRIC_LABEL: Record<ArsYieldMetric, string> = {

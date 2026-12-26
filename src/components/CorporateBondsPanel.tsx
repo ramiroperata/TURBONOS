@@ -48,7 +48,7 @@ const DEBT_VIEWS: ReadonlyArray<{ view: CorporateView; label: string }> = [
 
 /** Columnas de cada vista, además de la ON (primera) y lo operado (última). */
 const VIEW_COLUMNS: Record<TableView, readonly ColumnKey[]> = {
-  price: ["maturity", "yield", "price", "technicalValue", "parity", "currentYield", "duration", "worst", "spread", "coupon"],
+  price: ["maturity", "yield", "price", "technicalValue", "parity", "currentYield", "duration", "rateRise", "worst", "spread", "coupon"],
   purchase: ["maturity", "yield", "price", "worst", "buyMep", "buyCable", "duration", "coupon"],
   issuer: ["yield", ...CORPORATE_CREDIT_KEYS, "spread", "maturity"],
 };
@@ -64,6 +64,7 @@ const COLUMNS: Record<Exclude<ColumnKey, CorporateCreditKey>, { label: string; h
   buyMep: { label: "Compra MEP", help: "TIR y peor TIR comprando la especie D a la punta vendedora, con comisión" },
   buyCable: { label: "Compra cable", help: "TIR y peor TIR comprando la especie C a la punta vendedora, con comisión" },
   duration: { label: "Duration", help: "Duration modificada, en años" },
+  rateRise: { label: "+100 pb", help: "Cambio de precio si la TIR que se muestra sube 100 pb. Es el cálculo exacto, no la aproximación por duration" },
   spread: { label: "vs UST", help: "TIR menos la del Tesoro de EE.UU. del mismo plazo, en puntos básicos" },
   coupon: { label: "Cupón" },
   volume: { label: "Op. (M)", help: "Operado en la rueda, en millones de pesos" },
@@ -72,7 +73,7 @@ const COLUMNS: Record<Exclude<ColumnKey, CorporateCreditKey>, { label: string; h
 const isCreditKey = (key: ColumnKey): key is CorporateCreditKey => (CORPORATE_CREDIT_KEYS as readonly string[]).includes(key);
 
 /** Columnas que se leen primero de menor a mayor. */
-const ASCENDING_FIRST: ReadonlySet<CorporateSortKey> = new Set(["ticker", "maturity"]);
+const ASCENDING_FIRST: ReadonlySet<CorporateSortKey> = new Set(["ticker", "maturity", "rateRise"]);
 
 function FilterSelect({
   id,
@@ -301,6 +302,8 @@ export function CorporateBondsPanel({
         return <PurchaseYieldCell side={purchases?.[r.item.ticker]?.cable} convention={convention} />;
       case "duration":
         return formatNumberAR(r.modifiedDuration, 2);
+      case "rateRise":
+        return formatPct(r.rateRisePct, 2, true);
       case "spread":
         return r.spreadOverUstBps !== null ? `${r.spreadOverUstBps > 0 ? "+" : ""}${formatNumberAR(r.spreadOverUstBps, 0)} pb` : "—";
       case "coupon":
@@ -503,7 +506,7 @@ export function CorporateBondsPanel({
 
         {shown.length > 0 && (
           <div className="overflow-x-auto">
-            <table id="corporate-table" className="w-full min-w-[58rem] border-collapse text-left text-xs">
+            <table id="corporate-table" className="w-full min-w-[58rem] border-collapse text-left text-xs max-2xl:[&_:is(td,th):not(:first-child)]:px-1">
               <thead>
                 <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold text-[var(--ink-muted)]">
                   {header("ticker", "ON", undefined, "sticky left-0 z-10 bg-[var(--surface-subtle)] py-2 pl-2 pr-2")}

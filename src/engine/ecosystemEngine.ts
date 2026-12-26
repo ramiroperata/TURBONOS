@@ -7,9 +7,11 @@ import {
   computeImpliedTEA,
   diffCalendarDays,
   getSettlementDateTPlus1,
+  priceChangeAtTeaPct,
   teaToSemiannualYield,
   teaToTem,
 } from "@/engine/dcfEngine";
+import { TABLE_RATE_RISE_BPS, teaAfterRise } from "@/engine/yieldDisplay";
 import type {
   BondValuation,
   CompositeRating,
@@ -185,6 +187,7 @@ export function computeCorporateBondsRows(params: {
       let impliedTirSaPct: number | null = null;
       let yieldToWorst: YieldToWorst | null = null;
       let modifiedDuration: number | null = null;
+      let rateRisePct: number | null = null;
       let spreadOverUstBps: number | null = null;
       let spreadVsSovereignNyBps: number | null = null;
 
@@ -199,6 +202,7 @@ export function computeCorporateBondsRows(params: {
             price,
             impliedTirTeaPct
           ).modifiedDuration;
+          rateRisePct = priceChangeAtTeaPct(flows, price, teaAfterRise(impliedTirTeaPct, TABLE_RATE_RISE_BPS, usdYieldConvention));
           const refYield =
             usdYieldConvention === "sa" ? impliedTirSaPct : impliedTirTeaPct;
           const yrs = weightedAverageLife(flows) ?? Math.max(0.25, flows[flows.length - 1].daysFromSettlement / 365);
@@ -230,6 +234,7 @@ export function computeCorporateBondsRows(params: {
         impliedTirSaPct,
         yieldToWorst,
         modifiedDuration,
+        rateRisePct,
         spreadOverUstBps,
         spreadVsSovereignNyBps,
         priceWarning,
