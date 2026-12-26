@@ -1,0 +1,22 @@
+{
+  "_metadata": {
+    "description": "Splits, dividendos en acciones y cambios de ratio que hacen saltar un precio sin que cambie el valor.",
+    "rules": [
+      "date es la primera rueda con el precio nuevo, y puede ser futura si ya se anunció.",
+      "factor multiplica los precios anteriores: 0,1 en un split 10 a 1. La cantidad de acciones se divide por él.",
+      "factor null: el precio dice que hubo un evento y no se encontró la proporción. La historia arranca ahí.",
+      "Un cambio de ratio que compensa un split de afuera no mueve el precio local: va en cedear_ratios.json y no acá.",
+      "Lo que no está acá y se ve en el precio como un salto entero se sigue deduciendo (adjustSplits en portfolio/historyPayload.ts)."
+    ],
+    "asOf": "2026-12-26"
+  },
+  "actions": [
+    {"key": "stocks:COME", "date": "2025-08-13", "kind": "stock_dividend", "factor": 0.4455732457142857, "source": {"name": "Sociedad Comercial del Plata, hecho relevante del 11/8/2025", "url": null}, "note": "3.880.987.280 acciones nuevas sobre 3.119.012.720."},
+    {"key": "stocks:FERR", "date": "2022-02-11", "kind": "stock_dividend", "factor": 0.5638860318663274, "source": {"name": "Investing.com, historial de splits de Ferrum", "url": null}},
+    {"key": "stocks:FERR", "date": "2024-11-28", "kind": "stock_dividend", "factor": 0.20510939817415716, "source": {"name": "Investing.com, historial de splits de Ferrum", "url": null}},
+    {"key": "stocks:FIPL", "date": "2022-11-18", "kind": "unknown", "factor": null, "source": null},
+    {"key": "stocks:MORI", "date": "2025-09-05", "kind": "unknown", "factor": null, "source": null},
+    {"key": "stocks:SEMI", "date": "2024-12-17", "kind": "unknown", "factor": null, "source": null},
+    {"key": "stocks:YPFD", "date": "2026-08-03", "kind": "split", "factor": 0.1, "source": {"name": "YPF, 6-K ante la SEC", "url": "https://www.sec.gov/Archives/edgar/data/0000904851/000155485526001593/MainDocument.htm"}, "note": "10 por 1. El ADR pasó de 1 a 10 acciones, así que su precio no cambió."}
+  ]
+}

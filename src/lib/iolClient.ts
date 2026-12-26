@@ -1,4 +1,4 @@
-import { getMarketSessionAR } from "@/lib/calendarAR";
+import { getEquitySessionAR, getMarketSessionAR } from "@/lib/calendarAR";
 
 /**
  * Cliente de la API de IOL (https://api.iolinversiones.com) limitado a precios.
@@ -22,7 +22,7 @@ const REJECTED_LOGIN_PAUSE_MS = 15 * 60_000;
 const FAILED_LOGIN_PAUSE_MS = 60_000;
 const DEFAULT_RATE_LIMIT_PAUSE_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 4_000;
-/** Uso normal: unas 25 por minuto. Pasado el techo, la app usa Data912 y BYMA. */
+/** Uso normal: unas 25 por minuto, más unas 10 de acciones y CEDEARs. Pasado el techo, la app usa Data912 y BYMA. */
 const MAX_REQUESTS_PER_MIN = 60;
 
 interface IolEnv {
@@ -50,12 +50,16 @@ export function readIolEnv(): IolEnv | null {
   return { username, password };
 }
 
+/** La renta fija cierra a las 17:00; acciones y CEDEARs, a las 18:00. */
+export type IolMarket = "fixed_income" | "equity";
+
 /**
  * IOL configurado y con la rueda abierta. Fuera de rueda IOL devuelve las órdenes que
  * quedaron en el libro, con puntas muy abiertas; Data912 conserva las del cierre.
  */
-export function isIolLive(now: Date = new Date()): boolean {
-  return readIolEnv() !== null && getMarketSessionAR(now) === "OPEN";
+export function isIolLive(now: Date = new Date(), market: IolMarket = "fixed_income"): boolean {
+  const session = market === "equity" ? getEquitySessionAR(now) : getMarketSessionAR(now);
+  return readIolEnv() !== null && session === "OPEN";
 }
 
 async function postToken(body: Record<string, string>): Promise<Response> {

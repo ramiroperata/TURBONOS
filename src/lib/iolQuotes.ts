@@ -5,12 +5,15 @@ import { fetchIol } from "@/lib/iolClient";
 import { formatPrimarySymbol } from "@/lib/primaryConnector";
 import type { ProviderFetchResult } from "@/lib/priceFeedResilience";
 import { computeStaleness, toFiniteNumberOrNull, toPositiveNumberOrNull } from "@/lib/priceProviders";
-import { getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
+import { getEquitySessionAR, getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
 import { computeQuoteMid } from "@/lib/quoteMid";
 import type { MarketQuote, OrderBookLevel, PrimaryOrderBook } from "@/types/turbonos";
 
-/** Públicos = bonos y letras (/api/prices). Corporativos = ONs (/api/market-extra). */
-export type IolGroup = "public" | "corporate";
+/**
+ * Públicos = bonos y letras (/api/prices). Corporativos = ONs (/api/market-extra). `stock` y `cedear`,
+ * las acciones locales y los CEDEARs (lib/equity/quotes.ts).
+ */
+export type IolGroup = "public" | "corporate" | "stock" | "cedear";
 
 interface IolPanel {
   assetType: string;
@@ -19,6 +22,8 @@ interface IolPanel {
 }
 
 const QUOTES_TTL_MS = 10_000;
+/** Acciones y CEDEARs suman paneles al mismo tope por minuto: se piden con menos frecuencia. */
+const EQUITY_QUOTES_TTL_MS = 30_000;
 const DEPTH_TTL_MS = 4_000;
 /** Tipos y paneles casi no cambian. */
 const REFERENCE_TTL_MS = 12 * 60 * 60_000;
@@ -27,6 +32,11 @@ const MAX_PANELS = 12;
 
 const CORPORATE_RE = /\bons?\b|obligacion|negociable|corporativ/;
 const PUBLIC_RE = /\bbonos?\b|\bletras?\b|publico/;
+/** IOL tiene los CEDEARs de ETF en un tipo aparte. */
+const CEDEAR_RE = /\bcedears?\b|\betfs?\b/;
+const STOCK_RE = /\baccion(es)?\b/;
+/** Derivados y fondos que nombran a las acciones o a los CEDEARs sin serlo. */
+const NOT_EQUITY_RE = /opcion|futuro|indice|\bfondos?\b|\bfci\b/;
 const ALL_RE = /^(todos|todas|todo|all)\b/;
 
 const TERM = { CI: "T0", "24hs": "T1" } as const;
@@ -69,14 +79,25 @@ function parseIdNames(data: unknown): IdName[] {
   return out;
 }
 
+const isEquityGroup = (group: IolGroup) => group === "stock" || group === "cedear";
+const isFixedIncomeType = (text: string) => CORPORATE_RE.test(text) || PUBLIC_RE.test(text);
+const isEquityType = (text: string) =>
+  !isFixedIncomeType(text) && !NOT_EQUITY_RE.test(text) && (CEDEAR_RE.test(text) || STOCK_RE.test(text));
+
+/** El panel manda sobre el tipo: IOL puede listar los CEDEARs como un panel de las acciones. */
+function groupOf(type: IdName, panel: IdName, isEquity: boolean): IolGroup {
+  const [only, rest, re] = isEquity ? (["cedear", "stock", CEDEAR_RE] as const) : (["corporate", "public", CORPORATE_RE] as const);
+  return re.test(type.text) || re.test(panel.text) ? only : rest;
+}
+
 /**
- * Paneles de renta fija argentina. Se descubren desde IOL porque la documentación no lista
+ * Paneles argentinos de un mercado. Se descubren desde IOL porque la documentación no lista
  * los ids. Si un tipo tiene un panel "Todos", alcanza con ese.
  */
-async function discoverPanels(): Promise<IolPanel[]> {
+async function discoverPanels(isEquity: boolean): Promise<IolPanel[]> {
   const types = parseIdNames(
     await fetchIol("/broker/assets/types", { country: "AR" }, REFERENCE_TTL_MS)
-  ).filter((t) => CORPORATE_RE.test(t.text) || PUBLIC_RE.test(t.text));
+  ).filter((t) => (isEquity ? isEquityType(t.text) : isFixedIncomeType(t.text)));
   const perType = await Promise.all(
     types.map(async (type): Promise<IolPanel[]> => {
       const panels = parseIdNames(
@@ -87,11 +108,7 @@ async function discoverPanels(): Promise<IolPanel[]> {
         )
       );
       const all = panels.find((p) => ALL_RE.test(p.name));
-      return (all ? [all] : panels).map((p) => ({
-        assetType: type.id,
-        panel: p.id,
-        group: CORPORATE_RE.test(type.text) || CORPORATE_RE.test(p.text) ? "corporate" : "public",
-      }));
+      return (all ? [all] : panels).map((p) => ({ assetType: type.id, panel: p.id, group: groupOf(type, p, isEquity) }));
     })
   );
   return perType.flat();
@@ -156,10 +173,13 @@ export function __resetIolPanelWatch(): void {
   panelWatch.clear();
 }
 
+const GROUP_LABEL: Record<IolGroup, string> = { public: "renta fija", corporate: "renta fija", stock: "acciones", cedear: "CEDEARs" };
+
 /** Puntas y último de 24 hs de todos los paneles del grupo. */
 export async function fetchIolQuotes(group: IolGroup): Promise<ProviderFetchResult> {
-  const panels = (await discoverPanels()).filter((p) => p.group === group);
-  if (panels.length === 0) throw new Error("sin paneles de renta fija");
+  const isEquity = isEquityGroup(group);
+  const panels = (await discoverPanels(isEquity)).filter((p) => p.group === group);
+  if (panels.length === 0) throw new Error(`sin paneles de ${GROUP_LABEL[group]}`);
   if (panels.length > MAX_PANELS) {
     console.warn(`[iol] ${panels.length} paneles: se consultan los primeros ${MAX_PANELS}`);
   }
@@ -169,14 +189,16 @@ export async function fetchIolQuotes(group: IolGroup): Promise<ProviderFetchResu
       const data = await fetchIol(
         "/broker/market-data/screener",
         { country: "AR", asset_type: p.assetType, panel: p.panel, term: TERM["24hs"] },
-        QUOTES_TTL_MS
+        isEquity ? EQUITY_QUOTES_TTL_MS : QUOTES_TTL_MS
       );
       const rows: unknown[] = Array.isArray(data) ? data : [];
-      if (rows.length > 0) assertPanelMoving(p.panel, rows, Date.now());
+      // Dos tipos pueden llamar igual a su panel ("todos").
+      if (rows.length > 0) assertPanelMoving(`${p.assetType}/${p.panel}`, rows, Date.now());
       return rows;
     })
   );
-  const session = getMarketSessionAR(new Date());
+  const now = new Date();
+  const session = isEquity ? getEquitySessionAR(now) : getMarketSessionAR(now);
   const quotes: Record<string, MarketQuote> = {};
   const partialErrors: string[] = [];
   results.forEach((res, i) => {

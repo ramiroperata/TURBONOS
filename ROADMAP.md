@@ -159,6 +159,18 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 
 ---
 
+## Fase 9 — Renta variable
+
+**Objetivo:** Acciones y CEDEARs con la misma vara que los bonos, y la empresa completa en un solo lugar: acción, ADR, ONs y balance.
+
+- **9.0. Guardar datos (hecha, falta verla en rueda):** captura diaria de puntas, volumen y especies D y C, horario hasta las 18 y archivos comunes con fuente. Falta completar valor nominal, clase listada y fuente de los ratios de ADR.
+- **9.1. Panel:** líder y general, en una sola moneda, con retornos en CCL y reales, volumen contra lo normal y CCL por ADR.
+- **9.2. Ficha integrada:** acción, ONs, deuda neta, insiders y hechos relevantes, con fundamentales de la CNV.
+- **9.3. CEDEARs completos:** ratios con historia y fuente, prima, pesos contra D y C, y fundamentales de la SEC.
+- **9.4. Puente con renta fija:** contra Lecap y soberanos, sensibilidad al riesgo país y dividendos.
+
+---
+
 ## Resumen ejecutivo
 
 | Fase | Foco | Qué entrega al usuario | Infraestructura |
@@ -171,3 +183,4 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 | **Fase 6** | Históricos + Licitaciones + Cartera + ONs/ROFEX | `Contra su curva` 1M–1A, Percentil 1A, VaR 95%, `× normal`, Licitaciones, Caución/EMBI/UST, ONs, ROFEX y `pyRofex` | Cron + DB/KV |
 | **Fase 7** | Monitor macro | Monitoreo general, bandas, reservas, liquidez, inflación, balanza comercial, próximos datos y sorpresas; reservas netas y supernetas, tasa real y doce indicadores más; después efecto en la cartera y alertas | Cron + DB/KV + GitHub Actions |
 | **Fase 8** | Calendario financiero | Ruedas, liquidación, licitaciones, datos, pagos y derivados, con fuente y cambios de fecha | Cron + DB/KV |
+| **Fase 9** | Renta variable | Acciones y CEDEARs: captura diaria, panel, ficha de empresa, ratios y puente con renta fija | Cron + DB/KV |

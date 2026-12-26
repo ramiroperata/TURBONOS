@@ -23,7 +23,7 @@ import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import { upsertDailySnapshot } from "@/lib/historyStore";
 import { captureMacro } from "@/lib/macro/captureMacro";
 import { resolvePriceFeed } from "@/lib/priceFeedResilience";
-import { fetchBymaQuotes, fetchData912Quotes, fetchData912Rows } from "@/lib/publicPriceFeeds";
+import { DATA912_EQUITY_URL, fetchBymaQuotes, fetchData912Quotes, fetchData912Rows } from "@/lib/publicPriceFeeds";
 import type {
   BondsCatalogFile,
   DailyMarketSnapshot,
@@ -95,7 +95,7 @@ export async function GET(req: Request) {
       timeoutMs: PROVIDER_BUDGET_MS,
     }),
     Promise.allSettled([
-      fetchData912Rows("https://data912.com/live/arg_stocks", DATA912_OPTIONS),
+      fetchData912Rows(DATA912_EQUITY_URL.stock, DATA912_OPTIONS),
       fetch("https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais/ultimo", {
         cache: "no-store",
         signal: AbortSignal.timeout(5000),

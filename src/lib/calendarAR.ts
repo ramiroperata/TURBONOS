@@ -580,29 +580,59 @@ export function marketCloseMinutesAR(isoDate: string): number | null {
 }
 
 /**
+ * Acciones, CEDEARs y opciones a 24 hs cierran una hora después que la renta fija desde el 2/11/2026
+ * (BYMA, Comunicado 19031). Su contado inmediato sigue hasta las 17:00.
+ */
+export const EQUITY_CLOSE_MINUTES_AR = 18 * 60;
+const EQUITY_LATE_CLOSE_SINCE = "2026-11-02";
+
+/** Minuto en que cierra ese día la rueda de acciones y CEDEARs a 24 hs. null si no se negocia. */
+export function equityCloseMinutesAR(isoDate: string): number | null {
+  const close = marketCloseMinutesAR(isoDate);
+  // Un cierre temprano, como el del 24/12, es el mismo para todos.
+  if (close === null || close < MARKET_CLOSE_MINUTES_AR || isoDate < EQUITY_LATE_CLOSE_SINCE) return close;
+  return EQUITY_CLOSE_MINUTES_AR;
+}
+
+type CloseOf = (isoDate: string) => number | null;
+
+/** Qué parte de la rueda pasó, de 0 a 1. null con el mercado cerrado. */
+function openSessionShare(now: Date, closeOf: CloseOf): number | null {
+  const ba = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+  const close = closeOf(ba.toISOString().slice(0, 10));
+  const minutes = ba.getUTCHours() * 60 + ba.getUTCMinutes();
+  if (close === null || minutes < MARKET_OPEN_MINUTES_AR || minutes >= close) return null;
+  return (minutes - MARKET_OPEN_MINUTES_AR) / (close - MARKET_OPEN_MINUTES_AR);
+}
+
+/**
  * Estado de la rueda en Buenos Aires (UTC−3, sin horario de verano): abierta los días de
  * negociación desde las 10:30 y hasta las 17:00, o antes si BYMA cierra temprano.
- * Pura: el llamador pasa `now`.
+ * Pura: el llamador pasa `now`. Es la de renta fija; para acciones y CEDEARs va `getEquitySessionAR`.
  */
 export function getMarketSessionAR(now: Date): MarketSessionAR {
-  const ba = new Date(now.getTime() - 3 * 60 * 60 * 1000);
-  const close = marketCloseMinutesAR(ba.toISOString().slice(0, 10));
-  const minutes = ba.getUTCHours() * 60 + ba.getUTCMinutes();
-  return close !== null && minutes >= MARKET_OPEN_MINUTES_AR && minutes < close ? "OPEN" : "CLOSED";
+  return openSessionShare(now, marketCloseMinutesAR) === null ? "CLOSED" : "OPEN";
+}
+
+/** Estado de la rueda de acciones y CEDEARs a 24 hs: abre con la de renta fija y cierra a las 18:00. */
+export function getEquitySessionAR(now: Date): MarketSessionAR {
+  return openSessionShare(now, equityCloseMinutesAR) === null ? "CLOSED" : "OPEN";
 }
 
 /** Qué parte de la rueda pasó, de 0 a 1. Con el mercado cerrado es 1: los precios son de una rueda completa. */
 export function getSessionElapsedAR(now: Date): number {
-  const ba = new Date(now.getTime() - 3 * 60 * 60 * 1000);
-  const close = marketCloseMinutesAR(ba.toISOString().slice(0, 10));
-  if (close === null || getMarketSessionAR(now) === "CLOSED") return 1;
-  return (ba.getUTCHours() * 60 + ba.getUTCMinutes() - MARKET_OPEN_MINUTES_AR) / (close - MARKET_OPEN_MINUTES_AR);
+  return openSessionShare(now, marketCloseMinutesAR) ?? 1;
+}
+
+/** Lo mismo que `getSessionElapsedAR`, para acciones y CEDEARs. */
+export function getEquitySessionElapsedAR(now: Date): number {
+  return openSessionShare(now, equityCloseMinutesAR) ?? 1;
 }
 
 /**
  * Rueda a la que corresponden los últimos precios: hoy desde que abre; antes, la anterior.
  * Es la fecha de valuación: con la de hoy, el cierre de ayer se descontaría desde el T+1 de hoy
- * y las tasas cortas darían de más hasta la apertura.
+ * y las tasas cortas darían de más hasta la apertura. Vale también para acciones y CEDEARs, que abren a la misma hora.
  */
 export function getLatestSessionISO(now: Date): string {
   const ba = new Date(now.getTime() - 3 * 60 * 60 * 1000);

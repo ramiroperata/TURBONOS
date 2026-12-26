@@ -18,6 +18,11 @@ const DATA912_ENDPOINTS = [
   { url: "https://data912.com/live/arg_notes", feed: "arg_notes" as const },
 ] as const;
 
+export const DATA912_EQUITY_URL = {
+  stock: "https://data912.com/live/arg_stocks",
+  cedear: "https://data912.com/live/arg_cedears",
+} as const;
+
 const BYMA_ENDPOINTS = [
   "https://open.bymadata.com.ar/vanoms-be-core/rest/api/bymadata/free/public-bonds",
   "https://open.bymadata.com.ar/vanoms-be-core/rest/api/bymadata/free/lebacs",

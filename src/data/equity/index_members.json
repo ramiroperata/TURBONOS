@@ -1,0 +1,30 @@
+{
+  "_metadata": {
+    "description": "Composición de los índices de acciones de BYMA, con la fecha en que rige cada una.",
+    "rules": [
+      "El MSCI Merval reemplazó al S&P Merval el 19/10/2026, con base 100.000 al 16/10/2026. Son dos índices distintos: no se empalman.",
+      "MSCI lo revisa en febrero, mayo, agosto y noviembre. Al cambiar, se cierra el período (to) y se agrega otro.",
+      "Las que cotizan y no están en el índice vigente van al Panel General."
+    ],
+    "pending": "Había un rebalanceo previsto para diciembre de 2026 y la prensa no informó cambios: falta confirmarlo con BYMA o MSCI.",
+    "asOf": "2026-12-26"
+  },
+  "indices": [
+    {
+      "id": "msci-merval",
+      "name": "MSCI Merval",
+      "periods": [
+        {
+          "from": "2026-10-19",
+          "to": null,
+          "members": ["ALUA", "BBAR", "BMA", "BYMA", "CEPU", "CRES", "ECOG", "EDN", "GGAL", "LOMA", "METR", "PAMP", "SUPV", "TGNO4", "TGSU2", "TRAN", "TXAR", "VALO", "YPFD"],
+          "source": {
+            "name": "El Cronista, 20/10/2026",
+            "url": "https://www.cronista.com/finanzas-mercados/debuto-el-indice-msci-merval-y-puede-llegar-a-venir-un-etf-de-bonos-en-dolares/",
+            "asOf": "2026-10-20"
+          }
+        }
+      ]
+    }
+  ]
+}

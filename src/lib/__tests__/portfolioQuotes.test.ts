@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { buildQuotesPayload, fundCurrency, matchFund, parseAssetQuotes, parseFundRows, pesoSymbols } from "@/lib/portfolio/quotes";
+import {
+  buildQuotesPayload,
+  fundCurrency,
+  groupSpecies,
+  matchFund,
+  normalizeEquityRows,
+  parseAssetQuotes,
+  parseFundRows,
+  pesoSymbols,
+} from "@/lib/portfolio/quotes";
 
 const row = (symbol: string, c: number, v = 10, pct_change = 1) => ({ symbol, c, v, pct_change, px_bid: c * 0.99, px_ask: 0 });
 
@@ -35,6 +44,47 @@ describe("pesoSymbols", () => {
     const quotes = parseAssetQuotes([row("GGAL", 5605, 0, -0.53), row("INTR", 284, 0, 2.53)], "stock");
     expect(quotes.GGAL).toMatchObject({ last: 5605, pctChange: -0.53, volume: null });
     expect(quotes.INTR).toMatchObject({ last: 284, pctChange: 2.53, volume: null });
+  });
+});
+
+describe("especies D y C de cada papel", () => {
+  // Símbolos y últimos de Data912 del 24/12/2026.
+  const rows = [
+    row("AAPL", 30_000), row("AAPLD", 18), row("AAPLC", 17),
+    row("BA", 11_830), row("BAD", 7.02), row("BAC", 6.73),
+    row("BA.C", 20_880), row("BA.CD", 12.68), row("BA.CC", 11.83),
+    row("BBD", 4420), row("BBDD", 2.66), row("BBDC", 2.5), row("BBDC3", 4235), row("BBDCD", 2.75),
+    row("GOOGL", 8900), row("GOGLD", 5.38), row("GOGLC", 5.08),
+    row("NATU3", 1321), row("NAT3D", 0.967), row("PETR3", 14_810), row("PETRD", 8.81), row("CARC", 17),
+  ];
+  const pairs = (list: typeof rows) =>
+    Object.fromEntries(Object.entries(groupSpecies(normalizeEquityRows(list, "OPEN"))).map(([s, p]) => [s, [p.mep?.ticker ?? null, p.ccl?.ticker ?? null]]));
+
+  it("cada especie va con su papel, aunque BYMA abrevie el símbolo", () => {
+    expect(pairs(rows)).toEqual({
+      AAPL: ["AAPLD", "AAPLC"],
+      BA: ["BAD", "BAC"],
+      "BA.C": ["BA.CD", "BA.CC"],
+      BBD: ["BBDD", "BBDC"],
+      BBDC3: ["BBDCD", null],
+      GOOGL: ["GOGLD", "GOGLC"],
+      NATU3: ["NAT3D", null],
+      PETR3: ["PETRD", null],
+      CARC: [null, null],
+    });
+  });
+
+  it("no depende del orden de la lista", () => {
+    expect(pairs([...rows].reverse())).toEqual(pairs(rows));
+  });
+
+  it("con volumen en la lista, un papel sin operaciones tiene 0; con la lista borrada, no se sabe", () => {
+    const raw = (symbol: string, c: number, v: number) => ({ symbol, c, v, q_op: 7, pct_change: 1, px_bid: c, px_ask: c * 1.01, q_bid: 5, q_ask: 6 });
+    const open = groupSpecies(normalizeEquityRows([raw("GGAL", 5605, 100), raw("GGALD", 3.4, 0)], "OPEN")).GGAL;
+    expect(open.ars).toMatchObject({ volume: 100, operationsCount: 7, pctChange: 1, bidSize: 5, askSize: 6 });
+    expect(open.mep).toMatchObject({ ticker: "GGALD", bid: 3.4, volume: 0, operationsCount: 0, pctChange: null });
+    const cleared = groupSpecies(normalizeEquityRows([raw("GGAL", 5605, 0), raw("GGALD", 3.4, 0)], "CLOSED")).GGAL;
+    expect(cleared.ars).toMatchObject({ last: 5605, volume: null, operationsCount: null, pctChange: 1 });
   });
 });
 
