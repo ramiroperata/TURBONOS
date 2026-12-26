@@ -98,10 +98,12 @@ export interface IssuerCredit {
   latest: IssuerCreditPoint | null;
 }
 
-const isAdjusted = ({ inflationAdjusted }: CreditIssuer, closeISO: string) =>
+/** Si el balance de ese cierre está en moneda homogénea (NIC 29). */
+export const isInflationAdjusted = ({ inflationAdjusted }: Pick<CreditIssuer, "inflationAdjusted">, closeISO: string) =>
   typeof inflationAdjusted === "boolean" ? inflationAdjusted : closeISO <= inflationAdjusted.untilISO;
 
-const yearBefore = (iso: string) => {
+/** El mismo cierre, un año antes. */
+export const yearBefore = (iso: string) => {
   const [year, month] = iso.split("-").map(Number);
   return new Date(Date.UTC(year - 1, month, 0)).toISOString().slice(0, 10);
 };
@@ -113,28 +115,34 @@ export function previousYearEnd(closeISO: string, fiscalYearEndMonth: number): s
   return new Date(Date.UTC(endYear, fiscalYearEndMonth, 0)).toISOString().slice(0, 10);
 }
 
-/** Resultado de los últimos 12 meses, en millones de dólares; null si falta algún balance con la misma base. */
-export function trailingTwelveMonths(
-  key: FlowKey,
-  filing: IssuerFiling,
-  byClose: ReadonlyMap<string, IssuerFiling>,
-  issuer: CreditIssuer,
+/** Lo que hace falta de un balance para sumar 12 meses. */
+export type FlowFiling = Pick<IssuerFiling, "closeISO" | "basis" | "fxClose" | "fxAverage">;
+
+/**
+ * Resultado de los últimos 12 meses, en millones de dólares; null si falta algún balance con la misma base.
+ * Es la única cuenta de 12 meses de la app: la usan las ONs y las acciones, cada una con el rubro que le toca.
+ */
+export function trailingTwelveMonths<F extends FlowFiling>(
+  flow: (filing: F) => number | null,
+  filing: F,
+  byClose: ReadonlyMap<string, F>,
+  issuer: Pick<CreditIssuer, "fiscalYearEndMonth" | "inflationAdjusted">,
   ipc: Readonly<Record<string, number>>
 ): number | null {
-  const current = filing[key];
+  const current = flow(filing);
   if (current === null) return null;
-  const adjusted = isAdjusted(issuer, filing.closeISO);
+  const adjusted = isInflationAdjusted(issuer, filing.closeISO);
   const currentUsd = current / (adjusted ? filing.fxClose : filing.fxAverage);
   if (Number(filing.closeISO.slice(5, 7)) === issuer.fiscalYearEndMonth) return currentUsd;
 
   const year = byClose.get(previousYearEnd(filing.closeISO, issuer.fiscalYearEndMonth));
   const same = byClose.get(yearBefore(filing.closeISO));
   if (!year || !same || year.basis !== filing.basis || same.basis !== filing.basis) return null;
-  const yearValue = year[key];
-  const sameValue = same[key];
+  const yearValue = flow(year);
+  const sameValue = flow(same);
   if (yearValue === null || sameValue === null) return null;
 
-  if (!isAdjusted(issuer, year.closeISO)) return currentUsd + yearValue / year.fxAverage - sameValue / same.fxAverage;
+  if (!isInflationAdjusted(issuer, year.closeISO)) return currentUsd + yearValue / year.fxAverage - sameValue / same.fxAverage;
   const index = (iso: string) => ipc[iso.slice(0, 7)];
   const toYearEnd = index(year.closeISO) / index(same.closeISO);
   if (!Number.isFinite(toYearEnd)) return null;
@@ -154,7 +162,7 @@ export function buildIssuerCredit(issuer: CreditIssuer, filings: readonly Issuer
     .map((filing): IssuerCreditPoint => {
       const usd = (value: number | null) => (value === null ? null : value / filing.fxClose);
       const flows = Object.fromEntries(
-        FLOWS.map((key) => [key, trailingTwelveMonths(key, filing, byClose, issuer, ipc)])
+        FLOWS.map((key) => [key, trailingTwelveMonths((f: IssuerFiling) => f[key], filing, byClose, issuer, ipc)])
       ) as Record<FlowKey, number | null>;
       const debt = issuer.isBank || filing.debtShort === null || filing.debtLong === null ? null : usd(filing.debtShort + filing.debtLong);
       const cash = usd(filing.cash);
