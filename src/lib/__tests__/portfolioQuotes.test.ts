@@ -30,6 +30,12 @@ describe("pesoSymbols", () => {
     expect(quotes.GGAL).toMatchObject({ last: 5605, ask: null, pctChange: 1, assetClass: "stock", currency: "ARS" });
     expect(quotes.LONG).toMatchObject({ last: 16.35, pctChange: null, volume: 0 });
   });
+
+  it("con el mercado cerrado la fuente borra el volumen de todos: no se sabe cuál operó", () => {
+    const quotes = parseAssetQuotes([row("GGAL", 5605, 0, -0.53), row("INTR", 284, 0, 2.53)], "stock");
+    expect(quotes.GGAL).toMatchObject({ last: 5605, pctChange: -0.53, volume: null });
+    expect(quotes.INTR).toMatchObject({ last: 284, pctChange: 2.53, volume: null });
+  });
 });
 
 describe("fondos", () => {

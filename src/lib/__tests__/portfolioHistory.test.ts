@@ -184,6 +184,7 @@ describe("buildHistoryPayload", () => {
           closes: [{ date: "2026-07-07", close: 80 }],
           payments: [],
           adjustments: [{ key: "stocks:YPFD", date: "2020-01-02", factor: 0.5 }],
+          lastTrade: { date: "2026-07-07", volume: 1_000 },
         },
       },
       fx: [{ date: "2026-07-08", mep: 1500.1234, ccl: null }],
@@ -193,6 +194,7 @@ describe("buildHistoryPayload", () => {
     expect(payload.prices["bonds:AL30D"]).toEqual([64.4, 55.96, null, 56]);
     expect(payload.fx.mep).toEqual([null, 1500.12, null, null]);
     expect(payload.missing).toEqual(["cedears:NADA"]);
+    expect(payload.lastTrades).toEqual({ "stocks:YPFD": { date: "2026-07-07", volume: 1_000 } });
     // Un split anterior a la ventana igual va: hace falta para una compra vieja.
     expect(payload.adjustments).toHaveLength(1);
     const returns = nativeReturns(buildReturnPanel(payload), "bonds:AL30D");

@@ -14,6 +14,7 @@ import type {
   BookMove,
   FeedKey,
   FundQuote,
+  LastTrade,
   PortfolioAssets,
   PortfolioBook,
   PriceAdjustment,
@@ -21,6 +22,7 @@ import type {
 import type {
   BondValuation,
   CalculatorSpecies,
+  HistoricalPoint,
   LiveFxSnapshot,
   MarketQuote,
   PortfolioLedgerAnalytics,
@@ -78,6 +80,31 @@ function dayMove(p: {
   };
 }
 
+export interface SessionVolumes {
+  /** Pesos de cada bono, con todas sus especies, por ticker del catálogo. */
+  bondsArs: Readonly<Record<string, number>>;
+  /** Nominales de cada acción y CEDEAR. */
+  assets: Readonly<Partial<Record<FeedKey, number>>>;
+}
+
+/** Lo operado en una rueda según lo guardado. Lo de otra fecha no cuenta. */
+export function sessionVolumes(
+  dateISO: string,
+  bondSeries: Readonly<Record<string, readonly HistoricalPoint[]>>,
+  lastTrades: Readonly<Record<string, LastTrade>>
+): SessionVolumes {
+  const bondsArs: Record<string, number> = {};
+  for (const [ticker, series] of Object.entries(bondSeries)) {
+    const volumeArsM = series.findLast((p) => p.date === dateISO && p.isReal !== false)?.volumeArsM ?? 0;
+    if (volumeArsM > 0) bondsArs[ticker] = volumeArsM * 1_000_000;
+  }
+  const assets: Partial<Record<FeedKey, number>> = {};
+  for (const [key, { date, volume }] of Object.entries(lastTrades)) {
+    if (date === dateISO) assets[key as FeedKey] = volume;
+  }
+  return { bondsArs, assets };
+}
+
 export interface BookInput {
   ledger: PortfolioLedgerAnalytics;
   /** Operaciones de bonos y ONs, las mismas que entraron en `ledger`. */
@@ -90,6 +117,8 @@ export interface BookInput {
   assetQuotes: Record<string, AssetQuote>;
   /** Por el nombre del fondo en la cartera. */
   funds: Record<string, FundQuote>;
+  /** Lo operado en la rueda de `dateISO`, para cuando la cotización ya no lo trae. */
+  sessionVolumes?: SessionVolumes;
   /** Splits, de la historia de precios. */
   adjustments?: readonly PriceAdjustment[];
   liveFx: LiveFxSnapshot;
@@ -151,7 +180,7 @@ function bondHoldings(input: BookInput): BookHolding[] {
         maturityDate: rated.putHorizon?.date ?? v.bond.maturityDate,
         yieldPct: h.nativeYieldPct,
         yieldLabel: h.nativeYieldLabel,
-        tradedArs: volumes[ticker] !== undefined ? volumes[ticker] * 1_000_000 : null,
+        tradedArs: volumes[ticker] !== undefined ? volumes[ticker] * 1_000_000 : (input.sessionVolumes?.bondsArs[ticker] ?? null),
         feedKey: `bonds:${feedTicker}`,
         fromTrades: h.isFromTrades,
         positionId: h.isFromTrades ? null : h.position.id,
@@ -179,14 +208,16 @@ function assetHolding(lot: AssetLot, input: BookInput, mep: number): BookHolding
     const pesosPrice = refPrice(pesos);
     // La especie en pesos es la que más opera: en dólares se muestra al MEP, sin depender de la D.
     price = pesosPrice === null ? null : isUsd ? pesosPrice / mep : pesosPrice;
-    const own = pesos?.pctChange ?? null;
+    // Sin volumen en la cotización, la variación es de esta rueda solo si la historia dice que operó.
+    const volume = pesos?.volume ?? input.sessionVolumes?.assets[feedKey] ?? 0;
+    const own = volume > 0 ? (pesos?.pctChange ?? null) : null;
     pct =
       own === null || !isUsd
         ? own
         : liveFx.mepPctChange === null
           ? null
           : ((1 + own / 100) / (1 + liveFx.mepPctChange / 100) - 1) * 100;
-    if (pesos?.volume && pesosPrice !== null) tradedArs = pesos.volume * pesosPrice;
+    if (volume > 0 && pesosPrice !== null) tradedArs = volume * pesosPrice;
   } else if (lot.assetClass === "fci" && funds[lot.symbol]) {
     const fund = funds[lot.symbol];
     price = fund.currency === lot.currency ? fund.price : isUsd ? fund.price / mep : fund.price * mep;

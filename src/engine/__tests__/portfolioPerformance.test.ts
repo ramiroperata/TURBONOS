@@ -46,6 +46,7 @@ function history(p: Partial<Omit<PortfolioHistoryResponse, "fx">> & { dates: str
     missing: [],
     cer: flat(700),
     rates: { plazoFijo: flat(30), tamar: flat(35) },
+    lastTrades: {},
     ...p,
     fx: { mep: p.mep ?? flat(1500), ccl: p.ccl ?? flat(1500), official: p.official ?? flat(1450) },
   };

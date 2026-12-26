@@ -2022,6 +2022,7 @@ export function TurbonosApp({
               rem={effectiveRem}
               globalScenario={globalScenario}
               rofexData={rofexData}
+              bondHistory={historyData?.seriesByTicker ?? NO_BOND_HISTORY}
               onUpsertPosition={handleUpsertPosition}
               onRemovePosition={handleRemovePosition}
               onAddTrade={handleAddPortfolioTrade}
