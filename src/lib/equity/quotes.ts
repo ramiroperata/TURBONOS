@@ -15,6 +15,7 @@ export type EquityClass = keyof typeof DATA912_EQUITY_URL;
  *   misma fuente y se pueden comparar entre ruedas.
  */
 export function equityProviders(assetClass: EquityClass, mode: "LIVE" | "CAPTURE", options: FeedFetchOptions, now: Date = new Date()): PriceProvider[] {
+  const session = getEquitySessionAR(now);
   return [
     {
       source: "IOL",
@@ -25,9 +26,14 @@ export function equityProviders(assetClass: EquityClass, mode: "LIVE" | "CAPTURE
     {
       source: "DATA912",
       enabled: true,
-      fetchQuotes: async (signal) => ({
-        quotes: normalizeEquityRows(await fetchData912Rows(DATA912_EQUITY_URL[assetClass], options, signal), getEquitySessionAR(now)),
-      }),
+      fetchQuotes: async (signal) => {
+        const quotes = normalizeEquityRows(await fetchData912Rows(DATA912_EQUITY_URL[assetClass], options, signal), session);
+        // Las muestras empiezan una hora y media después de la apertura: a esa altura alguien operó.
+        if (mode === "CAPTURE" && session === "OPEN" && Object.values(quotes).every((q) => q.volume === null)) {
+          throw new Error("la lista no trae operaciones con la rueda abierta");
+        }
+        return { quotes };
+      },
     },
   ];
 }
