@@ -2,6 +2,7 @@ import { convertCurrency } from "@/engine/portfolio/unifiedLedger";
 import { sumLines } from "@/engine/portfolio/cashLedger";
 import { buildReversalEvents, resolveActiveEvents, resolveSettlementDate } from "@/engine/portfolio/events";
 import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
+import { PROVINCIAL_SUBTYPE } from "@/lib/provincialBonds";
 import {
   EMPTY_ASSETS,
   type AssetClass,
@@ -76,19 +77,20 @@ export function makeBondInstrument(ticker: string, species: CalculatorSpecies, c
   const isCorporate = !bond || bond.subType === CORPORATE_SUBTYPE;
   const own = species === "ccl" ? bond?.tickerCCL : species === "mep" ? bond?.tickerMEP : ticker;
   const symbol = (paysUsd ? own : undefined) ?? ticker;
+  const isProvincial = bond?.subType === PROVINCIAL_SUBTYPE;
   const prefix = isCorporate ? "ON" : "BONO";
   const quoteCurrency: CashCurrency = !paysUsd || species === "ars" ? "ARS" : species === "ccl" ? "USD_CCL" : "USD_MEP";
   return {
     // Sin ticker propio, dos especies en dólares no pueden compartir el identificador: valen distinto.
     instrumentId: `${prefix}:${symbol}${paysUsd && species !== "ars" && !own ? `:${species}` : ""}`,
     underlyingId: `${prefix}:${ticker}`,
-    assetKind: isCorporate ? "on" : "bond",
+    assetKind: isCorporate ? "on" : isProvincial ? "provincial" : "bond",
     symbol,
     species,
     quoteCurrency,
     paymentCurrency: !paysUsd ? "ARS" : species === "ccl" ? "USD_CCL" : "USD_MEP",
     economicExposure: bondEconomicExposure(bond, species),
-    catalogSource: isCorporate ? "corporate_catalog" : "bonds_catalog",
+    catalogSource: isCorporate ? "corporate_catalog" : isProvincial ? "provinciales_catalog" : "bonds_catalog",
   };
 }
 

@@ -69,6 +69,8 @@ interface FamilyMonitorViewProps {
   analytics: CrossCurveAnalytics;
   quotes: Record<string, MarketQuote>;
   provinciales: ProvincialBondItem[];
+  /** Solo los que tienen flujos cargados: el resto va sin TIR. */
+  provincialValuations: BondValuation[];
   usdPriceBasis: UsdPriceBasis;
   usdYieldConvention: UsdYieldConvention;
   arsYieldMetric: ArsYieldMetric;
@@ -143,6 +145,7 @@ export function FamilyMonitorView({
   analytics,
   quotes,
   provinciales,
+  provincialValuations,
   usdPriceBasis,
   usdYieldConvention,
   arsYieldMetric,
@@ -199,7 +202,8 @@ export function FamilyMonitorView({
           quote?.bid && quote?.ask && quote.ask > 0
             ? ((quote.ask - quote.bid) / quote.ask) * 100
             : null;
-        return { item, displayTicker, currency, quote, price, volMoney, spreadPct };
+        const valuation = provincialValuations.find((v) => v.bond.ticker === item.ticker) ?? null;
+        return { item, valuation, displayTicker, currency, quote, price, volMoney, spreadPct };
       })
       .sort((a, b) => (b.volMoney ?? 0) - (a.volMoney ?? 0));
 
@@ -243,6 +247,8 @@ export function FamilyMonitorView({
                 <th className="px-2 py-2.5 text-right">Bid</th>
                 <th className="px-2 py-2.5 text-right">Ask</th>
                 <th className="px-2 py-2.5 text-right">Spread</th>
+                <th className="px-2 py-2.5 text-right">{usdYieldLabel(usdYieldConvention)}</th>
+                <th className="px-2 py-2.5 text-right">Duration</th>
                 <th className="py-2.5 pl-2 pr-5 text-right">Operado</th>
               </tr>
             </thead>
@@ -280,6 +286,12 @@ export function FamilyMonitorView({
                   </td>
                   <td className="px-2 py-2.5 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                     {row.spreadPct !== null ? formatPct(row.spreadPct, 2) : "—"}
+                  </td>
+                  <td className="px-2 py-2.5 text-right font-mono tabular-nums text-[var(--ink-primary)]">
+                    {row.valuation ? formatPct(displayYieldForBond(row.valuation, usdYieldConvention, arsYieldMetric).value, 2) : <span className="font-sans text-[var(--ink-muted)]">sin dato</span>}
+                  </td>
+                  <td className="px-2 py-2.5 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
+                    {row.valuation && row.valuation.impliedTEA !== null ? formatNumberAR(row.valuation.modifiedDuration, 1) : "—"}
                   </td>
                   <td className="py-2.5 pl-2 pr-5 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                     {row.volMoney !== null

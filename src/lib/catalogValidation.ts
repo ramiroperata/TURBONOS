@@ -185,6 +185,32 @@ export function validateProvincialEntry(p: ProvincialBondItem): string[] {
   if (p.currency !== "ARS" && p.currency !== "USD") errors.push(`${t}: moneda inválida.`);
   // PR17 (Consolidación Río Negro) no trae vencimiento en el catálogo: no se inventa.
   if (p.maturityDate !== undefined && !isValidIsoDate(p.maturityDate)) errors.push(`${t}: vencimiento inválido.`);
+  if (p.termsSource && (!p.termsSource.label || !isHttpsUrl(p.termsSource.url))) errors.push(`${t}: fuente de las condiciones inválida.`);
+  if (p.cashflows) errors.push(...provincialScheduleErrors(p, p.cashflows));
+  return errors;
+}
+
+/** Con flujos hacen falta la fuente, la tasa de cada período y que las cuotas cierren en cero al vencimiento. */
+function provincialScheduleErrors(p: ProvincialBondItem, flows: BaseCashFlow[]): string[] {
+  const t = p.ticker;
+  const steps = p.couponSteps ?? [];
+  if (!p.termsSource || !p.maturityDate || steps.length === 0) return [`${t}: con flujos faltan la fuente, el vencimiento o la tasa.`];
+  const errors: string[] = [];
+  if (flows.at(-1)?.date !== p.maturityDate) errors.push(`${t}: el último flujo no es el del vencimiento.`);
+  let residual = flows[0]?.residualBefore ?? 0;
+  flows.forEach((f, i) => {
+    const previous = flows[i - 1]?.date;
+    if (!isValidIsoDate(f.date) || (previous !== undefined && f.date <= previous)) errors.push(`${t}: fecha de flujo inválida o desordenada (${f.date}).`);
+    if (f.residualBefore === undefined || Math.abs(f.residualBefore - residual) > 0.001) errors.push(`${t}: residualBefore del ${f.date} no coincide con las cuotas.`);
+    const step = previous === undefined ? undefined : steps.findLast((s) => s.from <= previous);
+    if (step && previous !== undefined) {
+      const expected = residual * (step.tnaPct / 100) * accrualFraction(p.dayCount ?? "30/360", previous, f.date);
+      if (Math.abs((f.interest ?? 0) - expected) > 0.001) errors.push(`${t}: el interés del ${f.date} no sale de la tasa cargada.`);
+    }
+    if (f.amount === undefined || Math.abs((f.interest ?? 0) + (f.amortization ?? 0) - f.amount) > 1e-6) errors.push(`${t}: el total del ${f.date} no es interés más capital.`);
+    residual -= f.amortization ?? 0;
+  });
+  if (Math.abs(residual) > 0.001) errors.push(`${t}: al vencimiento queda capital sin pagar.`);
   return errors;
 }
 

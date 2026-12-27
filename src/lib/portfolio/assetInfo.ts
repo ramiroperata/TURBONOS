@@ -75,7 +75,7 @@ const PROVINCIALS = new Map<string, ProvincialInfo>(
   })
 );
 
-/** Los bonos provinciales no están en el libro de bonos: llegan como "otros" desde un archivo importado. */
+/** Sirve para los que tienen flujos cargados, que entran como bonos, y para el resto, que llega como "otros" desde un archivo importado. */
 export const provincialInfo = (symbol: string): ProvincialInfo | null => PROVINCIALS.get(symbol) ?? null;
 
 export const ASSET_INFO_NOTE = "Sectores: clasificación propia de TURBONOS según la actividad principal de cada empresa.";
