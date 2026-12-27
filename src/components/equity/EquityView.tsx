@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { buildEquityRows } from "@/engine/equity/equityRows";
 import { getEquitySessionAR, getEquitySessionElapsedAR, getLatestSessionISO } from "@/lib/calendarAR";
 import { STOCKS_WITH_ADR } from "@/lib/equity/catalog";
@@ -69,6 +69,15 @@ export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx,
   const currency = parseEquityCurrency(rawCurrency);
   const [filters, setFilters] = useState<Record<EquityList, PanelFilters>>(INITIAL_FILTERS);
   const [comparables, setComparables] = useState<ComparablesPrefs>(INITIAL_COMPARABLES);
+  /** Se vino a comparar desde su ficha: falta mostrar su fila. */
+  const [comparedSymbol, setComparedSymbol] = useState<string | null>(null);
+  const clearCompared = useCallback(() => setComparedSymbol(null), []);
+  const compare = () => {
+    setComparedSymbol(symbol);
+    // Con otro sector elegido, su fila no estaría.
+    setComparables((prefs) => ({ ...prefs, sector: null }));
+    onChangeSection("fundamentales");
+  };
   const hasReturns = section === "panel" || section === "cedears";
 
   const openList: EquityList = symbol !== null && (sectionOfSymbol(symbol) ?? section) === "cedears" ? "cedears" : "stocks";
@@ -144,6 +153,8 @@ export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx,
               prefs={comparables}
               onChangePrefs={setComparables}
               openSymbol={symbol}
+              comparedSymbol={comparedSymbol}
+              onFound={clearCompared}
               onOpen={onOpenSymbol}
             />
           ) : (
@@ -176,7 +187,7 @@ export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx,
           session={session}
           bonds={bonds}
           onOpenInsiders={() => onChangeSection("insiders")}
-          onOpenComparables={() => onChangeSection("fundamentales")}
+          onOpenComparables={compare}
           detail={detail}
           onClose={() => onOpenSymbol(null)}
         />

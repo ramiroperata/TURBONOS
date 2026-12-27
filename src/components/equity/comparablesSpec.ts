@@ -1,6 +1,7 @@
 import {
   CHANGED_BASE,
   NO_CCL,
+  NO_YEAR_BEFORE,
   type ComparableGroup,
   type ComparableMetric,
   type ComparableRow,
@@ -118,6 +119,12 @@ export const COMPARABLE_TABLES: readonly ComparableTableSpec[] = [
 
 export const tableOf = (group: ComparableGroup) => COMPARABLE_TABLES.find((t) => t.group === group)!;
 
+/** En el celular se ve una vista por vez: si la columna que ordena queda oculta, ordena la primera de las que se ven. */
+export function sortForView({ columns }: ComparableTableSpec, view: ComparableView, sort: ComparableSort): ComparableSort {
+  const shown = columns.filter((c) => c.view === view);
+  return sort.key === "symbol" || shown.some((c) => c.key === sort.key) ? sort : { key: shown[0].key, desc: true };
+}
+
 /** Lo que se eligió en la sección. Vive arriba para no perderse al pasar de una a otra. */
 export interface ComparablesPrefs {
   sector: string | null;
@@ -199,6 +206,7 @@ const SHORT_WHY = new Map<string, string>([
   [MULTIPLE_GAPS.participaciones, "no aplica"],
   [MULTIPLE_GAPS["empresa-negativo"], "negativo"],
   [CHANGED_BASE, "pasó a US$"],
+  [NO_YEAR_BEFORE, "falta balance"],
 ]);
 
 /** La causa en dos palabras, para la celda. El motivo entero va en el título. */
@@ -209,6 +217,10 @@ export function shortWhy(why: string, key: ComparableMetric, { structure }: Comp
   if (key !== "marketCap") return "—";
   return structure.price === null ? "sin precio" : why === NO_CCL || structure.base === "USD" ? "sin CCL" : undefined;
 }
+
+/** El signo y la unidad de un importe no se separan del número al cambiar de renglón. */
+export const keepAmounts = (text: string): string =>
+  text.replace(/\$ (?=\d)/g, () => `$${NBSP}`).replace(/(?<=\d) (?=(?:M|billones|millones)\b)/g, NBSP);
 
 type Part = readonly [name: string, millions: number | null | undefined];
 

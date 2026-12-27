@@ -44,6 +44,7 @@ export function Missing({ text = "sin dato", why }: { text?: string; why: string
   return (
     <span title={why} className="whitespace-nowrap font-sans text-[0.6875rem] font-normal text-[var(--ink-secondary)]">
       {text}
+      <span className="sr-only">. {why}</span>
     </span>
   );
 }

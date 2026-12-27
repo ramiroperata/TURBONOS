@@ -31,7 +31,7 @@ export const COMPARABILITY_NOTES: Readonly<Record<string, ComparabilityNote>> = 
     closeISO,
   },
   EDN: {
-    text: "La deuda no incluye $ 387.027 M que le debe a CAMMESA en cuotas. Tiene pendiente la compra del 70% de Metrogas por US$ 780 M, de los que ya pagó 78.",
+    text: "La deuda no incluye $ 387.027 M que le debe a CAMMESA en cuotas. Tiene pendiente la compra del 70% de Metrogas por US$ 780 M, de los que ya pagó 78. No hay con qué comparar sus ventas: el balance de septiembre de 2024 es individual y los siguientes, consolidados.",
     source: "Balance de septiembre de 2026, hojas 31 y 39",
     closeISO,
   },
@@ -51,12 +51,12 @@ export const COMPARABILITY_NOTES: Readonly<Record<string, ComparabilityNote>> = 
     closeISO,
   },
   MIRG: {
-    text: "Su resultado operativo incluye las diferencias de cambio: en nueve meses de 2026 fueron una ganancia de $ 161.308 M, sobre un resultado operativo de $ 155.015 M.",
+    text: "Su resultado operativo incluye las diferencias de cambio: en nueve meses de 2026 fueron una ganancia de $ 161.308 M, sobre un resultado operativo de $ 155.015 M. Va sin EBITDA: el que informó para 2025 no es coherente con su resultado operativo.",
     source: "Balance de septiembre de 2026, hojas 16 y 52",
     closeISO,
   },
   TECO2: {
-    text: "En nueve meses de 2026, la diferencia de cambio sobre su deuda le dejó $ 936.936 M antes de impuestos, más que todo el resultado de los accionistas. El EBITDA todavía cuenta los 6 millones de clientes móviles que le transfiere a Metrotel desde octubre.",
+    text: "En nueve meses de 2026, la diferencia de cambio sobre su deuda le dejó $ 936.936 M antes de impuestos, más que todo el resultado de los accionistas en esos meses. El EBITDA todavía cuenta los 6 millones de clientes móviles que le transfiere a Metrotel desde octubre.",
     source: "Balance de septiembre de 2026, hojas 7, 35 y 38",
     closeISO,
   },

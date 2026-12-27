@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   CartesianGrid,
   DefaultZIndexes,
@@ -145,6 +145,8 @@ export function ComparablesChart({
   onOpen: (symbol: string) => void;
 }) {
   const pair = COMPARABLE_PAIRS[pairId];
+  /** Con el dedo, el toque muestra los números y no abre la ficha, que los taparía: se abre desde la tabla. */
+  const [canHover] = useState(() => window.matchMedia("(hover: hover)").matches);
   const { points, outside, xAxis, yAxis } = useMemo(() => {
     const scope = rows.filter((r) => pair.group === null || r.group === pair.group);
     const known = scope.flatMap((row): ChartPoint[] => {
@@ -205,6 +207,7 @@ export function ComparablesChart({
                 {xAxis.domain[0] < 0 && <ReferenceLine x={0} stroke="var(--border-strong)" />}
                 <Tooltip
                   cursor={false}
+                  trigger={canHover ? "hover" : "click"}
                   isAnimationActive={false}
                   content={({ active, payload }) => {
                     const point = active ? (payload?.[0]?.payload as ChartPoint | undefined) : undefined;
@@ -235,7 +238,7 @@ export function ComparablesChart({
                   activeShape={(props: object) => <Mark {...props} points={points} pair={pair} grow={1.5} />}
                   onClick={(entry) => {
                     const { symbol } = (entry as { payload?: ChartPoint }).payload ?? {};
-                    if (symbol) onOpen(symbol);
+                    if (symbol && canHover) onOpen(symbol);
                   }}
                 />
               </ScatterChart>

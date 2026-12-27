@@ -41,10 +41,11 @@ export function EquitySectionTabs({
   );
 }
 
-function sessionText({ iso, isOpen }: EquitySession): string {
+function sessionText({ iso, isOpen }: EquitySession, hasPrices: boolean): string {
   const close = equityCloseMinutesAR(iso);
   if (isOpen) return close === null ? "Rueda abierta" : `Rueda abierta hasta las ${hourText(close)}`;
   const early = close !== null && close < MARKET_CLOSE_MINUTES_AR ? `, que fue a las ${hourText(close)}` : "";
+  if (!hasPrices) return `Mercado cerrado: la última rueda fue la del ${formatDateAR(iso)}`;
   return `Mercado cerrado: precios del cierre del ${formatDateAR(iso)}${early}`;
 }
 
@@ -78,7 +79,8 @@ export function EquityHeader({
   /** Lo que la sección agrega al estado de la rueda. */
   aside?: ReactNode;
 }) {
-  const { panel, panelStatus } = market;
+  const { panel, panelStatus, history } = market;
+  const hasPrices = panel !== null || history !== null || panelStatus !== "error";
   const issue =
     panel && panelStatus === "error" ? `No se pudieron actualizar los precios: son los de las ${clockAR(panel.updatedAt)}.` : (panel?.issue ?? null);
   return (
@@ -91,7 +93,7 @@ export function EquityHeader({
               aria-hidden
               className={`h-2 w-2 shrink-0 rounded-full ${session.isOpen ? "bg-[var(--signal-pos)]" : "bg-[var(--ink-muted)]"}`}
             />
-            {sessionText(session)}
+            {sessionText(session, hasPrices)}
           </p>
           <p className="mt-0.5 pl-4 text-xs leading-snug text-[var(--ink-secondary)]">{sourceText(market, todayISO)}</p>
         </div>

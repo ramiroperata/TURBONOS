@@ -89,13 +89,12 @@ export interface ComparableQuote {
 }
 
 export const NO_CCL = "Falta el dólar CCL.";
-const NO_YEAR_BEFORE = "Falta algún balance consolidado para comparar con un año antes.";
+export const NO_YEAR_BEFORE = "Falta algún balance consolidado para comparar con un año antes.";
 export const CHANGED_BASE = "La empresa pasó a llevar sus cuentas en dólares: no se compara con el año anterior, en pesos.";
 const NO_REVENUE = "Faltan las ventas de algún balance de los últimos 12 meses.";
 const NO_BCRA = "El BCRA no informa este dato.";
 
 const known = (value: number | null, why: string): MetricValue => (value === null ? { value: null, why } : { value, why: null });
-const fromMultiple = ({ value, gap }: Multiple): MetricValue => ({ value, why: gap && MULTIPLE_GAPS[gap] });
 
 /** Están los dos balances y el patrimonio promedio no es positivo: un ROE sobre eso no dice nada. */
 function returnsOnNothing(accounts: Fundamentals): boolean {
@@ -116,6 +115,9 @@ function compare(company: ComparableCompany, quote: ComparableQuote | undefined,
   const { multiples } = structure;
   const { evEbitda } = multiples;
   const banking = buildBankMetrics(accounts);
+  // Con precio, a la que lleva sus cuentas en dólares le falta solo el CCL: se dice eso.
+  const noCap = structure.base === "USD" && structure.price !== null && !(ccl !== null && ccl > 0) ? NO_CCL : MULTIPLE_GAPS["sin-capitalizacion"];
+  const fromMultiple = ({ value, gap }: Multiple): MetricValue => ({ value, why: gap && (gap === "sin-capitalizacion" ? noCap : MULTIPLE_GAPS[gap]) });
   // Los múltiplos ya están en una sola base. Los tamaños se pasan a dólares para poder ordenarlos juntos.
   const size = (millions: number | null, why: string): MetricValue =>
     millions === null ? { value: null, why } : structure.base === "USD" ? { value: millions, why: null } : known(ccl !== null && ccl > 0 ? millions / ccl : null, NO_CCL);
@@ -128,7 +130,7 @@ function compare(company: ComparableCompany, quote: ComparableQuote | undefined,
   // Una inmobiliaria tiene valor empresa, aunque no se divida por su EBITDA.
   const noEv = () => {
     if (!isOperating && model !== "inmobiliaria") return notApplicable.why!;
-    if (structure.marketCap === null) return MULTIPLE_GAPS["sin-capitalizacion"];
+    if (structure.marketCap === null) return noCap;
     return MULTIPLE_GAPS[latest.netDebt === null ? "sin-deuda" : latest.minorityInterest === null ? "sin-terceros" : "empresa-negativo"];
   };
   const noRoe = returnsOnNothing(accounts) ? MULTIPLE_GAPS["patrimonio-negativo"] : noPast;
@@ -143,7 +145,7 @@ function compare(company: ComparableCompany, quote: ComparableQuote | undefined,
     accounts,
     note: company.note,
     metrics: {
-      marketCap: size(structure.marketCap, MULTIPLE_GAPS["sin-capitalizacion"]),
+      marketCap: size(structure.marketCap, noCap),
       enterpriseValue: size(structure.enterpriseValue, noEv()),
       pe: fromMultiple(multiples.pe),
       evEbitda: fromMultiple(evEbitda),

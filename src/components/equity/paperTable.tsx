@@ -18,6 +18,9 @@ export const TABLE_NUMBER = "pl-2 @min-[40rem]:pl-3 last:pr-3";
 export const TABLE_DIGITS =
   "whitespace-nowrap text-right font-mono text-xs leading-tight tabular-nums text-[var(--ink-primary)] @min-[40rem]:text-[0.8125rem]";
 
+/** Al llegar con el teclado, que no quede atrás del encabezado ni de la mediana, que van fijos. */
+export const CLEAR_OF_STICKY = "scroll-mt-[calc(var(--app-header-height,3rem)+4rem)] scroll-mb-16";
+
 /** El fondo de una fila va en cada celda: las fijas tapan a las que pasan por atrás. */
 export const rowSurface = (isOpen: boolean) => (isOpen ? "bg-[var(--surface-hover)]" : "bg-[var(--surface-panel)] group-hover:bg-[var(--surface-hover)]");
 
@@ -71,7 +74,7 @@ export function PaperButton({ symbol }: { symbol: string }) {
     <button
       type="button"
       aria-haspopup="dialog"
-      className="cursor-pointer font-mono text-[0.8125rem] font-bold leading-tight text-[var(--ink-primary)] underline-offset-4 group-hover:underline"
+      className={`${CLEAR_OF_STICKY} cursor-pointer font-mono text-[0.8125rem] font-bold leading-tight text-[var(--ink-primary)] underline-offset-4 group-hover:underline`}
     >
       <span className="sr-only">Abrir la ficha de </span>
       {symbol}

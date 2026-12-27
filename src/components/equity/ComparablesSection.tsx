@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { buildComparables, comparableSectors, sortComparables, type ComparableGroup, type ComparableRow, type ComparablesResponse } from "@/engine/equity/comparables";
 import { useComparables } from "@/lib/equity/useCompany";
 import type { EquityMarket } from "@/lib/equity/useEquityMarket";
@@ -11,8 +11,8 @@ import type { EquityRow } from "@/types/equity";
 import { Segmented, SourceIssue } from "../macro/parts";
 import { monthYear } from "./company/companyFormat";
 import { SourceLink } from "./company/companyParts";
-import { ComparablesTable, DollarTag } from "./ComparablesTable";
-import { COMPARABLE_TABLES, type ComparablesPrefs, type ComparableTableSpec } from "./comparablesSpec";
+import { comparableRowId, ComparablesTable, DollarTag } from "./ComparablesTable";
+import { COMPARABLE_TABLES, keepAmounts, sortForView, type ComparablesPrefs, type ComparableTableSpec } from "./comparablesSpec";
 import { CARD, clockAR, Notes, Pending, RetryNotice, type EquitySession } from "./equityParts";
 
 const CHART_BOX = "min-h-[45rem] md:min-h-[38.375rem]";
@@ -74,7 +74,7 @@ function CompanyNotes({ rows, numbers }: { rows: readonly ComparableRow[]; numbe
         <li key={symbol} className="flex break-inside-avoid gap-1.5">
           <span className="min-w-3 shrink-0 font-semibold tabular-nums text-[var(--ink-primary)]">{number}</span>
           <span>
-            <span className="font-mono font-semibold text-[var(--ink-primary)]">{symbol}</span>. {note.text} <span className="text-[0.6875rem]">[{note.source}.]</span>
+            <span className="font-mono font-semibold text-[var(--ink-primary)]">{symbol}</span>. {keepAmounts(note.text)} <span className="text-[0.6875rem]">[{note.source}.]</span>
           </span>
         </li>
       ))}
@@ -92,6 +92,8 @@ export function ComparablesSection({
   prefs,
   onChangePrefs,
   openSymbol,
+  comparedSymbol,
+  onFound,
   onOpen,
 }: {
   /** Las filas del panel: de ahí salen el precio, su fecha y si opera poco. */
@@ -104,6 +106,9 @@ export function ComparablesSection({
   prefs: ComparablesPrefs;
   onChangePrefs: (prefs: ComparablesPrefs) => void;
   openSymbol: string | null;
+  /** La empresa desde cuya ficha se vino a comparar: se la busca en la tabla. */
+  comparedSymbol: string | null;
+  onFound: () => void;
   onOpen: (symbol: string) => void;
 }) {
   const { data, status, refresh } = useComparables();
@@ -118,11 +123,20 @@ export function ComparablesSection({
     return new Map(noted.map(({ symbol }, i) => [symbol, i + 1]));
   }, [rows]);
 
-  if (!data && status === "error") return <RetryNotice text="No responden los balances: sin ellos no hay múltiplos para comparar." onRetry={refresh} />;
   // Las tablas aparecen de una vez, ya ordenadas: si primero llegaran los balances, las filas saltarían con los precios.
   const { panel, panelStatus, historyStatus } = market;
   const isWaitingPrices = !panel && (panelStatus === "loading" || historyStatus === "loading");
-  if (!data || isWaitingPrices || isFxPending) return <Skeleton />;
+  const isReady = !!data && !isWaitingPrices && !isFxPending;
+  useEffect(() => {
+    if (!isReady || comparedSymbol === null) return;
+    const row = document.getElementById(comparableRowId(comparedSymbol));
+    row?.scrollIntoView({ block: "center" });
+    row?.querySelector("button")?.focus({ preventScroll: true });
+    onFound();
+  }, [isReady, comparedSymbol, onFound]);
+
+  if (!data && status === "error") return <RetryNotice text="No responden los balances: sin ellos no hay múltiplos para comparar." onRetry={refresh} />;
+  if (!data || !isReady) return <Skeleton />;
 
   const patch = (next: Partial<ComparablesPrefs>) => onChangePrefs({ ...prefs, ...next });
   const { bankSystem, sources } = data;
@@ -143,7 +157,7 @@ export function ComparablesSection({
     const byGroup = <T,>(all: Record<ComparableGroup, T>, value: T) => ({ ...all, [group]: value });
     return (
       <section key={group} aria-labelledby={`fundamentales-${group}`} className={`${CARD} @container min-w-0 pb-2`}>
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 pb-1 pt-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 pb-1 pt-2.5 [&_button]:scroll-mt-[calc(var(--app-header-height,3rem)+1rem)]">
           <h3 id={`fundamentales-${group}`} className="text-[0.9375rem] font-semibold leading-snug text-[var(--ink-primary)]">
             {title}
           </h3>
@@ -158,7 +172,7 @@ export function ComparablesSection({
             </div>
           )}
           <div className="@min-[40rem]:hidden">
-            <Segmented label={`Columnas a la vista: ${title}`} options={views} value={prefs.views[group]} onChange={(view) => patch({ views: byGroup(prefs.views, view) })} />
+            <Segmented label={`Columnas a la vista: ${title}`} options={views} value={prefs.views[group]} onChange={(view) => patch({ views: byGroup(prefs.views, view), sorts: byGroup(prefs.sorts, sortForView(spec, view, sort)) })} />
           </div>
         </div>
         <ComparablesTable

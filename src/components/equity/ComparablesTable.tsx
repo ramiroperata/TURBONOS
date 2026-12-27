@@ -10,7 +10,10 @@ import { closeMonthText } from "./company/companyFormat";
 import { LINK } from "./company/companyParts";
 import { accountText, METRIC_TEXT, shortWhy, type ComparableColumn, type ComparableColumnKey, type ComparableTableSpec, type ComparableView } from "./comparablesSpec";
 import { Missing, plural, ThinTag } from "./equityParts";
-import { ariaSort, openFromRow, PaperButton, rowSurface, SortButton, TABLE_BOX, TABLE_DIGITS, TABLE_HEAD } from "./paperTable";
+import { ariaSort, CLEAR_OF_STICKY, openFromRow, PaperButton, rowSurface, SortButton, TABLE_BOX, TABLE_DIGITS, TABLE_HEAD } from "./paperTable";
+
+/** Para llegar a la fila de una empresa desde su ficha. */
+export const comparableRowId = (symbol: string) => `fundamentales-fila-${symbol}`;
 
 const CHIP = "shrink-0 whitespace-nowrap rounded border px-1 font-sans text-[0.625rem] font-medium leading-[1.4]";
 
@@ -54,8 +57,10 @@ function MedianValue({ rows, metric }: { rows: readonly ComparableRow[]; metric:
   );
 }
 
-const NUMBER = "pl-2.5 @min-[40rem]:pl-3 last:pr-3";
-const NAME = "w-full max-w-0 min-w-20 pl-3 text-left font-normal @min-[40rem]:w-auto @min-[40rem]:min-w-[17rem] @min-[62rem]:w-[25%] @min-[62rem]:min-w-0";
+const NUMBER = "pl-2.5 @min-[62rem]:pl-3 last:pr-3";
+const NAME = "w-full max-w-0 min-w-20 pl-3 text-left font-normal @min-[40rem]:w-auto @min-[40rem]:min-w-[15.25rem] @min-[62rem]:w-[25%] @min-[62rem]:min-w-0";
+
+const LIST = new Intl.ListFormat("es", { type: "conjunction" });
 
 /** Las filas llegan filtradas y ordenadas. */
 export function ComparablesTable({
@@ -88,7 +93,7 @@ export function ComparablesTable({
   openSymbol: string | null;
   onOpen: (symbol: string) => void;
 }) {
-  const { columns, title, hasMedian } = spec;
+  const { columns, title, views, hasMedian } = spec;
   const lastShown = columns.findLast((c) => c.view === view);
   const columnClass = (c: ComparableColumn) => (c.view !== view ? "@max-[40rem]:hidden" : c === lastShown ? "@max-[40rem]:pr-3" : "");
   const unitOf = ({ key, unit }: ComparableColumn) =>
@@ -96,7 +101,7 @@ export function ComparablesTable({
 
   const body = (c: ComparableColumn, row: ComparableRow): ReactNode =>
     c.key === "closeISO" ? (
-      <a href={row.structure.filingUrl} target="_blank" rel="noopener noreferrer" title={`Balance de ${row.symbol} al ${formatDateAR(row.structure.closeISO)}, en la CNV`} className={LINK}>
+      <a href={row.structure.filingUrl} target="_blank" rel="noopener noreferrer" title={`Balance de ${row.symbol} al ${formatDateAR(row.structure.closeISO)}, en la CNV`} className={`${LINK} ${CLEAR_OF_STICKY}`}>
         {closeMonthText(row.structure.closeISO)}
       </a>
     ) : (
@@ -126,7 +131,7 @@ export function ComparablesTable({
   return (
     <div className={`macro-scroll ${TABLE_BOX}`}>
       <table className="w-full border-separate border-spacing-0 @min-[62rem]:table-fixed">
-        <caption className="sr-only">{title}: múltiplos, rentabilidad y deuda de cada una</caption>
+        <caption className="sr-only">{`${title}: ${LIST.format(views.map((v) => v.label.toLowerCase()))} de cada empresa`}</caption>
         <thead>
           <tr>
             <th scope="col" aria-sort={ariaSort(sort.key === "symbol", sort.desc)} className={`${TABLE_HEAD} ${NAME} left-0 z-20 align-bottom`}>
@@ -149,10 +154,10 @@ export function ComparablesTable({
           {rows.map((row) => {
             const { symbol, name, sector, structure } = row;
             const paper = papers.get(symbol);
-            const line = `border-b border-[var(--border-hairline)] py-[0.3125rem] ${rowSurface(symbol === openSymbol)}`;
+            const line = `border-b border-[var(--border-hairline)] py-[0.3125rem] ${rowSurface(symbol === openSymbol)} group-focus-within:bg-[var(--surface-hover)]`;
             const noteNumber = noteNumbers.get(symbol);
             return (
-              <tr key={symbol} onClick={(e) => openFromRow(e, () => onOpen(symbol))} className="group cursor-pointer">
+              <tr key={symbol} id={comparableRowId(symbol)} onClick={(e) => openFromRow(e, () => onOpen(symbol))} className="group cursor-pointer">
                 <th scope="row" className={`${line} ${NAME} sticky left-0 z-[1]`}>
                   {/* En el celular el nombre baja a su propio renglón. */}
                   <span className="flex items-center gap-x-1.5 @max-[40rem]:flex-wrap">
