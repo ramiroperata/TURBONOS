@@ -17,6 +17,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
    - **`Renta fija`** (sub-tabs por familia: `Todos | Soberanos | BOPREAL | Provinciales | LECAP y BONCAP | TAMAR | Duales | CER | Dólar Linked`) — layout limpio de doble panel: **Curva a la izquierda + Tabla nativa a la derecha** + titular automático de 1 línea (*Editorial Analytics*) arriba de cada módulo.
    - **`Estrategias`** — Arbitrajes cross-curva (*Inflación Breakeven*, *Devaluación Implícita*, *Carry Trade en USD MEP*, *Simulador de Switch*).
    - **`Operado`** — Volumen por familia (`Dónde estuvo la plata`), separando explícitamente `AL30` como vehículo cambiario.
+   - **`Investigación`** — Backtest, optimización y riesgo de carteras en dólares, con activos de afuera y de TURBONOS.
    - **`Acciones`** — Panel líder y general, CEDEARs, dólar implícito por ADR y la sección `Insiders`: compras y ventas de directores, ejecutivos y grandes accionistas de empresas argentinas con ADR o acción en EE.UU. (Form 4 de la SEC).
 3. **Panel Macro Colapsable (Capa 2 Global):** modo rápido (`Manual / REM` + presets de mesa) y modo expandido (grilla 12m + LP + selector de curva de descuento).
 4. **Vista / Drawer de Detalle de Bono (Capa 3 + Calculadora):** profundidad completa por especie sin ensuciar la tabla principal.
@@ -172,6 +173,15 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 
 ---
 
+## Fase 10 — Investigación
+
+**Objetivo:** Un laboratorio cuantitativo para carteras en dólares que mezclan activos de afuera con bonos, ONs, acciones y CEDEARs de TURBONOS.
+
+- **10.1. Laboratorio híbrido (hecha):** hasta tres carteras contra un benchmark, con rebalanceo, aportes y costos; medidas de rendimiento y riesgo, caídas, ventanas móviles y retornos por mes; frontera eficiente y cuatro carteras optimizadas con límites; aporte de cada activo al riesgo y correlaciones; y un botón que trae la Cartera sin modificarla.
+- **10.2. Pendiente:** Monte Carlo, Black-Litterman, componentes principales, qué activo conviene sumar, validación fuera de la muestra (*walk-forward*), regímenes macro argentinos, repetición de crisis, laboratorio de estrategias y pares.
+
+---
+
 ## Resumen ejecutivo
 
 | Fase | Foco | Qué entrega al usuario | Infraestructura |
@@ -185,3 +195,4 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 | **Fase 7** | Monitor macro | Monitoreo general, bandas, reservas, liquidez, inflación, balanza comercial, próximos datos y sorpresas; reservas netas y supernetas, tasa real y doce indicadores más; después efecto en la cartera y alertas | Cron + DB/KV + GitHub Actions |
 | **Fase 8** | Calendario financiero | Ruedas, liquidación, licitaciones, datos, pagos y derivados, con fuente y cambios de fecha | Cron + DB/KV |
 | **Fase 9** | Renta variable | Acciones y CEDEARs: captura diaria, panel, ficha de empresa, ratios y puente con renta fija | Cron + DB/KV |
+| **Fase 10** | Investigación | Backtest, optimización y riesgo de carteras en dólares, con activos de afuera y locales | DB/KV |

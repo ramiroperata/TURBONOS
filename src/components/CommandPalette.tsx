@@ -43,7 +43,7 @@ interface CommandPaletteProps {
   onSelectBond: (ticker: string) => void;
   onNavigateMonitor: (family: "ALL" | FamilyKey, sovSection?: SovereignSubTab) => void;
   onNavigateStrategy: (subTab: string) => void;
-  onNavigateWorkspace: (view: "CALENDAR" | "VOLUME" | "PORTFOLIO") => void;
+  onNavigateWorkspace: (view: "CALENDAR" | "VOLUME" | "PORTFOLIO" | "RESEARCH") => void;
   /** Abre Acciones en una sección o en la ficha de un papel. */
   onNavigateEquity: (place: EquityPlace) => void;
   /** Abre Macro en una tarjeta o una serie. */
@@ -222,6 +222,14 @@ export function CommandPalette({
         subtitle: "Tenencias, duration ponderada y cobros",
         keywords: "cartera portfolio tenencias",
         onSelect: () => onNavigateWorkspace("PORTFOLIO"),
+      },
+      {
+        id: "ws-research",
+        group: "Vistas",
+        label: "Investigación",
+        subtitle: "Backtest, optimización y riesgo de carteras en dólares",
+        keywords: "investigacion backtest optimizacion sharpe frontera riesgo correlacion laboratorio",
+        onSelect: () => onNavigateWorkspace("RESEARCH"),
       }
     );
 
