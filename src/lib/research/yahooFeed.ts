@@ -22,7 +22,8 @@ const MEMORY_TTL_MS = 30 * 60_000;
 const MEMORY_MAX = 60;
 const YAHOO_KV_TTL_SEC = 18 * 3600;
 const STOOQ_KV_TTL_SEC = 2 * 3600;
-const KV_PREFIX = "turbonos:research:v1";
+/** v2: la serie trae también los dividendos. */
+const KV_PREFIX = "turbonos:research:v2";
 /** Lo que Stooq llama `.us`: hasta cinco letras y, si hace falta, la clase (BRK-B). */
 const STOOQ_SYMBOL = /^[A-Z]{1,5}(?:-[A-Z])?$/;
 const HEADERS = { "User-Agent": "Mozilla/5.0 (compatible; TURBONOS/1.0)" };
@@ -102,6 +103,7 @@ interface YahooChart {
         currentTradingPeriod?: { regular?: { start?: number; end?: number } };
       };
       timestamp?: number[];
+      events?: { dividends?: Record<string, { amount?: number; date?: number }> };
       indicators?: { quote?: Array<{ close?: Array<number | null> }>; adjclose?: Array<{ adjclose?: Array<number | null> }> };
     }> | null;
     error?: { code?: string; description?: string } | null;
@@ -127,7 +129,7 @@ export function parseYahooChart(json: unknown, symbol: string, nowMs: number): R
     if (chart?.error?.code === "Not Found") throw new ResearchFeedError("NOT_FOUND", `Yahoo no tiene el símbolo ${symbol}.`);
     throw new SourceError("Yahoo mandó una respuesta ilegible", true);
   }
-  const { meta = {}, timestamp = [], indicators } = result;
+  const { meta = {}, timestamp = [], indicators, events } = result;
   if (meta.currency !== "USD") throw nonUsd(symbol, meta.currency ?? "una moneda que Yahoo no informa");
   if (meta.dataGranularity !== undefined && meta.dataGranularity !== "1d") {
     throw new SourceError(`Yahoo mandó barras de ${meta.dataGranularity} en lugar de diarias`, false);
@@ -140,13 +142,17 @@ export function parseYahooChart(json: unknown, symbol: string, nowMs: number): R
   const session = meta.currentTradingPeriod?.regular;
   const isOpen = session?.end !== undefined && session.start !== undefined && nowMs / 1000 < session.end;
   const byDate = new Map<string, number>();
+  const dayOf = (ts: number) => new Date((ts + (meta.gmtoffset ?? 0)) * 1000).toISOString().slice(0, 10);
   timestamp.forEach((ts, i) => {
     const value = levels[i];
     if (!isPrice(value) || (isOpen && ts >= session!.start!)) return;
-    byDate.set(new Date((ts + (meta.gmtoffset ?? 0)) * 1000).toISOString().slice(0, 10), compact(value));
+    byDate.set(dayOf(ts), compact(value));
   });
   if (byDate.size < 2) throw new ResearchFeedError("NO_HISTORY", `Yahoo no tiene historia diaria de ${symbol}.`);
   const dates = [...byDate.keys()].sort();
+  const dividends = Object.values(events?.dividends ?? {})
+    .flatMap(({ amount, date }) => (isPrice(amount) && date !== undefined ? [{ date: dayOf(date), amount: compact(amount) }] : []))
+    .sort((a, b) => a.date.localeCompare(b.date));
   return {
     id: `yahoo:${symbol}`,
     symbol,
@@ -156,6 +162,7 @@ export function parseYahooChart(json: unknown, symbol: string, nowMs: number): R
     currency: "USD",
     dates,
     values: dates.map((d) => byDate.get(d)!),
+    dividends,
     fetchedAt: new Date(nowMs).toISOString(),
     warnings: isTotalReturn ? [] : [`Yahoo no informa el precio ajustado. ${PRICE_ONLY}`],
   };

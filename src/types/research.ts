@@ -37,6 +37,8 @@ export interface ResearchSeries {
   dates: string[];
   /** Un nivel por fecha, siempre mayor que cero. Solo importa el cociente entre fechas. */
   values: number[];
+  /** Dividendos en dólares por acción de hoy, por fecha ex. Falta si la fuente no los informa. */
+  dividends?: Array<{ date: string; amount: number }>;
   /** Cuándo se bajó de la fuente (ISO). */
   fetchedAt: string;
   warnings: string[];

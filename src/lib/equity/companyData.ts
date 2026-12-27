@@ -4,11 +4,13 @@
  */
 import { buildIssuerCredit, pointYearBefore, type CreditIssuer, type IssuerCreditPoint } from "@/engine/issuerCredit";
 import { US_COMPANIES } from "@/data/equity/us_companies";
+import dividendsData from "@/data/equity/dividends.json";
 import usData from "@/data/equity/us_financials.json";
 import type { Fundamentals } from "@/engine/equity/fundamentals";
 import { buildUsAccounts, type UsAccounts } from "@/engine/equity/usAccounts";
 import type { UsFinancialsFile } from "@/engine/equity/usFundamentals";
 import type { EquityList } from "@/types/equity";
+import type { DividendGap, DividendNotice, DividendsFile } from "@/types/equityData";
 import { bankIndicatorsOf, type BankIndicators } from "./bankIndicators";
 import { STOCK_LISTINGS } from "./catalog";
 import { issuerOf, PAPERS_OF_CEDEAR_ISSUERS, usCompanyOf } from "./companies";
@@ -21,6 +23,15 @@ export interface CompanyCredit {
   yearBefore: IssuerCreditPoint | null;
 }
 
+/** Lo que pagó una acción local, según la CNV. */
+export interface CompanyDividends {
+  notices: DividendNotice[];
+  gaps: DividendGap[];
+  /** Desde cuándo se leyeron los avisos y hasta cuándo. */
+  sinceISO: string;
+  updatedISO: string;
+}
+
 /** `GET /api/equity/company/GGAL`. */
 export interface CompanyData {
   symbol: string;
@@ -31,6 +42,8 @@ export interface CompanyData {
   credit: CompanyCredit | null;
   /** null: no es un banco con datos del BCRA. */
   bank: BankIndicators | null;
+  /** null: no es una acción local. */
+  dividends: CompanyDividends | null;
   /** De dónde salen los balances y con qué se pasan a pesos de hoy o a dólares. */
   sources: { filings: string; fx: string; ipc: string };
 }
@@ -47,6 +60,15 @@ export const COMPANY_PAPERS: readonly CompanyPaper[] = [
   ...US_COMPANIES.map((c): CompanyPaper => ({ list: "cedears", symbol: c.cedear })),
 ];
 
+const DIVIDENDS = dividendsData as DividendsFile;
+
+const dividendsOf = (symbol: string): CompanyDividends => ({
+  notices: DIVIDENDS.dividends[symbol] ?? [],
+  gaps: DIVIDENDS.gaps[symbol] ?? [],
+  sinceISO: DIVIDENDS._metadata.sinceISO,
+  updatedISO: DIVIDENDS._metadata.updatedISO,
+});
+
 export function companyDataOf({ list, symbol }: CompanyPaper): CompanyData {
   const issuer = issuerOf(list, symbol);
   const credit = issuer && buildIssuerCredit(issuer, companyFilings(issuer.name), COMPANY_IPC);
@@ -58,6 +80,7 @@ export function companyDataOf({ list, symbol }: CompanyPaper): CompanyData {
     us: us && buildUsAccounts(us, usData as unknown as UsFinancialsFile),
     credit: credit && { issuer: credit.issuer, latest: credit.latest, yearBefore: pointYearBefore(credit) },
     bank: list === "stocks" ? bankIndicatorsOf(symbol) : null,
+    dividends: list === "stocks" ? dividendsOf(symbol) : null,
     sources: { filings: source, fx: fxSource, ipc: ipcSource },
   };
 }
