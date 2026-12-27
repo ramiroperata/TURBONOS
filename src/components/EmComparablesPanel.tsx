@@ -34,6 +34,7 @@ import type {
   SovereignRatingInfo,
   UstCurve,
 } from "@/types/turbonos";
+import { InfoTip } from "./InfoTip";
 
 const EM_DATA = emComparablesData as EmComparablesFile;
 
@@ -184,18 +185,20 @@ export function EmComparablesPanel({
     >
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-            Comparables soberanos emergentes por rating
-          </h3>
+          <div className="flex items-center gap-0.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
+              Comparables soberanos emergentes por rating
+            </h3>
+            <InfoTip label="Comparables soberanos emergentes">
+              {embigLive && "EMBIG diario del BCRP. "}≈ marca una TIR aproximada como Treasury a 5 años ({formatPct(ust5y.value, 2)} al {formatDateAR(ust5y.asOf)}) + EMBIG, no la cotización de un eurobono.
+            </InfoTip>
+          </div>
           <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-secondary)]">
             Ratings verificados al {formatDateAR(ratingsAsOf)} · TIR en TEA, cada una con su fuente y fecha de corte
           </p>
-          <p className="text-[0.6875rem] text-[var(--ink-rail-muted)]">
-            {embigLive
-              ? "EMBIG diario del BCRP."
-              : "La API del BCRP no respondió: se muestra el último EMBIG guardado, con su fecha."}{" "}
-            ≈ marca una TIR aproximada como Treasury a 5 años ({formatPct(ust5y.value, 2)} al {formatDateAR(ust5y.asOf)}) + EMBIG, no la cotización de un eurobono.
-          </p>
+          {!embigLive && (
+            <p className="text-[0.6875rem] text-[var(--ink-rail-muted)]">La API del BCRP no respondió: se muestra el último EMBIG guardado, con su fecha.</p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2 font-mono text-[0.6875rem] tabular-nums">
           <span

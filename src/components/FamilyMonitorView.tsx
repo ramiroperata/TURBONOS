@@ -53,6 +53,7 @@ import { UstCurveNote } from "./UstCurveNote";
 import { UsdBasisToggle } from "./UsdBasisToggle";
 import { HEATMAP_SUBTITLE, YieldHeatmap } from "./YieldHeatmap";
 import { buildFamilyCurveRows, getCurveFamilyMeta } from "@/engine/curveSimulator";
+import { InfoTip } from "./InfoTip";
 
 /** Los balances se bajan recién al abrir "Deuda de la empresa". */
 const IssuersTable = dynamic(() => import("./credit/IssuersTable").then((m) => m.IssuersTable), {
@@ -1144,12 +1145,12 @@ export function FamilyMonitorView({
       {family === "FIXED" && forwardTickers.length >= 2 && (
         <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-              Tasa entre vencimientos (Matriz Forward TEM %)
-            </h3>
-            <span className="text-[0.6875rem] text-[var(--ink-muted)]">
-              Tasa mensual implícita de extender desde la fila hasta la columna
-            </span>
+            <div className="flex items-center gap-0.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                Tasa entre vencimientos (Matriz Forward TEM %)
+              </h3>
+              <InfoTip label="Tasa entre vencimientos">Tasa mensual implícita de extender desde la fila hasta la columna</InfoTip>
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[42.5rem] border-collapse text-xs">
@@ -1198,12 +1199,12 @@ export function FamilyMonitorView({
       {((family === "CER") || (family === "SOBERANOS" && sovSubTab === "risk")) && (
         <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-              Si se mueve la tasa (Sensibilidad exacta de precio)
-            </h3>
-            <span className="text-[0.6875rem] text-[var(--ink-muted)]">
-              Variación porcentual DCF incluyendo convexidad
-            </span>
+            <div className="flex items-center gap-0.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                Si se mueve la tasa (Sensibilidad exacta de precio)
+              </h3>
+              <InfoTip label="Si se mueve la tasa">Variación porcentual DCF incluyendo convexidad</InfoTip>
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[47.5rem] border-collapse text-xs">

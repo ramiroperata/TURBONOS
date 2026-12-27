@@ -102,6 +102,11 @@ export function RiskCard({
     );
   }
 
+  // Las ruedas con precio y sin el dólar de ese día: no entran en ninguna cuenta.
+  const withoutFx = path.startISO === null ? 0 : own.filter((p, i) => p.date >= path.startISO! && p.value === null && points[i].price !== null).length;
+  const lastLevel = embi.data?.points.at(-1);
+  const missingDividends = isLocal && basis === "total" && (reference.data?.leftOut ?? []).filter((d) => !start || d >= start).length;
+
   const isWaitingMarket = isLocal ? reference.status === "loading" : usStatus === "loading" || spy.status === "loading";
   const marketName = isLocal ? "la canasta local" : "SPY, en dólares";
   const betaFigure: Figure = {
@@ -117,6 +122,15 @@ export function RiskCard({
           : market.beta === null
             ? tooShort(market.weeksCount)
             : `${marketName}; ${fit(market.rSquared, market.weeksCount)}`,
+    help: (
+      <>
+        Cuánto se movió el papel por cada 1% de la referencia, semana a semana.{" "}
+        {isLocal
+          ? `La referencia es una canasta de ${basket.detail}, no el Merval: el S&P Merval dejó de calcularse el 16/10/2026, el MSCI Merval empezó el 19/10/2026 con otra base y ninguna fuente gratuita trae su historia.`
+          : "Se miden la acción y SPY en Nueva York, en dólares y con dividendos, sin importar la moneda elegida."}
+        {missingDividends ? ` A la canasta le ${missingDividends === 1 ? "falta 1 pago sin confirmar" : `faltan ${missingDividends} pagos sin confirmar`}.` : ""}
+      </>
+    ),
   };
   const embiFigure: Figure = {
     label: "Si el riesgo país sube 10%",
@@ -127,6 +141,12 @@ export function RiskCard({
           ? "…"
           : NO_DATA,
     hint: country === null ? (embi.status === "loading" ? undefined : "no llegó el riesgo país") : country.elasticity === null ? tooShort(country.weeksCount) : `en dólares CCL; ${fit(country.rSquared, country.weeksCount)}`,
+    help: (
+      <>
+        Cuánto cambió el papel en promedio las semanas en que el EMBI subió 10%
+        {lastLevel ? ` (hoy, de ${formatNumberAR(lastLevel[1], 0)} a ${formatNumberAR(lastLevel[1] * 1.1, 0)} puntos)` : ""}, más o menos su error estándar.
+      </>
+    ),
   };
   const fall = path.maxDrawdown;
   const items: Figure[] = [
@@ -134,6 +154,12 @@ export function RiskCard({
       label: "Volatilidad anual",
       value: path.volatility === null ? NO_DATA : pct(path.volatility),
       hint: path.volatility === null ? `muestra insuficiente: ${path.volatilitySessions} ruedas, y hacen falta 20` : `${CURRENCY_TEXT[currency]}, ${formatNumberAR(path.volatilitySessions, 0)} ruedas`,
+      help: (
+        <>
+          Cuánto varía el papel de una rueda a otra, llevado a un año. Más alta, más se mueve, para arriba o para abajo.
+          {withoutFx > 0 && ` En ${withoutFx} ${withoutFx === 1 ? "rueda falta" : "ruedas falta"} ${currency === "REAL" ? "el CER" : "el dólar"} de ese día: no se completan ni se miden.`}
+        </>
+      ),
     },
     {
       label: "Peor caída",
@@ -141,37 +167,25 @@ export function RiskCard({
       hint: fall
         ? `del ${formatDateAR(fall.peakDate)} al ${formatDateAR(fall.troughDate)}; ${fall.recoveryDate ? `recuperó el ${formatDateAR(fall.recoveryDate)}` : "todavía no recuperó"}`
         : undefined,
+      help: "La baja más grande desde un máximo hasta el mínimo que le siguió, y si después volvió a ese máximo.",
     },
     betaFigure,
     embiFigure,
   ];
-  // Las ruedas con precio y sin el dólar de ese día: no entran en ninguna cuenta.
-  const withoutFx = path.startISO === null ? 0 : own.filter((p, i) => p.date >= path.startISO! && p.value === null && points[i].price !== null).length;
-  const lastLevel = embi.data?.points.at(-1);
   const warning = riskWarning(isThin);
-  const missingDividends = isLocal && basis === "total" && (reference.data?.leftOut ?? []).filter((d) => !start || d >= start).length;
 
   return (
     <MacroCard
       id="ficha-riesgo"
       title={title}
-      note={`Del ${formatDateAR(path.startISO!)} al ${formatDateAR(path.endISO!)}, ${basis === "total" ? "con dividendos" : "solo con el precio"}. Es lo que pasó: no anticipa lo que viene.`}
+      note={`Del ${formatDateAR(path.startISO!)} al ${formatDateAR(path.endISO!)}, ${basis === "total" ? "con dividendos" : "solo con el precio"}.`}
       controls={controls}
       className={className}
     >
       <Figures items={items} />
       {warning && <SourceIssue text={warning} />}
       <HowItWorks>
-        Beta: cuánto se movió el papel por cada 1% de la referencia, semana a semana.{" "}
-        {isLocal
-          ? `La referencia es una canasta de ${basket.detail}, no el Merval: el S&P Merval dejó de calcularse el 16/10/2026, el MSCI Merval empezó el 19/10/2026 con otra base y ninguna fuente gratuita trae su historia.`
-          : "Se miden la acción y SPY en Nueva York, en dólares y con dividendos, sin importar la moneda elegida."}
-        {missingDividends ? ` A la canasta le ${missingDividends === 1 ? "falta 1 pago sin confirmar" : `faltan ${missingDividends} pagos sin confirmar`}.` : ""}
-      </HowItWorks>
-      <HowItWorks>
-        Riesgo país: cuánto cambió el papel en promedio las semanas en que el EMBI subió 10%
-        {lastLevel ? ` (hoy, de ${formatNumberAR(lastLevel[1], 0)} a ${formatNumberAR(lastLevel[1] * 1.1, 0)} puntos)` : ""}, más o menos su error estándar. R² dice qué parte de los movimientos explica: cerca de 0, casi nada.
-        {withoutFx > 0 && ` En ${withoutFx} ${withoutFx === 1 ? "rueda falta" : "ruedas falta"} ${currency === "REAL" ? "el CER" : "el dólar"} de ese día: no se completan ni se miden.`}
+        Es lo que pasó: no anticipa lo que viene. R² dice qué parte de los movimientos explica la referencia: cerca de 0, casi nada; cerca de 1, casi todo.
       </HowItWorks>
     </MacroCard>
   );

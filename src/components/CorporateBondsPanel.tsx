@@ -23,6 +23,7 @@ import type { CorporateBondRow, CorporatePurchase, UsdPriceBasis, UsdYieldConven
 import { PurchaseYieldCell } from "./CorporatePurchase";
 import { preloadIssuerCreditCard } from "./credit/LazyIssuerCreditCard";
 import { YieldToWorstCell } from "./YieldToWorst";
+import { InfoTip } from "./InfoTip";
 
 const MIN_YIELDS = [4, 5, 6, 7, 8, 9, 10];
 const CALL_LABEL: Record<CallStatus, string> = {
@@ -114,15 +115,15 @@ function FilterSelect({
 function DollarNote({ basis, canjePct }: { basis: UsdPriceBasis; canjePct: number | null }) {
   const canje = canjePct === null ? "" : ` (hoy, ${formatPct(canjePct, 1)})`;
   return (
-    <p id="corporate-dollar-note" className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+    <p id="corporate-dollar-note">
       {basis === "mep" ? (
         <>
-          <strong className="text-[var(--ink-primary)]">TIR en MEP:</strong> lo que rinde pagar con dólares MEP y cobrar en una cuenta
+          <strong>TIR en MEP:</strong> lo que rinde pagar con dólares MEP y cobrar en una cuenta
           en Argentina. En cable la misma ON se ve con más TIR por el canje{canje}, no por más riesgo.
         </>
       ) : (
         <>
-          <strong className="text-[var(--ink-primary)]">TIR en cable:</strong> lo que rinde pagar con dólares cable y cobrar en el
+          <strong>TIR en cable:</strong> lo que rinde pagar con dólares cable y cobrar en el
           exterior. Un dólar cable vale más que uno MEP{canje}: por eso el precio es menor y la TIR más alta, sobre todo en las
           ONs cortas. Si vas a cobrar en Argentina, mirá la TIR en MEP.
         </>
@@ -385,8 +386,6 @@ export function CorporateBondsPanel({
     <>
       {tabs}
       <div className="space-y-4 p-4">
-        {!isDebt && <DollarNote basis={basis} canjePct={canjePct} />}
-
         <div id="corporate-filters" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" role="group" aria-label="Filtros de ONs">
           <FilterSelect
             id="corporate-filter-issuer"
@@ -490,11 +489,35 @@ export function CorporateBondsPanel({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-secondary)]">
-          <p id="corporate-count" aria-live="polite">
-            {isFiltered ? `${shown.length} de ${rows.length} ONs` : `${rows.length} ONs`}
-            {!isDebt && notes.length > 0 && `. Fuera del gráfico: ${notes.join(" y ")}`}.
-            {!isDebt && shown.some((r) => r.priceWarning) && " ≈: precio sin puntas razonables, es el último operado."}
-          </p>
+          <div className="flex items-center gap-0.5">
+            <p id="corporate-count" aria-live="polite">
+              {isFiltered ? `${shown.length} de ${rows.length} ONs` : `${rows.length} ONs`}
+              {!isDebt && notes.length > 0 && `. Fuera del gráfico: ${notes.join(" y ")}`}.
+              {!isDebt && shown.some((r) => r.priceWarning) && " ≈: precio sin puntas razonables, es el último operado."}
+            </p>
+            {(!isDebt || view === "issuer") && (
+              <InfoTip label="TIR y balances de las ONs">
+                <div className="space-y-1.5">
+                  {!isDebt && <DollarNote basis={basis} canjePct={canjePct} />}
+                  {view === "issuer" && (
+                    <p id="corporate-credit-note">
+                      EBITDA de los últimos 12 meses. Los costos financieros pueden incluir diferencias de cambio, además de los intereses: la CNV no
+                      los separa. Endeudamiento: pasivo total sobre patrimonio. Son datos de balance, no una calificación. Si falta el EBITDA, el
+                      motivo está en la ficha de la ON.
+                      {creditsModule &&
+                        ` Fuente: ${creditsModule.CREDIT_METADATA.source}; dólares al A3500. Actualizado el ${formatDateAR(creditsModule.CREDIT_METADATA.updatedISO)}.`}
+                    </p>
+                  )}
+                  {Object.keys(flags).length > 0 && (
+                    <p>
+                      Las TIR marcadas se salen de lo común: negativas, por debajo del Treasury o más de 400 pb por encima de la mediana de las
+                      ONs. Puede ser riesgo del emisor, un vencimiento muy cercano o un precio viejo.
+                    </p>
+                  )}
+                </div>
+              </InfoTip>
+            )}
+          </div>
           {isFiltered && (
             <button
               type="button"
@@ -559,21 +582,8 @@ export function CorporateBondsPanel({
             </table>
           </div>
         )}
-        {view === "issuer" && (
-          <p id="corporate-credit-note" className="text-[0.6875rem] leading-relaxed text-[var(--ink-muted)]">
-            {creditsFailed && "No se pudieron cargar los balances: probá de nuevo. "}
-            EBITDA de los últimos 12 meses. Los costos financieros pueden incluir diferencias de cambio, además de los intereses: la CNV no
-            los separa. Endeudamiento: pasivo total sobre patrimonio. Son datos de balance, no una calificación. Si falta el EBITDA, el
-            motivo está en la ficha de la ON.
-            {creditsModule &&
-              ` Fuente: ${creditsModule.CREDIT_METADATA.source}; dólares al A3500. Actualizado el ${formatDateAR(creditsModule.CREDIT_METADATA.updatedISO)}.`}
-          </p>
-        )}
-        {Object.keys(flags).length > 0 && (
-          <p className="text-[0.6875rem] leading-relaxed text-[var(--ink-muted)]">
-            Las TIR marcadas se salen de lo común: negativas, por debajo del Treasury o más de 400 pb por encima de la mediana de las
-            ONs. Puede ser riesgo del emisor, un vencimiento muy cercano o un precio viejo.
-          </p>
+        {view === "issuer" && creditsFailed && (
+          <p className="text-[0.6875rem] text-[var(--signal-warn)]">No se pudieron cargar los balances: probá de nuevo.</p>
         )}
       </div>
     </>

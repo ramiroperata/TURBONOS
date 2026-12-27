@@ -6,8 +6,9 @@ import creditData from "@/data/credit/issuer_financials.json";
 import { COMPANIES } from "@/data/credit/issuers";
 import equityData from "@/data/equity/equity_financials.json";
 import { buildFundamentals, type EquityFiling, type Fundamentals } from "@/engine/equity/fundamentals";
+import { buildStatements, type Statements } from "@/engine/equity/statements";
 import type { IssuerFinancialsFile, IssuerFiling } from "@/engine/issuerCredit";
-import { stockListing } from "./catalog";
+import { corporateActionsOf, stockListing } from "./catalog";
 
 export interface EquityFinancialsFile {
   _metadata: IssuerFinancialsFile["_metadata"];
@@ -32,5 +33,14 @@ export function fundamentalsOf(ticker: string): Fundamentals | null {
   const issuer = cuit ? COMPANIES.find((c) => c.cuit === cuit) : undefined;
   const extras = issuer && EQUITY.equity[issuer.name];
   if (!issuer || !extras) return null;
-  return buildFundamentals(issuer, companyFilings(issuer.name), extras, CREDIT.ipc);
+  const ratios = corporateActionsOf(`stocks:${ticker}`).flatMap((a) => (a.kind !== "ratio" && a.factor ? [1 / a.factor] : []));
+  return buildFundamentals(issuer, companyFilings(issuer.name), extras, CREDIT.ipc, ratios);
+}
+
+/** Los estados completos. null: el papel no está cubierto o su planilla no trae los rubros. */
+export function statementsOf(ticker: string): Statements | null {
+  const cuit = stockListing(ticker)?.cuit;
+  const issuer = cuit ? COMPANIES.find((c) => c.cuit === cuit) : undefined;
+  const extras = issuer && EQUITY.equity[issuer.name];
+  return issuer && extras ? buildStatements(issuer, companyFilings(issuer.name), extras, CREDIT.ipc) : null;
 }

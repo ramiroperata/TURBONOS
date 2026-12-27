@@ -2,11 +2,12 @@
 
 import { useMemo } from "react";
 import { buildCapitalStructure, buildUsCapitalStructure, type CapitalStructure } from "@/engine/equity/capitalStructure";
-import type { CompanyAccounts } from "@/engine/equity/fundamentals";
+import type { CompanyAccounts, ShareCount } from "@/engine/equity/fundamentals";
 import { stockListing } from "@/lib/equity/catalog";
 import { sharesFactor } from "@/lib/equity/cedears";
 import { insiderCodeOf, isCovered as hasValuation, issuerOf, usCompanyOf } from "@/lib/equity/companies";
 import type { CompanyData } from "@/lib/equity/companyData";
+import { localShareCounts, usShareCounts } from "@/lib/equity/shareCounts";
 import { useCompanyData, useCompanyEvents, useCompanyInsiders, type Loaded } from "@/lib/equity/useCompany";
 import type { CompanyEventsResponse, EquityList, EquityRow } from "@/types/equity";
 import type { EquityModel } from "@/types/equityData";
@@ -20,6 +21,8 @@ export interface CompanyView {
   structure: CapitalStructure | null;
   /** Los balances, de la CNV o de la SEC. */
   accounts: CompanyAccounts | null;
+  /** Las acciones de cada balance, en acciones de hoy. */
+  shares: ShareCount[];
   /** El papel tiene balances y cantidad de acciones: se puede valuar. Se sabe antes de que lleguen. */
   isCovered: boolean;
   /** Empresa de EE.UU., con balances de la SEC y precio de Nueva York. */
@@ -74,6 +77,10 @@ export function useCompanyView({
     if (us) return buildUsCapitalStructure(us, { model, priceUsd, splitFactor: us.sharesAsOfISO ? sharesFactor(symbol, us.sharesAsOfISO, sessionISO) : 1 });
     return fundamentals && nominalValue !== null ? buildCapitalStructure(fundamentals, { model, nominalValue }, { priceArs, priceISO, ccl }) : null;
   }, [us, priceUsd, symbol, sessionISO, fundamentals, model, nominalValue, priceArs, priceISO, ccl]);
+  const shares = useMemo(
+    () => (us ? usShareCounts(us, symbol, sessionISO) : fundamentals ? localShareCounts(fundamentals, nominalValue) : []),
+    [us, fundamentals, symbol, sessionISO, nominalValue]
+  );
   const own = useMemo<CompanyBonds>(() => ({ ...bonds, rows: issuer ? bonds.rows.filter((r) => r.item.issuer === issuer) : [] }), [bonds, issuer]);
 
   const hasDebtCard = issuer !== null && model !== "mercado" && (model !== "banco" || own.rows.length > 0);
@@ -85,10 +92,12 @@ export function useCompanyView({
     { id: "ficha-pares", label: "Pares", show: isCovered && list === "stocks" },
     { id: model === "no_financiera" || model === "inmobiliaria" ? "ficha-valor" : "ficha-multiplos", label: "Valuación", show: isCovered },
     { id: "ficha-resultados", label: "Resultados", show: isCovered && !hasFailed },
+    { id: "ficha-estados", label: "Estados", show: isCovered },
     { id: "ficha-banco", label: "Mora", show: company.data?.bank != null },
     { id: "ficha-deuda", label: own.rows.length > 0 ? "Deuda y ONs" : "Deuda", show: hasDebtCard && !hasFailed },
+    { id: "ficha-solvencia", label: model === "banco" || model === "mercado" ? "Acciones" : "Solvencia", show: isCovered && !hasFailed },
     { id: "ficha-novedades", label: "Novedades", show: list === "stocks" && listing?.cuit != null },
     { id: "ficha-insiders", label: "Insiders", show: insiderCode !== null },
   ].filter((s) => s.show);
-  return { company, structure, accounts: fundamentals ?? us, isCovered, isUs: usCompany !== null, hasDebtCard, model, bonds: own, events, insiders, insiderCode, sections };
+  return { company, structure, accounts: fundamentals ?? us, shares, isCovered, isUs: usCompany !== null, hasDebtCard, model, bonds: own, events, insiders, insiderCode, sections };
 }

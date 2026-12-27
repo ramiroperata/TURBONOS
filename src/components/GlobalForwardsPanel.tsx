@@ -5,6 +5,7 @@ import type { GlobalForwards } from "@/engine/globalForwards";
 import { teaToUnit, usdYieldLabel } from "@/engine/yieldDisplay";
 import { formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
 import type { UsdPriceBasis, UsdYieldConvention } from "@/types/turbonos";
+import { InfoTip } from "./InfoTip";
 
 /** Forwards de los Globales entre vencimientos, con el rango que deja el ajuste de la curva. */
 export function GlobalForwardsPanel({
@@ -27,12 +28,19 @@ export function GlobalForwardsPanel({
       className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)]"
     >
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-          Forwards de los Globales ({unit})
-        </h3>
-        <span className="text-[0.6875rem] text-[var(--ink-muted)]">
-          Tasa anual implícita desde el vencimiento de la fila hasta el de la columna
-        </span>
+        <div className="flex items-center gap-0.5">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+            Forwards de los Globales ({unit})
+          </h3>
+          <InfoTip label="Forwards de los Globales">
+            <p>Tasa anual implícita desde el vencimiento de la fila hasta el de la columna</p>
+            <p className="mt-1.5">
+              Resaltados, los tramos consecutivos. Debajo de cada tasa, entre qué valores queda si se saca un Global por
+              vez de la curva: cuanto más ancho, menos confiable. Incluyen el riesgo de default, así que no son un
+              pronóstico de tasas.
+            </p>
+          </InfoTip>
+        </div>
       </div>
       {!forwards || forwards.nodes.length < 2 ? (
         <p className="py-4 text-center text-xs text-[var(--ink-muted)]">
@@ -90,11 +98,6 @@ export function GlobalForwardsPanel({
             </table>
           </div>
           <div className="mt-3 space-y-1 text-[0.6875rem] text-[var(--ink-secondary)]">
-            <p>
-              Resaltados, los tramos consecutivos. Debajo de cada tasa, entre qué valores queda si se saca un Global por
-              vez de la curva: cuanto más ancho, menos confiable. Incluyen el riesgo de default, así que no son un
-              pronóstico de tasas.
-            </p>
             <p className={forwards.degraded ? "text-[var(--signal-warn)]" : "text-[var(--ink-muted)]"}>
               Curva cero ajustada a {forwards.nodes.length} Globales con los precios{" "}
               {usdPriceBasis === "ccl" ? "CCL (Cable)" : "MEP"} de la tabla, error medio{" "}

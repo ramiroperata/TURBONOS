@@ -78,6 +78,7 @@ import {
   readRawSignalThresholds,
   subscribeStorage,
 } from "@/lib/storage";
+import { InfoTip } from "./InfoTip";
 
 const getServerNullThresholds = () => null;
 
@@ -973,10 +974,14 @@ export function StrategiesView({
 
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
-              <span className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-                Colchón contra el dólar proyectado ({fxBasisLabel})
-              </span>
-              <span>Cuánto puede superar el dólar a la proyección {analytics.benchmark === "rem" ? "del REM" : "del escenario"} antes de que el carry pierda.</span>
+              <div className="flex items-center gap-0.5">
+                <span className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                  Colchón contra el dólar proyectado ({fxBasisLabel})
+                </span>
+                <InfoTip label="Colchón contra el dólar proyectado">
+                  Cuánto puede superar el dólar a la proyección {analytics.benchmark === "rem" ? "del REM" : "del escenario"} antes de que el carry pierda.
+                </InfoTip>
+              </div>
             </div>
 
             {analytics.carryRows.length > 0 ? (
@@ -1178,12 +1183,14 @@ export function StrategiesView({
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-indigo-700">
-                  Arbitraje y Rotación · Ejecución Real BYMA (Bid → Ask)
+                <div className="flex items-center gap-0.5">
+                  <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-indigo-700">
+                    Arbitraje y Rotación · Ejecución Real BYMA (Bid → Ask)
+                  </div>
+                  <InfoTip label="Arbitraje y rotación">
+                    Simula venta en punta compradora (Bid) y compra en punta vendedora (Ask) descontando comisión broker ({executionCosts.brokerFeeBps} pb{executionCosts.ivaOnBroker ? " + IVA" : ""}) + derechos BYMA ({executionCosts.bymaFeeBps} pb) por punta.
+                  </InfoTip>
                 </div>
-                <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
-                  Simula venta en punta compradora (Bid) y compra en punta vendedora (Ask) descontando comisión broker ({executionCosts.brokerFeeBps} pb{executionCosts.ivaOnBroker ? " + IVA" : ""}) + derechos BYMA ({executionCosts.bymaFeeBps} pb) por punta.
-                </p>
               </div>
 
               {/* Pares rápidos */}

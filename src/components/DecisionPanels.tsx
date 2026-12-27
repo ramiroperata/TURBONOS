@@ -38,6 +38,7 @@ import { CaucionTakerBreakdown, CaucionTakerMarginField, useCaucionTakerMargin }
 import { NumericInput } from "./NumericInput";
 import { CouponCutoffBadge } from "./CouponCut";
 import { SignalThresholdsEditor } from "./SignalThresholdsEditor";
+import { InfoTip } from "./InfoTip";
 
 const cardClass =
   "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
@@ -94,12 +95,17 @@ export function StrategySignalsBoard({
     <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)]">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-            Semáforo de estrategias
-          </h3>
+          <div className="flex items-center gap-0.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
+              Semáforo de estrategias
+            </h3>
+            <InfoTip label="Semáforo de estrategias">
+              Cada estrategia con su ratio gatillo calculado en vivo. Es una guía para decidir qué mirar, no una
+              recomendación de inversión.
+            </InfoTip>
+          </div>
           <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-secondary)]">
-            Cada estrategia con su ratio gatillo calculado en vivo. {active} activas y {watch} para
-            vigilar. Es una guía para decidir qué mirar, no una recomendación de inversión.
+            {active} activas y {watch} para vigilar.
           </p>
         </div>
         <SignalThresholdsEditor overrides={thresholdOverrides} />
@@ -211,12 +217,12 @@ export function PreTradeChecklist({
     <section className={cardClass}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-            Checklist pre-operación
-          </h3>
-          <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
-            Se revisa solo lo que la app puede medir; lo demás lo confirmás vos.
-          </p>
+          <div className="flex items-center gap-0.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+              Checklist pre-operación
+            </h3>
+            <InfoTip label="Checklist pre-operación">Se revisa solo lo que la app puede medir; lo demás lo confirmás vos.</InfoTip>
+          </div>
         </div>
         <span className={`text-xs font-semibold ${verdict.tone}`}>{verdict.text}</span>
       </div>
@@ -568,13 +574,21 @@ export function CiVs24Calculator({
     <section className={cardClass}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-            Arbitraje de plazos: Contado Inmediato vs 24 hs
-          </h3>
-          <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
-            Elegí un bono para cargar automáticamente su precio de mercado en 24 hs (y CI si el
-            libro está abierto en Primary, IOL o BYMA). Comprás CI al ask y vendés 24 hs al bid; CI cierra a las 16 hs.
-          </p>
+          <div className="flex items-center gap-0.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+              Arbitraje de plazos: Contado Inmediato vs 24 hs
+            </h3>
+            <InfoTip label="Arbitraje de plazos">
+              <p>
+                Elegí un bono para cargar automáticamente su precio de mercado en 24 hs (y CI si el
+                libro está abierto en Primary, IOL o BYMA). Comprás CI al ask y vendés 24 hs al bid; CI cierra a las 16 hs.
+              </p>
+              <p className="mt-1.5">
+                El mismo arbitraje que le deja tasa a una mesa institucional puede perder plata con costos
+                minoristas. Hoy {autoDays === 1 ? "es 1 día corrido" : `son ${autoDays} días corridos`} hasta T+1.
+              </p>
+            </InfoTip>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -913,10 +927,6 @@ export function CiVs24Calculator({
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-[0.6875rem] text-[var(--ink-muted)]">
-            El mismo arbitraje que le deja tasa a una mesa institucional puede perder plata con costos
-            minoristas. Hoy {autoDays === 1 ? "es 1 día corrido" : `son ${autoDays} días corridos`} hasta T+1.
-          </p>
         </div>
       )}
     </section>

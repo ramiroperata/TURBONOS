@@ -11,6 +11,7 @@ import { subscribeStorage } from "@/lib/storage";
 import { FIELD_CLASS, PLAIN_BUTTON, PRIMARY_BUTTON } from "./AssetForm";
 import { usePortfolio } from "./PortfolioProvider";
 import { Card, DataTable } from "./ui";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 const getServerNull = () => null;
 
@@ -233,11 +234,11 @@ export function TargetsCard({
               { key: "mover", header: "Para llegar", cell: move },
             ]}
           />
-          <ul className="mt-2 space-y-1 text-xs leading-snug text-[var(--ink-secondary)]">
-            <li>
-              Con + falta sumar y con - sobra. En rango es hasta {formatNumberAR(plan.tolerancePp, 0)} {plan.tolerancePp === 1 ? "punto" : "puntos"} de diferencia. No incluye
-              costos ni impuestos, y no dice qué papel conviene.
-            </li>
+          <HowItWorks>
+            Con + falta sumar y con - sobra. En rango es hasta {formatNumberAR(plan.tolerancePp, 0)} {plan.tolerancePp === 1 ? "punto" : "puntos"} de diferencia. No incluye costos ni
+            impuestos, y no dice qué papel conviene.
+          </HowItWorks>
+          <ul className="mt-2 space-y-1 text-xs leading-snug text-[var(--ink-secondary)] empty:hidden">
             {!isFullyAssigned(weights) && (
               <li>
                 Los objetivos suman {formatPct(assignedPct, 1)}: lo que falta sumar y lo que sobra no se compensan.

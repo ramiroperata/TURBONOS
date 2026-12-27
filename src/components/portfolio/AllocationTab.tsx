@@ -23,6 +23,7 @@ import type { PortfolioTabProps } from "./context";
 import { SplitNotice } from "./OverviewTab";
 import { TargetsCard } from "./TargetsCard";
 import { Card, EmptyChart, Figures, MAIN_COLOR, Segmented } from "./ui";
+import { HowItWorks } from "../macro/TrendBlock";
 
 const CUTS: ReadonlyArray<{ value: AllocationCut; label: string; note: string }> = [
   { value: "clase", label: "Clase", note: "Por tipo de instrumento." },
@@ -202,9 +203,9 @@ function ConcentrationCard({ data }: { data: Concentration }) {
               </li>
             ))}
           </ol>
-          <p className="mt-2 text-xs leading-snug text-[var(--ink-secondary)]">
+          <HowItWorks>
             El mayor emisor no incluye fondos ni ETF, que ya reparten. Las especies de un mismo bono cuentan como una posición.
-          </p>
+          </HowItWorks>
         </>
       )}
     </Card>
@@ -345,9 +346,9 @@ export function AllocationTab({
             </button>
           )}
           {cut === "credito" && (
-            <p className="mt-2 text-xs leading-snug text-[var(--ink-secondary)]">
+            <HowItWorks>
               La calificación es la soberana de largo plazo en moneda extranjera. La de los títulos en pesos, BOPREAL, provincias y ONs: sin dato.
-            </p>
+            </HowItWorks>
           )}
           {cut === "grupo" && links.length > 0 && (
             <div className="mt-2 text-xs leading-snug text-[var(--ink-secondary)]">

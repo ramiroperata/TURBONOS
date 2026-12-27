@@ -12,7 +12,8 @@ import { Segmented, SourceIssue } from "../macro/parts";
 import { BankNote, CompanyNotes } from "./ComparableNotes";
 import { comparableRowId, ComparablesTable, DollarTag } from "./ComparablesTable";
 import { COMPARABLE_TABLES, sortForView, type ComparablesPrefs, type ComparableTableSpec } from "./comparablesSpec";
-import { CARD, clockAR, Notes, Pending, RetryNotice, type EquitySession } from "./equityParts";
+import { CARD, clockAR, NoteList, Pending, RetryNotice, type EquitySession } from "./equityParts";
+import { InfoTip } from "../InfoTip";
 
 const CHART_BOX = "min-h-[45rem] md:min-h-[38.375rem]";
 const ComparablesChart = dynamic(() => import("./ComparablesChart").then((m) => m.ComparablesChart), {
@@ -128,6 +129,16 @@ export function ComparablesSection({
   const isHistoryDone = historyStatus === "ready" || historyStatus === "error";
   const undated = isHistoryDone ? rows.filter((r) => r.structure.price !== null && r.structure.priceISO === null).map((r) => r.symbol) : [];
 
+  const notes: ReactNode[] = [
+    "Ventas, EBITDA y resultados son de 12 meses. Los balances en pesos se llevan con el IPC al último mes publicado, y el precio es el de la última rueda. Un clic en la fila abre la ficha, con la cuenta de cada múltiplo.",
+    <>
+      <DollarTag /> Lleva sus cuentas en dólares: su ROE y sus ventas se miden en dólares, y en las demás en pesos sin la inflación. Si en una tabla hay de las dos, esas columnas no tienen mediana. Su precio se pasa a
+      dólares al CCL y su balance está al oficial{fxGap !== null && fxGap >= 0.5 && ` (hoy, ${formatPct(fxGap, 0)} más bajo)`}: esa diferencia achica sus múltiplos frente a los de las demás.
+    </>,
+    "Valor empresa: valor de mercado más deuda, menos caja e inversiones corrientes, más la parte de otros accionistas en las controladas a valor de libros. La deuda de YPF y TGS incluye arrendamientos; la de las demás, no. No se usa en bancos ni en BYMA.",
+    `Balances: ${sources.filings}. IPC: ${sources.ipc}.`,
+  ];
+
   const card = (spec: ComparableTableSpec) => {
     const { group, title, views } = spec;
     const ofGroup = rows.filter((r) => r.group === group);
@@ -139,9 +150,18 @@ export function ComparablesSection({
     return (
       <section key={group} aria-labelledby={`fundamentales-${group}`} className={`${CARD} @container min-w-0 pb-2`}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 pb-1 pt-2.5 [&_button]:scroll-mt-[calc(var(--app-header-height,3rem)+1rem)]">
-          <h3 id={`fundamentales-${group}`} className="text-[0.9375rem] font-semibold leading-snug text-[var(--ink-primary)]">
-            {title}
-          </h3>
+          <div className="flex items-center gap-0.5">
+            <h3 id={`fundamentales-${group}`} className="text-[0.9375rem] font-semibold leading-snug text-[var(--ink-primary)]">
+              {title}
+            </h3>
+            <InfoTip label={title}>
+              <div className="space-y-1.5">
+                <NoteList items={notes} />
+                {group === "bancos" && <BankNote bankSystem={bankSystem} href={sources.bank} />}
+                <CompanyNotes rows={shown} numbers={noteNumbers} />
+              </div>
+            </InfoTip>
+          </div>
           {sectors.length > 0 && (
             <div className="no-scrollbar max-w-full overflow-x-auto [&_button]:whitespace-nowrap @max-[40rem]:[&_button]:px-2 @max-[40rem]:[&_button]:text-xs">
               <Segmented
@@ -170,8 +190,6 @@ export function ComparablesSection({
           openSymbol={openSymbol}
           onOpen={onOpen}
         />
-        {group === "bancos" && <BankNote bankSystem={bankSystem} href={sources.bank} />}
-        <CompanyNotes rows={shown} numbers={noteNumbers} />
       </section>
     );
   };
@@ -203,18 +221,9 @@ export function ComparablesSection({
 
       <ComparablesChart rows={rows} pairId={prefs.pair} onChangePair={(pair) => patch({ pair })} onOpen={onOpen} />
 
-      <Notes
-        items={[
-          "Ventas, EBITDA y resultados son de 12 meses. Los balances en pesos se llevan con el IPC al último mes publicado, y el precio es el de la última rueda. Un clic en la fila abre la ficha, con la cuenta de cada múltiplo.",
-          <>
-            <DollarTag /> Lleva sus cuentas en dólares: su ROE y sus ventas se miden en dólares, y en las demás en pesos sin la inflación. Si en una tabla hay de las dos, esas columnas no tienen mediana. Su precio se pasa a
-            dólares al CCL y su balance está al oficial{fxGap !== null && fxGap >= 0.5 && ` (hoy, ${formatPct(fxGap, 0)} más bajo)`}: esa diferencia achica sus múltiplos frente a los de las demás.
-          </>,
-          "Valor empresa: valor de mercado más deuda, menos caja e inversiones corrientes, más la parte de otros accionistas en las controladas a valor de libros. La deuda de YPF y TGS incluye arrendamientos; la de las demás, no. No se usa en bancos ni en BYMA.",
-          ...(undated.length > 0 && historyStatus !== "error" ? [`Sin confirmar de qué rueda es el precio: ${undated.join(", ")}.`] : []),
-          `Balances: ${sources.filings}. IPC: ${sources.ipc}.`,
-        ]}
-      />
+      {undated.length > 0 && historyStatus !== "error" && (
+        <p className="px-1 text-xs leading-snug text-[var(--ink-secondary)]">Sin confirmar de qué rueda es el precio: {undated.join(", ")}.</p>
+      )}
     </>
   );
 }

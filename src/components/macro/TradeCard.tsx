@@ -25,6 +25,7 @@ import { buildTradeRows, readTrade, rollingBalance, type TradeChartRow } from "@
 import { buildBarAxis, buildLinearAxis } from "@/lib/axisTicks";
 import { formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatMacroValue, formatMonthName } from "@/lib/macro/formatMacro";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 const RANGES = { "2 años": 24, "5 años": 60 } as const;
 type Range = keyof typeof RANGES;
@@ -223,10 +224,10 @@ export function TradeMonthCard({ series, issue, className }: { series: MacroSeri
               </Insight>
             </>
           )}
-          <p className="mt-auto pt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+          <HowItWorks>
             Es lo que se embarca y se despacha en el mes. Lo que se cobra y se paga pasa por el mercado de cambios, y puede ir a otro ritmo. En
             el saldo, el REM es la mediana de exportaciones menos la de importaciones.
-          </p>
+          </HowItWorks>
         </>
       )}
     </MacroCard>

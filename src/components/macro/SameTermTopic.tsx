@@ -5,6 +5,7 @@ import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Scatter, Toolt
 import { AssumedTermTable, assumedNote, useAssumedTerms } from "@/components/macro/AssumedTermTable";
 import { shortDate } from "@/components/macro/ElectionPanel";
 import {
+  CardNote,
   ChartFrame,
   DataTable,
   EmptyChart,
@@ -138,8 +139,12 @@ function InflationTieCard({ rows, note, issue }: { rows: readonly Row[]; note: s
       <HowItWorks>
         Inflación mensual promedio de los datos que faltan publicar y que el bono llega a cobrar. Con más, paga más el CER; con menos, la tasa fija. La parte del CER que ya
         se conoce está descontada. Según las puntas: entre los dos números, cambiar un bono por el otro no paga lo que cuesta.
-        {known.length > 0 && ` ${listText(known)} no ${known.length > 1 ? "entran" : "entra"}: el CER que ${known.length > 1 ? "cobran" : "cobra"} ya está publicado.`}
       </HowItWorks>
+      {known.length > 0 && (
+        <CardNote>
+          {listText(known)} no {known.length > 1 ? "entran" : "entra"}: el CER que {known.length > 1 ? "cobran" : "cobra"} ya está publicado.
+        </CardNote>
+      )}
     </MacroCard>
   );
 }

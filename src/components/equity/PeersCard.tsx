@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { buildComparables, sortComparables, type ComparableGroup } from "@/engine/equity/comparables";
 import { useComparables } from "@/lib/equity/useCompany";
 import type { EquityRow } from "@/types/equity";
-import { EmptyChart, MacroCard, Segmented } from "../macro/parts";
+import { EmptyChart, HowItWorks, MacroCard, Segmented } from "../macro/parts";
 import { SectionLink } from "./company/companyParts";
 import { BankNote, CompanyNotes } from "./ComparableNotes";
 import { ComparablesTable } from "./ComparablesTable";
@@ -70,8 +70,6 @@ export function PeersCard({
     );
   }
   const spec = compactSpec(group);
-  const own = rows.filter((r) => r.symbol === symbol);
-  const notedOthers = sortComparables(rows.filter((r) => r.note && r.symbol !== symbol), { key: "symbol", desc: false });
   const bankSystem = group === "bancos" ? (data?.bankSystem ?? null) : null;
   return (
     <MacroCard
@@ -109,17 +107,13 @@ export function PeersCard({
           openSymbol={symbol}
           onOpen={(other) => other !== symbol && onOpen(other)}
         />
-        {group === "bancos" && data && <BankNote bankSystem={bankSystem} href={data.sources.bank} />}
-        <CompanyNotes rows={own} numbers={noteNumbers} />
-        {notedOthers.length > 0 && (
-          <details className="px-3 pt-2 text-xs text-[var(--ink-secondary)]">
-            <summary className="cursor-pointer underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]">Notas de {notedOthers.map((r) => r.symbol).join(", ")}</summary>
-            <div className="-mx-3">
-              <CompanyNotes rows={notedOthers} numbers={noteNumbers} />
-            </div>
-          </details>
-        )}
       </div>
+      {data && (group === "bancos" || noteNumbers.size > 0) && (
+        <HowItWorks>
+          {group === "bancos" && <BankNote bankSystem={bankSystem} href={data.sources.bank} />}
+          <CompanyNotes rows={rows} numbers={noteNumbers} />
+        </HowItWorks>
+      )}
       {link}
     </MacroCard>
   );

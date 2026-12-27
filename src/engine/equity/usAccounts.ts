@@ -46,6 +46,16 @@ function accountPoint(p: UsFundamentalPoint): AccountPoint {
     debt: p.debt,
     liquidity,
     netDebt: less(p.debt, liquidity),
+    detail: {
+      grossProfit: p.grossProfit ?? null,
+      financeCosts: p.interestCost ?? null,
+      currentAssets: p.currentAssets ?? null,
+      currentLiabilities: p.currentLiabilities ?? null,
+      debtShort: less(p.debt, p.debtLong ?? null),
+      debtLong: p.debtLong ?? null,
+      dividendsPaid: p.dividendsPaid ?? null,
+      shareRepurchases: p.shareRepurchases ?? null,
+    },
   };
 }
 
@@ -54,6 +64,8 @@ export interface UsAccounts extends CompanyAccounts {
   sharesM: number | null;
   sharesAsOfISO: string | null;
   sharesBasis: UsFundamentalPoint["sharesBasis"];
+  /** Las acciones de cada cierre, como se informaron: sin los splits que vinieron después. */
+  shares: Array<Pick<UsFundamentalPoint, "closeISO" | "shares" | "sharesAsOfISO">>;
   /** Inversiones de más de un año, en millones. No bajan la deuda neta. */
   longInvestments: number | null;
   /** Lo que hay que saber para leer sus números. */
@@ -73,6 +85,7 @@ export function buildUsAccounts(company: UsCompany, { companies }: Pick<UsFinanc
     sharesM: last.shares,
     sharesAsOfISO: last.sharesAsOfISO,
     sharesBasis: last.sharesBasis,
+    shares: filed.map(({ closeISO, shares, sharesAsOfISO }) => ({ closeISO, shares, sharesAsOfISO })),
     longInvestments: last.longInvestments,
     notes: [nonOperatingNote(last), company.note, ...new Set(Object.values(last.issues ?? {}).map((issue) => FUNDAMENTAL_ISSUES[issue]))].filter((n) => n != null),
   };

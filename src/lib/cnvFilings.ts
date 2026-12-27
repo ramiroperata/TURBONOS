@@ -1,5 +1,6 @@
 import { readXlsxSheet, listXlsxSheets } from "@/lib/macro/sources/files/xlsx";
 import type { EquityFiling } from "@/engine/equity/fundamentals";
+import type { StatementLines } from "@/engine/equity/statementLines";
 import type { FilingIssue, IssuerFiling } from "@/engine/issuerCredit";
 
 /**
@@ -166,6 +167,102 @@ const CODES = {
 } as const;
 type Field = keyof typeof CODES;
 
+/**
+ * El resto de los rubros, para los estados completos. Un banco usa otro formulario, que repite códigos con otro
+ * significado (3000200 es el costo de ventas o los intereses pagados): se reconoce porque trae los depósitos.
+ *
+ * `parts` y `total` son la cuenta que tiene que cerrar. Si no cierra, el bloque entero queda afuera.
+ */
+interface LineBlock {
+  lines: Partial<Record<keyof StatementLines, readonly string[]>>;
+  /** Rubros de la suma que ya se guardan aparte. */
+  alsoAdds?: readonly string[];
+  total: string;
+}
+
+const COMPANY_BLOCKS: readonly LineBlock[] = [
+  { lines: { costOfSales: ["3000200"] }, alsoAdds: [CODES.revenue], total: "3009999" },
+  {
+    lines: { grossProfit: ["3009999"], adminExpenses: ["3011301", "3011300"], sellingExpenses: ["3011200"], otherOperating: ["3011100", "3011400"], depreciationExpense: ["3011600"] },
+    total: CODES.operatingResult,
+  },
+  { lines: { financeIncome: ["3021400"], financeExpense: [CODES.financeCosts], recpam: ["3021800"], otherFinancial: ["3021900"] }, alsoAdds: [CODES.operatingResult], total: "3029999" },
+  { lines: { pretaxResult: ["3029999"], incomeTax: ["3031100"] }, total: "3032000" },
+  { lines: { receivables: ["1121999"], inventories: ["1120100"], otherCurrentAssets: ["1122400"] }, alsoAdds: [CODES.cash, CODES.investments], total: "1139999" },
+  {
+    lines: { fixedAssets: ["1110100"], intangibles: ["1110200"], longInvestments: ["1112400"], longReceivables: ["1111999"], otherLongAssets: ["1112500"] },
+    total: "1119999",
+  },
+  { lines: { currentAssets: ["1139999"], longAssets: ["1119999"] }, total: CODES.assets },
+  { lines: { currentLiabilities: ["2339999"], longLiabilities: ["2319999"] }, total: CODES.liabilities },
+];
+
+const BANK_BLOCKS: readonly LineBlock[] = [
+  {
+    lines: {
+      interestExpense: ["3000200"],
+      feeIncome: ["3000102"],
+      feeExpense: ["3000201"],
+      loanLosses: ["3000101"],
+      otherBanking: ["3000301", "3000302", "3000303", "3000304"],
+    },
+    alsoAdds: [CODES.revenue],
+    total: "3009999",
+  },
+  {
+    lines: {
+      netOperatingIncome: ["3009999"],
+      personnel: ["3011400"],
+      adminExpenses: ["3011301", "3011300"],
+      otherExpenses: ["3011500"],
+      depreciationExpense: ["3011600"],
+      associatesResult: ["3011700"],
+      recpam: ["3021800"],
+    },
+    total: "3029999",
+  },
+  { lines: { pretaxResult: ["3029999"], incomeTax: ["3031100"] }, total: CODES.netIncome },
+  {
+    lines: {
+      securities: ["1122600"],
+      loans: ["1122700"],
+      reposAndOtherSecurities: ["1122800"],
+      otherBankAssets: ["1122900", "1123100", "1123200", "1110100", "1123300", "1110200", "1122400"],
+    },
+    alsoAdds: [CODES.cash, CODES.investments],
+    total: CODES.assets,
+  },
+  {
+    lines: {
+      deposits: ["2311000"],
+      bondsIssued: ["2311500", "2311600"],
+      otherBankLiabilities: ["2311100", "2311200", "2311300", "2311400", "2322100", "2312200", "2322300"],
+    },
+    total: CODES.liabilities,
+  },
+];
+const CAPITAL_ADJUSTMENT = "2210300";
+/** Diferencia aceptada entre la suma y su total, sobre el activo: es redondeo. */
+const BLOCK_TOLERANCE = 0.0005;
+
+/** Los rubros que cierran con su total. En un bloque que cierra, uno vacío vale cero: la suma da sin él. */
+function readLines(rows: ReadonlyMap<string, unknown>, assets: number): StatementLines {
+  const at = (code: string) => parseCnvAmount(rows.get(code));
+  const isBank = rows.has("2311000");
+  const lines: StatementLines = {};
+  for (const block of isBank ? BANK_BLOCKS : COMPANY_BLOCKS) {
+    // La planilla vieja no abre las operaciones discontinuadas: el resultado antes de impuestos llega al final.
+    const total = at(block.total) ?? (block.total === "3032000" ? at(CODES.netIncome) : null);
+    const entries = (Object.entries(block.lines) as Array<[keyof StatementLines, readonly string[]]>).map(([key, codes]) => [key, codes.reduce((sum, c) => sum + (at(c) ?? 0), 0)] as const);
+    const sum = entries.reduce((acc, [, value]) => acc + value, 0) + (block.alsoAdds ?? []).reduce((acc, c) => acc + (at(c) ?? 0), 0);
+    if (total === null || !(Math.abs(sum - total) <= assets * BLOCK_TOLERANCE)) continue;
+    for (const [key, value] of entries) lines[key] = value;
+  }
+  const capitalAdjustment = at(CAPITAL_ADJUSTMENT);
+  if (capitalAdjustment !== null && !Number.isNaN(capitalAdjustment)) lines.capitalAdjustment = capitalAdjustment;
+  return lines;
+}
+
 type StatementValues = Record<Field, number | null>;
 
 export interface CnvStatement {
@@ -173,6 +270,8 @@ export interface CnvStatement {
   unreadable: boolean;
   /** El individual, si la empresa lo cargó en la misma planilla que el consolidado. */
   separate?: StatementValues;
+  /** Los demás rubros, los que cierran con su total. */
+  lines: StatementLines;
 }
 
 /** Los importes que se usan, en la unidad en que los cargó la empresa. Lanza si el balance no cierra. */
@@ -217,7 +316,7 @@ function readAmounts(coded: ReadonlyArray<readonly [code: string, amount: unknow
   const { assets, liabilities, equity } = values;
   if (!assets || assets <= 0 || equity === null || liabilities === null) throw new Error("no trae activo, pasivo y patrimonio");
   if (Math.abs(assets - liabilities - equity) > assets * 0.001) throw new Error("el activo no es igual al pasivo más el patrimonio");
-  return { values, unreadable };
+  return { values, unreadable, lines: readLines(rows, assets) };
 }
 
 /** Los activos de estos emisores van de US$50 millones a US$50.000 millones: hay una sola unidad que cae ahí. */
@@ -273,7 +372,7 @@ const SAME_EQUITY = 0.001;
  */
 export function toEquityFiling(
   ref: CnvFilingRef,
-  { values, separate: sameFile }: CnvStatement,
+  { values, separate: sameFile, lines }: CnvStatement,
   separate: { ref: CnvFilingRef; statement: CnvStatement } | null,
   fxClose: number
 ): EquityFiling {
@@ -298,6 +397,7 @@ export function toEquityFiling(
     investingCashFlow: millions(values.investingCashFlow, scale),
     financingCashFlow: millions(values.financingCashFlow, scale),
     ...(separate && { ownersUrl: separate.ref.url }),
+    lines: Object.fromEntries(Object.entries(lines).map(([key, value]) => [key, millions(value, scale)])),
   };
 }
 

@@ -44,6 +44,18 @@ export const US_DEFAULT_CONCEPTS: UsConcepts = {
   cash: only("CashAndCashEquivalentsAtCarryingValue"),
   shortInvestments: "no-tiene",
   longInvestments: "no-tiene",
+  // Lo de abajo solo va a los estados: no entra en ningún múltiplo.
+  costOfRevenue: only("CostOfRevenue", "CostOfGoodsAndServicesSold"),
+  grossProfit: only("GrossProfit"),
+  incomeTax: only("IncomeTaxExpenseBenefit"),
+  interestCost: only("InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt"),
+  investingCashFlow: only("NetCashProvidedByUsedInInvestingActivities"),
+  financingCashFlow: only("NetCashProvidedByUsedInFinancingActivities"),
+  dividendsPaid: only("PaymentsOfDividendsCommonStock", "PaymentsOfOrdinaryDividends", "PaymentsOfDividends"),
+  shareRepurchases: only("PaymentsForRepurchaseOfCommonStock"),
+  currentAssets: only("AssetsCurrent"),
+  currentLiabilities: only("LiabilitiesCurrent"),
+  debtLong: only("LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations", "LongTermLoansPayable", "LongTermNotesAndLoans", "LongTermNotesPayable"),
 };
 
 /** Por símbolo en EE.UU. Lo que falta va por la regla general. */
@@ -70,8 +82,8 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     debt: sumWith(["LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", "LongTermDebtAndCapitalLeaseObligations"], ["ShortTermBorrowings"]),
     cash: only("CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"),
   },
-  // Lo que publica como resultado operativo es la suma de sus segmentos, sin los gastos centrales.
-  DIS: { operatingIncome: { sumOf: [{ anyOf: ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax"] }, { anyOf: ["CostsAndExpenses"], minus: true }] }, minorityInterest: only("MinorityInterest") },
+  // Lo que publica como resultado operativo es la suma de sus segmentos, sin los gastos centrales. Los intereses van netos de lo que gana.
+  DIS: { operatingIncome: { sumOf: [{ anyOf: ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax"] }, { anyOf: ["CostsAndExpenses"], minus: true }] }, minorityInterest: only("MinorityInterest"), interestCost: undefined },
   // El 10-K de 2025 no abre la amortización de intangibles. Las preferidas convertibles son de junio de 2026.
   GOOGL: {
     depreciation: sumWith(["Depreciation"], ["AmortizationOfIntangibleAssets"]),
@@ -105,7 +117,8 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
   },
   LLY: { debt: sum(["LongTermDebtNoncurrent"], ["DebtCurrent"]) },
   MA: { netIncome: only("NetIncomeLoss", "ProfitLoss"), minorityInterest: only("MinorityInterest") },
-  MCD: { pretaxIncome: PRETAX_FROM_TAX, depreciation: only("DepreciationAndAmortization"), debt: sumWith(["LongTermDebtNoncurrent"], ["LongTermDebtCurrent"], ["ShortTermBorrowings"]) },
+  // Su costo es solo el de los locales propios, y las ventas incluyen lo que cobra a las franquicias.
+  MCD: { costOfRevenue: undefined, pretaxIncome: PRETAX_FROM_TAX, depreciation: only("DepreciationAndAmortization"), debt: sumWith(["LongTermDebtNoncurrent"], ["LongTermDebtCurrent"], ["ShortTermBorrowings"]) },
   MELI: { debt: sum(["LoansPayableCurrent"], ["LongTermLoansPayable"]), shortInvestments: only("ShortTermInvestments") },
   META: { shortInvestments: only("MarketableSecuritiesCurrent") },
   MRVL: { pretaxIncome: PRETAX_FROM_TAX, depreciation: sum(["AmortizationOfIntangibleAssets"], ["OtherDepreciationAndAmortization", "Depreciation"]) },

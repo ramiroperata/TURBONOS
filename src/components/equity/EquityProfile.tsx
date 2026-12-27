@@ -14,7 +14,7 @@ import { formatDateTimeAR } from "@/lib/macro/formatMacro";
 import { assetInfo } from "@/lib/portfolio/assetInfo";
 import type { EquityHistoryResponse, EquityList, EquityQuote, EquityReturns, EquityRow } from "@/types/equity";
 import type { FeedKey, PriceAdjustment } from "@/types/portfolio";
-import { DataTable, EmptyChart, Figures, MacroCard, Segmented, SignedNumber, SourceIssue, type DataColumn, type Figure } from "../macro/parts";
+import { CardNote, DataTable, EmptyChart, Figures, MacroCard, Segmented, SignedNumber, SourceIssue, type DataColumn, type Figure } from "../macro/parts";
 import { HowItWorks } from "../macro/TrendBlock";
 import type { CompanyBonds } from "./company/companyParts";
 import { CompanySections } from "./company/CompanySections";
@@ -284,7 +284,7 @@ function PriceNotes({ symbol, list, feedKey, adjustments, points, sessionISO }: 
       {adjustments.map((a) => {
         const source = actionOf(a)?.source;
         return (
-          <HowItWorks key={a.date}>
+          <CardNote key={a.date}>
             {describeAdjustment(symbol, list, a)}
             {source && (
               <>
@@ -300,13 +300,13 @@ function PriceNotes({ symbol, list, feedKey, adjustments, points, sessionISO }: 
                 .
               </>
             )}
-          </HowItWorks>
+          </CardNote>
         );
       })}
       {cut && start && (
-        <HowItWorks>
+        <CardNote>
           La historia empieza el {formatDateAR(start)}: ese día el precio saltó por un evento que no pudimos identificar, y lo de antes no se puede comparar.
-        </HowItWorks>
+        </CardNote>
       )}
     </>
   );
@@ -408,7 +408,7 @@ function LiquidityCard({ row, quote, history, session, className }: { row: Equit
   return (
     <MacroCard id="ficha-liquidez" title="Liquidez" note="Cuánto se opera y a qué precio se puede entrar y salir. Los dólares, al CCL." className={className}>
       <Figures items={items} />
-      {row?.isThin && <HowItWorks>Opera poco: el precio puede ser viejo, y comprar o vender puede correrlo.</HowItWorks>}
+      {row?.isThin && <CardNote>Opera poco: el precio puede ser viejo, y comprar o vender puede correrlo.</CardNote>}
     </MacroCard>
   );
 }

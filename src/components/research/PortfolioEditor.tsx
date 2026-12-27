@@ -29,6 +29,7 @@ import { NumericInput } from "../NumericInput";
 import { Card } from "../portfolio/ui";
 import { AssetSearch } from "./AssetSearch";
 import { Field, FIELD, num, NUMBER_FIELD, SLOT_COLOR, TEXT_BUTTON } from "./shared";
+import { HowItWorks } from "../macro/TrendBlock";
 
 const REBALANCES: ReadonlyArray<{ value: ResearchRebalance; label: string }> = [
   { value: "none", label: "No rebalancear" },
@@ -368,10 +369,10 @@ export function PortfolioEditor({ lab, valuations, seriesById, failedById, onSel
               )}
             </div>
           </div>
-          <p className="mt-3 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+          <HowItWorks>
             El costo de rebalanceo se cobra sobre lo que se mueve y el TER se descuenta a diario. En rebalanceo normal los aportes entran al cierre sin
             cambiar el rendimiento; en «Solo con aportes o retiros» se dirigen hacia los activos atrasados sin vender.
-          </p>
+          </HowItWorks>
         </Card>
       </div>
     </div>

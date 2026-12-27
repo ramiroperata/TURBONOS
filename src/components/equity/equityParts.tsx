@@ -218,10 +218,10 @@ export function TableSkeleton({ label }: { label: string }) {
   );
 }
 
-/** Lo que hay que saber para leer los números, al pie. */
-export function Notes({ items }: { items: readonly ReactNode[] }) {
+/** Lo que hay que saber para leer los números de una tabla, para adentro de un `InfoTip`. */
+export function NoteList({ items }: { items: readonly ReactNode[] }) {
   return (
-    <ul className="space-y-1 px-1 text-xs leading-snug text-[var(--ink-secondary)]">
+    <ul className="space-y-1.5">
       {items.map((item, i) => (
         <li key={i}>{item}</li>
       ))}

@@ -10,6 +10,7 @@ import arsStock from "@/data/outstanding_ars.json";
 import type { AgendaRow } from "@/engine/macro/agendaRows";
 import { formatDateAR } from "@/lib/format";
 import type { MacroCalendar, MacroPoint } from "@/types/macro";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 type Filter = "todo" | "datos" | "deuda" | "feriados";
 const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
@@ -88,7 +89,7 @@ export function AgendaCard({
           {showAll ? "Ver sólo lo principal" : `Ver ${others} más: ${filter === "datos" ? "salarios, industria, mayoristas y otros" : filter === "deuda" ? "pagos chicos" : "datos secundarios y pagos chicos"}`}
         </button>
       )}
-      <div className="mt-auto space-y-1.5 pt-3 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+      <div className="mt-auto space-y-1.5 pt-3 text-[0.8125rem] empty:hidden leading-snug text-[var(--ink-secondary)]">
         {gap && shows("licitacion") && (
           <p>
             {gap}: la próxima aparece cuando el Tesoro publica el <Source href={cronograma.sourceUrl}>cronograma</Source> nuevo o el{" "}
@@ -96,25 +97,25 @@ export function AgendaCard({
           </p>
         )}
         {shows("dato") && (
-          <p>
+          <HowItWorks>
             REM es la mediana de la última encuesta; en la balanza comercial, la de exportaciones menos la de importaciones. Bonos, la inflación que
             descuentan los precios. Fechas del <Source href={indecCalendarUrl(untilISO.slice(0, 7))}>INDEC</Source>, de{" "}
             <Source href={CALENDAR_PAGES.hacienda}>Hacienda</Source>
             {haciendaUntil !== null && haciendaUntil < todayISO && ", que todavía no anunció la del próximo resultado fiscal,"} y del{" "}
             <Source href={CALENDAR_PAGES.bcra}>BCRA</Source>
             {bcraUntil !== null && bcraUntil < untilISO && `, que todavía no anunció las suyas después del ${formatDateAR(bcraUntil)}, tampoco la del próximo REM`}.
-          </p>
+          </HowItWorks>
         )}
         {shows("pago") && (
-          <p>
+          <HowItWorks>
             Pagos: capital e intereses de todo lo que hay en circulación según la <Source href={CALENDAR_PAGES.tesoro}>Secretaría de Finanzas</Source>,
             también lo que tienen el BCRA y otros organismos, al {formatDateAR(arsStock._metadata.through)} en pesos y al{" "}
             {formatDateAR(usdStock._metadata.sources.tesoro.asOf)} en dólares. Sin los Globales en euros ni los organismos internacionales.
             <ExchangeNote tickers={awaiting} /> ≈ es
             estimado: falta publicar el CER, la TAMAR o el dólar de ese pago.
-          </p>
+          </HowItWorks>
         )}
-        {shows("feriado") && <p>Días sin rueda: feriados nacionales, los bancarios del BCRA y el calendario de BYMA.</p>}
+        {shows("feriado") && <HowItWorks>Días sin rueda: feriados nacionales, los bancarios del BCRA y el calendario de BYMA.</HowItWorks>}
       </div>
     </MacroCard>
   );

@@ -6,6 +6,7 @@ import {
   type CreditIssuer,
   type IssuerFiling,
 } from "@/engine/issuerCredit";
+import type { StatementLines } from "./statementLines";
 
 /**
  * Fundamentales de una acción a partir de sus balances trimestrales en la CNV.
@@ -46,10 +47,42 @@ export interface EquityFiling {
   associates?: number | null;
   /** De dónde sale el resultado de los dueños cuando no es el mismo balance. */
   ownersUrl?: string;
+  /** El resto de los rubros de la planilla. Falta en un balance que solo está en PDF. */
+  lines?: StatementLines;
 }
 
 /** ARS: pesos del mes `ipcMonth`. USD: dólares. */
 export type FundamentalBase = "ARS" | "USD";
+
+/** Lo que piden DuPont, solvencia, los controles y los indicadores de un banco. Resultados de 12 meses, en la base del cierre. */
+export interface AccountDetail {
+  grossProfit: number | null;
+  /** Positivo: es un costo. */
+  financeCosts: number | null;
+  currentAssets: number | null;
+  currentLiabilities: number | null;
+  debtShort: number | null;
+  debtLong: number | null;
+  /** Solo en empresas de EE.UU. */
+  dividendsPaid?: number | null;
+  shareRepurchases?: number | null;
+  /** Solo en bancos de la CNV. */
+  bank?: {
+    /** Intereses cobrados menos pagados. */
+    netInterest: number | null;
+    /** Personal, administración, otros gastos y amortizaciones. Positivo. */
+    expenses: number | null;
+    netOperatingIncome: number | null;
+    loans: number | null;
+    deposits: number | null;
+  };
+}
+
+/** Cantidad de acciones de un balance, en millones y en acciones de hoy. */
+export interface ShareCount {
+  closeISO: string;
+  sharesM: number | null;
+}
 
 /**
  * Un cierre, venga de la CNV o de la SEC. Importes en millones, en la base de la empresa. Los resultados son de los
@@ -76,12 +109,15 @@ export interface AccountPoint {
   debt: number | null;
   liquidity: number | null;
   netDebt: number | null;
+  detail?: AccountDetail;
 }
 
 export interface FundamentalPoint extends AccountPoint {
   filing: IssuerFiling;
   /** Capital en circulación, en millones de pesos de valor nominal. */
   capital: number | null;
+  /** Por cuánto se multiplicó el capital desde este cierre por capitalizaciones: acciones nuevas sin plata nueva. Sin dato, 1. */
+  capitalizedSince?: number;
 }
 
 /** Los balances de una empresa: lo que necesitan las cuentas y las pantallas, sin importar quién los publica. */
@@ -105,16 +141,53 @@ const CREDIT_FLOWS = ["revenue", "operatingResult", "ebitda"] as const;
 
 type CompanyFiling = IssuerFiling & Partial<EquityFiling>;
 
+/** Un aumento chico no se distingue del redondeo del índice. */
+const CAPITALIZATION_FROM = 1.2;
+const CAPITALIZATION_TOLERANCE = 0.05;
+const SAME_RATIO = 0.005;
+
+/**
+ * Por cuánto se multiplicó el capital entre dos balances si fue una capitalización: las acciones nuevas salen del ajuste
+ * de capital, que baja en lo mismo en pesos del mismo mes. Con plata nueva, el ajuste no baja y da 1. `known` son las
+ * proporciones de los dividendos en acciones del catálogo: los que salen de resultados acumulados no tocan el ajuste.
+ */
+export function capitalizationFactor(before: EquityFiling, after: EquityFiling, ipc: Readonly<Record<string, number>>, known: readonly number[] = []): number {
+  const growth = before.capital && after.capital ? after.capital / before.capital : 1;
+  if (growth < CAPITALIZATION_FROM) return 1;
+  if (known.some((ratio) => Math.abs(ratio / growth - 1) < SAME_RATIO)) return growth;
+  const inflation = ipc[after.closeISO.slice(0, 7)] / ipc[before.closeISO.slice(0, 7)];
+  const [from, to] = [before.lines?.capitalAdjustment, after.lines?.capitalAdjustment];
+  if (!before.capital || !after.capital || from === undefined || to === undefined || !Number.isFinite(inflation)) return 1;
+  const issued = after.capital - before.capital * inflation;
+  const released = from * inflation - to;
+  return issued > 0 && Math.abs(released - issued) <= issued * CAPITALIZATION_TOLERANCE ? growth : 1;
+}
+
+/** De cada balance, el producto de las capitalizaciones que vinieron después. */
+function capitalizationsSince(extras: readonly EquityFiling[], ipc: Readonly<Record<string, number>>, known: readonly number[]): Map<string, number> {
+  const sorted = [...extras].sort((a, b) => b.closeISO.localeCompare(a.closeISO));
+  let factor = 1;
+  return new Map(
+    sorted.map((filing, i) => {
+      if (i > 0) factor *= capitalizationFactor(filing, sorted[i - 1], ipc, known);
+      return [filing.filingId, factor];
+    })
+  );
+}
+
 export function buildFundamentals(
   issuer: CreditIssuer,
   filings: readonly IssuerFiling[],
   extras: readonly EquityFiling[],
-  ipc: Readonly<Record<string, number>>
+  ipc: Readonly<Record<string, number>>,
+  /** Acciones de después por cada una de antes, en los splits y dividendos en acciones del catálogo. */
+  shareRatios: readonly number[] = []
 ): Fundamentals {
   const ipcMonth = Object.keys(ipc).sort().at(-1) ?? "";
   const extraById = new Map(extras.map((e) => [e.filingId, e]));
   const joined: CompanyFiling[] = filings.map((f) => ({ ...f, ...extraById.get(f.filingId), closeISO: f.closeISO }));
   const byClose = new Map(joined.map((f) => [f.closeISO, f]));
+  const capitalized = capitalizationsSince(extras, ipc, shareRatios);
 
   const points = buildIssuerCredit(issuer, filings, ipc).points.flatMap((credit): FundamentalPoint[] => {
     const filing = byClose.get(credit.closeISO)!;
@@ -126,7 +199,29 @@ export function buildFundamentals(
     const atClose = (pesos: number | null | undefined) => scaled(pesos == null ? null : pesos / filing.fxClose);
     const flow = (key: (typeof EXTRA_FLOWS)[number]) =>
       scaled(trailingTwelveMonths((f: CompanyFiling) => f[key] ?? null, filing, byClose, issuer, ipc));
+    const lineFlow = (read: (lines: StatementLines, filing: CompanyFiling) => number | undefined) =>
+      scaled(trailingTwelveMonths((f: CompanyFiling) => (f.lines && read(f.lines, f)) ?? null, filing, byClose, issuer, ipc));
     const minorityInterest = atClose(filing.minorityInterest);
+    const { lines } = filing;
+    const detail: AccountDetail = {
+      grossProfit: issuer.isBank ? null : lineFlow((l) => (l.costOfSales ? l.grossProfit : undefined)),
+      financeCosts: issuer.isBank ? null : scaled(credit.financeCosts),
+      currentAssets: atClose(lines?.currentAssets),
+      currentLiabilities: atClose(lines?.currentLiabilities),
+      debtShort: issuer.isBank ? null : atClose(filing.debtShort),
+      debtLong: issuer.isBank ? null : atClose(filing.debtLong),
+      ...(issuer.isBank && {
+        bank: {
+          netInterest: lineFlow((l, f) => (l.interestExpense === undefined || f.revenue === null ? undefined : f.revenue + l.interestExpense)),
+          expenses: lineFlow((l) =>
+            l.personnel === undefined ? undefined : -(l.personnel + (l.adminExpenses ?? 0) + (l.otherExpenses ?? 0) + (l.depreciationExpense ?? 0))
+          ),
+          netOperatingIncome: lineFlow((l) => l.netOperatingIncome),
+          loans: atClose(lines?.loans),
+          deposits: atClose(lines?.deposits),
+        },
+      }),
+    };
     const equity = scaled(credit.equity)!;
     return [
       {
@@ -134,6 +229,7 @@ export function buildFundamentals(
         base,
         filing: credit.filing,
         capital: filing.capital ?? null,
+        capitalizedSince: capitalized.get(filing.filingId) ?? 1,
         ...(Object.fromEntries(CREDIT_FLOWS.map((key) => [key, scaled(credit[key])])) as Record<(typeof CREDIT_FLOWS)[number], number | null>),
         ...(Object.fromEntries(EXTRA_FLOWS.map((key) => [key, flow(key)])) as Record<(typeof EXTRA_FLOWS)[number], number | null>),
         assets: atClose(filing.assets)!,
@@ -144,6 +240,7 @@ export function buildFundamentals(
         debt: scaled(credit.debt),
         liquidity: scaled(credit.liquidity),
         netDebt: scaled(credit.netDebt),
+        detail,
       },
     ];
   });

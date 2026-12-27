@@ -24,6 +24,7 @@ import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatMacroChange, formatMacroValue, formatMonthName, NBSP } from "@/lib/macro/formatMacro";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 const MONTHS = 24;
 const INDEXES = { Núcleo: "ipc-nucleo-indice", General: "ipc-indice" } as const;
@@ -91,9 +92,9 @@ export function MomentumCard({ series, issue, className }: { series: MacroSeries
         <MomentumChart rows={rows} name={name} />
       )}
       <TableToggle shown={showTable} onToggle={() => setShowTable((v) => !v)} />
-      <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+      <HowItWorks>
         Sale del índice, sin quitar la época del año: marzo trae los colegios y diciembre, el turismo. En la núcleo pesa menos.
-      </p>
+      </HowItWorks>
     </MacroCard>
   );
 }

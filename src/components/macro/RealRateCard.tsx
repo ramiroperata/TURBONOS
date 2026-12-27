@@ -24,6 +24,7 @@ import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMonthName, signedText } from "@/lib/macro/formatMacro";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 const TITLE = "Incentivo de tasa real";
 const pct = (value: number | null) => (value === null ? "—" : `${formatNumberAR(value, 2)}%`);
@@ -134,10 +135,10 @@ export function RealRateCard({
           <TableToggle shown={showTable} onToggle={() => setShowTable((v) => !v)} />
         </>
       )}
-      <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+      <HowItWorks>
         La tasa real es (1 + tasa) / (1 + inflación) − 1. En dólares, la misma cuenta contra el cambio del A3500 entre cierres de mes. Mes a
         mes, la TAMAR es lo que rindió su promedio en los días de ese mes; el mes sin IPC usa la mediana del REM.
-      </p>
+      </HowItWorks>
     </MacroCard>
   );
 }
