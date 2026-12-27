@@ -18,7 +18,9 @@ import { formatDayMonth } from "@/lib/macro/formatMacro";
 import { withoutKnownSplits } from "@/lib/portfolio/splitsStorage";
 import type { BookHolding, Ccy, PortfolioBook } from "@/types/portfolio";
 import type { BondValuation } from "@/types/turbonos";
+import { NavCard } from "./CashPanel";
 import type { HistoryState, PortfolioTabProps } from "./context";
+import { HealthPanel } from "./HealthPanel";
 import { Card, DataTable, EmptyChart, Kpi, MAIN_COLOR, Segmented, SourceIssue } from "./ui";
 
 const money = (value: number | null, currency: Ccy, showSign = false) => formatMoney(value, currency, showSign, 0);
@@ -270,7 +272,7 @@ function buildMovers(book: PortfolioBook, span: MoverSpan, currency: Ccy): Mover
   return book.holdings.flatMap((h) => {
     const value = currency === "ARS" ? h.dayPnlArs : h.dayPnlUsd;
     if (value === null) return [];
-    return [{ key: h.key, label: h.holdingClass === "cash" ? (h.currency === "USD" ? "Dólares" : "Pesos") : h.symbol, value }];
+    return [{ key: h.key, label: h.symbol, value }];
   });
 }
 
@@ -525,6 +527,8 @@ function LiquidityCard({
 
 export function OverviewTab({
   book,
+  v2,
+  onDeposit,
   history,
   valuations,
   onOpenTab,
@@ -534,6 +538,8 @@ export function OverviewTab({
 }: PortfolioTabProps & {
   onImport: () => void;
   onAddAsset: () => void;
+  /** Abre el formulario para cargar un depósito. */
+  onDeposit: () => void;
   /** Fondos que rescatan en el día. Sin esta lista, ningún fondo cuenta como disponible hoy. */
   moneyMarketFunds?: ReadonlySet<string>;
 }) {
@@ -561,11 +567,12 @@ export function OverviewTab({
 
   return (
     <div className="space-y-3">
+      <HealthPanel v2={v2} onDeposit={onDeposit} />
       <SplitNotice book={book} history={history} />
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-[1.3fr_1fr_1fr_1fr]">
         <div className="col-span-2 grid xl:col-span-1">
           <Kpi
-            label="Valor de la cartera"
+            label={v2.cashMode === "full" ? "Valor de mercado (NAV)" : "Valor de mercado, sin la caja"}
             value={money(book.totalArs, "ARS")}
             hint={
               <>
@@ -635,7 +642,8 @@ export function OverviewTab({
 
       <MixBar book={book} usdBonds={usdBonds} onOpen={() => onOpenTab("composicion")} />
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-4">
+        <NavCard v2={v2} onOpen={() => onOpenTab("tenencias")} />
         <ResultCard book={book} yields={yields} />
         <MoversCard book={book} onOpen={() => onOpenTab("rendimiento")} />
         <CashflowCard book={book} onOpen={() => onOpenTab("cobros")} />

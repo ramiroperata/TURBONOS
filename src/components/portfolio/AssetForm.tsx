@@ -5,10 +5,9 @@ import { X } from "lucide-react";
 import { NumericInput } from "@/components/NumericInput";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
-import { parsePortfolioAssets, readRawPortfolioAssets, updatePortfolioAssets } from "@/lib/portfolio/assetsStorage";
-import { savePortfolio } from "@/lib/storage";
 import type { AssetClass, AssetPosition, BookHolding, Ccy, PortfolioAssets, PortfolioQuotesResponse } from "@/types/portfolio";
 import type { PortfolioPosition } from "@/types/turbonos";
+import { usePortfolio } from "./PortfolioProvider";
 import { Segmented } from "./ui";
 
 export const FIELD_CLASS =
@@ -130,6 +129,8 @@ const Warning = ({ children }: { children: ReactNode }) => (
 );
 
 interface AssetFormProps {
+  /** Lo cargado en la cuenta que se está viendo. */
+  assets: PortfolioAssets;
   open: boolean;
   onClose: () => void;
   universe: PortfolioQuotesResponse["universe"];
@@ -143,8 +144,8 @@ export function AssetForm({ open, ...props }: AssetFormProps) {
   return open ? <AssetFormBody key={props.initial?.id ?? "nueva"} {...props} /> : null;
 }
 
-function AssetFormBody({ onClose, universe, initial, liveMep }: Omit<AssetFormProps, "open">) {
-  const [saved] = useState(() => parsePortfolioAssets(readRawPortfolioAssets()));
+function AssetFormBody({ onClose, assets: saved, universe, initial, liveMep }: Omit<AssetFormProps, "open">) {
+  const { store } = usePortfolio();
   const [pickedClass, setPickedClass] = useState<AssetClass>(initial?.assetClass ?? "stock");
   const [symbol, setSymbol] = useState(initial?.symbol ?? "");
   const [quantity, setQuantity] = useState<number | undefined>(initial?.quantity);
@@ -207,7 +208,7 @@ function AssetFormBody({ onClose, universe, initial, liveMep }: Omit<AssetFormPr
         : {}),
       source: initial?.source ?? "manual",
     };
-    updatePortfolioAssets((current) => ({
+    void store.updateAssets((current) => ({
       ...current,
       positions: current.positions.some((p) => p.id === position.id)
         ? current.positions.map((p) => (p.id === position.id ? position : p))
@@ -359,6 +360,7 @@ export function CostEditor({
   liveMep: number | null;
   onClose: () => void;
 }) {
+  const { store } = usePortfolio();
   const isBond = holding.species !== null;
   const bond = isBond ? positions.find((p) => p.id === holding.positionId) : undefined;
   // El libro junta todas las tenencias del papel: con costo en una sola, el resultado compararía cosas distintas.
@@ -375,11 +377,11 @@ export function CostEditor({
 
   const save = (cost: number | undefined) => {
     if (isBond) {
-      savePortfolio(positions.map((p) => (p.id === bond?.id ? { ...p, avgCostPrice: cost } : p)));
+      void store.updateLegacy((c) => ({ ...c, positions: c.positions.map((p) => (p.id === bond?.id ? { ...p, avgCostPrice: cost } : p)) }));
     } else {
       const ids = new Set(lots.map((p) => p.id));
       const mep = isPositive(costFxMep) ? costFxMep : liveMep;
-      updatePortfolioAssets((current) => ({
+      void store.updateAssets((current) => ({
         ...current,
         positions: current.positions.map((p) => {
           if (!ids.has(p.id)) return p;

@@ -19,8 +19,12 @@ import {
 } from "@/engine/portfolio/performance";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { withoutKnownSplits } from "@/lib/portfolio/splitsStorage";
+import { BASE_CURRENCIES } from "@/engine/portfolio/returnSeries";
 import type { Benchmark, ReturnCurrency } from "@/types/portfolio";
+import type { BaseCurrency } from "@/types/portfolioV2";
+import type { UstCurve } from "@/types/turbonos";
 import { BenchmarkEditor, refLabel } from "./BenchmarkEditor";
+import { ReturnsPanel } from "./ReturnsPanel";
 import type { PortfolioTabProps } from "./context";
 import { Card, DataTable, EmptyChart, Kpi, MAIN_COLOR, REFERENCE_COLOR, Segmented, SignedNumber, SourceIssue, type DataColumn } from "./ui";
 
@@ -41,11 +45,13 @@ const PERIODS: ReadonlyArray<{ value: Exclude<PeriodId, "MAX">; label: string; r
   { value: "1Y", label: "1A", row: "1 año" },
   { value: "3Y", label: "3A", row: "3 años" },
 ];
+/** Lo que se compara rueda por rueda necesita un índice diario: el IPC no lo tiene. */
+const CURRENCY_OF: Record<Exclude<BaseCurrency, "REAL_IPC">, ReturnCurrency> = { ARS: "ARS", MEP: "MEP", CCL: "CCL", REAL_CER: "REAL" };
 /** Sin compras no hay "desde la compra": la cartera de hoy arranca mirando un año. */
 const DEFAULT_TODAY_PERIOD: PeriodId = "1Y";
 
 const VIEW_NOTE: Record<View, string> = {
-  actual: "Con tus compras, ventas y cobros en su fecha. El efectivo no entra: la app no sabe cuándo lo depositaste.",
+  actual: "Solo los activos, con tus compras, ventas y cobros en su fecha. La caja no entra: está en el rendimiento de arriba.",
   today: "No es lo que ganaste: es cómo se habrían movido las tenencias de hoy, con las mismas cantidades y los pagos reinvertidos.",
 };
 
@@ -86,10 +92,16 @@ interface PerformanceTabProps extends PortfolioTabProps {
   onSelectBenchmark: (id: string) => void;
   /** Recibe solo los propios. */
   onSaveBenchmarks: (list: Benchmark[]) => void;
+  /** Para la tasa sin riesgo en dólares. */
+  ustCurve: UstCurve | null;
+  onDeposit: () => void;
 }
 
 export function PerformanceTab({
   book,
+  v2,
+  ustCurve,
+  onDeposit,
   history,
   catalog,
   benchmarks,
@@ -101,7 +113,9 @@ export function PerformanceTab({
   const hasTrades = book.moves.some((m) => m.kind === "BUY");
   const [chosenView, setView] = useState<View>("actual");
   const [chosenPeriod, setPeriod] = useState<PeriodId>("MAX");
-  const [currency, setCurrency] = useState<ReturnCurrency>("ARS");
+  const [chosenBase, setBase] = useState<BaseCurrency | null>(null);
+  const base = chosenBase ?? v2.baseCurrency;
+  const currency = CURRENCY_OF[base === "REAL_IPC" ? "REAL_CER" : base];
   const [isEditing, setIsEditing] = useState(false);
   const view: View = hasTrades ? chosenView : "today";
   const period = view === "today" && chosenPeriod === "MAX" ? DEFAULT_TODAY_PERIOD : chosenPeriod;
@@ -141,7 +155,7 @@ export function PerformanceTab({
   // Resta de lo que se ve: con los decimales de atrás podía dar un centésimo distinto.
   const shown = (v: number) => Math.round(v * 10_000) / 100;
   const excess = own !== null && reference ? shown(own) - shown(reference.total) : null;
-  const base = isSinceBuy ? "lo invertido" : view === "actual" ? "el capital medio" : "el valor inicial";
+  const capital = isSinceBuy ? "lo invertido" : view === "actual" ? "el capital medio" : "el valor inicial";
   const missingTickers = benchmark.components.flatMap((c) =>
     c.ref.kind === "feed" && panel?.history.missing.includes(c.ref.key) ? [refLabel(c.ref)] : []
   );
@@ -161,6 +175,13 @@ export function PerformanceTab({
 
   return (
     <div className="@container space-y-4">
+      <Picker label="Medir en" value={base} onChange={(v) => setBase(v as BaseCurrency)} options={BASE_CURRENCIES} />
+      <ReturnsPanel book={book} v2={v2} history={history} catalog={catalog} base={base} ustCurve={ustCurve} emptyText={noCurve} onDeposit={onDeposit} />
+      {base === "REAL_IPC" ? (
+        <p className="text-[0.8125rem] text-[var(--ink-secondary)]">El aporte de cada activo y la comparación con un benchmark se miden rueda por rueda: elegí otra moneda para verlos.</p>
+      ) : (
+        <>
+      <h3 className="pt-2 text-base font-semibold text-[var(--ink-primary)]">Los activos, uno por uno y contra un benchmark</h3>
       <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3 shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-center gap-2">
           {hasTrades && (
@@ -183,7 +204,6 @@ export function PerformanceTab({
             />
           </div>
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            <Picker label="Moneda" value={currency} onChange={(v) => setCurrency(v as ReturnCurrency)} options={CURRENCIES} />
             <Picker label="Benchmark" value={benchmark.id} onChange={onSelectBenchmark} options={benchmarks.map((b) => ({ value: b.id, label: b.name }))} />
             <button type="button" aria-expanded={isEditing} onClick={() => setIsEditing((v) => !v)} className={DESK_BUTTON}>
               Armar benchmark
@@ -230,10 +250,10 @@ export function PerformanceTab({
           label={view === "actual" ? "Resultado" : "Habría sumado"}
           value={total ? money(total.amount) : isWaiting ? "…" : "sin dato"}
           tone={total?.amount}
-          hint={total ? `${formatPct(total.totalPct, 2, true)} sobre ${base}` : undefined}
+          hint={total ? `${formatPct(total.totalPct, 2, true)} sobre ${capital}` : undefined}
         />
         <Kpi
-          label={view === "actual" ? "Retorno ponderado por tiempo" : "Retorno"}
+          label={view === "actual" ? "Retorno de los activos" : "Retorno"}
           value={own === null ? (isWaiting ? "…" : "sin dato") : formatPct(own * 100, 2, true)}
           tone={own}
           hint={own === null ? noCurve : span}
@@ -256,7 +276,7 @@ export function PerformanceTab({
         view={view}
         isSinceBuy={isSinceBuy}
         span={span}
-        base={base}
+        base={capital}
         currencyLabel={currencyLabel}
         money={money}
         emptyText={isSinceBuy && !isWaiting ? "Ningún activo tiene su costo cargado." : noCurve}
@@ -320,6 +340,8 @@ export function PerformanceTab({
         selected={currency}
         emptyText={noCurve}
       />
+        </>
+      )}
     </div>
   );
 }

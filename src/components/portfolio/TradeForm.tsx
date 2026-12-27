@@ -7,7 +7,6 @@ import { speciesTicker } from "@/engine/portfolio/book";
 import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
 import { tradeSettlementDate } from "@/engine/tradeSettlement";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
-import { updatePortfolioAssets } from "@/lib/portfolio/assetsStorage";
 import { useMepHistory } from "@/lib/portfolio/useMepHistory";
 import type { AssetQuote, Ccy, PortfolioQuotesResponse } from "@/types/portfolio";
 import type {
@@ -20,6 +19,7 @@ import type {
   PortfolioTrade,
   TradeSettlementTerm,
 } from "@/types/turbonos";
+import { usePortfolio } from "./PortfolioProvider";
 import { Card, Segmented } from "./ui";
 
 const FIELD =
@@ -63,8 +63,6 @@ export function TradeForm({
   liveFx,
   sessionISO,
   todayISO,
-  onAddTrade,
-  onUpsertPosition,
 }: {
   catalog: BondCatalogItem[];
   valuations: BondValuation[];
@@ -75,9 +73,8 @@ export function TradeForm({
   /** Rueda de los precios: el dólar en vivo es de esta fecha. */
   sessionISO: string;
   todayISO: string;
-  onAddTrade: (trade: PortfolioTrade) => void;
-  onUpsertPosition: (position: PortfolioPosition) => void;
 }) {
+  const { store } = usePortfolio();
   const [assetClass, setAssetClass] = useState<FormClass>("bond");
   const [side, setSide] = useState<FormSide>("BUY");
   const [date, setDate] = useState(sessionISO);
@@ -144,7 +141,7 @@ export function TradeForm({
     }
     const fee = Math.max(0, feePct ?? 0);
     if (isBond) {
-      onAddTrade({
+      const trade: PortfolioTrade = {
         id: newId(`${ticker}-${side}`),
         date: validDate,
         side: side === "SELL" ? "SELL" : "BUY",
@@ -156,10 +153,11 @@ export function TradeForm({
         fxMepAtTrade: mep,
         ...(isCclBond && ccl ? { fxCclAtTrade: ccl } : {}),
         settlementTerm: term,
-      });
+      };
+      void store.updateLegacy((c) => ({ ...c, trades: [...c.trades, trade] }));
     } else {
       const base = { id: newId(cleanSymbol.slice(0, 24)), date: validDate, assetClass, symbol: cleanSymbol, currency };
-      updatePortfolioAssets((current) =>
+      void store.updateAssets((current) =>
         isIncome
           ? {
               ...current,
@@ -199,13 +197,14 @@ export function TradeForm({
       setMessage({ tone: "error", text: "Falta la cantidad." });
       return;
     }
-    onUpsertPosition({
+    const position: PortfolioPosition = {
       id: newId(`${ticker}-${species}`),
       ticker,
       species,
       nominalVN: Math.round(quantity),
       ...(price && price > 0 ? { avgCostPrice: price } : {}),
-    });
+    };
+    void store.updateLegacy((c) => ({ ...c, positions: [...c.positions, position] }));
     setMessage({ tone: "ok", text: `${ticker} sumado sin fecha de compra.` });
     setPrice(undefined);
     setQuantity(undefined);

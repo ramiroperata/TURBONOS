@@ -296,9 +296,15 @@ export function assetPositionEvent(p: AssetPosition, ctx: AdapterContext): Portf
   };
 }
 
+function without<T extends object, K extends keyof T>(source: T, keys: readonly K[]): Omit<T, K> {
+  const dropped = new Set<PropertyKey>(keys);
+  return Object.fromEntries(Object.entries(source).filter(([key]) => !dropped.has(key))) as Omit<T, K>;
+}
+
 /** Una foto de un papel que ya tiene operaciones: queda anotada, pero no suma a la cantidad. */
 function coverSnapshot(ev: TransferInEvent): AdjustEvent {
-  const { type: _type, quantity, carryCostArs: _a, carryCostUsdMep: _u, carryCostNative, refPrice, refPriceDate, counterpartyAccountId: _c, ...base } = ev;
+  const { quantity, carryCostNative, refPrice, refPriceDate } = ev;
+  const base = without(ev, ["type", "quantity", "carryCostArs", "carryCostUsdMep", "carryCostNative", "refPrice", "refPriceDate", "counterpartyAccountId"]);
   const unit = isBondKind(ev.instrument) ? 100 : 1;
   return {
     ...base,
@@ -318,7 +324,7 @@ function coverSnapshot(ev: TransferInEvent): AdjustEvent {
 
 function uncoverSnapshot(ev: AdjustEvent & { instrument: InstrumentRef }, now: Date): TransferInEvent {
   const { quantity, avgCost, refPrice, refPriceDate } = ev.coveredSnapshot!;
-  const { type: _t, cashCurrency: _cc, quantityDelta: _q, amountDelta: _a, coveredSnapshot: _s, reason: _r, income: _i, ...base } = ev;
+  const base = without(ev, ["type", "cashCurrency", "quantityDelta", "amountDelta", "coveredSnapshot", "reason", "income"]);
   const cost = avgCost === undefined ? null : (quantity / (isBondKind(ev.instrument) ? 100 : 1)) * avgCost;
   const { quoteCurrency } = ev.instrument;
   return {

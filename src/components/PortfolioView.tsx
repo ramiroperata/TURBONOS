@@ -5,12 +5,17 @@ import { FileUp, Plus } from "lucide-react";
 import { bondKey, buildPortfolioBook, sessionVolumes } from "@/engine/portfolio/book";
 import { feedKeyOf } from "@/engine/portfolio/performance";
 import { BENCHMARK_PRESETS, benchmarkFeedKeys } from "@/engine/portfolio/returnPanel";
+import { evaluatePortfolioHealth } from "@/engine/portfolio/health";
+import { cashLinesOf, deriveSystemEvents, healthInput, mergeUserSplits, valuePortfolio, withMarketFx, withoutCash } from "@/engine/portfolio/portfolioState";
+import { buildUnifiedBook } from "@/engine/portfolio/unifiedLedger";
 import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
 import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
-import { parsePortfolioAssets, readRawPortfolioAssets, updatePortfolioAssets } from "@/lib/portfolio/assetsStorage";
+import { projectLegacy } from "@/lib/portfolio/eventAdapters";
+import type { EventKind } from "@/lib/portfolio/eventForms";
 import { parseBenchmarks, readRawBenchmarks, saveBenchmarks } from "@/lib/portfolio/benchmarksStorage";
 import { cclLookup, mepLookup, useMepHistory } from "@/lib/portfolio/useMepHistory";
+import type { PortfolioStorageErrorKind } from "@/lib/portfolio/repository";
 import { usePortfolioMarket } from "@/lib/portfolio/usePortfolioMarket";
 import { clearStorageWriteError, getLastStorageWriteError, subscribeStorage } from "@/lib/storage";
 import type { AssetPosition, Benchmark, BookHolding, FeedKey } from "@/types/portfolio";
@@ -20,26 +25,26 @@ import type {
   HistoricalPoint,
   LiveFxSnapshot,
   MarketQuote,
-  PortfolioPosition,
-  PortfolioTrade,
   RemDefaults,
   RofexApiResponse,
   ScenarioAssumptions,
+  UstCurve,
 } from "@/types/turbonos";
 import { PortfolioCashflowPanel } from "./PortfolioCashflowPanel";
 import { AllocationTab } from "./portfolio/AllocationTab";
 import { AssetForm, CostEditor } from "./portfolio/AssetForm";
-import type { PortfolioTab, PortfolioTabProps } from "./portfolio/context";
+import type { PortfolioTab, PortfolioTabProps, PortfolioV2Reading } from "./portfolio/context";
 import { HoldingsTab } from "./portfolio/HoldingsTab";
 import { ImportDialog } from "./portfolio/ImportDialog";
+import { MigrationBanner } from "./portfolio/MigrationBanner";
 import { OperationsTab } from "./portfolio/OperationsTab";
 import { OverviewTab } from "./portfolio/OverviewTab";
 import { PerformanceTab } from "./portfolio/PerformanceTab";
+import { PortfolioHeader } from "./portfolio/PortfolioHeader";
+import { usePortfolio } from "./portfolio/PortfolioProvider";
 import { RiskTab } from "./portfolio/RiskTab";
 
 interface PortfolioViewProps {
-  positions: PortfolioPosition[];
-  trades: PortfolioTrade[];
   catalog: BondCatalogItem[];
   valuations: BondValuation[];
   quotes: Record<string, MarketQuote>;
@@ -54,10 +59,8 @@ interface PortfolioViewProps {
   rofexData?: RofexApiResponse | null;
   /** Ruedas guardadas de cada bono. */
   bondHistory: Readonly<Record<string, readonly HistoricalPoint[]>>;
-  onUpsertPosition: (pos: PortfolioPosition) => void;
-  onRemovePosition: (id: string) => void;
-  onAddTrade: (trade: PortfolioTrade) => void;
-  onRemoveTrade: (id: string) => void;
+  /** Curva del Tesoro de EE.UU.: de ahí sale la tasa sin riesgo en dólares. */
+  ustCurve: UstCurve;
   onOpenSettings?: () => void;
   onSelectBond: (ticker: string) => void;
   /** En Macro: cuánto mueve cada dato a los bonos y a esta cartera. */
@@ -65,6 +68,13 @@ interface PortfolioViewProps {
 }
 
 const getServerNull = () => null;
+const NO_KEYS: readonly FeedKey[] = [];
+
+const STORAGE_TEXT: Record<PortfolioStorageErrorKind, string> = {
+  quota: "El almacenamiento del navegador está lleno.",
+  unavailable: "El navegador no deja guardar la cartera.",
+  tx_failed: "No se pudo guardar en este navegador.",
+};
 
 /** "AAPL, KO y 3 más". */
 const listNames = (names: readonly string[]): string =>
@@ -79,16 +89,12 @@ const TABS: ReadonlyArray<{ key: PortfolioTab; label: string }> = [
   { key: "cobros", label: "Cobros" },
   { key: "operaciones", label: "Operaciones" },
 ];
-/** Lo más que se le pide de una vez a la historia de precios. Una cartera normal no llega. */
-const MAX_HISTORY_KEYS = 60;
 
 /**
  * Cartera: junta lo guardado en el navegador con los precios y la historia, arma un solo libro y se
  * lo pasa a cada solapa.
  */
 export function PortfolioView({
-  positions,
-  trades,
   catalog,
   valuations,
   quotes,
@@ -100,10 +106,7 @@ export function PortfolioView({
   globalScenario,
   rofexData,
   bondHistory,
-  onUpsertPosition,
-  onRemovePosition,
-  onAddTrade,
-  onRemoveTrade,
+  ustCurve,
   onOpenSettings,
   onSelectBond,
   onOpenImpact,
@@ -113,17 +116,19 @@ export function PortfolioView({
   const [assetForm, setAssetForm] = useState<{ initial?: AssetPosition } | null>(null);
   const [costOf, setCostOf] = useState<BookHolding | null>(null);
 
-  const rawAssets = useSyncExternalStore(subscribeStorage, readRawPortfolioAssets, getServerNull);
-  const assets = useMemo(() => parsePortfolioAssets(rawAssets), [rawAssets]);
+  const [eventKind, setEventKind] = useState<EventKind>("DEPOSIT");
+  const [isDepositing, setIsDepositing] = useState(false);
+  const { store, state, events: storedEvents } = usePortfolio();
+  const { positions, trades: storedTrades, assets: storedAssets } = useMemo(() => projectLegacy(storedEvents), [storedEvents]);
   const rawBenchmarks = useSyncExternalStore(subscribeStorage, readRawBenchmarks, getServerNull);
   const savedBenchmarks = useMemo(() => parseBenchmarks(rawBenchmarks), [rawBenchmarks]);
-  const storageError = useSyncExternalStore(subscribeStorage, getLastStorageWriteError, getServerNull);
+  const prefsError = useSyncExternalStore(subscribeStorage, getLastStorageWriteError, getServerNull);
   const benchmarks = useMemo<Benchmark[]>(() => [...BENCHMARK_PRESETS, ...savedBenchmarks.custom], [savedBenchmarks]);
 
   // Qué precios y qué historia hacen falta sale de lo cargado, no del libro: el libro los necesita.
   const wanted = useMemo(() => {
     const corporates = new Set(catalog.filter((b) => b.subType === CORPORATE_SUBTYPE).map((b) => b.ticker));
-    const lots = [...assets.positions, ...[...assets.trades].reverse()];
+    const lots = [...storedAssets.positions, ...[...storedAssets.trades].reverse()];
     const keys = new Set<FeedKey>();
     const add = (key: string) => {
       const feed = feedKeyOf(key, catalog);
@@ -133,18 +138,18 @@ export function PortfolioView({
     for (const key of benchmarkFeedKeys(benchmarks)) keys.add(key);
     for (const p of positions) add(bondKey(p.ticker, p.species, corporates.has(p.ticker)));
     for (const l of lots) add(`${l.assetClass}:${l.symbol}`);
-    for (const t of [...trades].reverse()) add(bondKey(t.ticker, t.species, corporates.has(t.ticker)));
+    for (const t of [...storedTrades].reverse()) add(bondKey(t.ticker, t.species, corporates.has(t.ticker)));
     const symbolsOf = (match: (assetClass: string) => boolean) => [
       ...new Set(lots.filter((l) => match(l.assetClass)).map((l) => l.symbol)),
     ];
     return {
       symbols: symbolsOf((c) => c === "stock" || c === "cedear"),
       funds: symbolsOf((c) => c === "fci"),
-      keys: [...keys].slice(0, MAX_HISTORY_KEYS),
+      keys: [...keys],
     };
-  }, [assets, positions, trades, catalog, benchmarks]);
+  }, [storedAssets, positions, storedTrades, catalog, benchmarks]);
   const market = usePortfolioMarket({ ...wanted, enabled: true });
-  const { panel, splits } = market.history;
+  const { panel, splits, progress, failedKeys } = market.history;
 
   // La historia completa lo que las series del día no traen: el CER y el dólar de los cobros viejos.
   const pastIndexes = useMemo(() => {
@@ -156,6 +161,10 @@ export function PortfolioView({
       cclAt: cclLookup(panel.history),
     };
   }, [panel]);
+  // Lo que falte de MEP y CCL se completa con el cierre de esa fecha, sin tocar lo guardado.
+  const events = useMemo(() => withMarketFx(storedEvents, pastIndexes?.mepAt, pastIndexes?.cclAt), [storedEvents, pastIndexes]);
+  const { trades, assets } = useMemo(() => projectLegacy(events), [events]);
+  const adjustments = useMemo(() => mergeUserSplits(splits.adjustments, events), [splits, events]);
   const ledger = useMemo(
     () =>
       computePortfolioLedgerAnalytics({
@@ -179,6 +188,11 @@ export function PortfolioView({
     () => sessionVolumes(valuationDateISO, bondHistory, panel?.history.lastTrades ?? {}),
     [valuationDateISO, bondHistory, panel]
   );
+  const unified = useMemo(() => {
+    const derived = deriveSystemEvents({ events, collected: ledger.collectedCashflows, adjustments, todayISO });
+    const full = buildUnifiedBook([...events, ...derived], todayISO);
+    return state.cashMode === "full" ? full : withoutCash(full);
+  }, [events, ledger, adjustments, todayISO, state.cashMode]);
   const book = useMemo(
     () =>
       buildPortfolioBook({
@@ -189,14 +203,39 @@ export function PortfolioView({
         assets,
         assetQuotes: market.quotes,
         funds: market.funds,
-        adjustments: splits.adjustments,
+        adjustments,
+        cashLines: cashLinesOf(unified.cash),
         sessionVolumes: volumes,
         liveFx,
         officialFx,
         dateISO: valuationDateISO,
       }),
-    [ledger, trades, valuations, quotes, assets, market.quotes, market.funds, splits, volumes, liveFx, officialFx, valuationDateISO]
+    [ledger, trades, valuations, quotes, assets, market.quotes, market.funds, adjustments, unified, volumes, liveFx, officialFx, valuationDateISO]
   );
+
+  const storageKind: PortfolioStorageErrorKind | null = state.error?.kind ?? (prefsError ? (prefsError.kind === "quota" ? "quota" : "unavailable") : null);
+  const missingKeys = (panel?.history.missing ?? NO_KEYS) as readonly FeedKey[];
+  const v2 = useMemo<PortfolioV2Reading>(() => {
+    const snapshot = valuePortfolio(unified, book, panel);
+    return {
+      unified,
+      snapshot,
+      cashMode: state.cashMode,
+      baseCurrency: state.portfolios.find((p) => p.id === state.activeId)?.baseCurrency ?? "MEP",
+      health: evaluatePortfolioHealth(
+        healthInput({
+          snapshot,
+          book,
+          missingKeys: [...missingKeys, ...failedKeys],
+          storageStatus: state.persistence ?? "unsupported",
+          lastBackupAt: state.lastBackupAt,
+          lastWriteError: storageKind ? STORAGE_TEXT[storageKind] : null,
+          investedOnly: state.cashMode === "invested_only",
+          now: new Date(),
+        })
+      ),
+    };
+  }, [unified, book, panel, missingKeys, failedKeys, state, storageKind]);
 
   const moneyMarketFunds = useMemo(
     () => new Set(Object.entries(market.funds).flatMap(([name, fund]) => (fund.isMoneyMarket ? [name] : []))),
@@ -213,19 +252,29 @@ export function PortfolioView({
     [cclAt, valuationDateISO, liveFx.ccl]
   );
 
+  const openTab = (tab: PortfolioTab) => {
+    setIsDepositing(false);
+    setActiveTab(tab);
+  };
+  const openDeposit = () => {
+    setEventKind("DEPOSIT");
+    setIsDepositing(true);
+    setActiveTab("operaciones");
+  };
   const openImport = () => setImportOpen(true);
   const removeHolding = (h: BookHolding) => {
     // Una tenencia que sale de operaciones se corrige en el historial: no hay una sola línea para borrar.
     if (h.fromTrades || !h.positionId) {
-      setActiveTab("operaciones");
+      openTab("operaciones");
       return;
     }
-    if (h.holdingClass === "bond" || h.holdingClass === "on") onRemovePosition(h.positionId);
-    else updatePortfolioAssets((c) => ({ ...c, positions: c.positions.filter((p) => p.id !== h.positionId) }));
+    const without = <T extends { id: string }>(list: T[]) => list.filter((p) => p.id !== h.positionId);
+    void store.updateLegacy((c) => ({ ...c, positions: without(c.positions), assets: { ...c.assets, positions: without(c.assets.positions) } }));
   };
 
   const tabProps: PortfolioTabProps = {
     book,
+    v2,
     history: market.history,
     valuations,
     catalog,
@@ -234,7 +283,7 @@ export function PortfolioView({
     globalScenario,
     rofexData,
     onSelectBond,
-    onOpenTab: setActiveTab,
+    onOpenTab: openTab,
   };
   const benchmarkProps = {
     benchmarks,
@@ -247,10 +296,31 @@ export function PortfolioView({
   const missingFxTickers = [...new Set(missingFxTrades.map((t) => t.ticker))];
   const needsFx = (liveFx.mep === null || book.withoutFx.length > 0) && book.holdings.length > 0;
 
+  const nameOf = (key: FeedKey) => key.slice(key.indexOf(":") + 1);
+  // Que falle todo el pedido ya lo dice cada solapa que usa la historia.
+  const failedNames = market.history.status === "error" ? [] : failedKeys.map(nameOf);
+  const missingNames = missingKeys.filter((k) => !failedKeys.includes(k) && book.holdings.some((h) => h.feedKey === k)).map(nameOf);
+  const seriesIssue = [
+    failedNames.length > 0 ? `No se pudo bajar la historia de ${listNames(failedNames)}: se vuelve a pedir en media hora o al recargar.` : "",
+    missingNames.length > 0 ? `Sin historia de precios: ${listNames(missingNames)}. No entran en el rendimiento ni en el riesgo.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  if (state.status === "loading") {
+    return (
+      <p role="status" className="py-12 text-center text-[0.8125rem] text-[var(--ink-secondary)]">
+        Abriendo tu cartera…
+      </p>
+    );
+  }
+
   return (
     <section aria-label="Cartera" className="space-y-4">
-      <div className="flex flex-col gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2 shadow-[var(--shadow-card)] lg:flex-row lg:items-center lg:justify-between">
+      <div className="space-y-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2 shadow-[var(--shadow-card)]">
         <h2 className="sr-only">Cartera</h2>
+        <PortfolioHeader />
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0 overflow-x-auto">
           <div role="tablist" aria-label="Secciones de cartera" className="flex w-max gap-1">
             {TABS.map(({ key, label }) => (
@@ -261,7 +331,7 @@ export function PortfolioView({
                 role="tab"
                 aria-selected={activeTab === key}
                 aria-controls="pf-panel"
-                onClick={() => setActiveTab(key)}
+                onClick={() => openTab(key)}
                 className={`min-h-9 cursor-pointer rounded-lg px-3 lg:max-xl:px-2 text-[0.8125rem] font-medium transition-colors ${
                   activeTab === key
                     ? "accent-solid"
@@ -293,38 +363,53 @@ export function PortfolioView({
             Agregar
           </button>
         </div>
+        </div>
       </div>
 
-      {storageError !== null && (
+      <MigrationBanner holdings={book.holdings} />
+
+      {storageKind !== null && (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--signal-neg)] bg-[var(--signal-neg-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]"
         >
           <span>
-            <strong className="font-semibold">
-              {storageError.kind === "quota"
-                ? "El almacenamiento del navegador está lleno:"
-                : "No se pudo guardar en este navegador:"}
-            </strong>{" "}
-            el último cambio no quedó guardado. Bajá un respaldo JSON desde Operaciones antes de cerrar la pestaña.
+            <strong className="font-semibold">{STORAGE_TEXT[storageKind]}</strong>{" "}
+            {state.isSessionOnly
+              ? "Lo que cargues ahora se pierde al cerrar la pestaña: bajá un respaldo JSON desde Operaciones."
+              : "El último cambio no quedó guardado. Bajá un respaldo JSON desde Operaciones antes de cerrar la pestaña."}
+            {state.error?.message && <span className="block text-xs text-[var(--ink-secondary)]">{state.error.message}</span>}
           </span>
           <span className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => setActiveTab("operaciones")}
+              onClick={() => openTab("operaciones")}
               className="cursor-pointer font-medium underline underline-offset-4 hover:opacity-80"
             >
               Ir a Operaciones
             </button>
             <button
               type="button"
-              onClick={clearStorageWriteError}
+              onClick={() => {
+                store.clearError();
+                clearStorageWriteError();
+              }}
               className="cursor-pointer text-[var(--ink-secondary)] underline underline-offset-4 hover:text-[var(--ink-primary)]"
             >
               Descartar
             </button>
           </span>
         </div>
+      )}
+      {progress && progress.totalBatches > 0 && progress.loadedKeys < progress.totalKeys && (
+        <p role="status" className="text-[0.8125rem] text-[var(--ink-secondary)]">
+          Cargando series {formatNumberAR(progress.loadedKeys, 0)}/{formatNumberAR(progress.totalKeys, 0)}...
+        </p>
+      )}
+      {seriesIssue && (
+        <p role="status" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
+          {seriesIssue}
+        </p>
       )}
       {needsFx && (
         <p role="alert" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
@@ -374,7 +459,7 @@ export function PortfolioView({
 
       <div id="pf-panel" role="tabpanel" aria-labelledby={`pf-tab-${activeTab}`}>
         {activeTab === "resumen" && (
-          <OverviewTab {...tabProps} moneyMarketFunds={moneyMarketFunds} onImport={openImport} onAddAsset={() => setAssetForm({})} />
+          <OverviewTab {...tabProps} moneyMarketFunds={moneyMarketFunds} onDeposit={openDeposit} onImport={openImport} onAddAsset={() => setAssetForm({})} />
         )}
         {activeTab === "tenencias" && (
           <HoldingsTab
@@ -389,6 +474,8 @@ export function PortfolioView({
           <PerformanceTab
             {...tabProps}
             {...benchmarkProps}
+            ustCurve={ustCurve}
+            onDeposit={openDeposit}
             onSaveBenchmarks={(custom) => saveBenchmarks({ ...parseBenchmarks(readRawBenchmarks()), custom })}
           />
         )}
@@ -407,9 +494,7 @@ export function PortfolioView({
         {activeTab === "operaciones" && (
           <OperationsTab
             book={book}
-            trades={trades}
-            assets={assets}
-            positions={positions}
+            v2={v2}
             catalog={catalog}
             valuations={valuations}
             quotes={quotes}
@@ -418,9 +503,9 @@ export function PortfolioView({
             liveFx={liveFx}
             sessionISO={valuationDateISO}
             todayISO={todayISO}
-            onAddTrade={onAddTrade}
-            onRemoveTrade={onRemoveTrade}
-            onUpsertPosition={onUpsertPosition}
+            eventKind={eventKind}
+            onEventKind={setEventKind}
+            focusEvent={isDepositing}
             onImport={openImport}
             onOpenSettings={onOpenSettings}
           />
@@ -433,8 +518,8 @@ export function PortfolioView({
         catalog={catalog}
         universe={market.universe}
         positions={positions}
-        trades={trades}
-        assets={assets}
+        trades={storedTrades}
+        assets={storedAssets}
         fxMepAt={fxMepAt}
         fxCclAt={fxCclAt}
         todayISO={todayISO}
@@ -443,12 +528,13 @@ export function PortfolioView({
       <AssetForm
         open={assetForm !== null}
         onClose={() => setAssetForm(null)}
+        assets={storedAssets}
         universe={market.universe}
         initial={assetForm?.initial}
         liveMep={liveFx.mep}
       />
       {costOf && (
-        <CostEditor holding={costOf} positions={positions} assets={assets} liveMep={liveFx.mep} onClose={() => setCostOf(null)} />
+        <CostEditor holding={costOf} positions={positions} assets={storedAssets} liveMep={liveFx.mep} onClose={() => setCostOf(null)} />
       )}
     </section>
   );

@@ -19,7 +19,8 @@ import {
   type PortfolioStorageErrorKind,
 } from "@/lib/portfolio/repository";
 import type { TurbonosBackupV3 } from "@/lib/portfolioBackup";
-import { newUuidV7, type Account, type BaseCurrency, type BrokerId, type EventEnvelope, type ImportBatch, type Portfolio, type PortfolioEvent } from "@/types/portfolioV2";
+import { newUuidV7, type Account, type BaseCurrency, type BrokerId, type EventEnvelope, type EventSource, type ImportBatch, type Portfolio, type PortfolioEvent } from "@/types/portfolioV2";
+import type { PortfolioAssets } from "@/types/portfolio";
 import type { BondCatalogItem } from "@/types/turbonos";
 
 /**
@@ -292,7 +293,7 @@ export class PortfolioStore {
   // Eventos --------------------------------------------------------------------
 
   /** Para los formularios y el importador, que trabajan con listas de operaciones y tenencias. */
-  updateLegacy = (change: (current: LegacyPortfolio) => LegacyPortfolio) =>
+  updateLegacy = (change: (current: LegacyPortfolio) => LegacyPortfolio, source: EventSource = "manual") =>
     this.write(async () => {
       const target = await this.target();
       const scope = PortfolioStore.scopeOf(this.state);
@@ -301,13 +302,15 @@ export class PortfolioStore {
         planLegacyChange(scope, change(projectLegacy(scope)), {
           ...target,
           catalog: catalogMapOf(this.deps.catalog),
-          source: "manual",
+          source,
           batchId: null,
           todayISO: getTodayBuenosAiresISO(now),
           nextInstant: instantsFrom(now),
         })
       );
     });
+
+  updateAssets = (change: (current: PortfolioAssets) => PortfolioAssets) => this.updateLegacy((c) => ({ ...c, assets: change(c.assets) }));
 
   addEvents = (drafts: readonly EventDraft[]) =>
     this.write(async () => {

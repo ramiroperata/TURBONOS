@@ -22,7 +22,6 @@ import {
   type RowStatus,
 } from "@/lib/portfolio/cocosImport";
 import { readCsv, type CsvTable, type DecimalMark } from "@/lib/portfolio/csvTable";
-import { savePortfolioAssets } from "@/lib/portfolio/assetsStorage";
 import {
   buildInstrumentIndex,
   readInstrumentAliases,
@@ -33,10 +32,10 @@ import {
   type InstrumentIndex,
   type InstrumentRef,
 } from "@/lib/portfolio/instrumentAliases";
-import { savePortfolio, savePortfolioTrades } from "@/lib/storage";
 import type { AssetClass, PortfolioAssets, PortfolioQuotesResponse, PriceAdjustment } from "@/types/portfolio";
 import type { BondCatalogItem, PortfolioPosition, PortfolioTrade } from "@/types/turbonos";
 import { DialogFrame, FIELD_CLASS, PLAIN_BUTTON, PRIMARY_BUTTON } from "./AssetForm";
+import { usePortfolio } from "./PortfolioProvider";
 import { DataTable, Segmented, type DataColumn } from "./ui";
 
 interface ImportDialogProps {
@@ -99,6 +98,7 @@ interface LoadedFile {
 }
 
 function ImportDialogBody({ onClose, catalog, universe, positions, trades, assets, fxMepAt, fxCclAt, todayISO, splits }: Omit<ImportDialogProps, "open">) {
+  const { store } = usePortfolio();
   const [file, setFile] = useState<LoadedFile | null>(null);
   const [mapping, setMapping] = useState<CocosMapping | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -143,12 +143,8 @@ function ImportDialogBody({ onClose, catalog, universe, positions, trades, asset
 
   const confirm = () => {
     if (!preview) return;
-    const next = applyCocosImport(preview, { positions, trades, assets });
-    const { output } = preview;
     if (Object.keys(choices).length > 0) saveInstrumentAliases({ ...savedAliases, ...choices });
-    if (output.bondPositions.length + output.dropPositionIds.length > 0) savePortfolio(next.positions);
-    if (output.bondTrades.length > 0) savePortfolioTrades(next.trades);
-    savePortfolioAssets(next.assets);
+    void store.updateLegacy((current) => ({ ...current, ...applyCocosImport(preview, current) }), "import");
     const missing = nextStep(preview);
     setDone([...summaryLines(preview), ...(missing ? [missing] : [])]);
     setFile(null);

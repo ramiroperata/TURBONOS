@@ -1,0 +1,324 @@
+import { resolveActiveEvents, resolveSettlementDate } from "@/engine/portfolio/events";
+import { CASH_NAME } from "@/engine/portfolio/portfolioState";
+import { adjustFollowingBusinessDay, isoToDayNum } from "@/lib/calendarAR";
+import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
+import { isValidIsoDate } from "@/lib/isoDate";
+import type { EventDraft } from "@/lib/portfolio/portfolioStore";
+import type {
+  CashCurrency,
+  FeeOrTaxKind,
+  FxSnapshotRef,
+  InstrumentRef,
+  OpenCaucionState,
+  PortfolioEvent,
+  UnifiedPositionLot,
+} from "@/types/portfolioV2";
+import { addDays, format, parseISO } from "date-fns";
+
+/**
+ * Del formulario al evento, y del evento a lo que se lee en el libro. Acá se valida: un evento que entra al
+ * libro no se edita, así que lo que está mal se rechaza antes de guardarlo.
+ */
+
+export type EventKind = Exclude<PortfolioEvent["type"], "BUY" | "SELL" | "COUPON" | "AMORTIZATION" | "DIVIDEND">;
+
+export const EVENT_LABEL: Record<PortfolioEvent["type"], string> = {
+  BUY: "Compra",
+  SELL: "Venta",
+  DEPOSIT: "Depósito",
+  WITHDRAWAL: "Retiro",
+  TRANSFER_IN: "Transferencia recibida",
+  TRANSFER_OUT: "Transferencia enviada",
+  FX_CONVERSION: "Cambio de moneda",
+  COUPON: "Cupón",
+  AMORTIZATION: "Amortización",
+  DIVIDEND: "Dividendo",
+  FEE: "Gasto",
+  TAX: "Impuesto",
+  SPLIT: "Split",
+  CAUCION_OPEN: "Caución colocada",
+  CAUCION_MATURE: "Vencimiento de caución",
+  ADJUST: "Ajuste",
+};
+
+export const eventName = (ev: PortfolioEvent): string => {
+  if (ev.type === "TRANSFER_IN" && ev.snapshot) return "Tenencia sin fecha";
+  if (ev.type === "DEPOSIT" && ev.snapshot) return "Saldo inicial";
+  if (ev.type === "ADJUST" && ev.coveredSnapshot) return "Tenencia que no cuenta";
+  if (ev.type === "ADJUST" && ev.income) return ev.income.kind === "INTEREST" ? "Renta" : "Cobro";
+  return EVENT_LABEL[ev.type];
+};
+
+export interface EventForm {
+  kind: EventKind;
+  date: string;
+  accountId: string;
+  currency: CashCurrency;
+  amount?: number;
+  /** Cambio de moneda: lo que entró. */
+  toCurrency: CashCurrency;
+  toAmount?: number;
+  instrument: InstrumentRef | null;
+  quantity?: number;
+  /** Transferencia recibida: costo total de compra, en la moneda del papel. */
+  cost?: number;
+  /** Transferencia enviada: la cuenta de esta cartera que la recibe. null: salió de la cartera. */
+  toAccountId: string | null;
+  /** Lo que se tiene del papel en la cuenta que envía, para llevar el costo. */
+  lot: UnifiedPositionLot | null;
+  tnaPct?: number;
+  termDays?: number;
+  caucion: OpenCaucionState | null;
+  /** Split: cuántas unidades nuevas hay por cada una de antes. */
+  ratio?: number;
+  taxKind: FeeOrTaxKind;
+  /** Ajuste: con signo. */
+  delta?: number;
+  description: string;
+}
+
+export interface FxOfDay {
+  mep: number | null;
+  ccl: number | null;
+  isLive: boolean;
+}
+
+export type DraftResult = { ok: true; drafts: EventDraft[] } | { ok: false; error: string };
+
+const positive = (v: number | undefined): v is number => v !== undefined && Number.isFinite(v) && v > 0;
+
+/** ACT/365, como cotiza BYMA. */
+export const caucionInterest = (principal: number, tnaPct: number, days: number): number => (principal * tnaPct * days) / 36_500;
+
+/** Vence al hábil siguiente si el plazo termina en feriado o fin de semana. */
+export const caucionMaturity = (date: string, termDays: number): string =>
+  adjustFollowingBusinessDay(format(addDays(parseISO(date), Math.round(termDays)), "yyyy-MM-dd"));
+
+/** Saca el costo de una cuenta y lo lleva a la otra en la misma proporción que los nominales. */
+function carriedCost(lot: UnifiedPositionLot | null, quantity: number) {
+  const share = lot && lot.quantity > 0 ? quantity / lot.quantity : 0;
+  const part = (v: number | null | undefined) => (lot && v !== null && v !== undefined ? v * share : null);
+  return { carryCostArs: part(lot?.openCostArs), carryCostUsdMep: part(lot?.openCostUsdMep), carryCostNative: part(lot?.openCostNative) };
+}
+
+export function draftsFrom(form: EventForm, fx: FxOfDay, todayISO: string): DraftResult {
+  const fail = (error: string): DraftResult => ({ ok: false, error });
+  const { kind, date, currency, amount, instrument, quantity } = form;
+  if (!isValidIsoDate(date) || date > todayISO) return fail("Revisá la fecha: no puede ser posterior a hoy.");
+  const fxRefs: FxSnapshotRef = {
+    mep: fx.mep,
+    ccl: fx.ccl,
+    a3500: null,
+    source: fx.mep === null && fx.ccl === null ? "legacy_missing" : fx.isLive ? "live" : "al30_close",
+    asOf: date,
+  };
+  const note = form.description.trim();
+  const base = {
+    accountId: form.accountId,
+    tradeDate: date,
+    settlementDate: resolveSettlementDate(date, "CI"),
+    settlementTerm: "CI" as const,
+    settlementCurrency: currency,
+    fxRefs,
+    ...(note ? { note } : {}),
+  };
+  const one = (draft: EventDraft): DraftResult => ({ ok: true, drafts: [draft] });
+
+  switch (kind) {
+    case "DEPOSIT":
+    case "WITHDRAWAL":
+      return positive(amount) ? one({ ...base, type: kind, cashCurrency: currency, amount }) : fail("Falta el importe.");
+    case "FEE":
+      return positive(amount) ? one({ ...base, type: "FEE", amount, description: note || "Gasto" }) : fail("Falta el importe.");
+    case "TAX":
+      return positive(amount) ? one({ ...base, type: "TAX", amount, taxKind: form.taxKind, description: note || "Impuesto" }) : fail("Falta el importe.");
+    case "FX_CONVERSION": {
+      if (!positive(amount) || !positive(form.toAmount)) return fail("Faltan los dos importes: el que salió y el que entró.");
+      if (currency === form.toCurrency) return fail("Elegí dos monedas distintas.");
+      const isBuyingDollars = currency === "ARS";
+      return one({
+        ...base,
+        type: "FX_CONVERSION",
+        fromCurrency: currency,
+        fromAmount: amount,
+        toCurrency: form.toCurrency,
+        toAmount: form.toAmount,
+        impliedRate: isBuyingDollars ? amount / form.toAmount : form.toAmount / amount,
+      });
+    }
+    case "TRANSFER_IN": {
+      if (!instrument) return fail("Falta el activo.");
+      if (!positive(quantity)) return fail("Falta la cantidad.");
+      const { quoteCurrency } = instrument;
+      const cost = positive(form.cost) ? form.cost : null;
+      const rate = quoteCurrency === "ARS" ? 1 : quoteCurrency === "USD_MEP" ? fx.mep : fx.ccl;
+      const ars = cost !== null && rate !== null ? cost * rate : null;
+      return one({
+        ...base,
+        settlementCurrency: quoteCurrency,
+        type: "TRANSFER_IN",
+        instrument,
+        quantity,
+        carryCostArs: ars,
+        carryCostUsdMep: quoteCurrency === "USD_MEP" ? cost : ars !== null && fx.mep !== null ? ars / fx.mep : null,
+        carryCostNative: cost,
+      });
+    }
+    case "TRANSFER_OUT": {
+      if (!instrument) return fail("Falta el activo.");
+      if (!positive(quantity)) return fail("Falta la cantidad.");
+      if (!form.lot || quantity > form.lot.quantity + 1e-9) return fail(`En esa cuenta tenés ${formatNumberAR(form.lot?.quantity ?? 0, 0)}: no se puede enviar más que eso.`);
+      const shared = { ...base, settlementCurrency: instrument.quoteCurrency, instrument, quantity };
+      if (form.toAccountId === null) return one({ ...shared, type: "TRANSFER_OUT" });
+      if (form.toAccountId === form.accountId) return fail("Elegí otra cuenta de destino.");
+      return {
+        ok: true,
+        drafts: [
+          { ...shared, type: "TRANSFER_OUT", counterpartyAccountId: form.toAccountId },
+          { ...shared, accountId: form.toAccountId, type: "TRANSFER_IN", counterpartyAccountId: form.accountId, ...carriedCost(form.lot, quantity) },
+        ],
+      };
+    }
+    case "CAUCION_OPEN": {
+      const { tnaPct, termDays } = form;
+      if (!positive(amount)) return fail("Falta el importe colocado.");
+      if (tnaPct === undefined || !(tnaPct >= 0)) return fail("Falta la tasa.");
+      if (!positive(termDays)) return fail("Falta el plazo, en días.");
+      const maturityDate = caucionMaturity(date, termDays);
+      const days = isoToDayNum(maturityDate) - isoToDayNum(date);
+      return one({
+        ...base,
+        type: "CAUCION_OPEN",
+        caucionId: crypto.randomUUID(),
+        principal: amount,
+        tnaPct,
+        termDays: days,
+        maturityDate,
+        expectedGrossInterest: caucionInterest(amount, tnaPct, days),
+      });
+    }
+    case "CAUCION_MATURE": {
+      const { caucion } = form;
+      if (!caucion) return fail("Elegí la caución que venció.");
+      if (date < caucion.openDate) return fail("Venció antes de colocarse: revisá la fecha.");
+      if (amount === undefined || !(amount >= 0)) return fail("Falta el interés cobrado.");
+      return one({
+        ...base,
+        accountId: caucion.accountId,
+        settlementCurrency: caucion.currency,
+        type: "CAUCION_MATURE",
+        caucionId: caucion.caucionId,
+        principal: caucion.principal,
+        grossInterest: amount,
+        realizedDate: date,
+      });
+    }
+    case "SPLIT":
+      if (!instrument) return fail("Falta la acción o el CEDEAR.");
+      if (!positive(form.ratio) || form.ratio === 1) return fail("Falta cuántas unidades nuevas hay por cada una de antes.");
+      return one({ ...base, settlementCurrency: instrument.quoteCurrency, type: "SPLIT", instrument, factor: 1 / form.ratio, effectiveDate: date });
+    case "ADJUST": {
+      const { delta } = form;
+      if (delta === undefined || !Number.isFinite(delta) || delta === 0) return fail("Falta la diferencia, con su signo.");
+      if (!note) return fail("Contá el motivo: queda en el libro.");
+      if (instrument && delta < 0 && (!form.lot || -delta > form.lot.quantity + 1e-9)) return fail("No se puede restar más de lo que hay.");
+      return one({
+        ...base,
+        settlementCurrency: instrument?.quoteCurrency ?? currency,
+        type: "ADJUST",
+        instrument,
+        cashCurrency: instrument ? null : currency,
+        quantityDelta: instrument ? delta : null,
+        amountDelta: instrument ? null : delta,
+        reason: note,
+      });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Cómo se lee un evento
+// ---------------------------------------------------------------------------
+
+const moneyIn = (amount: number, currency: CashCurrency) => formatMoney(amount, currency === "ARS" ? "ARS" : "USD");
+
+export interface EventView {
+  symbol: string;
+  detail: string;
+  quantity: number | null;
+  price: number | null;
+  currency: "ARS" | "USD";
+  /** Lo que entró (+) o salió (-) de la caja. null: no mueve plata. */
+  amount: number | null;
+  fees: number;
+}
+
+export function viewOf(ev: PortfolioEvent): EventView {
+  const currency = ev.settlementCurrency === "ARS" ? "ARS" : "USD";
+  const fees = [...ev.fees, ...ev.taxes].reduce((s, l) => s + l.amount, 0);
+  const cash = CASH_NAME[ev.settlementCurrency].toLowerCase();
+  const view = (p: Partial<EventView>): EventView => ({ symbol: "", detail: "", quantity: null, price: null, amount: null, currency, fees, ...p });
+  switch (ev.type) {
+    case "BUY":
+      return view({ symbol: ev.instrument.symbol, detail: cash, quantity: ev.quantity, price: ev.unitPrice, amount: -(ev.grossAmount + fees) });
+    case "SELL":
+      return view({ symbol: ev.instrument.symbol, detail: cash, quantity: ev.quantity, price: ev.unitPrice, amount: ev.grossAmount - fees });
+    case "DEPOSIT":
+      return view({ detail: cash, amount: ev.amount });
+    case "WITHDRAWAL":
+      return view({ detail: cash, amount: -ev.amount });
+    case "TRANSFER_IN":
+      return view({ symbol: ev.instrument.symbol, detail: ev.carryCostNative || ev.carryCostArs ? "" : "sin costo", quantity: ev.quantity });
+    case "TRANSFER_OUT":
+      return view({ symbol: ev.instrument.symbol, quantity: -ev.quantity });
+    case "FX_CONVERSION":
+      return view({
+        currency: ev.toCurrency === "ARS" ? "ARS" : "USD",
+        detail: `${moneyIn(ev.fromAmount, ev.fromCurrency)} de ${CASH_NAME[ev.fromCurrency].toLowerCase()} a ${CASH_NAME[ev.toCurrency].toLowerCase()}`,
+        amount: ev.toAmount,
+      });
+    case "COUPON":
+    case "AMORTIZATION":
+      return view({ symbol: ev.instrument.symbol, detail: `sobre ${formatNumberAR(ev.nominalHeld, 0)} VN`, amount: ev.grossAmount - fees });
+    case "DIVIDEND":
+      return view({ symbol: ev.instrument.symbol, detail: cash, amount: ev.grossAmount - fees });
+    case "FEE":
+    case "TAX":
+      return view({ detail: ev.description, amount: -ev.amount });
+    case "SPLIT":
+      return view({ symbol: ev.instrument.symbol, detail: `${formatNumberAR(1 / ev.factor, 4).replace(/,?0+$/, "")} por cada 1` });
+    case "CAUCION_OPEN":
+      return view({ detail: `${ev.termDays} días al ${formatPct(ev.tnaPct, 2)}`, amount: -ev.principal });
+    case "CAUCION_MATURE":
+      return view({ detail: `interés de ${moneyIn(ev.grossInterest, ev.settlementCurrency)}`, amount: ev.principal + ev.grossInterest });
+    case "ADJUST":
+      return view({
+        symbol: ev.instrument?.symbol ?? ev.income?.symbol ?? "",
+        detail: ev.coveredSnapshot ? `${formatNumberAR(ev.coveredSnapshot.quantity, 0)}, ya están en sus operaciones` : ev.reason,
+        quantity: ev.quantityDelta,
+        amount: ev.amountDelta,
+      });
+  }
+}
+
+/**
+ * Lo que hay que anular junto con `target` para que el libro cierre: la otra punta de una transferencia entre
+ * cuentas propias, y el vencimiento de una caución si se anula su colocación.
+ */
+export function withLinked(target: PortfolioEvent, events: readonly PortfolioEvent[]): PortfolioEvent[] {
+  const linked = resolveActiveEvents(events).active.filter((ev) => {
+    if (target.type === "CAUCION_OPEN") return ev.type === "CAUCION_MATURE" && ev.accountId === target.accountId && ev.caucionId === target.caucionId;
+    if (target.type !== "TRANSFER_IN" && target.type !== "TRANSFER_OUT") return false;
+    return (
+      (ev.type === "TRANSFER_IN" || ev.type === "TRANSFER_OUT") &&
+      ev.type !== target.type &&
+      target.counterpartyAccountId === ev.accountId &&
+      ev.counterpartyAccountId === target.accountId &&
+      ev.tradeDate === target.tradeDate &&
+      ev.quantity === target.quantity &&
+      ev.instrument.instrumentId === target.instrument.instrumentId
+    );
+  });
+  // Dos transferencias iguales el mismo día: con una alcanza.
+  return [target, ...(target.type === "CAUCION_OPEN" ? linked : linked.slice(0, 1))];
+}

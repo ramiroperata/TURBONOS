@@ -6,6 +6,7 @@ import {
   computeDailyTwr,
   computeRealReturn,
   decomposeReturnWithInteraction,
+  REAL_LABELS,
   type RealReturnResult,
   type ReturnDecomposition,
   type TwrResult,
@@ -22,6 +23,14 @@ import type { BondCatalogItem } from "@/types/turbonos";
  * misma cuenta que el resto de Rendimiento (`performance.ts`) y la caja sale del `CashLedger`: acá solo se
  * juntan y se separa lo que es un aporte de lo que es un resultado.
  */
+
+export const BASE_CURRENCIES: ReadonlyArray<{ value: BaseCurrency; label: string }> = [
+  { value: "ARS", label: "Pesos" },
+  { value: "MEP", label: "Dólar MEP" },
+  { value: "CCL", label: "Dólar CCL" },
+  { value: "REAL_CER", label: REAL_LABELS.REAL_CER },
+  { value: "REAL_IPC", label: REAL_LABELS.REAL_IPC },
+];
 
 export type CashMode = "full" | "invested_only";
 

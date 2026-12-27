@@ -9,6 +9,7 @@ import { formatDayMonth } from "@/lib/macro/formatMacro";
 import type { BookHolding, Ccy, HoldingClass } from "@/types/portfolio";
 import type { PortfolioTabProps } from "./context";
 import { EmptyPortfolio, SplitNotice } from "./OverviewTab";
+import { CashPanel } from "./CashPanel";
 import { Card, Segmented } from "./ui";
 
 type Filter = "todas" | HoldingClass;
@@ -151,6 +152,7 @@ const yieldText = (h: BookHolding) => (h.yieldPct === null ? "—" : formatPct(h
 
 export function HoldingsTab({
   book,
+  v2,
   history,
   onSelectBond,
   onOpenTab,
@@ -221,6 +223,7 @@ export function HoldingsTab({
   const toggleSort = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, descending: !s.descending } : { key, descending: key !== "activo" }));
 
+  const theoretical = (h: BookHolding) => (currency === "ARS" ? h.theoreticalValueArs : h.theoreticalValueUsd) ?? null;
   const cells = (h: BookHolding): Record<Exclude<SortKey, "activo">, ReactNode> => {
     const val = inCurrency(h);
     return {
@@ -235,7 +238,14 @@ export function HoldingsTab({
           <span className={signClass(h.dayChangePct, 0.005)}>{formatPct(h.dayChangePct, 2, true)}</span>
         ),
       valor: isOutOfTotal(h) && !h.missingLiveFx ? (
-        <span className="text-[var(--signal-warn)]">sin precio</span>
+        <>
+          <span className="text-[var(--signal-warn)]">sin precio</span>
+          {theoretical(h) !== null && (
+            <span className="mt-0.5 block whitespace-nowrap rounded border border-dashed border-[var(--border-strong)] px-1 text-xs text-[var(--ink-secondary)]" title="Valor teórico, fuera del total">
+              DCF <Amount value={theoretical(h)!} currency={currency} />
+            </span>
+          )}
+        </>
       ) : val === null ? (
         <span className="whitespace-nowrap text-[var(--signal-warn)]">sin dato</span>
       ) : (
@@ -312,7 +322,7 @@ export function HoldingsTab({
           {h.symbol}
         </button>
       ) : (
-        <span className="font-semibold">{h.holdingClass === "cash" ? (h.currency === "USD" ? "Dólares" : "Pesos") : h.symbol}</span>
+        <span className="font-semibold">{h.symbol}</span>
       );
     const species = h.species === "mep" ? " (D)" : h.species === "ccl" ? " (C)" : "";
     const name = displayName(h);
@@ -383,6 +393,7 @@ export function HoldingsTab({
 
   const TD = "py-2 pl-2 md:pl-3 text-right align-baseline font-mono text-[0.8125rem] tabular-nums";
   return (
+    <div className="space-y-4">
     <Card
       id="pf-tenencias"
       title="Tenencias"
@@ -535,7 +546,7 @@ export function HoldingsTab({
 
       <div className="mt-2 space-y-1 text-xs leading-snug text-[var(--ink-secondary)]">
         {outOfTotal.length > 0 && (
-          <p className="text-[var(--signal-warn)]">Sin precio y fuera del total: {outOfTotal.map((h) => h.symbol).join(", ")}.</p>
+          <p className="text-[var(--signal-warn)]">Sin precio y fuera del total: {outOfTotal.map((h) => h.symbol).join(", ")}. El valor teórico (DCF) es una cuenta, no un precio al que se pueda vender.</p>
         )}
         {unknownSplits.length > 0 && (
           <p>
@@ -550,5 +561,7 @@ export function HoldingsTab({
         </p>
       </div>
     </Card>
+    <CashPanel v2={v2} />
+    </div>
   );
 }
