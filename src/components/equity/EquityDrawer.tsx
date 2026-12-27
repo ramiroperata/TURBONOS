@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { Maximize2, X } from "lucide-react";
+import { useDetailSelection, type DetailSelection } from "@/lib/detailSelection";
 import { EquityIdentity, EquityProfile, type EquityProfileProps } from "./EquityProfile";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]';
@@ -21,10 +22,14 @@ function lockScroll(): () => void {
 }
 
 /** La ficha de un papel, al costado de la tabla. */
-export function EquityDrawer({ onClose, ...profile }: EquityProfileProps & { onClose: () => void }) {
+export function EquityDrawer({ detail, onClose, ...profile }: EquityProfileProps & { detail: DetailSelection; onClose: () => void }) {
   const { symbol, list, row, session } = profile;
   const panelRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const { ticker, issuer } = useDetailSelection(detail);
+  /** La ficha de una ON o del emisor, abierta desde acá, tapa a esta. */
+  const isCovered = ticker !== null || issuer !== null;
+  const lastFocusRef = useRef<HTMLElement | null>(null);
 
   // El foco entra al panel y, al cerrar, vuelve a la fila que lo abrió.
   useEffect(() => {
@@ -37,13 +42,29 @@ export function EquityDrawer({ onClose, ...profile }: EquityProfileProps & { onC
     };
   }, []);
 
+  // Al cerrar la de arriba, el foco vuelve al botón que la abrió.
   useEffect(() => {
-    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) onClose();
+    if (!isCovered) return;
+    return () => lastFocusRef.current?.focus({ preventScroll: true });
+  }, [isCovered]);
+
+  useEffect(() => {
+    // Escape cierra una por vez. Se mira al bajar el evento: cuando llega acá, la de arriba puede haberse cerrado ya.
+    let wasCovered = false;
+    const notice = () => {
+      const { ticker: bond, issuer: name } = detail.get();
+      wasCovered = bond !== null || name !== null;
     };
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !wasCovered) onClose();
+    };
+    window.addEventListener("keydown", notice, true);
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener("keydown", notice, true);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [detail, onClose]);
 
   useEffect(() => {
     contentRef.current?.scrollTo(0, 0);
@@ -73,6 +94,10 @@ export function EquityDrawer({ onClose, ...profile }: EquityProfileProps & { onC
         id="equity-drawer"
         ref={panelRef}
         tabIndex={-1}
+        inert={isCovered}
+        onFocus={(e) => {
+          lastFocusRef.current = e.target;
+        }}
         className="relative z-10 flex h-full w-full max-w-3xl flex-col border-l border-[var(--border-hairline)] bg-[var(--surface-canvas)] shadow-2xl outline-none"
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)] px-4 py-3.5 sm:px-5">
@@ -95,7 +120,7 @@ export function EquityDrawer({ onClose, ...profile }: EquityProfileProps & { onC
             </button>
           </div>
         </div>
-        <div ref={contentRef} className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
+        <div ref={contentRef} className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 [&_section]:scroll-mt-4">
           <EquityProfile {...profile} />
         </div>
       </aside>

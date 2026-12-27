@@ -27,6 +27,13 @@ export interface CnvFilingRef {
 }
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+/** "30 nov. 2026", como la escribe la página de la empresa. null si no la hay. */
+export function readCnvDate(text: string): string | null {
+  const [, day, name, year] = /(\d{1,2}) (\w{3})\w*\.? (\d{4})/.exec(text) ?? [];
+  const month = day ? MONTHS.indexOf(name.toLowerCase()) : -1;
+  return month < 0 ? null : `${year}-${String(month + 1).padStart(2, "0")}-${day.padStart(2, "0")}`;
+}
+
 const isQuarterEnd = (iso: string) => /-(03-31|06-30|09-30|12-31)$/.test(iso);
 
 /** Último fin de trimestre anterior a la presentación. Los ejercicios de estos emisores cierran en junio o diciembre. */
@@ -58,12 +65,10 @@ export function parseCnvIssuerPage(html: string): CnvFilingRef[] {
     const link = /href="(https:\/\/aif2\.cnv\.gov\.ar\/presentations\/publicview\/[\w-]+)"/i.exec(row)?.[1];
     const number = id?.[1] ?? / (\d{7}) /.exec(text)?.[1];
     if (number && link) links.set(number, link);
-    const filed = /(\d{1,2}) (\w{3})\w*\.? (\d{4})/.exec(text);
+    const filedISO = readCnvDate(text);
     const close = parseCloseDate(text);
     const basis = /TIPO BALANCE:\s*(CONSOLIDADO|INDIVIDUAL)/.exec(text)?.[1];
-    const month = filed ? MONTHS.indexOf(filed[2].toLowerCase()) : -1;
-    if (!id || !filed || month < 0) continue;
-    const filedISO = `${filed[3]}-${String(month + 1).padStart(2, "0")}-${filed[1].padStart(2, "0")}`;
+    if (!id || !filedISO) continue;
     if (!close || !basis) {
       undeclared.push({ id: id[1], cnvId: id[2], filedISO });
       continue;

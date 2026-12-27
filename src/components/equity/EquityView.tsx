@@ -8,7 +8,9 @@ import { STOCKS_WITH_ADR } from "@/lib/equity/catalog";
 import { useEquityMarket } from "@/lib/equity/useEquityMarket";
 import { parseEquityCurrency, readRawEquityCurrency, saveEquityCurrency } from "@/lib/equity/viewPrefs";
 import { subscribeStorage } from "@/lib/storage";
+import type { DetailSelection } from "@/lib/detailSelection";
 import type { EquityList } from "@/types/equity";
+import type { CompanyBonds } from "./company/companyParts";
 import { EquityHeader, EquitySectionTabs } from "./EquityHeader";
 import { EquityPanelSection, INITIAL_FILTERS, type PanelFilters } from "./EquityPanelSection";
 import { EQUITY_SECTIONS, sectionOfSymbol, type EquitySection } from "./equityLocation";
@@ -33,6 +35,10 @@ export interface EquityViewProps {
   /** CCL de cada bono de referencia: AL30 y GD30. */
   bondCcl: ReadonlyArray<{ ticker: string; ccl: number | null }>;
   todayISO: string;
+  /** Las ONs con los precios de la app, para mostrar en cada ficha las de esa empresa. */
+  bonds: CompanyBonds;
+  /** La ficha de una ON o de un emisor se abre encima de la del papel. */
+  detail: DetailSelection;
   /** Para esconder la tira de secciones cuando el menú lateral ya las muestra. */
   tabsClassName?: string;
 }
@@ -53,7 +59,7 @@ function useEquitySession(todayISO: string): EquitySession {
 }
 
 /** Acciones: el panel, los CEDEARs, el dólar implícito y los insiders, con una sola ficha por papel. */
-export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx, bondCcl, todayISO, tabsClassName }: EquityViewProps) {
+export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx, bondCcl, todayISO, bonds, detail, tabsClassName }: EquityViewProps) {
   const session = useEquitySession(todayISO);
   const rawCurrency = useSyncExternalStore(subscribeStorage, readRawEquityCurrency, getServerNull);
   const currency = parseEquityCurrency(rawCurrency);
@@ -149,6 +155,9 @@ export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx,
           currency={currency}
           onChangeCurrency={saveEquityCurrency}
           session={session}
+          bonds={bonds}
+          onOpenInsiders={() => onChangeSection("insiders")}
+          detail={detail}
           onClose={() => onOpenSymbol(null)}
         />
       )}

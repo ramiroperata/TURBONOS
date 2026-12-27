@@ -126,6 +126,9 @@ export function buildFundamentals(
   return { issuer, ipcMonth, points, latest: points.at(-1) ?? null };
 }
 
+/** Los renglones de 12 meses que se comparan contra un año antes. */
+export type FlowKey = "revenue" | "ebitda" | "operatingResult" | "netIncomeOwners" | "operatingCashFlow";
+
 /** El mismo cierre del año anterior; null si no está o si la empresa cambió de base. */
 export function fundamentalYearBefore({ points, latest }: Fundamentals): FundamentalPoint | null {
   const before = latest && points.find((p) => p.closeISO === yearBefore(latest.closeISO));
@@ -136,7 +139,7 @@ export function fundamentalYearBefore({ points, latest }: Fundamentals): Fundame
  * Crecimiento interanual, en %, de un resultado de 12 meses. En las que ajustan por inflación es real y en las
  * demás es en dólares: nunca es nominal en pesos. null si alguno de los dos no es positivo.
  */
-export function yearGrowthPct(data: Fundamentals, key: "revenue" | "ebitda" | "netIncomeOwners"): number | null {
+export function yearGrowthPct(data: Fundamentals, key: FlowKey): number | null {
   const now = data.latest?.[key] ?? null;
   const before = fundamentalYearBefore(data)?.[key] ?? null;
   return now === null || before === null || before <= 0 || now <= 0 ? null : (now / before - 1) * 100;

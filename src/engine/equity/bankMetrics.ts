@@ -6,7 +6,7 @@ import { fundamentalYearBefore, type Fundamentals } from "./fundamentals";
  */
 export interface BankMetrics {
   closeISO: string;
-  /** Resultado de 12 meses de los accionistas sobre su patrimonio promedio, en %. Real: todo en pesos del mismo mes. */
+  /** `returnOnEquityPct`. Real: todo en pesos del mismo mes. */
   roePct: number | null;
   /** Resultado de 12 meses, con terceros, sobre el activo promedio, en %. */
   roaPct: number | null;
@@ -21,6 +21,18 @@ const onAverage = (flow: number | null, end: number | null, start: number | null
   return average > 0 ? (flow / average) * 100 : null;
 };
 
+/** Resultado de 12 meses de los accionistas sobre su patrimonio promedio, en %. Sirve para cualquier empresa. */
+export function returnOnEquityPct(data: Fundamentals): number | null {
+  const { latest } = data;
+  return latest && onAverage(latest.netIncomeOwners, latest.equityOwners, fundamentalYearBefore(data)?.equityOwners);
+}
+
+/** Los mismos balances, como estaban un año antes: para comparar una medida con la de entonces. */
+export function asOfYearBefore(data: Fundamentals): Fundamentals | null {
+  const latest = fundamentalYearBefore(data);
+  return latest && { ...data, latest, points: data.points.filter((p) => p.closeISO <= latest.closeISO) };
+}
+
 /** null si la empresa no es un banco o no tiene balances. */
 export function buildBankMetrics(data: Fundamentals): BankMetrics | null {
   const { issuer, latest } = data;
@@ -28,7 +40,7 @@ export function buildBankMetrics(data: Fundamentals): BankMetrics | null {
   const before = fundamentalYearBefore(data);
   return {
     closeISO: latest.closeISO,
-    roePct: onAverage(latest.netIncomeOwners, latest.equityOwners, before?.equityOwners),
+    roePct: returnOnEquityPct(data),
     roaPct: onAverage(latest.netIncome, latest.assets, before?.assets),
     leverage: latest.equity > 0 ? latest.assets / latest.equity : null,
   };

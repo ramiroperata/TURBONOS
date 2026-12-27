@@ -96,6 +96,7 @@ export interface BankIndicators {
   /** El sistema en el mismo mes. null si no está cargado: no se compara con otro mes. */
   system: BankMonth | null;
   months: BankMonth[];
+  systemMonths: BankMonth[];
 }
 
 /** null: el papel no es de un banco con datos del BCRA. */
@@ -110,5 +111,6 @@ export function bankIndicatorsOf(ticker: string, file: BankIndicatorsFile = BANK
     yearBefore: bank.months.find((m) => m.month === yearBefore) ?? null,
     system: file.system.find((m) => m.month === latest.month) ?? null,
     months: bank.months,
+    systemMonths: file.system,
   };
 }

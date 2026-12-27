@@ -81,6 +81,7 @@ export const CREDIT_ISSUERS: readonly CreditIssuer[] = [
     cuit: "33515950899",
     fiscalYearEndMonth: 12,
     inflationAdjusted: false,
+    cedear: "VIST",
     note: "Los datos son de Vista Energy Argentina S.A.U., la empresa que emite las ONs, y no del grupo que cotiza en Nueva York.",
   },
   {

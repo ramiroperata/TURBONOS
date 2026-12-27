@@ -1,0 +1,48 @@
+/**
+ * Una empresa puede cotizar, tener ONs o las dos cosas: el CUIT une la acción (universe.json) con el emisor
+ * (credit/issuers.ts). Módulo puro y liviano, sin los balances: lo pueden importar las pantallas.
+ */
+import { COMPANIES, CREDIT_ISSUERS } from "@/data/credit/issuers";
+import type { CreditIssuer } from "@/engine/issuerCredit";
+import type { EquityList } from "@/types/equity";
+import { STOCK_LISTINGS, stockListing } from "./catalog";
+
+/** El emisor detrás de un papel. null: la empresa no tiene balances cargados. */
+export function issuerOf(list: EquityList, symbol: string): CreditIssuer | null {
+  if (list === "cedears") return COMPANIES.find((c) => c.cedear === symbol) ?? null;
+  const cuit = stockListing(symbol)?.cuit;
+  return (cuit && COMPANIES.find((c) => c.cuit === cuit)) || null;
+}
+
+/** El papel que cotiza de un emisor de ONs. null: no cotiza en Buenos Aires. */
+export function paperOfIssuer(issuerName: string): { list: EquityList; symbol: string } | null {
+  const issuer = COMPANIES.find((c) => c.name === issuerName);
+  const stock = issuer && STOCK_LISTINGS.find((s) => s.cuit === issuer.cuit);
+  if (stock) return { list: "stocks", symbol: stock.ticker };
+  return issuer?.cedear ? { list: "cedears", symbol: issuer.cedear } : null;
+}
+
+/** Si tiene ficha de emisor: las que cotizan y no emitieron ONs del catálogo, no. */
+export const hasIssuerSheet = (issuerName: string): boolean => CREDIT_ISSUERS.some((c) => c.name === issuerName);
+
+/** CEDEARs de empresas argentinas que figuran en la lectura de insiders, con su código en Nueva York. */
+const CEDEAR_INSIDERS: Readonly<Record<string, string>> = { VIST: "VIST", MELI: "MELI", GLOB: "GLOB", BIOX: "BIOX", CAAP: "CAAP", ADGO: "AGRO" };
+
+/**
+ * Código con que figura la empresa en los formularios de la SEC. null: no presenta. No es el de Buenos Aires:
+ * acá AGRO es Agrometal y en Nueva York, Adecoagro.
+ */
+export const insiderCodeOf = (list: EquityList, symbol: string): string | null =>
+  (list === "stocks" ? stockListing(symbol)?.adr?.symbol : CEDEAR_INSIDERS[symbol]) ?? null;
+
+/** CEDEARs de empresas que emiten ONs acá. */
+export const PAPERS_OF_CEDEAR_ISSUERS: ReadonlyArray<{ list: EquityList; symbol: string }> = COMPANIES.flatMap(({ cedear }) =>
+  cedear ? [{ list: "cedears", symbol: cedear }] : []
+);
+
+/** Si hay balances de la empresa: los pide la ficha de cualquier acción local y la de esos CEDEARs. */
+export const hasCompanyData = (list: EquityList, symbol: string): boolean => list === "stocks" || issuerOf(list, symbol) !== null;
+
+/** Si la acción tiene lo que hace falta para valuarla: balances y cantidad de acciones. */
+export const isCoveredStock = (list: EquityList, symbol: string): boolean =>
+  list === "stocks" && stockListing(symbol)?.nominalValue != null && issuerOf(list, symbol) !== null;

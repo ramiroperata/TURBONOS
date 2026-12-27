@@ -6,6 +6,7 @@ import { ELECTION } from "@/data/macro/election";
 import { CALENDAR_PAGES, getReleaseDef, indecCalendarUrl, type ReleaseOrg } from "@/data/macro/releases";
 import cronograma from "@/data/macro/treasury_calendar.json";
 import auctionResults from "@/data/treasury_auctions.json";
+import { balanceDeadlineDays } from "@/engine/calendar/balanceDeadline";
 import { addDays, dayRange, isWeekend, lastDayOfMonth, toBuenosAires, weekdayOf } from "@/engine/calendar/dates";
 import { assessImpact } from "@/engine/calendar/impact";
 import { getDayStatus, listSpecialDays, type NewHolidays } from "@/engine/calendar/marketStatus";
@@ -620,21 +621,18 @@ export function buildPolitics(range: Range, checkedAt: string): CalendarEvent[] 
   ].filter(inRange(range));
 }
 
-/** Días corridos desde el cierre que da la RG CNV 1115/2026, vigente desde marzo de 2026. */
-const ANNUAL_DAYS = 70;
-const QUARTER_DAYS = 42;
-
 export function buildBalanceDeadlines(range: Range): CalendarEvent[] {
   const norm = regulatory.events.find((e) => e.id === "cnv-rg-1115")!;
   const years = [...new Set([range.from, range.until].map((d) => Number(d.slice(0, 4))))];
   return Array.from({ length: years.at(-1)! - years[0] + 2 }, (_, i) => years[0] - 1 + i)
     .flatMap((year) => [
-      { end: `${year}-03-31`, name: "primer trimestre", days: QUARTER_DAYS },
-      { end: `${year}-06-30`, name: "segundo trimestre", days: QUARTER_DAYS },
-      { end: `${year}-09-30`, name: "tercer trimestre", days: QUARTER_DAYS },
-      { end: `${year}-12-31`, name: "año", days: ANNUAL_DAYS },
+      { end: `${year}-03-31`, name: "primer trimestre" },
+      { end: `${year}-06-30`, name: "segundo trimestre" },
+      { end: `${year}-09-30`, name: "tercer trimestre" },
+      { end: `${year}-12-31`, name: "año" },
     ])
     .filter(({ end }) => end >= norm.date)
+    .map(({ end, name }) => ({ end, name, days: balanceDeadlineDays(end, 12) }))
     .map(({ end, name, days }) =>
       makeEvent(
         {

@@ -1,0 +1,66 @@
+"use client";
+
+import { useCallback, useMemo } from "react";
+import { withCorporatePrices } from "@/engine/corporatePrice";
+import { computeCorporateBondsRows } from "@/engine/ecosystemEngine";
+import { fetchJson } from "@/lib/poller";
+import { STATIC_UST_CURVE } from "@/lib/ustCurve";
+import type { CompanyEventsResponse, EquityList } from "@/types/equity";
+import type { InsidersApiResponse } from "@/types/insiders";
+import type { CorporateBondItem, CorporateBondRow, MarketExtraApiResponse } from "@/types/turbonos";
+import { stockListing } from "./catalog";
+import { hasCompanyData, insiderCodeOf } from "./companies";
+import type { CompanyData } from "./companyData";
+import { createSharedResource, type ResourceState } from "./sharedResource";
+import { shared, useResource } from "./useSharedResource";
+
+/** Balances, novedades e insiders de una empresa: se piden al abrir su ficha y se comparten entre las tarjetas. */
+export type Loaded<T> = Omit<ResourceState<T>, "status"> & { status: "loading" | "ready" | "error"; refresh: () => void };
+
+const MINUTE_MS = 60_000;
+const RETRY_MS = [3_000, 15_000, 60_000] as const;
+
+function useJson<T>(url: string | null, intervalMs: number): Loaded<T> {
+  const resource = url ? shared<T>(url, () => createSharedResource<T>({ load: (signal) => fetchJson<T>(url, signal), intervalMs, retryMs: RETRY_MS })) : null;
+  const { data, status } = useResource(resource);
+  const refresh = useCallback(() => resource?.refresh(), [resource]);
+  return { data, status: status === "partial" ? "ready" : status, refresh };
+}
+
+/** Balances y datos del BCRA. Solo cambian cuando se publica una versión de la app. */
+export const useCompanyData = (list: EquityList, symbol: string) =>
+  useJson<CompanyData>(hasCompanyData(list, symbol) ? `/api/equity/company/${symbol}` : null, 6 * 60 * MINUTE_MS);
+
+/** Lo que la empresa presentó en la CNV en el último año. */
+export const useCompanyEvents = (list: EquityList, symbol: string) =>
+  useJson<CompanyEventsResponse>(list === "stocks" && stockListing(symbol)?.cuit ? `/api/equity/events?symbol=${symbol}` : null, 30 * MINUTE_MS);
+
+/** Compras y ventas de directores y accionistas informadas a la SEC, de todas las empresas argentinas. */
+export const useCompanyInsiders = (list: EquityList, symbol: string) =>
+  useJson<InsidersApiResponse>(insiderCodeOf(list, symbol) ? "/api/insiders-ar" : null, 30 * MINUTE_MS);
+
+const NO_ROWS: CorporateBondRow[] = [];
+
+/** Las ONs de una empresa con su TIR, fuera de la app: la misma cuenta que la tabla de ONs, en MEP y con TIR efectiva anual. */
+export function useIssuerBonds(
+  items: CorporateBondItem[],
+  { mep, sessionISO }: { mep: number | null; sessionISO: string | null }
+): { rows: CorporateBondRow[]; status: "loading" | "ready" | "error" } {
+  const { data, status } = useJson<MarketExtraApiResponse>(items.length > 0 ? "/api/market-extra" : null, 2 * MINUTE_MS);
+  const rows = useMemo(
+    () =>
+      items.length === 0 || sessionISO === null
+        ? NO_ROWS
+        : computeCorporateBondsRows({
+            catalog: items,
+            corpQuotes: withCorporatePrices(data?.corpQuotes ?? {}),
+            ustCurve: (data?.ust ?? STATIC_UST_CURVE).points,
+            usdPriceBasis: "mep",
+            usdYieldConvention: "tea",
+            valuationDateISO: sessionISO,
+            fxMep: mep,
+          }),
+    [items, data, mep, sessionISO]
+  );
+  return { rows, status };
+}

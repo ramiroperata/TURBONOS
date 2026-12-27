@@ -12,7 +12,9 @@ import {
   type IssuerCredit,
 } from "@/engine/issuerCredit";
 import { usdYieldLabel } from "@/engine/yieldDisplay";
+import { paperOfIssuer } from "@/lib/equity/companies";
 import { formatDateAR, formatMonthLabel, formatNumberAR, formatPct } from "@/lib/format";
+import type { EquityList } from "@/types/equity";
 import type { CorporateBondRow, UsdYieldConvention } from "@/types/turbonos";
 import {
   CREDIT_METADATA,
@@ -29,6 +31,8 @@ interface IssuerDrawerProps {
   corporateRows: CorporateBondRow[];
   usdYieldConvention: UsdYieldConvention;
   onSelectBond: (ticker: string) => void;
+  /** Va a la ficha de su acción, si cotiza en Buenos Aires. */
+  onOpenPaper: (paper: { list: EquityList; symbol: string }) => void;
   onClose: () => void;
 }
 
@@ -95,7 +99,7 @@ function EvolutionChart({ credit, field, reference }: { credit: IssuerCredit; fi
 }
 
 /** Ficha crediticia de un emisor: indicadores, evolución, sus ONs y cada balance. */
-export function IssuerDrawer({ issuerName, corporateRows, usdYieldConvention, onSelectBond, onClose }: IssuerDrawerProps) {
+export function IssuerDrawer({ issuerName, corporateRows, usdYieldConvention, onSelectBond, onOpenPaper, onClose }: IssuerDrawerProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -108,6 +112,7 @@ export function IssuerDrawer({ issuerName, corporateRows, usdYieldConvention, on
   if (!credit) return null;
   const { issuer, points, latest } = credit;
   const before = pointYearBefore(credit);
+  const paper = paperOfIssuer(issuer.name);
   const bonds = corporateRows.filter((r) => r.item.issuer === issuer.name);
   const missing = missingCloses(points);
   const gap = ebitdaGapReason(credit);
@@ -132,6 +137,15 @@ export function IssuerDrawer({ issuerName, corporateRows, usdYieldConvention, on
               {latest &&
                 ` · Balance ${latest.filing.basis === "CONSOLIDADO" ? "consolidado" : "individual"} al ${formatDateAR(latest.closeISO)}, presentado el ${formatDateAR(latest.filing.filedISO)}`}
             </p>
+            {paper && (
+              <button
+                type="button"
+                onClick={() => onOpenPaper(paper)}
+                className="mt-1.5 cursor-pointer text-xs font-semibold text-[var(--brand-accent)] hover:underline"
+              >
+                Ver {paper.list === "stocks" ? "la acción" : "el CEDEAR"}, {paper.symbol}
+              </button>
+            )}
           </div>
           <button
             type="button"

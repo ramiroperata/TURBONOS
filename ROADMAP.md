@@ -165,7 +165,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 
 - **9.0. Guardar datos (hecha, falta verla en rueda):** captura diaria de puntas, volumen y especies D y C, horario hasta las 18 y archivos comunes con fuente. Falta completar la clase listada, la fuente de los ratios de ADR y el valor nominal de las que no tienen balance cargado.
 - **9.1. Panel (hecha, falta verla en rueda):** líder, general y CEDEARs con la misma tabla, retornos en pesos, MEP, CCL y reales, volumen contra lo normal, CCL por ADR y ficha básica de cada papel. Falta la prima de los CEDEARs, que depende de los ratios de la 9.3.
-- **9.2. Ficha integrada (datos y cuentas hechos, falta la pantalla):** acción, ONs, deuda neta, insiders y hechos relevantes, con fundamentales de la CNV. Están los balances de 23 empresas, cotejados contra el PDF, los múltiplos y la mora de los bancos.
+- **9.2. Ficha integrada (hecha):** cada acción muestra su valor de mercado y su valor empresa, los múltiplos con su cuenta, los resultados de 12 meses, la mora si es un banco, la deuda con la TIR de sus ONs, lo que presentó en la CNV y los insiders, y se va y se vuelve entre la acción y su emisor. Los balances son de 23 empresas, cotejados contra el PDF; las novedades, de 71 acciones. Falta qué se movió primero, si la acción en CCL o el spread de sus ONs: la base guarda precios de ONs desde el 23/12/2026 y hacen falta unos meses. También la tabla para comparar los múltiplos de las 23, y el monto y la fecha de cada dividendo, que hoy solo están en el documento.
 - **9.3. CEDEARs completos:** ratios con historia y fuente, prima, pesos contra D y C, y fundamentales de la SEC.
 - **9.4. Puente con renta fija:** contra Lecap y soberanos, sensibilidad al riesgo país y dividendos.
 

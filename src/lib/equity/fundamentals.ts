@@ -22,11 +22,15 @@ const EQUITY = equityData as unknown as EquityFinancialsFile;
 
 export const EQUITY_FINANCIALS_METADATA = EQUITY._metadata;
 
+/** Cada empresa está en uno solo de los dos archivos. */
+export const companyFilings = (issuerName: string): IssuerFiling[] => EQUITY.filings[issuerName] ?? CREDIT.issuers[issuerName] ?? [];
+export const COMPANY_IPC = CREDIT.ipc;
+
 /** null: el papel no está cubierto. Se muestra "sin cobertura", no un dato vacío. */
 export function fundamentalsOf(ticker: string): Fundamentals | null {
   const cuit = stockListing(ticker)?.cuit;
   const issuer = cuit ? COMPANIES.find((c) => c.cuit === cuit) : undefined;
   const extras = issuer && EQUITY.equity[issuer.name];
   if (!issuer || !extras) return null;
-  return buildFundamentals(issuer, EQUITY.filings[issuer.name] ?? CREDIT.issuers[issuer.name] ?? [], extras, CREDIT.ipc);
+  return buildFundamentals(issuer, companyFilings(issuer.name), extras, CREDIT.ipc);
 }

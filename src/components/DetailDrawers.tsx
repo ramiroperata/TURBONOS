@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { memo, useMemo } from "react";
 import { useDetailSelection, type DetailSelection } from "@/lib/detailSelection";
+import type { EquityList } from "@/types/equity";
 import type {
   ArsYieldMetric,
   BondCatalogItem,
@@ -59,6 +60,7 @@ interface DetailDrawersProps {
   marketOpen: boolean;
   ust: UstCurve;
   valuationDateISO: string;
+  onOpenPaper: (paper: { list: EquityList; symbol: string }) => void;
 }
 
 /**
@@ -96,6 +98,7 @@ export const DetailDrawers = memo(function DetailDrawers({
   marketOpen,
   ust,
   valuationDateISO,
+  onOpenPaper,
 }: DetailDrawersProps) {
   const { ticker, issuer } = useDetailSelection(detail);
   const corporateCatalog = useMemo(() => corporateValuations.map((v) => v.bond), [corporateValuations]);
@@ -166,6 +169,10 @@ export const DetailDrawers = memo(function DetailDrawers({
           onSelectBond={(selected) => {
             detail.closeIssuer();
             detail.openBond(selected);
+          }}
+          onOpenPaper={(paper) => {
+            detail.closeIssuer();
+            onOpenPaper(paper);
           }}
           onClose={detail.closeIssuer}
         />
