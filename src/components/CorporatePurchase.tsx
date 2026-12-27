@@ -10,6 +10,7 @@ import type {
 } from "@/types/turbonos";
 import { CostProfileSelector } from "./CostProfileSelector";
 import { WorstYield, yieldText } from "./YieldToWorst";
+import { InfoTip } from "./InfoTip";
 
 const MISSING: Record<NonNullable<CorporatePurchaseSide["missing"]>, string> = {
   NO_SPECIES: "no cotiza",
@@ -91,7 +92,13 @@ export function CorporatePurchaseCard({
       className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-xs"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 px-4 pb-3 pt-4">
-        <h3 className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">Si comprás a la punta vendedora</h3>
+        <div className="flex items-center gap-0.5">
+          <h3 className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">Si comprás a la punta vendedora</h3>
+          <InfoTip label="Si comprás a la punta vendedora">
+            Un dólar cable vale más que un dólar MEP, así que las dos TIR no se comparan directo. No incluye impuestos.
+            {nearCall && " En un rescate cercano se muestra el resultado directo, sin anualizar."}
+          </InfoTip>
+        </div>
         <div className="w-full sm:w-72">
           <CostProfileSelector costs={costs} onChange={onChangeCosts} variant="wide" idPrefix="corporate-cost" />
         </div>
@@ -116,15 +123,11 @@ export function CorporatePurchaseCard({
           ))}
         </tbody>
       </table>
-      <div className="space-y-1 px-4 py-3 text-[0.6875rem] text-[var(--ink-muted)]">
+      <div className="space-y-1 px-4 py-3 text-[0.6875rem] empty:hidden text-[var(--ink-muted)]">
         {!marketOpen && (
           <p className="text-[var(--signal-warn)]">Rueda cerrada: si hay puntas, son las últimas y pueden no estar al abrir.</p>
         )}
         {warnings.length > 0 && <p className="text-[var(--signal-warn)]">{warnings.join(" · ")}.</p>}
-        <p>
-          Un dólar cable vale más que un dólar MEP, así que las dos TIR no se comparan directo. No incluye impuestos.
-          {nearCall && " En un rescate cercano se muestra el resultado directo, sin anualizar."}
-        </p>
       </div>
     </section>
   );

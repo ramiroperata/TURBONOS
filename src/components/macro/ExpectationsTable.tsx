@@ -12,6 +12,7 @@ import { shiftMonth } from "@/engine/macro/months";
 import type { Estimate, ExpectationMonth } from "@/engine/macro/expectations";
 import { formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMonthName, signedText } from "@/lib/macro/formatMacro";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 /** La inflación se publica con un decimal; las tasas y los futuros se cotizan con dos. */
 const pct = (value: number | null, decimals: number) => (value === null ? null : `${formatNumberAR(value, decimals)}%`);
@@ -216,10 +217,10 @@ export function ExpectationsTable({
         </table>
       </div>
       {!dense && assumptions.value && (
-        <p className="pt-3 text-xs leading-snug text-[var(--ink-secondary)]">
+        <HowItWorks>
           Los supuestos de la mesa van contra los precios de ahora, y su dólar se mide igual que el de los futuros. Se puede pegar una fila de Excel. No se guardan: están
           en esta pestaña y en el enlace.
-        </p>
+        </HowItWorks>
       )}
       {dense ? (
         <p className="mt-auto pt-2 text-xs leading-snug text-[var(--ink-secondary)]">≈ es estimado. Cómo se calcula cada renglón está en el monitoreo general. {futuresNote}</p>

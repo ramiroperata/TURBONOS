@@ -8,7 +8,6 @@ import {
   EmptyChart,
   Figures,
   GRID_PROPS,
-  Insight,
   Legend,
   MacroCard,
   MAIN_COLOR,
@@ -24,6 +23,7 @@ import type { DatedNetReserves, DeductionKey, NetReservesReading } from "@/engin
 import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatDateAR, formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMacroValue, formatMonthName, NBSP } from "@/lib/macro/formatMacro";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 const usd = (value: number) => formatMacroValue(value, "USD_M");
 const millions = (value: number) => formatNumberAR(value, 0);
@@ -91,24 +91,22 @@ export function NetReservesCard({
               { key: "supernetas", header: "Supernetas", cell: (r) => millions(r.supernetas) },
             ]}
           />
-          <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+          <HowItWorks>
             La planilla de diciembre de 2025 no detalla US$ 2.500 M que vencían entre uno y tres meses. Acá van con los préstamos de organismos,
             que es como figuran en enero. Contados como BOPREAL, las netas de ese mes darían US$ 2.500 M más; las supernetas no cambian.
-          </p>
+          </HowItWorks>
         </>
       ) : (
         <NetReservesChart reading={reading} />
       )}
       <TableToggle shown={showTable} onToggle={() => setShowTable((v) => !v)} />
       {estimate && error && (
-        <div className="mt-2">
-          <Insight>
-            La estimación usa las reservas, los encajes y los depósitos del Tesoro de cada día. El swap, los REPO y el BOPREAL salen de la planilla
-            de {month}. En {error.cases} comparaciones con el mismo atraso, lo que se arrastra cambió menos de{" "}
-            <Strong>{usd(error.netas.typical)}</Strong> la mitad de las veces en las netas y menos de{" "}
-            <Strong>{usd(error.supernetas.typical)}</Strong> en las supernetas. El cambio más grande fue de {usd(error.supernetas.max)}.
-          </Insight>
-        </div>
+        <HowItWorks>
+          La estimación usa las reservas, los encajes y los depósitos del Tesoro de cada día. El swap, los REPO y el BOPREAL salen de la planilla
+          de {month}. En {error.cases} comparaciones con el mismo atraso, lo que se arrastra cambió menos de{" "}
+          <Strong>{usd(error.netas.typical)}</Strong> la mitad de las veces en las netas y menos de{" "}
+          <Strong>{usd(error.supernetas.typical)}</Strong> en las supernetas. El cambio más grande fue de {usd(error.supernetas.max)}.
+        </HowItWorks>
       )}
     </MacroCard>
   );
@@ -301,10 +299,10 @@ export function NetReservesBreakdownCard({ reading, issue, className }: { readin
             : []),
         ]}
       />
-      <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+      <HowItWorks>
         {estimate && "En gris, lo que se repite de la planilla. El swap está en yuanes y va al cambio de cada fecha. "}
         La planilla no nombra al BOPREAL: es lo que queda después de restar todo lo que sí detalla.
-      </p>
+      </HowItWorks>
       {then && (
         <>
           <h4 className="mb-1 mt-4 text-[0.8125rem] font-medium text-[var(--ink-primary)]">

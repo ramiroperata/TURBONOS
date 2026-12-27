@@ -13,6 +13,7 @@ import type { UstCurve } from "@/types/turbonos";
 import type { PortfolioTabProps } from "./context";
 import { CashActions } from "./HealthPanel";
 import { Card, DataTable, EmptyChart, Kpi, SignedNumber, SourceIssue } from "./ui";
+import { CardNote } from "@/components/macro/parts";
 
 type IpcState = { status: "loading" } | { status: "ready"; points: MacroPoint[] } | { status: "error" };
 
@@ -92,7 +93,7 @@ function Notes({ returns }: { returns: PortfolioReturns }) {
   return (
     <>
       {returns.hadNegativeCash && <SourceIssue text="La caja estuvo negativa en alguna rueda: el retorno incluye plata que no habías cargado. Revisá los depósitos." />}
-      {returns.leftOut.length > 0 && <HowItWorks>No entran, por falta de historia o de fecha de compra: {returns.leftOut.join(", ")}.</HowItWorks>}
+      {returns.leftOut.length > 0 && <CardNote>No entran, por falta de historia o de fecha de compra: {returns.leftOut.join(", ")}.</CardNote>}
     </>
   );
 }

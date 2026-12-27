@@ -13,6 +13,7 @@ import {
 import { formatAxisCompact, formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { usePolledJson } from "@/lib/usePolledJson";
 import type { InsidersApiResponse, InsiderSide, InsiderTrade } from "@/types/insiders";
+import { InfoTip } from "./InfoTip";
 
 const POLL_INTERVAL_MS = 30 * 60_000;
 const RETRY_MS = [10_000, 60_000] as const;
@@ -210,13 +211,22 @@ export function InsidersView({ todayISO }: { todayISO: string }) {
       <div className={`${CARD} overflow-hidden`}>
         <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 sm:px-5">
           <div className="max-w-2xl">
-            <h2 className="flex items-center gap-2 text-sm font-bold tracking-tight text-[var(--ink-primary)]">
-              <UserCheck className="h-4 w-4 text-[var(--brand-accent)]" />
-              Insiders de empresas argentinas
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
-              Compras y ventas de directores, ejecutivos y grandes accionistas, según los Form 4 que presentan en la SEC.
-            </p>
+            <div className="flex items-center gap-0.5">
+              <h2 className="flex items-center gap-2 text-sm font-bold tracking-tight text-[var(--ink-primary)]">
+                <UserCheck className="h-4 w-4 text-[var(--brand-accent)]" />
+                Insiders de empresas argentinas
+              </h2>
+              <InfoTip label="Insiders de empresas argentinas">
+                <p>
+                  Compras y ventas de directores, ejecutivos y grandes accionistas, según los Form 4 que presentan en la SEC. Las empresas que cotizan
+                  únicamente en BYMA no los presentan y no aparecen.
+                </p>
+                <p className="mt-1.5">
+                  El precio y la cantidad de un ADR no se comparan con los de la acción: un ADR suele reunir varias acciones. El papel es el que declara el formulario.
+                </p>
+                <p className="mt-1.5">El formulario no distingue una operación en el mercado de una privada. No es una recomendación.</p>
+              </InfoTip>
+            </div>
             <p className={`mt-1 text-[0.6875rem] ${isStale ? "text-[var(--signal-warn)]" : "text-[var(--ink-muted)]"}`}>
               {isStale ? "Último dato guardado: " : "Leído de la SEC el "}
               {formatDateAR(data.generatedAt.slice(0, 10))} · presentados desde el {formatDateAR(data.windowStart)}
@@ -363,18 +373,13 @@ export function InsidersView({ todayISO }: { todayISO: string }) {
         </div>
       </div>
 
-      <ul className="space-y-1 px-1 text-[0.6875rem] text-[var(--ink-muted)]">
-        <li>
-          Solo empresas que presentan Form 4 en la SEC: las que cotizan únicamente en BYMA no aparecen.
-          {silent.length > 0 && ` Sin presentaciones en el período: ${silent.join(", ")}.`}
-        </li>
-        <li>El precio y la cantidad de un ADR no se comparan con los de la acción: un ADR suele reunir varias acciones. El papel es el que declara el formulario.</li>
+      <ul className="space-y-1 px-1 text-[0.6875rem] text-[var(--ink-muted)] empty:hidden">
+        {silent.length > 0 && <li>Sin presentaciones en el período: {silent.join(", ")}.</li>}
         {data.trades.some((t) => t.isSuspect) && (
           <li>
             «Sin verificar»: la cantidad y el precio parecen mal cargados en el formulario. Se muestran como se presentaron y no suman en los totales.
           </li>
         )}
-        <li>El formulario no distingue una operación en el mercado de una privada. No es una recomendación.</li>
         {data.discarded > 0 && <li>Operaciones incompletas que no se muestran: {data.discarded}.</li>}
       </ul>
     </section>

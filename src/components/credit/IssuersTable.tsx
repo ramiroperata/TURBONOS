@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ebitdaGapReason } from "@/engine/issuerCredit";
 import { formatDateAR, formatMonthLabel } from "@/lib/format";
 import { CREDIT_METADATA, ISSUER_CREDITS, formatIndicator, indicator, type IndicatorKey } from "./issuerCredits";
+import { InfoTip } from "../InfoTip";
 
 const COLUMNS = (
   ["ebitda", "debt", "netDebt", "debtToEbitda", "netDebtToEbitda", "ebitdaToFinanceCosts", "liquidityToShortDebt", "shortDebtPct", "liabilitiesToEquity"] as const
@@ -47,6 +48,14 @@ export function IssuersTable({ onOpenIssuer }: { onOpenIssuer: (name: string) =>
 
   return (
     <div className="space-y-3 p-4">
+      <div className="flex items-center gap-0.5 text-[0.6875rem] text-[var(--ink-secondary)]">
+        <p>{rows.length} emisores</p>
+        <InfoTip label="Datos de los balances">
+          Son datos de los balances, no una recomendación ni una calificación. Cada sector se financia distinto: un mismo número no
+          dice lo mismo en una petrolera que en una inmobiliaria. EBITDA de los últimos 12 meses. Fuente: {CREDIT_METADATA.source};
+          dólares al A3500. Actualizado el {formatDateAR(CREDIT_METADATA.updatedISO)}.
+        </InfoTip>
+      </div>
       <div className="overflow-x-auto">
         <table id="issuers-table" className="w-full min-w-[60rem] border-collapse text-left text-xs">
           <thead>
@@ -95,11 +104,6 @@ export function IssuersTable({ onOpenIssuer }: { onOpenIssuer: (name: string) =>
           </tbody>
         </table>
       </div>
-      <p className="text-[0.6875rem] leading-relaxed text-[var(--ink-muted)]">
-        Son datos de los balances, no una recomendación ni una calificación. Cada sector se financia distinto: un mismo número no
-        dice lo mismo en una petrolera que en una inmobiliaria. EBITDA de los últimos 12 meses. Fuente: {CREDIT_METADATA.source};
-        dólares al A3500. Actualizado el {formatDateAR(CREDIT_METADATA.updatedISO)}.
-      </p>
     </div>
   );
 }

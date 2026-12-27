@@ -30,6 +30,7 @@ import {
 import { formatDateAR, formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMacroChange, formatMacroValue, formatMonthName } from "@/lib/macro/formatMacro";
 import type { MacroPoint } from "@/types/macro";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -128,13 +129,13 @@ export function ReservesBridgeCard({
       {showTable ? (
         <>
           <DataTable caption="Puente de reservas mes a mes, en millones de dólares" columns={TABLE_COLUMNS} rows={months} rowKey={(m) => m.month} />
-          <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+          <HowItWorks>
             «Sin explicar» es el cambio de las reservas menos la suma de las partes. El BCRA publica el saldo sin decimales y las
             partes con ellos, así que cerca de cero es correcto.{" "}
             {allClose
               ? `Todos los meses cierran con menos de US$ ${BRIDGE_TOLERANCE_USD_M} M.`
               : `En amarillo, los meses que no cierran con menos de US$ ${BRIDGE_TOLERANCE_USD_M} M.`}
-          </p>
+          </HowItWorks>
         </>
       ) : (
         <BridgeChart bridge={bridge} />

@@ -22,6 +22,7 @@ import { closesMonth } from "@/engine/macro/months";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMacroValue, formatMonthName, signedText } from "@/lib/macro/formatMacro";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 const TITLE = "Índice de composición monetaria";
 const OTHER_COLOR = "var(--ink-muted)";
@@ -84,10 +85,10 @@ export function MoneyMixCard({ series, issue, className }: { series: MacroSeries
         <MixChart rows={rows} />
       )}
       <TableToggle shown={showTable} onToggle={() => setShowTable((v) => !v)} />
-      <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+      <HowItWorks>
         Para gastar son los billetes en la calle, las cuentas corrientes y las cajas de ahorro sin las remuneradas de empresas. En diciembre
         suele subir por el aguinaldo: por eso se compara contra el mismo mes del año anterior, y si está en curso, hasta el mismo día.
-      </p>
+      </HowItWorks>
     </MacroCard>
   );
 }

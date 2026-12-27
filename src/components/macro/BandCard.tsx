@@ -35,6 +35,7 @@ import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatDateAR, formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMonthName, NBSP } from "@/lib/macro/formatMacro";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 const pesos = (value: number, decimals = 0) => `$${NBSP}${formatNumberAR(value, decimals)}`;
 const monthAndYear = (dateISO: string) => `${formatMonthName(dateISO)} de ${dateISO.slice(0, 4)}`;
@@ -101,18 +102,16 @@ export function BandCard({
         <BandChart rows={rows} todayTs={toTimestamp(official[0])} hasEstimate={hasEstimate} />
       )}
       <TableToggle shown={showTable} onToggle={() => setShowTable((v) => !v)} />
-      <div className="mt-2">
-        <Insight>
-          El techo sube y el piso baja cada mes con la inflación de dos meses antes
-          {inflation && (
-            <>
-              : el {formatNumberAR(inflation[1], 1)}% de {formatMonthName(inflation[0])} ya fija la banda de{" "}
-              {formatMonthName(band.lastPublished)}
-            </>
-          )}
-          .{hasEstimate && " De ahí en más es una estimación."}
-        </Insight>
-      </div>
+      <HowItWorks>
+        El techo sube y el piso baja cada mes con la inflación de dos meses antes
+        {inflation && (
+          <>
+            : el {formatNumberAR(inflation[1], 1)}% de {formatMonthName(inflation[0])} ya fija la banda de{" "}
+            {formatMonthName(band.lastPublished)}
+          </>
+        )}
+        .{hasEstimate && " De ahí en más es una estimación."}
+      </HowItWorks>
     </MacroCard>
   );
 }
@@ -333,11 +332,11 @@ export function FuturesVsBandCard({
           )}
         </Insight>
         {assumptionText && lastPublished && last.projected && (
-          <Insight>
+          <HowItWorks>
             ≈ es una estimación: después del {formatDateAR(lastPublished)} el techo sube con {assumptionText}.
             {alternative &&
               ` Con la del REM, el techo de ${monthAndYear(last.maturityDate)} sería ${formatNumberAR(alternative.ceiling, 0)} y el margen, ${formatNumberAR(alternative.roomPct, 1)}%.`}
-          </Insight>
+          </HowItWorks>
         )}
       </div>
     </MacroCard>

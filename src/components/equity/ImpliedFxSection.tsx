@@ -7,8 +7,8 @@ import { buildLinearAxis } from "@/lib/axisTicks";
 import type { EquityMarket } from "@/lib/equity/useEquityMarket";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { formatDayMonth } from "@/lib/macro/formatMacro";
-import { EmptyChart, Legend, MacroCard, MAIN_COLOR, REFERENCE_COLOR, TooltipBox } from "../macro/parts";
-import { Missing, NoData, Notes, priceText, Stat, StatStrip, TableSkeleton, ThinTag, type EquitySession } from "./equityParts";
+import { CardNote, EmptyChart, Legend, MacroCard, MAIN_COLOR, REFERENCE_COLOR, TooltipBox, HowItWorks } from "../macro/parts";
+import { Missing, NoData, priceText, Stat, StatStrip, TableSkeleton, ThinTag, type EquitySession } from "./equityParts";
 
 /** Un papel que cotiza acá y en Nueva York: una acción con ADR o un CEDEAR. */
 export interface ImpliedFxRow {
@@ -234,6 +234,7 @@ export function ImpliedFxSection({
           note="Pesos por dólar. Buenos Aires y Nueva York no cierran a la misma hora: una diferencia no es una señal."
         >
           <DotPlot rows={read} references={references} />
+          <HowItWorks>Se marca el papel que se aparta más de {MAX_FX_GAP_PCT}%: casi siempre es un precio viejo o poca liquidez, de acá o de allá.</HowItWorks>
         </MacroCard>
 
         <MacroCard
@@ -323,17 +324,11 @@ export function ImpliedFxSection({
               })}
             </tbody>
           </table>
+          {!rows.every((r) => r.isRatioSourced) && (
+            <CardNote>Las acciones por ADR son las del catálogo. Falta cargar el documento de cada programa que las respalda.</CardNote>
+          )}
         </MacroCard>
       </div>
-
-      <Notes
-        items={[
-          `Se marca el papel que se aparta más de ${MAX_FX_GAP_PCT}%: casi siempre es un precio viejo o poca liquidez, de acá o de allá.`,
-          ...(rows.every((r) => r.isRatioSourced)
-            ? []
-            : ["Las acciones por ADR son las del catálogo. Falta cargar el documento de cada programa que las respalda."]),
-        ]}
-      />
     </>
   );
 }

@@ -8,6 +8,7 @@ import { useDeskAssumptions } from "@/components/macro/useDeskAssumptions";
 import type { DeskAssumptions } from "@/engine/macro/deskAssumptions";
 import type { AssumedTerm, Expected, SameTermRow, TermKind } from "@/engine/macro/sameTerm";
 import { formatNumberAR } from "@/lib/format";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 const rate = (value: number) => `${formatNumberAR(value, 2)}%`;
 const pesos = (value: number) => formatNumberAR(value, 0);
@@ -111,10 +112,10 @@ export function AssumedTermTable({ rows, dateCell }: { rows: readonly TermWithAs
           })}
         </tbody>
       </table>
-      <p className="pt-2.5 text-xs leading-snug text-[var(--ink-secondary)]">
+      <HowItWorks>
         Rendimiento hasta el vencimiento, a precio medio. ≈: algún mes va con el REM porque la mesa no lo cargó, o la tasa fija sale de la curva. Dos nombres en Paga más:
         cambiar uno por el otro no paga lo que cuestan las puntas.{rows.some((row) => isAnswered(row) && !row.desk.best) && " Sin nombre: falta alguna punta o la cuenta de un bono."}
-      </p>
+      </HowItWorks>
     </>
   );
 }

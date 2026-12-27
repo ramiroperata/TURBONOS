@@ -7,7 +7,7 @@ import { cedearOf, newYorkSymbol } from "@/lib/equity/cedears";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import type { AdrLink, DataSource } from "@/types/equityData";
 import type { EquityPanelResponse, EquityQuote, EquityRow } from "@/types/equity";
-import { Figures, MacroCard, type Figure } from "../macro/parts";
+import { CardNote, Figures, MacroCard, type Figure } from "../macro/parts";
 import { HowItWorks } from "../macro/TrendBlock";
 import { priceText } from "./EquityChart";
 import type { EquitySession } from "./equityParts";
@@ -122,7 +122,7 @@ export function CedearCard({
   if (!program || !terms) {
     return (
       <MacroCard id="ficha-cedear" title="Ratio y dólar implícito" note="Cuántos CEDEARs hacen una acción de afuera.">
-        <HowItWorks>{symbol} no está en la lista de CEDEARs con ratio que publica BYMA. Sin ese dato no hay dólar implícito: no lo deducimos del precio.</HowItWorks>
+        <CardNote>{symbol} no está en la lista de CEDEARs con ratio que publica BYMA. Sin ese dato no hay dólar implícito: no lo deducimos del precio.</CardNote>
       </MacroCard>
     );
   }

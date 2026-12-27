@@ -17,6 +17,7 @@ import { readSurprises } from "@/engine/macro/surprise";
 import { formatDateAR, formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMonthName, signedText } from "@/lib/macro/formatMacro";
 import { useReactions } from "@/lib/macro/useReactions";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 const wide = "@4xl:col-span-7";
 const narrow = "@4xl:col-span-5";
@@ -133,23 +134,21 @@ function ReactionTable({ bonds, window }: { bonds: readonly BondReaction[]; wind
   return (
     <>
       <DataTable caption="Movimiento de cada bono al salir cada dato, en veces un día común" rows={REACTION_RELEASES} rowKey={(r) => r.id} columns={columns} />
-      <div className="mt-auto grid gap-1.5 pt-3 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
-        <p>
-          De {Math.min(...releases)} a {Math.max(...releases)} datos por casillero. Un dato que no mueve nada puede dar hasta {times(Math.min(...limits))} o{" "}
-          {times(Math.max(...limits))} por azar, según el bono; lo que pasa de ahí va resaltado.{" "}
-          {outside === 0 ? "No hay ninguno." : `${outside === 1 ? "Hay uno" : `Hay ${outside}`} de ${summaries.length}, y por azar se espera uno cada 40.`}
-        </p>
-        <p>
-          {window === "siguiente"
-            ? "Del cierre del día del dato al siguiente: el INDEC publica a las 16 y esa última hora de rueda queda afuera."
-            : "Del cierre anterior al dato al del día siguiente: entra toda la reacción, y también lo que pasó ese día antes de las 16."}{" "}
-          Sin las ruedas con corte de cupón. Los bonos en dólares van en dólares.
-        </p>
-        <p>
-          Cierres de Data912 hasta el {formatDateAR(latest)}
-          {ended.map((b) => `; ${b.ticker}, que ya venció, hasta el ${formatDateAR(b.until)}`).join("")}. Fechas del INDEC. No hay historia pública de Lecaps, TAMAR ni dólar linked.
-        </p>
-      </div>
+      <HowItWorks>
+        De {Math.min(...releases)} a {Math.max(...releases)} datos por casillero. Un dato que no mueve nada puede dar hasta {times(Math.min(...limits))} o{" "}
+        {times(Math.max(...limits))} por azar, según el bono; lo que pasa de ahí va resaltado.{" "}
+        {outside === 0 ? "No hay ninguno." : `${outside === 1 ? "Hay uno" : `Hay ${outside}`} de ${summaries.length}, y por azar se espera uno cada 40.`}
+      </HowItWorks>
+      <HowItWorks>
+        {window === "siguiente"
+          ? "Del cierre del día del dato al siguiente: el INDEC publica a las 16 y esa última hora de rueda queda afuera."
+          : "Del cierre anterior al dato al del día siguiente: entra toda la reacción, y también lo que pasó ese día antes de las 16."}{" "}
+        Sin las ruedas con corte de cupón. Los bonos en dólares van en dólares.
+      </HowItWorks>
+      <HowItWorks>
+        Cierres de Data912 hasta el {formatDateAR(latest)}
+        {ended.map((b) => `; ${b.ticker}, que ya venció, hasta el ${formatDateAR(b.until)}`).join("")}. Fechas del INDEC. No hay historia pública de Lecaps, TAMAR ni dólar linked.
+      </HowItWorks>
     </>
   );
 }

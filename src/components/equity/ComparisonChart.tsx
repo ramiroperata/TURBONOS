@@ -2,7 +2,8 @@
 
 import { useId, useMemo } from "react";
 import { CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ChartFrame, DataTable, EmptyChart, GRID_PROPS, MAIN_COLOR, SourceIssue, TIME_AXIS_PROPS, TooltipBox, Y_AXIS_PROPS } from "@/components/macro/parts";
+import { CardNote, ChartFrame, DataTable, EmptyChart, GRID_PROPS, MAIN_COLOR, SourceIssue, TIME_AXIS_PROPS, TooltipBox, Y_AXIS_PROPS } from "@/components/macro/parts";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 import { canUseLog, logTicks, measuredLevels, rebase, referencePoints } from "@/engine/equity/chartSeries";
 import type { EquityCurrency } from "@/engine/equity/periodReturns";
 import type { PricePoint } from "@/engine/equity/priceSeries";
@@ -159,11 +160,11 @@ export function ComparisonChart({
       {issues.map((text) => (
         <SourceIssue key={text} text={text} />
       ))}
-      <p className="mt-2 text-pretty text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+      <HowItWorks>
         Solo las {formatNumberAR(dates.length, 0)} ruedas en que todos tienen precio, hasta el {formatDateAR(dates.at(-1)!)}.
         {chosen.filter((o) => !o.isPeer).map((o) => ` ${o.label}: ${o.detail}.`).join("")}
-        {leftOut.length > 0 && ` Hay pagos sin confirmar que no están sumados en ${leftOut.join(", ")}.`}
-      </p>
+      </HowItWorks>
+      {leftOut.length > 0 && <CardNote>Hay pagos sin confirmar que no están sumados en {leftOut.join(", ")}.</CardNote>}
     </>
   );
 }

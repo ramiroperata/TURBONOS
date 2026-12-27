@@ -20,6 +20,7 @@ import type {
 import type { MarketQuote } from "@/types/turbonos";
 import { SignalEvidenceCard, VERDICT_STYLE, halfSpreadsFromQuotes, summarizeEvidence } from "./SignalEvidence";
 import { formatAxisCompact, formatNumberAR, formatShortDateAR } from "@/lib/format";
+import { InfoTip } from "./InfoTip";
 
 const CARD =
   "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)]";
@@ -157,12 +158,12 @@ export function RelativeValuePanel({
       <section className={CARD}>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-              Valor relativo con historia real · Z-scores de spreads
-            </h3>
-            <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-secondary)]">
-              Series históricas reales desde Data912, CER oficial (BCRA) y EMBI (ArgentinaDatos). Z-score causal móvil, bandas ±1σ / ±2σ, vida media de reversión y qué pasó en cinco años siguiendo cada señal.
-            </p>
+            <div className="flex items-center gap-0.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
+                Valor relativo con historia real · Z-scores de spreads
+              </h3>
+              <InfoTip label="Valor relativo con historia real">Series históricas reales desde Data912, CER oficial (BCRA) y EMBI (ArgentinaDatos). Z-score causal móvil, bandas ±1σ / ±2σ, vida media de reversión y qué pasó en cinco años siguiendo cada señal.</InfoTip>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]">
