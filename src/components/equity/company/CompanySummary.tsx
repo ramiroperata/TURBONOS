@@ -1,14 +1,18 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { returnOnEquityPct } from "@/engine/equity/bankMetrics";
+import { asOfYearBefore, buildBankMetrics, returnOnEquityPct } from "@/engine/equity/bankMetrics";
 import { bondYieldRange } from "@/engine/equity/bondYields";
-import { netDebtToEbitda } from "@/engine/equity/fundamentals";
+import { marginPct } from "@/engine/equity/companyResults";
+import { fundamentalYearBefore, netDebtToEbitda, type CompanyAccounts } from "@/engine/equity/fundamentals";
 import { MULTIPLE_GAPS, type Multiple } from "@/engine/equity/multiples";
-import { formatMonthLabel, formatPct } from "@/lib/format";
+import { bandOf, coversWindow, windowStart, type BandMultiple, type MultiplePoint } from "@/engine/equity/valuationBands";
+import { hasIssuerSheet } from "@/lib/equity/companies";
+import { formatDateAR, formatPct } from "@/lib/format";
 import { NO_DATA, moneyText, timesText } from "./companyFormat";
+import { LINK } from "./companyParts";
 import { yieldRangeText } from "./DebtCard";
-import { Pending, plural } from "../equityParts";
+import { Pending } from "../equityParts";
 import type { CompanyView } from "./useCompanyView";
 
 interface Item {
@@ -20,68 +24,100 @@ interface Item {
 
 const SHORT_GAP: Partial<Record<keyof typeof MULTIPLE_GAPS, string>> = { perdida: "con pérdida", "ebitda-negativo": "EBITDA negativo", "empresa-negativo": "valor empresa negativo", "patrimonio-negativo": "patrimonio negativo", "sin-ebitda": "sin EBITDA", participaciones: "no aplica" };
 
-function multipleItem(label: string, multiple: Multiple | undefined, decimals: number, hint: string): Item {
+const roaOf = (accounts: CompanyAccounts) => buildBankMetrics(accounts)?.roaPct ?? null;
+
+/** Contra qué se compara un múltiplo en el resumen. */
+const MEDIAN_YEARS = 5;
+
+function medianText(points: readonly MultiplePoint[], key: BandMultiple, decimals: number): string {
+  const endISO = points.at(-1)?.date;
+  if (!endISO) return "";
+  const fromISO = windowStart(endISO, MEDIAN_YEARS);
+  const band = bandOf(points, key, fromISO);
+  if (!band) return "sin un año de historia";
+  return `mediana ${coversWindow(band, fromISO) ? `de ${MEDIAN_YEARS} años` : `desde el ${formatDateAR(band.startISO)}`}: ${timesText(band.p50, decimals)}`;
+}
+
+function multipleItem(label: string, multiple: Multiple | undefined, key: BandMultiple, points: readonly MultiplePoint[], decimals = 1): Item {
+  const hint = medianText(points, key, decimals);
   if (!multiple) return { label, value: null, hint };
-  if (multiple.gap) return { label, value: <span title={MULTIPLE_GAPS[multiple.gap]}>—</span>, hint: SHORT_GAP[multiple.gap] ?? NO_DATA };
+  if (multiple.gap) return { label, value: <span title={MULTIPLE_GAPS[multiple.gap]}>—</span>, hint: [SHORT_GAP[multiple.gap] ?? NO_DATA, points.some((p) => p[key] !== null) && hint].filter(Boolean).join("; ") };
   return { label, value: timesText(multiple.value, decimals), hint };
 }
 
-/** Lo que hay que saber de la empresa de un vistazo. Cada número se abre más abajo, con su cuenta. */
-export function CompanySummary({ view, ccl }: { view: CompanyView; ccl: number | null }) {
-  const { company, structure, accounts, isCovered, isUs, model, bonds } = view;
+/** Lo que vale la empresa en el mercado y lo que rinden sus ONs, al pie del precio. */
+export function CompanyLine({ view, ccl }: { view: CompanyView; ccl: number | null }) {
+  const { structure, bonds, isUs } = view;
+  const range = bondYieldRange(bonds.rows, bonds.convention);
+  const issuer = bonds.rows[0]?.item.issuer;
+  const { onOpenIssuer } = bonds;
+  const cap = structure?.marketCap ?? null;
+  if (cap === null && !range) return null;
+  return (
+    <p className="mt-1 flex flex-wrap gap-x-4 text-[0.8125rem] text-[var(--ink-secondary)]">
+      {structure && cap !== null && (
+        <span>
+          Valor de mercado <span className="tabular-nums text-[var(--ink-primary)]">{moneyText(cap, structure.base)}</span>
+          {structure.base === "ARS" && ccl ? ` (${moneyText(cap / ccl, "USD")} al CCL)` : isUs ? ", al precio de Nueva York" : " al CCL"}
+        </span>
+      )}
+      {range && (
+        <span>
+          {onOpenIssuer && issuer && hasIssuerSheet(issuer) ? (
+            <button type="button" onClick={() => onOpenIssuer(issuer)} className={`cursor-pointer ${LINK}`}>
+              TIR de sus ONs
+            </button>
+          ) : (
+            "TIR de sus ONs"
+          )}{" "}
+          <span className="tabular-nums text-[var(--ink-primary)]">{yieldRangeText(range)}</span>, en dólares
+        </span>
+      )}
+    </p>
+  );
+}
+
+/** Cuatro cifras de la empresa, cada una contra su propia historia. La cuenta de cada una está en su solapa. */
+export function CompanySummary({ view, points }: { view: CompanyView; points: readonly MultiplePoint[] }) {
+  const { company, structure, accounts, isCovered, model } = view;
   if (!isCovered || (company.status === "error" && !company.data)) return null;
   const { data } = company;
-  const base = structure?.base ?? (isUs ? "USD" : "ARS");
-  const cap = structure?.marketCap ?? null;
-  const roe = accounts ? returnOnEquityPct(accounts) : null;
-  const range = bondYieldRange(bonds.rows, bonds.convention);
-  const pct = (value: number | null | undefined, decimals = 1) => (value == null ? NO_DATA : formatPct(value, decimals));
+  const before = accounts && asOfYearBefore(accounts);
+  const against = (now: number | null | undefined, then: number | null | undefined, text: (v: number) => string): Pick<Item, "value" | "hint"> => ({
+    value: !data ? null : now == null ? NO_DATA : text(now),
+    hint: !data ? undefined : then == null ? "sin dato de un año antes" : `un año antes: ${text(then)}`,
+  });
+  const pct = (v: number) => formatPct(v, 1);
+  const isReal = (structure?.base ?? accounts?.latest?.base) === "ARS";
+  const roe: Item = { label: isReal ? "ROE real" : "ROE", ...against(accounts && returnOnEquityPct(accounts), before && returnOnEquityPct(before), pct) };
+  const pe = multipleItem("P/E", structure?.multiples.pe, "pe", points);
+  const pb = multipleItem("P/B", structure?.multiples.pb, "pb", points, 2);
 
-  const capItem: Item = {
-    label: "Valor de mercado",
-    value: structure ? moneyText(cap, base) : null,
-    hint: cap === null ? undefined : base === "ARS" && ccl ? `${moneyText(cap / ccl, "USD")} al CCL` : isUs ? "precio de Nueva York" : "al CCL",
-  };
-  const roeItem: Item = { label: "ROE", value: data ? pct(roe) : null, hint: base === "ARS" ? "12 meses, real" : "12 meses, en dólares" };
-  const pe = multipleItem("P/E", structure?.multiples.pe, 1, "resultado de 12 meses");
-  const pb = multipleItem("P/B", structure?.multiples.pb, 2, "patrimonio");
-  const onItem: Item | null =
-    bonds.rows.length === 0
-      ? null
-      : { label: "TIR de sus ONs", value: range ? yieldRangeText(range) : bonds.status === "loading" ? null : NO_DATA, hint: range ? `${plural(range.count, "ON", "ONs")}, en dólares` : undefined };
-
-  let items: Array<Item | null>;
+  let shown: Item[];
   if (model === "banco") {
-    const month = data?.bank?.latest;
     // La mora sale del BCRA: de un banco de afuera no hay.
-    const arrears: Item | null = isUs ? null : { label: "Mora", value: data ? pct(month?.irregularPct) : null, hint: month ? `del banco, ${formatMonthLabel(month.month)}` : undefined };
-    items = [capItem, pb, pe, roeItem, arrears, onItem];
+    const last: Item = data?.us
+      ? { label: "ROA", ...against(accounts && roaOf(accounts), before && roaOf(before), pct) }
+      : { label: "Mora del banco", ...against(data?.bank?.latest.irregularPct, data?.bank?.yearBefore?.irregularPct, pct) };
+    shown = [pb, pe, roe, last];
   } else if (model === "mercado") {
-    items = [capItem, pe, pb, roeItem];
+    shown = [pe, pb, roe, { label: "Margen operativo", ...against(marginPct(accounts?.latest ?? null, "operatingResult"), marginPct(accounts && fundamentalYearBefore(accounts), "operatingResult"), pct) }];
+  } else if (model === "inmobiliaria") {
+    const amount = (v: number) => moneyText(v, structure?.base ?? "ARS");
+    shown = [pe, pb, roe, { label: "Deuda neta", ...against(accounts?.latest?.netDebt, accounts && fundamentalYearBefore(accounts)?.netDebt, amount) }];
   } else {
-    const leverage = data?.us ? netDebtToEbitda(data.us.latest) : (data?.credit?.latest?.netDebtToEbitda ?? null);
-    items = [
-      capItem,
-      pe,
-      model === "inmobiliaria"
-        ? { label: "Deuda neta / valor", value: structure ? pct(structure.netDebtToEvPct, 0) : null, hint: "del valor empresa" }
-        : multipleItem("EV/EBITDA", structure?.multiples.evEbitda, 1, "EBITDA de 12 meses"),
-      pb,
-      model === "inmobiliaria" ? roeItem : { label: "Deuda neta / EBITDA", value: data ? timesText(leverage, 2) : null, hint: leverage !== null && leverage < 0 ? "más caja que deuda" : "12 meses" },
-      onItem ?? (model === "inmobiliaria" ? null : roeItem),
-    ];
+    const past = accounts && fundamentalYearBefore(accounts);
+    // La de una argentina es la de la ficha de su emisor de ONs: en dólares del cierre.
+    const [now, then] = data?.us ? [netDebtToEbitda(data.us.latest), past && netDebtToEbitda(past)] : [data?.credit?.latest?.netDebtToEbitda, data?.credit?.yearBefore?.netDebtToEbitda];
+    shown = [pe, multipleItem("EV/EBITDA", structure?.multiples.evEbitda, "evEbitda", points), roe, { label: "Deuda neta / EBITDA", ...against(now, then, (v) => timesText(v, 2)) }];
   }
-  const shown = items.filter((i) => i !== null);
   return (
     <dl
       aria-label="Resumen de la empresa"
-      className={`grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--border-hairline)] shadow-[var(--shadow-card)] ${
-        shown.length === 4 ? "@4xl:grid-cols-4" : shown.length === 5 ? "@4xl:grid-cols-5" : "@lg:grid-cols-3 @4xl:grid-cols-6"
-      }`}
+      className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--border-hairline)] shadow-[var(--shadow-card)] @4xl:grid-cols-4"
     >
-      {shown.map(({ label, value, hint }, i) => (
-        // Con cinco, el último ocupa la fila entera en dos columnas: no queda un hueco.
-        <div key={label} className={`min-w-0 bg-[var(--surface-panel)] px-3.5 py-2.5 ${shown.length === 5 && i === 4 ? "col-span-2 @4xl:col-span-1" : ""}`}>
+      {shown.map(({ label, value, hint }) => (
+        <div key={label} className="min-w-0 bg-[var(--surface-panel)] px-3.5 py-2.5">
           <dt className="text-xs text-[var(--ink-secondary)]">{label}</dt>
           <dd>
             <span className={`block font-semibold leading-[1.625rem] tabular-nums ${value === NO_DATA ? "text-[0.8125rem] font-normal text-[var(--ink-secondary)]" : "text-lg text-[var(--ink-primary)]"}`}>{value ?? <Pending />}</span>
@@ -90,28 +126,5 @@ export function CompanySummary({ view, ccl }: { view: CompanyView; ccl: number |
         </div>
       ))}
     </dl>
-  );
-}
-
-/** Los temas de la ficha, para no tener que buscarlos bajando. */
-export function SectionNav({ sections }: { sections: CompanyView["sections"] }) {
-  if (sections.length < 3) return null;
-  const go = (id: string) => {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById(id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-  };
-  return (
-    <nav aria-label="Temas de la ficha" className="flex flex-wrap gap-1.5">
-      {sections.map(({ id, label }) => (
-        <button
-          key={id}
-          type="button"
-          onClick={() => go(id)}
-          className="inline-flex min-h-8 cursor-pointer items-center rounded-full border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 text-[0.8125rem] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
-        >
-          {label}
-        </button>
-      ))}
-    </nav>
   );
 }

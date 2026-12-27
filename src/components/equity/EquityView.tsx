@@ -186,9 +186,7 @@ export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx,
           onChangeCurrency={saveEquityCurrency}
           session={session}
           bonds={bonds}
-          onOpenInsiders={() => onChangeSection("insiders")}
           onOpenComparables={compare}
-          onOpenPaper={onOpenSymbol}
           detail={detail}
           onClose={() => onOpenSymbol(null)}
         />

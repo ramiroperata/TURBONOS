@@ -16,8 +16,9 @@ import type { EquityList } from "@/types/equity";
 import type { BondCatalogItem, CorporateBondItem } from "@/types/turbonos";
 import type { CompanyBonds } from "./company/companyParts";
 import { EQUITY_SECTIONS, sectionOfSymbol, writeEquityPlace } from "./equityLocation";
-import { EquityIdentity, EquityProfile } from "./EquityProfile";
+import { EquityProfile } from "./EquityProfile";
 import { clockAR, TableSkeleton, type EquitySession } from "./equityParts";
+import { EquityIdentity } from "./PriceBlock";
 
 const MINUTE_MS = 60_000;
 

@@ -13,7 +13,7 @@ export const cnvIssuerUrl = (cuit: string, sinceISO: string) => {
   const [y, m, d] = sinceISO.split("-").map(Number);
   return `${CNV_SITE}/Empresas/Empresa/${cuit}?fdesde=${d}/${m}/${y}`;
 };
-export const cnvFilingUrl = ({ id, cnvId }: CnvFilingRef) => `${CNV_SITE}/Reportes/EstadosContables?presentacionId=${id}&cucnv=${cnvId}`;
+export const cnvFilingUrl = ({ id, cnvId }: Pick<CnvFilingRef, "id" | "cnvId">) => `${CNV_SITE}/Reportes/EstadosContables?presentacionId=${id}&cucnv=${cnvId}`;
 
 export interface CnvFilingRef {
   id: string;
@@ -56,7 +56,16 @@ const MAX_FILING_DELAY_DAYS = 550;
 const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
 
 /** Balances listados en la página de la empresa, del más nuevo al más viejo. */
-export function parseCnvIssuerPage(html: string): CnvFilingRef[] {
+export const parseCnvIssuerPage = (html: string): CnvFilingRef[] => readCnvIssuerPage(html).refs;
+
+/** Un balance que la CNV lista sin decir de qué cierre es ni si es el consolidado. */
+export type UndatedCnvFiling = Pick<CnvFilingRef, "id" | "cnvId" | "filedISO" | "url">;
+
+/**
+ * Además de los balances identificados, los que no dicen de qué cierre son: así figuran casi todos los de marzo y junio de
+ * 2023. La fecha está adentro de la planilla (`readCloseDate`).
+ */
+export function readCnvIssuerPage(html: string): { refs: CnvFilingRef[]; undated: UndatedCnvFiling[] } {
   const refs = new Map<string, CnvFilingRef>();
   const links = new Map<string, string>();
   const undeclared: Array<Pick<CnvFilingRef, "id" | "cnvId" | "filedISO">> = [];
@@ -91,7 +100,25 @@ export function parseCnvIssuerPage(html: string): CnvFilingRef[] {
     if (sameDay.length === 1 && sameDay[0].basis === "INDIVIDUAL")
       refs.set(loose.id, { ...sameDay[0], ...loose, basis: "CONSOLIDADO", inferred: true });
   }
-  return Array.from(refs.values(), (ref) => ({ ...ref, url: links.get(ref.id) ?? cnvFilingUrl(ref) }));
+  const withUrl = <T extends Pick<CnvFilingRef, "id" | "cnvId">>(ref: T) => ({ ...ref, url: links.get(ref.id) ?? cnvFilingUrl(ref) });
+  return { refs: Array.from(refs.values(), withUrl), undated: undeclared.filter(({ id }) => !refs.has(id)).map(withUrl) };
+}
+
+/**
+ * Identifica los balances sin fecha con lo que dice su planilla. De un mismo cierre, el de más activo es el consolidado:
+ * suma lo de las controladas. Si hay uno solo, es de lo que la empresa venía presentando.
+ */
+export function dateFilings(
+  undated: ReadonlyArray<UndatedCnvFiling & { closeISO: string; assets: number }>,
+  refs: readonly CnvFilingRef[]
+): CnvFilingRef[] {
+  const known = new Set(refs.map((r) => r.closeISO));
+  const fresh = undated.filter((f) => !known.has(f.closeISO));
+  const consolidates = refs.some((r) => r.basis === "CONSOLIDADO");
+  return fresh.map(({ assets, ...filing }) => {
+    const largest = Math.max(...fresh.filter((f) => f.closeISO === filing.closeISO).map((f) => f.assets));
+    return { ...filing, basis: consolidates && assets === largest ? "CONSOLIDADO" : "INDIVIDUAL", inferred: true, dateFixed: false };
+  });
 }
 
 /**
@@ -279,6 +306,16 @@ export function parseCnvStatement(file: Buffer): CnvStatement {
   return parseCnvRows(readXlsxSheet(file, listXlsxSheets(file)[0]).map((row) => [String(row[0] ?? "").trim(), row[2]]));
 }
 
+/** La fecha de cierre que dice la planilla. null si está vacía. */
+export function readCloseDate(file: Buffer): string | null {
+  for (const row of readXlsxSheet(file, listXlsxSheets(file)[0]).slice(0, 8)) {
+    const at = row.findIndex((cell) => /^Fecha Cierre:/.test(String(cell ?? "").trim()));
+    const [, day, month, year] = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(at < 0 ? "" : String(row[at + 1] ?? "").trim()) ?? [];
+    if (day) return `${year}-${month}-${day}`;
+  }
+  return null;
+}
+
 const isCode = (code: string) => /^\d{7}$/.test(code);
 
 /**
@@ -295,7 +332,13 @@ export function parseCnvRows(rows: ReadonlyArray<readonly [code: string, amount:
     });
     if (first.assets && second.assets && first.assets !== second.assets) {
       const [group, own] = first.minority === null && second.minority !== null ? [second, first] : [first, second];
-      return { ...readAmounts(group.half), separate: readAmounts(own.half).values };
+      const statement = readAmounts(group.half);
+      try {
+        return { ...statement, separate: readAmounts(own.half).values };
+      } catch {
+        // El individual mal cargado no invalida al consolidado.
+        return statement;
+      }
     }
   }
   return readAmounts(coded);

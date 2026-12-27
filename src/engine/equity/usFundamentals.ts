@@ -179,6 +179,32 @@ export interface UsFinancialsFile {
   companies: Record<string, UsFundamentalPoint[]>;
 }
 
+/** Lo que piden los múltiplos. */
+export const US_HISTORY_KEYS = [
+  "operatingIncome",
+  "depreciation",
+  "pretaxIncome",
+  "interestExpense",
+  "netIncome",
+  "preferredDividends",
+  "equity",
+  "preferredEquity",
+  "minorityInterest",
+  "debt",
+  "cash",
+  "shortInvestments",
+] as const;
+export type UsHistoryKey = (typeof US_HISTORY_KEYS)[number];
+
+/** Un cierre con lo que se sabía el día en que se presentó, sin las correcciones que vinieron después. */
+export type UsHistoryPoint = Pick<UsFundamentalPoint, "closeISO" | "filedISO" | "shares" | "sharesAsOfISO" | UsHistoryKey>;
+
+/** `src/data/equity/us_history.json`: los últimos diez años, para las bandas de valuación. */
+export interface UsHistoryFile {
+  _metadata: UsFinancialsFile["_metadata"];
+  companies: Record<string, UsHistoryPoint[]>;
+}
+
 type ReadConcept = (concept: string) => readonly SecFact[];
 type Measure = (facts: readonly SecFact[], since?: string) => TrailingValue | null;
 

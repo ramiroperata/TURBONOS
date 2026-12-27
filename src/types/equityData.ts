@@ -83,6 +83,8 @@ export interface CorporateAction {
    * revés, dividida por esto. null: no se sabe, y la historia arranca en `date`.
    */
   factor: number | null;
+  /** Por cuánto se multiplicó el capital, si además cambió el valor nominal. Sin esto, es 1 / `factor`. */
+  capitalRatio?: number;
   /** Solo en un cambio de ratio de CEDEAR. */
   ratio?: { before: CedearRatio; after: CedearRatio };
   announcedISO?: string;

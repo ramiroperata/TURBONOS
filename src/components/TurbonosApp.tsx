@@ -1203,7 +1203,6 @@ export function TurbonosApp({
       status: marketExtra ? "ready" : "loading",
       basis: corporatePriceBasis,
       convention: usdYieldConvention,
-      onOpenBond: detail.openBond,
       onOpenIssuer: detail.openIssuer,
     }),
     [corporateRows, marketExtra, corporatePriceBasis, usdYieldConvention, detail]

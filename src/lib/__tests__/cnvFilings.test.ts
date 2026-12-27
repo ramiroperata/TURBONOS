@@ -5,11 +5,13 @@ import { CREDIT_ISSUERS } from "@/data/credit/issuers";
 import { FILING_ISSUES, buildIssuerCredit, type IssuerFinancialsFile } from "@/engine/issuerCredit";
 import {
   checkAcrossQuarters,
+  dateFilings,
   pairSeparateFilings,
   parseCnvAmount,
   parseCnvIssuerPage,
   parseCnvRows,
   pickFilings,
+  readCnvIssuerPage,
   toDraftFiling,
   unitToMillions,
   type CnvFilingRef,
@@ -201,5 +203,26 @@ describe("balances guardados", () => {
     // Loma Negra informa 1,00x; Central Puerto, préstamos por $1.033.852 millones en su 6-K.
     expect(at("Loma Negra").netDebtToEbitda!).toBeCloseTo(1, 1);
     expect(at("Central Puerto").filing.debtShort! + at("Central Puerto").filing.debtLong!).toBeCloseTo(1033852.2, 0);
+  });
+});
+
+describe("balances que la CNV lista sin fecha de cierre", () => {
+  const ref = (over: Partial<CnvFilingRef>): CnvFilingRef => ({ id: "1", cnvId: "30775", closeISO: "2022-12-31", filedISO: "2023-03-10", basis: "CONSOLIDADO", url: "u", inferred: false, dateFixed: false, ...over });
+  const undated = (id: string, closeISO: string, assets: number) => ({ id, cnvId: "30775", filedISO: "2023-05-10", url: "u", closeISO, assets });
+
+  it("van aparte de los identificados", () => {
+    const { refs, undated: loose } = readCnvIssuerPage(row("10 mar. 2023", detail("CONSOLIDADO", "2022-12-31"), "3000001") + row("10 may. 2023", "PERIODICIDAD: 3", "3000002"));
+    expect(refs.map((r) => r.closeISO)).toEqual(["2022-12-31"]);
+    expect(loose.map((r) => [r.id, r.filedISO])).toEqual([["3000002", "2023-05-10"]]);
+  });
+
+  it("del mismo cierre, el de más activo es el consolidado", () => {
+    const dated = dateFilings([undated("a", "2023-03-31", 80), undated("b", "2023-03-31", 100)], [ref({})]);
+    expect(dated.map((d) => [d.id, d.basis, d.inferred])).toEqual([["a", "INDIVIDUAL", true], ["b", "CONSOLIDADO", true]]);
+  });
+
+  it("no pisan un cierre que ya está, y la que no consolida sigue individual", () => {
+    expect(dateFilings([undated("a", "2022-12-31", 80)], [ref({})])).toEqual([]);
+    expect(dateFilings([undated("a", "2023-03-31", 80)], [ref({ basis: "INDIVIDUAL" })])[0].basis).toBe("INDIVIDUAL");
   });
 });

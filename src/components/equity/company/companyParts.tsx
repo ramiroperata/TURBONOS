@@ -14,7 +14,6 @@ export interface CompanyBonds {
   basis: UsdPriceBasis;
   convention: UsdYieldConvention;
   /** Solo dentro de la app: afuera no hay detalle que abrir. */
-  onOpenBond?: (ticker: string) => void;
   onOpenIssuer?: (issuer: string) => void;
 }
 

@@ -1,6 +1,7 @@
 /**
  * Actualización de src/data/equity/us_financials.json: resultados de 12 meses y balance de las empresas de EE.UU.
- * con CEDEAR, trimestre por trimestre, según lo que presentan a la SEC.
+ * con CEDEAR, trimestre por trimestre, según lo que presentan a la SEC. Escribe también us_history.json, con lo que piden
+ * los múltiplos de los últimos diez años.
  *
  *   npm run us:update [-- --dry-run] [--symbol NVDA] [--cache carpeta]
  *
@@ -13,13 +14,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { US_COMPANIES, type UsCompany } from "@/data/equity/us_companies";
 import { US_CONCEPTS, US_DEFAULT_CONCEPTS } from "@/data/equity/us_concepts";
-import { readUsPoint, type SecFact, type UsFinancialsFile, type UsFundamentalPoint } from "@/engine/equity/usFundamentals";
+import { readUsPoint, US_HISTORY_KEYS, type SecFact, type UsFinancialsFile, type UsFundamentalPoint, type UsHistoryFile, type UsHistoryKey, type UsHistoryPoint } from "@/engine/equity/usFundamentals";
 import { companyFactsUrl, filingUrl, parseCompanyFacts, parseDocuments, periodicFilings, submissionsUrl, type CompanyFacts, type SecFiling } from "@/lib/equity/secFacts";
 import { DATA_DIR, flagString, hasFlag, parseArgs, readJsonFile, todayBuenosAires, writeTextFile } from "./cliUtils";
 
 const FILE = path.join(DATA_DIR, "equity", "us_financials.json");
+const HISTORY_FILE = path.join(DATA_DIR, "equity", "us_history.json");
 /** Tres años: alcanza para ver la tendencia y comparar cada cierre con el del año anterior. */
 const QUARTERS = 12;
+/** Diez años de múltiplos: el primero necesita el balance que estaba presentado al empezar. */
+const HISTORY_QUARTERS = 43;
 const USER_AGENT = "us-fundamentals-script/1.0";
 const PAUSE_MS = 150;
 
@@ -60,18 +64,28 @@ function readShares(facts: CompanyFacts, filing: SecFiling): Shares {
     : { shares: null, sharesAsOfISO: null, sharesBasis: null };
 }
 
-async function readIssuer(issuer: UsCompany, cache: string | undefined): Promise<UsFundamentalPoint[]> {
+async function readIssuer(issuer: UsCompany, cache: string | undefined): Promise<{ points: UsFundamentalPoint[]; history: UsHistoryPoint[] }> {
   const cached = (name: string) => (cache ? path.join(cache, `${issuer.symbol}.${name}.json`) : null);
   const documents = parseDocuments(JSON.parse(await get(submissionsUrl(issuer.cik), cached("sub"))));
   const facts = parseCompanyFacts(JSON.parse(await get(companyFactsUrl(issuer.cik), cached("facts"))));
   const points: UsFundamentalPoint[] = [];
+  const concepts = { ...US_DEFAULT_CONCEPTS, ...US_CONCEPTS[issuer.symbol] };
+  const history = periodicFilings(facts)
+    .slice(-HISTORY_QUARTERS)
+    .map((filing): UsHistoryPoint => {
+      // Lo que se sabía ese día: una corrección que vino después no estaba en el precio.
+      const known = (concept: string) => facts.read(concept).filter((f) => f.filedISO <= filing.filedISO);
+      const values = readUsPoint(concepts, known, filing.closeISO);
+      const { shares, sharesAsOfISO } = readShares(facts, filing);
+      return { closeISO: filing.closeISO, filedISO: filing.filedISO, ...(Object.fromEntries(US_HISTORY_KEYS.map((key) => [key, values[key]])) as Pick<UsHistoryPoint, UsHistoryKey>), shares, sharesAsOfISO };
+    });
   for (const filing of periodicFilings(facts).slice(-QUARTERS)) {
     const { accession, closeISO, form, filedISO } = filing;
-    const values = readUsPoint({ ...US_DEFAULT_CONCEPTS, ...US_CONCEPTS[issuer.symbol] }, facts.read, closeISO);
+    const values = readUsPoint(concepts, facts.read, closeISO);
     points.push({ closeISO, form, filedISO, url: filingUrl(issuer.cik, accession, documents.get(accession)), ...values, ...readShares(facts, filing) });
   }
   if (points.length === 0) throw new Error("ningún cierre con datos");
-  return points;
+  return { points, history };
 }
 
 async function main() {
@@ -80,6 +94,7 @@ async function main() {
   const only = flagString(args, "symbol");
   const saved = (fs.existsSync(FILE) ? readJsonFile(FILE) : null) as UsFinancialsFile | null;
   const companies: UsFinancialsFile["companies"] = {};
+  const histories: UsHistoryFile["companies"] = { ...((fs.existsSync(HISTORY_FILE) ? readJsonFile(HISTORY_FILE) : null) as UsHistoryFile | null)?.companies };
   let failed = false;
   for (const issuer of US_COMPANIES) {
     const before = saved?.companies[issuer.symbol];
@@ -88,7 +103,8 @@ async function main() {
       continue;
     }
     try {
-      const points = await readIssuer(issuer, cache);
+      const { points, history } = await readIssuer(issuer, cache);
+      histories[issuer.symbol] = history;
       companies[issuer.symbol] = points;
       const last = points.at(-1)!;
       const rules = { ...US_DEFAULT_CONCEPTS, ...US_CONCEPTS[issuer.symbol] };
@@ -108,11 +124,15 @@ async function main() {
       updatedISO: todayBuenosAires(),
       units: "Millones de dólares y millones de acciones. Resultados y flujos de los últimos 12 meses; saldos al cierre.",
     };
-    const body = Object.entries(companies)
-      .map(([symbol, points]) => `    ${JSON.stringify(symbol)}: [\n${points.map((p) => `      ${JSON.stringify(p)}`).join(",\n")}\n    ]`)
-      .join(",\n");
-    writeTextFile(FILE, `{\n  "_metadata": ${JSON.stringify(metadata)},\n  "companies": {\n${body}\n  }\n}\n`);
-    console.log(`Guardado ${path.relative(process.cwd(), FILE)}`);
+    const save = (file: string, rows: Record<string, unknown[]>) => {
+      const body = US_COMPANIES.filter(({ symbol }) => rows[symbol])
+        .map(({ symbol }) => `    ${JSON.stringify(symbol)}: [\n${rows[symbol].map((p) => `      ${JSON.stringify(p)}`).join(",\n")}\n    ]`)
+        .join(",\n");
+      writeTextFile(file, `{\n  "_metadata": ${JSON.stringify(metadata)},\n  "companies": {\n${body}\n  }\n}\n`);
+      console.log(`Guardado ${path.relative(process.cwd(), file)}`);
+    };
+    save(FILE, companies);
+    save(HISTORY_FILE, histories);
   }
   if (failed) process.exitCode = 1;
 }

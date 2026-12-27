@@ -25,15 +25,12 @@ export function InsidersCard({
   code,
   insiders,
   sessionISO,
-  onOpenAll,
   className,
 }: {
   /** Código en Nueva York. */
   code: string;
   insiders: Loaded<InsidersApiResponse>;
   sessionISO: string;
-  /** Dentro de la app cambia de sección; afuera, es un enlace. */
-  onOpenAll?: () => void;
   className?: string;
 }) {
   const { data, status, refresh } = insiders;
@@ -86,7 +83,7 @@ export function InsidersCard({
         </>
       )}
       {data && (
-        <SectionLink section="insiders" onOpen={onOpenAll}>
+        <SectionLink section="insiders">
           Ver todas en Insiders
         </SectionLink>
       )}

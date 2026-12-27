@@ -17,6 +17,7 @@ import { hasCompanyData, insiderCodeOf, isCovered } from "./companies";
 import type { CompanyData, CompanyStatements } from "./companyData";
 import { createSharedResource, type ResourceState } from "./sharedResource";
 import { shared, useResource } from "./useSharedResource";
+import type { ValuationHistory } from "./valuationHistory";
 
 /** Balances, novedades e insiders de una empresa: se piden al abrir su ficha y se comparten entre las tarjetas. */
 export type Loaded<T> = Omit<ResourceState<T>, "status"> & { status: "loading" | "ready" | "error"; refresh: () => void };
@@ -38,6 +39,10 @@ export const useCompanyData = (list: EquityList, symbol: string) =>
 /** Los estados contables completos. Solo los tienen los papeles que se pueden valuar. */
 export const useCompanyStatements = (list: EquityList, symbol: string) =>
   useJson<CompanyStatements>(isCovered(list, symbol) ? `/api/equity/statements/${symbol}` : null, 6 * 60 * MINUTE_MS);
+
+/** Los balances como se fueron presentando, para medir los múltiplos de cada rueda. */
+export const useValuationHistory = (list: EquityList, symbol: string) =>
+  useJson<ValuationHistory>(isCovered(list, symbol) ? `/api/equity/valuation/${symbol}` : null, 6 * 60 * MINUTE_MS);
 
 /** Los balances de todas las acciones cubiertas, para compararlas. */
 export const useComparables = () => useJson<ComparablesResponse>("/api/equity/comparables", 6 * 60 * MINUTE_MS);

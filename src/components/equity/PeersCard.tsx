@@ -31,7 +31,6 @@ export function PeersCard({
   ccl,
   sessionISO,
   onOpen,
-  onOpenAll,
   className,
 }: {
   symbol: string;
@@ -40,8 +39,6 @@ export function PeersCard({
   ccl: number | null;
   sessionISO: string;
   onOpen: (symbol: string) => void;
-  /** Dentro de la app pasa a Fundamentales sin recargar. */
-  onOpenAll?: () => void;
   className?: string;
 }) {
   const { data, status, refresh } = useComparables();
@@ -56,7 +53,7 @@ export function PeersCard({
   const noteNumbers = useMemo(() => new Map(sortComparables(rows.filter((r) => r.note), { key: "symbol", desc: false }).map((r, i) => [r.symbol, i + 1])), [rows]);
 
   const link = (
-    <SectionLink section="fundamentales" onOpen={onOpenAll}>
+    <SectionLink section="fundamentales">
       Ver tabla comparativa completa
     </SectionLink>
   );
@@ -92,7 +89,7 @@ export function PeersCard({
       className={`${className ?? ""} @container`}
     >
       {/* En la ficha la tabla es corta: el encabezado y la mediana no se quedan fijos al desplazarse. */}
-      <div className="-mx-4 [&_tfoot_td]:static [&_thead_th]:static">
+      <div className="-mx-4 [&_tfoot_td]:static [&_thead_th]:static [&_tfoot_th]:bottom-auto">
         <ComparablesTable
           spec={spec}
           rows={sortComparables(rows, sort)}

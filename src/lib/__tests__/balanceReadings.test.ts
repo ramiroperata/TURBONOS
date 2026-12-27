@@ -4,7 +4,7 @@ import equity from "@/data/equity/equity_financials.json";
 import { COMPANIES } from "@/data/credit/issuers";
 import type { EquityFiling } from "@/engine/equity/fundamentals";
 import type { IssuerFiling } from "@/engine/issuerCredit";
-import { BALANCE_READINGS, applyCorrections, manualFilings, type BalanceCorrection } from "@/lib/balanceReadings";
+import { BALANCE_READINGS, applyCorrections, historyFilings, manualFilings, type BalanceCorrection } from "@/lib/balanceReadings";
 import type { DraftFiling } from "@/lib/cnvFilings";
 import { STOCK_LISTINGS } from "@/lib/equity/catalog";
 import { fundamentalsOf } from "@/lib/equity/fundamentals";
@@ -138,5 +138,34 @@ describe("balances al 30/9/2026", () => {
   it.each(Object.entries(SEPTEMBER_2026_DEBT))("%s: la deuda y la caja son las del balance", (ticker, expected) => {
     const { cash, investments, debtShort, debtLong } = fundamentalsOf(ticker)!.latest!.filing;
     expect([cash, investments, debtShort, debtLong]).toEqual(expected);
+  });
+});
+
+describe("balances viejos, para la historia de los múltiplos", () => {
+  const filing = (closeISO: string) => ({ closeISO, filedISO: closeISO, ebitda: 50, equity: 1000 }) as IssuerFiling;
+  const extra = (closeISO: string, over: Partial<EquityFiling> = {}) => ({ closeISO, capital: 100, netIncome: 40, netIncomeOwners: null, minorityInterest: null, eps: 0.4, ...over }) as EquityFiling;
+  const always = { corrections: [correction({ field: "ebitda", values: { "2023-12-31": { reported: 50, value: 70, page: 1 } } })] };
+
+  it("un rubro que siempre se corrige no se usa sin leer el balance", () => {
+    expect(historyFilings({ name: "Emisor" }, [filing("2021-12-31")], [extra("2021-12-31")], always).filings[0].ebitda).toBeNull();
+    expect(historyFilings({ name: "Otro" }, [filing("2021-12-31")], [extra("2021-12-31")], always).filings[0].ebitda).toBe(50);
+  });
+
+  it("el resultado de los accionistas se deduce solo si no hay otros socios que pesen", () => {
+    const owners = (over: Partial<EquityFiling>) => historyFilings({ name: "Emisor" }, [filing("2021-12-31")], [extra("2021-12-31", over)], always).extras[0].netIncomeOwners;
+    expect(owners({})).toBe(40);
+    expect(owners({ eps: 0.3 })).toBeNull();
+    expect(owners({ eps: 0.3, minorityInterest: 10 })).toBe(40);
+    expect(owners({ eps: 0.3, minorityInterest: 300 })).toBeNull();
+  });
+
+  it("un capital que salta y vuelve es un error de carga", () => {
+    const closes = ["2021-03-31", "2021-06-30", "2021-09-30"];
+    const { extras } = historyFilings({ name: "Emisor" }, closes.map(filing), closes.map((c, i) => extra(c, { capital: i === 1 ? 900 : 100 })), always);
+    expect(extras.map((e) => e.capital)).toEqual([100, 100, 100]);
+  });
+
+  it("nada antes de que la empresa ajustara por inflación", () => {
+    expect(historyFilings({ name: "Emisor", historyFrom: "2020-01-01" }, [filing("2019-12-31"), filing("2020-03-31")], [], always).filings.map((f) => f.closeISO)).toEqual(["2020-03-31"]);
   });
 });

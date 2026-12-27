@@ -188,11 +188,13 @@ interface EquityChartProps {
   issue?: string | null;
   /** Aclaraciones de abajo: splits, dónde empieza la historia. */
   notes?: React.ReactNode;
+  /** Solo el precio, con el rango: las medias, la escala y la comparación van en Precio y riesgo. */
+  isSimple?: boolean;
   className?: string;
 }
 
 /** Precio por rueda en la moneda elegida y, abajo, lo operado. Los huecos quedan vacíos. */
-export function EquityChart({ symbol, points, isTotalReturn = false, currency, panel, references, events, cerDate, emptyText, issue, notes, className }: EquityChartProps) {
+export function EquityChart({ symbol, points, isTotalReturn = false, currency, panel, references, events, cerDate, emptyText, issue, notes, isSimple = false, className }: EquityChartProps) {
   const [range, setRange] = useState<Range>("1A");
   const [showTable, setShowTable] = useState(false);
   const syncId = useId();
@@ -249,7 +251,7 @@ export function EquityChart({ symbol, points, isTotalReturn = false, currency, p
       className={className}
       controls={<Segmented label="Rango del gráfico" options={RANGES} value={range} onChange={setRange} />}
     >
-      {first && (
+      {first && !isSimple && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Segmented label="Qué muestra el gráfico" options={MODES} value={mode} onChange={setMode} />
           {canLog && <Segmented label="Escala" options={SCALES} value={scale} onChange={setScale} />}

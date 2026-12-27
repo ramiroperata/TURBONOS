@@ -18,6 +18,11 @@ export interface EquityFinancialsFile {
   equity: Record<string, EquityFiling[]>;
 }
 
+/** Los balances anteriores a septiembre de 2023, solo de las que cotizan. El IPC empieza en 2018. */
+export interface EquityHistoryFile extends EquityFinancialsFile {
+  ipc: Record<string, number>;
+}
+
 const CREDIT = creditData as unknown as IssuerFinancialsFile;
 const EQUITY = equityData as unknown as EquityFinancialsFile;
 
@@ -27,14 +32,19 @@ export const EQUITY_FINANCIALS_METADATA = EQUITY._metadata;
 export const companyFilings = (issuerName: string): IssuerFiling[] => EQUITY.filings[issuerName] ?? CREDIT.issuers[issuerName] ?? [];
 export const COMPANY_IPC = CREDIT.ipc;
 
+/** Lo que el balance le agrega a la acción, desde septiembre de 2023. */
+export const companyExtras = (issuerName: string): EquityFiling[] | undefined => EQUITY.equity[issuerName];
+/** Por cuánto multiplicó el capital cada split y cada dividendo en acciones del catálogo. */
+export const shareRatiosOf = (ticker: string): number[] =>
+  corporateActionsOf(`stocks:${ticker}`).flatMap((a) => (a.kind !== "ratio" && a.factor ? [a.capitalRatio ?? 1 / a.factor] : []));
+
 /** null: el papel no está cubierto. Se muestra "sin cobertura", no un dato vacío. */
 export function fundamentalsOf(ticker: string): Fundamentals | null {
   const cuit = stockListing(ticker)?.cuit;
   const issuer = cuit ? COMPANIES.find((c) => c.cuit === cuit) : undefined;
   const extras = issuer && EQUITY.equity[issuer.name];
   if (!issuer || !extras) return null;
-  const ratios = corporateActionsOf(`stocks:${ticker}`).flatMap((a) => (a.kind !== "ratio" && a.factor ? [1 / a.factor] : []));
-  return buildFundamentals(issuer, companyFilings(issuer.name), extras, CREDIT.ipc, ratios);
+  return buildFundamentals(issuer, companyFilings(issuer.name), extras, CREDIT.ipc, shareRatiosOf(ticker));
 }
 
 /** Los estados completos. null: el papel no está cubierto o su planilla no trae los rubros. */

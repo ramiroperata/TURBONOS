@@ -12,7 +12,7 @@ import { formatDateAR } from "@/lib/format";
 import { signedText } from "@/lib/macro/formatMacro";
 import { writeXlsx, XLSX_TYPE } from "@/lib/xlsxWriter";
 import type { EquityList } from "@/types/equity";
-import { MacroCard, Segmented, SignedNumber } from "../../macro/parts";
+import { CardNote, MacroCard, Segmented, SignedNumber } from "../../macro/parts";
 import { HowItWorks } from "../../macro/TrendBlock";
 import { CARD, RetryNotice } from "../equityParts";
 import { amountUnit, closeMonthText } from "./companyFormat";
@@ -182,8 +182,8 @@ function StatementsTable({ statements, symbol, source, className }: CompanyState
           </table>
         </div>
       )}
+      {shown.length > 0 && gaps.length > 0 && <CardNote>Con guion: {gaps.map((g) => PERIOD_GAPS[g].charAt(0).toLowerCase() + PERIOD_GAPS[g].slice(1)).join(" ")}</CardNote>}
       <HowItWorks>
-        {shown.length > 0 && gaps.length > 0 && `Con guion: ${gaps.map((g) => PERIOD_GAPS[g].charAt(0).toLowerCase() + PERIOD_GAPS[g].slice(1)).join(" ")} `}
         {mode === "quarter" &&
           base === "ARS" &&
           section !== "balance" &&

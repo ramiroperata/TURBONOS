@@ -20,6 +20,8 @@ export interface CreditIssuer {
   fiscalYearEndMonth: number;
   /** NIC 29. Con `untilISO`, hasta ese cierre inclusive. */
   inflationAdjusted: boolean | { untilISO: string };
+  /** Los balances anteriores están con otro criterio contable y no se comparan. Solo importa en la historia de los múltiplos. */
+  historyFrom?: string;
   isBank?: boolean;
   /** Su EBITDA no es el que informa la empresa: es resultado operativo más depreciaciones y amortizaciones, leído del balance. */
   isEbitdaRead?: boolean;

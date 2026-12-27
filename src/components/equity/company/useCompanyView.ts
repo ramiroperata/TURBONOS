@@ -8,10 +8,9 @@ import { sharesFactor } from "@/lib/equity/cedears";
 import { insiderCodeOf, isCovered as hasValuation, issuerOf, usCompanyOf } from "@/lib/equity/companies";
 import type { CompanyData } from "@/lib/equity/companyData";
 import { localShareCounts, usShareCounts } from "@/lib/equity/shareCounts";
-import { useCompanyData, useCompanyEvents, useCompanyInsiders, type Loaded } from "@/lib/equity/useCompany";
-import type { CompanyEventsResponse, EquityList, EquityRow } from "@/types/equity";
+import { useCompanyData, type Loaded } from "@/lib/equity/useCompany";
+import type { EquityList, EquityRow } from "@/types/equity";
 import type { EquityModel } from "@/types/equityData";
-import type { InsidersApiResponse } from "@/types/insiders";
 import type { CompanyBonds } from "./companyParts";
 
 /** Lo que la ficha sabe de la empresa detrás del papel. */
@@ -31,11 +30,10 @@ export interface CompanyView {
   hasDebtCard: boolean;
   model: EquityModel;
   bonds: CompanyBonds;
-  events: Loaded<CompanyEventsResponse>;
-  insiders: Loaded<InsidersApiResponse>;
+  /** Presenta hechos relevantes en la CNV. */
+  hasNews: boolean;
   /** Código con que figura en la SEC. null: no presenta. */
   insiderCode: string | null;
-  sections: Array<{ id: string; label: string }>;
 }
 
 const DEFAULT_MODEL: EquityModel = "no_financiera";
@@ -59,14 +57,11 @@ export function useCompanyView({
   sessionISO: string;
 }): CompanyView {
   const company = useCompanyData(list, symbol);
-  const events = useCompanyEvents(list, symbol);
-  const insiders = useCompanyInsiders(list, symbol);
   const listing = list === "stocks" ? stockListing(symbol) : null;
   const usCompany = usCompanyOf(list, symbol);
   const model = listing?.model ?? usCompany?.model ?? DEFAULT_MODEL;
   const nominalValue = listing?.nominalValue ?? null;
   const isCovered = hasValuation(list, symbol);
-  const insiderCode = insiderCodeOf(list, symbol);
   const issuer = issuerOf(list, symbol)?.name ?? null;
 
   const fundamentals = company.data?.fundamentals ?? null;
@@ -84,20 +79,17 @@ export function useCompanyView({
   const own = useMemo<CompanyBonds>(() => ({ ...bonds, rows: issuer ? bonds.rows.filter((r) => r.item.issuer === issuer) : [] }), [bonds, issuer]);
 
   const hasDebtCard = issuer !== null && model !== "mercado" && (model !== "banco" || own.rows.length > 0);
-  const hasFailed = company.status === "error" && !company.data;
-  const sections = [
-    { id: "ficha-retornos", label: "Mercado", show: true },
-    { id: "ficha-riesgo", label: "Riesgo", show: true },
-    { id: "ficha-dividendos", label: "Dividendos", show: true },
-    { id: "ficha-pares", label: "Pares", show: isCovered && list === "stocks" },
-    { id: model === "no_financiera" || model === "inmobiliaria" ? "ficha-valor" : "ficha-multiplos", label: "Valuación", show: isCovered },
-    { id: "ficha-resultados", label: "Resultados", show: isCovered && !hasFailed },
-    { id: "ficha-estados", label: "Estados", show: isCovered },
-    { id: "ficha-banco", label: "Mora", show: company.data?.bank != null },
-    { id: "ficha-deuda", label: own.rows.length > 0 ? "Deuda y ONs" : "Deuda", show: hasDebtCard && !hasFailed },
-    { id: "ficha-solvencia", label: model === "banco" || model === "mercado" ? "Acciones" : "Solvencia", show: isCovered && !hasFailed },
-    { id: "ficha-novedades", label: "Novedades", show: list === "stocks" && listing?.cuit != null },
-    { id: "ficha-insiders", label: "Insiders", show: insiderCode !== null },
-  ].filter((s) => s.show);
-  return { company, structure, accounts: fundamentals ?? us, shares, isCovered, isUs: usCompany !== null, hasDebtCard, model, bonds: own, events, insiders, insiderCode, sections };
+  return {
+    company,
+    structure,
+    accounts: fundamentals ?? us,
+    shares,
+    isCovered,
+    isUs: usCompany !== null,
+    hasDebtCard,
+    model,
+    bonds: own,
+    hasNews: list === "stocks" && listing?.cuit != null,
+    insiderCode: insiderCodeOf(list, symbol),
+  };
 }
