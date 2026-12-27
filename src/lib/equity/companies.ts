@@ -3,6 +3,7 @@
  * (credit/issuers.ts). Módulo puro y liviano, sin los balances: lo pueden importar las pantallas.
  */
 import { COMPANIES, CREDIT_ISSUERS } from "@/data/credit/issuers";
+import { US_COMPANIES, type UsCompany } from "@/data/equity/us_companies";
 import type { CreditIssuer } from "@/engine/issuerCredit";
 import type { EquityList } from "@/types/equity";
 import { STOCK_LISTINGS, stockListing } from "./catalog";
@@ -13,6 +14,10 @@ export function issuerOf(list: EquityList, symbol: string): CreditIssuer | null 
   const cuit = stockListing(symbol)?.cuit;
   return (cuit && COMPANIES.find((c) => c.cuit === cuit)) || null;
 }
+
+/** La empresa de EE.UU. detrás de un CEDEAR. null: sus balances no están cargados. */
+export const usCompanyOf = (list: EquityList, symbol: string): UsCompany | null =>
+  (list === "cedears" && US_COMPANIES.find((c) => c.cedear === symbol)) || null;
 
 /** El papel que cotiza de un emisor de ONs. null: no cotiza en Buenos Aires. */
 export function paperOfIssuer(issuerName: string): { list: EquityList; symbol: string } | null {
@@ -41,8 +46,9 @@ export const PAPERS_OF_CEDEAR_ISSUERS: ReadonlyArray<{ list: EquityList; symbol:
 );
 
 /** Si hay balances de la empresa: los pide la ficha de cualquier acción local y la de esos CEDEARs. */
-export const hasCompanyData = (list: EquityList, symbol: string): boolean => list === "stocks" || issuerOf(list, symbol) !== null;
+export const hasCompanyData = (list: EquityList, symbol: string): boolean =>
+  list === "stocks" || issuerOf(list, symbol) !== null || usCompanyOf(list, symbol) !== null;
 
-/** Si la acción tiene lo que hace falta para valuarla: balances y cantidad de acciones. */
-export const isCoveredStock = (list: EquityList, symbol: string): boolean =>
-  list === "stocks" && stockListing(symbol)?.nominalValue != null && issuerOf(list, symbol) !== null;
+/** Si el papel tiene lo que hace falta para valuar a la empresa: balances y cantidad de acciones. */
+export const isCovered = (list: EquityList, symbol: string): boolean =>
+  usCompanyOf(list, symbol) !== null || (list === "stocks" && stockListing(symbol)?.nominalValue != null && issuerOf(list, symbol) !== null);

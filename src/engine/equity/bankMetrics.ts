@@ -1,4 +1,4 @@
-import { fundamentalYearBefore, type Fundamentals } from "./fundamentals";
+import { fundamentalYearBefore, type CompanyAccounts } from "./fundamentals";
 
 /**
  * Rentabilidad y apalancamiento de un banco o de su holding, con el balance de la sociedad que cotiza.
@@ -22,19 +22,19 @@ const onAverage = (flow: number | null, end: number | null, start: number | null
 };
 
 /** Resultado de 12 meses de los accionistas sobre su patrimonio promedio, en %. Sirve para cualquier empresa. */
-export function returnOnEquityPct(data: Fundamentals): number | null {
+export function returnOnEquityPct(data: CompanyAccounts): number | null {
   const { latest } = data;
   return latest && onAverage(latest.netIncomeOwners, latest.equityOwners, fundamentalYearBefore(data)?.equityOwners);
 }
 
 /** Los mismos balances, como estaban un año antes: para comparar una medida con la de entonces. */
-export function asOfYearBefore(data: Fundamentals): Fundamentals | null {
+export function asOfYearBefore(data: CompanyAccounts): CompanyAccounts | null {
   const latest = fundamentalYearBefore(data);
   return latest && { ...data, latest, points: data.points.filter((p) => p.closeISO <= latest.closeISO) };
 }
 
 /** null si la empresa no es un banco o no tiene balances. */
-export function buildBankMetrics(data: Fundamentals): BankMetrics | null {
+export function buildBankMetrics(data: CompanyAccounts): BankMetrics | null {
   const { issuer, latest } = data;
   if (!issuer.isBank || !latest) return null;
   const before = fundamentalYearBefore(data);
@@ -42,6 +42,6 @@ export function buildBankMetrics(data: Fundamentals): BankMetrics | null {
     closeISO: latest.closeISO,
     roePct: returnOnEquityPct(data),
     roaPct: onAverage(latest.netIncome, latest.assets, before?.assets),
-    leverage: latest.equity > 0 ? latest.assets / latest.equity : null,
+    leverage: latest.assets !== null && latest.equity !== null && latest.equity > 0 ? latest.assets / latest.equity : null,
   };
 }

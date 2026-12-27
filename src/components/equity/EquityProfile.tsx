@@ -5,6 +5,7 @@ import { equityReturnPanel } from "@/engine/equity/equityRows";
 import { EQUITY_CURRENCIES, EQUITY_PERIODS, periodReturns, type EquityCurrency } from "@/engine/equity/periodReturns";
 import { priceSeries, yearRange, type PricePoint } from "@/engine/equity/priceSeries";
 import { corporateActionsOf, indexPeriodAt, LEADING_INDEX_ID, stockListing } from "@/lib/equity/catalog";
+import { newYorkSymbol } from "@/lib/equity/cedears";
 import { useEquityHistory, type EquityMarket } from "@/lib/equity/useEquityMarket";
 import { formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
 import { formatDateTimeAR } from "@/lib/macro/formatMacro";
@@ -381,7 +382,9 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
   const long = useEquityHistory(key);
   const quote = panel?.quotes[symbol] ?? null;
   const adr = list === "stocks" ? (stockListing(symbol)?.adr ?? null) : null;
-  const view = useCompanyView({ list, symbol, row, ccl: fx.ccl, bonds });
+  const abroad = list === "cedears" ? newYorkSymbol(symbol) : null;
+  const priceUsd = (abroad && panel?.newYork[abroad]?.last) || null;
+  const view = useCompanyView({ list, symbol, row, priceUsd, ccl: fx.ccl, bonds, sessionISO: session.iso });
 
   // Los retornos salen de la misma historia que la tabla. Mientras esa lista no trajo el papel, sirve la suya.
   const base = hasSeries(history, key) ? history : hasSeries(long.history, key) ? long.history : (history ?? long.history);
@@ -474,7 +477,7 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
             {list === "cedears" && <CedearCard symbol={symbol} row={row} quote={quote} panel={panel} fx={fx} session={session} />}
           </>
         )}
-        <CompanySections view={view} symbol={symbol} list={list} priceArs={row?.last ?? null} ccl={fx.ccl} sessionISO={session.iso} onOpenInsiders={onOpenInsiders} />
+        <CompanySections view={view} symbol={symbol} list={list} ccl={fx.ccl} sessionISO={session.iso} onOpenInsiders={onOpenInsiders} />
       </div>
     </div>
   );

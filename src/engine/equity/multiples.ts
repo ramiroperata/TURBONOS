@@ -17,7 +17,7 @@ export const MULTIPLE_GAPS = {
   "sin-resultado": "Falta el resultado de los accionistas de algún balance de los últimos 12 meses.",
   "sin-terceros": "El balance no informa cuánto del patrimonio es de terceros.",
   "sin-deuda": "Falta la deuda o la caja del último balance.",
-  "sin-ebitda": "Falta el EBITDA de algún balance de los últimos 12 meses.",
+  "sin-ebitda": "No hay EBITDA de 12 meses: falta en algún balance o la empresa no publica con qué calcularlo.",
 } as const;
 export type MultipleGap = keyof typeof MULTIPLE_GAPS;
 

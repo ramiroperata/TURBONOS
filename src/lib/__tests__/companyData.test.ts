@@ -3,7 +3,7 @@ import corporateData from "@/data/corporate_bonds_catalog.json";
 import { formatIndicator, indicator } from "@/components/credit/indicators";
 import { findIssuerCredit } from "@/components/credit/issuerCredits";
 import { STOCK_LISTINGS } from "@/lib/equity/catalog";
-import { hasCompanyData, insiderCodeOf, isCoveredStock, issuerOf, paperOfIssuer } from "@/lib/equity/companies";
+import { hasCompanyData, insiderCodeOf, isCovered, issuerOf, paperOfIssuer } from "@/lib/equity/companies";
 import { COMPANY_PAPERS, companyDataOf } from "@/lib/equity/companyData";
 import { fundamentalsOf } from "@/lib/equity/fundamentals";
 
@@ -29,7 +29,7 @@ describe("la empresa detrás de cada papel", () => {
 
   it("se sabe qué acciones se pueden valuar sin leer los balances, y coincide con los balances", () => {
     for (const { ticker, nominalValue } of STOCK_LISTINGS) {
-      expect([ticker, isCoveredStock("stocks", ticker)]).toEqual([ticker, nominalValue !== null && fundamentalsOf(ticker)?.latest != null]);
+      expect([ticker, isCovered("stocks", ticker)]).toEqual([ticker, nominalValue !== null && fundamentalsOf(ticker)?.latest != null]);
     }
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { STOCK_LISTINGS } from "@/lib/equity/catalog";
-import { isCoveredStock } from "@/lib/equity/companies";
+import { isCovered as hasValuation } from "@/lib/equity/companies";
 import type { EquityList } from "@/types/equity";
 import { CARD, RetryNotice } from "../equityParts";
 import { BankCard } from "./BankCard";
@@ -12,7 +12,7 @@ import { ResultsCard } from "./ResultsCard";
 import { CompanyValueCard, MultiplesCard } from "./ValuationCards";
 import type { CompanyView } from "./useCompanyView";
 
-const COVERED = STOCK_LISTINGS.filter((s) => isCoveredStock("stocks", s.ticker)).length;
+const COVERED = STOCK_LISTINGS.filter((s) => hasValuation("stocks", s.ticker)).length;
 const NO_POINTS: never[] = [];
 
 /** De la empresa: cuánto vale, cuánto gana, cuánto debe y qué informó. Va debajo de lo que es del papel. */
@@ -20,7 +20,6 @@ export function CompanySections({
   view,
   symbol,
   list,
-  priceArs,
   ccl,
   sessionISO,
   onOpenInsiders,
@@ -28,12 +27,11 @@ export function CompanySections({
   view: CompanyView;
   symbol: string;
   list: EquityList;
-  priceArs: number | null;
   ccl: number | null;
   sessionISO: string;
   onOpenInsiders?: () => void;
 }) {
-  const { company, structure, isCovered, hasDebtCard, model, bonds, events, insiders, insiderCode, sections } = view;
+  const { company, structure, accounts, isCovered, hasDebtCard, model, bonds, events, insiders, insiderCode, sections } = view;
   const { data } = company;
   const has = (id: string) => sections.some((s) => s.id === id);
   const isFinancial = model === "banco" || model === "mercado";
@@ -54,11 +52,11 @@ export function CompanySections({
       )}
       {structure && (
         <>
-          {!isFinancial && <CompanyValueCard structure={structure} priceArs={priceArs} ccl={ccl} />}
-          <MultiplesCard structure={structure} isFinancial={isFinancial} ccl={ccl} className={isFinancial ? "@4xl:col-span-3" : "@4xl:col-span-2"} />
+          {!isFinancial && <CompanyValueCard structure={structure} ccl={ccl} us={data?.us} />}
+          <MultiplesCard structure={structure} isFinancial={isFinancial} ccl={ccl} us={data?.us} className={isFinancial ? "@4xl:col-span-3" : "@4xl:col-span-2"} />
         </>
       )}
-      {isCovered && data?.fundamentals && <ResultsCard data={data.fundamentals} model={model} className="@4xl:col-span-3" />}
+      {isCovered && accounts && <ResultsCard data={accounts} model={model} className="@4xl:col-span-3" />}
       {data?.bank && <BankCard bank={data.bank} className="@4xl:col-span-3" />}
       {data?.credit && has("ficha-deuda") && (
         <DebtCard credit={data.credit} bonds={bonds} earningsYieldPct={structure ? structure.multiples.earningsYieldPct : undefined} className="@4xl:col-span-3" />
