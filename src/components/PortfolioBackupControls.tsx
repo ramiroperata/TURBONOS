@@ -13,6 +13,7 @@ import {
   mergePortfolioPositions,
   mergePortfolioTrades,
   mergeScenarios,
+  mergeTargets,
   selectSettingsToRestore,
   parseAndValidateBackup,
   sanitizeGlobalScenario,
@@ -48,6 +49,7 @@ import {
 } from "@/lib/portfolio/instrumentAliases";
 import { parseScenarios, readRawScenarios, saveScenarios } from "@/lib/portfolio/scenariosStorage";
 import { parseSplits, readRawSplits, saveSplits } from "@/lib/portfolio/splitsStorage";
+import { parseTargets, readRawTargets, saveTargets } from "@/lib/portfolio/targetsStorage";
 import { EMPTY_ASSETS } from "@/types/portfolio";
 import { formatDateAR, formatNumberAR, formatTimeAR } from "@/lib/format";
 
@@ -110,6 +112,7 @@ export function PortfolioBackupControls() {
       portfolioScenarios: parseScenarios(readRawScenarios()),
       portfolioAliases: parseInstrumentAliases(readRawInstrumentAliases()),
       portfolioSplits: parseSplits(readRawSplits()),
+      portfolioTargets: parseTargets(readRawTargets()),
       portfolioV2: await store.exportSnapshot(),
       globalScenario: readStoredGlobalDelta(),
       tickerOverrides: parseOverridesByTicker(readRawOverridesByTicker()),
@@ -161,6 +164,7 @@ export function PortfolioBackupControls() {
       if (data.portfolioScenarios) saveScenarios(mergeScenarios(parseScenarios(readRawScenarios()), data.portfolioScenarios));
       if (data.portfolioAliases) saveInstrumentAliases(mergeInstrumentAliases(parseInstrumentAliases(readRawInstrumentAliases()), data.portfolioAliases));
       if (data.portfolioSplits) saveSplits(mergeKnownSplits(parseSplits(readRawSplits()), data.portfolioSplits));
+      if (data.portfolioTargets) allSaved = saveTargets(mergeTargets(parseTargets(readRawTargets()), data.portfolioTargets)) && allSaved;
       summary = added > 0 ? `Se sumaron ${formatNumberAR(added, 0)} registros a esta cartera. Los que ya estaban no se tocaron.` : "Respaldo leído: en esta cartera ya estaba todo.";
     } else if (mode === "replace") {
       // Un respaldo de antes puede no traer estas listas: lo que haya cargado se deja como está.
@@ -360,6 +364,14 @@ export function PortfolioBackupControls() {
                   <dt className="text-[var(--ink-secondary)]">Splits recordados</dt>
                   <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
                     {formatNumberAR(d.portfolioSplits.adjustments.length, 0)}
+                  </dd>
+                </>
+              )}
+              {d.portfolioTargets !== undefined && (
+                <>
+                  <dt className="text-[var(--ink-secondary)]">Carteras con objetivos</dt>
+                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                    {formatNumberAR(Object.keys(d.portfolioTargets).length, 0)}
                   </dd>
                 </>
               )}

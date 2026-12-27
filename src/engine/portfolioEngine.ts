@@ -125,6 +125,9 @@ export function familyInfo(type: BondType, subType?: string): { label: string; c
   return FAMILY_META[type] ?? { label: type, color: "#64748B" };
 }
 
+/** Las clases de bono con que la app agrupa, sin repetir. */
+export const BOND_CLASS_LABELS: readonly string[] = [...new Set([...Object.values(FAMILY_META).map((f) => f.label), "ONs"])];
+
 const positiveOrNull = (v: number | null | undefined): number | null =>
   typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
 

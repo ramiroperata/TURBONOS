@@ -20,6 +20,7 @@ import {
   type SavedBenchmarks,
 } from "@/lib/portfolio/benchmarksStorage";
 import { sanitizeInstrumentAliases, type InstrumentAliases } from "@/lib/portfolio/instrumentAliases";
+import { sanitizeTargets, type PortfolioTargets } from "@/lib/portfolio/targetsStorage";
 import { MAX_SCENARIOS, sanitizeScenarios, type CustomScenario } from "@/lib/portfolio/scenariosStorage";
 import { sanitizeKnownSplits, type KnownSplits } from "@/lib/portfolio/splitsStorage";
 import { DEFAULT_EXECUTION_COSTS, parseExecutionCosts } from "@/lib/storage";
@@ -63,6 +64,8 @@ export interface TurbonosBackupV3 {
   portfolioAliases?: InstrumentAliases;
   /** Splits recordados de acciones y CEDEARs (respaldos v2 no lo traen). */
   portfolioSplits?: KnownSplits;
+  /** Objetivos de composición de cada cartera (backups viejos no lo traen). */
+  portfolioTargets?: PortfolioTargets;
   /** Todas las carteras, cuentas y eventos. Si viene, manda sobre las listas de arriba, que son solo la cartera que se veía. */
   portfolioV2?: PortfolioRepositorySnapshot;
   globalScenario?: GlobalScenarioOverrides;
@@ -91,6 +94,7 @@ export interface CreateBackupParams {
   portfolioScenarios?: readonly CustomScenario[] | null;
   portfolioAliases?: InstrumentAliases | null;
   portfolioSplits?: KnownSplits | null;
+  portfolioTargets?: PortfolioTargets | null;
   portfolioV2?: PortfolioRepositorySnapshot | null;
   globalScenario?: GlobalScenarioOverrides | null;
   tickerOverrides?: OverridesByTicker | null;
@@ -128,6 +132,10 @@ export function createBackupPayload(params: CreateBackupParams): TurbonosBackupV
   if (params.portfolioSplits) {
     const clean = sanitizeKnownSplits(params.portfolioSplits);
     if (clean.keys.length > 0 || clean.adjustments.length > 0) payload.portfolioSplits = clean;
+  }
+  if (params.portfolioTargets) {
+    const clean = sanitizeTargets(params.portfolioTargets);
+    if (Object.keys(clean).length > 0) payload.portfolioTargets = clean;
   }
   // Ni la caché de precios ni la copia de la migración: el respaldo es el libro.
   if (params.portfolioV2) payload.portfolioV2 = { ...params.portfolioV2, config: {} };
@@ -593,6 +601,10 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
       data.portfolioSplits = clean;
     }
   }
+  if (parsed.portfolioTargets !== undefined && parsed.portfolioTargets !== null) {
+    if (!isRecord(parsed.portfolioTargets)) warnings.push("Objetivos de composición con formato inválido: se ignoran.");
+    else data.portfolioTargets = sanitizeTargets(parsed.portfolioTargets);
+  }
   const portfolioV2 = readSnapshot(parsed.portfolioV2, warnings);
   if (portfolioV2) data.portfolioV2 = portfolioV2;
   const globalScenario = sanitizeGlobalScenario(parsed.globalScenario, warnings);
@@ -721,6 +733,12 @@ export function mergeScenarios(
   const ids = new Set(cleanExisting.map((s) => s.id));
   return [...cleanExisting, ...cleanIncoming.filter((s) => !ids.has(s.id))].slice(0, MAX_SCENARIOS);
 }
+
+/** Fusiona objetivos: los de una cartera que ya tiene los suyos no se tocan. */
+export const mergeTargets = (existing: PortfolioTargets, incoming: PortfolioTargets): PortfolioTargets => ({
+  ...sanitizeTargets(incoming),
+  ...sanitizeTargets(existing),
+});
 
 /** Fusiona alias de instrumentos: si una clave ya existe localmente, prevalece la local. */
 export function mergeInstrumentAliases(

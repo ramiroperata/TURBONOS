@@ -35,6 +35,7 @@ import { OverviewTab } from "./portfolio/OverviewTab";
 import { PerformanceTab } from "./portfolio/PerformanceTab";
 import { PortfolioHeader } from "./portfolio/PortfolioHeader";
 import { usePortfolio } from "./portfolio/PortfolioProvider";
+import { ReportButton } from "./portfolio/ReportButton";
 import { RiskTab } from "./portfolio/RiskTab";
 import { usePortfolioBook } from "./portfolio/usePortfolioBook";
 
@@ -283,6 +284,15 @@ export function PortfolioView({
               <Plus aria-hidden className="h-4 w-4" />
               Agregar
             </button>
+            {book.holdings.length > 0 && (
+              <ReportButton
+                book={book}
+                v2={v2}
+                catalog={catalog}
+                moneyMarketFunds={moneyMarketFunds}
+                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 text-[0.8125rem] font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
+              />
+            )}
           </div>
         </div>
       </div>
