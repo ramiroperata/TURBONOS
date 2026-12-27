@@ -118,3 +118,36 @@ export interface EquityRow {
   /** Solo papeles con ADR. */
   implied: ImpliedFxRead | null;
 }
+
+/** `fact`: hecho relevante. `dividend`: aviso de pago. `meeting`: convocatoria a asamblea. */
+export type CompanyEventKind = "fact" | "dividend" | "meeting";
+
+/** Algo que la empresa presentó en la CNV. */
+export interface CompanyEvent {
+  /** Número de documento de la CNV. */
+  id: string;
+  kind: CompanyEventKind;
+  /** Día en que se presentó. */
+  date: string;
+  /** HH:MM. */
+  time: string | null;
+  /** En un hecho relevante, el título oficial tal como lo cargó la empresa. null: lo presentó sin título. */
+  title: string | null;
+  /** Clasificación de la CNV. */
+  category: string | null;
+  url: string;
+}
+
+/** `GET /api/equity/events?symbol=GGAL`. */
+export interface CompanyEventsResponse {
+  symbol: string;
+  /** Se buscó desde este día. */
+  sinceISO: string;
+  readAt: string;
+  /** La CNV no contestó y va la última lectura buena. */
+  isStored: boolean;
+  /** Página de la empresa en la CNV. */
+  url: string;
+  /** De la más nueva a la más vieja. */
+  events: CompanyEvent[];
+}

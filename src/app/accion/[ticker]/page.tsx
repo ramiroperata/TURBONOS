@@ -3,11 +3,13 @@ import { notFound } from "next/navigation";
 import { EquityPageClient } from "@/components/equity/EquityPageClient";
 import assetInfoData from "@/data/portfolio/asset_info.json";
 import bondsCatalogData from "@/data/bonds_catalog.json";
+import corporateCatalogData from "@/data/corporate_bonds_catalog.json";
 import { bondCclReferences } from "@/engine/analyticsEngine";
 import { STOCK_LISTINGS } from "@/lib/equity/catalog";
+import { issuerOf } from "@/lib/equity/companies";
 import { assetInfo } from "@/lib/portfolio/assetInfo";
 import type { EquityList } from "@/types/equity";
-import type { BondsCatalogFile } from "@/types/turbonos";
+import type { BondsCatalogFile, CorporateBondItem, CorporateBondsFile } from "@/types/turbonos";
 
 interface Paper {
   list: EquityList;
@@ -22,6 +24,12 @@ const PAPERS: readonly Paper[] = [
 /** Los bonos que dan el dólar de la app: sin precios, la cuenta solo dice cuáles son. */
 const FX_TICKERS = new Set<string>(bondCclReferences({}, 0).map((r) => r.ticker));
 const FX_BONDS = (bondsCatalogData as BondsCatalogFile).bonds.filter((b) => FX_TICKERS.has(b.ticker));
+
+/** Las ONs de la empresa, para mostrar su TIR en la ficha: van solo las suyas, no el catálogo. */
+function issuerBondsOf({ list, symbol }: Paper): CorporateBondItem[] {
+  const issuer = issuerOf(list, symbol);
+  return issuer ? (corporateCatalogData as CorporateBondsFile).bonds.filter((b) => b.issuer === issuer.name) : [];
+}
 
 const plain = (symbol: string) => symbol.replace(".", "");
 
@@ -63,12 +71,12 @@ export async function generateMetadata({ params }: PageProps<"/accion/[ticker]">
   const name = nameOf(paper);
   return {
     title: `${paper.symbol}, ${name} | TURBONOS`,
-    description: `${name} (${paper.symbol}), ${paper.list === "stocks" ? "acción argentina" : "CEDEAR"}: precio, retornos en pesos, MEP, CCL y descontada la inflación, historia y liquidez.`,
+    description: `${name} (${paper.symbol}), ${paper.list === "stocks" ? "acción argentina" : "CEDEAR"}: precio, retornos en pesos, MEP, CCL y descontada la inflación, historia y liquidez${paper.list === "stocks" ? ", y lo que informó en la CNV" : ""}.`,
   };
 }
 
 export default async function EquityPage({ params }: PageProps<"/accion/[ticker]">) {
   const paper = findPaper((await params).ticker);
   if (!paper) notFound();
-  return <EquityPageClient key={paper.symbol} symbol={paper.symbol} list={paper.list} fxBonds={FX_BONDS} />;
+  return <EquityPageClient key={paper.symbol} symbol={paper.symbol} list={paper.list} fxBonds={FX_BONDS} issuerBonds={issuerBondsOf(paper)} />;
 }

@@ -14,6 +14,10 @@ import type { EquityHistoryResponse, EquityList, EquityQuote, EquityReturns, Equ
 import type { FeedKey, PriceAdjustment } from "@/types/portfolio";
 import { DataTable, EmptyChart, Figures, MacroCard, Segmented, SignedNumber, SourceIssue, type DataColumn, type Figure } from "../macro/parts";
 import { HowItWorks } from "../macro/TrendBlock";
+import type { CompanyBonds } from "./company/companyParts";
+import { CompanySections } from "./company/CompanySections";
+import { CompanySummary, SectionNav } from "./company/CompanySummary";
+import { useCompanyView } from "./company/useCompanyView";
 import { amountText, EquityChart, priceText, type ChartEvent } from "./EquityChart";
 import { CARD, clockAR, NoData, Pending, ReturnValue, SOURCE_NAME, ThinTag, volumeRatioText, type EquitySession, type HistoryStatus } from "./equityParts";
 
@@ -27,6 +31,10 @@ export interface EquityProfileProps {
   currency: EquityCurrency;
   onChangeCurrency: (currency: EquityCurrency) => void;
   session: EquitySession;
+  /** Las ONs de todas las empresas: la ficha toma las suyas. */
+  bonds: CompanyBonds;
+  /** Dentro de la app cambia de sección sin recargar. */
+  onOpenInsiders?: () => void;
 }
 
 const NO_DATA = "sin dato";
@@ -411,12 +419,13 @@ function turnoverFor(history: EquityHistoryResponse, key: FeedKey, dates: readon
  * La ficha de un papel. Es la misma en el panel lateral y en `/accion/[ticker]`; cada bloque es una tarjeta, y
  * los que se sumen van en esta grilla.
  */
-export function EquityProfile({ row, symbol, list, market, fx, currency, onChangeCurrency, session }: EquityProfileProps) {
+export function EquityProfile({ row, symbol, list, market, fx, currency, onChangeCurrency, session, bonds, onOpenInsiders }: EquityProfileProps) {
   const key: FeedKey = `${list}:${symbol}`;
   const { panel, history } = market;
   const long = useEquityHistory(key);
   const quote = panel?.quotes[symbol] ?? null;
   const adr = list === "stocks" ? (stockListing(symbol)?.adr ?? null) : null;
+  const view = useCompanyView({ list, symbol, row, ccl: fx.ccl, bonds });
 
   // Los retornos salen de la misma historia que la tabla. Mientras esa lista no trajo el papel, sirve la suya.
   const base = hasSeries(history, key) ? history : hasSeries(long.history, key) ? long.history : (history ?? long.history);
@@ -450,9 +459,8 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
   const adjustments = useMemo(() => (drawn?.adjustments ?? []).filter((a) => a.key === key), [drawn, key]);
   const events = useMemo<ChartEvent[]>(() => adjustments.map((a) => ({ date: a.date, mark: markOf(a) })), [adjustments]);
 
-  if (!panel && market.panelStatus === "error" && !base && status === "error") {
-    return <NoData text={`No responde ninguna fuente: no hay precio ni historia de ${symbol} para mostrar.`} onRetry={market.refresh} />;
-  }
+  // Sin precio ni historia queda lo que es de la empresa: balances y novedades salen de otra fuente.
+  const hasNoMarket = !panel && market.panelStatus === "error" && !base && status === "error";
 
   const emptyText =
     status === "loading" ? "Cargando la historia de precios…" : status === "error" ? "No llegó la historia de precios." : `Ninguna fuente gratuita trae la historia de ${symbol}: solo está el precio de la rueda.`;
@@ -462,37 +470,54 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
     <div className="@container">
       <div className="grid grid-cols-1 gap-4 @4xl:grid-cols-3">
         <div className="min-w-0 @4xl:col-span-3">
-          <PriceBlock
-            row={row}
-            dayPct={dayPct}
-            market={market}
-            fx={fx}
-            session={session}
-            controls={
-              <Segmented
-                label="Moneda de los retornos, el gráfico y el rango"
-                options={EQUITY_CURRENCIES}
-                value={currency}
-                onChange={onChangeCurrency}
-              />
-            }
-          />
+          {hasNoMarket ? (
+            <NoData text={`No responde ninguna fuente: no hay precio ni historia de ${symbol} para mostrar.`} onRetry={market.refresh} />
+          ) : (
+            <PriceBlock
+              row={row}
+              dayPct={dayPct}
+              market={market}
+              fx={fx}
+              session={session}
+              controls={
+                <Segmented
+                  label="Moneda de los retornos, el gráfico y el rango"
+                  options={EQUITY_CURRENCIES}
+                  value={currency}
+                  onChange={onChangeCurrency}
+                />
+              }
+            />
+          )}
         </div>
-        <ReturnsCard returns={returns} currency={currency} status={status} />
-        <EquityChart
-          symbol={symbol}
-          points={points}
-          currency={currency}
-          events={events}
-          cerDate={drawn?.today.cer != null ? drawn.today.date : null}
-          emptyText={emptyText}
-          issue={usesYear ? "La historia completa no llegó: se muestra el último año, sin lo operado en cada rueda." : null}
-          notes={<PriceNotes symbol={symbol} list={list} feedKey={key} adjustments={adjustments} points={points} sessionISO={session.iso} />}
-          className="@4xl:col-span-2"
-        />
-        <YearRangeCard points={points} currency={currency} status={status} />
-        <LiquidityCard row={row} quote={quote} history={base} session={session} className={adr ? "" : "@4xl:col-span-2"} />
-        {adr && <AdrCard symbol={symbol} adr={adr} row={row} usd={panel?.adrs[adr.symbol]?.last ?? null} ccl={fx.ccl} />}
+        {view.isCovered && (
+          <div className="min-w-0 empty:hidden @4xl:col-span-3">
+            <CompanySummary view={view} ccl={fx.ccl} />
+          </div>
+        )}
+        <div className="min-w-0 empty:hidden @4xl:col-span-3">
+          <SectionNav sections={hasNoMarket ? view.sections.filter((s) => s.id !== "ficha-retornos") : view.sections} />
+        </div>
+        {!hasNoMarket && (
+          <>
+            <ReturnsCard returns={returns} currency={currency} status={status} />
+            <EquityChart
+              symbol={symbol}
+              points={points}
+              currency={currency}
+              events={events}
+              cerDate={drawn?.today.cer != null ? drawn.today.date : null}
+              emptyText={emptyText}
+              issue={usesYear ? "La historia completa no llegó: se muestra el último año, sin lo operado en cada rueda." : null}
+              notes={<PriceNotes symbol={symbol} list={list} feedKey={key} adjustments={adjustments} points={points} sessionISO={session.iso} />}
+              className="@4xl:col-span-2"
+            />
+            <YearRangeCard points={points} currency={currency} status={status} />
+            <LiquidityCard row={row} quote={quote} history={base} session={session} className={adr ? "" : "@4xl:col-span-2"} />
+            {adr && <AdrCard symbol={symbol} adr={adr} row={row} usd={panel?.adrs[adr.symbol]?.last ?? null} ccl={fx.ccl} />}
+          </>
+        )}
+        <CompanySections view={view} symbol={symbol} list={list} priceArs={row?.last ?? null} ccl={fx.ccl} sessionISO={session.iso} onOpenInsiders={onOpenInsiders} />
       </div>
     </div>
   );

@@ -21,6 +21,8 @@ export interface CreditIssuer {
   /** NIC 29. Con `untilISO`, hasta ese cierre inclusive. */
   inflationAdjusted: boolean | { untilISO: string };
   isBank?: boolean;
+  /** CEDEAR del grupo, si lo que cotiza en Buenos Aires es eso y no una acción. */
+  cedear?: string;
   note?: string;
 }
 

@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo } from "react";
 import { mergeEquityHistories } from "@/lib/equity/mergeHistory";
-import { createSharedResource, type ResourceState, type SharedResource } from "@/lib/equity/sharedResource";
+import { createSharedResource } from "@/lib/equity/sharedResource";
+import { shared, useResource } from "@/lib/equity/useSharedResource";
 import { fetchJson } from "@/lib/poller";
 import type { EquityHistoryResponse, EquityList, EquityPanelResponse } from "@/types/equity";
 import type { FeedKey } from "@/types/portfolio";
@@ -52,12 +53,6 @@ const historyResource = (urlOf: (part: number) => string) =>
     incomplete: { is: (h) => h.isPartial, retryMs: INCOMPLETE_RETRY_MS },
   });
 
-const resources = new Map<string, SharedResource<unknown>>();
-function shared<T>(id: string, create: () => SharedResource<T>): SharedResource<T> {
-  if (!resources.has(id)) resources.set(id, create());
-  return resources.get(id) as SharedResource<T>;
-}
-
 const panelOf = (list: EquityList) =>
   shared(`panel:${list}`, () =>
     createSharedResource<EquityPanelResponse>({
@@ -70,15 +65,6 @@ const listHistoryOf = (list: EquityList) =>
   shared(`history:${list}`, () => historyResource((part) => `/api/equity/history?list=${list}&part=${part}`));
 const paperHistoryOf = (key: FeedKey) =>
   shared(key, () => historyResource(() => `/api/equity/history?key=${encodeURIComponent(key)}`));
-
-const LOADING: ResourceState<never> = { data: null, status: "loading" };
-const readLoading = () => LOADING;
-const subscribeNothing = () => () => {};
-
-/** null: no pide nada. */
-function useResource<T>(resource: SharedResource<T> | null): ResourceState<T> {
-  return useSyncExternalStore(resource?.subscribe ?? subscribeNothing, resource?.read ?? readLoading, readLoading);
-}
 
 /** Precios en vivo de una lista, cada 30 segundos. */
 export function useEquityPanel(list: EquityList, enabled: boolean): { panel: EquityPanelResponse | null; status: EquityMarket["panelStatus"]; refresh: () => void } {

@@ -7,11 +7,13 @@ import { buildEquityRows } from "@/engine/equity/equityRows";
 import { getEquitySessionAR, getEquitySessionElapsedAR, getLatestSessionISO } from "@/lib/calendarAR";
 import { parseEquityCurrency, readRawEquityCurrency, saveEquityCurrency } from "@/lib/equity/viewPrefs";
 import { useEquityHistory, useEquityPanel, type EquityMarket } from "@/lib/equity/useEquityMarket";
+import { useIssuerBonds } from "@/lib/equity/useCompany";
 import { useLiveFx } from "@/lib/equity/useLiveFx";
 import { formatNumberAR } from "@/lib/format";
 import { subscribeStorage } from "@/lib/storage";
 import type { EquityList } from "@/types/equity";
-import type { BondCatalogItem } from "@/types/turbonos";
+import type { BondCatalogItem, CorporateBondItem } from "@/types/turbonos";
+import type { CompanyBonds } from "./company/companyParts";
 import { EQUITY_SECTIONS, sectionOfSymbol, writeEquityPlace } from "./equityLocation";
 import { EquityIdentity, EquityProfile } from "./EquityProfile";
 import { clockAR, TableSkeleton, type EquitySession } from "./equityParts";
@@ -43,7 +45,18 @@ function backLink(symbol: string): { href: string; label: string } {
 }
 
 /** La ficha de un papel en su propia página, para compartir el enlace. */
-export function EquityPageClient({ symbol, list, fxBonds }: { symbol: string; list: EquityList; fxBonds: BondCatalogItem[] }) {
+export function EquityPageClient({
+  symbol,
+  list,
+  fxBonds,
+  issuerBonds,
+}: {
+  symbol: string;
+  list: EquityList;
+  fxBonds: BondCatalogItem[];
+  /** Las ONs de la empresa. */
+  issuerBonds: CorporateBondItem[];
+}) {
   const session = useEquitySession();
   const fx = useLiveFx(fxBonds);
   const live = useEquityPanel(list, true);
@@ -69,6 +82,8 @@ export function EquityPageClient({ symbol, list, fxBonds }: { symbol: string; li
     });
     return rows.find((r) => r.symbol === symbol) ?? null;
   }, [session, list, live.panel, history, currency, fx.mep, fx.ccl, symbol]);
+  const { rows: bondRows, status: bondStatus } = useIssuerBonds(issuerBonds, { mep: fx.mep, sessionISO: session?.iso ?? null });
+  const bonds = useMemo<CompanyBonds>(() => ({ rows: bondRows, status: bondStatus, basis: "mep", convention: "tea" }), [bondRows, bondStatus]);
   const back = backLink(symbol);
 
   return (
@@ -117,6 +132,7 @@ export function EquityPageClient({ symbol, list, fxBonds }: { symbol: string; li
             currency={currency}
             onChangeCurrency={saveEquityCurrency}
             session={session}
+            bonds={bonds}
           />
         ) : (
           <TableSkeleton label="Cargando la ficha" />

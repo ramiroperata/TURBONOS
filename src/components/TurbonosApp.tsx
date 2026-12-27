@@ -57,6 +57,7 @@ import type {
   ArsYieldMetric,
   UsdYieldConvention,
 } from "@/types/turbonos";
+import type { EquityList } from "@/types/equity";
 import { getMacroSeriesDef, type MacroSeriesId } from "@/data/macro/catalog";
 import { readCaucion } from "@/engine/macro/caucionQuote";
 import { assessFreshness } from "@/engine/macro/freshness";
@@ -169,6 +170,7 @@ import {
   type EquityPlace,
   type EquitySection,
 } from "./equity/equityLocation";
+import type { CompanyBonds } from "./equity/company/companyParts";
 import { clearDeskParams, isDeskUrl, leaveDesk, pushDesk } from "./macro/deskLocation";
 import { leaveTopic, pushTopic, topicFromUrl } from "./macro/topicLocation";
 import { MacroSkeleton } from "./macro/MacroSkeleton";
@@ -449,6 +451,20 @@ export function TurbonosApp({
   const closeEquitySymbol = useCallback(() => {
     if (leaveSymbol(equityPlace.section) === "url") setEquityPlace({ section: equityPlace.section, symbol: null });
   }, [equityPlace.section]);
+
+  /** Abre la ficha de un papel desde cualquier vista. Si es la que ya está abierta, la deja como está. */
+  const openPaper = useCallback(
+    (place: EquityPlace) => {
+      if (workspaceView === "EQUITY" && place.symbol !== null && place.symbol === equityPlace.symbol) return;
+      navigateTo("EQUITY", undefined, undefined, place.section);
+      if (place.symbol) openEquity(place);
+    },
+    [workspaceView, equityPlace.symbol, navigateTo, openEquity]
+  );
+  const openPaperOfIssuer = useCallback(
+    ({ list, symbol }: { list: EquityList; symbol: string }) => openPaper({ section: list === "cedears" ? "cedears" : "panel", symbol }),
+    [openPaper]
+  );
 
   const openMacroTopic = useCallback((topic: MacroTopicId, cardId: string | null = null) => {
     pushTopic(topic);
@@ -1209,6 +1225,18 @@ export function TurbonosApp({
     return { mep: rowsIn("mep"), ccl: rowsIn("ccl") };
   }, [liveFx.mep, corpQuotes, ust, analytics.sovereignNyCurve, usdYieldConvention, valuationDateISO]);
   const corporateRows = corporateRowsByBasis[corporatePriceBasis];
+  /** Las ONs como las muestra la app, para la ficha de cada acción. */
+  const companyBonds = useMemo<CompanyBonds>(
+    () => ({
+      rows: corporateRows,
+      status: marketExtra ? "ready" : "loading",
+      basis: corporatePriceBasis,
+      convention: usdYieldConvention,
+      onOpenBond: detail.openBond,
+      onOpenIssuer: detail.openIssuer,
+    }),
+    [corporateRows, marketExtra, corporatePriceBasis, usdYieldConvention, detail]
+  );
 
   const corporatePurchases = useMemo(
     () =>
@@ -2166,6 +2194,8 @@ export function TurbonosApp({
               fx={liveFx}
               bondCcl={bondCcl}
               todayISO={todayISO}
+              bonds={companyBonds}
+              detail={detail}
               tabsClassName={isRailLayout ? "lg:hidden" : ""}
             />
           ) : workspaceView === "STRATEGIES" ? (
@@ -2341,6 +2371,7 @@ export function TurbonosApp({
         marketOpen={marketSession === "OPEN"}
         ust={ust}
         valuationDateISO={valuationDateISO}
+        onOpenPaper={openPaperOfIssuer}
       />
 
       {/* Command Palette (Cmd+K / Ctrl+K) */}
@@ -2368,8 +2399,7 @@ export function TurbonosApp({
           setIsCmdkOpen(false);
         }}
         onNavigateEquity={(place) => {
-          navigateTo("EQUITY", undefined, undefined, place.section);
-          if (place.symbol) openEquity(place);
+          openPaper(place);
           setIsCmdkOpen(false);
         }}
         onNavigateMacro={(target) => {
