@@ -476,7 +476,7 @@
       "issuer": "Central Puerto",
       "field": "ebitda",
       "everyClose": true,
-      "reason": "La planilla no trae siempre lo mismo: en septiembre de 2026, el EBITDA «Ajustado», sin resultados no recurrentes. Queda resultado operativo más depreciaciones y amortizaciones, la cuenta de la propia empresa hasta junio de 2026.",
+      "reason": "La planilla no trae siempre lo mismo: en septiembre de 2026, el EBITDA «Ajustado», sin resultados no recurrentes. Queda resultado operativo más depreciaciones y amortizaciones, la cuenta de la propia empresa hasta junio de 2026. Como en su nota de segmentos, quedan adentro las desvalorizaciones y sus reversas.",
       "values": {
         "2023-09-30": {"reported": 68510.8, "value": 159775.2, "page": 8},
         "2023-12-31": {"reported": 147474.3, "value": 408437.9, "page": 9},

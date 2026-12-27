@@ -4,7 +4,7 @@ import { buildBankMetrics, returnOnEquityPct } from "./bankMetrics";
 import { buildCapitalStructure, type CapitalStructure } from "./capitalStructure";
 import { marginPct } from "./companyResults";
 import { fundamentalYearBefore, netDebtToEbitda, yearGrowthPct, type Fundamentals } from "./fundamentals";
-import { MULTIPLE_GAPS, type Multiple } from "./multiples";
+import { EV_NOT_APPLICABLE, MULTIPLE_GAPS, type Multiple } from "./multiples";
 
 /**
  * Las empresas argentinas con balance, una al lado de la otra. No calcula nada propio: cada número sale del mismo
@@ -89,12 +89,19 @@ export interface ComparableQuote {
 }
 
 export const NO_CCL = "Falta el dólar CCL.";
-const NO_YEAR_BEFORE = "Falta algún balance para comparar con un año antes.";
+const NO_YEAR_BEFORE = "Falta algún balance consolidado para comparar con un año antes.";
 export const CHANGED_BASE = "La empresa pasó a llevar sus cuentas en dólares: no se compara con el año anterior, en pesos.";
+const NO_REVENUE = "Faltan las ventas de algún balance de los últimos 12 meses.";
 const NO_BCRA = "El BCRA no informa este dato.";
 
 const known = (value: number | null, why: string): MetricValue => (value === null ? { value: null, why } : { value, why: null });
 const fromMultiple = ({ value, gap }: Multiple): MetricValue => ({ value, why: gap && MULTIPLE_GAPS[gap] });
+
+/** Están los dos balances y el patrimonio promedio no es positivo: un ROE sobre eso no dice nada. */
+function returnsOnNothing(accounts: Fundamentals): boolean {
+  const [end, start] = [accounts.latest?.equityOwners, fundamentalYearBefore(accounts)?.equityOwners];
+  return end != null && start != null && end + start <= 0;
+}
 
 function compare(company: ComparableCompany, quote: ComparableQuote | undefined, ccl: number | null): ComparableRow | null {
   const { accounts, model, bank } = company;
@@ -116,8 +123,15 @@ function compare(company: ComparableCompany, quote: ComparableQuote | undefined,
   const changedBase = fundamentalYearBefore(accounts) === null && accounts.points.some((p) => p.base !== latest.base);
   const noPast = changedBase ? CHANGED_BASE : NO_YEAR_BEFORE;
   const noEbitda = latest.ebitda === null ? MULTIPLE_GAPS["sin-ebitda"] : MULTIPLE_GAPS["ebitda-negativo"];
-  const noEv = evEbitda.gap ? MULTIPLE_GAPS[evEbitda.gap] : MULTIPLE_GAPS["sin-deuda"];
   const isOperating = model === "no_financiera";
+  const notApplicable: MetricValue = { value: null, why: MULTIPLE_GAPS[EV_NOT_APPLICABLE[model] ?? "sin-ebitda"] };
+  // Una inmobiliaria tiene valor empresa, aunque no se divida por su EBITDA.
+  const noEv = () => {
+    if (!isOperating && model !== "inmobiliaria") return notApplicable.why!;
+    if (structure.marketCap === null) return MULTIPLE_GAPS["sin-capitalizacion"];
+    return MULTIPLE_GAPS[latest.netDebt === null ? "sin-deuda" : latest.minorityInterest === null ? "sin-terceros" : "empresa-negativo"];
+  };
+  const noRoe = returnsOnNothing(accounts) ? MULTIPLE_GAPS["patrimonio-negativo"] : noPast;
 
   return {
     symbol: company.symbol,
@@ -130,15 +144,15 @@ function compare(company: ComparableCompany, quote: ComparableQuote | undefined,
     note: company.note,
     metrics: {
       marketCap: size(structure.marketCap, MULTIPLE_GAPS["sin-capitalizacion"]),
-      enterpriseValue: size(structure.enterpriseValue, structure.marketCap === null ? MULTIPLE_GAPS["sin-capitalizacion"] : noEv),
+      enterpriseValue: size(structure.enterpriseValue, noEv()),
       pe: fromMultiple(multiples.pe),
       evEbitda: fromMultiple(evEbitda),
       pb: fromMultiple(multiples.pb),
-      netDebtToEbitda: isOperating ? known(netDebtToEbitda(latest), latest.netDebt === null ? MULTIPLE_GAPS["sin-deuda"] : noEbitda) : { value: null, why: noEv },
-      netDebtToEv: known(structure.netDebtToEvPct, structure.marketCap === null ? MULTIPLE_GAPS["sin-capitalizacion"] : noEv),
-      ebitdaMargin: isOperating ? known(marginPct(latest, "ebitda"), noEbitda) : { value: null, why: noEv },
+      netDebtToEbitda: isOperating ? known(netDebtToEbitda(latest), latest.netDebt === null ? MULTIPLE_GAPS["sin-deuda"] : noEbitda) : notApplicable,
+      netDebtToEv: known(structure.netDebtToEvPct, noEv()),
+      ebitdaMargin: isOperating ? known(marginPct(latest, "ebitda"), latest.ebitda === null ? noEbitda : NO_REVENUE) : notApplicable,
       revenueGrowth: known(yearGrowthPct(accounts, "revenue"), noPast),
-      roe: known(returnOnEquityPct(accounts), noPast),
+      roe: known(returnOnEquityPct(accounts), noRoe),
       roa: known(banking?.roaPct ?? null, noPast),
       leverage: known(banking?.leverage ?? null, "Solo se calcula en bancos."),
       arrears: known(bank?.irregularPct ?? null, NO_BCRA),

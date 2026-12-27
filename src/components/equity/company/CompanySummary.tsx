@@ -18,7 +18,7 @@ interface Item {
   hint?: string;
 }
 
-const SHORT_GAP: Partial<Record<keyof typeof MULTIPLE_GAPS, string>> = { perdida: "con pérdida", "ebitda-negativo": "EBITDA negativo", "patrimonio-negativo": "patrimonio negativo", "sin-ebitda": "sin EBITDA", participaciones: "no aplica" };
+const SHORT_GAP: Partial<Record<keyof typeof MULTIPLE_GAPS, string>> = { perdida: "con pérdida", "ebitda-negativo": "EBITDA negativo", "empresa-negativo": "valor empresa negativo", "patrimonio-negativo": "patrimonio negativo", "sin-ebitda": "sin EBITDA", participaciones: "no aplica" };
 
 function multipleItem(label: string, multiple: Multiple | undefined, decimals: number, hint: string): Item {
   if (!multiple) return { label, value: null, hint };

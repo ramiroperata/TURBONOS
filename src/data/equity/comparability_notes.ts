@@ -16,18 +16,18 @@ const closeISO = "2026-09-30";
 
 export const COMPARABILITY_NOTES: Readonly<Record<string, ComparabilityNote>> = {
   YPFD: {
-    text: "El resultado de 12 meses carga con un impuesto por única vez de $ 1,52 billones, unos US$ 1.050 M, por el cómputo de quebrantos anteriores. Sus participaciones en empresas que no controla valen US$ 2.236 M en libros, y lo que ganan no está en el EBITDA.",
+    text: "El resultado de 12 meses carga con un impuesto por única vez de $ 1,52 billones por el cómputo de quebrantos anteriores: equivale a cerca de la mitad de lo que ganó. Sus participaciones en empresas que no controla valen US$ 2.236 M en libros, y lo que ganan no está en el EBITDA.",
     source: "Balance de diciembre de 2025, hojas 76 y 77; de septiembre de 2026, hojas 9, 10 y 28",
     closeISO,
   },
   PAMP: {
     text: "Cerca de una quinta parte de su EBITDA es lo que le toca del resultado de empresas que no controla, como TGS y Transener. En YPF, Ternium y Comercial del Plata esa parte no está en el EBITDA.",
-    source: "Balance de septiembre de 2026, hojas 8 y 27",
+    source: "Balance de septiembre de 2026, hojas 8, 27 y 34",
     closeISO,
   },
   CEPU: {
-    text: "Lleva sus cuentas en dólares desde enero de 2026: los 12 meses suman nueve meses en dólares y un trimestre en pesos. Lo que ganó con sus acciones de la minera AbraSilver, vendidas en septiembre, equivale a una quinta parte del resultado, antes de impuestos.",
-    source: "Balance de septiembre de 2026, hojas 4, 14 y 40; de diciembre de 2025, hojas 4 y 87",
+    text: "Lleva sus cuentas en dólares desde enero de 2026: los 12 meses suman nueve meses en dólares y un trimestre en pesos. Lo que ganó con sus acciones de la minera AbraSilver, vendidas en septiembre, equivale a una quinta parte del resultado, antes de impuestos. El EBITDA del último trimestre de 2025 resta unos $ 106.000 M por la baja de valor de sus bosques y suma $ 60.950 M por una reversa de desvalorización, que no son caja.",
+    source: "Balance de septiembre de 2026, hojas 4, 14 y 40; de diciembre de 2025, hojas 4, 9 y 87; de septiembre de 2025, hoja 9",
     closeISO,
   },
   EDN: {
@@ -41,12 +41,12 @@ export const COMPARABILITY_NOTES: Readonly<Record<string, ComparabilityNote>> = 
     closeISO,
   },
   TXAR: {
-    text: "Sus participaciones en Ternium México y Usiminas valen $ 4,07 billones en libros, más de la mitad de su patrimonio, y dejaron más de la mitad del resultado de 12 meses. El EBITDA no las incluye: por eso va sin EV/EBITDA.",
-    source: "Balance de septiembre de 2026, hojas 3, 4 y 13",
+    text: "Sus participaciones en Ternium México y Usiminas valen $ 4,07 billones en libros, más de la mitad de su patrimonio, y dejaron más de la mitad del resultado de 12 meses. El valor empresa las cuenta y el EBITDA no incluye lo que ganan.",
+    source: "Balance de septiembre de 2026, hojas 3, 4 y 13; de diciembre de 2025, hoja 3",
     closeISO,
   },
   COME: {
-    text: "Su parte de CGC, una petrolera que no controla, vale $ 218.467 M en libros, casi un tercio de su patrimonio, y aportó más que todo el resultado de 12 meses. El EBITDA no la incluye: por eso va sin EV/EBITDA.",
+    text: "Su parte de CGC, una petrolera que no controla, vale $ 218.467 M en libros, casi un tercio de su patrimonio, y aportó más que todo el resultado de 12 meses. El valor empresa la cuenta y el EBITDA no incluye lo que gana.",
     source: "Balance de septiembre de 2026, hojas 5, 27 y 31; de diciembre de 2025, hoja 45",
     closeISO,
   },
@@ -57,7 +57,7 @@ export const COMPARABILITY_NOTES: Readonly<Record<string, ComparabilityNote>> = 
   },
   TECO2: {
     text: "En nueve meses de 2026, la diferencia de cambio sobre su deuda le dejó $ 936.936 M antes de impuestos, más que todo el resultado de los accionistas. El EBITDA todavía cuenta los 6 millones de clientes móviles que le transfiere a Metrotel desde octubre.",
-    source: "Balance de septiembre de 2026, hojas 6, 35 y 38",
+    source: "Balance de septiembre de 2026, hojas 7, 35 y 38",
     closeISO,
   },
   IRSA: {
@@ -72,7 +72,7 @@ export const COMPARABILITY_NOTES: Readonly<Record<string, ComparabilityNote>> = 
   },
   GGAL: {
     text: "El resultado de 12 meses incluye el cuarto trimestre de 2025, que dio una pérdida de $ 103.294 M.",
-    source: "Balance de septiembre de 2026, hojas 5 y 6",
+    source: "Balance de septiembre de 2026, hojas 5 y 6; de diciembre de 2025, hoja 5",
     closeISO,
   },
   SUPV: {

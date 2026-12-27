@@ -102,6 +102,35 @@ describe("lo que no se compara", () => {
   });
 });
 
+describe("cuando falta un número, el motivo es el que corresponde", () => {
+  /** Una fila con el último balance cambiado, y el de un año antes si hace falta. */
+  const withLatest = (symbol: string, latest: Partial<ComparableRow["accounts"]["points"][number]>, before: typeof latest = {}) => {
+    const company = companies.find((c) => c.symbol === symbol)!;
+    const points = company.accounts.points.map((p) => ({ ...p, ...(p.closeISO === company.accounts.latest!.closeISO ? latest : before) }));
+    return buildComparables([{ ...company, accounts: { ...company.accounts, points, latest: points.at(-1)! } }], quotes, CCL)[0].metrics;
+  };
+
+  it("faltan las ventas y hay EBITDA", () => {
+    expect(withLatest("TRAN", { revenue: null }).ebitdaMargin.why).toBe("Faltan las ventas de algún balance de los últimos 12 meses.");
+  });
+
+  it("el patrimonio es negativo, no falta un balance", () => {
+    const { roe, pb } = withLatest("TRAN", { equityOwners: -10 }, { equityOwners: -5 });
+    expect([roe.value, roe.why, pb.why]).toEqual([null, MULTIPLE_GAPS["patrimonio-negativo"], MULTIPLE_GAPS["patrimonio-negativo"]]);
+  });
+
+  it("a una inmobiliaria le falta la deuda, no es que el valor empresa no se le aplique", () => {
+    const { enterpriseValue, netDebtToEv, evEbitda } = withLatest("IRSA", { netDebt: null });
+    expect([enterpriseValue.why, netDebtToEv.why, evEbitda.why]).toEqual([MULTIPLE_GAPS["sin-deuda"], MULTIPLE_GAPS["sin-deuda"], MULTIPLE_GAPS["no-aplica-inmobiliaria"]]);
+  });
+
+  it("con más caja neta que valor de mercado no hay EV/EBITDA: uno negativo sería el más bajo de la tabla", () => {
+    const { enterpriseValue, evEbitda, netDebtToEv } = withLatest("TRAN", { netDebt: -1e9 });
+    expect(enterpriseValue.value).toBeLessThan(0);
+    expect([evEbitda.value, evEbitda.why, netDebtToEv.why]).toEqual([null, MULTIPLE_GAPS["empresa-negativo"], MULTIPLE_GAPS["empresa-negativo"]]);
+  });
+});
+
 const fake = (symbol: string, pe: number | null, over: { base?: "ARS" | "USD"; roe?: number | null; sector?: string } = {}) =>
   ({
     symbol,

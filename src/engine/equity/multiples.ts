@@ -12,6 +12,7 @@ export const MULTIPLE_GAPS = {
   "no-aplica-mercado": "Su caja incluye fondos de los participantes del mercado: el valor empresa no se aplica.",
   perdida: "El resultado de los últimos 12 meses es una pérdida.",
   participaciones: "Más de la mitad del valor empresa son participaciones en empresas que no controla, y el EBITDA no incluye lo que ganan.",
+  "empresa-negativo": "La caja neta supera al valor de mercado: el valor empresa no es positivo.",
   "ebitda-negativo": "El EBITDA de los últimos 12 meses no es positivo.",
   "patrimonio-negativo": "El patrimonio de los accionistas no es positivo.",
   "sin-capitalizacion": "Falta el precio, la cantidad de acciones o el tipo de cambio.",
@@ -61,7 +62,7 @@ function divide(numerator: number | null, denominator: number | null, gaps: { to
   return { value: gap === null ? numerator! / denominator! : null, numerator, denominator, gap };
 }
 
-const EV_NOT_APPLICABLE: Partial<Record<EquityModel, MultipleGap>> = {
+export const EV_NOT_APPLICABLE: Partial<Record<EquityModel, MultipleGap>> = {
   banco: "no-aplica-banco",
   inmobiliaria: "no-aplica-inmobiliaria",
   mercado: "no-aplica-mercado",
@@ -77,16 +78,20 @@ export function computeMultiples({ model, marketCap, netIncomeOwners, equityOwne
     !hasEnterpriseValue || marketCap === null || netDebt === null || minorityInterest === null ? null : marketCap + netDebt + minorityInterest;
   const mostlyAssociates = enterpriseValue !== null && !!associates && associates > enterpriseValue * MAX_ASSOCIATES_SHARE;
   const notApplicable = EV_NOT_APPLICABLE[model] ?? (mostlyAssociates ? "participaciones" : undefined);
+  const evEbitda = (): Multiple => {
+    if (notApplicable) return { value: null, numerator: null, denominator: null, gap: notApplicable };
+    const multiple = divide(enterpriseValue, ebitda, {
+      top: marketCap === null ? "sin-capitalizacion" : netDebt === null ? "sin-deuda" : "sin-terceros",
+      bottom: "sin-ebitda",
+      negative: "ebitda-negativo",
+    });
+    // Un cociente negativo pasaría por el más bajo de todos.
+    return multiple.value !== null && multiple.value <= 0 ? { ...multiple, value: null, gap: "empresa-negativo" } : multiple;
+  };
   return {
     pe: divide(marketCap, netIncomeOwners, { top: "sin-capitalizacion", bottom: "sin-resultado", negative: "perdida" }),
     pb: divide(marketCap, equityOwners, { top: "sin-capitalizacion", bottom: "sin-terceros", negative: "patrimonio-negativo" }),
-    evEbitda: notApplicable
-      ? { value: null, numerator: null, denominator: null, gap: notApplicable }
-      : divide(enterpriseValue, ebitda, {
-          top: marketCap === null ? "sin-capitalizacion" : netDebt === null ? "sin-deuda" : "sin-terceros",
-          bottom: "sin-ebitda",
-          negative: "ebitda-negativo",
-        }),
+    evEbitda: evEbitda(),
     enterpriseValue,
     earningsYieldPct: marketCap === null || marketCap <= 0 || netIncomeOwners === null ? null : (netIncomeOwners / marketCap) * 100,
   };
