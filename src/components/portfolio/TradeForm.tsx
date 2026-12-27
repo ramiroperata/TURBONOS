@@ -7,7 +7,6 @@ import { speciesTicker } from "@/engine/portfolio/book";
 import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
 import { tradeSettlementDate } from "@/engine/tradeSettlement";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
-import { updatePortfolioAssets } from "@/lib/portfolio/assetsStorage";
 import { useMepHistory } from "@/lib/portfolio/useMepHistory";
 import type { AssetQuote, Ccy, PortfolioQuotesResponse } from "@/types/portfolio";
 import type {
@@ -20,6 +19,7 @@ import type {
   PortfolioTrade,
   TradeSettlementTerm,
 } from "@/types/turbonos";
+import { usePortfolio } from "./PortfolioProvider";
 import { Card, Segmented } from "./ui";
 
 const FIELD =
@@ -53,6 +53,8 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
   );
 }
 
+const SAVE_FAILED = "No se pudo guardar en este navegador: arriba dice por qué. No se registró nada.";
+
 /** Carga a mano de una compra, una venta o un cobro, de cualquier tipo de activo. */
 export function TradeForm({
   catalog,
@@ -63,8 +65,6 @@ export function TradeForm({
   liveFx,
   sessionISO,
   todayISO,
-  onAddTrade,
-  onUpsertPosition,
 }: {
   catalog: BondCatalogItem[];
   valuations: BondValuation[];
@@ -75,9 +75,8 @@ export function TradeForm({
   /** Rueda de los precios: el dólar en vivo es de esta fecha. */
   sessionISO: string;
   todayISO: string;
-  onAddTrade: (trade: PortfolioTrade) => void;
-  onUpsertPosition: (position: PortfolioPosition) => void;
 }) {
+  const { store } = usePortfolio();
   const [assetClass, setAssetClass] = useState<FormClass>("bond");
   const [side, setSide] = useState<FormSide>("BUY");
   const [date, setDate] = useState(sessionISO);
@@ -136,15 +135,16 @@ export function TradeForm({
     return null;
   };
 
-  const submit = () => {
+  const submit = async () => {
     const error = problem();
     if (error || !validDate || !mep || (isCclBond && !ccl)) {
       setMessage({ tone: "error", text: error ?? "Revisá los datos." });
       return;
     }
     const fee = Math.max(0, feePct ?? 0);
+    let saved: boolean;
     if (isBond) {
-      onAddTrade({
+      const trade: PortfolioTrade = {
         id: newId(`${ticker}-${side}`),
         date: validDate,
         side: side === "SELL" ? "SELL" : "BUY",
@@ -156,10 +156,11 @@ export function TradeForm({
         fxMepAtTrade: mep,
         ...(isCclBond && ccl ? { fxCclAtTrade: ccl } : {}),
         settlementTerm: term,
-      });
+      };
+      saved = await store.updateLegacy((c) => ({ ...c, trades: [...c.trades, trade] }));
     } else {
       const base = { id: newId(cleanSymbol.slice(0, 24)), date: validDate, assetClass, symbol: cleanSymbol, currency };
-      updatePortfolioAssets((current) =>
+      saved = await store.updateAssets((current) =>
         isIncome
           ? {
               ...current,
@@ -182,6 +183,10 @@ export function TradeForm({
             }
       );
     }
+    if (!saved) {
+      setMessage({ tone: "error", text: SAVE_FAILED });
+      return;
+    }
     const name = isBond ? ticker : cleanSymbol;
     setMessage({
       tone: "ok",
@@ -194,18 +199,22 @@ export function TradeForm({
     setQuantity(undefined);
   };
 
-  const addUndated = () => {
+  const addUndated = async () => {
     if (!(quantity && quantity > 0)) {
       setMessage({ tone: "error", text: "Falta la cantidad." });
       return;
     }
-    onUpsertPosition({
+    const position: PortfolioPosition = {
       id: newId(`${ticker}-${species}`),
       ticker,
       species,
       nominalVN: Math.round(quantity),
       ...(price && price > 0 ? { avgCostPrice: price } : {}),
-    });
+    };
+    if (!(await store.updateLegacy((c) => ({ ...c, positions: [...c.positions, position] })))) {
+      setMessage({ tone: "error", text: SAVE_FAILED });
+      return;
+    }
     setMessage({ tone: "ok", text: `${ticker} sumado sin fecha de compra.` });
     setPrice(undefined);
     setQuantity(undefined);
@@ -220,7 +229,7 @@ export function TradeForm({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          submit();
+          void submit();
         }}
       >
         <div className="flex flex-wrap gap-2">

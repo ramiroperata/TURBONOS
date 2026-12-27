@@ -67,8 +67,9 @@ export function feedKeyOf(key: string, catalog: readonly BondCatalogItem[]): Fee
 }
 
 /** Qué dólar mueve el valor del activo, aunque cotice en pesos. null: es un activo en pesos. */
-function dollarOf(key: string, catalog: readonly BondCatalogItem[]): Route | null {
+export function dollarOf(key: string, catalog: readonly BondCatalogItem[]): Route | null {
   if (key.startsWith("cedear:") || key === "cash:USD") return "mep";
+  if (key.startsWith("cash:USD_")) return "ccl";
   const found = bondOf(key, catalog);
   return found && paysDollars(found.bond) ? (found.species === "ccl" ? "ccl" : "mep") : null;
 }
@@ -137,7 +138,7 @@ function currencyMoves(panel: ReturnPanel, route: Route | null, currency: Return
 const daysAfter = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY_MS;
 
 /** El pago de la historia que corresponde a un cobro de esa fecha: el precio deja de incluirlo unos días antes. */
-const paymentNear = (date: string, payments: readonly HistoryPayment[]): HistoryPayment | undefined =>
+export const paymentNear = (date: string, payments: readonly HistoryPayment[]): HistoryPayment | undefined =>
   payments.find((p) => {
     const lag = daysAfter(p.date, date);
     return lag >= -PAYMENT_LAG_DAYS.before && lag <= PAYMENT_LAG_DAYS.after;
@@ -163,7 +164,7 @@ const ODD_RATIO = 1.6;
 export function oddTrades(book: Pick<PortfolioBook, "moves">, panel: ReturnPanel, catalog: readonly BondCatalogItem[]): OddTrade[] {
   const { dates, history } = panel;
   return book.moves.flatMap((m): OddTrade[] => {
-    const feed = m.kind === "INCOME" || !(m.quantity > 0) ? null : feedKeyOf(m.key, catalog);
+    const feed = m.kind === "INCOME" || m.inKind || !(m.quantity > 0) ? null : feedKeyOf(m.key, catalog);
     const close = feed ? history.prices[feed]?.[dates.indexOf(m.date)] : null;
     if (!feed || !close || m.kind === "INCOME") return [];
     const paid = (history.currency[feed] === "USD" ? m.amountUsd : m.amountArs) / m.quantity;
@@ -271,6 +272,9 @@ interface AssetPath {
   inflow: number[];
   /** Ventas y cobros, al final. */
   outflow: number[];
+  /** La parte de `inflow` y `outflow` sin plata de por medio: transferencias, ajustes y pagos de monto desconocido. */
+  inKindIn: number[];
+  inKindOut: number[];
   income: number[];
   /** Ruedas con un cobro del que no se sabe cuánto era renta. */
   unclearIncome: boolean[];
@@ -311,6 +315,8 @@ function buildPath({ panel, feed, currency, catalog, moves, pendingDates, coupon
   const to = targetScale(panel, currency);
   const unit = unitOf(meta.key);
   const rate = dates.map((_, i) => ratio(from[i], to[i]));
+  /** El importe en la moneda del precio no se conoce. */
+  const isBlind = (m: BookMove) => m.fxMissing === true && (isUsd ? m.amountUsd : m.amountArs) === 0;
   const money = (m: BookMove, i: number) => (rate[i] === null ? null : (isUsd ? m.amountUsd : m.amountArs) * rate[i]!);
 
   const byDay = new Map<number, BookMove[]>();
@@ -334,6 +340,8 @@ function buildPath({ panel, feed, currency, catalog, moves, pendingDates, coupon
     inflow: blank(),
     outflow: blank(),
     income: blank(),
+    inKindIn: blank(),
+    inKindOut: blank(),
     unclearIncome: dates.map(() => false),
     fx: currencyMoves(panel, dollarOf(meta.key, catalog), currency),
     blindUntil: -1,
@@ -348,8 +356,11 @@ function buildPath({ panel, feed, currency, catalog, moves, pendingDates, coupon
     const heldBefore = units;
     const wasValued = last !== null;
     let [bought, received, tradePrice]: [number, number, number | null] = [0, 0, null];
+    const market: number | null = closes[i] !== null && rate[i] !== null ? (closes[i]! / unit) * rate[i]! : last;
     for (const m of byDay.get(i) ?? []) {
-      const amount = money(m, i);
+      // Lo que entró o salió sin plata de por medio vale su precio de ese día, no lo que costó.
+      const amount: number | null = (m.inKind || isBlind(m)) && m.quantity > 0 && market !== null ? m.quantity * market : money(m, i);
+      if (m.inKind && i > 0) path[m.kind === "BUY" ? "inKindIn" : "inKindOut"][i] += amount ?? 0;
       if (m.kind === "INCOME") {
         const share = couponShare(m);
         received += amount ?? 0;
@@ -367,7 +378,7 @@ function buildPath({ panel, feed, currency, catalog, moves, pendingDates, coupon
 
     const close = closes[i];
     // Sin cierre ese día, el precio más nuevo que hay es el de la propia operación.
-    const seen = close !== null && rate[i] !== null ? (close / unit) * rate[i]! : tradePrice;
+    const seen: number | null = close !== null && rate[i] !== null ? (close / unit) * rate[i]! : tradePrice;
     if (seen !== null) {
       last = seen;
       seenAt = i;
@@ -383,11 +394,15 @@ function buildPath({ panel, feed, currency, catalog, moves, pendingDates, coupon
         // Recién ahora se sabe cuánto vale: entra a la cuenta desde acá, sin resultado ese día.
         path.inflow[i] = value + received;
         path.outflow[i] = received;
+        path.inKindIn[i] = value;
       } else {
         path.inflow[i] = bought;
         path.outflow[i] = received;
         // Un pago de monto desconocido baja el precio: ese día el activo no suma ni resta.
-        if (unknownOn.has(i)) path.outflow[i] = previous + bought - value;
+        if (unknownOn.has(i)) {
+          path.outflow[i] = previous + bought - value;
+          path.inKindOut[i] += path.outflow[i] - received;
+        }
       }
     }
     previous = value;
@@ -483,13 +498,8 @@ function boughtInsideLeg(p: {
 
 const valueNow = (book: PortfolioBook, h: BookHolding, currency: ReturnCurrency): number | null => ratio(h.valueArs, targetNow(book, currency));
 
-export function trackActual(
-  book: PortfolioBook,
-  panel: ReturnPanel,
-  catalog: readonly BondCatalogItem[],
-  currency: ReturnCurrency
-): Track {
-  const { dates, history } = panel;
+function buildAssetPaths(book: PortfolioBook, panel: ReturnPanel, catalog: readonly BondCatalogItem[], currency: ReturnCurrency) {
+  const { history } = panel;
   const couponShare = couponShares(book);
   const holdings = new Map(book.holdings.map((h) => [h.key, h]));
   const movesOf = new Map<string, BookMove[]>();
@@ -506,6 +516,55 @@ export function trackActual(
       : null;
     return [{ result, own, holding: holdings.get(result.key), path }];
   });
+  return { assets, holdings, movesOf, couponShare };
+}
+
+/** Todas las compras, ventas y cobros de los activos con historia, sumados rueda por rueda. */
+export interface ActualFlows {
+  dates: readonly string[];
+  /** Claves del libro que entran: las que tuvieron precio en todo momento. */
+  keys: ReadonlySet<string>;
+  value: number[];
+  inflow: number[];
+  outflow: number[];
+  inKindIn: number[];
+  inKindOut: number[];
+  income: number[];
+  /** Lo que sumó el tipo de cambio en la rueda, sobre el valor de apertura. */
+  fxPnl: number[];
+}
+
+export function actualFlows(
+  book: PortfolioBook,
+  panel: ReturnPanel,
+  catalog: readonly BondCatalogItem[],
+  currency: ReturnCurrency,
+  /** Con la caja adentro, lo que se compró en el día traía el dólar de la caja: no suma dos veces. */
+  paidFromCash = false
+): ActualFlows {
+  const paths = buildAssetPaths(book, panel, catalog, currency).assets.flatMap(({ path }) => (path && path.blindUntil < 0 ? [path] : []));
+  const sum = (pick: (p: AssetPath, i: number) => number) => panel.dates.map((_, i) => paths.reduce((s, p) => s + pick(p, i), 0));
+  return {
+    dates: panel.dates,
+    keys: new Set(paths.map((p) => p.meta.key)),
+    value: sum((p, i) => p.value[i]),
+    inflow: sum((p, i) => p.inflow[i]),
+    outflow: sum((p, i) => p.outflow[i]),
+    inKindIn: sum((p, i) => p.inKindIn[i]),
+    inKindOut: sum((p, i) => p.inKindOut[i]),
+    income: sum((p, i) => p.income[i]),
+    fxPnl: sum((p, i) => (p.fx && i > 0 ? (p.value[i - 1] + (paidFromCash ? p.inKindIn[i] : p.inflow[i])) * p.fx[i] : 0)),
+  };
+}
+
+export function trackActual(
+  book: PortfolioBook,
+  panel: ReturnPanel,
+  catalog: readonly BondCatalogItem[],
+  currency: ReturnCurrency
+): Track {
+  const { dates } = panel;
+  const { assets, holdings, movesOf, couponShare } = buildAssetPaths(book, panel, catalog, currency);
   const unmeasured = book.holdings.flatMap((h): LeftOut[] => {
     const isDated = movesOf.get(h.key)?.some((m) => m.kind === "BUY");
     if (h.holdingClass === "cash" || (isDated && !lacksPrice(h))) return [];
@@ -707,7 +766,7 @@ export function sinceBuyLegs(
     }
     const amounts = own.map((m) => {
       const i = panel ? lastIndexUntil(panel.dates, m.date) : -1;
-      return { m, amount: i < 0 || !to ? null : ratio(m.amountArs, to[i]) };
+      return { m, amount: i < 0 || !to || m.fxMissing || m.inKind === "unknownCost" ? null : ratio(m.amountArs, to[i]) };
     });
     const value = holding ? ratio(holding.valueArs, now) : 0;
     if (value === null || amounts.some((a) => a.amount === null)) {

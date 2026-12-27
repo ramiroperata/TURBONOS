@@ -12,13 +12,16 @@ import {
   type ExitRow,
   type VolumeShare,
 } from "@/engine/portfolio/liquidity";
+import { knownTotalArs } from "@/engine/portfolio/portfolioState";
 import { atPutHorizon } from "@/engine/putHorizon";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { formatDayMonth } from "@/lib/macro/formatMacro";
 import { withoutKnownSplits } from "@/lib/portfolio/splitsStorage";
 import type { BookHolding, Ccy, PortfolioBook } from "@/types/portfolio";
 import type { BondValuation } from "@/types/turbonos";
+import { NavCard } from "./CashPanel";
 import type { HistoryState, PortfolioTabProps } from "./context";
+import { HealthPanel } from "./HealthPanel";
 import { Card, DataTable, EmptyChart, Kpi, MAIN_COLOR, Segmented, SourceIssue } from "./ui";
 
 const money = (value: number | null, currency: Ccy, showSign = false) => formatMoney(value, currency, showSign, 0);
@@ -166,6 +169,7 @@ function MixBar({ book, usdBonds, onOpen }: { book: PortfolioBook; usdBonds: Rea
               <span className="font-mono tabular-nums text-[var(--ink-primary)]">{formatPct(p.weightPct, 1)}</span>
             </li>
           ))}
+          {book.holdings.some((h) => h.valueArs < 0) && <li>Sin contar la caja negativa</li>}
         </ul>
         <button type="button" onClick={onOpen} className={LINK_BUTTON}>
           Ver composición
@@ -226,7 +230,7 @@ function ResultCard({ book, yields }: { book: PortfolioBook; yields: BondYield[]
         />
       ) : (
         <p className="rounded-lg bg-[var(--surface-subtle)] px-3 py-2.5 text-[0.8125rem] text-[var(--ink-secondary)]">
-          Sin dato: ninguna tenencia tiene precio de compra. Se carga en Tenencias.
+          {book.withoutPrice.length > 0 ? "Sin dato: ninguna tenencia tiene a la vez precio de compra y precio de hoy." : "Sin dato: ninguna tenencia tiene precio de compra. Se carga en Tenencias."}
         </p>
       )}
       <h4 className="mt-3 text-[0.8125rem] font-medium text-[var(--ink-primary)]">TIR promedio de bonos y ONs</h4>
@@ -270,7 +274,7 @@ function buildMovers(book: PortfolioBook, span: MoverSpan, currency: Ccy): Mover
   return book.holdings.flatMap((h) => {
     const value = currency === "ARS" ? h.dayPnlArs : h.dayPnlUsd;
     if (value === null) return [];
-    return [{ key: h.key, label: h.holdingClass === "cash" ? (h.currency === "USD" ? "Dólares" : "Pesos") : h.symbol, value }];
+    return [{ key: h.key, label: h.symbol, value }];
   });
 }
 
@@ -331,7 +335,7 @@ function MoversCard({ book, onOpen }: { book: PortfolioBook; onOpen: () => void 
         <Segmented label="Moneda" options={CURRENCY_OPTIONS} value={currency} onChange={setCurrency} />
       </div>
       {movers.length === 0 ? (
-        <EmptyChart text={span === "dia" ? "Todavía no hay variación del día de ningún activo." : "Falta el precio de compra de las tenencias."} />
+        <EmptyChart text={span === "dia" ? "Todavía no hay variación del día de ningún activo." : book.withoutPrice.length > 0 ? "Falta el precio de compra o el de hoy." : "Falta el precio de compra de las tenencias."} />
       ) : (
         <div className="grid grid-cols-2 gap-x-6">
           <MoverList title="Suman" rows={up} scale={scale} currency={currency} />
@@ -525,6 +529,8 @@ function LiquidityCard({
 
 export function OverviewTab({
   book,
+  v2,
+  onDeposit,
   history,
   valuations,
   onOpenTab,
@@ -534,6 +540,8 @@ export function OverviewTab({
 }: PortfolioTabProps & {
   onImport: () => void;
   onAddAsset: () => void;
+  /** Abre el formulario para cargar un depósito. */
+  onDeposit: () => void;
   /** Fondos que rescatan en el día. Sin esta lista, ningún fondo cuenta como disponible hoy. */
   moneyMarketFunds?: ReadonlySet<string>;
 }) {
@@ -552,21 +560,24 @@ export function OverviewTab({
     book.cashUsd > 0 ? money(book.cashUsd, "USD") : null,
   ].filter((t) => t !== null);
 
+  const totalArs = knownTotalArs(v2.snapshot, book);
+  const isUnpriced = totalArs === null && unpriced.length > 0;
   const usdValues: Array<[string, number | null]> = [
-    ["MEP", fx.mep === null ? null : book.totalArs / fx.mep],
-    ["CCL", fx.ccl === null ? null : book.totalArs / fx.ccl],
-    ["oficial", fx.official === null ? null : book.totalArs / fx.official],
+    ["MEP", fx.mep === null || totalArs === null ? null : totalArs / fx.mep],
+    ["CCL", fx.ccl === null || totalArs === null ? null : totalArs / fx.ccl],
+    ["oficial", fx.official === null || totalArs === null ? null : totalArs / fx.official],
   ];
   const signed = (value: number, currency: Ccy): ReactNode => <span className={toneClass(value)}>{money(value, currency, true)}</span>;
 
   return (
     <div className="space-y-3">
+      <HealthPanel v2={v2} onDeposit={onDeposit} />
       <SplitNotice book={book} history={history} />
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-[1.3fr_1fr_1fr_1fr]">
         <div className="col-span-2 grid xl:col-span-1">
           <Kpi
-            label="Valor de la cartera"
-            value={money(book.totalArs, "ARS")}
+            label={v2.cashMode === "full" ? "Valor de mercado (NAV)" : "Valor de mercado, sin la caja"}
+            value={totalArs === null ? "sin dato" : money(totalArs, "ARS")}
             hint={
               <>
                 <span className="flex flex-wrap gap-x-3">
@@ -615,7 +626,7 @@ export function OverviewTab({
                 )}
               </>
             ) : (
-              "Falta el precio de compra"
+              isUnpriced ? "Falta el precio de hoy" : "Falta el precio de compra"
             )
           }
         />
@@ -626,7 +637,7 @@ export function OverviewTab({
             hint={
               <>
                 {formatPct(today?.weightPct ?? 0, 1)} de la cartera
-                <span className="block">{cashText.length > 0 ? `Efectivo: ${cashText.join(" y ")}` : "Sin efectivo cargado"}</span>
+                <span className="block">{v2.cashMode === "invested_only" ? "La caja está fuera de la cuenta" : cashText.length > 0 ? `Efectivo: ${cashText.join(" y ")}` : v2.snapshot.cashTotal < 0 ? "La caja está en negativo" : "Sin efectivo cargado"}</span>
               </>
             }
           />
@@ -635,7 +646,8 @@ export function OverviewTab({
 
       <MixBar book={book} usdBonds={usdBonds} onOpen={() => onOpenTab("composicion")} />
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-4">
+        <NavCard v2={v2} book={book} onOpen={() => onOpenTab("tenencias")} />
         <ResultCard book={book} yields={yields} />
         <MoversCard book={book} onOpen={() => onOpenTab("rendimiento")} />
         <CashflowCard book={book} onOpen={() => onOpenTab("cobros")} />

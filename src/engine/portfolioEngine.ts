@@ -181,9 +181,8 @@ export function computePortfolioLedgerAnalytics(params: {
   const lots = new Map<string, LotState>();
   const lotKey = (tk: string, sp: PortfolioTrade["species"]) => `${tk}|${sp}`;
 
-  const sortedTrades = [...trades].sort(
-    (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)
-  );
+  // Dentro del día vale el orden en que vienen, que es el de carga en el libro de eventos.
+  const sortedTrades = [...trades].sort((a, b) => a.date.localeCompare(b.date));
 
   let realizedPnlArs = 0;
   let realizedPnlUsd = 0;
@@ -399,6 +398,8 @@ export function computePortfolioLedgerAnalytics(params: {
         recordDate,
         paymentDate: adjustedPaymentDate,
         pendingPayment,
+        amortUnitsPer100: amortUnits,
+        residualBeforePer100: residualBefore,
       });
 
       if (amortUnits > 0 && residualUnits <= 1e-9) {
@@ -421,6 +422,9 @@ export function computePortfolioLedgerAnalytics(params: {
     const fxMepTrade = positiveOrNull(tr.fxMepAtTrade);
     const fxCclTrade = positiveOrNull(tr.fxCclAtTrade);
 
+    // Un ajuste de cantidad o una entrada sin costo no tienen un tipo de cambio que completar.
+    const countsFx = tr.inKind === undefined || (tr.inKind === "transfer" && tr.side === "BUY");
+
     const grossNative = (tr.nominalVN / 100) * tr.pricePer100;
     const feeNative = grossNative * (tr.feePct / 100);
     let grossArs: number | null;
@@ -433,7 +437,7 @@ export function computePortfolioLedgerAnalytics(params: {
       feeArs = fxCclTrade !== null ? feeNative * fxCclTrade : null;
       grossUsd = grossArs !== null && fxMepTrade !== null ? grossArs / fxMepTrade : null;
       feeUsd = feeArs !== null && fxMepTrade !== null ? feeArs / fxMepTrade : null;
-      if (fxCclTrade === null || fxMepTrade === null) {
+      if (countsFx && (fxCclTrade === null || fxMepTrade === null)) {
         missingFxTrades.push({
           id: tr.id,
           date: tr.date,
@@ -447,7 +451,7 @@ export function computePortfolioLedgerAnalytics(params: {
       feeUsd = feeNative;
       grossArs = fxMepTrade !== null ? grossNative * fxMepTrade : null;
       feeArs = fxMepTrade !== null ? feeNative * fxMepTrade : null;
-      if (fxMepTrade === null) {
+      if (countsFx && fxMepTrade === null) {
         missingFxTrades.push({ id: tr.id, date: tr.date, ticker: tr.ticker, species: tr.species, missing: "mep" });
       }
     } else {
@@ -455,7 +459,7 @@ export function computePortfolioLedgerAnalytics(params: {
       feeArs = feeNative;
       grossUsd = fxMepTrade !== null ? grossNative / fxMepTrade : null;
       feeUsd = fxMepTrade !== null ? feeNative / fxMepTrade : null;
-      if (fxMepTrade === null) {
+      if (countsFx && fxMepTrade === null) {
         missingFxTrades.push({ id: tr.id, date: tr.date, ticker: tr.ticker, species: tr.species, missing: "mep" });
       }
     }
@@ -487,6 +491,35 @@ export function computePortfolioLedgerAnalytics(params: {
 
     // Registros anteriores a la liquidación de la operación corresponden a la tenencia previa
     accrueCashflows(key, lot, tr.date, false);
+
+    if (tr.inKind !== undefined && (tr.side === "SELL" || tr.inKind !== "transfer")) {
+      // Sin plata de por medio: cambia la cantidad y, si los títulos se fueron, el costo que se llevaron.
+      if (tr.side === "BUY") {
+        lot.openVN += tr.nominalVN;
+        if (tr.inKind === "unknownCost") {
+          lot.hasArsCost = false;
+          lot.hasUsdCost = false;
+        }
+        continue;
+      }
+      if (tr.nominalVN > lot.openVN + 1e-9) {
+        oversoldTrades.push({ date: tr.date, ticker: tr.ticker, excessVN: tr.nominalVN - lot.openVN });
+      }
+      const outVN = Math.min(lot.openVN, tr.nominalVN);
+      if (!(outVN > 0)) continue;
+      if (tr.inKind === "transfer") {
+        const share = outVN / lot.openVN;
+        lot.openCostNative -= lot.openCostNative * share;
+        investedArs -= lot.openCostArs * share;
+        lot.investedArs -= lot.openCostArs * share;
+        lot.openCostArs -= lot.openCostArs * share;
+        investedUsd -= lot.openCostUsd * share;
+        lot.investedUsd -= lot.openCostUsd * share;
+        lot.openCostUsd -= lot.openCostUsd * share;
+      }
+      lot.openVN -= outVN;
+      continue;
+    }
 
     if (tr.side === "BUY") {
       lot.openVN += tr.nominalVN;

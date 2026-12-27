@@ -40,10 +40,8 @@ import type {
   MarketExtraApiResponse,
   MarketQuote,
   OverridesByTicker,
-  PortfolioPosition,
   PriceFeedMeta,
   PricesApiResponse,
-  PortfolioTrade,
   PrimaryConnectorConfig,
   ProvincialBondItem,
   RemDefaults,
@@ -112,9 +110,6 @@ import {
   parseExecutionCosts,
   parseFavorites,
   parseOverridesByTicker,
-  addPortfolioTrade,
-  parsePortfolio,
-  parsePortfolioTrades,
   parsePrimaryConfig,
   parseSyntheticsOverrides,
   parseUiPrefs,
@@ -123,14 +118,10 @@ import {
   readRawFavorites,
   readRawGlobalScenario,
   readRawOverridesByTicker,
-  readRawPortfolio,
-  readRawPortfolioTrades,
   readRawPrimaryConfig,
   readRawSyntheticsOverrides,
   readRawUiPrefs,
   readScreenerSide,
-  removePortfolioPosition,
-  removePortfolioTrade,
   saveExecutionCosts,
   saveExecutionPricingMode,
   saveGlobalScenario,
@@ -141,10 +132,8 @@ import {
   saveUiPrefs,
   subscribeStorage,
   toggleFavorite,
-  upsertPortfolioPosition,
 } from "@/lib/storage";
 import { countOpenAssets } from "@/engine/portfolio/assetLedger";
-import { parsePortfolioAssets, readRawPortfolioAssets } from "@/lib/portfolio/assetsStorage";
 import { formatTimeAR } from "@/lib/format";
 import { CopyCatalogTemplateButton } from "./CopyCatalogTemplateButton";
 import { GlobalScenarioPanel } from "./GlobalScenarioPanel";
@@ -155,6 +144,7 @@ import { DailyHeatmapPanel, MarketPulseBar } from "./MarketPulseBar";
 import { FamilyMonitorView, type SovereignSubTab } from "./FamilyMonitorView";
 import type { StrategyTab } from "./StrategiesView";
 import type { BondMarket, MacroPlace } from "./macro/MacroView";
+import { usePortfolio } from "./portfolio/PortfolioProvider";
 import type { MacroPortfolio } from "./macro/BondImpactTopic";
 import { DESK_SECTION, topicOf, type MacroTopicId } from "./macro/sections";
 import { SHOCK_PARAM } from "./macro/shockLocation";
@@ -299,21 +289,6 @@ export function TurbonosApp({
   const rawExecutionCosts = useSyncExternalStore(
     subscribeStorage,
     readRawExecutionCosts,
-    getServerNull
-  );
-  const rawPortfolio = useSyncExternalStore(
-    subscribeStorage,
-    readRawPortfolio,
-    getServerNull
-  );
-  const rawPortfolioTrades = useSyncExternalStore(
-    subscribeStorage,
-    readRawPortfolioTrades,
-    getServerNull
-  );
-  const rawPortfolioAssets = useSyncExternalStore(
-    subscribeStorage,
-    readRawPortfolioAssets,
     getServerNull
   );
   const rawPrimaryConfig = useSyncExternalStore(
@@ -603,14 +578,7 @@ export function TurbonosApp({
     () => parseExecutionCosts(rawExecutionCosts),
     [rawExecutionCosts]
   );
-  const portfolioPositions = useMemo(
-    () => parsePortfolio(rawPortfolio),
-    [rawPortfolio]
-  );
-  const portfolioTrades = useMemo(
-    () => parsePortfolioTrades(rawPortfolioTrades),
-    [rawPortfolioTrades]
-  );
+  const { positions: portfolioPositions, trades: portfolioTrades, assets: portfolioAssets } = usePortfolio().whole;
   // Posiciones abiertas para el badge del menú: libro de operaciones (compras − ventas
   // por ticker y especie), las posiciones legacy sin operaciones cargadas y el resto de los activos.
   const openPositionsCount = useMemo(() => {
@@ -624,8 +592,8 @@ export function TurbonosApp({
     for (const p of portfolioPositions) {
       if (!net.has(`${p.ticker}|${p.species}`) && p.nominalVN > 0) count++;
     }
-    return count + countOpenAssets(parsePortfolioAssets(rawPortfolioAssets));
-  }, [portfolioTrades, portfolioPositions, rawPortfolioAssets]);
+    return count + countOpenAssets(portfolioAssets);
+  }, [portfolioTrades, portfolioPositions, portfolioAssets]);
   const primaryConfig = useMemo(
     () => parsePrimaryConfig(rawPrimaryConfig),
     [rawPrimaryConfig]
@@ -927,14 +895,6 @@ export function TurbonosApp({
 
   const handleChangeExecutionCosts = useCallback((next: ExecutionCostConfig) => {
     saveExecutionCosts(next);
-  }, []);
-
-  const handleUpsertPosition = useCallback((pos: PortfolioPosition) => {
-    upsertPortfolioPosition(pos);
-  }, []);
-
-  const handleRemovePosition = useCallback((id: string) => {
-    removePortfolioPosition(id);
   }, []);
 
   const handleChangePrimaryConfig = useCallback((next: PrimaryConnectorConfig) => {
@@ -1423,14 +1383,6 @@ export function TurbonosApp({
     { key: "neta", label: "TIR Neta" },
     { key: "curva", label: "Roll-Down" },
   ];
-
-  const handleAddPortfolioTrade = useCallback((trade: PortfolioTrade) => {
-    addPortfolioTrade(trade);
-  }, []);
-
-  const handleRemovePortfolioTrade = useCallback((id: string) => {
-    removePortfolioTrade(id);
-  }, []);
 
   const activeSectionTitle =
     workspaceView === "MONITOR"
@@ -2099,8 +2051,6 @@ export function TurbonosApp({
 
           {workspaceView === "PORTFOLIO" ? (
             <PortfolioView
-              positions={portfolioPositions}
-              trades={portfolioTrades}
               catalog={portfolioUniverse.catalog}
               valuations={portfolioUniverse.valuations}
               quotes={portfolioUniverse.quotes}
@@ -2112,10 +2062,7 @@ export function TurbonosApp({
               globalScenario={globalScenario}
               rofexData={rofexData}
               bondHistory={historyData?.seriesByTicker ?? NO_BOND_HISTORY}
-              onUpsertPosition={handleUpsertPosition}
-              onRemovePosition={handleRemovePosition}
-              onAddTrade={handleAddPortfolioTrade}
-              onRemoveTrade={handleRemovePortfolioTrade}
+              ustCurve={ust}
               onOpenSettings={() => setIsSettingsOpen(true)}
               onSelectBond={detail.openBond}
               onOpenImpact={() => {

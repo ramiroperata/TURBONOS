@@ -66,6 +66,8 @@ export interface InstrumentRef {
   underlyingId: string;
   assetKind: AssetKind;
   symbol: string;
+  /** Nombre para mostrar, cuando el archivo del broker trae uno. */
+  name?: string;
   species: "ars" | "mep" | "ccl" | null;
   quoteCurrency: CashCurrency;
   paymentCurrency: CashCurrency;
@@ -116,6 +118,11 @@ export interface EventEnvelope {
   /** Si no es null, anula contablemente al evento apuntado sin borrarlo del libro. */
   reversesEventId: string | null;
   userProvided?: boolean;
+  /** Foto de una tenencia sin fecha de compra: `tradeDate` es la del dato, no la de la compra. */
+  snapshot?: boolean;
+  /** Id con el que lo conocen las pantallas y los importadores v1. Sin él, se usa `id`. */
+  legacyId?: string;
+  origin?: "cocos" | "manual";
   note?: string;
   /** ISO-8601 UTC. */
   createdAt: string;
@@ -157,6 +164,11 @@ export interface TransferInEvent extends EventEnvelope {
   quantity: number;
   carryCostArs: number | null;
   carryCostUsdMep: number | null;
+  /** Costo total en la moneda de la especie. Hace falta en cable, que no es ni pesos ni MEP. */
+  carryCostNative?: number | null;
+  /** Último precio conocido, por unidad, de lo que no cotiza en vivo. */
+  refPrice?: number;
+  refPriceDate?: string;
   counterpartyAccountId?: string;
 }
 
@@ -252,6 +264,10 @@ export interface AdjustEvent extends EventEnvelope {
   cashCurrency: CashCurrency | null;
   quantityDelta: number | null;
   amountDelta: number | null;
+  /** Una renta que no es dividendo (interés u otra): suma al resultado y no es un aporte. */
+  income?: { kind: "DIVIDEND" | "INTEREST" | "OTHER"; assetClass: "stock" | "cedear" | "fci" | "cash" | "other"; symbol: string };
+  /** Foto que no cuenta porque el papel ya tiene operaciones: se guarda por su precio y para no perderla. */
+  coveredSnapshot?: { quantity: number; avgCost?: number; refPrice?: number; refPriceDate?: string };
   reason: string;
 }
 

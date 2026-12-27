@@ -30,6 +30,12 @@ export interface AssetPosition {
   source: "cocos" | "manual";
 }
 
+/**
+ * `transfer`: vino de otra cuenta con su costo, o se fue sin venderse: no realiza resultado.
+ * `unknownCost`: entró y no se sabe cuánto costó. `adjust`: corrige la cantidad y deja el costo total.
+ */
+export type InKind = "transfer" | "unknownCost" | "adjust";
+
 export interface AssetTrade {
   id: string;
   /** Concertación, YYYY-MM-DD. */
@@ -44,7 +50,10 @@ export interface AssetTrade {
   price: number;
   /** Comisión, derechos e IVA, en `currency`. */
   feeAmount: number;
-  fxMepAtTrade: number;
+  /** null: no se conoce. El costo en la otra moneda queda sin dato. */
+  fxMepAtTrade: number | null;
+  /** Entró o salió sin plata de por medio. Ver `InKind`. */
+  inKind?: InKind;
   source: "cocos" | "manual";
 }
 
@@ -58,7 +67,7 @@ export interface AssetIncome {
   currency: Ccy;
   /** Neto de retenciones, en `currency`. */
   amount: number;
-  fxMepAtDate: number;
+  fxMepAtDate: number | null;
 }
 
 export interface PortfolioAssets {
@@ -224,6 +233,8 @@ export interface BookHolding {
   fromTrades: boolean;
   /** Id de la posición guardada, cuando no sale de operaciones. */
   positionId: string | null;
+  /** Solo en los renglones que arma el libro de caja. Una caución o un cobro pendiente no es plata disponible. */
+  cashKind?: "balance" | "caucion" | "receivable";
 }
 
 /** Compra, venta o cobro, en una sola lista para bonos y para el resto. */
@@ -237,6 +248,10 @@ export interface BookMove {
   /** Plata que se pagó (compra, con gastos) o que entró (venta neta de gastos, cobro). Siempre positiva. */
   amountArs: number;
   amountUsd: number;
+  /** Sin plata de por medio: para medir el rendimiento vale el precio de mercado, no `amountArs`. */
+  inKind?: InKind;
+  /** No se conoce el dólar de esa fecha: el importe en la otra moneda está en 0 y no se puede usar. */
+  fxMissing?: boolean;
 }
 
 /** Resultado de un activo desde que se compró: lo realizado, lo cobrado y lo abierto. */
@@ -269,6 +284,8 @@ export interface PortfolioBook {
   results: AssetResult[];
   moves: BookMove[];
   totalArs: number;
+  /** Lo que se tiene, sin restar los saldos negativos: sobre esto se miden los pesos y las coberturas. */
+  ownedArs: number;
   /** null si falta el dólar MEP en vivo. */
   totalUsd: number | null;
   cashArs: number;

@@ -160,7 +160,7 @@ function summarize(book: PortfolioBook, fxPct: number, ruleOf: (h: BookHolding) 
     pnlUsd,
     pct: base > 0 ? (pnlArs / base) * 100 : null,
     usdPct: base > 0 && mep !== null && pnlUsd !== null ? (pnlUsd / (base / mep)) * 100 : null,
-    coveragePct: book.totalArs > 0 ? (base / book.totalArs) * 100 : 0,
+    coveragePct: book.ownedArs > 0 ? (base / book.ownedArs) * 100 : 0,
     unmeasured: moves.filter((m) => m.move === null).map((m) => m.symbol),
   };
 }
@@ -432,6 +432,6 @@ export function episodeImpact(
     usdPct: base > 0 ? (usd / base) * 100 : null,
     pnlArs,
     pnlUsd: book.fx.ccl !== null ? usd / book.fx.ccl : null,
-    coveragePct: book.totalArs > 0 ? (base / book.totalArs) * 100 : 0,
+    coveragePct: book.ownedArs > 0 ? (base / book.ownedArs) * 100 : 0,
   };
 }

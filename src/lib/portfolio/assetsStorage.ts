@@ -46,7 +46,7 @@ function readPosition(raw: Record<string, unknown>): AssetPosition | null {
 function readTrade(raw: Record<string, unknown>): AssetTrade | null {
   const base = readBase(raw);
   if (!base || !isValidIsoDate(raw.date) || (raw.side !== "BUY" && raw.side !== "SELL")) return null;
-  if (!isPositive(raw.quantity) || !isPositive(raw.price) || !isPositive(raw.fxMepAtTrade)) return null;
+  if (!isPositive(raw.quantity) || !isPositive(raw.price) ) return null;
   return {
     ...base,
     ...nameOf(raw),
@@ -55,17 +55,17 @@ function readTrade(raw: Record<string, unknown>): AssetTrade | null {
     quantity: raw.quantity,
     price: raw.price,
     feeAmount: isPositive(raw.feeAmount) ? raw.feeAmount : 0,
-    fxMepAtTrade: raw.fxMepAtTrade,
+    fxMepAtTrade: isPositive(raw.fxMepAtTrade) ? raw.fxMepAtTrade : null,
     source: sourceOf(raw),
   };
 }
 
 function readIncome(raw: Record<string, unknown>): AssetIncome | null {
   const base = readBase(raw);
-  if (!base || !isValidIsoDate(raw.date) || !isPositive(raw.fxMepAtDate)) return null;
+  if (!base || !isValidIsoDate(raw.date)) return null;
   if (typeof raw.amount !== "number" || !Number.isFinite(raw.amount) || raw.amount === 0) return null;
   const kind = raw.kind === "DIVIDEND" || raw.kind === "INTEREST" ? raw.kind : "OTHER";
-  return { ...base, date: raw.date, kind, amount: raw.amount, fxMepAtDate: raw.fxMepAtDate };
+  return { ...base, date: raw.date, kind, amount: raw.amount, fxMepAtDate: isPositive(raw.fxMepAtDate) ? raw.fxMepAtDate : null };
 }
 
 function readList<T>(raw: unknown, read: (item: Record<string, unknown>) => T | null): T[] {

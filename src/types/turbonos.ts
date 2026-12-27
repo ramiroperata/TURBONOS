@@ -1674,6 +1674,8 @@ export interface PortfolioTrade {
   fxMepAtTrade: number | null;
   /** Tipo de cambio CCL histórico en la fecha de la operación (especie cable). */
   fxCclAtTrade?: number | null;
+  /** Entró o salió sin plata de por medio (transferencia o ajuste de cantidad). */
+  inKind?: "transfer" | "unknownCost" | "adjust";
   notes?: string;
   /**
    * Plazo de liquidación. Sin dato se toma CI (la fecha de la operación es la de
@@ -1708,6 +1710,9 @@ export interface CollectedCashflowItem {
    * es de la tenencia (los precios ya cotizan ex) y queda como cobro a recibir.
    */
   pendingPayment?: boolean;
+  /** Unidades de capital que devuelve cada 100 VN, y las que quedaban antes: definen cuánto costo se va. */
+  amortUnitsPer100?: number;
+  residualBeforePer100?: number;
 }
 
 /** Flujo vencido que todavía no se puede liquidar porque falta el índice publicado */

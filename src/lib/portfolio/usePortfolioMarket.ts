@@ -27,6 +27,7 @@ export interface PortfolioMarket {
 const QUOTES_INTERVAL_MS = 60_000;
 const HISTORY_INTERVAL_MS = 30 * 60_000;
 const getServerNull = () => null;
+const NO_KEYS: FeedKey[] = [];
 const RETRY_MS = [3_000, 10_000, 30_000] as const;
 const NOTHING_YET: Pick<PortfolioQuotesResponse, "quotes" | "funds" | "universe"> = {
   quotes: {},
@@ -91,7 +92,7 @@ export function usePortfolioMarket(params: { symbols: string[]; funds: string[];
   }, []);
   usePolledWhen<PortfolioQuotesResponse>(enabled ? quotesUrl : null, QUOTES_INTERVAL_MS, onQuotes, () => setQuotesFailed(true));
 
-  const [loaded, setLoaded] = useState<{ keysKey: string; panel: ReturnPanel; keys: ReadonlySet<string> } | null>(null);
+  const [loaded, setLoaded] = useState<{ keysKey: string; panel: ReturnPanel; keys: ReadonlySet<string>; failed: FeedKey[] } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [progress, setProgress] = useState<HistoryLoadProgress | null>(null);
   const historyKeysKey = useMemo(() => {
@@ -125,6 +126,7 @@ export function usePortfolioMarket(params: { symbols: string[]; funds: string[];
           keysKey: historyKeysKey,
           panel: buildReturnPanel(data),
           keys: new Set([...Object.keys(data.prices), ...data.missing]),
+          failed: result.failedBatches.flatMap((b) => b.keys),
         });
         setFailedKey(null);
         setProgress(null);
@@ -154,7 +156,12 @@ export function usePortfolioMarket(params: { symbols: string[]; funds: string[];
     const saved = parseSplits(rawSplits);
     return panel ? mergeSplits(saved, panel.history) : saved;
   }, [rawSplits, panel]);
-  const history = useMemo<HistoryState>(() => ({ status, panel, splits, progress }), [status, panel, splits, progress]);
+  const failedKeys = status === "error" ? (listOf(historyKeysKey) as FeedKey[]) : (loaded?.failed ?? NO_KEYS);
+  const failedText = canonical(failedKeys);
+  const history = useMemo<HistoryState>(
+    () => ({ status, panel, splits, progress, failedKeys: listOf(failedText) as FeedKey[] }),
+    [status, panel, splits, progress, failedText]
+  );
   const { quotes, funds: fundQuotes, universe } = market ?? NOTHING_YET;
   const quotesStatus = quotesFailed ? "error" : market ? "ready" : "loading";
   return { quotesStatus, quotes, funds: fundQuotes, universe, history };

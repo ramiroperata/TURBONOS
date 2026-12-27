@@ -48,6 +48,8 @@ export interface PortfolioHealthInput {
   backupAgeDays?: number | null;
   /** Detalle del último error de escritura local; null si no hubo fallos. */
   lastWriteError?: string | null;
+  /** El usuario eligió medir sin caja: el descubierto sigue siendo cierto, pero ya no falsea el patrimonio. */
+  investedOnly?: boolean;
 }
 
 const fmtPct = (v: number): string => `${v.toFixed(1).replace(".", ",")}%`;
@@ -61,6 +63,7 @@ export function evaluatePortfolioHealth(input: PortfolioHealthInput): PortfolioH
     storageStatus = "temporary",
     backupAgeDays = null,
     lastWriteError = null,
+    investedOnly = false,
   } = input;
 
   const indicators: HealthIndicator[] = [];
@@ -97,8 +100,8 @@ export function evaluatePortfolioHealth(input: PortfolioHealthInput): PortfolioH
     severity: staleSeverity,
     summary:
       staleCount === 0
-        ? "Sin activos con precio stale."
-        : `${staleCount} activo(s) desactualizado(s) (${fmtPct(staleSharePct)} del patrimonio).`,
+        ? "Ningún activo con más de 3 ruedas sin precio nuevo."
+        : `${staleCount} activo(s) con más de 3 ruedas sin precio nuevo (${fmtPct(staleSharePct)} del patrimonio).`,
     affectedIds: [...quality.staleIds],
     action:
       staleSeverity === "ok" ? undefined : "Verificá la liquidez o la última rueda operada de esos activos.",
@@ -123,11 +126,11 @@ export function evaluatePortfolioHealth(input: PortfolioHealthInput): PortfolioH
   indicators.push({
     id: "negative_cash",
     label: "Caja negativa",
-    severity: negCash.length > 0 ? "error" : "ok",
+    severity: negCash.length === 0 ? "ok" : investedOnly ? "warn" : "error",
     summary:
       negCash.length === 0
         ? "Todas las cuentas tienen saldo liquidado no negativo."
-        : `${negCash.length} cuenta(s)/moneda(s) en descubierto implícito (sin depósitos cargados).`,
+        : `${negCash.length} cuenta(s)/moneda(s) en descubierto implícito (sin depósitos cargados).${investedOnly ? " Se mide sin caja." : ""}`,
     affectedIds: negCash.map((a) => `${a.accountId}:${a.currency}`),
     action:
       negCash.length > 0
@@ -158,7 +161,7 @@ export function evaluatePortfolioHealth(input: PortfolioHealthInput): PortfolioH
   const priceOnlyCount = quality.priceReturnOnlyIds.length;
   indicators.push({
     id: "equity_price_return_only",
-    label: "Retorno equity sin dividendos",
+    label: "Acciones sin dividendos cargados",
     severity: priceOnlyCount > 0 ? "warn" : "ok",
     summary:
       priceOnlyCount === 0

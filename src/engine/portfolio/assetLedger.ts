@@ -85,21 +85,45 @@ export function buildAssetLedger(assets: PortfolioAssets, fxMepNow: number | nul
   const oversold: AssetLedger["oversold"] = [];
   const liveMep = fxMepNow !== null && fxMepNow > 0 ? fxMepNow : null;
 
-  const trades = [...assets.trades].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const trades = [...assets.trades].sort((a, b) => a.date.localeCompare(b.date));
   for (const t of trades) {
     const key = assetKey(t);
     const lot = lots.get(key) ?? newLot(t);
     lots.set(key, lot);
-    const fx = t.fxMepAtTrade > 0 ? t.fxMepAtTrade : liveMep;
+    const fx = t.fxMepAtTrade !== null && t.fxMepAtTrade > 0 ? t.fxMepAtTrade : null;
     const toArs = (x: number) => (t.currency === "USD" ? (fx !== null ? x * fx : 0) : x);
     const toUsd = (x: number) => (t.currency === "USD" ? x : fx !== null ? x / fx : 0);
     const hasArsFx = t.currency === "ARS" || fx !== null;
     const hasUsdFx = t.currency === "USD" || fx !== null;
+    const fxMissing = fx === null ? { fxMissing: true } : {};
     const gross = t.quantity * t.price;
     const units = t.quantity * splitMultiplier(t, t.date, adjustments);
     if (t.name) lot.name = t.name;
     lot.feesArs += toArs(t.feeAmount);
     lot.feesUsd += toUsd(t.feeAmount);
+
+    if (t.inKind !== undefined && (t.side === "SELL" || t.inKind !== "transfer")) {
+      // Sin plata de por medio: cambia la cantidad y, si se fue, el costo que se llevó.
+      if (t.side === "BUY") {
+        lot.quantity += units;
+        if (t.inKind === "unknownCost") [lot.costArs, lot.costUsd] = [null, null];
+        lot.firstBuyDate ??= t.date;
+        moves.push({ date: t.date, key, kind: "BUY", quantity: units, amountArs: 0, amountUsd: 0, inKind: t.inKind });
+        continue;
+      }
+      if (units > lot.quantity * (1 + EPS) + EPS) oversold.push({ date: t.date, ticker: t.symbol, excessVN: units - lot.quantity });
+      const out = Math.min(units, lot.quantity);
+      if (!(out > 0)) continue;
+      const share = t.inKind === "transfer" ? out / lot.quantity : 0;
+      const [outArs, outUsd] = [(lot.costArs ?? 0) * share, (lot.costUsd ?? 0) * share];
+      lot.quantity = lot.quantity - out < EPS ? 0 : lot.quantity - out;
+      if (lot.costArs !== null) lot.costArs -= outArs;
+      if (lot.costUsd !== null) lot.costUsd -= outUsd;
+      lot.investedArs -= outArs;
+      lot.investedUsd -= outUsd;
+      moves.push({ date: t.date, key, kind: "SELL", quantity: out, amountArs: outArs, amountUsd: outUsd, inKind: t.inKind });
+      continue;
+    }
 
     if (t.side === "BUY") {
       const paid = gross + t.feeAmount;
@@ -110,7 +134,7 @@ export function buildAssetLedger(assets: PortfolioAssets, fxMepNow: number | nul
       lot.investedArs += toArs(paid);
       lot.investedUsd += toUsd(paid);
       lot.firstBuyDate ??= t.date;
-      moves.push({ date: t.date, key, kind: "BUY", quantity: units, amountArs: toArs(paid), amountUsd: toUsd(paid) });
+      moves.push({ date: t.date, key, kind: "BUY", quantity: units, amountArs: toArs(paid), amountUsd: toUsd(paid), ...(t.inKind ? { inKind: t.inKind } : {}), ...fxMissing });
       continue;
     }
 
@@ -126,7 +150,7 @@ export function buildAssetLedger(assets: PortfolioAssets, fxMepNow: number | nul
     lot.quantity = lot.quantity - sold < EPS ? 0 : lot.quantity - sold;
     lot.costArs = hasArsFx && lot.costArs !== null ? lot.costArs - costArs : null;
     lot.costUsd = hasUsdFx && lot.costUsd !== null ? lot.costUsd - costUsd : null;
-    moves.push({ date: t.date, key, kind: "SELL", quantity: sold, amountArs: toArs(received), amountUsd: toUsd(received) });
+    moves.push({ date: t.date, key, kind: "SELL", quantity: sold, amountArs: toArs(received), amountUsd: toUsd(received), ...fxMissing });
   }
 
   // Una foto del broker solo cuenta si el papel no tiene operaciones, igual que en los bonos. El precio que trae, sí.
@@ -165,18 +189,18 @@ export function buildAssetLedger(assets: PortfolioAssets, fxMepNow: number | nul
   for (const income of assets.incomes) {
     const lot = lots.get(assetKey(income)) ?? newLot(income);
     lots.set(lot.key, lot);
-    const fx = income.fxMepAtDate > 0 ? income.fxMepAtDate : liveMep;
+    const fx = income.fxMepAtDate !== null && income.fxMepAtDate > 0 ? income.fxMepAtDate : null;
     const amountArs = income.currency === "USD" ? (fx !== null ? income.amount * fx : 0) : income.amount;
     const amountUsd = income.currency === "USD" ? income.amount : fx !== null ? income.amount / fx : 0;
     lot.incomeArs += amountArs;
     lot.incomeUsd += amountUsd;
-    moves.push({ date: income.date, key: lot.key, kind: "INCOME", quantity: 0, amountArs, amountUsd });
+    moves.push({ date: income.date, key: lot.key, kind: "INCOME", quantity: 0, amountArs, amountUsd, ...(fx === null ? { fxMissing: true } : {}) });
   }
 
   // Un fondo o un activo sin cotización pública: a falta de otro precio, el de su última operación.
   for (const t of trades) {
     const lot = lots.get(assetKey(t))!;
-    if ((t.assetClass === "fci" || t.assetClass === "other") && t.currency === lot.currency) keepNewest(lot, { price: t.price, date: t.date });
+    if ((t.assetClass === "fci" || t.assetClass === "other") && t.price > 0 && !t.inKind && t.currency === lot.currency) keepNewest(lot, { price: t.price, date: t.date });
   }
 
   return { lots: [...lots.values()], moves, oversold };
