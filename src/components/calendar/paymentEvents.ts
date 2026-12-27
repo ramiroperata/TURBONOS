@@ -5,29 +5,18 @@ import { OUTSTANDING_VNO_M } from "@/data/outstanding";
 import { addDays, dayRange } from "@/engine/calendar/dates";
 import { makeEvent, type Range } from "@/engine/calendar/events";
 import { getDayStatus, type NewHolidays } from "@/engine/calendar/marketStatus";
-import { score } from "@/engine/calendar/profiles";
+import { FAMILY_TAG, score } from "@/engine/calendar/profiles";
 import { computeFlowRecordDates } from "@/engine/couponCutEngine";
 import { groupPayments, listPayments, type DuePayment, type Payer, type PaymentGroup } from "@/engine/macro/payments";
 import { corporateBondsWithSchedule } from "@/lib/corporateBonds";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
-import type { CalendarEvent, CalendarSource, Confirmation, ImpactScores, InstrumentTag } from "@/types/calendar";
-import type { BondCatalogItem, BondType, BondValuation, CorporateBondItem } from "@/types/turbonos";
+import type { CalendarEvent, CalendarSource, Confirmation, ImpactScores } from "@/types/calendar";
+import type { BondCatalogItem, BondValuation, CorporateBondItem } from "@/types/turbonos";
 
 /**
  * Pagos de deuda del calendario. Los montos son los de la agenda macro (`listPayments`): dependen de
  * las valuaciones, así que se arman en el navegador y no en la ruta.
  */
-
-const FAMILY_TAG: Readonly<Record<BondType, InstrumentTag>> = {
-  FIXED: "Tasa fija",
-  CER: "CER",
-  TAMAR: "TAMAR",
-  DUAL_CER_TAMAR: "Duales",
-  DUAL_TAMAR_DL: "Duales",
-  DOLLAR_LINKED: "Dólar linked",
-  HARD_DOLLAR: "Soberanos en dólares",
-  BOPREAL: "BOPREAL",
-};
 
 const PAYERS: Readonly<Record<Payer, { org: string; subcategory: string; source: CalendarSource; stockAsOf: string }>> = {
   TESORO_USD: {
