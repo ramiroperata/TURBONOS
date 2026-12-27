@@ -151,9 +151,9 @@ export function BondDetailDrawer({
       aria-modal="true"
       aria-label={`Detalle y calculadora de ${valuation.quoteTicker}`}
     >
-      {/* Termina donde empieza el panel: el desenfoque se recalcula en cada cuadro al desplazarse, y abajo no se ve. */}
+      {/* Sin desenfoque: el navegador lo recalcula en cada cuadro y traba el desplazamiento. */}
       <div
-        className="fixed inset-y-0 left-0 right-[48rem] bg-[var(--overlay-scrim)] backdrop-blur-[1px] transition-opacity"
+        className="fixed inset-0 bg-[var(--overlay-scrim)] transition-opacity"
         onClick={onClose}
       />
 
