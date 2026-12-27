@@ -1,0 +1,79 @@
+import type { UsCompany } from "@/data/equity/us_companies";
+import type { AccountPoint, CompanyAccounts } from "./fundamentals";
+import { FUNDAMENTAL_ISSUES, type UsFinancialsFile, type UsFundamentalPoint } from "./usFundamentals";
+
+const total = (...values: Array<number | null>): number | null => (values.some((v) => v === null) ? null : values.reduce<number>((sum, v) => sum + v!, 0));
+const less = (value: number | null, part: number | null) => (value === null || part === null ? null : value - part);
+
+/**
+ * EBITDA: resultado operativo más depreciación y amortización. La que no publica un resultado operativo parte del
+ * resultado antes de impuestos y le suma los intereses, que es la definición; ahí quedan otros ingresos y gastos.
+ */
+const ebitdaOf = ({ operatingIncome, pretaxIncome, interestExpense, depreciation }: UsFundamentalPoint) =>
+  total(operatingIncome ?? total(pretaxIncome, interestExpense), depreciation);
+
+/** Desde qué parte del resultado antes de impuestos vale avisar que no viene del negocio. */
+const NON_OPERATING_FROM = 0.2;
+
+/** Cuando el P/E no habla de la operación: ganancias por participaciones, o una pérdida que viene de afuera del negocio. */
+function nonOperatingNote({ operatingIncome, pretaxIncome }: UsFundamentalPoint): string | null {
+  if (operatingIncome === null || pretaxIncome === null || operatingIncome <= 0) return null;
+  if (pretaxIncome <= 0) return "La operación dio ganancia: la pérdida viene de inversiones, intereses y otros renglones.";
+  const share = (pretaxIncome - operatingIncome) / pretaxIncome;
+  return share < NON_OPERATING_FROM
+    ? null
+    : `El ${Math.round(share * 100)}% del resultado antes de impuestos no viene de la operación, sino de inversiones y otros ingresos: el P/E da más bajo que el del negocio solo.`;
+}
+
+function accountPoint(p: UsFundamentalPoint): AccountPoint {
+  const liquidity = total(p.cash, p.shortInvestments);
+  return {
+    closeISO: p.closeISO,
+    base: "USD",
+    filing: { url: p.url },
+    revenue: p.revenue,
+    operatingResult: p.operatingIncome,
+    ebitda: ebitdaOf(p),
+    netIncome: p.netIncome,
+    // Lo de las preferidas no es de quien tiene la acción.
+    netIncomeOwners: less(p.netIncome, p.preferredDividends),
+    operatingCashFlow: p.operatingCashFlow,
+    assets: p.assets,
+    equity: total(p.equity, p.minorityInterest),
+    minorityInterest: p.minorityInterest,
+    preferredEquity: p.preferredEquity,
+    equityOwners: less(p.equity, p.preferredEquity),
+    debt: p.debt,
+    liquidity,
+    netDebt: less(p.debt, liquidity),
+  };
+}
+
+/** Los balances de una empresa de EE.UU., con las mismas cuentas que los de una acción argentina. En dólares. */
+export interface UsAccounts extends CompanyAccounts {
+  sharesM: number | null;
+  sharesAsOfISO: string | null;
+  sharesBasis: UsFundamentalPoint["sharesBasis"];
+  /** Inversiones de más de un año, en millones. No bajan la deuda neta. */
+  longInvestments: number | null;
+  /** Lo que hay que saber para leer sus números. */
+  notes: string[];
+}
+
+export function buildUsAccounts(company: UsCompany, { companies }: Pick<UsFinancialsFile, "companies">): UsAccounts | null {
+  const filed = companies[company.symbol];
+  const last = filed?.at(-1);
+  if (!last) return null;
+  const points = filed.map(accountPoint);
+  return {
+    issuer: { name: company.name, isBank: company.model === "banco" },
+    ipcMonth: "",
+    points,
+    latest: points.at(-1)!,
+    sharesM: last.shares,
+    sharesAsOfISO: last.sharesAsOfISO,
+    sharesBasis: last.sharesBasis,
+    longInvestments: last.longInvestments,
+    notes: [nonOperatingNote(last), company.note, ...new Set(Object.values(last.issues ?? {}).map((issue) => FUNDAMENTAL_ISSUES[issue]))].filter((n) => n != null),
+  };
+}

@@ -1,12 +1,19 @@
+import { addDays } from "@/engine/calendar/dates";
 import type { FundamentalBase } from "@/engine/equity/fundamentals";
-import { formatNumberAR } from "@/lib/format";
+import { formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatMacroValue, formatMonthName } from "@/lib/macro/formatMacro";
 
 export const NO_DATA = "sin dato";
 
-/** Un importe suelto, en millones: "US$ 14.840 M", "$ 9,24 billones". */
-export const moneyText = (millions: number | null, base: FundamentalBase): string =>
-  millions === null ? NO_DATA : formatMacroValue(millions, base === "USD" ? "USD_M" : "ARS_M");
+/** Un importe suelto, en millones: "US$ 14.840 M", "US$ 5,02 billones", "$ 9,24 billones". */
+export function moneyText(millions: number | null, base: FundamentalBase): string {
+  if (millions === null) return NO_DATA;
+  if (base === "USD" && Math.abs(millions) >= 1e6) return `US$ ${formatNumberAR(millions / 1e6, 2)} billones`;
+  return formatMacroValue(millions, base === "USD" ? "USD_M" : "ARS_M");
+}
+
+/** El mes que cierra un balance. El de un ejercicio de 52 semanas puede caer en los primeros días del siguiente. */
+export const closeMonthText = (closeISO: string): string => formatMonthLabel(addDays(closeISO, -7).slice(0, 7));
 
 export const timesText = (value: number | null, decimals = 1): string => (value === null ? NO_DATA : `${formatNumberAR(value, decimals)}x`);
 

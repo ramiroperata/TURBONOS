@@ -1,6 +1,6 @@
 import type { EquityModel } from "@/types/equityData";
 import { asOfYearBefore, buildBankMetrics, returnOnEquityPct } from "./bankMetrics";
-import { fundamentalYearBefore, yearGrowthPct, type FlowKey, type FundamentalPoint, type Fundamentals } from "./fundamentals";
+import { fundamentalYearBefore, yearGrowthPct, type AccountPoint, type CompanyAccounts, type FlowKey } from "./fundamentals";
 
 /**
  * Los resultados de 12 meses de una empresa, contra un año antes. En las que ajustan por inflación todo está en
@@ -36,7 +36,7 @@ const FLOW_LABEL: Record<FlowKey, string> = {
 /** Desde diez veces, el porcentaje ya no se lee. */
 const TIMES_FROM = 10;
 
-function flowChange(data: Fundamentals, key: FlowKey): ResultChange {
+function flowChange(data: CompanyAccounts, key: FlowKey): ResultChange {
   const now = data.latest?.[key] ?? null;
   const before = fundamentalYearBefore(data)?.[key] ?? null;
   if (now === null || before === null) return null;
@@ -51,10 +51,10 @@ const pointsChange = (now: number | null, before: number | null): ResultChange =
 const share = (part: number | null | undefined, whole: number | null | undefined) => (part == null || whole == null || whole <= 0 ? null : (part / whole) * 100);
 
 /** El EBITDA que informa un mercado incluye lo que rinden sus inversiones: va el resultado operativo. También si no hay EBITDA. */
-const profitKey = ({ latest }: Fundamentals, model: EquityModel): "ebitda" | "operatingResult" =>
+const profitKey = ({ latest }: CompanyAccounts, model: EquityModel): "ebitda" | "operatingResult" =>
   model === "mercado" || latest?.ebitda == null ? "operatingResult" : "ebitda";
 
-export function companyResults(data: Fundamentals, model: EquityModel): ResultRow[] {
+export function companyResults(data: CompanyAccounts, model: EquityModel): ResultRow[] {
   const { latest } = data;
   if (!latest) return [];
   const before = fundamentalYearBefore(data);
@@ -74,7 +74,7 @@ export function companyResults(data: Fundamentals, model: EquityModel): ResultRo
     ];
   } else {
     const profit = profitKey(data, model);
-    const margin = (p: FundamentalPoint | null) => share(p?.[profit], p?.revenue);
+    const margin = (p: AccountPoint | null) => share(p?.[profit], p?.revenue);
     rows = [
       flow("revenue"),
       flow(profit),
@@ -100,7 +100,7 @@ const MIN_BARS = 3;
  * Totales de 12 meses en cada cierre trimestral, para dibujar la evolución. Solo los de la base actual: antes de
  * cambiar de moneda funcional, los importes no se pueden comparar. Los que no llegan a tres puntos no van.
  */
-export function trailingSeries(data: Fundamentals, model: EquityModel): TrailingSeries[] {
+export function trailingSeries(data: CompanyAccounts, model: EquityModel): TrailingSeries[] {
   const points = data.points.filter((p) => p.base === data.latest?.base);
   const keys: FlowKey[] = model === "banco" ? ["netIncomeOwners"] : ["revenue", profitKey(data, model), "netIncomeOwners"];
   return keys.flatMap((key) => {

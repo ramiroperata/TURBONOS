@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { returnOnEquityPct } from "@/engine/equity/bankMetrics";
 import { bondYieldRange } from "@/engine/equity/bondYields";
+import type { AccountPoint } from "@/engine/equity/fundamentals";
 import { MULTIPLE_GAPS, type Multiple } from "@/engine/equity/multiples";
 import { formatMonthLabel, formatPct } from "@/lib/format";
 import { NO_DATA, moneyText, timesText } from "./companyFormat";
@@ -17,7 +18,11 @@ interface Item {
   hint?: string;
 }
 
-const SHORT_GAP: Partial<Record<keyof typeof MULTIPLE_GAPS, string>> = { perdida: "con pérdida", "ebitda-negativo": "EBITDA negativo", "sin-ebitda": "sin EBITDA" };
+/** La misma cuenta de la ficha de ONs: con EBITDA negativo no dice nada. */
+const netDebtToEbitda = (point: AccountPoint | null) =>
+  point === null || point.netDebt === null || point.ebitda === null || point.ebitda <= 0 ? null : point.netDebt / point.ebitda;
+
+const SHORT_GAP: Partial<Record<keyof typeof MULTIPLE_GAPS, string>> = { perdida: "con pérdida", "ebitda-negativo": "EBITDA negativo", "patrimonio-negativo": "patrimonio negativo", "sin-ebitda": "sin EBITDA" };
 
 function multipleItem(label: string, multiple: Multiple | undefined, decimals: number, hint: string): Item {
   if (!multiple) return { label, value: null, hint };
@@ -27,19 +32,19 @@ function multipleItem(label: string, multiple: Multiple | undefined, decimals: n
 
 /** Lo que hay que saber de la empresa de un vistazo. Cada número se abre más abajo, con su cuenta. */
 export function CompanySummary({ view, ccl }: { view: CompanyView; ccl: number | null }) {
-  const { company, structure, isCovered, model, bonds } = view;
+  const { company, structure, accounts, isCovered, isUs, model, bonds } = view;
   if (!isCovered || (company.status === "error" && !company.data)) return null;
   const { data } = company;
-  const base = structure?.base ?? "ARS";
+  const base = structure?.base ?? (isUs ? "USD" : "ARS");
   const cap = structure?.marketCap ?? null;
-  const roe = data?.fundamentals ? returnOnEquityPct(data.fundamentals) : null;
+  const roe = accounts ? returnOnEquityPct(accounts) : null;
   const range = bondYieldRange(bonds.rows, bonds.convention);
   const pct = (value: number | null | undefined, decimals = 1) => (value == null ? NO_DATA : formatPct(value, decimals));
 
   const capItem: Item = {
     label: "Valor de mercado",
     value: structure ? moneyText(cap, base) : null,
-    hint: cap === null ? undefined : base === "ARS" && ccl ? `${moneyText(cap / ccl, "USD")} al CCL` : "al CCL",
+    hint: cap === null ? undefined : base === "ARS" && ccl ? `${moneyText(cap / ccl, "USD")} al CCL` : isUs ? "precio de Nueva York" : "al CCL",
   };
   const roeItem: Item = { label: "ROE", value: data ? pct(roe) : null, hint: base === "ARS" ? "12 meses, real" : "12 meses, en dólares" };
   const pe = multipleItem("P/E", structure?.multiples.pe, 1, "resultado de 12 meses");
@@ -52,11 +57,13 @@ export function CompanySummary({ view, ccl }: { view: CompanyView; ccl: number |
   let items: Array<Item | null>;
   if (model === "banco") {
     const month = data?.bank?.latest;
-    items = [capItem, pb, pe, roeItem, { label: "Mora", value: data ? pct(month?.irregularPct) : null, hint: month ? `del banco, ${formatMonthLabel(month.month)}` : undefined }, onItem];
+    // La mora sale del BCRA: de un banco de afuera no hay.
+    const arrears: Item | null = isUs ? null : { label: "Mora", value: data ? pct(month?.irregularPct) : null, hint: month ? `del banco, ${formatMonthLabel(month.month)}` : undefined };
+    items = [capItem, pb, pe, roeItem, arrears, onItem];
   } else if (model === "mercado") {
     items = [capItem, pe, pb, roeItem];
   } else {
-    const leverage = data?.credit?.latest?.netDebtToEbitda ?? null;
+    const leverage = data?.us ? netDebtToEbitda(data.us.latest) : (data?.credit?.latest?.netDebtToEbitda ?? null);
     items = [
       capItem,
       pe,

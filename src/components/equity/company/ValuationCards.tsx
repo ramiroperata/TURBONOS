@@ -2,7 +2,8 @@
 
 import type { CapitalStructure } from "@/engine/equity/capitalStructure";
 import { MULTIPLE_GAPS, type Multiple } from "@/engine/equity/multiples";
-import { formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
+import type { UsAccounts } from "@/engine/equity/usAccounts";
+import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { NBSP } from "@/lib/macro/formatMacro";
 import { DataTable, Legend, MacroCard, MAIN_COLOR, REFERENCE_COLOR } from "../../macro/parts";
 import { HowItWorks } from "../../macro/TrendBlock";
@@ -12,22 +13,26 @@ import { SourceLink } from "./companyParts";
 
 interface ValuationProps {
   structure: CapitalStructure;
-  priceArs: number | null;
   ccl: number | null;
+  /** Solo de una empresa de EE.UU. */
+  us?: UsAccounts | null;
+  className?: string;
 }
 
 const unitOf = (s: CapitalStructure): AmountUnit =>
   amountUnit(s.base, s.ipcMonth, [s.marketCap, s.enterpriseValue, s.debt, s.multiples.pb.denominator, s.multiples.pe.denominator]);
 
 /** De cuándo son el precio y el balance: nunca es el mismo día. */
-function datesNote({ priceISO, closeISO, marketCap }: CapitalStructure, unit: AmountUnit): string {
-  const price = priceISO ? `Precio del ${formatDateAR(priceISO)}` : marketCap === null ? "Sin precio de la acción" : "Precio sin fecha";
+function datesNote({ priceISO, closeISO, marketCap, priceCurrency }: CapitalStructure, unit: AmountUnit): string {
+  const price = marketCap !== null && priceCurrency === "USD" ? "Último precio de Nueva York" : priceISO ? `Precio del ${formatDateAR(priceISO)}` : marketCap === null ? "Sin precio de la acción" : "Precio sin fecha";
   return `${price} y balance al ${formatDateAR(closeISO)}. En ${unit.label}.`;
 }
 
 /** Con el precio en pesos de hoy y el balance en otra moneda o de otro mes, hay que decir cómo se juntan. */
-const basisText = ({ base }: CapitalStructure) =>
-  base === "USD"
+const basisText = ({ base, priceCurrency }: CapitalStructure) =>
+  priceCurrency === "USD"
+    ? "El precio es el de la acción en Nueva York, no el del CEDEAR."
+    : base === "USD"
     ? "La empresa lleva sus cuentas en dólares: el valor de mercado pasa a dólares al CCL."
     : "El balance se lleva con el IPC a pesos del último mes publicado y el precio es el de hoy, en pesos.";
 
@@ -46,6 +51,7 @@ function ValueBar({ structure }: { structure: CapitalStructure }) {
   const { enterpriseValue: total, netDebt } = structure;
   if (total === null || total <= 0 || netDebt === null || netDebt <= 0) return null;
   const parts = SEGMENTS.map((s) => ({ ...s, pct: ((structure[s.key] ?? 0) / total) * 100 })).filter((p) => p.pct >= 0.5);
+  if (parts.length < 2) return null;
   return (
     <div className="mb-3">
       <Legend items={parts.map(({ label, color, pct }) => ({ label: `${label}: ${formatPct(pct, 0)}`, color, mark: "bar" }))} />
@@ -58,17 +64,18 @@ function ValueBar({ structure }: { structure: CapitalStructure }) {
   );
 }
 
-export function CompanyValueCard({ structure, priceArs, ccl, className }: ValuationProps & { className?: string }) {
-  const { base, sharesM, marketCap, debt, liquidity, minorityInterest, enterpriseValue, netDebt } = structure;
+export function CompanyValueCard({ structure, ccl, us, className }: ValuationProps) {
+  const { base, price: perShare, priceCurrency, preferredEquity, sharesM, marketCap, debt, liquidity, minorityInterest, enterpriseValue, netDebt } = structure;
   const unit = unitOf(structure);
   const shares = sharesM === null ? null : `${formatNumberAR(sharesM, sharesM >= 100 ? 0 : 1)} millones de acciones`;
-  const price = priceArs === null || shares === null ? null : `${priceText(priceArs, "ARS")} × ${shares}${base === "USD" && ccl ? `, al CCL de ${priceText(ccl, "ARS")}` : ""}`;
+  const price = perShare === null || shares === null ? null : `${formatMoney(perShare, priceCurrency)} × ${shares}${base === "USD" && priceCurrency === "ARS" && ccl ? `, al CCL de ${priceText(ccl, "ARS")}` : ""}`;
   const minus = (value: number | null) => (value === null ? NO_DATA : `-${unit.text(value)}`);
   const rows = [
     { key: "cap", label: "Valor de mercado", hint: price, text: unit.text(marketCap), strong: false },
-    { key: "deuda", label: "+ Deuda financiera", hint: "préstamos y ONs, corto y largo plazo", text: unit.text(debt), strong: false },
+    { key: "deuda", label: "+ Deuda financiera", hint: `préstamos y ${us ? "bonos" : "ONs"}, corto y largo plazo`, text: unit.text(debt), strong: false },
     { key: "caja", label: "− Caja e inversiones corrientes", hint: null, text: minus(liquidity), strong: false },
-    { key: "terceros", label: "+ Parte de los socios de las controladas", hint: "a valor de libros", text: unit.text(minorityInterest), strong: false },
+    ...(minorityInterest === 0 ? [] : [{ key: "terceros", label: "+ Parte de los socios de las controladas", hint: "a valor de libros", text: unit.text(minorityInterest), strong: false }]),
+    ...(preferredEquity ? [{ key: "preferidas", label: "+ Acciones preferidas", hint: "a valor de libros; cobran antes que la acción", text: unit.text(preferredEquity), strong: false }] : []),
     { key: "ev", label: "= Valor empresa", hint: base === "ARS" && enterpriseValue !== null && ccl ? `${moneyText(enterpriseValue / ccl, "USD")} al CCL` : null, text: unit.text(enterpriseValue), strong: true },
   ];
   return (
@@ -96,6 +103,8 @@ export function CompanyValueCard({ structure, priceArs, ccl, className }: Valuat
       <HowItWorks>
         {enterpriseValue !== null && netDebt !== null && netDebt < 0 && "Tiene más caja que deuda: por eso el valor empresa es menor que el de mercado. "}
         {basisText(structure)}
+        {us?.sharesBasis === "promedio" && " La cantidad de acciones es el promedio del último trimestre: la empresa la publica abierta por clase."}
+        {us?.longInvestments ? ` No descuenta ${moneyText(us.longInvestments, "USD")} de inversiones a más de un año.` : ""}
       </HowItWorks>
     </MacroCard>
   );
@@ -105,10 +114,14 @@ export function CompanyValueCard({ structure, priceArs, ccl, className }: Valuat
 // Múltiplos
 // ---------------------------------------------------------------------------
 
+/** De dónde sale el EBITDA. Las que no publican un resultado operativo lo aclaran en su nota. */
+const ebitdaText = (us: UsAccounts | null | undefined) =>
+  !us ? "EBITDA: el que informa la empresa. " : us.latest?.operatingResult == null ? "" : "EBITDA: resultado operativo más depreciación y amortización. ";
+
 /** El signo va pegado al segundo número: si no entran en un renglón, se corta antes. */
 const over = (top: string, bottom: string) => `${top} ÷${NBSP}${bottom}`;
 
-export function MultiplesCard({ structure, isFinancial, ccl, className }: { structure: CapitalStructure; isFinancial: boolean; ccl: number | null; className?: string }) {
+export function MultiplesCard({ structure, isFinancial, ccl, us, className }: ValuationProps & { isFinancial: boolean }) {
   const { multiples, filingUrl, closeISO, marketCap, sharesM, base } = structure;
   const { pe, pb, evEbitda, earningsYieldPct } = multiples;
   const unit = unitOf(structure);
@@ -156,7 +169,8 @@ export function MultiplesCard({ structure, isFinancial, ccl, className }: { stru
         ]}
       />
       <HowItWorks>
-        {isFinancial ? `${basisText(structure)} ` : "EBITDA: el que informa la empresa. El valor empresa no descuenta lo que valen sus participaciones en empresas que no controla. "}
+        {us?.notes.map((note) => `${note} `)}
+        {isFinancial ? `${basisText(structure)} ` : `${ebitdaText(us)}El valor empresa no descuenta lo que valen sus participaciones en empresas que no controla. `}
         <SourceLink href={filingUrl}>Balance al {formatDateAR(closeISO)}</SourceLink>
       </HowItWorks>
     </MacroCard>

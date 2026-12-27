@@ -3,14 +3,14 @@
 import { useState } from "react";
 import type { ResultChange, ResultRow } from "@/engine/equity/companyResults";
 import { companyResults, trailingSeries } from "@/engine/equity/companyResults";
-import { fundamentalYearBefore, type FlowKey, type Fundamentals } from "@/engine/equity/fundamentals";
+import { fundamentalYearBefore, type CompanyAccounts, type FlowKey } from "@/engine/equity/fundamentals";
 import { yearBefore } from "@/engine/issuerCredit";
-import { formatDateAR, formatMonthLabel, formatNumberAR, formatPct } from "@/lib/format";
+import { formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
 import type { EquityModel } from "@/types/equityData";
 import { AfterPaint } from "../../AfterPaint";
 import { DataTable, MacroCard, MAIN_COLOR, Segmented, SignedNumber } from "../../macro/parts";
 import { HowItWorks, plainTick, TrendBlock } from "../../macro/TrendBlock";
-import { amountUnit, monthYear, NO_DATA, timesText, type AmountUnit } from "./companyFormat";
+import { amountUnit, closeMonthText, monthYear, NO_DATA, timesText, type AmountUnit } from "./companyFormat";
 import { SourceLink } from "./companyParts";
 
 function ChangeText({ change }: { change: ResultChange }) {
@@ -24,7 +24,7 @@ const valueText = (value: number | null, { unit }: ResultRow, amounts: AmountUni
   value === null ? NO_DATA : unit === "amount" ? amounts.text(value) : unit === "times" ? timesText(value) : formatPct(value, 1);
 
 /** Los totales de 12 meses en cada trimestre: se ve si la empresa crece sin el salto de cada estación. */
-function Evolution({ data, model, ipcMonth }: { data: Fundamentals; model: EquityModel; ipcMonth: string | null }) {
+function Evolution({ data, model, ipcMonth }: { data: CompanyAccounts; model: EquityModel; ipcMonth: string | null }) {
   const [chosen, setChosen] = useState<FlowKey | null>(null);
   const series = trailingSeries(data, model);
   const shown = series.find((s) => s.key === chosen) ?? series[0];
@@ -47,8 +47,8 @@ function Evolution({ data, model, ipcMonth }: { data: Fundamentals; model: Equit
         rows={shown.points.map((p) => ({ date: p.closeISO, values: { valor: p.value === null ? null : unit.scale(p.value) } }))}
         series={[{ key: "valor", label: shown.label, color: MAIN_COLOR, mark: "bar" }]}
         frequency="M"
-        dateLabel={(date) => formatMonthLabel(date.slice(0, 7))}
-        dateTick={(date) => formatMonthLabel(date.slice(0, 7))}
+        dateLabel={closeMonthText}
+        dateTick={closeMonthText}
         summary={`${shown.label} de los últimos 12 meses en cada cierre trimestral, en ${unit.label}.`}
         caption={`${shown.label} de 12 meses, en ${unit.label}`}
         format={(v) => formatNumberAR(v, Math.abs(v) >= 1000 ? 0 : 1)}
@@ -62,14 +62,13 @@ function Evolution({ data, model, ipcMonth }: { data: Fundamentals; model: Equit
 
 const SHORT: Record<FlowKey, string> = { revenue: "Ventas", ebitda: "EBITDA", operatingResult: "Operativo", netIncomeOwners: "Resultado", operatingCashFlow: "Flujo" };
 
-export function ResultsCard({ data, model, className }: { data: Fundamentals; model: EquityModel; className?: string }) {
+export function ResultsCard({ data, model, className }: { data: CompanyAccounts; model: EquityModel; className?: string }) {
   const { latest } = data;
   if (!latest) return null;
   const rows = companyResults(data, model);
   const ipcMonth = latest.base === "ARS" ? data.ipcMonth : null;
   const unit = amountUnit(latest.base, ipcMonth, rows.flatMap((r) => (r.unit === "amount" ? [r.now, r.before] : [])));
   const before = fundamentalYearBefore(data);
-  const monthOf = (iso: string) => formatMonthLabel(iso.slice(0, 7));
   return (
     <MacroCard
       id="ficha-resultados"
@@ -92,8 +91,8 @@ export function ResultsCard({ data, model, className }: { data: Fundamentals; mo
             rowKey={(r) => r.key}
             columns={[
               { key: "renglon", header: "12 meses a", align: "left", cell: (r) => r.label },
-              { key: "ahora", header: monthOf(latest.closeISO), className: "whitespace-nowrap", cell: (r) => <span className="font-semibold">{valueText(r.now, r, unit)}</span> },
-              { key: "antes", header: monthOf(before?.closeISO ?? yearBefore(latest.closeISO)), className: "whitespace-nowrap", cell: (r) => valueText(r.before, r, unit) },
+              { key: "ahora", header: closeMonthText(latest.closeISO), className: "whitespace-nowrap", cell: (r) => <span className="font-semibold">{valueText(r.now, r, unit)}</span> },
+              { key: "antes", header: closeMonthText(before?.closeISO ?? yearBefore(latest.closeISO)), className: "whitespace-nowrap", cell: (r) => valueText(r.before, r, unit) },
               { key: "cambio", header: "Variación", cell: (r) => <ChangeText change={r.change} /> },
             ]}
           />
@@ -103,9 +102,9 @@ export function ResultsCard({ data, model, className }: { data: Fundamentals; mo
               : ""}
             {model === "inmobiliaria" && "El EBITDA y el resultado incluyen el cambio de valor de campos e inmuebles, que no es caja. "}
             {model === "banco"
-              ? "ROE y ROA son de la sociedad que cotiza, sobre el patrimonio y el activo promedio de los 12 meses, en pesos del mismo mes: son reales."
+              ? "ROE y ROA son de la sociedad que cotiza, sobre el patrimonio y el activo promedio de los 12 meses."
               : "Cada total suma los últimos cuatro trimestres. ROE: resultado de los accionistas sobre su patrimonio promedio."}
-            {ipcMonth ? ` Todo está llevado con el IPC a pesos de ${monthYear(ipcMonth)}.` : ""}
+            {ipcMonth ? ` Todo está llevado con el IPC a pesos de ${monthYear(ipcMonth)}: son números reales.` : ""}
           </HowItWorks>
         </div>
         <AfterPaint fallback={<div className="min-h-72" />}>

@@ -1,8 +1,8 @@
+import { daysBetween } from "@/engine/calendar/dates";
 import {
   buildIssuerCredit,
   isInflationAdjusted,
   trailingTwelveMonths,
-  yearBefore,
   type CreditIssuer,
   type IssuerFiling,
 } from "@/engine/issuerCredit";
@@ -46,33 +46,49 @@ export interface EquityFiling {
 /** ARS: pesos del mes `ipcMonth`. USD: dólares. */
 export type FundamentalBase = "ARS" | "USD";
 
-/** Importes en millones, en la base de la empresa. Los resultados son de los últimos 12 meses. */
-export interface FundamentalPoint {
+/**
+ * Un cierre, venga de la CNV o de la SEC. Importes en millones, en la base de la empresa. Los resultados son de los
+ * últimos 12 meses.
+ */
+export interface AccountPoint {
   closeISO: string;
   base: FundamentalBase;
-  filing: IssuerFiling;
-  /** Capital en circulación, en millones de pesos de valor nominal. */
-  capital: number | null;
+  filing: { url: string };
   revenue: number | null;
   operatingResult: number | null;
   ebitda: number | null;
   netIncome: number | null;
   netIncomeOwners: number | null;
   operatingCashFlow: number | null;
-  assets: number;
-  equity: number;
+  assets: number | null;
+  equity: number | null;
   minorityInterest: number | null;
+  /** Acciones preferidas. Solo en empresas de EE.UU. */
+  preferredEquity?: number | null;
   equityOwners: number | null;
   debt: number | null;
   liquidity: number | null;
   netDebt: number | null;
 }
 
-export interface Fundamentals {
-  issuer: CreditIssuer;
-  /** Mes del IPC al que está llevado todo lo que va en pesos (YYYY-MM). */
+export interface FundamentalPoint extends AccountPoint {
+  filing: IssuerFiling;
+  /** Capital en circulación, en millones de pesos de valor nominal. */
+  capital: number | null;
+}
+
+/** Los balances de una empresa: lo que necesitan las cuentas y las pantallas, sin importar quién los publica. */
+export interface CompanyAccounts {
+  issuer: Pick<CreditIssuer, "name" | "isBank">;
+  /** Mes del IPC al que está llevado todo lo que va en pesos (YYYY-MM). Vacío si todo está en dólares. */
   ipcMonth: string;
   /** Del más viejo al más nuevo. */
+  points: AccountPoint[];
+  latest: AccountPoint | null;
+}
+
+export interface Fundamentals extends CompanyAccounts {
+  issuer: CreditIssuer;
   points: FundamentalPoint[];
   latest: FundamentalPoint | null;
 }
@@ -129,9 +145,12 @@ export function buildFundamentals(
 /** Los renglones de 12 meses que se comparan contra un año antes. */
 export type FlowKey = "revenue" | "ebitda" | "operatingResult" | "netIncomeOwners" | "operatingCashFlow";
 
+/** Un ejercicio de 52 o 53 semanas no cierra siempre el mismo día. */
+const CLOSE_TOLERANCE_DAYS = 10;
+
 /** El mismo cierre del año anterior; null si no está o si la empresa cambió de base. */
-export function fundamentalYearBefore({ points, latest }: Fundamentals): FundamentalPoint | null {
-  const before = latest && points.find((p) => p.closeISO === yearBefore(latest.closeISO));
+export function fundamentalYearBefore({ points, latest }: CompanyAccounts): AccountPoint | null {
+  const before = latest && points.find((p) => Math.abs(daysBetween(p.closeISO, latest.closeISO) - 365) <= CLOSE_TOLERANCE_DAYS);
   return before && before.base === latest.base ? before : null;
 }
 
@@ -139,7 +158,7 @@ export function fundamentalYearBefore({ points, latest }: Fundamentals): Fundame
  * Crecimiento interanual, en %, de un resultado de 12 meses. En las que ajustan por inflación es real y en las
  * demás es en dólares: nunca es nominal en pesos. null si alguno de los dos no es positivo.
  */
-export function yearGrowthPct(data: Fundamentals, key: FlowKey): number | null {
+export function yearGrowthPct(data: CompanyAccounts, key: FlowKey): number | null {
   const now = data.latest?.[key] ?? null;
   const before = fundamentalYearBefore(data)?.[key] ?? null;
   return now === null || before === null || before <= 0 || now <= 0 ? null : (now / before - 1) * 100;
