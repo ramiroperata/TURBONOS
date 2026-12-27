@@ -4,10 +4,12 @@ import { shiftMonth } from "@/engine/macro/months";
 import { oneYearBefore } from "@/engine/macro/points";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
 import { averageMiss, readSurprises } from "@/engine/macro/surprise";
+import { runMacroShock, type HoldingMove, type StressBetas } from "@/engine/portfolio/stress";
 import { atPutHorizon } from "@/engine/putHorizon";
 import { isArgTradingDay } from "@/lib/calendarAR";
 import type { MacroPoint } from "@/types/macro";
-import type { BondValuation, PortfolioHoldingValuation } from "@/types/turbonos";
+import type { HoldingClass, PortfolioBook } from "@/types/portfolio";
+import type { BondValuation } from "@/types/turbonos";
 
 /**
  * Del dato a los bonos: cuánto gana o pierde cada uno si la inflación, el dólar, la tasa en pesos o
@@ -208,9 +210,14 @@ export function buildBondImpact(input: {
 }
 
 export interface HoldingImpact extends Impact {
-  ticker: string;
+  key: string;
+  symbol: string;
+  name: string;
+  holdingClass: HoldingClass;
   /** Valor de hoy en la moneda elegida. */
   value: number;
+  /** El movimiento supone una beta de 1, porque no hay historia para medirla. */
+  assumedBeta: boolean;
 }
 
 export interface PortfolioImpact {
@@ -220,54 +227,67 @@ export interface PortfolioImpact {
   /** Plata ganada o perdida, no %. */
   byFactor: Record<ImpactFactor, number>;
   total: number;
-  /** Tenencias que no se pudieron medir porque el bono no tiene precio. */
-  unpriced: string[];
+  /** Tenencias que no se pudieron medir, casi siempre porque no tienen precio. */
+  unmeasured: string[];
+  /** Caja en negativo, en la moneda elegida: es una deuda, casi siempre por depósitos sin cargar, y no entra en la cuenta. 0 si no hay. */
+  negativeCash: number;
+  /** Se pidió en dólares y no hay MEP para convertir. */
+  missingMep: boolean;
 }
 
-/** Lo mismo sobre la cartera: cuánta plata se gana o se pierde. null si no hay tenencias. */
+/**
+ * Lo mismo sobre toda la cartera: cuánta plata se gana o se pierde. Los bonos se mueven como en la tabla de
+ * arriba; las acciones, los CEDEARs, los fondos y el efectivo, con las reglas de `portfolio/stress.ts`.
+ * null si no hay tenencias.
+ */
 export function buildPortfolioImpact(input: {
-  holdings: ReadonlyArray<Pick<PortfolioHoldingValuation, "position" | "marketValueArs" | "marketValueUsd">>;
+  book: PortfolioBook;
   valuations: readonly BondValuation[];
+  betas: StressBetas;
   shock: MacroShock;
   ctx: ShockContext;
   currency: ImpactCurrency;
 }): PortfolioImpact | null {
-  const measure = createMeasure(input.shock, input.ctx, input.currency);
-  const byTicker = new Map(input.valuations.map((v) => [v.bond.ticker, v]));
-  // Un bono comprado en pesos y en dólares son dos tenencias: acá se suman.
-  const valueByTicker = new Map<string, number>();
-  for (const h of input.holdings) {
-    const value = input.currency === "USD" ? h.marketValueUsd : h.marketValueArs;
-    if (value === null) continue;
-    valueByTicker.set(h.position.ticker, (valueByTicker.get(h.position.ticker) ?? 0) + Math.max(value, 0));
-  }
-  if (valueByTicker.size === 0) return null;
+  const { book, valuations, betas, shock, ctx, currency } = input;
+  if (book.holdings.length === 0) return null;
+  const { mep } = book.fx;
+  const missingMep = currency === "USD" && mep === null;
+  const run = (part: MacroShock) => runMacroShock(book, valuations, ctx, betas, part).moves;
+  const parts = IMPACT_FACTORS.map((factor) => [factor, new Map(run(only(shock, factor)).map((m) => [m.key, m]))] as const);
+  const pnl = (m: HoldingMove | undefined) => (currency === "USD" ? m?.pnlUsd : m?.pnlArs) ?? 0;
 
-  const unpriced: string[] = [];
-  const holdings: HoldingImpact[] = [];
-  for (const [ticker, value] of valueByTicker) {
-    const v = byTicker.get(ticker);
-    const pct = v && value > 0 ? measure(v) : null;
-    if (!pct) {
-      unpriced.push(ticker);
+  const unmeasured = new Set(book.holdings.filter((h) => h.holdingClass !== "cash" && h.quantity > 0 && !(h.valueArs > 0)).map((h) => h.symbol));
+  // Un bono comprado en pesos y en dólares son dos tenencias: acá se suman.
+  const merged = new Map<string, HoldingImpact>();
+  for (const m of missingMep ? [] : run(shock)) {
+    if (m.move === null) {
+      unmeasured.add(m.symbol);
       continue;
     }
-    const money = (x: number) => (value * x) / 100;
-    holdings.push({
-      ticker,
-      value,
-      byFactor: Object.fromEntries(IMPACT_FACTORS.map((f) => [f, money(pct.byFactor[f])])) as Record<ImpactFactor, number>,
-      total: money(pct.total),
+    const key = m.holdingClass === "cash" ? m.key : `${m.holdingClass}:${m.symbol}`;
+    const before = merged.get(key);
+    merged.set(key, {
+      key,
+      symbol: m.symbol,
+      name: m.name,
+      holdingClass: m.holdingClass,
+      value: (before?.value ?? 0) + (currency === "USD" ? m.valueArs / mep! : m.valueArs),
+      assumedBeta: (before?.assumedBeta ?? false) || m.assumedBeta,
+      byFactor: Object.fromEntries(parts.map(([f, moves]) => [f, (before?.byFactor[f] ?? 0) + pnl(moves.get(m.key))])) as Record<ImpactFactor, number>,
+      total: (before?.total ?? 0) + pnl(m),
     });
   }
-  holdings.sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+  const negativeCashArs = book.holdings.reduce((s, h) => s + (h.holdingClass === "cash" ? Math.min(h.valueArs, 0) : 0), 0);
+  const holdings = [...merged.values()].sort((a, b) => Math.abs(b.total) - Math.abs(a.total) || b.value - a.value);
   const sum = (pick: (h: HoldingImpact) => number) => holdings.reduce((acc, h) => acc + pick(h), 0);
   return {
     holdings,
     value: sum((h) => h.value),
     byFactor: Object.fromEntries(IMPACT_FACTORS.map((f) => [f, sum((h) => h.byFactor[f])])) as Record<ImpactFactor, number>,
     total: sum((h) => h.total),
-    unpriced,
+    unmeasured: [...unmeasured],
+    negativeCash: missingMep ? 0 : negativeCashArs / (currency === "USD" ? mep! : 1),
+    missingMep,
   };
 }
 
