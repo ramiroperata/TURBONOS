@@ -775,6 +775,8 @@ export interface SensitivityRow {
   yieldTeaPct: number;
   exactPrice: number;
   approxPrice: number;
+  /** Cambio de precio según la duration: −duration modificada × cambio de TEA, en %. */
+  approxPricePct: number;
   convexityDiff: number;
   pnlPosition: number;
   pnlPct: number;
@@ -1521,6 +1523,8 @@ export interface CorporateBondRow {
   /** Peor rendimiento contando rescates; null sin precio o con la cláusula sin verificar. */
   yieldToWorst: YieldToWorst | null;
   modifiedDuration: number | null;
+  /** Cambio de precio, en %, si la TIR (en la convención elegida) sube 100 pb. */
+  rateRisePct: number | null;
   /** G-spread: TIR menos el Treasury interpolado a la vida promedio, en pb. */
   spreadOverUstBps: number | null;
   /** Motivo por el que el precio no es un punto medio con puntas activas; null si lo es. */

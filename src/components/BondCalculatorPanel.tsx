@@ -1281,14 +1281,17 @@ function BondCalculatorInner({
               layout === "page" ? "lg:col-span-6" : ""
             }`}
           >
-            <table className="w-full border-collapse text-right text-xs font-mono tabular-nums">
+            <table className="w-full border-collapse text-right text-xs font-mono tabular-nums max-sm:[&_:is(td,th)]:px-1">
               <thead>
                 <tr className="border-b border-[var(--border-hairline)] text-[0.625rem] font-sans font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   {sensitivityMode === "yield" ? (
                     <>
                       <th className="py-1.5 px-2 text-left">{snapshot.yieldLabel}</th>
                       <th className="py-1.5 px-2">Precio</th>
-                      <th className="py-1.5 px-2">Según aprox.</th>
+                      <th className="py-1.5 px-2">Δ %</th>
+                      <th className="py-1.5 px-2" title="Precio y cambio con la fórmula −duration modificada × cambio de tasa">
+                        Según duration
+                      </th>
                       <th className="py-1.5 px-2">
                         Resultado s/ {formatCompactNominal(snapshot.nominalVN)}
                       </th>
@@ -1324,13 +1327,12 @@ function BondCalculatorInner({
                         <td className="py-1.5 px-2 font-bold text-[var(--ink-primary)]">
                           {formatNumberAR(row.exactPrice, 2)}
                         </td>
+                        <td className="py-1.5 px-2 text-[var(--ink-secondary)]">
+                          {row.isBase ? "0,00%" : formatPct(row.deltaPricePct, 2, true)}
+                        </td>
                         <td className="py-1.5 px-2 text-[var(--ink-muted)]">
-                          {formatNumberAR(row.approxPrice, 2)}
-                          {!row.isBase && Math.abs(row.convexityDiff) >= 0.01 && (
-                            <span className="ml-1 text-[0.625rem] text-[var(--ink-muted)]">
-                              ({formatNumberAR(row.convexityDiff, 2)})
-                            </span>
-                          )}
+                          <span className="hidden sm:inline">{formatNumberAR(row.approxPrice, 2)} · </span>
+                          {formatPct(row.approxPricePct, 2, true)}
                         </td>
                         <td
                           className={`py-1.5 px-2 font-bold ${

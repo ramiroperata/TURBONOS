@@ -7,6 +7,7 @@ import { ArsMetricToggle } from "./ArsMetricToggle";
 import {
   ARS_METRICS,
   ARS_METRIC_LABEL,
+  arsRiseUnit,
   displayYieldForBond,
   historyDisplayForType,
   teaToUnit,
@@ -34,6 +35,7 @@ import type {
 import { CorporateBondsPanel, type CorporateView } from "./CorporateBondsPanel";
 import { CostProfileSelector } from "./CostProfileSelector";
 import { oneWayCostBps } from "@/engine/executionEngine";
+import { fixedRateRisePct } from "@/engine/bondShocks";
 import { atPutHorizon, putHorizonNote } from "@/engine/putHorizon";
 import {
   formatCompactVolume,
@@ -696,6 +698,12 @@ export function FamilyMonitorView({
                       <th className="px-1.5 py-2 text-right" title="Tasa implícita hasta el próximo vencimiento, en TEM">
                         Entre vtos (TEM)
                       </th>
+                      <th
+                        className="px-1.5 py-2 text-right"
+                        title={`Cambio de precio si la ${ARS_METRIC_LABEL[arsRiseUnit(arsYieldMetric)]} sube 100 pb. Es el cálculo exacto, no la aproximación por duration`}
+                      >
+                        +100 pb
+                      </th>
                     </>
                   )}
                   {family === "CER" && (
@@ -849,7 +857,7 @@ export function FamilyMonitorView({
                           : "—"}
                       </td>
                       <td className="px-2 py-2 text-right">
-                        <div className="relative ml-auto w-20 overflow-hidden rounded bg-[var(--surface-muted)] px-1.5 py-0.5">
+                        <div className={`relative ml-auto ${family === "FIXED" ? "w-16" : "w-20"} overflow-hidden rounded bg-[var(--surface-muted)] px-1.5 py-0.5`}>
                           <div
                             className="absolute inset-y-0 left-0 bg-sky-200/75"
                             style={{ width: `${barW}%` }}
@@ -876,6 +884,16 @@ export function FamilyMonitorView({
                             {m?.forwardToNextPct != null
                               ? formatPct(m.forwardToNextPct, 2)
                               : "—"}
+                          </td>
+                          <td
+                            className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]"
+                            title={
+                              v.putHorizon
+                                ? "Cuenta el valor del put: si suben todas las tasas, la opción también cambia de precio. La calculadora, medida al put, no lo cuenta"
+                                : undefined
+                            }
+                          >
+                            {formatPct(fixedRateRisePct(v, arsYieldMetric), 2, true)}
                           </td>
                         </>
                       )}

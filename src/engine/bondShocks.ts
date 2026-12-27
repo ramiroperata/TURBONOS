@@ -4,7 +4,8 @@ import { a3500AnchorDate, ipcForMonth, projectA3500Fixing, tamarTnaToTea, valuat
 import { dualTimeValuePV } from "@/engine/optionMath";
 import { putBondShockReturn } from "@/engine/putHorizon";
 import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
-import type { BondValuation, ProjectedCashFlow, RemDefaults, ScenarioAssumptions } from "@/types/turbonos";
+import { arsRiseUnit, TABLE_RATE_RISE_BPS, teaAfterRise } from "@/engine/yieldDisplay";
+import type { ArsYieldMetric, BondValuation, ProjectedCashFlow, RemDefaults, ScenarioAssumptions } from "@/types/turbonos";
 
 /**
  * Cuánto cambia el valor de un bono si se mueve un dato o una tasa. Lo usan el estrés de Cartera y
@@ -55,6 +56,13 @@ export function repriceYieldDeltaPct(v: BondValuation, deltaBps: number): number
   // Fallback lineal por duración
   const md = v.modifiedDuration ?? 0;
   return Math.max(-0.9, -md * (deltaBps / 10_000));
+}
+
+/** Cambio de precio, en %, de un bono a tasa fija si la tasa que se muestra sube 100 pb. null sin precio o sin tasa. */
+export function fixedRateRisePct(v: BondValuation, metric: ArsYieldMetric): number | null {
+  if (v.bond.type !== "FIXED" || v.marketPrice === null || !(v.marketPrice > 0) || v.impliedTEA === null) return null;
+  const tea = teaAfterRise(v.impliedTEA, TABLE_RATE_RISE_BPS, arsRiseUnit(metric));
+  return repriceYieldDeltaPct(v, (tea - v.impliedTEA) * 100) * 100;
 }
 
 /** Lo necesario para volver a proyectar los flujos con otra TAMAR. */
