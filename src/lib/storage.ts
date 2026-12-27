@@ -65,9 +65,9 @@ const PORTFOLIO_KEY = "turbonos:v1:portfolio";
 const PORTFOLIO_TRADES_KEY = "turbonos:v2:portfolio_trades";
 /** Lo que suma la Cartera completa (activos, benchmarks, escenarios): ver `src/lib/portfolio/`. */
 export const PORTFOLIO_EXTRA_PREFIX = "turbonos:v1:portfolio_";
-/** Preferencias de Cartera (benchmarks, escenarios, alias y splits). No llevan tenencias: esas van en IndexedDB. */
+/** Preferencias de Cartera (benchmarks, escenarios, alias, splits y objetivos). No llevan tenencias: esas van en IndexedDB. */
 export const PORTFOLIO_PREF_PREFIX = "turbonos:v2:portfolio_pref_";
-export const PORTFOLIO_PREFS = ["benchmarks", "scenarios", "aliases", "splits"] as const;
+export const PORTFOLIO_PREFS = ["benchmarks", "scenarios", "aliases", "splits", "targets"] as const;
 export type PortfolioPref = (typeof PORTFOLIO_PREFS)[number];
 const PRIMARY_CONFIG_KEY = "turbonos:v1:primary_config";
 const SYNTHETICS_OVERRIDES_KEY = "turbonos:v1:synthetics_rofex_overrides";

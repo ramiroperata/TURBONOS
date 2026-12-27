@@ -21,6 +21,7 @@ import { groupMember, linksBetween, OWNERSHIP_AS_OF } from "@/lib/portfolio/owne
 import type { BookHolding } from "@/types/portfolio";
 import type { PortfolioTabProps } from "./context";
 import { SplitNotice } from "./OverviewTab";
+import { TargetsCard } from "./TargetsCard";
 import { Card, EmptyChart, Figures, MAIN_COLOR, Segmented } from "./ui";
 
 const CUTS: ReadonlyArray<{ value: AllocationCut; label: string; note: string }> = [
@@ -370,6 +371,15 @@ export function AllocationTab({
         </Card>
         <ConcentrationCard data={concentrated} />
       </div>
+      <TargetsCard
+        key={cut}
+        bars={bars}
+        cut={cut}
+        cutLabel={active.label}
+        mep={book.fx.mep}
+        hasUnpriced={unpriced.length > 0 || book.withoutFx.length > 0}
+        hasNegativeCash={holdings.some((h) => h.valueArs < 0)}
+      />
       {cross.rows.length > 1 && cross.columns.length > 1 && <CrossCard table={cross} />}
     </div>
   );

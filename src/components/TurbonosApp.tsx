@@ -69,6 +69,7 @@ import { useScenarioPipeline } from "@/lib/useScenarioPipeline";
 import { getLatestSessionISO, getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
 import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
+import { provincialBondsWithSchedule } from "@/lib/provincialBonds";
 import { CORPORATE_SUBTYPE, corporateBondsWithSchedule, isCorporateMatured, listRetiredCorporates } from "@/lib/corporateBonds";
 import outstandingUsdData from "@/data/outstanding_usd.json";
 import rofexDefaultsData from "@/data/rofex_defaults.json";
@@ -244,6 +245,8 @@ const ROFEX_FALLBACK: RofexApiResponse = {
 const PROVINCIALES_CATALOG = provincialesCatalogData as ProvincialBondItem[];
 const CORPORATE_BONDS_FILE = corporateBondsCatalogData as CorporateBondsFile;
 const CORPORATE_BONDS_CATALOG = CORPORATE_BONDS_FILE.bonds;
+/** Provinciales con los flujos del documento de emisión: los únicos con TIR y los que se cargan en Cartera como bonos. */
+const PROVINCIAL_PORTFOLIO_CATALOG = provincialBondsWithSchedule(PROVINCIALES_CATALOG);
 /** ONs con cronograma verificado: las únicas que se pueden cargar en Cartera. */
 const CORPORATE_PORTFOLIO_CATALOG = corporateBondsWithSchedule(CORPORATE_BONDS_CATALOG);
 
@@ -1222,13 +1225,32 @@ export function TurbonosApp({
     [valuationDateISO]
   );
 
-  // Cartera suma las ONs a los soberanos; el resto de las vistas sigue con su propio catálogo.
+  const provincialValuations = useMemo(
+    () =>
+      valuateCatalog({
+        catalog: PROVINCIAL_PORTFOLIO_CATALOG,
+        rem: effectiveRem,
+        globalScenario: deferredGlobalScenario,
+        overridesByTicker: {},
+        quotes,
+        priceMode: "mid",
+        valuationDateISO,
+        usdPriceBasis,
+        discountCurve: discountTermStructure,
+        marketSession,
+      }),
+    [effectiveRem, deferredGlobalScenario, quotes, valuationDateISO, usdPriceBasis, discountTermStructure, marketSession]
+  );
+  const detailCatalog = useMemo(() => [...catalog, ...PROVINCIAL_PORTFOLIO_CATALOG], [catalog]);
+  const detailValuations = useMemo(() => [...valuations, ...provincialValuations], [valuations, provincialValuations]);
+
+  // Cartera suma las ONs y los provinciales con flujos a los soberanos; el resto de las vistas sigue con su propio catálogo.
   const portfolioUniverse = useMemo(() => {
     return {
-      catalog: [...catalog, ...CORPORATE_PORTFOLIO_CATALOG],
+      catalog: [...detailCatalog, ...CORPORATE_PORTFOLIO_CATALOG],
       quotes: { ...quotes, ...corpQuotes },
       valuations: [
-        ...valuations,
+        ...detailValuations,
         ...valuateCatalog({
           catalog: CORPORATE_PORTFOLIO_CATALOG,
           rem: effectiveRem,
@@ -1244,10 +1266,10 @@ export function TurbonosApp({
       ],
     };
   }, [
-    catalog,
+    detailCatalog,
     corpQuotes,
     quotes,
-    valuations,
+    detailValuations,
     effectiveRem,
     deferredGlobalScenario,
     valuationDateISO,
@@ -2275,6 +2297,7 @@ export function TurbonosApp({
               analytics={analytics}
               quotes={quotes}
               provinciales={PROVINCIALES_CATALOG}
+              provincialValuations={provincialValuations}
               usdPriceBasis={usdPriceBasis}
               usdYieldConvention={usdYieldConvention}
               arsYieldMetric={arsYieldMetric}
@@ -2314,8 +2337,8 @@ export function TurbonosApp({
       {/* Paneles laterales: detalle de un bono, de una ON y ficha del emisor */}
       <DetailDrawers
         detail={detail}
-        catalog={catalog}
-        valuations={valuations}
+        catalog={detailCatalog}
+        valuations={detailValuations}
         rem={effectiveRem}
         globalScenario={globalScenario}
         overridesByTicker={overridesByTicker}

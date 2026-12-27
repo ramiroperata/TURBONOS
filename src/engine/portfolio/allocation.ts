@@ -3,6 +3,7 @@
  * el valor de la cartera.
  */
 import { addMonths, format, parseISO } from "date-fns";
+import { PROVINCIAL_SUBTYPE } from "@/lib/provincialBonds";
 import type { AssetInfo, IssuerInfo, ProvincialInfo } from "@/lib/portfolio/assetInfo";
 import type { AssetClass, BookHolding } from "@/types/portfolio";
 import type { BondCatalogItem } from "@/types/turbonos";
@@ -16,7 +17,7 @@ export const NO_MATURITY = "Sin vencimiento";
 export interface AllocationReference {
   todayISO: string;
   /** Bonos y ONs por ticker en pesos. */
-  bonds: ReadonlyMap<string, Pick<BondCatalogItem, "type" | "law">>;
+  bonds: ReadonlyMap<string, Pick<BondCatalogItem, "type" | "law" | "subType">>;
   assets: (assetClass: AssetClass, symbol: string) => AssetInfo | null;
   corporates: (ticker: string) => IssuerInfo | null;
   provincials: (symbol: string) => ProvincialInfo | null;
@@ -41,6 +42,7 @@ const CREDIT = {
   cash: "Efectivo",
 } as const;
 
+export const CREDIT_LABELS: readonly string[] = Object.values(CREDIT);
 export const TREASURY_USD_CREDIT: ReadonlySet<string> = new Set([CREDIT.localLaw, CREDIT.nyLaw]);
 
 const RISK_CURRENCY = {
@@ -55,6 +57,8 @@ const RISK_CURRENCY = {
   cash: "Pesos en efectivo y mercado de dinero",
   funds: "Fondos, sin dato de qué tienen",
 } as const;
+
+export const RISK_CURRENCY_LABELS: readonly string[] = Object.values(RISK_CURRENCY);
 
 const BOND_CURRENCY: Record<BondCatalogItem["type"], string> = {
   FIXED: RISK_CURRENCY.fixed,
@@ -81,7 +85,7 @@ const MATURITY_STEPS: ReadonlyArray<{ months: number; label: string }> = [
   { months: 120, label: "5 a 10 años" },
 ];
 const LONGEST = "Más de 10 años";
-const MATURITY_ORDER = [...MATURITY_STEPS.map((s) => s.label), LONGEST, NO_MATURITY];
+export const MATURITY_ORDER: readonly string[] = [...MATURITY_STEPS.map((s) => s.label), LONGEST, NO_MATURITY];
 
 export function maturityBucket(maturityDate: string | null, todayISO: string): string {
   if (maturityDate === null) return NO_MATURITY;
@@ -105,6 +109,9 @@ function ownTags(h: BookHolding, ref: AllocationReference): Omit<HoldingTags, "g
       const base = { clase: h.familyLabel, vencimiento };
       if (!bond) return { ...base, sector: UNCLASSIFIED, credito: UNCLASSIFIED, moneda: UNCLASSIFIED, emisor: h.name };
       const moneda = BOND_CURRENCY[bond.type];
+      if (bond.subType === PROVINCIAL_SUBTYPE) {
+        return { ...base, sector: "Provincias", credito: CREDIT.provinces, moneda, emisor: ref.provincials(h.symbol)?.issuer ?? h.name };
+      }
       if (bond.type === "BOPREAL") return { ...base, sector: "BCRA", credito: CREDIT.bcra, moneda, emisor: "BCRA" };
       const credito = bond.type !== "HARD_DOLLAR" ? CREDIT.pesos : bond.law === "NY" ? CREDIT.nyLaw : CREDIT.localLaw;
       return { ...base, sector: "Tesoro Nacional", credito, moneda, emisor: "Tesoro Nacional" };

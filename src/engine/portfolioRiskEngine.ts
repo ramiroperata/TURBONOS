@@ -8,6 +8,7 @@ import type {
 } from "@/types/turbonos";
 import { cerLegRatio, dualShockPct, repriceYieldDeltaPct, tamarLegRatio, type MacroContext } from "@/engine/bondShocks";
 import { atPutHorizon } from "@/engine/putHorizon";
+import { PROVINCIAL_SUBTYPE } from "@/lib/provincialBonds";
 import { isUnreliableQuote } from "@/lib/quoteMid";
 
 /**
@@ -418,7 +419,7 @@ export function computePortfolioRiskAnalysis(params: {
    * no esté en cartera.
    */
   const pickHedge = (types: Array<BondValuation["bond"]["type"]>): BondValuation | null => {
-    const inFamily = (v: BondValuation | undefined): boolean => !!v && types.includes(v.bond.type);
+    const inFamily = (v: BondValuation | undefined): boolean => !!v && types.includes(v.bond.type) && v.bond.subType !== PROVINCIAL_SUBTYPE;
     const liquidFirst = valuations
       .filter(
         (v) =>
