@@ -351,7 +351,7 @@ export function PortfolioView({
               className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-strong)] px-3 text-[0.8125rem] font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
             >
               <FileUp aria-hidden className="h-4 w-4" />
-              Importar de Cocos
+              Importar
             </button>
             <button
               id="pf-add-asset"
@@ -517,9 +517,7 @@ export function PortfolioView({
         onClose={() => setImportOpen(false)}
         catalog={catalog}
         universe={market.universe}
-        positions={positions}
-        trades={storedTrades}
-        assets={storedAssets}
+        auditLog={v2.unified.auditLog}
         fxMepAt={fxMepAt}
         fxCclAt={fxCclAt}
         todayISO={todayISO}

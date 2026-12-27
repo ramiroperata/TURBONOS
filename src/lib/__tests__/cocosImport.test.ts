@@ -423,7 +423,7 @@ describe("movimientos", () => {
     expect(p.output.assetTrades).toEqual([]);
   });
 
-  it("dividendos y retenciones entran; cupones del catálogo y plata suelta, no", () => {
+  it("dividendos, depósitos y gastos entran; cupones del catálogo y cambios de moneda, no", () => {
     const p = movements([
       DIVIDEND,
       "1;1;20/08/2026;;Retención sobre dividendo;GGAL;ARS;;;;;0;0;0;0;9.200,00",
@@ -435,10 +435,11 @@ describe("movimientos", () => {
     expect(p.output.incomes.map((i) => [i.kind, i.symbol, i.amount])).toEqual([["DIVIDEND", "GGAL", 92000], ["DIVIDEND", "GGAL", -9200]]);
     expect(p.rows.slice(2).map((r) => r.reason)).toEqual([
       "Cupones y amortizaciones: los calcula la app",
-      "Depósitos y extracciones: no entran al rendimiento",
-      "Cambios de moneda: no entran al rendimiento",
-      "Impuestos y gastos sueltos: no entran al rendimiento",
+      null,
+      "Cambio de moneda: cargalo a mano, con lo que salió y lo que entró",
+      null,
     ]);
+    expect(p.output.drafts.map((d) => [d.type, "amount" in d ? d.amount : null, d.settlementCurrency])).toEqual([["DEPOSIT", 5_000_000, "ARS"], ["TAX", 300, "ARS"]]);
     // El cobro queda pegado al papel en el libro.
     const { assets } = applyCocosImport(movements([BUY, DIVIDEND]), EMPTY);
     expect(buildAssetLedger(assets, MEP).lots[0]).toMatchObject({ key: "stock:GGAL", quantity: 800, incomeArs: 92000 });

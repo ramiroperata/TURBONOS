@@ -130,7 +130,7 @@ export function createBackupPayload(params: CreateBackupParams): TurbonosBackupV
     if (clean.keys.length > 0 || clean.adjustments.length > 0) payload.portfolioSplits = clean;
   }
   // Ni la caché de precios ni la copia de la migración: el respaldo es el libro.
-  if (params.portfolioV2) payload.portfolioV2 = { ...params.portfolioV2, config: {}, importBatches: [] };
+  if (params.portfolioV2) payload.portfolioV2 = { ...params.portfolioV2, config: {} };
   if (params.globalScenario && Object.keys(params.globalScenario).length > 0) {
     payload.globalScenario = params.globalScenario;
   }
