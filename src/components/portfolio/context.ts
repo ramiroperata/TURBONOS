@@ -1,4 +1,5 @@
 import type { ReturnPanel } from "@/engine/portfolio/returnPanel";
+import type { HistoryLoadProgress } from "@/lib/portfolio/historyBatcher";
 import type { KnownSplits } from "@/lib/portfolio/splitsStorage";
 import type { FeedKey, PortfolioBook } from "@/types/portfolio";
 import type {
@@ -17,6 +18,8 @@ export interface HistoryState {
   panel: ReturnPanel | null;
   /** Los splits que se conocen: los de la historia o, hasta que llega, los de la última vez. */
   splits: KnownSplits;
+  /** Avance de descarga cuando hay lotes (> 25 claves). */
+  progress?: HistoryLoadProgress | null;
 }
 
 /** Lo que recibe cada solapa de Cartera. */
