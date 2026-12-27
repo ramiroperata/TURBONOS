@@ -3,7 +3,10 @@
  * cobró una cartera, o cuánto rindió un papel en el pasado, hacen falta también los anteriores.
  */
 import { addMonths, format, parseISO } from "date-fns";
+import { historicalSettlementDate } from "@/engine/bondTrack";
+import { computeFlowRecordDates } from "@/engine/couponCutEngine";
 import { diffDays30_360 } from "@/engine/dcfEngine";
+import { isArgTradingDay } from "@/lib/calendarAR";
 import { contractualUsdFlows, fullUsdFlows } from "@/lib/sovereignUsdTerms";
 import type { BaseCashFlow, BondCatalogItem, CorporateBondItem } from "@/types/turbonos";
 
@@ -103,4 +106,17 @@ function pastFlows(bond: PayingBond, fromISO: string): DatedFlow[] {
 export function bondFlowsSince(bond: PayingBond, fromISO: string): DatedFlow[] {
   if (!isCorporate(bond) && contractualUsdFlows(bond) !== null) return fullUsdFlows(bond);
   return [...pastFlows(bond, fromISO), ...bond.cashflows];
+}
+
+const addDaysISO = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** Primera rueda cuyo precio ya no incluye el pago de esa fecha contractual, y el día en que se cobra. */
+export function exSessionOf(bond: PayingBond, contractualDate: string): { exSession: string; paidOn: string } {
+  const { adjustedPaymentDate: paidOn, recordDate } = computeFlowRecordDates(contractualDate, bond);
+  // Los del canje 2020 siguen el criterio de bondTrack: el precio incluye lo que se paga después de liquidar.
+  const isContractual = !isCorporate(bond) && contractualUsdFlows(bond) !== null;
+  const lastPayable = isContractual ? addDaysISO(paidOn, -1) : recordDate;
+  let exSession = addDaysISO(lastPayable, -10);
+  while (!isArgTradingDay(exSession) || historicalSettlementDate(exSession) <= lastPayable) exSession = addDaysISO(exSession, 1);
+  return { exSession, paidOn };
 }

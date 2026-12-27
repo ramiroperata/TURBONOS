@@ -17,12 +17,14 @@ import {
   type OddTrade,
   type PeriodId,
 } from "@/engine/portfolio/performance";
+import { attributeBonds } from "@/engine/portfolio/bondAttribution";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { withoutKnownSplits } from "@/lib/portfolio/splitsStorage";
 import { BASE_CURRENCIES } from "@/engine/portfolio/returnSeries";
 import type { Benchmark, ReturnCurrency } from "@/types/portfolio";
 import type { BaseCurrency } from "@/types/portfolioV2";
 import type { UstCurve } from "@/types/turbonos";
+import { BondAttributionCard } from "./BondAttributionCard";
 import { BenchmarkEditor, refLabel } from "./BenchmarkEditor";
 import { ReturnsPanel } from "./ReturnsPanel";
 import type { PortfolioTabProps } from "./context";
@@ -145,6 +147,7 @@ export function PerformanceTab({
   const legs = isWaiting ? [] : isSinceBuy ? sinceBuy.legs : (read?.legs ?? []);
   const legsLeftOut = isSinceBuy ? sinceBuy.leftOut : (read?.legsLeftOut ?? []);
   const total = contribute(legs, "asset");
+  const attribution = panel && read ? attributeBonds(legs, read.held, panel, catalog, currency) : null;
   const isDollar = currency !== "ARS" && currency !== "REAL";
   const money = (v: number | null, showSign = true) => formatMoney(v, isDollar ? "USD" : "ARS", showSign, 0);
   const currencyLabel = CURRENCIES.find((c) => c.value === currency)!.label.toLowerCase().replace("mep", "MEP").replace("ccl", "CCL").replace("cer", "CER");
@@ -297,6 +300,8 @@ export function PerformanceTab({
             }
             unknownPayments={view === "actual" ? [...new Set(book.ledger.pendingIndexCashflows.map((p) => p.ticker))] : []}
           />
+
+          {attribution && <BondAttributionCard read={attribution} money={money} currencyLabel={currencyLabel} isReal={currency === "REAL"} isSinceBuy={isSinceBuy} />}
 
           <div className="grid gap-4 @4xl:grid-cols-3">
             <Card
