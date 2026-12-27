@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
 import { NBSP } from "@/lib/macro/formatMacro";
+import type { EquitySection } from "../equityLocation";
 import type { CorporateBondRow, UsdPriceBasis, UsdYieldConvention } from "@/types/turbonos";
 
 /** Las ONs de la empresa, con los precios y la convención que esté usando la pantalla. */
@@ -16,7 +18,7 @@ export interface CompanyBonds {
   onOpenIssuer?: (issuer: string) => void;
 }
 
-const LINK = "underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]";
+export const LINK = "underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]";
 
 /** Enlace al documento original. */
 export function SourceLink({ href, children }: { href: string; children: ReactNode }) {
@@ -30,6 +32,20 @@ export function SourceLink({ href, children }: { href: string; children: ReactNo
 }
 
 export const TEXT_BUTTON = `inline-flex min-h-8 cursor-pointer items-center text-[0.8125rem] text-[var(--ink-secondary)] ${LINK}`;
+
+/** Lleva a otra sección de Acciones: dentro de la app cambia sin recargar; en la página propia de un papel, es un enlace. */
+export function SectionLink({ section, onOpen, children }: { section: EquitySection; onOpen?: () => void; children: ReactNode }) {
+  const className = `${TEXT_BUTTON} mt-1 self-start`;
+  return onOpen ? (
+    <button type="button" onClick={onOpen} className={className}>
+      {children}
+    </button>
+  ) : (
+    <Link href={`/?view=equity&sec=${section}`} className={className}>
+      {children}
+    </Link>
+  );
+}
 
 /** Dos números que se miran juntos, cada uno con lo que es. */
 export function PairedFigures({ items }: { items: ReadonlyArray<{ label: string; value: string; hint: string }> }) {

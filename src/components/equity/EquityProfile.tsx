@@ -36,6 +36,7 @@ export interface EquityProfileProps {
   bonds: CompanyBonds;
   /** Dentro de la app cambia de sección sin recargar. */
   onOpenInsiders?: () => void;
+  onOpenComparables?: () => void;
 }
 
 const NO_DATA = "sin dato";
@@ -376,7 +377,7 @@ function turnoverFor(history: EquityHistoryResponse, key: FeedKey, dates: readon
  * La ficha de un papel. Es la misma en el panel lateral y en `/accion/[ticker]`; cada bloque es una tarjeta, y
  * los que se sumen van en esta grilla.
  */
-export function EquityProfile({ row, symbol, list, market, fx, currency, onChangeCurrency, session, bonds, onOpenInsiders }: EquityProfileProps) {
+export function EquityProfile({ row, symbol, list, market, fx, currency, onChangeCurrency, session, bonds, onOpenInsiders, onOpenComparables }: EquityProfileProps) {
   const key: FeedKey = `${list}:${symbol}`;
   const { panel, history } = market;
   const long = useEquityHistory(key);
@@ -477,7 +478,7 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
             {list === "cedears" && <CedearCard symbol={symbol} row={row} quote={quote} panel={panel} fx={fx} session={session} />}
           </>
         )}
-        <CompanySections view={view} symbol={symbol} list={list} ccl={fx.ccl} sessionISO={session.iso} onOpenInsiders={onOpenInsiders} />
+        <CompanySections view={view} symbol={symbol} list={list} ccl={fx.ccl} sessionISO={session.iso} onOpenInsiders={onOpenInsiders} onOpenComparables={onOpenComparables} />
       </div>
     </div>
   );

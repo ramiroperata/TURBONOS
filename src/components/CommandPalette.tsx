@@ -12,7 +12,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { EQUITY_SECTIONS, type EquityPlace } from "@/components/equity/equityLocation";
+import { EQUITY_SECTIONS, type EquityPlace, type EquitySection } from "@/components/equity/equityLocation";
 import { MACRO_SECTIONS, seriesRowId } from "@/components/macro/sections";
 import type { SovereignSubTab } from "@/components/FamilyMonitorView";
 import { MACRO_CATALOG } from "@/data/macro/catalog";
@@ -77,6 +77,15 @@ const STRATEGY_ITEMS: Array<{ key: string; label: string; desc: string }> = [
   { key: "neta", label: "TIR Neta de Impuestos", desc: "Ranking post-impuestos" },
   { key: "curva", label: "Roll-Down y Estructuras", desc: "Bullet, Barbell y Ladder" },
 ];
+
+const EQUITY_KEYWORDS: Record<EquitySection, string> = {
+  panel: "acciones merval lider general adr ccl etf",
+  cedears: "acciones merval lider general adr ccl etf",
+  fundamentales:
+    "acciones multiplos comparables comparar valuacion balances per p/e ev/ebitda p/b valor libros roe roa margen ebitda ventas deuda neta valor de mercado market cap bancos mora inmobiliarias",
+  dolar: "acciones merval lider general adr ccl etf",
+  insiders: "acciones form 4 sec adr directores ejecutivos accionistas",
+};
 
 const MAX_RESULTS = 20;
 
@@ -150,7 +159,7 @@ export function CommandPalette({
         group: "Acciones",
         label: s.id === "panel" ? "Panel de acciones" : s.label,
         subtitle: s.desc,
-        keywords: s.id === "insiders" ? "acciones form 4 sec adr directores ejecutivos accionistas" : "acciones merval lider general adr ccl etf",
+        keywords: EQUITY_KEYWORDS[s.id],
         onSelect: () => onNavigateEquity({ section: s.id, symbol: null }),
       });
     }

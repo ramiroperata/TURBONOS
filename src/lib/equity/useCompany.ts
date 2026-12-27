@@ -3,6 +3,7 @@
 import { useCallback, useMemo } from "react";
 import { withCorporatePrices } from "@/engine/corporatePrice";
 import { computeCorporateBondsRows } from "@/engine/ecosystemEngine";
+import type { ComparablesResponse } from "@/engine/equity/comparables";
 import { fetchJson } from "@/lib/poller";
 import { STATIC_UST_CURVE } from "@/lib/ustCurve";
 import type { CompanyEventsResponse, EquityList } from "@/types/equity";
@@ -30,6 +31,9 @@ function useJson<T>(url: string | null, intervalMs: number): Loaded<T> {
 /** Balances y datos del BCRA. Solo cambian cuando se publica una versión de la app. */
 export const useCompanyData = (list: EquityList, symbol: string) =>
   useJson<CompanyData>(hasCompanyData(list, symbol) ? `/api/equity/company/${symbol}` : null, 6 * 60 * MINUTE_MS);
+
+/** Los balances de todas las acciones cubiertas, para compararlas. */
+export const useComparables = () => useJson<ComparablesResponse>("/api/equity/comparables", 6 * 60 * MINUTE_MS);
 
 /** Lo que la empresa presentó en la CNV en el último año. */
 export const useCompanyEvents = (list: EquityList, symbol: string) =>

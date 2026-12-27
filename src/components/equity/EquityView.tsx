@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { buildEquityRows } from "@/engine/equity/equityRows";
 import { getEquitySessionAR, getEquitySessionElapsedAR, getLatestSessionISO } from "@/lib/calendarAR";
 import { STOCKS_WITH_ADR } from "@/lib/equity/catalog";
@@ -11,6 +11,8 @@ import { subscribeStorage } from "@/lib/storage";
 import type { DetailSelection } from "@/lib/detailSelection";
 import type { EquityList } from "@/types/equity";
 import type { CompanyBonds } from "./company/companyParts";
+import { ComparablesDates, ComparablesSection } from "./ComparablesSection";
+import { INITIAL_COMPARABLES, type ComparablesPrefs } from "./comparablesSpec";
 import { EquityHeader, EquitySectionTabs } from "./EquityHeader";
 import { EquityPanelSection, INITIAL_FILTERS, type PanelFilters } from "./EquityPanelSection";
 import { EQUITY_SECTIONS, sectionOfSymbol, type EquitySection } from "./equityLocation";
@@ -32,6 +34,8 @@ export interface EquityViewProps {
   symbol: string | null;
   onOpenSymbol: (symbol: string | null) => void;
   fx: { mep: number | null; ccl: number | null };
+  /** El dólar todavía no llegó: no es que falte. */
+  isFxPending: boolean;
   /** CCL de cada bono de referencia: AL30 y GD30. */
   bondCcl: ReadonlyArray<{ ticker: string; ccl: number | null }>;
   todayISO: string;
@@ -58,16 +62,27 @@ function useEquitySession(todayISO: string): EquitySession {
   return useMemo(() => ({ iso, isOpen, elapsed }), [iso, isOpen, elapsed]);
 }
 
-/** Acciones: el panel, los CEDEARs, el dólar implícito y los insiders, con una sola ficha por papel. */
-export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx, bondCcl, todayISO, bonds, detail, tabsClassName }: EquityViewProps) {
+/** Acciones: el panel, los CEDEARs, los fundamentales, el dólar implícito y los insiders, con una sola ficha por papel. */
+export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx, isFxPending, bondCcl, todayISO, bonds, detail, tabsClassName }: EquityViewProps) {
   const session = useEquitySession(todayISO);
   const rawCurrency = useSyncExternalStore(subscribeStorage, readRawEquityCurrency, getServerNull);
   const currency = parseEquityCurrency(rawCurrency);
   const [filters, setFilters] = useState<Record<EquityList, PanelFilters>>(INITIAL_FILTERS);
+  const [comparables, setComparables] = useState<ComparablesPrefs>(INITIAL_COMPARABLES);
+  /** Se vino a comparar desde su ficha: falta mostrar su fila. */
+  const [comparedSymbol, setComparedSymbol] = useState<string | null>(null);
+  const clearCompared = useCallback(() => setComparedSymbol(null), []);
+  const compare = () => {
+    setComparedSymbol(symbol);
+    // Con otro sector elegido, su fila no estaría.
+    setComparables((prefs) => ({ ...prefs, sector: null }));
+    onChangeSection("fundamentales");
+  };
+  const hasReturns = section === "panel" || section === "cedears";
 
   const openList: EquityList = symbol !== null && (sectionOfSymbol(symbol) ?? section) === "cedears" ? "cedears" : "stocks";
   const isListNeeded = (list: EquityList) =>
-    (list === "cedears" ? section === "cedears" : section === "panel" || section === "dolar") || (symbol !== null && openList === list);
+    (list === "cedears" ? section === "cedears" : section === "panel" || section === "fundamentales" || section === "dolar") || (symbol !== null && openList === list);
   const stocks = useEquityMarket("stocks", isListNeeded("stocks"));
   const cedears = useEquityMarket("cedears", isListNeeded("cedears"));
 
@@ -122,11 +137,26 @@ export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx,
             session={session}
             market={market}
             todayISO={todayISO}
-            currency={section === "dolar" ? null : currency}
+            currency={hasReturns ? currency : null}
             onChangeCurrency={saveEquityCurrency}
+            aside={section === "fundamentales" && <ComparablesDates ccl={ccl} isFxPending={isFxPending} sessionISO={session.iso} />}
           />
           {section === "dolar" ? (
             <ImpliedFxSection rows={adrRows} bondCcl={bondCcl} market={stocks} session={session} openSymbol={symbol} onOpen={onOpenSymbol} />
+          ) : section === "fundamentales" ? (
+            <ComparablesSection
+              papers={stockRows}
+              market={stocks}
+              ccl={ccl}
+              isFxPending={isFxPending}
+              session={session}
+              prefs={comparables}
+              onChangePrefs={setComparables}
+              openSymbol={symbol}
+              comparedSymbol={comparedSymbol}
+              onFound={clearCompared}
+              onOpen={onOpenSymbol}
+            />
           ) : (
             <EquityPanelSection
               key={list}
@@ -157,6 +187,7 @@ export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx,
           session={session}
           bonds={bonds}
           onOpenInsiders={() => onChangeSection("insiders")}
+          onOpenComparables={compare}
           detail={detail}
           onClose={() => onOpenSymbol(null)}
         />

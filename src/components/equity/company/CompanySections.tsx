@@ -23,6 +23,7 @@ export function CompanySections({
   ccl,
   sessionISO,
   onOpenInsiders,
+  onOpenComparables,
 }: {
   view: CompanyView;
   symbol: string;
@@ -30,6 +31,7 @@ export function CompanySections({
   ccl: number | null;
   sessionISO: string;
   onOpenInsiders?: () => void;
+  onOpenComparables?: () => void;
 }) {
   const { company, structure, accounts, isCovered, hasDebtCard, model, bonds, events, insiders, insiderCode, sections } = view;
   const { data } = company;
@@ -53,7 +55,16 @@ export function CompanySections({
       {structure && (
         <>
           {!isFinancial && <CompanyValueCard structure={structure} ccl={ccl} us={data?.us} />}
-          <MultiplesCard structure={structure} isFinancial={isFinancial} ccl={ccl} us={data?.us} className={isFinancial ? "@4xl:col-span-3" : "@4xl:col-span-2"} />
+          <MultiplesCard
+            structure={structure}
+            isFinancial={isFinancial}
+            ccl={ccl}
+            us={data?.us}
+            isEbitdaRead={accounts?.issuer.isEbitdaRead}
+            isComparable={list === "stocks"}
+            onCompare={onOpenComparables}
+            className={isFinancial ? "@4xl:col-span-3" : "@4xl:col-span-2"}
+          />
         </>
       )}
       {isCovered && accounts && <ResultsCard data={accounts} model={model} className="@4xl:col-span-3" />}

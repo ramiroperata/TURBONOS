@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import outstanding from "@/data/outstanding_usd.json";
 import { buildBarAxis } from "@/lib/axisTicks";
 import { formatPct } from "@/lib/format";
-import { placeLabels } from "@/lib/labelPlacement";
+import { placeAllLabels, placeLabels } from "@/lib/labelPlacement";
 import { buildQuoteQualityMap, isUnreliableQuote } from "@/lib/quoteMid";
 import type {
   BondType,
@@ -394,6 +394,20 @@ it("las etiquetas no se pisan: cambian de lado o se omiten", () => {
   expect(near.get("b")).not.toBe("top");
   const pile = placeLabels(Array.from({ length: 12 }, (_, i) => at(`p${i}`, 100 + i, 100)), size);
   expect(pile.size).toBeLessThan(12);
+});
+
+it("si hace falta que estén todas, la que no entra se corre y no pisa a nadie", () => {
+  const size = { width: 300, height: 200 };
+  const style = { charPx: 6, heightPx: 11, clearPx: 4, sides: ["top", "right", "left", "bottom"] as const };
+  const points = Array.from({ length: 9 }, (_, i) => ({ key: `p${i}`, label: "TGNO4", x: 130 + (i % 3) * 12, y: 90 + Math.floor(i / 3) * 12 }));
+  const spots = placeAllLabels(points, size, style);
+  expect(spots.size).toBe(9);
+  const list = [...spots.values()];
+  expect(list.some((s) => s.leader !== null)).toBe(true);
+  list.forEach((a, i) => {
+    for (const b of list.slice(i + 1)) expect(Math.abs(a.x - b.x) >= 30 || Math.abs(a.y - b.y) >= 11).toBe(true);
+    expect(a.x > 0 && a.x < size.width && a.y > -11 && a.y < size.height).toBe(true);
+  });
 });
 
 it("un porcentaje que redondea a cero va sin signo", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLinearAxis } from "@/lib/axisTicks";
+import { buildLinearAxis, scaleFence } from "@/lib/axisTicks";
 
 describe("buildLinearAxis", () => {
   it("las tasas del 23/12/2026: de 1,66% a 2,39% salía solo la marca de 2,0%", () => {
@@ -26,5 +26,19 @@ describe("buildLinearAxis", () => {
   it("donde ya había dos marcas o más, no cambia nada", () => {
     expect(buildLinearAxis([0, 12], { pad: 0, targetCount: 5 }).ticks).toEqual([0, 5, 10]);
     expect(buildLinearAxis([1.87, 2.65], { pad: 0.05, targetCount: 5 }).ticks).toEqual([2, 2.5]);
+  });
+});
+
+describe("scaleFence", () => {
+  it("deja afuera solo al que aplasta la escala", () => {
+    const multiples = [1.8, 2.6, 2.7, 2.9, 3.4, 3.5, 3.6, 4.8, 4.9, 6.8, 9.7];
+    const inside = (values: number[]) => values.filter((v) => v >= scaleFence(values)[0] && v <= scaleFence(values)[1]);
+    expect(inside(multiples)).toEqual(multiples);
+    expect(inside([...multiples, 48])).toEqual(multiples);
+  });
+
+  it("sin dispersión, o sin datos, no deja afuera a nadie", () => {
+    expect(scaleFence([5, 5, 5, 5, 9])).toEqual([-Infinity, Infinity]);
+    expect(scaleFence([])).toEqual([-Infinity, Infinity]);
   });
 });
