@@ -1,5 +1,5 @@
-import { differenceInCalendarDays, format, getDaysInMonth, isBefore, parseISO, subMonths } from "date-fns";
-import { subArgBusinessDays } from "@/lib/calendarAR";
+import { format, getDaysInMonth, parseISO, subMonths } from "date-fns";
+import { calendarDayNum, dayNumToIso, subArgBusinessDays } from "@/lib/calendarAR";
 
 /**
  * Proyección auditable del CER diario (Com. "A" 3507 BCRA).
@@ -80,8 +80,20 @@ function parseNoon(isoDate: string): Date {
   return parseISO(`${isoDate}T12:00:00`);
 }
 
+// El período de un día depende solo de la fecha.
+const officialPeriodCache = new Map<string, CerOfficialPeriod>();
+
 /** Período oficial al que pertenece un día calendario. */
 export function cerOfficialPeriod(dateISO: string): CerOfficialPeriod {
+  const hit = officialPeriodCache.get(dateISO);
+  if (hit) return hit;
+  const period = Object.freeze(buildOfficialPeriod(dateISO));
+  if (officialPeriodCache.size >= SEGMENT_CACHE_LIMIT) officialPeriodCache.clear();
+  officialPeriodCache.set(dateISO, period);
+  return period;
+}
+
+function buildOfficialPeriod(dateISO: string): CerOfficialPeriod {
   const d = parseNoon(dateISO);
   const m = d.getDate() >= 16 ? d : subMonths(d, 1);
   const periodStart = new Date(m.getFullYear(), m.getMonth(), 16, 12, 0, 0);
@@ -127,19 +139,14 @@ export function iterateCerPeriods(startISO: string, endISO: string): CerPeriodSe
 }
 
 function buildCerPeriods(startISO: string, endISO: string): CerPeriodSegment[] {
-  let cursor = parseNoon(startISO);
-  const end = parseNoon(endISO);
+  let cursor = calendarDayNum(startISO);
+  const end = calendarDayNum(endISO);
   const segments: CerPeriodSegment[] = [];
-  while (isBefore(cursor, end)) {
+  while (cursor < end) {
     // El primer día incluido es cursor + 1: su período termina el 15 siguiente.
-    const firstIncluded = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 1, 12);
-    const period = cerOfficialPeriod(format(firstIncluded, "yyyy-MM-dd"));
-    const periodEnd = parseNoon(period.endDate);
-    const segmentEnd = isBefore(periodEnd, end) ? periodEnd : end;
-    const days = differenceInCalendarDays(segmentEnd, cursor);
-    if (days > 0) {
-      segments.push({ ipcMonth: period.ipcMonth, days, periodDays: period.days });
-    }
+    const period = cerOfficialPeriod(dayNumToIso(cursor + 1));
+    const segmentEnd = Math.min(calendarDayNum(period.endDate), end);
+    segments.push({ ipcMonth: period.ipcMonth, days: segmentEnd - cursor, periodDays: period.days });
     cursor = segmentEnd;
   }
   return segments;

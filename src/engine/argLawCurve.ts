@@ -56,24 +56,27 @@ export function fitArgLawCurve(
   const hasStep =
     T > MIN_STEP_YEARS && valid.some((n) => lastFlow(n) <= T) && valid.some((n) => lastFlow(n) > T);
 
+  // El descuento NY de cada pago no depende de s0: se calcula una sola vez.
+  const prepared = valid.map((n) => ({ node: n, nyPv: n.flows.map((f) => f.cf * nyDiscount(f.t)) }));
+
   const evaluate = (s0: number): { fit: SpreadCurveFit; cost: number } | null => {
     const early = (t: number) => (hasStep ? s0 * Math.min(t, T) : 0);
     const late = (t: number) => (hasStep ? Math.max(0, t - T) : t);
     const fit = fitSpreadCurve(
-      valid.map((n) => ({
+      prepared.map(({ node: n, nyPv }) => ({
         ticker: n.ticker,
         price: n.price,
         weight: n.weight,
-        flows: n.flows.map((f) => ({ t: late(f.t), pv0: f.cf * nyDiscount(f.t) * Math.exp(-early(f.t)) })),
+        flows: n.flows.map((f, i) => ({ t: late(f.t), pv0: nyPv[i] * Math.exp(-early(f.t)) })),
       }))
     );
     if (!fit) return null;
     let cost = (s0 / BEFORE_STEP_PRIOR_SD) ** 2;
-    for (const n of valid) {
+    for (const { node: n, nyPv } of prepared) {
       let pv = 0;
       let tPv = 0;
-      for (const f of n.flows) {
-        const d = f.cf * nyDiscount(f.t) * Math.exp(-early(f.t) - fit.cumulativeAt(late(f.t)));
+      for (const [i, f] of n.flows.entries()) {
+        const d = nyPv[i] * Math.exp(-early(f.t) - fit.cumulativeAt(late(f.t)));
         pv += d;
         tPv += f.t * d;
       }

@@ -1,19 +1,16 @@
 import { SCENARIO_DEFAULTS, inScenarioRange, isValidMonthKey } from "@/lib/scenarioLimits";
 import {
   addMonths,
-  differenceInCalendarDays,
   format,
-  getDaysInMonth,
-  isBefore,
-  min as minDate,
   parseISO,
-  startOfMonth,
   subMonths,
 } from "date-fns";
 import {
   addArgBusinessDays,
   adjustFollowingBusinessDay,
+  calendarDayNum,
   countArgBusinessDays,
+  dayNumToIso,
   subArgBusinessDays,
 } from "@/lib/calendarAR";
 import { dualTimeValuePV, valueEmbeddedPut } from "@/engine/optionMath";
@@ -142,7 +139,7 @@ export function getSettlementDateTPlus1(valuationDateISO: string): string {
 }
 
 export function diffCalendarDays(startISO: string, endISO: string): number {
-  return differenceInCalendarDays(parseNoon(endISO), parseNoon(startISO));
+  return calendarDayNum(endISO) - calendarDayNum(startISO);
 }
 
 /**
@@ -202,29 +199,22 @@ export function iterateMonthlySegments(
 }
 
 function buildMonthlySegments(startISO: string, endISO: string): MonthlySegment[] {
-  let cursor = parseNoon(startISO);
-  const end = parseNoon(endISO);
-  if (!isBefore(cursor, end)) return [];
-
+  let cursor = calendarDayNum(startISO);
+  const end = calendarDayNum(endISO);
   const segments: MonthlySegment[] = [];
 
-  while (isBefore(cursor, end)) {
-    const nextMonthStart = startOfMonth(addMonths(cursor, 1));
-    const segmentEnd = minDate([nextMonthStart, end]);
-    const days = differenceInCalendarDays(segmentEnd, cursor);
-
-    if (days > 0) {
-      segments.push({
-        month: format(cursor, "yyyy-MM"),
-        days,
-        businessDays: countArgBusinessDays(
-          format(cursor, "yyyy-MM-dd"),
-          format(segmentEnd, "yyyy-MM-dd")
-        ),
-        daysInMonth: getDaysInMonth(cursor),
-      });
-    }
-
+  while (cursor < end) {
+    const cursorISO = dayNumToIso(cursor);
+    const [year, month, day] = cursorISO.split("-").map(Number);
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const nextMonthStart = cursor - day + 1 + daysInMonth;
+    const segmentEnd = Math.min(nextMonthStart, end);
+    segments.push({
+      month: cursorISO.slice(0, 7),
+      days: segmentEnd - cursor,
+      businessDays: countArgBusinessDays(cursorISO, dayNumToIso(segmentEnd)),
+      daysInMonth,
+    });
     cursor = segmentEnd;
   }
 

@@ -67,34 +67,42 @@ function solve3(A: number[][], b: number[]): number[] | null {
   return [M[0][3] / M[0][0], M[1][3] / M[1][1], M[2][3] / M[2][2]];
 }
 
-function evalNode(node: SpreadCurveNode, beta: number[], tau: number) {
+/** `flowLoadings`: las cargas de cada pago con el τ que se está ajustando. */
+function evalNode(node: SpreadCurveNode, beta: number[], flowLoadings: ReadonlyArray<[number, number, number]>) {
   let pv = 0;
   let tPv = 0;
-  const grad = [0, 0, 0];
-  for (const f of node.flows) {
-    const L = loadings(f.t, tau);
-    const s = beta[0] * L[0] + beta[1] * L[1] + beta[2] * L[2];
-    const d = f.pv0 * Math.exp(-s * f.t);
+  let g0 = 0;
+  let g1 = 0;
+  let g2 = 0;
+  for (let i = 0; i < node.flows.length; i++) {
+    const { t, pv0 } = node.flows[i];
+    const [l0, l1, l2] = flowLoadings[i];
+    const s = beta[0] * l0 + beta[1] * l1 + beta[2] * l2;
+    const d = pv0 * Math.exp(-s * t);
     pv += d;
-    tPv += f.t * d;
-    for (let k = 0; k < 3; k++) grad[k] -= f.t * L[k] * d;
+    tPv += t * d;
+    g0 -= t * l0 * d;
+    g1 -= t * l1 * d;
+    g2 -= t * l2 * d;
   }
   return {
     residual: Math.log(pv / node.price),
     duration: tPv / pv,
-    grad: grad.map((g) => g / pv),
+    grad: [g0 / pv, g1 / pv, g2 / pv],
   };
 }
 
 function fitForTau(nodes: SpreadCurveNode[], tau: number): { beta: number[]; cost: number } | null {
   let beta = [0, 0, 0];
   let cost = Infinity;
+  const nodeLoadings = nodes.map((n) => n.flows.map((f) => loadings(f.t, tau)));
   for (let iter = 0; iter < 60; iter++) {
     const A = [0, 1, 2].map((k) => [0, 1, 2].map((j) => (j === k ? 1 / PRIOR_SD[k] ** 2 : 0)));
     const g = beta.map((b, k) => b / PRIOR_SD[k] ** 2);
     cost = beta.reduce((acc, b, k) => acc + (b / PRIOR_SD[k]) ** 2, 0);
-    for (const node of nodes) {
-      const { residual, duration, grad } = evalNode(node, beta, tau);
+    for (let n = 0; n < nodes.length; n++) {
+      const node = nodes[n];
+      const { residual, duration, grad } = evalNode(node, beta, nodeLoadings[n]);
       if (!Number.isFinite(residual)) return null;
       const variance = spreadNodeVariance(duration);
       const z = Math.abs(residual) / Math.sqrt(variance);
