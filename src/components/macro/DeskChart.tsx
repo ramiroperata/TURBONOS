@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 import { ImageIcon } from "lucide-react";
 import { CartesianGrid, ComposedChart, Line, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CopyButton } from "@/components/macro/CopyButton";
@@ -12,14 +12,7 @@ import { PERIODS, type DeskRowId, type DeskSelection, type Drawable } from "@/en
 import { buildDeskChart, chartRowsOf, priceTags, readChartAt, type ChartPane, type ChartRow, type DeskChartModel } from "@/engine/macro/deskChart";
 import { formatDateAR, formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { UNIT_LABEL } from "@/lib/macro/formatMacro";
-
-const REM = 16;
-const subscribeResize = (onChange: () => void) => {
-  window.addEventListener("resize", onChange);
-  return () => window.removeEventListener("resize", onChange);
-};
-/** Cuántos píxeles mide un rem: la pantalla de mesa agranda todo con el monitor, y el gráfico se dibuja en píxeles. */
-const useRemPx = () => useSyncExternalStore(subscribeResize, () => parseFloat(getComputedStyle(document.documentElement).fontSize) || REM, () => REM);
+import { REM_PX, useRemPx } from "@/lib/useRemPx";
 
 const periodLabel = (months: number) => (months === 60 ? "5 años" : `${months}M`);
 const dateLabel = (dateISO: string, frequency: "D" | "M") => (frequency === "M" ? formatMonthLabel(dateISO.slice(0, 7)) : formatDateAR(dateISO));
@@ -193,7 +186,7 @@ function Pane({ model, pane, isMain, label }: { model: DeskChartModel; pane: Cha
                 dataKey={role}
                 name={name}
                 stroke={`var(${color})`}
-                strokeWidth={(width * rem) / REM}
+                strokeWidth={(width * rem) / REM_PX}
                 strokeDasharray={dash?.join(" ")}
                 dot={frequency === "M" && points.length <= 3 ? { r: 0.15 * rem, fill: `var(${color})`, strokeWidth: 0 } : false}
                 activeDot={role === "limit" ? false : { r: 0.22 * rem }}

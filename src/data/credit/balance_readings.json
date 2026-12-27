@@ -7,7 +7,7 @@
       "everyClose: la empresa lo informa siempre así, y hay que leerlo en cada balance nuevo. Si falta, balanceReadings.test.ts no pasa."
     ],
     "source": "CNV, estados contables presentados por cada emisora",
-    "asOf": "2026-12-26"
+    "asOf": "2026-12-27"
   },
   "corrections": [
     {
@@ -470,6 +470,98 @@
       "reason": "El individual da un resultado apenas mayor que el que el consolidado atribuye a los propietarios de la controladora.",
       "values": {
         "2026-09-30": {"reported": 63517.9, "value": 63481.9, "page": 6}
+      }
+    },
+    {
+      "issuer": "Central Puerto",
+      "field": "ebitda",
+      "everyClose": true,
+      "reason": "La planilla no trae siempre lo mismo: en septiembre de 2026, el EBITDA «Ajustado», sin resultados no recurrentes. Queda resultado operativo más depreciaciones y amortizaciones, la cuenta de la propia empresa hasta junio de 2026.",
+      "values": {
+        "2023-09-30": {"reported": 68510.8, "value": 159775.2, "page": 8},
+        "2023-12-31": {"reported": 147474.3, "value": 408437.9, "page": 9},
+        "2024-03-31": {"reported": 65771.7, "value": 94916.2, "page": 8},
+        "2024-06-30": {"reported": 147642.7, "value": 176948.2, "page": 8},
+        "2024-09-30": {"reported": 246204.3, "value": 298747.9, "page": 9},
+        "2024-12-31": {"reported": 328584.6, "value": 310988.4, "page": 9},
+        "2025-03-31": {"reported": 97206.3, "value": 111541.5, "page": 8},
+        "2025-06-30": {"reported": 176741.7, "value": 221581.7, "page": 8},
+        "2026-09-30": {"reported": 653732, "value": 686900.1, "page": 18}
+      }
+    },
+    {
+      "issuer": "Ecogas",
+      "field": "ebitda",
+      "everyClose": true,
+      "reason": "La planilla suma a veces los intereses y las diferencias de cambio con proveedores y clientes. Queda resultado operativo más depreciaciones y amortizaciones.",
+      "values": {
+        "2023-12-31": {"reported": 9947.6, "value": 13177.2, "page": 5},
+        "2024-09-30": {"reported": 80536, "value": 83055.7, "page": 5},
+        "2024-12-31": {"reported": 127783.1, "value": 128584, "page": 5},
+        "2025-03-31": {"reported": 31766.6, "value": 31841.4, "page": 5},
+        "2025-06-30": {"reported": 72746.3, "value": 73668.9, "page": 5},
+        "2025-09-30": {"reported": 132895.5, "value": 133576.7, "page": 5},
+        "2025-12-31": {"reported": 196746.1, "value": 183037, "page": 6},
+        "2026-03-31": {"reported": 46587, "value": 47526.2, "page": 5},
+        "2026-06-30": {"reported": 118102.7, "value": 116274.3, "page": 6},
+        "2026-09-30": {"reported": 214585.4, "value": 208442.8, "page": 6}
+      }
+    },
+    {
+      "issuer": "Sociedad Comercial del Plata",
+      "field": "ebitda",
+      "everyClose": true,
+      "reason": "La planilla parte de un resultado que ya incluye el de las empresas que no controla, y le resta las depreciaciones en vez de sumarlas. Queda resultado operativo más depreciaciones y amortizaciones; en 2024, sin la desvalorización de activos por 46.740.",
+      "values": {
+        "2023-09-30": {"reported": 11830.2, "value": 10966.4, "page": 9},
+        "2023-12-31": {"reported": 26349.5, "value": 24043.8, "page": 9},
+        "2024-03-31": {"reported": 7170.9, "value": 6566.6, "page": 9},
+        "2024-06-30": {"reported": 11988.9, "value": 10978.4, "page": 7},
+        "2024-09-30": {"reported": 13838, "value": 12056.5, "page": 9},
+        "2024-12-31": {"reported": 17791.5, "value": 10572.3, "page": 9},
+        "2025-03-31": {"reported": 3062.1, "value": 610, "page": 9},
+        "2025-06-30": {"reported": 6716.7, "value": 3558.3, "page": 9},
+        "2025-09-30": {"reported": 9566.2, "value": 1376.3, "page": 9},
+        "2025-12-31": {"reported": 25035.8, "value": 6505.9, "page": 9},
+        "2026-03-31": {"reported": 3031.7, "value": 2409.5, "page": 9},
+        "2026-06-30": {"reported": 16737.3, "value": 10195.5, "page": 9},
+        "2026-09-30": {"reported": 21238.9, "value": 10655.1, "page": 10}
+      }
+    },
+    {
+      "issuer": "Edenor",
+      "field": "investingCashFlow",
+      "everyClose": false,
+      "reason": "La planilla trae cero.",
+      "values": {
+        "2026-09-30": {"reported": 0, "value": -518537, "page": 10}
+      }
+    },
+    {
+      "issuer": "Edenor",
+      "field": "financingCashFlow",
+      "everyClose": false,
+      "reason": "La planilla trae cero.",
+      "values": {
+        "2026-09-30": {"reported": 0, "value": 943711, "page": 10}
+      }
+    },
+    {
+      "issuer": "Ternium Argentina",
+      "field": "associates",
+      "everyClose": true,
+      "reason": "La planilla no las separa. Son Ternium México (28,73%) y Usiminas: valen más que el resto de la empresa y el EBITDA no las incluye.",
+      "values": {
+        "2026-09-30": {"reported": null, "value": 4072170, "page": 4}
+      }
+    },
+    {
+      "issuer": "Sociedad Comercial del Plata",
+      "field": "associates",
+      "everyClose": true,
+      "reason": "La planilla no las separa. Es sobre todo CGC, con su llave de negocio; más Etesio Real Estate y Terminal Bahía Blanca. El EBITDA no las incluye.",
+      "values": {
+        "2026-09-30": {"reported": null, "value": 223192.3, "page": 27}
       }
     }
   ],

@@ -11,6 +11,7 @@ export const MULTIPLE_GAPS = {
   "no-aplica-inmobiliaria": "El EBITDA incluye el cambio de valor de campos e inmuebles, que no es caja: no se usa.",
   "no-aplica-mercado": "Su caja incluye fondos de los participantes del mercado: el valor empresa no se aplica.",
   perdida: "El resultado de los últimos 12 meses es una pérdida.",
+  participaciones: "Más de la mitad del valor empresa son participaciones en empresas que no controla, y el EBITDA no incluye lo que ganan.",
   "ebitda-negativo": "El EBITDA de los últimos 12 meses no es positivo.",
   "patrimonio-negativo": "El patrimonio de los accionistas no es positivo.",
   "sin-capitalizacion": "Falta el precio, la cantidad de acciones o el tipo de cambio.",
@@ -38,6 +39,8 @@ export interface MultipleInputs {
   minorityInterest: number | null;
   netDebt: number | null;
   ebitda: number | null;
+  /** Participaciones en empresas que no controla y que el EBITDA no incluye, a valor de libros. */
+  associates?: number | null;
 }
 
 export interface Multiples {
@@ -64,12 +67,16 @@ const EV_NOT_APPLICABLE: Partial<Record<EquityModel, MultipleGap>> = {
   mercado: "no-aplica-mercado",
 };
 
-export function computeMultiples({ model, marketCap, netIncomeOwners, equityOwners, minorityInterest, netDebt, ebitda }: MultipleInputs): Multiples {
+/** Con más de esto del valor empresa en participaciones, dividirlo por el EBITDA compara cosas distintas. */
+const MAX_ASSOCIATES_SHARE = 0.5;
+
+export function computeMultiples({ model, marketCap, netIncomeOwners, equityOwners, minorityInterest, netDebt, ebitda, associates }: MultipleInputs): Multiples {
   // El valor empresa de una inmobiliaria existe; lo que no sirve es compararlo con su EBITDA.
   const hasEnterpriseValue = model === "no_financiera" || model === "inmobiliaria";
   const enterpriseValue =
     !hasEnterpriseValue || marketCap === null || netDebt === null || minorityInterest === null ? null : marketCap + netDebt + minorityInterest;
-  const notApplicable = EV_NOT_APPLICABLE[model];
+  const mostlyAssociates = enterpriseValue !== null && !!associates && associates > enterpriseValue * MAX_ASSOCIATES_SHARE;
+  const notApplicable = EV_NOT_APPLICABLE[model] ?? (mostlyAssociates ? "participaciones" : undefined);
   return {
     pe: divide(marketCap, netIncomeOwners, { top: "sin-capitalizacion", bottom: "sin-resultado", negative: "perdida" }),
     pb: divide(marketCap, equityOwners, { top: "sin-capitalizacion", bottom: "sin-terceros", negative: "patrimonio-negativo" }),

@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, type MouseEvent, type ReactNode } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import type { EquitySort, EquitySortKey } from "@/engine/equity/equityRows";
 import { MIN_ELAPSED } from "@/engine/equity/liquidity";
 import { EQUITY_PERIODS } from "@/engine/equity/periodReturns";
@@ -22,6 +21,7 @@ import {
   type HistoryStatus,
 } from "./equityParts";
 import { missingCedearFx } from "./ImpliedFxCards";
+import { ariaSort, openFromRow, PaperButton, rowSurface, SortButton, TABLE_BOX, TABLE_DIGITS, TABLE_HEAD, TABLE_NUMBER } from "./paperTable";
 
 /** Con 418 CEDEARs, los que siguen casi no operan. */
 const PAGE_SIZE = 60;
@@ -57,15 +57,7 @@ const COLUMNS: readonly Column[] = [
   { key: "date", label: "Dato", help: "Hora de la consulta o fecha del precio" },
 ];
 
-/**
- * El ancho de la tabla manda, no el de la pantalla: el menú lateral le saca lugar. Hasta 40rem van cinco
- * columnas; hasta 62rem, todas dentro de un recuadro que se desplaza; de ahí en más entran enteras.
- */
-const BOX =
-  "@min-[40rem]:@max-[62rem]:max-h-[calc(100dvh-var(--app-header-height,3rem)-2rem)] @min-[40rem]:@max-[62rem]:overflow-auto";
-const HEAD = "sticky top-[var(--app-header-height,3rem)] @min-[40rem]:@max-[62rem]:top-0 border-b border-[var(--border-strong)] bg-[var(--surface-panel)]";
 const NAME_WIDTH = "w-full max-w-0 min-w-[5.25rem] @min-[40rem]:w-auto @min-[40rem]:max-w-none";
-const NUMBER = "pl-2 @min-[40rem]:pl-3 last:pr-3";
 
 function columnClass(key: ColumnKey, compact: CompactPeriod): string {
   if (key === "last" || key === "DAY" || key === compact) return "";
@@ -161,12 +153,6 @@ export function EquityTable({
   const [showAll, setShowAll] = useState(false);
   const visible = showAll ? rows : rows.slice(0, PAGE_SIZE);
 
-  const openRow = (event: MouseEvent, symbol: string) => {
-    // Quien arrastra para copiar un número no quiere abrir la ficha.
-    if (event.detail > 0 && window.getSelection()?.toString()) return;
-    onOpen(symbol);
-  };
-
   const cell = (row: EquityRow, key: ColumnKey): ReactNode => {
     if (isPeriod(key)) return <ReturnValue period={key} value={row.returns[key]} history={history} />;
     switch (key) {
@@ -187,42 +173,27 @@ export function EquityTable({
     }
   };
 
-  const heading = (key: EquitySortKey, label: string) => {
-    const isActive = sort.key === key;
-    const Arrow = sort.desc ? ArrowDown : ArrowUp;
-    return (
-      <button
-        type="button"
-        onClick={() => onSort(key)}
-        className={`inline-flex min-h-10 cursor-pointer items-center gap-1 text-xs font-medium leading-tight hover:text-[var(--ink-primary)] ${
-          key === "symbol" ? "flex-row-reverse text-left" : "text-right"
-        } ${isActive ? "text-[var(--ink-primary)]" : "text-[var(--ink-secondary)]"}`}
-      >
-        {isActive && <Arrow aria-hidden className="h-3 w-3 shrink-0" />}
-        {label}
-      </button>
-    );
-  };
-  const ariaSort = (key: ColumnKey) =>
-    key === "date" ? undefined : sort.key !== key ? "none" : sort.desc ? "descending" : "ascending";
+  const heading = (key: EquitySortKey, label: string, align?: "left") => (
+    <SortButton label={label} isActive={sort.key === key} desc={sort.desc} align={align} onSort={() => onSort(key)} />
+  );
 
   return (
     <>
-      <div className={`macro-scroll ${BOX}`}>
+      <div className={`macro-scroll ${TABLE_BOX}`}>
         <table className="w-full border-separate border-spacing-0">
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
-              <th scope="col" aria-sort={ariaSort("symbol")} className={`${HEAD} ${NAME_WIDTH} left-0 z-20 pl-3 text-left`}>
-                {heading("symbol", "Papel")}
+              <th scope="col" aria-sort={ariaSort(sort.key === "symbol", sort.desc)} className={`${TABLE_HEAD} ${NAME_WIDTH} left-0 z-20 pl-3 text-left`}>
+                {heading("symbol", "Papel", "left")}
               </th>
               {COLUMNS.map(({ key, label, help }) => (
                 <th
                   key={key}
                   scope="col"
                   title={help}
-                  aria-sort={ariaSort(key)}
-                  className={`${HEAD} ${NUMBER} ${columnClass(key, period)} z-10 text-right text-xs font-medium text-[var(--ink-secondary)]`}
+                  aria-sort={key === "date" ? undefined : ariaSort(sort.key === key, sort.desc)}
+                  className={`${TABLE_HEAD} ${TABLE_NUMBER} ${columnClass(key, period)} z-10 text-right text-xs font-medium text-[var(--ink-secondary)]`}
                 >
                   {key === "date" ? label : heading(key, label)}
                 </th>
@@ -232,21 +203,12 @@ export function EquityTable({
           <tbody>
             {visible.map((row) => {
               const isOpen = row.symbol === openSymbol;
-              const surface = isOpen ? "bg-[var(--surface-hover)]" : "bg-[var(--surface-panel)] group-hover:bg-[var(--surface-hover)]";
-              const line = `border-b border-[var(--border-hairline)] py-[0.3125rem] ${surface}`;
+              const line = `border-b border-[var(--border-hairline)] py-[0.3125rem] ${rowSurface(isOpen)}`;
               return (
-                <tr key={row.key} onClick={(e) => openRow(e, row.symbol)} className="group cursor-pointer">
+                <tr key={row.key} onClick={(e) => openFromRow(e, () => onOpen(row.symbol))} className="group cursor-pointer">
                   <th scope="row" className={`${line} ${NAME_WIDTH} sticky left-0 z-[1] pl-3 text-left font-normal`}>
                     <span className="flex items-center gap-1.5">
-                      {/* Sin acción propia: el clic, o Enter en el teclado, llega a la fila. */}
-                      <button
-                        type="button"
-                        aria-haspopup="dialog"
-                        className="cursor-pointer font-mono text-[0.8125rem] font-bold leading-tight text-[var(--ink-primary)] underline-offset-4 group-hover:underline"
-                      >
-                        <span className="sr-only">Abrir la ficha de </span>
-                        {row.symbol}
-                      </button>
+                      <PaperButton symbol={row.symbol} />
                       {row.isThin && <ThinTag />}
                     </span>
                     <span
@@ -259,7 +221,7 @@ export function EquityTable({
                   {COLUMNS.map(({ key }) => (
                     <td
                       key={key}
-                      className={`${line} ${NUMBER} ${columnClass(key, period)} whitespace-nowrap text-right font-mono text-xs leading-tight tabular-nums text-[var(--ink-primary)] @min-[40rem]:text-[0.8125rem]`}
+                      className={`${line} ${TABLE_NUMBER} ${columnClass(key, period)} ${TABLE_DIGITS}`}
                     >
                       {cell(row, key)}
                     </td>

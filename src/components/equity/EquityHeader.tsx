@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { EQUITY_CURRENCIES, type EquityCurrency } from "@/engine/equity/periodReturns";
 import { equityCloseMinutesAR, MARKET_CLOSE_MINUTES_AR } from "@/lib/calendarAR";
 import type { EquityMarket } from "@/lib/equity/useEquityMarket";
@@ -65,6 +66,7 @@ export function EquityHeader({
   todayISO,
   currency,
   onChangeCurrency,
+  aside,
 }: {
   title: string;
   session: EquitySession;
@@ -73,6 +75,8 @@ export function EquityHeader({
   /** null: la sección no muestra retornos. */
   currency: EquityCurrency | null;
   onChangeCurrency: (currency: EquityCurrency) => void;
+  /** Lo que la sección agrega al estado de la rueda. */
+  aside?: ReactNode;
 }) {
   const { panel, panelStatus } = market;
   const issue =
@@ -104,6 +108,7 @@ export function EquityHeader({
             />
           </div>
         )}
+        {aside}
       </div>
       {issue && <SourceIssue text={issue} />}
     </header>

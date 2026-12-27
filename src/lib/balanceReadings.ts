@@ -9,7 +9,7 @@ import type { DraftFiling } from "./cnvFilings";
 
 const CREDIT_FIELDS = ["debtShort", "debtLong", "investments", "ebitda"] as const;
 type CreditField = (typeof CREDIT_FIELDS)[number];
-type EquityField = "capital" | "netIncomeOwners" | "minorityInterest";
+type EquityField = "capital" | "netIncomeOwners" | "minorityInterest" | "investingCashFlow" | "financingCashFlow" | "associates";
 
 export interface BalanceCorrection {
   issuer: string;
@@ -17,7 +17,7 @@ export interface BalanceCorrection {
   /** La empresa lo informa siempre así: hay que leerlo en cada balance nuevo. */
   everyClose: boolean;
   reason: string;
-  /** Por cierre. `reported` es lo que trae la planilla; `page`, la hoja del PDF. */
+  /** Por cierre. `reported` es lo que trae la planilla, o null si no lo trae; `page`, la hoja del PDF. */
   values: Record<string, { reported: number | null; value: number; page: number }>;
 }
 
@@ -56,7 +56,7 @@ export function applyCorrections(
       rows.map((row) => {
         const reading = values[row.closeISO];
         if (!reading) return row;
-        if (row[key] !== reading.reported) {
+        if ((row[key] ?? null) !== reading.reported) {
           stale.push(`${row.closeISO} ${field}: la planilla trae ${row[key]} y se había leído ${reading.reported}`);
           return row;
         }

@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { returnOnEquityPct } from "@/engine/equity/bankMetrics";
 import { bondYieldRange } from "@/engine/equity/bondYields";
-import type { AccountPoint } from "@/engine/equity/fundamentals";
+import { netDebtToEbitda } from "@/engine/equity/fundamentals";
 import { MULTIPLE_GAPS, type Multiple } from "@/engine/equity/multiples";
 import { formatMonthLabel, formatPct } from "@/lib/format";
 import { NO_DATA, moneyText, timesText } from "./companyFormat";
@@ -18,11 +18,7 @@ interface Item {
   hint?: string;
 }
 
-/** La misma cuenta de la ficha de ONs: con EBITDA negativo no dice nada. */
-const netDebtToEbitda = (point: AccountPoint | null) =>
-  point === null || point.netDebt === null || point.ebitda === null || point.ebitda <= 0 ? null : point.netDebt / point.ebitda;
-
-const SHORT_GAP: Partial<Record<keyof typeof MULTIPLE_GAPS, string>> = { perdida: "con pérdida", "ebitda-negativo": "EBITDA negativo", "patrimonio-negativo": "patrimonio negativo", "sin-ebitda": "sin EBITDA" };
+const SHORT_GAP: Partial<Record<keyof typeof MULTIPLE_GAPS, string>> = { perdida: "con pérdida", "ebitda-negativo": "EBITDA negativo", "patrimonio-negativo": "patrimonio negativo", "sin-ebitda": "sin EBITDA", participaciones: "no aplica" };
 
 function multipleItem(label: string, multiple: Multiple | undefined, decimals: number, hint: string): Item {
   if (!multiple) return { label, value: null, hint };

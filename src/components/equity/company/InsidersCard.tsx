@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { filterInsiderTrades, isInsidersFeedStale, totalBySide, type InsiderSideTotal } from "@/engine/insidersEngine";
 import type { Loaded } from "@/lib/equity/useCompany";
 import { formatDateAR, formatMoney, formatNumberAR } from "@/lib/format";
@@ -8,7 +7,7 @@ import type { InsidersApiResponse, InsiderTrade } from "@/types/insiders";
 import { EmptyChart, Figures, MacroCard } from "../../macro/parts";
 import { amountText } from "../EquityChart";
 import { plural, RetryNotice } from "../equityParts";
-import { SourceLink, TEXT_BUTTON } from "./companyParts";
+import { SectionLink, SourceLink } from "./companyParts";
 
 const SHOWN = 5;
 
@@ -39,7 +38,6 @@ export function InsidersCard({
 }) {
   const { data, status, refresh } = insiders;
   const trades = data ? filterInsiderTrades(data.trades, { ticker: code, side: null, query: "", sinceISO: null }) : [];
-  const all = "Ver todas en Insiders";
   return (
     <MacroCard
       id="ficha-insiders"
@@ -87,16 +85,11 @@ export function InsidersCard({
           </ul>
         </>
       )}
-      {data &&
-        (onOpenAll ? (
-          <button type="button" onClick={onOpenAll} className={`${TEXT_BUTTON} mt-1 self-start`}>
-            {all}
-          </button>
-        ) : (
-          <Link href="/?view=equity&sec=insiders" className={`${TEXT_BUTTON} mt-1 self-start`}>
-            {all}
-          </Link>
-        ))}
+      {data && (
+        <SectionLink section="insiders" onOpen={onOpenAll}>
+          Ver todas en Insiders
+        </SectionLink>
+      )}
     </MacroCard>
   );
 }

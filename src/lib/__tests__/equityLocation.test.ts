@@ -13,6 +13,7 @@ describe("enlaces de Acciones", () => {
   it("lee la sección y el papel, y lo escribe igual", () => {
     expect(read("view=equity")).toEqual({ section: "panel", symbol: null });
     expect(read("view=equity&sec=dolar&papel=GGAL")).toEqual({ section: "dolar", symbol: "GGAL" });
+    expect(read("view=equity&sec=fundamentales&papel=YPFD")).toEqual({ section: "fundamentales", symbol: "YPFD" });
     const params = new URLSearchParams("view=equity&sec=insiders");
     writeEquityPlace(params, { section: "cedears", symbol: "AAPL" });
     expect(params.toString()).toBe("view=equity&sec=cedears&papel=AAPL");
@@ -23,6 +24,7 @@ describe("enlaces de Acciones", () => {
   it("un papel abre en su lista, aunque el enlace diga otra", () => {
     expect(read("view=equity&papel=AAPL")).toEqual({ section: "cedears", symbol: "AAPL" });
     expect(read("view=equity&sec=cedears&papel=ggal")).toEqual({ section: "panel", symbol: "GGAL" });
+    expect(read("view=equity&sec=fundamentales&papel=AAPL")).toEqual({ section: "cedears", symbol: "AAPL" });
     expect(sectionOfSymbol("YPFD")).toBe("panel");
     expect(sectionOfSymbol("SPY")).toBe("cedears");
   });

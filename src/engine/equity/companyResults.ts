@@ -50,6 +50,9 @@ function flowChange(data: CompanyAccounts, key: FlowKey): ResultChange {
 const pointsChange = (now: number | null, before: number | null): ResultChange => (now === null || before === null ? null : { kind: "points", value: now - before });
 const share = (part: number | null | undefined, whole: number | null | undefined) => (part == null || whole == null || whole <= 0 ? null : (part / whole) * 100);
 
+/** Un resultado de 12 meses sobre las ventas, en %. */
+export const marginPct = (point: AccountPoint | null, key: "ebitda" | "operatingResult"): number | null => share(point?.[key], point?.revenue);
+
 /** El EBITDA que informa un mercado incluye lo que rinden sus inversiones: va el resultado operativo. También si no hay EBITDA. */
 const profitKey = ({ latest }: CompanyAccounts, model: EquityModel): "ebitda" | "operatingResult" =>
   model === "mercado" || latest?.ebitda == null ? "operatingResult" : "ebitda";
@@ -74,12 +77,11 @@ export function companyResults(data: CompanyAccounts, model: EquityModel): Resul
     ];
   } else {
     const profit = profitKey(data, model);
-    const margin = (p: AccountPoint | null) => share(p?.[profit], p?.revenue);
     rows = [
       flow("revenue"),
       flow(profit),
       // El de una inmobiliaria suma el cambio de valor de sus inmuebles, que no es parte de las ventas.
-      ...(model === "inmobiliaria" ? [] : [ratio("margin", profit === "ebitda" ? "Margen de EBITDA" : "Margen operativo", margin(latest), margin(before))]),
+      ...(model === "inmobiliaria" ? [] : [ratio("margin", profit === "ebitda" ? "Margen de EBITDA" : "Margen operativo", marginPct(latest, profit), marginPct(before, profit))]),
       flow("netIncomeOwners"),
       roe,
       flow("operatingCashFlow"),
