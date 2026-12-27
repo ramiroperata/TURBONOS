@@ -31,6 +31,7 @@ import {
   type TailRisk,
   type VolWindow,
 } from "@/engine/portfolio/risk";
+import { buildKeyRates, KEY_RATE_YEARS, type KeyRateReading } from "@/engine/portfolio/keyRates";
 import { buildStressBetas, dollarSensitivity } from "@/engine/portfolio/stress";
 import { computePortfolioRiskAnalysis, type PortfolioHedgeSuggestion, type PortfolioRiskAnalysis } from "@/engine/portfolioRiskEngine";
 import { buildLinearAxis } from "@/lib/axisTicks";
@@ -200,6 +201,8 @@ export function RiskTab({
     [book, valuations, liveFx, rem, globalScenario, rofexData]
   );
 
+  const keyRates = useMemo(() => buildKeyRates(book.ledger.holdings, valuations), [book, valuations]);
+
   if (book.holdings.length === 0) {
     return <EmptyChart text="Todavía no hay tenencias. Cuando cargues o importes la cartera, acá ves su riesgo." />;
   }
@@ -358,7 +361,7 @@ export function RiskTab({
           />
         )}
         {section === "episodios" && <EpisodesPanel book={book} />}
-        {section === "bonos" && (bondRisk ? <RateRisk risk={bondRisk} /> : <EmptyChart text="No hay bonos en la cartera." />)}
+        {section === "bonos" && (bondRisk ? <RateRisk risk={bondRisk} keyRates={keyRates} /> : <EmptyChart text="No hay bonos en la cartera." />)}
       </div>
     </div>
   );
@@ -672,7 +675,7 @@ interface Dv01Row {
   dv01Usd: number;
 }
 
-function RateRisk({ risk }: { risk: PortfolioRiskAnalysis }) {
+function RateRisk({ risk, keyRates }: { risk: PortfolioRiskAnalysis; keyRates: KeyRateReading }) {
   const factors: Dv01Row[] = risk.dv01Factors.map((f) => ({ ...f, label: f.factor, note: f.dv01Measures === "margin" ? "de margen" : undefined }));
   return (
     <div className="grid gap-4 @4xl:grid-cols-12">
@@ -693,7 +696,79 @@ function RateRisk({ risk }: { risk: PortfolioRiskAnalysis }) {
         )}
       </Card>
       <HedgeCard hedges={risk.hedges} />
+      <KeyRateCard reading={keyRates} />
     </div>
+  );
+}
+
+const KEY_RATE_UNITS = [
+  { value: "years", label: "Duration, en años" },
+  { value: "usd", label: "US$ por pb" },
+] as const;
+
+/** Un plazo por fila y una tasa por columna: en el celular entran las que tenga la cartera. */
+function KeyRateCard({ reading }: { reading: KeyRateReading }) {
+  const [unit, setUnit] = useState<(typeof KEY_RATE_UNITS)[number]["value"]>("years");
+  const { rows: families, missing } = reading;
+  const totals = families.map((f) => f.dv01Usd.reduce((s, x) => s + x, 0));
+  const scale = Math.max(1e-9, ...families.flatMap((f) => (unit === "years" ? f.durations : f.dv01Usd)));
+  const usdDecimals = scale < 10 ? 2 : scale < 100 ? 1 : 0;
+  const show = (value: number) => (unit === "years" ? formatNumberAR(value, 2) : formatMoney(value, "USD", false, usdDecimals));
+  type Line = { key: string; label: string; cell: (family: number) => ReactNode };
+  const lines: Line[] = [
+    ...KEY_RATE_YEARS.map((years, node): Line => ({
+      key: String(years),
+      label: years === 0.5 ? "6 meses" : years === 1 ? "1 año" : `${years} años`,
+      cell: (i) => {
+        const value = (unit === "years" ? families[i].durations : families[i].dv01Usd)[node];
+        return value === 0 ? (
+          <span className="text-[var(--ink-secondary)]">—</span>
+        ) : (
+          <>
+            {show(value)}
+            <CellBar share={(value / scale) * 100} />
+          </>
+        );
+      },
+    })),
+    { key: "total", label: "Todos los plazos", cell: (i) => <strong className="font-semibold">{show(unit === "years" ? families[i].duration : totals[i])}</strong> },
+    { key: "convexity", label: "Convexity", cell: (i) => formatNumberAR(families[i].convexity, 1) },
+    { key: "up", label: "Si sube 100 pb", cell: (i) => <SignedNumber value={families[i].up100Pct} decimals={1} suffix="%" /> },
+    { key: "down", label: "Si baja 100 pb", cell: (i) => <SignedNumber value={families[i].down100Pct} decimals={1} suffix="%" /> },
+  ];
+  return (
+    <Card id="pf-plazos" title="En qué plazo está el riesgo de tasa" note="Cuánto pierde cada familia si sube la tasa de un solo plazo." className="@4xl:col-span-12">
+      {families.length > 0 ? (
+        <>
+          <div className="mb-2">
+            <Segmented label="En qué se mide" options={KEY_RATE_UNITS} value={unit} onChange={setUnit} />
+          </div>
+          <DataTable
+            caption="Duration por plazo de la curva y convexity"
+            rows={lines}
+            rowKey={(l) => l.key}
+            columns={[
+              { key: "plazo", header: "Plazo", align: "left", cell: (l) => l.label },
+              ...families.map(
+                (f, i): DataColumn<Line> => ({
+                  key: f.factor,
+                  header: f.isMargin ? `${f.factor}, margen` : f.factor,
+                  cell: (l) => l.cell(i),
+                })
+              ),
+            ]}
+          />
+        </>
+      ) : (
+        <EmptyChart text="Ningún bono de la cartera tiene precio para medir su duration." />
+      )}
+      {missing.length > 0 && <SourceIssue text={`Sin medir, por falta de precio o de tasa: ${missing.join(", ")}.`} />}
+      <Method>
+        <p>Cada pago se reparte entre los dos plazos que lo rodean. Los plazos suman la duration modificada, y en dólares, el DV01 de arriba.</p>
+        <p>Las familias no se suman: la tasa en dólares, la nominal en pesos y la real se mueven por separado. Cada bono se descuenta a su propia TIR.</p>
+        <p>Convexity: cuánto se aparta de una recta el precio cuando la tasa se mueve mucho. Los 100 pb la incluyen, con toda la curva de esa familia moviéndose junta. Un bono con put cuenta su opción.</p>
+      </Method>
+    </Card>
   );
 }
 
