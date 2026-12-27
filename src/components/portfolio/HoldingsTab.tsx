@@ -10,6 +10,7 @@ import type { BookHolding, Ccy, HoldingClass } from "@/types/portfolio";
 import type { PortfolioTabProps } from "./context";
 import { EmptyPortfolio, SplitNotice } from "./OverviewTab";
 import { CashPanel } from "./CashPanel";
+import { PurchasesTable } from "./PurchasesTable";
 import { Card, Segmented } from "./ui";
 
 type Filter = "todas" | HoldingClass;
@@ -386,6 +387,7 @@ export function HoldingsTab({
             </div>
           ))}
         </dl>
+        <PurchasesTable holding={h} lots={v2.unified.lots} currency={currency} />
         <div className="mt-3 flex flex-wrap gap-2">{actions(h)}</div>
       </div>
     );

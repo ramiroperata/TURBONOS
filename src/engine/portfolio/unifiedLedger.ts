@@ -1,7 +1,9 @@
 import { buildCashLedger, sumLines } from "@/engine/portfolio/cashLedger";
 import { resolveActiveEvents } from "@/engine/portfolio/events";
+import { byPurchaseDate, consumeFifo, scaleTranches, trancheCost } from "@/engine/portfolio/fifo";
 import type {
   CashCurrency,
+  CostTranche,
   DataQualityMeta,
   EvaluatedPosition,
   FeeOrTaxLine,
@@ -10,6 +12,7 @@ import type {
   OversoldWarning,
   PortfolioEvent,
   ReportCurrency,
+  TransferInEvent,
   UnifiedBookState,
   UnifiedPositionLot,
   UnifiedValuationSnapshot,
@@ -84,6 +87,8 @@ function sumLinesInCurrency(
 const addOrNull = (current: number | null, delta: number | null): number | null =>
   current === null || delta === null ? null : current + delta;
 
+const minusOrNull = (a: number | null, b: number | null): number | null => (a === null || b === null ? null : a - b);
+
 const scaleOrNull = (current: number | null, factor: number): number | null =>
   current === null ? null : current * factor;
 
@@ -114,6 +119,9 @@ function createLot(accountId: string, instrument: InstrumentRef, priceUnit: 1 | 
     feesNative: 0,
     taxesNative: 0,
     firstBuyDate: null,
+    tranches: [],
+    fifoRealizedArs: 0,
+    fifoRealizedUsdMep: 0,
     hasMissingFx: false,
     hasMissingCost: false,
   };
@@ -133,6 +141,7 @@ function resetClosedLotCosts(lot: UnifiedPositionLot): void {
   lot.openCostUsdMep = 0;
   lot.openCostUsdCcl = 0;
   lot.avgCostNative = null;
+  lot.tranches = [];
   lot.hasMissingFx = false;
   lot.hasMissingCost = false;
 }
@@ -169,6 +178,19 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
     return lot;
   };
 
+  // Entre cuentas propias las compras viajan con su fecha y su costo. La entrada se lee antes que la salida.
+  const alreadyTaken = new Set<string>();
+  const transferKey = (from: string, to: string | undefined, ev: { tradeDate: string; quantity: number; instrument: InstrumentRef }) =>
+    `${from}>${to ?? ""}|${ev.tradeDate}|${ev.quantity}|${ev.instrument.instrumentId}`;
+  const takeFromSource = (ev: TransferInEvent): CostTranche[] | null => {
+    if (ev.counterpartyAccountId === undefined) return null;
+    const source = lots.get(`${ev.counterpartyAccountId}::${ev.instrument.instrumentId}`);
+    const key = transferKey(ev.counterpartyAccountId, ev.accountId, ev);
+    if (!source || source.quantity < ev.quantity - EPS || alreadyTaken.has(key)) return null;
+    alreadyTaken.add(key);
+    return consumeFifo(source.tranches, ev.quantity);
+  };
+
   for (const ev of active) {
     switch (ev.type) {
       case "BUY": {
@@ -194,6 +216,7 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
         }
 
         lot.quantity += ev.quantity;
+        lot.tranches.push({ date: ev.tradeDate, quantity: ev.quantity, costNative, costArs, costUsdMep: costMep });
         lot.openCostNative = addOrNull(lot.openCostNative, costNative);
         lot.openCostArs = addOrNull(lot.openCostArs, costArs);
         lot.openCostUsdMep = addOrNull(lot.openCostUsdMep, costMep);
@@ -275,6 +298,10 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
             ? null
             : lot.realizedPnlUsdCcl + (proceedsCcl - costOutCcl);
 
+        const fifoSold = consumeFifo(lot.tranches, sold);
+        lot.fifoRealizedArs = addOrNull(lot.fifoRealizedArs, minusOrNull(proceedsArs, trancheCost(fifoSold, "costArs")));
+        lot.fifoRealizedUsdMep = addOrNull(lot.fifoRealizedUsdMep, minusOrNull(proceedsMep, trancheCost(fifoSold, "costUsdMep")));
+
         lot.openCostNative = lot.openCostNative === null || costOutNative === null ? null : lot.openCostNative - costOutNative;
         lot.openCostArs = lot.openCostArs === null || costOutArs === null ? null : lot.openCostArs - costOutArs;
         lot.openCostUsdMep =
@@ -317,6 +344,18 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
           missingCostIds.add(ev.instrument.instrumentId);
         }
         lot.quantity += ev.quantity;
+        lot.tranches.push(
+          ...(takeFromSource(ev) ?? [
+            {
+              date: ev.snapshot ? null : ev.tradeDate,
+              quantity: ev.quantity,
+              costNative: nativeFromCarry,
+              costArs: ev.carryCostArs,
+              costUsdMep: ev.carryCostUsdMep,
+            },
+          ])
+        );
+        lot.tranches.sort(byPurchaseDate);
         lot.openCostNative = addOrNull(lot.openCostNative, nativeFromCarry);
         lot.openCostArs = addOrNull(lot.openCostArs, ev.carryCostArs);
         lot.openCostUsdMep = addOrNull(lot.openCostUsdMep, ev.carryCostUsdMep);
@@ -350,6 +389,8 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
         lot.openCostUsdMep = scaleOrNull(lot.openCostUsdMep, remainFactor);
         lot.openCostUsdCcl = scaleOrNull(lot.openCostUsdCcl, remainFactor);
         lot.quantity -= transferred;
+        const moved = transferKey(ev.accountId, ev.counterpartyAccountId, ev);
+        if (!alreadyTaken.delete(moved)) consumeFifo(lot.tranches, transferred);
         if (lot.quantity <= EPS) {
           resetClosedLotCosts(lot);
         } else {
@@ -414,6 +455,9 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
           lot.openCostUsdMep === null || costReducedMep === null ? null : lot.openCostUsdMep - costReducedMep;
         lot.openCostUsdCcl =
           lot.openCostUsdCcl === null || costReducedCcl === null ? null : lot.openCostUsdCcl - costReducedCcl;
+        lot.fifoRealizedArs = addOrNull(lot.fifoRealizedArs, minusOrNull(netArs, scaleOrNull(trancheCost(lot.tranches, "costArs"), f)));
+        lot.fifoRealizedUsdMep = addOrNull(lot.fifoRealizedUsdMep, minusOrNull(netMep, scaleOrNull(trancheCost(lot.tranches, "costUsdMep"), f)));
+        scaleTranches(lot.tranches, { cost: 1 - f });
         // La cantidad permanece en nominales originales (convención argentina).
         refreshAvgCost(lot);
         break;
@@ -488,6 +532,7 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
         if (lot.quantity <= EPS) break;
         // Factor 0.5 => split 2:1 (la cantidad se duplica y el costo total queda invariante).
         lot.quantity = lot.quantity / ev.factor;
+        scaleTranches(lot.tranches, { quantity: 1 / ev.factor });
         refreshAvgCost(lot);
         break;
       }
@@ -496,7 +541,11 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
         if (ev.tradeDate > asOfISO) break;
         if (ev.instrument !== null && ev.quantityDelta !== null) {
           const lot = getLot(ev.accountId, ev.instrument);
+          const before = lot.quantity;
           lot.quantity = Math.max(0, lot.quantity + ev.quantityDelta);
+          // El ajuste cambia la cantidad y no el costo, como en el promedio.
+          if (before > EPS) scaleTranches(lot.tranches, { quantity: lot.quantity / before });
+          else if (lot.quantity > EPS) lot.tranches.push({ date: null, quantity: lot.quantity, costNative: null, costArs: null, costUsdMep: null });
           if (lot.quantity <= EPS) {
             resetClosedLotCosts(lot);
           } else {
