@@ -76,6 +76,20 @@ export interface EquityHistoryResponse extends PortfolioHistoryResponse {
   isPartial: boolean;
 }
 
+/** `GET /api/equity/reference?keys=stocks:GGAL,stocks:YPFD`: un papel o una canasta de partes iguales, en pesos. */
+export interface EquityReferenceResponse {
+  keys: FeedKey[];
+  updatedAt: string;
+  dates: string[];
+  /** Precio del papel, o índice de la canasta, sin dividendos. */
+  price: Array<number | null>;
+  /** Con los dividendos reinvertidos. null: faltan los de alguno. */
+  total: Array<number | null> | null;
+  /** Fechas de los pagos que no se pudieron sumar. */
+  leftOut: string[];
+  isPartial: boolean;
+}
+
 export type EquityPeriod = "DAY" | "W1" | "M1" | "YTD" | "Y1";
 
 export interface PeriodReturn {

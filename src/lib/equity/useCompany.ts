@@ -6,8 +6,10 @@ import { computeCorporateBondsRows } from "@/engine/ecosystemEngine";
 import type { ComparablesResponse } from "@/engine/equity/comparables";
 import { fetchJson } from "@/lib/poller";
 import { STATIC_UST_CURVE } from "@/lib/ustCurve";
-import type { CompanyEventsResponse, EquityList } from "@/types/equity";
+import type { CompanyEventsResponse, EquityList, EquityReferenceResponse } from "@/types/equity";
 import type { InsidersApiResponse } from "@/types/insiders";
+import type { MacroPoint } from "@/types/macro";
+import type { FeedKey } from "@/types/portfolio";
 import type { ResearchHistoryResponse } from "@/types/research";
 import type { CorporateBondItem, CorporateBondRow, MarketExtraApiResponse } from "@/types/turbonos";
 import { stockListing } from "./catalog";
@@ -47,6 +49,13 @@ export const useCompanyInsiders = (list: EquityList, symbol: string) =>
 /** Precio ajustado y dividendos en dólares de un papel de Nueva York. null: no se pide. */
 export const useUsHistory = (symbol: string | null) =>
   useJson<ResearchHistoryResponse>(symbol ? `/api/research/history?ids=yahoo:${encodeURIComponent(symbol)}` : null, 60 * MINUTE_MS);
+
+/** Otro papel o una canasta, para comparar con el de la ficha. null: no se pide. */
+export const useEquityReference = (keys: readonly FeedKey[] | null) =>
+  useJson<EquityReferenceResponse>(keys ? `/api/equity/reference?keys=${encodeURIComponent([...keys].sort().join(","))}` : null, 30 * MINUTE_MS);
+
+/** El riesgo país (EMBI) de la vista Macro, con toda su historia. */
+export const useCountryRisk = () => useJson<{ points: MacroPoint[] }>("/api/macro/series/riesgo-pais", 60 * MINUTE_MS);
 
 const NO_ROWS: CorporateBondRow[] = [];
 

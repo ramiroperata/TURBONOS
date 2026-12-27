@@ -62,7 +62,7 @@ export const COMPANY_PAPERS: readonly CompanyPaper[] = [
 
 const DIVIDENDS = dividendsData as DividendsFile;
 
-const dividendsOf = (symbol: string): CompanyDividends => ({
+export const dividendsOf = (symbol: string): CompanyDividends => ({
   notices: DIVIDENDS.dividends[symbol] ?? [],
   gaps: DIVIDENDS.gaps[symbol] ?? [],
   sinceISO: DIVIDENDS._metadata.sinceISO,

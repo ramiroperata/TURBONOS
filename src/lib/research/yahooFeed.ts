@@ -1,12 +1,11 @@
 /**
- * Precios diarios en dólares de papeles que cotizan afuera: Yahoo Finance, con Stooq de respaldo. Solo
- * servidor. El símbolo se valida antes de armar la dirección, así que el pedido nunca sale de esos dos sitios.
+ * Precios diarios en dólares de papeles que cotizan afuera: Yahoo Finance. Solo servidor. El símbolo se valida
+ * antes de armar la dirección, así que el pedido nunca sale de ese sitio.
  *
- * Dos diferencias con lo que uno esperaría de estas fuentes:
  * - A Yahoo se le piden fechas (`period1` y `period2`) y no `range=max`: con `range=max` contesta barras
  *   mensuales aunque se pidan diarias. Si igual no llegan diarias, la serie se rechaza.
- * - Stooq pide una clave desde marzo de 2026 (`STOOQ_API_KEY`). Sin ella contesta una página en lugar del
- *   archivo, y el respaldo queda como no disponible.
+ * - No hay otra fuente de respaldo. Si Yahoo no responde va lo último que se guardó, dicho como tal y con su
+ *   fecha; si no hay nada guardado, la falla se informa (`RATE_LIMITED` o `UPSTREAM_ERROR`).
  */
 import { presetAsset } from "@/data/research/presets";
 import { getKvConfig, kvCommand } from "@/lib/kvRest";
@@ -20,14 +19,13 @@ const TIMEOUT_MS = 7000;
 const HISTORY_FROM = "2000-01-01";
 const MEMORY_TTL_MS = 30 * 60_000;
 const MEMORY_MAX = 60;
-const YAHOO_KV_TTL_SEC = 18 * 3600;
-const STOOQ_KV_TTL_SEC = 2 * 3600;
+/** Lo guardado sirve sin volver a preguntar durante 18 horas. */
+const STORED_FRESH_MS = 18 * 3_600_000;
+/** Y queda un mes más, solo para cuando Yahoo no responde. */
+const STORED_TTL_SEC = 30 * 86_400;
 /** v2: la serie trae también los dividendos. */
 const KV_PREFIX = "turbonos:research:v2";
-/** Lo que Stooq llama `.us`: hasta cinco letras y, si hace falta, la clase (BRK-B). */
-const STOOQ_SYMBOL = /^[A-Z]{1,5}(?:-[A-Z])?$/;
 const HEADERS = { "User-Agent": "Mozilla/5.0 (compatible; TURBONOS/1.0)" };
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const PRICE_ONLY = "Sin dividendos: solo la variación del precio.";
 
@@ -39,7 +37,6 @@ interface Cached {
 const memory = new Map<string, Cached>();
 const pending = new Map<string, Promise<ResearchSeries>>();
 const yahooBreaker = new SourceBreaker();
-const stooqBreaker = new SourceBreaker();
 
 const compact = (v: number) => Number(v.toPrecision(7));
 const isPrice = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
@@ -64,11 +61,11 @@ function isSeries(v: unknown, symbol: string): v is ResearchSeries {
 }
 
 /** null: no está, no se puede leer o no hay base. Una base caída no impide pedir el dato. */
-async function readStored(source: "yahoo" | "stooq", symbol: string): Promise<ResearchSeries | null> {
+async function readStored(symbol: string): Promise<ResearchSeries | null> {
   const kv = getKvConfig();
   if (!kv) return null;
   try {
-    const raw = await kvCommand(kv, ["GET", `${KV_PREFIX}:${source}:${symbol}`]);
+    const raw = await kvCommand(kv, ["GET", `${KV_PREFIX}:yahoo:${symbol}`]);
     const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : null;
     return isSeries(parsed, symbol) ? parsed : null;
   } catch (err) {
@@ -77,11 +74,11 @@ async function readStored(source: "yahoo" | "stooq", symbol: string): Promise<Re
   }
 }
 
-async function store(source: "yahoo" | "stooq", series: ResearchSeries, ttlSec: number): Promise<void> {
+async function store(series: ResearchSeries): Promise<void> {
   const kv = getKvConfig();
   if (!kv) return;
   try {
-    await kvCommand(kv, ["SET", `${KV_PREFIX}:${source}:${series.symbol}`, JSON.stringify(series), "EX", String(ttlSec)]);
+    await kvCommand(kv, ["SET", `${KV_PREFIX}:yahoo:${series.symbol}`, JSON.stringify(series), "EX", String(STORED_TTL_SEC)]);
   } catch (err) {
     console.warn("[research] No se pudo guardar en la base:", String(err));
   }
@@ -198,90 +195,30 @@ async function fetchYahoo(symbol: string): Promise<ResearchSeries> {
 }
 
 // ---------------------------------------------------------------------------
-// Stooq
-// ---------------------------------------------------------------------------
-
-function stooqUrl(symbol: string): string {
-  const params = new URLSearchParams({ s: `${symbol.toLowerCase()}.us`, i: "d" });
-  const key = process.env.STOOQ_API_KEY?.trim();
-  if (key) params.set("apikey", key);
-  return `https://stooq.com/q/d/l/?${params}`;
-}
-
-/** Contesta 200 también cuando falta la clave o se pasó el cupo: solo vale si empieza con el encabezado. */
-export function parseStooqCsv(csv: string, symbol: string, nowMs: number): ResearchSeries {
-  const [header = "", ...lines] = csv.trim().split(/\r?\n/);
-  const columns = header.split(",").map((c) => c.trim());
-  const [dateAt, closeAt] = [columns.indexOf("Date"), columns.indexOf("Close")];
-  if (dateAt < 0 || closeAt < 0) throw new SourceError("Stooq no mandó el archivo de precios", true);
-  const today = new Date(nowMs).toISOString().slice(0, 10);
-  const byDate = new Map<string, number>();
-  for (const line of lines) {
-    const cells = line.split(",");
-    const date = cells[dateAt] ?? "";
-    const close = Number(cells[closeAt]);
-    // La barra de hoy puede ser de una rueda que todavía no cerró.
-    if (ISO_DATE.test(date) && date >= HISTORY_FROM && date < today && isPrice(close)) byDate.set(date, compact(close));
-  }
-  if (byDate.size < 2) throw new ResearchFeedError("NO_HISTORY", `Stooq no tiene historia de ${symbol}.`);
-  const dates = [...byDate.keys()].sort();
-  return {
-    id: `yahoo:${symbol}`,
-    symbol,
-    name: presetAsset(`yahoo:${symbol}`)?.name ?? symbol,
-    source: "stooq_fallback",
-    returnType: "price_return",
-    currency: "USD",
-    dates,
-    values: dates.map((d) => byDate.get(d)!),
-    fetchedAt: new Date(nowMs).toISOString(),
-    warnings: [`Yahoo no respondió: precios de Stooq. ${PRICE_ONLY}`],
-  };
-}
-
-async function loadStooq(symbol: string): Promise<ResearchSeries> {
-  const stored = await readStored("stooq", symbol);
-  if (stored) return stored;
-  const now = Date.now();
-  const series = await fetchFromSource(
-    stooqUrl(symbol),
-    "Stooq",
-    stooqBreaker,
-    { headers: HEADERS, cache: "no-store" },
-    async (res) => parseStooqCsv(await res.text(), symbol, now),
-    TIMEOUT_MS
-  );
-  await store("stooq", series, STOOQ_KV_TTL_SEC);
-  return series;
-}
-
-// ---------------------------------------------------------------------------
 // Carga
 // ---------------------------------------------------------------------------
 
-/** Demoras, bloqueos y caídas: lo que justifica probar otra fuente. */
-const isBlocked = (err: unknown) => err instanceof SourceError && (err.isOutage || err.status === 403);
+/** Con 429 Yahoo dice que se le pidió demasiado, y con 403 bloquea al servidor: en los dos casos hay que esperar. */
+const isRateLimited = (err: unknown) => err instanceof SourceError && (err.status === 429 || err.status === 403);
+
+const isFresh = (series: ResearchSeries) => Date.now() - Date.parse(series.fetchedAt) < STORED_FRESH_MS;
 
 async function load(symbol: string): Promise<ResearchSeries> {
-  const stored = await readStored("yahoo", symbol);
-  if (stored) return remember(symbol, stored);
+  const stored = await readStored(symbol);
+  if (stored && isFresh(stored)) return remember(symbol, stored);
   try {
     const series = await fetchYahoo(symbol);
-    await store("yahoo", series, YAHOO_KV_TTL_SEC);
+    await store(series);
     return remember(symbol, series);
   } catch (err) {
     if (err instanceof ResearchFeedError) throw err;
-    if (isBlocked(err) && STOOQ_SYMBOL.test(symbol)) {
-      try {
-        return remember(symbol, await loadStooq(symbol));
-      } catch (fallbackErr) {
-        console.warn("[research] Stooq tampoco respondió:", fallbackErr instanceof Error ? fallbackErr.message : "");
-      }
-    }
-    // Un dato viejo con su fecha sirve más que nada.
-    const old = memory.get(symbol)?.series;
-    if (old) return { ...old, warnings: [...old.warnings, `Las fuentes no responden: va lo último que se bajó, hasta el ${formatDateAR(old.dates.at(-1)!)}.`] };
-    throw new ResearchFeedError("SOURCE_UNAVAILABLE", `${symbol}: ni Yahoo ni el respaldo respondieron. Probá en unos minutos.`);
+    console.warn(`[research] ${symbol}:`, err instanceof Error ? err.message : "");
+    const isLimited = isRateLimited(err);
+    const reason = isLimited ? "Yahoo no acepta más pedidos por ahora" : "Yahoo no responde";
+    // Un dato viejo con su fecha sirve más que nada. No se recuerda: el próximo pedido vuelve a probar.
+    const old = stored ?? memory.get(symbol)?.series;
+    if (old) return { ...old, isStored: true, warnings: [...old.warnings, `${reason}: va lo último guardado, con precios hasta el ${formatDateAR(old.dates.at(-1)!)}.`] };
+    throw new ResearchFeedError(isLimited ? "RATE_LIMITED" : "UPSTREAM_ERROR", `${symbol}: ${reason} y no hay nada guardado. Probá en unos minutos.`);
   }
 }
 
