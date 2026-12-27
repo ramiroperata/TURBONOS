@@ -296,6 +296,7 @@ export type ImportAdapterId =
   | "balanz_xlsx"
   | "bmb_csv"
   | "turbonos_template"
+  | "generic_table"
   | "legacy_migration";
 
 export interface ImportBatch {

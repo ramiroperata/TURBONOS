@@ -1,4 +1,4 @@
-import { buildReversalEvents, resolveActiveEvents } from "@/engine/portfolio/events";
+import { buildBatchReversalEvents, buildReversalEvents, resolveActiveEvents } from "@/engine/portfolio/events";
 import type { CashMode } from "@/engine/portfolio/returnSeries";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { catalogMapOf, instantsFrom, planLegacyChange, projectLegacy, settleSnapshots, type LegacyPortfolio } from "@/lib/portfolio/eventAdapters";
@@ -19,7 +19,7 @@ import {
   type PortfolioStorageErrorKind,
 } from "@/lib/portfolio/repository";
 import type { TurbonosBackupV3 } from "@/lib/portfolioBackup";
-import { newUuidV7, type Account, type BaseCurrency, type BrokerId, type EventEnvelope, type EventSource, type ImportBatch, type Portfolio, type PortfolioEvent } from "@/types/portfolioV2";
+import { newUuidV7, type Account, type BaseCurrency, type BrokerId, type EventEnvelope, type EventSource, type ImportAdapterId, type ImportBatch, type Portfolio, type PortfolioEvent } from "@/types/portfolioV2";
 import type { PortfolioAssets } from "@/types/portfolio";
 import type { BondCatalogItem } from "@/types/turbonos";
 
@@ -61,6 +61,8 @@ export interface PortfolioStoreState {
   persistence: PersistenceStatus | null;
   lastBackupAt: string | null;
   error: StoreError | null;
+  /** Las importaciones de la cartera activa, de la última a la primera. */
+  batches: ImportBatch[];
   /** Hasta que el usuario confirme que los totales coinciden. */
   migration: MigrationReview | null;
 }
@@ -77,12 +79,30 @@ export const INITIAL_STORE_STATE: PortfolioStoreState = {
   persistence: null,
   lastBackupAt: null,
   error: null,
+  batches: [],
   migration: null,
 };
 
 /** Lo que completa un formulario. El resto del sobre lo pone el libro. */
 type BodyOf<T> = T extends PortfolioEvent ? Omit<T, keyof EventEnvelope> : never;
 export type EventDraft = BodyOf<PortfolioEvent> & Pick<EventEnvelope, "tradeDate" | "settlementDate" | "settlementTerm" | "settlementCurrency" | "fxRefs"> & Partial<Pick<EventEnvelope, "accountId" | "fees" | "taxes" | "note">>;
+
+/** Un evento que sale de una fila de un archivo, con la huella que lo reconoce si el archivo se vuelve a importar. */
+export type ImportDraft = EventDraft & { rowHash: string };
+
+export interface ImportRequest {
+  /** La cuenta donde entra. null: la elegida arriba, o la primera. */
+  accountId: string | null;
+  adapterId: ImportAdapterId;
+  fileName: string;
+  fileHash: string;
+  rowCount: number;
+  warnings: string[];
+  /** Operaciones y tenencias, como las arma el lector de brokers. */
+  change?: (current: LegacyPortfolio) => LegacyPortfolio;
+  /** Lo que entra directo como evento. */
+  drafts: readonly ImportDraft[];
+}
 
 export interface PortfolioStoreDeps {
   repo: PortfolioRepository;
@@ -162,15 +182,16 @@ export class PortfolioStore {
     const saved = wanted ?? this.state.activeId ?? (await this.repo.getMeta<string>(ACTIVE_KEY));
     const open = portfolios.filter((p) => p.archivedAt === null);
     const activeId = (portfolios.find((p) => p.id === saved && p.archivedAt === null) ?? open[0])?.id ?? null;
-    const [accounts, events, cashMode, lastBackupAt, migration] = await Promise.all([
+    const [accounts, events, cashMode, lastBackupAt, batches, migration] = await Promise.all([
       activeId ? this.repo.listAccounts(activeId) : [],
       activeId ? this.repo.listEvents({ portfolioId: activeId }) : [],
       activeId ? this.repo.getMeta<CashMode>(cashModeKey(activeId)) : null,
       this.repo.getMeta<string>(BACKUP_AT_KEY),
+      activeId ? this.repo.listImportBatches(activeId) : [],
       this.readMigration(),
     ]);
     const accountId = accounts.some((a) => a.id === this.state.accountId) ? this.state.accountId : null;
-    this.set({ portfolios, accounts, activeId, accountId, events, cashMode: cashMode ?? "full", lastBackupAt, migration });
+    this.set({ portfolios, accounts, activeId, accountId, events, cashMode: cashMode ?? "full", lastBackupAt, batches, migration });
   }
 
   private async readMigration(): Promise<MigrationReview | null> {
@@ -340,6 +361,87 @@ export class PortfolioStore {
       await this.append([...events, ...settleSnapshots([...this.state.events, ...events], nextInstant)]);
     });
 
+  /** Todo lo que trae un archivo, en una sola escritura y con su lote: entra entero o no entra. */
+  importBatch = (request: ImportRequest) =>
+    this.write(async () => {
+      const current = await this.target();
+      const target = { ...current, accountId: this.state.accounts.find((a) => a.id === request.accountId)?.id ?? current.accountId };
+      const now = this.now();
+      const nextInstant = instantsFrom(now);
+      const batchId = newUuidV7(nextInstant());
+      const scope = this.state.events.filter((ev) => ev.accountId === target.accountId);
+      const planned = request.change
+        ? planLegacyChange(scope, request.change(projectLegacy(scope)), {
+            ...target,
+            catalog: catalogMapOf(this.deps.catalog),
+            source: "import",
+            batchId,
+            todayISO: getTodayBuenosAiresISO(now),
+            nextInstant,
+            // Una tenencia repite su id en cada archivo y reemplaza a la anterior: no lleva huella.
+            hashOf: (kind, id) => (kind === "pos" || kind === "ap" ? null : importHash(target.accountId, id)),
+          })
+        : [];
+      const direct = request.drafts.map(({ rowHash, ...draft }): PortfolioEvent => {
+        const at = nextInstant();
+        return {
+          fees: [],
+          taxes: [],
+          ...draft,
+          id: newUuidV7(at),
+          portfolioId: target.portfolioId,
+          accountId: target.accountId,
+          source: "import",
+          importBatchId: batchId,
+          sourceRowHash: importHash(target.accountId, rowHash),
+          reversesEventId: null,
+          userProvided: true,
+          createdAt: at.toISOString(),
+        } as PortfolioEvent;
+      });
+      const added = [...planned, ...direct];
+      // También las reversiones son del lote: al deshacerlo se sabe qué había antes.
+      const events = [...added, ...settleSnapshots([...scope, ...added], nextInstant)].map((ev) => ({ ...ev, importBatchId: batchId }));
+      if (events.length === 0) return;
+      await this.repo.appendEvents(events, {
+        id: batchId,
+        accountId: target.accountId,
+        adapterId: request.adapterId,
+        fileName: request.fileName,
+        fileHash: request.fileHash,
+        importedAt: now.toISOString(),
+        rowCount: request.rowCount,
+        eventIds: [],
+        warnings: request.warnings,
+        revertedAt: null,
+      });
+      await this.load();
+    });
+
+  /** Deshace una importación: anula lo que trajo y vuelve a contar lo que había reemplazado. */
+  revertBatch = (batchId: string) =>
+    this.write(async () => {
+      const { batches, events } = this.state;
+      const batch = batches.find((b) => b.id === batchId);
+      if (!batch || batch.revertedAt !== null) return;
+      const blocker = laterBatchOver(batchId, batches, events);
+      if (blocker) throw new Error(`Primero deshacé la importación de ${blocker.fileName}, que se hizo encima de esta.`);
+      const now = this.now();
+      const nextInstant = instantsFrom(now);
+      const nowISO = nextInstant().toISOString();
+      const reason = `Importación deshecha: ${batch.fileName}`;
+      const byId = new Map(events.map((ev) => [ev.id, ev]));
+      const restored = events.flatMap((ev): PortfolioEvent[] => {
+        const before = ev.importBatchId === batchId && ev.reversesEventId !== null ? byId.get(ev.reversesEventId) : undefined;
+        if (!before || before.importBatchId === batchId) return [];
+        const at = nextInstant();
+        return [{ ...before, id: newUuidV7(at), createdAt: at.toISOString() }];
+      });
+      const after = [...events, ...buildBatchReversalEvents(events, batchId, nowISO, reason), ...restored];
+      await this.repo.revertImportBatch(batchId, nowISO, reason, [...restored, ...settleSnapshots(after, nextInstant)]);
+      await this.load();
+    });
+
   /** Anula con un evento inverso. El original queda en el libro. */
   reverse = (ids: readonly string[], reason: string) =>
     this.write(async () => {
@@ -369,6 +471,8 @@ export class PortfolioStore {
       for (const p of snapshot.portfolios) if (!known.has(p.id)) await this.repo.savePortfolio(p);
       for (const a of snapshot.accounts) if (!knownAccounts.has(a.id)) await this.repo.saveAccount(a);
       if (snapshot.events.length > 0) await this.repo.appendEvents(snapshot.events);
+      const knownBatches = new Set((await this.repo.listImportBatches()).map((b) => b.id));
+      for (const b of snapshot.importBatches) if (!knownBatches.has(b.id) && b.adapterId !== "legacy_migration") await this.repo.saveImportBatch(b);
       const first = snapshot.portfolios.find((p) => p.archivedAt === null && snapshot.events.some((ev) => ev.portfolioId === p.id));
       await this.load(wasEmpty && first ? first.id : null);
       await this.repo.setMeta(ACTIVE_KEY, this.state.activeId);
@@ -384,6 +488,27 @@ export class PortfolioStore {
     });
 
   clearError = () => this.set({ error: null });
+}
+
+/** La misma fila en dos cuentas son dos operaciones: la huella lleva la cuenta. */
+export const importHash = (accountId: string, rowHash: string): string => `${accountId}:${rowHash}`;
+
+/** Las huellas vigentes de una cuenta, sin la cuenta: contra esto se comparan las filas de un archivo. */
+export function knownHashesOf(events: readonly PortfolioEvent[], accountId: string | null): Set<string> {
+  const prefix = `${accountId}:`;
+  return new Set(
+    resolveActiveEvents(events).active.flatMap((ev) => (ev.accountId === accountId && ev.sourceRowHash?.startsWith(prefix) ? [ev.sourceRowHash.slice(prefix.length)] : []))
+  );
+}
+
+/** Una importación posterior, todavía vigente, que reemplazó algo de esta o que ajustó el libro contando con ella. Se deshacen de la última a la primera. */
+export function laterBatchOver(batchId: string, batches: readonly ImportBatch[], events: readonly PortfolioEvent[]): ImportBatch | null {
+  const own = new Set(events.flatMap((ev) => (ev.importBatchId === batchId ? [ev.id] : [])));
+  const over = new Set(events.flatMap((ev) => (ev.reversesEventId !== null && own.has(ev.reversesEventId) && ev.importBatchId !== batchId ? [ev.importBatchId] : [])));
+  const batch = batches.find((b) => b.id === batchId);
+  const adjusted = new Set(events.flatMap((ev) => (ev.type === "ADJUST" && !ev.income && !ev.coveredSnapshot && ev.reversesEventId === null ? [ev.importBatchId] : [])));
+  const isLater = (b: ImportBatch) => batch !== undefined && b.accountId === batch.accountId && b.importedAt > batch.importedAt;
+  return batches.find((b) => b.revertedAt === null && b.id !== batchId && (over.has(b.id) || (isLater(b) && adjusted.has(b.id)))) ?? null;
 }
 
 const toError = (err: unknown): StoreError => ({ kind: classifyStorageError(err), message: err instanceof Error ? err.message : String(err) });
