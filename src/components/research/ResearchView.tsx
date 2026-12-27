@@ -13,7 +13,7 @@ import {
   labelOf,
   pickAssets,
   putPortfolio,
-  rangeStart,
+  resolveRangeBounds,
   roomFor,
   slotFor,
   specOf,
@@ -49,10 +49,11 @@ interface Session {
   tab: Tab;
   method: CovarianceMethod;
   optimizer: OptimizerSettings;
+  preferForeignUsd: boolean;
 }
 
 // Vive mientras la app está abierta. No se guarda en el navegador: la vista no escribe nada.
-let session: Session = { lab: initialLab(), tab: "backtest", method: "ledoit_wolf", optimizer: DEFAULT_OPTIMIZER };
+let session: Session = { lab: initialLab(), tab: "backtest", method: "ledoit_wolf", optimizer: DEFAULT_OPTIMIZER, preferForeignUsd: true };
 
 const BADGE = "inline-flex items-center rounded px-1.5 py-0.5 text-[0.6875rem] font-medium leading-tight";
 
@@ -179,10 +180,11 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
   const [tab, setTab] = useState(session.tab);
   const [method, setMethod] = useState(session.method);
   const [optimizer, setOptimizer] = useState(session.optimizer);
+  const [preferForeignUsd, setPreferForeignUsd] = useState(session.preferForeignUsd);
   const [notes, setNotes] = useState<string[]>([]);
   useEffect(() => {
-    session = { lab, tab, method, optimizer };
-  }, [lab, tab, method, optimizer]);
+    session = { lab, tab, method, optimizer, preferForeignUsd };
+  }, [lab, tab, method, optimizer, preferForeignUsd]);
 
   const { valuations } = market;
   const bridge = usePortfolioBridge(market);
@@ -201,9 +203,9 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
     if (complete.length === 0) return null;
     const series = wanted.map((id) => seriesById[id]);
     const whole = alignSeries(series);
-    const from = rangeStart(settings.range, whole.dates);
-    return from === undefined ? whole : alignSeries(series, { from });
-  }, [shown, settings.range, seriesById]);
+    const bounds = resolveRangeBounds(settings, whole.dates);
+    return bounds.from === undefined && bounds.to === undefined ? whole : alignSeries(series, bounds);
+  }, [shown, settings, seriesById]);
 
   const { benchmark: benchmarkId } = settings;
   const benchmark = useMemo(() => {
@@ -249,13 +251,14 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
   const bringSlot = slotFor(lab.portfolios, "cartera");
   const bringPortfolio = async () => {
     const hasRoom = roomFor(lab, bringSlot);
-    const brought = await bridge.bring((id: ResearchAssetId, own) => hasRoom(id, own));
+    const brought = await bridge.bring((id: ResearchAssetId, own) => hasRoom(id, own), preferForeignUsd);
     const left = brought.leftOut.map((l) => `${l.symbol} (${l.reason})`).join(", ");
     if (brought.weights.length > 0) place("cartera", "Mi Cartera", brought.weights, false);
     setNotes([
       brought.weights.length > 0
         ? `Se trajeron ${brought.weights.length} activos de tu Cartera, el ${formatNumberAR(brought.coveragePct, 0)}% del valor de tus títulos. Los pesos se llevaron a 100% y el efectivo no cuenta.`
         : "No se pudo traer ningún activo de tu Cartera.",
+      ...brought.mappedNotes,
       ...(left ? [`Quedaron afuera: ${left}.`] : []),
       ...(brought.quotesFailed ? ["No respondieron las cotizaciones de acciones, CEDEARs y fondos. Reintentá en un rato."] : []),
       ...(brought.unchecked.length > 0
@@ -267,30 +270,43 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
   const failures = ids.flatMap((id) => (failedById[id] ? [failedById[id]] : []));
   const problems = runs.flatMap((r) => (r.problem && !(isLoading && r.portfolio.weights.length > 0) ? [`${r.portfolio.name || "Sin nombre"}: ${r.problem}`] : []));
   const benchmarkFailure = lab.settings.benchmark ? failedById[lab.settings.benchmark] : undefined;
-  const tabProps: ResearchTabProps = { runs, active, benchmark, activeDataset, seriesById, riskFree, isLoading };
+  const tabProps: ResearchTabProps = { runs, active, benchmark, dataset, activeDataset, seriesById, riskFree, isLoading };
 
   return (
     <section aria-label="Investigación" className="space-y-3">
       <h2 className="sr-only">Investigación</h2>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2 shadow-[var(--shadow-card)]">
         <p className="px-2 text-[0.8125rem] text-[var(--ink-secondary)]">Compará, optimizá y medí el riesgo de carteras en dólares.</p>
-        {bridge.isEmpty && !bridge.isLoading ? (
-          <button type="button" onClick={onOpenPortfolio} className={BUTTON}>
-            <Wallet aria-hidden className="h-4 w-4" />
-            Cargar mi Cartera
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void bringPortfolio()}
-            disabled={bridge.isBringing || bridge.isLoading || bringSlot === null}
-            title={bringSlot === null ? "Las tres carteras están ocupadas: quitá una para traer la tuya" : "Solo lee tu Cartera: no la cambia"}
-            className={BUTTON}
-          >
-            <Wallet aria-hidden className="h-4 w-4" />
-            {bridge.isBringing ? "Trayendo…" : "Traer mi Cartera"}
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-3 px-2">
+          {!(bridge.isEmpty && !bridge.isLoading) && (
+            <label className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 text-xs text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]">
+              <input
+                type="checkbox"
+                checked={preferForeignUsd}
+                onChange={(e) => setPreferForeignUsd(e.target.checked)}
+                className="h-3.5 w-3.5 cursor-pointer accent-[var(--brand-accent)]"
+              />
+              <span>CEDEARs y ADRs desde EE.UU.</span>
+            </label>
+          )}
+          {bridge.isEmpty && !bridge.isLoading ? (
+            <button type="button" onClick={onOpenPortfolio} className={BUTTON}>
+              <Wallet aria-hidden className="h-4 w-4" />
+              Cargar mi Cartera
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void bringPortfolio()}
+              disabled={bridge.isBringing || bridge.isLoading || bringSlot === null}
+              title={bringSlot === null ? "Las tres carteras están ocupadas: quitá una para traer la tuya" : "Solo lee tu Cartera: no la cambia"}
+              className={BUTTON}
+            >
+              <Wallet aria-hidden className="h-4 w-4" />
+              {bridge.isBringing ? "Trayendo…" : "Traer mi Cartera"}
+            </button>
+          )}
+        </div>
         {(notes.length > 0 || bringSlot === null) && (
           <div role="status" className="basis-full px-2 pb-1">
             <Notices items={bringSlot === null ? ["Las tres carteras están ocupadas: quitá una para traer la tuya.", ...notes] : notes} />

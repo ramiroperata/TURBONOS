@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { alignSeries } from "@/engine/research/alignSeries";
-import { calendarReturns, resolveWeights, runBacktest } from "@/engine/research/backtest";
+import { calendarReturns, compareRebalanceRules, resolveWeights, runBacktest } from "@/engine/research/backtest";
+import { computeCohortAnalysis, evaluateCrises } from "@/engine/research/backtestAnalytics";
 import { analyzeCovariance, isPositiveDefinite, portfolioVolatility, riskContribution } from "@/engine/research/covariance";
 import { defaultConstraints, optimizePortfolios, solveMeanVariance } from "@/engine/research/optimizer";
 import { isWithin, projectWeights } from "@/engine/research/projection";
@@ -477,5 +478,113 @@ describe("motor de Investigación: supuestos y límites", () => {
       const source = readFileSync(path.join(dir, name), "utf8");
       expect(source, name).not.toMatch(/from "(react|next)|\bfetch\(|process\.env/);
     }
+  });
+});
+
+describe("backtest V2 (Etapa 1): bandas, aportes, TER, XIRR, atribución, cohortes y crisis", () => {
+  it("soporta bandas de ±3% y ±10%", () => {
+    const dates = weekdays("2024-03-04", 4);
+    const flat = [100, 100, 100, 100];
+    // Con 50/50: +14% lleva A a 53,27% (fuera de ±3%, dentro de ±5% y ±10%).
+    const dataset = alignSeries([
+      { id: A, dates, values: [100, 114, 114, 114] },
+      { id: B, dates, values: flat },
+    ]);
+    const b3 = runBacktest(dataset, spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "band_3pct" }), { riskFreeAnnual: 0 })!;
+    const b5 = runBacktest(dataset, spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "band_5pct" }), { riskFreeAnnual: 0 })!;
+    const b10 = runBacktest(dataset, spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "band_10pct" }), { riskFreeAnnual: 0 })!;
+    expect(b3.rebalanceCount).toBe(1);
+    expect(b3.finalWeights[A]).toBeCloseTo(0.5, 12);
+    expect(b5.rebalanceCount).toBe(0);
+    expect(b10.rebalanceCount).toBe(0);
+  });
+
+  it("cashflow_only dirige aportes al activo atrasado sin vender y avisa si no hay flujos", () => {
+    const dataset = alignSeries([
+      { id: A, dates: ["2024-01-30", "2024-01-31", "2024-02-01"], values: [100, 200, 200] },
+      { id: B, dates: ["2024-01-30", "2024-01-31", "2024-02-01"], values: [100, 100, 100] },
+    ]);
+    const cf = runBacktest(
+      dataset,
+      spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "cashflow_only", initialCapital: 1000, periodicContribution: 500, contributionFreq: "monthly", transactionCostBps: 100 }),
+      { riskFreeAnnual: 0 }
+    )!;
+    // Al 31/1: A=1000, B=500 (V=1500). Con aporte +500 (V_post=2000), objetivo 1000/1000 -> todo el aporte va a B sin vender A.
+    expect(cf.rebalanceCount).toBe(0);
+    expect(cf.totalCostsPaid).toBe(0);
+    expect(cf.finalWeights[A]).toBeCloseTo(0.5, 12);
+    expect(cf.finalWeights[B]).toBeCloseTo(0.5, 12);
+    expect(cf.points[1].twrIndex).toBeCloseTo(1.5, 12);
+
+    const noFlow = runBacktest(dataset, spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "cashflow_only" }), { riskFreeAnnual: 0 })!;
+    expect(noFlow.warnings.join(" ")).toContain("no hay aportes ni retiros");
+  });
+
+  it("annualFeeBps (TER) descuenta a diario de forma compuesta", () => {
+    const dates = weekdays("2024-01-01", 253);
+    const dataset = alignSeries([
+      { id: A, dates, values: dates.map(() => 100) },
+      { id: B, dates, values: dates.map(() => 100) },
+    ]);
+    const res = runBacktest(dataset, spec({ initialCapital: 10_000, annualFeeBps: 100 }), { riskFreeAnnual: 0 })!;
+    expect(res.points.at(-1)!.twrIndex).toBeCloseTo(0.99, 10);
+    expect(res.totalAnnualFeesPaid).toBeCloseTo(100, 6);
+    expect(res.finalValue).toBeCloseTo(9_900, 6);
+  });
+
+  it("atribución Carino suma exactamente el retorno bruto y la peor caída", () => {
+    const dataset = datasetOf(FOUR.slice(0, 3), [A, B, C], "2020-01-01");
+    const res = runBacktest(dataset, spec({ weights: { [A]: 0.5, [B]: 0.3, [C]: 0.2 }, rebalance: "quarterly", transactionCostBps: 0 }), {
+      riskFreeAnnual: 0.03,
+    })!;
+    const sumRet = res.assetAttribution.reduce((s, r) => s + r.returnContribution, 0);
+    expect(sumRet).toBeCloseTo(res.metrics.totalReturn!, 9);
+    const sumDd = res.assetAttribution.reduce((s, r) => s + (r.worstDrawdownContribution ?? 0), 0);
+    expect(sumDd).toBeCloseTo(res.metrics.maxDrawdown!, 9);
+    expect(res.weightSeries).toHaveLength(3);
+    expect(res.weightSeries[0]).toHaveLength(res.points.length);
+    for (let t = 0; t < res.points.length; t++) {
+      const totalW = res.weightSeries.reduce((s, col) => s + col[t], 0);
+      expect(totalW).toBeCloseTo(1, 10);
+    }
+    expectNoBadNumbers(res);
+  });
+
+  it("calcula investorXirr con aportes periódicos y compareRebalanceRules incluye cashflow_only solo con flujos", () => {
+    const dataset = datasetOf(FOUR.slice(0, 2), [A, B], "2020-01-01");
+    const noFlowSpec = spec({ weights: { [A]: 0.6, [B]: 0.4 }, rebalance: "quarterly", transactionCostBps: 10 });
+    const withFlowSpec = { ...noFlowSpec, periodicContribution: 500, contributionFreq: "monthly" as const };
+    const resFlow = runBacktest(dataset, withFlowSpec, { riskFreeAnnual: 0.04 })!;
+    expect(resFlow.investorXirr).not.toBeNull();
+    expect(Number.isFinite(resFlow.investorXirr!)).toBe(true);
+
+    const cmpNoFlow = compareRebalanceRules(dataset, noFlowSpec, { riskFreeAnnual: 0.04 });
+    const cmpWithFlow = compareRebalanceRules(dataset, withFlowSpec, { riskFreeAnnual: 0.04 });
+    expect(cmpNoFlow.map((r) => r.rebalance)).toEqual(["none", "annual", "quarterly", "monthly", "band_5pct"]);
+    expect(cmpWithFlow.map((r) => r.rebalance)).toEqual(["none", "annual", "quarterly", "monthly", "band_5pct", "cashflow_only"]);
+  });
+
+  it("cohortes móviles y evaluación de crisis históricas", () => {
+    const n = 760;
+    const dates = weekdays("2020-01-01", n + 1);
+    const daily = 0.0004;
+    const returns = Array.from({ length: n }, () => daily);
+    const cohorts = computeCohortAnalysis(dates, returns, [1, 3, 5]);
+    expect(cohorts.map((c) => c.years)).toEqual([1, 3]);
+    expect(cohorts[0].count).toBe(n - 252 + 1);
+    expect(cohorts[0].positivePct).toBe(1);
+    expect(cohorts[0].medianCagr).toBeGreaterThan(0.08);
+    expect(cohorts[0].medianCagr).toBeLessThan(0.14);
+
+    const crises = evaluateCrises(dates, returns, [
+      { id: "ok", label: "Cubierta", from: dates[10], to: dates[40], note: "" },
+      { id: "early", label: "Antes", from: "2019-01-01", to: dates[40], note: "" },
+      { id: "short", label: "Corta", from: dates[10], to: dates[14], note: "" },
+    ]);
+    expect(crises[0].covered).toBe(true);
+    expect(crises[0].totalReturn).toBeCloseTo((1 + daily) ** 30 - 1, 10);
+    expect(crises[0].maxDrawdown).toBe(0);
+    expect(crises[1].covered).toBe(false);
+    expect(crises[2].covered).toBe(false);
   });
 });
