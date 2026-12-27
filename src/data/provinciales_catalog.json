@@ -6,7 +6,255 @@
     "name": "Buenos Aires 2037 Clase A (Ley NY)",
     "province": "Buenos Aires",
     "currency": "ARS",
-    "maturityDate": "2037-09-01"
+    "maturityDate": "2037-09-01",
+    "law": "NY",
+    "issueDate": "2021-06-30",
+    "dayCount": "30/360",
+    "couponSteps": [
+      {
+        "from": "2021-06-30",
+        "tnaPct": 2.5
+      },
+      {
+        "from": "2021-09-01",
+        "tnaPct": 3.9
+      },
+      {
+        "from": "2022-09-01",
+        "tnaPct": 5.25
+      },
+      {
+        "from": "2023-09-01",
+        "tnaPct": 6.375
+      },
+      {
+        "from": "2024-09-01",
+        "tnaPct": 6.625
+      }
+    ],
+    "termsSource": {
+      "label": "Resolución 387/2021 del Ministerio de Hacienda y Finanzas de la Provincia de Buenos Aires",
+      "url": "https://normas.gba.gob.ar/documentos/0QMjj5hZ.pdf"
+    },
+    "cashflows": [
+      {
+        "date": "2022-09-01",
+        "interest": 1.95,
+        "amortization": 0,
+        "amount": 1.95,
+        "residualBefore": 100
+      },
+      {
+        "date": "2023-03-01",
+        "interest": 2.625,
+        "amortization": 0,
+        "amount": 2.625,
+        "residualBefore": 100
+      },
+      {
+        "date": "2023-09-01",
+        "interest": 2.625,
+        "amortization": 0,
+        "amount": 2.625,
+        "residualBefore": 100
+      },
+      {
+        "date": "2024-03-01",
+        "interest": 3.1875,
+        "amortization": 1.83,
+        "amount": 5.0175,
+        "residualBefore": 100
+      },
+      {
+        "date": "2024-09-01",
+        "interest": 3.12916875,
+        "amortization": 1.83,
+        "amount": 4.95916875,
+        "residualBefore": 98.17
+      },
+      {
+        "date": "2025-03-01",
+        "interest": 3.1912625,
+        "amortization": 2.25,
+        "amount": 5.4412625,
+        "residualBefore": 96.34
+      },
+      {
+        "date": "2025-09-01",
+        "interest": 3.11673125,
+        "amortization": 2.25,
+        "amount": 5.36673125,
+        "residualBefore": 94.09
+      },
+      {
+        "date": "2026-03-01",
+        "interest": 3.0422,
+        "amortization": 2.9,
+        "amount": 5.9422,
+        "residualBefore": 91.84
+      },
+      {
+        "date": "2026-09-01",
+        "interest": 2.9461375,
+        "amortization": 2.9,
+        "amount": 5.8461375,
+        "residualBefore": 88.94
+      },
+      {
+        "date": "2027-03-01",
+        "interest": 2.850075,
+        "amortization": 3.28,
+        "amount": 6.130075,
+        "residualBefore": 86.04
+      },
+      {
+        "date": "2027-09-01",
+        "interest": 2.741425,
+        "amortization": 3.28,
+        "amount": 6.021425,
+        "residualBefore": 82.76
+      },
+      {
+        "date": "2028-03-01",
+        "interest": 2.632775,
+        "amortization": 3.47,
+        "amount": 6.102775,
+        "residualBefore": 79.48
+      },
+      {
+        "date": "2028-09-01",
+        "interest": 2.51783125,
+        "amortization": 3.47,
+        "amount": 5.98783125,
+        "residualBefore": 76.01
+      },
+      {
+        "date": "2029-03-01",
+        "interest": 2.4028875,
+        "amortization": 3.79,
+        "amount": 6.1928875,
+        "residualBefore": 72.54
+      },
+      {
+        "date": "2029-09-01",
+        "interest": 2.27734375,
+        "amortization": 3.79,
+        "amount": 6.06734375,
+        "residualBefore": 68.75
+      },
+      {
+        "date": "2030-03-01",
+        "interest": 2.1518,
+        "amortization": 3.08,
+        "amount": 5.2318,
+        "residualBefore": 64.96
+      },
+      {
+        "date": "2030-09-01",
+        "interest": 2.049775,
+        "amortization": 3.08,
+        "amount": 5.129775,
+        "residualBefore": 61.88
+      },
+      {
+        "date": "2031-03-01",
+        "interest": 1.94775,
+        "amortization": 3.59,
+        "amount": 5.53775,
+        "residualBefore": 58.8
+      },
+      {
+        "date": "2031-09-01",
+        "interest": 1.82883125,
+        "amortization": 3.59,
+        "amount": 5.41883125,
+        "residualBefore": 55.21
+      },
+      {
+        "date": "2032-03-01",
+        "interest": 1.7099125,
+        "amortization": 3.77,
+        "amount": 5.4799125,
+        "residualBefore": 51.62
+      },
+      {
+        "date": "2032-09-01",
+        "interest": 1.58503125,
+        "amortization": 3.77,
+        "amount": 5.35503125,
+        "residualBefore": 47.85
+      },
+      {
+        "date": "2033-03-01",
+        "interest": 1.46015,
+        "amortization": 3.94,
+        "amount": 5.40015,
+        "residualBefore": 44.08
+      },
+      {
+        "date": "2033-09-01",
+        "interest": 1.3296375,
+        "amortization": 3.94,
+        "amount": 5.2696375,
+        "residualBefore": 40.14
+      },
+      {
+        "date": "2034-03-01",
+        "interest": 1.199125,
+        "amortization": 4.2,
+        "amount": 5.399125,
+        "residualBefore": 36.2
+      },
+      {
+        "date": "2034-09-01",
+        "interest": 1.06,
+        "amortization": 4.2,
+        "amount": 5.26,
+        "residualBefore": 32
+      },
+      {
+        "date": "2035-03-01",
+        "interest": 0.920875,
+        "amortization": 4.4,
+        "amount": 5.320875,
+        "residualBefore": 27.8
+      },
+      {
+        "date": "2035-09-01",
+        "interest": 0.775125,
+        "amortization": 4.4,
+        "amount": 5.175125,
+        "residualBefore": 23.4
+      },
+      {
+        "date": "2036-03-01",
+        "interest": 0.629375,
+        "amortization": 4.67,
+        "amount": 5.299375,
+        "residualBefore": 19
+      },
+      {
+        "date": "2036-09-01",
+        "interest": 0.47468125,
+        "amortization": 4.67,
+        "amount": 5.14468125,
+        "residualBefore": 14.33
+      },
+      {
+        "date": "2037-03-01",
+        "interest": 0.3199875,
+        "amortization": 4.83,
+        "amount": 5.1499875,
+        "residualBefore": 9.66
+      },
+      {
+        "date": "2037-09-01",
+        "interest": 0.15999375,
+        "amortization": 4.83,
+        "amount": 4.98999375,
+        "residualBefore": 4.83
+      }
+    ]
   },
   {
     "ticker": "BB37D",
@@ -15,7 +263,255 @@
     "name": "Buenos Aires 2037 Clase B (Ley NY)",
     "province": "Buenos Aires",
     "currency": "ARS",
-    "maturityDate": "2037-09-01"
+    "maturityDate": "2037-09-01",
+    "law": "NY",
+    "issueDate": "2021-06-30",
+    "dayCount": "30/360",
+    "couponSteps": [
+      {
+        "from": "2021-06-30",
+        "tnaPct": 2.5
+      },
+      {
+        "from": "2021-09-01",
+        "tnaPct": 3.5
+      },
+      {
+        "from": "2022-09-01",
+        "tnaPct": 4.5
+      },
+      {
+        "from": "2023-09-01",
+        "tnaPct": 5.5
+      },
+      {
+        "from": "2024-09-01",
+        "tnaPct": 5.875
+      }
+    ],
+    "termsSource": {
+      "label": "Resolución 387/2021 del Ministerio de Hacienda y Finanzas de la Provincia de Buenos Aires",
+      "url": "https://normas.gba.gob.ar/documentos/0QMjj5hZ.pdf"
+    },
+    "cashflows": [
+      {
+        "date": "2022-09-01",
+        "interest": 1.75,
+        "amortization": 0,
+        "amount": 1.75,
+        "residualBefore": 100
+      },
+      {
+        "date": "2023-03-01",
+        "interest": 2.25,
+        "amortization": 0,
+        "amount": 2.25,
+        "residualBefore": 100
+      },
+      {
+        "date": "2023-09-01",
+        "interest": 2.25,
+        "amortization": 0,
+        "amount": 2.25,
+        "residualBefore": 100
+      },
+      {
+        "date": "2024-03-01",
+        "interest": 2.75,
+        "amortization": 0,
+        "amount": 2.75,
+        "residualBefore": 100
+      },
+      {
+        "date": "2024-09-01",
+        "interest": 2.75,
+        "amortization": 0,
+        "amount": 2.75,
+        "residualBefore": 100
+      },
+      {
+        "date": "2025-03-01",
+        "interest": 2.9375,
+        "amortization": 0,
+        "amount": 2.9375,
+        "residualBefore": 100
+      },
+      {
+        "date": "2025-09-01",
+        "interest": 2.9375,
+        "amortization": 0,
+        "amount": 2.9375,
+        "residualBefore": 100
+      },
+      {
+        "date": "2026-03-01",
+        "interest": 2.9375,
+        "amortization": 0,
+        "amount": 2.9375,
+        "residualBefore": 100
+      },
+      {
+        "date": "2026-09-01",
+        "interest": 2.9375,
+        "amortization": 0,
+        "amount": 2.9375,
+        "residualBefore": 100
+      },
+      {
+        "date": "2027-03-01",
+        "interest": 2.9375,
+        "amortization": 0,
+        "amount": 2.9375,
+        "residualBefore": 100
+      },
+      {
+        "date": "2027-09-01",
+        "interest": 2.9375,
+        "amortization": 0,
+        "amount": 2.9375,
+        "residualBefore": 100
+      },
+      {
+        "date": "2028-03-01",
+        "interest": 2.9375,
+        "amortization": 0,
+        "amount": 2.9375,
+        "residualBefore": 100
+      },
+      {
+        "date": "2028-09-01",
+        "interest": 2.9375,
+        "amortization": 0.75,
+        "amount": 3.6875,
+        "residualBefore": 100
+      },
+      {
+        "date": "2029-03-01",
+        "interest": 2.91546875,
+        "amortization": 0.75,
+        "amount": 3.66546875,
+        "residualBefore": 99.25
+      },
+      {
+        "date": "2029-09-01",
+        "interest": 2.8934375,
+        "amortization": 0.75,
+        "amount": 3.6434375,
+        "residualBefore": 98.5
+      },
+      {
+        "date": "2030-03-01",
+        "interest": 2.87140625,
+        "amortization": 6.15,
+        "amount": 9.02140625,
+        "residualBefore": 97.75
+      },
+      {
+        "date": "2030-09-01",
+        "interest": 2.69075,
+        "amortization": 6.15,
+        "amount": 8.84075,
+        "residualBefore": 91.6
+      },
+      {
+        "date": "2031-03-01",
+        "interest": 2.51009375,
+        "amortization": 6.35,
+        "amount": 8.86009375,
+        "residualBefore": 85.45
+      },
+      {
+        "date": "2031-09-01",
+        "interest": 2.3235625,
+        "amortization": 6.35,
+        "amount": 8.6735625,
+        "residualBefore": 79.1
+      },
+      {
+        "date": "2032-03-01",
+        "interest": 2.13703125,
+        "amortization": 6.35,
+        "amount": 8.48703125,
+        "residualBefore": 72.75
+      },
+      {
+        "date": "2032-09-01",
+        "interest": 1.9505,
+        "amortization": 6.35,
+        "amount": 8.3005,
+        "residualBefore": 66.4
+      },
+      {
+        "date": "2033-03-01",
+        "interest": 1.76396875,
+        "amortization": 6.35,
+        "amount": 8.11396875,
+        "residualBefore": 60.05
+      },
+      {
+        "date": "2033-09-01",
+        "interest": 1.5774375,
+        "amortization": 6.35,
+        "amount": 7.9274375,
+        "residualBefore": 53.7
+      },
+      {
+        "date": "2034-03-01",
+        "interest": 1.39090625,
+        "amortization": 5.9,
+        "amount": 7.29090625,
+        "residualBefore": 47.35
+      },
+      {
+        "date": "2034-09-01",
+        "interest": 1.21759375,
+        "amortization": 5.9,
+        "amount": 7.11759375,
+        "residualBefore": 41.45
+      },
+      {
+        "date": "2035-03-01",
+        "interest": 1.04428125,
+        "amortization": 5.9,
+        "amount": 6.94428125,
+        "residualBefore": 35.55
+      },
+      {
+        "date": "2035-09-01",
+        "interest": 0.87096875,
+        "amortization": 5.9,
+        "amount": 6.77096875,
+        "residualBefore": 29.65
+      },
+      {
+        "date": "2036-03-01",
+        "interest": 0.69765625,
+        "amortization": 5.9,
+        "amount": 6.59765625,
+        "residualBefore": 23.75
+      },
+      {
+        "date": "2036-09-01",
+        "interest": 0.52434375,
+        "amortization": 5.9,
+        "amount": 6.42434375,
+        "residualBefore": 17.85
+      },
+      {
+        "date": "2037-03-01",
+        "interest": 0.35103125,
+        "amortization": 5.98,
+        "amount": 6.33103125,
+        "residualBefore": 11.95
+      },
+      {
+        "date": "2037-09-01",
+        "interest": 0.17536875,
+        "amortization": 5.97,
+        "amount": 6.14536875,
+        "residualBefore": 5.97
+      }
+    ]
   },
   {
     "ticker": "PBA28",
@@ -106,14 +602,22 @@
     "name": "CABA Tango 2033 USD",
     "province": "CABA",
     "currency": "ARS",
-    "maturityDate": "2033-06-01"
+    "maturityDate": "2033-11-26",
+    "termsSource": {
+      "label": "Resolución 4992/2025 del Ministerio de Hacienda y Finanzas de la Ciudad",
+      "url": "https://static.buenosaires.gob.ar/sites/default/files/2025-12/RS_2025_4992_GCABA_MHFGC.pdf"
+    }
   },
   {
     "ticker": "BDC36",
     "name": "CABA Tango 2036 USD",
     "province": "CABA",
     "currency": "ARS",
-    "maturityDate": "2036-06-01"
+    "maturityDate": "2036-05-13",
+    "termsSource": {
+      "label": "Resolución 2042/2026 del Ministerio de Hacienda y Finanzas de la Ciudad",
+      "url": "https://boletinoficial.buenosaires.gob.ar/normativaba/norma/854629"
+    }
   },
   {
     "ticker": "CO32",

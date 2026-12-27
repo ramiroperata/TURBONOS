@@ -1,5 +1,6 @@
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import corporateCatalogData from "@/data/corporate_bonds_catalog.json";
+import provincialCatalogData from "@/data/provinciales_catalog.json";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { BCRA_DAILY_REVALIDATE_SEC, BCRA_SERIES, CER_HISTORY_REVALIDATE_SEC } from "@/lib/bcraSeries";
 import { fetchData912Histories, type Data912History } from "@/lib/data912History";
@@ -17,6 +18,7 @@ import {
   parseFeedKey,
   type RawClose,
 } from "@/lib/portfolio/historyPayload";
+import { provincialBondsWithSchedule } from "@/lib/provincialBonds";
 import type { Ccy, FeedKey, HistoryPayment, LastTrade, PriceAdjustment } from "@/types/portfolio";
 import type {
   BondCatalogItem,
@@ -25,6 +27,7 @@ import type {
   DailyCorporateSnapshot,
   DailyMarketSnapshot,
   DailySeriesPoint,
+  ProvincialBondItem,
 } from "@/types/turbonos";
 
 /** Historia limpia de un precio: sin ruedas corruptas y con los splits ajustados. */
@@ -64,6 +67,7 @@ export interface BondSpecies {
 const bondsBySpecies: ReadonlyMap<string, BondSpecies> = new Map(
   [
     ...(bondsCatalogData as unknown as { bonds: BondCatalogItem[] }).bonds,
+    ...provincialBondsWithSchedule(provincialCatalogData as ProvincialBondItem[]),
     ...(corporateCatalogData as unknown as { bonds: CorporateBondItem[] }).bonds.map((b) => ({ ...b, cashflows: b.cashflows ?? [] })),
   ].flatMap((bond): Array<[string, BondSpecies]> => [
     [bond.ticker, { bond, species: "ars", currency: "ARS" }],

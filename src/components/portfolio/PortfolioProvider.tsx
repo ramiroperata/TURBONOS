@@ -2,14 +2,16 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
+import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import { corporateBondsWithSchedule } from "@/lib/corporateBonds";
+import { provincialBondsWithSchedule } from "@/lib/provincialBonds";
 import { projectLegacy, type LegacyPortfolio } from "@/lib/portfolio/eventAdapters";
 import type { LegacyStorageAccess } from "@/lib/portfolio/migrationV1";
 import { INITIAL_STORE_STATE, PortfolioStore, type PortfolioStoreState } from "@/lib/portfolio/portfolioStore";
 import { getDefaultPortfolioRepository, type PersistenceStatus } from "@/lib/portfolio/repository";
 import { PORTFOLIO_EXTRA_PREFIX, PORTFOLIO_PREF_PREFIX, PORTFOLIO_PREFS, readRawKey, writeKey } from "@/lib/storage";
 import type { PortfolioEvent } from "@/types/portfolioV2";
-import type { BondCatalogItem, CorporateBondsFile } from "@/types/turbonos";
+import type { BondCatalogItem, CorporateBondsFile, ProvincialBondItem } from "@/types/turbonos";
 
 const CHANNEL = "turbonos-cartera";
 
@@ -55,7 +57,7 @@ export function PortfolioProvider({ catalog, children }: { catalog: BondCatalogI
     let channel: BroadcastChannel | null = null;
     return new PortfolioStore({
       repo: getDefaultPortfolioRepository(),
-      catalog: [...catalog, ...corporateBondsWithSchedule((corporateBondsCatalogData as CorporateBondsFile).bonds)],
+      catalog: [...catalog, ...provincialBondsWithSchedule(provincialesCatalogData as ProvincialBondItem[]), ...corporateBondsWithSchedule((corporateBondsCatalogData as CorporateBondsFile).bonds)],
       storage: browserStorage,
       readPersistence,
       keepPrefs,

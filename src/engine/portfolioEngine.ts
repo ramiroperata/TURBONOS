@@ -1,6 +1,7 @@
 import { addDays, format, parseISO } from "date-fns";
 import { corporatePrice, corporateSpeciesTicker } from "@/engine/corporatePrice";
 import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
+import { PROVINCIAL_SUBTYPE } from "@/lib/provincialBonds";
 import { computeFlowRecordDates } from "@/engine/couponCutEngine";
 import {
   contractualAmortUnits,
@@ -119,9 +120,10 @@ function resolveSpeciesQuote(
   return { pricePer100: fallbackPx, currency: "ARS" };
 }
 
-/** Las ONs se valúan como HARD_DOLLAR: el subtipo las separa de los soberanos. */
+/** Las ONs y los provinciales se valúan como HARD_DOLLAR: el subtipo los separa de los soberanos. */
 export function familyInfo(type: BondType, subType?: string): { label: string; color: string } {
   if (type === "HARD_DOLLAR" && subType === CORPORATE_SUBTYPE) return { label: "ONs", color: "#0D9488" };
+  if (type === "HARD_DOLLAR" && subType === PROVINCIAL_SUBTYPE) return { label: "Provinciales", color: "#7C3AED" };
   return FAMILY_META[type] ?? { label: type, color: "#64748B" };
 }
 

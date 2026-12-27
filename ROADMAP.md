@@ -160,7 +160,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 **Objetivo:** Saber qué pasa, cuándo y qué se puede operar, liquidar o cobrar cada día.
 
 - **8.1. Calendario operativo (hecha):** estado de cada día por infraestructura, eventos con fuente y firmeza de la fecha, importancia, filtros, cinco vistas, `.ics` y seguimiento de cambios en las cinco fuentes que se leen solas.
-- **8.2. Pendiente, por orden:** avisos cuando cambia una fecha que toca la cartera; calendario y comunicados de A3; dividendos y fechas ex de las acciones, que ya están en `dividends.json` y falta llevar al calendario; asambleas; vencimientos con el FMI; pagos de provinciales, que no tienen cronograma en el catálogo.
+- **8.2. Pendiente, por orden:** avisos cuando cambia una fecha que toca la cartera; calendario y comunicados de A3; dividendos y fechas ex de las acciones, que ya están en `dividends.json` y falta llevar al calendario; asambleas; vencimientos con el FMI; pagos de provinciales, que salvo BA37D y BB37D no tienen cronograma en el catálogo.
 
 ---
 

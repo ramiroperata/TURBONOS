@@ -633,8 +633,18 @@ export interface ProvincialBondItem {
   tickerCCL?: string;
   name: string;
   province: string;
+  /** En qué moneda cotiza el ticker principal, no en cuál paga el bono. */
   currency: "ARS" | "USD";
   maturityDate?: string;
+  law?: string;
+  issueDate?: string;
+  dayCount?: "30/360";
+  /** Tasa nominal anual desde cada fecha. Los flujos ya la tienen aplicada. */
+  couponSteps?: Array<{ from: string; tnaPct: number }>;
+  /** Cada 100 de valor nominal original, en dólares y con fecha contractual. Solo con el documento de emisión leído. */
+  cashflows?: BaseCashFlow[];
+  /** Norma o prospecto de donde salen el vencimiento y los flujos. */
+  termsSource?: { label: string; url: string };
 }
 
 export interface CrossCurveBondMetrics {
