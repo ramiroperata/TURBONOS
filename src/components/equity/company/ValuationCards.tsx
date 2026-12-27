@@ -9,7 +9,7 @@ import { DataTable, Legend, MacroCard, MAIN_COLOR, REFERENCE_COLOR } from "../..
 import { HowItWorks } from "../../macro/TrendBlock";
 import { priceText } from "../EquityChart";
 import { amountUnit, moneyText, NO_DATA, timesText, type AmountUnit } from "./companyFormat";
-import { SectionLink, SourceLink } from "./companyParts";
+import { SourceLink } from "./companyParts";
 
 interface ValuationProps {
   structure: CapitalStructure;
@@ -101,7 +101,7 @@ export function CompanyValueCard({ structure, ccl, us, className }: ValuationPro
         ]}
       />
       <HowItWorks>
-        {enterpriseValue !== null && netDebt !== null && netDebt < 0 && "Tiene más caja que deuda: por eso el valor empresa es menor que el de mercado. "}
+        {enterpriseValue !== null && marketCap !== null && netDebt !== null && netDebt < 0 && enterpriseValue < marketCap && "Tiene más caja que deuda: por eso el valor empresa es menor que el de mercado. "}
         {basisText(structure)}
         {us?.sharesBasis === "promedio" && " La cantidad de acciones es el promedio del último trimestre: la empresa la publica abierta por clase."}
         {us?.longInvestments ? ` No descuenta ${moneyText(us.longInvestments, "USD")} de inversiones a más de un año.` : ""}
@@ -129,17 +129,11 @@ export function MultiplesCard({
   ccl,
   us,
   isEbitdaRead = false,
-  isComparable,
-  onCompare,
   className,
 }: ValuationProps & {
   isFinancial: boolean;
   /** El EBITDA sale del balance, no del que informa la empresa. */
   isEbitdaRead?: boolean;
-  /** Está en la sección Fundamentales, con las demás argentinas. */
-  isComparable: boolean;
-  /** Dentro de la app cambia de sección; afuera, es un enlace. */
-  onCompare?: () => void;
 }) {
   const { multiples, filingUrl, closeISO, marketCap, sharesM, base } = structure;
   const { pe, pb, evEbitda, earningsYieldPct } = multiples;
@@ -192,7 +186,6 @@ export function MultiplesCard({
         {isFinancial ? `${basisText(structure)} ` : `${ebitdaText(us, isEbitdaRead)}El valor empresa no descuenta lo que valen sus participaciones en empresas que no controla. `}
         <SourceLink href={filingUrl}>Balance al {formatDateAR(closeISO)}</SourceLink>
       </HowItWorks>
-      {isComparable && <SectionLink section="fundamentales" onOpen={onCompare}>Comparar con las demás</SectionLink>}
     </MacroCard>
   );
 }

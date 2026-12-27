@@ -1,15 +1,16 @@
 import type { UsCompany } from "@/data/equity/us_companies";
 import type { AccountPoint, CompanyAccounts } from "./fundamentals";
+import { nextUsBalance, type DueBalance } from "./nextEvents";
 import { FUNDAMENTAL_ISSUES, type UsFinancialsFile, type UsFundamentalPoint } from "./usFundamentals";
 
-const total = (...values: Array<number | null>): number | null => (values.some((v) => v === null) ? null : values.reduce<number>((sum, v) => sum + v!, 0));
-const less = (value: number | null, part: number | null) => (value === null || part === null ? null : value - part);
+export const total = (...values: Array<number | null>): number | null => (values.some((v) => v === null) ? null : values.reduce<number>((sum, v) => sum + v!, 0));
+export const less = (value: number | null, part: number | null) => (value === null || part === null ? null : value - part);
 
 /**
  * EBITDA: resultado operativo más depreciación y amortización. La que no publica un resultado operativo parte del
  * resultado antes de impuestos y le suma los intereses, que es la definición; ahí quedan otros ingresos y gastos.
  */
-const ebitdaOf = ({ operatingIncome, pretaxIncome, interestExpense, depreciation }: UsFundamentalPoint) =>
+export const usEbitda = ({ operatingIncome, pretaxIncome, interestExpense, depreciation }: Pick<UsFundamentalPoint, "operatingIncome" | "pretaxIncome" | "interestExpense" | "depreciation">) =>
   total(operatingIncome ?? total(pretaxIncome, interestExpense), depreciation);
 
 /** Desde qué parte del resultado antes de impuestos vale avisar que no viene del negocio. */
@@ -33,7 +34,7 @@ function accountPoint(p: UsFundamentalPoint): AccountPoint {
     filing: { url: p.url },
     revenue: p.revenue,
     operatingResult: p.operatingIncome,
-    ebitda: ebitdaOf(p),
+    ebitda: usEbitda(p),
     netIncome: p.netIncome,
     // Lo de las preferidas no es de quien tiene la acción.
     netIncomeOwners: less(p.netIncome, p.preferredDividends),
@@ -70,6 +71,8 @@ export interface UsAccounts extends CompanyAccounts {
   longInvestments: number | null;
   /** Lo que hay que saber para leer sus números. */
   notes: string[];
+  /** El balance que falta presentar. null: no está el del mismo trimestre de un año antes. */
+  nextBalance: DueBalance | null;
 }
 
 export function buildUsAccounts(company: UsCompany, { companies }: Pick<UsFinancialsFile, "companies">): UsAccounts | null {
@@ -77,6 +80,9 @@ export function buildUsAccounts(company: UsCompany, { companies }: Pick<UsFinanc
   const last = filed?.at(-1);
   if (!last) return null;
   const points = filed.map(accountPoint);
+  // Las presentaciones son trimestrales: la que falta es la del mismo trimestre que la de cuatro lugares atrás.
+  const sameQuarter = filed.at(-4);
+  const isYearRound = sameQuarter !== undefined && Date.parse(last.closeISO) - Date.parse(sameQuarter.closeISO) < 300 * 86_400_000;
   return {
     issuer: { name: company.name, isBank: company.model === "banco" },
     ipcMonth: "",
@@ -88,5 +94,6 @@ export function buildUsAccounts(company: UsCompany, { companies }: Pick<UsFinanc
     shares: filed.map(({ closeISO, shares, sharesAsOfISO }) => ({ closeISO, shares, sharesAsOfISO })),
     longInvestments: last.longInvestments,
     notes: [nonOperatingNote(last), company.note, ...new Set(Object.values(last.issues ?? {}).map((issue) => FUNDAMENTAL_ISSUES[issue]))].filter((n) => n != null),
+    nextBalance: isYearRound ? nextUsBalance(sameQuarter) : null,
   };
 }

@@ -125,3 +125,23 @@ export function dayTotalPct(dayPct: number, last: number, paid: number): number 
   const previous = last / (1 + dayPct / 100);
   return previous > 0 ? dayPct + (paid / previous) * 100 : dayPct;
 }
+
+/**
+ * El precio sin los dividendos adentro, a partir de la serie que los reinvierte: deshace hacia atrás el ajuste de cada
+ * fecha ex, (cierre anterior − dividendo) / cierre anterior. `dividends` va en dólares por acción de hoy.
+ */
+export function priceWithoutDividends(series: UsAdjustedSeries, dividends: ReadonlyArray<{ date: string; amount: number }>): number[] {
+  const paid = new Map<string, number>();
+  for (const { date, amount } of dividends) {
+    const session = series.dates.find((d) => d >= date);
+    if (session) paid.set(session, (paid.get(session) ?? 0) + amount);
+  }
+  const prices = [...series.values];
+  let factor = 1;
+  for (let i = prices.length - 2; i >= 0; i--) {
+    const dividend = paid.get(series.dates[i + 1]) ?? 0;
+    prices[i] = series.values[i] / factor + dividend;
+    factor = series.values[i] / prices[i];
+  }
+  return prices;
+}

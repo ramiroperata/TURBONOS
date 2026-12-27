@@ -4,14 +4,13 @@ import { bondYieldPct, bondYieldRange } from "@/engine/equity/bondYields";
 import type { IssuerCreditPoint } from "@/engine/issuerCredit";
 import { usdYieldLabel } from "@/engine/yieldDisplay";
 import type { CompanyCredit } from "@/lib/equity/companyData";
-import { hasIssuerSheet } from "@/lib/equity/companies";
 import { formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
 import { formatIndicator, indicator, type Indicator, type IndicatorKey } from "../../credit/indicators";
 import { DataTable, MacroCard } from "../../macro/parts";
 import { HowItWorks } from "../../macro/TrendBlock";
 import { Missing, Pending, plural } from "../equityParts";
 import { NO_DATA } from "./companyFormat";
-import { PairedFigures, SourceLink, TEXT_BUTTON, type CompanyBonds } from "./companyParts";
+import { PairedFigures, SourceLink, type CompanyBonds } from "./companyParts";
 
 const SHOWN = (["debt", "netDebt", "netDebtToEbitda", "shortDebtPct", "liquidityToShortDebt", "ebitdaToFinanceCosts"] as const).map(indicator);
 
@@ -44,7 +43,7 @@ export function DebtCard({
   className?: string;
 }) {
   const { issuer, latest, yearBefore } = credit;
-  const { rows, status, convention, basis, onOpenBond, onOpenIssuer } = bonds;
+  const { rows, status, convention, basis } = bonds;
   const byMaturity = [...rows].sort((a, b) => a.item.maturityDate.localeCompare(b.item.maturityDate));
   const range = bondYieldRange(rows, convention);
   const hasDebt = !issuer.isBank && latest !== null;
@@ -109,19 +108,7 @@ export function DebtCard({
                   key: "on",
                   header: "ON",
                   align: "left",
-                  cell: (r) =>
-                    onOpenBond ? (
-                      <button
-                        type="button"
-                        onClick={() => onOpenBond(r.item.ticker)}
-                        aria-label={`Ver el detalle de ${r.displayTicker}`}
-                        className="cursor-pointer font-mono font-semibold underline decoration-[var(--border-strong)] underline-offset-4 hover:decoration-[var(--ink-primary)]"
-                      >
-                        {r.displayTicker}
-                      </button>
-                    ) : (
-                      <span className="font-mono font-semibold">{r.displayTicker}</span>
-                    ),
+                  cell: (r) => <span className="font-mono font-semibold">{r.displayTicker}</span>,
                 },
                 { key: "vence", header: "Vence", className: "whitespace-nowrap !px-1.5 @md:!px-3", cell: (r) => formatDateAR(r.item.maturityDate) },
                 {
@@ -150,11 +137,6 @@ export function DebtCard({
           </div>
         )}
       </div>
-      {onOpenIssuer && hasIssuerSheet(issuer.name) && (
-        <button type="button" onClick={() => onOpenIssuer(issuer.name)} className={`${TEXT_BUTTON} mt-2 self-start`}>
-          Ver la ficha del emisor, con la evolución de la deuda
-        </button>
-      )}
     </MacroCard>
   );
 }

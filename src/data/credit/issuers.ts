@@ -1,5 +1,8 @@
 import type { CreditIssuer } from "@/engine/issuerCredit";
 
+/** Los bancos ajustan por inflación desde los ejercicios que empiezan el 1/1/2020 (Comunicación A 6651 del BCRA). */
+const BANKS_ADJUST_FROM = "2020-01-01";
+
 /**
  * Registro de empresas por CUIT, uno solo para ONs y acciones: acá están la moneda funcional y el cierre de
  * ejercicio. `CREDIT_ISSUERS` son los que tienen ficha crediticia y `EQUITY_ONLY_ISSUERS`, los que solo cotizan
@@ -20,6 +23,7 @@ export const CREDIT_ISSUERS: readonly CreditIssuer[] = [
     fiscalYearEndMonth: 12,
     inflationAdjusted: true,
     isBank: true,
+    historyFrom: BANKS_ADJUST_FROM,
     note: "Es un banco: deuda sobre EBITDA y cobertura no se aplican. Hacen falta capital regulatorio y mora, que la planilla de la CNV no trae.",
   },
   {
@@ -68,7 +72,16 @@ export const CREDIT_ISSUERS: readonly CreditIssuer[] = [
   },
   { name: "Oldelval", sector: "Energía", cuit: "30658840165", fiscalYearEndMonth: 12, inflationAdjusted: false },
   { name: "Otamerica Ebytem", sector: "Energía", cuit: "30658839523", fiscalYearEndMonth: 12, inflationAdjusted: false },
-  { name: "Pampa Energía", sector: "Energía", cuit: "30526552659", fiscalYearEndMonth: 12, inflationAdjusted: false },
+  {
+    name: "Pampa Energía",
+    sector: "Energía",
+    cuit: "30526552659",
+    fiscalYearEndMonth: 12,
+    inflationAdjusted: false,
+    // Su moneda funcional es el dólar desde el 1/1/2019; el balance de 2018 está en pesos ajustados. Informe anual (20-F) de 2019:
+    // https://www.sec.gov/Archives/edgar/data/1469395/000129281420001571/pamform20f_2019.htm
+    historyFrom: "2019-01-01",
+  },
   { name: "Pan American Energy", sector: "Energía", cuit: "30695542476", fiscalYearEndMonth: 12, inflationAdjusted: false },
   { name: "Pecom Servicios Energía", sector: "Energía", cuit: "30654424698", fiscalYearEndMonth: 12, inflationAdjusted: true },
   { name: "Pluspetrol", sector: "Energía", cuit: "30678224010", fiscalYearEndMonth: 12, inflationAdjusted: false },
@@ -100,12 +113,12 @@ export const CREDIT_ISSUERS: readonly CreditIssuer[] = [
 /** Empresas que cotizan como acción y no tienen ONs en el catálogo. */
 export const EQUITY_ONLY_ISSUERS: readonly CreditIssuer[] = [
   { name: "Aluar", sector: "Materiales", cuit: "30522780606", fiscalYearEndMonth: 6, inflationAdjusted: true },
-  { name: "Banco de Valores", sector: "Bancos", cuit: "30576124275", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true },
-  { name: "BBVA Argentina", sector: "Bancos", cuit: "30500003193", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true },
+  { name: "Banco de Valores", sector: "Bancos", cuit: "30576124275", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true, historyFrom: BANKS_ADJUST_FROM },
+  { name: "BBVA Argentina", sector: "Bancos", cuit: "30500003193", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true, historyFrom: BANKS_ADJUST_FROM },
   { name: "BYMA", sector: "Mercados", cuit: "30715471953", fiscalYearEndMonth: 12, inflationAdjusted: true },
   { name: "Ecogas", sector: "Utilities", cuit: "30658275522", fiscalYearEndMonth: 12, inflationAdjusted: true, isEbitdaRead: true },
-  { name: "Grupo Financiero Galicia", sector: "Bancos", cuit: "30704962807", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true },
-  { name: "Grupo Supervielle", sector: "Bancos", cuit: "30617442937", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true },
+  { name: "Grupo Financiero Galicia", sector: "Bancos", cuit: "30704962807", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true, historyFrom: BANKS_ADJUST_FROM },
+  { name: "Grupo Supervielle", sector: "Bancos", cuit: "30617442937", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true, historyFrom: BANKS_ADJUST_FROM },
   { name: "Metrogas", sector: "Utilities", cuit: "30657863676", fiscalYearEndMonth: 12, inflationAdjusted: true },
   { name: "Sociedad Comercial del Plata", sector: "Holding", cuit: "33526316989", fiscalYearEndMonth: 12, inflationAdjusted: true, isEbitdaRead: true },
   // Moneda funcional dólar: nota 19 del balance al 30/9/2026.

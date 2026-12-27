@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useRef, type KeyboardEvent } from "react";
-import { Maximize2, X } from "lucide-react";
+import { ArrowRight, X } from "lucide-react";
 import { useDetailSelection, type DetailSelection } from "@/lib/detailSelection";
-import { EquityIdentity, EquityProfile, type EquityProfileProps } from "./EquityProfile";
+import { SectionLink } from "./company/companyParts";
+import { EquityIdentity } from "./PriceBlock";
+import { PaperPrice, SummaryTab } from "./SummaryTab";
+import { usePaper, type PaperProps } from "./usePaper";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]';
 
@@ -21,9 +24,21 @@ function lockScroll(): () => void {
   };
 }
 
-/** La ficha de un papel, al costado de la tabla. */
-export function EquityDrawer({ detail, onClose, ...profile }: EquityProfileProps & { detail: DetailSelection; onClose: () => void }) {
-  const { symbol, list, row, session } = profile;
+/** El resumen de un papel, al costado de la tabla. Lo demás está en su página, en solapas. */
+export function EquityDrawer({
+  detail,
+  onClose,
+  onChangeCurrency,
+  onOpenComparables,
+  ...props
+}: PaperProps & {
+  detail: DetailSelection;
+  onClose: () => void;
+  /** Pasa a Fundamentales con la fila de este papel a la vista. */
+  onOpenComparables: () => void;
+}) {
+  const { symbol, list, row, session } = props;
+  const paper = usePaper(props);
   const panelRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const { ticker, issuer } = useDetailSelection(detail);
@@ -105,10 +120,11 @@ export function EquityDrawer({ detail, onClose, ...profile }: EquityProfileProps
           <div className="flex shrink-0 items-center gap-1.5">
             <Link
               href={`/accion/${symbol}`}
-              className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border-hairline)] px-2.5 text-[0.8125rem] font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+              className="accent-solid inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[0.8125rem] font-semibold"
             >
-              <Maximize2 aria-hidden className="h-3.5 w-3.5" />
-              <span className="sr-only sm:not-sr-only">Página propia</span>
+              <span className="hidden sm:inline">Abrir ficha completa</span>
+              <span className="sm:hidden">Ficha completa</span>
+              <ArrowRight aria-hidden className="h-3.5 w-3.5" />
             </Link>
             <button
               type="button"
@@ -121,7 +137,17 @@ export function EquityDrawer({ detail, onClose, ...profile }: EquityProfileProps
           </div>
         </div>
         <div ref={contentRef} className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 [&_section]:scroll-mt-4">
-          <EquityProfile {...profile} />
+          <div className="@container">
+            <div className="grid grid-cols-1 gap-4">
+              <PaperPrice paper={paper} onChangeCurrency={onChangeCurrency} />
+              <SummaryTab paper={paper} />
+              {list === "stocks" && paper.view.isCovered && (
+                <SectionLink section="fundamentales" onOpen={onOpenComparables}>
+                  Comparar con las demás
+                </SectionLink>
+              )}
+            </div>
+          </div>
         </div>
       </aside>
     </div>

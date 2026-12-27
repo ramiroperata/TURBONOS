@@ -13,11 +13,14 @@ import { HowItWorks, plainTick, TrendBlock } from "../../macro/TrendBlock";
 import { amountUnit, closeMonthText, monthYear, NO_DATA, timesText, type AmountUnit } from "./companyFormat";
 import { SourceLink } from "./companyParts";
 
-function ChangeText({ change }: { change: ResultChange }) {
+/** `isNeutral`: que suba no es ni bueno ni malo, y el color lo diría. */
+export function ChangeText({ change, isNeutral = false }: { change: ResultChange; isNeutral?: boolean }) {
   if (!change) return <>—</>;
   if (change.kind === "sign") return <span className="font-sans text-xs text-[var(--ink-secondary)]">{change.text}</span>;
   if (change.kind === "veces") return <>× {formatNumberAR(change.value, 0)}</>;
-  return <SignedNumber value={change.value} decimals={1} suffix={change.kind === "points" ? " pp" : "%"} />;
+  const suffix = change.kind === "points" ? " pp" : "%";
+  if (isNeutral) return <>{change.value > 0 ? "+" : ""}{formatNumberAR(change.value, 1)}{suffix}</>;
+  return <SignedNumber value={change.value} decimals={1} suffix={suffix} />;
 }
 
 const valueText = (value: number | null, { unit }: ResultRow, amounts: AmountUnit) =>

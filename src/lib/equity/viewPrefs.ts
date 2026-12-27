@@ -15,3 +15,12 @@ export const parseEquityCurrency = (raw: string | null): EquityCurrency =>
 export const saveEquityCurrency = (currency: EquityCurrency): void => {
   writeKey(CURRENCY_KEY, currency);
 };
+
+const TAB_KEY = "turbonos:v1:equity_tab";
+
+/** La última solapa elegida en la página de un papel: el siguiente se abre en la misma. */
+export const readRawEquityTab = (): string | null => readRawKey(TAB_KEY);
+
+export const saveEquityTab = (tab: string): void => {
+  writeKey(TAB_KEY, tab);
+};
