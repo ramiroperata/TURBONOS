@@ -1618,7 +1618,13 @@ export interface PortfolioHoldingValuation {
   currency: "ARS" | "USD";
   pricePer100: number | null;
   marketValueArs: number;
-  marketValueUsd: number;
+  /** null cuando falta el tipo de cambio en vivo necesario para convertir a USD MEP. */
+  marketValueUsd: number | null;
+  /** Valor teórico DCF informativo cuando falta precio de mercado: nunca se suma al total. */
+  theoreticalValueArs?: number | null;
+  theoreticalValueUsd?: number | null;
+  /** true si el bono tiene precio de mercado pero falta el MEP o CCL en vivo para valuarlo. */
+  missingLiveFx?: boolean;
   costValueArs: number | null;
   unrealizedPnlArs: number | null;
   unrealizedPnlPct: number | null;
@@ -1642,7 +1648,7 @@ export interface PortfolioCashflowItem {
 export interface PortfolioAnalytics {
   holdings: PortfolioHoldingValuation[];
   totalValueArs: number;
-  totalValueUsd: number;
+  totalValueUsd: number | null;
   totalCostArs: number | null;
   totalPnlArs: number | null;
   totalPnlPct: number | null;
@@ -1679,8 +1685,10 @@ export interface PortfolioTrade {
   pricePer100: number;
   /** Comisión total de la operación (%) */
   feePct: number;
-  /** Tipo de cambio MEP histórico en la fecha de la operación (para no mezclar FX con P&L de precio) */
-  fxMepAtTrade: number;
+  /** Tipo de cambio MEP histórico en la fecha de la operación; null si falta (nunca se inventa). */
+  fxMepAtTrade: number | null;
+  /** Tipo de cambio CCL histórico en la fecha de la operación (especie cable). */
+  fxCclAtTrade?: number | null;
   notes?: string;
   /**
    * Plazo de liquidación. Sin dato se toma CI (la fecha de la operación es la de
@@ -1744,6 +1752,10 @@ export interface PortfolioLotResult {
   familyLabel: string;
   isOpen: boolean;
   isFromTrades: boolean;
+  /** false si alguna operación del lote careció del FX histórico necesario para medir en ARS. */
+  hasArsCost?: boolean;
+  /** false si alguna operación del lote careció del FX histórico necesario para medir en USD MEP. */
+  hasUsdCost?: boolean;
   /** Plata puesta en compras, con comisiones. */
   investedArs: number;
   investedUsd: number;
@@ -1758,7 +1770,8 @@ export interface PortfolioLedgerAnalytics {
   holdings: PortfolioLedgerHolding[];
   lotResults: PortfolioLotResult[];
   totalValueArs: number;
-  totalValueUsd: number;
+  /** null cuando falta el dólar MEP en vivo. */
+  totalValueUsd: number | null;
   openCostArs: number;
   openCostUsd: number;
   unrealizedPnlArs: number;
@@ -1787,6 +1800,14 @@ export interface PortfolioLedgerAnalytics {
   pendingIndexCashflows: PendingIndexCashflow[];
   /** Ventas por más VN que la tenencia a esa fecha: el excedente se ignora (sin comisiones fantasma). */
   oversoldTrades: Array<{ date: string; ticker: string; excessVN: number }>;
+  /** Operaciones a las que les falta el MEP o CCL histórico de su fecha. */
+  missingFxTrades: Array<{
+    id: string;
+    date: string;
+    ticker: string;
+    species: CalculatorSpecies;
+    missing: "mep" | "ccl" | "both";
+  }>;
   next12mArs: number;
   next12mUsd: number;
 }

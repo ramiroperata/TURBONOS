@@ -9,7 +9,7 @@ export type AvailabilityId = "today" | "nextDay" | "fund" | "none";
 export interface AvailabilityBucket {
   id: AvailabilityId;
   valueArs: number;
-  valueUsd: number;
+  valueUsd: number | null;
   weightPct: number;
   members: BookHolding[];
 }
@@ -24,7 +24,7 @@ function availabilityOf(h: BookHolding, moneyMarketFunds: ReadonlySet<string>): 
 
 /**
  * Hoy: efectivo y fondos de mercado de dinero. A 24 hs: lo que cotiza en rueda. Fondos: los que no
- * informan rescate en el día. Sin mercado: lo que se valúa con un precio guardado o teórico.
+ * informan rescate en el día. Sin mercado: lo que se valúa con un precio guardado o no tiene precio.
  */
 export function availability(holdings: readonly BookHolding[], moneyMarketFunds: ReadonlySet<string> = new Set()): AvailabilityBucket[] {
   const valued = holdings.filter((h) => h.valueArs > 0);
@@ -33,7 +33,16 @@ export function availability(holdings: readonly BookHolding[], moneyMarketFunds:
     const members = valued.filter((h) => availabilityOf(h, moneyMarketFunds) === id);
     if (members.length === 0) return [];
     const valueArs = members.reduce((s, h) => s + h.valueArs, 0);
-    return [{ id, valueArs, valueUsd: members.reduce((s, h) => s + h.valueUsd, 0), weightPct: total > 0 ? (valueArs / total) * 100 : 0, members }];
+    const hasAllUsd = members.every((h) => h.valueUsd !== null);
+    return [
+      {
+        id,
+        valueArs,
+        valueUsd: hasAllUsd ? members.reduce((s, h) => s + (h.valueUsd ?? 0), 0) : null,
+        weightPct: total > 0 ? (valueArs / total) * 100 : 0,
+        members,
+      },
+    ];
   });
 }
 

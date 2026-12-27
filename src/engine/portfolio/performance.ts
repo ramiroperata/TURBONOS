@@ -686,7 +686,10 @@ export function sinceBuyLegs(
       const pnl = inArs ? r.totalArs : r.totalUsd;
       const income = inArs ? r.incomeArs : r.incomeUsd;
       const isDated = own.some((m) => m.kind === "BUY");
-      const fx = fxOfResult(r, own, currency, dollarOf(r.key, catalog), book.fx.mep, couponShare);
+      const fx =
+        book.fx.mep === null
+          ? undefined
+          : fxOfResult(r, own, currency, dollarOf(r.key, catalog), book.fx.mep, couponShare);
       // Sin fecha de compra no se sabe a qué dólar se compró.
       const canSplit = fx !== undefined && (isDated || fx === null);
       legs.push({

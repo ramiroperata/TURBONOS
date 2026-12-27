@@ -36,7 +36,8 @@ import type { BondValuation, LiveFxSnapshot, RemDefaults, ScenarioAssumptions } 
 import { Card, DataTable, EmptyChart, MAIN_COLOR, SignedNumber, SourceIssue } from "./ui";
 
 /** "-$1,2 M": en las tablas importa el orden de magnitud. */
-export function signedMoney(value: number, currency: Ccy): string {
+export function signedMoney(value: number | null, currency: Ccy): string {
+  if (value === null) return "sin dato";
   const text = formatAxisCompact(Math.abs(value), { prefix: currency === "USD" ? "US$" : "$" }).replaceAll(" ", NBSP);
   return /[1-9]/.test(text) ? `${value > 0 ? "+" : "-"}${text}` : text;
 }
@@ -480,7 +481,7 @@ function CustomScenarios({ book, valuations, ctx, betas, rem }: StressPanelProps
   );
 }
 
-const ResultLine = ({ ars, usd, pnlArs, pnlUsd }: { ars: number | null; usd: number | null; pnlArs: number; pnlUsd: number }) => (
+const ResultLine = ({ ars, usd, pnlArs, pnlUsd }: { ars: number | null; usd: number | null; pnlArs: number; pnlUsd: number | null }) => (
   <dl className="mb-2 grid grid-cols-2 gap-3">
     {(
       [

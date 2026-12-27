@@ -296,3 +296,155 @@ describe("cobros anteriores a los que lista el catálogo", () => {
     expect(ledger.pendingIndexCashflows[0]).toMatchObject({ ticker: "PARP", date: "2019-03-31", reason: "Pago anterior al catálogo, sin el monto" });
   });
 });
+
+describe("verdad financiera (Fase 0 PR 1)", () => {
+  it("un bono sin precio de mercado queda fuera del total aunque tenga presentValue DCF", () => {
+    const al30NoPrice80 = { ...al30, marketPrice: null, quote: null, presentValue: 80 };
+    const al30NoPrice120 = { ...al30, marketPrice: null, quote: null, presentValue: 120 };
+    const trade: PortfolioTrade = { ...bondTrade, date: "2026-11-03", pricePer100: 60, fxMepAtTrade: 1400 };
+    const run = (val: typeof al30NoPrice80) =>
+      buildPortfolioBook({
+        ledger: computePortfolioLedgerAnalytics({
+          trades: [trade],
+          legacyPositions: [],
+          valuations: [val],
+          quotes: {},
+          liveFx: fx,
+          valuationDateISO: VAL_DATE,
+        }),
+        trades: [trade],
+        valuations: [val],
+        quotes: {},
+        assets: { positions: [], trades: [], incomes: [] },
+        assetQuotes: {},
+        funds: {},
+        liveFx: fx,
+        officialFx: 1450,
+        dateISO: VAL_DATE,
+      });
+
+    const b80 = run(al30NoPrice80);
+    const b120 = run(al30NoPrice120);
+    expect(b80.totalArs).toBe(0);
+    expect(b120.totalArs).toBe(0);
+    expect(b80.withoutPrice).toEqual(["AL30"]);
+    expect(b80.holdings[0].price).toBeNull();
+    expect(b80.holdings[0].priceSource).toBe("missing");
+    expect(b80.holdings[0].pnlArs).toBeNull();
+    expect(b80.holdings[0].theoreticalValueUsd).toBeCloseTo(8_000, 2);
+    expect(b120.holdings[0].theoreticalValueUsd).toBeCloseTo(12_000, 2);
+  });
+
+  it("sin MEP ni CCL en vivo no usa 1500: deja null las conversiones y reporta withoutFx", () => {
+    const noFx: LiveFxSnapshot = { ...fx, mep: null, ccl: null };
+    const ypfdUsd = position({ assetClass: "stock", symbol: "YPFD", currency: "USD", quantity: 10 });
+    const ypfdQuote: AssetQuote = { symbol: "YPFD", assetClass: "stock", currency: "ARS", last: 45_000, bid: null, ask: null, pctChange: 1, volume: 100 };
+    const b = book({
+      liveFx: noFx,
+      assets: { ...assets, positions: [...assets.positions, ypfdUsd] },
+      assetQuotes: { AAPL: aaplQuote, YPFD: ypfdQuote },
+      ledger: computePortfolioLedgerAnalytics({
+        trades: [bondTrade],
+        legacyPositions: [],
+        valuations: [al30],
+        quotes: { AL30D: al30Quote },
+        liveFx: noFx,
+        valuationDateISO: VAL_DATE,
+      }),
+    });
+    expect(b.fx.mep).toBeNull();
+    expect(b.fx.ccl).toBeNull();
+    expect(b.totalUsd).toBeNull();
+    expect(b.dayPnlUsd).toBeNull();
+    expect(b.withoutFx).toContain("AL30");
+    expect(b.withoutFx).toContain("AAPL");
+    expect(b.withoutFx).toContain("YPFD");
+    expect(b.withoutPrice).not.toContain("YPFD");
+    expect(b.holdings.find((h) => h.symbol === "AAPL")?.valueUsd).toBeNull();
+    expect(b.holdings.find((h) => h.symbol === "YPFD")?.valueUsd).toBeNull();
+  });
+
+  it("una operación ARS sin fxMepAtTrade conserva su costo en pesos y deja null el resultado USD", () => {
+    const tArs: PortfolioTrade = {
+      id: "ars-no-fx",
+      date: "2026-11-03",
+      side: "BUY",
+      ticker: "AL30",
+      species: "ars",
+      nominalVN: 1000,
+      pricePer100: 90_000,
+      feePct: 0,
+      fxMepAtTrade: null,
+    };
+    const ledger = computePortfolioLedgerAnalytics({
+      trades: [tArs],
+      legacyPositions: [],
+      valuations: [al30],
+      quotes: { AL30: { ...al30Quote, ticker: "AL30", bid: 97_500, ask: 97_500, last: 97_500, mid: 97_500 } },
+      liveFx: fx,
+      valuationDateISO: VAL_DATE,
+    });
+    expect(ledger.holdings[0].costValueArs).toBeCloseTo(900_000, 2);
+    expect(ledger.holdings[0].costValueUsd).toBeNull();
+    expect(ledger.holdings[0].unrealizedPnlUsd).toBeNull();
+    expect(ledger.missingFxTrades).toEqual([
+      { id: "ars-no-fx", date: "2026-11-03", ticker: "AL30", species: "ars", missing: "mep" },
+    ]);
+  });
+
+  it("simetría especie ccl: usa fxCclAtTrade para ARS y MEP para USD MEP, y reporta faltante", () => {
+    const fxSame: LiveFxSnapshot = { ...fx, mep: 1400, ccl: 1470 };
+    const al30CQuote: MarketQuote = { ...al30Quote, ticker: "AL30C", bid: 60, ask: 60, last: 60, mid: 60 };
+    const buyCcl: PortfolioTrade = {
+      id: "ccl-1",
+      date: "2026-11-03",
+      side: "BUY",
+      ticker: "AL30",
+      species: "ccl",
+      nominalVN: 10_000,
+      pricePer100: 60,
+      feePct: 0,
+      fxMepAtTrade: 1400,
+      fxCclAtTrade: 1470,
+    };
+    const lSame = computePortfolioLedgerAnalytics({
+      trades: [buyCcl],
+      legacyPositions: [],
+      valuations: [al30],
+      quotes: { AL30C: al30CQuote },
+      liveFx: fxSame,
+      valuationDateISO: VAL_DATE,
+    });
+    expect(lSame.holdings[0].avgCostPriceNative).toBeCloseTo(60, 6);
+    expect(lSame.holdings[0].costValueArs).toBeCloseTo(8_820_000, 2);
+    expect(lSame.holdings[0].costValueUsd).toBeCloseTo(6_300, 2);
+    expect(lSame.holdings[0].unrealizedPnlArs).toBeCloseTo(0, 2);
+    expect(lSame.holdings[0].unrealizedPnlUsd).toBeCloseTo(0, 2);
+
+    const lDrop = computePortfolioLedgerAnalytics({
+      trades: [buyCcl],
+      legacyPositions: [],
+      valuations: [al30],
+      quotes: { AL30C: al30CQuote },
+      liveFx: { ...fxSame, ccl: 1400 },
+      valuationDateISO: VAL_DATE,
+    });
+    expect(lDrop.holdings[0].unrealizedPnlArs).toBeCloseTo(-420_000, 2);
+    expect(lDrop.holdings[0].unrealizedPnlUsd).toBeCloseTo(-300, 2);
+
+    const lMissingCcl = computePortfolioLedgerAnalytics({
+      trades: [{ ...buyCcl, fxCclAtTrade: null }],
+      legacyPositions: [],
+      valuations: [al30],
+      quotes: { AL30C: al30CQuote },
+      liveFx: fxSame,
+      valuationDateISO: VAL_DATE,
+    });
+    expect(lMissingCcl.holdings[0].avgCostPriceNative).toBeCloseTo(60, 6);
+    expect(lMissingCcl.holdings[0].costValueArs).toBeNull();
+    expect(lMissingCcl.holdings[0].costValueUsd).toBeNull();
+    expect(lMissingCcl.missingFxTrades).toEqual([
+      { id: "ccl-1", date: "2026-11-03", ticker: "AL30", species: "ccl", missing: "ccl" },
+    ]);
+  });
+});

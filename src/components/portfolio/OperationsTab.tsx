@@ -39,7 +39,8 @@ interface Row {
   /** Lo que se pagó o entró, con gastos. */
   amount: number;
   feePct: number | null;
-  mep: number;
+  mep: number | null;
+  ccl?: number | null;
   remove: () => void;
 }
 
@@ -61,6 +62,7 @@ function bondRow(t: PortfolioTrade, isPesoOnly: boolean, onRemove: (id: string) 
     amount: t.side === "BUY" ? gross + fee : gross - fee,
     feePct: t.feePct,
     mep: t.fxMepAtTrade,
+    ccl: t.species === "ccl" ? (t.fxCclAtTrade ?? null) : undefined,
     remove: () => onRemove(t.id),
   };
 }
@@ -192,7 +194,28 @@ export function OperationsTab({
       cell: (r) => (r.feePct === null ? "" : formatPct(r.feePct, 2)),
       className: "max-lg:hidden",
     },
-    { key: "mep", header: "MEP", cell: (r) => `$${formatNumberAR(r.mep, 0)}`, className: "max-md:hidden" },
+    {
+      key: "mep",
+      header: "MEP / CCL",
+      cell: (r) => {
+        const mepText =
+          r.mep === null ? (
+            <span className="whitespace-nowrap text-[var(--signal-warn)]">sin dato</span>
+          ) : (
+            `$${formatNumberAR(r.mep, 0)}`
+          );
+        if (r.ccl === undefined) return mepText;
+        return (
+          <>
+            {mepText}
+            <span className="block whitespace-nowrap text-xs text-[var(--ink-secondary)]">
+              CCL {r.ccl === null ? <span className="text-[var(--signal-warn)]">sin dato</span> : `$${formatNumberAR(r.ccl, 0)}`}
+            </span>
+          </>
+        );
+      },
+      className: "max-md:hidden",
+    },
     { key: "importe", header: "Importe", cell: (r) => formatMoney(r.amount, r.currency, false, 0) },
     {
       key: "borrar",

@@ -10,9 +10,9 @@ import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
 import { parsePortfolioAssets, readRawPortfolioAssets, updatePortfolioAssets } from "@/lib/portfolio/assetsStorage";
 import { parseBenchmarks, readRawBenchmarks, saveBenchmarks } from "@/lib/portfolio/benchmarksStorage";
-import { mepLookup, useMepHistory } from "@/lib/portfolio/useMepHistory";
+import { cclLookup, mepLookup, useMepHistory } from "@/lib/portfolio/useMepHistory";
 import { usePortfolioMarket } from "@/lib/portfolio/usePortfolioMarket";
-import { subscribeStorage } from "@/lib/storage";
+import { clearStorageWriteError, getLastStorageWriteError, subscribeStorage } from "@/lib/storage";
 import type { AssetPosition, Benchmark, BookHolding, FeedKey } from "@/types/portfolio";
 import type {
   BondCatalogItem,
@@ -117,6 +117,7 @@ export function PortfolioView({
   const assets = useMemo(() => parsePortfolioAssets(rawAssets), [rawAssets]);
   const rawBenchmarks = useSyncExternalStore(subscribeStorage, readRawBenchmarks, getServerNull);
   const savedBenchmarks = useMemo(() => parseBenchmarks(rawBenchmarks), [rawBenchmarks]);
+  const storageError = useSyncExternalStore(subscribeStorage, getLastStorageWriteError, getServerNull);
   const benchmarks = useMemo<Benchmark[]>(() => [...BENCHMARK_PRESETS, ...savedBenchmarks.custom], [savedBenchmarks]);
 
   // Qué precios y qué historia hacen falta sale de lo cargado, no del libro: el libro los necesita.
@@ -152,6 +153,7 @@ export function PortfolioView({
     return {
       cerByDate: Object.fromEntries(dates.flatMap((d, i) => (cer[i] === null ? [] : [[d, cer[i]]]))) as Record<string, number>,
       mepAt: mepLookup(panel.history),
+      cclAt: cclLookup(panel.history),
     };
   }, [panel]);
   const ledger = useMemo(
@@ -169,6 +171,7 @@ export function PortfolioView({
           fxA3500ByDate: rem?.fxA3500ByDate,
         },
         mepAt: pastIndexes?.mepAt,
+        cclAt: pastIndexes?.cclAt,
       }),
     [trades, positions, valuations, quotes, liveFx, valuationDateISO, rem, pastIndexes]
   );
@@ -200,10 +203,14 @@ export function PortfolioView({
     [market.funds]
   );
 
-  const { mepAt } = useMepHistory(importOpen);
+  const { mepAt, cclAt } = useMepHistory(importOpen);
   const fxMepAt = useCallback(
     (dateISO: string) => (dateISO >= valuationDateISO ? liveFx.mep : mepAt(dateISO)),
     [mepAt, valuationDateISO, liveFx.mep]
+  );
+  const fxCclAt = useCallback(
+    (dateISO: string) => (dateISO >= valuationDateISO ? liveFx.ccl : cclAt(dateISO)),
+    [cclAt, valuationDateISO, liveFx.ccl]
   );
 
   const openImport = () => setImportOpen(true);
@@ -234,11 +241,11 @@ export function PortfolioView({
     selectedBenchmarkId: savedBenchmarks.selectedId,
     onSelectBenchmark: (selectedId: string) => saveBenchmarks({ ...parseBenchmarks(readRawBenchmarks()), selectedId }),
   };
-  const { oversoldTrades } = book.ledger;
+  const { oversoldTrades, missingFxTrades } = book.ledger;
   const known = new Set(catalog.map((b) => b.ticker));
   const outOfCatalog = [...new Set([...trades, ...positions].map((t) => t.ticker))].filter((ticker) => !known.has(ticker));
-  // Sin MEP no se puede pasar a dólares: el libro usa un valor fijo y hay que decirlo.
-  const needsMep = liveFx.mep === null && book.holdings.length > 0;
+  const missingFxTickers = [...new Set(missingFxTrades.map((t) => t.ticker))];
+  const needsFx = (liveFx.mep === null || book.withoutFx.length > 0) && book.holdings.length > 0;
 
   return (
     <section aria-label="Cartera" className="space-y-4">
@@ -288,9 +295,50 @@ export function PortfolioView({
         </div>
       </div>
 
-      {needsMep && (
+      {storageError !== null && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--signal-neg)] bg-[var(--signal-neg-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]"
+        >
+          <span>
+            <strong className="font-semibold">
+              {storageError.kind === "quota"
+                ? "El almacenamiento del navegador está lleno:"
+                : "No se pudo guardar en este navegador:"}
+            </strong>{" "}
+            el último cambio no quedó guardado. Bajá un respaldo JSON desde Operaciones antes de cerrar la pestaña.
+          </span>
+          <span className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setActiveTab("operaciones")}
+              className="cursor-pointer font-medium underline underline-offset-4 hover:opacity-80"
+            >
+              Ir a Operaciones
+            </button>
+            <button
+              type="button"
+              onClick={clearStorageWriteError}
+              className="cursor-pointer text-[var(--ink-secondary)] underline underline-offset-4 hover:text-[var(--ink-primary)]"
+            >
+              Descartar
+            </button>
+          </span>
+        </div>
+      )}
+      {needsFx && (
         <p role="alert" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
-          No llegó el dólar MEP: los valores en dólares y los pesos de cada activo no son confiables hasta que vuelva.
+          <strong className="font-semibold">
+            {liveFx.mep === null ? "No llegó el dólar MEP" : "No llegó el dólar CCL"}
+            {book.withoutFx.length > 0 ? `: ${listNames(book.withoutFx)}.` : "."}
+          </strong>{" "}
+          Las conversiones que dependen de ese tipo de cambio se muestran sin dato hasta que vuelva.
+        </p>
+      )}
+      {missingFxTickers.length > 0 && (
+        <p role="status" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
+          <strong className="font-semibold">Sin tipo de cambio histórico en operaciones: {listNames(missingFxTickers)}.</strong>{" "}
+          El resultado en la otra moneda queda sin dato hasta cargar el MEP (o CCL en cable) de esas fechas.
         </p>
       )}
       {book.withoutPrice.length > 0 && (
@@ -302,7 +350,7 @@ export function PortfolioView({
             {market.quotesStatus === "loading" ? "Buscando el precio de " : "Sin precio: "}
             {listNames(book.withoutPrice)}.
           </strong>{" "}
-          Mientras tanto {book.withoutPrice.length === 1 ? "vale" : "valen"} cero en el total y no{" "}
+          Mientras tanto {book.withoutPrice.length === 1 ? "no suma" : "no suman"} al total ni{" "}
           {book.withoutPrice.length === 1 ? "cuenta" : "cuentan"} en el resultado.
         </p>
       )}
@@ -388,6 +436,7 @@ export function PortfolioView({
         trades={trades}
         assets={assets}
         fxMepAt={fxMepAt}
+        fxCclAt={fxCclAt}
         todayISO={todayISO}
         splits={splits.adjustments}
       />

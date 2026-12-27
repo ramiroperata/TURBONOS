@@ -96,14 +96,14 @@ export interface HoldingMove {
   /** La beta es 1 porque no hay historia para medirla. */
   assumedBeta: boolean;
   pnlArs: number;
-  /** Al MEP nuevo. */
-  pnlUsd: number;
+  /** Al MEP nuevo. null si falta el MEP en vivo. */
+  pnlUsd: number | null;
 }
 
 export interface StressResult {
   moves: HoldingMove[];
   pnlArs: number;
-  pnlUsd: number;
+  pnlUsd: number | null;
   /** Sobre la parte que se pudo medir, en %. */
   pct: number | null;
   usdPct: number | null;
@@ -125,7 +125,7 @@ const floor = (move: number) => Math.max(-1, move);
 
 function summarize(book: PortfolioBook, fxPct: number, ruleOf: (h: BookHolding) => Rule): StressResult {
   const { mep } = book.fx;
-  const mepAfter = mep * (1 + fxPct / 100);
+  const mepAfter = mep !== null ? mep * (1 + fxPct / 100) : null;
   const moves = book.holdings
     .filter((h) => h.valueArs > 0)
     .map((h): HoldingMove => {
@@ -142,19 +142,24 @@ function summarize(book: PortfolioBook, fxPct: number, ruleOf: (h: BookHolding) 
         beta,
         assumedBeta,
         pnlArs: move === null ? 0 : after - h.valueArs,
-        pnlUsd: move === null ? 0 : after / mepAfter - h.valueArs / mep,
+        pnlUsd:
+          mep === null || mepAfter === null
+            ? null
+            : move === null
+              ? 0
+              : after / mepAfter - h.valueArs / mep,
       };
     });
   const measured = moves.filter((m) => m.move !== null);
   const base = measured.reduce((s, m) => s + m.valueArs, 0);
   const pnlArs = measured.reduce((s, m) => s + m.pnlArs, 0);
-  const pnlUsd = measured.reduce((s, m) => s + m.pnlUsd, 0);
+  const pnlUsd = mep === null ? null : measured.reduce((s, m) => s + (m.pnlUsd ?? 0), 0);
   return {
     moves,
     pnlArs,
     pnlUsd,
     pct: base > 0 ? (pnlArs / base) * 100 : null,
-    usdPct: base > 0 ? (pnlUsd / (base / mep)) * 100 : null,
+    usdPct: base > 0 && mep !== null && pnlUsd !== null ? (pnlUsd / (base / mep)) * 100 : null,
     coveragePct: book.totalArs > 0 ? (base / book.totalArs) * 100 : 0,
     unmeasured: moves.filter((m) => m.move === null).map((m) => m.symbol),
   };
@@ -392,9 +397,9 @@ export interface EpisodeImpact {
   /** Sobre la parte que existía y tiene precio, en %. null si no hay ninguna. */
   arsPct: number | null;
   usdPct: number | null;
-  /** Aplicado al valor de hoy de esa parte. */
+  /** Aplicado al valor de hoy de esa parte. null si falta el CCL en vivo. */
   pnlArs: number;
-  pnlUsd: number;
+  pnlUsd: number | null;
   coveragePct: number;
 }
 
@@ -426,7 +431,7 @@ export function episodeImpact(
     arsPct: base > 0 ? (pnlArs / base) * 100 : null,
     usdPct: base > 0 ? (usd / base) * 100 : null,
     pnlArs,
-    pnlUsd: usd / book.fx.ccl,
+    pnlUsd: book.fx.ccl !== null ? usd / book.fx.ccl : null,
     coveragePct: book.totalArs > 0 ? (base / book.totalArs) * 100 : 0,
   };
 }

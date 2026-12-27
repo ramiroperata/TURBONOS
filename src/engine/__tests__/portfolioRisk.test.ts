@@ -350,7 +350,7 @@ const BETAS: StressBetas = {
   cedearVsSpx: { "cedear:KO": reading(0.5) },
 };
 const NO_BETAS = buildStressBetas(null, []);
-const moveOf = (r: { moves: Array<{ symbol: string; move: number | null; pnlArs: number; pnlUsd: number; assumedBeta: boolean; rule: string }> }, symbol: string) =>
+const moveOf = (r: { moves: Array<{ symbol: string; move: number | null; pnlArs: number; pnlUsd: number | null; assumedBeta: boolean; rule: string }> }, symbol: string) =>
   r.moves.find((m) => m.symbol === symbol)!;
 
 describe("sensibilidad ante el dólar", () => {
@@ -392,7 +392,7 @@ describe("escenarios de la mesa", () => {
     expect(now.map((s) => s.id)).toEqual(old.stressScenarios.map((s) => s.id));
     old.stressScenarios.forEach((s, i) => {
       expect(now[i].result.pnlArs, s.id).toBeCloseTo(s.pnlArs, 4);
-      expect(now[i].result.pnlUsd, s.id).toBeCloseTo(s.pnlUsd, 6);
+      expect(now[i].result.pnlUsd, s.id).toBeCloseTo(s.pnlUsd!, 6);
     });
   });
 

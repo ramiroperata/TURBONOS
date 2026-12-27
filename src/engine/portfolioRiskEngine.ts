@@ -45,7 +45,7 @@ export interface PortfolioStressScenario {
   label: string;
   description: string;
   pnlArs: number;
-  pnlUsd: number;
+  pnlUsd: number | null;
   pnlPct: number;
   worstTicker: string | null;
   worstPnlPct: number | null;
@@ -54,13 +54,13 @@ export interface PortfolioStressScenario {
 }
 
 export interface PortfolioHedgeSuggestion {
-  fxExposureUsd: number;
+  fxExposureUsd: number | null;
   arsExposureArs: number;
-  arsExposureUsdEq: number;
+  arsExposureUsdEq: number | null;
   dlrSymbol: string | null;
   dlrPrice: number | null;
   /** Contratos DLR (USD 1.000 c/u) sugeridos para cubrir la pata en pesos contra devaluación */
-  recommendedDlrContracts: number;
+  recommendedDlrContracts: number | null;
   usdDv01RefTicker: string | null;
   usdDv01RefNominalVN: number | null;
   /** Cobertura del DV01 nominal (tasa fija) con un bono de tasa fija líquido. */
@@ -167,8 +167,8 @@ function buildStressScenario(params: {
   description: string;
   holdings: PortfolioLedgerHolding[];
   valByTicker: Map<string, BondValuation>;
-  fxMep: number;
-  postShockFxMep?: number;
+  fxMep: number | null;
+  postShockFxMep?: number | null;
   shockHoldingFn: (h: PortfolioLedgerHolding, v: BondValuation) => number;
 }): PortfolioStressScenario {
   const {
@@ -207,16 +207,17 @@ function buildStressScenario(params: {
 
   const effectivePostFx =
     postShockFxMep && postShockFxMep > 0 ? postShockFxMep : fxMep;
-  const baseUsd = fxMep > 0 ? totalValueArs / fxMep : 0;
-  const postUsd =
-    effectivePostFx > 0 ? (totalValueArs + pnlArs) / effectivePostFx : 0;
+  const pnlUsd =
+    fxMep !== null && fxMep > 0 && effectivePostFx !== null && effectivePostFx > 0
+      ? (totalValueArs + pnlArs) / effectivePostFx - totalValueArs / fxMep
+      : null;
 
   return {
     id,
     label,
     description,
     pnlArs,
-    pnlUsd: postUsd - baseUsd,
+    pnlUsd,
     pnlPct: totalValueArs > 0 ? (pnlArs / totalValueArs) * 100 : 0,
     worstTicker,
     worstPnlPct,
@@ -248,7 +249,7 @@ export function computePortfolioRiskAnalysis(params: {
   } = params;
   const macro: MacroContext = { rem, globalScenario, valuationDateISO };
   const valByTicker = new Map(valuations.map((v) => [v.bond.ticker, v]));
-  const fxMep = liveFx.mep ?? 1500;
+  const fxMep = liveFx.mep !== null && liveFx.mep > 0 ? liveFx.mep : null;
 
   const { dv01Buckets, dv01Factors } = computeDv01BucketsAndFactors({
     holdings,
@@ -299,7 +300,7 @@ export function computePortfolioRiskAnalysis(params: {
       holdings,
       valByTicker,
       fxMep,
-      postShockFxMep: fxMep * 1.3,
+      postShockFxMep: fxMep !== null ? fxMep * 1.3 : null,
       shockHoldingFn: (h, v) => {
         if (
           v.bond.type === "HARD_DOLLAR" ||
@@ -400,13 +401,16 @@ export function computePortfolioRiskAnalysis(params: {
     }
   }
 
-  const arsExposureUsdEq = fxMep > 0 ? pureArsExposureArs / fxMep : 0;
+  const arsExposureUsdEq = fxMep !== null ? pureArsExposureArs / fxMep : null;
   const nearFuture = rofexData?.futures?.[0] ?? null;
-  const dlrPrice = nearFuture ? (nearFuture.ask ?? nearFuture.settlement ?? nearFuture.last) : fxMep;
+  const rawDlrPrice = nearFuture ? (nearFuture.ask ?? nearFuture.settlement ?? nearFuture.last) : fxMep;
+  const dlrPrice = rawDlrPrice !== null && rawDlrPrice > 0 ? rawDlrPrice : null;
   const recommendedDlrContracts =
-    pureArsExposureArs > 0 && dlrPrice > 0
-      ? Math.round(pureArsExposureArs / (dlrPrice * 1000))
-      : 0;
+    pureArsExposureArs <= 0
+      ? 0
+      : dlrPrice !== null
+        ? Math.round(pureArsExposureArs / (dlrPrice * 1000))
+        : null;
 
   /**
    * Bono para neutralizar el DV01 de una familia: el de duration más parecida a la de la
@@ -468,11 +472,11 @@ export function computePortfolioRiskAnalysis(params: {
     dv01Factors,
     stressScenarios,
     hedges: {
-      fxExposureUsd: fxMep > 0 ? fxExposureArs / fxMep : 0,
+      fxExposureUsd: fxMep !== null ? fxExposureArs / fxMep : null,
       arsExposureArs: pureArsExposureArs,
       arsExposureUsdEq,
       dlrSymbol: nearFuture?.symbol ?? null,
-      dlrPrice: dlrPrice > 0 ? dlrPrice : null,
+      dlrPrice,
       recommendedDlrContracts,
       usdDv01RefTicker: usdRef?.bond.ticker ?? null,
       usdDv01RefNominalVN,
