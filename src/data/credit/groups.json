@@ -1,0 +1,302 @@
+{
+  "_metadata": {
+    "description": "Qué empresas con papeles en la app responden a un mismo control, y qué participaciones hay sin control.",
+    "rules": [
+      "company es el nombre que usa la app: el de corporate_bonds_catalog.json o el de portfolio/asset_info.json.",
+      "Van juntas las que controla la misma empresa o el mismo accionista. Una venta firmada que no cerró no cambia el grupo: se anota en pending.",
+      "Compartir el control o tener una parte minoritaria no une: va en links.",
+      "Cada dato lleva fuente y fecha. Lo que no se pudo confirmar no se carga."
+    ],
+    "asOf": "2026-12-27"
+  },
+  "groups": [
+    {
+      "name": "Grupo YPF",
+      "companies": [
+        {
+          "company": "YPF",
+          "relation": "Cabeza del grupo",
+          "source": "Edenor, 6-K del 10/8/2026: YPF vende el 70% de MetroGAS",
+          "url": "https://www.sec.gov/Archives/edgar/data/0001395213/000129281426004170/edn20260810_6k1.htm",
+          "asOf": "2026-08-10"
+        },
+        {
+          "company": "YPF Luz",
+          "relation": "YPF tiene el 75,01%",
+          "source": "Forbes Argentina, 9/10/2026",
+          "url": "https://www.forbesargentina.com/negocios/ypf-pago-us-430-millones-25-ypf-luz-ya-controla-total-compania-n99853",
+          "asOf": "2026-10-09",
+          "pending": "YPF acordó comprar el 24,99% que le falta. No se encontró la fecha de cierre."
+        },
+        {
+          "company": "MetroGAS",
+          "relation": "YPF tiene el 70%",
+          "source": "iProfesional, 24/12/2026",
+          "url": "https://www.iprofesional.com/negocios/473307-los-requisitos-pendientes-para-concretar-la-venta-de-metrogas-de-ypf-a-edenor",
+          "asOf": "2026-12-24",
+          "pending": "YPF aceptó vendérselo a Edenor. Al 24/12/2026 no había cerrado: falta la autorización del ENReGE."
+        }
+      ]
+    },
+    {
+      "name": "Cresud e IRSA",
+      "companies": [
+        {
+          "company": "Cresud",
+          "relation": "Cabeza del grupo",
+          "source": "IRSA, estados contables al 30/9/2025 (6-K)",
+          "url": "https://www.sec.gov/Archives/edgar/data/0000933267/000093326725000024/a6kirsa.htm",
+          "asOf": "2025-09-30"
+        },
+        {
+          "company": "IRSA",
+          "relation": "Cresud tiene el 53,32% de los votos",
+          "source": "IRSA, estados contables al 30/9/2025 (6-K)",
+          "url": "https://www.sec.gov/Archives/edgar/data/0000933267/000093326725000024/a6kirsa.htm",
+          "asOf": "2025-09-30"
+        }
+      ]
+    },
+    {
+      "name": "Corporación América",
+      "companies": [
+        {
+          "company": "Corporación América Airports",
+          "relation": "La controla Southern Cone Foundation",
+          "source": "CAAP, 20-F de 2025",
+          "url": "https://www.sec.gov/Archives/edgar/data/1717393/000110465926029442/caap-20251231x20f.htm",
+          "asOf": "2025-12-31"
+        },
+        {
+          "company": "Aeropuertos Argentina 2000",
+          "relation": "Corporación América Airports tiene el 85%",
+          "source": "CAAP, 20-F de 2025",
+          "url": "https://www.sec.gov/Archives/edgar/data/1717393/000110465926029442/caap-20251231x20f.htm",
+          "asOf": "2025-12-31"
+        },
+        {
+          "company": "CGC",
+          "relation": "Latin Exploration tiene el 77,72%; el control final es de Southern Cone Foundation",
+          "source": "Informe de calificación de la ON clase 40, accionistas al 30/9/2025",
+          "url": "https://www.bancoprovincia.com.ar/CDN/Get/CGC_ON_Clase_40_Informe_de_Calificacion",
+          "asOf": "2025-09-30"
+        }
+      ]
+    },
+    {
+      "name": "Techint",
+      "companies": [
+        {
+          "company": "Tenaris",
+          "relation": "La controla San Faustin",
+          "source": "Tenaris, estados contables de 2025",
+          "url": "https://ir.tenaris.com/static-files/44c99156-114a-45d0-a82e-0dcad89fb3ac",
+          "asOf": "2025-12-31"
+        },
+        {
+          "company": "Ternium",
+          "relation": "Techint Holdings, de San Faustin, tiene el 65,03%",
+          "source": "Ternium, 6-K de marzo de 2026",
+          "url": "https://www.sec.gov/Archives/edgar/data/0001342874/000134287426000034/a2026marternium6-k.htm",
+          "asOf": "2026-03-31"
+        },
+        {
+          "company": "Ternium Argentina",
+          "relation": "Subsidiaria de Ternium",
+          "source": "Ternium, 6-K de marzo de 2026",
+          "url": "https://www.sec.gov/Archives/edgar/data/0001342874/000134287426000034/a2026marternium6-k.htm",
+          "asOf": "2026-03-31"
+        },
+        {
+          "company": "Tecpetrol",
+          "relation": "Bajo el control común de San Faustin",
+          "source": "Tenaris, estados contables de 2025, nota de Techgen",
+          "url": "https://ir.tenaris.com/static-files/44c99156-114a-45d0-a82e-0dcad89fb3ac",
+          "asOf": "2025-12-31"
+        }
+      ]
+    },
+    {
+      "name": "Cablevisión Holding y Telecom",
+      "companies": [
+        {
+          "company": "Cablevisión Holding",
+          "relation": "Cabeza del grupo",
+          "source": "Cablevisión Holding, resultados de 2025",
+          "url": "https://www.newsfilecorp.com/release/288068/Cablevisin-Holding-Announces-Its-Full-Year-and-Last-Quarter-2025-Results",
+          "asOf": "2025-12-31"
+        },
+        {
+          "company": "Telecom Argentina",
+          "relation": "Cablevisión Holding tiene el 39,08% y la controla por acuerdo de accionistas",
+          "source": "Cablevisión Holding, estados contables al 30/6/2025",
+          "url": "https://www.cablevisionholding.com/proyectos/cvh/web/resultados/estado_eng_6a29a3098defc.pdf",
+          "asOf": "2025-06-30"
+        }
+      ]
+    },
+    {
+      "name": "Central Puerto",
+      "companies": [
+        {
+          "company": "Central Puerto",
+          "relation": "Cabeza del grupo",
+          "source": "Central Costanera, estados contables al 30/6/2025",
+          "url": "https://www.centralpuerto.com/wp-content/uploads/2025/08/06-2025-CECO-Version-completa-de-los-estados-financieros-PDF-legalizado.pdf",
+          "asOf": "2025-06-30"
+        },
+        {
+          "company": "Central Costanera",
+          "relation": "Proener, subsidiaria de Central Puerto, tiene el 71,95%",
+          "source": "Central Costanera, estados contables al 30/6/2025",
+          "url": "https://www.centralpuerto.com/wp-content/uploads/2025/08/06-2025-CECO-Version-completa-de-los-estados-financieros-PDF-legalizado.pdf",
+          "asOf": "2025-06-30"
+        }
+      ]
+    },
+    {
+      "name": "Ecogas",
+      "companies": [
+        {
+          "company": "Ecogas Inversiones",
+          "relation": "Cabeza del grupo",
+          "source": "BYMA, comunicado 12240",
+          "url": "https://bbva.com.ar/content/dam/public-web/argentina/documents/Comunicado_N_12240_Oferta_de_Canje_Acciones_DGCE_DGCU.pdf",
+          "asOf": "2024-12-19"
+        },
+        {
+          "company": "Distribuidora de Gas Cuyana",
+          "relation": "Ecogas tenía el 51% antes del canje de acciones",
+          "source": "BYMA, comunicado 12240",
+          "url": "https://bbva.com.ar/content/dam/public-web/argentina/documents/Comunicado_N_12240_Oferta_de_Canje_Acciones_DGCE_DGCU.pdf",
+          "asOf": "2024-12-19"
+        }
+      ]
+    },
+    {
+      "name": "Perez Companc",
+      "companies": [
+        {
+          "company": "Molinos Río de la Plata",
+          "relation": "La controlan Rosario, Pilar y Luis Perez Companc",
+          "source": "iProfesional, 27/5/2024",
+          "url": "https://www.iprofesional.com/negocios/406919-cambios-en-perez-companc-quienes-toman-el-control-de-las-principales-empresas",
+          "asOf": "2024-05-27"
+        },
+        {
+          "company": "Molinos Agro",
+          "relation": "La controlan Rosario, Pilar y Luis Perez Companc",
+          "source": "iProfesional, 27/5/2024",
+          "url": "https://www.iprofesional.com/negocios/406919-cambios-en-perez-companc-quienes-toman-el-control-de-las-principales-empresas",
+          "asOf": "2024-05-27"
+        },
+        {
+          "company": "Pecom Servicios Energía",
+          "relation": "La controlan Rosario, Pilar y Luis Perez Companc",
+          "source": "iProfesional, 27/5/2024",
+          "url": "https://www.iprofesional.com/negocios/406919-cambios-en-perez-companc-quienes-toman-el-control-de-las-principales-empresas",
+          "asOf": "2024-05-27"
+        }
+      ]
+    },
+    {
+      "name": "BBVA",
+      "companies": [
+        {
+          "company": "BBVA",
+          "relation": "Cabeza del grupo",
+          "source": "BBVA Argentina, relación con inversores",
+          "url": "https://ir.bbva.com.ar/?p=457",
+          "asOf": "2025-12-31"
+        },
+        {
+          "company": "BBVA Argentina",
+          "relation": "BBVA tiene el 66,55%",
+          "source": "BBVA Argentina, relación con inversores",
+          "url": "https://ir.bbva.com.ar/?p=457",
+          "asOf": "2025-12-31"
+        }
+      ]
+    },
+    {
+      "name": "Banco do Brasil",
+      "companies": [
+        {
+          "company": "Banco do Brasil",
+          "relation": "Cabeza del grupo",
+          "source": "The Rio Times, 13/9/2026",
+          "url": "https://www.riotimesonline.com/banco-do-brasil-patagonia-bind-retail-acquisition-2026/",
+          "asOf": "2026-09-13"
+        },
+        {
+          "company": "Banco Patagonia",
+          "relation": "Banco do Brasil tiene cerca del 80%",
+          "source": "The Rio Times, 13/9/2026",
+          "url": "https://www.riotimesonline.com/banco-do-brasil-patagonia-bind-retail-acquisition-2026/",
+          "asOf": "2026-09-13"
+        }
+      ]
+    },
+    {
+      "name": "Adecoagro",
+      "companies": [
+        {
+          "company": "Adecoagro",
+          "relation": "Cabeza del grupo",
+          "source": "Adecoagro, comunicado del 15/12/2025",
+          "url": "https://finviz.com/news/253759/adecoagro-completes-the-acquisition-of-profertil",
+          "asOf": "2025-12-15"
+        },
+        {
+          "company": "Profertil",
+          "relation": "Adecoagro tiene el 90%",
+          "source": "Adecoagro, comunicado del 15/12/2025",
+          "url": "https://finviz.com/news/253759/adecoagro-completes-the-acquisition-of-profertil",
+          "asOf": "2025-12-15"
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "owner": "Pampa Energía",
+      "company": "Transportadora de Gas del Sur",
+      "relation": "tiene la mitad de CIESA, que controla TGS con el 53,83%",
+      "source": "TGS, estados contables al 30/6/2026",
+      "url": "https://www.tgs.com.ar/wp-content/uploads/2026/08/A63-6-2026.pdf",
+      "asOf": "2026-06-30"
+    },
+    {
+      "owner": "Pampa Energía",
+      "company": "Transener",
+      "relation": "tiene la mitad de Citelec, que controla Transener junto con Edison y Genneia",
+      "source": "iProfesional, sobre la Resolución 130/2026 del ENReGE",
+      "url": "https://www.iprofesional.com/negocios/457914-transener-cambia-de-manos-los-nuevos-duenos-de-la-mayor-red-electrica-del-pais",
+      "asOf": "2026-06-21"
+    },
+    {
+      "owner": "IRSA",
+      "company": "Banco Hipotecario",
+      "relation": "tiene el 29,12%",
+      "source": "IRSA, estados contables al 30/9/2025 (6-K)",
+      "url": "https://www.sec.gov/Archives/edgar/data/0000933267/000093326725000024/a6kirsa.htm",
+      "asOf": "2025-09-30"
+    },
+    {
+      "owner": "CGC",
+      "company": "Transportadora de Gas del Norte",
+      "relation": "tiene el 28,23%, en forma indirecta",
+      "source": "Informe de calificación de la ON clase 40",
+      "url": "https://www.bancoprovincia.com.ar/CDN/Get/CGC_ON_Clase_40_Informe_de_Calificacion",
+      "asOf": "2025-09-30"
+    },
+    {
+      "owner": "Sociedad Comercial del Plata",
+      "company": "CGC",
+      "relation": "tiene el 22,28%",
+      "source": "Informe de calificación de la ON clase 40",
+      "url": "https://www.bancoprovincia.com.ar/CDN/Get/CGC_ON_Clase_40_Informe_de_Calificacion",
+      "asOf": "2025-09-30"
+    }
+  ]
+}

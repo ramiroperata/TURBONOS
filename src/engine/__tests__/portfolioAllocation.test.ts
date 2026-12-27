@@ -15,6 +15,7 @@ import assetInfoData from "@/data/portfolio/asset_info.json";
 import bondsData from "@/data/bonds_catalog.json";
 import corporateData from "@/data/corporate_bonds_catalog.json";
 import { assetInfo, corporateInfo, provincialInfo } from "@/lib/portfolio/assetInfo";
+import { groupOf } from "@/lib/portfolio/ownership";
 import type { BookHolding, HoldingClass } from "@/types/portfolio";
 import type { BondCatalogItem } from "@/types/turbonos";
 
@@ -151,6 +152,23 @@ describe("composición de la cartera", () => {
     ]);
   });
 
+  it("suma la ON y las acciones de un mismo grupo, y deja afuera lo que solo comparte el control", () => {
+    const rows = tagHoldings(
+      [holding("on", "YMCXO", 100), holding("stock", "METR", 60), holding("stock", "BMA", 120), holding("stock", "PAMP", 30), holding("stock", "TGSU2", 40)],
+      { ...REF, groups: groupOf }
+    );
+    const bars = allocationBars(rows, "grupo");
+    expect(bars.map((b) => [b.label, b.valueArs])).toEqual([
+      ["Grupo YPF", 160],
+      ["Banco Macro", 120],
+      ["Transportadora de Gas del Sur", 40],
+      ["Pampa Energía", 30],
+    ]);
+    const read = concentration(rows);
+    expect(read.topIssuer?.label).toBe("Banco Macro");
+    expect(read.topGroup).toMatchObject({ label: "Grupo YPF", valueArs: 160 });
+  });
+
   it("un bono provincial importado como otro activo va a su provincia", () => {
     expect(holdingTags(holding("other", "BA37D", 10), REF)).toEqual({
       clase: "Provinciales",
@@ -159,6 +177,7 @@ describe("composición de la cartera", () => {
       credito: "Provincias",
       moneda: "Dólares",
       emisor: "Provincia de Buenos Aires",
+      grupo: "Provincia de Buenos Aires",
     });
     expect(holdingTags(holding("other", "PBA28", 10), REF).moneda).toBe("Pesos a tasa variable");
   });
