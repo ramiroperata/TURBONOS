@@ -22,7 +22,7 @@ export const RESEARCH_RATE_LIMIT_RPM = 30;
 // Series
 // ---------------------------------------------------------------------------
 
-export type ResearchSource = "yahoo" | "stooq_fallback" | "turbonos";
+export type ResearchSource = "yahoo" | "turbonos";
 /** `total_return` incluye lo que pagó el activo; `price_return`, solo el precio. */
 export type ResearchReturnType = "total_return" | "price_return";
 
@@ -41,6 +41,8 @@ export interface ResearchSeries {
   dividends?: Array<{ date: string; amount: number }>;
   /** Cuándo se bajó de la fuente (ISO). */
   fetchedAt: string;
+  /** La fuente no respondió: es lo último guardado, hasta la última fecha de `dates`. */
+  isStored?: boolean;
   warnings: string[];
 }
 
@@ -58,7 +60,14 @@ export type ResearchFailureCode =
   | "NON_USD_CURRENCY"
   | "NOT_FOUND"
   | "NO_HISTORY"
+  /** La fuente contestó 429 o 403: hay que esperar. */
+  | "RATE_LIMITED"
+  /** La fuente falló (5xx, tiempo agotado o respuesta ilegible). */
+  | "UPSTREAM_ERROR"
   | "SOURCE_UNAVAILABLE";
+
+/** Fallas que se pasan solas: tiene sentido reintentar. */
+export const RETRYABLE_FAILURES: readonly ResearchFailureCode[] = ["RATE_LIMITED", "UPSTREAM_ERROR", "SOURCE_UNAVAILABLE"];
 
 export interface ResearchHistoryFailure {
   /** Como lo escribió el usuario: puede no ser un id válido. */

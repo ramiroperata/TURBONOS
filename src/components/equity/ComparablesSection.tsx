@@ -2,17 +2,16 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, type ReactNode } from "react";
-import { buildComparables, comparableSectors, sortComparables, type ComparableGroup, type ComparableRow, type ComparablesResponse } from "@/engine/equity/comparables";
+import { buildComparables, comparableSectors, sortComparables, type ComparableGroup } from "@/engine/equity/comparables";
 import { useComparables } from "@/lib/equity/useCompany";
 import type { EquityMarket } from "@/lib/equity/useEquityMarket";
 import { formatDateAR, formatMonthLabel, formatMoney, formatPct } from "@/lib/format";
 import { formatDayMonth } from "@/lib/macro/formatMacro";
 import type { EquityRow } from "@/types/equity";
 import { Segmented, SourceIssue } from "../macro/parts";
-import { monthYear } from "./company/companyFormat";
-import { SourceLink } from "./company/companyParts";
+import { BankNote, CompanyNotes } from "./ComparableNotes";
 import { comparableRowId, ComparablesTable, DollarTag } from "./ComparablesTable";
-import { COMPARABLE_TABLES, keepAmounts, sortForView, type ComparablesPrefs, type ComparableTableSpec } from "./comparablesSpec";
+import { COMPARABLE_TABLES, sortForView, type ComparablesPrefs, type ComparableTableSpec } from "./comparablesSpec";
 import { CARD, clockAR, Notes, Pending, RetryNotice, type EquitySession } from "./equityParts";
 
 const CHART_BOX = "min-h-[45rem] md:min-h-[38.375rem]";
@@ -61,24 +60,6 @@ function Skeleton() {
         </div>
       ))}
     </div>
-  );
-}
-
-/** Las notas de las empresas que se ven en una tabla, con el mismo número que llevan en su fila. */
-function CompanyNotes({ rows, numbers }: { rows: readonly ComparableRow[]; numbers: ReadonlyMap<string, number> }) {
-  const noted = rows.flatMap(({ symbol, note }) => (note ? [{ symbol, note, number: numbers.get(symbol)! }] : [])).sort((a, b) => a.number - b.number);
-  if (noted.length === 0) return null;
-  return (
-    <ol className={`gap-x-8 space-y-1 px-3 pt-2.5 text-xs leading-snug text-[var(--ink-secondary)] ${noted.length > 1 ? "@min-[62rem]:columns-2" : ""}`}>
-      {noted.map(({ symbol, note, number }) => (
-        <li key={symbol} className="flex break-inside-avoid gap-1.5">
-          <span className="min-w-3 shrink-0 font-semibold tabular-nums text-[var(--ink-primary)]">{number}</span>
-          <span>
-            <span className="font-mono font-semibold text-[var(--ink-primary)]">{symbol}</span>. {keepAmounts(note.text)} <span className="text-[0.6875rem]">[{note.source}.]</span>
-          </span>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -235,15 +216,5 @@ export function ComparablesSection({
         ]}
       />
     </>
-  );
-}
-
-/** La mora es de otra fuente, de otro mes y del banco solo: no es de la misma cuenta que las demás columnas. */
-function BankNote({ bankSystem, href }: { bankSystem: ComparablesResponse["bankSystem"]; href: string }) {
-  return (
-    <p className="px-3 pt-2 text-xs leading-snug text-[var(--ink-secondary)]">
-      Mora y previsiones: del banco solo, según el <SourceLink href={href}>BCRA</SourceLink>
-      {bankSystem && `, a ${monthYear(bankSystem.month)}`}. El resto sale del balance de la sociedad que cotiza.
-    </p>
   );
 }

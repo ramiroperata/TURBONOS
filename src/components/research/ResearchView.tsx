@@ -24,7 +24,7 @@ import {
   type LabState,
   type LabWeight,
 } from "@/lib/research/lab";
-import type { AlignedDataset, CovarianceMethod, ResearchAssetId, ResearchSeries } from "@/types/research";
+import { RETRYABLE_FAILURES, type AlignedDataset, type CovarianceMethod, type ResearchAssetId, type ResearchSeries } from "@/types/research";
 import { SourceIssue } from "../portfolio/ui";
 import { PortfolioEditor } from "./PortfolioEditor";
 import { ResearchBacktestTab } from "./ResearchBacktestTab";
@@ -62,12 +62,12 @@ function SeriesBadges({ series }: { series: ResearchSeries }) {
       <span className={`${BADGE} bg-[var(--surface-muted)] text-[var(--ink-secondary)]`}>
         {series.returnType === "total_return" ? "Total Return" : "Price Return"}
       </span>
-      {series.source === "stooq_fallback" && <span className={`${BADGE} bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]`}>Respaldo Stooq</span>}
+      {series.isStored && <span className={`${BADGE} bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]`}>Guardado</span>}
     </>
   );
 }
 
-const SOURCE_NAME: Record<ResearchSeries["source"], string> = { yahoo: "Yahoo Finance", stooq_fallback: "Stooq", turbonos: "TURBONOS, al MEP" };
+const SOURCE_NAME: Record<ResearchSeries["source"], string> = { yahoo: "Yahoo Finance", turbonos: "TURBONOS, al MEP" };
 
 /** Con qué datos se calculó todo lo de abajo. */
 function Transparency({
@@ -85,7 +85,7 @@ function Transparency({
   const limiting = dataset?.limitingAssetId ? labelOf(dataset.limitingAssetId) : null;
   const hasRange = dataset !== null && dataset.effectiveStartDate !== null && dataset.tradingDays > 1;
   const priceOnly = series.filter((s) => s.returnType === "price_return");
-  const backup = series.filter((s) => s.source === "stooq_fallback");
+  const stored = series.filter((s) => s.isStored);
   const badge = (label: string, tone: string) => <span className={`${BADGE} ${tone}`}>{label}</span>;
   const facts: Array<{ label: string; value: string; hint?: string }> = [
     {
@@ -126,7 +126,7 @@ function Transparency({
               {series.length > priceOnly.length &&
                 badge(`Total Return: ${series.length - priceOnly.length}`, "bg-[var(--surface-muted)] text-[var(--ink-secondary)]")}
               {priceOnly.length > 0 && badge(`Price Return: ${priceOnly.length}`, "bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]")}
-              {backup.length > 0 && badge(`Respaldo Stooq: ${backup.length}`, "bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]")}
+              {stored.length > 0 && badge(`Guardadas: ${stored.length}`, "bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]")}
             </p>
             <button
               type="button"
@@ -334,7 +334,7 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
               ]}
             />
           </div>
-          {(error || failures.some((f) => f.code === "SOURCE_UNAVAILABLE")) && (
+          {(error || failures.some((f) => RETRYABLE_FAILURES.includes(f.code))) && (
             <button type="button" onClick={history.retry} className={BUTTON}>
               <RefreshCw aria-hidden className="h-4 w-4" />
               Reintentar

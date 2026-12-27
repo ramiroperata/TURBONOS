@@ -3,7 +3,7 @@
 import { useCallback, useMemo } from "react";
 import { cedearTotalReturnPanel, stockDividends, stockTotalReturnPanel, type LeftOutDividend } from "@/engine/equity/totalReturn";
 import type { ReturnPanel } from "@/engine/portfolio/returnPanel";
-import { newYorkSymbol } from "@/lib/equity/cedears";
+import { newYorkSymbol, yahooSymbol } from "@/lib/equity/cedears";
 import type { CompanyData } from "@/lib/equity/companyData";
 import { perShareFactor } from "@/lib/equity/splits";
 import { useUsHistory, type Loaded } from "@/lib/equity/useCompany";
@@ -34,9 +34,6 @@ export interface TotalReturn {
   /** Precio y dividendos en dólares del papel de afuera, si es un CEDEAR. */
   us: ResearchSeries | null;
 }
-
-/** Símbolo con que Yahoo conoce a una acción de EE.UU.: la clase va con guion. */
-const yahooSymbol = (symbol: string | null) => symbol?.replace(/[./ ]/g, "-") ?? null;
 
 /** Retorno total de un papel: con los avisos de la CNV en una acción, y con el precio en dólares de afuera en un CEDEAR. */
 export function useTotalReturn({ list, symbol, company, priceUsd, sessionISO }: { list: EquityList; symbol: string; company: Loaded<CompanyData>; priceUsd: number | null; sessionISO: string }): TotalReturn {

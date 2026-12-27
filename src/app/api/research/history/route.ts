@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { withRateLimit } from "@/lib/rateLimit";
 import { loadResearchHistory } from "@/lib/research/loadHistory";
-import { RESEARCH_RATE_LIMIT_RPM } from "@/types/research";
+import { RETRYABLE_FAILURES, RESEARCH_RATE_LIMIT_RPM } from "@/types/research";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,10 +15,10 @@ async function handleGet(req: Request) {
     return NextResponse.json({ error: "Indicá qué activos querés, separados por comas" }, { status: 400 });
   }
   const payload = await loadResearchHistory(ids);
-  // Con una fuente caída o el respaldo, caché corta: apenas vuelva la fuente tiene que verse el dato bueno.
+  // Con una fuente caída o con lo último guardado, caché corta: apenas vuelva la fuente tiene que verse el dato bueno.
   const isPartial =
-    payload.failed.some((f) => f.code === "SOURCE_UNAVAILABLE") ||
-    payload.series.some((s) => s.source === "stooq_fallback") ||
+    payload.failed.some((f) => RETRYABLE_FAILURES.includes(f.code)) ||
+    payload.series.some((s) => s.isStored) ||
     payload.riskFree?.source !== "US_TREASURY_OFFICIAL";
   const cacheControl = isPartial ? "public, s-maxage=60, stale-while-revalidate=120" : "public, s-maxage=1800, stale-while-revalidate=3600";
   return NextResponse.json(payload, { headers: { "Cache-Control": cacheControl } });

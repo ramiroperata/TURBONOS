@@ -3,7 +3,7 @@ import { RESEARCH_ASSETS, RESEARCH_CATEGORIES, RESEARCH_PORTFOLIOS } from "@/dat
 import { bondOfSpecies } from "@/lib/portfolio/priceHistory";
 import { parseResearchId } from "@/lib/research/loadHistory";
 import { buildDollarIndex } from "@/lib/research/turbonosFeed";
-import { parseStooqCsv, parseYahooChart, yahooUrl } from "@/lib/research/yahooFeed";
+import { parseYahooChart, yahooUrl } from "@/lib/research/yahooFeed";
 import type { FeedKey, PortfolioHistoryResponse } from "@/types/portfolio";
 import type { ResearchHistoryResponse } from "@/types/research";
 
@@ -33,7 +33,6 @@ const chart = (over: { currency?: string; granularity?: string; adjclose?: Array
   },
 });
 
-const STOOQ_CSV = "Date,Open,High,Low,Close,Volume\r\n2026-12-22,1,1,1,606,10\r\n2026-12-23,1,1,1,612,10\r\n";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 describe("R-14: precios de Investigación", () => {
@@ -104,47 +103,57 @@ describe("R-14: precios de Investigación", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("ante un 429 de Yahoo usa Stooq, marcado y sin dividendos", async () => {
-    serve((url) => (url.includes("yahoo") ? json({}, 429) : new Response(STOOQ_CSV)), { withKv: true });
+  it.each([
+    [429, "RATE_LIMITED"],
+    [403, "RATE_LIMITED"],
+    [500, "UPSTREAM_ERROR"],
+    [503, "UPSTREAM_ERROR"],
+  ])("F-08: con un %s de Yahoo y nada guardado informa %s, sin pedir a otra fuente", async (status, code) => {
+    serve(() => json({}, status), { withKv: true });
     const { response, body } = await ask("yahoo:SPY");
-    expect(body.series[0]).toMatchObject({ source: "stooq_fallback", returnType: "price_return", dates: ["2026-12-22", "2026-12-23"], values: [606, 612] });
-    expect(body.series[0].warnings.join(" ")).toContain("Stooq");
-    expect(calls[1]).toBe("https://stooq.com/q/d/l/?s=spy.us&i=d");
+    expect(body.series).toEqual([]);
+    expect(body.failed).toMatchObject([{ id: "yahoo:SPY", code }]);
+    expect(calls.every((url) => url.startsWith("https://query1.finance.yahoo.com/"))).toBe(true);
+    expect(calls.join(" ")).not.toContain("stooq");
+    expect(kv.size).toBe(0);
     expect(response.headers.get("Cache-Control")).toContain("s-maxage=60,");
-    const saved = commands.filter((c) => c[0] === "SET");
-    expect(saved.map((c) => [c[1], c[4]])).toEqual([["turbonos:research:v2:stooq:SPY", "7200"]]);
   });
 
-  it.each([403, 500, 503])("también con un %s", async (status) => {
-    serve((url) => (url.includes("yahoo") ? json({}, status) : new Response(STOOQ_CSV)));
-    expect((await ask("yahoo:SPY")).body.series[0].source).toBe("stooq_fallback");
+  it("F-08: si Yahoo se corta o tarda demasiado, también lo informa", async () => {
+    serve(() => {
+      throw new DOMException("tarde", "TimeoutError");
+    });
+    expect((await ask("yahoo:SPY")).body.failed[0].code).toBe("UPSTREAM_ERROR");
   });
 
-  it("un símbolo que Yahoo no tiene no se busca en Stooq", async () => {
+  it("F-08: con Yahoo caído va lo último guardado, marcado y con su fecha", async () => {
+    serve(() => json(chart()), { withKv: true });
+    await ask("yahoo:SPY");
+    vi.setSystemTime(NOW + 5 * 86_400_000);
+    calls = [];
+    serve(() => json({}, 429), { withKv: true });
+    const { response, body } = await ask("yahoo:SPY", { isFresh: true });
+    expect(body.failed).toEqual([]);
+    expect(body.series[0]).toMatchObject({ source: "yahoo", isStored: true, values: [590, 596, 602], fetchedAt: new Date(NOW).toISOString() });
+    expect(body.series[0].warnings.join(" ")).toContain("hasta el 23/12/2026");
+    expect(calls.join(" ")).not.toContain("stooq");
+    expect(response.headers.get("Cache-Control")).toContain("s-maxage=60,");
+  });
+
+  it("lo guardado hace más de 18 horas se vuelve a pedir", async () => {
+    serve(() => json(chart()), { withKv: true });
+    await ask("yahoo:SPY");
+    vi.setSystemTime(NOW + 19 * 3_600_000);
+    const { body } = await ask("yahoo:SPY", { isFresh: true });
+    expect(calls).toHaveLength(2);
+    expect(body.series[0].isStored).toBeUndefined();
+  });
+
+  it("un símbolo que Yahoo no tiene no es una caída", async () => {
     serve(() => json({ chart: { result: null, error: { code: "Not Found", description: "No data found" } } }, 404));
     const { body } = await ask("yahoo:NOEXISTE");
     expect(body.failed[0].code).toBe("NOT_FOUND");
     expect(calls).toHaveLength(1);
-  });
-
-  it("si Stooq pide la clave en lugar de mandar el archivo, dice que no hay dato y no guarda nada", async () => {
-    serve((url) => (url.includes("yahoo") ? json({}, 429) : new Response("Get your apikey:")), { withKv: true });
-    const { body } = await ask("yahoo:SPY");
-    expect(body.series).toEqual([]);
-    expect(body.failed[0].code).toBe("SOURCE_UNAVAILABLE");
-    expect(kv.size).toBe(0);
-  });
-
-  it("la clave de Stooq va en el pedido y no aparece en la respuesta ni en los avisos", async () => {
-    vi.stubEnv("STOOQ_API_KEY", "secreta");
-    serve((url) => {
-      if (url.includes("yahoo")) return json({}, 429);
-      throw new Error("caído");
-    });
-    const { body } = await ask("yahoo:SPY");
-    expect(calls[1]).toContain("apikey=secreta");
-    expect(JSON.stringify(body)).not.toContain("secreta");
-    expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain("secreta");
   });
 
   it("con la serie en la base no vuelve a pedirla a Yahoo", async () => {
@@ -155,7 +164,7 @@ describe("R-14: precios de Investigación", () => {
     const second = await ask("yahoo:SPY", { isFresh: true });
     expect(second.body.series).toEqual(first.body.series);
     expect(calls).toHaveLength(1);
-    expect(commands.filter((c) => c[0] === "SET").map((c) => [c[1], c[4]])).toEqual([["turbonos:research:v2:yahoo:SPY", "64800"]]);
+    expect(commands.filter((c) => c[0] === "SET").map((c) => [c[1], c[4]])).toEqual([["turbonos:research:v2:yahoo:SPY", "2592000"]]);
   });
 
   it("con la base caída responde igual, y dentro de la media hora usa la memoria", async () => {
@@ -191,7 +200,7 @@ describe("R-14: precios de Investigación", () => {
   });
 });
 
-describe("lectura de Yahoo y de Stooq", () => {
+describe("lectura de Yahoo", () => {
   it("pide fechas y no range=max, que trae barras mensuales", () => {
     const url = new URL(yahooUrl("BRK-B", NOW));
     expect(url.origin + url.pathname).toBe("https://query1.finance.yahoo.com/v8/finance/chart/BRK-B");
@@ -217,12 +226,6 @@ describe("lectura de Yahoo y de Stooq", () => {
   it("saltea una rueda sin dato y la que todavía no cerró", () => {
     expect(parseYahooChart(chart({ adjclose: [590, null, 602] }), "SPY", NOW).dates).toEqual(["2026-12-21", "2026-12-23"]);
     expect(parseYahooChart(chart({ end: "2026-12-25T21:00:00Z" }), "SPY", NOW).dates).toEqual(["2026-12-21", "2026-12-22"]);
-  });
-
-  it("Stooq: solo vale con el encabezado, y no toma la barra de hoy", () => {
-    expect(parseStooqCsv(`${STOOQ_CSV}2026-12-24,1,1,1,999,1`, "SPY", NOW).values).toEqual([606, 612]);
-    expect(() => parseStooqCsv("Exceeded the daily hits limit", "SPY", NOW)).toThrow();
-    expect(() => parseStooqCsv("<html></html>", "SPY", NOW)).toThrow();
   });
 });
 

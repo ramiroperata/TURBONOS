@@ -1,12 +1,13 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { equityReturnPanel } from "@/engine/equity/equityRows";
+import { buildEquityRows, equityReturnPanel } from "@/engine/equity/equityRows";
 import { dayTotalPct, type LeftOutDividend, type LeftOutReason } from "@/engine/equity/totalReturn";
 import { EQUITY_CURRENCIES, EQUITY_PERIODS, periodReturns, type EquityCurrency } from "@/engine/equity/periodReturns";
 import { priceSeries, yearRange, type PricePoint } from "@/engine/equity/priceSeries";
 import { corporateActionsOf, indexPeriodAt, LEADING_INDEX_ID, stockListing } from "@/lib/equity/catalog";
 import { newYorkSymbol } from "@/lib/equity/cedears";
+import { referenceOptions } from "@/lib/equity/references";
 import { useEquityHistory, type EquityMarket } from "@/lib/equity/useEquityMarket";
 import { formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
 import { formatDateTimeAR } from "@/lib/macro/formatMacro";
@@ -23,6 +24,8 @@ import { amountText, EquityChart, priceText, type ChartEvent } from "./EquityCha
 import { CedearDividendsCard, StockDividendsCard } from "./DividendsCard";
 import { AdrCard, CedearCard } from "./ImpliedFxCards";
 import { CARD, clockAR, NoData, Pending, ReturnValue, SOURCE_NAME, ThinTag, volumeRatioText, type EquitySession, type HistoryStatus } from "./equityParts";
+import { PeersCard } from "./PeersCard";
+import { RiskCard } from "./RiskCard";
 import { PRICE_BASES, useTotalReturn, type PriceBasis } from "./useTotalReturn";
 
 export interface EquityProfileProps {
@@ -40,6 +43,8 @@ export interface EquityProfileProps {
   /** Dentro de la app cambia de sección sin recargar. */
   onOpenInsiders?: () => void;
   onOpenComparables?: () => void;
+  /** Abre la ficha de otra empresa de la tabla de pares. */
+  onOpenPaper: (symbol: string) => void;
 }
 
 const NO_DATA = "sin dato";
@@ -427,7 +432,7 @@ function turnoverFor(history: EquityHistoryResponse, key: FeedKey, dates: readon
  * La ficha de un papel. Es la misma en el panel lateral y en `/accion/[ticker]`; cada bloque es una tarjeta, y
  * los que se sumen van en esta grilla.
  */
-export function EquityProfile({ row, symbol, list, market, fx, currency, onChangeCurrency, session, bonds, onOpenInsiders, onOpenComparables }: EquityProfileProps) {
+export function EquityProfile({ row, symbol, list, market, fx, currency, onChangeCurrency, session, bonds, onOpenInsiders, onOpenComparables, onOpenPaper }: EquityProfileProps) {
   const key: FeedKey = `${list}:${symbol}`;
   const { panel, history } = market;
   const long = useEquityHistory(key);
@@ -471,10 +476,14 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
   const drawn = hasSeries(long.history, key) ? long.history : base;
   const table = useMemo(() => (drawn ? equityReturnPanel({ ...context, history: drawn }) : null), [context, drawn]);
   const points = useMemo(() => (table && drawn ? priceSeries(table, key, currency, turnoverFor(drawn, key, table.dates, row)) : []), [table, drawn, key, currency, row]);
-  const adjusted = useMemo(() => {
-    const paid = table && drawn && chosenBasis === "total" ? total.apply(table, drawn.adjustments) : null;
-    return paid && drawn ? priceSeries(paid.panel, key, currency, turnoverFor(drawn, key, paid.panel.dates, row)) : null;
-  }, [table, drawn, key, currency, row, chosenBasis, total]);
+  const paidPanel = useMemo(() => (table && drawn && chosenBasis === "total" ? (total.apply(table, drawn.adjustments)?.panel ?? null) : null), [table, drawn, chosenBasis, total]);
+  const adjusted = useMemo(() => (paidPanel && drawn ? priceSeries(paidPanel, key, currency, turnoverFor(drawn, key, paidPanel.dates, row)) : null), [paidPanel, drawn, key, currency, row]);
+  const measured = paidPanel ?? table;
+  const pointsCcl = useMemo(() => (measured ? priceSeries(measured, key, "CCL") : []), [measured, key]);
+  const references = useMemo(() => referenceOptions(list, symbol, session.iso), [list, symbol, session.iso]);
+  // Los pares salen del mismo panel que la tabla de Fundamentales: el mismo precio da el mismo múltiplo.
+  const isCompared = list === "stocks" && view.isCovered;
+  const papers = useMemo(() => (isCompared ? buildEquityRows({ ...context, history, currency }) : []), [isCompared, context, history, currency]);
   const adjustments = useMemo(() => (drawn?.adjustments ?? []).filter((a) => a.key === key), [drawn, key]);
   const events = useMemo<ChartEvent[]>(() => adjustments.map((a) => ({ date: a.date, mark: markOf(a) })), [adjustments]);
 
@@ -518,7 +527,7 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
           </div>
         )}
         <div className="min-w-0 empty:hidden @4xl:col-span-3">
-          <SectionNav sections={hasNoMarket ? view.sections.filter((s) => s.id !== "ficha-retornos") : view.sections} />
+          <SectionNav sections={hasNoMarket ? view.sections.filter((s) => s.id !== "ficha-retornos" && s.id !== "ficha-riesgo") : view.sections} />
         </div>
         {!hasNoMarket && (
           <>
@@ -532,7 +541,10 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
               issue={chosenBasis === "total" ? total.issue : null}
             />
             <EquityChart
+              key={key}
               symbol={symbol}
+              panel={table}
+              references={references}
               points={adjusted ?? points}
               isTotalReturn={adjusted !== null}
               currency={currency}
@@ -542,6 +554,20 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
               issue={usesYear ? "La historia completa no llegó: se muestra el último año, sin lo operado en cada rueda." : null}
               notes={<PriceNotes symbol={symbol} list={list} feedKey={key} adjustments={adjustments} points={points} sessionISO={session.iso} />}
               className="@4xl:col-span-2"
+            />
+            <RiskCard
+              list={list}
+              symbol={symbol}
+              panel={table}
+              points={adjusted ?? points}
+              pointsCcl={pointsCcl}
+              currency={currency}
+              basis={adjusted ? "total" : "price"}
+              isThin={row?.isThin ?? false}
+              us={total.us}
+              usStatus={total.status}
+              status={status}
+              className="@4xl:col-span-3"
             />
             <YearRangeCard points={points} currency={currency} status={status} />
             <LiquidityCard row={row} quote={quote} history={base} session={session} className={adr || list === "cedears" ? "" : "@4xl:col-span-2"} />
@@ -553,6 +579,9 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
           <StockDividendsCard symbol={symbol} company={view.company} panel={table} adjustments={drawn?.adjustments ?? NO_ADJUSTMENTS} price={last} sessionISO={session.iso} className="@4xl:col-span-3" />
         ) : (
           <CedearDividendsCard symbol={symbol} us={total.us} status={total.status} issue={total.issue} sessionISO={session.iso} className="@4xl:col-span-3" />
+        )}
+        {isCompared && (
+          <PeersCard symbol={symbol} papers={papers} isWaitingPrices={!panel && market.panelStatus === "loading"} ccl={fx.ccl} sessionISO={session.iso} onOpen={onOpenPaper} onOpenAll={onOpenComparables} className="@4xl:col-span-3" />
         )}
         <CompanySections view={view} symbol={symbol} list={list} ccl={fx.ccl} sessionISO={session.iso} onOpenInsiders={onOpenInsiders} onOpenComparables={onOpenComparables} />
       </div>
