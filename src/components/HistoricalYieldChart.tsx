@@ -20,6 +20,7 @@ import type {
 import { MIN_REAL_POINTS_FOR_STATS, sliceSeriesByRange, splitSeriesAtGaps } from "@/engine/historyEngine";
 import { teaToUnit, unitToTea } from "@/engine/yieldDisplay";
 import { formatNumberAR, formatShortDateAR } from "@/lib/format";
+import { AfterPaint } from "./AfterPaint";
 
 const DAY_MS = 86_400_000;
 const isoOfTs = (ts: number) => new Date(ts).toISOString().slice(0, 10);
@@ -269,82 +270,84 @@ export function HistoricalYieldChart({
         </p>
       ) : (
         <div className="h-[14.375rem] w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart
-              data={chartData}
-              margin={{ top: 8, right: 16, left: -3, bottom: 2 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-hairline)" />
-              <XAxis
-                dataKey="ts"
-                type="number"
-                domain={["dataMin", "dataMax"]}
-                ticks={timeTicks}
-                minTickGap={36}
-                tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
-                tickLine={false}
-                axisLine={{ stroke: "var(--border-strong)" }}
-                tickFormatter={(ts: number) => formatShortDateAR(isoOfTs(ts)).replace(/ \d{2}$/, "")}
-              />
-              <YAxis
-                orientation="right"
-                domain={["auto", "auto"]}
-                tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(v: number) =>
-                  mode === "yield" ? `${formatNumberAR(v, 1)}%` : `${Math.round(v)} pb`
-                }
-              />
-              {mode === "spread" && (
-                <ReferenceLine y={0} stroke="var(--ink-muted)" strokeDasharray="3 3" />
-              )}
-              <Tooltip
-                content={({ active, payload, label }) => {
-                  if (!active || !payload || payload.length === 0) return null;
-                  return (
-                    <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums">
-                      <div className="font-semibold text-[var(--ink-primary)] mb-1">
-                        {formatShortDateAR(isoOfTs(Number(label)))}
-                      </div>
-                      {payload.map((entry) => {
-                        const val = typeof entry.value === "number" ? entry.value : null;
-                        return (
-                          <div
-                            key={String(entry.dataKey)}
-                            className="flex items-center justify-between gap-4"
-                            style={{ color: entry.color }}
-                          >
-                            <span>{String(entry.dataKey).split("#")[0]}</span>
-                            <span className="font-bold">
-                              {val === null
-                                ? "—"
-                                : mode === "yield"
-                                  ? `${formatNumberAR(val, 2)}%`
-                                  : `${val >= 0 ? "+" : ""}${Math.round(val)} pb`}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                }}
-              />
-              {lines.map(({ key, ticker, points }) => (
-                <Line
-                  key={key}
-                  type="linear"
-                  dataKey={key}
-                  stroke={LINE_COLORS[activeTickers.indexOf(ticker) % LINE_COLORS.length]}
-                  strokeWidth={2}
-                  dot={points <= 25 ? { r: 2 } : false}
-                  activeDot={{ r: 4 }}
-                  connectNulls
-                  isAnimationActive={false}
+          <AfterPaint>
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart
+                data={chartData}
+                margin={{ top: 8, right: 16, left: -3, bottom: 2 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-hairline)" />
+                <XAxis
+                  dataKey="ts"
+                  type="number"
+                  domain={["dataMin", "dataMax"]}
+                  ticks={timeTicks}
+                  minTickGap={36}
+                  tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+                  tickLine={false}
+                  axisLine={{ stroke: "var(--border-strong)" }}
+                  tickFormatter={(ts: number) => formatShortDateAR(isoOfTs(ts)).replace(/ \d{2}$/, "")}
                 />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
+                <YAxis
+                  orientation="right"
+                  domain={["auto", "auto"]}
+                  tick={{ fontSize: "0.625rem", fill: "var(--ink-muted)", fontFamily: "var(--font-mono)" }}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(v: number) =>
+                    mode === "yield" ? `${formatNumberAR(v, 1)}%` : `${Math.round(v)} pb`
+                  }
+                />
+                {mode === "spread" && (
+                  <ReferenceLine y={0} stroke="var(--ink-muted)" strokeDasharray="3 3" />
+                )}
+                <Tooltip
+                  content={({ active, payload, label }) => {
+                    if (!active || !payload || payload.length === 0) return null;
+                    return (
+                      <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums">
+                        <div className="font-semibold text-[var(--ink-primary)] mb-1">
+                          {formatShortDateAR(isoOfTs(Number(label)))}
+                        </div>
+                        {payload.map((entry) => {
+                          const val = typeof entry.value === "number" ? entry.value : null;
+                          return (
+                            <div
+                              key={String(entry.dataKey)}
+                              className="flex items-center justify-between gap-4"
+                              style={{ color: entry.color }}
+                            >
+                              <span>{String(entry.dataKey).split("#")[0]}</span>
+                              <span className="font-bold">
+                                {val === null
+                                  ? "—"
+                                  : mode === "yield"
+                                    ? `${formatNumberAR(val, 2)}%`
+                                    : `${val >= 0 ? "+" : ""}${Math.round(val)} pb`}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  }}
+                />
+                {lines.map(({ key, ticker, points }) => (
+                  <Line
+                    key={key}
+                    type="linear"
+                    dataKey={key}
+                    stroke={LINE_COLORS[activeTickers.indexOf(ticker) % LINE_COLORS.length]}
+                    strokeWidth={2}
+                    dot={points <= 25 ? { r: 2 } : false}
+                    activeDot={{ r: 4 }}
+                    connectNulls
+                    isAnimationActive={false}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </AfterPaint>
         </div>
       )}
     </div>

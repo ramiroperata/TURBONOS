@@ -50,6 +50,7 @@ import {
   formatPct,
   formatShortDateAR,
 } from "@/lib/format";
+import { AfterPaint } from "./AfterPaint";
 import { NumericInput } from "./NumericInput";
 import { historyDisplayForType, isArsNominalType } from "@/engine/yieldDisplay";
 import { ArsMetricToggle } from "./ArsMetricToggle";
@@ -1150,109 +1151,111 @@ function BondCalculatorInner({
           {/* Gráfico dual precio exacto vs duration lineal */}
           <div className={layout === "page" ? "lg:col-span-6" : ""}>
             <div className="h-[15rem] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart
-                  data={chartData}
-                  margin={{ top: 12, right: 16, left: 6, bottom: 6 }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    vertical={false}
-                    stroke="var(--border-hairline)"
-                  />
-                  <XAxis
-                    dataKey="xLabel"
-                    tick={{
-                      fontSize: "0.625rem",
-                      fill: "var(--ink-muted)",
-                      fontFamily: "var(--font-mono)",
-                    }}
-                    tickLine={false}
-                    axisLine={{ stroke: "var(--border-strong)" }}
-                  />
-                  <YAxis
-                    orientation="right"
-                    domain={yAxis.domain}
-                    ticks={yAxis.ticks}
-                    tick={{
-                      fontSize: "0.625rem",
-                      fill: "var(--ink-muted)",
-                      fontFamily: "var(--font-mono)",
-                    }}
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={(v: number) => formatNumberAR(v, yAxis.decimals)}
-                  />
-                  <Tooltip
-                    content={({ active, payload }) => {
-                      if (!active || !payload || payload.length === 0) return null;
-                      const d = payload[0].payload as ChartDatum;
-                      return (
-                        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums">
-                          <div className="flex items-center justify-between gap-4 border-b border-[var(--border-hairline)] pb-1 font-bold text-[var(--ink-primary)]">
-                            <span>TIR {formatPct(d.yieldPct, 2)}</span>
-                            <span className="text-[0.625rem] text-[var(--ink-muted)]">
-                              {d.deltaBps > 0 ? "+" : ""}
-                              {Math.round(d.deltaBps)} pb
-                            </span>
-                          </div>
-                          <div className="mt-1 space-y-0.5">
-                            <div className="flex justify-between gap-4 text-[var(--ink-primary)]">
-                              <span>Precio DCF</span>
-                              <span className="font-bold">
-                                {formatMoney(d.exactPrice, currency)}
+              <AfterPaint>
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    data={chartData}
+                    margin={{ top: 12, right: 16, left: 6, bottom: 6 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="var(--border-hairline)"
+                    />
+                    <XAxis
+                      dataKey="xLabel"
+                      tick={{
+                        fontSize: "0.625rem",
+                        fill: "var(--ink-muted)",
+                        fontFamily: "var(--font-mono)",
+                      }}
+                      tickLine={false}
+                      axisLine={{ stroke: "var(--border-strong)" }}
+                    />
+                    <YAxis
+                      orientation="right"
+                      domain={yAxis.domain}
+                      ticks={yAxis.ticks}
+                      tick={{
+                        fontSize: "0.625rem",
+                        fill: "var(--ink-muted)",
+                        fontFamily: "var(--font-mono)",
+                      }}
+                      tickLine={false}
+                      axisLine={false}
+                      tickFormatter={(v: number) => formatNumberAR(v, yAxis.decimals)}
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload || payload.length === 0) return null;
+                        const d = payload[0].payload as ChartDatum;
+                        return (
+                          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 text-xs shadow-md font-mono tabular-nums">
+                            <div className="flex items-center justify-between gap-4 border-b border-[var(--border-hairline)] pb-1 font-bold text-[var(--ink-primary)]">
+                              <span>TIR {formatPct(d.yieldPct, 2)}</span>
+                              <span className="text-[0.625rem] text-[var(--ink-muted)]">
+                                {d.deltaBps > 0 ? "+" : ""}
+                                {Math.round(d.deltaBps)} pb
                               </span>
                             </div>
-                            {sensitivityMode === "yield" && (
-                              <div className="flex justify-between gap-4 text-[var(--ink-muted)]">
-                                <span>Según duration</span>
-                                <span>
-                                  {formatMoney(d.approxPrice, currency)} (
-                                  {formatNumberAR(d.convexityDiff, 2)})
+                            <div className="mt-1 space-y-0.5">
+                              <div className="flex justify-between gap-4 text-[var(--ink-primary)]">
+                                <span>Precio DCF</span>
+                                <span className="font-bold">
+                                  {formatMoney(d.exactPrice, currency)}
                                 </span>
                               </div>
-                            )}
-                            <div
-                              className={`flex justify-between gap-4 border-t border-[var(--border-hairline)] pt-1 font-bold ${
-                                d.pnlPosition > 0.5
-                                  ? "text-emerald-700"
-                                  : d.pnlPosition < -0.5
-                                    ? "text-rose-700"
-                                    : "text-[var(--ink-secondary)]"
-                              }`}
-                            >
-                              <span>s/ {formatCompactNominal(snapshot.nominalVN)}</span>
-                              <span>{formatPnlSmart(d.pnlPosition, currency)}</span>
+                              {sensitivityMode === "yield" && (
+                                <div className="flex justify-between gap-4 text-[var(--ink-muted)]">
+                                  <span>Según duration</span>
+                                  <span>
+                                    {formatMoney(d.approxPrice, currency)} (
+                                    {formatNumberAR(d.convexityDiff, 2)})
+                                  </span>
+                                </div>
+                              )}
+                              <div
+                                className={`flex justify-between gap-4 border-t border-[var(--border-hairline)] pt-1 font-bold ${
+                                  d.pnlPosition > 0.5
+                                    ? "text-emerald-700"
+                                    : d.pnlPosition < -0.5
+                                      ? "text-rose-700"
+                                      : "text-[var(--ink-secondary)]"
+                                }`}
+                              >
+                                <span>s/ {formatCompactNominal(snapshot.nominalVN)}</span>
+                                <span>{formatPnlSmart(d.pnlPosition, currency)}</span>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      );
-                    }}
-                  />
-                  {sensitivityMode === "yield" && (
+                        );
+                      }}
+                    />
+                    {sensitivityMode === "yield" && (
+                      <Line
+                        type="monotone"
+                        dataKey="approxPrice"
+                        name="según la duration"
+                        stroke="var(--ink-muted)"
+                        strokeWidth={1.5}
+                        strokeDasharray="4 4"
+                        dot={false}
+                        isAnimationActive={false}
+                      />
+                    )}
                     <Line
                       type="monotone"
-                      dataKey="approxPrice"
-                      name="según la duration"
-                      stroke="var(--ink-muted)"
-                      strokeWidth={1.5}
-                      strokeDasharray="4 4"
-                      dot={false}
+                      dataKey="exactPrice"
+                      name="el precio"
+                      stroke="var(--ink-primary)"
+                      strokeWidth={2}
+                      dot={renderBaseHighlightDot}
+                      activeDot={{ r: 5, fill: "var(--brand-accent)" }}
                       isAnimationActive={false}
                     />
-                  )}
-                  <Line
-                    type="monotone"
-                    dataKey="exactPrice"
-                    name="el precio"
-                    stroke="var(--ink-primary)"
-                    strokeWidth={2}
-                    dot={renderBaseHighlightDot}
-                    activeDot={{ r: 5, fill: "var(--brand-accent)" }}
-                    isAnimationActive={false}
-                  />
-                </ComposedChart>
-              </ResponsiveContainer>
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </AfterPaint>
             </div>
             <div className="mt-1 flex items-center justify-center gap-4 text-[0.6875rem] text-[var(--ink-muted)]">
               <span className="inline-flex items-center gap-1.5">
