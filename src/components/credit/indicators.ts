@@ -34,7 +34,7 @@ export const INDICATORS: readonly Indicator[] = [
   { key: "debt", label: "Deuda financiera (US$ M)", short: "Deuda US$\u00a0M", help: "Préstamos y ONs, de corto y largo plazo, al A3500 del cierre.", format: amount, isAmount: true },
   { key: "liquidity", label: "Caja e inversiones corrientes (US$ M)", short: "Caja US$\u00a0M", help: "Efectivo más activos financieros corrientes.", format: amount, isAmount: true },
   { key: "netDebt", label: "Deuda neta (US$ M)", short: "Deuda neta US$\u00a0M", help: "Deuda menos caja e inversiones corrientes. Negativa: tiene más caja que deuda.", format: amount, isAmount: true },
-  { key: "ebitda", label: "EBITDA, 12 meses (US$ M)", short: "EBITDA US$\u00a0M", help: "El que informa la empresa en la planilla de la CNV, llevado a los últimos 12 meses.", format: amount, isAmount: true },
+  { key: "ebitda", label: "EBITDA, 12 meses (US$ M)", short: "EBITDA US$\u00a0M", help: "El que informa la empresa en la planilla de la CNV, o el de su balance si no coinciden, llevado a los últimos 12 meses.", format: amount, isAmount: true },
   { key: "debtToEbitda", label: "Deuda / EBITDA", short: "Deuda / EBITDA", help: "Años de EBITDA que hacen falta para cubrir la deuda.", format: times },
   { key: "netDebtToEbitda", label: "Deuda neta / EBITDA", short: "Deuda neta / EBITDA", help: "Lo mismo, después de usar la caja y las inversiones corrientes.", format: times },
   { key: "liquidityToShortDebt", label: "Caja e inversiones / deuda a 12 meses", short: "Caja / deuda 12\u00a0m", help: "1x: alcanza justo para la deuda que vence en los próximos 12 meses, sin refinanciar ni generar caja.", format: times },

@@ -2160,6 +2160,7 @@ export function TurbonosApp({
                 symbol ? openEquity({ section: equityPlace.section, symbol }) : closeEquitySymbol()
               }
               fx={liveFx}
+              isFxPending={isLoadingQuotes && liveFx.ccl === null}
               bondCcl={bondCcl}
               todayISO={todayISO}
               bonds={companyBonds}

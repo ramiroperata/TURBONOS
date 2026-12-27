@@ -57,6 +57,11 @@ describe("lecturas guardadas", () => {
     }
   });
 
+  it("la ficha dice de dónde sale el EBITDA de las que hay que leerlo", () => {
+    const read = BALANCE_READINGS.corrections.filter((c) => c.field === "ebitda" && c.everyClose).map((c) => c.issuer);
+    expect(COMPANIES.filter((c) => c.isEbitdaRead).map((c) => c.name).sort()).toEqual(read.sort());
+  });
+
   it("los balances que la CNV tiene solo en PDF están cargados y con su enlace", () => {
     for (const issuer of Object.keys(BALANCE_READINGS.filings)) {
       for (const { draft: filing } of manualFilings(issuer, () => ({ fxClose: 1, fxAverage: 1 }))) {

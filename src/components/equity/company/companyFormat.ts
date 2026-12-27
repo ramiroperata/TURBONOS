@@ -15,7 +15,9 @@ export function moneyText(millions: number | null, base: FundamentalBase): strin
 /** El mes que cierra un balance. El de un ejercicio de 52 semanas puede caer en los primeros días del siguiente. */
 export const closeMonthText = (closeISO: string): string => formatMonthLabel(addDays(closeISO, -7).slice(0, 7));
 
-export const timesText = (value: number | null, decimals = 1): string => (value === null ? NO_DATA : `${formatNumberAR(value, decimals)}x`);
+/** "7,9x". Lo que redondea a cero va sin signo. */
+export const timesText = (value: number | null, decimals = 1): string =>
+  value === null ? NO_DATA : `${formatNumberAR(Number(value.toFixed(decimals)) === 0 ? 0 : value, decimals)}x`;
 
 /** "noviembre de 2026" */
 export const monthYear = (month: string): string => `${formatMonthName(month)} de ${month.slice(0, 4)}`;

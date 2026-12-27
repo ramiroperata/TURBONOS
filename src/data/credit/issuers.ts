@@ -37,6 +37,7 @@ export const CREDIT_ISSUERS: readonly CreditIssuer[] = [
     fiscalYearEndMonth: 12,
     // Moneda funcional dólar desde el 1/1/2026: nota 2.2.2 del balance al 30/9/2026 (6-K ante la SEC).
     inflationAdjusted: { untilISO: "2025-12-31" },
+    isEbitdaRead: true,
     note: "Desde 2026 su moneda funcional es el dólar. Hasta diciembre de 2026, los 12 meses mezclan los dos criterios.",
   },
   {
@@ -102,11 +103,11 @@ export const EQUITY_ONLY_ISSUERS: readonly CreditIssuer[] = [
   { name: "Banco de Valores", sector: "Bancos", cuit: "30576124275", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true },
   { name: "BBVA Argentina", sector: "Bancos", cuit: "30500003193", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true },
   { name: "BYMA", sector: "Mercados", cuit: "30715471953", fiscalYearEndMonth: 12, inflationAdjusted: true },
-  { name: "Ecogas", sector: "Utilities", cuit: "30658275522", fiscalYearEndMonth: 12, inflationAdjusted: true },
+  { name: "Ecogas", sector: "Utilities", cuit: "30658275522", fiscalYearEndMonth: 12, inflationAdjusted: true, isEbitdaRead: true },
   { name: "Grupo Financiero Galicia", sector: "Bancos", cuit: "30704962807", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true },
   { name: "Grupo Supervielle", sector: "Bancos", cuit: "30617442937", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true },
   { name: "Metrogas", sector: "Utilities", cuit: "30657863676", fiscalYearEndMonth: 12, inflationAdjusted: true },
-  { name: "Sociedad Comercial del Plata", sector: "Holding", cuit: "33526316989", fiscalYearEndMonth: 12, inflationAdjusted: true },
+  { name: "Sociedad Comercial del Plata", sector: "Holding", cuit: "33526316989", fiscalYearEndMonth: 12, inflationAdjusted: true, isEbitdaRead: true },
   // Moneda funcional dólar: nota 19 del balance al 30/9/2026.
   { name: "Ternium Argentina", sector: "Materiales", cuit: "30516888241", fiscalYearEndMonth: 12, inflationAdjusted: false },
   { name: "Transener", sector: "Utilities", cuit: "30663148776", fiscalYearEndMonth: 12, inflationAdjusted: true },

@@ -9,7 +9,7 @@ import { DataTable, Legend, MacroCard, MAIN_COLOR, REFERENCE_COLOR } from "../..
 import { HowItWorks } from "../../macro/TrendBlock";
 import { priceText } from "../EquityChart";
 import { amountUnit, moneyText, NO_DATA, timesText, type AmountUnit } from "./companyFormat";
-import { SourceLink } from "./companyParts";
+import { SectionLink, SourceLink } from "./companyParts";
 
 interface ValuationProps {
   structure: CapitalStructure;
@@ -115,13 +115,32 @@ export function CompanyValueCard({ structure, ccl, us, className }: ValuationPro
 // ---------------------------------------------------------------------------
 
 /** De dónde sale el EBITDA. Las que no publican un resultado operativo lo aclaran en su nota. */
-const ebitdaText = (us: UsAccounts | null | undefined) =>
-  !us ? "EBITDA: el que informa la empresa. " : us.latest?.operatingResult == null ? "" : "EBITDA: resultado operativo más depreciación y amortización. ";
+function ebitdaText(us: UsAccounts | null | undefined, isRead: boolean): string {
+  if (us && us.latest?.operatingResult == null) return "";
+  return us || isRead ? "EBITDA: resultado operativo más depreciación y amortización. " : "EBITDA: el que informa la empresa. ";
+}
 
 /** El signo va pegado al segundo número: si no entran en un renglón, se corta antes. */
 const over = (top: string, bottom: string) => `${top} ÷${NBSP}${bottom}`;
 
-export function MultiplesCard({ structure, isFinancial, ccl, us, className }: ValuationProps & { isFinancial: boolean }) {
+export function MultiplesCard({
+  structure,
+  isFinancial,
+  ccl,
+  us,
+  isEbitdaRead = false,
+  isComparable,
+  onCompare,
+  className,
+}: ValuationProps & {
+  isFinancial: boolean;
+  /** El EBITDA sale del balance, no del que informa la empresa. */
+  isEbitdaRead?: boolean;
+  /** Está en la sección Fundamentales, con las demás argentinas. */
+  isComparable: boolean;
+  /** Dentro de la app cambia de sección; afuera, es un enlace. */
+  onCompare?: () => void;
+}) {
   const { multiples, filingUrl, closeISO, marketCap, sharesM, base } = structure;
   const { pe, pb, evEbitda, earningsYieldPct } = multiples;
   const unit = unitOf(structure);
@@ -164,15 +183,16 @@ export function MultiplesCard({ structure, isFinancial, ccl, us, className }: Va
               </>
             ),
           },
-          { key: "cuenta", header: "Cuenta", cell: (r) => <span className="text-[var(--ink-secondary)]">{r.account ?? "—"}</span> },
+          { key: "cuenta", header: "Cuenta", className: "sm:whitespace-nowrap", cell: (r) => <span className="text-[var(--ink-secondary)]">{r.account ?? "—"}</span> },
           { key: "valor", header: "Valor", className: "whitespace-nowrap", cell: (r) => <span className="font-semibold">{r.gap ? "—" : r.value}</span> },
         ]}
       />
       <HowItWorks>
         {us?.notes.map((note) => `${note} `)}
-        {isFinancial ? `${basisText(structure)} ` : `${ebitdaText(us)}El valor empresa no descuenta lo que valen sus participaciones en empresas que no controla. `}
+        {isFinancial ? `${basisText(structure)} ` : `${ebitdaText(us, isEbitdaRead)}El valor empresa no descuenta lo que valen sus participaciones en empresas que no controla. `}
         <SourceLink href={filingUrl}>Balance al {formatDateAR(closeISO)}</SourceLink>
       </HowItWorks>
+      {isComparable && <SectionLink section="fundamentales" onOpen={onCompare}>Comparar con las demás</SectionLink>}
     </MacroCard>
   );
 }

@@ -39,6 +39,11 @@ export interface EquityFiling {
   operatingCashFlow: number | null;
   investingCashFlow: number | null;
   financingCashFlow: number | null;
+  /**
+   * Lo que valen en libros sus participaciones en empresas que no controla. Solo está cargado donde pesa y el EBITDA
+   * no incluye lo que ganan esas empresas.
+   */
+  associates?: number | null;
   /** De dónde sale el resultado de los dueños cuando no es el mismo balance. */
   ownersUrl?: string;
 }
@@ -66,6 +71,8 @@ export interface AccountPoint {
   /** Acciones preferidas. Solo en empresas de EE.UU. */
   preferredEquity?: number | null;
   equityOwners: number | null;
+  /** Participaciones en empresas que no controla y que el EBITDA no incluye, a valor de libros. */
+  associates?: number | null;
   debt: number | null;
   liquidity: number | null;
   netDebt: number | null;
@@ -79,7 +86,7 @@ export interface FundamentalPoint extends AccountPoint {
 
 /** Los balances de una empresa: lo que necesitan las cuentas y las pantallas, sin importar quién los publica. */
 export interface CompanyAccounts {
-  issuer: Pick<CreditIssuer, "name" | "isBank">;
+  issuer: Pick<CreditIssuer, "name" | "isBank" | "isEbitdaRead">;
   /** Mes del IPC al que está llevado todo lo que va en pesos (YYYY-MM). Vacío si todo está en dólares. */
   ipcMonth: string;
   /** Del más viejo al más nuevo. */
@@ -133,6 +140,7 @@ export function buildFundamentals(
         equity,
         minorityInterest,
         equityOwners: minorityInterest === null ? null : equity - minorityInterest,
+        ...(filing.associates != null && { associates: atClose(filing.associates) }),
         debt: scaled(credit.debt),
         liquidity: scaled(credit.liquidity),
         netDebt: scaled(credit.netDebt),
@@ -141,6 +149,10 @@ export function buildFundamentals(
   });
   return { issuer, ipcMonth, points, latest: points.at(-1) ?? null };
 }
+
+/** Deuda neta sobre EBITDA de 12 meses, en veces. Negativa si tiene más caja que deuda. Con EBITDA negativo no dice nada: null. */
+export const netDebtToEbitda = (point: Pick<AccountPoint, "netDebt" | "ebitda"> | null): number | null =>
+  point === null || point.netDebt === null || point.ebitda === null || point.ebitda <= 0 ? null : point.netDebt / point.ebitda;
 
 /** Los renglones de 12 meses que se comparan contra un año antes. */
 export type FlowKey = "revenue" | "ebitda" | "operatingResult" | "netIncomeOwners" | "operatingCashFlow";

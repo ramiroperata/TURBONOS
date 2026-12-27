@@ -59,3 +59,21 @@ export function buildBarAxis(values: Array<number | null | undefined>, targetCou
     decimals: Math.max(0, -Math.floor(Math.log10(step) + 1e-9)),
   };
 }
+
+const FENCE_SPANS = 5;
+
+/**
+ * Hasta dónde llega la escala de una dispersión: cinco veces la distancia entre cuartiles a cada lado. Un punto más
+ * lejos junta a todos los demás en menos de la mitad del eje: queda afuera y se avisa abajo del gráfico.
+ */
+export function scaleFence(values: readonly number[]): [number, number] {
+  const sorted = [...values].sort((a, b) => a - b);
+  const quartile = (share: number) => {
+    const at = (sorted.length - 1) * share;
+    const low = Math.floor(at);
+    return sorted[low] + (sorted[Math.ceil(at)] - sorted[low]) * (at - low);
+  };
+  const [low, high] = sorted.length > 0 ? [quartile(0.25), quartile(0.75)] : [0, 0];
+  const reach = (high - low) * FENCE_SPANS;
+  return reach > 0 ? [low - reach, high + reach] : [-Infinity, Infinity];
+}
