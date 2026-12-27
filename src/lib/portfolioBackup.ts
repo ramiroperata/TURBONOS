@@ -11,6 +11,15 @@ import {
 } from "@/lib/scenarioLimits";
 import { isValidIsoDate } from "@/lib/isoDate";
 import { sanitizePortfolioAssets } from "@/lib/portfolio/assetsStorage";
+import {
+  DEFAULT_BENCHMARK_ID,
+  MAX_BENCHMARKS,
+  sanitizeSavedBenchmarks,
+  type SavedBenchmarks,
+} from "@/lib/portfolio/benchmarksStorage";
+import { sanitizeInstrumentAliases, type InstrumentAliases } from "@/lib/portfolio/instrumentAliases";
+import { MAX_SCENARIOS, sanitizeScenarios, type CustomScenario } from "@/lib/portfolio/scenariosStorage";
+import { sanitizeKnownSplits, type KnownSplits } from "@/lib/portfolio/splitsStorage";
 import { DEFAULT_EXECUTION_COSTS, parseExecutionCosts } from "@/lib/storage";
 import type {
   AlertRule,
@@ -31,12 +40,12 @@ import type { PortfolioAssets } from "@/types/portfolio";
  * El archivo es auditable a ojo: JSON con sangría y claves estables.
  */
 
-export const BACKUP_SCHEMA_VERSION = 2;
+export const BACKUP_SCHEMA_VERSION = 3;
 export const BACKUP_MAX_BYTES = 2 * 1024 * 1024;
 const MAX_REPORTED_ERRORS = 20;
 
-export interface TurbonosBackupV2 {
-  schemaVersion: 2;
+export interface TurbonosBackupV3 {
+  schemaVersion: 3;
   exportedAt: string;
   app: "TURBONOS";
   portfolioTrades: PortfolioTrade[];
@@ -44,6 +53,14 @@ export interface TurbonosBackupV2 {
   portfolioPositions?: PortfolioPosition[];
   /** Acciones, CEDEARs, fondos y efectivo (igual que las tenencias: puede faltar en un backup viejo). */
   portfolioAssets?: PortfolioAssets;
+  /** Benchmarks propios y seleccionado (respaldos v2 no lo traen). */
+  portfolioBenchmarks?: SavedBenchmarks;
+  /** Escenarios propios de estrés de cartera (respaldos v2 no lo traen). */
+  portfolioScenarios?: CustomScenario[];
+  /** Alias de instrumentos recordados de importaciones (respaldos v2 no lo traen). */
+  portfolioAliases?: InstrumentAliases;
+  /** Splits recordados de acciones y CEDEARs (respaldos v2 no lo traen). */
+  portfolioSplits?: KnownSplits;
   globalScenario?: GlobalScenarioOverrides;
   tickerOverrides?: OverridesByTicker;
   costProfile?: ExecutionCostConfig;
@@ -55,14 +72,21 @@ export interface TurbonosBackupV2 {
   caucionTakerMarginPct?: number;
 }
 
+export type TurbonosBackup = TurbonosBackupV3;
+export type TurbonosBackupV2 = TurbonosBackupV3;
+
 export type BackupParseResult =
-  | { ok: true; data: TurbonosBackupV2; warnings: string[] }
+  | { ok: true; data: TurbonosBackupV3; warnings: string[] }
   | { ok: false; errors: string[] };
 
 export interface CreateBackupParams {
   portfolioTrades: PortfolioTrade[];
   portfolioPositions?: PortfolioPosition[] | null;
   portfolioAssets?: PortfolioAssets | null;
+  portfolioBenchmarks?: SavedBenchmarks | null;
+  portfolioScenarios?: readonly CustomScenario[] | null;
+  portfolioAliases?: InstrumentAliases | null;
+  portfolioSplits?: KnownSplits | null;
   globalScenario?: GlobalScenarioOverrides | null;
   tickerOverrides?: OverridesByTicker | null;
   costProfile?: ExecutionCostConfig | null;
@@ -72,8 +96,8 @@ export interface CreateBackupParams {
   now?: Date;
 }
 
-export function createBackupPayload(params: CreateBackupParams): TurbonosBackupV2 {
-  const payload: TurbonosBackupV2 = {
+export function createBackupPayload(params: CreateBackupParams): TurbonosBackupV3 {
+  const payload: TurbonosBackupV3 = {
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: (params.now ?? new Date()).toISOString(),
     app: "TURBONOS",
@@ -82,6 +106,24 @@ export function createBackupPayload(params: CreateBackupParams): TurbonosBackupV
   // Van aunque estén vacíos: si faltan, es un respaldo de antes, que no los guardaba.
   if (params.portfolioPositions) payload.portfolioPositions = params.portfolioPositions.map((p) => ({ ...p }));
   if (params.portfolioAssets) payload.portfolioAssets = params.portfolioAssets;
+  if (params.portfolioBenchmarks) {
+    const clean = sanitizeSavedBenchmarks(params.portfolioBenchmarks);
+    if (clean.custom.length > 0 || clean.selectedId !== DEFAULT_BENCHMARK_ID) {
+      payload.portfolioBenchmarks = clean;
+    }
+  }
+  if (params.portfolioScenarios) {
+    const clean = sanitizeScenarios(params.portfolioScenarios);
+    if (clean.length > 0) payload.portfolioScenarios = clean;
+  }
+  if (params.portfolioAliases) {
+    const clean = sanitizeInstrumentAliases(params.portfolioAliases);
+    if (Object.keys(clean).length > 0) payload.portfolioAliases = clean;
+  }
+  if (params.portfolioSplits) {
+    const clean = sanitizeKnownSplits(params.portfolioSplits);
+    if (clean.keys.length > 0 || clean.adjustments.length > 0) payload.portfolioSplits = clean;
+  }
   if (params.globalScenario && Object.keys(params.globalScenario).length > 0) {
     payload.globalScenario = params.globalScenario;
   }
@@ -102,11 +144,11 @@ export function createBackupPayload(params: CreateBackupParams): TurbonosBackupV
   return payload;
 }
 
-export function serializeBackup(payload: TurbonosBackupV2): string {
+export function serializeBackup(payload: TurbonosBackupV3): string {
   return `${JSON.stringify(payload, null, 2)}\n`;
 }
 
-export function backupFileName(payload: TurbonosBackupV2): string {
+export function backupFileName(payload: TurbonosBackupV3): string {
   return `turbonos-respaldo-${payload.exportedAt.slice(0, 10)}.json`;
 }
 
@@ -436,11 +478,11 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
   if (!isRecord(parsed)) {
     return { ok: false, errors: ["El respaldo tiene que ser un objeto JSON."] };
   }
-  if (parsed.schemaVersion !== BACKUP_SCHEMA_VERSION) {
+  if (parsed.schemaVersion !== 2 && parsed.schemaVersion !== BACKUP_SCHEMA_VERSION) {
     return {
       ok: false,
       errors: [
-        `Versión de respaldo no soportada (${String(parsed.schemaVersion ?? "sin versión")}): se espera la ${BACKUP_SCHEMA_VERSION}.`,
+        `Versión de respaldo no soportada (${String(parsed.schemaVersion ?? "sin versión")}): se espera la 2 o ${BACKUP_SCHEMA_VERSION}.`,
       ],
     };
   }
@@ -476,7 +518,7 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
     };
   }
 
-  const data: TurbonosBackupV2 = {
+  const data: TurbonosBackupV3 = {
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: exportedAt as string,
     app: "TURBONOS",
@@ -489,6 +531,60 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
     const dropped = rawAssetsCount(parsed.portfolioAssets) - countAssets(assets);
     if (dropped > 0) warnings.push(`Acciones, CEDEARs y fondos: ${dropped} registro(s) ilegible(s) descartado(s).`);
     data.portfolioAssets = assets;
+  }
+  if (parsed.portfolioBenchmarks !== undefined && parsed.portfolioBenchmarks !== null) {
+    if (!isRecord(parsed.portfolioBenchmarks)) {
+      warnings.push("Benchmarks propios con formato inválido: se ignoran.");
+    } else {
+      const clean = sanitizeSavedBenchmarks(parsed.portfolioBenchmarks);
+      const rawCount = Array.isArray(parsed.portfolioBenchmarks.custom)
+        ? parsed.portfolioBenchmarks.custom.length
+        : 0;
+      if (rawCount > clean.custom.length) {
+        warnings.push(`Benchmarks: ${rawCount - clean.custom.length} elemento(s) inválido(s) o excedente(s) descartado(s).`);
+      }
+      data.portfolioBenchmarks = clean;
+    }
+  }
+  if (parsed.portfolioScenarios !== undefined && parsed.portfolioScenarios !== null) {
+    if (!Array.isArray(parsed.portfolioScenarios)) {
+      warnings.push("Escenarios propios con formato inválido: se ignoran.");
+    } else {
+      const clean = sanitizeScenarios(parsed.portfolioScenarios);
+      if (parsed.portfolioScenarios.length > clean.length) {
+        warnings.push(
+          `Escenarios propios: ${parsed.portfolioScenarios.length - clean.length} elemento(s) inválido(s) o duplicado(s) descartado(s).`
+        );
+      }
+      data.portfolioScenarios = clean;
+    }
+  }
+  if (parsed.portfolioAliases !== undefined && parsed.portfolioAliases !== null) {
+    if (!isRecord(parsed.portfolioAliases)) {
+      warnings.push("Alias de instrumentos con formato inválido: se ignoran.");
+    } else {
+      const clean = sanitizeInstrumentAliases(parsed.portfolioAliases);
+      const rawCount = Object.keys(parsed.portfolioAliases).length;
+      const cleanCount = Object.keys(clean).length;
+      if (rawCount > cleanCount) {
+        warnings.push(`Alias de instrumentos: ${rawCount - cleanCount} entrada(s) inválida(s) descartada(s).`);
+      }
+      data.portfolioAliases = clean;
+    }
+  }
+  if (parsed.portfolioSplits !== undefined && parsed.portfolioSplits !== null) {
+    if (!isRecord(parsed.portfolioSplits)) {
+      warnings.push("Splits recordados con formato inválido: se ignoran.");
+    } else {
+      const clean = sanitizeKnownSplits(parsed.portfolioSplits);
+      const rawAdj = Array.isArray(parsed.portfolioSplits.adjustments)
+        ? parsed.portfolioSplits.adjustments.length
+        : 0;
+      if (rawAdj > clean.adjustments.length) {
+        warnings.push(`Splits: ${rawAdj - clean.adjustments.length} ajuste(s) inválido(s) descartado(s).`);
+      }
+      data.portfolioSplits = clean;
+    }
   }
   const globalScenario = sanitizeGlobalScenario(parsed.globalScenario, warnings);
   if (globalScenario) data.globalScenario = globalScenario;
@@ -590,9 +686,57 @@ export function mergePortfolioAssets(existing: PortfolioAssets, incoming: Portfo
   };
 }
 
+/** Fusiona benchmarks propios conservando los locales ante id repetido y respetando el tope. */
+export function mergeBenchmarks(existing: SavedBenchmarks, incoming: SavedBenchmarks): SavedBenchmarks {
+  const cleanExisting = sanitizeSavedBenchmarks(existing);
+  const cleanIncoming = sanitizeSavedBenchmarks(incoming);
+  const ids = new Set(cleanExisting.custom.map((b) => b.id));
+  const merged = [
+    ...cleanExisting.custom,
+    ...cleanIncoming.custom.filter((b) => !ids.has(b.id)),
+  ].slice(0, MAX_BENCHMARKS);
+  const selectedId =
+    cleanExisting.selectedId !== DEFAULT_BENCHMARK_ID
+      ? cleanExisting.selectedId
+      : cleanIncoming.selectedId;
+  return sanitizeSavedBenchmarks({ custom: merged, selectedId });
+}
+
+/** Fusiona escenarios propios conservando los locales ante id repetido y respetando el tope. */
+export function mergeScenarios(
+  existing: readonly CustomScenario[],
+  incoming: readonly CustomScenario[]
+): CustomScenario[] {
+  const cleanExisting = sanitizeScenarios(existing);
+  const cleanIncoming = sanitizeScenarios(incoming);
+  const ids = new Set(cleanExisting.map((s) => s.id));
+  return [...cleanExisting, ...cleanIncoming.filter((s) => !ids.has(s.id))].slice(0, MAX_SCENARIOS);
+}
+
+/** Fusiona alias de instrumentos: si una clave ya existe localmente, prevalece la local. */
+export function mergeInstrumentAliases(
+  existing: InstrumentAliases,
+  incoming: InstrumentAliases
+): InstrumentAliases {
+  return { ...sanitizeInstrumentAliases(incoming), ...sanitizeInstrumentAliases(existing) };
+}
+
+/** Fusiona splits recordados: unión de claves y ajustes deduplicados por clave y fecha (gana el local). */
+export function mergeKnownSplits(existing: KnownSplits, incoming: KnownSplits): KnownSplits {
+  const cleanExisting = sanitizeKnownSplits(existing);
+  const cleanIncoming = sanitizeKnownSplits(incoming);
+  const keys = [...new Set([...cleanExisting.keys, ...cleanIncoming.keys])].sort();
+  const seen = new Set(cleanExisting.adjustments.map((a) => `${a.key}|${a.date}`));
+  const adjustments = [
+    ...cleanExisting.adjustments,
+    ...cleanIncoming.adjustments.filter((a) => !seen.has(`${a.key}|${a.date}`)),
+  ].sort((a, b) => a.key.localeCompare(b.key) || a.date.localeCompare(b.date));
+  return { keys, adjustments };
+}
+
 /** Ajustes del respaldo que se van a escribir al importar (sin operaciones). */
 export type BackupSettingsToRestore = Pick<
-  TurbonosBackupV2,
+  TurbonosBackupV3,
   "globalScenario" | "tickerOverrides" | "costProfile" | "signalThresholds" | "alerts" | "caucionTakerMarginPct"
 >;
 
@@ -602,7 +746,7 @@ export type BackupSettingsToRestore = Pick<
  * el modo solo decide qué pasa con las operaciones.
  */
 export function selectSettingsToRestore(
-  data: TurbonosBackupV2,
+  data: TurbonosBackupV3,
   restoreSettings: boolean
 ): BackupSettingsToRestore {
   if (!restoreSettings) return {};

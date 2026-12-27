@@ -1,3 +1,4 @@
+import type { NormalTurnover } from "./equity";
 import type { CalculatorSpecies, PortfolioLedgerAnalytics } from "./turbonos";
 
 /**
@@ -94,6 +95,8 @@ export interface FundQuote {
   /** Valor de una cuotaparte, en la moneda del fondo. */
   price: number;
   currency: Ccy;
+  /** `metadata` si vino de la fuente; `name` si se dedujo del nombre del fondo. */
+  currencySource?: "metadata" | "name";
   date: string;
   /** El fondo rescata en el día (mercado de dinero). */
   isMoneyMarket: boolean;
@@ -148,6 +151,8 @@ export interface PortfolioHistoryResponse {
   adjustments: PriceAdjustment[];
   /** Última rueda con operaciones de cada acción y CEDEAR, y los nominales operados. */
   lastTrades: Record<string, LastTrade>;
+  /** Operado mediano en pesos en las 20 ruedas previas (acciones y CEDEARs). */
+  normalTurnover?: Record<string, NormalTurnover>;
   /** Claves pedidas sin historia. */
   missing: string[];
   /** Pesos por dólar. */

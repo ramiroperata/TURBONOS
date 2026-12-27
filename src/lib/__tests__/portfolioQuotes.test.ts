@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  FUND_LISTS,
   buildQuotesPayload,
   fundCurrency,
   groupSpecies,
@@ -142,8 +143,29 @@ describe("fondos", () => {
       updatedAt: "2026-12-24T20:00:00Z",
     });
     expect(Object.keys(payload.quotes)).toEqual(["GGAL", "AAPL"]);
-    expect(payload.funds["COCOS AHORRO"]).toMatchObject({ name: "Cocos Ahorro - Clase A", currency: "ARS", date: "2026-12-23", isMoneyMarket: true });
+    expect(payload.funds["COCOS AHORRO"]).toMatchObject({ name: "Cocos Ahorro - Clase A", currency: "ARS", currencySource: "name", date: "2026-12-23", isMoneyMarket: true });
     expect(payload.universe).toEqual({ stocks: ["GGAL"], cedears: ["AAPL"] });
     expect(payload.missing).toEqual(["NADA", "Otro"]);
+  });
+
+  it("incluye retornoTotal y otros en FUND_LISTS y distingue moneda de metadata vs nombre", () => {
+    expect(FUND_LISTS).toEqual(["mercadoDinero", "rentaFija", "rentaMixta", "rentaVariable", "retornoTotal", "otros"]);
+    const withMeta = parseFundRows([
+      { ...fund("Fondo Alfa - Clase A", 1000), moneda: "USD" },
+      { ...fund("Fondo Beta Dolares - Clase A", 1000), moneda: "ARS" },
+      fund("Fondo Gamma USD - Clase A", 1000),
+    ], false);
+    const payload = buildQuotesPayload({
+      symbols: [],
+      funds: ["Fondo Alfa", "Fondo Beta Dolares", "Fondo Gamma USD"],
+      stocks: [],
+      cedears: [],
+      fundRows: withMeta,
+      todayISO: "2026-12-24",
+      updatedAt: "2026-12-24T20:00:00Z",
+    });
+    expect(payload.funds["Fondo Alfa"]).toMatchObject({ currency: "USD", currencySource: "metadata" });
+    expect(payload.funds["Fondo Beta Dolares"]).toMatchObject({ currency: "ARS", currencySource: "metadata" });
+    expect(payload.funds["Fondo Gamma USD"]).toMatchObject({ currency: "USD", currencySource: "name" });
   });
 });

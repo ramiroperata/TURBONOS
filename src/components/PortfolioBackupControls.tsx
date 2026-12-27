@@ -7,14 +7,18 @@ import {
   backupFileName,
   countAssets,
   createBackupPayload,
+  mergeBenchmarks,
+  mergeInstrumentAliases,
+  mergeKnownSplits,
   mergePortfolioAssets,
   mergePortfolioPositions,
   mergePortfolioTrades,
+  mergeScenarios,
   selectSettingsToRestore,
   parseAndValidateBackup,
   sanitizeGlobalScenario,
   serializeBackup,
-  type TurbonosBackupV2,
+  type TurbonosBackupV3,
 } from "@/lib/portfolioBackup";
 import {
   parseAlertRules,
@@ -38,6 +42,14 @@ import {
   savePortfolioTrades,
 } from "@/lib/storage";
 import { savePortfolioAssets } from "@/lib/portfolio/assetsStorage";
+import { parseBenchmarks, readRawBenchmarks, saveBenchmarks } from "@/lib/portfolio/benchmarksStorage";
+import {
+  parseInstrumentAliases,
+  readRawInstrumentAliases,
+  saveInstrumentAliases,
+} from "@/lib/portfolio/instrumentAliases";
+import { parseScenarios, readRawScenarios, saveScenarios } from "@/lib/portfolio/scenariosStorage";
+import { parseSplits, readRawSplits, saveSplits } from "@/lib/portfolio/splitsStorage";
 import { EMPTY_ASSETS, type PortfolioAssets } from "@/types/portfolio";
 import { formatDateAR, formatNumberAR, formatTimeAR } from "@/lib/format";
 
@@ -45,7 +57,7 @@ type ImportMode = "merge" | "replace";
 
 interface PendingImport {
   fileName: string;
-  data: TurbonosBackupV2;
+  data: TurbonosBackupV3;
   warnings: string[];
 }
 
@@ -114,6 +126,10 @@ export function PortfolioBackupControls({
       portfolioTrades: trades,
       portfolioPositions: positions,
       portfolioAssets: assets,
+      portfolioBenchmarks: parseBenchmarks(readRawBenchmarks()),
+      portfolioScenarios: parseScenarios(readRawScenarios()),
+      portfolioAliases: parseInstrumentAliases(readRawInstrumentAliases()),
+      portfolioSplits: parseSplits(readRawSplits()),
       globalScenario: readStoredGlobalDelta(),
       tickerOverrides: parseOverridesByTicker(readRawOverridesByTicker()),
       costProfile: rawCosts ? parseExecutionCosts(rawCosts) : null,
@@ -140,7 +156,7 @@ export function PortfolioBackupControls({
     setPending({ fileName: file.name, data: res.data, warnings: res.warnings });
   };
 
-  const hasSettings = (d: TurbonosBackupV2) =>
+  const hasSettings = (d: TurbonosBackupV3) =>
     d.globalScenario !== undefined ||
     d.tickerOverrides !== undefined ||
     d.costProfile !== undefined ||
@@ -152,21 +168,41 @@ export function PortfolioBackupControls({
     if (!pending) return;
     const { data } = pending;
     let summary: string;
+    let allSaved = true;
     const incomingPositions = data.portfolioPositions ?? [];
     const incomingAssets = data.portfolioAssets ?? EMPTY_ASSETS;
     if (mode === "replace") {
-      savePortfolioTrades(data.portfolioTrades);
-      // Un respaldo de antes no trae estas dos listas: lo que haya cargado se deja como está.
-      if (data.portfolioPositions) savePortfolio(incomingPositions);
-      if (data.portfolioAssets) savePortfolioAssets(incomingAssets);
+      allSaved = savePortfolioTrades(data.portfolioTrades) && allSaved;
+      // Un respaldo de antes no trae estas listas: lo que haya cargado se deja como está.
+      if (data.portfolioPositions) allSaved = savePortfolio(incomingPositions) && allSaved;
+      if (data.portfolioAssets) allSaved = savePortfolioAssets(incomingAssets) && allSaved;
+      if (data.portfolioBenchmarks) allSaved = saveBenchmarks(data.portfolioBenchmarks) && allSaved;
+      if (data.portfolioScenarios) allSaved = saveScenarios(data.portfolioScenarios) && allSaved;
+      if (data.portfolioAliases) allSaved = saveInstrumentAliases(data.portfolioAliases) && allSaved;
+      if (data.portfolioSplits) allSaved = saveSplits(data.portfolioSplits) && allSaved;
       summary = `Cartera reemplazada: ${contents(data.portfolioTrades.length, incomingPositions.length, countAssets(incomingAssets))}.`;
     } else {
       const res = mergePortfolioTrades(trades, data.portfolioTrades);
       const nextPositions = mergePortfolioPositions(positions, incomingPositions);
       const nextAssets = mergePortfolioAssets(assets, incomingAssets);
-      savePortfolioTrades(res.merged);
-      savePortfolio(nextPositions);
-      savePortfolioAssets(nextAssets);
+      allSaved = savePortfolioTrades(res.merged) && allSaved;
+      allSaved = savePortfolio(nextPositions) && allSaved;
+      allSaved = savePortfolioAssets(nextAssets) && allSaved;
+      if (data.portfolioBenchmarks) {
+        allSaved = saveBenchmarks(mergeBenchmarks(parseBenchmarks(readRawBenchmarks()), data.portfolioBenchmarks)) && allSaved;
+      }
+      if (data.portfolioScenarios) {
+        allSaved = saveScenarios(mergeScenarios(parseScenarios(readRawScenarios()), data.portfolioScenarios)) && allSaved;
+      }
+      if (data.portfolioAliases) {
+        allSaved =
+          saveInstrumentAliases(
+            mergeInstrumentAliases(parseInstrumentAliases(readRawInstrumentAliases()), data.portfolioAliases)
+          ) && allSaved;
+      }
+      if (data.portfolioSplits) {
+        allSaved = saveSplits(mergeKnownSplits(parseSplits(readRawSplits()), data.portfolioSplits)) && allSaved;
+      }
       const added = contents(
         res.addedCount,
         nextPositions.length - positions.length,
@@ -196,6 +232,11 @@ export function PortfolioBackupControls({
       summary += " Escenario, ajustes y umbrales actuales sin cambios.";
     }
     setPending(null);
+    if (!allSaved) {
+      setErrors(["No se pudieron guardar todos los datos en el navegador (espacio insuficiente o almacenamiento bloqueado)."]);
+      setNotice(null);
+      return;
+    }
     setNotice(summary);
   };
 
@@ -299,6 +340,38 @@ export function PortfolioBackupControls({
               <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
                 {formatNumberAR(countAssets(d.portfolioAssets ?? EMPTY_ASSETS), 0)}
               </dd>
+              {d.portfolioBenchmarks !== undefined && (
+                <>
+                  <dt className="text-[var(--ink-secondary)]">Benchmarks propios</dt>
+                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                    {formatNumberAR(d.portfolioBenchmarks.custom.length, 0)}
+                  </dd>
+                </>
+              )}
+              {d.portfolioScenarios !== undefined && (
+                <>
+                  <dt className="text-[var(--ink-secondary)]">Escenarios propios</dt>
+                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                    {formatNumberAR(d.portfolioScenarios.length, 0)}
+                  </dd>
+                </>
+              )}
+              {d.portfolioAliases !== undefined && (
+                <>
+                  <dt className="text-[var(--ink-secondary)]">Alias recordados</dt>
+                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                    {formatNumberAR(Object.keys(d.portfolioAliases).length, 0)}
+                  </dd>
+                </>
+              )}
+              {d.portfolioSplits !== undefined && (
+                <>
+                  <dt className="text-[var(--ink-secondary)]">Splits recordados</dt>
+                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                    {formatNumberAR(d.portfolioSplits.adjustments.length, 0)}
+                  </dd>
+                </>
+              )}
               <dt className="text-[var(--ink-secondary)]">Escenario global</dt>
               <dd className="text-[var(--ink-primary)]">{d.globalScenario ? "Sí" : "No"}</dd>
               <dt className="text-[var(--ink-secondary)]">Overrides por ticker</dt>
