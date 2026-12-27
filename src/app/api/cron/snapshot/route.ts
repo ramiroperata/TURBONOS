@@ -18,6 +18,7 @@ import { captureCalendar } from "@/lib/calendar/calendarFeed";
 import { fetchCaucion1dTna } from "@/lib/caucionesData";
 import { captureCorporateSnapshot } from "@/lib/corporateHistory";
 import { rejectUnauthorizedCron } from "@/lib/cronAuth";
+import { captureCurveSnapshot } from "@/lib/curveHistory";
 import { getPrimaryYieldForBond } from "@/engine/historyEngine";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import { upsertDailySnapshot } from "@/lib/historyStore";
@@ -196,9 +197,10 @@ export async function GET(req: Request) {
     familyVolumesArsM[fam.key] = fam.volumeArsM;
   }
 
+  const capturedAt = new Date().toISOString();
   const snapshot: DailyMarketSnapshot = {
     date: valuationDateISO,
-    capturedAt: new Date().toISOString(),
+    capturedAt,
     mep: liveFx.mep,
     ccl: liveFx.ccl,
     embiBps,
@@ -208,11 +210,22 @@ export async function GET(req: Request) {
     bonds,
   };
 
-  const [saved, corporates, macroSeries, calendar] = await Promise.all([
+  const curvesPromise = captureCurveSnapshot({
+    dateISO: valuationDateISO,
+    capturedAt,
+    summary: marketCurve.summary,
+    valuations,
+    rem,
+    liveFx,
+    macroSource: macro.source ?? "fallback",
+  });
+
+  const [saved, corporates, macroSeries, calendar, curves] = await Promise.all([
     upsertDailySnapshot(snapshot),
     corporatesPromise,
     macroSeriesPromise,
     calendarPromise,
+    curvesPromise,
   ]);
   if (!saved.persisted) {
     return NextResponse.json(
@@ -226,6 +239,7 @@ export async function GET(req: Request) {
         corporates,
         macroSeries,
         calendar,
+        curves,
         ...saved,
       },
       { status: 503 }
@@ -242,6 +256,7 @@ export async function GET(req: Request) {
     corporates,
     macroSeries,
     calendar,
+    curves,
     ...saved,
   });
 }
