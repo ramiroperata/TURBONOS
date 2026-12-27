@@ -236,8 +236,21 @@ export const ARG_HOLIDAYS_SET: ReadonlySet<string> = new Set<string>([
 const MS_PER_DAY = 86_400_000;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+// Las mismas fechas (liquidación, pagos, cortes de mes) se convierten miles de veces por recálculo.
+const DAY_NUM_CACHE_LIMIT = 20_000;
+const dayNumCache = new Map<string, number>();
+
 /** Número de día UTC para una fecha ISO YYYY-MM-DD, o NaN si no es válida. */
-function isoToDayNum(isoDate: string): number {
+export function isoToDayNum(isoDate: string): number {
+  const hit = dayNumCache.get(isoDate);
+  if (hit !== undefined) return hit;
+  const dayNum = parseDayNum(isoDate);
+  if (dayNumCache.size >= DAY_NUM_CACHE_LIMIT) dayNumCache.clear();
+  dayNumCache.set(isoDate, dayNum);
+  return dayNum;
+}
+
+function parseDayNum(isoDate: string): number {
   const m = ISO_DATE_RE.exec(isoDate);
   if (!m) return NaN;
   const y = Number(m[1]);
@@ -255,7 +268,7 @@ function pad2(n: number): string {
 }
 
 /** Fecha ISO YYYY-MM-DD para un número de día UTC. */
-function dayNumToIso(dayNum: number): string {
+export function dayNumToIso(dayNum: number): string {
   const dt = new Date(dayNum * MS_PER_DAY);
   return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
 }
@@ -411,6 +424,14 @@ function toLocalNoonDate(isoDate: string): Date {
 
 function toIsoDate(date: Date): string {
   return format(date, "yyyy-MM-dd");
+}
+
+/** Igual que `isoToDayNum`, y para lo que no es una fecha ISO simple decide date-fns. */
+export function calendarDayNum(isoDate: string): number {
+  const dayNum = isoToDayNum(isoDate);
+  if (Number.isFinite(dayNum)) return dayNum;
+  const date = toLocalNoonDate(isoDate);
+  return Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / MS_PER_DAY);
 }
 
 /**
