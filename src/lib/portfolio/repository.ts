@@ -132,7 +132,10 @@ export interface PortfolioRepository {
     events: readonly PortfolioEvent[],
     batch?: ImportBatch
   ): Promise<{ written: number; skippedDuplicates: number }>;
-  revertImportBatch(batchId: string, nowISO: string, reason?: string): Promise<PortfolioEvent[]>;
+  /** `extra` se escribe en la misma transacción: lo que vuelve a contar al deshacer la importación. */
+  revertImportBatch(batchId: string, nowISO: string, reason?: string, extra?: readonly PortfolioEvent[]): Promise<PortfolioEvent[]>;
+  /** Para restaurar un respaldo: guarda el lote como estaba. */
+  saveImportBatch(batch: ImportBatch): Promise<void>;
   listImportBatches(portfolioId?: string): Promise<ImportBatch[]>;
   getMeta<T>(key: string): Promise<T | null>;
   setMeta<T>(key: string, value: T): Promise<void>;
@@ -339,7 +342,7 @@ export class IndexedDbPortfolioRepository implements PortfolioRepository {
     return { written: plan.toWrite.length, skippedDuplicates: plan.skippedDuplicates };
   }
 
-  async revertImportBatch(batchId: string, nowISO: string, reason?: string): Promise<PortfolioEvent[]> {
+  async revertImportBatch(batchId: string, nowISO: string, reason?: string, extra: readonly PortfolioEvent[] = []): Promise<PortfolioEvent[]> {
     const db = await this.open();
     const tx = db.transaction(["events", "importBatches"], "readwrite");
     const done = idbTxDone(tx, "revertImportBatch");
@@ -353,14 +356,22 @@ export class IndexedDbPortfolioRepository implements PortfolioRepository {
       throw err;
     });
     const reversals = buildBatchReversalEvents(allEvents, batchId, nowISO, reason);
-    for (const rev of reversals) {
-      eventStore.put(clone(rev));
+    for (const ev of [...reversals, ...extra]) {
+      eventStore.put(clone(ev));
     }
     if (batch) {
       batchStore.put({ ...batch, revertedAt: nowISO });
     }
     await done;
     return reversals;
+  }
+
+  async saveImportBatch(batch: ImportBatch): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction(["importBatches"], "readwrite");
+    const done = idbTxDone(tx, "saveImportBatch");
+    tx.objectStore("importBatches").put(clone(batch));
+    await done;
   }
 
   async listImportBatches(portfolioId?: string): Promise<ImportBatch[]> {
@@ -546,16 +557,20 @@ export class MemoryPortfolioRepository implements PortfolioRepository {
     return { written: plan.toWrite.length, skippedDuplicates: plan.skippedDuplicates };
   }
 
-  async revertImportBatch(batchId: string, nowISO: string, reason?: string): Promise<PortfolioEvent[]> {
+  async revertImportBatch(batchId: string, nowISO: string, reason?: string, extra: readonly PortfolioEvent[] = []): Promise<PortfolioEvent[]> {
     const reversals = buildBatchReversalEvents(Array.from(this.events.values()), batchId, nowISO, reason);
-    for (const rev of reversals) {
-      this.events.set(rev.id, clone(rev));
+    for (const ev of [...reversals, ...extra]) {
+      this.events.set(ev.id, clone(ev));
     }
     const batch = this.batches.get(batchId);
     if (batch) {
       this.batches.set(batchId, { ...batch, revertedAt: nowISO });
     }
     return reversals.map(clone);
+  }
+
+  async saveImportBatch(batch: ImportBatch): Promise<void> {
+    this.batches.set(batch.id, clone(batch));
   }
 
   async listImportBatches(portfolioId?: string): Promise<ImportBatch[]> {

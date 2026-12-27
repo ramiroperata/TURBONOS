@@ -1,0 +1,313 @@
+/**
+ * Investigación: laboratorio cuantitativo en dólares. Todas las tasas, retornos y pesos van en fracción
+ * (0,05 es 5%); la pantalla los pasa a porcentaje. Un dato que no se puede calcular va en null, nunca en
+ * cero, en NaN ni en Infinity.
+ */
+import type { FeedKey } from "./portfolio";
+
+// ---------------------------------------------------------------------------
+// Activos y límites
+// ---------------------------------------------------------------------------
+
+/** De dónde sale la serie: `yahoo:SPY` o `turbonos:bonds:AL30D`. */
+export type ResearchAssetId = `yahoo:${string}` | `turbonos:${FeedKey}`;
+
+/** Lo único que puede entrar en la dirección de Yahoo: sin barras, puntos y comas ni espacios. */
+export const YAHOO_SYMBOL_RE = /^[A-Z0-9][A-Z0-9.\-^=]{0,14}$/;
+export const MAX_RESEARCH_ASSETS = 15;
+/** Pedidos por minuto y por IP. */
+export const RESEARCH_RATE_LIMIT_RPM = 30;
+
+// ---------------------------------------------------------------------------
+// Series
+// ---------------------------------------------------------------------------
+
+export type ResearchSource = "yahoo" | "stooq_fallback" | "turbonos";
+/** `total_return` incluye lo que pagó el activo; `price_return`, solo el precio. */
+export type ResearchReturnType = "total_return" | "price_return";
+
+export interface ResearchSeries {
+  id: ResearchAssetId;
+  symbol: string;
+  name: string;
+  source: ResearchSource;
+  returnType: ResearchReturnType;
+  currency: "USD";
+  /** De la rueda más vieja a la más nueva. */
+  dates: string[];
+  /** Un nivel por fecha, siempre mayor que cero. Solo importa el cociente entre fechas. */
+  values: number[];
+  /** Cuándo se bajó de la fuente (ISO). */
+  fetchedAt: string;
+  warnings: string[];
+}
+
+export interface ResearchRiskFreeInfo {
+  /** Tasa anual en fracción. */
+  annualRate: number;
+  label: string;
+  asOfDate: string;
+  source: "US_TREASURY_OFFICIAL" | "STATIC_FALLBACK";
+}
+
+export type ResearchFailureCode =
+  | "INVALID_ID"
+  | "TOO_MANY_ASSETS"
+  | "NON_USD_CURRENCY"
+  | "NOT_FOUND"
+  | "NO_HISTORY"
+  | "SOURCE_UNAVAILABLE";
+
+export interface ResearchHistoryFailure {
+  /** Como lo escribió el usuario: puede no ser un id válido. */
+  id: string;
+  code: ResearchFailureCode;
+  message: string;
+}
+
+/** `GET /api/research/history?ids=yahoo:SPY,turbonos:bonds:AL30D` */
+export interface ResearchHistoryResponse {
+  updatedAt: string;
+  series: ResearchSeries[];
+  failed: ResearchHistoryFailure[];
+  /** null: ni el Tesoro ni el respaldo traen la tasa a 3 meses. */
+  riskFree: ResearchRiskFreeInfo | null;
+}
+
+/** Ruedas en las que tienen dato todos los activos. */
+export interface AlignedDataset {
+  assetIds: ResearchAssetId[];
+  /** Fechas comunes. La primera es la base: no tiene retorno. */
+  dates: string[];
+  /** Retornos simples por activo, en el orden de `assetIds`. Uno menos que `dates`. */
+  returns: number[][];
+  effectiveStartDate: string | null;
+  effectiveEndDate: string | null;
+  /** Cantidad de fechas comunes. */
+  tradingDays: number;
+  /** El que empieza más tarde y por eso acorta la muestra. null si todos empiezan el mismo día. */
+  limitingAssetId: ResearchAssetId | null;
+  /** Ruedas propias de cada activo que quedan afuera por no ser comunes a todos. */
+  droppedDaysByAsset: Record<string, number>;
+  warnings: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Backtest
+// ---------------------------------------------------------------------------
+
+export type ResearchRebalance = "none" | "monthly" | "quarterly" | "annual" | "band_5pct";
+export type ResearchContributionFreq = "none" | "monthly" | "quarterly" | "annual";
+
+export interface ResearchPortfolioSpec {
+  id: string;
+  name: string;
+  /** Pesos objetivo por activo. Si no suman 1 se llevan a 1 con un aviso. */
+  weights: Record<string, number>;
+  rebalance: ResearchRebalance;
+  /** En dólares. */
+  initialCapital: number;
+  /** En dólares por período: positivo es aporte y negativo, retiro. */
+  periodicContribution: number;
+  contributionFreq: ResearchContributionFreq;
+  /** Costo de cada rebalanceo, en puntos básicos de lo que se mueve. */
+  transactionCostBps: number;
+}
+
+export interface DrawdownEpisode {
+  /** Negativa. */
+  depth: number;
+  peakDate: string;
+  troughDate: string;
+  /** null: todavía no volvió al máximo. */
+  recoveryDate: string | null;
+  /** Días corridos del pico al valle, y del valle a la recuperación. */
+  daysToTrough: number;
+  daysToRecovery: number | null;
+}
+
+export interface BenchmarkMetrics {
+  beta: number | null;
+  /** Alfa de Jensen anualizado: exceso medio menos beta por el exceso medio del benchmark. */
+  alphaAnnual: number | null;
+  trackingErrorAnnual: number | null;
+  informationRatio: number | null;
+  /** Retorno medio en las ruedas en que el benchmark subió (o bajó), sobre el del benchmark. */
+  upCapture: number | null;
+  downCapture: number | null;
+  correlation: number | null;
+}
+
+export interface PortfolioMetrics {
+  /** Retornos diarios con los que se calculó. */
+  observations: number;
+  calendarDays: number;
+  totalReturn: number | null;
+  /** ACT/365. null con menos de 30 días. */
+  cagr: number | null;
+  volatility: number | null;
+  sharpe: number | null;
+  sortino: number | null;
+  calmar: number | null;
+  omega: number | null;
+  maxDrawdown: number | null;
+  ulcerIndex: number | null;
+  /** Retorno de una rueda, negativo si es pérdida. */
+  var95: number | null;
+  cvar95: number | null;
+  skewness: number | null;
+  excessKurtosis: number | null;
+  topDrawdowns: DrawdownEpisode[];
+  /** Entre 60 y 125 ruedas: los ratios se muestran con aviso. */
+  lowSample: boolean;
+  relative: BenchmarkMetrics | null;
+  warnings: string[];
+}
+
+export interface BacktestPoint {
+  date: string;
+  /** Capital en dólares, con aportes y retiros. */
+  value: number;
+  /** Rendimiento sin el efecto de los aportes, en base 1. */
+  twrIndex: number;
+  /** Caída de `twrIndex` desde su máximo. */
+  drawdown: number;
+}
+
+/** Con ventana completa: 252 ruedas en las de un año y 756 en la de tres. */
+export interface RollingPoint {
+  date: string;
+  cagr1Y: number | null;
+  vol1Y: number | null;
+  sharpe1Y: number | null;
+  corrBenchmark1Y: number | null;
+  cagr3Y: number | null;
+}
+
+export interface CalendarReturnRow {
+  year: number;
+  /** De enero a diciembre. null: sin dato. */
+  months: Array<number | null>;
+  /** Meses (de 0 a 11) que la muestra no cubre enteros. */
+  partialMonths: number[];
+  total: number;
+  isPartial: boolean;
+}
+
+export interface BacktestResult {
+  spec: ResearchPortfolioSpec;
+  points: BacktestPoint[];
+  /** Retornos diarios de `twrIndex`, con los costos adentro. */
+  dailyReturns: number[];
+  metrics: PortfolioMetrics;
+  rolling: RollingPoint[];
+  calendar: CalendarReturnRow[];
+  finalValue: number;
+  /** Capital inicial más aportes menos retiros. */
+  netContributed: number;
+  turnoverAnnualized: number | null;
+  rebalanceCount: number;
+  /** En dólares. */
+  totalCostsPaid: number;
+  /** Rueda en la que los retiros agotaron el capital. */
+  depletedDate: string | null;
+  /** Pesos al último cierre. */
+  finalWeights: Record<string, number>;
+  warnings: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Covarianza y riesgo
+// ---------------------------------------------------------------------------
+
+export type CovarianceMethod = "ledoit_wolf" | "sample";
+
+export interface CovarianceAnalysis {
+  method: CovarianceMethod;
+  assetIds: ResearchAssetId[];
+  /** Anualizada con 252 ruedas. */
+  matrix: number[][];
+  /** null cuando uno de los dos no se mueve. */
+  correlation: Array<Array<number | null>>;
+  volatilities: number[];
+  /** Cuánto pesa el objetivo de correlación constante, entre 0 y 1. 0 en la muestral. */
+  shrinkage: number;
+  averageCorrelation: number | null;
+  observations: number;
+  isPositiveDefinite: boolean;
+  warnings: string[];
+}
+
+export interface RiskContributionResult {
+  assetIds: ResearchAssetId[];
+  weights: number[];
+  /** Volatilidad anual de la cartera. */
+  volatility: number;
+  /** Cuánto sube la volatilidad por cada punto más de peso. */
+  marginal: number[];
+  /** Suman la volatilidad. */
+  contribution: number[];
+  /** Suman 1. Negativa: el activo baja el riesgo. */
+  percent: number[];
+  diversificationRatio: number;
+  /** 1 / Σ w²: a cuántos activos de igual peso equivale. */
+  effectiveNBetsWeights: number;
+  /** 1 / Σ PCR²: a cuántos activos con igual aporte al riesgo equivale. */
+  effectiveNBetsRisk: number;
+}
+
+// ---------------------------------------------------------------------------
+// Optimización
+// ---------------------------------------------------------------------------
+
+export type ExpectedReturnMode = "historical" | "hybrid_tir" | "custom";
+export type ExpectedReturnSource = "historical" | "tir" | "custom";
+
+export interface GroupCap {
+  name: string;
+  assetIds: ResearchAssetId[];
+  maxWeight: number;
+}
+
+export interface OptimizationConstraints {
+  minWeight: number;
+  maxWeight: number;
+  /** Tope propio de un activo: vale el más bajo entre este y `maxWeight`. */
+  maxWeightByAsset: Record<string, number>;
+  groupCaps: GroupCap[];
+  covarianceMethod: CovarianceMethod;
+  expectedReturnMode: ExpectedReturnMode;
+}
+
+export interface ExpectedReturn {
+  value: number;
+  source: ExpectedReturnSource;
+}
+
+export type OptimizedPortfolioKind = "max_sharpe" | "gmv" | "erc" | "hrp";
+
+export interface FrontierPoint {
+  weights: number[];
+  expectedReturn: number;
+  volatility: number;
+  sharpe: number | null;
+}
+
+export interface OptimizedPortfolio extends FrontierPoint {
+  kind: OptimizedPortfolioKind;
+  risk: RiskContributionResult;
+  warnings: string[];
+}
+
+export interface OptimizationResult {
+  feasible: boolean;
+  /** Por qué no hay solución. null si la hay. */
+  infeasibleReason: string | null;
+  assetIds: ResearchAssetId[];
+  expectedReturns: ExpectedReturn[];
+  covariance: CovarianceAnalysis | null;
+  /** De menor a mayor riesgo. */
+  frontier: FrontierPoint[];
+  portfolios: Record<OptimizedPortfolioKind, OptimizedPortfolio | null>;
+  warnings: string[];
+}

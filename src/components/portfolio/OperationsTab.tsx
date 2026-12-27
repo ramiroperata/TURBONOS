@@ -12,6 +12,7 @@ import { PLAIN_BUTTON } from "./AssetForm";
 import type { PortfolioV2Reading } from "./context";
 import { EventForm } from "./EventForm";
 import { EventLog } from "./EventLog";
+import { ImportHistory } from "./ImportHistory";
 import { usePortfolio } from "./PortfolioProvider";
 import { TradeForm } from "./TradeForm";
 import { Card, DataTable } from "./ui";
@@ -65,7 +66,7 @@ export function OperationsTab({
     <div className="space-y-4">
       {isMixed && (
         <p className="text-[0.8125rem] text-[var(--ink-secondary)]">
-          Las operaciones y lo que importes entran en <strong className="font-semibold text-[var(--ink-primary)]">{state.accounts[0].label}</strong>. Para otra cuenta,
+          Las operaciones entran en <strong className="font-semibold text-[var(--ink-primary)]">{state.accounts[0].label}</strong>. Para otra cuenta,
           elegila arriba.
         </p>
       )}
@@ -84,6 +85,8 @@ export function OperationsTab({
       </div>
 
       <EventLog v2={v2} feesUsd={book.feesUsd} />
+
+      <ImportHistory />
 
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <Card
@@ -124,7 +127,7 @@ export function OperationsTab({
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={onImport} className={PLAIN_BUTTON}>
               <FileUp aria-hidden className="h-4 w-4" />
-              Importar de Cocos
+              Importar un archivo
             </button>
             {book.holdings.length > 0 && (
               <button

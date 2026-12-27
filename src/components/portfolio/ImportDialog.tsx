@@ -1,7 +1,10 @@
 "use client";
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { FileUp, Search } from "lucide-react";
+import { Download, FileUp, Search } from "lucide-react";
+import { buildCashLedger } from "@/engine/portfolio/cashLedger";
+import { resolveActiveEvents } from "@/engine/portfolio/events";
+import { triggerCsvDownload } from "@/lib/exportCsv";
 import { formatDateAR, formatMoney, formatNumberAR } from "@/lib/format";
 import {
   applyCocosImport,
@@ -21,7 +24,9 @@ import {
   type PaperGap,
   type RowStatus,
 } from "@/lib/portfolio/cocosImport";
-import { readCsv, type CsvTable, type DecimalMark } from "@/lib/portfolio/csvTable";
+import type { CsvTable, DecimalMark } from "@/lib/portfolio/csvTable";
+import { projectLegacy } from "@/lib/portfolio/eventAdapters";
+import { IMPORT_SOURCES, openImportFile, type ImportFile, type ImportSource } from "@/lib/portfolio/importFile";
 import {
   buildInstrumentIndex,
   readInstrumentAliases,
@@ -32,8 +37,11 @@ import {
   type InstrumentIndex,
   type InstrumentRef,
 } from "@/lib/portfolio/instrumentAliases";
-import type { AssetClass, PortfolioAssets, PortfolioQuotesResponse, PriceAdjustment } from "@/types/portfolio";
-import type { BondCatalogItem, PortfolioPosition, PortfolioTrade } from "@/types/turbonos";
+import { knownHashesOf } from "@/lib/portfolio/portfolioStore";
+import { buildTemplateCsv, buildTemplateImport, findTemplateHeader, TEMPLATE_FILE_NAME } from "@/lib/portfolio/templateImport";
+import type { AssetClass, Ccy, PortfolioQuotesResponse, PriceAdjustment } from "@/types/portfolio";
+import type { PortfolioEvent } from "@/types/portfolioV2";
+import type { BondCatalogItem } from "@/types/turbonos";
 import { DialogFrame, FIELD_CLASS, PLAIN_BUTTON, PRIMARY_BUTTON } from "./AssetForm";
 import { usePortfolio } from "./PortfolioProvider";
 import { DataTable, Segmented, type DataColumn } from "./ui";
@@ -43,9 +51,8 @@ interface ImportDialogProps {
   onClose: () => void;
   catalog: BondCatalogItem[];
   universe: PortfolioQuotesResponse["universe"];
-  positions: PortfolioPosition[];
-  trades: PortfolioTrade[];
-  assets: PortfolioAssets;
+  /** El libro con los cupones que calcula la app: de ahí sale el saldo contra el que se concilia. */
+  auditLog: readonly PortfolioEvent[];
   /** MEP de cierre de una fecha. null si no hay dato. */
   fxMepAt: (dateISO: string) => number | null;
   /** CCL de cierre de una fecha (especie cable). null si no hay dato. */
@@ -55,7 +62,7 @@ interface ImportDialogProps {
   splits?: readonly PriceAdjustment[];
 }
 
-/** Importa la tenencia o los movimientos de Cocos. Nada se guarda hasta que el usuario confirma. */
+/** Importa la tenencia o los movimientos de un broker, o la plantilla propia. Nada se guarda hasta que el usuario confirma. */
 export function ImportDialog({ open, ...props }: ImportDialogProps) {
   return open ? <ImportDialogBody {...props} /> : null;
 }
@@ -92,14 +99,26 @@ const quantityText = (q: number): string => formatNumberAR(q, Number.isInteger(q
 const priceText = (p: number): string => formatNumberAR(p, p < 10 ? 4 : 2);
 const small = "text-[0.8125rem] leading-snug text-[var(--ink-secondary)]";
 
-interface LoadedFile {
-  name: string;
-  table: CsvTable;
+/** Lo que mueve plata sin ser una foto: sin nada de esto no hay un saldo propio contra el que comparar. */
+const MOVES_CASH: ReadonlySet<PortfolioEvent["type"]> = new Set(["BUY", "SELL", "DEPOSIT", "WITHDRAWAL", "FX_CONVERSION", "DIVIDEND", "FEE", "TAX", "CAUCION_OPEN", "CAUCION_MATURE"]);
+
+/** Saldo del libro en una cuenta. null: solo hay saldos cargados sin fecha, o nada. */
+function cashReader(auditLog: readonly PortfolioEvent[], accountId: string | null): (currency: Ccy, dateISO: string) => number | null {
+  const active = resolveActiveEvents(auditLog).active.filter((ev) => ev.accountId === accountId);
+  if (!active.some((ev) => MOVES_CASH.has(ev.type) && !ev.snapshot && ev.source !== "system_flow")) return () => null;
+  return (currency, dateISO) =>
+    buildCashLedger(active, dateISO).balances.reduce((s, b) => (currency === "ARS") === (b.currency === "ARS") && b.currency !== "USD_EXT" ? s + b.available + b.pendingT1 : s, 0);
 }
 
-function ImportDialogBody({ onClose, catalog, universe, positions, trades, assets, fxMepAt, fxCclAt, todayISO, splits }: Omit<ImportDialogProps, "open">) {
-  const { store } = usePortfolio();
-  const [file, setFile] = useState<LoadedFile | null>(null);
+function ImportDialogBody({ onClose, catalog, universe, auditLog, fxMepAt, fxCclAt, todayISO, splits }: Omit<ImportDialogProps, "open">) {
+  const { store, state } = usePortfolio();
+  const [accountId, setAccountId] = useState(state.accountId ?? state.accounts[0]?.id ?? null);
+  const accountBroker = state.accounts.find((a) => a.id === accountId)?.broker;
+  const [pickedSource, setSource] = useState<ImportSource | null>(null);
+  const source = pickedSource ?? IMPORT_SOURCES.find((s) => s.value === accountBroker)?.value ?? "other";
+  const [file, setFile] = useState<ImportFile | null>(null);
+  const [sheet, setSheet] = useState(0);
+  const [reconcile, setReconcile] = useState<ReadonlySet<string>>(new Set());
   const [mapping, setMapping] = useState<CocosMapping | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [savedAliases] = useState(readInstrumentAliases);
@@ -108,13 +127,32 @@ function ImportDialogBody({ onClose, catalog, universe, positions, trades, asset
   const [includeIncomplete, setIncludeIncomplete] = useState(false);
   const [done, setDone] = useState<string[] | null>(null);
 
+  const table = file?.sheets[sheet]?.table ?? null;
+  const isTemplate = useMemo(() => table !== null && findTemplateHeader(table) !== null, [table]);
+  const events = useMemo(() => state.events.filter((ev) => ev.accountId === accountId), [state.events, accountId]);
+  const { positions, trades, assets } = useMemo(() => projectLegacy(events), [events]);
+  const cashAt = useMemo(() => cashReader(auditLog, accountId), [auditLog, accountId]);
+  const knownHashes = useMemo(() => knownHashesOf(events, accountId), [events, accountId]);
+  const bookedCash = useMemo(
+    () =>
+      resolveActiveEvents(events).active.flatMap((ev) =>
+        (ev.type === "DEPOSIT" || ev.type === "WITHDRAWAL") && !ev.snapshot && ev.sourceRowHash === null
+          ? [{ date: ev.tradeDate, currency: ev.cashCurrency, amount: ev.type === "DEPOSIT" ? ev.amount : -ev.amount }]
+          : []
+      ),
+    [events]
+  );
+  const sameFile = file ? state.batches.find((b) => b.fileHash === file.hash && b.accountId === accountId && b.revertedAt === null) : undefined;
+
   const index = useMemo(() => buildInstrumentIndex({ catalog, universe, assets, todayISO }), [catalog, universe, assets, todayISO]);
   const preview = useMemo(() => {
-    if (!file || !mapping) return null;
+    if (!file || !table || !mapping) return null;
+    const aliases = { ...savedAliases, ...choices };
+    if (isTemplate) return buildTemplateImport(table, { catalog, universe, aliases, assets, events, knownHashes, fxMepAt, fxCclAt, todayISO, includeIncomplete });
     const context = {
       catalog,
       universe,
-      aliases: { ...savedAliases, ...choices },
+      aliases,
       positions,
       trades,
       assets,
@@ -124,27 +162,56 @@ function ImportDialogBody({ onClose, catalog, universe, positions, trades, asset
       splits,
       replaceManual,
       includeIncomplete,
+      cashAt,
+      knownHashes,
+      bookedCash,
+      reconcile,
+      fileName: file.name,
     };
-    return buildCocosImport({ table: file.table, mapping, context });
-  }, [file, mapping, catalog, universe, savedAliases, choices, positions, trades, assets, fxMepAt, fxCclAt, todayISO, splits, replaceManual, includeIncomplete]);
+    return buildCocosImport({ table, mapping, context });
+  }, [file, table, isTemplate, events, knownHashes, bookedCash, cashAt, reconcile, mapping, catalog, universe, savedAliases, choices, positions, trades, assets, fxMepAt, fxCclAt, todayISO, splits, replaceManual, includeIncomplete]);
 
   const load = async (picked: File) => {
     setDone(null);
     setProblem(null);
     setFile(null);
-    const table = readCsv(new Uint8Array(await picked.arrayBuffer()));
-    if (table.problem) {
-      setProblem(table.problem);
+    setReconcile(new Set());
+    const opened = await openImportFile(picked.name, new Uint8Array(await picked.arrayBuffer()));
+    if (!opened.ok) {
+      setProblem(opened.problem);
       return;
     }
-    setFile({ name: picked.name, table });
-    setMapping(detectCocosFile(table, picked.name));
+    const { sheets } = opened.file;
+    // La hoja con la plantilla o, si no hay, la que tiene más filas.
+    const template = sheets.findIndex((s) => findTemplateHeader(s.table) !== null);
+    const longest = sheets.reduce((best, s, i) => (s.table.rows.length > sheets[best].table.rows.length ? i : best), 0);
+    const first = template >= 0 ? template : longest;
+    setFile(opened.file);
+    setSheet(first);
+    setMapping(detectCocosFile(sheets[first].table, picked.name));
+  };
+
+  const openSheet = (next: number) => {
+    if (!file) return;
+    setSheet(next);
+    setReconcile(new Set());
+    setMapping(detectCocosFile(file.sheets[next].table, file.name));
   };
 
   const confirm = async () => {
-    if (!preview) return;
+    if (!preview || !file) return;
     if (Object.keys(choices).length > 0) saveInstrumentAliases({ ...savedAliases, ...choices });
-    if (!(await store.updateLegacy((current) => ({ ...current, ...applyCocosImport(preview, current) }), "import"))) {
+    const isSaved = await store.importBatch({
+      accountId,
+      adapterId: isTemplate ? "turbonos_template" : IMPORT_SOURCES.find((s) => s.value === source)!.adapterId,
+      fileName: file.name,
+      fileHash: file.hash,
+      rowCount: preview.rows.filter((r) => IMPORTED.includes(r.status)).length + reconciledCount(preview),
+      warnings: preview.notices,
+      change: isTemplate ? undefined : (current) => ({ ...current, ...applyCocosImport(preview, current) }),
+      drafts: preview.output.drafts,
+    });
+    if (!isSaved) {
       setProblem("No se pudo guardar en este navegador: arriba dice por qué. No se registró nada.");
       return;
     }
@@ -181,10 +248,30 @@ function ImportDialogBody({ onClose, catalog, universe, positions, trades, asset
     );
   }
 
-  if (!file || !mapping || !preview) {
+  const accountPicker = state.accounts.length > 1 && (
+    <label className="min-w-0 text-xs text-[var(--ink-secondary)]">
+      <span className="mb-1 block">Entra en la cuenta</span>
+      <select
+        value={accountId ?? ""}
+        onChange={(e) => {
+          setAccountId(e.target.value);
+          setReconcile(new Set());
+        }}
+        className={FIELD_CLASS}
+      >
+        {state.accounts.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
+  if (!file || !table || !mapping || !preview) {
     return (
       <DialogFrame
-        title="Importar de Cocos"
+        title="Importar un archivo"
         note="El archivo se lee en este navegador: no se sube a ningún lado."
         onClose={onClose}
         footer={
@@ -193,6 +280,19 @@ function ImportDialogBody({ onClose, catalog, universe, positions, trades, asset
           </button>
         }
       >
+        <div className="mb-3 grid gap-3 sm:grid-cols-2">
+          <label className="min-w-0 text-xs text-[var(--ink-secondary)]">
+            <span className="mb-1 block">De dónde viene</span>
+            <select value={source} onChange={(e) => setSource(e.target.value as ImportSource)} className={FIELD_CLASS}>
+              {IMPORT_SOURCES.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.isValidated ? s.label : `${s.label} (sin validar)`}
+                </option>
+              ))}
+            </select>
+          </label>
+          {accountPicker}
+        </div>
         <FilePicker onFile={(f) => void load(f)} />
         {problem && (
           <p role="alert" className="mt-3 text-sm text-[var(--signal-neg)]">
@@ -206,18 +306,33 @@ function ImportDialogBody({ onClose, catalog, universe, positions, trades, asset
           </div>
           <div>
             <dt className="font-medium text-[var(--ink-primary)]">Movimientos</dt>
-            <dd>Compras, ventas y dividendos. Con esto se mide el rendimiento. Bajalos desde tu primera compra.</dd>
+            <dd>Compras, ventas, dividendos, depósitos y retiros. Con esto se mide el rendimiento. Bajalos desde tu primera compra.</dd>
+          </div>
+          <div>
+            <dt className="font-medium text-[var(--ink-primary)]">Plantilla TURBONOS</dt>
+            <dd>
+              Un CSV con columnas fijas, para completar en Excel. Es el formato que la app lee sin suponer nada.{" "}
+              <button
+                type="button"
+                onClick={() => triggerCsvDownload(TEMPLATE_FILE_NAME, buildTemplateCsv())}
+                className="inline-flex cursor-pointer items-center gap-1 text-[var(--ink-primary)] underline"
+              >
+                <Download aria-hidden className="h-3.5 w-3.5" />
+                Bajar la plantilla
+              </button>
+            </dd>
           </div>
         </dl>
         <p className={`mt-3 ${small}`}>
-          Las columnas de Cocos están supuestas, porque todavía no se probó con un archivo real. Antes de guardar vas a ver fila por fila cómo se leyó.
+          Ningún broker está validado: todavía no se probó con un archivo real de cada uno, y las columnas se buscan por su nombre. Antes de guardar vas a ver fila por fila cómo se leyó.
         </p>
       </DialogFrame>
     );
   }
 
   const imported = preview.rows.filter((r) => IMPORTED.includes(r.status)).length;
-  const missing = missingFields(mapping);
+  const adjusted = reconciledCount(preview);
+  const missing = isTemplate ? [] : missingFields(mapping);
   const choose = (key: string, ref: InstrumentRef) => setChoices((current) => ({ ...current, [key]: ref }));
   const picks = preview.unresolved.filter((u) => u.outside === null);
   const outside = preview.unresolved.filter((u) => u.outside !== null);
@@ -226,18 +341,18 @@ function ImportDialogBody({ onClose, catalog, universe, positions, trades, asset
     <DialogFrame
       isWide
       step="revisar"
-      title="Importar de Cocos"
+      title="Importar un archivo"
       note="Revisá cómo se leyó el archivo. No sale de este navegador, y nada se guarda hasta que confirmes."
       onClose={onClose}
       footer={
         <>
           <p className={`mr-auto ${small}`}>
-            {imported > 0 ? `Se importan ${formatNumberAR(imported, 0)} de ${plural(preview.rows.length, "fila", "filas")}` : "No hay nada para importar"}
+            {imported > 0 ? `Se importan ${formatNumberAR(imported, 0)} de ${plural(preview.rows.length, "fila", "filas")}` : adjusted > 0 ? `${adjusted === 1 ? "Se ajusta" : "Se ajustan"} ${plural(adjusted, "papel o saldo", "papeles o saldos")}` : "No hay nada para importar"}
           </p>
           <button type="button" onClick={onClose} className={PLAIN_BUTTON}>
             Cancelar
           </button>
-          <button type="button" onClick={confirm} disabled={imported === 0} className={PRIMARY_BUTTON}>
+          <button type="button" onClick={confirm} disabled={imported + adjusted === 0} className={PRIMARY_BUTTON}>
             Importar
           </button>
         </>
@@ -252,8 +367,23 @@ function ImportDialogBody({ onClose, catalog, universe, positions, trades, asset
         >
           Cambiar archivo
         </button>
-        <Segmented label="Qué trae el archivo" options={KIND_OPTIONS} value={mapping.kind} onChange={(kind) => setMapping(detectCocosFile(file.table, file.name, kind))} />
-        {mapping.kind === "holdings" && (
+        {file.sheets.length > 1 && (
+          <span className="w-48">
+            <select aria-label="Hoja de la planilla" value={sheet} onChange={(e) => openSheet(Number(e.target.value))} className={FIELD_CLASS}>
+              {file.sheets.map((s, i) => (
+                <option key={`${i}-${s.name}`} value={i}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </span>
+        )}
+        {isTemplate ? (
+          <span className={small}>Plantilla TURBONOS</span>
+        ) : (
+          <Segmented label="Qué trae el archivo" options={KIND_OPTIONS} value={mapping.kind} onChange={(kind) => setMapping(detectCocosFile(table, file.name, kind))} />
+        )}
+        {!isTemplate && mapping.kind === "holdings" && (
           <label className="flex items-center gap-2 text-[0.8125rem] text-[var(--ink-secondary)]">
             <span className="whitespace-nowrap">Fecha de la tenencia</span>
             <input
@@ -267,7 +397,15 @@ function ImportDialogBody({ onClose, catalog, universe, positions, trades, asset
         )}
       </div>
 
-      <ColumnMap key={`${file.name}-${mapping.kind}`} table={file.table} mapping={mapping} missing={missing} onChange={setMapping} />
+      {accountPicker && <div className="mt-3 max-w-60">{accountPicker}</div>}
+
+      {sameFile && (
+        <p className="mt-3 rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] leading-snug">
+          Este mismo archivo ya se importó como {sameFile.fileName}. Lo repetido no se suma de nuevo.
+        </p>
+      )}
+
+      {!isTemplate && <ColumnMap key={`${file.name}-${sheet}-${mapping.kind}`} table={table} mapping={mapping} missing={missing} onChange={setMapping} />}
 
       <Section title="Qué va a pasar">
         <ul className="space-y-1 text-sm leading-snug">
@@ -368,8 +506,22 @@ function ImportDialogBody({ onClose, catalog, universe, positions, trades, asset
       )}
 
       {preview.covered.length > 0 && (
-        <Section title="Papeles que ya tienen operaciones" note="La cartera usa las operaciones, porque traen la fecha y el precio de compra.">
-          <GapTable rows={preview.covered} fileLabel="En el archivo" savedLabel="Según las operaciones" />
+        <Section
+          title="Conciliación con tus operaciones"
+          note="La cartera usa las operaciones, porque traen la fecha y el precio de compra. Si falta alguna, lo mejor es cargarla. Si no la encontrás, ajustá: queda un registro con la diferencia y el motivo."
+        >
+          <GapTable
+            rows={preview.covered}
+            fileLabel="En el archivo"
+            savedLabel="Según el libro"
+            chosen={reconcile}
+            onToggle={(paper, isOn) => {
+              const next = new Set(reconcile);
+              if (isOn) next.add(paper);
+              else next.delete(paper);
+              setReconcile(next);
+            }}
+          />
         </Section>
       )}
 
@@ -377,6 +529,9 @@ function ImportDialogBody({ onClose, catalog, universe, positions, trades, asset
     </DialogFrame>
   );
 }
+
+/** Cuántos papeles y saldos se corrigen para que coincidan con el archivo. */
+const reconciledCount = (preview: ImportPreview): number => (preview.kind === "holdings" ? new Set(preview.output.drafts.map((d) => ("instrument" in d && d.instrument ? d.instrument.underlyingId : d.settlementCurrency))).size : 0);
 
 /** Lo que se guarda, lo que se va y lo que queda afuera, en pocas líneas. */
 function summaryLines(preview: ImportPreview): string[] {
@@ -389,9 +544,11 @@ function summaryLines(preview: ImportPreview): string[] {
     if (saved > 0) {
       const worth = amounts.length > 0 ? ` por ${amounts.join(" y ")}, a los precios del archivo` : "";
       lines.push(`${saved === 1 ? "Se guarda" : "Se guardan"} ${plural(saved, "tenencia", "tenencias")}${worth}.`);
-      if (replaced > 0) lines.push(`${saved === 1 ? "Reemplaza" : "Reemplazan"} a ${replaced === 1 ? "la que había" : `las ${formatNumberAR(replaced, 0)} que habían`} venido de Cocos.`);
+      if (replaced > 0) lines.push(`${saved === 1 ? "Reemplaza" : "Reemplazan"} a ${replaced === 1 ? "la que había" : `las ${formatNumberAR(replaced, 0)} que habían`} venido de otra importación.`);
       if (removed.length > 0) lines.push(`Salen de la cartera, porque no están en este archivo: ${removed.join(", ")}.`);
     }
+    const adjusted = reconciledCount(preview);
+    if (adjusted > 0) lines.push(`Se ${adjusted === 1 ? "ajusta" : "ajustan"} ${plural(adjusted, "papel o saldo", "papeles o saldos")} para que ${adjusted === 1 ? "coincida" : "coincidan"} con el archivo.`);
   } else {
     const operations = rows.filter((r) => IMPORTED.includes(r.status)).length - output.incomes.length;
     const parts = [
@@ -458,15 +615,17 @@ function FilePicker({ onFile }: { onFile: (file: File) => void }) {
     >
       <button type="button" data-autofocus="" onClick={() => input.current?.click()} className={PRIMARY_BUTTON}>
         <FileUp aria-hidden className="h-4 w-4" />
-        Elegir archivo CSV
+        Elegir archivo
       </button>
-      <p className={`mt-2 hidden sm:block ${small}`}>o arrastralo hasta acá</p>
+      <p className={`mt-2 ${small}`}>
+        CSV o Excel (.xlsx)<span className="hidden sm:inline">, o arrastralo hasta acá</span>
+      </p>
       <input
         ref={input}
         type="file"
-        accept=".csv,.txt,text/csv,text/plain"
+        accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         className="hidden"
-        aria-label="Archivo CSV de Cocos"
+        aria-label="Archivo para importar"
         onChange={(e) => {
           const picked = e.target.files?.[0];
           e.target.value = "";
@@ -622,7 +781,20 @@ function OutsideBond({ text, reason, children }: { text: string; reason: string;
   );
 }
 
-function GapTable({ rows, fileLabel, savedLabel }: { rows: PaperGap[]; fileLabel: string; savedLabel: string }) {
+function GapTable({
+  rows,
+  fileLabel,
+  savedLabel,
+  chosen,
+  onToggle,
+}: {
+  rows: PaperGap[];
+  fileLabel: string;
+  savedLabel: string;
+  /** Los que se ajustan a lo que dice el archivo. */
+  chosen?: ReadonlySet<string>;
+  onToggle?: (paper: string, isOn: boolean) => void;
+}) {
   const columns: ReadonlyArray<DataColumn<PaperGap>> = [
     {
       key: "paper",
@@ -637,6 +809,24 @@ function GapTable({ rows, fileLabel, savedLabel }: { rows: PaperGap[]; fileLabel
     },
     { key: "file", header: fileLabel, cell: (r) => quantityText(r.file) },
     { key: "saved", header: savedLabel, cell: (r) => (r.saved === null ? "Sin dato" : quantityText(r.saved)) },
+    ...(onToggle && rows.some((r) => !r.matches)
+      ? [
+          {
+            key: "adjust",
+            header: "Ajustar",
+            cell: (r: PaperGap) =>
+              !r.matches && (
+                <input
+                  type="checkbox"
+                  aria-label={`Ajustar ${r.label} a lo que dice el archivo`}
+                  checked={chosen?.has(r.paper) ?? false}
+                  onChange={(e) => onToggle(r.paper, e.target.checked)}
+                  className="h-4 w-4 cursor-pointer accent-[var(--brand-accent)]"
+                />
+              ),
+          },
+        ]
+      : []),
   ];
   return <DataTable caption={`${fileLabel} y ${savedLabel.toLowerCase()}`} columns={columns} rows={rows} rowKey={(r) => r.paper} />;
 }
