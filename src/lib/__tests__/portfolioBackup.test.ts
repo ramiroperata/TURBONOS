@@ -178,7 +178,7 @@ describe("serializeBackup / parseAndValidateBackup", () => {
     );
   });
 
-  it("operación sin id ni MEP se acepta con id determinístico y advertencia", () => {
+  it("operación sin id ni MEP se acepta con id determinístico, fxMepAtTrade null y advertencia", () => {
     const { id: _id, fxMepAtTrade: _fx, ...rest } = trades[0];
     void _id;
     void _fx;
@@ -186,8 +186,33 @@ describe("serializeBackup / parseAndValidateBackup", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.data.portfolioTrades[0].id).toBe("imp-AL30|2026-11-03|BUY|10000|62.5");
-    expect(res.data.portfolioTrades[0].fxMepAtTrade).toBe(1500);
+    expect(res.data.portfolioTrades[0].fxMepAtTrade).toBeNull();
     expect(res.warnings[0]).toContain("sin MEP histórico");
+  });
+
+  it("valida fxCclAtTrade en operaciones en especie cable", () => {
+    const ok = parseAndValidateBackup(
+      payloadText({ portfolioTrades: [{ ...trades[0], species: "ccl", fxCclAtTrade: 1510 }] })
+    );
+    expect(ok.ok).toBe(true);
+    if (ok.ok) {
+      expect(ok.data.portfolioTrades[0].fxCclAtTrade).toBe(1510);
+      expect(ok.warnings).toEqual([]);
+    }
+
+    const sinCcl = parseAndValidateBackup(
+      payloadText({ portfolioTrades: [{ ...trades[0], species: "ccl" }] })
+    );
+    expect(sinCcl.ok).toBe(true);
+    if (sinCcl.ok) {
+      expect(sinCcl.data.portfolioTrades[0].fxCclAtTrade).toBeUndefined();
+      expect(sinCcl.warnings.some((w) => w.includes("sin CCL histórico"))).toBe(true);
+    }
+
+    const malo = parseAndValidateBackup(
+      payloadText({ portfolioTrades: [{ ...trades[0], species: "ccl", fxCclAtTrade: -5 }] })
+    );
+    expect(malo.ok).toBe(false);
   });
 });
 

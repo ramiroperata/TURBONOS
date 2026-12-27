@@ -509,7 +509,6 @@ export function OverviewTab({
   book,
   history,
   valuations,
-  liveFx,
   onOpenTab,
   onImport,
   onAddAsset,
@@ -526,9 +525,9 @@ export function OverviewTab({
 
   const { fx, holdings } = book;
   const today = availability(holdings, moneyMarketFunds).find((b) => b.id === "today");
-  const unpriced = holdings.filter((h) => h.price === null && h.valueArs === 0).map((h) => h.symbol);
-  const movedUsd = holdings.filter((h) => h.dayPnlUsd !== null).reduce((s, h) => s + h.valueUsd, 0);
-  const dayUsdPct = movedUsd - book.dayPnlUsd > 0 ? (book.dayPnlUsd / (movedUsd - book.dayPnlUsd)) * 100 : null;
+  const unpriced = holdings.filter((h) => h.price === null && !h.missingLiveFx).map((h) => h.symbol);
+  const movedUsd = holdings.filter((h) => h.dayPnlUsd !== null && h.valueUsd !== null).reduce((s, h) => s + (h.valueUsd ?? 0), 0);
+  const dayUsdPct = book.dayPnlUsd !== null && movedUsd - book.dayPnlUsd > 0 ? (book.dayPnlUsd / (movedUsd - book.dayPnlUsd)) * 100 : null;
   const hasCost = book.returnArsPct !== null;
   const cashText = [
     book.cashArs > 0 ? money(book.cashArs, "ARS") : null,
@@ -536,8 +535,8 @@ export function OverviewTab({
   ].filter((t) => t !== null);
 
   const usdValues: Array<[string, number | null]> = [
-    ["MEP", liveFx.mep === null ? null : book.totalArs / fx.mep],
-    ["CCL", liveFx.ccl === null ? null : book.totalArs / fx.ccl],
+    ["MEP", fx.mep === null ? null : book.totalArs / fx.mep],
+    ["CCL", fx.ccl === null ? null : book.totalArs / fx.ccl],
     ["oficial", fx.official === null ? null : book.totalArs / fx.official],
   ];
   const signed = (value: number, currency: Ccy): ReactNode => <span className={toneClass(value)}>{money(value, currency, true)}</span>;
@@ -573,7 +572,7 @@ export function OverviewTab({
               <>
                 {formatPct(book.dayPct, 2, true)} en pesos
                 <span className="block">
-                  {signed(book.dayPnlUsd, "USD")}, {formatPct(dayUsdPct, 2, true)} en dólares
+                  {book.dayPnlUsd === null ? "sin dato en dólares" : <>{signed(book.dayPnlUsd, "USD")}, {formatPct(dayUsdPct, 2, true)} en dólares</>}
                 </span>
                 {book.dayCoveragePct < 99.5 && <span className="block">Mide el {formatPct(book.dayCoveragePct, 0)} de la cartera</span>}
               </>

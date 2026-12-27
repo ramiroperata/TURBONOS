@@ -33,8 +33,6 @@ import type { PortfolioAssets } from "@/types/portfolio";
 
 export const BACKUP_SCHEMA_VERSION = 2;
 export const BACKUP_MAX_BYTES = 2 * 1024 * 1024;
-/** Tipo de cambio por defecto cuando una operación vieja no trae MEP histórico (igual que storage). */
-const DEFAULT_TRADE_FX_MEP = 1500;
 const MAX_REPORTED_ERRORS = 20;
 
 export interface TurbonosBackupV2 {
@@ -179,19 +177,33 @@ function validateTrade(
   }
   if (
     raw.fxMepAtTrade !== undefined &&
+    raw.fxMepAtTrade !== null &&
     (!isFiniteNumber(raw.fxMepAtTrade) || raw.fxMepAtTrade <= 0)
   ) {
     errors.push(`${where}: el MEP de la operación tiene que ser mayor a 0.`);
+  }
+  if (
+    raw.fxCclAtTrade !== undefined &&
+    raw.fxCclAtTrade !== null &&
+    (!isFiniteNumber(raw.fxCclAtTrade) || raw.fxCclAtTrade <= 0)
+  ) {
+    errors.push(`${where}: el CCL de la operación tiene que ser mayor a 0.`);
   }
   if (errors.length > before) return null;
 
   const date = raw.date as string;
   const side = raw.side as PortfolioTrade["side"];
+  const species = raw.species as CalculatorSpecies;
   const nominalVN = raw.nominalVN as number;
   const pricePer100 = raw.pricePer100 as number;
-  let fxMepAtTrade = DEFAULT_TRADE_FX_MEP;
-  if (isFiniteNumber(raw.fxMepAtTrade)) fxMepAtTrade = raw.fxMepAtTrade;
-  else warnings.push(`${where}: sin MEP histórico, se usa ${DEFAULT_TRADE_FX_MEP}.`);
+  const fxMepAtTrade = isFiniteNumber(raw.fxMepAtTrade) ? raw.fxMepAtTrade : null;
+  if (fxMepAtTrade === null) {
+    warnings.push(`${where}: sin MEP histórico; el resultado en la otra moneda queda sin dato hasta cargarlo.`);
+  }
+  const fxCclAtTrade = isFiniteNumber(raw.fxCclAtTrade) ? raw.fxCclAtTrade : null;
+  if (species === "ccl" && fxCclAtTrade === null) {
+    warnings.push(`${where}: operación en cable sin CCL histórico; el costo en pesos y en dólares MEP queda sin dato.`);
+  }
 
   const id =
     typeof raw.id === "string" && raw.id.trim()
@@ -203,12 +215,13 @@ function validateTrade(
     date,
     side,
     ticker,
-    species: raw.species as CalculatorSpecies,
+    species,
     nominalVN,
     pricePer100,
     feePct: isFiniteNumber(raw.feePct) ? raw.feePct : 0,
     fxMepAtTrade,
   };
+  if (fxCclAtTrade !== null) trade.fxCclAtTrade = fxCclAtTrade;
   if (typeof raw.notes === "string" && raw.notes) trade.notes = raw.notes;
   if (raw.settlementTerm === "CI" || raw.settlementTerm === "24H") {
     trade.settlementTerm = raw.settlementTerm;

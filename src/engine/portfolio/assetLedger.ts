@@ -79,19 +79,22 @@ function keepNewest(lot: AssetLot, saved: NonNullable<AssetLot["savedPrice"]>): 
   if (lot.savedPrice === null || (saved.date ?? "") >= (lot.savedPrice.date ?? "")) lot.savedPrice = saved;
 }
 
-export function buildAssetLedger(assets: PortfolioAssets, fxMepNow: number, adjustments: readonly PriceAdjustment[] = []): AssetLedger {
+export function buildAssetLedger(assets: PortfolioAssets, fxMepNow: number | null, adjustments: readonly PriceAdjustment[] = []): AssetLedger {
   const lots = new Map<string, AssetLot>();
   const moves: BookMove[] = [];
   const oversold: AssetLedger["oversold"] = [];
+  const liveMep = fxMepNow !== null && fxMepNow > 0 ? fxMepNow : null;
 
   const trades = [...assets.trades].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   for (const t of trades) {
     const key = assetKey(t);
     const lot = lots.get(key) ?? newLot(t);
     lots.set(key, lot);
-    const fx = t.fxMepAtTrade > 0 ? t.fxMepAtTrade : fxMepNow;
-    const toArs = (x: number) => (t.currency === "USD" ? x * fx : x);
-    const toUsd = (x: number) => (t.currency === "USD" ? x : x / fx);
+    const fx = t.fxMepAtTrade > 0 ? t.fxMepAtTrade : liveMep;
+    const toArs = (x: number) => (t.currency === "USD" ? (fx !== null ? x * fx : 0) : x);
+    const toUsd = (x: number) => (t.currency === "USD" ? x : fx !== null ? x / fx : 0);
+    const hasArsFx = t.currency === "ARS" || fx !== null;
+    const hasUsdFx = t.currency === "USD" || fx !== null;
     const gross = t.quantity * t.price;
     const units = t.quantity * splitMultiplier(t, t.date, adjustments);
     if (t.name) lot.name = t.name;
@@ -102,8 +105,8 @@ export function buildAssetLedger(assets: PortfolioAssets, fxMepNow: number, adju
       const paid = gross + t.feeAmount;
       if (t.currency === "ARS") lot.currency = "ARS";
       lot.quantity += units;
-      lot.costArs = (lot.costArs ?? 0) + toArs(paid);
-      lot.costUsd = (lot.costUsd ?? 0) + toUsd(paid);
+      lot.costArs = hasArsFx && lot.costArs !== null ? lot.costArs + toArs(paid) : null;
+      lot.costUsd = hasUsdFx && lot.costUsd !== null ? lot.costUsd + toUsd(paid) : null;
       lot.investedArs += toArs(paid);
       lot.investedUsd += toUsd(paid);
       lot.firstBuyDate ??= t.date;
@@ -116,13 +119,13 @@ export function buildAssetLedger(assets: PortfolioAssets, fxMepNow: number, adju
     if (!(sold > 0)) continue;
     const received = (gross - t.feeAmount) * (sold / units);
     const share = sold / lot.quantity;
-    const costArs = (lot.costArs ?? 0) * share;
-    const costUsd = (lot.costUsd ?? 0) * share;
-    lot.realizedArs += toArs(received) - costArs;
-    lot.realizedUsd += toUsd(received) - costUsd;
+    const costArs = lot.costArs !== null ? lot.costArs * share : 0;
+    const costUsd = lot.costUsd !== null ? lot.costUsd * share : 0;
+    if (hasArsFx && lot.costArs !== null) lot.realizedArs += toArs(received) - costArs;
+    if (hasUsdFx && lot.costUsd !== null) lot.realizedUsd += toUsd(received) - costUsd;
     lot.quantity = lot.quantity - sold < EPS ? 0 : lot.quantity - sold;
-    lot.costArs = (lot.costArs ?? 0) - costArs;
-    lot.costUsd = (lot.costUsd ?? 0) - costUsd;
+    lot.costArs = hasArsFx && lot.costArs !== null ? lot.costArs - costArs : null;
+    lot.costUsd = hasUsdFx && lot.costUsd !== null ? lot.costUsd - costUsd : null;
     moves.push({ date: t.date, key, kind: "SELL", quantity: sold, amountArs: toArs(received), amountUsd: toUsd(received) });
   }
 
@@ -138,22 +141,33 @@ export function buildAssetLedger(assets: PortfolioAssets, fxMepNow: number, adju
     lots.set(key, lot);
     lot.quantity += p.quantity * split;
     if (p.assetClass === "cash" || !(p.avgCost !== undefined && p.avgCost > 0)) continue;
-    const fx = p.costFxMep !== undefined && p.costFxMep > 0 ? p.costFxMep : fxMepNow;
+    const fx = p.costFxMep !== undefined && p.costFxMep > 0 ? p.costFxMep : liveMep;
     const cost = p.quantity * p.avgCost;
-    const costArs = p.currency === "USD" ? cost * fx : cost;
-    const costUsd = p.currency === "USD" ? cost : cost / fx;
-    lot.costArs = (lot.costArs ?? 0) + costArs;
-    lot.costUsd = (lot.costUsd ?? 0) + costUsd;
-    lot.investedArs += costArs;
-    lot.investedUsd += costUsd;
+    if (p.currency === "USD") {
+      lot.costUsd = (lot.costUsd ?? 0) + cost;
+      lot.investedUsd += cost;
+      if (fx !== null) {
+        const costArs = cost * fx;
+        lot.costArs = (lot.costArs ?? 0) + costArs;
+        lot.investedArs += costArs;
+      }
+    } else {
+      lot.costArs = (lot.costArs ?? 0) + cost;
+      lot.investedArs += cost;
+      if (fx !== null) {
+        const costUsd = cost / fx;
+        lot.costUsd = (lot.costUsd ?? 0) + costUsd;
+        lot.investedUsd += costUsd;
+      }
+    }
   }
 
   for (const income of assets.incomes) {
     const lot = lots.get(assetKey(income)) ?? newLot(income);
     lots.set(lot.key, lot);
-    const fx = income.fxMepAtDate > 0 ? income.fxMepAtDate : fxMepNow;
-    const amountArs = income.currency === "USD" ? income.amount * fx : income.amount;
-    const amountUsd = income.currency === "USD" ? income.amount : income.amount / fx;
+    const fx = income.fxMepAtDate > 0 ? income.fxMepAtDate : liveMep;
+    const amountArs = income.currency === "USD" ? (fx !== null ? income.amount * fx : 0) : income.amount;
+    const amountUsd = income.currency === "USD" ? income.amount : fx !== null ? income.amount / fx : 0;
     lot.incomeArs += amountArs;
     lot.incomeUsd += amountUsd;
     moves.push({ date: income.date, key: lot.key, kind: "INCOME", quantity: 0, amountArs, amountUsd });

@@ -85,7 +85,7 @@ function BarRow({
             {bar.label}
             <span className="ml-2 text-xs text-[var(--ink-secondary)] max-sm:hidden">{bar.members.length > 1 && `${bar.members.length} activos`}</span>
           </span>
-          <span className="shrink-0 font-mono tabular-nums max-sm:hidden">{usd(bar.valueUsd)}</span>
+          <span className="shrink-0 font-mono tabular-nums max-sm:hidden">{bar.valueUsd === null ? "—" : usd(bar.valueUsd)}</span>
           <span className="min-w-28 shrink-0 text-right font-mono tabular-nums">{ars(bar.valueArs)}</span>
           <span className="w-14 shrink-0 text-right font-mono font-semibold tabular-nums">{formatPct(bar.weightPct, 1)}</span>
           <ChevronDown aria-hidden className={`h-3.5 w-3.5 shrink-0 self-center text-[var(--ink-secondary)] transition-transform ${isOpen ? "rotate-180" : ""}`} />
@@ -273,7 +273,7 @@ export function AllocationTab({
   const active = CUTS.find((c) => c.value === cut)!;
   const shown = showAll ? bars : bars.slice(0, BARS_SHOWN);
   const scale = Math.max(...bars.map((b) => b.weightPct));
-  const unpriced = holdings.filter((h) => h.price === null && h.valueArs === 0).map((h) => h.symbol);
+  const unpriced = holdings.filter((h) => h.price === null && !h.missingLiveFx).map((h) => h.symbol);
 
   return (
     <div className="space-y-3">

@@ -238,6 +238,7 @@ export function buildPortfolioImpact(input: {
   const valueByTicker = new Map<string, number>();
   for (const h of input.holdings) {
     const value = input.currency === "USD" ? h.marketValueUsd : h.marketValueArs;
+    if (value === null) continue;
     valueByTicker.set(h.position.ticker, (valueByTicker.get(h.position.ticker) ?? 0) + Math.max(value, 0));
   }
   if (valueByTicker.size === 0) return null;

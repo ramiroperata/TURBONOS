@@ -12,4 +12,6 @@ export const parseEquityCurrency = (raw: string | null): EquityCurrency =>
   EQUITY_CURRENCIES.find((c) => c.value === raw)?.value ?? DEFAULT_EQUITY_CURRENCY;
 
 /** Moneda de todos los retornos de Acciones, en la tabla y en la ficha. Se recuerda en el navegador. */
-export const saveEquityCurrency = (currency: EquityCurrency): void => writeKey(CURRENCY_KEY, currency);
+export const saveEquityCurrency = (currency: EquityCurrency): void => {
+  writeKey(CURRENCY_KEY, currency);
+};

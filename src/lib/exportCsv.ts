@@ -106,7 +106,7 @@ export function buildBookCsv(book: Pick<PortfolioBook, "holdings">): string {
     "Tasa_Pct",
     "Tipo_tasa",
   ];
-  const source = { live: "cotizacion", file: "cargado", model: "teorico" } as const;
+  const source = { live: "cotizacion", file: "cargado", missing: "sin_precio" } as const;
   const lines = book.holdings.map((h) =>
     [
       h.symbol,

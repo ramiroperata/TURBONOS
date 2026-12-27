@@ -179,8 +179,8 @@ export interface BookHolding {
   /** Cuántas unidades cubre `price`: 100 en bonos y ONs, 1 en el resto. */
   priceUnit: 1 | 100;
   price: number | null;
-  /** `live`: cotización. `file`: del archivo importado o cargado a mano. `model`: sin precio, valor teórico. */
-  priceSource: "live" | "file" | "model";
+  /** `live`: cotización. `file`: del archivo importado o cargado a mano. `missing`: sin precio de mercado (no suma al total). */
+  priceSource: "live" | "file" | "missing";
   /** Fecha del precio cuando no es una cotización. */
   priceDate: string | null;
   /** Variación de la rueda en la moneda del precio, en %. */
@@ -188,8 +188,13 @@ export interface BookHolding {
   dayPnlArs: number | null;
   dayPnlUsd: number | null;
   valueArs: number;
-  /** Al MEP. */
-  valueUsd: number;
+  /** Al MEP. null si falta el tipo de cambio en vivo. */
+  valueUsd: number | null;
+  /** Valor teórico DCF informativo cuando falta precio de mercado: nunca entra al total. */
+  theoreticalValueArs?: number | null;
+  theoreticalValueUsd?: number | null;
+  /** true si tiene precio pero falta el MEP o CCL en vivo para convertirlo. */
+  missingLiveFx?: boolean;
   weightPct: number;
   avgCost: number | null;
   costArs: number | null;
@@ -252,19 +257,21 @@ export interface AssetResult {
 
 export interface PortfolioBook {
   dateISO: string;
-  fx: { mep: number; ccl: number; official: number | null };
+  fx: { mep: number | null; ccl: number | null; official: number | null };
   /** De mayor a menor valor. Incluye el efectivo. */
   holdings: BookHolding[];
   /** Cerradas incluidas. No trae el efectivo, lo que no tiene costo ni lo abierto que no tiene precio. */
   results: AssetResult[];
   moves: BookMove[];
   totalArs: number;
-  totalUsd: number;
+  /** null si falta el dólar MEP en vivo. */
+  totalUsd: number | null;
   cashArs: number;
   /** Dólares en efectivo, en dólares. */
   cashUsd: number;
   dayPnlArs: number;
-  dayPnlUsd: number;
+  /** null si falta el dólar MEP en vivo. */
+  dayPnlUsd: number | null;
   dayPct: number | null;
   /** Qué parte del valor tiene variación del día, en %. */
   dayCoveragePct: number;
@@ -285,8 +292,10 @@ export interface PortfolioBook {
   feesUsd: number;
   /** Tenencias sin costo (menos el efectivo): su resultado no se puede medir. */
   withoutCost: string[];
-  /** Sin ningún precio: valen cero en el total y quedan fuera de los resultados. */
+  /** Sin ningún precio de mercado: no suman al total y quedan fuera de los resultados. */
   withoutPrice: string[];
+  /** Con precio pero sin el MEP o CCL en vivo necesario para valuarlas. */
+  withoutFx: string[];
   /** El libro de bonos y ONs, con cobros, duration y DV01. */
   ledger: PortfolioLedgerAnalytics;
 }

@@ -29,9 +29,6 @@ import type {
   PortfolioTrade,
 } from "@/types/turbonos";
 
-/** El mismo que usa el libro de bonos cuando no hay MEP en vivo. */
-const FALLBACK_MEP = 1500;
-
 export const ASSET_CLASS_LABEL: Record<AssetClass, string> = {
   stock: "Acciones",
   cedear: "CEDEARs",
@@ -39,6 +36,9 @@ export const ASSET_CLASS_LABEL: Record<AssetClass, string> = {
   cash: "Efectivo",
   other: "Otros",
 };
+
+const positiveOrNull = (v: number | null | undefined): number | null =>
+  typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
 
 export const bondKey = (ticker: string, species: CalculatorSpecies, isCorporate: boolean) =>
   `${isCorporate ? "on" : "bond"}:${ticker}:${species}`;
@@ -62,7 +62,7 @@ interface DayMove {
 /** Variación del día en las dos monedas. En la otra moneda hace falta saber cuánto se movió el dólar. */
 function dayMove(p: {
   valueArs: number;
-  valueUsd: number;
+  valueUsd: number | null;
   currency: "ARS" | "USD";
   pct: number | null;
   /** Variación del dólar con el que se valúa, en %. */
@@ -76,7 +76,7 @@ function dayMove(p: {
   return {
     dayChangePct: p.pct,
     dayPnlArs: inArs === null ? null : dayPnl(p.valueArs, (inArs - 1) * 100),
-    dayPnlUsd: inUsd === null ? null : dayPnl(p.valueUsd, (inUsd - 1) * 100),
+    dayPnlUsd: inUsd === null || p.valueUsd === null ? null : dayPnl(p.valueUsd, (inUsd - 1) * 100),
   };
 }
 
@@ -155,17 +155,20 @@ function bondHoldings(input: BookInput): BookHolding[] {
         quantity: h.position.nominalVN,
         priceUnit: 100,
         price: h.pricePer100,
-        priceSource: h.pricePer100 === null ? "model" : "live",
+        priceSource: h.pricePer100 === null ? "missing" : "live",
         priceDate: null,
         ...dayMove({
           valueArs: h.marketValueArs,
           valueUsd: h.marketValueUsd,
           currency: h.currency,
-          pct: quotes[feedTicker]?.pctChange ?? null,
+          pct: h.pricePer100 === null ? null : (quotes[feedTicker]?.pctChange ?? null),
           fxPct: quoted === "ccl" ? liveFx.cclPctChange : liveFx.mepPctChange,
         }),
         valueArs: h.marketValueArs,
         valueUsd: h.marketValueUsd,
+        theoreticalValueArs: h.theoreticalValueArs ?? null,
+        theoreticalValueUsd: h.theoreticalValueUsd ?? null,
+        missingLiveFx: h.missingLiveFx ?? false,
         weightPct: 0,
         avgCost: h.avgCostPriceNative,
         costArs: h.costValueArs,
@@ -189,7 +192,7 @@ function bondHoldings(input: BookInput): BookHolding[] {
   });
 }
 
-function assetHolding(lot: AssetLot, input: BookInput, mep: number): BookHolding {
+function assetHolding(lot: AssetLot, input: BookInput, mep: number | null): BookHolding {
   const { assetQuotes, funds, liveFx } = input;
   const isUsd = lot.currency === "USD";
   let price: number | null = null;
@@ -198,6 +201,7 @@ function assetHolding(lot: AssetLot, input: BookInput, mep: number): BookHolding
   let pct: number | null = null;
   let tradedArs: number | null = null;
   let feedKey: FeedKey | null = null;
+  let blockedByFx = false;
 
   if (lot.assetClass === "cash") {
     price = 1;
@@ -207,7 +211,12 @@ function assetHolding(lot: AssetLot, input: BookInput, mep: number): BookHolding
     const pesos = assetQuotes[lot.symbol];
     const pesosPrice = refPrice(pesos);
     // La especie en pesos es la que más opera: en dólares se muestra al MEP, sin depender de la D.
-    price = pesosPrice === null ? null : isUsd ? pesosPrice / mep : pesosPrice;
+    if (pesosPrice !== null && isUsd && mep === null) {
+      blockedByFx = true;
+      price = null;
+    } else {
+      price = pesosPrice === null ? null : isUsd ? pesosPrice / mep! : pesosPrice;
+    }
     // Sin volumen en la cotización, la variación es de esta rueda solo si la historia dice que operó.
     const volume = pesos?.volume ?? input.sessionVolumes?.assets[feedKey] ?? 0;
     const own = volume > 0 ? (pesos?.pctChange ?? null) : null;
@@ -220,7 +229,17 @@ function assetHolding(lot: AssetLot, input: BookInput, mep: number): BookHolding
     if (volume > 0 && pesosPrice !== null) tradedArs = volume * pesosPrice;
   } else if (lot.assetClass === "fci" && funds[lot.symbol]) {
     const fund = funds[lot.symbol];
-    price = fund.currency === lot.currency ? fund.price : isUsd ? fund.price / mep : fund.price * mep;
+    if (fund.currency !== lot.currency && mep === null) {
+      blockedByFx = true;
+      price = null;
+    } else {
+      price =
+        fund.currency === lot.currency
+          ? fund.price
+          : isUsd
+            ? fund.price / mep!
+            : fund.price * mep!;
+    }
     priceSource = "file";
     priceDate = fund.date;
   }
@@ -228,17 +247,23 @@ function assetHolding(lot: AssetLot, input: BookInput, mep: number): BookHolding
     price = lot.savedPrice.price;
     priceSource = "file";
     priceDate = lot.savedPrice.date;
+    blockedByFx = false;
   }
-  if (price === null) priceSource = "model";
+  if (price === null) priceSource = "missing";
 
-  const native = lot.quantity * (price ?? 0);
-  const valueArs = isUsd ? native * mep : native;
-  const valueUsd = isUsd ? native : native / mep;
-  const hasCost = lot.assetClass !== "cash" && lot.costArs !== null && lot.costUsd !== null && lot.costArs > 0;
-  const costArs = hasCost ? lot.costArs : null;
-  const costUsd = hasCost ? lot.costUsd : null;
-  const pnlArs = costArs !== null && price !== null ? valueArs - costArs : null;
-  const pnlUsd = costUsd !== null && price !== null ? valueUsd - costUsd : null;
+  const hasPrice = price !== null;
+  const native = hasPrice ? lot.quantity * price! : 0;
+  const missingLiveFx = blockedByFx || (hasPrice && mep === null);
+  const valueArs = isUsd ? (hasPrice && mep !== null ? native * mep : 0) : native;
+  const valueUsd: number | null = isUsd ? (blockedByFx ? null : native) : hasPrice ? (mep !== null ? native / mep : null) : 0;
+  const hasCost =
+    lot.assetClass !== "cash" &&
+    ((lot.costArs !== null && lot.costArs > 0) || (lot.costUsd !== null && lot.costUsd > 0));
+  const costArs = hasCost && lot.costArs !== null && lot.costArs > 0 ? lot.costArs : null;
+  const costUsd = hasCost && lot.costUsd !== null && lot.costUsd > 0 ? lot.costUsd : null;
+  const canArs = hasPrice && (!isUsd || mep !== null);
+  const pnlArs = costArs !== null && canArs ? valueArs - costArs : null;
+  const pnlUsd = costUsd !== null && hasPrice && valueUsd !== null ? valueUsd - costUsd : null;
   return {
     key: lot.key,
     holdingClass: lot.assetClass,
@@ -252,11 +277,21 @@ function assetHolding(lot: AssetLot, input: BookInput, mep: number): BookHolding
     price,
     priceSource,
     priceDate,
-    ...dayMove({ valueArs, valueUsd, currency: lot.currency, pct, fxPct: liveFx.mepPctChange }),
+    ...dayMove({ valueArs, valueUsd, currency: lot.currency, pct: hasPrice ? pct : null, fxPct: liveFx.mepPctChange }),
     valueArs,
     valueUsd,
+    missingLiveFx,
     weightPct: 0,
-    avgCost: hasCost && lot.quantity > 0 ? (isUsd ? lot.costUsd! : lot.costArs!) / lot.quantity : null,
+    avgCost:
+      hasCost && lot.quantity > 0
+        ? isUsd
+          ? costUsd !== null
+            ? costUsd / lot.quantity
+            : null
+          : costArs !== null
+            ? costArs / lot.quantity
+            : null
+        : null,
     costArs,
     costUsd,
     pnlArs,
@@ -283,7 +318,7 @@ const withTotal = (r: Omit<AssetResult, "totalArs" | "totalUsd">): AssetResult =
 });
 
 /** Movimientos de bonos y ONs, con los mismos importes que usa su libro. */
-function bondMoves(input: BookInput, corporates: ReadonlySet<string>, mep: number): BookMove[] {
+function bondMoves(input: BookInput, corporates: ReadonlySet<string>, mep: number | null, ccl: number | null): BookMove[] {
   const { trades, valuations, ledger } = input;
   const byTicker = new Map(valuations.map((v) => [v.bond.ticker, v]));
   const open = new Map<string, number>();
@@ -292,8 +327,10 @@ function bondMoves(input: BookInput, corporates: ReadonlySet<string>, mep: numbe
     const v = byTicker.get(t.ticker);
     if (!v) continue;
     const isUsdBond = v.bond.type === "HARD_DOLLAR" || v.bond.type === "BOPREAL";
-    const isUsd = isUsdBond && t.species !== "ars";
-    const fx = t.fxMepAtTrade > 0 ? t.fxMepAtTrade : mep;
+    const isCcl = isUsdBond && t.species === "ccl";
+    const isMep = isUsdBond && t.species === "mep";
+    const fxMep = positiveOrNull(t.fxMepAtTrade) ?? mep;
+    const fxCcl = positiveOrNull(t.fxCclAtTrade) ?? ccl;
     const key = bondKey(t.ticker, t.species, corporates.has(t.ticker));
     const held = open.get(key) ?? 0;
     const quantity = t.side === "BUY" ? t.nominalVN : Math.min(held, t.nominalVN);
@@ -301,13 +338,25 @@ function bondMoves(input: BookInput, corporates: ReadonlySet<string>, mep: numbe
     open.set(key, t.side === "BUY" ? held + quantity : held - quantity);
     const gross = (quantity / 100) * t.pricePer100;
     const native = gross * (1 + ((t.side === "BUY" ? 1 : -1) * t.feePct) / 100);
+    let amountArs = 0;
+    let amountUsd = 0;
+    if (isCcl) {
+      amountArs = fxCcl !== null ? native * fxCcl : 0;
+      amountUsd = fxCcl !== null && fxMep !== null ? amountArs / fxMep : 0;
+    } else if (isMep) {
+      amountUsd = native;
+      amountArs = fxMep !== null ? native * fxMep : 0;
+    } else {
+      amountArs = native;
+      amountUsd = fxMep !== null ? native / fxMep : 0;
+    }
     moves.push({
       date: t.date,
       key,
       kind: t.side,
       quantity,
-      amountArs: isUsd ? native * fx : native,
-      amountUsd: isUsd ? native : native / fx,
+      amountArs,
+      amountUsd,
     });
   }
   for (const c of ledger.collectedCashflows) {
@@ -325,8 +374,8 @@ function bondMoves(input: BookInput, corporates: ReadonlySet<string>, mep: numbe
 
 export function buildPortfolioBook(input: BookInput): PortfolioBook {
   const { ledger, assets, liveFx } = input;
-  const mep = liveFx.mep ?? FALLBACK_MEP;
-  const ccl = liveFx.ccl ?? mep;
+  const mep = positiveOrNull(liveFx.mep);
+  const ccl = positiveOrNull(liveFx.ccl);
   const corporates = new Set(input.valuations.filter((v) => v.bond.subType === CORPORATE_SUBTYPE).map((v) => v.bond.ticker));
   const assetLedger = buildAssetLedger(assets, mep, input.adjustments);
 
@@ -341,12 +390,18 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
   const byKey = new Map(holdings.map((h) => [h.key, h]));
 
   // Con costo y sin precio no hay resultado: contarlo en cero achicaría el rendimiento del resto.
-  const unpriced = new Set(holdings.filter((h) => h.costArs !== null && h.pnlArs === null).map((h) => h.key));
+  const unpriced = new Set(
+    holdings
+      .filter((h) => (h.costArs !== null || h.costUsd !== null) && h.price === null)
+      .map((h) => h.key)
+  );
 
   const results = [
     ...ledger.lotResults.map((l) => {
       const key = bondKey(l.ticker, l.species, corporates.has(l.ticker));
       const holding = byKey.get(key);
+      const hasArs = l.hasArsCost !== false;
+      const hasUsd = l.hasUsdCost !== false;
       return withTotal({
         key,
         symbol: l.ticker,
@@ -354,14 +409,14 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
         holdingClass: corporates.has(l.ticker) ? "on" : "bond",
         familyLabel: l.familyLabel,
         isOpen: l.isOpen,
-        investedArs: l.investedArs,
-        investedUsd: l.investedUsd,
-        unrealizedArs: holding?.pnlArs ?? 0,
-        unrealizedUsd: holding?.pnlUsd ?? 0,
-        realizedArs: l.realizedArs,
-        realizedUsd: l.realizedUsd,
-        incomeArs: l.couponsArs,
-        incomeUsd: l.couponsUsd,
+        investedArs: hasArs ? l.investedArs : 0,
+        investedUsd: hasUsd ? l.investedUsd : 0,
+        unrealizedArs: hasArs ? (holding?.pnlArs ?? 0) : 0,
+        unrealizedUsd: hasUsd ? (holding?.pnlUsd ?? 0) : 0,
+        realizedArs: hasArs ? l.realizedArs : 0,
+        realizedUsd: hasUsd ? l.realizedUsd : 0,
+        incomeArs: hasArs ? l.couponsArs : 0,
+        incomeUsd: hasUsd ? l.couponsUsd : 0,
       });
     }),
     ...assetLedger.lots
@@ -385,7 +440,7 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
           incomeUsd: l.incomeUsd,
         });
       }),
-  ].filter((r) => (r.investedArs > 0 || r.totalArs !== 0) && !unpriced.has(r.key));
+  ].filter((r) => (r.investedArs > 0 || r.investedUsd > 0 || r.totalArs !== 0 || r.totalUsd !== 0) && !unpriced.has(r.key));
 
   const sum = <T,>(rows: readonly T[], pick: (row: T) => number) => rows.reduce((s, row) => s + pick(row), 0);
   const cash = holdings.filter((h) => h.holdingClass === "cash");
@@ -402,13 +457,13 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
     fx: { mep, ccl, official: input.officialFx },
     holdings,
     results,
-    moves: [...bondMoves(input, corporates, mep), ...assetLedger.moves].sort((a, b) => a.date.localeCompare(b.date)),
+    moves: [...bondMoves(input, corporates, mep, ccl), ...assetLedger.moves].sort((a, b) => a.date.localeCompare(b.date)),
     totalArs,
-    totalUsd: totalArs / mep,
+    totalUsd: mep !== null ? totalArs / mep : null,
     cashArs: sum(cash, (h) => (h.currency === "ARS" ? h.valueArs : 0)),
-    cashUsd: sum(cash, (h) => (h.currency === "USD" ? h.valueUsd : 0)),
+    cashUsd: sum(cash, (h) => (h.currency === "USD" ? (h.valueUsd ?? 0) : 0)),
     dayPnlArs,
-    dayPnlUsd: sum(holdings, (h) => h.dayPnlUsd ?? 0),
+    dayPnlUsd: mep !== null ? sum(holdings, (h) => h.dayPnlUsd ?? 0) : null,
     dayPct: movedArs - dayPnlArs > 0 ? (dayPnlArs / (movedArs - dayPnlArs)) * 100 : null,
     dayCoveragePct: totalArs > 0 ? (movedArs / totalArs) * 100 : 0,
     investedArs,
@@ -425,8 +480,9 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
     incomeUsd: sum(results, (r) => r.incomeUsd),
     feesArs: ledger.totalFeesArs + sum(assetLedger.lots, (l) => l.feesArs),
     feesUsd: ledger.totalFeesUsd + sum(assetLedger.lots, (l) => l.feesUsd),
-    withoutPrice: holdings.filter((h) => h.price === null && h.valueArs === 0).map((h) => h.symbol),
-    withoutCost: holdings.filter((h) => h.holdingClass !== "cash" && h.costArs === null).map((h) => h.symbol),
+    withoutPrice: holdings.filter((h) => h.price === null && !h.missingLiveFx).map((h) => h.symbol),
+    withoutFx: holdings.filter((h) => h.missingLiveFx === true).map((h) => h.symbol),
+    withoutCost: holdings.filter((h) => h.holdingClass !== "cash" && h.costArs === null && h.costUsd === null).map((h) => h.symbol),
     ledger: { ...ledger, oversoldTrades: [...ledger.oversoldTrades, ...assetLedger.oversold] },
   };
 }

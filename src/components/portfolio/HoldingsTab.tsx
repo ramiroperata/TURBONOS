@@ -79,17 +79,25 @@ function Amount({ value, currency, showSign = false }: { value: number; currency
   );
 }
 
-/** Sin precio de mercado: un bono va al valor teórico; el resto no suma. */
-const isUnpriced = (h: BookHolding) => h.price === null;
-const isOutOfTotal = (h: BookHolding) => h.price === null && h.valueArs === 0;
+/** Sin precio de mercado: ningún activo (ni bono ni ON) suma al total. */
+const isOutOfTotal = (h: BookHolding) => h.price === null;
+const missingArsByFx = (h: BookHolding) => h.currency === "USD" && h.missingLiveFx === true;
 
 function PriceCell({ h }: { h: BookHolding }) {
   if (h.holdingClass === "cash") return "—";
+  if (h.price === null && h.missingLiveFx) {
+    return (
+      <span className="text-[var(--signal-warn)]">
+        sin dato
+        <span className={SMALL}>falta tipo de cambio</span>
+      </span>
+    );
+  }
   if (h.price === null) {
     return (
       <span className="text-[var(--signal-warn)]">
         sin precio
-        <span className={SMALL}>{isOutOfTotal(h) ? "no suma al total" : "va al valor teórico"}</span>
+        <span className={SMALL}>no suma al total</span>
       </span>
     );
   }
@@ -197,51 +205,60 @@ export function HoldingsTab({
     );
   }
 
-  const inCurrency = (h: BookHolding) => (currency === "ARS" ? h.valueArs : h.valueUsd);
+  const inCurrency = (h: BookHolding): number | null => (currency === "ARS" ? (missingArsByFx(h) ? null : h.valueArs) : h.valueUsd);
   const sum = (list: readonly BookHolding[], pick: (h: BookHolding) => number | null) => list.reduce((s, h) => s + (pick(h) ?? 0), 0);
-  const measured = rows.filter((h) => h.pnlArs !== null);
+  const measured = rows.filter((h) => (currency === "ARS" ? h.pnlArs : h.pnlUsd) !== null);
   const totalPnl = sum(measured, (h) => (currency === "ARS" ? h.pnlArs : h.pnlUsd));
   const totalCost = sum(measured, (h) => (currency === "ARS" ? h.costArs : h.costUsd));
   const moved = rows.filter((h) => (currency === "ARS" ? h.dayPnlArs : h.dayPnlUsd) !== null);
   const dayPnl = sum(moved, (h) => (currency === "ARS" ? h.dayPnlArs : h.dayPnlUsd));
   const dayBase = sum(moved, inCurrency) - dayPnl;
   const outOfTotal = rows.filter(isOutOfTotal);
-  const theoretical = rows.filter((h) => isUnpriced(h) && !isOutOfTotal(h));
+  const missingTotalValue = rows.some((h) => (h.price !== null || h.missingLiveFx === true) && inCurrency(h) === null);
   const unknownSplits = history.panel ? withoutKnownSplits(rows, history.splits) : [];
-  const withoutCost = rows.filter((h) => h.holdingClass !== "cash" && h.costArs === null);
+  const withoutCost = rows.filter((h) => h.holdingClass !== "cash" && (currency === "ARS" ? h.costArs : h.costUsd) === null);
 
   const toggleSort = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, descending: !s.descending } : { key, descending: key !== "activo" }));
 
-  const cells = (h: BookHolding): Record<Exclude<SortKey, "activo">, ReactNode> => ({
-    cantidad: h.holdingClass === "cash" ? "—" : quantityText(h),
-    precio: <PriceCell h={h} />,
-    dia:
-      h.dayChangePct === null ? (
-        <span className="whitespace-nowrap">sin dato</span>
-      ) : h.holdingClass === "cash" ? (
-        "—"
+  const cells = (h: BookHolding): Record<Exclude<SortKey, "activo">, ReactNode> => {
+    const val = inCurrency(h);
+    return {
+      cantidad: h.holdingClass === "cash" ? "—" : quantityText(h),
+      precio: <PriceCell h={h} />,
+      dia:
+        h.dayChangePct === null ? (
+          <span className="whitespace-nowrap">sin dato</span>
+        ) : h.holdingClass === "cash" ? (
+          "—"
+        ) : (
+          <span className={signClass(h.dayChangePct, 0.005)}>{formatPct(h.dayChangePct, 2, true)}</span>
+        ),
+      valor: isOutOfTotal(h) && !h.missingLiveFx ? (
+        <span className="text-[var(--signal-warn)]">sin precio</span>
+      ) : val === null ? (
+        <span className="whitespace-nowrap text-[var(--signal-warn)]">sin dato</span>
       ) : (
-        <span className={signClass(h.dayChangePct, 0.005)}>{formatPct(h.dayChangePct, 2, true)}</span>
+        <Amount value={val} currency={currency} />
       ),
-    valor: isOutOfTotal(h) ? <span className="text-[var(--signal-warn)]">sin precio</span> : <Amount value={inCurrency(h)} currency={currency} />,
-    resultado: <ResultCell h={h} currency={currency} onEditCost={onEditCost} />,
-    resultadoDia: <DayPnl h={h} currency={currency} />,
-    peso: isOutOfTotal(h) ? "—" : formatPct(h.weightPct, 1),
-    tir: (
-      <>
-        {yieldText(h)}
-        {h.yieldPct !== null && h.yieldLabel && <span className={SMALL}>{YIELD_NAME[h.yieldLabel] ?? h.yieldLabel}</span>}
-      </>
-    ),
-    duration: h.modifiedDuration === null ? "—" : formatNumberAR(h.modifiedDuration, 2),
-  });
+      resultado: <ResultCell h={h} currency={currency} onEditCost={onEditCost} />,
+      resultadoDia: <DayPnl h={h} currency={currency} />,
+      peso: isOutOfTotal(h) || missingArsByFx(h) ? "—" : formatPct(h.weightPct, 1),
+      tir: (
+        <>
+          {yieldText(h)}
+          {h.yieldPct !== null && h.yieldLabel && <span className={SMALL}>{YIELD_NAME[h.yieldLabel] ?? h.yieldLabel}</span>}
+        </>
+      ),
+      duration: h.modifiedDuration === null ? "—" : formatNumberAR(h.modifiedDuration, 2),
+    };
+  };
 
   const totals: Record<Exclude<SortKey, "activo">, ReactNode> = {
     cantidad: null,
     precio: null,
     dia: moved.length > 0 && dayBase > 0 ? <span className={signClass(dayPnl, 0.5)}>{formatPct((dayPnl / dayBase) * 100, 2, true)}</span> : null,
-    valor: <Amount value={sum(rows, inCurrency)} currency={currency} />,
+    valor: missingTotalValue ? <span className="whitespace-nowrap text-[var(--signal-warn)]">sin dato</span> : <Amount value={sum(rows, inCurrency)} currency={currency} />,
     resultado:
       measured.length === 0 ? (
         "sin dato"
@@ -330,6 +347,22 @@ export function HoldingsTab({
       ...(h.modifiedDuration === null ? [] : [{ label: "Duration", value: cell.duration, className: "xl:hidden" }]),
       ...(h.maturityDate === null ? [] : [{ label: "Vencimiento o put", value: formatDateAR(h.maturityDate), className: "" }]),
       ...(h.firstBuyDate === null ? [] : [{ label: "Primera compra", value: formatDateAR(h.firstBuyDate), className: "" }]),
+      ...(h.price === null && (h.theoreticalValueArs != null || h.theoreticalValueUsd != null)
+        ? [
+            {
+              label: "Valor teórico (DCF, fuera del total)",
+              value:
+                currency === "ARS"
+                  ? h.theoreticalValueArs != null
+                    ? formatMoney(h.theoreticalValueArs, "ARS", false, 0)
+                    : "sin dato"
+                  : h.theoreticalValueUsd != null
+                    ? formatMoney(h.theoreticalValueUsd, "USD", false, 0)
+                    : "sin dato",
+              className: "",
+            },
+          ]
+        : []),
       ...(h.tradedArs === null ? [] : [{ label: "Operado en la rueda", value: formatMoney(h.tradedArs, "ARS", false, 0), className: "" }]),
     ];
     return (
@@ -510,7 +543,6 @@ export function HoldingsTab({
             {unknownSplits.length === 1 ? "tuvo" : "alguno tuvo"} un split después de tu compra, la cantidad no lo cuenta.
           </p>
         )}
-        {theoretical.length > 0 && <p>Sin precio de mercado, al valor teórico: {theoretical.map((h) => h.symbol).join(", ")}.</p>}
         <p>
           Bonos y ONs: precio cada 100 de valor nominal. La variación del día es en la moneda del precio; el resultado, en{" "}
           {currency === "ARS" ? "pesos" : "dólares, con cada compra al MEP de su día"}
