@@ -1,7 +1,11 @@
 import type { CreditIssuer } from "@/engine/issuerCredit";
 
 /**
- * Emisores con ficha crediticia. `name` es el mismo nombre que usa corporate_bonds_catalog.json.
+ * Registro de empresas por CUIT, uno solo para ONs y acciones: acá están la moneda funcional y el cierre de
+ * ejercicio. `CREDIT_ISSUERS` son los que tienen ficha crediticia y `EQUITY_ONLY_ISSUERS`, los que solo cotizan
+ * como acción. La especie y el valor nominal de cada acción están en data/equity/universe.json.
+ *
+ * `name` es el mismo nombre que usa corporate_bonds_catalog.json.
  * CUIT: listado de sociedades emisoras de la CNV.
  *
  * `inflationAdjusted` dice si los balances están en moneda de cierre (NIC 29). Los demás tienen el dólar
@@ -77,6 +81,7 @@ export const CREDIT_ISSUERS: readonly CreditIssuer[] = [
     cuit: "33515950899",
     fiscalYearEndMonth: 12,
     inflationAdjusted: false,
+    cedear: "VIST",
     note: "Los datos son de Vista Energy Argentina S.A.U., la empresa que emite las ONs, y no del grupo que cotiza en Nueva York.",
   },
   {
@@ -90,3 +95,22 @@ export const CREDIT_ISSUERS: readonly CreditIssuer[] = [
   { name: "YPF", sector: "Energía", cuit: "30546689979", fiscalYearEndMonth: 12, inflationAdjusted: false },
   { name: "YPF Luz", sector: "Energía", cuit: "30714128309", fiscalYearEndMonth: 12, inflationAdjusted: false },
 ];
+
+/** Empresas que cotizan como acción y no tienen ONs en el catálogo. */
+export const EQUITY_ONLY_ISSUERS: readonly CreditIssuer[] = [
+  { name: "Aluar", sector: "Materiales", cuit: "30522780606", fiscalYearEndMonth: 6, inflationAdjusted: true },
+  { name: "Banco de Valores", sector: "Bancos", cuit: "30576124275", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true },
+  { name: "BBVA Argentina", sector: "Bancos", cuit: "30500003193", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true },
+  { name: "BYMA", sector: "Mercados", cuit: "30715471953", fiscalYearEndMonth: 12, inflationAdjusted: true },
+  { name: "Ecogas", sector: "Utilities", cuit: "30658275522", fiscalYearEndMonth: 12, inflationAdjusted: true },
+  { name: "Grupo Financiero Galicia", sector: "Bancos", cuit: "30704962807", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true },
+  { name: "Grupo Supervielle", sector: "Bancos", cuit: "30617442937", fiscalYearEndMonth: 12, inflationAdjusted: true, isBank: true },
+  { name: "Metrogas", sector: "Utilities", cuit: "30657863676", fiscalYearEndMonth: 12, inflationAdjusted: true },
+  { name: "Sociedad Comercial del Plata", sector: "Holding", cuit: "33526316989", fiscalYearEndMonth: 12, inflationAdjusted: true },
+  // Moneda funcional dólar: nota 19 del balance al 30/9/2026.
+  { name: "Ternium Argentina", sector: "Materiales", cuit: "30516888241", fiscalYearEndMonth: 12, inflationAdjusted: false },
+  { name: "Transener", sector: "Utilities", cuit: "30663148776", fiscalYearEndMonth: 12, inflationAdjusted: true },
+  { name: "Transportadora de Gas del Norte", sector: "Utilities", cuit: "30657863056", fiscalYearEndMonth: 12, inflationAdjusted: true },
+];
+
+export const COMPANIES: readonly CreditIssuer[] = [...CREDIT_ISSUERS, ...EQUITY_ONLY_ISSUERS];

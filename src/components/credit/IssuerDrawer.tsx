@@ -12,9 +12,10 @@ import {
   type IssuerCredit,
 } from "@/engine/issuerCredit";
 import { usdYieldLabel } from "@/engine/yieldDisplay";
+import { paperOfIssuer } from "@/lib/equity/companies";
 import { formatDateAR, formatMonthLabel, formatNumberAR, formatPct } from "@/lib/format";
+import type { EquityList } from "@/types/equity";
 import type { CorporateBondRow, UsdYieldConvention } from "@/types/turbonos";
-import { ThinBalanceCard } from "./ThinBalanceCard";
 import {
   CREDIT_METADATA,
   INDICATORS,
@@ -30,6 +31,8 @@ interface IssuerDrawerProps {
   corporateRows: CorporateBondRow[];
   usdYieldConvention: UsdYieldConvention;
   onSelectBond: (ticker: string) => void;
+  /** Va a la ficha de su acción, si cotiza en Buenos Aires. */
+  onOpenPaper: (paper: { list: EquityList; symbol: string }) => void;
   onClose: () => void;
 }
 
@@ -96,7 +99,7 @@ function EvolutionChart({ credit, field, reference }: { credit: IssuerCredit; fi
 }
 
 /** Ficha crediticia de un emisor: indicadores, evolución, sus ONs y cada balance. */
-export function IssuerDrawer({ issuerName, corporateRows, usdYieldConvention, onSelectBond, onClose }: IssuerDrawerProps) {
+export function IssuerDrawer({ issuerName, corporateRows, usdYieldConvention, onSelectBond, onOpenPaper, onClose }: IssuerDrawerProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -109,6 +112,7 @@ export function IssuerDrawer({ issuerName, corporateRows, usdYieldConvention, on
   if (!credit) return null;
   const { issuer, points, latest } = credit;
   const before = pointYearBefore(credit);
+  const paper = paperOfIssuer(issuer.name);
   const bonds = corporateRows.filter((r) => r.item.issuer === issuer.name);
   const missing = missingCloses(points);
   const gap = ebitdaGapReason(credit);
@@ -119,7 +123,8 @@ export function IssuerDrawer({ issuerName, corporateRows, usdYieldConvention, on
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={`Ficha del emisor ${issuer.name}`}>
-      <div className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[1px]" onClick={onClose} />
+      {/* Sin desenfoque: el navegador lo recalcula en cada cuadro y traba el desplazamiento. */}
+      <div className="fixed inset-0 bg-[var(--overlay-scrim)]" onClick={onClose} />
       <aside
         id="issuer-drawer"
         className="relative z-10 flex h-full w-full max-w-3xl flex-col border-l border-[var(--border-hairline)] bg-[var(--surface-subtle)] shadow-2xl"
@@ -132,6 +137,15 @@ export function IssuerDrawer({ issuerName, corporateRows, usdYieldConvention, on
               {latest &&
                 ` · Balance ${latest.filing.basis === "CONSOLIDADO" ? "consolidado" : "individual"} al ${formatDateAR(latest.closeISO)}, presentado el ${formatDateAR(latest.filing.filedISO)}`}
             </p>
+            {paper && (
+              <button
+                type="button"
+                onClick={() => onOpenPaper(paper)}
+                className="mt-1.5 cursor-pointer text-xs font-semibold text-[var(--brand-accent)] hover:underline"
+              >
+                Ver {paper.list === "stocks" ? "la acción" : "el CEDEAR"}, {paper.symbol}
+              </button>
+            )}
           </div>
           <button
             type="button"
@@ -185,8 +199,6 @@ export function IssuerDrawer({ issuerName, corporateRows, usdYieldConvention, on
               </table>
             </div>
           </section>
-
-          <ThinBalanceCard credit={credit} />
 
           {!issuer.isBank && (
             <section className={`${CARD} p-4`}>

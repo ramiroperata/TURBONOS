@@ -1,6 +1,7 @@
 import { computeCallScenarios, DEFAULT_CALL_NOTICE_BDAYS, MIN_DAYS_TO_ANNUALIZE } from "@/engine/yieldToWorstEngine";
 import { formatDateAR, formatPct } from "@/lib/format";
 import type { CorporateBondItem, CorporateBondRow, UsdYieldConvention, YieldToWorst } from "@/types/turbonos";
+import { SourceLink } from "./SourceLink";
 
 const signed = (pct: number) => `${pct > 0 ? "+" : ""}${formatPct(pct, 2)}`;
 
@@ -81,7 +82,7 @@ export function CallScenariosCard({
         </p>
       ) : callTerms.steps.length === 0 ? (
         <p className="px-4 pb-4 text-[var(--ink-secondary)]">
-          El emisor no puede rescatarla a su opción antes del vencimiento; solo si cambian los impuestos. Fuente: {callTerms.source}.
+          El emisor no puede rescatarla a su opción antes del vencimiento; solo si cambian los impuestos. Fuente: <SourceLink name={callTerms.source} url={callTerms.sourceUrl} />.
         </p>
       ) : (
         <>
@@ -117,9 +118,10 @@ export function CallScenariosCard({
           <p className="px-4 py-3 text-[0.6875rem] text-[var(--ink-muted)]">
             Precio en % del capital, más el interés corrido.
             {callTerms.makeWholeBeforeFirst &&
+              settlementDate < callTerms.steps[0].from &&
               ` Antes del ${formatDateAR(callTerms.steps[0].from)} solo puede rescatarla compensando al tenedor.`}
-            {callTerms.minNoticeBdays === undefined && ` Preaviso supuesto: ${DEFAULT_CALL_NOTICE_BDAYS} días hábiles.`}{" "}
-            Fuente: {callTerms.source}.
+            {callTerms.minNoticeBdays === undefined && callTerms.minNoticeDays === undefined && ` Preaviso supuesto: ${DEFAULT_CALL_NOTICE_BDAYS} días hábiles.`}{" "}
+            Fuente: <SourceLink name={callTerms.source} url={callTerms.sourceUrl} />.
           </p>
         </>
       )}

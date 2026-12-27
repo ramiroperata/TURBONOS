@@ -42,6 +42,7 @@ import {
 } from "@/lib/format";
 import { isMidFromLast } from "@/lib/quoteMid";
 import { BondTypeBadge, SourceBadge } from "./Badges";
+import { AfterPaint } from "./AfterPaint";
 import { BondCalculatorPanel } from "./BondCalculatorPanel";
 import { CouponCutBadge, CouponCutCard } from "./CouponCut";
 import { BondOverridesAndFlows } from "./BondOverridesAndFlows";
@@ -150,9 +151,9 @@ export function BondDetailDrawer({
       aria-modal="true"
       aria-label={`Detalle y calculadora de ${valuation.quoteTicker}`}
     >
-      {/* Backdrop */}
+      {/* Sin desenfoque: el navegador lo recalcula en cada cuadro y traba el desplazamiento. */}
       <div
-        className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[1px] transition-opacity"
+        className="fixed inset-0 bg-[var(--overlay-scrim)] transition-opacity"
         onClick={onClose}
       />
 
@@ -554,25 +555,27 @@ export function BondDetailDrawer({
           <CouponCutCard valuation={valuation} />
 
           {activeTab === "calc" ? (
-            <BondCalculatorPanel
-              valuation={valuation}
-              catalog={catalog}
-              rem={rem}
-              globalScenario={globalScenario}
-              tickerOverride={tickerOverride}
-              quotes={quotes}
-              liveFx={liveFx}
-              usdPriceBasis={usdPriceBasis}
-              usdYieldConvention={usdYieldConvention}
-              onChangeUsdYieldConvention={onChangeUsdYieldConvention}
-              arsYieldMetric={arsYieldMetric}
-              onChangeArsYieldMetric={onChangeArsYieldMetric}
-              spreadVsCurveBps={spreadVsCurveBps}
-              bondHistoryStats={bondHistoryStats}
-              bondHistorySeries={bondHistorySeries}
-              layout="drawer"
-              onSelectBond={onSelectBond}
-            />
+            <AfterPaint key={bond.ticker} fallback={<div className="min-h-[145rem] sm:min-h-[95rem]" />}>
+              <BondCalculatorPanel
+                valuation={valuation}
+                catalog={catalog}
+                rem={rem}
+                globalScenario={globalScenario}
+                tickerOverride={tickerOverride}
+                quotes={quotes}
+                liveFx={liveFx}
+                usdPriceBasis={usdPriceBasis}
+                usdYieldConvention={usdYieldConvention}
+                onChangeUsdYieldConvention={onChangeUsdYieldConvention}
+                arsYieldMetric={arsYieldMetric}
+                onChangeArsYieldMetric={onChangeArsYieldMetric}
+                spreadVsCurveBps={spreadVsCurveBps}
+                bondHistoryStats={bondHistoryStats}
+                bondHistorySeries={bondHistorySeries}
+                layout="drawer"
+                onSelectBond={onSelectBond}
+              />
+            </AfterPaint>
           ) : (
             <BondOverridesAndFlows
               valuation={valuation}

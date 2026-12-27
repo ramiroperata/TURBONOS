@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
+  CandlestickChart,
   Compass,
   Landmark,
   LayoutPanelLeft,
@@ -11,11 +12,13 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { EQUITY_SECTIONS, type EquityPlace } from "@/components/equity/equityLocation";
 import { MACRO_SECTIONS, seriesRowId } from "@/components/macro/sections";
 import type { SovereignSubTab } from "@/components/FamilyMonitorView";
 import { MACRO_CATALOG } from "@/data/macro/catalog";
 import { atPutHorizon } from "@/engine/putHorizon";
 import { displayYieldForBond } from "@/engine/yieldDisplay";
+import { equitySearchItems } from "@/lib/equity/search";
 import type { ArsYieldMetric, BondValuation, FamilyKey, UsdYieldConvention } from "@/types/turbonos";
 import type { UiLayout } from "@/lib/storage";
 import { formatMoney, formatPct } from "@/lib/format";
@@ -23,7 +26,7 @@ import { searchPalette } from "@/lib/paletteSearch";
 
 export interface CommandPaletteAction {
   id: string;
-  group: "Bonos" | "Renta fija" | "Macro" | "Estrategias" | "Vistas" | "Estudio Visual";
+  group: "Bonos" | "Renta fija" | "Acciones" | "CEDEARs" | "Macro" | "Estrategias" | "Vistas" | "Estudio Visual";
   label: string;
   subtitle?: string;
   meta?: string;
@@ -40,7 +43,9 @@ interface CommandPaletteProps {
   onSelectBond: (ticker: string) => void;
   onNavigateMonitor: (family: "ALL" | FamilyKey, sovSection?: SovereignSubTab) => void;
   onNavigateStrategy: (subTab: string) => void;
-  onNavigateWorkspace: (view: "CALENDAR" | "VOLUME" | "INSIDERS" | "PORTFOLIO") => void;
+  onNavigateWorkspace: (view: "CALENDAR" | "VOLUME" | "PORTFOLIO") => void;
+  /** Abre Acciones en una sección o en la ficha de un papel. */
+  onNavigateEquity: (place: EquityPlace) => void;
   /** Abre Macro en una tarjeta o una serie. */
   onNavigateMacro: (targetId: string) => void;
   onChangeLayout: (layout: UiLayout) => void;
@@ -85,6 +90,7 @@ export function CommandPalette({
   onNavigateMonitor,
   onNavigateStrategy,
   onNavigateWorkspace,
+  onNavigateEquity,
   onNavigateMacro,
   onChangeLayout,
 }: CommandPaletteProps) {
@@ -102,6 +108,7 @@ export function CommandPalette({
 
   const allActions = useMemo<CommandPaletteAction[]>(() => {
     const actions: CommandPaletteAction[] = [];
+    if (!isOpen) return actions;
 
     for (const v of valuations) {
       const rated = atPutHorizon(v);
@@ -136,6 +143,27 @@ export function CommandPalette({
       keywords: "renta fija monitoreo heatmap tir objetivo escenarios sensibilidad bonares globales",
       onSelect: () => onNavigateMonitor("SOBERANOS", "heatmap"),
     });
+
+    for (const s of EQUITY_SECTIONS) {
+      actions.push({
+        id: `equity-${s.id}`,
+        group: "Acciones",
+        label: s.id === "panel" ? "Panel de acciones" : s.label,
+        subtitle: s.desc,
+        keywords: s.id === "insiders" ? "acciones form 4 sec adr directores ejecutivos accionistas" : "acciones merval lider general adr ccl etf",
+        onSelect: () => onNavigateEquity({ section: s.id, symbol: null }),
+      });
+    }
+    for (const p of equitySearchItems()) {
+      actions.push({
+        id: `papel-${p.symbol}`,
+        group: p.section === "panel" ? "Acciones" : "CEDEARs",
+        label: p.symbol,
+        subtitle: p.name,
+        keywords: p.keywords,
+        onSelect: () => onNavigateEquity({ section: p.section, symbol: p.symbol }),
+      });
+    }
 
     for (const m of MACRO_SECTIONS) {
       actions.push({
@@ -188,14 +216,6 @@ export function CommandPalette({
         onSelect: () => onNavigateWorkspace("VOLUME"),
       },
       {
-        id: "ws-insiders",
-        group: "Vistas",
-        label: "Insiders",
-        subtitle: "Compras y ventas de directores y ejecutivos de empresas argentinas",
-        keywords: "insiders form 4 sec acciones adr directores ejecutivos accionistas",
-        onSelect: () => onNavigateWorkspace("INSIDERS"),
-      },
-      {
         id: "ws-portfolio",
         group: "Vistas",
         label: "Mi Cartera",
@@ -226,6 +246,7 @@ export function CommandPalette({
 
     return actions;
   }, [
+    isOpen,
     usdYieldConvention,
     arsYieldMetric,
     valuations,
@@ -233,15 +254,18 @@ export function CommandPalette({
     onNavigateMonitor,
     onNavigateStrategy,
     onNavigateWorkspace,
+    onNavigateEquity,
     onNavigateMacro,
     onChangeLayout,
   ]);
   const bondCount = allActions.filter((a) => a.group === "Bonos").length;
+  const paperCount = allActions.filter((a) => a.id.startsWith("papel-")).length;
 
   const filtered = useMemo(() => {
     if (!query.trim()) {
       return [
         ...allActions.filter((a) => a.group === "Renta fija").slice(0, 4),
+        ...allActions.filter((a) => a.group === "Acciones").slice(0, 3),
         ...allActions.filter((a) => a.group === "Macro").slice(0, 3),
         ...allActions.filter((a) => a.group === "Estrategias").slice(0, 4),
         ...allActions.filter((a) => a.group === "Bonos").slice(0, 6),
@@ -288,6 +312,7 @@ export function CommandPalette({
   const groupIcon = (group: CommandPaletteAction["group"]) => {
     if (group === "Estudio Visual") return <Palette className="h-3.5 w-3.5" />;
     if (group === "Vistas") return <LayoutPanelLeft className="h-3.5 w-3.5" />;
+    if (group === "Acciones" || group === "CEDEARs") return <CandlestickChart className="h-3.5 w-3.5" />;
     if (group === "Macro") return <Landmark className="h-3.5 w-3.5" />;
     if (group === "Estrategias") return <Sparkles className="h-3.5 w-3.5" />;
     if (group === "Renta fija") return <Compass className="h-3.5 w-3.5" />;
@@ -320,7 +345,7 @@ export function CommandPalette({
               setQuery(e.target.value);
               setActiveIndex(0);
             }}
-            placeholder="Buscar bono (AL30, TZX27…), vista, estrategia o tema…"
+            placeholder="Buscar bono, acción o CEDEAR (AL30, GGAL, AAPL…), vista o tema…"
             className="flex-1 bg-transparent text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
           />
           <button
@@ -404,7 +429,7 @@ export function CommandPalette({
             <span>esc cerrar</span>
           </div>
           <span>
-            {bondCount} bonos · {allActions.length - bondCount} vistas, series y comandos
+            {bondCount} bonos · {paperCount} acciones y CEDEARs · {allActions.length - bondCount - paperCount} vistas, series y comandos
           </span>
         </div>
       </div>

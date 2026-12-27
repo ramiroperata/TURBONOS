@@ -1,11 +1,10 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect } from "react";
 import { X } from "lucide-react";
 import { getSpeciesQuoteTicker } from "@/engine/bondCalculator";
 import { corporateSpeciesTicker, pricedCorporateSpecies } from "@/engine/corporatePrice";
-import { computeFlowRecordDates, resolveRecordDateLag } from "@/engine/couponCutEngine";
+import { computeFlowRecordDates, resolveRecordDateLag, type RecordDateLag } from "@/engine/couponCutEngine";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { DOLLAR_NAME, usdYieldLabel } from "@/engine/yieldDisplay";
 import { getSettlementDateTPlus1 } from "@/engine/dcfEngine";
@@ -23,13 +22,14 @@ import type {
   UsdYieldConvention,
   UstCurve,
 } from "@/types/turbonos";
+import { AfterPaint } from "./AfterPaint";
 import { BondCalculatorPanel } from "./BondCalculatorPanel";
 import { CorporatePurchaseCard } from "./CorporatePurchase";
 import { CouponCutBadge, CouponCutCard } from "./CouponCut";
+import { LazyIssuerCreditCard } from "./credit/LazyIssuerCreditCard";
+import { SourceLink } from "./SourceLink";
 import { UstCurveNote } from "./UstCurveNote";
 import { CallScenariosCard } from "./YieldToWorst";
-
-const IssuerCreditCard = dynamic(() => import("./credit/IssuerCreditCard").then((m) => m.IssuerCreditCard), { ssr: false });
 
 interface CorporateBondDrawerProps {
   row: CorporateBondRow;
@@ -55,6 +55,12 @@ interface CorporateBondDrawerProps {
 }
 
 const formatBps = (bps: number | null) => (bps === null ? "—" : `${bps > 0 ? "+" : ""}${formatNumberAR(bps, 0)} pb`);
+
+/** Cuándo hay que tener la ON para cobrar el pago, según el plazo de registro. */
+function recordLagText({ kind, days }: RecordDateLag): string {
+  if (days === 1) return kind === "calendar" ? "el día anterior al pago, sea o no hábil" : "el día hábil anterior al pago";
+  return `${days} días ${kind === "calendar" ? "corridos" : "hábiles"} antes del pago`;
+}
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -101,6 +107,7 @@ export function CorporateBondDrawer({
   const { item } = row;
   const { bond, technicalValue } = valuation;
   const lag = resolveRecordDateLag(bond);
+  const recordSource = item.recordDateSource;
   const tir = usdYieldConvention === "sa" ? row.impliedTirSaPct : row.impliedTirTeaPct;
 
   const flows = bond.cashflows.map((cf) => {
@@ -130,7 +137,8 @@ export function CorporateBondDrawer({
       aria-modal="true"
       aria-label={`Detalle de la ON ${row.displayTicker}`}
     >
-      <div className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[1px]" onClick={onClose} />
+      {/* Sin desenfoque: el navegador lo recalcula en cada cuadro y traba el desplazamiento. */}
+      <div className="fixed inset-0 bg-[var(--overlay-scrim)]" onClick={onClose} />
 
       <aside
         id="corporate-bond-drawer"
@@ -203,7 +211,7 @@ export function CorporateBondDrawer({
             <UstCurveNote ust={ust} className="mt-3" />
           </section>
 
-          <IssuerCreditCard issuerName={item.issuer} onOpen={() => onOpenIssuer(item.issuer)} />
+          <LazyIssuerCreditCard issuerName={item.issuer} onOpen={() => onOpenIssuer(item.issuer)} />
 
           <CorporatePurchaseCard
             item={item}
@@ -238,9 +246,17 @@ export function CorporateBondDrawer({
               data-testid="corporate-record-date-note"
               className={`mt-3 text-[0.6875rem] ${lag.isDefault ? "text-[var(--signal-warn)]" : "text-[var(--ink-secondary)]"}`}
             >
-              {lag.isDefault
-                ? "Fecha de registro sin verificar en el prospecto: se usa el día hábil anterior al pago."
-                : "Fecha de registro según el prospecto de la emisión."}
+              {recordSource?.conflict
+                ? `Fecha de registro sin verificar: ${recordSource.conflict}. Se usa el día hábil anterior al pago.`
+                : lag.isDefault
+                  ? "Fecha de registro sin verificar en el prospecto: se usa el día hábil anterior al pago."
+                  : `Para cobrar hay que tenerla ${recordLagText(lag)}.`}
+              {recordSource && (
+                <>
+                  {" Fuente: "}
+                  <SourceLink name={recordSource.label} url={recordSource.url} />.
+                </>
+              )}
             </p>
             {item.scheduleSource && (
               <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]">Cronograma: {item.scheduleSource}.</p>
@@ -250,32 +266,34 @@ export function CorporateBondDrawer({
           <CouponCutCard valuation={valuation} />
 
           {pricedSpecies.length > 0 ? (
-            <BondCalculatorPanel
-              valuation={valuation}
-              catalog={catalog}
-              rem={rem}
-              globalScenario={globalScenario}
-              tickerOverride={undefined}
-              quotes={quotes}
-              liveFx={liveFx}
-              usdPriceBasis={usdPriceBasis}
-              usdYieldConvention={usdYieldConvention}
-              onChangeUsdYieldConvention={onChangeUsdYieldConvention}
-              layout="drawer"
-              pricedSpecies={pricedSpecies}
-              onSelectBond={onSelectBond}
-              diagnosticCard={
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
-                  <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                    Spread de crédito
+            <AfterPaint key={bond.ticker} fallback={<div className="min-h-[145rem] sm:min-h-[95rem]" />}>
+              <BondCalculatorPanel
+                valuation={valuation}
+                catalog={catalog}
+                rem={rem}
+                globalScenario={globalScenario}
+                tickerOverride={undefined}
+                quotes={quotes}
+                liveFx={liveFx}
+                usdPriceBasis={usdPriceBasis}
+                usdYieldConvention={usdYieldConvention}
+                onChangeUsdYieldConvention={onChangeUsdYieldConvention}
+                layout="drawer"
+                pricedSpecies={pricedSpecies}
+                onSelectBond={onSelectBond}
+                diagnosticCard={
+                  <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
+                    <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                      Spread de crédito
+                    </div>
+                    <dl className="mt-1.5 grid grid-cols-2 gap-2">
+                      <Stat label="vs UST" value={formatBps(row.spreadOverUstBps)} />
+                      <Stat label="vs soberana NY" value={formatBps(row.spreadVsSovereignNyBps)} />
+                    </dl>
                   </div>
-                  <dl className="mt-1.5 grid grid-cols-2 gap-2">
-                    <Stat label="vs UST" value={formatBps(row.spreadOverUstBps)} />
-                    <Stat label="vs soberana NY" value={formatBps(row.spreadVsSovereignNyBps)} />
-                  </dl>
-                </div>
-              }
-            />
+                }
+              />
+            </AfterPaint>
           ) : (
             <p className="rounded-xl border border-dashed border-[var(--border-hairline)] p-4 text-xs text-[var(--ink-muted)]">
               Sin precio en ninguna especie: la calculadora se habilita cuando haya uno.

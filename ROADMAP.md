@@ -17,7 +17,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
    - **`Renta fija`** (sub-tabs por familia: `Todos | Soberanos | BOPREAL | Provinciales | LECAP y BONCAP | TAMAR | Duales | CER | Dólar Linked`) — layout limpio de doble panel: **Curva a la izquierda + Tabla nativa a la derecha** + titular automático de 1 línea (*Editorial Analytics*) arriba de cada módulo.
    - **`Estrategias`** — Arbitrajes cross-curva (*Inflación Breakeven*, *Devaluación Implícita*, *Carry Trade en USD MEP*, *Simulador de Switch*).
    - **`Operado`** — Volumen por familia (`Dónde estuvo la plata`), separando explícitamente `AL30` como vehículo cambiario.
-   - **`Insiders`** — Compras y ventas de directores, ejecutivos y grandes accionistas de empresas argentinas con ADR o acción en EE.UU. (Form 4 de la SEC).
+   - **`Acciones`** — Panel líder y general, CEDEARs, dólar implícito por ADR y la sección `Insiders`: compras y ventas de directores, ejecutivos y grandes accionistas de empresas argentinas con ADR o acción en EE.UU. (Form 4 de la SEC).
 3. **Panel Macro Colapsable (Capa 2 Global):** modo rápido (`Manual / REM` + presets de mesa) y modo expandido (grilla 12m + LP + selector de curva de descuento).
 4. **Vista / Drawer de Detalle de Bono (Capa 3 + Calculadora):** profundidad completa por especie sin ensuciar la tabla principal.
 
@@ -129,7 +129,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 - **6.1. Ingesta diaria y analítica histórica:** sparklines reales, histórico `1M | 3M | 6M | 1A` (`TIR/TEM` y `Contra su curva`), percentil 1A, VaR 95% vs `GGAL` y volumen relativo `× normal` (vs 20 ruedas).
 - **6.2. Módulo `Última licitación` del Tesoro:** adjudicado, *rollover %*, *bid-to-cover*, mix por ajuste y corte `contra el mercado` en `pb`.
 - **6.3. Expansión de universo:** Caución bursátil (1d/7d/30d), Riesgo País (EMBI) + curva UST (Spread sobre UST), ONs corporativas (`/live/arg_corp`) y futuros A3 / Matba-ROFEX (sintético vs Dollar-Linked).
-- **6.3.b. Análisis crediticio de emisores (en curso):** hecha la ficha del emisor con los balances de la CNV. Medidas las falsas alarmas de las señales de liquidez: ninguna alcanza para una alerta, y la de caja y patrimonio juntos va en la ficha como dato. Falta cruzarlas con los precios y el perfil de vencimientos.
+- **6.3.b. Análisis crediticio de emisores (en curso):** hecha la ficha del emisor con los balances de la CNV. Medidas las falsas alarmas de las señales de liquidez: ninguna alcanza para una alerta, y la de caja y patrimonio juntos se sacó de la ficha. Falta cruzarlas con los precios y el perfil de vencimientos.
 - **6.3.c. Rendimiento de compra de ONs:** hecho. TIR y peor TIR a la punta vendedora con comisión, en MEP y en cable, en la tabla y en el detalle.
 - **6.3.d. Apartado de ONs, correcciones de la auditoría:** hecho. Precio único, MEP y cable sin mezclar, apertura en MEP con el canje explicado, vencimiento, filtros, orden por columna y marcas en las tasas fuera de lo común.
 - **6.3.e. Indicadores de la ON y de su emisor en la tabla:** hecho. Valor técnico, paridad, current yield, EBITDA, deuda neta, deuda neta / EBITDA, EBITDA / costos financieros y endeudamiento.
@@ -159,6 +159,18 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 
 ---
 
+## Fase 9 — Renta variable
+
+**Objetivo:** Acciones y CEDEARs con la misma vara que los bonos, y la empresa completa en un solo lugar: acción, ADR, ONs y balance.
+
+- **9.0. Guardar datos (hecha, falta verla en rueda):** captura diaria de puntas, volumen y especies D y C, horario hasta las 18 y archivos comunes con fuente. Falta completar la clase listada, la fuente de los ratios de ADR y el valor nominal de las que no tienen balance cargado.
+- **9.1. Panel (hecha, falta verla en rueda):** líder, general y CEDEARs con la misma tabla, retornos en pesos, MEP, CCL y reales, volumen contra lo normal, CCL por ADR y ficha básica de cada papel. Falta la prima de los CEDEARs, que depende de los ratios de la 9.3.
+- **9.2. Ficha integrada (hecha):** cada acción muestra su valor de mercado y su valor empresa, los múltiplos con su cuenta, los resultados de 12 meses, la mora si es un banco, la deuda con la TIR de sus ONs, lo que presentó en la CNV y los insiders, y se va y se vuelve entre la acción y su emisor. Los balances son de 23 empresas, cotejados contra el PDF; las novedades, de 71 acciones. Falta qué se movió primero, si la acción en CCL o el spread de sus ONs: la base guarda precios de ONs desde el 23/12/2026 y hacen falta unos meses. También la tabla para comparar los múltiplos de las 23, y el monto y la fecha de cada dividendo, que hoy solo están en el documento.
+- **9.3. CEDEARs completos:** ratios con historia y fuente, prima, pesos contra D y C, y fundamentales de la SEC.
+- **9.4. Puente con renta fija:** contra Lecap y soberanos, sensibilidad al riesgo país y dividendos.
+
+---
+
 ## Resumen ejecutivo
 
 | Fase | Foco | Qué entrega al usuario | Infraestructura |
@@ -171,3 +183,4 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 | **Fase 6** | Históricos + Licitaciones + Cartera + ONs/ROFEX | `Contra su curva` 1M–1A, Percentil 1A, VaR 95%, `× normal`, Licitaciones, Caución/EMBI/UST, ONs, ROFEX y `pyRofex` | Cron + DB/KV |
 | **Fase 7** | Monitor macro | Monitoreo general, bandas, reservas, liquidez, inflación, balanza comercial, próximos datos y sorpresas; reservas netas y supernetas, tasa real y doce indicadores más; después efecto en la cartera y alertas | Cron + DB/KV + GitHub Actions |
 | **Fase 8** | Calendario financiero | Ruedas, liquidación, licitaciones, datos, pagos y derivados, con fuente y cambios de fecha | Cron + DB/KV |
+| **Fase 9** | Renta variable | Acciones y CEDEARs: captura diaria, panel, ficha de empresa, ratios y puente con renta fija | Cron + DB/KV |

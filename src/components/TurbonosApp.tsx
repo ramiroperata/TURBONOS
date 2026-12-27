@@ -9,11 +9,11 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import dynamic from "next/dynamic";
 import {
   Activity,
   BarChart3,
   CalendarDays,
+  CandlestickChart,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -23,7 +23,6 @@ import {
   RefreshCw,
   Search,
   Settings2,
-  UserCheck,
   Wallet,
 } from "lucide-react";
 import type {
@@ -58,11 +57,14 @@ import type {
   ArsYieldMetric,
   UsdYieldConvention,
 } from "@/types/turbonos";
+import type { EquityList } from "@/types/equity";
 import { getMacroSeriesDef, type MacroSeriesId } from "@/data/macro/catalog";
 import { readCaucion } from "@/engine/macro/caucionQuote";
 import { assessFreshness } from "@/engine/macro/freshness";
 import type { MacroPoint } from "@/types/macro";
 import { mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
+import { createDetailSelection } from "@/lib/detailSelection";
+import { onDemand } from "@/lib/onDemand";
 import { usePolledJson } from "@/lib/usePolledJson";
 import { useScenarioPipeline } from "@/lib/useScenarioPipeline";
 import { getLatestSessionISO, getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
@@ -81,6 +83,7 @@ import {
 } from "@/engine/dcfEngine";
 import { withAppValuationToday } from "@/engine/historyEngine";
 import {
+  bondCclReferences,
   computeCrossCurveAnalytics,
   computeLiveFxSnapshot,
 } from "@/engine/analyticsEngine";
@@ -146,29 +149,37 @@ import { formatTimeAR } from "@/lib/format";
 import { CopyCatalogTemplateButton } from "./CopyCatalogTemplateButton";
 import { GlobalScenarioPanel } from "./GlobalScenarioPanel";
 import { ValuationTable } from "./ValuationTable";
-import { BondDetailDrawer } from "./BondDetailDrawer";
-import { CorporateBondDrawer } from "./CorporateBondDrawer";
+import { DetailDrawers } from "./DetailDrawers";
 import { UpsideComparisonChart } from "./Charts";
 import { DailyHeatmapPanel, MarketPulseBar } from "./MarketPulseBar";
 import { FamilyMonitorView, type SovereignSubTab } from "./FamilyMonitorView";
-import { StrategiesView, type StrategyTab } from "./StrategiesView";
+import type { StrategyTab } from "./StrategiesView";
 import type { BondMarket, MacroPlace } from "./macro/MacroView";
 import type { MacroPortfolio } from "./macro/BondImpactTopic";
 import { DESK_SECTION, topicOf, type MacroTopicId } from "./macro/sections";
 import { SHOCK_PARAM } from "./macro/shockLocation";
 import { clearCalendarParams } from "./calendar/calendarUrl";
+import {
+  EQUITY_SECTIONS,
+  clearEquityParams,
+  leaveSymbol,
+  pushSymbol,
+  readEquityPlace,
+  redirectInsiders,
+  writeEquityPlace,
+  type EquityPlace,
+  type EquitySection,
+} from "./equity/equityLocation";
+import type { CompanyBonds } from "./equity/company/companyParts";
 import { clearDeskParams, isDeskUrl, leaveDesk, pushDesk } from "./macro/deskLocation";
 import { leaveTopic, pushTopic, topicFromUrl } from "./macro/topicLocation";
 import { MacroSkeleton } from "./macro/MacroSkeleton";
 import type { PrimaryAuctionContext } from "@/engine/primaryAuctionEngine";
-import { VolumeView } from "./VolumeView";
-import { PortfolioView } from "./PortfolioView";
 import { AlertsDrawer } from "./AlertsDrawer";
 import { SettlementChip } from "./SettlementChip";
 import type { AlertMarketMetrics } from "@/engine/alertsEngine";
-import { CommandPalette } from "./CommandPalette";
-import { SettingsModal } from "./SettingsModal";
 import { ChartHeroPanels } from "./ChartHeroPanels";
+import { lazyView } from "./lazyView";
 import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
 import { computeZSpreads, estimateCountryRisk, projectCountryRisk } from "@/engine/curveAnalyticsEngine";
 import {
@@ -177,15 +188,28 @@ import {
   type CurveFamilyKey,
 } from "@/engine/curveSimulator";
 
-/** Se baja recién al abrir la vista: la portada no carga código que no usa. */
-const MacroView = dynamic(() => import("./macro/MacroView").then((m) => m.MacroView), {
-  ssr: false,
-  loading: () => <MacroSkeleton />,
+/** Se bajan aparte: la portada no carga código que no usa. */
+const MacroView = lazyView(() => import("./macro/MacroView").then((m) => m.MacroView), { loading: <MacroSkeleton /> });
+const CalendarView = lazyView(() => import("./calendar/CalendarView").then((m) => m.CalendarView));
+const EquityView = lazyView(() => import("./equity/EquityView").then((m) => m.EquityView));
+const StrategiesView = lazyView(() => import("./StrategiesView").then((m) => m.StrategiesView));
+const VolumeView = lazyView(() => import("./VolumeView").then((m) => m.VolumeView));
+const PortfolioView = lazyView(() => import("./PortfolioView").then((m) => m.PortfolioView));
+const CommandPalette = lazyView(() => import("./CommandPalette").then((m) => m.CommandPalette), {
+  isNeeded: (props) => props.isOpen,
+});
+const SettingsModal = lazyView(() => import("./SettingsModal").then((m) => m.SettingsModal), {
+  isNeeded: (props) => props.isOpen,
 });
 
-const CalendarView = dynamic(() => import("./calendar/CalendarView").then((m) => m.CalendarView), { ssr: false });
-const IssuerDrawer = dynamic(() => import("./credit/IssuerDrawer").then((m) => m.IssuerDrawer), { ssr: false });
-const InsidersView = dynamic(() => import("./InsidersView").then((m) => m.InsidersView), { ssr: false });
+const VIEW_CODE: Partial<Record<WorkspaceView, { preload: () => void }>> = {
+  MACRO: MacroView,
+  CALENDAR: CalendarView,
+  EQUITY: EquityView,
+  STRATEGIES: StrategiesView,
+  VOLUME: VolumeView,
+  PORTFOLIO: PortfolioView,
+};
 
 interface TurbonosAppProps {
   remDefaults: RemDefaults;
@@ -205,11 +229,11 @@ function trackHeaderHeight(header: HTMLElement | null) {
 
 type WorkspaceView =
   | "MONITOR"
+  | "EQUITY"
   | "MACRO"
   | "CALENDAR"
   | "STRATEGIES"
   | "VOLUME"
-  | "INSIDERS"
   | "PORTFOLIO";
 type AppTab = "ALL" | FamilyKey;
 
@@ -347,6 +371,7 @@ export function TurbonosApp({
   const [sovSubTab, setSovSubTab] = useState<SovereignSubTab>("curve");
   const [strategySubTab, setStrategySubTab] = useState<StrategyTab>("signals");
   const [isCmdkOpen, setIsCmdkOpen] = useState(false);
+  const [equityPlace, setEquityPlace] = useState<EquityPlace>({ section: "panel", symbol: null });
   const [macroPlace, setMacroPlace] = useState<MacroPlace | null>(null);
   /** Pantalla de mesa: al cerrar un tema se vuelve a ella y no al monitoreo general. */
   const [isMacroDesk, setIsMacroDesk] = useState(false);
@@ -381,8 +406,10 @@ export function TurbonosApp({
   );
 
   const navigateTo = useCallback(
-    (view: WorkspaceView, family?: AppTab, strat?: StrategyTab) => {
+    (view: WorkspaceView, family?: AppTab, strat?: StrategyTab, equitySection?: EquitySection) => {
+      const nextEquity: EquityPlace = { section: equitySection ?? equityPlace.section, symbol: null };
       setWorkspaceView(view);
+      setEquityPlace(nextEquity);
       setMacroPlace(null);
       setIsMacroDesk(false);
       if (family) setActiveTab(family);
@@ -394,6 +421,8 @@ export function TurbonosApp({
         url.searchParams.delete(SHOCK_PARAM);
         clearDeskParams(url.searchParams);
         clearCalendarParams(url.searchParams);
+        clearEquityParams(url.searchParams);
+        if (view === "EQUITY") writeEquityPlace(url.searchParams, nextEquity);
         if (view === "MONITOR") {
           const nextFamily = family ?? activeTab;
           if (nextFamily === "ALL") url.searchParams.delete("family");
@@ -412,7 +441,29 @@ export function TurbonosApp({
         // Ignorar errores de history API
       }
     },
-    [activeTab, strategySubTab]
+    [activeTab, strategySubTab, equityPlace.section]
+  );
+
+  const openEquity = useCallback((place: EquityPlace) => {
+    pushSymbol(place);
+    setEquityPlace(place);
+  }, []);
+  const closeEquitySymbol = useCallback(() => {
+    if (leaveSymbol(equityPlace.section) === "url") setEquityPlace({ section: equityPlace.section, symbol: null });
+  }, [equityPlace.section]);
+
+  /** Abre la ficha de un papel desde cualquier vista. Si es la que ya está abierta, la deja como está. */
+  const openPaper = useCallback(
+    (place: EquityPlace) => {
+      if (workspaceView === "EQUITY" && place.symbol !== null && place.symbol === equityPlace.symbol) return;
+      navigateTo("EQUITY", undefined, undefined, place.section);
+      if (place.symbol) openEquity(place);
+    },
+    [workspaceView, equityPlace.symbol, navigateTo, openEquity]
+  );
+  const openPaperOfIssuer = useCallback(
+    ({ list, symbol }: { list: EquityList; symbol: string }) => openPaper({ section: list === "cedears" ? "cedears" : "panel", symbol }),
+    [openPaper]
   );
 
   const openMacroTopic = useCallback((topic: MacroTopicId, cardId: string | null = null) => {
@@ -454,6 +505,17 @@ export function TurbonosApp({
     if (isUrlRead) delete document.documentElement.dataset.booting;
   }, [isUrlRead]);
 
+  // Con la portada ya dibujada se baja lo que se abre de un toque: el buscador, los ajustes y las vistas livianas.
+  useEffect(() => {
+    const preload = () => [CommandPalette, SettingsModal, StrategiesView, VolumeView, PortfolioView].forEach((v) => v.preload());
+    if (typeof window.requestIdleCallback !== "function") {
+      const timer = window.setTimeout(preload, 2000);
+      return () => window.clearTimeout(timer);
+    }
+    const id = window.requestIdleCallback(preload);
+    return () => window.cancelIdleCallback(id);
+  }, []);
+
   // Restaurar vista desde URL (?view=&family=&strat=) en cliente sin mismatch de hidratación
   useEffect(() => {
     const applyFromUrl = () => {
@@ -465,21 +527,23 @@ export function TurbonosApp({
           params.set("tema", "tesoro");
           window.history.replaceState({}, "", `?${params}`);
         }
+        if (redirectInsiders(params)) window.history.replaceState({}, "", `?${params}`);
         const v = params.get("view")?.toUpperCase();
         const fam = params.get("family")?.toUpperCase();
         const strat = params.get("strat")?.toLowerCase();
         const validViews: WorkspaceView[] = [
           "MONITOR",
+          "EQUITY",
           "MACRO",
           "CALENDAR",
           "STRATEGIES",
           "VOLUME",
-          "INSIDERS",
           "PORTFOLIO",
         ];
         if (v && validViews.includes(v as WorkspaceView)) {
           setWorkspaceView(v as WorkspaceView);
         }
+        if (v === "EQUITY") setEquityPlace(readEquityPlace(params));
         const place = v === "MACRO" ? topicFromUrl(params) : null;
         setMacroPlace(place && { topic: place.topic, cardId: place.card, nonce: Date.now() });
         setIsMacroDesk(v === "MACRO" && isDeskUrl(params));
@@ -585,8 +649,8 @@ export function TurbonosApp({
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [isLoadingQuotes, setIsLoadingQuotes] = useState<boolean>(true);
   const [feedError, setFeedError] = useState<string | null>(null);
-  const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
-  const [openIssuer, setOpenIssuer] = useState<string | null>(null);
+  // Qué ficha está abierta vive fuera de este estado: abrirla o cerrarla no vuelve a dibujar la app.
+  const [detail] = useState(createDetailSelection);
 
   const {
     quoteQualityByTicker,
@@ -1044,6 +1108,7 @@ export function TurbonosApp({
     () => computeLiveFxSnapshot(quotes, effectiveRem.fxA3500Current),
     [quotes, effectiveRem.fxA3500Current]
   );
+  const bondCcl = useMemo(() => bondCclReferences(quotes, effectiveRem.fxA3500Current), [quotes, effectiveRem.fxA3500Current]);
 
   const analytics = useMemo(
     () =>
@@ -1068,9 +1133,9 @@ export function TurbonosApp({
     ]
   );
 
-  const strategiesAnalytics = useMemo(
+  const getStrategiesAnalytics = useMemo(
     () =>
-      computeStrategiesAnalytics({
+      onDemand(() => computeStrategiesAnalytics({
         valuations,
         catalog,
         quotes,
@@ -1085,7 +1150,7 @@ export function TurbonosApp({
         priceMode: "mid",
         quoteQuality: quoteQualityByTicker,
         compareWithRem: isMarketScenario,
-      }),
+      })),
     [
       isMarketScenario,
       valuations,
@@ -1102,6 +1167,12 @@ export function TurbonosApp({
       usdPriceBasis,
     ]
   );
+
+  /** Al acercarse a una vista se adelanta lo que necesita, para que el clic no espere. */
+  const prepareView = (view: WorkspaceView) => {
+    VIEW_CODE[view]?.preload();
+    if (view === "STRATEGIES") getStrategiesAnalytics();
+  };
 
   // El último punto del histórico es la misma valuación que muestra la tabla.
   const liveHistoryData = useMemo(
@@ -1121,28 +1192,18 @@ export function TurbonosApp({
 
   const macroBonds = useMemo(() => ({ catalog, valuations, quotes }), [catalog, valuations, quotes]);
 
-  const volumeAnalytics = useMemo(
-    () =>
-      computeVolumeAnalytics({
-        catalog,
-        quotes,
-        liveFx,
-      }),
+  const getVolumeAnalytics = useMemo(
+    () => onDemand(() => computeVolumeAnalytics({ catalog, quotes, liveFx })),
     [catalog, quotes, liveFx]
   );
 
   const ust = marketExtra?.ust ?? STATIC_UST_CURVE;
-  const ustSpreads = useMemo(
-    () =>
-      computeSovereignUstSpreads(
-        valuations,
-        ust.points,
-        usdYieldConvention
-      ),
+  const getUstSpreads = useMemo(
+    () => onDemand(() => computeSovereignUstSpreads(valuations, ust.points, usdYieldConvention)),
     [valuations, ust, usdYieldConvention]
   );
-  const zSpreads = useMemo(
-    () => computeZSpreads(valuations, ust.points, usdYieldConvention),
+  const getZSpreads = useMemo(
+    () => onDemand(() => computeZSpreads(valuations, ust.points, usdYieldConvention)),
     [valuations, ust, usdYieldConvention]
   );
 
@@ -1164,6 +1225,18 @@ export function TurbonosApp({
     return { mep: rowsIn("mep"), ccl: rowsIn("ccl") };
   }, [liveFx.mep, corpQuotes, ust, analytics.sovereignNyCurve, usdYieldConvention, valuationDateISO]);
   const corporateRows = corporateRowsByBasis[corporatePriceBasis];
+  /** Las ONs como las muestra la app, para la ficha de cada acción. */
+  const companyBonds = useMemo<CompanyBonds>(
+    () => ({
+      rows: corporateRows,
+      status: marketExtra ? "ready" : "loading",
+      basis: corporatePriceBasis,
+      convention: usdYieldConvention,
+      onOpenBond: detail.openBond,
+      onOpenIssuer: detail.openIssuer,
+    }),
+    [corporateRows, marketExtra, corporatePriceBasis, usdYieldConvention, detail]
+  );
 
   const corporatePurchases = useMemo(
     () =>
@@ -1285,14 +1358,6 @@ export function TurbonosApp({
     />
   );
 
-  const selectedValuation = useMemo(
-    () =>
-      selectedTicker
-        ? (valuations.find((v) => v.bond.ticker === selectedTicker) ?? null)
-        : null,
-    [valuations, selectedTicker]
-  );
-
   const corporateValuations = useMemo(
     () =>
       portfolioUniverse.valuations.filter(
@@ -1304,12 +1369,6 @@ export function TurbonosApp({
     () => Object.fromEntries(corporateValuations.map((v) => [v.bond.ticker, v])),
     [corporateValuations]
   );
-  const selectedCorporate = useMemo(() => {
-    const valuation = corporateValuations.find((v) => v.bond.ticker === selectedTicker);
-    const row = corporateRows.find((r) => r.item.ticker === selectedTicker);
-    return valuation && row ? { valuation, row } : null;
-  }, [corporateValuations, corporateRows, selectedTicker]);
-
   const headerCerValue = macroData?.cer.value ?? effectiveRem.cerCurrent;
   const headerCerDate =
     macroData?.cer.date ?? effectiveRem.cerAsOfDate ?? effectiveRem.asOfDate;
@@ -1336,11 +1395,11 @@ export function TurbonosApp({
     badge?: number;
   }> = [
     { key: "MONITOR", label: "Renta fija", short: "RF", icon: Activity },
+    { key: "EQUITY", label: "Acciones", short: "Acc", icon: CandlestickChart },
     { key: "MACRO", label: "Macro", short: "Mac", icon: Landmark },
     { key: "CALENDAR", label: "Calendario", short: "Cal", icon: CalendarDays },
     { key: "STRATEGIES", label: "Estrategias", short: "Est", icon: Compass },
     { key: "VOLUME", label: "Operado", short: "Vol", icon: BarChart3 },
-    { key: "INSIDERS", label: "Insiders", short: "Ins", icon: UserCheck },
     {
       key: "PORTFOLIO",
       label: "Cartera",
@@ -1384,8 +1443,8 @@ export function TurbonosApp({
             ? "Calendario financiero"
             : workspaceView === "VOLUME"
               ? "Volumen Operado"
-              : workspaceView === "INSIDERS"
-                ? "Insiders"
+              : workspaceView === "EQUITY"
+                ? `Acciones · ${EQUITY_SECTIONS.find((s) => s.id === equityPlace.section)?.label ?? "Panel"}`
                 : "Cartera";
 
   const feedStatusBadge = (
@@ -1496,7 +1555,7 @@ export function TurbonosApp({
   const labProps = {
     valuations,
     analytics,
-    onSelectBond: setSelectedTicker,
+    onSelectBond: detail.openBond,
   };
 
   const marketRibbon = (
@@ -1589,7 +1648,7 @@ export function TurbonosApp({
                 isRailCollapsed ? "justify-center px-0" : "justify-between"
               }`}
               style={{ color: "var(--ink-rail-muted)" }}
-              title="Buscar bonos y vistas (⌘K)"
+              title="Buscar bonos, acciones y vistas (⌘K)"
             >
               <span className="flex items-center gap-2">
                 <Search className="h-3.5 w-3.5 shrink-0" />
@@ -1621,6 +1680,8 @@ export function TurbonosApp({
                       role="tab"
                       aria-selected={active}
                       onClick={() => navigateTo(item.key)}
+                      onPointerEnter={() => prepareView(item.key)}
+                      onFocus={() => prepareView(item.key)}
                       title={isRailCollapsed ? item.label : undefined}
                       className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
                         isRailCollapsed ? "justify-center px-0" : "justify-between"
@@ -1663,6 +1724,30 @@ export function TurbonosApp({
                               style={{ color: "var(--ink-rail)" }}
                             >
                               {tab.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {!isRailCollapsed && active && item.key === "EQUITY" && (
+                      <div className="mt-1 mb-2 ml-4 flex flex-col gap-0.5 border-l border-current/15 pl-2.5">
+                        {EQUITY_SECTIONS.map((sub) => {
+                          const subActive = equityPlace.section === sub.id;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              aria-current={subActive ? "page" : undefined}
+                              onClick={() => navigateTo("EQUITY", undefined, undefined, sub.id)}
+                              className={`flex items-center rounded-md px-2 py-1 text-left text-[0.6875rem] transition-colors cursor-pointer ${
+                                subActive
+                                  ? "font-semibold bg-black/10"
+                                  : "opacity-75 hover:opacity-100 hover:bg-black/5"
+                              }`}
+                              style={{ color: "var(--ink-rail)" }}
+                            >
+                              {sub.label}
                             </button>
                           );
                         })}
@@ -1789,6 +1874,8 @@ export function TurbonosApp({
                     key={item.key}
                     type="button"
                     onClick={() => navigateTo(item.key)}
+                    onPointerEnter={() => prepareView(item.key)}
+                    onFocus={() => prepareView(item.key)}
                     className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
                       active
                         ? "accent-solid"
@@ -1837,6 +1924,8 @@ export function TurbonosApp({
                         role="tab"
                         aria-selected={active}
                         onClick={() => navigateTo(item.key)}
+                        onPointerEnter={() => prepareView(item.key)}
+                        onFocus={() => prepareView(item.key)}
                         className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                           active
                             ? "accent-solid shadow-xs"
@@ -1861,7 +1950,7 @@ export function TurbonosApp({
                   type="button"
                   onClick={() => setIsCmdkOpen(true)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1 text-xs text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-primary)] cursor-pointer"
-                  title="Buscar bonos y vistas (⌘K)"
+                  title="Buscar bonos, acciones y vistas (⌘K)"
                 >
                   <Search className="h-3.5 w-3.5" />
                   <span className="hidden 2xl:inline">Buscar</span>
@@ -2028,7 +2117,7 @@ export function TurbonosApp({
               onAddTrade={handleAddPortfolioTrade}
               onRemoveTrade={handleRemovePortfolioTrade}
               onOpenSettings={() => setIsSettingsOpen(true)}
-              onSelectBond={setSelectedTicker}
+              onSelectBond={detail.openBond}
               onOpenImpact={() => {
                 navigateTo("MACRO");
                 openMacroTopic("bonos", "macro-mi-cartera");
@@ -2058,7 +2147,7 @@ export function TurbonosApp({
               onOpenPortfolio={() => navigateTo("PORTFOLIO")}
               bonds={macroBonds}
               primaryAuction={primaryAuctionContext}
-              onSelectBond={setSelectedTicker}
+              onSelectBond={detail.openBond}
               ust={ust}
               place={macroPlace}
               onOpen={openMacroTopic}
@@ -2084,21 +2173,34 @@ export function TurbonosApp({
               valuations={valuations}
               catalog={catalog}
               corporates={CORPORATE_BONDS_CATALOG}
-              onSelectBond={setSelectedTicker}
+              onSelectBond={detail.openBond}
             />
           ) : workspaceView === "VOLUME" ? (
             <VolumeView
-              analytics={volumeAnalytics}
+              analytics={getVolumeAnalytics()}
               familyAvgVolume20d={historyData?.familyAvgVolume20dArsM}
               familyAvgVolumeSource={historyData?.familyAvgVolumeSource}
               statsByTicker={historyData?.statsByTicker}
-              onSelectBond={setSelectedTicker}
+              onSelectBond={detail.openBond}
             />
-          ) : workspaceView === "INSIDERS" ? (
-            <InsidersView todayISO={todayISO} />
+          ) : workspaceView === "EQUITY" ? (
+            <EquityView
+              section={equityPlace.section}
+              onChangeSection={(section) => navigateTo("EQUITY", undefined, undefined, section)}
+              symbol={equityPlace.symbol}
+              onOpenSymbol={(symbol) =>
+                symbol ? openEquity({ section: equityPlace.section, symbol }) : closeEquitySymbol()
+              }
+              fx={liveFx}
+              bondCcl={bondCcl}
+              todayISO={todayISO}
+              bonds={companyBonds}
+              detail={detail}
+              tabsClassName={isRailLayout ? "lg:hidden" : ""}
+            />
           ) : workspaceView === "STRATEGIES" ? (
             <StrategiesView
-              analytics={strategiesAnalytics}
+              analytics={getStrategiesAnalytics()}
               valuations={valuations}
               catalog={catalog}
               quotes={quotes}
@@ -2123,7 +2225,7 @@ export function TurbonosApp({
               defaultExecutionPricingMode={executionPricingMode}
               activeSubTab={strategySubTab}
               onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
-              onSelectBond={setSelectedTicker}
+              onSelectBond={detail.openBond}
               curveCalibration={curveCalibration}
               marketCurve={marketTermStructure}
               marketMonthly={marketImpliedCurves.monthly}
@@ -2133,11 +2235,11 @@ export function TurbonosApp({
             <>
               <ValuationTable
                 valuations={valuations}
-                selectedTicker={selectedTicker}
+                detail={detail}
                 screenerSide={deferredScreenerSide}
                 onChangeScreenerSide={handleChangeScreenerSide}
                 isLoadingQuotes={isLoadingQuotes}
-                onSelectBond={setSelectedTicker}
+                onSelectBond={detail.openBond}
                 favorites={favorites}
                 onToggleFavorite={handleToggleFavorite}
                 usdYieldConvention={usdYieldConvention}
@@ -2154,7 +2256,7 @@ export function TurbonosApp({
                 valuations={layoutBFilteredValuations}
                 usdYieldConvention={usdYieldConvention}
                 arsYieldMetric={arsYieldMetric}
-                onOpenDetail={setSelectedTicker}
+                onOpenDetail={detail.openBond}
                 defaultOpen={false}
               />
 
@@ -2188,7 +2290,7 @@ export function TurbonosApp({
                 </div>
                 <UpsideComparisonChart
                   valuations={layoutBFilteredValuations}
-                  onSelectBond={setSelectedTicker}
+                  onSelectBond={detail.openBond}
                 />
               </section>
             </>
@@ -2212,9 +2314,9 @@ export function TurbonosApp({
               tamarSpotTNA={headerTamarValue}
               caucion1dTna={caucionQuote?.days === 1 && caucionQuote.date === valuationDateISO ? caucionQuote.tna : null}
               ust={ust}
-              ustSpreads={ustSpreads}
-              zSpreads={zSpreads}
-              onOpenIssuer={setOpenIssuer}
+              ustSpreads={getUstSpreads()}
+              zSpreads={getZSpreads()}
+              onOpenIssuer={detail.openIssuer}
               corporateRows={corporateRows}
               corporatePriceBasis={corporatePriceBasis}
               onChangeCorporatePriceBasis={setCorporatePriceBasis}
@@ -2231,94 +2333,46 @@ export function TurbonosApp({
                 navigateTo("MACRO");
                 openMacroTopic("tesoro", "macro-tesoro-licitaciones");
               }}
-              onSelectBond={setSelectedTicker}
+              onSelectBond={detail.openBond}
             />
           )}
         </main>
       </div>
 
-      {/* Panel lateral (Drawer) — Calculadora + Sensibilidad + Reinversión + Ajustes por bono */}
-      <BondDetailDrawer
-        valuation={selectedValuation}
+      {/* Paneles laterales: detalle de un bono, de una ON y ficha del emisor */}
+      <DetailDrawers
+        detail={detail}
         catalog={catalog}
+        valuations={valuations}
         rem={effectiveRem}
         globalScenario={globalScenario}
-        tickerOverride={
-          selectedValuation
-            ? overridesByTicker[selectedValuation.bond.ticker]
-            : undefined
-        }
+        overridesByTicker={overridesByTicker}
         quotes={quotes}
         liveFx={liveFx}
         executionCosts={executionCosts}
-        spreadVsCurveBps={
-          selectedValuation
-            ? (analytics.metricsByTicker[selectedValuation.bond.ticker]
-                ?.spreadVsCurveBps ?? null)
-            : null
-        }
-        bondHistoryStats={
-          selectedValuation
-            ? (historyData?.statsByTicker[selectedValuation.bond.ticker] ?? null)
-            : null
-        }
-        bondHistorySeries={
-          selectedValuation
-            ? liveHistoryData?.seriesByTicker[selectedValuation.bond.ticker]
-            : undefined
-        }
+        onChangeExecutionCosts={handleChangeExecutionCosts}
+        metricsByTicker={analytics.metricsByTicker}
+        statsByTicker={historyData?.statsByTicker}
+        seriesByTicker={liveHistoryData?.seriesByTicker}
         usdPriceBasis={usdPriceBasis}
         usdYieldConvention={usdYieldConvention}
+        onChangeUsdYieldConvention={setUsdYieldConvention}
         arsYieldMetric={arsYieldMetric}
         onChangeArsYieldMetric={setArsYieldMetric}
-        onChangeUsdYieldConvention={setUsdYieldConvention}
-        onSelectBond={setSelectedTicker}
         onUpdateOverride={handleUpdateOverride}
         onClearOverride={handleClearOverride}
-        onClose={() => setSelectedTicker(null)}
         onCreateAlert={handleCreateAlertForTicker}
+        corporateRows={corporateRows}
+        corporateValuations={corporateValuations}
+        corporatePurchases={corporatePurchases}
+        corporateQuotes={portfolioUniverse.quotes}
+        corporatePriceBasis={corporatePriceBasis}
+        onChangeCorporatePriceBasis={setCorporatePriceBasis}
+        marketOpen={marketSession === "OPEN"}
+        ust={ust}
+        valuationDateISO={valuationDateISO}
+        onOpenPaper={openPaperOfIssuer}
       />
-
-      {selectedCorporate && (
-        <CorporateBondDrawer
-          row={selectedCorporate.row}
-          purchase={corporatePurchases[selectedCorporate.row.item.ticker]}
-          marketOpen={marketSession === "OPEN"}
-          executionCosts={executionCosts}
-          onChangeExecutionCosts={handleChangeExecutionCosts}
-          valuation={selectedCorporate.valuation}
-          catalog={corporateValuations.map((v) => v.bond)}
-          quotes={portfolioUniverse.quotes}
-          ust={ust}
-          rem={effectiveRem}
-          globalScenario={globalScenario}
-          liveFx={liveFx}
-          usdPriceBasis={corporatePriceBasis}
-          onChangeUsdPriceBasis={setCorporatePriceBasis}
-          usdYieldConvention={usdYieldConvention}
-          onChangeUsdYieldConvention={setUsdYieldConvention}
-          valuationDateISO={valuationDateISO}
-          onSelectBond={setSelectedTicker}
-          onOpenIssuer={(name) => {
-            setSelectedTicker(null);
-            setOpenIssuer(name);
-          }}
-          onClose={() => setSelectedTicker(null)}
-        />
-      )}
-
-      {openIssuer && (
-        <IssuerDrawer
-          issuerName={openIssuer}
-          corporateRows={corporateRows}
-          usdYieldConvention={usdYieldConvention}
-          onSelectBond={(ticker) => {
-            setOpenIssuer(null);
-            setSelectedTicker(ticker);
-          }}
-          onClose={() => setOpenIssuer(null)}
-        />
-      )}
 
       {/* Command Palette (Cmd+K / Ctrl+K) */}
       <CommandPalette
@@ -2328,7 +2382,7 @@ export function TurbonosApp({
         arsYieldMetric={arsYieldMetric}
         onClose={() => setIsCmdkOpen(false)}
         onSelectBond={(ticker) => {
-          setSelectedTicker(ticker);
+          detail.openBond(ticker);
           setIsCmdkOpen(false);
         }}
         onNavigateMonitor={(family, sovSection = "curve") => {
@@ -2342,6 +2396,10 @@ export function TurbonosApp({
         }}
         onNavigateWorkspace={(view) => {
           navigateTo(view);
+          setIsCmdkOpen(false);
+        }}
+        onNavigateEquity={(place) => {
+          openPaper(place);
           setIsCmdkOpen(false);
         }}
         onNavigateMacro={(target) => {

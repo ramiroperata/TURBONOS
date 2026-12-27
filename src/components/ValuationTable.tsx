@@ -25,6 +25,7 @@ import {
   matchesCurveFamily,
   type CurveFamilyKey,
 } from "@/engine/curveSimulator";
+import { useDetailSelection, type DetailSelection } from "@/lib/detailSelection";
 import { buildValuationsCsv, triggerCsvDownload } from "@/lib/exportCsv";
 import { DEFAULT_EXECUTION_COSTS, type ScreenerSide } from "@/lib/storage";
 import {
@@ -55,7 +56,7 @@ type SortKey =
 
 interface ValuationTableProps {
   valuations: BondValuation[];
-  selectedTicker: string | null;
+  detail: DetailSelection;
   screenerSide?: ScreenerSide;
   onChangeScreenerSide?: (side: ScreenerSide) => void;
   isLoadingQuotes: boolean;
@@ -354,7 +355,7 @@ const ValuationRow = memo(function ValuationRow({
 
 function ValuationTableImpl({
   valuations: contractualValuations,
-  selectedTicker,
+  detail,
   screenerSide: screenerSideProp,
   onChangeScreenerSide,
   isLoadingQuotes,
@@ -371,6 +372,7 @@ function ValuationTableImpl({
   familyFilterLabel,
   onClearFamilyFilter,
 }: ValuationTableProps) {
+  const selectedTicker = useDetailSelection(detail).ticker;
   const valuations = useMemo(
     () => contractualValuations.map(atPutHorizon),
     [contractualValuations]

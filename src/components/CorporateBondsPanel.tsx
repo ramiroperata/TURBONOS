@@ -21,6 +21,7 @@ import { DOLLAR_NAME } from "@/engine/yieldDisplay";
 import { formatDateAR, formatMoney, formatMonthLabel, formatNumberAR, formatPct } from "@/lib/format";
 import type { CorporateBondRow, CorporatePurchase, UsdPriceBasis, UsdYieldConvention } from "@/types/turbonos";
 import { PurchaseYieldCell } from "./CorporatePurchase";
+import { preloadIssuerCreditCard } from "./credit/LazyIssuerCreditCard";
 import { YieldToWorstCell } from "./YieldToWorst";
 
 const MIN_YIELDS = [4, 5, 6, 7, 8, 9, 10];
@@ -171,6 +172,11 @@ export function CorporateBondsPanel({
       active = false;
     };
   }, [view, creditsModule]);
+
+  // La ficha del emisor se baja al ver la lista, no al tocar una ON.
+  useEffect(() => {
+    preloadIssuerCreditCard().catch(() => {});
+  }, []);
 
   const changeView = (next: CorporateView) => {
     onChangeView(next);

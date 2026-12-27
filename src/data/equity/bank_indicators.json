@@ -1,0 +1,163 @@
+{
+  "_metadata": {
+    "description": "Mora y rentabilidad mensuales de los bancos que cotizan. Son del banco, no del holding que cotiza.",
+    "source": "BCRA, Información de Entidades Financieras: archivos mensuales hasta octubre de 2026 y, desde ahí, el JSON por banco",
+    "url": "https://www.bcra.gob.ar/entidades-financieras-indicadores-economicos/",
+    "asOf": "2026-12-26",
+    "notes": [
+      "Vale lo último que publicó el BCRA para cada mes, que revisa los anteriores.",
+      "system es el total del sistema financiero, con las mismas definiciones. No está en el JSON por banco: se carga del informe.",
+      "coveragePct queda en null si no hay cartera irregular."
+    ]
+  },
+  "system": [
+    {"month":"2025-10","irregularPct":4.38,"irregularConsumerPct":7.65,"irregularCommercialPct":1.81,"coveragePct":101.86,"roePct":6.25,"roaPct":1.47},
+    {"month":"2025-11","irregularPct":5.04,"irregularConsumerPct":8.68,"irregularCommercialPct":2.14,"coveragePct":98.23,"roePct":4.66,"roaPct":1.08},
+    {"month":"2025-12","irregularPct":5.37,"irregularConsumerPct":9.18,"irregularCommercialPct":2.36,"coveragePct":94.17,"roePct":4.33,"roaPct":1},
+    {"month":"2026-01","irregularPct":6.14,"irregularConsumerPct":10.44,"irregularCommercialPct":2.67,"coveragePct":89.69,"roePct":3.1,"roaPct":0.71},
+    {"month":"2026-02","irregularPct":6.49,"irregularConsumerPct":11.04,"irregularCommercialPct":2.75,"coveragePct":90.49,"roePct":3.76,"roaPct":0.86},
+    {"month":"2026-03","irregularPct":6.79,"irregularConsumerPct":11.47,"irregularCommercialPct":2.98,"coveragePct":89.87,"roePct":5.64,"roaPct":1.28},
+    {"month":"2026-04","irregularPct":7.08,"irregularConsumerPct":11.91,"irregularCommercialPct":3.16,"coveragePct":87.93,"roePct":5.44,"roaPct":1.23},
+    {"month":"2026-05","irregularPct":7.4,"irregularConsumerPct":12.58,"irregularCommercialPct":3.28,"coveragePct":86.67,"roePct":4.72,"roaPct":1.07},
+    {"month":"2026-06","irregularPct":7.31,"irregularConsumerPct":12.69,"irregularCommercialPct":3.26,"coveragePct":87.03,"roePct":5.29,"roaPct":1.2},
+    {"month":"2026-07","irregularPct":7.47,"irregularConsumerPct":12.88,"irregularCommercialPct":3.42,"coveragePct":87.76,"roePct":5.71,"roaPct":1.29},
+    {"month":"2026-08","irregularPct":7.5,"irregularConsumerPct":12.75,"irregularCommercialPct":3.59,"coveragePct":87.12,"roePct":6.9,"roaPct":1.57},
+    {"month":"2026-09","irregularPct":7.23,"irregularConsumerPct":12.13,"irregularCommercialPct":3.6,"coveragePct":88.29,"roePct":8.72,"roaPct":2},
+    {"month":"2026-10","irregularPct":7.04,"irregularConsumerPct":11.63,"irregularCommercialPct":3.67,"coveragePct":91.07,"roePct":4.25,"roaPct":0.98}
+  ],
+  "banks": {
+    "GGAL": {
+      "bcraCode": "00007",
+      "name": "Banco de Galicia y Buenos Aires S.A.",
+      "months": [
+        {"month":"2025-10","irregularPct":6.32,"irregularConsumerPct":13.67,"irregularCommercialPct":1.66,"coveragePct":98.27,"roePct":10.52,"roaPct":1.97},
+        {"month":"2025-11","irregularPct":7.4,"irregularConsumerPct":15.55,"irregularCommercialPct":2.09,"coveragePct":94.18,"roePct":8.89,"roaPct":1.64},
+        {"month":"2025-12","irregularPct":7.1,"irregularConsumerPct":14.65,"irregularCommercialPct":2.22,"coveragePct":93.8,"roePct":-1.77,"roaPct":-0.32},
+        {"month":"2026-01","irregularPct":8,"irregularConsumerPct":16.22,"irregularCommercialPct":2.53,"coveragePct":90.69,"roePct":-3.02,"roaPct":-0.54},
+        {"month":"2026-02","irregularPct":7.83,"irregularConsumerPct":15.68,"irregularCommercialPct":2.72,"coveragePct":90.93,"roePct":-2.02,"roaPct":-0.36},
+        {"month":"2026-03","irregularPct":7.93,"irregularConsumerPct":16.35,"irregularCommercialPct":2.9,"coveragePct":88.96,"roePct":0.18,"roaPct":0.03},
+        {"month":"2026-04","irregularPct":8.22,"irregularConsumerPct":16.17,"irregularCommercialPct":3.32,"coveragePct":87.83,"roePct":0.25,"roaPct":0.04},
+        {"month":"2026-05","irregularPct":9.11,"irregularConsumerPct":17.42,"irregularCommercialPct":3.84,"coveragePct":87.48,"roePct":-0.27,"roaPct":-0.05},
+        {"month":"2026-06","irregularPct":8.48,"irregularConsumerPct":17.91,"irregularCommercialPct":3.39,"coveragePct":89.23,"roePct":-0.01,"roaPct":0},
+        {"month":"2026-07","irregularPct":9.36,"irregularConsumerPct":18.43,"irregularCommercialPct":3.97,"coveragePct":91.71,"roePct":1.84,"roaPct":0.33},
+        {"month":"2026-08","irregularPct":8.91,"irregularConsumerPct":17.33,"irregularCommercialPct":4.07,"coveragePct":90.03,"roePct":3.51,"roaPct":0.63},
+        {"month":"2026-09","irregularPct":8.01,"irregularConsumerPct":16.08,"irregularCommercialPct":3.56,"coveragePct":92.32,"roePct":4.48,"roaPct":0.81},
+        {"month":"2026-10","irregularPct":7.67,"irregularConsumerPct":14.95,"irregularCommercialPct":3.81,"coveragePct":93.61,"roePct":2.2,"roaPct":0.4}
+      ]
+    },
+    "BMA": {
+      "bcraCode": "00285",
+      "name": "Banco Macro S.A.",
+      "months": [
+        {"month":"2025-10","irregularPct":3.63,"irregularConsumerPct":5.1,"irregularCommercialPct":2,"coveragePct":114.19,"roePct":7.89,"roaPct":2.11},
+        {"month":"2025-11","irregularPct":3.85,"irregularConsumerPct":5.41,"irregularCommercialPct":2.15,"coveragePct":113.06,"roePct":6.28,"roaPct":1.66},
+        {"month":"2025-12","irregularPct":4,"irregularConsumerPct":5.79,"irregularCommercialPct":2.05,"coveragePct":114.66,"roePct":5.71,"roaPct":1.48},
+        {"month":"2026-01","irregularPct":4.58,"irregularConsumerPct":6.58,"irregularCommercialPct":2.38,"coveragePct":104.37,"roePct":5.2,"roaPct":1.32},
+        {"month":"2026-02","irregularPct":5.11,"irregularConsumerPct":7.01,"irregularCommercialPct":2.89,"coveragePct":101.78,"roePct":5.27,"roaPct":1.33},
+        {"month":"2026-03","irregularPct":5.54,"irregularConsumerPct":7.29,"irregularCommercialPct":3.46,"coveragePct":105.6,"roePct":7.01,"roaPct":1.75},
+        {"month":"2026-04","irregularPct":5.77,"irregularConsumerPct":7.69,"irregularCommercialPct":3.56,"coveragePct":100.34,"roePct":7.23,"roaPct":1.78},
+        {"month":"2026-05","irregularPct":6.28,"irregularConsumerPct":8.49,"irregularCommercialPct":3.79,"coveragePct":92.97,"roePct":6.62,"roaPct":1.62},
+        {"month":"2026-06","irregularPct":6.32,"irregularConsumerPct":8.69,"irregularCommercialPct":3.72,"coveragePct":91.57,"roePct":6.98,"roaPct":1.71},
+        {"month":"2026-07","irregularPct":6.24,"irregularConsumerPct":8.59,"irregularCommercialPct":3.67,"coveragePct":97.02,"roePct":7.27,"roaPct":1.79},
+        {"month":"2026-08","irregularPct":6.47,"irregularConsumerPct":8.98,"irregularCommercialPct":3.7,"coveragePct":95.6,"roePct":7.41,"roaPct":1.83},
+        {"month":"2026-09","irregularPct":6.42,"irregularConsumerPct":8.45,"irregularCommercialPct":4.08,"coveragePct":99.97,"roePct":8.6,"roaPct":2.14},
+        {"month":"2026-10","irregularPct":6.71,"irregularConsumerPct":8.74,"irregularCommercialPct":4.35,"coveragePct":101.14,"roePct":6.86,"roaPct":1.72}
+      ]
+    },
+    "BBAR": {
+      "bcraCode": "00017",
+      "name": "Banco BBVA Argentina S.A.",
+      "months": [
+        {"month":"2025-10","irregularPct":3.8,"irregularConsumerPct":8.12,"irregularCommercialPct":0.67,"coveragePct":106.25,"roePct":4.49,"roaPct":0.71},
+        {"month":"2025-11","irregularPct":4.32,"irregularConsumerPct":9.19,"irregularCommercialPct":0.83,"coveragePct":102.69,"roePct":3.21,"roaPct":0.5},
+        {"month":"2025-12","irregularPct":4.57,"irregularConsumerPct":9.75,"irregularCommercialPct":1.06,"coveragePct":102.14,"roePct":4.72,"roaPct":0.72},
+        {"month":"2026-01","irregularPct":5.53,"irregularConsumerPct":11.58,"irregularCommercialPct":1.36,"coveragePct":92.39,"roePct":3.62,"roaPct":0.55},
+        {"month":"2026-02","irregularPct":6.05,"irregularConsumerPct":12.69,"irregularCommercialPct":1.45,"coveragePct":91.54,"roePct":6.67,"roaPct":1},
+        {"month":"2026-03","irregularPct":6.09,"irregularConsumerPct":12.76,"irregularCommercialPct":1.67,"coveragePct":88.87,"roePct":9.55,"roaPct":1.43},
+        {"month":"2026-04","irregularPct":6.66,"irregularConsumerPct":13.48,"irregularCommercialPct":1.89,"coveragePct":85.16,"roePct":9.65,"roaPct":1.44},
+        {"month":"2026-05","irregularPct":6.89,"irregularConsumerPct":14.21,"irregularCommercialPct":1.99,"coveragePct":79.6,"roePct":9.04,"roaPct":1.35},
+        {"month":"2026-06","irregularPct":6.58,"irregularConsumerPct":13.62,"irregularCommercialPct":2.05,"coveragePct":80.06,"roePct":10.27,"roaPct":1.53},
+        {"month":"2026-07","irregularPct":6.53,"irregularConsumerPct":13.81,"irregularCommercialPct":1.96,"coveragePct":82.36,"roePct":9.98,"roaPct":1.49},
+        {"month":"2026-08","irregularPct":6.21,"irregularConsumerPct":12.86,"irregularCommercialPct":2.06,"coveragePct":82.48,"roePct":10.3,"roaPct":1.55},
+        {"month":"2026-09","irregularPct":5.95,"irregularConsumerPct":11.83,"irregularCommercialPct":2.21,"coveragePct":82.52,"roePct":13.46,"roaPct":2.04},
+        {"month":"2026-10","irregularPct":5.86,"irregularConsumerPct":11.22,"irregularCommercialPct":2.25,"coveragePct":83.11,"roePct":5.54,"roaPct":0.84}
+      ]
+    },
+    "SUPV": {
+      "bcraCode": "00027",
+      "name": "Banco Supervielle S.A.",
+      "months": [
+        {"month":"2025-10","irregularPct":4.34,"irregularConsumerPct":6.36,"irregularCommercialPct":3.41,"coveragePct":109.23,"roePct":-10.46,"roaPct":-1.39},
+        {"month":"2025-11","irregularPct":5.22,"irregularConsumerPct":7.22,"irregularCommercialPct":4.29,"coveragePct":103.37,"roePct":-13.28,"roaPct":-1.7},
+        {"month":"2025-12","irregularPct":5.51,"irregularConsumerPct":7.75,"irregularCommercialPct":4.5,"coveragePct":109.19,"roePct":-14.24,"roaPct":-1.77},
+        {"month":"2026-01","irregularPct":6.16,"irregularConsumerPct":8.46,"irregularCommercialPct":5.1,"coveragePct":103.15,"roePct":-16.46,"roaPct":-2},
+        {"month":"2026-02","irregularPct":6.49,"irregularConsumerPct":8.44,"irregularCommercialPct":5.57,"coveragePct":102.81,"roePct":-16.59,"roaPct":-1.96},
+        {"month":"2026-03","irregularPct":6.35,"irregularConsumerPct":8.38,"irregularCommercialPct":5.39,"coveragePct":101.61,"roePct":-16.89,"roaPct":-1.96},
+        {"month":"2026-04","irregularPct":6.6,"irregularConsumerPct":8.43,"irregularCommercialPct":5.7,"coveragePct":99.13,"roePct":-15.94,"roaPct":-1.81},
+        {"month":"2026-05","irregularPct":6.61,"irregularConsumerPct":8.2,"irregularCommercialPct":5.86,"coveragePct":97.79,"roePct":-17.16,"roaPct":-1.92},
+        {"month":"2026-06","irregularPct":6.35,"irregularConsumerPct":7.91,"irregularCommercialPct":5.6,"coveragePct":96.7,"roePct":-16.74,"roaPct":-1.84},
+        {"month":"2026-07","irregularPct":6.49,"irregularConsumerPct":7.5,"irregularCommercialPct":6.03,"coveragePct":93.9,"roePct":-15.99,"roaPct":-1.74},
+        {"month":"2026-08","irregularPct":6.81,"irregularConsumerPct":7.4,"irregularCommercialPct":6.5,"coveragePct":91.83,"roePct":-12.41,"roaPct":-1.36},
+        {"month":"2026-09","irregularPct":6.31,"irregularConsumerPct":6.95,"irregularCommercialPct":6.03,"coveragePct":90.69,"roePct":-8.53,"roaPct":-0.94},
+        {"month":"2026-10","irregularPct":6.17,"irregularConsumerPct":6.73,"irregularCommercialPct":5.92,"coveragePct":92.62,"roePct":-6.47,"roaPct":-0.72}
+      ]
+    },
+    "VALO": {
+      "bcraCode": "00198",
+      "name": "Banco de Valores S.A.",
+      "months": [
+        {"month":"2025-10","irregularPct":1.4,"irregularConsumerPct":0,"irregularCommercialPct":1.4,"coveragePct":118.19,"roePct":20.4,"roaPct":2.76},
+        {"month":"2025-11","irregularPct":1.35,"irregularConsumerPct":0,"irregularCommercialPct":1.38,"coveragePct":125.7,"roePct":21.67,"roaPct":3.02},
+        {"month":"2025-12","irregularPct":1.17,"irregularConsumerPct":0,"irregularCommercialPct":1.18,"coveragePct":137.06,"roePct":20.92,"roaPct":3.07},
+        {"month":"2026-01","irregularPct":1.07,"irregularConsumerPct":0,"irregularCommercialPct":1.08,"coveragePct":144.25,"roePct":19.08,"roaPct":2.88},
+        {"month":"2026-02","irregularPct":0.97,"irregularConsumerPct":0.01,"irregularCommercialPct":0.97,"coveragePct":169.4,"roePct":18.47,"roaPct":2.83},
+        {"month":"2026-03","irregularPct":0.7,"irregularConsumerPct":0,"irregularCommercialPct":0.7,"coveragePct":205.76,"roePct":17.92,"roaPct":2.78},
+        {"month":"2026-04","irregularPct":0.05,"irregularConsumerPct":0,"irregularCommercialPct":0.05,"coveragePct":2694.06,"roePct":17.92,"roaPct":2.77},
+        {"month":"2026-05","irregularPct":0.54,"irregularConsumerPct":0,"irregularCommercialPct":0.54,"coveragePct":217.18,"roePct":17.52,"roaPct":2.74},
+        {"month":"2026-06","irregularPct":0.54,"irregularConsumerPct":5.75,"irregularCommercialPct":0.53,"coveragePct":208.62,"roePct":17.91,"roaPct":2.84},
+        {"month":"2026-07","irregularPct":0.48,"irregularConsumerPct":1.96,"irregularCommercialPct":0.46,"coveragePct":215.11,"roePct":18.06,"roaPct":2.91},
+        {"month":"2026-08","irregularPct":0.58,"irregularConsumerPct":2.63,"irregularCommercialPct":0.48,"coveragePct":172.07,"roePct":19.11,"roaPct":3.12},
+        {"month":"2026-09","irregularPct":0.84,"irregularConsumerPct":2.04,"irregularCommercialPct":0.71,"coveragePct":134.46,"roePct":18.44,"roaPct":3.12},
+        {"month":"2026-10","irregularPct":0.89,"irregularConsumerPct":1.85,"irregularCommercialPct":0.74,"coveragePct":124.84,"roePct":17.72,"roaPct":3.08}
+      ]
+    },
+    "BHIP": {
+      "bcraCode": "00044",
+      "name": "Banco Hipotecario S.A.",
+      "months": [
+        {"month":"2025-10","irregularPct":5.58,"irregularConsumerPct":8.19,"irregularCommercialPct":1.84,"coveragePct":96.45,"roePct":2.35,"roaPct":0.4},
+        {"month":"2025-11","irregularPct":6.47,"irregularConsumerPct":9.72,"irregularCommercialPct":1.84,"coveragePct":96.16,"roePct":3.05,"roaPct":0.52},
+        {"month":"2025-12","irregularPct":7.52,"irregularConsumerPct":10.7,"irregularCommercialPct":2.35,"coveragePct":96.23,"roePct":4.22,"roaPct":0.72},
+        {"month":"2026-01","irregularPct":8.13,"irregularConsumerPct":12.59,"irregularCommercialPct":2.16,"coveragePct":96.79,"roePct":0.33,"roaPct":0.06},
+        {"month":"2026-02","irregularPct":9.58,"irregularConsumerPct":13.95,"irregularCommercialPct":3.01,"coveragePct":95.13,"roePct":1.18,"roaPct":0.2},
+        {"month":"2026-03","irregularPct":9.9,"irregularConsumerPct":14.52,"irregularCommercialPct":2.92,"coveragePct":95.61,"roePct":5.02,"roaPct":0.87},
+        {"month":"2026-04","irregularPct":9.96,"irregularConsumerPct":15.32,"irregularCommercialPct":2.77,"coveragePct":92.53,"roePct":4.21,"roaPct":0.73},
+        {"month":"2026-05","irregularPct":10.72,"irregularConsumerPct":15.42,"irregularCommercialPct":3.34,"coveragePct":90.49,"roePct":1.2,"roaPct":0.21},
+        {"month":"2026-06","irregularPct":10.06,"irregularConsumerPct":15.06,"irregularCommercialPct":3.36,"coveragePct":88.42,"roePct":0.4,"roaPct":0.07},
+        {"month":"2026-07","irregularPct":9.87,"irregularConsumerPct":15.14,"irregularCommercialPct":3.27,"coveragePct":88.78,"roePct":0.55,"roaPct":0.1},
+        {"month":"2026-08","irregularPct":9.46,"irregularConsumerPct":14.05,"irregularCommercialPct":3.9,"coveragePct":85.32,"roePct":2.05,"roaPct":0.38},
+        {"month":"2026-09","irregularPct":8.54,"irregularConsumerPct":12.97,"irregularCommercialPct":3.84,"coveragePct":81.43,"roePct":3.08,"roaPct":0.57},
+        {"month":"2026-10","irregularPct":7.91,"irregularConsumerPct":11.48,"irregularCommercialPct":4.13,"coveragePct":80.58,"roePct":1.72,"roaPct":0.32}
+      ]
+    },
+    "BPAT": {
+      "bcraCode": "00034",
+      "name": "Banco Patagonia S.A.",
+      "months": [
+        {"month":"2025-10","irregularPct":1.94,"irregularConsumerPct":6.14,"irregularCommercialPct":0.08,"coveragePct":94.01,"roePct":2.74,"roaPct":0.57},
+        {"month":"2025-11","irregularPct":1.97,"irregularConsumerPct":7.07,"irregularCommercialPct":0.08,"coveragePct":91.44,"roePct":1.91,"roaPct":0.39},
+        {"month":"2025-12","irregularPct":2.31,"irregularConsumerPct":7.92,"irregularCommercialPct":0.12,"coveragePct":88.24,"roePct":4.44,"roaPct":0.91},
+        {"month":"2026-01","irregularPct":2.67,"irregularConsumerPct":9.07,"irregularCommercialPct":0.15,"coveragePct":83.44,"roePct":3.72,"roaPct":0.75},
+        {"month":"2026-02","irregularPct":3.04,"irregularConsumerPct":9.79,"irregularCommercialPct":0.21,"coveragePct":83,"roePct":3.99,"roaPct":0.8},
+        {"month":"2026-03","irregularPct":3.28,"irregularConsumerPct":10.05,"irregularCommercialPct":0.27,"coveragePct":82.18,"roePct":6.21,"roaPct":1.23},
+        {"month":"2026-04","irregularPct":3.47,"irregularConsumerPct":10.56,"irregularCommercialPct":0.3,"coveragePct":80.48,"roePct":7.09,"roaPct":1.4},
+        {"month":"2026-05","irregularPct":3.37,"irregularConsumerPct":10.57,"irregularCommercialPct":0.35,"coveragePct":83.69,"roePct":6.65,"roaPct":1.31},
+        {"month":"2026-06","irregularPct":3.16,"irregularConsumerPct":10.49,"irregularCommercialPct":0.37,"coveragePct":85.06,"roePct":7.08,"roaPct":1.39},
+        {"month":"2026-07","irregularPct":3,"irregularConsumerPct":10.91,"irregularCommercialPct":0.36,"coveragePct":84.04,"roePct":7.19,"roaPct":1.41},
+        {"month":"2026-08","irregularPct":3.01,"irregularConsumerPct":10.96,"irregularCommercialPct":0.39,"coveragePct":82.61,"roePct":8.1,"roaPct":1.6},
+        {"month":"2026-09","irregularPct":2.7,"irregularConsumerPct":10.26,"irregularCommercialPct":0.4,"coveragePct":84.26,"roePct":11.29,"roaPct":2.25},
+        {"month":"2026-10","irregularPct":2.7,"irregularConsumerPct":9.92,"irregularCommercialPct":0.43,"coveragePct":83.72,"roePct":8.41,"roaPct":1.68}
+      ]
+    }
+  }
+}

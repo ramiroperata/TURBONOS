@@ -1,0 +1,54 @@
+/**
+ * Todo lo que la ficha de un papel necesita de los balances y del BCRA, listo para mandar al navegador.
+ * Los archivos completos pesan casi 300 KB: se leen acá, en el servidor, y a la pantalla llega solo la empresa pedida.
+ */
+import { buildIssuerCredit, pointYearBefore, type CreditIssuer, type IssuerCreditPoint } from "@/engine/issuerCredit";
+import type { Fundamentals } from "@/engine/equity/fundamentals";
+import type { EquityList } from "@/types/equity";
+import { bankIndicatorsOf, type BankIndicators } from "./bankIndicators";
+import { STOCK_LISTINGS } from "./catalog";
+import { issuerOf, PAPERS_OF_CEDEAR_ISSUERS } from "./companies";
+import { COMPANY_IPC, companyFilings, EQUITY_FINANCIALS_METADATA, fundamentalsOf } from "./fundamentals";
+
+/** Los indicadores de deuda del emisor, los mismos de su ficha de ONs. */
+export interface CompanyCredit {
+  issuer: CreditIssuer;
+  latest: IssuerCreditPoint | null;
+  yearBefore: IssuerCreditPoint | null;
+}
+
+/** `GET /api/equity/company/GGAL`. */
+export interface CompanyData {
+  symbol: string;
+  /** null: sus balances no están cargados. */
+  fundamentals: Fundamentals | null;
+  credit: CompanyCredit | null;
+  /** null: no es un banco con datos del BCRA. */
+  bank: BankIndicators | null;
+  /** De dónde salen los balances y con qué se pasan a pesos de hoy o a dólares. */
+  sources: { filings: string; fx: string; ipc: string };
+}
+
+export interface CompanyPaper {
+  list: EquityList;
+  symbol: string;
+}
+
+/** Los papeles que tienen algo de esto para mostrar: las acciones locales y los CEDEARs de emisores de ONs. */
+export const COMPANY_PAPERS: readonly CompanyPaper[] = [
+  ...STOCK_LISTINGS.map((s): CompanyPaper => ({ list: "stocks", symbol: s.ticker })),
+  ...PAPERS_OF_CEDEAR_ISSUERS,
+];
+
+export function companyDataOf({ list, symbol }: CompanyPaper): CompanyData {
+  const issuer = issuerOf(list, symbol);
+  const credit = issuer && buildIssuerCredit(issuer, companyFilings(issuer.name), COMPANY_IPC);
+  const { source, fxSource, ipcSource } = EQUITY_FINANCIALS_METADATA;
+  return {
+    symbol,
+    fundamentals: list === "stocks" ? fundamentalsOf(symbol) : null,
+    credit: credit && { issuer: credit.issuer, latest: credit.latest, yearBefore: pointYearBefore(credit) },
+    bank: list === "stocks" ? bankIndicatorsOf(symbol) : null,
+    sources: { filings: source, fx: fxSource, ipc: ipcSource },
+  };
+}

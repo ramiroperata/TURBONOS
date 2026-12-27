@@ -21,6 +21,8 @@ export interface CreditIssuer {
   /** NIC 29. Con `untilISO`, hasta ese cierre inclusive. */
   inflationAdjusted: boolean | { untilISO: string };
   isBank?: boolean;
+  /** CEDEAR del grupo, si lo que cotiza en Buenos Aires es eso y no una acción. */
+  cedear?: string;
   note?: string;
 }
 
@@ -29,8 +31,10 @@ export const FILING_ISSUES = {
   "base-deducida": "La CNV lo lista sin fecha ni tipo: se toma como el consolidado, porque el individual se presentó el mismo día.",
   "monto-ilegible": "Algún importe está mal escrito en la planilla y no se usa.",
   "deuda-dudosa": "La deuda informada no es coherente con los trimestres vecinos y no se usa.",
-  "ebitda-dudoso": "El EBITDA acumulado no es coherente con el resultado operativo o repite amortizaciones: no se usa.",
+  "ebitda-dudoso": "El EBITDA acumulado no es coherente con el resultado operativo o repite el del trimestre anterior: no se usa.",
   "costos-netos": "Los costos financieros figuran con signo positivo, netos de otras ganancias: no se usan.",
+  "leido-del-balance": "La planilla de la CNV no coincide con el balance: se usa la deuda, las inversiones o el EBITDA del balance.",
+  "sin-planilla": "La CNV tiene este balance solo en PDF: los importes se cargaron a mano.",
 } as const;
 export type FilingIssue = keyof typeof FILING_ISSUES;
 
@@ -195,20 +199,6 @@ export function buildIssuerCredit(issuer: CreditIssuer, filings: readonly Issuer
 /** El mismo cierre del año anterior, para comparar sin estacionalidad. */
 export const pointYearBefore = (credit: IssuerCredit): IssuerCreditPoint | null =>
   credit.latest ? (credit.points.find((p) => p.closeISO === yearBefore(credit.latest!.closeISO)) ?? null) : null;
-
-/** Límites de la condición medida en data/credit/thinBalanceRecord.ts: si cambian, ese historial deja de valer. */
-export const THIN_BALANCE = { liquidityToShortDebt: 0.5, equityToAssetsPct: 15 } as const;
-
-/**
- * Poca caja y poco patrimonio a la vez. No es un pronóstico ni una calificación.
- * null si es un banco o si falta la caja o la deuda de corto plazo y el patrimonio solo no alcanza para descartarlo.
- */
-export function isThinBalance(issuer: CreditIssuer, point: Pick<IssuerCreditPoint, "liquidityToShortDebt" | "equityToAssetsPct">): boolean | null {
-  if (issuer.isBank) return null;
-  if (point.equityToAssetsPct >= THIN_BALANCE.equityToAssetsPct) return false;
-  if (point.liquidityToShortDebt === null) return null;
-  return point.liquidityToShortDebt < THIN_BALANCE.liquidityToShortDebt;
-}
 
 export function medianOf(values: ReadonlyArray<number | null>): number | null {
   const sorted = values.filter((v): v is number => v !== null).sort((a, b) => a - b);

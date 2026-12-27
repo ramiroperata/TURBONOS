@@ -1,14 +1,21 @@
+import { addDaysISO } from "@/engine/curveEngine";
 import { addArgBusinessDays, adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import { accrualFraction } from "@/lib/dayCount";
 import { computeFlowRecordDates } from "@/engine/couponCutEngine";
 import { computeImpliedTEA, diffCalendarDays, teaToSemiannualYield } from "@/engine/dcfEngine";
-import type { BaseCashFlow, CorporateBondItem, YieldToWorst } from "@/types/turbonos";
+import type { BaseCashFlow, CorporateBondItem, CorporateCallTerms, YieldToWorst } from "@/types/turbonos";
 
 /** Preaviso supuesto cuando el prospecto no lo dice o no se leyó: el más común en ONs locales. */
 export const DEFAULT_CALL_NOTICE_BDAYS = 10;
 
 /** Por debajo de este plazo, anualizar un rescate da números sin sentido: se muestra el resultado directo. */
 export const MIN_DAYS_TO_ANNUALIZE = 90;
+
+/** Primer día en que el emisor puede pagar un rescate si lo anuncia en `settlementDate`. */
+export function earliestCallDate(terms: CorporateCallTerms | undefined, settlementDate: string): string {
+  if (terms?.minNoticeDays !== undefined) return addDaysISO(settlementDate, terms.minNoticeDays);
+  return addArgBusinessDays(settlementDate, terms?.minNoticeBdays ?? DEFAULT_CALL_NOTICE_BDAYS);
+}
 
 interface DatedFlow {
   daysFromSettlement: number;
@@ -64,7 +71,7 @@ export function computeCallScenarios(item: CorporateBondItem, settlementDate: st
   const scenarios = [toYield("MATURITY", adjustFollowingBusinessDay(item.maturityDate), null, pending, price)];
 
   const steps = item.callTerms?.steps ?? [];
-  const earliest = addArgBusinessDays(settlementDate, item.callTerms?.minNoticeBdays ?? DEFAULT_CALL_NOTICE_BDAYS);
+  const earliest = earliestCallDate(item.callTerms, settlementDate);
   steps.forEach((step, i) => {
     const exercise = step.from > earliest ? step.from : earliest;
     const until = steps[i + 1]?.from ?? item.maturityDate;

@@ -55,6 +55,7 @@ export function TrendBlock({
   min,
   height = "min-h-64",
   dateLabel,
+  dateTick,
   upcoming = false,
   zeroLine = false,
 }: {
@@ -74,6 +75,8 @@ export function TrendBlock({
   min?: number;
   height?: string;
   dateLabel?: (date: string) => string;
+  /** Texto de las fechas del eje, si no alcanza con el mes. */
+  dateTick?: (date: string) => string;
   /** Las fechas son futuras: la tabla arranca por la más cercana. */
   upcoming?: boolean;
   /** Marca el cero en un gráfico de líneas. En los de barras va siempre. */
@@ -122,6 +125,7 @@ export function TrendBlock({
                 <XAxis
                   {...SESSION_AXIS_PROPS}
                   {...(frequency === "Y" ? { tickFormatter: yearOf } : { ticks: frequency === "M" ? (rows.length > 18 ? yearTicksOf(rows) : undefined) : monthTicksOf(rows) })}
+                  {...(dateTick && { tickFormatter: dateTick })}
                 />
                 <YAxis {...Y_AXIS_PROPS} width={yWidth} domain={axis.domain} ticks={axis.ticks} tickFormatter={yTick} />
                 {(hasBars || zeroLine) && <ReferenceLine y={0} stroke="var(--border-strong)" />}

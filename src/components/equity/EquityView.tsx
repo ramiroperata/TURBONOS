@@ -1,0 +1,166 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { buildEquityRows } from "@/engine/equity/equityRows";
+import { getEquitySessionAR, getEquitySessionElapsedAR, getLatestSessionISO } from "@/lib/calendarAR";
+import { STOCKS_WITH_ADR } from "@/lib/equity/catalog";
+import { useEquityMarket } from "@/lib/equity/useEquityMarket";
+import { parseEquityCurrency, readRawEquityCurrency, saveEquityCurrency } from "@/lib/equity/viewPrefs";
+import { subscribeStorage } from "@/lib/storage";
+import type { DetailSelection } from "@/lib/detailSelection";
+import type { EquityList } from "@/types/equity";
+import type { CompanyBonds } from "./company/companyParts";
+import { EquityHeader, EquitySectionTabs } from "./EquityHeader";
+import { EquityPanelSection, INITIAL_FILTERS, type PanelFilters } from "./EquityPanelSection";
+import { EQUITY_SECTIONS, sectionOfSymbol, type EquitySection } from "./equityLocation";
+import { TableSkeleton, type EquitySession } from "./equityParts";
+import { ImpliedFxSection, type ImpliedFxRow } from "./ImpliedFxSection";
+
+export type { EquitySection };
+
+const EquityDrawer = dynamic(() => import("./EquityDrawer").then((m) => m.EquityDrawer), { ssr: false });
+const InsidersView = dynamic(() => import("../InsidersView").then((m) => m.InsidersView), {
+  ssr: false,
+  loading: () => <TableSkeleton label="Cargando las compras y ventas de insiders" />,
+});
+
+export interface EquityViewProps {
+  section: EquitySection;
+  onChangeSection: (section: EquitySection) => void;
+  /** Papel con la ficha abierta. */
+  symbol: string | null;
+  onOpenSymbol: (symbol: string | null) => void;
+  fx: { mep: number | null; ccl: number | null };
+  /** CCL de cada bono de referencia: AL30 y GD30. */
+  bondCcl: ReadonlyArray<{ ticker: string; ccl: number | null }>;
+  todayISO: string;
+  /** Las ONs con los precios de la app, para mostrar en cada ficha las de esa empresa. */
+  bonds: CompanyBonds;
+  /** La ficha de una ON o de un emisor se abre encima de la del papel. */
+  detail: DetailSelection;
+  /** Para esconder la tira de secciones cuando el menú lateral ya las muestra. */
+  tabsClassName?: string;
+}
+
+const SESSION_CHECK_MS = 30_000;
+const subscribeClock = (onChange: () => void) => {
+  const id = window.setInterval(onChange, SESSION_CHECK_MS);
+  return () => window.clearInterval(id);
+};
+const getServerNull = () => null;
+
+/** La rueda de acciones, que se vuelve a mirar sola: abre y cierra con la vista abierta. */
+function useEquitySession(todayISO: string): EquitySession {
+  const iso = useSyncExternalStore(subscribeClock, () => getLatestSessionISO(new Date()), () => todayISO);
+  const isOpen = useSyncExternalStore(subscribeClock, () => getEquitySessionAR(new Date()) === "OPEN", () => false);
+  const elapsed = useSyncExternalStore(subscribeClock, () => getEquitySessionElapsedAR(new Date()), () => 1);
+  return useMemo(() => ({ iso, isOpen, elapsed }), [iso, isOpen, elapsed]);
+}
+
+/** Acciones: el panel, los CEDEARs, el dólar implícito y los insiders, con una sola ficha por papel. */
+export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx, bondCcl, todayISO, bonds, detail, tabsClassName }: EquityViewProps) {
+  const session = useEquitySession(todayISO);
+  const rawCurrency = useSyncExternalStore(subscribeStorage, readRawEquityCurrency, getServerNull);
+  const currency = parseEquityCurrency(rawCurrency);
+  const [filters, setFilters] = useState<Record<EquityList, PanelFilters>>(INITIAL_FILTERS);
+
+  const openList: EquityList = symbol !== null && (sectionOfSymbol(symbol) ?? section) === "cedears" ? "cedears" : "stocks";
+  const isListNeeded = (list: EquityList) =>
+    (list === "cedears" ? section === "cedears" : section === "panel" || section === "dolar") || (symbol !== null && openList === list);
+  const stocks = useEquityMarket("stocks", isListNeeded("stocks"));
+  const cedears = useEquityMarket("cedears", isListNeeded("cedears"));
+
+  const { mep, ccl } = fx;
+  const common = useMemo(
+    () => ({ currency, fx: { mep, ccl }, sessionISO: session.iso, isOpen: session.isOpen, elapsed: session.elapsed }),
+    [currency, mep, ccl, session]
+  );
+  const stockRows = useMemo(
+    () => buildEquityRows({ ...common, list: "stocks", panel: stocks.panel, history: stocks.history }),
+    [common, stocks.panel, stocks.history]
+  );
+  const cedearRows = useMemo(
+    () => buildEquityRows({ ...common, list: "cedears", panel: cedears.panel, history: cedears.history }),
+    [common, cedears.panel, cedears.history]
+  );
+  const adrRows = useMemo(() => {
+    const bySymbol = new Map(stockRows.map((r) => [r.symbol, r]));
+    return STOCKS_WITH_ADR.flatMap(({ ticker, company, adr }): ImpliedFxRow[] => {
+      if (!adr) return [];
+      const row = bySymbol.get(ticker);
+      return [
+        {
+          symbol: ticker,
+          name: row?.name ?? company,
+          localArs: row?.last ?? null,
+          localDate: row?.priceDate ?? null,
+          usSymbol: adr.symbol,
+          usd: stocks.panel?.adrs[adr.symbol]?.last ?? null,
+          ratio: adr.ratio,
+          isRatioSourced: adr.source !== null,
+          isThin: row?.isThin ?? false,
+        },
+      ];
+    });
+  }, [stockRows, stocks.panel]);
+
+  const list: EquityList = section === "cedears" ? "cedears" : "stocks";
+  const [market, rows] = list === "cedears" ? [cedears, cedearRows] : [stocks, stockRows];
+  const openRows = openList === "cedears" ? cedearRows : stockRows;
+  const { label } = EQUITY_SECTIONS.find((s) => s.id === section)!;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3.5">
+      <EquitySectionTabs section={section} onChange={onChangeSection} className={tabsClassName} />
+      {section === "insiders" ? (
+        <InsidersView todayISO={todayISO} />
+      ) : (
+        <>
+          <EquityHeader
+            title={label}
+            session={session}
+            market={market}
+            todayISO={todayISO}
+            currency={section === "dolar" ? null : currency}
+            onChangeCurrency={saveEquityCurrency}
+          />
+          {section === "dolar" ? (
+            <ImpliedFxSection rows={adrRows} bondCcl={bondCcl} market={stocks} session={session} openSymbol={symbol} onOpen={onOpenSymbol} />
+          ) : (
+            <EquityPanelSection
+              key={list}
+              list={list}
+              rows={rows}
+              market={market}
+              session={session}
+              currency={currency}
+              fx={fx}
+              bondCcl={bondCcl}
+              filters={filters[list]}
+              onChangeFilters={(next) => setFilters((all) => ({ ...all, [list]: next }))}
+              openSymbol={symbol}
+              onOpen={onOpenSymbol}
+            />
+          )}
+        </>
+      )}
+      {symbol !== null && (
+        <EquityDrawer
+          row={openRows.find((r) => r.symbol === symbol) ?? null}
+          symbol={symbol}
+          list={openList}
+          market={openList === "cedears" ? cedears : stocks}
+          fx={fx}
+          currency={currency}
+          onChangeCurrency={saveEquityCurrency}
+          session={session}
+          bonds={bonds}
+          onOpenInsiders={() => onChangeSection("insiders")}
+          detail={detail}
+          onClose={() => onOpenSymbol(null)}
+        />
+      )}
+    </div>
+  );
+}

@@ -9,8 +9,11 @@ export interface DataSource {
   asOf?: string;
 }
 
-/** Qué vara corresponde: a un banco no se le mide EV/EBITDA, y en una inmobiliaria el resultado incluye revalúos. */
-export type EquityModel = "no_financiera" | "banco" | "inmobiliaria";
+/**
+ * Qué vara corresponde: a un banco no se le mide EV/EBITDA, en una inmobiliaria el resultado incluye revalúos y la
+ * caja de un mercado incluye fondos de sus participantes.
+ */
+export type EquityModel = "no_financiera" | "banco" | "inmobiliaria" | "mercado";
 
 export interface AdrLink {
   /** Especie en Nueva York: YPF para YPFD. */
@@ -86,4 +89,54 @@ export interface CorporateAction {
   /** null: se dedujo del precio y todavía no tiene documento. */
   source: DataSource | null;
   note?: string;
+}
+
+/** Columnas de cada fila de una muestra guardada. */
+export type EquitySampleColumn = "last" | "volume" | "operations" | "bid" | "bidSize" | "ask" | "askSize";
+
+/** Una lista entera (acciones o CEDEARs, con sus especies D y C) tal como estaba en un momento. */
+export interface EquitySample {
+  /** Rueda a la que corresponde. */
+  date: string;
+  at: string;
+  /** Con la rueda abierta las puntas eran operables; después del cierre quedan sueltas. */
+  session: "OPEN" | "CLOSED";
+  /** Cuántas especies aportó cada fuente. */
+  sources: Record<string, number>;
+  columns: EquitySampleColumn[];
+  /** Por símbolo de BYMA. Lo que falta al final de la fila no lo informó la fuente. */
+  rows: Record<string, Array<number | null>>;
+}
+
+export interface EquityBook {
+  at: string;
+  bid: number | null;
+  bidSize: number | null;
+  ask: number | null;
+  askSize: number | null;
+}
+
+/** Lo que quedó guardado de una especie en una rueda. */
+export interface EquityDayQuote {
+  symbol: string;
+  /** Último operado en esa rueda. null: no operó, o no hay cómo saber que ese precio sea de ese día. */
+  close: number | null;
+  /** Nominales. 0: no operó. null: ninguna muestra trajo el volumen. */
+  volume: number | null;
+  operations: number | null;
+  /** Puntas con la rueda abierta, de la más temprana a la más tarde. */
+  books: EquityBook[];
+}
+
+export interface EquityPaperDay {
+  ars: EquityDayQuote;
+  mep: EquityDayQuote | null;
+  ccl: EquityDayQuote | null;
+}
+
+export interface EquityDay {
+  date: string;
+  /** Hay una muestra posterior al cierre. Si no, el cierre y el volumen son parciales. */
+  isFinal: boolean;
+  papers: Record<string, EquityPaperDay>;
 }
