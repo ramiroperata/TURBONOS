@@ -33,15 +33,15 @@ export function CompanySections({
   sessionISO: string;
   onOpenInsiders?: () => void;
 }) {
-  const { company, structure, isCovered, model, bonds, events, insiders, insiderCode, sections } = view;
+  const { company, structure, isCovered, hasDebtCard, model, bonds, events, insiders, insiderCode, sections } = view;
   const { data } = company;
   const has = (id: string) => sections.some((s) => s.id === id);
   const isFinancial = model === "banco" || model === "mercado";
   const news = has("ficha-novedades");
   return (
     <>
-      {isCovered && !data && (
-        <div id={isFinancial ? "ficha-multiplos" : "ficha-valor"} className="@4xl:col-span-3">
+      {(isCovered || hasDebtCard) && !data && (
+        <div id={!isCovered ? "ficha-deuda" : isFinancial ? "ficha-multiplos" : "ficha-valor"} className="@4xl:col-span-3">
           {company.status === "error" ? (
             <RetryNotice text={`No llegaron los balances de ${symbol}.`} onRetry={company.refresh} />
           ) : (

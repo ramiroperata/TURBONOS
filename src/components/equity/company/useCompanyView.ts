@@ -18,6 +18,8 @@ export interface CompanyView {
   structure: CapitalStructure | null;
   /** La acción tiene balances y cantidad de acciones: se puede valuar. Se sabe antes de que lleguen. */
   isCovered: boolean;
+  /** Hay deuda u ONs para mostrar cuando lleguen los balances. */
+  hasDebtCard: boolean;
   model: EquityModel;
   bonds: CompanyBonds;
   events: Loaded<CompanyEventsResponse>;
@@ -60,5 +62,5 @@ export function useCompanyView({ list, symbol, row, ccl, bonds }: { list: Equity
     { id: "ficha-novedades", label: "Novedades", show: list === "stocks" && listing?.cuit != null },
     { id: "ficha-insiders", label: "Insiders", show: insiderCode !== null },
   ].filter((s) => s.show);
-  return { company, structure, isCovered, model, bonds: own, events, insiders, insiderCode, sections };
+  return { company, structure, isCovered, hasDebtCard, model, bonds: own, events, insiders, insiderCode, sections };
 }

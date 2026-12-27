@@ -110,7 +110,9 @@ export function NewsCard({
       )}
       {next && (
         <HowItWorks>
-          Próximo balance: el del {formatDateAR(next.closeISO)}. El plazo de la CNV vence el {formatDateAR(next.dueISO)}; la empresa puede presentarlo antes.
+          {sessionISO > next.dueISO
+            ? `El plazo para presentar el balance al ${formatDateAR(next.closeISO)} venció el ${formatDateAR(next.dueISO)} y todavía no está cargado acá.`
+            : `Próximo balance: el del ${formatDateAR(next.closeISO)}. El plazo de la CNV vence el ${formatDateAR(next.dueISO)}; la empresa puede presentarlo antes.`}
         </HowItWorks>
       )}
     </MacroCard>
