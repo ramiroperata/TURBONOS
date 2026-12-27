@@ -86,7 +86,7 @@ const BUCKET_DEFS = [
   { bucket: "10+", label: ">10 años", min: 10, max: Infinity },
 ];
 
-const FACTOR_META: Record<string, { label: string; color: string }> = {
+export const FACTOR_META: Record<string, { label: string; color: string }> = {
   HARD_DOLLAR: { label: "Hard Dollar", color: "#D5A13E" },
   BOPREAL: { label: "BOPREAL", color: "#94A3B8" },
   FIXED: { label: "Tasa Fija", color: "#38BDF8" },
@@ -95,7 +95,7 @@ const FACTOR_META: Record<string, { label: string; color: string }> = {
   DOLLAR_LINKED: { label: "Dólar Linked", color: "#A78BFA" },
 };
 
-function factorKeyOf(val: BondValuation): string {
+export function factorKeyOf(val: BondValuation): string {
   if (val.bond.type === "DUAL_CER_TAMAR" || val.bond.type === "DUAL_TAMAR_DL") {
     return "TAMAR";
   }
