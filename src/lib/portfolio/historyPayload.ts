@@ -2,15 +2,12 @@
  * Historia de precios de la Cartera: limpieza de los cierres, splits, pagos de los bonos y armado de
  * la respuesta. Módulo puro: la red está en `priceHistory.ts` y en la ruta.
  */
-import { historicalSettlementDate } from "@/engine/bondTrack";
 import { cerReferenceDate } from "@/engine/cerProjection";
-import { computeFlowRecordDates } from "@/engine/couponCutEngine";
 import { normalTurnover } from "@/engine/equity/liquidity";
-import { adjustFollowingBusinessDay, isArgTradingDay } from "@/lib/calendarAR";
+import { isArgTradingDay } from "@/lib/calendarAR";
 import { DATA912_TICKER } from "@/lib/data912History";
 import { corporateActionsOf } from "@/lib/equity/catalog";
-import { bondFlowsSince, flowAmount, isCorporate, paysInDollars, type PayingBond } from "@/lib/pastBondFlows";
-import { contractualUsdFlows } from "@/lib/sovereignUsdTerms";
+import { bondFlowsSince, exSessionOf, flowAmount, isCorporate, paysInDollars, type PayingBond } from "@/lib/pastBondFlows";
 import type { NormalTurnover } from "@/types/equity";
 import type { Ccy, FeedKey, FeedKind, FxRoute, HistoryPayment, LastTrade, PortfolioHistoryResponse, PriceAdjustment } from "@/types/portfolio";
 import type { DailySeriesPoint } from "@/types/turbonos";
@@ -179,13 +176,6 @@ export function adjustSplits(
 // Pagos de los bonos
 // ---------------------------------------------------------------------------
 
-/** Primera rueda cuya liquidación ya no cobra un pago con esa última fecha de cobro. */
-function firstExSession(lastPayableSettlement: string): string {
-  let date = addDaysISO(lastPayableSettlement, -10);
-  while (!isArgTradingDay(date) || historicalSettlementDate(date) <= lastPayableSettlement) date = addDaysISO(date, 1);
-  return date;
-}
-
 export interface PaymentInputs {
   /** Moneda del precio, no del bono. */
   currency: Ccy;
@@ -199,18 +189,15 @@ export interface PaymentInputs {
 
 /** Pagos que el precio dejó de incluir entre el primer y el último cierre, en la moneda de la serie. */
 export function bondPayments(bond: PayingBond, p: PaymentInputs): HistoryPayment[] {
-  const contractual = !isCorporate(bond) && contractualUsdFlows(bond) !== null;
   const flows = bondFlowsSince(bond, addDaysISO(p.fromISO, -10));
   const out: HistoryPayment[] = [];
   for (const flow of flows) {
     if (flow.date > addDaysISO(p.toISO, 10)) break;
-    const { adjustedPaymentDate, recordDate } = computeFlowRecordDates(flow.date, bond);
-    // Los del canje 2020 siguen el criterio de bondTrack: el precio incluye lo que se paga después de liquidar.
-    const date = firstExSession(contractual ? addDaysISO(adjustFollowingBusinessDay(flow.date), -1) : recordDate);
+    const { exSession: date, paidOn } = exSessionOf(bond, flow.date);
     if (date <= p.fromISO || date > p.toISO) continue;
     let amount = flowAmount(flow);
     if (amount !== null && !isCorporate(bond) && bond.type === "CER") {
-      const cer = p.cerByDate.get(cerReferenceDate(adjustedPaymentDate, bond.cerLagBusinessDays));
+      const cer = p.cerByDate.get(cerReferenceDate(paidOn, bond.cerLagBusinessDays));
       amount = cer !== undefined && bond.cerBase ? (amount * cer) / bond.cerBase : null;
     }
     if (amount !== null && paysInDollars(bond) && p.currency === "ARS") {
