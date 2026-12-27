@@ -14,6 +14,9 @@ import {
   type BondImpactRow,
   type ShockInputs,
 } from "@/engine/macro/bondImpact";
+import type { BetaReading } from "@/engine/portfolio/risk";
+import { sovereignBasketMove, type StressBetas } from "@/engine/portfolio/stress";
+import type { BookHolding, HoldingClass, PortfolioBook } from "@/types/portfolio";
 import type { BondCatalogItem, MarketQuote, RemDefaults } from "@/types/turbonos";
 import close from "./fixtures/close_2026-12-18.json";
 import { loadMacroSeries } from "./helpers/macroFixture";
@@ -210,31 +213,94 @@ describe("movimiento típico", () => {
 });
 
 describe("cartera", () => {
-  const holding = (ticker: string, ars: number, id = ticker) => ({
-    position: { id, ticker, nominalVN: 1, costPrice: 0 } as never,
-    marketValueArs: ars,
-    marketValueUsd: ars / 1500,
-  });
-  const measure = (holdings: ReturnType<typeof holding>[], currency: "ARS" | "USD" = "ARS") =>
-    buildPortfolioImpact({ holdings, valuations, shock: toShock(INPUTS, NEXT_IPC), ctx, currency });
+  const MEP = 1500;
+  const NO_BETAS: StressBetas = { basketVsDollar: null, stockVsSovereigns: {}, stockVsBasket: {}, cedearVsSpx: {} };
+  const holding = (holdingClass: HoldingClass, symbol: string, valueArs: number, extra: Partial<BookHolding> = {}) =>
+    ({ key: `${holdingClass}:${symbol}`, holdingClass, symbol, name: symbol, currency: "ARS", quantity: 1, valueArs, ...extra }) as BookHolding;
+  const measure = (holdings: BookHolding[], extra: Partial<Parameters<typeof buildPortfolioImpact>[0]> = {}, mep: number | null = MEP) =>
+    buildPortfolioImpact({
+      book: { holdings, fx: { mep, ccl: mep, official: mep }, ownedArs: holdings.reduce((s, h) => s + h.valueArs, 0) } as PortfolioBook,
+      valuations,
+      betas: NO_BETAS,
+      shock: toShock(INPUTS, NEXT_IPC),
+      ctx,
+      currency: "ARS",
+      ...extra,
+    });
+  const reading = (beta: number) => ({ beta }) as BetaReading;
 
   it("pasa los porcentajes a plata y junta las especies de un mismo bono", () => {
-    const result = measure([holding("T30J7", 1_000_000), holding("GD35", 2_000_000, "a"), holding("GD35", 1_000_000, "b")])!;
+    const result = measure([
+      holding("bond", "T30J7", 1_000_000),
+      holding("bond", "GD35", 2_000_000, { key: "bond:GD35:ars" }),
+      holding("bond", "GD35", 1_000_000, { key: "bond:GD35:mep" }),
+    ])!;
     expect(result.value).toBe(4_000_000);
-    expect(result.holdings.map((h) => h.ticker)).toEqual(["GD35", "T30J7"]);
+    expect(result.holdings.map((h) => h.symbol)).toEqual(["GD35", "T30J7"]);
     expect(result.holdings[0].total).toBeCloseTo(3_000_000 * (rows.GD35.total / 100), 4);
     expect(result.total).toBeCloseTo(result.holdings.reduce((s, h) => s + h.total, 0), 6);
     expect(result.byFactor.tasa).toBeCloseTo(1_000_000 * (rows.T30J7.byFactor.tasa / 100), 4);
   });
 
+  it("en dólares da lo mismo que la tabla de bonos", () => {
+    const inUsd = rowsOf(INPUTS, "USD");
+    const result = measure([holding("bond", "T30J7", 1_500_000)], { currency: "USD" })!;
+    expect(result.value).toBeCloseTo(1000, 9);
+    expect(result.total).toBeCloseTo(1000 * (inUsd.T30J7.total / 100), 6);
+    expect(result.byFactor.dolar).toBeCloseTo(1000 * (inUsd.T30J7.byFactor.dolar / 100), 6);
+  });
+
+  it("mide también acciones, CEDEARs, fondos y efectivo", () => {
+    const betas = { ...NO_BETAS, basketVsDollar: reading(0.5), stockVsSovereigns: { "stock:GGAL": reading(2) } };
+    const result = measure(
+      [
+        holding("stock", "GGAL", 1000),
+        holding("cedear", "AAPL", 1000),
+        holding("fci", "Fondo", 1000),
+        holding("cash", "Pesos", 1000),
+        holding("cash", "Dólares", 1000, { currency: "USD" }),
+      ],
+      { betas }
+    )!;
+    const by = Object.fromEntries(result.holdings.map((h) => [h.symbol, h]));
+    const sovereigns = sovereignBasketMove(valuations, INPUTS.countryRiskBps)!;
+    expect(sovereigns).toBeLessThan(0);
+    expect(by.GGAL.byFactor.dolar).toBeCloseTo(1000 * 0.5 * 0.015, 9);
+    expect(by.GGAL.byFactor.riesgo).toBeCloseTo(1000 * 2 * sovereigns, 9);
+    expect(by.GGAL.total).toBeCloseTo(1000 * ((1 + 0.5 * 0.015) * (1 + 2 * sovereigns) - 1), 9);
+    expect(by.GGAL.byFactor.ipc).toBe(0);
+    expect(by.GGAL.byFactor.tasa).toBe(0);
+    for (const symbol of ["AAPL", "Dólares"]) expect(by[symbol].total, symbol).toBeCloseTo(15, 9);
+    for (const symbol of ["Fondo", "Pesos"]) expect(by[symbol].total, symbol).toBe(0);
+    expect(result.value).toBe(5000);
+  });
+
+  it("avisa cuando supone una beta de 1", () => {
+    expect(measure([holding("stock", "GGAL", 1000)])!.holdings[0].assumedBeta).toBe(true);
+    const betas = { ...NO_BETAS, basketVsDollar: reading(1), stockVsSovereigns: { "stock:GGAL": reading(1) } };
+    expect(measure([holding("stock", "GGAL", 1000)], { betas })!.holdings[0].assumedBeta).toBe(false);
+  });
+
   it("separa lo que no se puede medir y no inventa una cartera vacía", () => {
     expect(measure([])).toBeNull();
-    const result = measure([holding("T30J7", 1000), holding("NOEXISTE", 500)])!;
-    expect(result.unpriced).toEqual(["NOEXISTE"]);
-    // Con los precios caídos quedan todas sin medir: la pantalla lo dice, no muestra un resultado de cero.
-    const down = measure([holding("T30J7", 0), holding("NOEXISTE", 500)])!;
-    expect(down.holdings).toEqual([]);
-    expect(down.unpriced).toEqual(["T30J7", "NOEXISTE"]);
+    const result = measure([holding("bond", "T30J7", 1000), holding("bond", "NOEXISTE", 500), holding("stock", "GGAL", 0)])!;
+    expect(result.unmeasured).toEqual(["GGAL", "NOEXISTE"]);
     expect(result.value).toBe(1000);
+    // Con los precios caídos quedan todas sin medir: la pantalla lo dice, no muestra un resultado de cero.
+    const down = measure([holding("bond", "T30J7", 0), holding("stock", "GGAL", 0)])!;
+    expect(down.holdings).toEqual([]);
+    expect(down.unmeasured).toEqual(["T30J7", "GGAL"]);
+  });
+
+  it("deja la caja en negativo afuera y dice cuánto es", () => {
+    const list = [holding("bond", "T30J7", 1000), holding("cash", "Pesos", -1500)];
+    expect(measure(list)).toMatchObject({ value: 1000, negativeCash: -1500 });
+    expect(measure(list, { currency: "USD" })).toMatchObject({ negativeCash: -1 });
+  });
+
+  it("sin MEP no mide en dólares, y en pesos sí", () => {
+    const list = [holding("bond", "T30J7", 1000)];
+    expect(measure(list, { currency: "USD" }, null)).toMatchObject({ holdings: [], missingMep: true });
+    expect(measure(list, {}, null)).toMatchObject({ value: 1000, missingMep: false });
   });
 });

@@ -2,21 +2,14 @@
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { FileUp, Plus } from "lucide-react";
-import { bondKey, buildPortfolioBook, sessionVolumes } from "@/engine/portfolio/book";
-import { feedKeyOf } from "@/engine/portfolio/performance";
-import { BENCHMARK_PRESETS, benchmarkFeedKeys } from "@/engine/portfolio/returnPanel";
+import { BENCHMARK_PRESETS } from "@/engine/portfolio/returnPanel";
 import { evaluatePortfolioHealth } from "@/engine/portfolio/health";
-import { cashLinesOf, deriveSystemEvents, healthInput, mergeUserSplits, valuePortfolio, withMarketFx, withoutCash } from "@/engine/portfolio/portfolioState";
-import { buildUnifiedBook } from "@/engine/portfolio/unifiedLedger";
-import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
-import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
+import { healthInput, valuePortfolio } from "@/engine/portfolio/portfolioState";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
-import { projectLegacy } from "@/lib/portfolio/eventAdapters";
 import type { EventKind } from "@/lib/portfolio/eventForms";
 import { parseBenchmarks, readRawBenchmarks, saveBenchmarks } from "@/lib/portfolio/benchmarksStorage";
-import { cclLookup, mepLookup, useMepHistory } from "@/lib/portfolio/useMepHistory";
+import { useMepHistory } from "@/lib/portfolio/useMepHistory";
 import type { PortfolioStorageErrorKind } from "@/lib/portfolio/repository";
-import { usePortfolioMarket } from "@/lib/portfolio/usePortfolioMarket";
 import { clearStorageWriteError, getLastStorageWriteError, subscribeStorage } from "@/lib/storage";
 import type { AssetPosition, Benchmark, BookHolding, FeedKey } from "@/types/portfolio";
 import type {
@@ -44,6 +37,7 @@ import { PortfolioHeader } from "./portfolio/PortfolioHeader";
 import { usePortfolio } from "./portfolio/PortfolioProvider";
 import { ReportButton } from "./portfolio/ReportButton";
 import { RiskTab } from "./portfolio/RiskTab";
+import { usePortfolioBook } from "./portfolio/usePortfolioBook";
 
 interface PortfolioViewProps {
   catalog: BondCatalogItem[];
@@ -120,99 +114,26 @@ export function PortfolioView({
   const [eventKind, setEventKind] = useState<EventKind>("DEPOSIT");
   const [isDepositing, setIsDepositing] = useState(false);
   const { store, state, events: storedEvents } = usePortfolio();
-  const { positions, trades: storedTrades, assets: storedAssets } = useMemo(() => projectLegacy(storedEvents), [storedEvents]);
   const rawBenchmarks = useSyncExternalStore(subscribeStorage, readRawBenchmarks, getServerNull);
   const savedBenchmarks = useMemo(() => parseBenchmarks(rawBenchmarks), [rawBenchmarks]);
   const prefsError = useSyncExternalStore(subscribeStorage, getLastStorageWriteError, getServerNull);
   const benchmarks = useMemo<Benchmark[]>(() => [...BENCHMARK_PRESETS, ...savedBenchmarks.custom], [savedBenchmarks]);
 
-  // Qué precios y qué historia hacen falta sale de lo cargado, no del libro: el libro los necesita.
-  const wanted = useMemo(() => {
-    const corporates = new Set(catalog.filter((b) => b.subType === CORPORATE_SUBTYPE).map((b) => b.ticker));
-    const lots = [...storedAssets.positions, ...[...storedAssets.trades].reverse()];
-    const keys = new Set<FeedKey>();
-    const add = (key: string) => {
-      const feed = feedKeyOf(key, catalog);
-      if (feed) keys.add(feed);
-    };
-    // Primero los benchmarks: de ahí salen también las betas de los escenarios.
-    for (const key of benchmarkFeedKeys(benchmarks)) keys.add(key);
-    for (const p of positions) add(bondKey(p.ticker, p.species, corporates.has(p.ticker)));
-    for (const l of lots) add(`${l.assetClass}:${l.symbol}`);
-    for (const t of [...storedTrades].reverse()) add(bondKey(t.ticker, t.species, corporates.has(t.ticker)));
-    const symbolsOf = (match: (assetClass: string) => boolean) => [
-      ...new Set(lots.filter((l) => match(l.assetClass)).map((l) => l.symbol)),
-    ];
-    return {
-      symbols: symbolsOf((c) => c === "stock" || c === "cedear"),
-      funds: symbolsOf((c) => c === "fci"),
-      keys: [...keys],
-    };
-  }, [storedAssets, positions, storedTrades, catalog, benchmarks]);
-  const market = usePortfolioMarket({ ...wanted, enabled: true });
+  const { market, positions, trades, storedAssets, unified, book } = usePortfolioBook({
+    events: storedEvents,
+    cashMode: state.cashMode,
+    benchmarks,
+    catalog,
+    valuations,
+    quotes,
+    liveFx,
+    officialFx,
+    valuationDateISO,
+    todayISO,
+    rem,
+    bondHistory,
+  });
   const { panel, splits, progress, failedKeys } = market.history;
-
-  // La historia completa lo que las series del día no traen: el CER y el dólar de los cobros viejos.
-  const pastIndexes = useMemo(() => {
-    if (!panel) return null;
-    const { dates, cer } = panel.history;
-    return {
-      cerByDate: Object.fromEntries(dates.flatMap((d, i) => (cer[i] === null ? [] : [[d, cer[i]]]))) as Record<string, number>,
-      mepAt: mepLookup(panel.history),
-      cclAt: cclLookup(panel.history),
-    };
-  }, [panel]);
-  // Lo que falte de MEP y CCL se completa con el cierre de esa fecha, sin tocar lo guardado.
-  const events = useMemo(() => withMarketFx(storedEvents, pastIndexes?.mepAt, pastIndexes?.cclAt), [storedEvents, pastIndexes]);
-  const { trades, assets } = useMemo(() => projectLegacy(events), [events]);
-  const adjustments = useMemo(() => mergeUserSplits(splits.adjustments, events), [splits, events]);
-  const ledger = useMemo(
-    () =>
-      computePortfolioLedgerAnalytics({
-        trades,
-        legacyPositions: positions,
-        valuations,
-        quotes,
-        liveFx,
-        valuationDateISO,
-        indexHistory: {
-          cerByDate: { ...pastIndexes?.cerByDate, ...rem?.cerByDate },
-          tamarHistory: rem?.tamarHistory,
-          fxA3500ByDate: rem?.fxA3500ByDate,
-        },
-        mepAt: pastIndexes?.mepAt,
-        cclAt: pastIndexes?.cclAt,
-      }),
-    [trades, positions, valuations, quotes, liveFx, valuationDateISO, rem, pastIndexes]
-  );
-  const volumes = useMemo(
-    () => sessionVolumes(valuationDateISO, bondHistory, panel?.history.lastTrades ?? {}),
-    [valuationDateISO, bondHistory, panel]
-  );
-  const unified = useMemo(() => {
-    const derived = withMarketFx(deriveSystemEvents({ events, collected: ledger.collectedCashflows, adjustments, todayISO }), pastIndexes?.mepAt, pastIndexes?.cclAt);
-    const full = buildUnifiedBook([...events, ...derived], todayISO);
-    return state.cashMode === "full" ? full : withoutCash(full);
-  }, [events, ledger, adjustments, todayISO, state.cashMode, pastIndexes]);
-  const book = useMemo(
-    () =>
-      buildPortfolioBook({
-        ledger,
-        trades,
-        valuations,
-        quotes,
-        assets,
-        assetQuotes: market.quotes,
-        funds: market.funds,
-        adjustments,
-        cashLines: cashLinesOf(unified.cash),
-        sessionVolumes: volumes,
-        liveFx,
-        officialFx,
-        dateISO: valuationDateISO,
-      }),
-    [ledger, trades, valuations, quotes, assets, market.quotes, market.funds, adjustments, unified, volumes, liveFx, officialFx, valuationDateISO]
-  );
 
   const storageKind: PortfolioStorageErrorKind | null = state.error?.kind ?? (prefsError ? (prefsError.kind === "quota" ? "quota" : "unavailable") : null);
   const missingKeys = (panel?.history.missing ?? NO_KEYS) as readonly FeedKey[];
