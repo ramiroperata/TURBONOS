@@ -3,6 +3,7 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { subArgSessions } from "@/lib/calendarAR";
 import { serializableSnapshot, upgradeStoredSnapshot } from "@/lib/historyFlowFixes";
+import type { DailyCurveSnapshot } from "@/lib/curveHistory";
 import { getKvConfig, kvCommand } from "@/lib/kvRest";
 import type { DailyCorporateSnapshot, DailyMarketSnapshot, DailySnapshotBondEntry } from "@/types/turbonos";
 
@@ -20,10 +21,14 @@ const KV_LEGACY_KEY = "turbonos:history:v1";
  * `turbonos:history:v2` haría que /api/history, que lo lee entero, pase el tope de Upstash.
  */
 const KV_CORPORATE_HASH_KEY = "turbonos:history:corporate:v1";
+/** Curvas calibradas compactas (ARS nominal/TAMAR, CER real, USD NY/ARG), un campo por día. */
+export const KV_CURVES_HASH_KEY = "turbonos:curves:v1";
 /** Retención: ~2 años de ruedas hábiles. */
 export const MAX_SNAPSHOTS = 520;
 /** Las ONs no se leen enteras en ninguna ruta, así que pueden guardar unos 4 años. */
 export const MAX_CORPORATE_SNAPSHOTS = 1040;
+/** Las curvas ocupan pocos KB por rueda: ~4 años de ruedas hábiles. */
+export const MAX_CURVE_SNAPSHOTS = 1040;
 /** Ruedas que necesita la vista de 1 año. */
 export const HISTORY_TARGET_SESSIONS = 252;
 /** Snapshots por comando al leer o escribir en lote (~10 KB cada uno). */
@@ -31,6 +36,7 @@ const KV_BATCH_SIZE = 25;
 const LOCAL_DIR = path.join(process.cwd(), ".turbonos-cache");
 const LOCAL_FILE = path.join(LOCAL_DIR, "history.json");
 const LOCAL_CORPORATE_FILE = path.join(LOCAL_DIR, "history-corporate.json");
+const LOCAL_CURVES_FILE = path.join(LOCAL_DIR, "history-curves.json");
 
 type Backend = "kv_cron" | "local_store";
 
@@ -458,4 +464,78 @@ export async function readCorporateSnapshotDates(): Promise<string[]> {
   const kv = getKvConfig();
   const fields = kv ? await kvCommand(kv, ["HKEYS", KV_CORPORATE_HASH_KEY]) : Object.keys(await readLocalCorporate());
   return Array.isArray(fields) ? fields.filter((f): f is string => typeof f === "string").sort() : [];
+}
+
+async function readLocalCurves(): Promise<Record<string, DailyCurveSnapshot>> {
+  try {
+    return JSON.parse(await readFile(LOCAL_CURVES_FILE, "utf8")) as Record<string, DailyCurveSnapshot>;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return {};
+    throw err;
+  }
+}
+
+/** Guarda las curvas calibradas de una rueda. Si el día ya estaba, queda la captura más nueva. */
+export async function writeCurveSnapshot(snapshot: DailyCurveSnapshot): Promise<UpsertSnapshotResult> {
+  const kv = getKvConfig();
+  const backend: Backend = kv ? "kv_cron" : "local_store";
+  try {
+    if (kv) {
+      await kvCommand(kv, ["HSET", KV_CURVES_HASH_KEY, snapshot.date, JSON.stringify(snapshot)]);
+      return {
+        backend,
+        persisted: true,
+        totalDays: await trimKvSnapshots(kv, KV_CURVES_HASH_KEY, MAX_CURVE_SNAPSHOTS),
+      };
+    }
+    const byDate = { ...(await readLocalCurves()), [snapshot.date]: snapshot };
+    const kept = Object.keys(byDate).sort().slice(-MAX_CURVE_SNAPSHOTS);
+    await mkdir(LOCAL_DIR, { recursive: true });
+    const tmp = `${LOCAL_CURVES_FILE}.${process.pid}.tmp`;
+    await writeFile(tmp, JSON.stringify(Object.fromEntries(kept.map((d) => [d, byDate[d]]))), "utf8");
+    await rename(tmp, LOCAL_CURVES_FILE);
+    return { backend, persisted: true, totalDays: kept.length };
+  } catch (err) {
+    console.warn("[historyStore] Curves write failed:", String(err));
+    return { backend, persisted: false, totalDays: null, error: String(err) };
+  }
+}
+
+/** Fechas con curvas calibradas guardadas, en orden. Lanza si el almacenamiento no responde. */
+export async function readCurveSnapshotDates(): Promise<string[]> {
+  const kv = getKvConfig();
+  const fields = kv ? await kvCommand(kv, ["HKEYS", KV_CURVES_HASH_KEY]) : Object.keys(await readLocalCurves());
+  return Array.isArray(fields) ? fields.filter((f): f is string => typeof f === "string").sort() : [];
+}
+
+/** Lee los snapshots de curvas de las fechas pedidas en lotes, descartando entradas corruptas. */
+export async function readCurveSnapshots(dates: readonly string[]): Promise<DailyCurveSnapshot[]> {
+  const wanted = [...new Set(dates)].sort();
+  if (wanted.length === 0) return [];
+  const kv = getKvConfig();
+  const out: DailyCurveSnapshot[] = [];
+  if (kv) {
+    for (const lote of chunk(wanted, KV_BATCH_SIZE)) {
+      const values = await kvCommand(kv, ["HMGET", KV_CURVES_HASH_KEY, ...lote]);
+      if (!Array.isArray(values)) continue;
+      for (const raw of values) {
+        if (typeof raw !== "string") continue;
+        try {
+          const parsed = JSON.parse(raw) as Partial<DailyCurveSnapshot>;
+          if (parsed && typeof parsed.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date)) {
+            out.push(parsed as DailyCurveSnapshot);
+          }
+        } catch {
+          // Una entrada corrupta no invalida el resto.
+        }
+      }
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date));
+  }
+  const byDate = await readLocalCurves();
+  for (const date of wanted) {
+    const snap = byDate[date];
+    if (snap && typeof snap.date === "string") out.push(snap);
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }
