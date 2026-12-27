@@ -120,7 +120,7 @@ export function ComparablesTable({
           </span>
         </th>
         {columns.map((c) => (
-          <td key={c.key} className={`${line} ${NUMBER} ${columnClass(c)} ${TABLE_DIGITS} ${isSticky ? "sticky z-[1]" : ""} font-semibold`}>
+          <td key={c.key} className={`${line} ${NUMBER} ${columnClass(c)} ${TABLE_DIGITS} ${isSticky ? "sticky z-[1]" : "relative z-[1]"} font-semibold`}>
             {c.key === "closeISO" ? null : cell(c.key)}
           </td>
         ))}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { COMPARABLE_TABLES, keepAmounts, sortForView } from "@/components/equity/comparablesSpec";
 import { COMPARABILITY_NOTES } from "@/data/equity/comparability_notes";
 import { buildBankMetrics, returnOnEquityPct } from "@/engine/equity/bankMetrics";
 import { buildCapitalStructure } from "@/engine/equity/capitalStructure";
@@ -6,6 +7,7 @@ import {
   buildComparables,
   comparableSectors,
   medianMetric,
+  NO_CCL,
   sortComparables,
   type ComparableCompany,
   type ComparableRow,
@@ -98,7 +100,8 @@ describe("lo que no se compara", () => {
     const tran = noCcl.find((r) => r.symbol === "TRAN")!;
     expect([tran.metrics.marketCap.value, tran.metrics.marketCap.why, tran.metrics.pe.value]).toEqual([null, "Falta el dólar CCL.", row("TRAN").metrics.pe.value]);
     // La que lleva sus cuentas en dólares necesita el CCL también para el múltiplo.
-    expect(noCcl.find((r) => r.symbol === "YPFD")!.metrics.pe.value).toBeNull();
+    const ypf = noCcl.find((r) => r.symbol === "YPFD")!.metrics;
+    expect([ypf.pe.value, ypf.pe.why, ypf.enterpriseValue.why]).toEqual([null, NO_CCL, NO_CCL]);
   });
 });
 
@@ -184,6 +187,19 @@ describe("orden y sectores", () => {
 it("los balances traen el año anterior de casi todas", () => {
   const withPast = (companies as ComparableCompany[]).filter((c) => netDebtToEbitda(c.accounts.latest) !== null || c.model !== "no_financiera");
   expect(withPast.length).toBeGreaterThan(18);
+});
+
+describe("textos y orden de la pantalla", () => {
+  it("en el celular ordena una columna que se ve", () => {
+    const spec = COMPARABLE_TABLES.find((t) => t.group === "bancos")!;
+    expect(sortForView(spec, "mora", { key: "marketCap", desc: true })).toEqual({ key: "arrears", desc: true });
+    expect(sortForView(spec, "rentabilidad", { key: "roa", desc: false })).toEqual({ key: "roa", desc: false });
+    expect(sortForView(spec, "mora", { key: "symbol", desc: false })).toEqual({ key: "symbol", desc: false });
+  });
+
+  it("un importe no se parte entre renglones", () => {
+    expect(keepAmounts("valen US$ 2.236 M y $ 1,52 billones, de 12 meses")).toBe("valen US$\u00a02.236\u00a0M y $\u00a01,52\u00a0billones, de 12 meses");
+  });
 });
 
 describe("lo que distorsiona un múltiplo", () => {

@@ -55,7 +55,7 @@ function Skeleton() {
   return (
     <div role="status" className="flex flex-col gap-3.5">
       <span className="sr-only">Cargando los balances y los precios</span>
-      {["min-h-[105rem] md:min-h-[55.75rem]", "min-h-[38.5rem] md:min-h-[25.5rem]", "min-h-[27rem] md:min-h-[16rem]", CHART_BOX].map((height) => (
+      {["min-h-[115.25rem] md:min-h-[57.75rem]", "min-h-[39.625rem] md:min-h-[26.625rem]", "min-h-[27rem] md:min-h-[16rem]", CHART_BOX].map((height) => (
         <div key={height} className={`${CARD} ${height} p-4 motion-safe:animate-pulse`}>
           <div className="h-5 w-56 max-w-full rounded bg-[var(--surface-subtle)]" />
         </div>
