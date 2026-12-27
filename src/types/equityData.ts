@@ -140,3 +140,62 @@ export interface EquityDay {
   isFinal: boolean;
   papers: Record<string, EquityPaperDay>;
 }
+
+export type DividendCurrency = "ARS" | "USD";
+
+/** Un pago a los accionistas, según el aviso que presentó la empresa en la CNV. */
+export interface DividendNotice {
+  /** Número del documento en la CNV. */
+  id: string;
+  filedDate: string;
+  resolutionDate: string | null;
+  /** Fecha de registro, si el aviso la dice. */
+  recordDate: string | null;
+  /** Primera rueda en que comprar ya no da derecho a cobrar. */
+  exDate: string | null;
+  /** Sin esto, el pago se muestra y no entra en el retorno total. */
+  exDateVerified: boolean;
+  /** `record`: de la fecha de registro del aviso. `market`: del proveedor de precios, con el mismo monto. `reading`: leída a mano. */
+  exDateSource: "record" | "market" | "reading" | null;
+  paymentDate: string | null;
+  /** `in_kind`: en bonos u otros bienes, al valor que informa el aviso. */
+  kind: "cash" | "in_kind";
+  currency: DividendCurrency;
+  /** Por acción de ese momento: un split posterior no lo corrige. */
+  amountPerShare: number | null;
+  totalAmount: number | null;
+  /** Porcentaje sobre el valor nominal, como lo cargó la empresa. */
+  capitalPct: number | null;
+  /** `quarantined`: no pasó los controles. `pdf_only`: el monto está solo en un PDF ilegible. */
+  status: "verified" | "quarantined" | "pdf_only";
+  /** Por qué no está verificado. */
+  issue: string | null;
+  url: string;
+}
+
+/** `src/data/equity/dividends.json`. */
+export interface DividendsFile {
+  _metadata: { description: string; source: string; sinceISO: string; updatedISO: string };
+  /** Por acción, del pago más nuevo al más viejo. */
+  dividends: Record<string, DividendNotice[]>;
+  /** Pagos que informa Yahoo y que no tienen un aviso leído en la CNV. No entran en ninguna cuenta: se avisan. */
+  gaps: Record<string, DividendGap[]>;
+}
+
+export interface DividendGap {
+  exDate: string;
+  /** Según Yahoo, en acciones de hoy. */
+  amountPerShare: number;
+}
+
+/** `src/data/equity/dividend_readings.json`: lo que hubo que leer a mano. Pisa lo que se dedujo solo. */
+export interface DividendReading {
+  ticker: string;
+  /** Número del documento en la CNV. */
+  id: string;
+  /** Lo que se corrige. Lo que no está queda como lo leyó el script. */
+  values: Partial<Pick<DividendNotice, "recordDate" | "exDate" | "paymentDate" | "currency" | "amountPerShare" | "totalAmount" | "kind">>;
+  reason: string;
+  /** El documento o la prueba, con la página si es un PDF. */
+  source: DataSource & { page?: number };
+}

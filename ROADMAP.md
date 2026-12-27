@@ -159,7 +159,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 **Objetivo:** Saber qué pasa, cuándo y qué se puede operar, liquidar o cobrar cada día.
 
 - **8.1. Calendario operativo (hecha):** estado de cada día por infraestructura, eventos con fuente y firmeza de la fecha, importancia, filtros, cinco vistas, `.ics` y seguimiento de cambios en las cinco fuentes que se leen solas.
-- **8.2. Pendiente, por orden:** avisos cuando cambia una fecha que toca la cartera; calendario y comunicados de A3; dividendos, asambleas y fechas ex de acciones y CEDEARs, que hoy no tienen una fuente pública confiable; vencimientos con el FMI; pagos de provinciales, que no tienen cronograma en el catálogo.
+- **8.2. Pendiente, por orden:** avisos cuando cambia una fecha que toca la cartera; calendario y comunicados de A3; dividendos y fechas ex de las acciones, que ya están en `dividends.json` y falta llevar al calendario; asambleas; vencimientos con el FMI; pagos de provinciales, que no tienen cronograma en el catálogo.
 
 ---
 
@@ -169,9 +169,12 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 
 - **9.0. Guardar datos (hecha, falta verla en rueda):** captura diaria de puntas, volumen y especies D y C, horario hasta las 18 y archivos comunes con fuente. Falta completar la clase listada, la fuente de los ratios de ADR y el valor nominal de las que no tienen balance cargado.
 - **9.1. Panel (hecha, falta verla en rueda):** líder, general y CEDEARs con la misma tabla, retornos en pesos, MEP, CCL y reales, volumen contra lo normal, CCL por ADR y ficha básica de cada papel.
-- **9.2. Ficha integrada (hecha):** cada acción muestra su valor de mercado y su valor empresa, los múltiplos con su cuenta, los resultados de 12 meses, la mora si es un banco, la deuda con la TIR de sus ONs, lo que presentó en la CNV y los insiders, y se va y se vuelve entre la acción y su emisor. Los balances son de 23 empresas, cotejados contra el PDF; las novedades, de 71 acciones. La sección Fundamentales compara los múltiplos, la rentabilidad y la deuda de las 23, con los bancos y las inmobiliarias en tablas aparte. Falta qué se movió primero, si la acción en CCL o el spread de sus ONs: la base guarda precios de ONs desde el 23/12/2026 y hacen falta unos meses. También el monto y la fecha de cada dividendo, que hoy solo están en el documento.
+- **9.2. Ficha integrada (hecha):** cada acción muestra su valor de mercado y su valor empresa, los múltiplos con su cuenta, los resultados de 12 meses, la mora si es un banco, la deuda con la TIR de sus ONs, lo que presentó en la CNV y los insiders, y se va y se vuelve entre la acción y su emisor. Los balances son de 23 empresas, cotejados contra el PDF; las novedades, de 71 acciones. La sección Fundamentales compara los múltiplos, la rentabilidad y la deuda de las 23, con los bancos y las inmobiliarias en tablas aparte. Falta qué se movió primero, si la acción en CCL o el spread de sus ONs: la base guarda precios de ONs desde el 23/12/2026 y hacen falta unos meses.
 - **9.3. CEDEARs completos (hecha, falta verla en rueda):** ratios de 430 programas con historia y fuente, dólar implícito y diferencia contra el CCL de los bonos, pesos contra D y C, y aviso de los cambios de ratio. En la ficha de 30 empresas de EE.UU., valor de mercado, múltiplos y resultados con los balances de la SEC. Falta una fuente con el precio de los ETFs en Nueva York.
-- **9.4. Puente con renta fija:** contra Lecap y soberanos, sensibilidad al riesgo país y dividendos.
+- **9.4. Puente con renta fija:** contra Lecap y soberanos, y sensibilidad al riesgo país.
+- **9.5. Ficha 2.0, primera oleada (en curso):** en cuatro PR, sin fuentes pagas.
+  - **Dividendos y retorno total (hecha):** 438 pagos de 57 acciones desde 2019, con el aviso de cada uno; 396 entran en el retorno total, 18 no tienen fecha ex y 24 están en cuarentena o sin leer. Retorno total por defecto en la ficha, y dividendo neto estimado por CEDEAR. Falta sumarlos en Cartera y en Investigación.
+  - **Pendiente:** riesgo, gráfico comparativo y pares; estados completos, DuPont y bancos; bandas históricas de valuación y solapas.
 
 ---
 
