@@ -1,6 +1,6 @@
 import { isValidIsoDate } from "@/lib/isoDate";
 import type { PortfolioRepositorySnapshot } from "@/lib/portfolio/repository";
-import type { Account, PortfolioEvent, Portfolio } from "@/types/portfolioV2";
+import type { Account, ImportBatch, PortfolioEvent, Portfolio } from "@/types/portfolioV2";
 
 /**
  * Lee el libro v2 de un respaldo. Un evento ilegible se descarta y se avisa, pero nunca se arregla solo: un
@@ -75,6 +75,9 @@ const isPortfolio = (v: unknown): v is Portfolio =>
 const isAccount = (v: unknown): v is Account =>
   isRecord(v) && isText(v.id) && isText(v.portfolioId) && isText(v.label) && BROKERS.includes(v.broker as string) && isInstant(v.createdAt);
 
+const isBatch = (v: unknown): v is ImportBatch =>
+  isRecord(v) && isText(v.id) && isText(v.accountId) && isText(v.adapterId) && isText(v.fileName) && isInstant(v.importedAt) && isNumber(v.rowCount) && (v.revertedAt === null || isInstant(v.revertedAt));
+
 export function readSnapshot(raw: unknown, warnings: string[]): PortfolioRepositorySnapshot | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (!isRecord(raw) || raw.schemaVersion !== 2 || !Array.isArray(raw.portfolios) || !Array.isArray(raw.accounts) || !Array.isArray(raw.events)) {
@@ -91,5 +94,9 @@ export function readSnapshot(raw: unknown, warnings: string[]): PortfolioReposit
   const events = raw.events.filter(isEvent).filter((e) => portfolioOf.get(e.accountId) === e.portfolioId);
   const dropped = raw.portfolios.length - portfolios.length + (raw.accounts.length - accounts.length) + (raw.events.length - events.length);
   if (dropped > 0) warnings.push(`Libro de eventos: ${dropped} registro(s) ilegible(s) descartado(s).`);
-  return { schemaVersion: 2, exportedAt: isText(raw.exportedAt) ? raw.exportedAt : "", portfolios, accounts, events, importBatches: [], config: {} };
+  const importBatches = (Array.isArray(raw.importBatches) ? raw.importBatches : [])
+    .filter(isBatch)
+    .filter((b) => portfolioOf.has(b.accountId))
+    .map((b) => ({ ...b, fileHash: isText(b.fileHash) ? b.fileHash : "", eventIds: Array.isArray(b.eventIds) ? b.eventIds.filter(isText) : [], warnings: Array.isArray(b.warnings) ? b.warnings.filter(isText) : [] }));
+  return { schemaVersion: 2, exportedAt: isText(raw.exportedAt) ? raw.exportedAt : "", portfolios, accounts, events, importBatches, config: {} };
 }

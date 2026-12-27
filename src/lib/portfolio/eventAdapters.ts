@@ -142,8 +142,8 @@ export interface AdapterContext {
   todayISO: string;
   /** Cada evento lleva un milisegundo más que el anterior: conserva el orden de carga dentro del día. */
   nextInstant: () => Date;
-  /** Solo la migración: deja una marca para no repetir el mismo registro. */
-  hashOf?: (kind: LegacyKind, id: string) => string;
+  /** Deja una marca para no repetir el mismo registro. */
+  hashOf?: (kind: LegacyKind, id: string) => string | null;
 }
 
 export type LegacyKind = "trade" | "pos" | "at" | "ai" | "ap";
@@ -593,6 +593,7 @@ export function planLegacyChange(scope: readonly PortfolioEvent[], next: LegacyP
   const dropped: PortfolioEvent[] = [];
   const added: LegacyPortfolio = { positions: [], trades: [], assets: { positions: [], trades: [], incomes: [] } };
   const accountOf = new Map<string, string>();
+  const batchOf = new Map<string, string | null>();
   const add = (key: string) => {
     const { kind, value } = after.get(key)!;
     if (kind === "trade") added.trades.push(value as PortfolioTrade);
@@ -609,6 +610,7 @@ export function planLegacyChange(scope: readonly PortfolioEvent[], next: LegacyP
     dropped.push(ev);
     if (now) {
       accountOf.set(id, ev.accountId);
+      batchOf.set(id, ev.importBatchId);
       add(key);
     }
   }
@@ -616,7 +618,12 @@ export function planLegacyChange(scope: readonly PortfolioEvent[], next: LegacyP
 
   const reason = "Corrección desde la cartera";
   const reversals = dropped.map((ev) => buildReversalEvents([ev], ctx.nextInstant().toISOString(), accountOf.has(ev.legacyId ?? ev.id) ? reason : "Anulado desde la cartera")[0]);
-  const created = legacyToEvents(added, ctx).events.map((ev) => ({ ...ev, accountId: accountOf.get(ev.legacyId!) ?? ev.accountId }));
+  const created = legacyToEvents(added, ctx).events.map((ev) => ({
+    ...ev,
+    accountId: accountOf.get(ev.legacyId!) ?? ev.accountId,
+    // Lo importado y después corregido a mano sigue siendo de esa importación: deshacerla se lo lleva.
+    importBatchId: ev.importBatchId ?? batchOf.get(ev.legacyId!) ?? null,
+  }));
   // Si el papel ya tenía operaciones, la tenencia que entra ahora tampoco suma.
   const held = new Set(
     active.flatMap((ev) => ((ev.type === "BUY" || ev.type === "SELL") && !dropped.includes(ev) ? [`${ev.accountId}|${holdingKeyOf(ev.instrument)}`] : []))

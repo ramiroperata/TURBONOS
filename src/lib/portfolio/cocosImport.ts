@@ -4,6 +4,7 @@ import { formatMoney, formatNumberAR } from "@/lib/format";
 import { isValidIsoDate } from "@/lib/isoDate";
 import {
   decimalEvidence,
+  fingerprint,
   normalizeText,
   parseDate,
   parseNumber,
@@ -30,12 +31,16 @@ import type {
   PortfolioQuotesResponse,
   PriceAdjustment,
 } from "@/types/portfolio";
+import { resolveSettlementDate } from "@/engine/portfolio/events";
+import { catalogMapOf, makeAssetInstrument, makeBondInstrument, type InstrumentClass } from "@/lib/portfolio/eventAdapters";
+import type { ImportDraft } from "@/lib/portfolio/portfolioStore";
+import type { CashCurrency } from "@/types/portfolioV2";
 import type { BondCatalogItem, CalculatorSpecies, PortfolioPosition, PortfolioTrade } from "@/types/turbonos";
 
 /**
- * Tenencia y movimientos que baja Cocos, llevados a la cartera. El formato es estimado: sale de proyectos
- * públicos de terceros, no de un archivo real. Por eso el encabezado se busca por sinónimos, todo se puede
- * corregir antes de confirmar y ninguna fila se descarta sin decir por qué.
+ * Tenencia y movimientos que baja un broker, llevados a la cartera. El formato de Cocos es estimado: sale de
+ * proyectos públicos de terceros, no de un archivo real. De los demás no hay ni eso. Por eso el encabezado se
+ * busca por sinónimos, todo se puede corregir antes de confirmar y ninguna fila se descarta sin decir por qué.
  */
 
 export type CocosFileKind = "holdings" | "movements";
@@ -201,7 +206,7 @@ function priceUnit(quantity: number, price: number, total: number): PriceUnit | 
 }
 
 /** Coma o punto: decide el que hace que cantidad × precio dé el total; si no alcanza, los números que no dejan duda. */
-function detectDecimal(table: CsvTable, headerIndex: number, columns: CocosMapping["columns"]): DecimalMark {
+export function detectDecimal(table: CsvTable, headerIndex: number, columns: CocosMapping["columns"]): DecimalMark {
   const score = { ",": 0, ".": 0 };
   const seen = { ",": 0, ".": 0 };
   const total = columns.gross ?? columns.total;
@@ -282,6 +287,16 @@ export interface ImportContext {
   replaceManual?: boolean;
   /** Importar también los papeles a los que les faltan operaciones. */
   includeIncomplete?: boolean;
+  /** Saldo que da el libro en una fecha, si lo mueven operaciones. null: solo hay saldos sin fecha, o nada. */
+  cashAt?: (currency: Ccy, dateISO: string) => number | null;
+  /** Huellas de lo que ya entró directo como evento. */
+  knownHashes?: ReadonlySet<string>;
+  /** Depósitos y retiros que ya están en el libro sin huella, para no sumarlos otra vez. Con signo. */
+  bookedCash?: ReadonlyArray<{ date: string; currency: CashCurrency; amount: number }>;
+  /** Papeles y saldos en los que manda el archivo: el libro se corrige con un ajuste. */
+  reconcile?: ReadonlySet<string>;
+  /** Para que el ajuste diga de dónde salió. */
+  fileName?: string;
 }
 
 /**
@@ -330,6 +345,8 @@ export interface PaperGap {
   file: number;
   saved: number | null;
   reason: string;
+  /** El libro y el archivo dicen lo mismo. */
+  matches?: boolean;
 }
 
 export interface ImportPreview {
@@ -362,6 +379,8 @@ export interface ImportOutput {
   /** Tenencias de fondos que ya tienen operaciones: no cuentan como tenencia, pero guardan el último precio. */
   pricePositions: AssetPosition[];
   dropPositionIds: string[];
+  /** Depósitos, retiros, gastos, cambios de moneda y ajustes: entran directo como eventos. */
+  drafts: ImportDraft[];
 }
 
 export const COCOS_NOTE = "cocos";
@@ -382,7 +401,7 @@ const paperLabel = (paper: string): string => {
 };
 const sameQuantity = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(a, b) * QUANTITY_TOLERANCE;
 const sumBy = <T,>(items: readonly T[], pick: (item: T) => number): number => items.reduce((s, item) => s + pick(item), 0);
-const quantityText = (q: number): string => formatNumberAR(q, Number.isInteger(q) ? 0 : 2);
+export const quantityText = (q: number): string => formatNumberAR(q, Number.isInteger(q) ? 0 : 2);
 
 function currencyIn(text: string): { currency: Ccy; isCable: boolean } | null {
   const t = normalizeText(text);
@@ -561,7 +580,7 @@ function isStopped(parsed: ParsedRow, source: CsvRow, setup: Setup): boolean {
   return true;
 }
 
-function listUnresolved(parsed: ParsedRow[]): UnresolvedText[] {
+export function listUnresolved(parsed: ReadonlyArray<{ row: ImportRow; id: Identification }>): UnresolvedText[] {
   const byKey = new Map<string, UnresolvedText>();
   for (const { row, id } of parsed) {
     if (row.status !== "pick" && row.status !== "outside") continue;
@@ -624,6 +643,76 @@ function openQuantity(
 // Tenencia
 // ---------------------------------------------------------------------------
 
+const CASH_TOLERANCE = 0.01;
+type Operations = Parameters<typeof openQuantity>[1];
+
+/** Lo que el libro tiene por operaciones, sin los bonos que ya vencieron ni los que no están en el catálogo. */
+function tradedPapers({ context }: Setup, operations: Operations, dateISO: string | null): Map<string, number> {
+  const day = dateISO ?? context.todayISO;
+  const alive = new Set(context.catalog.filter((b) => b.maturityDate > day).map((b) => `bond:${b.ticker}`));
+  const papers = new Set([...operations.trades.map((t) => `bond:${t.ticker}`).filter((p) => alive.has(p)), ...operations.assetTrades.filter((t) => t.assetClass !== "cash").map(assetKey)]);
+  const out = new Map<string, number>();
+  for (const paper of papers) {
+    const open = openQuantity(paper, operations, dateISO)?.open ?? 0;
+    if (open > QUANTITY_TOLERANCE) out.set(paper, open);
+  }
+  return out;
+}
+
+/** Un ajuste por cada diferencia elegida, con las dos cantidades en el motivo. Queda en el libro como cualquier registro. */
+function reconcileDrafts(
+  { context }: Setup,
+  gaps: readonly PaperGap[],
+  drafts: ReadonlyArray<{ paper: string; position: PortfolioPosition | AssetPosition }>,
+  operations: Operations,
+  dateISO: string | null
+): ImportDraft[] {
+  const date = dateISO ?? context.todayISO;
+  const catalog = catalogMapOf(context.catalog);
+  return gaps.flatMap((gap): ImportDraft[] => {
+    if (gap.matches || gap.saved === null || !context.reconcile?.has(gap.paper)) return [];
+    const delta = gap.file - gap.saved;
+    const reason = `Conciliación con ${context.fileName ?? "la tenencia del broker"}: el archivo dice ${quantityText(gap.file)} y el libro, ${quantityText(gap.saved)}`;
+    const make = (key: string, amount: number, currency: CashCurrency, instrument: ReturnType<typeof makeBondInstrument> | null): ImportDraft => ({
+      ...draftBase(context, date, currency),
+      type: "ADJUST",
+      instrument,
+      cashCurrency: instrument ? null : currency,
+      quantityDelta: instrument ? amount : null,
+      amountDelta: instrument ? null : amount,
+      reason,
+      rowHash: fingerprint(["ajuste", date, key, gap.saved, gap.file].join("|")),
+    });
+    const kind = gap.paper.slice(0, gap.paper.indexOf(":"));
+    const symbol = gap.paper.slice(kind.length + 1);
+    if (kind === "cash") return [make(gap.paper, delta, symbol === "ARS" ? "ARS" : "USD_MEP", null)];
+    const inFile = drafts.find((d) => d.paper === gap.paper)?.position;
+    if (kind !== "bond") {
+      const known = inFile ?? operations.assetTrades.find((t) => assetKey(t) === gap.paper);
+      if (!known || !("assetClass" in known)) return [];
+      const instrument = makeAssetInstrument(known.assetClass as InstrumentClass, known.symbol, known.currency);
+      return [make(gap.paper, delta, instrument.quoteCurrency, instrument)];
+    }
+    // El libro lleva cada especie por separado: lo que sobra se saca de donde hay.
+    const openOf = (species: CalculatorSpecies) =>
+      openBond(operations.trades.filter((t) => t.ticker === symbol && t.species === species && t.date <= date)).open;
+    const species = (["ars", "mep", "ccl"] as const).map((s) => ({ s, open: openOf(s) }));
+    if (delta > 0) {
+      const target = (inFile && "ticker" in inFile ? inFile.species : undefined) ?? species.find((x) => x.open > 0)?.s ?? "ars";
+      const instrument = makeBondInstrument(symbol, target, catalog);
+      return [make(gap.paper, delta, instrument.quoteCurrency, instrument)];
+    }
+    let left = -delta;
+    return species.flatMap(({ s, open }) => {
+      const taken = Math.min(left, open);
+      if (!(taken > 0)) return [];
+      left -= taken;
+      const instrument = makeBondInstrument(symbol, s, catalog);
+      return [make(`${gap.paper}:${s}`, -taken, instrument.quoteCurrency, instrument)];
+    });
+  });
+}
+
 type SavedPosition =
   | { kind: "bond"; paper: string; quantity: number; isCocos: boolean; position: PortfolioPosition }
   | { kind: "asset"; paper: string; quantity: number; isCocos: boolean; position: AssetPosition };
@@ -650,6 +739,7 @@ function buildHoldings(setup: Setup): ImportPreview {
   const rows: ImportRow[] = [];
   const drafts: Array<{ row: ImportRow; paper: string; position: SavedPosition["position"]; kind: "bond" | "asset"; value: number }> = [];
   const dateISO = mapping.dateISO !== null && mapping.dateISO <= context.todayISO ? mapping.dateISO : null;
+  const cashInFile = new Map<Ccy, { rows: ImportRow[]; amount: number; booked: number }>();
 
   for (const source of setup.body) {
     const p = parseRow(source, setup, "Tenencia");
@@ -678,6 +768,14 @@ function buildHoldings(setup: Setup): ImportPreview {
     }
     if (isCash) {
       const amount = cashAmount(row.quantity, row.price, row.total);
+      const booked = context.cashAt?.(ref.symbol as Ccy, dateISO ?? context.todayISO) ?? null;
+      if (booked !== null) {
+        const known = cashInFile.get(ref.symbol as Ccy);
+        cashInFile.set(ref.symbol as Ccy, { rows: [...(known?.rows ?? []), row], amount: (known?.amount ?? 0) + (id.caucion ? 0 : (amount ?? 0)), booked });
+        Object.assign(row, { quantity: amount ?? 0, price: 1, total: amount ?? 0, currency: ref.symbol });
+        stop(row, "covered", id.caucion ? "Caución: cargala con su plazo y su tasa en Operaciones" : "El saldo sale de tus depósitos y operaciones");
+        continue;
+      }
       if (!amount) {
         stop(row, "skipped", "Sin saldo");
         continue;
@@ -770,9 +868,8 @@ function buildHoldings(setup: Setup): ImportPreview {
         label: paperLabel(paper),
         file: inFile,
         saved: trades.open,
-        reason: sameQuantity(trades.open, inFile)
-          ? "Coincide"
-          : "No coincide: falta una operación o hubo un split. Si el archivo está bien, borrá las operaciones de este papel y volvé a importar",
+        matches: sameQuantity(trades.open, inFile),
+        reason: sameQuantity(trades.open, inFile) ? "Coincide" : "No coincide: falta una operación o hubo un split",
       });
       if (draft.kind === "asset" && isUnlisted(draft.position as AssetPosition)) pricePositions.push(draft.position as AssetPosition);
       continue;
@@ -820,9 +917,20 @@ function buildHoldings(setup: Setup): ImportPreview {
     }
   }
 
+  for (const [currency, { amount, booked }] of cashInFile) {
+    const matches = Math.abs(amount - booked) < CASH_TOLERANCE;
+    const paper = `cash:${currency}`;
+    covered.set(paper, { paper, label: paperLabel(paper), file: amount, saved: booked, matches, reason: matches ? "Coincide" : "No coincide: falta un depósito, un retiro o un gasto" });
+  }
+  for (const [paper, open] of tradedPapers(setup, operations, dateISO)) {
+    if (covered.has(paper) || drafts.some((d) => d.paper === paper) || parsed.some((p) => p.id.ref && p.id.ref.kind !== "ignore" && paperOf(p.id.ref) === paper)) continue;
+    covered.set(paper, { paper, label: paperLabel(paper), file: 0, saved: open, matches: false, reason: "No está en el archivo: puede faltar una venta" });
+  }
+
   const imported = [...accepted.values()];
   const papers = new Set(drafts.map((d) => d.paper));
-  const previous = saved.filter((s) => s.isCocos);
+  // Un saldo que ya se compara con el libro no se reemplaza: es parte de esa cuenta.
+  const previous = saved.filter((s) => s.isCocos && !(s.kind === "asset" && s.position.assetClass === "cash" && cashInFile.size > 0));
   const assumed = parsed.filter((p) => p.isCurrencyAssumed && (p.row.status === "ready" || p.row.status === "warn")).length;
   const notices = [
     ...(dateISO ? [] : ["El nombre del archivo no dice la fecha: los precios quedan sin fecha."]),
@@ -848,6 +956,7 @@ function buildHoldings(setup: Setup): ImportPreview {
       assetTrades: [],
       incomes: [],
       dropPositionIds: [...previous.map((s) => s.position.id), ...replacedManual],
+      drafts: reconcileDrafts(setup, [...covered.values()], drafts, operations, dateISO),
     },
   };
 }
@@ -874,7 +983,7 @@ const ACTION: Record<OperationKind, string> = {
   BUY: "Compra",
   SELL: "Venta",
   INCOME: "Cobro",
-  CASH: "Depósito o extracción",
+  CASH: "Depósito o retiro",
   FX: "Cambio de moneda",
   TAX: "Impuesto o gasto",
   CAUCION: "Caución",
@@ -882,28 +991,61 @@ const ACTION: Record<OperationKind, string> = {
   IGNORE: "Sin importar",
 };
 
+/** Entra (1) o sale (-1) plata. null: el archivo no lo deja claro. */
+function cashDirection(operation: string, signed: number, hasNegatives: boolean): 1 | -1 | null {
+  const t = normalizeText(operation);
+  if (/extraccion|retiro|egreso|debito|\bpago\b/.test(t)) return -1;
+  if (/deposito|ingreso|acreditacion|credito|\bcobro\b/.test(t)) return 1;
+  return signed < 0 ? -1 : hasNegatives ? 1 : null;
+}
+
+const cashOf = (currency: Ccy, isCable: boolean): CashCurrency => (currency === "ARS" ? "ARS" : isCable ? "USD_CCL" : "USD_MEP");
+const SPECIES_CASH: Record<CalculatorSpecies, CashCurrency> = { ars: "ARS", mep: "USD_MEP", ccl: "USD_CCL" };
+
+/** El sobre de un evento que sale de una fila. */
+function draftBase(context: ImportContext, date: string, currency: CashCurrency, settlementDate?: string) {
+  const mep = context.fxMepAt(date);
+  const ccl = context.fxCclAt?.(date) ?? null;
+  return {
+    tradeDate: date,
+    settlementDate: settlementDate ?? resolveSettlementDate(date, "CI"),
+    settlementTerm: settlementDate && settlementDate !== date ? ("CUSTOM" as const) : ("CI" as const),
+    settlementCurrency: currency,
+    fxRefs: { mep, ccl, a3500: null, source: mep === null && ccl === null ? ("legacy_missing" as const) : ("al30_close" as const), asOf: date },
+  };
+}
+
+function conversionDraft(context: ImportContext, trade: PortfolioTrade, from: { currency: CashCurrency; amount: number }, to: { currency: CashCurrency; amount: number }): ImportDraft {
+  return {
+    ...draftBase(context, trade.date, from.currency, trade.settlementDate),
+    type: "FX_CONVERSION",
+    fromCurrency: from.currency,
+    fromAmount: from.amount,
+    toCurrency: to.currency,
+    toAmount: to.amount,
+    impliedRate: from.currency === "ARS" ? from.amount / to.amount : to.amount / from.amount,
+    note: `${trade.ticker}: la ${trade.side === "BUY" ? "compra se pagó" : "venta se cobró"} en otra moneda que la de su especie`,
+    rowHash: `${trade.id}:fx`,
+  };
+}
+
+/** `cash`: la moneda en la que se pagó o se cobró. `rate`: cuántas unidades de la especie vale una de esa. */
+function crossDraft(context: ImportContext, trade: PortfolioTrade, cash: CashCurrency, species: CashCurrency, rate: number): ImportDraft | null {
+  if (cash === species || !(rate > 0)) return null;
+  const gross = (trade.nominalVN / 100) * trade.pricePer100;
+  const net = gross * (1 + ((trade.side === "BUY" ? 1 : -1) * trade.feePct) / 100);
+  if (!(net > 0)) return null;
+  const own = { currency: species, amount: net };
+  const paid = { currency: cash, amount: net / rate };
+  return trade.side === "BUY" ? conversionDraft(context, trade, paid, own) : conversionDraft(context, trade, own, paid);
+}
+
 const SKIP_REASON: Partial<Record<OperationKind, string>> = {
-  CASH: "Depósitos y extracciones: no entran al rendimiento",
-  FX: "Cambios de moneda: no entran al rendimiento",
-  TAX: "Impuestos y gastos sueltos: no entran al rendimiento",
-  CAUCION: "Cauciones: no entran al rendimiento",
+  FX: "Cambio de moneda: cargalo a mano, con lo que salió y lo que entró",
+  CAUCION: "Caución: cargala a mano, con su plazo y su tasa",
   EVENT: "Anulaciones, canjes, splits y transferencias de títulos: revisá la cantidad a mano",
   IGNORE: "Elegiste no importarlo",
 };
-
-/** Huella corta y estable de un texto (cyrb53). */
-function fingerprint(text: string): string {
-  let a = 0xdeadbeef;
-  let b = 0x41c6ce57;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    a = Math.imul(a ^ code, 2654435761);
-    b = Math.imul(b ^ code, 1597334677);
-  }
-  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
-}
 
 /** Una venta que descarga de más de una especie se guarda en partes: comparten la raíz del id. */
 const PART = "~";
@@ -999,6 +1141,45 @@ function buildMovements(setup: Setup): ImportPreview {
   const seen = new Map<string, number>();
   /** Papeles con una compra o una venta que no se pudo leer: sin ella, la cantidad da mal. */
   const broken = new Map<string, string>();
+  const moneyDrafts: ImportDraft[] = [];
+  const bookedCash = [...(context.bookedCash ?? [])];
+  /** Conversiones de una operación pagada en otra moneda que la de su especie. */
+  const crosses = new Map<string, { cash: CashCurrency; rate: number }>();
+  const hasNegatives = setup.body.some((source) => {
+    const read = reader(source, mapping);
+    return (read.number("total") ?? read.number("gross") ?? 0) < 0;
+  });
+  const addCash = ({ row, read, species }: ParsedRow, kind: "CASH" | "TAX", operation: string) => {
+    const date = row.dateISO;
+    const signed = read.number("total") ?? read.number("gross") ?? read.number("quantity");
+    Object.assign(row, { price: null, quantity: null, total: signed });
+    if (!date || date > context.todayISO) return stop(row, "error", date ? "La fecha es posterior a hoy" : "No se entiende la fecha");
+    if (!signed) return stop(row, "error", "Sin importe");
+    const direction = kind === "TAX" ? (hasNegatives && signed > 0 ? 1 : -1) : cashDirection(operation, signed, hasNegatives);
+    if (direction === null) return stop(row, "error", "No dice si la plata entró o salió: cargalo a mano");
+    const currency = cashOf(row.currency, species === "ccl");
+    const amount = Math.abs(signed);
+    const ticket = [read.text("ticketId"), read.text("receiptId")].map(textKey).filter((t) => /[1-9a-z]/.test(t));
+    const print = ["cash", date, textKey(operation), currency, signed, ...ticket].join("|");
+    const times = (seen.get(print) ?? 0) + 1;
+    seen.set(print, times);
+    const rowHash = `${fingerprint(print)}${times > 1 ? `-${times}` : ""}`;
+    const base = { ...draftBase(context, date, currency), rowHash, note: operation };
+    row.action = kind === "CASH" ? (direction > 0 ? "Depósito" : "Retiro") : direction > 0 ? "Devolución de un gasto" : /impuesto|retencion|percepcion|iibb|ingresos brutos|\biva\b/.test(normalizeText(operation)) ? "Impuesto" : "Gasto";
+    if (context.knownHashes?.has(rowHash)) return stop(row, "duplicate", "Ya estaba en la cartera");
+    const byHandAt = kind === "CASH" ? bookedCash.findIndex((c) => c.date === date && c.currency === currency && Math.abs(c.amount - direction * amount) < CASH_TOLERANCE) : -1;
+    if (byHandAt >= 0) {
+      bookedCash.splice(byHandAt, 1);
+      return stop(row, "duplicate", "Ya lo habías cargado a mano");
+    }
+    if (row.status === "warn") Object.assign(row, { status: "ready", reason: null });
+    if (kind === "CASH") moneyDrafts.push({ ...base, type: direction > 0 ? "DEPOSIT" : "WITHDRAWAL", cashCurrency: currency, amount });
+    else if (direction > 0) {
+      // Un gasto devuelto es plata de la cartera, no un aporte.
+      moneyDrafts.push({ ...base, type: "ADJUST", instrument: null, cashCurrency: currency, quantityDelta: null, amountDelta: amount, income: { kind: "OTHER", assetClass: "cash", symbol: row.currency }, reason: operation });
+    } else if (row.action === "Impuesto") moneyDrafts.push({ ...base, type: "TAX", amount, taxKind: "other", description: operation });
+    else moneyDrafts.push({ ...base, type: "FEE", amount, description: operation });
+  };
 
   for (const source of setup.body) {
     const operation = reader(source, mapping).text("operation");
@@ -1025,6 +1206,10 @@ function buildMovements(setup: Setup): ImportPreview {
       if (known) known.rows += 1;
       else unknown.set(key, { key, text: operation || "Sin tipo", rows: 1 });
       stop(row, "error", "No se reconoce el tipo de operación");
+      continue;
+    }
+    if (kind === "CASH" || kind === "TAX") {
+      addCash(p, kind, operation);
       continue;
     }
     if (kind !== "BUY" && kind !== "SELL" && kind !== "INCOME") {
@@ -1121,6 +1306,7 @@ function buildMovements(setup: Setup): ImportPreview {
       const converted = isPesoBond && row.currency === "USD";
       const species = isPesoBond ? "ars" : p.species;
       let fxCcl: number | null = null;
+      if (converted) crosses.set(tradeId, { cash: "USD_MEP", rate: fx });
       if (species === "ccl") {
         fxCcl = context.fxCclAt?.(date) ?? null;
         if (fxCcl === null || !(fxCcl > 0)) {
@@ -1234,6 +1420,18 @@ function buildMovements(setup: Setup): ImportPreview {
   });
 
   const bondTrades = assignSaleSpecies(context.trades, accepted.flatMap((d) => (d.bond ? [d.bond] : [])));
+  const asked = new Map(accepted.flatMap((d) => (d.bond ? [[d.id, d.bond] as const] : [])));
+  const conversions = bondTrades.flatMap((t): ImportDraft[] => {
+    const original = asked.get(rootId(t.id));
+    const cross = crosses.get(rootId(t.id));
+    if (!original) return [];
+    const draft = cross
+      ? crossDraft(context, t, cross.cash, "ARS", cross.rate)
+      : crossDraft(context, t, SPECIES_CASH[original.species], SPECIES_CASH[t.species], t.pricePer100 / original.pricePer100);
+    return draft ? [draft] : [];
+  });
+  // Con los depósitos en el archivo, el saldo sale de los movimientos: el de una tenencia anterior lo contaría dos veces.
+  const staleCash = moneyDrafts.some((d) => d.type === "DEPOSIT") ? saved.filter((s) => s.kind === "asset" && s.position.assetClass === "cash") : [];
   const moved = new Set(bondTrades.filter((t) => t.notes?.startsWith("Vendido a")).map((t) => rootId(t.id)));
   for (const d of accepted) if (moved.has(d.id) && d.row.status === "ready") stop(d.row, "warn", "Vendido en otra moneda que la de compra: se lleva al MEP del día");
 
@@ -1250,6 +1448,7 @@ function buildMovements(setup: Setup): ImportPreview {
     ...(parsed.some((p) => p.isCurrencyAssumed && (p.row.status === "ready" || p.row.status === "warn"))
       ? ["Hay filas que no dicen la moneda: lo que no es una especie en dólares se tomó en pesos."]
       : []),
+    ...(staleCash.length > 0 ? ["El saldo que vino con la tenencia deja de contarse: ahora sale de los depósitos y las operaciones."] : []),
     ...(ignored.length > 0 ? [`La tenencia cargada a mano de ${names(ignored)} deja de contarse: valen las operaciones.`] : []),
     ...(added.length > 0 ? [`También tenés cargada a mano una tenencia de ${names(added)}. Si es la misma, borrala para no contarla dos veces.`] : []),
   ];
@@ -1272,7 +1471,8 @@ function buildMovements(setup: Setup): ImportPreview {
       bondTrades,
       assetTrades: accepted.flatMap((d) => (d.asset ? [d.asset] : [])),
       incomes: freshIncomes.map((i) => i.income),
-      dropPositionIds: replaced.filter((s) => s.kind === "bond" || !isUnlisted(s.position)).map((s) => s.position.id),
+      dropPositionIds: [...replaced.filter((s) => s.kind === "bond" || !isUnlisted(s.position)), ...staleCash].map((s) => s.position.id),
+      drafts: [...moneyDrafts, ...conversions],
     },
   };
 }
@@ -1334,5 +1534,5 @@ export function nextStep(preview: ImportPreview): string | null {
   ];
   if (without.length === 0) return null;
   const names = without.length > 6 ? `${without.slice(0, 6).join(", ")} y ${without.length - 6} más` : without.join(", ");
-  return `La tenencia de Cocos no trae el costo de ${names}: cargá el precio promedio o importá los movimientos para ver cuánto ganaste.`;
+  return `La tenencia importada no trae el costo de ${names}: cargá el precio promedio o importá los movimientos para ver cuánto ganaste.`;
 }

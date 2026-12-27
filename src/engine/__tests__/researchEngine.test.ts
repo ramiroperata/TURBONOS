@@ -1,0 +1,481 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { alignSeries } from "@/engine/research/alignSeries";
+import { calendarReturns, resolveWeights, runBacktest } from "@/engine/research/backtest";
+import { analyzeCovariance, isPositiveDefinite, portfolioVolatility, riskContribution } from "@/engine/research/covariance";
+import { defaultConstraints, optimizePortfolios, solveMeanVariance } from "@/engine/research/optimizer";
+import { isWithin, projectWeights } from "@/engine/research/projection";
+import { computePortfolioMetrics, topDrawdowns } from "@/engine/research/stats";
+import { dayNumToIso, isoToDayNum } from "@/lib/calendarAR";
+import type { AlignedDataset, OptimizationConstraints, ResearchAssetId, ResearchPortfolioSpec } from "@/types/research";
+
+const id = (s: string): ResearchAssetId => `yahoo:${s}`;
+const [A, B, C, D] = ["A", "B", "C", "D"].map(id);
+
+/** Generador con semilla: los casos al azar son siempre los mismos. */
+function mulberry(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function gaussian(next: () => number): () => number {
+  return () => Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next());
+}
+
+/** Días de semana seguidos desde una fecha. */
+function weekdays(from: string, count: number): string[] {
+  const out: string[] = [];
+  for (let day = isoToDayNum(from); out.length < count; day++) {
+    const weekday = new Date(day * 86_400_000).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) out.push(dayNumToIso(day));
+  }
+  return out;
+}
+
+function datasetOf(returns: number[][], ids = [A, B, C, D].slice(0, returns.length), from = "2020-01-01"): AlignedDataset {
+  const dates = weekdays(from, returns[0].length + 1);
+  return alignSeries(
+    returns.map((r, i) => ({ id: ids[i], dates, values: r.reduce((levels, x) => [...levels, levels[levels.length - 1] * (1 + x)], [100]) }))
+  );
+}
+
+/** Retornos con volatilidad diaria `vol`, media `drift` y un factor común de peso `load`. */
+function factorReturns(assets: Array<{ drift: number; vol: number; load: number }>, n: number, seed: number): number[][] {
+  const normal = gaussian(mulberry(seed));
+  const factor = Array.from({ length: n }, normal);
+  return assets.map(({ drift, vol, load }) => factor.map((f) => drift + vol * (load * f + Math.sqrt(1 - load * load) * normal())));
+}
+
+const spec = (over: Partial<ResearchPortfolioSpec> = {}): ResearchPortfolioSpec => ({
+  id: "p",
+  name: "Prueba",
+  weights: { [A]: 0.6, [B]: 0.4 },
+  rebalance: "none",
+  initialCapital: 10_000,
+  periodicContribution: 0,
+  contributionFreq: "none",
+  transactionCostBps: 0,
+  ...over,
+});
+
+const constraints = (over: Partial<OptimizationConstraints> = {}): OptimizationConstraints => ({ ...defaultConstraints(), ...over });
+
+function expectNoBadNumbers(value: unknown, where = "resultado"): void {
+  if (typeof value === "number") expect(Number.isFinite(value), where).toBe(true);
+  else if (Array.isArray(value)) value.forEach((v, i) => expectNoBadNumbers(v, `${where}[${i}]`));
+  else if (value !== null && typeof value === "object") Object.entries(value).forEach(([k, v]) => expectNoBadNumbers(v, `${where}.${k}`));
+}
+
+const FOUR = factorReturns(
+  [
+    { drift: 0.0005, vol: 0.012, load: 0.7 },
+    { drift: 0.0003, vol: 0.008, load: 0.4 },
+    { drift: 0.0001, vol: 0.004, load: -0.2 },
+    { drift: 0.0006, vol: 0.018, load: 0.6 },
+  ],
+  1000,
+  7
+);
+
+describe("motor de Investigación: casos R-01 a R-13", () => {
+  it("R-01 alinea solo por fechas comunes, sin repetir precios ni completar con 0%", () => {
+    const aligned = alignSeries([
+      { id: A, dates: ["2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05", "2024-01-08"], values: [100, 110, 121, 133.1, 146.41] },
+      { id: B, dates: ["2024-01-03", "2024-01-05", "2024-01-08", "2024-01-09"], values: [50, 55, 44, 60] },
+    ]);
+    expect(aligned.dates).toEqual(["2024-01-03", "2024-01-05", "2024-01-08"]);
+    expect(aligned.tradingDays).toBe(3);
+    // El 4/1 le falta a B: A junta los dos días (110 → 133,1) en lugar de mostrar un día en 0%.
+    expect(aligned.returns[0][0]).toBeCloseTo(0.21, 12);
+    expect(aligned.returns[0][1]).toBeCloseTo(0.1, 12);
+    expect(aligned.returns[1][0]).toBeCloseTo(0.1, 12);
+    expect(aligned.returns[1][1]).toBeCloseTo(-0.2, 12);
+    expect(aligned.limitingAssetId).toBe(B);
+    expect([aligned.effectiveStartDate, aligned.effectiveEndDate]).toEqual(["2024-01-03", "2024-01-08"]);
+    expect(aligned.droppedDaysByAsset).toEqual({ [A]: 2, [B]: 1 });
+  });
+
+  it("R-01 un valor en cero o inválido no es una rueda, y sin fechas comunes no hay muestra", () => {
+    const dates = ["2024-01-02", "2024-01-03", "2024-01-04"];
+    const aligned = alignSeries([
+      { id: A, dates, values: [100, 0, 102] },
+      { id: B, dates, values: [10, 11, Number.NaN] },
+    ]);
+    expect(aligned.dates).toEqual(["2024-01-02"]);
+    expect(aligned.returns).toEqual([[], []]);
+    const empty = alignSeries([
+      { id: A, dates: ["2024-01-02"], values: [1] },
+      { id: B, dates: ["2024-01-03"], values: [1] },
+    ]);
+    expect(empty.effectiveStartDate).toBeNull();
+    expect(runBacktest(empty, spec(), { riskFreeAnnual: 0 })).toBeNull();
+  });
+
+  it("R-02 60/40 con rebalanceo mensual y 100 pb de costo", () => {
+    const dataset = alignSeries([
+      { id: A, dates: ["2024-01-30", "2024-01-31", "2024-02-01"], values: [100, 110, 121] },
+      { id: B, dates: ["2024-01-30", "2024-01-31", "2024-02-01"], values: [100, 100, 100] },
+    ]);
+    const free = runBacktest(dataset, spec({ rebalance: "monthly" }), { riskFreeAnnual: 0 })!;
+    const costly = runBacktest(dataset, spec({ rebalance: "monthly", transactionCostBps: 100 }), { riskFreeAnnual: 0 })!;
+    // Al 31/1: 60 × 1,1 + 40 = 106; A pesa 66/106 y hay que mover 66/106 − 0,6 = 0,0226415.
+    const moved = 66 / 106 - 0.6;
+    expect(free.points[1].twrIndex).toBeCloseTo(1.06, 12);
+    expect(free.finalValue).toBeCloseTo(10_000 * 1.06 * 1.06, 8);
+    expect(costly.points[1].twrIndex).toBeCloseTo(1.06 * (1 - 0.01 * moved), 12);
+    expect(costly.totalCostsPaid).toBeCloseTo(10_600 * 0.01 * moved, 10);
+    expect(costly.finalValue).toBeCloseTo(10_600 * (1 - 0.01 * moved) * 1.06, 8);
+    expect(costly.rebalanceCount).toBe(1);
+    expect(costly.turnoverAnnualized).toBeCloseTo(moved / (2 / 365), 10);
+    // Sin rebalancear, cada parte crece por su lado.
+    const held = runBacktest(dataset, spec({ transactionCostBps: 100 }), { riskFreeAnnual: 0 })!;
+    expect(held.finalValue).toBeCloseTo(6000 * 1.21 + 4000, 8);
+    expect(held.totalCostsPaid).toBe(0);
+    expect(held.finalWeights[A]).toBeCloseTo(7260 / 11_260, 12);
+  });
+
+  it.each(["none", "monthly", "quarterly", "band_5pct"] as const)("R-03 con aportes o retiros, el mismo TWR y el mismo Sharpe (%s)", (rebalance) => {
+    const dataset = datasetOf(FOUR.slice(0, 2));
+    const options = { riskFreeAnnual: 0.04 };
+    const base = runBacktest(dataset, spec({ rebalance, transactionCostBps: 25 }), options)!;
+    for (const periodicContribution of [500, -50]) {
+      const flows = runBacktest(dataset, spec({ rebalance, transactionCostBps: 25, periodicContribution, contributionFreq: "monthly" }), options)!;
+      expect(flows.points.map((p) => p.twrIndex)).toEqual(base.points.map((p) => p.twrIndex));
+      expect(flows.metrics.sharpe).toBe(base.metrics.sharpe);
+      expect(flows.netContributed).not.toBe(base.netContributed);
+      expect(flows.finalValue).not.toBeCloseTo(base.finalValue, 0);
+    }
+  });
+
+  it("R-03 un retiro mayor que el capital lo agota sin dejarlo negativo", () => {
+    const dataset = datasetOf(FOUR.slice(0, 2));
+    const out = runBacktest(dataset, spec({ periodicContribution: -6000, contributionFreq: "monthly" }), { riskFreeAnnual: 0.04 })!;
+    expect(out.depletedDate).toBe("2020-02-28");
+    expect(Math.min(...out.points.map((p) => p.value))).toBe(0);
+    expect(out.finalValue).toBe(0);
+    expectNoBadNumbers(out);
+  });
+
+  it("R-04 la banda rebalancea solo cuando un activo se aleja más de 5 puntos", () => {
+    const dates = weekdays("2024-03-04", 4);
+    const flat = [100, 100, 100, 100];
+    // Con 50/50: 21% de suba lleva A a 54,75%; 23%, a 55,16%.
+    const run = (values: number[]) =>
+      runBacktest(
+        alignSeries([
+          { id: A, dates, values },
+          { id: B, dates, values: flat },
+        ]),
+        spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "band_5pct" }),
+        { riskFreeAnnual: 0 }
+      )!;
+    const inside = run([100, 121, 121, 121]);
+    expect(inside.rebalanceCount).toBe(0);
+    expect(inside.finalWeights[A]).toBeCloseTo(1.21 / 2.21, 12);
+    const outside = run([100, 123, 123, 123]);
+    expect(outside.rebalanceCount).toBe(1);
+    expect(outside.finalWeights[A]).toBe(0.5);
+  });
+
+  it("R-05 métricas contra su fórmula cerrada", () => {
+    const n = 504;
+    const returns = Array.from({ length: n }, (_, i) => (i % 2 === 0 ? 0.02 : -0.01));
+    const dates = weekdays("2020-01-01", n + 1);
+    const m = computePortfolioMetrics({ dates, returns, riskFreeAnnual: 0, benchmark: returns.map((r) => r / 2) });
+    const sd = 0.015 * Math.sqrt(n / (n - 1));
+    const days = isoToDayNum(dates[n]) - isoToDayNum(dates[0]);
+    const growth = (1.02 * 0.99) ** (n / 2);
+    expect(m.cagr).toBeCloseTo(growth ** (365 / days) - 1, 10);
+    expect(m.volatility).toBeCloseTo(sd * Math.sqrt(252), 12);
+    expect(m.sharpe).toBeCloseTo((0.005 / sd) * Math.sqrt(252), 10);
+    expect(m.sortino).toBeCloseTo((0.005 / Math.sqrt(0.0001 / 2)) * Math.sqrt(252), 10);
+    expect(m.omega).toBeCloseTo(2, 10);
+    expect(m.maxDrawdown).toBeCloseTo(-0.01, 12);
+    expect(m.calmar).toBeCloseTo(m.cagr! / 0.01, 8);
+    // Media rueda en el máximo y media en −1%; la base cuenta como una rueda en 0.
+    expect(m.ulcerIndex).toBeCloseTo(Math.sqrt((0.0001 * (n / 2)) / (n + 1)), 12);
+    expect(m.var95).toBeCloseTo(-0.01, 12);
+    expect(m.cvar95).toBeCloseTo(-0.01, 12);
+    expect(m.skewness).toBeCloseTo(0, 10);
+    expect(m.excessKurtosis).toBeCloseTo(((n - 1) / ((n - 2) * (n - 3))) * ((n + 1) * (1 - 3) + 6), 8);
+    expect(m.relative!.beta).toBeCloseTo(2, 10);
+    expect(m.relative!.alphaAnnual).toBeCloseTo(0, 10);
+    expect(m.relative!.correlation).toBeCloseTo(1, 10);
+    expect(m.relative!.trackingErrorAnnual).toBeCloseTo((sd / 2) * Math.sqrt(252), 10);
+    expect(m.relative!.upCapture).toBeCloseTo(2, 10);
+    expect(m.relative!.downCapture).toBeCloseTo(2, 10);
+  });
+
+  it("R-05 las caídas van del pico a la recuperación, y la que sigue abierta no la inventa", () => {
+    const levels = [100, 120, 90, 108, 120, 130, 117, 125];
+    const dates = weekdays("2024-01-01", levels.length);
+    const found = topDrawdowns(dates, levels.slice(1).map((v, i) => v / levels[i] - 1));
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ peakDate: dates[1], troughDate: dates[2], recoveryDate: dates[4] });
+    expect(found[0].depth).toBeCloseTo(-0.25, 12);
+    expect(found[1]).toMatchObject({ peakDate: dates[5], troughDate: dates[6], recoveryDate: null, daysToRecovery: null });
+    expect(found[1].depth).toBeCloseTo(-0.1, 12);
+  });
+
+  it("R-05 retornos por mes y por año, con los meses incompletos marcados", () => {
+    const dates = ["2023-12-29", "2024-01-15", "2024-01-31", "2024-02-14"];
+    const [row] = calendarReturns(dates, [0.1, 0.1, -0.05]);
+    expect(row.months[0]).toBeCloseTo(0.21, 12);
+    expect(row.months[1]).toBeCloseTo(-0.05, 12);
+    expect(row.months[2]).toBeNull();
+    // El 29/12 fue la última rueda de diciembre: enero está entero. Febrero termina el 14.
+    expect(row.partialMonths).toEqual([1]);
+    expect(row.total).toBeCloseTo(1.21 * 0.95 - 1, 12);
+    expect(row.isPartial).toBe(true);
+  });
+
+  it("R-06 umbrales de muestra: null con aviso, nunca NaN", () => {
+    const at = (n: number, returns = FOUR[0].slice(0, n)) =>
+      computePortfolioMetrics({ dates: weekdays("2020-01-01", n + 1), returns, riskFreeAnnual: 0.04, benchmark: FOUR[1].slice(0, n) });
+    const short = at(59);
+    expect([short.sharpe, short.sortino, short.omega, short.var95, short.calmar, short.relative!.beta]).toEqual([null, null, null, null, null, null]);
+    expect(short.volatility).not.toBeNull();
+    expect(short.warnings.join(" ")).toContain("hacen falta 60");
+    expect(at(60).sharpe).not.toBeNull();
+
+    const low = at(100);
+    expect(low.sharpe).not.toBeNull();
+    expect(low.lowSample).toBe(true);
+    expect(low.calmar).toBeNull();
+    expect(at(126).lowSample).toBe(false);
+
+    expect(at(19).volatility).toBeNull();
+    expect(at(15).cagr).toBeNull();
+    const flat = at(300, new Array<number>(300).fill(0.0003));
+    expect([flat.sharpe, flat.calmar, flat.skewness, flat.relative!.correlation]).toEqual([null, null, null, null]);
+    expect(flat.maxDrawdown).toBe(0);
+    for (const n of [1, 2, 19, 20, 59, 60, 100, 126]) expectNoBadNumbers(at(n), `n=${n}`);
+    expectNoBadNumbers(flat);
+    expectNoBadNumbers(at(300, new Array<number>(300).fill(0)));
+  });
+
+  it("R-07 Ledoit-Wolf es definida positiva con activos casi iguales", () => {
+    const normal = gaussian(mulberry(11));
+    const base = Array.from({ length: 300 }, () => 0.01 * normal());
+    const rho = 0.9999;
+    const twin = base.map((r) => rho * r + Math.sqrt(1 - rho * rho) * 0.01 * normal());
+    const other = base.map((r) => 0.3 * r + 0.008 * normal());
+    const lw = analyzeCovariance([A, B, C], [base, twin, other], "ledoit_wolf")!;
+    expect(lw.correlation[0][1]).toBeLessThan(1);
+    expect(analyzeCovariance([A, B, C], [base, twin, other], "sample")!.correlation[0][1]).toBeGreaterThan(0.999);
+    expect(lw.shrinkage).toBeGreaterThanOrEqual(0);
+    expect(lw.shrinkage).toBeLessThanOrEqual(1);
+    expect(isPositiveDefinite(lw.matrix)).toBe(true);
+    expect(isPositiveDefinite(analyzeCovariance([A, B], [base, twin], "ledoit_wolf")!.matrix)).toBe(true);
+    // Dos series idénticas: ni la muestral ni la correlación constante alcanzan solas.
+    const same = analyzeCovariance([A, B], [base, [...base]], "ledoit_wolf")!;
+    expect(isPositiveDefinite(same.matrix)).toBe(true);
+    expect(same.warnings.join(" ")).toContain("casi idénticos");
+    expect(analyzeCovariance([A, B], [base, [...base]], "sample")!.isPositiveDefinite).toBe(false);
+  });
+
+  it("R-07 Ledoit-Wolf deja las varianzas y acerca las correlaciones a su promedio", () => {
+    const returns = FOUR.map((r) => r.slice(0, 80));
+    const sample = analyzeCovariance([A, B, C, D], returns, "sample")!;
+    const lw = analyzeCovariance([A, B, C, D], returns, "ledoit_wolf")!;
+    expect(lw.shrinkage).toBeGreaterThan(0);
+    expect(lw.shrinkage).toBeLessThan(1);
+    sample.volatilities.forEach((v, i) => expect(lw.volatilities[i]).toBeCloseTo(v, 12));
+    expect(lw.averageCorrelation).toBeCloseTo(sample.averageCorrelation!, 12);
+    const expected = lw.shrinkage * sample.averageCorrelation! + (1 - lw.shrinkage) * sample.correlation[0][1]!;
+    expect(lw.correlation[0][1]).toBeCloseTo(expected, 12);
+  });
+
+  it("R-08 los aportes al riesgo suman el total y la diversificación es de 1 o más", () => {
+    const { matrix, volatilities } = analyzeCovariance([A, B, C, D], FOUR, "ledoit_wolf")!;
+    const sum = (a: number[]) => a.reduce((s, x) => s + x, 0);
+    for (const weights of [[0.25, 0.25, 0.25, 0.25], [0.7, 0.1, 0.1, 0.1], [0, 0, 1, 0], [0.05, 0.15, 0.6, 0.2]]) {
+      const risk = riskContribution([A, B, C, D], matrix, weights)!;
+      expect(sum(risk.percent)).toBeCloseTo(1, 12);
+      expect(sum(risk.contribution)).toBeCloseTo(risk.volatility, 12);
+      expect(risk.volatility).toBeCloseTo(portfolioVolatility(matrix, weights), 12);
+      expect(risk.diversificationRatio).toBeGreaterThanOrEqual(1 - 1e-12);
+      expect(risk.effectiveNBetsWeights).toBeCloseTo(1 / sum(weights.map((w) => w * w)), 12);
+    }
+    const alone = riskContribution([A, B, C, D], matrix, [1, 0, 0, 0])!;
+    expect(alone.volatility).toBeCloseTo(volatilities[0], 12);
+    expect(alone.diversificationRatio).toBeCloseTo(1, 12);
+    expect(alone.effectiveNBetsRisk).toBeCloseTo(1, 12);
+    expect(riskContribution([A], [[0]], [1])).toBeNull();
+  });
+
+  it("R-09 mínima varianza de dos activos sin correlación: 80/20", () => {
+    // Volatilidades de 10% y 20%: el peso es proporcional a la inversa de la varianza, 100 contra 25.
+    const w = solveMeanVariance([[0.01, 0], [0, 0.04]], [0, 0], 1, { lower: [0, 0], upper: [1, 1], groups: [] });
+    expect(w[0]).toBeCloseTo(0.8, 8);
+    expect(w[1]).toBeCloseTo(0.2, 8);
+  });
+
+  it("R-10 la frontera no baja y el máximo Sharpe le gana a 500 carteras al azar", () => {
+    const out = optimizePortfolios({ dataset: datasetOf(FOUR), constraints: constraints(), riskFreeAnnual: 0.02 });
+    expect(out.feasible).toBe(true);
+    expect(out.frontier).toHaveLength(28);
+    out.frontier.slice(1).forEach((p, i) => {
+      expect(p.volatility).toBeGreaterThanOrEqual(out.frontier[i].volatility - 1e-9);
+      expect(p.expectedReturn).toBeGreaterThanOrEqual(out.frontier[i].expectedReturn - 1e-7);
+    });
+    const mu = out.expectedReturns.map((e) => e.value);
+    expect(out.frontier.at(-1)!.expectedReturn).toBeCloseTo(Math.max(...mu), 6);
+    const { max_sharpe: best, gmv } = out.portfolios;
+    const cov = out.covariance!.matrix;
+    const next = mulberry(99);
+    for (let k = 0; k < 500; k++) {
+      const draws = mu.map(() => -Math.log(1 - next()));
+      const total = draws.reduce((s, x) => s + x, 0);
+      const w = draws.map((x) => x / total);
+      const vol = portfolioVolatility(cov, w);
+      const ret = w.reduce((s, x, i) => s + x * mu[i], 0);
+      expect((ret - 0.02) / vol).toBeLessThanOrEqual(best!.sharpe! + 1e-9);
+      expect(vol).toBeGreaterThanOrEqual(gmv!.volatility - 1e-9);
+      // Ninguna queda arriba a la izquierda de la frontera.
+      const dominating = out.frontier.filter((p) => p.volatility <= vol + 1e-12);
+      const reachable = out.frontier.find((p) => p.volatility >= vol);
+      if (reachable && dominating.length > 0) expect(ret).toBeLessThanOrEqual(reachable.expectedReturn + 1e-7);
+    }
+    out.frontier.forEach((p) => expect(p.sharpe!).toBeLessThanOrEqual(best!.sharpe! + 1e-9));
+  });
+
+  it("R-10 si nada rinde más que la tasa sin riesgo no hay máximo Sharpe, y se avisa", () => {
+    const out = optimizePortfolios({ dataset: datasetOf(FOUR), constraints: constraints(), riskFreeAnnual: 5 });
+    expect(out.portfolios.max_sharpe).toBeNull();
+    expect(out.portfolios.gmv).not.toBeNull();
+    expect(out.warnings.join(" ")).toContain("tasa sin riesgo");
+  });
+
+  it("R-11 respeta mínimos, máximos y topes por grupo, y dice cuándo no hay solución", () => {
+    const limits = constraints({
+      minWeight: 0.05,
+      maxWeight: 0.5,
+      maxWeightByAsset: { [C]: 0.3 },
+      groupCaps: [{ name: "Acciones", assetIds: [A, D], maxWeight: 0.4 }],
+    });
+    const out = optimizePortfolios({ dataset: datasetOf(FOUR), constraints: limits, riskFreeAnnual: 0.02 });
+    expect(out.feasible).toBe(true);
+    const all = [...out.frontier, ...Object.values(out.portfolios).map((p) => p!)];
+    expect(all).toHaveLength(out.frontier.length + 4);
+    for (const { weights: w } of all) {
+      expect(w.reduce((s, x) => s + x, 0)).toBeCloseTo(1, 8);
+      expect(Math.min(...w)).toBeGreaterThanOrEqual(0.05 - 1e-9);
+      expect(Math.max(...w)).toBeLessThanOrEqual(0.5 + 1e-9);
+      expect(w[2]).toBeLessThanOrEqual(0.3 + 1e-9);
+      expect(w[0] + w[3]).toBeLessThanOrEqual(0.4 + 1e-9);
+    }
+    const reason = (over: Partial<OptimizationConstraints>) => {
+      const r = optimizePortfolios({ dataset: datasetOf(FOUR), constraints: constraints(over), riskFreeAnnual: 0.02 });
+      expect(r.feasible).toBe(false);
+      expect(Object.values(r.portfolios).every((p) => p === null)).toBe(true);
+      return r.infeasibleReason;
+    };
+    expect(reason({ maxWeight: 0.2 })).toContain("no alcanzan");
+    expect(reason({ minWeight: 0.3 })).toContain("más de 100%");
+    expect(reason({ maxWeight: 0.3, groupCaps: [{ name: "x", assetIds: [A, B, C], maxWeight: 0.5 }] })).toContain("topes por grupo");
+    const overlapping = [
+      { name: "x", assetIds: [A, B, C], maxWeight: 0.4 },
+      { name: "y", assetIds: [B, C, D], maxWeight: 0.4 },
+    ];
+    expect(reason({ groupCaps: overlapping })).toContain("no son compatibles");
+  });
+
+  it("R-11 la proyección da el punto permitido más cercano, también con grupos que comparten activos", () => {
+    const next = mulberry(5);
+    const box = { lower: [0, 0.05, 0, 0], upper: [0.6, 0.6, 0.5, 0.5] };
+    const sets = [
+      { ...box, groups: [] },
+      { ...box, groups: [{ members: [0, 1], cap: 0.5 }] },
+      { ...box, groups: [{ members: [0, 1], cap: 0.5 }, { members: [1, 2], cap: 0.4 }] },
+    ];
+    for (const set of sets) {
+      for (let k = 0; k < 40; k++) {
+        const v = Array.from({ length: 4 }, () => 3 * next() - 1);
+        const w = projectWeights(v, set);
+        expect(isWithin(w, set)).toBe(true);
+        // Condición de proyección: ningún otro punto permitido queda del lado de v.
+        for (let q = 0; q < 20; q++) {
+          const other = projectWeights(Array.from({ length: 4 }, () => 2 * next() - 0.5), set);
+          expect(v.reduce((s, x, i) => s + (x - w[i]) * (other[i] - w[i]), 0)).toBeLessThanOrEqual(1e-6);
+        }
+      }
+    }
+  });
+
+  it("R-12 ERC reparte el riesgo en partes iguales, y avisa si los topes no lo dejan", () => {
+    const dataset = datasetOf(FOUR);
+    const { erc } = optimizePortfolios({ dataset, constraints: constraints(), riskFreeAnnual: 0.02 }).portfolios;
+    erc!.risk.percent.forEach((p) => expect(Math.abs(p - 0.25)).toBeLessThan(1e-4));
+    expect(erc!.risk.effectiveNBetsRisk).toBeCloseTo(4, 4);
+    expect(erc!.warnings).toEqual([]);
+    const capped = optimizePortfolios({ dataset, constraints: constraints({ maxWeight: 0.3 }), riskFreeAnnual: 0.02 }).portfolios.erc!;
+    expect(Math.max(...capped.weights)).toBeLessThanOrEqual(0.3 + 1e-9);
+    expect(capped.warnings).toHaveLength(1);
+  });
+
+  it("R-13 HRP da un cuarto a cada activo de dos bloques parejos", () => {
+    const normal = gaussian(mulberry(3));
+    const [f, g] = [0, 1].map(() => Array.from({ length: 4000 }, normal));
+    const own = (factor: number[]) => factor.map((x) => 0.01 * (Math.sqrt(0.9) * x + Math.sqrt(0.1) * normal()));
+    // Intercalados, para que el agrupamiento tenga que encontrar los bloques.
+    const out = optimizePortfolios({ dataset: datasetOf([own(f), own(g), own(f), own(g)]), constraints: constraints(), riskFreeAnnual: 0 });
+    out.portfolios.hrp!.weights.forEach((w) => expect(Math.abs(w - 0.25)).toBeLessThan(0.02));
+  });
+});
+
+describe("motor de Investigación: supuestos y límites", () => {
+  it("el retorno esperado usa la TIR de los bonos o lo que cargó el usuario, y avisa lo que falta", () => {
+    const bond: ResearchAssetId = "turbonos:bonds:AL30D";
+    const on: ResearchAssetId = "turbonos:bonds:YMCXD";
+    const dataset = datasetOf(FOUR.slice(0, 3), [A, bond, on]);
+    const hybrid = optimizePortfolios({
+      dataset,
+      constraints: constraints({ expectedReturnMode: "hybrid_tir" }),
+      riskFreeAnnual: 0.02,
+      yieldByAsset: { [bond]: 0.09 },
+    });
+    expect(hybrid.expectedReturns.map((e) => e.source)).toEqual(["historical", "tir", "historical"]);
+    expect(hybrid.expectedReturns[1].value).toBe(0.09);
+    expect(hybrid.warnings.join(" ")).toContain("Sin TIR de hoy: YMCXD");
+    const custom = optimizePortfolios({
+      dataset,
+      constraints: constraints({ expectedReturnMode: "custom" }),
+      riskFreeAnnual: 0.02,
+      customReturnByAsset: { [A]: 0.08, [bond]: 0.07, [on]: 0.06 },
+    });
+    expect(custom.expectedReturns.map((e) => e.value)).toEqual([0.08, 0.07, 0.06]);
+  });
+
+  it("los pesos que no suman 100% se llevan a 100%, y los imposibles no arman cartera", () => {
+    expect(resolveWeights({ [A]: 30, [B]: 10 }, [A, B])).toEqual({ target: [0.75, 0.25], wasRescaled: true });
+    expect(resolveWeights({ [A]: 0.6, [B]: 0.4 }, [A, B])!.wasRescaled).toBe(false);
+    expect(resolveWeights({ [A]: 1, [C]: 1 }, [A, B])).toBeNull();
+    expect(resolveWeights({ [A]: -0.5, [B]: 1.5 }, [A, B])).toBeNull();
+    expect(resolveWeights({}, [A, B])).toBeNull();
+  });
+
+  it("un solo activo y un activo quieto no rompen el optimizador", () => {
+    const one = optimizePortfolios({ dataset: datasetOf([FOUR[0]]), constraints: constraints(), riskFreeAnnual: 0.02 });
+    for (const p of Object.values(one.portfolios)) expect(p!.weights).toEqual([1]);
+    expectNoBadNumbers(one);
+    const flat = optimizePortfolios({ dataset: datasetOf([FOUR[0], FOUR[1].map(() => 0)]), constraints: constraints(), riskFreeAnnual: 0.02 });
+    expect(flat.feasible).toBe(false);
+    expect(flat.infeasibleReason).toContain("Sin variaciones");
+    expectNoBadNumbers(flat);
+  });
+
+  it("no importa React ni Next, ni sale a la red, ni lee variables de entorno", () => {
+    const dir = path.resolve(import.meta.dirname, "../research");
+    for (const name of readdirSync(dir)) {
+      const source = readFileSync(path.join(dir, name), "utf8");
+      expect(source, name).not.toMatch(/from "(react|next)|\bfetch\(|process\.env/);
+    }
+  });
+});

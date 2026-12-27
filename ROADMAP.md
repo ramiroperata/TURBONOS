@@ -17,6 +17,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
    - **`Renta fija`** (sub-tabs por familia: `Todos | Soberanos | BOPREAL | Provinciales | LECAP y BONCAP | TAMAR | Duales | CER | Dólar Linked`) — layout limpio de doble panel: **Curva a la izquierda + Tabla nativa a la derecha** + titular automático de 1 línea (*Editorial Analytics*) arriba de cada módulo.
    - **`Estrategias`** — Arbitrajes cross-curva (*Inflación Breakeven*, *Devaluación Implícita*, *Carry Trade en USD MEP*, *Simulador de Switch*).
    - **`Operado`** — Volumen por familia (`Dónde estuvo la plata`), separando explícitamente `AL30` como vehículo cambiario.
+   - **`Investigación`** — Backtest, optimización y riesgo de carteras en dólares, con activos de afuera y de TURBONOS.
    - **`Acciones`** — Panel líder y general, CEDEARs, `Fundamentales` (los múltiplos de las 23 empresas con balance, una al lado de la otra), dólar implícito por ADR y la sección `Insiders`: compras y ventas de directores, ejecutivos y grandes accionistas de empresas argentinas con ADR o acción en EE.UU. (Form 4 de la SEC).
 3. **Panel Macro Colapsable (Capa 2 Global):** modo rápido (`Manual / REM` + presets de mesa) y modo expandido (grilla 12m + LP + selector de curva de descuento).
 4. **Vista / Drawer de Detalle de Bono (Capa 3 + Calculadora):** profundidad completa por especie sin ensuciar la tabla principal.
@@ -134,8 +135,8 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 - **6.3.d. Apartado de ONs, correcciones de la auditoría:** hecho. Precio único, MEP y cable sin mezclar, apertura en MEP con el canje explicado, vencimiento, filtros, orden por columna y marcas en las tasas fuera de lo común.
 - **6.3.e. Indicadores de la ON y de su emisor en la tabla:** hecho. Valor técnico, paridad, current yield, EBITDA, deuda neta, deuda neta / EBITDA, EBITDA / costos financieros y endeudamiento.
 - **6.4. Cartera, Exportación y Conector `pyRofex` / Primary:** tenencias por nominales, duration ponderada, calendario personal, exportación CSV/Excel y conector WebSocket con plazos `CI` / `24hs` y profundidad de 5 puntas.
-- **6.5. Cartera completa (hecha, falta el archivo real de Cocos):** acciones, CEDEARs, fondos y efectivo además de bonos; importación del CSV de Cocos; rendimiento en cada tipo de cambio, contribución por activo y benchmarks propios; composición por sector, vencimiento y crédito; volatilidad, correlaciones, beta, caída máxima, VaR, sensibilidad al dólar y escenarios. Pendiente: ajustar el importador con un archivo real, dividendos automáticos de acciones y CEDEARs, y la historia de los papeles que Data912 no tiene.
-- **6.6. Cartera como libro contable, Fase 1 (hecha):** libro de eventos que no se edita, con anulación; caja por cuenta y moneda, cauciones y cobros pendientes; varias carteras y cuentas; guardado en IndexedDB con paso asistido desde la versión anterior; historia sin el tope de 60 series; panel de calidad de los datos; TWR y TIR de los aportes en cinco bases, con descomposición y ratios de riesgo. Fase 2, pendiente: importadores probados con extractos reales, conciliación con el broker, duration por tramos de la curva, lotes FIFO, el puente con Macro para acciones, CEDEARs, fondos y efectivo, y objetivos de composición.
+- **6.5. Cartera completa (hecha, falta el archivo real de Cocos):** acciones, CEDEARs, fondos y efectivo además de bonos; importación del CSV de Cocos; rendimiento en cada tipo de cambio, contribución por activo y benchmarks propios; composición por sector, vencimiento y crédito; volatilidad, correlaciones, beta, caída máxima, VaR, sensibilidad al dólar y escenarios. Pendiente: validar el importador con un archivo real, dividendos automáticos de acciones y CEDEARs, y la historia de los papeles que Data912 no tiene.
+- **6.6. Cartera como libro contable, Fase 1 (hecha):** libro de eventos que no se edita, con anulación; caja por cuenta y moneda, cauciones y cobros pendientes; varias carteras y cuentas; guardado en IndexedDB con paso asistido desde la versión anterior; historia sin el tope de 60 series; panel de calidad de los datos; TWR y TIR de los aportes en cinco bases, con descomposición y ratios de riesgo. Fase 2, en curso. Hecho: lectura de CSV y `.xlsx`, plantilla propia, importaciones que se deshacen enteras, conciliación con la tenencia del broker, y duration por plazo de la curva, con convexity. Pendiente: validar cada broker con un extracto real, lotes FIFO, el puente con Macro para acciones, CEDEARs, fondos y efectivo, y objetivos de composición.
 
 ---
 
@@ -172,6 +173,15 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 
 ---
 
+## Fase 10 — Investigación
+
+**Objetivo:** Un laboratorio cuantitativo para carteras en dólares que mezclan activos de afuera con bonos, ONs, acciones y CEDEARs de TURBONOS.
+
+- **10.1. Laboratorio híbrido (hecha):** hasta tres carteras contra un benchmark, con rebalanceo, aportes y costos; medidas de rendimiento y riesgo, caídas, ventanas móviles y retornos por mes; frontera eficiente y cuatro carteras optimizadas con límites; aporte de cada activo al riesgo y correlaciones; y un botón que trae la Cartera sin modificarla.
+- **10.2. Pendiente:** Monte Carlo, Black-Litterman, componentes principales, qué activo conviene sumar, validación fuera de la muestra (*walk-forward*), regímenes macro argentinos, repetición de crisis, laboratorio de estrategias y pares.
+
+---
+
 ## Resumen ejecutivo
 
 | Fase | Foco | Qué entrega al usuario | Infraestructura |
@@ -185,3 +195,4 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 | **Fase 7** | Monitor macro | Monitoreo general, bandas, reservas, liquidez, inflación, balanza comercial, próximos datos y sorpresas; reservas netas y supernetas, tasa real y doce indicadores más; después efecto en la cartera y alertas | Cron + DB/KV + GitHub Actions |
 | **Fase 8** | Calendario financiero | Ruedas, liquidación, licitaciones, datos, pagos y derivados, con fuente y cambios de fecha | Cron + DB/KV |
 | **Fase 9** | Renta variable | Acciones y CEDEARs: captura diaria, panel, ficha de empresa, ratios y puente con renta fija | Cron + DB/KV |
+| **Fase 10** | Investigación | Backtest, optimización y riesgo de carteras en dólares, con activos de afuera y locales | DB/KV |

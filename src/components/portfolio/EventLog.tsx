@@ -63,7 +63,7 @@ export function EventLog({ v2, feesUsd }: { v2: PortfolioV2Reading; feesUsd: num
             {r.view.symbol && <span className="font-medium">{r.view.symbol} </span>}
             <span className={r.view.symbol ? "text-[var(--ink-secondary)]" : "font-medium"}>{r.view.symbol ? eventName(r.ev).toLowerCase() : eventName(r.ev)}</span>
           </span>
-          <span className="block text-xs text-[var(--ink-secondary)]">
+          <span className="block text-xs [overflow-wrap:anywhere] text-[var(--ink-secondary)]">
             {[
               r.status === "active" ? "" : STATUS_TEXT[r.status],
               r.view.detail,
@@ -145,7 +145,7 @@ export function EventLog({ v2, feesUsd }: { v2: PortfolioV2Reading; feesUsd: num
       {shown.length > 0 ? (
         <DataTable caption="Libro de operaciones" columns={columns} rows={shown.slice(0, visible)} rowKey={(r) => r.ev.id} />
       ) : (
-        <p className="text-[0.8125rem] text-[var(--ink-secondary)]">{rows.length === 0 ? "Cargá una operación arriba o importá los movimientos de Cocos." : "No hay registros de este tipo."}</p>
+        <p className="text-[0.8125rem] text-[var(--ink-secondary)]">{rows.length === 0 ? "Cargá una operación arriba o importá los movimientos de tu broker." : "No hay registros de este tipo."}</p>
       )}
       {shown.length > visible && (
         <button type="button" onClick={() => setVisible((n) => n + PAGE)} className={`${PLAIN_BUTTON} mt-3 self-start`}>

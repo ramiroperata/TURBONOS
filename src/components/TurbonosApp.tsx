@@ -17,6 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
+  FlaskConical,
   Landmark,
   LayoutPanelLeft,
   PanelTop,
@@ -185,6 +186,7 @@ const EquityView = lazyView(() => import("./equity/EquityView").then((m) => m.Eq
 const StrategiesView = lazyView(() => import("./StrategiesView").then((m) => m.StrategiesView));
 const VolumeView = lazyView(() => import("./VolumeView").then((m) => m.VolumeView));
 const PortfolioView = lazyView(() => import("./PortfolioView").then((m) => m.PortfolioView));
+const ResearchView = lazyView(() => import("./research/ResearchView").then((m) => m.ResearchView));
 const CommandPalette = lazyView(() => import("./CommandPalette").then((m) => m.CommandPalette), {
   isNeeded: (props) => props.isOpen,
 });
@@ -199,6 +201,7 @@ const VIEW_CODE: Partial<Record<WorkspaceView, { preload: () => void }>> = {
   STRATEGIES: StrategiesView,
   VOLUME: VolumeView,
   PORTFOLIO: PortfolioView,
+  RESEARCH: ResearchView,
 };
 
 interface TurbonosAppProps {
@@ -224,7 +227,10 @@ type WorkspaceView =
   | "CALENDAR"
   | "STRATEGIES"
   | "VOLUME"
-  | "PORTFOLIO";
+  | "PORTFOLIO"
+  | "RESEARCH";
+/** El nombre en la dirección cuando no es el de la vista. */
+const VIEW_IN_URL: Partial<Record<WorkspaceView, string>> = { RESEARCH: "investigacion" };
 type AppTab = "ALL" | FamilyKey;
 
 const ROFEX_FALLBACK: RofexApiResponse = {
@@ -391,7 +397,7 @@ export function TurbonosApp({
       if (strat) setStrategySubTab(strat);
       try {
         const url = new URL(window.location.href);
-        url.searchParams.set("view", view.toLowerCase());
+        url.searchParams.set("view", VIEW_IN_URL[view] ?? view.toLowerCase());
         url.searchParams.delete("tema");
         url.searchParams.delete(SHOCK_PARAM);
         clearDeskParams(url.searchParams);
@@ -503,7 +509,8 @@ export function TurbonosApp({
           window.history.replaceState({}, "", `?${params}`);
         }
         if (redirectInsiders(params)) window.history.replaceState({}, "", `?${params}`);
-        const v = params.get("view")?.toUpperCase();
+        const named = params.get("view")?.toUpperCase();
+        const v = named === "INVESTIGACION" ? "RESEARCH" : named;
         const fam = params.get("family")?.toUpperCase();
         const strat = params.get("strat")?.toLowerCase();
         const validViews: WorkspaceView[] = [
@@ -514,6 +521,7 @@ export function TurbonosApp({
           "STRATEGIES",
           "VOLUME",
           "PORTFOLIO",
+          "RESEARCH",
         ];
         if (v && validViews.includes(v as WorkspaceView)) {
           setWorkspaceView(v as WorkspaceView);
@@ -1340,6 +1348,14 @@ export function TurbonosApp({
     macroData?.fxA3500?.value ?? effectiveRem.fxA3500Current;
   const headerFxDate =
     macroData?.fxA3500?.date ?? effectiveRem.fxA3500AsOfDate ?? effectiveRem.asOfDate;
+  const researchMarket = {
+    valuations: portfolioUniverse.valuations,
+    quotes: portfolioUniverse.quotes,
+    liveFx,
+    officialFx: headerFxValue,
+    valuationDateISO,
+    rem: effectiveRem,
+  };
   const isCerStale = headerCerDate < valuationDateISO;
   // El mismo criterio que la vista Macro: la TAMAR de ayer está al día, porque sale con una rueda de atraso.
   const isLate = (id: MacroSeriesId, date: string, value: number) =>
@@ -1367,6 +1383,7 @@ export function TurbonosApp({
       icon: Wallet,
       badge: openPositionsCount > 0 ? openPositionsCount : undefined,
     },
+    { key: "RESEARCH", label: "Investigación", short: "Inv", icon: FlaskConical },
   ];
 
   const STRATEGY_RAIL_ITEMS: Array<{ key: StrategyTab; label: string }> = [
@@ -1397,7 +1414,9 @@ export function TurbonosApp({
               ? "Volumen Operado"
               : workspaceView === "EQUITY"
                 ? `Acciones · ${EQUITY_SECTIONS.find((s) => s.id === equityPlace.section)?.label ?? "Panel"}`
-                : "Cartera";
+                : workspaceView === "RESEARCH"
+                  ? "Investigación"
+                  : "Cartera";
 
   const feedStatusBadge = (
     <div className="relative flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-xs">
@@ -2070,6 +2089,8 @@ export function TurbonosApp({
                 openMacroTopic("bonos", "macro-mi-cartera");
               }}
             />
+          ) : workspaceView === "RESEARCH" ? (
+            <ResearchView market={researchMarket} onOpenPortfolio={() => navigateTo("PORTFOLIO")} />
           ) : workspaceView === "MACRO" ? (
             <MacroView
               todayISO={todayISO}
