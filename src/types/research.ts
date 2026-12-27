@@ -107,7 +107,15 @@ export interface AlignedDataset {
 // Backtest
 // ---------------------------------------------------------------------------
 
-export type ResearchRebalance = "none" | "monthly" | "quarterly" | "annual" | "band_5pct";
+export type ResearchRebalance =
+  | "none"
+  | "monthly"
+  | "quarterly"
+  | "annual"
+  | "band_3pct"
+  | "band_5pct"
+  | "band_10pct"
+  | "cashflow_only";
 export type ResearchContributionFreq = "none" | "monthly" | "quarterly" | "annual";
 
 export interface ResearchPortfolioSpec {
@@ -123,6 +131,8 @@ export interface ResearchPortfolioSpec {
   contributionFreq: ResearchContributionFreq;
   /** Costo de cada rebalanceo, en puntos básicos de lo que se mueve. */
   transactionCostBps: number;
+  /** Costo anual de gestión, custodia o TER del fondo, en puntos básicos. */
+  annualFeeBps?: number;
 }
 
 export interface DrawdownEpisode {
@@ -205,6 +215,61 @@ export interface CalendarReturnRow {
   isPartial: boolean;
 }
 
+export interface AssetAttributionRow {
+  assetId: ResearchAssetId;
+  targetWeight: number;
+  averageWeight: number;
+  finalWeight: number;
+  /** Retorno compuesto propio del activo en el período. null si no hay retornos. */
+  assetTotalReturn: number | null;
+  /** Aporte al retorno bruto encadenado (Carino): suma el retorno bruto del período. */
+  returnContribution: number;
+  /** Aporte a la peor caída (Carino). null si no hubo caída. */
+  worstDrawdownContribution: number | null;
+}
+
+export interface CohortHorizonStats {
+  years: number;
+  sessions: number;
+  count: number;
+  /** Fracción de ventanas con CAGR >= 0 (0 a 1). */
+  positivePct: number;
+  minCagr: number;
+  p25Cagr: number;
+  medianCagr: number;
+  p75Cagr: number;
+  maxCagr: number;
+  worstPeriod: { from: string; to: string };
+  bestPeriod: { from: string; to: string };
+}
+
+export interface RebalanceComparisonRow {
+  rebalance: ResearchRebalance;
+  cagr: number | null;
+  volatility: number | null;
+  sharpe: number | null;
+  maxDrawdown: number | null;
+  rebalanceCount: number;
+  turnoverAnnualized: number | null;
+  totalCostsPaid: number;
+  finalValue: number;
+}
+
+export interface CrisisScenario {
+  id: string;
+  label: string;
+  from: string;
+  to: string;
+  note: string;
+}
+
+export interface CrisisPerformanceRow {
+  crisis: CrisisScenario;
+  covered: boolean;
+  totalReturn: number | null;
+  maxDrawdown: number | null;
+}
+
 export interface BacktestResult {
   spec: ResearchPortfolioSpec;
   points: BacktestPoint[];
@@ -218,12 +283,19 @@ export interface BacktestResult {
   netContributed: number;
   turnoverAnnualized: number | null;
   rebalanceCount: number;
-  /** En dólares. */
+  /** En dólares, por rebalancear. */
   totalCostsPaid: number;
+  /** En dólares, por costo anual de gestión o TER. */
+  totalAnnualFeesPaid: number;
+  /** Tasa interna de retorno anual del inversor con aportes y retiros (ACT/365). */
+  investorXirr: number | null;
   /** Rueda en la que los retiros agotaron el capital. */
   depletedDate: string | null;
   /** Pesos al último cierre. */
   finalWeights: Record<string, number>;
+  /** Serie de pesos al cierre `[activo][t]` (mismo orden que `assetAttribution` y largo que `points`). */
+  weightSeries: number[][];
+  assetAttribution: AssetAttributionRow[];
   warnings: string[];
 }
 

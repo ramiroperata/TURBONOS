@@ -25,11 +25,24 @@ export interface PortfolioRun {
   problem: string | null;
 }
 
+/** Paleta extendida para gráficos de pesos por activo (Obsidiana). */
+export const ASSET_COLORS = [
+  "var(--data-series-1)",
+  "var(--data-series-2)",
+  "var(--data-series-3)",
+  "var(--data-series-4)",
+  "var(--data-series-5)",
+  "var(--ink-secondary)",
+  "var(--ink-muted)",
+] as const;
+
 export interface ResearchTabProps {
   runs: PortfolioRun[];
   /** La cartera elegida arriba: sus activos son el universo de Optimización y Riesgo. */
   active: PortfolioRun;
   benchmark: { label: string; result: BacktestResult } | null;
+  /** Ruedas comunes de la vista (para recalcular comparativas de rebalanceo). */
+  dataset?: AlignedDataset | null;
   /** Las ruedas comunes, solo con los activos de la cartera elegida. null: falta historia. */
   activeDataset: AlignedDataset | null;
   seriesById: Readonly<Record<string, ResearchSeries>>;

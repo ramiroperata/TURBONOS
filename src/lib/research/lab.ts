@@ -33,15 +33,18 @@ export interface LabPortfolio {
   origin: LabOrigin;
 }
 
-export type LabRange = "all" | "10" | "5" | "3" | "1";
+export type LabRange = "all" | "10" | "5" | "3" | "1" | "custom";
 
 export interface LabSettings {
   initialCapital: number;
   periodicContribution: number;
   contributionFreq: ResearchContributionFreq;
   transactionCostBps: number;
+  annualFeeBps: number;
   benchmark: ResearchAssetId | null;
   range: LabRange;
+  customFrom: string;
+  customTo: string;
 }
 
 export interface LabState {
@@ -68,8 +71,11 @@ export function initialLab(): LabState {
       periodicContribution: 0,
       contributionFreq: "none",
       transactionCostBps: 10,
+      annualFeeBps: 0,
       benchmark: DEFAULT_BENCHMARK,
       range: "all",
+      customFrom: "",
+      customTo: "",
     },
   };
 }
@@ -123,6 +129,7 @@ export function specOf(portfolio: LabPortfolio, settings: LabSettings): Research
     periodicContribution: settings.contributionFreq === "none" ? 0 : settings.periodicContribution,
     contributionFreq: settings.contributionFreq,
     transactionCostBps: settings.transactionCostBps,
+    annualFeeBps: settings.annualFeeBps,
   };
 }
 
@@ -132,11 +139,25 @@ export function specOf(portfolio: LabPortfolio, settings: LabSettings): Research
  */
 export function rangeStart(range: LabRange, dates: readonly string[]): string | undefined {
   const last = dates.at(-1);
-  if (range === "all" || !last) return undefined;
+  if (range === "all" || range === "custom" || !last) return undefined;
   const year = Number(last.slice(0, 4)) - Number(range);
   // El 29 de febrero no existe todos los años.
   const target = `${year}${last.slice(4) === "-02-29" ? "-02-28" : last.slice(4)}`;
   return dates.findLast((d) => d <= target);
+}
+
+/** Límites `[from, to]` efectivos para `alignSeries`. */
+export function resolveRangeBounds(
+  settings: Pick<LabSettings, "range" | "customFrom" | "customTo">,
+  dates: readonly string[]
+): { from?: string; to?: string } {
+  if (settings.range === "custom") {
+    const from = settings.customFrom || undefined;
+    const to = settings.customTo || undefined;
+    return { from, to };
+  }
+  const from = rangeStart(settings.range, dates);
+  return from === undefined ? {} : { from };
 }
 
 /** Las mismas ruedas, con una parte de los activos. null si falta alguno. */
@@ -195,6 +216,17 @@ export interface BridgeResult {
   leftOut: LeftOut[];
   /** Qué parte del valor de los títulos entró, en %. */
   coveragePct: number;
+  /** Notas de unificación de especies y mapeos a EE.UU. (Yahoo). */
+  mappedNotes: string[];
+}
+
+export interface MapHoldingsOptions {
+  /** Si es true, CEDEARs de EE.UU. y acciones con ADR se traen vía Yahoo en USD. */
+  preferForeignUsd?: boolean;
+  /** Devuelve la especie en dólares preferida para un bono/ON (p. ej. AL30 → bonds:AL30D). */
+  resolveBondUsdKey?: (symbol: string, feedKey: FeedKey) => FeedKey;
+  /** Devuelve el símbolo de Yahoo en USD para un CEDEAR o ADR, o null si no aplica. */
+  resolveYahooSymbol?: (holdingClass: BookHolding["holdingClass"], symbol: string) => string | null;
 }
 
 /** Con menos ruedas no hay Sharpe, y un solo activo así le recorta el período a toda la cartera. */
@@ -218,10 +250,14 @@ export function dollarSessions({ prices, currency, fx }: Pick<PortfolioHistoryRe
 export function mapHoldings(
   holdings: ReadonlyArray<Pick<BookHolding, "holdingClass" | "symbol" | "priceSource" | "valueUsd" | "feedKey">>,
   hasRoom: (id: ResearchAssetId, own: ReadonlySet<string>) => boolean,
-  sessionsOf: (key: FeedKey) => number | null
+  sessionsOf: (key: FeedKey) => number | null,
+  options: MapHoldingsOptions = {}
 ): BridgeResult {
+  const { preferForeignUsd = true, resolveBondUsdKey, resolveYahooSymbol } = options;
   const leftOut: LeftOut[] = [];
   const values = new Map<ResearchAssetId, number>();
+  const mergedFrom = new Map<ResearchAssetId, string[]>();
+  const foreignMapped: string[] = [];
   let total = 0;
   const titles = holdings.filter((h) => h.holdingClass !== "cash").sort((a, b) => (b.valueUsd ?? 0) - (a.valueUsd ?? 0));
   for (const h of titles) {
@@ -230,27 +266,69 @@ export function mapHoldings(
       continue;
     }
     total += h.valueUsd;
-    if (h.holdingClass === "fci" || h.feedKey === null) {
-      leftOut.push({ symbol: h.symbol, reason: h.holdingClass === "fci" ? "los fondos no tienen historia acá" : "sin historia de precios" });
+    if (h.holdingClass === "fci") {
+      leftOut.push({ symbol: h.symbol, reason: "los fondos no tienen historia acá" });
       continue;
     }
-    const sessions = sessionsOf(h.feedKey);
-    if (sessions !== null && sessions < MIN_BRIDGE_SESSIONS) {
-      leftOut.push({ symbol: h.symbol, reason: sessions === 0 ? "sin historia de precios" : `solo ${sessions} ${sessions === 1 ? "rueda" : "ruedas"} de historia` });
-      continue;
+    const yahooSym = preferForeignUsd && resolveYahooSymbol ? resolveYahooSymbol(h.holdingClass, h.symbol) : null;
+    let id: ResearchAssetId | null = null;
+    if (yahooSym) {
+      id = `yahoo:${yahooSym}`;
+    } else {
+      if (h.feedKey === null) {
+        leftOut.push({ symbol: h.symbol, reason: "sin historia de precios" });
+        continue;
+      }
+      let targetKey = h.feedKey;
+      if ((h.holdingClass === "bond" || h.holdingClass === "on") && resolveBondUsdKey) {
+        const usdKey = resolveBondUsdKey(h.symbol, h.feedKey);
+        const usdSessions = usdKey !== h.feedKey ? sessionsOf(usdKey) : null;
+        if (usdKey !== h.feedKey && (usdSessions === null || usdSessions >= MIN_BRIDGE_SESSIONS)) {
+          targetKey = usdKey;
+        }
+      }
+      const sessions = sessionsOf(targetKey);
+      if (sessions !== null && sessions < MIN_BRIDGE_SESSIONS) {
+        leftOut.push({ symbol: h.symbol, reason: sessions === 0 ? "sin historia de precios" : `solo ${sessions} ${sessions === 1 ? "rueda" : "ruedas"} de historia` });
+        continue;
+      }
+      id = `turbonos:${targetKey}`;
     }
-    const id: ResearchAssetId = `turbonos:${h.feedKey}`;
     if (!hasRoom(id, new Set(values.keys()))) {
       leftOut.push({ symbol: h.symbol, reason: `se llegó a ${MAX_RESEARCH_ASSETS} activos` });
       continue;
     }
     values.set(id, (values.get(id) ?? 0) + h.valueUsd);
+    const seen = mergedFrom.get(id) ?? [];
+    if (!seen.includes(h.symbol)) {
+      seen.push(h.symbol);
+      mergedFrom.set(id, seen);
+    }
+    if (yahooSym) {
+      const tag = yahooSym === h.symbol ? h.symbol : `${h.symbol} → ${yahooSym}`;
+      if (!foreignMapped.includes(tag)) foreignMapped.push(tag);
+    }
+  }
+  const joinSpanish = (items: readonly string[]) =>
+    items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} y ${items.at(-1)}`;
+  const mappedNotes: string[] = [];
+  if (foreignMapped.length > 0) {
+    const list = joinSpanish(foreignMapped);
+    mappedNotes.push(`${list} ${foreignMapped.length === 1 ? "se trajo" : "se trajeron"} desde EE.UU. (Yahoo, con dividendos) para tener historia más larga.`);
+  }
+  for (const [id, symbols] of mergedFrom) {
+    if (symbols.length > 1) {
+      mappedNotes.push(`${joinSpanish(symbols)} se unificaron en ${labelOf(id)}.`);
+    } else if (id.startsWith("turbonos:bonds:") && symbols[0] !== symbolOf(id)) {
+      mappedNotes.push(`${symbols[0]} se mapeó a su especie en dólares ${symbolOf(id)}.`);
+    }
   }
   const covered = [...values.values()].reduce((s, v) => s + v, 0);
   return {
     weights: covered > 0 ? toHundred([...values].map(([id, v]) => ({ id, pct: (v / covered) * 100 }))) : [],
     leftOut,
     coveragePct: total > 0 ? (covered / total) * 100 : 0,
+    mappedNotes,
   };
 }
 

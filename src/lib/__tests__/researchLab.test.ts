@@ -16,6 +16,7 @@ import {
   pickAssets,
   putPortfolio,
   rangeStart,
+  resolveRangeBounds,
   roomFor,
   sampleIndexes,
   slotFor,
@@ -60,6 +61,7 @@ describe("pesos", () => {
     expect(specOf(lab.portfolios[0], lab.settings).weights).toEqual(RESEARCH_PORTFOLIOS[0].weights);
     // Sin frecuencia, un monto que quedó cargado no se aporta.
     expect(specOf(lab.portfolios[0], { ...lab.settings, periodicContribution: 500 }).periodicContribution).toBe(0);
+    expect(specOf(lab.portfolios[0], { ...lab.settings, annualFeeBps: 25 }).annualFeeBps).toBe(25);
   });
 });
 
@@ -92,7 +94,7 @@ describe("lugares y máximo de activos", () => {
 describe("mapHoldings", () => {
   it("pesa por valor en dólares, ordena de mayor a menor y deja afuera el efectivo sin contarlo", () => {
     const out = mapHoldings([holding("GD35D", 1000), holding("AL30D", 3000), holding("USD", 9999, { holdingClass: "cash", feedKey: null })], always, longHistory);
-    expect(out).toEqual({ weights: [w("turbonos:bonds:AL30D", 75), w("turbonos:bonds:GD35D", 25)], leftOut: [], coveragePct: 100 });
+    expect(out).toEqual({ weights: [w("turbonos:bonds:AL30D", 75), w("turbonos:bonds:GD35D", 25)], leftOut: [], coveragePct: 100, mappedNotes: [] });
   });
 
   it("dice qué quedó afuera y por qué, y cuánto del valor entró", () => {
@@ -134,6 +136,53 @@ describe("mapHoldings", () => {
     expect(out.coveragePct).toBeCloseTo(30, 9);
   });
 
+  it("mapea CEDEARs y ADRs a Yahoo USD y unifica especies del mismo bono en MEP", () => {
+    const sessions: Record<string, number> = { "bonds:AL30D": 500, "bonds:AL30": 500, "bonds:GD35D": 500, "bonds:GD35": 0 };
+    const bondUsd: Record<string, `bonds:${string}`> = { AL30: "bonds:AL30D", AL30D: "bonds:AL30D", GD35: "bonds:GD35D" };
+    const out = mapHoldings(
+      [
+        holding("AL30D", 300),
+        holding("AL30", 100),
+        holding("GD35", 100),
+        holding("SPY", 250, { holdingClass: "cedear", feedKey: "cedears:SPY" }),
+        holding("TEN", 50, { holdingClass: "cedear", feedKey: "cedears:TEN" }),
+        holding("GGAL", 200, { holdingClass: "stock", feedKey: "stocks:GGAL" }),
+      ],
+      always,
+      (k) => sessions[k] ?? 0,
+      {
+        preferForeignUsd: true,
+        resolveBondUsdKey: (sym, fk) => bondUsd[sym] ?? fk,
+        resolveYahooSymbol: (cls, sym) => (cls === "cedear" ? (sym === "TEN" ? "TS" : sym) : cls === "stock" && sym === "GGAL" ? "GGAL" : null),
+      }
+    );
+    expect(out.leftOut).toEqual([]);
+    expect(out.coveragePct).toBeCloseTo(100, 9);
+    expect(out.weights).toEqual([
+      w("turbonos:bonds:AL30D", 40),
+      w("yahoo:SPY", 25),
+      w("yahoo:GGAL", 20),
+      w("turbonos:bonds:GD35D", 10),
+      w("yahoo:TS", 5),
+    ]);
+    expect(out.mappedNotes).toEqual([
+      "SPY, GGAL y TEN → TS se trajeron desde EE.UU. (Yahoo, con dividendos) para tener historia más larga.",
+      "AL30D y AL30 se unificaron en AL30D.",
+      "GD35 se mapeó a su especie en dólares GD35D.",
+    ]);
+  });
+
+  it("permite mantener CEDEARs y acciones en series locales cuando preferForeignUsd es false", () => {
+    const out = mapHoldings(
+      [holding("SPY", 500, { holdingClass: "cedear", feedKey: "cedears:SPY" }), holding("GGAL", 500, { holdingClass: "stock", feedKey: "stocks:GGAL" })],
+      always,
+      longHistory,
+      { preferForeignUsd: false, resolveYahooSymbol: () => "IGNORED" }
+    );
+    expect(out.weights).toEqual([w("turbonos:cedears:SPY", 50), w("turbonos:stocks:GGAL", 50)]);
+    expect(out.mappedNotes).toEqual([]);
+  });
+
   it("cuenta solo las ruedas con precio y con el dólar que hace falta", () => {
     const history = {
       prices: { "bonds:AL30D": [1, null, 3], "bonds:GD35C": [1, 2, 3], "cedears:C": [1, 2, 3] },
@@ -144,11 +193,20 @@ describe("mapHoldings", () => {
   });
 
   it("sin títulos no inventa una cartera", () => {
-    expect(mapHoldings([], always, longHistory)).toEqual({ weights: [], leftOut: [], coveragePct: 0 });
+    expect(mapHoldings([], always, longHistory)).toEqual({ weights: [], leftOut: [], coveragePct: 0, mappedNotes: [] });
   });
 });
 
 describe("datos para las solapas", () => {
+  it("resolveRangeBounds respeta fechas elegidas y rangos relativos", () => {
+    const dates = ["2025-12-16", "2026-12-17"];
+    expect(resolveRangeBounds({ range: "all", customFrom: "2026-01-01", customTo: "2026-06-01" }, dates)).toEqual({});
+    expect(resolveRangeBounds({ range: "custom", customFrom: "2026-01-01", customTo: "2026-06-01" }, dates)).toEqual({
+      from: "2026-01-01",
+      to: "2026-06-01",
+    });
+    expect(resolveRangeBounds({ range: "1", customFrom: "", customTo: "" }, dates)).toEqual({ from: "2025-12-16" });
+  });
   it("un año va entero: arranca en la rueda de esa fecha o en la anterior", () => {
     const dates = ["2025-12-12", "2025-12-16", "2025-12-18", "2026-12-17"];
     expect(rangeStart("all", dates)).toBeUndefined();

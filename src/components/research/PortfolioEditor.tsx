@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus, Trash2, X } from "lucide-react";
-import { RESEARCH_ASSETS, RESEARCH_PORTFOLIOS } from "@/data/research/presets";
+import { HISTORICAL_CRISES, RESEARCH_ASSETS, RESEARCH_PORTFOLIOS } from "@/data/research/presets";
 import {
   addsUp,
   equalWeights,
@@ -36,7 +36,10 @@ const REBALANCES: ReadonlyArray<{ value: ResearchRebalance; label: string }> = [
   { value: "monthly", label: "Todos los meses" },
   { value: "quarterly", label: "Cada trimestre" },
   { value: "annual", label: "Una vez por año" },
+  { value: "band_3pct", label: "Al desviarse 3 puntos" },
   { value: "band_5pct", label: "Al desviarse 5 puntos" },
+  { value: "band_10pct", label: "Al desviarse 10 puntos" },
+  { value: "cashflow_only", label: "Solo con aportes o retiros" },
 ];
 
 const FREQUENCIES: ReadonlyArray<{ value: ResearchContributionFreq; label: string }> = [
@@ -52,6 +55,7 @@ const RANGES: ReadonlyArray<{ value: LabRange; label: string }> = [
   { value: "5", label: "5 años" },
   { value: "3", label: "3 años" },
   { value: "1", label: "1 año" },
+  { value: "custom", label: "Fechas elegidas" },
 ];
 
 const BENCHMARKS = RESEARCH_ASSETS.filter((a) => a.category === "global" || a.category === "fixed_income");
@@ -279,6 +283,16 @@ export function PortfolioEditor({ lab, valuations, seriesById, failedById, onSel
                 className={NUMBER_FIELD}
               />
             </Field>
+            <Field label="Costo anual (TER), en pb">
+              <NumericInput
+                value={settings.annualFeeBps}
+                onChange={(v) => v !== undefined && onSettings({ annualFeeBps: v })}
+                min={0}
+                max={500}
+                comma
+                className={NUMBER_FIELD}
+              />
+            </Field>
             <Field label="Aportes o retiros">
               <select
                 value={settings.contributionFreq}
@@ -305,10 +319,59 @@ export function PortfolioEditor({ lab, valuations, seriesById, failedById, onSel
                 />
               </Field>
             )}
+            {settings.range === "custom" && (
+              <>
+                <Field label="Desde">
+                  <input
+                    type="date"
+                    value={settings.customFrom}
+                    onChange={(e) => onSettings({ customFrom: e.target.value })}
+                    className={FIELD}
+                  />
+                </Field>
+                <Field label="Hasta">
+                  <input
+                    type="date"
+                    value={settings.customTo}
+                    onChange={(e) => onSettings({ customTo: e.target.value })}
+                    className={FIELD}
+                  />
+                </Field>
+              </>
+            )}
+          </div>
+          <div className="mt-3">
+            <span className="mb-1 block text-xs text-[var(--ink-secondary)]">Atajos de crisis</span>
+            <div className="flex flex-wrap gap-1.5">
+              {HISTORICAL_CRISES.map((crisis) => {
+                const isSelected = settings.range === "custom" && settings.customFrom === crisis.from && settings.customTo === crisis.to;
+                return (
+                  <button
+                    key={crisis.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    title={crisis.note}
+                    onClick={() => onSettings({ range: "custom", customFrom: crisis.from, customTo: crisis.to })}
+                    className={`min-h-8 cursor-pointer rounded-md border px-2 text-xs transition-colors ${
+                      isSelected
+                        ? "border-[var(--border-strong)] bg-[var(--surface-muted)] font-medium text-[var(--ink-primary)]"
+                        : "border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    {crisis.label}
+                  </button>
+                );
+              })}
+              {settings.range === "custom" && (
+                <button type="button" onClick={() => onSettings({ range: "all", customFrom: "", customTo: "" })} className={`${TEXT_BUTTON} px-1 text-xs`}>
+                  Ver todo
+                </button>
+              )}
+            </div>
           </div>
           <HowItWorks>
-            El costo se cobra sobre lo que se mueve en cada rebalanceo. Los aportes entran al cierre y no cambian el rendimiento, que mide la
-            estrategia; sí cambian el capital final.
+            El costo de rebalanceo se cobra sobre lo que se mueve y el TER se descuenta a diario. En rebalanceo normal los aportes entran al cierre sin
+            cambiar el rendimiento; en «Solo con aportes o retiros» se dirigen hacia los activos atrasados sin vender.
           </HowItWorks>
         </Card>
       </div>

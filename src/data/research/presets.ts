@@ -2,7 +2,7 @@
  * Activos y carteras para arrancar en Investigación. Es una lista elegida a mano, sin precios: los datos
  * salen siempre de la fuente. Cualquier otro papel que cotice en dólares se agrega por su símbolo.
  */
-import type { ResearchAssetId } from "@/types/research";
+import type { CrisisScenario, ResearchAssetId } from "@/types/research";
 
 export const RESEARCH_CATEGORIES = [
   { id: "global", label: "ETFs globales" },
@@ -132,5 +132,43 @@ export const RESEARCH_PORTFOLIOS: readonly ResearchPortfolioPreset[] = [
     id: "global-argentina",
     name: "Global + Argentina",
     weights: { "yahoo:VT": 0.5, "yahoo:AGG": 0.2, "yahoo:GLD": 0.1, "turbonos:bonds:GD35D": 0.1, "yahoo:YPF": 0.1 },
+  },
+];
+
+export const HISTORICAL_CRISES: readonly CrisisScenario[] = [
+  {
+    id: "gfc_2008",
+    label: "Crisis 2008",
+    from: "2007-10-09",
+    to: "2009-03-09",
+    note: "Del pico previo a la caída de Lehman hasta el piso del S&P 500.",
+  },
+  {
+    id: "paso_2019",
+    label: "PASO 2019",
+    from: "2019-08-09",
+    to: "2020-03-23",
+    note: "Del viernes previo a las PASO hasta el piso local en marzo de 2020.",
+  },
+  {
+    id: "covid_2020",
+    label: "COVID-19",
+    from: "2020-02-19",
+    to: "2020-08-18",
+    note: "Caída global y recuperación rápida hasta recuperar el pico del S&P 500.",
+  },
+  {
+    id: "fed_2022",
+    label: "Suba Fed 2022",
+    from: "2022-01-03",
+    to: "2022-10-12",
+    note: "Inflación y suba de tasas en EE.UU., con caída simultánea de acciones y bonos.",
+  },
+  {
+    id: "ciclo_ar_2023",
+    label: "Ciclo AR 2023–26",
+    from: "2023-11-17",
+    to: "2026-12-31",
+    note: "Desde la rueda previa al balotaje de noviembre de 2023.",
   },
 ];

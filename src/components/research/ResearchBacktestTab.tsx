@@ -1,11 +1,25 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { HISTORICAL_CRISES } from "@/data/research/presets";
+import { compareRebalanceRules } from "@/engine/research/backtest";
+import { computeCohortAnalysis, evaluateCrises } from "@/engine/research/backtestAnalytics";
 import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatDateAR, formatMoney, formatNumberAR } from "@/lib/format";
-import { sampleIndexes } from "@/lib/research/lab";
-import type { BacktestResult, PortfolioMetrics, RollingPoint } from "@/types/research";
+import { labelOf, pickAssets, sampleIndexes } from "@/lib/research/lab";
+import type { BacktestResult, PortfolioMetrics, ResearchRebalance, RollingPoint } from "@/types/research";
 import { HowItWorks } from "../macro/TrendBlock";
 import {
   Card,
@@ -22,7 +36,7 @@ import {
   Y_AXIS_PROPS,
   type DataColumn,
 } from "../portfolio/ui";
-import { BENCHMARK_COLOR, NameWithDot, Notices, num, orNoData, pct, type ResearchTabProps } from "./shared";
+import { ASSET_COLORS, BENCHMARK_COLOR, NameWithDot, Notices, num, orNoData, pct, type ResearchTabProps } from "./shared";
 
 interface ChartSeries {
   key: string;
@@ -33,11 +47,22 @@ interface ChartSeries {
 }
 
 type Row = { date: string } & Record<string, number | string | null>;
+type GrowthMode = "twr" | "capital";
 
 const LONG_YEARS = 4;
 const yearOf = (date: string) => date.slice(0, 4);
-
 const RED = "text-[var(--signal-neg)]";
+
+const REBALANCE_LABELS: Record<ResearchRebalance, string> = {
+  none: "Sin rebalanceo",
+  annual: "Anual",
+  quarterly: "Trimestral",
+  monthly: "Mensual",
+  band_3pct: "Banda ±3%",
+  band_5pct: "Banda ±5%",
+  band_10pct: "Banda ±10%",
+  cashflow_only: "Solo aportes",
+};
 
 /** Una fila por fecha elegida y una columna por cartera. */
 function rowsOf(series: readonly ChartSeries[], valueAt: (r: BacktestResult, from: number, i: number) => number | null): Row[] {
@@ -49,14 +74,44 @@ function rowsOf(series: readonly ChartSeries[], valueAt: (r: BacktestResult, fro
   }));
 }
 
+/** Marcas positivas espaciadas en escala logarítmica (1, 2, 5 × 10^k). */
+function buildLogAxis(values: readonly number[]): { domain: [number, number]; ticks: number[] } | null {
+  const positives = values.filter((v) => Number.isFinite(v) && v > 0);
+  if (positives.length === 0) return null;
+  const rawMin = Math.min(...positives);
+  const rawMax = Math.max(...positives);
+  const lo = rawMin * 0.92;
+  const hi = rawMax === rawMin ? rawMax * 1.15 : rawMax * 1.08;
+  const minPow = Math.floor(Math.log10(lo));
+  const maxPow = Math.ceil(Math.log10(hi));
+  const ticks: number[] = [];
+  for (let exp = minPow; exp <= maxPow; exp++) {
+    const base = 10 ** exp;
+    for (const m of [1, 2, 5]) {
+      const tick = m * base;
+      if (tick >= lo * 0.99 && tick <= hi * 1.01) ticks.push(Number(tick.toPrecision(6)));
+    }
+  }
+  return { domain: [lo, hi], ticks: ticks.length >= 2 ? ticks : [Number(lo.toPrecision(3)), Number(hi.toPrecision(3))] };
+}
+
+function formatAxisValue(v: number, decimals: number, suffix: string, prefix: string): string {
+  if (prefix) {
+    return `${prefix}${formatNumberAR(v, Math.abs(v) >= 100 ? 0 : decimals)}`;
+  }
+  return `${formatNumberAR(v, decimals)}${suffix}`;
+}
+
 function SeriesChart({
   label,
   series,
   rows,
   decimals,
   suffix = "",
+  prefix = "",
   reference,
   max,
+  logScale = false,
   className = "min-h-64",
 }: {
   label: string;
@@ -64,28 +119,43 @@ function SeriesChart({
   rows: readonly Row[];
   decimals: number;
   suffix?: string;
+  prefix?: string;
   reference?: number;
   max?: number;
+  logScale?: boolean;
   className?: string;
 }) {
   const axis = useMemo(() => {
     const values = rows.flatMap((r) => series.flatMap((s) => (typeof r[s.key] === "number" ? [r[s.key] as number] : [])));
-    if (reference !== undefined) values.push(reference);
+    if (reference !== undefined && (!logScale || reference > 0)) values.push(reference);
+    if (logScale) {
+      const log = buildLogAxis(values);
+      if (log) return { ...log, decimals, isLog: true };
+    }
     const spread = Math.max(...values) - Math.min(...values) || 1;
     const scale = buildLinearAxis(values, { pad: spread * 0.04 });
-    return max === undefined ? scale : { ...scale, domain: [scale.domain[0], max] as [number, number], ticks: scale.ticks.filter((t) => t <= max) };
-  }, [rows, series, reference, max]);
+    const bounded = max === undefined ? scale : { ...scale, domain: [scale.domain[0], max] as [number, number], ticks: scale.ticks.filter((t) => t <= max) };
+    return { ...bounded, isLog: false };
+  }, [rows, series, reference, max, logScale, decimals]);
+
   // Con muchos años, el mes solo no dice nada: va una marca por año.
   const yearStarts = rows.flatMap((r, i) => (i > 0 && yearOf(rows[i - 1].date) !== yearOf(r.date) ? [r.date] : []));
   const isLong = yearStarts.length >= LONG_YEARS;
+
   return (
     <ChartFrame label={label} className={className}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={rows as Row[]} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid {...GRID_PROPS} />
           <XAxis {...SESSION_AXIS_PROPS} minTickGap={28} {...(isLong && { ticks: yearStarts, tickFormatter: yearOf })} />
-          <YAxis {...Y_AXIS_PROPS} domain={axis.domain} ticks={axis.ticks} tickFormatter={(v: number) => `${formatNumberAR(v, axis.decimals)}${suffix}`} />
-          {reference !== undefined && <ReferenceLine y={reference} stroke="var(--border-strong)" />}
+          <YAxis
+            {...Y_AXIS_PROPS}
+            scale={axis.isLog ? "log" : "linear"}
+            domain={axis.domain}
+            ticks={axis.ticks}
+            tickFormatter={(v: number) => formatAxisValue(v, axis.decimals, suffix, prefix)}
+          />
+          {reference !== undefined && (!axis.isLog || reference > 0) && <ReferenceLine y={reference} stroke="var(--border-strong)" />}
           <Tooltip
             cursor={{ stroke: "var(--border-strong)" }}
             content={({ active, payload }) => {
@@ -97,7 +167,9 @@ function SeriesChart({
                   rows={series.map((s) => ({
                     label: s.name,
                     color: s.color,
-                    value: orNoData(row[s.key] as number | null, (v) => `${formatNumberAR(v, decimals)}${suffix}`),
+                    value: orNoData(row[s.key] as number | null, (v) =>
+                      prefix ? formatMoney(v, "USD", false, decimals) : `${formatNumberAR(v, decimals)}${suffix}`
+                    ),
                   }))}
                 />
               );
@@ -122,6 +194,67 @@ function SeriesChart({
   );
 }
 
+function WeightsAreaChart({ result, name }: { result: BacktestResult; name: string }) {
+  const assets = result.assetAttribution.map((a) => a.assetId);
+  const rows = useMemo(() => {
+    const at = sampleIndexes(result.points.length);
+    return at.map((i) => ({
+      date: result.points[i].date,
+      ...Object.fromEntries(assets.map((id, a) => [id, (result.weightSeries[a]?.[i] ?? 0) * 100])),
+    })) as Row[];
+  }, [result, assets]);
+  const yearStarts = rows.flatMap((r, i) => (i > 0 && yearOf(rows[i - 1].date) !== yearOf(r.date) ? [r.date] : []));
+  const isLong = yearStarts.length >= LONG_YEARS;
+
+  return (
+    <>
+      <Legend items={assets.map((id, a) => ({ label: labelOf(id), color: ASSET_COLORS[a % ASSET_COLORS.length], mark: "bar" as const }))} />
+      <ChartFrame label={`Evolución de pesos de ${name}`} className="min-h-64">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} stackOffset="none">
+            <CartesianGrid {...GRID_PROPS} />
+            <XAxis {...SESSION_AXIS_PROPS} minTickGap={28} {...(isLong && { ticks: yearStarts, tickFormatter: yearOf })} />
+            <YAxis {...Y_AXIS_PROPS} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v: number) => `${v}%`} />
+            <Tooltip
+              cursor={{ stroke: "var(--border-strong)" }}
+              content={({ active, payload }) => {
+                const row = active ? (payload?.[0]?.payload as Row | undefined) : undefined;
+                if (!row) return null;
+                return (
+                  <TooltipBox
+                    date={row.date}
+                    rows={assets.map((id, a) => ({
+                      label: labelOf(id),
+                      color: ASSET_COLORS[a % ASSET_COLORS.length],
+                      value: orNoData(row[id] as number | null, (v) => `${formatNumberAR(v, 1)}%`),
+                    }))}
+                  />
+                );
+              }}
+            />
+            {assets.map((id, a) => {
+              const color = ASSET_COLORS[a % ASSET_COLORS.length];
+              return (
+                <Area
+                  key={id}
+                  type="monotone"
+                  dataKey={id}
+                  stackId="weights"
+                  stroke={color}
+                  fill={color}
+                  fillOpacity={0.45}
+                  strokeWidth={1.25}
+                  isAnimationActive={false}
+                />
+              );
+            })}
+          </AreaChart>
+        </ResponsiveContainer>
+      </ChartFrame>
+    </>
+  );
+}
+
 const legendOf = (series: readonly ChartSeries[]) =>
   series.map((s) => ({ label: s.name, color: s.color, mark: s.isDashed ? ("dashed" as const) : ("line" as const) }));
 
@@ -133,6 +266,12 @@ interface KpiRow {
 
 const relative = (read: (m: NonNullable<PortfolioMetrics["relative"]>) => number | null, write: (v: number) => string) => (r: BacktestResult) =>
   r.metrics.relative ? orNoData(read(r.metrics.relative), write) : "—";
+
+const XIRR_ROW: KpiRow = {
+  label: "XIRR inversor",
+  hint: "Tasa anual real con aportes y retiros",
+  read: (r) => orNoData(r.investorXirr, (v) => pct(v)),
+};
 
 const KPIS: readonly KpiRow[] = [
   { label: "CAGR", hint: "Retorno anual compuesto", read: ({ metrics: m }) => orNoData(m.cagr, (v) => pct(v)) },
@@ -159,7 +298,8 @@ const MORE: readonly KpiRow[] = [
   { label: "Captura de bajas", hint: "Parte de lo que baja el benchmark", read: relative((m) => m.downCapture, (v) => pct(v, 0)) },
   { label: "Capital final", hint: "Con aportes y retiros", read: (r) => formatMoney(r.finalValue, "USD", false, 0) },
   { label: "Capital puesto", hint: "Inicial más aportes menos retiros", read: (r) => formatMoney(r.netContributed, "USD", false, 0) },
-  { label: "Costos pagados", hint: "Por rebalancear", read: (r) => formatMoney(r.totalCostsPaid, "USD", false, 0) },
+  { label: "Costos rebalanceo", hint: "Por comprar y vender", read: (r) => formatMoney(r.totalCostsPaid, "USD", false, 0) },
+  { label: "Costos anuales (TER)", hint: "Gestión y custodia descontados a diario", read: (r) => formatMoney(r.totalAnnualFeesPaid, "USD", false, 0) },
   { label: "Rebalanceos", hint: "Cantidad", read: (r) => formatNumberAR(r.rebalanceCount, 0) },
   { label: "Rotación anual", hint: "Parte de la cartera que se cambia por año", read: (r) => orNoData(r.turnoverAnnualized, (v) => pct(v)) },
 ];
@@ -231,11 +371,17 @@ function CalendarTable({ result, name }: { result: BacktestResult; name: string 
   );
 }
 
-export function ResearchBacktestTab({ runs, benchmark, isLoading }: ResearchTabProps) {
+export function ResearchBacktestTab({ runs, active, benchmark, dataset, riskFree, isLoading }: ResearchTabProps) {
   const [rolling, setRolling] = useState<RollingKey>("cagr1Y");
-  const [picked, setPicked] = useState<string | null>(null);
+  const [growthMode, setGrowthMode] = useState<GrowthMode>("twr");
+  const [isLog, setIsLog] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [asTable, setAsTable] = useState(false);
+
+  const activeKey = `c${active.portfolio.slot}`;
+  const [pickedState, setPickedState] = useState<{ key: string | null; forActive: string }>({ key: null, forActive: activeKey });
+  const picked = pickedState.forActive === activeKey ? pickedState.key : null;
+  const setPicked = (key: string) => setPickedState({ key, forActive: activeKey });
 
   const series = useMemo<ChartSeries[]>(
     () => [
@@ -246,7 +392,17 @@ export function ResearchBacktestTab({ runs, benchmark, isLoading }: ResearchTabP
     ],
     [runs, benchmark]
   );
-  const growth = useMemo(() => rowsOf(series, (r, _, i) => r.points[i].twrIndex * 100), [series]);
+
+  const growthRows = useMemo(
+    () => rowsOf(series, (r, _, i) => (growthMode === "capital" ? r.points[i].value : r.points[i].twrIndex * 100)),
+    [series, growthMode]
+  );
+  const canUseLog = useMemo(
+    () => growthRows.every((r) => series.every((s) => r[s.key] === null || (typeof r[s.key] === "number" && (r[s.key] as number) > 0))),
+    [growthRows, series]
+  );
+  const effectiveLog = isLog && canUseLog;
+
   // De cada tramo se dibuja lo más hondo: saltear puntos escondería la caída máxima.
   const underwater = useMemo(
     () => rowsOf(series, (r, from, i) => r.points.slice(from, i + 1).reduce((min, p) => Math.min(min, p.drawdown), 0) * 100),
@@ -266,6 +422,44 @@ export function ResearchBacktestTab({ runs, benchmark, isLoading }: ResearchTabP
     });
   }, [ownSeries, rolling, option.isRatio]);
 
+  const detail = series.find((s) => s.key === (picked ?? activeKey)) ?? series[0];
+
+  const cohorts = useMemo(
+    () =>
+      detail
+        ? computeCohortAnalysis(
+            detail.result.points.map((p) => p.date),
+            detail.result.dailyReturns
+          )
+        : [],
+    [detail]
+  );
+
+  const rebalanceComparison = useMemo(() => {
+    if (!detail || detail.key === "bench" || !dataset) return [];
+    const assetIds = detail.result.assetAttribution.map((a) => a.assetId);
+    const own = pickAssets(dataset, assetIds);
+    if (!own) return [];
+    return compareRebalanceRules(own, detail.result.spec, {
+      riskFreeAnnual: riskFree?.annualRate ?? null,
+      benchmarkReturns: benchmark?.result.dailyReturns ?? null,
+    });
+  }, [detail, dataset, riskFree, benchmark]);
+
+  const crisisMatrix = useMemo(() => {
+    const bySeries = series.map((s) =>
+      evaluateCrises(
+        s.result.points.map((p) => p.date),
+        s.result.dailyReturns,
+        HISTORICAL_CRISES
+      )
+    );
+    return HISTORICAL_CRISES.map((crisis, idx) => ({
+      crisis,
+      cells: bySeries.map((rows) => rows[idx]),
+    }));
+  }, [series]);
+
   if (!series.some((s) => s.key !== "bench")) {
     return (
       <Card id="inv-backtest" title="Backtest" note="Cómo le hubiera ido a cada cartera.">
@@ -274,36 +468,55 @@ export function ResearchBacktestTab({ runs, benchmark, isLoading }: ResearchTabP
     );
   }
 
-  const detail = series.find((s) => s.key === picked) ?? series[0];
-  const { dates, warnings } = {
-    dates: [series[0].result.points[0].date, series[0].result.points.at(-1)!.date],
-    warnings: series.flatMap((s) => [...s.result.warnings, ...s.result.metrics.warnings].map((w) => `${s.name}: ${w}`)),
-  };
+  const hasFlows = series.some((s) => s.result.spec.contributionFreq !== "none" && s.result.spec.periodicContribution !== 0);
+  const kpiRows = hasFlows ? [KPIS[0], XIRR_ROW, ...KPIS.slice(1)] : KPIS;
+  const moreRows = hasFlows ? MORE : [XIRR_ROW, ...MORE];
+
+  const dates = [series[0].result.points[0].date, series[0].result.points.at(-1)!.date];
+  const warnings = series.flatMap((s) => [...s.result.warnings, ...s.result.metrics.warnings].map((w) => `${s.name}: ${w}`));
+
   const kpiColumns: DataColumn<KpiRow>[] = [
     {
       key: "label",
       header: "Medida",
       align: "left",
+      className: "whitespace-nowrap pr-2",
       cell: (k) => (
         <>
-          {k.label}
-          <span className="hidden text-xs text-[var(--ink-secondary)] @2xl:block">{k.hint}</span>
+          <span className="whitespace-nowrap">{k.label}</span>
+          <span className="hidden text-xs text-[var(--ink-secondary)] @3xl:block">{k.hint}</span>
         </>
       ),
     },
     ...series.map(
       (s): DataColumn<KpiRow> => ({
         key: s.key,
-        header: <NameWithDot color={s.color} name={s.name} isDashed={s.isDashed} />,
+        header: (
+          <span className="inline-flex max-w-28 justify-end text-right leading-tight">
+            <NameWithDot color={s.color} name={s.name} isDashed={s.isDashed} />
+          </span>
+        ),
+        className: "whitespace-nowrap px-2",
         cell: (k) => k.read(s.result),
       })
     ),
   ];
+
   const pointColumns: DataColumn<Row>[] = [
     { key: "date", header: "Fecha", align: "left", cell: (r) => formatDateAR(r.date) },
-    ...series.map((s): DataColumn<Row> => ({ key: s.key, header: s.name, cell: (r) => num(r[s.key] as number | null, 1) })),
+    ...series.map(
+      (s): DataColumn<Row> => ({
+        key: s.key,
+        header: s.name,
+        cell: (r) =>
+          growthMode === "capital"
+            ? orNoData(r[s.key] as number | null, (v) => formatMoney(v, "USD", false, 0))
+            : num(r[s.key] as number | null, 1),
+      })
+    ),
   ];
-  const yearEnds = growth.filter((r, i) => i === growth.length - 1 || growth[i + 1].date.slice(0, 4) !== r.date.slice(0, 4)).toReversed();
+  const yearEnds = growthRows.filter((r, i) => i === growthRows.length - 1 || growthRows[i + 1].date.slice(0, 4) !== r.date.slice(0, 4)).toReversed();
+
   const detailPicker = series.length > 1 && (
     <div className="max-w-full overflow-x-auto">
       <div className="w-max">
@@ -312,20 +525,65 @@ export function ResearchBacktestTab({ runs, benchmark, isLoading }: ResearchTabP
     </div>
   );
 
+  const flowNote =
+    growthMode === "capital" && hasFlows
+      ? ` Con aportes/retiros: puesto ${formatMoney(detail.result.netContributed, "USD", false, 0)} → final ${formatMoney(detail.result.finalValue, "USD", false, 0)}${detail.result.investorXirr !== null ? ` (XIRR ${pct(detail.result.investorXirr)})` : ""}.`
+      : "";
+
   return (
     <div className="@container">
       <div className="grid gap-3 @5xl:grid-cols-12">
         <Card
           id="inv-evolucion"
           className="@5xl:col-span-7"
-          title="Evolución en base 100"
-          note={`Rendimiento en dólares del ${formatDateAR(dates[0])} al ${formatDateAR(dates[1])}, con costos y sin el efecto de los aportes.`}
+          title={growthMode === "capital" ? "Capital en dólares" : "Evolución en base 100"}
+          note={
+            growthMode === "capital"
+              ? `Patrimonio en dólares del ${formatDateAR(dates[0])} al ${formatDateAR(dates[1])}, con costos, TER y aportes.${flowNote}`
+              : `Rendimiento en dólares del ${formatDateAR(dates[0])} al ${formatDateAR(dates[1])}, con costos y sin el efecto de los aportes.`
+          }
+          controls={
+            <div className="flex flex-wrap items-center gap-2">
+              <Segmented
+                label="Curva"
+                value={growthMode}
+                onChange={setGrowthMode}
+                options={[
+                  { value: "twr", label: "Base 100" },
+                  { value: "capital", label: "Capital US$" },
+                ]}
+              />
+              <button
+                type="button"
+                aria-pressed={effectiveLog}
+                disabled={!canUseLog}
+                title={canUseLog ? "Escala logarítmica para comparar cambios porcentuales iguales" : "Requiere valores mayores que cero"}
+                onClick={() => setIsLog((v) => !v)}
+                className={`min-h-8 cursor-pointer rounded-md border px-2 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                  effectiveLog
+                    ? "border-[var(--border-strong)] bg-[var(--surface-muted)] font-medium text-[var(--ink-primary)]"
+                    : "border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                Log
+              </button>
+            </div>
+          }
         >
           <Legend items={legendOf(series)} />
           {asTable ? (
-            <DataTable caption="Índice al cierre de cada año" columns={pointColumns} rows={yearEnds} rowKey={(r) => r.date} minHeight="min-h-72" />
+            <DataTable caption="Valores al cierre de cada año" columns={pointColumns} rows={yearEnds} rowKey={(r) => r.date} minHeight="min-h-72" />
           ) : (
-            <SeriesChart label="Evolución de cada cartera en base 100" series={series} rows={growth} decimals={1} reference={100} className="min-h-72" />
+            <SeriesChart
+              label={growthMode === "capital" ? "Evolución del capital en dólares" : "Evolución de cada cartera en base 100"}
+              series={series}
+              rows={growthRows}
+              decimals={growthMode === "capital" ? 0 : 1}
+              prefix={growthMode === "capital" ? "US$" : ""}
+              reference={growthMode === "twr" ? 100 : undefined}
+              logScale={effectiveLog}
+              className="min-h-72"
+            />
           )}
           <TableToggle shown={asTable} onToggle={() => setAsTable(!asTable)} />
         </Card>
@@ -335,7 +593,7 @@ export function ResearchBacktestTab({ runs, benchmark, isLoading }: ResearchTabP
             <DataTable
               caption="Medidas de rendimiento y riesgo por cartera"
               columns={kpiColumns}
-              rows={showMore ? [...KPIS, ...MORE] : KPIS}
+              rows={showMore ? [...kpiRows, ...moreRows] : kpiRows}
               rowKey={(k) => k.label}
             />
           </div>
@@ -382,6 +640,199 @@ export function ResearchBacktestTab({ runs, benchmark, isLoading }: ResearchTabP
               }
             />
           )}
+        </Card>
+
+        <Card id="inv-atribucion" className="@5xl:col-span-12" title="Evolución de pesos y atribución" note={detail.name} controls={detailPicker}>
+          <div className="grid gap-4 @5xl:grid-cols-12">
+            <div className="min-w-0 @5xl:col-span-5">
+              <WeightsAreaChart result={detail.result} name={detail.name} />
+            </div>
+            <div className="min-w-0 overflow-x-auto @5xl:col-span-7">
+              <DataTable
+                caption={`Atribución de retorno y caída por activo en ${detail.name}`}
+                rows={detail.result.assetAttribution}
+                rowKey={(a) => a.assetId}
+                columns={[
+                  {
+                    key: "asset",
+                    header: "Activo",
+                    align: "left",
+                    className: "whitespace-nowrap",
+                    cell: (a) => labelOf(a.assetId),
+                  },
+                  { key: "target", header: "Obj.", className: "whitespace-nowrap", cell: (a) => pct(a.targetWeight, 1) },
+                  { key: "avg", header: "Medio", className: "whitespace-nowrap", cell: (a) => pct(a.averageWeight, 1) },
+                  { key: "final", header: "Final", className: "whitespace-nowrap", cell: (a) => pct(a.finalWeight, 1) },
+                  {
+                    key: "ret",
+                    header: "Ret. activo",
+                    className: "whitespace-nowrap",
+                    cell: (a) => (a.assetTotalReturn === null ? "—" : <SignedNumber value={a.assetTotalReturn * 100} decimals={1} />),
+                  },
+                  {
+                    key: "contrib",
+                    header: "Aporte ret.",
+                    className: "whitespace-nowrap",
+                    cell: (a) => <SignedNumber value={a.returnContribution * 100} decimals={1} />,
+                  },
+                  {
+                    key: "dd",
+                    header: "Peor caída",
+                    className: "whitespace-nowrap",
+                    cell: (a) =>
+                      a.worstDrawdownContribution === null ? "—" : <SignedNumber value={a.worstDrawdownContribution * 100} decimals={1} />,
+                  },
+                ]}
+              />
+              <HowItWorks>
+                El aporte al retorno y a la peor caída se enlaza día a día (método Carino) antes de descontar costos de rebalanceo y TER. Por eso la suma
+                coincide con el retorno bruto del período.
+              </HowItWorks>
+            </div>
+          </div>
+        </Card>
+
+        <Card
+          id="inv-cohortes"
+          className="@5xl:col-span-6"
+          title="Sensibilidad a la fecha de entrada"
+          note={`${detail.name} · CAGR entrando en cada rueda posible`}
+          controls={detailPicker}
+        >
+          {cohorts.length === 0 ? (
+            <EmptyChart text="Hacen falta al menos 252 ruedas (1 año) para medir cohortes móviles." />
+          ) : (
+            <>
+              <div className="min-w-0 overflow-x-auto">
+                <DataTable
+                  caption={`Distribución de CAGR por horizonte para ${detail.name}`}
+                  rows={cohorts}
+                  rowKey={(c) => String(c.years)}
+                  columns={[
+                    { key: "years", header: "Plazo", align: "left", className: "whitespace-nowrap", cell: (c) => `${c.years}A` },
+                    { key: "count", header: "Ventanas", className: "whitespace-nowrap", cell: (c) => formatNumberAR(c.count, 0) },
+                    { key: "pos", header: "Positivas", className: "whitespace-nowrap", cell: (c) => pct(c.positivePct, 0) },
+                    {
+                      key: "min",
+                      header: "Peor",
+                      className: "whitespace-nowrap",
+                      cell: (c) => (
+                        <span title={`${formatDateAR(c.worstPeriod.from)} → ${formatDateAR(c.worstPeriod.to)}`}>
+                          <SignedNumber value={c.minCagr * 100} decimals={1} />
+                        </span>
+                      ),
+                    },
+                    {
+                      key: "median",
+                      header: "Mediana",
+                      className: "whitespace-nowrap",
+                      cell: (c) => <SignedNumber value={c.medianCagr * 100} decimals={1} />,
+                    },
+                    {
+                      key: "max",
+                      header: "Mejor",
+                      className: "whitespace-nowrap",
+                      cell: (c) => (
+                        <span title={`${formatDateAR(c.bestPeriod.from)} → ${formatDateAR(c.bestPeriod.to)}`}>
+                          <SignedNumber value={c.maxCagr * 100} decimals={1} />
+                        </span>
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+              <HowItWorks>Pasá el cursor sobre Peor o Mejor para ver qué período fue. Valores en % anual compuesto (CAGR).</HowItWorks>
+            </>
+          )}
+        </Card>
+
+        <Card
+          id="inv-rebalanceo"
+          className="@5xl:col-span-6"
+          title="Comparador de rebalanceo"
+          note={`${detail.name} · mismos costos, TER y flujos`}
+          controls={detailPicker}
+        >
+          {rebalanceComparison.length === 0 ? (
+            <EmptyChart text="Elegí una cartera (no el benchmark) para comparar reglas de rebalanceo." />
+          ) : (
+            <div className="min-w-0 overflow-x-auto">
+              <DataTable
+                caption={`Comparación de reglas de rebalanceo para ${detail.name}`}
+                rows={rebalanceComparison}
+                rowKey={(r) => r.rebalance}
+                columns={[
+                  {
+                    key: "rule",
+                    header: "Regla",
+                    align: "left",
+                    className: "whitespace-nowrap",
+                    cell: (r) => {
+                      const isCurrent = r.rebalance === detail.result.spec.rebalance;
+                      return (
+                        <span className={isCurrent ? "font-semibold text-[var(--ink-primary)]" : ""}>
+                          {REBALANCE_LABELS[r.rebalance]}
+                          {isCurrent && " (actual)"}
+                        </span>
+                      );
+                    },
+                  },
+                  { key: "cagr", header: "CAGR", className: "whitespace-nowrap", cell: (r) => orNoData(r.cagr, (v) => pct(v)) },
+                  { key: "sharpe", header: "Sharpe", className: "whitespace-nowrap", cell: (r) => orNoData(r.sharpe, num) },
+                  { key: "dd", header: "Caída máx.", className: "whitespace-nowrap", cell: (r) => orNoData(r.maxDrawdown, (v) => pct(v)) },
+                  { key: "count", header: "Rebal.", className: "whitespace-nowrap", cell: (r) => formatNumberAR(r.rebalanceCount, 0) },
+                  { key: "cost", header: "Costos", className: "whitespace-nowrap", cell: (r) => formatMoney(r.totalCostsPaid, "USD", false, 0) },
+                  { key: "final", header: "Final", className: "whitespace-nowrap", cell: (r) => formatMoney(r.finalValue, "USD", false, 0) },
+                ]}
+              />
+            </div>
+          )}
+        </Card>
+
+        <Card id="inv-crisis" className="@5xl:col-span-12" title="Comportamiento en crisis históricas" note="Retorno acumulado / peor caída dentro de cada ventana.">
+          <div className="min-w-0 overflow-x-auto">
+            <DataTable
+              caption="Desempeño por crisis histórica"
+              rows={crisisMatrix}
+              rowKey={(row) => row.crisis.id}
+              columns={[
+                {
+                  key: "crisis",
+                  header: "Crisis",
+                  align: "left",
+                  className: "whitespace-nowrap",
+                  cell: (row) => (
+                    <span title={row.crisis.note}>
+                      <span className="font-medium text-[var(--ink-primary)]">{row.crisis.label}</span>
+                      <span className="block text-xs text-[var(--ink-secondary)]">
+                        {formatDateAR(row.crisis.from)} → {formatDateAR(row.crisis.to)}
+                      </span>
+                    </span>
+                  ),
+                },
+                ...series.map((s, sIdx): DataColumn<(typeof crisisMatrix)[number]> => ({
+                  key: s.key,
+                  header: <NameWithDot color={s.color} name={s.name} isDashed={s.isDashed} />,
+                  className: "whitespace-nowrap",
+                  cell: (row) => {
+                    const cell = row.cells[sIdx];
+                    if (!cell?.covered || cell.totalReturn === null) {
+                      return <span className="text-xs text-[var(--ink-muted)]">fuera de rango</span>;
+                    }
+                    return (
+                      <span className="inline-flex flex-col items-end">
+                        <SignedNumber value={cell.totalReturn * 100} decimals={1} />
+                        <span className="text-xs text-[var(--ink-secondary)]">mín. {orNoData(cell.maxDrawdown, (v) => pct(v))}</span>
+                      </span>
+                    );
+                  },
+                })),
+              ]}
+            />
+          </div>
+          <HowItWorks>
+            Una crisis se muestra solo si el período común cubre su inicio (con hasta 10 días de margen) y tiene al menos 10 ruedas dentro de la ventana.
+          </HowItWorks>
         </Card>
 
         <Card id="inv-calendario" className="@5xl:col-span-8" title="Retornos por mes y por año" note={detail.name} controls={detailPicker}>
