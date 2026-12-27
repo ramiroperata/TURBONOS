@@ -16,6 +16,7 @@ import {
 } from "@/engine/portfolio/allocation";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { ASSET_INFO_AS_OF, ASSET_INFO_NOTE, assetInfo, corporateInfo, provincialInfo } from "@/lib/portfolio/assetInfo";
+import { groupMember, groupOf, linksBetween, OWNERSHIP_AS_OF } from "@/lib/portfolio/ownership";
 import type { BookHolding } from "@/types/portfolio";
 import type { PortfolioTabProps } from "./context";
 import { SplitNotice } from "./OverviewTab";
@@ -36,6 +37,11 @@ const CUTS: ReadonlyArray<{ value: AllocationCut; label: string; note: string }>
     note: "De qué depende lo que vale, no en qué moneda cotiza. Los CEDEARs siguen al papel del exterior y al dólar CCL.",
   },
   { value: "emisor", label: "Emisor", note: "Bonos, ONs, acciones y CEDEARs de un mismo emisor, juntos." },
+  {
+    value: "grupo",
+    label: "Grupo",
+    note: `Las empresas que controla el mismo dueño, juntas. El resto va por emisor. Al ${formatDateAR(OWNERSHIP_AS_OF)}.`,
+  },
 ];
 
 const BARS_SHOWN = 12;
@@ -55,6 +61,33 @@ const memberLabel = (h: BookHolding) => {
   if (h.holdingClass === "cash") return h.currency === "USD" ? "USD" : "ARS";
   return h.species === "mep" ? `${h.symbol} (D)` : h.species === "ccl" ? `${h.symbol} (C)` : h.symbol;
 };
+
+const SOURCE_LINK = "underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]";
+
+/** El nombre con que la app conoce a la empresa detrás de un papel. */
+const companyOf = (h: BookHolding): string | null =>
+  h.holdingClass === "on" ? (corporateInfo(h.symbol)?.issuer ?? null) : h.holdingClass === "stock" || h.holdingClass === "cedear" ? memberName(h) : null;
+
+/** Por qué van juntas las empresas de un grupo, con la fuente de cada vínculo. */
+function GroupNotes({ bar }: { bar: AllocationBar }) {
+  const companies = [...new Set(bar.members.flatMap((h) => companyOf(h) ?? []))].flatMap((name) => {
+    const member = groupMember(name);
+    return member ? [member] : [];
+  });
+  if (companies.length === 0) return null;
+  return (
+    <ul className="space-y-1 px-2 pb-1 text-xs leading-snug text-[var(--ink-secondary)]">
+      {companies.map((c) => (
+        <li key={c.company}>
+          <span className="text-[var(--ink-primary)]">{c.company}:</span> {c.relation} (al {formatDateAR(c.asOf)}).{c.pending && ` ${c.pending}`}{" "}
+          <a href={c.url} target="_blank" rel="noreferrer" className={SOURCE_LINK}>
+            {c.source}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function BarRow({
   bar,
@@ -101,6 +134,7 @@ function BarRow({
           Argentina, moneda extranjera: {RATING_TEXT} (al {formatDateAR(AR_RATINGS_DATE)})
         </p>
       )}
+      {isOpen && cut === "grupo" && <GroupNotes bar={bar} />}
       {isOpen && (
         <table className="mb-2 mt-1 w-full border-collapse text-[0.8125rem]">
           <caption className="sr-only">Activos en {bar.label}</caption>
@@ -133,7 +167,7 @@ function BarRow({
 }
 
 function ConcentrationCard({ data }: { data: Concentration }) {
-  const { top, topWeightPct, topIssuer, effectivePositions, positions } = data;
+  const { top, topWeightPct, topIssuer, topGroup, effectivePositions, positions } = data;
   return (
     <Card id="pf-concentracion" title="Concentración" note="Sobre el total de la cartera. El efectivo no cuenta como posición.">
       {effectivePositions === null ? (
@@ -147,6 +181,10 @@ function ConcentrationCard({ data }: { data: Concentration }) {
                 value: topIssuer ? formatPct(topIssuer.weightPct, 1) : "—",
                 hint: topIssuer ? topIssuer.label : "Solo hay fondos o ETF",
               },
+              // Solo cuando el grupo junta más que su empresa más grande: si no, es el mismo número.
+              ...(topGroup && topGroup.label !== topIssuer?.label
+                ? [{ label: "Mayor grupo", value: formatPct(topGroup.weightPct, 1), hint: topGroup.label }]
+                : []),
               {
                 label: "Posiciones equivalentes",
                 value: formatNumberAR(effectivePositions, 1),
@@ -254,6 +292,7 @@ export function AllocationTab({
         assets: assetInfo,
         corporates: corporateInfo,
         provincials: provincialInfo,
+        groups: groupOf,
         moneyMarketFunds,
       }),
     [holdings, dateISO, catalog, moneyMarketFunds]
@@ -270,6 +309,7 @@ export function AllocationTab({
     );
   }
 
+  const links = linksBetween(new Set(rows.flatMap((r) => companyOf(r.holding) ?? [])));
   const active = CUTS.find((c) => c.value === cut)!;
   const shown = showAll ? bars : bars.slice(0, BARS_SHOWN);
   const scale = Math.max(...bars.map((b) => b.weightPct));
@@ -318,6 +358,24 @@ export function AllocationTab({
             <p className="mt-2 text-xs leading-snug text-[var(--ink-secondary)]">
               La calificación es la soberana de largo plazo en moneda extranjera. La de los títulos en pesos, BOPREAL, provincias y ONs: sin dato.
             </p>
+          )}
+          {cut === "grupo" && links.length > 0 && (
+            <div className="mt-2 text-xs leading-snug text-[var(--ink-secondary)]">
+              <p>También tenés empresas vinculadas que no se suman, porque esa participación sola no da el control:</p>
+              <ul className="mt-1 space-y-1">
+                {links.map((l) => (
+                  <li key={`${l.owner}-${l.company}`}>
+                    <span className="text-[var(--ink-primary)]">
+                      {l.owner} y {l.company}:
+                    </span>{" "}
+                    {l.owner} {l.relation} (al {formatDateAR(l.asOf)}).{" "}
+                    <a href={l.url} target="_blank" rel="noreferrer" className={SOURCE_LINK}>
+                      {l.source}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           {unpriced.length > 0 && <p className="mt-2 text-xs text-[var(--signal-warn)]">Sin precio y fuera de la composición: {unpriced.join(", ")}.</p>}
         </Card>

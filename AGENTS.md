@@ -104,6 +104,7 @@ En un contenedor con proxy, Node necesita `NODE_USE_ENV_PROXY=1` para salir a la
 | Al anunciarse un split, un cambio de ratio de CEDEAR o un cambio de código | Cargarlo en `src/data/equity/corporate_actions.json` antes de la fecha efectiva, con el enlace. Un cambio de ratio va también en `cedear_ratios.json`, con la misma fecha: si está en uno solo, falla `cedearCatalog.test.ts` |
 | Una vez por mes | `npm run cedears:update`: compara los ratios con las listas de BYMA y Caja de Valores, suma los CEDEARs nuevos y avisa los que cambiaron, que se cargan a mano con su fecha. A un CEDEAR nuevo hay que mirarle el símbolo de afuera (`UNDERLYING` en el script) |
 | Una vez por mes; la mayoría presenta a fines de enero, abril, julio y octubre | `npm run us:update`: suma los balances nuevos de las empresas de EE.UU. con CEDEAR. Mirar las que avisa sin algún renglón: cambiaron de etiqueta y se corrige en `us_concepts.ts`, contra el balance. Sumar una empresa pide el mismo control |
+| Cuando se vende el control de una empresa con papeles en la app, y al cerrar cada balance anual | Actualizar `src/data/credit/groups.json`, con la fuente y la fecha. Una venta firmada que no cerró va en `pending`. Pendientes al 27/12/2026: MetroGAS (de YPF a Edenor) y el 24,99% de YPF Luz |
 | Al cambiar una calificación soberana | Actualizar `em_comparables.json` con fuente y fecha |
 
 <!-- BEGIN:nextjs-agent-rules -->

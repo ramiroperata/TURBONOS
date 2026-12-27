@@ -7,7 +7,7 @@ import type { AssetInfo, IssuerInfo, ProvincialInfo } from "@/lib/portfolio/asse
 import type { AssetClass, BookHolding } from "@/types/portfolio";
 import type { BondCatalogItem } from "@/types/turbonos";
 
-export type AllocationCut = "clase" | "sector" | "vencimiento" | "credito" | "moneda" | "emisor";
+export type AllocationCut = "clase" | "sector" | "vencimiento" | "credito" | "moneda" | "emisor" | "grupo";
 
 export const UNCLASSIFIED = "Sin clasificar";
 export const NO_MATURITY = "Sin vencimiento";
@@ -20,6 +20,8 @@ export interface AllocationReference {
   assets: (assetClass: AssetClass, symbol: string) => AssetInfo | null;
   corporates: (ticker: string) => IssuerInfo | null;
   provincials: (symbol: string) => ProvincialInfo | null;
+  /** Grupo económico de una empresa, por su nombre. null: no comparte control con otra de la app. */
+  groups?: (company: string) => string | null;
   /** Fondos que rescatan en el día. */
   moneyMarketFunds?: ReadonlySet<string>;
 }
@@ -90,6 +92,12 @@ export function maturityBucket(maturityDate: string | null, todayISO: string): s
 
 /** En qué grupo cae la tenencia en cada corte. */
 export function holdingTags(h: BookHolding, ref: AllocationReference): HoldingTags {
+  const tags = ownTags(h, ref);
+  const isCompany = h.holdingClass === "on" || h.holdingClass === "stock" || h.holdingClass === "cedear";
+  return { ...tags, grupo: (isCompany && ref.groups?.(tags.emisor)) || tags.emisor };
+}
+
+function ownTags(h: BookHolding, ref: AllocationReference): Omit<HoldingTags, "grupo"> {
   const vencimiento = maturityBucket(h.maturityDate, ref.todayISO);
   switch (h.holdingClass) {
     case "bond": {
@@ -214,6 +222,8 @@ export interface Concentration {
   topWeightPct: number;
   /** El emisor que más pesa. Sin fondos ni ETF, que ya reparten entre muchos. */
   topIssuer: ConcentrationItem | null;
+  /** Lo mismo, sumando las empresas de un mismo grupo económico. */
+  topGroup: ConcentrationItem | null;
   /** 1/Σw² con los pesos sobre lo invertido: a cuántas posiciones iguales equivale. null sin inversiones. */
   effectivePositions: number | null;
   positions: number;
@@ -241,6 +251,7 @@ export function concentration(rows: readonly TaggedHolding[]): Concentration {
     top,
     topWeightPct: top.reduce((s, p) => s + p.weightPct, 0),
     topIssuer: sumBy(single, (r) => r.tags.emisor)[0] ?? null,
+    topGroup: sumBy(single, (r) => r.tags.grupo)[0] ?? null,
     effectivePositions: squares > 0 ? investedArs ** 2 / squares : null,
     positions: positions.length,
   };
