@@ -75,8 +75,9 @@ export function SyntheticsTradeDrawer({
       aria-modal="true"
       aria-label={`Calculadora de armado ${row.bondTicker}`}
     >
+      {/* Termina donde empieza el panel: el desenfoque se recalcula en cada cuadro al desplazarse, y abajo no se ve. */}
       <div
-        className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[1px]"
+        className="fixed inset-y-0 left-0 right-[36rem] bg-[var(--overlay-scrim)] backdrop-blur-[1px]"
         onClick={onClose}
       />
 
