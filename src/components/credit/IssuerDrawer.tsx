@@ -118,8 +118,8 @@ export function IssuerDrawer({ issuerName, corporateRows, usdYieldConvention, on
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={`Ficha del emisor ${issuer.name}`}>
-      {/* Termina donde empieza el panel: el desenfoque se recalcula en cada cuadro al desplazarse, y abajo no se ve. */}
-      <div className="fixed inset-y-0 left-0 right-[48rem] bg-[var(--overlay-scrim)] backdrop-blur-[1px]" onClick={onClose} />
+      {/* Sin desenfoque: el navegador lo recalcula en cada cuadro y traba el desplazamiento. */}
+      <div className="fixed inset-0 bg-[var(--overlay-scrim)]" onClick={onClose} />
       <aside
         id="issuer-drawer"
         className="relative z-10 flex h-full w-full max-w-3xl flex-col border-l border-[var(--border-hairline)] bg-[var(--surface-subtle)] shadow-2xl"

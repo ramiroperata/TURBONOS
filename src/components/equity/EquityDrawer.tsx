@@ -67,8 +67,8 @@ export function EquityDrawer({ onClose, ...profile }: EquityProfileProps & { onC
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={`Ficha de ${symbol}`} onKeyDown={keepFocus}>
-      {/* Termina donde empieza el panel: el desenfoque se recalcula en cada cuadro al desplazarse, y abajo no se ve. */}
-      <div className="fixed inset-y-0 left-0 right-[48rem] bg-[var(--overlay-scrim)] backdrop-blur-[1px]" onClick={onClose} />
+      {/* Sin desenfoque: el navegador lo recalcula en cada cuadro y traba el desplazamiento. */}
+      <div className="fixed inset-0 bg-[var(--overlay-scrim)]" onClick={onClose} />
       <aside
         id="equity-drawer"
         ref={panelRef}
