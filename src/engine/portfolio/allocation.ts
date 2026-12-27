@@ -41,6 +41,7 @@ const CREDIT = {
   cash: "Efectivo",
 } as const;
 
+export const CREDIT_LABELS: readonly string[] = Object.values(CREDIT);
 export const TREASURY_USD_CREDIT: ReadonlySet<string> = new Set([CREDIT.localLaw, CREDIT.nyLaw]);
 
 const RISK_CURRENCY = {
@@ -55,6 +56,8 @@ const RISK_CURRENCY = {
   cash: "Pesos en efectivo y mercado de dinero",
   funds: "Fondos, sin dato de qué tienen",
 } as const;
+
+export const RISK_CURRENCY_LABELS: readonly string[] = Object.values(RISK_CURRENCY);
 
 const BOND_CURRENCY: Record<BondCatalogItem["type"], string> = {
   FIXED: RISK_CURRENCY.fixed,
@@ -81,7 +84,7 @@ const MATURITY_STEPS: ReadonlyArray<{ months: number; label: string }> = [
   { months: 120, label: "5 a 10 años" },
 ];
 const LONGEST = "Más de 10 años";
-const MATURITY_ORDER = [...MATURITY_STEPS.map((s) => s.label), LONGEST, NO_MATURITY];
+export const MATURITY_ORDER: readonly string[] = [...MATURITY_STEPS.map((s) => s.label), LONGEST, NO_MATURITY];
 
 export function maturityBucket(maturityDate: string | null, todayISO: string): string {
   if (maturityDate === null) return NO_MATURITY;

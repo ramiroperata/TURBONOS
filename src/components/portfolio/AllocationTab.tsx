@@ -15,11 +15,13 @@ import {
   type CrossTable,
 } from "@/engine/portfolio/allocation";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
-import { ASSET_INFO_AS_OF, ASSET_INFO_NOTE, assetInfo, corporateInfo, provincialInfo } from "@/lib/portfolio/assetInfo";
-import { groupMember, groupOf, linksBetween, OWNERSHIP_AS_OF } from "@/lib/portfolio/ownership";
+import { allocationReference } from "@/lib/portfolio/allocationReference";
+import { ASSET_INFO_AS_OF, ASSET_INFO_NOTE, assetInfo, companyOf } from "@/lib/portfolio/assetInfo";
+import { groupMember, linksBetween, OWNERSHIP_AS_OF } from "@/lib/portfolio/ownership";
 import type { BookHolding } from "@/types/portfolio";
 import type { PortfolioTabProps } from "./context";
 import { SplitNotice } from "./OverviewTab";
+import { TargetsCard } from "./TargetsCard";
 import { Card, EmptyChart, Figures, MAIN_COLOR, Segmented } from "./ui";
 
 const CUTS: ReadonlyArray<{ value: AllocationCut; label: string; note: string }> = [
@@ -63,10 +65,6 @@ const memberLabel = (h: BookHolding) => {
 };
 
 const SOURCE_LINK = "underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]";
-
-/** El nombre con que la app conoce a la empresa detrás de un papel. */
-const companyOf = (h: BookHolding): string | null =>
-  h.holdingClass === "on" ? (corporateInfo(h.symbol)?.issuer ?? null) : h.holdingClass === "stock" || h.holdingClass === "cedear" ? memberName(h) : null;
 
 /** Por qué van juntas las empresas de un grupo, con la fuente de cada vínculo. */
 function GroupNotes({ bar }: { bar: AllocationBar }) {
@@ -286,15 +284,7 @@ export function AllocationTab({
   const { holdings, dateISO } = book;
   const rows = useMemo(
     () =>
-      tagHoldings(holdings, {
-        todayISO: dateISO,
-        bonds: new Map(catalog.map((b) => [b.ticker, b])),
-        assets: assetInfo,
-        corporates: corporateInfo,
-        provincials: provincialInfo,
-        groups: groupOf,
-        moneyMarketFunds,
-      }),
+      tagHoldings(holdings, allocationReference(catalog, dateISO, moneyMarketFunds)),
     [holdings, dateISO, catalog, moneyMarketFunds]
   );
   const bars = useMemo(() => allocationBars(rows, cut), [rows, cut]);
@@ -381,6 +371,15 @@ export function AllocationTab({
         </Card>
         <ConcentrationCard data={concentrated} />
       </div>
+      <TargetsCard
+        key={cut}
+        bars={bars}
+        cut={cut}
+        cutLabel={active.label}
+        mep={book.fx.mep}
+        hasUnpriced={unpriced.length > 0 || book.withoutFx.length > 0}
+        hasNegativeCash={holdings.some((h) => h.valueArs < 0)}
+      />
       {cross.rows.length > 1 && cross.columns.length > 1 && <CrossCard table={cross} />}
     </div>
   );
