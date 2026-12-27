@@ -80,6 +80,7 @@ export function useCompanyView({
   const hasFailed = company.status === "error" && !company.data;
   const sections = [
     { id: "ficha-retornos", label: "Mercado", show: true },
+    { id: "ficha-dividendos", label: "Dividendos", show: true },
     { id: model === "no_financiera" || model === "inmobiliaria" ? "ficha-valor" : "ficha-multiplos", label: "Valuación", show: isCovered },
     { id: "ficha-resultados", label: "Resultados", show: isCovered && !hasFailed },
     { id: "ficha-banco", label: "Mora", show: company.data?.bank != null },

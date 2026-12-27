@@ -459,7 +459,14 @@ export function PortfolioView({
 
       <div id="pf-panel" role="tabpanel" aria-labelledby={`pf-tab-${activeTab}`}>
         {activeTab === "resumen" && (
-          <OverviewTab {...tabProps} moneyMarketFunds={moneyMarketFunds} onDeposit={openDeposit} onImport={openImport} onAddAsset={() => setAssetForm({})} />
+          <OverviewTab
+            {...tabProps}
+            todayISO={todayISO}
+            moneyMarketFunds={moneyMarketFunds}
+            onDeposit={openDeposit}
+            onImport={openImport}
+            onAddAsset={() => setAssetForm({})}
+          />
         )}
         {activeTab === "tenencias" && (
           <HoldingsTab

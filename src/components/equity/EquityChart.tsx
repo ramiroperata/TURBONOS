@@ -116,10 +116,19 @@ const UNIT_TITLE: Record<EquityCurrency, string> = {
   REAL: "Precio, en pesos de hoy",
 };
 
+const ADJUSTED_TITLE: Record<EquityCurrency, string> = {
+  ARS: "Precio ajustado por dividendos, en pesos",
+  MEP: "Precio ajustado por dividendos, en dólares MEP",
+  CCL: "Precio ajustado por dividendos, en dólares CCL",
+  REAL: "Precio ajustado por dividendos, en pesos de hoy",
+};
+
 interface EquityChartProps {
   symbol: string;
   /** Todas las ruedas, en la moneda elegida. */
   points: readonly PricePoint[];
+  /** Los precios ya vienen ajustados por dividendos. */
+  isTotalReturn?: boolean;
   currency: EquityCurrency;
   events: readonly ChartEvent[];
   /** Fecha del CER con que se llevan los pesos a hoy. */
@@ -133,7 +142,7 @@ interface EquityChartProps {
 }
 
 /** Precio por rueda en la moneda elegida y, abajo, lo operado. Los huecos quedan vacíos. */
-export function EquityChart({ symbol, points, currency, events, cerDate, emptyText, issue, notes, className }: EquityChartProps) {
+export function EquityChart({ symbol, points, isTotalReturn = false, currency, events, cerDate, emptyText, issue, notes, className }: EquityChartProps) {
   const [range, setRange] = useState<Range>("1A");
   const [showTable, setShowTable] = useState(false);
   const syncId = useId();
@@ -155,14 +164,15 @@ export function EquityChart({ symbol, points, currency, events, cerDate, emptyTe
   const middle = rows[Math.floor(rows.length / 2)]?.date ?? "";
   const hasLonely = rows.some((_, i) => isLonely(rows, i));
 
-  const title = currency === "REAL" && cerDate ? `${UNIT_TITLE.REAL} (CER del ${formatDateAR(cerDate)})` : UNIT_TITLE[currency];
+  const unitTitle = (isTotalReturn ? ADJUSTED_TITLE : UNIT_TITLE)[currency];
+  const title = currency === "REAL" && cerDate ? `${unitTitle} (CER del ${formatDateAR(cerDate)})` : unitTitle;
   const cellPrice = (r: PricePoint) => (r.price === null ? "sin precio" : priceText(r.price, currency));
   const cellTurnover = (r: PricePoint) => (r.turnoverUsd === null ? (r.price === null ? "no operó" : "sin dato") : amountText(r.turnoverUsd));
 
   return (
     <MacroCard
       id="ficha-precio"
-      title="Historia del precio"
+      title={isTotalReturn ? "Historia con dividendos" : "Historia del precio"}
       note={first && last ? `Cierre de cada rueda, del ${formatDateAR(first.date)} al ${formatDateAR(last.date)}.` : "Cierre de cada rueda."}
       issue={issue}
       className={className}
@@ -217,7 +227,7 @@ export function EquityChart({ symbol, points, currency, events, cerDate, emptyTe
                         <TooltipBox
                           date={row.date}
                           rows={[
-                            { label: "Precio", value: cellPrice(row), color: MAIN_COLOR },
+                            { label: isTotalReturn ? "Precio ajustado" : "Precio", value: cellPrice(row), color: MAIN_COLOR },
                             ...(hasTurnover ? [{ label: "Operado", value: cellTurnover(row), color: "var(--ink-muted)" }] : []),
                           ]}
                         />
@@ -265,6 +275,7 @@ export function EquityChart({ symbol, points, currency, events, cerDate, emptyTe
         </ChartFrame>
       )}
       {first && <TableToggle shown={showTable} onToggle={() => setShowTable((v) => !v)} />}
+      {isTotalReturn && <p className="mt-2 text-pretty text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">El último punto es el precio de hoy. Los anteriores bajan en la proporción de lo que se pagó después: la pendiente es el retorno total.</p>}
       {notes}
     </MacroCard>
   );
