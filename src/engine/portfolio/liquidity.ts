@@ -18,6 +18,8 @@ export interface AvailabilityBucket {
 const AVAILABILITY_ORDER: readonly AvailabilityId[] = ["today", "nextDay", "fund", "none"];
 
 function availabilityOf(h: BookHolding, moneyMarketFunds: ReadonlySet<string>): AvailabilityId {
+  // Una caución o un cupón por cobrar todavía no se pueden usar.
+  if (h.cashKind === "caucion" || h.cashKind === "receivable") return "nextDay";
   if (h.holdingClass === "cash") return "today";
   if (h.holdingClass === "fci") return moneyMarketFunds.has(h.symbol) ? "today" : "fund";
   return h.priceSource === "live" && h.price !== null ? "nextDay" : "none";

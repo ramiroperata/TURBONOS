@@ -147,7 +147,7 @@ export function buildRiskSample(
     assets,
     excluded,
     portfolio: dates.map((_, i) => assets.reduce((s, a) => s + a.weight * a.returns[i], 0)),
-    coveragePct: book.totalArs > 0 ? (coveredArs / book.totalArs) * 100 : 0,
+    coveragePct: book.ownedArs > 0 ? (coveredArs / book.ownedArs) * 100 : 0,
     coveredArs,
     shortenedBy: start > windowStart ? shortest.holding.symbol : null,
     offset: start,

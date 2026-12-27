@@ -1,4 +1,4 @@
-import { PORTFOLIO_EXTRA_PREFIX, readRawKey, writeKey } from "@/lib/storage";
+import { readPortfolioPref, writePortfolioPref } from "@/lib/storage";
 import type { BookHolding, FeedKey, PortfolioHistoryResponse, PriceAdjustment } from "@/types/portfolio";
 
 /**
@@ -6,7 +6,6 @@ import type { BookHolding, FeedKey, PortfolioHistoryResponse, PriceAdjustment } 
  * comprado antes de un split queda con la cantidad vieja contra el precio nuevo. Por eso se guardan los
  * últimos que llegaron: la cartera abre bien desde el primer momento.
  */
-const SPLITS_KEY = `${PORTFOLIO_EXTRA_PREFIX}splits`;
 
 export interface KnownSplits {
   /** Acciones y CEDEARs con historia, hayan tenido un split o no. */
@@ -20,7 +19,7 @@ const EQUITY_KEY = /^(stocks|cedears):[A-Z0-9.]{1,12}$/;
 const isEquityKey = (v: unknown): v is FeedKey => typeof v === "string" && EQUITY_KEY.test(v);
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export const readRawSplits = (): string | null => readRawKey(SPLITS_KEY);
+export const readRawSplits = (): string | null => readPortfolioPref("splits");
 
 export function sanitizeKnownSplits(raw: unknown): KnownSplits {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return NO_SPLITS;
@@ -47,7 +46,7 @@ export function parseSplits(raw: string | null): KnownSplits {
 export function saveSplits(splits: KnownSplits): boolean {
   const clean = sanitizeKnownSplits(splits);
   const isEmpty = clean.keys.length === 0 && clean.adjustments.length === 0;
-  return writeKey(SPLITS_KEY, isEmpty ? null : JSON.stringify(clean));
+  return writePortfolioPref("splits", isEmpty ? null : JSON.stringify(clean));
 }
 
 /** De cada papel vale lo último que llegó. El que no vino esta vez conserva lo guardado. */
@@ -66,7 +65,7 @@ export function mergeSplits(saved: KnownSplits, history: Pick<PortfolioHistoryRe
 export function rememberSplits(history: Pick<PortfolioHistoryResponse, "prices" | "adjustments">): void {
   const raw = readRawSplits();
   const next = JSON.stringify(mergeSplits(parseSplits(raw), history));
-  if (next !== raw) writeKey(SPLITS_KEY, next);
+  if (next !== raw) writePortfolioPref("splits", next);
 }
 
 /** Acciones y CEDEARs con operaciones de los que no se sabe si tuvieron un split. */

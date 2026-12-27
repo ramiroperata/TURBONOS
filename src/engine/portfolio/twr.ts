@@ -148,7 +148,7 @@ export interface RealReturnResult {
   warning: string | null;
 }
 
-const REAL_LABELS: Record<RealReturnBasis, string> = {
+export const REAL_LABELS: Record<RealReturnBasis, string> = {
   REAL_CER: "Real (CER — sigue al IPC con ~45 días de rezago)",
   REAL_IPC: "Real (IPC oficial INDEC)",
 };

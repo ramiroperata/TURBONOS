@@ -1,3 +1,5 @@
+import type { PortfolioRepositorySnapshot } from "@/lib/portfolio/repository";
+import { readSnapshot } from "@/lib/portfolio/snapshotValidation";
 import { pruneTickerOverride } from "@/engine/dcfEngine";
 import {
   inScenarioRange,
@@ -41,7 +43,7 @@ import type { PortfolioAssets } from "@/types/portfolio";
  */
 
 export const BACKUP_SCHEMA_VERSION = 3;
-export const BACKUP_MAX_BYTES = 2 * 1024 * 1024;
+export const BACKUP_MAX_BYTES = 10 * 1024 * 1024;
 const MAX_REPORTED_ERRORS = 20;
 
 export interface TurbonosBackupV3 {
@@ -61,6 +63,8 @@ export interface TurbonosBackupV3 {
   portfolioAliases?: InstrumentAliases;
   /** Splits recordados de acciones y CEDEARs (respaldos v2 no lo traen). */
   portfolioSplits?: KnownSplits;
+  /** Todas las carteras, cuentas y eventos. Si viene, manda sobre las listas de arriba, que son solo la cartera que se veía. */
+  portfolioV2?: PortfolioRepositorySnapshot;
   globalScenario?: GlobalScenarioOverrides;
   tickerOverrides?: OverridesByTicker;
   costProfile?: ExecutionCostConfig;
@@ -87,6 +91,7 @@ export interface CreateBackupParams {
   portfolioScenarios?: readonly CustomScenario[] | null;
   portfolioAliases?: InstrumentAliases | null;
   portfolioSplits?: KnownSplits | null;
+  portfolioV2?: PortfolioRepositorySnapshot | null;
   globalScenario?: GlobalScenarioOverrides | null;
   tickerOverrides?: OverridesByTicker | null;
   costProfile?: ExecutionCostConfig | null;
@@ -124,6 +129,8 @@ export function createBackupPayload(params: CreateBackupParams): TurbonosBackupV
     const clean = sanitizeKnownSplits(params.portfolioSplits);
     if (clean.keys.length > 0 || clean.adjustments.length > 0) payload.portfolioSplits = clean;
   }
+  // Ni la caché de precios ni la copia de la migración: el respaldo es el libro.
+  if (params.portfolioV2) payload.portfolioV2 = { ...params.portfolioV2, config: {}, importBatches: [] };
   if (params.globalScenario && Object.keys(params.globalScenario).length > 0) {
     payload.globalScenario = params.globalScenario;
   }
@@ -466,7 +473,7 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
   if (byteLength(rawText) > BACKUP_MAX_BYTES) {
     return {
       ok: false,
-      errors: ["El archivo supera los 2 MB: no parece un respaldo de TURBONOS."],
+      errors: ["El archivo supera los 10 MB: no parece un respaldo de TURBONOS."],
     };
   }
   let parsed: unknown;
@@ -586,6 +593,8 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
       data.portfolioSplits = clean;
     }
   }
+  const portfolioV2 = readSnapshot(parsed.portfolioV2, warnings);
+  if (portfolioV2) data.portfolioV2 = portfolioV2;
   const globalScenario = sanitizeGlobalScenario(parsed.globalScenario, warnings);
   if (globalScenario) data.globalScenario = globalScenario;
   const tickerOverrides = sanitizeTickerOverrides(parsed.tickerOverrides, warnings);

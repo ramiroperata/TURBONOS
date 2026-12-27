@@ -1,7 +1,10 @@
 import type { ReturnPanel } from "@/engine/portfolio/returnPanel";
+import type { PortfolioHealthReport } from "@/engine/portfolio/health";
+import type { CashMode } from "@/engine/portfolio/returnSeries";
 import type { HistoryLoadProgress } from "@/lib/portfolio/historyBatcher";
 import type { KnownSplits } from "@/lib/portfolio/splitsStorage";
 import type { FeedKey, PortfolioBook } from "@/types/portfolio";
+import type { BaseCurrency, UnifiedBookState, UnifiedValuationSnapshot } from "@/types/portfolioV2";
 import type {
   BondCatalogItem,
   BondValuation,
@@ -20,11 +23,23 @@ export interface HistoryState {
   splits: KnownSplits;
   /** Avance de descarga cuando hay lotes (> 25 claves). */
   progress?: HistoryLoadProgress | null;
+  /** Las que se pidieron y no se pudieron bajar. Las que no tienen historia están en `panel.history.missing`. */
+  failedKeys: readonly FeedKey[];
+}
+
+/** El libro de eventos ya valuado, con la caja. */
+export interface PortfolioV2Reading {
+  unified: UnifiedBookState;
+  snapshot: UnifiedValuationSnapshot;
+  health: PortfolioHealthReport;
+  cashMode: CashMode;
+  baseCurrency: BaseCurrency;
 }
 
 /** Lo que recibe cada solapa de Cartera. */
 export interface PortfolioTabProps {
   book: PortfolioBook;
+  v2: PortfolioV2Reading;
   history: HistoryState;
   valuations: BondValuation[];
   catalog: BondCatalogItem[];

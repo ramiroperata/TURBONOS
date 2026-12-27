@@ -660,8 +660,9 @@ let defaultRepoSingleton: PortfolioRepository | null = null;
 /** Singleton lazy del repositorio local-first en el navegador. */
 export function getDefaultPortfolioRepository(): PortfolioRepository {
   if (defaultRepoSingleton) return defaultRepoSingleton;
-  if (typeof window !== "undefined" && typeof window.indexedDB !== "undefined" && window.indexedDB !== null) {
-    defaultRepoSingleton = new IndexedDbPortfolioRepository(window.indexedDB);
+  if (typeof window !== "undefined") {
+    // Sin IndexedDB falla al abrir, y la app avisa que lo cargado se pierde: en memoria pasaría inadvertido.
+    defaultRepoSingleton = new IndexedDbPortfolioRepository(window.indexedDB ?? null);
   } else {
     defaultRepoSingleton = new MemoryPortfolioRepository();
   }

@@ -19,8 +19,12 @@ import {
 } from "@/engine/portfolio/performance";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { withoutKnownSplits } from "@/lib/portfolio/splitsStorage";
+import { BASE_CURRENCIES } from "@/engine/portfolio/returnSeries";
 import type { Benchmark, ReturnCurrency } from "@/types/portfolio";
+import type { BaseCurrency } from "@/types/portfolioV2";
+import type { UstCurve } from "@/types/turbonos";
 import { BenchmarkEditor, refLabel } from "./BenchmarkEditor";
+import { ReturnsPanel } from "./ReturnsPanel";
 import type { PortfolioTabProps } from "./context";
 import { Card, DataTable, EmptyChart, Kpi, MAIN_COLOR, REFERENCE_COLOR, Segmented, SignedNumber, SourceIssue, type DataColumn } from "./ui";
 
@@ -41,11 +45,13 @@ const PERIODS: ReadonlyArray<{ value: Exclude<PeriodId, "MAX">; label: string; r
   { value: "1Y", label: "1A", row: "1 año" },
   { value: "3Y", label: "3A", row: "3 años" },
 ];
+/** Lo que se compara rueda por rueda necesita un índice diario: el IPC no lo tiene. */
+const CURRENCY_OF: Record<Exclude<BaseCurrency, "REAL_IPC">, ReturnCurrency> = { ARS: "ARS", MEP: "MEP", CCL: "CCL", REAL_CER: "REAL" };
 /** Sin compras no hay "desde la compra": la cartera de hoy arranca mirando un año. */
 const DEFAULT_TODAY_PERIOD: PeriodId = "1Y";
 
 const VIEW_NOTE: Record<View, string> = {
-  actual: "Con tus compras, ventas y cobros en su fecha. El efectivo no entra: la app no sabe cuándo lo depositaste.",
+  actual: "Solo los activos, con tus compras, ventas y cobros en su fecha. La caja no entra: está en el rendimiento de arriba.",
   today: "No es lo que ganaste: es cómo se habrían movido las tenencias de hoy, con las mismas cantidades y los pagos reinvertidos.",
 };
 
@@ -86,10 +92,16 @@ interface PerformanceTabProps extends PortfolioTabProps {
   onSelectBenchmark: (id: string) => void;
   /** Recibe solo los propios. */
   onSaveBenchmarks: (list: Benchmark[]) => void;
+  /** Para la tasa sin riesgo en dólares. */
+  ustCurve: UstCurve | null;
+  onDeposit: () => void;
 }
 
 export function PerformanceTab({
   book,
+  v2,
+  ustCurve,
+  onDeposit,
   history,
   catalog,
   benchmarks,
@@ -101,7 +113,9 @@ export function PerformanceTab({
   const hasTrades = book.moves.some((m) => m.kind === "BUY");
   const [chosenView, setView] = useState<View>("actual");
   const [chosenPeriod, setPeriod] = useState<PeriodId>("MAX");
-  const [currency, setCurrency] = useState<ReturnCurrency>("ARS");
+  const [chosenBase, setBase] = useState<BaseCurrency | null>(null);
+  const base = chosenBase ?? v2.baseCurrency;
+  const currency = CURRENCY_OF[base === "REAL_IPC" ? "REAL_CER" : base];
   const [isEditing, setIsEditing] = useState(false);
   const view: View = hasTrades ? chosenView : "today";
   const period = view === "today" && chosenPeriod === "MAX" ? DEFAULT_TODAY_PERIOD : chosenPeriod;
@@ -141,7 +155,7 @@ export function PerformanceTab({
   // Resta de lo que se ve: con los decimales de atrás podía dar un centésimo distinto.
   const shown = (v: number) => Math.round(v * 10_000) / 100;
   const excess = own !== null && reference ? shown(own) - shown(reference.total) : null;
-  const base = isSinceBuy ? "lo invertido" : view === "actual" ? "el capital medio" : "el valor inicial";
+  const capital = isSinceBuy ? "lo invertido" : view === "actual" ? "el capital medio" : "el valor inicial";
   const missingTickers = benchmark.components.flatMap((c) =>
     c.ref.kind === "feed" && panel?.history.missing.includes(c.ref.key) ? [refLabel(c.ref)] : []
   );
@@ -161,165 +175,173 @@ export function PerformanceTab({
 
   return (
     <div className="@container space-y-4">
-      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3 shadow-[var(--shadow-card)]">
-        <div className="flex flex-wrap items-center gap-2">
-          {hasTrades && (
-            <Segmented
-              label="Qué mirar"
-              value={view}
-              onChange={setView}
-              options={[
-                { value: "actual", label: "Lo que rindió" },
-                { value: "today", label: "La cartera de hoy hacia atrás" },
-              ]}
+      <Picker label="Medir en" value={base} onChange={(v) => setBase(v as BaseCurrency)} options={BASE_CURRENCIES} />
+      <ReturnsPanel book={book} v2={v2} history={history} catalog={catalog} base={base} ustCurve={ustCurve} emptyText={noCurve} onDeposit={onDeposit} />
+      {base === "REAL_IPC" ? (
+        <p className="text-[0.8125rem] text-[var(--ink-secondary)]">El aporte de cada activo y la comparación con un benchmark se miden rueda por rueda: elegí otra moneda para verlos.</p>
+      ) : (
+        <>
+          <h3 className="pt-2 text-base font-semibold text-[var(--ink-primary)]">Los activos, uno por uno y contra un benchmark</h3>
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3 shadow-[var(--shadow-card)]">
+            <div className="flex flex-wrap items-center gap-2">
+              {hasTrades && (
+                <Segmented
+                  label="Qué mirar"
+                  value={view}
+                  onChange={setView}
+                  options={[
+                    { value: "actual", label: "Lo que rindió" },
+                    { value: "today", label: "La cartera de hoy hacia atrás" },
+                  ]}
+                />
+              )}
+              <div className="macro-scroll max-w-full overflow-x-auto whitespace-nowrap">
+                <Segmented<PeriodId>
+                  label="Período"
+                  value={period}
+                  onChange={setPeriod}
+                  options={[...(view === "actual" ? [{ value: "MAX" as const, label: "Desde la compra" }] : []), ...PERIODS]}
+                />
+              </div>
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+                <Picker label="Benchmark" value={benchmark.id} onChange={onSelectBenchmark} options={benchmarks.map((b) => ({ value: b.id, label: b.name }))} />
+                <button type="button" aria-expanded={isEditing} onClick={() => setIsEditing((v) => !v)} className={DESK_BUTTON}>
+                  Armar benchmark
+                </button>
+              </div>
+            </div>
+            <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+              {hasTrades ? null : (
+                <>
+                  No hay compras con fecha: solo se puede mirar la cartera de hoy hacia atrás.{" "}
+                  <button type="button" onClick={() => onOpenTab("operaciones")} className="cursor-pointer underline underline-offset-4 hover:text-[var(--ink-primary)]">
+                    Cargar operaciones
+                  </button>
+                  .{" "}
+                </>
+              )}
+              {VIEW_NOTE[view]}
+            </p>
+            {historyNote && <SourceIssue text={historyNote} />}
+            {odd.length > 0 && (
+              <SourceIssue
+                text={`Revisá ${odd.slice(0, 4).map(describeOddTrade).join("; ")}${odd.length > 4 ? `, y ${odd.length - 4} más` : ""}. Suele ser un split: la cantidad o el precio están en unidades de otra fecha, y eso cambia todo el resultado.`}
+              />
+            )}
+            {missingTickers.length > 0 && <SourceIssue text={`El benchmark no se puede calcular. Sin historia de precios: ${missingTickers.join(", ")}.`} />}
+          </div>
+
+          {isEditing && (
+            <BenchmarkEditor
+              benchmarks={benchmarks}
+              catalog={catalog}
+              missing={panel?.history.missing ?? []}
+              onSave={onSaveBenchmarks}
+              onSaveAndUse={(custom, id) => {
+                onSaveBenchmarks(custom);
+                onSelectBenchmark(id);
+              }}
+              onClose={() => setIsEditing(false)}
             />
           )}
-          <div className="macro-scroll max-w-full overflow-x-auto whitespace-nowrap">
-            <Segmented<PeriodId>
-              label="Período"
-              value={period}
-              onChange={setPeriod}
-              options={[...(view === "actual" ? [{ value: "MAX" as const, label: "Desde la compra" }] : []), ...PERIODS]}
+
+          <div className="grid grid-cols-2 gap-3 @4xl:grid-cols-4">
+            <Kpi
+              label={view === "actual" ? "Resultado" : "Habría sumado"}
+              value={total ? money(total.amount) : isWaiting ? "…" : "sin dato"}
+              tone={total?.amount}
+              hint={total ? `${formatPct(total.totalPct, 2, true)} sobre ${capital}` : undefined}
+            />
+            <Kpi
+              label={view === "actual" ? "Retorno de los activos" : "Retorno"}
+              value={own === null ? (isWaiting ? "…" : "sin dato") : formatPct(own * 100, 2, true)}
+              tone={own}
+              hint={own === null ? noCurve : span}
+            />
+            <Kpi
+              label={shortName(benchmark)}
+              value={reference ? formatPct(reference.total * 100, 2, true) : isWaiting ? "…" : "sin dato"}
+              tone={reference?.total}
+              hint={excess !== null ? <>Diferencia: {pp(excess)}</> : reference ? "En las mismas fechas" : read ? "Sin historia para todo el período" : noCurve}
+            />
+            <Kpi
+              label="Cartera que entra en la curva"
+              value={read ? formatPct(read.coveragePct, 0) : isWaiting ? "…" : "sin dato"}
+              hint={read ? (read.leftOut.length > 0 ? `Afuera: ${describeLeftOut(read.leftOut)}` : view === "actual" ? "Todo menos el efectivo" : "Todas las tenencias") : undefined}
             />
           </div>
-          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            <Picker label="Moneda" value={currency} onChange={(v) => setCurrency(v as ReturnCurrency)} options={CURRENCIES} />
-            <Picker label="Benchmark" value={benchmark.id} onChange={onSelectBenchmark} options={benchmarks.map((b) => ({ value: b.id, label: b.name }))} />
-            <button type="button" aria-expanded={isEditing} onClick={() => setIsEditing((v) => !v)} className={DESK_BUTTON}>
-              Armar benchmark
-            </button>
-          </div>
-        </div>
-        <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
-          {hasTrades ? null : (
-            <>
-              No hay compras con fecha: solo se puede mirar la cartera de hoy hacia atrás.{" "}
-              <button type="button" onClick={() => onOpenTab("operaciones")} className="cursor-pointer underline underline-offset-4 hover:text-[var(--ink-primary)]">
-                Cargar operaciones
-              </button>
-              .{" "}
-            </>
-          )}
-          {VIEW_NOTE[view]}
-        </p>
-        {historyNote && <SourceIssue text={historyNote} />}
-        {odd.length > 0 && (
-          <SourceIssue
-            text={`Revisá ${odd.slice(0, 4).map(describeOddTrade).join("; ")}${odd.length > 4 ? `, y ${odd.length - 4} más` : ""}. Suele ser un split: la cantidad o el precio están en unidades de otra fecha, y eso cambia todo el resultado.`}
+
+          <ContributionCard
+            legs={legs}
+            view={view}
+            isSinceBuy={isSinceBuy}
+            span={span}
+            base={capital}
+            currencyLabel={currencyLabel}
+            money={money}
+            emptyText={isSinceBuy && !isWaiting ? (book.withoutPrice.length > 0 ? "Ningún activo tiene a la vez costo y precio de hoy." : "Ningún activo tiene su costo cargado.") : noCurve}
+            notes={
+              <>
+                {view === "actual" && own !== null && total && Math.abs(own * 100 - total.totalPct) >= 0.005 && (
+                  <HowItWorks>
+                    La curva marca {formatPct(own * 100, 2, true)} y los aportes suman {formatPct(total.totalPct, 2, true)}: la curva mide cada rueda sin mirar cuánta plata había puesta;
+                    los aportes, sí
+                    {isSinceBuy ? ", e incluyen los activos sin historia" : read!.leftOut.length > read!.legsLeftOut.length ? ", e incluyen lo que compraste en el período y no tiene historia" : ""}.
+                  </HowItWorks>
+                )}
+                {undated.length > 0 && (
+                  <HowItWorks>Sin fecha de compra, el costo en dólares puede estar al MEP de hoy: {undated.map((l) => l.symbol).join(", ")}.</HowItWorks>
+                )}
+                {legsLeftOut.length > 0 && <HowItWorks>No entran: {describeLeftOut(legsLeftOut)}.</HowItWorks>}
+              </>
+            }
+            unknownPayments={view === "actual" ? [...new Set(book.ledger.pendingIndexCashflows.map((p) => p.ticker))] : []}
           />
-        )}
-        {missingTickers.length > 0 && <SourceIssue text={`El benchmark no se puede calcular. Sin historia de precios: ${missingTickers.join(", ")}.`} />}
-      </div>
 
-      {isEditing && (
-        <BenchmarkEditor
-          benchmarks={benchmarks}
-          catalog={catalog}
-          missing={panel?.history.missing ?? []}
-          onSave={onSaveBenchmarks}
-          onSaveAndUse={(custom, id) => {
-            onSaveBenchmarks(custom);
-            onSelectBenchmark(id);
-          }}
-          onClose={() => setIsEditing(false)}
-        />
+          <div className="grid gap-4 @4xl:grid-cols-3">
+            <Card
+              id="pf-curva"
+              title={`Cartera y ${shortName(benchmark)}`}
+              note={startISO ? `Retorno acumulado en ${currencyLabel} desde el cierre del ${formatDateAR(startISO)}${read!.isClipped ? ", donde empieza la historia" : ""}.` : `Retorno acumulado en ${currencyLabel}.`}
+              className="@4xl:col-span-2"
+            >
+              {panel && read && read.levels.length > 1 ? (
+                <TrendBlock
+                  rows={read.levels.map((level, i) => ({
+                    date: panel.dates[read.baseIndex + i],
+                    values: { cartera: level * 100, benchmark: reference ? reference.levels[i] * 100 : null },
+                  }))}
+                  series={[
+                    { key: "cartera", label: "Cartera", color: MAIN_COLOR },
+                    ...(reference ? [{ key: "benchmark", label: shortName(benchmark), color: REFERENCE_COLOR }] : []),
+                  ]}
+                  frequency="D"
+                  summary={`Retorno de la cartera: ${formatPct(own! * 100, 1, true)}${reference ? `; ${shortName(benchmark)}: ${formatPct(reference.total * 100, 1, true)}` : ""}.`}
+                  caption="Retorno acumulado por rueda"
+                  format={(v) => formatPct(v, 2, true)}
+                  tick={pctTick}
+                  zeroLine
+                  height="min-h-72"
+                />
+              ) : (
+                <EmptyChart text={noCurve} />
+              )}
+            </Card>
+            <ComparisonCard benchmark={benchmark} read={read} reference={reference} excess={excess} emptyText={noCurve} />
+          </div>
+
+          <CurrencyTable
+            book={book}
+            catalog={catalog}
+            panel={panel}
+            tracks={tracks}
+            view={view}
+            benchmark={benchmark}
+            selected={currency}
+            emptyText={noCurve}
+          />
+        </>
       )}
-
-      <div className="grid grid-cols-2 gap-3 @4xl:grid-cols-4">
-        <Kpi
-          label={view === "actual" ? "Resultado" : "Habría sumado"}
-          value={total ? money(total.amount) : isWaiting ? "…" : "sin dato"}
-          tone={total?.amount}
-          hint={total ? `${formatPct(total.totalPct, 2, true)} sobre ${base}` : undefined}
-        />
-        <Kpi
-          label={view === "actual" ? "Retorno ponderado por tiempo" : "Retorno"}
-          value={own === null ? (isWaiting ? "…" : "sin dato") : formatPct(own * 100, 2, true)}
-          tone={own}
-          hint={own === null ? noCurve : span}
-        />
-        <Kpi
-          label={shortName(benchmark)}
-          value={reference ? formatPct(reference.total * 100, 2, true) : isWaiting ? "…" : "sin dato"}
-          tone={reference?.total}
-          hint={excess !== null ? <>Diferencia: {pp(excess)}</> : reference ? "En las mismas fechas" : read ? "Sin historia para todo el período" : noCurve}
-        />
-        <Kpi
-          label="Cartera que entra en la curva"
-          value={read ? formatPct(read.coveragePct, 0) : isWaiting ? "…" : "sin dato"}
-          hint={read ? (read.leftOut.length > 0 ? `Afuera: ${describeLeftOut(read.leftOut)}` : view === "actual" ? "Todo menos el efectivo" : "Todas las tenencias") : undefined}
-        />
-      </div>
-
-      <ContributionCard
-        legs={legs}
-        view={view}
-        isSinceBuy={isSinceBuy}
-        span={span}
-        base={base}
-        currencyLabel={currencyLabel}
-        money={money}
-        emptyText={isSinceBuy && !isWaiting ? "Ningún activo tiene su costo cargado." : noCurve}
-        notes={
-          <>
-            {view === "actual" && own !== null && total && Math.abs(own * 100 - total.totalPct) >= 0.005 && (
-              <HowItWorks>
-                La curva marca {formatPct(own * 100, 2, true)} y los aportes suman {formatPct(total.totalPct, 2, true)}: la curva mide cada rueda sin mirar cuánta plata había puesta;
-                los aportes, sí
-                {isSinceBuy ? ", e incluyen los activos sin historia" : read!.leftOut.length > read!.legsLeftOut.length ? ", e incluyen lo que compraste en el período y no tiene historia" : ""}.
-              </HowItWorks>
-            )}
-            {undated.length > 0 && (
-              <HowItWorks>Sin fecha de compra, el costo en dólares puede estar al MEP de hoy: {undated.map((l) => l.symbol).join(", ")}.</HowItWorks>
-            )}
-            {legsLeftOut.length > 0 && <HowItWorks>No entran: {describeLeftOut(legsLeftOut)}.</HowItWorks>}
-          </>
-        }
-        unknownPayments={view === "actual" ? [...new Set(book.ledger.pendingIndexCashflows.map((p) => p.ticker))] : []}
-      />
-
-      <div className="grid gap-4 @4xl:grid-cols-3">
-        <Card
-          id="pf-curva"
-          title={`Cartera y ${shortName(benchmark)}`}
-          note={startISO ? `Retorno acumulado en ${currencyLabel} desde el cierre del ${formatDateAR(startISO)}${read!.isClipped ? ", donde empieza la historia" : ""}.` : `Retorno acumulado en ${currencyLabel}.`}
-          className="@4xl:col-span-2"
-        >
-          {panel && read && read.levels.length > 1 ? (
-            <TrendBlock
-              rows={read.levels.map((level, i) => ({
-                date: panel.dates[read.baseIndex + i],
-                values: { cartera: level * 100, benchmark: reference ? reference.levels[i] * 100 : null },
-              }))}
-              series={[
-                { key: "cartera", label: "Cartera", color: MAIN_COLOR },
-                ...(reference ? [{ key: "benchmark", label: shortName(benchmark), color: REFERENCE_COLOR }] : []),
-              ]}
-              frequency="D"
-              summary={`Retorno de la cartera: ${formatPct(own! * 100, 1, true)}${reference ? `; ${shortName(benchmark)}: ${formatPct(reference.total * 100, 1, true)}` : ""}.`}
-              caption="Retorno acumulado por rueda"
-              format={(v) => formatPct(v, 2, true)}
-              tick={pctTick}
-              zeroLine
-              height="min-h-72"
-            />
-          ) : (
-            <EmptyChart text={noCurve} />
-          )}
-        </Card>
-        <ComparisonCard benchmark={benchmark} read={read} reference={reference} excess={excess} emptyText={noCurve} />
-      </div>
-
-      <CurrencyTable
-        book={book}
-        catalog={catalog}
-        panel={panel}
-        tracks={tracks}
-        view={view}
-        benchmark={benchmark}
-        selected={currency}
-        emptyText={noCurve}
-      />
     </div>
   );
 }

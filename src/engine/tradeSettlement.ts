@@ -26,9 +26,7 @@ export interface LotMove {
 /** Movimientos por ticker → especie, ordenados por liquidación (a igual fecha, por operación). */
 export function buildLotMoves(trades: readonly PortfolioTrade[]): Map<string, Map<string, LotMove[]>> {
   const movesByTicker = new Map<string, Map<string, LotMove[]>>();
-  const sorted = [...trades].sort(
-    (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)
-  );
+  const sorted = [...trades].sort((a, b) => a.date.localeCompare(b.date));
   sorted.forEach((t, order) => {
     if (!(t.nominalVN > 0)) return;
     const byLot = movesByTicker.get(t.ticker) ?? new Map<string, LotMove[]>();

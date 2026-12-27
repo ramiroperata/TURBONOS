@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react";
 import { FileDown, FileUp, X } from "lucide-react";
-import type { PortfolioPosition, PortfolioTrade } from "@/types/turbonos";
 import {
   backupFileName,
   countAssets,
@@ -38,10 +37,9 @@ import {
   parseSignalThresholdOverrides,
   readRawSignalThresholds,
   saveOverridesByTicker,
-  savePortfolio,
-  savePortfolioTrades,
 } from "@/lib/storage";
-import { savePortfolioAssets } from "@/lib/portfolio/assetsStorage";
+import { usePortfolio } from "@/components/portfolio/PortfolioProvider";
+import { downloadJson } from "@/lib/downloadJson";
 import { parseBenchmarks, readRawBenchmarks, saveBenchmarks } from "@/lib/portfolio/benchmarksStorage";
 import {
   parseInstrumentAliases,
@@ -50,7 +48,7 @@ import {
 } from "@/lib/portfolio/instrumentAliases";
 import { parseScenarios, readRawScenarios, saveScenarios } from "@/lib/portfolio/scenariosStorage";
 import { parseSplits, readRawSplits, saveSplits } from "@/lib/portfolio/splitsStorage";
-import { EMPTY_ASSETS, type PortfolioAssets } from "@/types/portfolio";
+import { EMPTY_ASSETS } from "@/types/portfolio";
 import { formatDateAR, formatNumberAR, formatTimeAR } from "@/lib/format";
 
 type ImportMode = "merge" | "replace";
@@ -87,32 +85,14 @@ function readStoredGlobalDelta() {
   }
 }
 
-function downloadJson(filename: string, content: string): void {
-  const blob = new Blob([content], { type: "application/json;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
 /**
  * Exportar / importar respaldo JSON de la cartera entera, el escenario global, los
- * overrides por ticker y el perfil de costos. Nada se escribe en localStorage
+ * overrides por ticker y el perfil de costos. Nada se guarda
  * hasta que el usuario confirma.
  */
-export function PortfolioBackupControls({
-  trades,
-  positions,
-  assets,
-}: {
-  trades: PortfolioTrade[];
-  positions: PortfolioPosition[];
-  assets: PortfolioAssets;
-}) {
+export function PortfolioBackupControls() {
+  const { store, state, whole } = usePortfolio();
+  const { trades, positions, assets } = whole;
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [errors, setErrors] = useState<string[] | null>(null);
@@ -120,7 +100,7 @@ export function PortfolioBackupControls({
   const [restoreSettings, setRestoreSettings] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const handleExport = () => {
+  const handleExport = async () => {
     const rawCosts = readRawExecutionCosts();
     const payload = createBackupPayload({
       portfolioTrades: trades,
@@ -130,6 +110,7 @@ export function PortfolioBackupControls({
       portfolioScenarios: parseScenarios(readRawScenarios()),
       portfolioAliases: parseInstrumentAliases(readRawInstrumentAliases()),
       portfolioSplits: parseSplits(readRawSplits()),
+      portfolioV2: await store.exportSnapshot(),
       globalScenario: readStoredGlobalDelta(),
       tickerOverrides: parseOverridesByTicker(readRawOverridesByTicker()),
       costProfile: rawCosts ? parseExecutionCosts(rawCosts) : null,
@@ -138,7 +119,8 @@ export function PortfolioBackupControls({
       caucionTakerMarginPct: parseCaucionTakerMargin(readRawCaucionTakerMargin()),
     });
     downloadJson(backupFileName(payload), serializeBackup(payload));
-    setNotice(`Respaldo bajado con ${contents(trades.length, positions.length, countAssets(assets))}.`);
+    await store.markBackup();
+    setNotice(`Respaldo bajado con ${contents(trades.length, positions.length, countAssets(assets))}${state.portfolios.length > 1 ? `, y las otras ${state.portfolios.length - 1} carteras` : ", con toda su historia"}.`);
   };
 
   const handleFile = async (file: File) => {
@@ -164,18 +146,29 @@ export function PortfolioBackupControls({
     d.alerts !== undefined ||
     d.caucionTakerMarginPct !== undefined;
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!pending) return;
     const { data } = pending;
     let summary: string;
     let allSaved = true;
     const incomingPositions = data.portfolioPositions ?? [];
     const incomingAssets = data.portfolioAssets ?? EMPTY_ASSETS;
-    if (mode === "replace") {
-      allSaved = savePortfolioTrades(data.portfolioTrades) && allSaved;
-      // Un respaldo de antes no trae estas listas: lo que haya cargado se deja como está.
-      if (data.portfolioPositions) allSaved = savePortfolio(incomingPositions) && allSaved;
-      if (data.portfolioAssets) allSaved = savePortfolioAssets(incomingAssets) && allSaved;
+    if (data.portfolioV2) {
+      const before = state.events.length;
+      allSaved = await store.restoreSnapshot(data.portfolioV2);
+      const added = store.getState().events.length - before;
+      if (data.portfolioBenchmarks) saveBenchmarks(mergeBenchmarks(parseBenchmarks(readRawBenchmarks()), data.portfolioBenchmarks));
+      if (data.portfolioScenarios) saveScenarios(mergeScenarios(parseScenarios(readRawScenarios()), data.portfolioScenarios));
+      if (data.portfolioAliases) saveInstrumentAliases(mergeInstrumentAliases(parseInstrumentAliases(readRawInstrumentAliases()), data.portfolioAliases));
+      if (data.portfolioSplits) saveSplits(mergeKnownSplits(parseSplits(readRawSplits()), data.portfolioSplits));
+      summary = added > 0 ? `Se sumaron ${formatNumberAR(added, 0)} registros a esta cartera. Los que ya estaban no se tocaron.` : "Respaldo leído: en esta cartera ya estaba todo.";
+    } else if (mode === "replace") {
+      // Un respaldo de antes puede no traer estas listas: lo que haya cargado se deja como está.
+      allSaved = await store.updateLegacy((current) => ({
+        trades: data.portfolioTrades,
+        positions: data.portfolioPositions ?? current.positions,
+        assets: data.portfolioAssets ?? current.assets,
+      }));
       if (data.portfolioBenchmarks) allSaved = saveBenchmarks(data.portfolioBenchmarks) && allSaved;
       if (data.portfolioScenarios) allSaved = saveScenarios(data.portfolioScenarios) && allSaved;
       if (data.portfolioAliases) allSaved = saveInstrumentAliases(data.portfolioAliases) && allSaved;
@@ -185,9 +178,7 @@ export function PortfolioBackupControls({
       const res = mergePortfolioTrades(trades, data.portfolioTrades);
       const nextPositions = mergePortfolioPositions(positions, incomingPositions);
       const nextAssets = mergePortfolioAssets(assets, incomingAssets);
-      allSaved = savePortfolioTrades(res.merged) && allSaved;
-      allSaved = savePortfolio(nextPositions) && allSaved;
-      allSaved = savePortfolioAssets(nextAssets) && allSaved;
+      allSaved = await store.updateLegacy(() => ({ trades: res.merged, positions: nextPositions, assets: nextAssets }));
       if (data.portfolioBenchmarks) {
         allSaved = saveBenchmarks(mergeBenchmarks(parseBenchmarks(readRawBenchmarks()), data.portfolioBenchmarks)) && allSaved;
       }
@@ -245,7 +236,7 @@ export function PortfolioBackupControls({
 
   return (
     <>
-      <button type="button" onClick={handleExport} className={BTN}>
+      <button type="button" onClick={() => void handleExport()} className={BTN}>
         <FileDown className="h-3.5 w-3.5" />
         Bajar respaldo
       </button>
@@ -412,6 +403,15 @@ export function PortfolioBackupControls({
               <legend className="mb-1 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Modo
               </legend>
+              {d.portfolioV2 && (
+                <p>
+                  Trae el libro completo, con {formatNumberAR(d.portfolioV2.portfolios.length, 0)}{" "}
+                  {d.portfolioV2.portfolios.length === 1 ? "cartera" : "carteras"} y {formatNumberAR(d.portfolioV2.events.length, 0)} registros. Se suma lo que falte;
+                  lo que ya está no se toca.
+                </p>
+              )}
+              {!d.portfolioV2 && (
+                <>
               <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="radio"
@@ -432,6 +432,8 @@ export function PortfolioBackupControls({
                 />
                 Reemplazar cartera actual
               </label>
+                </>
+              )}
               {hasSettings(d) && (
                 <label className="flex cursor-pointer items-center gap-2 pt-1">
                   <input
@@ -450,9 +452,9 @@ export function PortfolioBackupControls({
               )}
             </fieldset>
 
-            {mode === "replace" && (
+            {mode === "replace" && !d.portfolioV2 && (
               <p className="mt-2 text-[0.6875rem] text-[var(--signal-warn)]">
-                Se borra lo que tenés cargado hoy:{" "}
+                Se anula lo que tenés cargado hoy, que sigue a la vista en el libro:{" "}
                 {contents(
                   trades.length,
                   d.portfolioPositions ? positions.length : 0,
@@ -468,7 +470,7 @@ export function PortfolioBackupControls({
               </button>
               <button
                 type="button"
-                onClick={handleConfirm}
+                onClick={() => void handleConfirm()}
                 className="accent-solid inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
               >
                 Importar

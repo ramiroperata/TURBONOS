@@ -65,6 +65,10 @@ const PORTFOLIO_KEY = "turbonos:v1:portfolio";
 const PORTFOLIO_TRADES_KEY = "turbonos:v2:portfolio_trades";
 /** Lo que suma la Cartera completa (activos, benchmarks, escenarios): ver `src/lib/portfolio/`. */
 export const PORTFOLIO_EXTRA_PREFIX = "turbonos:v1:portfolio_";
+/** Preferencias de Cartera (benchmarks, escenarios, alias y splits). No llevan tenencias: esas van en IndexedDB. */
+export const PORTFOLIO_PREF_PREFIX = "turbonos:v2:portfolio_pref_";
+export const PORTFOLIO_PREFS = ["benchmarks", "scenarios", "aliases", "splits"] as const;
+export type PortfolioPref = (typeof PORTFOLIO_PREFS)[number];
 const PRIMARY_CONFIG_KEY = "turbonos:v1:primary_config";
 const SYNTHETICS_OVERRIDES_KEY = "turbonos:v1:synthetics_rofex_overrides";
 const UI_PREFS_KEY = "turbonos:v1:ui_prefs";
@@ -170,6 +174,7 @@ export function subscribeStorage(listener: Listener): () => void {
         e.key === ALERT_HISTORY_KEY ||
         e.key === ALERT_DESKTOP_NOTIFY_KEY ||
         e.key?.startsWith(PORTFOLIO_EXTRA_PREFIX) ||
+        e.key?.startsWith(PORTFOLIO_PREF_PREFIX) ||
         e.key === null
       ) {
         listener();
@@ -1093,6 +1098,16 @@ export function readRawKey(key: string): string | null {
 
 export function writeKey(key: string, value: string | null): boolean {
   return writeLocalStorage(key, value);
+}
+
+/** Hasta que se guarde de nuevo, vale lo que haya quedado de v1: esas claves se limpian al confirmar la migración. */
+export function readPortfolioPref(name: PortfolioPref): string | null {
+  return readRawKey(`${PORTFOLIO_PREF_PREFIX}${name}`) ?? readRawKey(`${PORTFOLIO_EXTRA_PREFIX}${name}`);
+}
+
+export function writePortfolioPref(name: PortfolioPref, value: string | null): boolean {
+  // Borrar la clave haría reaparecer la de v1: vacío se guarda como `null`.
+  return writeLocalStorage(`${PORTFOLIO_PREF_PREFIX}${name}`, value ?? "null");
 }
 
 export function readRawAlertRules(): string | null {

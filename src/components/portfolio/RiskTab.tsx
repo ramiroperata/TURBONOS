@@ -525,9 +525,16 @@ function AssetRiskTable({
 
 function TailTable({ tails, sessions, money }: { tails: readonly TailRisk[]; sessions: number; money: (percent: number) => string }) {
   const at99 = tails.find((t) => t.confidence === 99 && t.horizon === 1);
-  const cell = (value: number) => (
+  // El 95% es el que tiene casos para sostenerlo: va destacado, y el 99% en gris.
+  const cell = (t: TailRisk, value: number) => (
     <>
-      <SignedNumber value={value} decimals={2} suffix="%" />
+      {t.confidence === 95 ? (
+        <strong className="font-semibold">
+          <SignedNumber value={value} decimals={2} suffix="%" />
+        </strong>
+      ) : (
+        <span className="text-[var(--ink-secondary)]">{formatPct(value, 2, true)}</span>
+      )}
       <span className="block whitespace-nowrap text-xs text-[var(--ink-secondary)]">{money(value)}</span>
     </>
   );
@@ -535,7 +542,7 @@ function TailTable({ tails, sessions, money }: { tails: readonly TailRisk[]; ses
     <>
       <DataTable
         caption="VaR y pérdida media de la cola"
-        rows={tails}
+        rows={[...tails].sort((a, b) => a.confidence - b.confidence || a.horizon - b.horizon)}
         rowKey={(t) => `${t.confidence}-${t.horizon}`}
         columns={[
           {
@@ -544,21 +551,21 @@ function TailTable({ tails, sessions, money }: { tails: readonly TailRisk[]; ses
             align: "left",
             cell: (t) => (
               <>
-                {t.confidence}%
+                <span className={t.confidence === 95 ? "font-semibold" : "text-[var(--ink-secondary)]"}>{t.confidence}%</span>
                 <span className="block text-xs text-[var(--ink-secondary)]">{t.horizon === 1 ? "1 rueda" : "10 ruedas"}</span>
               </>
             ),
           },
-          { key: "var", header: "VaR", cell: (t) => cell(t.varPct) },
-          { key: "es", header: "Pérdida media", cell: (t) => cell(t.esPct) },
+          { key: "var", header: "VaR", cell: (t) => cell(t, t.varPct) },
+          { key: "es", header: "Pérdida media (ES)", cell: (t) => cell(t, t.esPct) },
           { key: "casos", header: "Casos", className: "hidden @sm:table-cell", cell: (t) => `${t.tailCount}${NBSP}de${NBSP}${t.observations}` },
           { key: "normal", header: "VaR normal", className: "hidden @2xl:table-cell", cell: (t) => formatPct(t.normalPct, 2) },
         ]}
       />
       {at99 && (
-        <p className="mt-2 text-xs leading-snug text-[var(--ink-secondary)]">
-          Al 99% la cola son {at99.tailCount} ruedas sobre {sessions}: una sola mala cambia el número.
-        </p>
+        <SourceIssue
+          text={`Usá el 95%. Al 99% la cola son ${at99.tailCount} ${at99.tailCount === 1 ? "rueda" : "ruedas"} sobre ${sessions}: una sola mala cambia el número, y no dice nada de una caída peor que las de esta historia.`}
+        />
       )}
       <Method>
         <p>VaR: el umbral que solo se pasó en 5 (o 1) de cada 100 casos. Pérdida media: el promedio de los que lo pasaron. Casos: cuántos fueron.</p>
