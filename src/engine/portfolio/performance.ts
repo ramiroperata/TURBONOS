@@ -44,7 +44,7 @@ export const MIN_COMMON_SESSIONS = 40;
 
 type Route = "mep" | "ccl";
 
-function bondOf(key: string, catalog: readonly BondCatalogItem[]): { bond: BondCatalogItem; species: string } | null {
+export function bondOf(key: string, catalog: readonly BondCatalogItem[]): { bond: BondCatalogItem; species: string } | null {
   const [kind, ticker, species] = key.split(":");
   if (kind !== "bond" && kind !== "on") return null;
   const bond = catalog.find((b) => b.ticker === ticker);
@@ -209,6 +209,14 @@ export interface LeftOut {
   reason: LeftOutReason;
 }
 
+/** Un activo con historia, para abrir su resultado rueda por rueda. */
+export interface HeldPath {
+  /** Lo que valía al empezar cada rueda, sin lo que se compró ese día. 0 fuera del período. */
+  opening: number[];
+  /** Lo que sumó el tipo de cambio en el período. null: el activo ya está en la moneda elegida. */
+  fxPnl: number | null;
+}
+
 /** Lo que se sabe de un período, igual para las dos miradas. */
 export interface PeriodRead {
   /** Cierre contra el que se mide. */
@@ -228,6 +236,8 @@ export interface PeriodRead {
   legsLeftOut: LeftOut[];
   /** Parte de la cartera de hoy que está en la curva, en %. */
   coveragePct: number;
+  /** Por clave del libro. Solo los activos con historia. */
+  held: ReadonlyMap<string, HeldPath>;
 }
 
 /** Los retornos de una moneda, listos para leer cualquier período. */
@@ -435,6 +445,11 @@ function pathLeg(path: AssetPath, base: number): ContributionLeg {
   return { ...meta, pnl, capital, split };
 }
 
+const pathHeld = ({ value, inflow, fx }: AssetPath, base: number): HeldPath => ({
+  opening: value.map((_, i) => (i > base ? value[i - 1] : 0)),
+  fxPnl: fx ? fx.reduce((s, move, i) => (i > base ? s + (value[i - 1] + inflow[i]) * move : s), 0) : null,
+});
+
 /** Un activo sin historia comprado dentro del período: alcanza con lo que se pagó, lo que entró y lo que vale hoy. */
 function boughtInsideLeg(p: {
   book: PortfolioBook;
@@ -615,6 +630,7 @@ export function trackActual(
         leftOut,
         legsLeftOut,
         coveragePct: drawn.reduce((s, p) => s + (holdings.get(p.meta.key)?.weightPct ?? 0), 0),
+        held: new Map(drawn.map((p) => [p.meta.key, pathHeld(p, base)])),
       };
     },
   };
@@ -667,6 +683,7 @@ export function trackToday(
       if (base >= n - 1) return null;
       const leftOut: LeftOut[] = [];
       const legs: ContributionLeg[] = [];
+      const held = new Map<string, HeldPath>();
       const value = dates.slice(base).map(() => 0);
       let coveragePct = 0;
       for (const { holding: h, fx, closes, start, returns } of lines) {
@@ -681,6 +698,7 @@ export function trackToday(
         growth.forEach((g, i) => (value[i] += opening * g));
         const pnl = now - opening;
         const fxResult = fx ? growth.slice(1).reduce((s, _, i) => s + opening * growth[i] * fx[base + 1 + i], 0) : null;
+        held.set(h.key, { opening: dates.map((_, i) => (i > base ? opening * growth[i - base - 1] : 0)), fxPnl: fxResult });
         legs.push({
           key: h.key,
           symbol: h.holdingClass === "cash" ? (h.currency === "USD" ? "Dólares" : "Pesos") : h.symbol,
@@ -706,6 +724,7 @@ export function trackToday(
         leftOut,
         legsLeftOut: leftOut,
         coveragePct,
+        held,
       };
     },
   };
