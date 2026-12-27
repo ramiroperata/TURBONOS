@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect } from "react";
 import { X } from "lucide-react";
 import { getSpeciesQuoteTicker } from "@/engine/bondCalculator";
@@ -23,14 +22,14 @@ import type {
   UsdYieldConvention,
   UstCurve,
 } from "@/types/turbonos";
+import { AfterPaint } from "./AfterPaint";
 import { BondCalculatorPanel } from "./BondCalculatorPanel";
 import { CorporatePurchaseCard } from "./CorporatePurchase";
 import { CouponCutBadge, CouponCutCard } from "./CouponCut";
+import { LazyIssuerCreditCard } from "./credit/LazyIssuerCreditCard";
 import { SourceLink } from "./SourceLink";
 import { UstCurveNote } from "./UstCurveNote";
 import { CallScenariosCard } from "./YieldToWorst";
-
-const IssuerCreditCard = dynamic(() => import("./credit/IssuerCreditCard").then((m) => m.IssuerCreditCard), { ssr: false });
 
 interface CorporateBondDrawerProps {
   row: CorporateBondRow;
@@ -211,7 +210,7 @@ export function CorporateBondDrawer({
             <UstCurveNote ust={ust} className="mt-3" />
           </section>
 
-          <IssuerCreditCard issuerName={item.issuer} onOpen={() => onOpenIssuer(item.issuer)} />
+          <LazyIssuerCreditCard issuerName={item.issuer} onOpen={() => onOpenIssuer(item.issuer)} />
 
           <CorporatePurchaseCard
             item={item}
@@ -266,32 +265,34 @@ export function CorporateBondDrawer({
           <CouponCutCard valuation={valuation} />
 
           {pricedSpecies.length > 0 ? (
-            <BondCalculatorPanel
-              valuation={valuation}
-              catalog={catalog}
-              rem={rem}
-              globalScenario={globalScenario}
-              tickerOverride={undefined}
-              quotes={quotes}
-              liveFx={liveFx}
-              usdPriceBasis={usdPriceBasis}
-              usdYieldConvention={usdYieldConvention}
-              onChangeUsdYieldConvention={onChangeUsdYieldConvention}
-              layout="drawer"
-              pricedSpecies={pricedSpecies}
-              onSelectBond={onSelectBond}
-              diagnosticCard={
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
-                  <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                    Spread de crédito
+            <AfterPaint key={bond.ticker} fallback={<div className="min-h-[145rem] sm:min-h-[95rem]" />}>
+              <BondCalculatorPanel
+                valuation={valuation}
+                catalog={catalog}
+                rem={rem}
+                globalScenario={globalScenario}
+                tickerOverride={undefined}
+                quotes={quotes}
+                liveFx={liveFx}
+                usdPriceBasis={usdPriceBasis}
+                usdYieldConvention={usdYieldConvention}
+                onChangeUsdYieldConvention={onChangeUsdYieldConvention}
+                layout="drawer"
+                pricedSpecies={pricedSpecies}
+                onSelectBond={onSelectBond}
+                diagnosticCard={
+                  <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3.5">
+                    <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                      Spread de crédito
+                    </div>
+                    <dl className="mt-1.5 grid grid-cols-2 gap-2">
+                      <Stat label="vs UST" value={formatBps(row.spreadOverUstBps)} />
+                      <Stat label="vs soberana NY" value={formatBps(row.spreadVsSovereignNyBps)} />
+                    </dl>
                   </div>
-                  <dl className="mt-1.5 grid grid-cols-2 gap-2">
-                    <Stat label="vs UST" value={formatBps(row.spreadOverUstBps)} />
-                    <Stat label="vs soberana NY" value={formatBps(row.spreadVsSovereignNyBps)} />
-                  </dl>
-                </div>
-              }
-            />
+                }
+              />
+            </AfterPaint>
           ) : (
             <p className="rounded-xl border border-dashed border-[var(--border-hairline)] p-4 text-xs text-[var(--ink-muted)]">
               Sin precio en ninguna especie: la calculadora se habilita cuando haya uno.
