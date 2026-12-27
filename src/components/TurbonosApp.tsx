@@ -63,6 +63,7 @@ import { readCaucion } from "@/engine/macro/caucionQuote";
 import { assessFreshness } from "@/engine/macro/freshness";
 import type { MacroPoint } from "@/types/macro";
 import { mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
+import { createDetailSelection } from "@/lib/detailSelection";
 import { usePolledJson } from "@/lib/usePolledJson";
 import { useScenarioPipeline } from "@/lib/useScenarioPipeline";
 import { getLatestSessionISO, getMarketSessionAR, type MarketSessionAR } from "@/lib/calendarAR";
@@ -147,8 +148,7 @@ import { formatTimeAR } from "@/lib/format";
 import { CopyCatalogTemplateButton } from "./CopyCatalogTemplateButton";
 import { GlobalScenarioPanel } from "./GlobalScenarioPanel";
 import { ValuationTable } from "./ValuationTable";
-import { BondDetailDrawer } from "./BondDetailDrawer";
-import { CorporateBondDrawer } from "./CorporateBondDrawer";
+import { DetailDrawers } from "./DetailDrawers";
 import { UpsideComparisonChart } from "./Charts";
 import { DailyHeatmapPanel, MarketPulseBar } from "./MarketPulseBar";
 import { FamilyMonitorView, type SovereignSubTab } from "./FamilyMonitorView";
@@ -196,7 +196,6 @@ const MacroView = dynamic(() => import("./macro/MacroView").then((m) => m.MacroV
 });
 
 const CalendarView = dynamic(() => import("./calendar/CalendarView").then((m) => m.CalendarView), { ssr: false });
-const IssuerDrawer = dynamic(() => import("./credit/IssuerDrawer").then((m) => m.IssuerDrawer), { ssr: false });
 const EquityView = dynamic(() => import("./equity/EquityView").then((m) => m.EquityView), { ssr: false });
 
 interface TurbonosAppProps {
@@ -612,8 +611,8 @@ export function TurbonosApp({
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [isLoadingQuotes, setIsLoadingQuotes] = useState<boolean>(true);
   const [feedError, setFeedError] = useState<string | null>(null);
-  const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
-  const [openIssuer, setOpenIssuer] = useState<string | null>(null);
+  // Qué ficha está abierta vive fuera de este estado: abrirla o cerrarla no vuelve a dibujar la app.
+  const [detail] = useState(createDetailSelection);
 
   const {
     quoteQualityByTicker,
@@ -1313,14 +1312,6 @@ export function TurbonosApp({
     />
   );
 
-  const selectedValuation = useMemo(
-    () =>
-      selectedTicker
-        ? (valuations.find((v) => v.bond.ticker === selectedTicker) ?? null)
-        : null,
-    [valuations, selectedTicker]
-  );
-
   const corporateValuations = useMemo(
     () =>
       portfolioUniverse.valuations.filter(
@@ -1332,12 +1323,6 @@ export function TurbonosApp({
     () => Object.fromEntries(corporateValuations.map((v) => [v.bond.ticker, v])),
     [corporateValuations]
   );
-  const selectedCorporate = useMemo(() => {
-    const valuation = corporateValuations.find((v) => v.bond.ticker === selectedTicker);
-    const row = corporateRows.find((r) => r.item.ticker === selectedTicker);
-    return valuation && row ? { valuation, row } : null;
-  }, [corporateValuations, corporateRows, selectedTicker]);
-
   const headerCerValue = macroData?.cer.value ?? effectiveRem.cerCurrent;
   const headerCerDate =
     macroData?.cer.date ?? effectiveRem.cerAsOfDate ?? effectiveRem.asOfDate;
@@ -1524,7 +1509,7 @@ export function TurbonosApp({
   const labProps = {
     valuations,
     analytics,
-    onSelectBond: setSelectedTicker,
+    onSelectBond: detail.openBond,
   };
 
   const marketRibbon = (
@@ -2080,7 +2065,7 @@ export function TurbonosApp({
               onAddTrade={handleAddPortfolioTrade}
               onRemoveTrade={handleRemovePortfolioTrade}
               onOpenSettings={() => setIsSettingsOpen(true)}
-              onSelectBond={setSelectedTicker}
+              onSelectBond={detail.openBond}
               onOpenImpact={() => {
                 navigateTo("MACRO");
                 openMacroTopic("bonos", "macro-mi-cartera");
@@ -2110,7 +2095,7 @@ export function TurbonosApp({
               onOpenPortfolio={() => navigateTo("PORTFOLIO")}
               bonds={macroBonds}
               primaryAuction={primaryAuctionContext}
-              onSelectBond={setSelectedTicker}
+              onSelectBond={detail.openBond}
               ust={ust}
               place={macroPlace}
               onOpen={openMacroTopic}
@@ -2136,7 +2121,7 @@ export function TurbonosApp({
               valuations={valuations}
               catalog={catalog}
               corporates={CORPORATE_BONDS_CATALOG}
-              onSelectBond={setSelectedTicker}
+              onSelectBond={detail.openBond}
             />
           ) : workspaceView === "VOLUME" ? (
             <VolumeView
@@ -2144,7 +2129,7 @@ export function TurbonosApp({
               familyAvgVolume20d={historyData?.familyAvgVolume20dArsM}
               familyAvgVolumeSource={historyData?.familyAvgVolumeSource}
               statsByTicker={historyData?.statsByTicker}
-              onSelectBond={setSelectedTicker}
+              onSelectBond={detail.openBond}
             />
           ) : workspaceView === "EQUITY" ? (
             <EquityView
@@ -2186,7 +2171,7 @@ export function TurbonosApp({
               defaultExecutionPricingMode={executionPricingMode}
               activeSubTab={strategySubTab}
               onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
-              onSelectBond={setSelectedTicker}
+              onSelectBond={detail.openBond}
               curveCalibration={curveCalibration}
               marketCurve={marketTermStructure}
               marketMonthly={marketImpliedCurves.monthly}
@@ -2196,11 +2181,11 @@ export function TurbonosApp({
             <>
               <ValuationTable
                 valuations={valuations}
-                selectedTicker={selectedTicker}
+                detail={detail}
                 screenerSide={deferredScreenerSide}
                 onChangeScreenerSide={handleChangeScreenerSide}
                 isLoadingQuotes={isLoadingQuotes}
-                onSelectBond={setSelectedTicker}
+                onSelectBond={detail.openBond}
                 favorites={favorites}
                 onToggleFavorite={handleToggleFavorite}
                 usdYieldConvention={usdYieldConvention}
@@ -2217,7 +2202,7 @@ export function TurbonosApp({
                 valuations={layoutBFilteredValuations}
                 usdYieldConvention={usdYieldConvention}
                 arsYieldMetric={arsYieldMetric}
-                onOpenDetail={setSelectedTicker}
+                onOpenDetail={detail.openBond}
                 defaultOpen={false}
               />
 
@@ -2251,7 +2236,7 @@ export function TurbonosApp({
                 </div>
                 <UpsideComparisonChart
                   valuations={layoutBFilteredValuations}
-                  onSelectBond={setSelectedTicker}
+                  onSelectBond={detail.openBond}
                 />
               </section>
             </>
@@ -2277,7 +2262,7 @@ export function TurbonosApp({
               ust={ust}
               ustSpreads={ustSpreads}
               zSpreads={zSpreads}
-              onOpenIssuer={setOpenIssuer}
+              onOpenIssuer={detail.openIssuer}
               corporateRows={corporateRows}
               corporatePriceBasis={corporatePriceBasis}
               onChangeCorporatePriceBasis={setCorporatePriceBasis}
@@ -2294,94 +2279,45 @@ export function TurbonosApp({
                 navigateTo("MACRO");
                 openMacroTopic("tesoro", "macro-tesoro-licitaciones");
               }}
-              onSelectBond={setSelectedTicker}
+              onSelectBond={detail.openBond}
             />
           )}
         </main>
       </div>
 
-      {/* Panel lateral (Drawer) — Calculadora + Sensibilidad + Reinversión + Ajustes por bono */}
-      <BondDetailDrawer
-        valuation={selectedValuation}
+      {/* Paneles laterales: detalle de un bono, de una ON y ficha del emisor */}
+      <DetailDrawers
+        detail={detail}
         catalog={catalog}
+        valuations={valuations}
         rem={effectiveRem}
         globalScenario={globalScenario}
-        tickerOverride={
-          selectedValuation
-            ? overridesByTicker[selectedValuation.bond.ticker]
-            : undefined
-        }
+        overridesByTicker={overridesByTicker}
         quotes={quotes}
         liveFx={liveFx}
         executionCosts={executionCosts}
-        spreadVsCurveBps={
-          selectedValuation
-            ? (analytics.metricsByTicker[selectedValuation.bond.ticker]
-                ?.spreadVsCurveBps ?? null)
-            : null
-        }
-        bondHistoryStats={
-          selectedValuation
-            ? (historyData?.statsByTicker[selectedValuation.bond.ticker] ?? null)
-            : null
-        }
-        bondHistorySeries={
-          selectedValuation
-            ? liveHistoryData?.seriesByTicker[selectedValuation.bond.ticker]
-            : undefined
-        }
+        onChangeExecutionCosts={handleChangeExecutionCosts}
+        metricsByTicker={analytics.metricsByTicker}
+        statsByTicker={historyData?.statsByTicker}
+        seriesByTicker={liveHistoryData?.seriesByTicker}
         usdPriceBasis={usdPriceBasis}
         usdYieldConvention={usdYieldConvention}
+        onChangeUsdYieldConvention={setUsdYieldConvention}
         arsYieldMetric={arsYieldMetric}
         onChangeArsYieldMetric={setArsYieldMetric}
-        onChangeUsdYieldConvention={setUsdYieldConvention}
-        onSelectBond={setSelectedTicker}
         onUpdateOverride={handleUpdateOverride}
         onClearOverride={handleClearOverride}
-        onClose={() => setSelectedTicker(null)}
         onCreateAlert={handleCreateAlertForTicker}
+        corporateRows={corporateRows}
+        corporateValuations={corporateValuations}
+        corporatePurchases={corporatePurchases}
+        corporateQuotes={portfolioUniverse.quotes}
+        corporatePriceBasis={corporatePriceBasis}
+        onChangeCorporatePriceBasis={setCorporatePriceBasis}
+        marketOpen={marketSession === "OPEN"}
+        ust={ust}
+        valuationDateISO={valuationDateISO}
       />
-
-      {selectedCorporate && (
-        <CorporateBondDrawer
-          row={selectedCorporate.row}
-          purchase={corporatePurchases[selectedCorporate.row.item.ticker]}
-          marketOpen={marketSession === "OPEN"}
-          executionCosts={executionCosts}
-          onChangeExecutionCosts={handleChangeExecutionCosts}
-          valuation={selectedCorporate.valuation}
-          catalog={corporateValuations.map((v) => v.bond)}
-          quotes={portfolioUniverse.quotes}
-          ust={ust}
-          rem={effectiveRem}
-          globalScenario={globalScenario}
-          liveFx={liveFx}
-          usdPriceBasis={corporatePriceBasis}
-          onChangeUsdPriceBasis={setCorporatePriceBasis}
-          usdYieldConvention={usdYieldConvention}
-          onChangeUsdYieldConvention={setUsdYieldConvention}
-          valuationDateISO={valuationDateISO}
-          onSelectBond={setSelectedTicker}
-          onOpenIssuer={(name) => {
-            setSelectedTicker(null);
-            setOpenIssuer(name);
-          }}
-          onClose={() => setSelectedTicker(null)}
-        />
-      )}
-
-      {openIssuer && (
-        <IssuerDrawer
-          issuerName={openIssuer}
-          corporateRows={corporateRows}
-          usdYieldConvention={usdYieldConvention}
-          onSelectBond={(ticker) => {
-            setOpenIssuer(null);
-            setSelectedTicker(ticker);
-          }}
-          onClose={() => setOpenIssuer(null)}
-        />
-      )}
 
       {/* Command Palette (Cmd+K / Ctrl+K) */}
       <CommandPalette
@@ -2391,7 +2327,7 @@ export function TurbonosApp({
         arsYieldMetric={arsYieldMetric}
         onClose={() => setIsCmdkOpen(false)}
         onSelectBond={(ticker) => {
-          setSelectedTicker(ticker);
+          detail.openBond(ticker);
           setIsCmdkOpen(false);
         }}
         onNavigateMonitor={(family, sovSection = "curve") => {
