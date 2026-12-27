@@ -9,6 +9,7 @@ import { medianOf } from "@/engine/macro/trimmedInflation";
 import { buildReturnPanel, type ReturnPanel } from "@/engine/portfolio/returnPanel";
 import { getLatestSessionISO } from "@/lib/calendarAR";
 import { corporateActionsOf, indexPeriodAt, LEADING_INDEX_ID, stockListing } from "@/lib/equity/catalog";
+import { cedearOf, cedearRatio, newYorkSymbol } from "@/lib/equity/cedears";
 import { assetInfo } from "@/lib/portfolio/assetInfo";
 import type { EquityHistoryResponse, EquityList, EquityPanelResponse, EquityPeriod, EquityQuote, EquityRow } from "@/types/equity";
 import type { FeedKey } from "@/types/portfolio";
@@ -30,6 +31,13 @@ export interface EquityRowsInput {
 
 const isPositive = (v: number | null | undefined): v is number => v !== null && v !== undefined && Number.isFinite(v) && v > 0;
 const over = (a: number | null, b: number | null): number | null => (a !== null && isPositive(b) ? a / b : null);
+
+/** Contra qué se compara un papel en Nueva York y cuántos equivalen a uno de allá. null: no hay con qué, o falta el ratio. */
+export function newYorkLink(list: EquityList, symbol: string, dateISO: string): { symbol: string; ratio: number } | null {
+  if (list === "stocks") return stockListing(symbol)?.adr ?? null;
+  const [abroad, terms] = [newYorkSymbol(symbol), cedearRatio(symbol, dateISO)];
+  return abroad !== null && terms !== null ? { symbol: abroad, ratio: terms.ratio } : null;
+}
 
 // ---------------------------------------------------------------------------
 // De qué rueda es cada precio
@@ -206,7 +214,8 @@ export function buildEquityRows(input: EquityRowsInput): EquityRow[] {
     const hasBook = isOpen && panel !== null && !panel.isStored;
     const [bid, ask] = hasBook ? [quote?.bid ?? null, quote?.ask ?? null] : [null, null];
     const info = assetInfo(list === "stocks" ? "stock" : "cedear", symbol);
-    const adr = list === "stocks" ? (stockListing(symbol)?.adr ?? null) : null;
+    // Un cierre de la historia ya está en unidades de hoy; un precio en vivo puede ser de antes de un cambio de ratio.
+    const link = newYorkLink(list, symbol, (live !== null ? priceDate : null) ?? sessionISO);
     const normal = history?.normal[key] ?? null;
     const normalUsd = over(normal?.medianArs ?? null, fx.ccl);
     const operations = quote?.operations ?? null;
@@ -231,7 +240,7 @@ export function buildEquityRows(input: EquityRowsInput): EquityRow[] {
       volumeRatio: relativeVolume(turnoverArs, normal?.medianArs ?? null, elapsed),
       operations,
       isThin: isThinPaper({ normalUsd, normal, operations }),
-      implied: adr && readImpliedFx({ localArs: last, ratio: adr.ratio, usd: panel?.adrs[adr.symbol]?.last ?? null }, fx.ccl),
+      implied: link && readImpliedFx({ localArs: last, ratio: link.ratio, usd: panel?.newYork[link.symbol]?.last ?? null }, fx.ccl),
     };
   };
 
@@ -271,10 +280,11 @@ const words = (text: string) =>
 
 function searchText(row: EquityRow): string {
   const listing = row.list === "stocks" ? stockListing(row.symbol) : null;
-  return words(`${row.symbol} ${row.name} ${listing?.company ?? ""} ${listing?.adr?.symbol ?? ""}`).join(" ");
+  const abroad = row.list === "stocks" ? listing?.adr?.symbol : cedearOf(row.symbol)?.underlying;
+  return words(`${row.symbol} ${row.name} ${listing?.company ?? ""} ${abroad ?? ""}`).join(" ");
 }
 
-/** `query` mira el código, la empresa y el símbolo del ADR. Tienen que estar todas las palabras. */
+/** `query` mira el código, la empresa y el símbolo en Nueva York. Tienen que estar todas las palabras. */
 export function filterEquityRows(
   rows: readonly EquityRow[],
   filter: { group: EquityGroup; query: string; sector: string | null }

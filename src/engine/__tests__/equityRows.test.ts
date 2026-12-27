@@ -43,10 +43,26 @@ describe("renglones con la rueda abierta", () => {
   });
 
   it("el dólar implícito sale del precio local, el ratio y el ADR", () => {
-    const panel = panelOf([quoteOf("GGAL", { last: 5605, volume: 1 })], { adrs: { GGAL: { symbol: "GGAL", last: 31.945, pctChange: null } } });
+    const panel = panelOf([quoteOf("GGAL", { last: 5605, volume: 1 })], { newYork: { GGAL: { symbol: "GGAL", last: 31.945, pctChange: null } } });
     const row = rowOf({ panel, fx: { mep: null, ccl: 1761.14 } });
     expect(row.implied!.implied).toBeCloseTo(1754.58, 2);
     expect(row.implied!.isOff).toBe(false);
+  });
+
+  it("el de un CEDEAR usa el ratio publicado y el símbolo de allá, y uno de otro mercado no tiene", () => {
+    const newYork = { TS: { symbol: "TS", last: 50, pctChange: null }, AAPL: { symbol: "AAPL", last: 250, pctChange: null } };
+    const quotes = [quoteOf("AAPL", { last: 22_000, volume: 1 }), quoteOf("TEN", { last: 88_000, volume: 1 }), quoteOf("ADS", { last: 20_000, volume: 1 })];
+    const rows = rowsOf({ list: "cedears", panel: panelOf(quotes, { list: "cedears", newYork }), fx: { mep: null, ccl: 1760 } });
+    expect(rows.map((r) => [r.symbol, r.implied?.implied ?? null, r.implied?.gapPct ?? null])).toEqual([["AAPL", 1760, 0], ["TEN", 1760, 0], ["ADS", null, null]]);
+    expect(filterEquityRows(rows, { group: "all", query: "ts", sector: null }).map((r) => r.symbol)).toContain("TEN");
+  });
+
+  it("el día antes de un cambio de ratio la cuenta va con el de antes", () => {
+    const newYork = { HWM: { symbol: "HWM", last: 260, pctChange: null } };
+    const at = (sessionISO: string, last: number) =>
+      rowOf({ list: "cedears", sessionISO, panel: panelOf([quoteOf("HWM", { last, volume: 1 })], { list: "cedears", newYork }), fx: { mep: null, ccl: 1500 } }, "HWM").implied!.implied;
+    expect(at("2026-10-22", 390_000)).toBeCloseTo(1500, 8);
+    expect(at("2026-10-23", 7_500)).toBeCloseTo(1500, 8);
   });
 });
 

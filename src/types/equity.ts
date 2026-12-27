@@ -1,4 +1,5 @@
 import type { ImpliedFxRead } from "@/engine/equity/impliedFx";
+import type { SpeciesQuote } from "@/engine/equity/cedearSpecies";
 import type { FeedKey, PortfolioHistoryResponse } from "./portfolio";
 
 /** Las dos listas de la vista Acciones. Cada una comparte la tabla, la ficha y las cuentas. */
@@ -24,8 +25,8 @@ export interface EquityQuote {
   source: EquitySource;
 }
 
-/** Un ADR en Nueva York, en dólares. */
-export interface AdrQuote {
+/** Un ADR, o la acción de un CEDEAR, en Nueva York y en dólares. */
+export interface NewYorkQuote {
   symbol: string;
   last: number | null;
   pctChange: number | null;
@@ -38,8 +39,10 @@ export interface EquityPanelResponse {
   updatedAt: string;
   /** Por especie en pesos, sin las especies D y C. */
   quotes: Record<string, EquityQuote>;
-  /** Por símbolo del ADR (YPF, no YPFD). Solo con `list=stocks`. */
-  adrs: Record<string, AdrQuote>;
+  /** Por símbolo en Nueva York: el ADR de una acción (YPF, no YPFD) o la acción de un CEDEAR (TS, no TEN). */
+  newYork: Record<string, NewYorkQuote>;
+  /** Especies D y C de los CEDEARs que operan en dólares, por especie en pesos. Los que casi no operan no están. */
+  dollarSpecies: Record<string, { mep: SpeciesQuote | null; ccl: SpeciesQuote | null }>;
   sources: EquitySource[];
   /** Qué fuente falla, para avisarlo en la pantalla. */
   issue: string | null;
@@ -115,7 +118,7 @@ export interface EquityRow {
   operations: number | null;
   /** Opera poco: el precio puede ser viejo y salir cuesta. */
   isThin: boolean;
-  /** Solo papeles con ADR. */
+  /** Solo acciones con ADR y CEDEARs de algo que cotiza en Nueva York. */
   implied: ImpliedFxRead | null;
 }
 

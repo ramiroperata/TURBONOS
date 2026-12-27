@@ -21,6 +21,7 @@ import {
   type EquitySession,
   type HistoryStatus,
 } from "./equityParts";
+import { missingCedearFx } from "./ImpliedFxCards";
 
 /** Con 418 CEDEARs, los que siguen casi no operan. */
 const PAGE_SIZE = 60;
@@ -52,7 +53,7 @@ const COLUMNS: readonly Column[] = [
   { key: "turnover", label: "Operado US$", help: "Operado en la rueda, en dólares al CCL" },
   { key: "volumeRatio", label: "Contra lo normal", help: "Lo operado sobre la mediana de sus últimas ruedas, a esta altura de la rueda: 1x es lo de siempre" },
   { key: "spread", label: "Spread", help: "Diferencia entre las puntas de compra y de venta sobre el punto medio" },
-  { key: "implied", label: "CCL implícito", help: "Pesos por dólar que surgen de comparar la acción con su ADR, y su diferencia contra el CCL de los bonos" },
+  { key: "implied", label: "CCL implícito", help: "Pesos por dólar que surgen de comparar el precio de acá con el de Nueva York, y su diferencia contra el CCL de los bonos" },
   { key: "date", label: "Dato", help: "Hora de la consulta o fecha del precio" },
 ];
 
@@ -112,6 +113,7 @@ function SpreadValue({ row, session }: { row: EquityRow; session: EquitySession 
 
 function ImpliedValue({ row }: { row: EquityRow }) {
   if (!row.implied) {
+    if (row.list === "cedears") return <Missing {...missingCedearFx(row.symbol)} />;
     return stockListing(row.symbol)?.adr ? (
       <Missing why="Falta el precio de la acción o el del ADR." />
     ) : (
@@ -158,8 +160,6 @@ export function EquityTable({
 }) {
   const [showAll, setShowAll] = useState(false);
   const visible = showAll ? rows : rows.slice(0, PAGE_SIZE);
-  const hasImplied = rows.some((r) => r.list === "stocks");
-  const columns = COLUMNS.filter((c) => c.key !== "implied" || hasImplied);
 
   const openRow = (event: MouseEvent, symbol: string) => {
     // Quien arrastra para copiar un número no quiere abrir la ficha.
@@ -216,7 +216,7 @@ export function EquityTable({
               <th scope="col" aria-sort={ariaSort("symbol")} className={`${HEAD} ${NAME_WIDTH} left-0 z-20 pl-3 text-left`}>
                 {heading("symbol", "Papel")}
               </th>
-              {columns.map(({ key, label, help }) => (
+              {COLUMNS.map(({ key, label, help }) => (
                 <th
                   key={key}
                   scope="col"
@@ -256,7 +256,7 @@ export function EquityTable({
                       {row.name}
                     </span>
                   </th>
-                  {columns.map(({ key }) => (
+                  {COLUMNS.map(({ key }) => (
                     <td
                       key={key}
                       className={`${line} ${NUMBER} ${columnClass(key, period)} whitespace-nowrap text-right font-mono text-xs leading-tight tabular-nums text-[var(--ink-primary)] @min-[40rem]:text-[0.8125rem]`}

@@ -3,8 +3,8 @@
  * emisor del programa (Banco Comafi o Caja de Valores) y nunca del precio: un ratio deducido de la cotización
  * siempre da un dólar implícito razonable, también cuando está mal.
  *
- * Módulo puro: los datos de `src/data/equity/cedear_ratios.json` llegan por parámetro. Un papel sin ratio
- * publicado no va en el archivo.
+ * Módulo puro: los datos de `src/data/equity/cedear_ratios.json` llegan por parámetro y los lee `equity/cedears.ts`.
+ * Un papel sin ratio publicado no va en el archivo.
  */
 import { DATA912_TICKER } from "@/lib/data912History";
 import { isValidIsoDate } from "@/lib/isoDate";
@@ -19,7 +19,7 @@ export interface CedearRatioTerm extends CedearRatio {
   /** El programa lo cambió para compensar un split de afuera: el precio local no saltó. */
   offsetsSplit?: boolean;
   source: DataSource;
-  /** Día en que se vio este ratio publicado. */
+  /** Documento más viejo en que se vio este ratio: desde ahí está verificado. */
   checkedISO: string;
   note?: string;
 }
@@ -45,6 +45,26 @@ export interface CedearRatiosFile {
   programs: Record<string, CedearProgram>;
 }
 
+/** Como está guardado: cada ratio nombra su documento, que se escribe una sola vez. */
+export interface CedearRatiosJson {
+  _metadata: CedearRatiosFile["_metadata"] & { rules: string[]; documents: Record<string, DataSource> };
+  programs: Record<string, Omit<CedearProgram, "ratios"> & { ratios: Array<Omit<CedearRatioTerm, "source"> & { source: string }> }>;
+}
+
+/** Un documento que no está en la lista queda sin fuente, y `validateCedearRatios` lo marca. */
+export function readCedearRatios({ _metadata, programs }: CedearRatiosJson): CedearRatiosFile {
+  const { description, sources, documents } = _metadata;
+  return {
+    _metadata: { description, sources },
+    programs: Object.fromEntries(
+      Object.entries(programs).map(([symbol, program]) => [
+        symbol,
+        { ...program, ratios: program.ratios.map((term) => ({ ...term, source: documents[term.source] })) },
+      ])
+    ),
+  };
+}
+
 export interface CedearRatioAt extends CedearRatio {
   /** CEDEARs por acción: dólar implícito = precio local × ratio / precio afuera. */
   ratio: number;
@@ -58,7 +78,11 @@ export const sameRatio = (a: CedearRatio, b: CedearRatio): boolean => a.cedears 
 
 export const cedearProgram = (file: CedearRatiosFile, symbol: string): CedearProgram | null => file.programs[symbol] ?? null;
 
-/** Ratio que regía en esa fecha. null: el papel no está en las listas o la fecha es anterior al primer ratio conocido. */
+/**
+ * Ratio que regía en esa fecha. null: el papel no está en las listas o la fecha es anterior al primer ratio conocido.
+ * Va con el precio tal como se operó ese día. Los cierres de la historia ya están llevados al ratio de hoy: con
+ * esos corresponde el vigente, no el de la fecha.
+ */
 export function cedearRatioAt(file: CedearRatiosFile, symbol: string, dateISO: string): CedearRatioAt | null {
   const term = cedearProgram(file, symbol)?.ratios.filter(({ from }) => from === null || from <= dateISO).at(-1);
   if (!term) return null;

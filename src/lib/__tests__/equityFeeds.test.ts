@@ -64,7 +64,7 @@ describe("GET /api/equity/panel", () => {
     expect(Object.keys(body.quotes).sort()).toEqual(["ALUA", "GGAL"]);
     expect(body.quotes.GGAL).toMatchObject({ last: 5605, bid: 5600, ask: 5610, volume: 1000, pctChange: 1.5, source: "data912" });
     expect(body.quotes.ALUA).toMatchObject({ volume: 0, pctChange: null });
-    expect(body.adrs).toEqual({ GGAL: { symbol: "GGAL", last: 31.9, pctChange: 1.5 } });
+    expect(body.newYork).toEqual({ GGAL: { symbol: "GGAL", last: 31.9, pctChange: 1.5 } });
     expect(body).toMatchObject({ issue: null, isStored: false, sources: ["data912"] });
   });
 
@@ -85,7 +85,7 @@ describe("GET /api/equity/panel", () => {
     vi.setSystemTime(new Date(OPEN.getTime() + 60_000));
     vi.stubGlobal("fetch", respond({}));
     const stored = await (await get("list=stocks")).json();
-    expect(stored).toMatchObject({ isStored: true, updatedAt: good.updatedAt, adrs: good.adrs });
+    expect(stored).toMatchObject({ isStored: true, updatedAt: good.updatedAt, newYork: good.newYork });
     expect(stored.quotes.GGAL.last).toBe(5605);
   });
 
@@ -101,6 +101,31 @@ describe("GET /api/equity/panel", () => {
     expect(quotes.ALUA).toMatchObject({ volume: 0, pctChange: null });
     expect(read).toHaveBeenLastCalledWith("stock", ["2026-12-24"]);
     vi.doUnmock("@/lib/equity/snapshotStore");
+  });
+
+  it("CEDEARs: Nueva York sale de las dos listas, con el símbolo de allá, y la especie en dólares solo si opera", async () => {
+    const cedears = {
+      arg_cedears: [
+        row("AAPL", { c: 24_000 }), row("AAPLD", { c: 15.6 }), row("AAPLC", { c: 15.5, q_op: 3 }),
+        row("TEN", { c: 90_000 }), row("ADS", { c: 20_000 }), row("ADSC", { c: 11, v: 0 }),
+      ],
+      // TEN y ADS son otras empresas en Nueva York.
+      usa_stocks: [row("AAPL", { c: 272 }), row("TEN", { c: 25 }), row("ADS", { c: 60 })],
+      usa_adrs: [row("TS", { c: 51 })],
+    };
+    vi.stubGlobal("fetch", respond(cedears));
+    const body = await (await get("list=cedears")).json();
+    expect(Object.fromEntries(Object.values<{ symbol: string; last: number }>(body.newYork).map((q) => [q.symbol, q.last]))).toEqual({ AAPL: 272, TS: 51 });
+    expect(body.dollarSpecies).toEqual({ AAPL: { mep: { last: 15.6, bid: 5600, ask: 5610, operations: 50 }, ccl: null } });
+    expect(body.issue).toBeNull();
+  });
+
+  it("CEDEARs: sin los precios de Nueva York siguen los de acá, y se avisa", async () => {
+    vi.stubGlobal("fetch", respond({ arg_cedears: [row("AAPL", { c: 24_000 })], usa_stocks: null, usa_adrs: [row("TS")] }));
+    const body = await (await get("list=cedears")).json();
+    expect(body.quotes.AAPL).toMatchObject({ last: 24_000 });
+    expect(body.newYork).toEqual({});
+    expect(body.issue).toMatch(/Nueva York/);
   });
 
   it("rechaza lo que no entiende", async () => {

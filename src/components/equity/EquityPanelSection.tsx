@@ -16,6 +16,7 @@ import { NORMAL_SESSIONS, THIN_NORMAL_USD, THIN_TRADED_SESSIONS } from "@/engine
 import { EQUITY_CURRENCIES, EQUITY_PERIODS, type EquityCurrency } from "@/engine/equity/periodReturns";
 import { medianOf } from "@/engine/macro/trimmedInflation";
 import { indexPeriodAt, LEADING_INDEX_ID } from "@/lib/equity/catalog";
+import { CEDEAR_RATIOS } from "@/lib/equity/cedears";
 import type { EquityMarket } from "@/lib/equity/useEquityMarket";
 import { formatAxisCompact, formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { NBSP } from "@/lib/macro/formatMacro";
@@ -35,6 +36,7 @@ import {
   TableSkeleton,
   type EquitySession,
 } from "./equityParts";
+import { RatioNotices } from "./RatioNotices";
 
 /** Lo elegido en cada lista. Vive arriba para no perderse al pasar de una sección a otra. */
 export interface PanelFilters {
@@ -87,6 +89,9 @@ const TEXT: Record<EquityList, ListText> = {
     ],
   },
 };
+
+/** La de BYMA trae todos los programas. */
+const ratioList = CEDEAR_RATIOS._metadata.sources[0];
 
 const PERIOD_OPTIONS = COMPACT_PERIODS.map((id) => ({ value: id, label: EQUITY_PERIODS.find((p) => p.id === id)!.label }));
 const fxText = (value: number | null) => (value === null ? null : formatMoney(value, "ARS", false, 2));
@@ -185,9 +190,10 @@ export function EquityPanelSection({
     breadth.unknown > 0 && measured > 0 ? `${breadth.unknown} sin dato` : null,
   ];
 
-  const implied = rows.flatMap((r) => (r.implied ? [r.implied.implied] : []));
-  const adrCcl = implied.length > 0 ? medianOf(implied) : null;
-  const adrGap = fxGapPct(adrCcl, fx.ccl);
+  // Un CEDEAR que casi no opera muestra un precio de hace días: no dice a cuánto está el dólar.
+  const implied = rows.flatMap((r) => (r.implied && (list === "stocks" || !r.isThin) ? [r.implied.implied] : []));
+  const papersCcl = implied.length > 0 ? medianOf(implied) : null;
+  const papersGap = fxGapPct(papersCcl, fx.ccl);
   const bonds = bondCcl.flatMap((b) => (b.ccl === null ? [] : [`${b.ticker} ${formatNumberAR(b.ccl, 2)}`]));
 
   const onSort = (key: EquitySortKey) =>
@@ -235,7 +241,25 @@ export function EquityPanelSection({
             <>Sin la composición vigente del MSCI Merval no se separa el panel líder del general.</>
           ),
         ]
-      : []),
+      : [
+          <>
+            CCL implícito: precio local por los CEDEARs que hacen una acción, dividido por el precio en Nueva York, y su diferencia
+            contra el de los bonos. Los dos cierres no son simultáneos. Los ETFs no lo tienen porque la fuente no trae su precio en
+            Nueva York. La mediana deja afuera a los que operan poco.
+          </>,
+          <>
+            Ratios de la{" "}
+            <a
+              href={ratioList.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
+            >
+              lista de BYMA
+            </a>{" "}
+            del {formatDateAR(ratioList.listISO)}.
+          </>,
+        ]),
   ];
 
   return (
@@ -247,18 +271,16 @@ export function EquityPanelSection({
           value={fxText(fx.mep)}
           hint={fx.ccl !== null && fx.mep !== null ? `Canje ${formatPct(fxGapPct(fx.ccl, fx.mep), 2, true)}` : undefined}
         />
-        {list === "stocks" && (
-          <Stat
-            label="CCL de los ADR, mediana"
-            value={fxText(adrCcl)}
-            hint={adrGap === null ? undefined : `${formatPct(adrGap, 2, true)} contra el de los bonos`}
-          />
-        )}
+        <Stat
+          label={list === "stocks" ? "CCL de los ADR, mediana" : `CCL de ${implied.length} CEDEARs, mediana`}
+          value={fxText(papersCcl)}
+          hint={papersGap === null ? undefined : `${formatPct(papersGap, 2, true)} contra el de los bonos`}
+        />
         <Stat
           label={`Suben y bajan en la rueda, en ${currency === "REAL" ? "términos reales" : currency === "ARS" ? "pesos" : currency}`}
           value={measured > 0 ? <Breadth breadth={breadth} /> : isHistoryPending ? <Pending /> : null}
           hint={breadthHint.filter(Boolean).join(" · ")}
-          className={list === "stocks" ? "max-sm:order-last max-sm:col-span-2 sm:max-lg:col-span-2" : "max-lg:order-last max-lg:col-span-full"}
+          className="max-sm:order-last max-sm:col-span-2 sm:max-lg:col-span-2"
         />
         <Stat
           label="Operado en la rueda"
@@ -286,6 +308,8 @@ export function EquityPanelSection({
       {historyStatus === "error" && (
         <RetryNotice text="No responde la historia de precios: faltan los retornos y lo que opera cada papel en una rueda normal." onRetry={refresh} />
       )}
+
+      {list === "cedears" && <RatioNotices sessionISO={session.iso} />}
 
       <section aria-label={text.caption} className={`${CARD} @container min-w-0`}>
         <div className="flex flex-wrap items-center gap-2 p-3 pb-1.5">
