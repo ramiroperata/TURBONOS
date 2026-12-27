@@ -386,4 +386,38 @@ describe("portfolioLedgerAndRisk", () => {
     // Pago del 9/7 convertido con el MEP de la operación más cercana (1.200), no el de hoy (1.500)
     expect(ledger.collectedCouponsArs).toBeCloseTo(200 * 1200, 0);
   });
+
+  it("returns null USD stress and hedge values when live MEP is missing instead of falling back to 1500", () => {
+    const lecap = makeVal({ ticker: "S31M7", type: "FIXED", price: 100, md: 0.4, tea: 32 });
+    const noMep: LiveFxSnapshot = { ...FX, mep: null, ccl: null };
+    const ledger = computePortfolioLedgerAnalytics({
+      trades: [
+        {
+          id: "a1",
+          date: "2026-10-01",
+          side: "BUY",
+          ticker: "S31M7",
+          species: "ars",
+          nominalVN: 1_500_000,
+          pricePer100: 100,
+          feePct: 0,
+          fxMepAtTrade: 1500,
+        },
+      ],
+      legacyPositions: [],
+      valuations: [lecap],
+      quotes: { S31M7: { ticker: "S31M7", bid: 100, ask: 100, last: 100, mid: 100 } },
+      liveFx: noMep,
+      valuationDateISO: "2026-12-20",
+    });
+    const risk = computePortfolioRiskAnalysis({
+      holdings: ledger.holdings,
+      valuations: [lecap],
+      liveFx: noMep,
+    });
+    expect(risk.stressScenarios.every((s) => s.pnlUsd === null)).toBe(true);
+    expect(risk.hedges.fxExposureUsd).toBeNull();
+    expect(risk.hedges.arsExposureUsdEq).toBeNull();
+    expect(risk.hedges.recommendedDlrContracts).toBeNull();
+  });
 });

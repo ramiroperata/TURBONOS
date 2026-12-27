@@ -91,18 +91,23 @@ export function TradeForm({
   const [amount, setAmount] = useState<number | undefined>(undefined);
   const [feePct, setFeePct] = useState<number | undefined>(undefined);
   const [fxMep, setFxMep] = useState<number | undefined>(undefined);
+  const [fxCcl, setFxCcl] = useState<number | undefined>(undefined);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const tickers = useMemo(() => catalog.map((b) => b.ticker).sort((a, b) => a.localeCompare(b)), [catalog]);
   const isBond = assetClass === "bond";
+  const isCclBond = isBond && species === "ccl";
   const isIncome = side === "INCOME" && !isBond;
   const validDate = ISO_DATE.test(date) && date <= todayISO ? date : null;
   const isPast = validDate !== null && validDate < sessionISO;
-  const { mepAt, isLoading: isMepLoading } = useMepHistory(isPast);
+  const { mepAt, cclAt, isLoading: isMepLoading } = useMepHistory(isPast);
 
   const liveMep = liveFx.mep !== null && liveFx.mep > 0 ? Number(liveFx.mep.toFixed(2)) : null;
   const suggestedMep = validDate === null ? null : isPast ? mepAt(validDate) : liveMep;
   const mep = fxMep ?? suggestedMep;
+  const liveCcl = liveFx.ccl !== null && liveFx.ccl > 0 ? Number(liveFx.ccl.toFixed(2)) : null;
+  const suggestedCcl = validDate === null ? null : isPast ? cclAt(validDate) : liveCcl;
+  const ccl = fxCcl ?? suggestedCcl;
 
   const cleanSymbol = symbol.trim().toUpperCase();
   // El precio de la especie elegida: el de la valuación puede ser el de otra.
@@ -127,12 +132,13 @@ export function TradeForm({
     }
     if (!isIncome && !(price && price > 0)) return "Falta el precio de la operación.";
     if (!(mep && mep > 0)) return "Falta el dólar MEP de ese día: sin eso no se puede medir el resultado en dólares.";
+    if (isCclBond && !(ccl && ccl > 0)) return "Falta el dólar CCL de ese día: hace falta para medir una operación en cable.";
     return null;
   };
 
   const submit = () => {
     const error = problem();
-    if (error || !validDate || !mep) {
+    if (error || !validDate || !mep || (isCclBond && !ccl)) {
       setMessage({ tone: "error", text: error ?? "Revisá los datos." });
       return;
     }
@@ -148,6 +154,7 @@ export function TradeForm({
         pricePer100: price!,
         feePct: fee,
         fxMepAtTrade: mep,
+        ...(isCclBond && ccl ? { fxCclAtTrade: ccl } : {}),
         settlementTerm: term,
       });
     } else {
@@ -291,6 +298,7 @@ export function TradeForm({
               onChange={(e) => {
                 setDate(e.target.value);
                 setFxMep(undefined);
+                setFxCcl(undefined);
               }}
               className={FIELD}
             />
@@ -372,6 +380,32 @@ export function TradeForm({
               ariaLabel="Dólar MEP del día"
             />
           </Field>
+
+          {isCclBond && (
+            <Field
+              id="pf-fx-ccl"
+              label="Dólar CCL del día"
+              hint={
+                fxCcl === undefined && isPast
+                  ? isMepLoading
+                    ? "Buscando el cierre de esa fecha"
+                    : suggestedCcl !== null
+                      ? "Cierre de AL30 y AL30C"
+                      : "Sin dato de esa fecha: cargalo a mano"
+                  : undefined
+              }
+            >
+              <NumericInput
+                id="pf-fx-ccl"
+                value={ccl === null ? undefined : Number(ccl.toFixed(2))}
+                allowEmpty comma thousands
+                min={0}
+                onChange={setFxCcl}
+                className={NUMBER_FIELD}
+                ariaLabel="Dólar CCL del día"
+              />
+            </Field>
+          )}
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">

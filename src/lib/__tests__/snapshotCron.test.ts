@@ -31,6 +31,8 @@ const LETRA = pesos.at(-1)!.ticker;
 
 describe("/api/cron/snapshot", () => {
   let saved: DailyMarketSnapshot | null;
+  let savedCurves: unknown;
+  let curvesKvFail: boolean;
   let cauciones: () => Response;
   /** Respuesta por endpoint; undefined = la normal. */
   let feeds: Partial<Record<"arg_bonds" | "arg_notes" | "arg_corp" | "public-bonds" | "lebacs", () => Response>>;
@@ -38,6 +40,8 @@ describe("/api/cron/snapshot", () => {
 
   beforeEach(() => {
     saved = null;
+    savedCurves = null;
+    curvesKvFail = false;
     feeds = {};
     calls = [];
     cauciones = () => Response.json([caucion(1, 22.5)]);
@@ -60,6 +64,10 @@ describe("/api/cron/snapshot", () => {
         if (url === "https://kv.example") {
           const cmd = JSON.parse(init!.body!) as string[];
           if (cmd[0] === "HSET" && cmd[1] === "turbonos:history:v2") saved = JSON.parse(cmd[3]) as DailyMarketSnapshot;
+          if (cmd[0] === "HSET" && cmd[1] === "turbonos:curves:v1") {
+            if (curvesKvFail) return new Response("", { status: 503 });
+            savedCurves = JSON.parse(cmd[3]);
+          }
           return Response.json({ result: cmd[0] === "HMGET" ? [null] : [] });
         }
         calls.push(url.split("/").at(-1)!);
@@ -150,7 +158,19 @@ describe("/api/cron/snapshot", () => {
       expect(status).toBe(200);
       expect(body.priceSources).toEqual(["DATA912"]);
       expect(body.corporates).toMatchObject({ ok: true, speciesCaptured: 1, yieldsCaptured: 1 });
+      expect(body.curves).toMatchObject({ ok: true, backend: "kv_cron" });
+      expect(savedCurves).not.toBeNull();
       expect([count("arg_bonds"), count("arg_notes"), count("public-bonds")]).toEqual([1, 1, 0]);
+    });
+
+    it("si falla la escritura de curvas igual devuelve 200 y guarda la foto diaria", async () => {
+      curvesKvFail = true;
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const { status, body } = await get();
+      expect(status).toBe(200);
+      expect(saved).not.toBeNull();
+      expect(body.curves.ok).toBe(false);
     });
 
     it("sin ONs guarda igual los soberanos e informa la falla", async () => {

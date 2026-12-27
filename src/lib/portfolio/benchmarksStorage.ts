@@ -51,7 +51,7 @@ export function sanitizeBenchmark(raw: unknown): Benchmark | null {
   return { id: id.trim(), name: name.trim().slice(0, MAX_BENCHMARK_NAME), components: [...byRef.values()], custom: true };
 }
 
-function sanitizeSaved(raw: unknown): SavedBenchmarks {
+export function sanitizeSavedBenchmarks(raw: unknown): SavedBenchmarks {
   const saved = isRecord(raw) ? raw : {};
   const custom: Benchmark[] = [];
   for (const item of Array.isArray(saved.custom) ? saved.custom : []) {
@@ -65,16 +65,16 @@ function sanitizeSaved(raw: unknown): SavedBenchmarks {
 export const readRawBenchmarks = (): string | null => readRawKey(BENCHMARKS_KEY);
 
 export function parseBenchmarks(raw: string | null): SavedBenchmarks {
-  if (!raw) return sanitizeSaved(null);
+  if (!raw) return sanitizeSavedBenchmarks(null);
   try {
-    return sanitizeSaved(JSON.parse(raw));
+    return sanitizeSavedBenchmarks(JSON.parse(raw));
   } catch {
-    return sanitizeSaved(null);
+    return sanitizeSavedBenchmarks(null);
   }
 }
 
-export function saveBenchmarks(saved: SavedBenchmarks): void {
-  const clean = sanitizeSaved(saved);
+export function saveBenchmarks(saved: SavedBenchmarks): boolean {
+  const clean = sanitizeSavedBenchmarks(saved);
   const isDefault = clean.custom.length === 0 && clean.selectedId === DEFAULT_BENCHMARK_ID;
-  writeKey(BENCHMARKS_KEY, isDefault ? null : JSON.stringify(clean));
+  return writeKey(BENCHMARKS_KEY, isDefault ? null : JSON.stringify(clean));
 }

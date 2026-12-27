@@ -5,11 +5,13 @@
 import { historicalSettlementDate } from "@/engine/bondTrack";
 import { cerReferenceDate } from "@/engine/cerProjection";
 import { computeFlowRecordDates } from "@/engine/couponCutEngine";
+import { normalTurnover } from "@/engine/equity/liquidity";
 import { adjustFollowingBusinessDay, isArgTradingDay } from "@/lib/calendarAR";
 import { DATA912_TICKER } from "@/lib/data912History";
 import { corporateActionsOf } from "@/lib/equity/catalog";
 import { bondFlowsSince, flowAmount, isCorporate, paysInDollars, type PayingBond } from "@/lib/pastBondFlows";
 import { contractualUsdFlows } from "@/lib/sovereignUsdTerms";
+import type { NormalTurnover } from "@/types/equity";
 import type { Ccy, FeedKey, FeedKind, FxRoute, HistoryPayment, LastTrade, PortfolioHistoryResponse, PriceAdjustment } from "@/types/portfolio";
 import type { DailySeriesPoint } from "@/types/turbonos";
 
@@ -230,6 +232,7 @@ export interface SeriesHistory {
   payments: HistoryPayment[];
   adjustments: PriceAdjustment[];
   lastTrade?: LastTrade;
+  turnoverArs?: ReadonlyMap<string, number>;
 }
 
 export interface HistoryPayloadInput {
@@ -238,6 +241,8 @@ export interface HistoryPayloadInput {
   histories: Partial<Record<string, SeriesHistory>>;
   /** Cierres de AL30 en pesos: marcan qué días hubo rueda. */
   axis: ReadonlyArray<{ date: string }>;
+  /** Rueda actual o última abierta, para excluirla de la mediana de 20 ruedas previas. */
+  latestSessionISO?: string;
   fx: ReadonlyArray<{ date: string; mep: number | null; ccl: number | null }>;
   official: readonly DailySeriesPoint[];
   cer: readonly DailySeriesPoint[];
@@ -265,6 +270,10 @@ export function buildHistoryPayload(input: HistoryPayloadInput): PortfolioHistor
   const { histories, updatedAt } = input;
   const keys = [...new Set(input.keys)];
   const dates = sessionDates(input);
+  const previousSessions = input.axis
+    .map((p) => p.date)
+    .filter((d) => isArgTradingDay(d) && (input.latestSessionISO ? d < input.latestSessionISO : true))
+    .sort();
   const align = (points: ReadonlyArray<{ date: string; value: number | null }>, digits = 2) => {
     const byDate = new Map(points.map((p) => [p.date, p.value]));
     return dates.map((d) => round(byDate.get(d), digits));
@@ -275,6 +284,7 @@ export function buildHistoryPayload(input: HistoryPayloadInput): PortfolioHistor
   const payments: PortfolioHistoryResponse["payments"] = {};
   const adjustments: PriceAdjustment[] = [];
   const lastTrades: PortfolioHistoryResponse["lastTrades"] = {};
+  const normalTurnoverMap: Record<string, NormalTurnover> = {};
   const missing: string[] = [];
   for (const key of keys) {
     const history = histories[key];
@@ -290,6 +300,10 @@ export function buildHistoryPayload(input: HistoryPayloadInput): PortfolioHistor
     currency[key] = history.currency;
     payments[key] = history.payments.filter((p) => p.date > dates[0]);
     if (history.lastTrade) lastTrades[key] = history.lastTrade;
+    if (history.turnoverArs) {
+      const normal = normalTurnover(history.turnoverArs, previousSessions);
+      if (normal) normalTurnoverMap[key] = { ...normal, medianArs: Math.round(normal.medianArs) };
+    }
   }
 
   const fxOf = (route: "mep" | "ccl") => align(input.fx.map((p) => ({ date: p.date, value: p[route] })));
@@ -302,6 +316,7 @@ export function buildHistoryPayload(input: HistoryPayloadInput): PortfolioHistor
     payments,
     adjustments,
     lastTrades,
+    normalTurnover: normalTurnoverMap,
     missing,
     fx,
     cer: align(input.cer, 4),

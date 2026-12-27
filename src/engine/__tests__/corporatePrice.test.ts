@@ -5,7 +5,7 @@ import { buildCalculatorContext, computeCalculatorSnapshot } from "@/engine/bond
 import { corporatePrice, pricedCorporateSpecies, withCorporatePrices } from "@/engine/corporatePrice";
 import { createGlobalFromRem, valuateCatalog } from "@/engine/dcfEngine";
 import { computeCorporateBondsRows } from "@/engine/ecosystemEngine";
-import { computePortfolioAnalytics } from "@/engine/portfolioEngine";
+import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
 import { corporateBondsWithSchedule } from "@/lib/corporateBonds";
 import { computeQuoteMid } from "@/lib/quoteMid";
 import type { CorporateBondItem, LiveFxSnapshot, MarketQuote, PortfolioPosition, RemDefaults, UsdPriceBasis } from "@/types/turbonos";
@@ -77,7 +77,7 @@ describe("un solo precio en toda la app", () => {
       nominalVN: 10_000, usdYieldConvention: "tea", arsYieldMetric: "tna",
     });
     const position: PortfolioPosition = { id: "1", ticker: "YMCXO", species: "mep", nominalVN: 1_000 };
-    const [holding] = computePortfolioAnalytics({ positions: [position], valuations, quotes, liveFx, valuationDateISO: TODAY }).holdings;
+    const [holding] = computePortfolioLedgerAnalytics({ trades: [], legacyPositions: [position], valuations, quotes, liveFx, valuationDateISO: TODAY }).holdings;
 
     expect(row.price).toBe(expected);
     expect(valuation.marketPrice).toBe(expected);
@@ -124,7 +124,7 @@ describe("MEP y cable no se mezclan", () => {
     const value = (species: PortfolioPosition["species"], quotes: Record<string, MarketQuote>, basis: UsdPriceBasis) => {
       const { valuations } = market(quotes, basis);
       const position: PortfolioPosition = { id: "1", ticker: "PLC2O", species, nominalVN: 100 };
-      return computePortfolioAnalytics({ positions: [position], valuations, quotes, liveFx, valuationDateISO: TODAY }).holdings[0];
+      return computePortfolioLedgerAnalytics({ trades: [], legacyPositions: [position], valuations, quotes, liveFx, valuationDateISO: TODAY }).holdings[0];
     };
     const onlyMep = byTicker(quote("PLC2D", null, null, 106));
     const onlyCable = byTicker(quote("PLC2C", null, null, 100));

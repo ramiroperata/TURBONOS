@@ -274,6 +274,7 @@ export interface ImportContext {
   trades: PortfolioTrade[];
   assets: PortfolioAssets;
   fxMepAt: (dateISO: string) => number | null;
+  fxCclAt?: (dateISO: string) => number | null;
   todayISO: string;
   /** Splits conocidos de lo que ya está en la cartera: la cantidad comprada antes no es la de hoy. */
   splits?: readonly PriceAdjustment[];
@@ -958,7 +959,12 @@ function assignSaleSpecies(saved: PortfolioTrade[], incoming: PortfolioTrade[]):
         pending -= taken;
         const wasPesos = trade.species === "ars";
         const isPesos = species === "ars";
-        const factor = wasPesos === isPesos ? 1 : isPesos ? trade.fxMepAtTrade : 1 / trade.fxMepAtTrade;
+        const fxCross =
+          trade.species === "ccl" || species === "ccl"
+            ? (trade.fxCclAtTrade ?? trade.fxMepAtTrade)
+            : trade.fxMepAtTrade;
+        if (wasPesos !== isPesos && !(fxCross !== null && fxCross > 0)) continue;
+        const factor = wasPesos === isPesos ? 1 : isPesos ? fxCross! : 1 / fxCross!;
         parts.push({
           ...trade,
           id: parts.length === 0 ? trade.id : `${trade.id}${PART}${species}`,
@@ -967,7 +973,9 @@ function assignSaleSpecies(saved: PortfolioTrade[], incoming: PortfolioTrade[]):
           pricePer100: trade.pricePer100 * factor,
           ...(species === trade.species
             ? {}
-            : { notes: `Vendido a ${formatMoney(trade.pricePer100, wasPesos ? "ARS" : "USD")} cada 100, llevado al MEP del día` }),
+            : {
+                notes: `Vendido a ${formatMoney(trade.pricePer100, wasPesos ? "ARS" : "USD")} cada 100, llevado al ${trade.species === "ccl" || species === "ccl" ? "CCL" : "MEP"} del día`,
+              }),
         });
       }
       if (parts.length === 0) parts = [trade];
@@ -1111,6 +1119,15 @@ function buildMovements(setup: Setup): ImportPreview {
       const isPesoBond = !usdBonds.has(ref.ticker);
       const settled = parseDate(read.text("settlementDate"));
       const converted = isPesoBond && row.currency === "USD";
+      const species = isPesoBond ? "ars" : p.species;
+      let fxCcl: number | null = null;
+      if (species === "ccl") {
+        fxCcl = context.fxCclAt?.(date) ?? null;
+        if (fxCcl === null || !(fxCcl > 0)) {
+          fail("Sin dólar CCL de esa fecha: no se puede medir en cable");
+          continue;
+        }
+      }
       drafts.push({
         ...base,
         bond: {
@@ -1118,11 +1135,12 @@ function buildMovements(setup: Setup): ImportPreview {
           date,
           side: kind,
           ticker: ref.ticker,
-          species: isPesoBond ? "ars" : p.species,
+          species,
           nominalVN: quantity,
           pricePer100: row.price! * (converted ? fx : 1),
           feePct: (fees / gross) * 100,
           fxMepAtTrade: fx,
+          ...(fxCcl !== null ? { fxCclAtTrade: fxCcl } : {}),
           ...(converted ? { notes: `Operado a ${formatMoney(row.price, "USD")} cada 100, llevado al MEP del día` } : {}),
           ...(settled && settled >= date ? { settlementDate: settled } : {}),
         },

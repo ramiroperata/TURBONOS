@@ -174,7 +174,7 @@ export const tagHoldings = (holdings: readonly BookHolding[], ref: AllocationRef
 export interface AllocationBar {
   label: string;
   valueArs: number;
-  valueUsd: number;
+  valueUsd: number | null;
   weightPct: number;
   /** De mayor a menor. */
   members: BookHolding[];
@@ -187,10 +187,11 @@ export function allocationBars(rows: readonly TaggedHolding[], cut: AllocationCu
   for (const { holding, tags } of rows) groups.set(tags[cut], [...(groups.get(tags[cut]) ?? []), holding]);
   const bars = [...groups].map(([label, members]): AllocationBar => {
     const valueArs = members.reduce((s, h) => s + h.valueArs, 0);
+    const hasAllUsd = members.every((h) => h.valueUsd !== null);
     return {
       label,
       valueArs,
-      valueUsd: members.reduce((s, h) => s + h.valueUsd, 0),
+      valueUsd: hasAllUsd ? members.reduce((s, h) => s + (h.valueUsd ?? 0), 0) : null,
       weightPct: total > 0 ? (valueArs / total) * 100 : 0,
       members: [...members].sort((a, b) => b.valueArs - a.valueArs),
     };

@@ -154,9 +154,12 @@ export function buildRiskSample(
   };
 }
 
-/** Un valor en pesos de hoy, en la moneda elegida. */
-export const inCurrency = (valueArs: number, currency: RiskCurrency, book: PortfolioBook): number =>
-  currency === "ARS" ? valueArs : valueArs / (currency === "MEP" ? book.fx.mep : book.fx.ccl);
+/** Un valor en pesos de hoy, en la moneda elegida. null si falta el tipo de cambio. */
+export const inCurrency = (valueArs: number, currency: RiskCurrency, book: PortfolioBook): number | null => {
+  if (currency === "ARS") return valueArs;
+  const fx = currency === "MEP" ? book.fx.mep : book.fx.ccl;
+  return fx !== null && fx > 0 ? valueArs / fx : null;
+};
 
 const annualize = (daily: number | null) => (daily === null ? null : daily * Math.sqrt(SESSIONS_PER_YEAR) * 100);
 

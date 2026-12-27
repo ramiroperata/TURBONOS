@@ -2,6 +2,7 @@
  * Liquidez, en dos preguntas distintas: qué parte de la cartera es plata disponible, y cuánto se
  * tardaría en vender cada tenencia sin mover el precio.
  */
+import type { NormalTurnover } from "@/types/equity";
 import type { BookHolding } from "@/types/portfolio";
 
 export type AvailabilityId = "today" | "nextDay" | "fund" | "none";
@@ -9,7 +10,7 @@ export type AvailabilityId = "today" | "nextDay" | "fund" | "none";
 export interface AvailabilityBucket {
   id: AvailabilityId;
   valueArs: number;
-  valueUsd: number;
+  valueUsd: number | null;
   weightPct: number;
   members: BookHolding[];
 }
@@ -24,7 +25,7 @@ function availabilityOf(h: BookHolding, moneyMarketFunds: ReadonlySet<string>): 
 
 /**
  * Hoy: efectivo y fondos de mercado de dinero. A 24 hs: lo que cotiza en rueda. Fondos: los que no
- * informan rescate en el día. Sin mercado: lo que se valúa con un precio guardado o teórico.
+ * informan rescate en el día. Sin mercado: lo que se valúa con un precio guardado o no tiene precio.
  */
 export function availability(holdings: readonly BookHolding[], moneyMarketFunds: ReadonlySet<string> = new Set()): AvailabilityBucket[] {
   const valued = holdings.filter((h) => h.valueArs > 0);
@@ -33,7 +34,16 @@ export function availability(holdings: readonly BookHolding[], moneyMarketFunds:
     const members = valued.filter((h) => availabilityOf(h, moneyMarketFunds) === id);
     if (members.length === 0) return [];
     const valueArs = members.reduce((s, h) => s + h.valueArs, 0);
-    return [{ id, valueArs, valueUsd: members.reduce((s, h) => s + h.valueUsd, 0), weightPct: total > 0 ? (valueArs / total) * 100 : 0, members }];
+    const hasAllUsd = members.every((h) => h.valueUsd !== null);
+    return [
+      {
+        id,
+        valueArs,
+        valueUsd: hasAllUsd ? members.reduce((s, h) => s + (h.valueUsd ?? 0), 0) : null,
+        weightPct: total > 0 ? (valueArs / total) * 100 : 0,
+        members,
+      },
+    ];
   });
 }
 
@@ -46,22 +56,51 @@ export interface ExitRow {
   symbol: string;
   familyLabel: string;
   valueArs: number;
-  /** Operado en la última rueda. null: no operó o no hay dato. */
+  /** Operado de referencia (mediana 20 ruedas o última rueda). null: no operó o no hay dato. */
   tradedArs: number | null;
+  /** `20r`: mediana de hasta 20 ruedas; `1r`: última rueda; `null`: sin volumen. */
+  volumeBasis: "20r" | "1r" | null;
+  /** Cantidad de ruedas incluidas en el cálculo del volumen de referencia. */
+  volumeSessions: number | null;
   /** Ruedas para vender todo. null sin volumen. */
   sessions: number | null;
 }
 
 /** De la que más tarda a la que menos, con las que no tienen volumen arriba: son las que hay que mirar. */
-export function exitRows(holdings: readonly BookHolding[], sharePct: number): ExitRow[] {
+export function exitRows(
+  holdings: readonly BookHolding[],
+  sharePct: number,
+  normalByKey?: Readonly<Record<string, NormalTurnover>>
+): ExitRow[] {
   const merged = new Map<string, ExitRow>();
   for (const h of holdings) {
     if (h.holdingClass === "cash" || h.holdingClass === "fci" || !(h.valueArs > 0)) continue;
     const key = `${h.holdingClass}:${h.symbol}`;
-    const row = merged.get(key) ?? { key, symbol: h.symbol, familyLabel: h.familyLabel, valueArs: 0, tradedArs: null, sessions: null };
+    const row = merged.get(key) ?? {
+      key,
+      symbol: h.symbol,
+      familyLabel: h.familyLabel,
+      valueArs: 0,
+      tradedArs: null,
+      volumeBasis: null,
+      volumeSessions: null,
+      sessions: null,
+    };
     row.valueArs += h.valueArs;
-    // El volumen ya junta todas las especies: no se suma.
-    row.tradedArs ??= h.tradedArs !== null && h.tradedArs > 0 ? h.tradedArs : null;
+    const normal = h.feedKey ? normalByKey?.[h.feedKey] : undefined;
+    if (normal && normal.medianArs > 0) {
+      // La mediana de 20 ruedas prevalece sobre el dato puntual de 1 rueda.
+      if (row.volumeBasis !== "20r") {
+        row.tradedArs = normal.medianArs;
+        row.volumeBasis = "20r";
+        row.volumeSessions = normal.sessions;
+      }
+    } else if (row.volumeBasis === null && h.tradedArs !== null && h.tradedArs > 0) {
+      // El volumen ya junta todas las especies: no se suma.
+      row.tradedArs = h.tradedArs;
+      row.volumeBasis = "1r";
+      row.volumeSessions = 1;
+    }
     merged.set(key, row);
   }
   return [...merged.values()]

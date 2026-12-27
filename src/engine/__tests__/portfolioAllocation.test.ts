@@ -239,6 +239,25 @@ describe("liquidez", () => {
   it("sin volumen en nada no inventa un porcentaje", () => {
     expect(exitSummary(exitRows([holding("stock", "POLL", 50)], 20)).inOneSessionPct).toBeNull();
   });
+
+  it("prioriza mediana de 20 ruedas sobre la última rueda y cae a 1r si falta o es 0", () => {
+    const rows = exitRows(
+      [
+        holding("stock", "GGAL", 100, { key: "g", feedKey: "stocks:GGAL", tradedArs: 500 }),
+        holding("cedear", "AAPL", 200, { key: "a", feedKey: "cedears:AAPL", tradedArs: 1000 }),
+        holding("bond", "AL30", 100, { key: "b", feedKey: "bonds:AL30D", tradedArs: 2000 }),
+      ],
+      20,
+      {
+        "stocks:GGAL": { medianArs: 2500, sessions: 20, traded: 19 },
+        "cedears:AAPL": { medianArs: 0, sessions: 20, traded: 0 },
+      }
+    );
+    const bySym = Object.fromEntries(rows.map((r) => [r.symbol, r]));
+    expect(bySym.GGAL).toMatchObject({ tradedArs: 2500, volumeBasis: "20r", volumeSessions: 20, sessions: 0.2 });
+    expect(bySym.AAPL).toMatchObject({ tradedArs: 1000, volumeBasis: "1r", volumeSessions: 1, sessions: 1 });
+    expect(bySym.AL30).toMatchObject({ tradedArs: 2000, volumeBasis: "1r", volumeSessions: 1, sessions: 0.25 });
+  });
 });
 
 describe("datos de acciones y CEDEARs", () => {

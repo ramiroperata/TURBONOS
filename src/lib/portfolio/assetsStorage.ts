@@ -94,13 +94,13 @@ export function parsePortfolioAssets(raw: string | null): PortfolioAssets {
   }
 }
 
-export function savePortfolioAssets(assets: PortfolioAssets): void {
+export function savePortfolioAssets(assets: PortfolioAssets): boolean {
   const clean = sanitizePortfolioAssets(assets);
   const isEmpty = clean.positions.length + clean.trades.length + clean.incomes.length === 0;
-  writeKey(ASSETS_KEY, isEmpty ? null : JSON.stringify(clean));
+  return writeKey(ASSETS_KEY, isEmpty ? null : JSON.stringify(clean));
 }
 
 /** Lee lo guardado, aplica el cambio y lo vuelve a guardar. */
-export function updatePortfolioAssets(change: (current: PortfolioAssets) => PortfolioAssets): void {
-  savePortfolioAssets(change(parsePortfolioAssets(readRawPortfolioAssets())));
+export function updatePortfolioAssets(change: (current: PortfolioAssets) => PortfolioAssets): boolean {
+  return savePortfolioAssets(change(parsePortfolioAssets(readRawPortfolioAssets())));
 }

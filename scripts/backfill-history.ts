@@ -20,6 +20,7 @@ import {
   getHistoryBackend,
   planSnapshotUpserts,
   readCorporateSnapshotDates,
+  readCurveSnapshotDates,
   readStoredSnapshots,
   upsertDailySnapshotsBatch,
   writeCorporateSnapshots,
@@ -111,6 +112,13 @@ async function runStatus(): Promise<number> {
     console.log(`Ruedas con ONs guardadas: ${corporate.length}${range}`);
   } catch (err) {
     console.warn(`aviso: no se pudieron leer las ONs guardadas (${err instanceof Error ? err.message : String(err)}).`);
+  }
+  try {
+    const curves = await readCurveSnapshotDates();
+    const range = curves.length > 0 ? ` (${curves[0]} → ${curves[curves.length - 1]})` : "";
+    console.log(`Ruedas con curvas guardadas: ${curves.length}${range}`);
+  } catch (err) {
+    console.warn(`aviso: no se pudieron leer las curvas guardadas (${err instanceof Error ? err.message : String(err)}).`);
   }
   const c = summarizeHistoryCoverage(stored.snapshots);
   console.log(`Snapshots guardados: ${c.count}`);

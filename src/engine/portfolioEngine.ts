@@ -17,9 +17,7 @@ import type {
   PendingIndexCashflow,
   LiveFxSnapshot,
   MarketQuote,
-  PortfolioAnalytics,
   PortfolioCashflowItem,
-  PortfolioHoldingValuation,
   PortfolioLedgerAnalytics,
   PortfolioLedgerHolding,
   PortfolioLotResult,
@@ -59,22 +57,28 @@ function resolveCorporateQuote(
   bond: BondValuation["bond"],
   species: PortfolioPosition["species"],
   quotes: Record<string, MarketQuote>,
-  fxMep: number,
-  fxCcl: number
+  fxMep: number | null,
+  fxCcl: number | null
 ): { pricePer100: number | null; currency: "ARS" | "USD" } {
   const legs = {
     mep: { ticker: corporateSpeciesTicker(bond, "mep"), toArs: fxMep },
     ccl: { ticker: corporateSpeciesTicker(bond, "ccl"), toArs: fxCcl },
-    ars: { ticker: bond.ticker, toArs: 1 },
+    ars: { ticker: bond.ticker, toArs: 1 as number | null },
   };
   for (const key of [species, "mep", "ccl", "ars"] as const) {
     const { ticker, toArs } = legs[key];
     const { price } = corporatePrice(ticker ? quotes[ticker] : null);
     if (price !== null) {
-      return {
-        pricePer100: key === species ? price : (price * toArs) / legs[species].toArs,
-        currency: species === "ars" ? "ARS" : "USD",
-      };
+      if (key === species) {
+        return { pricePer100: price, currency: species === "ars" ? "ARS" : "USD" };
+      }
+      const targetToArs = legs[species].toArs;
+      if (toArs !== null && targetToArs !== null && targetToArs > 0) {
+        return {
+          pricePer100: (price * toArs) / targetToArs,
+          currency: species === "ars" ? "ARS" : "USD",
+        };
+      }
     }
   }
   return { pricePer100: null, currency: species === "ars" ? "ARS" : "USD" };
@@ -84,8 +88,8 @@ function resolveSpeciesQuote(
   val: BondValuation,
   species: PortfolioPosition["species"],
   quotes: Record<string, MarketQuote>,
-  fxMep: number,
-  fxCcl: number
+  fxMep: number | null,
+  fxCcl: number | null
 ): { pricePer100: number | null; currency: "ARS" | "USD" } {
   if (val.bond.subType === CORPORATE_SUBTYPE) return resolveCorporateQuote(val.bond, species, quotes, fxMep, fxCcl);
   const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
@@ -107,7 +111,9 @@ function resolveSpeciesQuote(
   const fallbackPx =
     val.marketPrice !== null
       ? isUsdBond
-        ? val.marketPrice * fxMep
+        ? fxMep !== null
+          ? val.marketPrice * fxMep
+          : null
         : val.marketPrice
       : null;
   return { pricePer100: fallbackPx, currency: "ARS" };
@@ -119,219 +125,8 @@ export function familyInfo(type: BondType, subType?: string): { label: string; c
   return FAMILY_META[type] ?? { label: type, color: "#64748B" };
 }
 
-export function computePortfolioAnalytics(params: {
-  positions: PortfolioPosition[];
-  valuations: BondValuation[];
-  quotes: Record<string, MarketQuote>;
-  liveFx: LiveFxSnapshot;
-  valuationDateISO: string;
-}): PortfolioAnalytics {
-  const { positions, valuations, quotes, liveFx, valuationDateISO } = params;
-  const valByTicker = new Map(valuations.map((v) => [v.bond.ticker, v]));
-  const fxMep = liveFx.mep ?? 1500;
-  const fxCcl = liveFx.ccl ?? fxMep;
-  const cutoff12m = format(addDays(parseISO(`${valuationDateISO}T12:00:00`), 365), "yyyy-MM-dd");
-
-  const prelimHoldings: PortfolioHoldingValuation[] = [];
-  const familyTotals = new Map<string, { label: string; color: string; valueArs: number }>();
-  let arsTotal = 0;
-  let usdInArsTotal = 0;
-  let totalCostArs = 0;
-  let hasAnyCost = false;
-  let totalDv01Ars = 0;
-  let totalDv01Usd = 0;
-  let weightedMdNum = 0;
-  let weightedMdDen = 0;
-  let weightedArsYieldNum = 0;
-  let weightedArsYieldDen = 0;
-  let weightedUsdYieldNum = 0;
-  let weightedUsdYieldDen = 0;
-  const cashflowMap = new Map<string, PortfolioCashflowItem>();
-  let next12mArs = 0;
-  let next12mUsd = 0;
-
-  for (const position of positions) {
-    const val = valByTicker.get(position.ticker);
-    if (!val) continue;
-
-    const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
-    const { pricePer100, currency } = resolveSpeciesQuote(
-      val,
-      position.species,
-      quotes,
-      fxMep,
-      fxCcl
-    );
-    const pvFallback =
-      isUsdBond && currency === "ARS" ? val.presentValue * fxMep : val.presentValue;
-    const px = pricePer100 ?? pvFallback;
-    const marketValueNative = (position.nominalVN / 100) * px;
-    const fxToArs =
-      currency === "USD" ? (position.species === "ccl" ? fxCcl : fxMep) : 1;
-    const marketValueArs = marketValueNative * fxToArs;
-    const marketValueUsd = fxMep > 0 ? marketValueArs / fxMep : 0;
-
-    let costValueArs: number | null = null;
-    let unrealizedPnlArs: number | null = null;
-    let unrealizedPnlPct: number | null = null;
-    if (position.avgCostPrice !== undefined && position.avgCostPrice > 0) {
-      costValueArs = (position.nominalVN / 100) * position.avgCostPrice * fxToArs;
-      unrealizedPnlArs = marketValueArs - costValueArs;
-      unrealizedPnlPct = costValueArs > 0 ? (unrealizedPnlArs / costValueArs) * 100 : null;
-      totalCostArs += costValueArs;
-      hasAnyCost = true;
-    }
-
-    const rated = atPutHorizon(val);
-    const md = rated.modifiedDuration;
-    const dv01Native = rated.dv01 !== null ? (position.nominalVN / 100) * rated.dv01 : 0;
-    const dv01Usd = isUsdBond ? dv01Native : fxMep > 0 ? dv01Native / fxMep : 0;
-    const dv01Ars = isUsdBond ? dv01Native * fxMep : dv01Native;
-    totalDv01Ars += dv01Ars;
-    totalDv01Usd += dv01Usd;
-
-    if (md !== null && marketValueArs > 0) {
-      weightedMdNum += md * marketValueArs;
-      weightedMdDen += marketValueArs;
-    }
-
-    const native = nativeYieldFor(rated);
-    if (isUsdBond && rated.impliedTEA !== null && marketValueArs > 0) {
-      weightedUsdYieldNum += rated.impliedTEA * marketValueArs;
-      weightedUsdYieldDen += marketValueArs;
-    } else if (!isUsdBond && rated.impliedTEA !== null && marketValueArs > 0) {
-      weightedArsYieldNum += rated.impliedTEA * marketValueArs;
-      weightedArsYieldDen += marketValueArs;
-    }
-
-    const fam = familyInfo(val.bond.type, val.bond.subType);
-    const prevFam = familyTotals.get(fam.label) ?? {
-      label: fam.label,
-      color: fam.color,
-      valueArs: 0,
-    };
-    prevFam.valueArs += marketValueArs;
-    familyTotals.set(fam.label, prevFam);
-
-    if (val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL") {
-      usdInArsTotal += marketValueArs;
-    } else {
-      arsTotal += marketValueArs;
-    }
-
-    const scale = position.nominalVN / 100;
-    const flowCurrency: "ARS" | "USD" =
-      val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL" ? "USD" : "ARS";
-    // Flujos ex-cupón con pago pendiente: la tenencia actual los cobra (no están en el VP).
-    for (const flow of [...val.projectedFlows, ...(val.exCouponFlows ?? [])]) {
-      const date = flow.paymentDate ?? flow.date;
-      const couponAmount = flow.nominalCoupon * scale;
-      const principalAmount = flow.nominalPrincipal * scale;
-      const totalAmount = flow.nominalAmount * scale;
-      const key = `${date}|${val.bond.ticker}|${flowCurrency}`;
-      const existing = cashflowMap.get(key);
-      if (existing) {
-        existing.couponAmount += couponAmount;
-        existing.principalAmount += principalAmount;
-        existing.totalAmount += totalAmount;
-      } else {
-        cashflowMap.set(key, {
-          date,
-          ticker: val.bond.ticker,
-          currency: flowCurrency,
-          couponAmount,
-          principalAmount,
-          totalAmount,
-        });
-      }
-      if (date <= cutoff12m) {
-        if (flowCurrency === "USD") next12mUsd += totalAmount;
-        else next12mArs += totalAmount;
-      }
-    }
-
-    prelimHoldings.push({
-      position,
-      bondName: val.bond.name,
-      familyLabel: fam.label,
-      currency,
-      pricePer100: pricePer100 ?? null,
-      marketValueArs,
-      marketValueUsd,
-      costValueArs,
-      unrealizedPnlArs,
-      unrealizedPnlPct,
-      weightPct: 0,
-      modifiedDuration: md,
-      dv01Ars,
-      dv01Usd,
-      nativeYieldPct: native.value,
-      nativeYieldLabel: native.label,
-    });
-  }
-
-  const totalValueArs = prelimHoldings.reduce((sum, h) => sum + h.marketValueArs, 0);
-  const totalValueUsd = fxMep > 0 ? totalValueArs / fxMep : 0;
-  const holdings = prelimHoldings
-    .map((h) => ({
-      ...h,
-      weightPct: totalValueArs > 0 ? (h.marketValueArs / totalValueArs) * 100 : 0,
-    }))
-    .sort((a, b) => b.marketValueArs - a.marketValueArs);
-
-  const allocationByFamily = Array.from(familyTotals.values())
-    .map((f) => ({
-      ...f,
-      sharePct: totalValueArs > 0 ? (f.valueArs / totalValueArs) * 100 : 0,
-    }))
-    .sort((a, b) => b.valueArs - a.valueArs);
-
-  const allocationByCurrency = [
-    {
-      label: "Pesos / CER / DL",
-      valueArs: arsTotal,
-      sharePct: totalValueArs > 0 ? (arsTotal / totalValueArs) * 100 : 0,
-    },
-    {
-      label: "Hard Dollar / BOPREAL",
-      valueArs: usdInArsTotal,
-      sharePct: totalValueArs > 0 ? (usdInArsTotal / totalValueArs) * 100 : 0,
-    },
-  ].filter((c) => c.valueArs > 0);
-
-  const upcomingCashflows = Array.from(cashflowMap.values()).sort(
-    (a, b) => a.date.localeCompare(b.date) || a.ticker.localeCompare(b.ticker)
-  );
-
-  const totalPnlArs = hasAnyCost
-    ? holdings.reduce((sum, h) => sum + (h.unrealizedPnlArs ?? 0), 0)
-    : null;
-  const totalPnlPct =
-    hasAnyCost && totalCostArs > 0 && totalPnlArs !== null
-      ? (totalPnlArs / totalCostArs) * 100
-      : null;
-
-  return {
-    holdings,
-    totalValueArs,
-    totalValueUsd,
-    totalCostArs: hasAnyCost ? totalCostArs : null,
-    totalPnlArs,
-    totalPnlPct,
-    weightedModDuration: weightedMdDen > 0 ? weightedMdNum / weightedMdDen : null,
-    weightedTirArsPct:
-      weightedArsYieldDen > 0 ? weightedArsYieldNum / weightedArsYieldDen : null,
-    weightedTirUsdPct:
-      weightedUsdYieldDen > 0 ? weightedUsdYieldNum / weightedUsdYieldDen : null,
-    totalDv01Ars,
-    totalDv01Usd,
-    allocationByFamily,
-    allocationByCurrency,
-    upcomingCashflows,
-    next12mArs,
-    next12mUsd,
-  };
-}
+const positiveOrNull = (v: number | null | undefined): number | null =>
+  typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
 
 /**
  * Libro liviano de operaciones con PPP (precio promedio ponderado),
@@ -350,12 +145,14 @@ export function computePortfolioLedgerAnalytics(params: {
   indexHistory?: IndexHistory;
   /** MEP de cierre de una fecha, para pasar un cobro a la otra moneda. null: no hay dato. */
   mepAt?: (dateISO: string) => number | null;
+  /** CCL de cierre de una fecha, para operaciones o cobros en especie cable. null: no hay dato. */
+  cclAt?: (dateISO: string) => number | null;
 }): PortfolioLedgerAnalytics {
   const { trades, legacyPositions, valuations, quotes, liveFx, valuationDateISO } = params;
   const indexHistory: IndexHistory = params.indexHistory ?? {};
   const valByTicker = new Map(valuations.map((v) => [v.bond.ticker, v]));
-  const fxMepNow = liveFx.mep ?? 1500;
-  const fxCclNow = liveFx.ccl ?? fxMepNow;
+  const fxMepNow = positiveOrNull(liveFx.mep);
+  const fxCclNow = positiveOrNull(liveFx.ccl);
   const cutoff12m = format(addDays(parseISO(`${valuationDateISO}T12:00:00`), 365), "yyyy-MM-dd");
 
   interface LotState {
@@ -363,8 +160,12 @@ export function computePortfolioLedgerAnalytics(params: {
     species: PortfolioTrade["species"];
     currency: "ARS" | "USD";
     openVN: number;
+    openCostNative: number;
     openCostArs: number;
     openCostUsd: number;
+    hasNativeCost: boolean;
+    hasArsCost: boolean;
+    hasUsdCost: boolean;
     firstBuyDate: string | null;
     isFromTrades: boolean;
     id: string;
@@ -390,6 +191,7 @@ export function computePortfolioLedgerAnalytics(params: {
   let investedArs = 0;
   let investedUsd = 0;
   const oversoldTrades: Array<{ date: string; ticker: string; excessVN: number }> = [];
+  const missingFxTrades: PortfolioLedgerAnalytics["missingFxTrades"] = [];
   let totalFeesArs = 0;
   let totalFeesUsd = 0;
 
@@ -401,22 +203,36 @@ export function computePortfolioLedgerAnalytics(params: {
   let collectedAmortArs = 0;
   let collectedAmortUsd = 0;
 
-  // Sin el MEP de la fecha de pago se aproxima con el de la operación más cercana en el
-  // tiempo (fallback: MEP de hoy).
+  // Sin el FX de la fecha de pago se aproxima con el de la operación más cercana en el
+  // tiempo (fallback: FX en vivo, o null si no hay ninguno).
   const fxSamples = sortedTrades
-    .filter((t) => t.fxMepAtTrade > 0)
-    .map((t) => ({ ms: parseISO(`${t.date}T12:00:00`).getTime(), fx: t.fxMepAtTrade }));
-  const fxMepAt = (dateISO: string): number => {
-    const known = params.mepAt?.(dateISO) ?? null;
-    if (known !== null && known > 0) return known;
-    if (fxSamples.length === 0) return fxMepNow;
+    .flatMap((t) => {
+      const fx = positiveOrNull(t.fxMepAtTrade);
+      return fx !== null ? [{ ms: parseISO(`${t.date}T12:00:00`).getTime(), fx }] : [];
+    });
+  const cclSamples = sortedTrades
+    .flatMap((t) => {
+      const fx = positiveOrNull(t.fxCclAtTrade);
+      return fx !== null ? [{ ms: parseISO(`${t.date}T12:00:00`).getTime(), fx }] : [];
+    });
+  const lookupFx = (
+    dateISO: string,
+    direct: ((d: string) => number | null) | undefined,
+    samples: Array<{ ms: number; fx: number }>,
+    fallbackNow: number | null
+  ): number | null => {
+    const known = positiveOrNull(direct?.(dateISO));
+    if (known !== null) return known;
+    if (samples.length === 0) return fallbackNow;
     const ms = parseISO(`${dateISO}T12:00:00`).getTime();
-    let best = fxSamples[0];
-    for (const s of fxSamples) {
+    let best = samples[0];
+    for (const s of samples) {
       if (Math.abs(s.ms - ms) < Math.abs(best.ms - ms)) best = s;
     }
     return best.fx;
   };
+  const fxMepAt = (dateISO: string): number | null => lookupFx(dateISO, params.mepAt, fxSamples, fxMepNow);
+  const fxCclAt = (dateISO: string): number | null => lookupFx(dateISO, params.cclAt, cclSamples, fxCclNow);
 
   const movesByTicker = buildLotMoves(trades);
 
@@ -447,15 +263,7 @@ export function computePortfolioLedgerAnalytics(params: {
    * el índice efectivamente publicado (CER/TAMAR/A3500); si falta el índice queda como
    * pendiente. El derecho al cobro es de los nominales liquidados a más tardar en la
    * fecha de registro (misma regla que el calendario de cobros: 24 hs liquida T+1 hábil;
-   * CI y las operaciones sin plazo, en el día). El plazo solo define ese derecho: precio,
-   * costo y P&L de cada operación siguen a la fecha de concertación.
-   * Antes de aplicar una operación del día d se procesan los registros < d, y al cierre
-   * los registros <= fecha de valuación. Si el pago todavía no se hizo, el flujo queda
-   * como cobro a recibir (pendingPayment): los precios ya cotizan ex y la valuación DCF
-   * lo excluye, así no hay doble conteo ni agujero.
-   * Las amortizaciones son devolución de capital: bajan el costo del lote
-   * proporcionalmente al residual amortizado y el resultado va a P&L realizado. Los
-   * nominales abiertos sin derecho (comprados ex) no bajan costo.
+   * CI y las operaciones sin plazo, en el día).
    */
   const accrueCashflows = (
     key: string,
@@ -469,8 +277,6 @@ export function computePortfolioLedgerAnalytics(params: {
     const lotMoves = movesByTicker.get(lot.ticker)?.get(lot.species) ?? [];
     const cfs = flowsOf(key, bond);
 
-    // El residual inicial es la suma de las amortizaciones desde la primera compra (no 100),
-    // en la unidad contractual del bono.
     const listedResidual = cfs.reduce((a, cf) => a + contractualAmortUnits(bond, cf), 0);
     const rawRes = bond.residualPct;
     const fallbackResidual =
@@ -511,9 +317,40 @@ export function computePortfolioLedgerAnalytics(params: {
       const couponAmt = flow.couponPer100 * scale;
       const amortAmt = flow.amortPer100 * scale;
       const totalAmt = flow.totalPer100 * scale;
-      const fxPay = fxMepAt(cf.date);
-      const toArs = (x: number) => (flow.currency === "USD" ? x * fxPay : x);
-      const toUsd = (x: number) => (flow.currency === "USD" ? x : fxPay > 0 ? x / fxPay : 0);
+
+      const fxMepPay = fxMepAt(cf.date);
+      const fxCclPay = lot.species === "ccl" ? fxCclAt(cf.date) : null;
+      const isUsdFlow = flow.currency === "USD";
+      const hasArsFx = isUsdFlow
+        ? lot.species === "ccl"
+          ? fxCclPay !== null
+          : fxMepPay !== null
+        : true;
+      const hasUsdFx = isUsdFlow
+        ? lot.species === "ccl"
+          ? fxCclPay !== null && fxMepPay !== null
+          : true
+        : fxMepPay !== null;
+      const toArs = (x: number) =>
+        isUsdFlow
+          ? lot.species === "ccl"
+            ? fxCclPay !== null
+              ? x * fxCclPay
+              : 0
+            : fxMepPay !== null
+              ? x * fxMepPay
+              : 0
+          : x;
+      const toUsd = (x: number) =>
+        isUsdFlow
+          ? lot.species === "ccl"
+            ? fxCclPay !== null && fxMepPay !== null
+              ? (x * fxCclPay) / fxMepPay
+              : 0
+            : x
+          : fxMepPay !== null
+            ? x / fxMepPay
+            : 0;
 
       collectedCouponsArs += toArs(couponAmt);
       collectedCouponsUsd += toUsd(couponAmt);
@@ -523,19 +360,28 @@ export function computePortfolioLedgerAnalytics(params: {
       collectedAmortUsd += toUsd(amortAmt);
 
       if (amortAmt > 0 && amortUnits > 0 && residualBefore > 0) {
-        // Vendidos con derecho al cobro: su costo ya salió con la venta. Comprados ex: conservan
-        // el suyo, salvo que el bono se cancele y el lote se cierre.
         const entitledShare =
           residualUnits <= 1e-9 || lot.openVN <= 0 ? 1 : Math.min(1, heldVN / lot.openVN);
         const frac = Math.min(1, amortUnits / residualBefore) * entitledShare;
-        const costRemovedArs = lot.openCostArs * frac;
-        const costRemovedUsd = lot.openCostUsd * frac;
-        realizedPnlArs += toArs(amortAmt) - costRemovedArs;
-        realizedPnlUsd += toUsd(amortAmt) - costRemovedUsd;
-        lot.realizedArs += toArs(amortAmt) - costRemovedArs;
-        lot.realizedUsd += toUsd(amortAmt) - costRemovedUsd;
-        lot.openCostArs = Math.max(0, lot.openCostArs - costRemovedArs);
-        lot.openCostUsd = Math.max(0, lot.openCostUsd - costRemovedUsd);
+        const costRemovedNative = lot.openCostNative * frac;
+        lot.openCostNative = Math.max(0, lot.openCostNative - costRemovedNative);
+
+        if (lot.hasArsCost && hasArsFx) {
+          const costRemovedArs = lot.openCostArs * frac;
+          realizedPnlArs += toArs(amortAmt) - costRemovedArs;
+          lot.realizedArs += toArs(amortAmt) - costRemovedArs;
+          lot.openCostArs = Math.max(0, lot.openCostArs - costRemovedArs);
+        } else if (!hasArsFx) {
+          lot.hasArsCost = false;
+        }
+        if (lot.hasUsdCost && hasUsdFx) {
+          const costRemovedUsd = lot.openCostUsd * frac;
+          realizedPnlUsd += toUsd(amortAmt) - costRemovedUsd;
+          lot.realizedUsd += toUsd(amortAmt) - costRemovedUsd;
+          lot.openCostUsd = Math.max(0, lot.openCostUsd - costRemovedUsd);
+        } else if (!hasUsdFx) {
+          lot.hasUsdCost = false;
+        }
       }
 
       collectedCashflows.push({
@@ -555,10 +401,9 @@ export function computePortfolioLedgerAnalytics(params: {
         pendingPayment,
       });
 
-      // Bono totalmente amortizado: el lote se cierra (evita contar el capital dos veces
-      // si la fuente de precios sigue mostrando la última cotización del ticker vencido)
       if (amortUnits > 0 && residualUnits <= 1e-9) {
         lot.openVN = 0;
+        lot.openCostNative = 0;
         lot.openCostArs = 0;
         lot.openCostUsd = 0;
       }
@@ -570,19 +415,53 @@ export function computePortfolioLedgerAnalytics(params: {
     const val = valByTicker.get(tr.ticker);
     if (!val) continue;
     const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
-    const isUsdSpecies = (tr.species === "mep" || tr.species === "ccl") && isUsdBond;
-    const currency: "ARS" | "USD" = isUsdSpecies ? "USD" : "ARS";
-    const fxTrade = tr.fxMepAtTrade > 0 ? tr.fxMepAtTrade : fxMepNow;
+    const isCclSpecies = tr.species === "ccl" && isUsdBond;
+    const isMepSpecies = tr.species === "mep" && isUsdBond;
+    const currency: "ARS" | "USD" = isCclSpecies || isMepSpecies ? "USD" : "ARS";
+    const fxMepTrade = positiveOrNull(tr.fxMepAtTrade);
+    const fxCclTrade = positiveOrNull(tr.fxCclAtTrade);
 
     const grossNative = (tr.nominalVN / 100) * tr.pricePer100;
     const feeNative = grossNative * (tr.feePct / 100);
-    const grossArs = currency === "USD" ? grossNative * fxTrade : grossNative;
-    const grossUsd = currency === "USD" ? grossNative : fxTrade > 0 ? grossNative / fxTrade : 0;
-    const feeArs = currency === "USD" ? feeNative * fxTrade : feeNative;
-    const feeUsd = currency === "USD" ? feeNative : fxTrade > 0 ? feeNative / fxTrade : 0;
+    let grossArs: number | null;
+    let feeArs: number | null;
+    let grossUsd: number | null;
+    let feeUsd: number | null;
 
-    totalFeesArs += feeArs;
-    totalFeesUsd += feeUsd;
+    if (isCclSpecies) {
+      grossArs = fxCclTrade !== null ? grossNative * fxCclTrade : null;
+      feeArs = fxCclTrade !== null ? feeNative * fxCclTrade : null;
+      grossUsd = grossArs !== null && fxMepTrade !== null ? grossArs / fxMepTrade : null;
+      feeUsd = feeArs !== null && fxMepTrade !== null ? feeArs / fxMepTrade : null;
+      if (fxCclTrade === null || fxMepTrade === null) {
+        missingFxTrades.push({
+          id: tr.id,
+          date: tr.date,
+          ticker: tr.ticker,
+          species: tr.species,
+          missing: fxCclTrade === null && fxMepTrade === null ? "both" : fxCclTrade === null ? "ccl" : "mep",
+        });
+      }
+    } else if (isMepSpecies) {
+      grossUsd = grossNative;
+      feeUsd = feeNative;
+      grossArs = fxMepTrade !== null ? grossNative * fxMepTrade : null;
+      feeArs = fxMepTrade !== null ? feeNative * fxMepTrade : null;
+      if (fxMepTrade === null) {
+        missingFxTrades.push({ id: tr.id, date: tr.date, ticker: tr.ticker, species: tr.species, missing: "mep" });
+      }
+    } else {
+      grossArs = grossNative;
+      feeArs = feeNative;
+      grossUsd = fxMepTrade !== null ? grossNative / fxMepTrade : null;
+      feeUsd = fxMepTrade !== null ? feeNative / fxMepTrade : null;
+      if (fxMepTrade === null) {
+        missingFxTrades.push({ id: tr.id, date: tr.date, ticker: tr.ticker, species: tr.species, missing: "mep" });
+      }
+    }
+
+    if (feeArs !== null) totalFeesArs += feeArs;
+    if (feeUsd !== null) totalFeesUsd += feeUsd;
 
     const key = lotKey(tr.ticker, tr.species);
     let lot = lots.get(key);
@@ -592,8 +471,12 @@ export function computePortfolioLedgerAnalytics(params: {
         species: tr.species,
         currency,
         openVN: 0,
+        openCostNative: 0,
         openCostArs: 0,
         openCostUsd: 0,
+        hasNativeCost: true,
+        hasArsCost: true,
+        hasUsdCost: true,
         firstBuyDate: null,
         isFromTrades: true,
         id: tr.id,
@@ -607,12 +490,21 @@ export function computePortfolioLedgerAnalytics(params: {
 
     if (tr.side === "BUY") {
       lot.openVN += tr.nominalVN;
-      lot.openCostArs += grossArs + feeArs;
-      lot.openCostUsd += grossUsd + feeUsd;
-      investedArs += grossArs + feeArs;
-      investedUsd += grossUsd + feeUsd;
-      lot.investedArs += grossArs + feeArs;
-      lot.investedUsd += grossUsd + feeUsd;
+      lot.openCostNative += grossNative + feeNative;
+      if (grossArs !== null && feeArs !== null) {
+        lot.openCostArs += grossArs + feeArs;
+        investedArs += grossArs + feeArs;
+        lot.investedArs += grossArs + feeArs;
+      } else {
+        lot.hasArsCost = false;
+      }
+      if (grossUsd !== null && feeUsd !== null) {
+        lot.openCostUsd += grossUsd + feeUsd;
+        investedUsd += grossUsd + feeUsd;
+        lot.investedUsd += grossUsd + feeUsd;
+      } else {
+        lot.hasUsdCost = false;
+      }
       if (!lot.firstBuyDate || tr.date < lot.firstBuyDate) {
         lot.firstBuyDate = tr.date;
       }
@@ -627,19 +519,29 @@ export function computePortfolioLedgerAnalytics(params: {
       if (lot.openVN <= 0) continue;
       const sellVN = Math.min(lot.openVN, tr.nominalVN);
       const frac = sellVN / lot.openVN;
-      const costRemovedArs = lot.openCostArs * frac;
-      const costRemovedUsd = lot.openCostUsd * frac;
       const proceedsFrac = tr.nominalVN > 0 ? sellVN / tr.nominalVN : 0;
-      const netProceedsArs = (grossArs - feeArs) * proceedsFrac;
-      const netProceedsUsd = (grossUsd - feeUsd) * proceedsFrac;
 
-      realizedPnlArs += netProceedsArs - costRemovedArs;
-      realizedPnlUsd += netProceedsUsd - costRemovedUsd;
-      lot.realizedArs += netProceedsArs - costRemovedArs;
-      lot.realizedUsd += netProceedsUsd - costRemovedUsd;
+      lot.openCostNative = Math.max(0, lot.openCostNative - lot.openCostNative * frac);
+
+      if (lot.hasArsCost && grossArs !== null && feeArs !== null) {
+        const costRemovedArs = lot.openCostArs * frac;
+        const netProceedsArs = (grossArs - feeArs) * proceedsFrac;
+        realizedPnlArs += netProceedsArs - costRemovedArs;
+        lot.realizedArs += netProceedsArs - costRemovedArs;
+        lot.openCostArs = Math.max(0, lot.openCostArs - costRemovedArs);
+      } else {
+        lot.hasArsCost = false;
+      }
+      if (lot.hasUsdCost && grossUsd !== null && feeUsd !== null) {
+        const costRemovedUsd = lot.openCostUsd * frac;
+        const netProceedsUsd = (grossUsd - feeUsd) * proceedsFrac;
+        realizedPnlUsd += netProceedsUsd - costRemovedUsd;
+        lot.realizedUsd += netProceedsUsd - costRemovedUsd;
+        lot.openCostUsd = Math.max(0, lot.openCostUsd - costRemovedUsd);
+      } else {
+        lot.hasUsdCost = false;
+      }
       lot.openVN = Math.max(0, lot.openVN - sellVN);
-      lot.openCostArs = Math.max(0, lot.openCostArs - costRemovedArs);
-      lot.openCostUsd = Math.max(0, lot.openCostUsd - costRemovedUsd);
     }
   }
 
@@ -655,33 +557,67 @@ export function computePortfolioLedgerAnalytics(params: {
     const val = valByTicker.get(pos.ticker);
     if (!val) continue;
     const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
-    const isUsdSpecies = (pos.species === "mep" || pos.species === "ccl") && isUsdBond;
-    const currency: "ARS" | "USD" = isUsdSpecies ? "USD" : "ARS";
+    const isCclSpecies = pos.species === "ccl" && isUsdBond;
+    const isMepSpecies = pos.species === "mep" && isUsdBond;
+    const currency: "ARS" | "USD" = isCclSpecies || isMepSpecies ? "USD" : "ARS";
     const hasCost = pos.avgCostPrice !== undefined && pos.avgCostPrice > 0;
     const costNative = hasCost ? (pos.nominalVN / 100) * pos.avgCostPrice! : 0;
-    const costArs = currency === "USD" ? costNative * fxMepNow : costNative;
-    const costUsd = currency === "USD" ? costNative : fxMepNow > 0 ? costNative / fxMepNow : 0;
-    investedArs += costArs;
-    investedUsd += costUsd;
+
+    let costArs = 0;
+    let costUsd = 0;
+    let hasArsCost = false;
+    let hasUsdCost = false;
+    if (hasCost) {
+      if (isCclSpecies) {
+        if (fxCclNow !== null) {
+          costArs = costNative * fxCclNow;
+          hasArsCost = true;
+          if (fxMepNow !== null) {
+            costUsd = costArs / fxMepNow;
+            hasUsdCost = true;
+          }
+        }
+      } else if (isMepSpecies) {
+        costUsd = costNative;
+        hasUsdCost = true;
+        if (fxMepNow !== null) {
+          costArs = costNative * fxMepNow;
+          hasArsCost = true;
+        }
+      } else {
+        costArs = costNative;
+        hasArsCost = true;
+        if (fxMepNow !== null) {
+          costUsd = costNative / fxMepNow;
+          hasUsdCost = true;
+        }
+      }
+    }
+    if (hasArsCost) investedArs += costArs;
+    if (hasUsdCost) investedUsd += costUsd;
     lots.set(key, {
       ticker: pos.ticker,
       species: pos.species,
       currency,
       openVN: pos.nominalVN,
+      openCostNative: costNative,
       openCostArs: costArs,
       openCostUsd: costUsd,
+      hasNativeCost: hasCost,
+      hasArsCost,
+      hasUsdCost,
       firstBuyDate: null,
       isFromTrades: false,
       id: pos.id,
       ...NO_RESULT,
-      investedArs: costArs,
-      investedUsd: costUsd,
+      investedArs: hasArsCost ? costArs : 0,
+      investedUsd: hasUsdCost ? costUsd : 0,
     });
   }
 
   collectedCashflows.sort((a, b) => b.date.localeCompare(a.date));
 
-  // Valuar tenencias abiertas actuales
+  // Valuar tenencias abiertas actuales (sin mezclar valor teórico DCF en el patrimonio)
   const prelimHoldings: PortfolioLedgerHolding[] = [];
   const familyTotals = new Map<string, { label: string; color: string; valueArs: number }>();
   const cashflowMap = new Map<string, PortfolioCashflowItem>();
@@ -715,77 +651,130 @@ export function computePortfolioLedgerAnalytics(params: {
       fxMepNow,
       fxCclNow
     );
-    const pvFallback =
-      isUsdBond && currency === "ARS" ? val.presentValue * fxMepNow : val.presentValue;
-    const px = pricePer100 ?? pvFallback;
-    const marketValueNative = (lot.openVN / 100) * px;
-    const fxToArs = currency === "USD" ? (lot.species === "ccl" ? fxCclNow : fxMepNow) : 1;
-    const marketValueArs = marketValueNative * fxToArs;
-    const marketValueUsd = fxMepNow > 0 ? marketValueArs / fxMepNow : 0;
-
-    const hasCost = lot.openCostArs > 0 || lot.openCostUsd > 0;
-    const costValueArs = hasCost ? lot.openCostArs : null;
-    const costValueUsd = hasCost ? lot.openCostUsd : null;
-    const hUnrealArs = costValueArs !== null ? marketValueArs - costValueArs : null;
-    const hUnrealUsd = costValueUsd !== null ? marketValueUsd - costValueUsd : null;
-    const hUnrealArsPct =
-      costValueArs !== null && costValueArs > 0 && hUnrealArs !== null
-        ? (hUnrealArs / costValueArs) * 100
+    const fxToArs: number | null =
+      currency === "USD" ? (lot.species === "ccl" ? fxCclNow : fxMepNow) : 1;
+    const pvNative =
+      Number.isFinite(val.presentValue)
+        ? isUsdBond && currency === "ARS"
+          ? fxMepNow !== null
+            ? val.presentValue * fxMepNow
+            : null
+          : val.presentValue
         : null;
-    const hUnrealUsdPct =
-      costValueUsd !== null && costValueUsd > 0 && hUnrealUsd !== null
-        ? (hUnrealUsd / costValueUsd) * 100
-        : null;
+    const theoreticalValueArs =
+      pvNative !== null && fxToArs !== null ? (lot.openVN / 100) * pvNative * fxToArs : null;
+    const theoreticalValueUsd =
+      theoreticalValueArs !== null && fxMepNow !== null
+        ? theoreticalValueArs / fxMepNow
+        : isUsdBond && lot.species === "mep" && pvNative !== null
+          ? (lot.openVN / 100) * pvNative
+          : null;
 
-    if (hasCost) {
-      openCostArs += lot.openCostArs;
-      openCostUsd += lot.openCostUsd;
-      unrealizedPnlArs += hUnrealArs ?? 0;
-      unrealizedPnlUsd += hUnrealUsd ?? 0;
+    const hasMarketPrice = pricePer100 !== null;
+    let marketValueArs = 0;
+    let marketValueUsd: number | null = 0;
+    let missingLiveFx = false;
+    let costValueArs: number | null = lot.hasArsCost && lot.openCostArs > 0 ? lot.openCostArs : null;
+    let costValueUsd: number | null = lot.hasUsdCost && lot.openCostUsd > 0 ? lot.openCostUsd : null;
+    let hUnrealArs: number | null = null;
+    let hUnrealUsd: number | null = null;
+    let hUnrealArsPct: number | null = null;
+    let hUnrealUsdPct: number | null = null;
+
+    if (hasMarketPrice) {
+      const marketValueNative = (lot.openVN / 100) * pricePer100;
+      if (currency === "ARS") {
+        marketValueArs = marketValueNative;
+        marketValueUsd = fxMepNow !== null ? marketValueArs / fxMepNow : null;
+        missingLiveFx = fxMepNow === null;
+      } else if (lot.species === "mep") {
+        marketValueUsd = marketValueNative;
+        marketValueArs = fxMepNow !== null ? marketValueNative * fxMepNow : 0;
+        missingLiveFx = fxMepNow === null;
+      } else {
+        marketValueArs = fxCclNow !== null ? marketValueNative * fxCclNow : 0;
+        marketValueUsd = fxCclNow !== null && fxMepNow !== null ? marketValueArs / fxMepNow : null;
+        missingLiveFx = fxCclNow === null || fxMepNow === null;
+      }
+      const canArs = !(currency === "USD" && fxToArs === null);
+      hUnrealArs = canArs && costValueArs !== null ? marketValueArs - costValueArs : null;
+      hUnrealUsd = marketValueUsd !== null && costValueUsd !== null ? marketValueUsd - costValueUsd : null;
+      hUnrealArsPct =
+        costValueArs !== null && costValueArs > 0 && hUnrealArs !== null
+          ? (hUnrealArs / costValueArs) * 100
+          : null;
+      hUnrealUsdPct =
+        costValueUsd !== null && costValueUsd > 0 && hUnrealUsd !== null
+          ? (hUnrealUsd / costValueUsd) * 100
+          : null;
+
+      if (hUnrealArs !== null && costValueArs !== null) {
+        openCostArs += costValueArs;
+        unrealizedPnlArs += hUnrealArs;
+      }
+      if (hUnrealUsd !== null && costValueUsd !== null) {
+        openCostUsd += costValueUsd;
+        unrealizedPnlUsd += hUnrealUsd;
+      }
+    } else {
+      costValueArs = lot.hasArsCost && lot.openCostArs > 0 ? lot.openCostArs : null;
+      costValueUsd = lot.hasUsdCost && lot.openCostUsd > 0 ? lot.openCostUsd : null;
     }
 
     const rated = atPutHorizon(val);
     const md = rated.modifiedDuration;
     const dv01Native = rated.dv01 !== null ? (lot.openVN / 100) * rated.dv01 : 0;
-    const dv01Usd = isUsdBond ? dv01Native : fxMepNow > 0 ? dv01Native / fxMepNow : 0;
-    const dv01Ars = isUsdBond ? dv01Native * fxMepNow : dv01Native;
+    const dv01Usd = hasMarketPrice
+      ? isUsdBond
+        ? dv01Native
+        : fxMepNow !== null
+          ? dv01Native / fxMepNow
+          : 0
+      : 0;
+    const dv01Ars = hasMarketPrice
+      ? isUsdBond
+        ? fxMepNow !== null
+          ? dv01Native * fxMepNow
+          : 0
+        : dv01Native
+      : 0;
     totalDv01Ars += dv01Ars;
     totalDv01Usd += dv01Usd;
 
-    if (md !== null && marketValueArs > 0) {
+    if (hasMarketPrice && md !== null && marketValueArs > 0) {
       weightedMdNum += md * marketValueArs;
       weightedMdDen += marketValueArs;
     }
 
     const native = nativeYieldFor(rated);
-    if (isUsdBond && rated.impliedTEA !== null && marketValueArs > 0) {
+    if (hasMarketPrice && isUsdBond && rated.impliedTEA !== null && marketValueArs > 0) {
       weightedUsdYieldNum += rated.impliedTEA * marketValueArs;
       weightedUsdYieldDen += marketValueArs;
-    } else if (!isUsdBond && rated.impliedTEA !== null && marketValueArs > 0) {
+    } else if (hasMarketPrice && !isUsdBond && rated.impliedTEA !== null && marketValueArs > 0) {
       weightedArsYieldNum += rated.impliedTEA * marketValueArs;
       weightedArsYieldDen += marketValueArs;
     }
 
     const fam = familyInfo(val.bond.type, val.bond.subType);
-    const prevFam = familyTotals.get(fam.label) ?? {
-      label: fam.label,
-      color: fam.color,
-      valueArs: 0,
-    };
-    prevFam.valueArs += marketValueArs;
-    familyTotals.set(fam.label, prevFam);
+    if (hasMarketPrice && marketValueArs > 0) {
+      const prevFam = familyTotals.get(fam.label) ?? {
+        label: fam.label,
+        color: fam.color,
+        valueArs: 0,
+      };
+      prevFam.valueArs += marketValueArs;
+      familyTotals.set(fam.label, prevFam);
 
-    if (val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL") {
-      usdInArsTotal += marketValueArs;
-    } else {
-      arsTotal += marketValueArs;
+      if (val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL") {
+        usdInArsTotal += marketValueArs;
+      } else {
+        arsTotal += marketValueArs;
+      }
     }
 
     const scale = lot.openVN / 100;
     const flowCurrency: "ARS" | "USD" =
       val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL" ? "USD" : "ARS";
-    // Lotes con operaciones: los ex-cupón pendientes ya figuran como cobro a recibir
-    // en collectedCashflows. Posiciones sin operaciones: se suman al calendario.
     const calendarFlows = lot.isFromTrades
       ? val.projectedFlows
       : [...val.projectedFlows, ...(val.exCouponFlows ?? [])];
@@ -817,13 +806,11 @@ export function computePortfolioLedgerAnalytics(params: {
     }
 
     const avgCostNative =
-      hasCost && lot.openVN > 0
-        ? currency === "USD"
-          ? (lot.openCostUsd / lot.openVN) * 100
-          : (lot.openCostArs / lot.openVN) * 100
-        : null;
+      lot.hasNativeCost && lot.openVN > 0 ? (lot.openCostNative / lot.openVN) * 100 : null;
     const avgFx =
-      hasCost && lot.openCostUsd > 0 ? lot.openCostArs / lot.openCostUsd : null;
+      lot.hasArsCost && lot.hasUsdCost && lot.openCostUsd > 0
+        ? lot.openCostArs / lot.openCostUsd
+        : null;
 
     prelimHoldings.push({
       position: {
@@ -839,6 +826,9 @@ export function computePortfolioLedgerAnalytics(params: {
       pricePer100: pricePer100 ?? null,
       marketValueArs,
       marketValueUsd,
+      theoreticalValueArs,
+      theoreticalValueUsd,
+      missingLiveFx,
       costValueArs,
       costValueUsd,
       unrealizedPnlArs: hUnrealArs,
@@ -859,7 +849,7 @@ export function computePortfolioLedgerAnalytics(params: {
   }
 
   const totalValueArs = prelimHoldings.reduce((s, h) => s + h.marketValueArs, 0);
-  const totalValueUsd = fxMepNow > 0 ? totalValueArs / fxMepNow : 0;
+  const totalValueUsd = fxMepNow !== null ? totalValueArs / fxMepNow : null;
   const holdings = prelimHoldings
     .map((h) => ({
       ...h,
@@ -905,6 +895,8 @@ export function computePortfolioLedgerAnalytics(params: {
       familyLabel: familyInfo(bond.type, bond.subType).label,
       isOpen: lot.openVN > 0,
       isFromTrades: lot.isFromTrades,
+      hasArsCost: lot.hasArsCost,
+      hasUsdCost: lot.hasUsdCost,
       investedArs: lot.investedArs,
       investedUsd: lot.investedUsd,
       realizedArs: lot.realizedArs,
@@ -948,6 +940,7 @@ export function computePortfolioLedgerAnalytics(params: {
     collectedCashflows,
     pendingIndexCashflows,
     oversoldTrades,
+    missingFxTrades,
     next12mArs,
     next12mUsd,
   };

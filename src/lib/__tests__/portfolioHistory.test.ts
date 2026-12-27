@@ -213,6 +213,39 @@ describe("buildHistoryPayload", () => {
     });
     expect(payload.dates).toEqual(["2021-09-15", "2021-09-16"]);
   });
+
+  it("calcula normalTurnover de hasta 20 ruedas previas excluyendo latestSessionISO", () => {
+    const sessions = [
+      "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30",
+      "2026-11-02", "2026-11-03",
+    ];
+    const turnoverArs = new Map<string, number>([
+      ["2026-10-26", 100],
+      ["2026-10-27", 200],
+      ["2026-10-28", 300],
+      ["2026-10-29", 400],
+      ["2026-10-30", 500],
+      ["2026-11-02", 600],
+      ["2026-11-03", 99_999],
+    ]);
+    const payload = buildHistoryPayload({
+      ...empty,
+      keys: ["stocks:GGAL"],
+      fromISO: "2026-10-26",
+      axis: sessions.map((date) => ({ date })),
+      latestSessionISO: "2026-11-03",
+      histories: {
+        "stocks:GGAL": {
+          currency: "ARS",
+          closes: sessions.map((date) => ({ date, close: 100 })),
+          payments: [],
+          adjustments: [],
+          turnoverArs,
+        },
+      },
+    });
+    expect(payload.normalTurnover?.["stocks:GGAL"]).toEqual({ medianArs: 350, sessions: 6, traded: 6 });
+  });
 });
 
 describe("precios guardados", () => {

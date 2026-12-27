@@ -91,12 +91,59 @@ export const DEFAULT_PRIMARY_CONFIG: PrimaryConnectorConfig = {
   wsBridgeUrl: "ws://localhost:8765",
 };
 
+export interface StorageWriteError {
+  key: string;
+  kind: "quota" | "unavailable";
+  at: number;
+}
+
 type Listener = () => void;
 const listeners = new Set<Listener>();
+let lastStorageWriteError: StorageWriteError | null = null;
 
 function emitChange(): void {
   for (const listener of listeners) {
     listener();
+  }
+}
+
+function classifyWriteError(err: unknown): "quota" | "unavailable" {
+  if (err && typeof err === "object") {
+    const { name, code } = err as { name?: unknown; code?: unknown };
+    if (
+      name === "QuotaExceededError" ||
+      name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+      code === 22 ||
+      code === 1014
+    ) {
+      return "quota";
+    }
+  }
+  return "unavailable";
+}
+
+export function getLastStorageWriteError(): StorageWriteError | null {
+  return lastStorageWriteError;
+}
+
+export function clearStorageWriteError(): void {
+  if (lastStorageWriteError === null) return;
+  lastStorageWriteError = null;
+  emitChange();
+}
+
+function writeLocalStorage(key: string, value: string | null): boolean {
+  if (!isBrowser()) return false;
+  try {
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+    lastStorageWriteError = null;
+    emitChange();
+    return true;
+  } catch (err) {
+    lastStorageWriteError = { key, kind: classifyWriteError(err), at: Date.now() };
+    emitChange();
+    return false;
   }
 }
 
@@ -676,14 +723,8 @@ export function parsePortfolio(raw: string | null): PortfolioPosition[] {
   }
 }
 
-export function savePortfolio(positions: PortfolioPosition[]): void {
-  if (!isBrowser()) return;
-  try {
-    window.localStorage.setItem(PORTFOLIO_KEY, JSON.stringify(positions));
-    emitChange();
-  } catch {
-    // Ignorar
-  }
+export function savePortfolio(positions: PortfolioPosition[]): boolean {
+  return writeLocalStorage(PORTFOLIO_KEY, JSON.stringify(positions));
 }
 
 export function upsertPortfolioPosition(position: PortfolioPosition): void {
@@ -907,7 +948,9 @@ export function parsePortfolioTrades(raw: string | null): PortfolioTrade[] {
       if (!isFiniteNum(t.pricePer100) || t.pricePer100 <= 0) continue;
       const feePct = isFiniteNum(t.feePct) && t.feePct >= 0 ? t.feePct : 0;
       const fxMepAtTrade =
-        isFiniteNum(t.fxMepAtTrade) && t.fxMepAtTrade > 0 ? t.fxMepAtTrade : 1500;
+        isFiniteNum(t.fxMepAtTrade) && t.fxMepAtTrade > 0 ? t.fxMepAtTrade : null;
+      const fxCclAtTrade =
+        isFiniteNum(t.fxCclAtTrade) && t.fxCclAtTrade > 0 ? t.fxCclAtTrade : undefined;
       out.push({
         id: t.id,
         date: t.date,
@@ -918,6 +961,7 @@ export function parsePortfolioTrades(raw: string | null): PortfolioTrade[] {
         pricePer100: t.pricePer100,
         feePct,
         fxMepAtTrade,
+        ...(fxCclAtTrade !== undefined ? { fxCclAtTrade } : {}),
         notes: typeof t.notes === "string" ? t.notes : undefined,
         ...(t.settlementTerm === "CI" || t.settlementTerm === "24H"
           ? { settlementTerm: t.settlementTerm }
@@ -933,14 +977,8 @@ export function parsePortfolioTrades(raw: string | null): PortfolioTrade[] {
   }
 }
 
-export function savePortfolioTrades(trades: PortfolioTrade[]): void {
-  if (!isBrowser()) return;
-  try {
-    window.localStorage.setItem(PORTFOLIO_TRADES_KEY, JSON.stringify(trades));
-    emitChange();
-  } catch {
-    // Ignorar
-  }
+export function savePortfolioTrades(trades: PortfolioTrade[]): boolean {
+  return writeLocalStorage(PORTFOLIO_TRADES_KEY, JSON.stringify(trades));
 }
 
 export function addPortfolioTrade(trade: PortfolioTrade): void {
@@ -1053,15 +1091,8 @@ export function readRawKey(key: string): string | null {
   }
 }
 
-export function writeKey(key: string, value: string | null): void {
-  if (!isBrowser()) return;
-  try {
-    if (value === null) window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key, value);
-    emitChange();
-  } catch {
-    // Ignorar
-  }
+export function writeKey(key: string, value: string | null): boolean {
+  return writeLocalStorage(key, value);
 }
 
 export function readRawAlertRules(): string | null {

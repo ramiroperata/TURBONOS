@@ -49,6 +49,8 @@ interface ImportDialogProps {
   assets: PortfolioAssets;
   /** MEP de cierre de una fecha. null si no hay dato. */
   fxMepAt: (dateISO: string) => number | null;
+  /** CCL de cierre de una fecha (especie cable). null si no hay dato. */
+  fxCclAt?: (dateISO: string) => number | null;
   todayISO: string;
   /** Splits de lo que ya está en la cartera, para comparar cantidades de antes y después. */
   splits?: readonly PriceAdjustment[];
@@ -96,7 +98,7 @@ interface LoadedFile {
   table: CsvTable;
 }
 
-function ImportDialogBody({ onClose, catalog, universe, positions, trades, assets, fxMepAt, todayISO, splits }: Omit<ImportDialogProps, "open">) {
+function ImportDialogBody({ onClose, catalog, universe, positions, trades, assets, fxMepAt, fxCclAt, todayISO, splits }: Omit<ImportDialogProps, "open">) {
   const [file, setFile] = useState<LoadedFile | null>(null);
   const [mapping, setMapping] = useState<CocosMapping | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -117,13 +119,14 @@ function ImportDialogBody({ onClose, catalog, universe, positions, trades, asset
       trades,
       assets,
       fxMepAt,
+      fxCclAt,
       todayISO,
       splits,
       replaceManual,
       includeIncomplete,
     };
     return buildCocosImport({ table: file.table, mapping, context });
-  }, [file, mapping, catalog, universe, savedAliases, choices, positions, trades, assets, fxMepAt, todayISO, splits, replaceManual, includeIncomplete]);
+  }, [file, mapping, catalog, universe, savedAliases, choices, positions, trades, assets, fxMepAt, fxCclAt, todayISO, splits, replaceManual, includeIncomplete]);
 
   const load = async (picked: File) => {
     setDone(null);

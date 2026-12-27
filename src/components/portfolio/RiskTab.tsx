@@ -212,8 +212,11 @@ export function RiskTab({
       : history.status === "error"
         ? "No llegó la historia de precios."
         : "Ningún activo de la cartera tiene historia de precios suficiente.";
-  const money = (percent: number) =>
-    reading ? signedMoney((inCurrency(reading.sample.coveredArs, currency, book) * percent) / 100, currency === "ARS" ? "ARS" : "USD") : "";
+  const money = (percent: number) => {
+    if (!reading) return "";
+    const base = inCurrency(reading.sample.coveredArs, currency, book);
+    return base === null ? "sin dato" : signedMoney((base * percent) / 100, currency === "ARS" ? "ARS" : "USD");
+  };
   const var95 = reading?.tails.find((t) => t.confidence === 95 && t.horizon === 1) ?? null;
   const benchmarkName = benchmark ? shortName(benchmark) : "el benchmark";
   const dd = reading?.drawdown ?? null;
@@ -727,15 +730,21 @@ function Dv01Table({ caption, header, rows }: { caption: string; header: string;
 
 function HedgeCard({ hedges: h }: { hedges: PortfolioHedgeSuggestion }) {
   const nominal = (vn: number | null, ticker: string | null) => (vn && ticker ? `Vender ${formatNumberAR(vn, 0)} VN de ${ticker}` : null);
+  const dlrValue =
+    h.recommendedDlrContracts === null
+      ? "Sin dato (falta MEP o DLR)"
+      : h.recommendedDlrContracts > 0
+        ? `Comprar ${formatNumberAR(h.recommendedDlrContracts, 0)} ${h.recommendedDlrContracts === 1 ? "contrato" : "contratos"} DLR`
+        : null;
   const items: Array<{ label: string; value: string | null; text?: string }> = [
     {
       label: "Pesos contra una suba del dólar",
-      value: h.recommendedDlrContracts > 0 ? `Comprar ${formatNumberAR(h.recommendedDlrContracts, 0)} ${h.recommendedDlrContracts === 1 ? "contrato" : "contratos"} DLR` : null,
+      value: dlrValue,
       text:
         h.arsExposureArs > 0
-          ? `Bonos en pesos sin cubrir: ${formatMoney(h.arsExposureUsdEq, "USD", false, 0)}.${
-              h.dlrSymbol && h.dlrPrice ? ` ${h.dlrSymbol} a ${formatMoney(h.dlrPrice, "ARS", false, 1)}.` : ""
-            }`
+          ? `Bonos en pesos sin cubrir: ${
+              h.arsExposureUsdEq === null ? formatMoney(h.arsExposureArs, "ARS", false, 0) : formatMoney(h.arsExposureUsdEq, "USD", false, 0)
+            }.${h.dlrSymbol && h.dlrPrice ? ` ${h.dlrSymbol} a ${formatMoney(h.dlrPrice, "ARS", false, 1)}.` : ""}`
           : "No hay bonos en pesos sin cubrir.",
     },
     {

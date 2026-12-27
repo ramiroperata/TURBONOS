@@ -18,7 +18,7 @@ import { formatDayMonth } from "@/lib/macro/formatMacro";
 import { withoutKnownSplits } from "@/lib/portfolio/splitsStorage";
 import type { BookHolding, Ccy, PortfolioBook } from "@/types/portfolio";
 import type { BondValuation } from "@/types/turbonos";
-import type { PortfolioTabProps } from "./context";
+import type { HistoryState, PortfolioTabProps } from "./context";
 import { Card, DataTable, EmptyChart, Kpi, MAIN_COLOR, Segmented, SourceIssue } from "./ui";
 
 const money = (value: number | null, currency: Ccy, showSign = false) => formatMoney(value, currency, showSign, 0);
@@ -422,11 +422,19 @@ const EXIT_ROWS_SHOWN = 6;
 const sessionsText = (r: ExitRow) =>
   r.sessions === null ? "sin dato" : r.sessions < 1 ? "menos de 1" : formatNumberAR(r.sessions, r.sessions < 10 ? 1 : 0);
 
-function LiquidityCard({ book, moneyMarketFunds }: { book: PortfolioBook; moneyMarketFunds?: ReadonlySet<string> }) {
+function LiquidityCard({
+  book,
+  history,
+  moneyMarketFunds,
+}: {
+  book: PortfolioBook;
+  history: HistoryState;
+  moneyMarketFunds?: ReadonlySet<string>;
+}) {
   const [share, setShare] = useState<`${VolumeShare}`>("20");
   const [showAll, setShowAll] = useState(false);
   const buckets = availability(book.holdings, moneyMarketFunds);
-  const rows = exitRows(book.holdings, Number(share));
+  const rows = exitRows(book.holdings, Number(share), history.panel?.history.normalTurnover);
   const { inOneSessionPct, withoutVolume } = exitSummary(rows);
   return (
     <Card
@@ -476,7 +484,17 @@ function LiquidityCard({ book, moneyMarketFunds }: { book: PortfolioBook; moneyM
                     key: "operado",
                     header: "Operado",
                     className: "max-md:hidden",
-                    cell: (r) => (r.tradedArs === null ? "sin dato" : money(r.tradedArs, "ARS")),
+                    cell: (r) =>
+                      r.tradedArs === null ? (
+                        "sin dato"
+                      ) : (
+                        <>
+                          {money(r.tradedArs, "ARS")}
+                          <span className="block text-xs text-[var(--ink-secondary)]">
+                            {r.volumeBasis === "20r" ? `med. ${r.volumeSessions} ruedas` : "1 rueda"}
+                          </span>
+                        </>
+                      ),
                   },
                   { key: "ruedas", header: "Ruedas para vender", cell: sessionsText },
                 ]}
@@ -495,7 +513,7 @@ function LiquidityCard({ book, moneyMarketFunds }: { book: PortfolioBook; moneyM
               </>
             )}
             {withoutVolume.length > 0 && <>Sin dato de lo operado: {withoutVolume.join(", ")}. </>}
-            Lo operado es de una sola rueda, la del {formatDayMonth(book.dateISO)}: si recién abrió o cerró antes, estos plazos dan de más.
+            En acciones y CEDEARs con historia se usa la mediana de hasta 20 ruedas previas (misma medida que la vista Acciones). En bonos, ONs y papeles sin historia, lo operado en la rueda del {formatDayMonth(book.dateISO)}.
           </p>
         </div>
       </div>
@@ -509,7 +527,6 @@ export function OverviewTab({
   book,
   history,
   valuations,
-  liveFx,
   onOpenTab,
   onImport,
   onAddAsset,
@@ -526,9 +543,9 @@ export function OverviewTab({
 
   const { fx, holdings } = book;
   const today = availability(holdings, moneyMarketFunds).find((b) => b.id === "today");
-  const unpriced = holdings.filter((h) => h.price === null && h.valueArs === 0).map((h) => h.symbol);
-  const movedUsd = holdings.filter((h) => h.dayPnlUsd !== null).reduce((s, h) => s + h.valueUsd, 0);
-  const dayUsdPct = movedUsd - book.dayPnlUsd > 0 ? (book.dayPnlUsd / (movedUsd - book.dayPnlUsd)) * 100 : null;
+  const unpriced = holdings.filter((h) => h.price === null && !h.missingLiveFx).map((h) => h.symbol);
+  const movedUsd = holdings.filter((h) => h.dayPnlUsd !== null && h.valueUsd !== null).reduce((s, h) => s + (h.valueUsd ?? 0), 0);
+  const dayUsdPct = book.dayPnlUsd !== null && movedUsd - book.dayPnlUsd > 0 ? (book.dayPnlUsd / (movedUsd - book.dayPnlUsd)) * 100 : null;
   const hasCost = book.returnArsPct !== null;
   const cashText = [
     book.cashArs > 0 ? money(book.cashArs, "ARS") : null,
@@ -536,8 +553,8 @@ export function OverviewTab({
   ].filter((t) => t !== null);
 
   const usdValues: Array<[string, number | null]> = [
-    ["MEP", liveFx.mep === null ? null : book.totalArs / fx.mep],
-    ["CCL", liveFx.ccl === null ? null : book.totalArs / fx.ccl],
+    ["MEP", fx.mep === null ? null : book.totalArs / fx.mep],
+    ["CCL", fx.ccl === null ? null : book.totalArs / fx.ccl],
     ["oficial", fx.official === null ? null : book.totalArs / fx.official],
   ];
   const signed = (value: number, currency: Ccy): ReactNode => <span className={toneClass(value)}>{money(value, currency, true)}</span>;
@@ -573,7 +590,7 @@ export function OverviewTab({
               <>
                 {formatPct(book.dayPct, 2, true)} en pesos
                 <span className="block">
-                  {signed(book.dayPnlUsd, "USD")}, {formatPct(dayUsdPct, 2, true)} en dólares
+                  {book.dayPnlUsd === null ? "sin dato en dólares" : <>{signed(book.dayPnlUsd, "USD")}, {formatPct(dayUsdPct, 2, true)} en dólares</>}
                 </span>
                 {book.dayCoveragePct < 99.5 && <span className="block">Mide el {formatPct(book.dayCoveragePct, 0)} de la cartera</span>}
               </>
@@ -624,7 +641,7 @@ export function OverviewTab({
         <CashflowCard book={book} onOpen={() => onOpenTab("cobros")} />
       </div>
 
-      <LiquidityCard book={book} moneyMarketFunds={moneyMarketFunds} />
+      <LiquidityCard book={book} history={history} moneyMarketFunds={moneyMarketFunds} />
     </div>
   );
 }
