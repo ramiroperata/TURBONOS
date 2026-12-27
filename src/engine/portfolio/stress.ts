@@ -241,6 +241,22 @@ export function sovereignBasketMove(valuations: readonly BondValuation[], bps: n
   return basket.reduce((s, v) => s + repriceYieldDeltaPct(v, bps), 0) / basket.length;
 }
 
+/** Una acción argentina: su beta contra el dólar y, en dólares, contra los soberanos. */
+function stockRule(h: BookHolding, betas: StressBetas, fxPct: number, countryRiskBps: number, sovereigns: number | null): Rule {
+  if (fxPct === 0 && countryRiskBps === 0) return still("sin-cambio");
+  const dollar = withBeta(betas.basketVsDollar);
+  const byDollar = floor((dollar.beta * fxPct) / 100);
+  if (countryRiskBps === 0) return { move: byDollar, rule: "beta-dolar", ...dollar };
+  if (sovereigns === null) return { move: null, rule: "sin-dato" };
+  const risk = withBeta(betas.stockVsSovereigns[h.key]);
+  return {
+    move: (1 + byDollar) * (1 + floor(risk.beta * sovereigns)) - 1,
+    rule: "beta-soberanos",
+    beta: risk.beta,
+    assumedBeta: risk.assumedBeta || (fxPct !== 0 && dollar.assumedBeta),
+  };
+}
+
 export interface PresetScenario {
   id: string;
   label: string;
@@ -277,20 +293,36 @@ export function runPresetScenarios(p: {
         return pct === undefined ? { move: null, rule: "sin-dato" } : { move: pct / 100, rule: "bono" };
       }
       if (h.holdingClass === "cedear") return fxPct === 0 ? still("sin-cambio") : { move: fxPct / 100, rule: "dolar" };
-      if (h.holdingClass === "stock") {
-        if (fxPct !== 0) {
-          const use = withBeta(betas.basketVsDollar);
-          return { move: floor((use.beta * fxPct) / 100), rule: "beta-dolar", ...use };
-        }
-        if (countryRiskBps === 0) return still("sin-cambio");
-        const use = withBeta(betas.stockVsSovereigns[h.key]);
-        return sovereigns === null
-          ? { move: null, rule: "sin-dato" }
-          : { move: floor(use.beta * sovereigns), rule: "beta-soberanos", ...use };
-      }
+      if (h.holdingClass === "stock") return stockRule(h, betas, fxPct, countryRiskBps, sovereigns);
       return moneyRule(h, fxPct / 100);
     });
     return { id, label, description, fxPct, result };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Un dato macro distinto del esperado
+// ---------------------------------------------------------------------------
+
+/**
+ * Lo mismo que `bondShocks.ts` mide en cada bono, para toda la cartera. La inflación y la tasa en pesos no
+ * mueven lo que no es un bono: no hay una relación medida.
+ */
+export function runMacroShock(
+  book: PortfolioBook,
+  valuations: readonly BondValuation[],
+  ctx: ShockContext,
+  betas: StressBetas,
+  shock: MacroShock
+): StressResult {
+  const fx = shock.fxPct / 100;
+  const bond = bondMover(valuations, ctx, shock);
+  const sovereigns = shock.countryRiskBps === 0 ? 0 : sovereignBasketMove(valuations, shock.countryRiskBps);
+  return summarize(book, shock.fxPct, (h) => {
+    if (isBond(h)) return bond(h);
+    if (h.holdingClass === "cedear") return fx === 0 ? still("sin-cambio") : { move: fx, rule: "dolar" };
+    if (h.holdingClass === "stock") return stockRule(h, betas, shock.fxPct, shock.countryRiskBps, sovereigns);
+    return moneyRule(h, fx);
   });
 }
 

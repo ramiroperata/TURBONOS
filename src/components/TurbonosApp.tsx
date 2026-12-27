@@ -1260,16 +1260,6 @@ export function TurbonosApp({
     () => ({ catalog, quotes, quality: quoteQualityByTicker, rem: marketBaseRem, curve: marketTermStructure, usdPriceBasis, updatedAt }),
     [catalog, quotes, quoteQualityByTicker, marketBaseRem, marketTermStructure, usdPriceBasis, updatedAt]
   );
-  const macroPortfolio = useMemo<MacroPortfolio>(
-    () => ({
-      positions: portfolioPositions,
-      trades: portfolioTrades,
-      valuations: portfolioUniverse.valuations,
-      quotes: portfolioUniverse.quotes,
-      liveFx,
-    }),
-    [portfolioPositions, portfolioTrades, portfolioUniverse, liveFx]
-  );
 
   const countryRisk = useMemo(
     () =>
@@ -1348,6 +1338,19 @@ export function TurbonosApp({
     macroData?.fxA3500?.value ?? effectiveRem.fxA3500Current;
   const headerFxDate =
     macroData?.fxA3500?.date ?? effectiveRem.fxA3500AsOfDate ?? effectiveRem.asOfDate;
+  const macroPortfolio = useMemo<MacroPortfolio>(
+    () => ({
+      ...portfolioUniverse,
+      liveFx,
+      officialFx: headerFxValue,
+      valuationDateISO,
+      todayISO,
+      rem: effectiveRem,
+      bondHistory: historyData?.seriesByTicker ?? NO_BOND_HISTORY,
+    }),
+    [portfolioUniverse, liveFx, headerFxValue, valuationDateISO, todayISO, effectiveRem, historyData]
+  );
+
   const researchMarket = {
     valuations: portfolioUniverse.valuations,
     quotes: portfolioUniverse.quotes,
