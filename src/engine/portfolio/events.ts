@@ -98,9 +98,11 @@ export function planAppendEvents(
 ): AppendPlanResult {
   const seenIds = new Set<string>();
   const seenHashes = new Set<string>();
+  // Una fila anulada ya no está en el libro: revertir una importación y repetirla tiene que volver a cargarla.
+  const reversed = new Set([...existing, ...incoming].flatMap((ev) => (ev.reversesEventId === null ? [] : [ev.reversesEventId])));
   for (const ev of existing) {
     seenIds.add(ev.id);
-    if (ev.sourceRowHash !== null) seenHashes.add(ev.sourceRowHash);
+    if (ev.sourceRowHash !== null && !reversed.has(ev.id)) seenHashes.add(ev.sourceRowHash);
   }
   const toWrite: PortfolioEvent[] = [];
   let skippedDuplicates = 0;

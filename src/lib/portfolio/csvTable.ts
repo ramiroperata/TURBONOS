@@ -22,7 +22,7 @@ export interface CsvTable {
   problem: string | null;
 }
 
-const MAX_BYTES = 5 * 1024 * 1024;
+export const MAX_BYTES = 5 * 1024 * 1024;
 /** La coma va última: es la única que también aparece adentro de números y nombres. */
 const DELIMITERS = [";", "\t", "|", ","] as const;
 const MIN_COLUMNS = 3;
@@ -95,9 +95,8 @@ function pickDelimiter(text: string): string {
 function binaryProblem(bytes: Uint8Array): string | null {
   if (bytes.length === 0) return "El archivo está vacío.";
   if (bytes.length > MAX_BYTES) return "El archivo pesa más de 5 MB: no parece una cartera.";
-  if ((bytes[0] === 0x50 && bytes[1] === 0x4b) || (bytes[0] === 0xd0 && bytes[1] === 0xcf)) {
-    return "Es una planilla de Excel. Abrila y guardala como CSV para poder leerla.";
-  }
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) return "Es una planilla de Excel, no un CSV.";
+  if (bytes[0] === 0xd0 && bytes[1] === 0xcf) return "Es una planilla .xls vieja o con contraseña. Abrila y guardala como .xlsx o CSV, sin contraseña.";
   if (bytes[0] === 0x25 && bytes[1] === 0x50) return "Es un PDF. Hace falta el archivo CSV.";
   return null;
 }
@@ -128,6 +127,20 @@ export const normalizeText = (text: string): string =>
     .toLowerCase()
     .replace(/\s+/g, " ")
     .trim();
+
+/** Huella corta y estable de un texto (cyrb53). */
+export function fingerprint(text: string): string {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 2654435761);
+    b = Math.imul(b ^ code, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
 
 /** Solo letras y números: para comparar textos escritos de distinta forma. */
 export const textKey = (text: string): string => normalizeText(text).replace(/[^a-z0-9]/g, "");

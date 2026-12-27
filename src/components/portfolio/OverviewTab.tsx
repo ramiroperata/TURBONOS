@@ -40,8 +40,8 @@ export function EmptyPortfolio({ onImport, onAddAsset }: { onImport: () => void;
   const paths = [
     {
       icon: FileUp,
-      title: "Importar desde Cocos",
-      text: "Descargá tu cartera o tus movimientos como CSV y subí el archivo. Con los movimientos se calcula también cuánto ganaste con cada activo.",
+      title: "Importar un archivo",
+      text: "Bajá de tu broker la tenencia o los movimientos, en CSV o Excel, o completá la plantilla de TURBONOS. Con los movimientos se calcula también cuánto ganaste con cada activo.",
       action: "Elegir el archivo",
       onClick: onImport,
       primary: true,
