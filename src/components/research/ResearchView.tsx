@@ -1,0 +1,389 @@
+"use client";
+
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { RefreshCw, Wallet } from "lucide-react";
+import { alignSeries } from "@/engine/research/alignSeries";
+import { runBacktest } from "@/engine/research/backtest";
+import { formatDateAR, formatNumberAR } from "@/lib/format";
+import {
+  assetsOf,
+  dollarYields,
+  freeSlot,
+  initialLab,
+  labelOf,
+  pickAssets,
+  putPortfolio,
+  rangeStart,
+  roomFor,
+  slotFor,
+  specOf,
+  toHundred,
+  totalPct,
+  type LabOrigin,
+  type LabPortfolio,
+  type LabState,
+  type LabWeight,
+} from "@/lib/research/lab";
+import type { AlignedDataset, CovarianceMethod, ResearchAssetId, ResearchSeries } from "@/types/research";
+import { SourceIssue } from "../portfolio/ui";
+import { PortfolioEditor } from "./PortfolioEditor";
+import { ResearchBacktestTab } from "./ResearchBacktestTab";
+import { DEFAULT_OPTIMIZER, ResearchOptimizerTab, type OptimizerSettings } from "./ResearchOptimizerTab";
+import { ResearchRiskTab } from "./ResearchRiskTab";
+import { BUTTON, Notices, pct, SLOT_COLOR, type PortfolioRun, type ResearchTabProps } from "./shared";
+import { usePortfolioBridge, type BridgeMarket } from "./usePortfolioBridge";
+import { useResearchHistory } from "./useResearchHistory";
+
+type Tab = "backtest" | "optimizacion" | "riesgo";
+const TABS: ReadonlyArray<{ key: Tab; label: string }> = [
+  { key: "backtest", label: "Backtest" },
+  { key: "optimizacion", label: "Optimización" },
+  { key: "riesgo", label: "Riesgo" },
+];
+
+/** Con menos ruedas los resultados llevan aviso. */
+const LOW_SAMPLE = 126;
+
+interface Session {
+  lab: LabState;
+  tab: Tab;
+  method: CovarianceMethod;
+  optimizer: OptimizerSettings;
+}
+
+// Vive mientras la app está abierta. No se guarda en el navegador: la vista no escribe nada.
+let session: Session = { lab: initialLab(), tab: "backtest", method: "ledoit_wolf", optimizer: DEFAULT_OPTIMIZER };
+
+const BADGE = "inline-flex items-center rounded px-1.5 py-0.5 text-[0.6875rem] font-medium leading-tight";
+
+function SeriesBadges({ series }: { series: ResearchSeries }) {
+  return (
+    <>
+      <span className={`${BADGE} bg-[var(--surface-muted)] text-[var(--ink-secondary)]`}>
+        {series.returnType === "total_return" ? "Total Return" : "Price Return"}
+      </span>
+      {series.source === "stooq_fallback" && <span className={`${BADGE} bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]`}>Respaldo Stooq</span>}
+    </>
+  );
+}
+
+const SOURCE_NAME: Record<ResearchSeries["source"], string> = { yahoo: "Yahoo Finance", stooq_fallback: "Stooq", turbonos: "TURBONOS, al MEP" };
+
+/** Con qué datos se calculó todo lo de abajo. */
+function Transparency({
+  dataset,
+  series,
+  riskFree,
+  isLoading,
+}: {
+  dataset: AlignedDataset | null;
+  series: readonly ResearchSeries[];
+  riskFree: ResearchTabProps["riskFree"];
+  isLoading: boolean;
+}) {
+  const [showSources, setShowSources] = useState(false);
+  const limiting = dataset?.limitingAssetId ? labelOf(dataset.limitingAssetId) : null;
+  const hasRange = dataset !== null && dataset.effectiveStartDate !== null && dataset.tradingDays > 1;
+  const priceOnly = series.filter((s) => s.returnType === "price_return");
+  const backup = series.filter((s) => s.source === "stooq_fallback");
+  const badge = (label: string, tone: string) => <span className={`${BADGE} ${tone}`}>{label}</span>;
+  const facts: Array<{ label: string; value: string; hint?: string }> = [
+    {
+      label: "Período común",
+      value: hasRange ? `${formatDateAR(dataset.effectiveStartDate!)} a ${formatDateAR(dataset.effectiveEndDate!)}` : isLoading ? "Bajando…" : "Sin datos",
+      hint: hasRange ? `${formatNumberAR(dataset.tradingDays, 0)} ruedas con precio de todos` : undefined,
+    },
+    { label: "Quién lo limita", value: limiting ?? (hasRange ? "Ninguno" : "—"), hint: limiting ? "Es el que empieza más tarde" : undefined },
+    {
+      label: "Tasa sin riesgo",
+      value: riskFree ? `${riskFree.label}: ${pct(riskFree.annualRate, 2)}` : isLoading ? "Bajando…" : "Sin dato",
+      hint: riskFree
+        ? `${riskFree.source === "STATIC_FALLBACK" ? "De respaldo, del" : "Del"} ${formatDateAR(riskFree.asOfDate)}. La misma para todo el período`
+        : isLoading
+          ? undefined
+          : "Sin ella no hay Sharpe, Sortino ni Omega",
+    },
+  ];
+
+  return (
+    <section aria-label="Datos usados" className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)]">
+      <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
+        <dl className="contents">
+          {facts.map((f) => (
+            <div key={f.label} className="min-w-0">
+              <dt className="text-xs text-[var(--ink-secondary)]">{f.label}</dt>
+              <dd className="text-sm font-semibold tabular-nums text-[var(--ink-primary)]">
+                {f.value}
+                {f.hint && <span className="block text-xs font-normal text-[var(--ink-secondary)]">{f.hint}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {series.length > 0 && (
+          <div className="min-w-0">
+            <p className="text-xs text-[var(--ink-secondary)]">Series</p>
+            <p className="mt-0.5 flex flex-wrap gap-1.5">
+              {series.length > priceOnly.length &&
+                badge(`Total Return: ${series.length - priceOnly.length}`, "bg-[var(--surface-muted)] text-[var(--ink-secondary)]")}
+              {priceOnly.length > 0 && badge(`Price Return: ${priceOnly.length}`, "bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]")}
+              {backup.length > 0 && badge(`Respaldo Stooq: ${backup.length}`, "bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]")}
+            </p>
+            <button
+              type="button"
+              aria-expanded={showSources}
+              onClick={() => setShowSources(!showSources)}
+              className="mt-1 cursor-pointer text-xs text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
+            >
+              {showSources ? "Ocultar el detalle" : "Ver cada una"}
+            </button>
+          </div>
+        )}
+      </div>
+      {hasRange && dataset.tradingDays - 1 < LOW_SAMPLE && <SourceIssue text={`Muestra corta: menos de ${LOW_SAMPLE} ruedas. Los resultados cambian mucho de un día a otro.`} />}
+      {priceOnly.length > 0 && (
+        <p className="mt-2.5 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+          <span className="font-medium text-[var(--ink-primary)]">{priceOnly.map((s) => labelOf(s.id)).join(", ")}</span>: solo precio, sin dividendos ni
+          intereses. {priceOnly.length === 1 ? "Su rendimiento real fue mayor si pagó algo." : "Sus rendimientos reales fueron mayores si pagaron algo."}
+        </p>
+      )}
+      {showSources && (
+        <ul className="mt-3 divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
+          {series.map((s) => (
+            <li key={s.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 text-[0.8125rem]">
+              <span className="font-medium text-[var(--ink-primary)]">{labelOf(s.id)}</span>
+              <span className="text-[var(--ink-secondary)]">
+                {SOURCE_NAME[s.source]}, del {formatDateAR(s.dates[0])} al {formatDateAR(s.dates.at(-1)!)}
+              </span>
+              <SeriesBadges series={s} />
+              {s.warnings.length > 0 && <span className="basis-full text-xs leading-snug text-[var(--ink-secondary)]">{s.warnings.join(" ")}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-3 border-t border-[var(--border-hairline)] pt-2.5 text-xs leading-snug text-[var(--ink-secondary)]">
+        Es información para analizar, no una recomendación de inversión. Los rendimientos pasados no aseguran los futuros. Todo en dólares, solo con las
+        ruedas en que todos los activos tienen precio: no se rellena ningún faltante.
+      </p>
+    </section>
+  );
+}
+
+/** Los activos con peso: uno en 0% no hace falta para simular. */
+const held = (portfolio: LabPortfolio) => portfolio.weights.filter((w) => w.pct > 0).map((w) => w.id);
+
+const listProblem = (ids: readonly string[]) => `Falta la historia de ${ids.map(labelOf).join(", ")}. Sin ella la cartera no se simula.`;
+
+/** Laboratorio cuantitativo: compara, optimiza y mide el riesgo de carteras en dólares. Solo lee la Cartera. */
+export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket; onOpenPortfolio: () => void }) {
+  const [lab, setLab] = useState(session.lab);
+  const [tab, setTab] = useState(session.tab);
+  const [method, setMethod] = useState(session.method);
+  const [optimizer, setOptimizer] = useState(session.optimizer);
+  const [notes, setNotes] = useState<string[]>([]);
+  useEffect(() => {
+    session = { lab, tab, method, optimizer };
+  }, [lab, tab, method, optimizer]);
+
+  const { valuations } = market;
+  const bridge = usePortfolioBridge(market);
+  const ids = useMemo(() => assetsOf(lab), [lab]);
+  const history = useResearchHistory(ids);
+  const { series: seriesById, failed: failedById, riskFree, isLoading, error } = history;
+
+  // Escribir un peso no espera a que se rehagan las simulaciones.
+  const shown = useDeferredValue(lab);
+  const { settings } = shown;
+
+  const dataset = useMemo(() => {
+    const complete = shown.portfolios.filter((p) => totalPct(p.weights) > 0 && held(p).every((id) => seriesById[id]));
+    // Una cartera sin toda su historia no se calcula: que tampoco les recorte el período a las demás.
+    const wanted = assetsOf({ ...shown, portfolios: complete }).filter((id) => seriesById[id]);
+    if (complete.length === 0) return null;
+    const series = wanted.map((id) => seriesById[id]);
+    const whole = alignSeries(series);
+    const from = rangeStart(settings.range, whole.dates);
+    return from === undefined ? whole : alignSeries(series, { from });
+  }, [shown, settings.range, seriesById]);
+
+  const { benchmark: benchmarkId } = settings;
+  const benchmark = useMemo(() => {
+    const own = dataset && benchmarkId ? pickAssets(dataset, [benchmarkId]) : null;
+    if (!own || !benchmarkId) return null;
+    const spec = specOf({ slot: 0, name: labelOf(benchmarkId), weights: [{ id: benchmarkId, pct: 100 }], rebalance: "none", origin: "manual" }, settings);
+    const result = runBacktest(own, spec, { riskFreeAnnual: riskFree?.annualRate ?? null });
+    return result && { label: labelOf(benchmarkId), result, returns: own.returns[0] };
+  }, [dataset, benchmarkId, settings, riskFree]);
+
+  const runs = useMemo(
+    () =>
+      shown.portfolios.map((portfolio): PortfolioRun => {
+        const base = { portfolio, color: SLOT_COLOR[portfolio.slot] };
+        const used = held(portfolio);
+        if (portfolio.weights.length === 0) return { ...base, result: null, problem: "Agregale activos a esta cartera." };
+        if (used.length === 0) return { ...base, result: null, problem: "Todos los pesos están en 0%." };
+        const missing = used.filter((id) => !seriesById[id]);
+        if (missing.length > 0) return { ...base, result: null, problem: listProblem(missing) };
+        const own = dataset && pickAssets(dataset, used);
+        const result = own && runBacktest(own, specOf(portfolio, settings), { riskFreeAnnual: riskFree?.annualRate ?? null, benchmarkReturns: benchmark?.returns ?? null });
+        return { ...base, result, problem: result ? null : "Los activos no tienen ruedas en común en el período elegido." };
+      }),
+    [shown.portfolios, settings, dataset, benchmark, seriesById, riskFree]
+  );
+  const active = runs.find((r) => r.portfolio.slot === shown.activeSlot) ?? runs[0];
+  const activeDataset = useMemo(() => {
+    // Uno en 0% también es candidato para optimizar; si no tiene historia, queda afuera y lo dice su renglón.
+    const candidates = active.portfolio.weights.filter((w) => w.pct > 0 || seriesById[w.id]).map((w) => w.id);
+    const own = dataset && pickAssets(dataset, candidates);
+    return own && own.dates.length > 2 ? own : null;
+  }, [dataset, active.portfolio.weights, seriesById]);
+  const yieldByAsset = useMemo(() => dollarYields(valuations), [valuations]);
+  const usedSeries = useMemo(() => (dataset?.assetIds ?? []).map((id) => seriesById[id]), [dataset, seriesById]);
+
+  const place = (origin: LabOrigin, name: string, weights: LabWeight[], keepActive: boolean) => {
+    const slot = slotFor(lab.portfolios, origin);
+    if (slot === null) return;
+    const next: LabPortfolio = { slot, name, weights: toHundred(weights), rebalance: "quarterly", origin };
+    setLab((prev) => ({ ...prev, portfolios: putPortfolio(prev.portfolios, next), activeSlot: keepActive ? prev.activeSlot : slot }));
+  };
+
+  const bringSlot = slotFor(lab.portfolios, "cartera");
+  const bringPortfolio = async () => {
+    const hasRoom = roomFor(lab, bringSlot);
+    const brought = await bridge.bring((id: ResearchAssetId, own) => hasRoom(id, own));
+    const left = brought.leftOut.map((l) => `${l.symbol} (${l.reason})`).join(", ");
+    if (brought.weights.length > 0) place("cartera", "Mi Cartera", brought.weights, false);
+    setNotes([
+      brought.weights.length > 0
+        ? `Se trajeron ${brought.weights.length} activos de tu Cartera, el ${formatNumberAR(brought.coveragePct, 0)}% del valor de tus títulos. Los pesos se llevaron a 100% y el efectivo no cuenta.`
+        : "No se pudo traer ningún activo de tu Cartera.",
+      ...(left ? [`Quedaron afuera: ${left}.`] : []),
+      ...(brought.quotesFailed ? ["No respondieron las cotizaciones de acciones, CEDEARs y fondos. Reintentá en un rato."] : []),
+    ]);
+  };
+
+  const failures = ids.flatMap((id) => (failedById[id] ? [failedById[id]] : []));
+  const problems = runs.flatMap((r) => (r.problem && !(isLoading && r.portfolio.weights.length > 0) ? [`${r.portfolio.name || "Sin nombre"}: ${r.problem}`] : []));
+  const benchmarkFailure = lab.settings.benchmark ? failedById[lab.settings.benchmark] : undefined;
+  const tabProps: ResearchTabProps = { runs, active, benchmark, activeDataset, seriesById, riskFree, isLoading };
+
+  return (
+    <section aria-label="Investigación" className="space-y-3">
+      <h2 className="sr-only">Investigación</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2 shadow-[var(--shadow-card)]">
+        <p className="px-2 text-[0.8125rem] text-[var(--ink-secondary)]">Compará, optimizá y medí el riesgo de carteras en dólares.</p>
+        {bridge.isEmpty && !bridge.isLoading ? (
+          <button type="button" onClick={onOpenPortfolio} className={BUTTON}>
+            <Wallet aria-hidden className="h-4 w-4" />
+            Cargar mi Cartera
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void bringPortfolio()}
+            disabled={bridge.isBringing || bridge.isLoading || bringSlot === null}
+            title={bringSlot === null ? "Las tres carteras están ocupadas: quitá una para traer la tuya" : "Solo lee tu Cartera: no la cambia"}
+            className={BUTTON}
+          >
+            <Wallet aria-hidden className="h-4 w-4" />
+            {bridge.isBringing ? "Trayendo…" : "Traer mi Cartera"}
+          </button>
+        )}
+        {(notes.length > 0 || bringSlot === null) && (
+          <div role="status" className="basis-full px-2 pb-1">
+            <Notices items={bringSlot === null ? ["Las tres carteras están ocupadas: quitá una para traer la tuya.", ...notes] : notes} />
+          </div>
+        )}
+      </div>
+
+      <PortfolioEditor
+        lab={lab}
+        valuations={valuations}
+        seriesById={seriesById}
+        failedById={failedById}
+        onSelect={(activeSlot) => setLab((prev) => ({ ...prev, activeSlot }))}
+        onAddPortfolio={() =>
+          setLab((prev) => {
+            const slot = freeSlot(prev.portfolios);
+            if (slot === null) return prev;
+            const next: LabPortfolio = { slot, name: `Cartera ${slot + 1}`, weights: [], rebalance: "quarterly", origin: "manual" };
+            return { ...prev, portfolios: putPortfolio(prev.portfolios, next), activeSlot: slot };
+          })
+        }
+        onRemovePortfolio={(slot) => {
+          setNotes([]);
+          setLab((prev) => {
+            const portfolios = prev.portfolios.filter((p) => p.slot !== slot);
+            return portfolios.length === 0 ? prev : { ...prev, portfolios, activeSlot: portfolios[0].slot };
+          });
+        }}
+        onChange={(portfolio) => setLab((prev) => ({ ...prev, portfolios: putPortfolio(prev.portfolios, portfolio) }))}
+        onSettings={(patch) => setLab((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }))}
+      />
+
+      {(error || failures.length > 0 || problems.length > 0) && (
+        <div role="alert" className="flex flex-wrap items-start gap-x-4 gap-y-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4">
+          <div className="min-w-0 flex-1 basis-64">
+            <Notices
+              items={[
+                ...(error ? [error] : []),
+                ...(error ? [] : problems),
+                ...(benchmarkFailure ? [`Benchmark: ${benchmarkFailure.message}`] : []),
+              ]}
+            />
+          </div>
+          {(error || failures.some((f) => f.code === "SOURCE_UNAVAILABLE")) && (
+            <button type="button" onClick={history.retry} className={BUTTON}>
+              <RefreshCw aria-hidden className="h-4 w-4" />
+              Reintentar
+            </button>
+          )}
+        </div>
+      )}
+
+      <Transparency dataset={dataset} series={usedSeries} riskFree={riskFree} isLoading={isLoading} />
+
+      <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2 shadow-[var(--shadow-card)]">
+        <div role="tablist" aria-label="Secciones de Investigación" className="flex w-max gap-1">
+          {TABS.map(({ key, label }) => (
+            <button
+              key={key}
+              id={`inv-tab-${key}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              aria-controls="inv-panel"
+              onClick={() => setTab(key)}
+              className={`min-h-9 cursor-pointer rounded-lg px-3 text-[0.8125rem] font-medium transition-colors ${
+                tab === key ? "accent-solid" : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div id="inv-panel" role="tabpanel" aria-labelledby={`inv-tab-${tab}`}>
+        {tab === "backtest" ? (
+          <ResearchBacktestTab {...tabProps} />
+        ) : tab === "optimizacion" ? (
+          <ResearchOptimizerTab
+            {...tabProps}
+            method={method}
+            onMethod={setMethod}
+            settings={optimizer}
+            onSettings={setOptimizer}
+            yieldByAsset={yieldByAsset}
+            canTest={slotFor(lab.portfolios, "optimizer") !== null}
+            onTest={(name, weights) => {
+              place("optimizer", name, weights, true);
+              setTab("backtest");
+            }}
+          />
+        ) : (
+          <ResearchRiskTab {...tabProps} method={method} onMethod={setMethod} />
+        )}
+      </div>
+    </section>
+  );
+}

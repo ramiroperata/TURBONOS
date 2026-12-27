@@ -1,0 +1,169 @@
+import { describe, expect, it } from "vitest";
+import { RESEARCH_ASSETS, RESEARCH_PORTFOLIOS } from "@/data/research/presets";
+import { runBacktest } from "@/engine/research/backtest";
+import { alignSeries } from "@/engine/research/alignSeries";
+import {
+  addsUp,
+  assetsOf,
+  dollarYields,
+  equalWeights,
+  freeSlot,
+  groupOf,
+  initialLab,
+  labelOf,
+  mapHoldings,
+  pickAssets,
+  putPortfolio,
+  rangeStart,
+  roomFor,
+  sampleIndexes,
+  slotFor,
+  specOf,
+  toHundred,
+  totalPct,
+  type LabPortfolio,
+} from "@/lib/research/lab";
+import { MAX_RESEARCH_ASSETS, type ResearchAssetId } from "@/types/research";
+import type { BondValuation } from "@/types/turbonos";
+
+const w = (id: string, pct: number) => ({ id: id as ResearchAssetId, pct });
+const always = () => true;
+type Holding = Parameters<typeof mapHoldings>[0][number];
+const holding = (symbol: string, valueUsd: number | null, over: Partial<Holding> = {}): Holding => ({
+  holdingClass: "bond",
+  symbol,
+  priceSource: "live",
+  valueUsd,
+  feedKey: `bonds:${symbol}`,
+  ...over,
+});
+
+describe("pesos", () => {
+  it("lleva a 100% exacto aunque el redondeo no cierre", () => {
+    const thirds = equalWeights([w("yahoo:A", 0), w("yahoo:B", 0), w("yahoo:C", 0)]);
+    expect(thirds.map((x) => x.pct)).toEqual([33.34, 33.33, 33.33]);
+    expect(addsUp(thirds)).toBe(true);
+    const scaled = toHundred([w("yahoo:A", 30), w("yahoo:B", 10)]);
+    expect(scaled.map((x) => x.pct)).toEqual([75, 25]);
+  });
+
+  it("todos en cero se reparten en partes iguales y una lista vacía queda vacía", () => {
+    expect(toHundred([w("yahoo:A", 0), w("yahoo:B", 0)]).map((x) => x.pct)).toEqual([50, 50]);
+    expect(toHundred([])).toEqual([]);
+  });
+
+  it("los modelos entran sumando 100% y la simulación los recibe en fracción", () => {
+    const lab = initialLab();
+    for (const p of lab.portfolios) expect(totalPct(p.weights)).toBeCloseTo(100, 9);
+    expect(specOf(lab.portfolios[0], lab.settings).weights).toEqual(RESEARCH_PORTFOLIOS[0].weights);
+    // Sin frecuencia, un monto que quedó cargado no se aporta.
+    expect(specOf(lab.portfolios[0], { ...lab.settings, periodicContribution: 500 }).periodicContribution).toBe(0);
+  });
+});
+
+describe("lugares y máximo de activos", () => {
+  const portfolio = (slot: number, origin: LabPortfolio["origin"] = "manual", weights: LabPortfolio["weights"] = []): LabPortfolio => ({
+    slot,
+    origin,
+    weights,
+    name: "",
+    rebalance: "none",
+  });
+
+  it("una cartera calculada pisa a la calculada anterior y nunca a una hecha a mano", () => {
+    expect(slotFor([portfolio(0), portfolio(2)], "optimizer")).toBe(1);
+    expect(slotFor([portfolio(0), portfolio(1), portfolio(2, "optimizer")], "optimizer")).toBe(2);
+    expect(slotFor([portfolio(0), portfolio(1), portfolio(2, "optimizer")], "cartera")).toBeNull();
+    expect(freeSlot(putPortfolio([portfolio(0), portfolio(2)], portfolio(1)))).toBeNull();
+  });
+
+  it("cuenta los activos de todas las carteras y el benchmark, sin repetir", () => {
+    const many = RESEARCH_ASSETS.slice(1, MAX_RESEARCH_ASSETS).map((a) => w(a.id, 1));
+    const lab = { ...initialLab(), portfolios: [portfolio(0, "manual", many), portfolio(1)] };
+    expect(assetsOf(lab)).toHaveLength(MAX_RESEARCH_ASSETS);
+    const hasRoom = roomFor(lab, 1);
+    expect(hasRoom("yahoo:OTRO", new Set())).toBe(false);
+    expect(hasRoom(many[0].id, new Set())).toBe(true);
+  });
+});
+
+describe("mapHoldings", () => {
+  it("pesa por valor en dólares, ordena de mayor a menor y deja afuera el efectivo sin contarlo", () => {
+    const out = mapHoldings([holding("GD35D", 1000), holding("AL30D", 3000), holding("USD", 9999, { holdingClass: "cash", feedKey: null })], always);
+    expect(out).toEqual({ weights: [w("turbonos:bonds:AL30D", 75), w("turbonos:bonds:GD35D", 25)], leftOut: [], coveragePct: 100 });
+  });
+
+  it("dice qué quedó afuera y por qué, y cuánto del valor entró", () => {
+    const out = mapHoldings(
+      [
+        holding("AL30D", 600),
+        holding("Cocos Ahorro", 400, { holdingClass: "fci", feedKey: null }),
+        holding("GGAL", null, { holdingClass: "stock", feedKey: "stocks:GGAL", priceSource: "missing" }),
+      ],
+      always
+    );
+    expect(out.coveragePct).toBeCloseTo(60, 9);
+    expect(out.leftOut).toEqual([
+      { symbol: "Cocos Ahorro", reason: "los fondos no tienen historia acá" },
+      { symbol: "GGAL", reason: "sin precio en dólares" },
+    ]);
+  });
+
+  it("al llegar al máximo entran los que más pesan", () => {
+    const out = mapHoldings([holding("A", 1), holding("B", 3), holding("C", 2)], (_, own) => own.size < 2);
+    expect(out.weights.map((x) => labelOf(x.id))).toEqual(["B", "C"]);
+    expect(out.leftOut).toEqual([{ symbol: "A", reason: `se llegó a ${MAX_RESEARCH_ASSETS} activos` }]);
+    expect(out.coveragePct).toBeCloseTo((5 / 6) * 100, 9);
+  });
+
+  it("sin títulos no inventa una cartera", () => {
+    expect(mapHoldings([], always)).toEqual({ weights: [], leftOut: [], coveragePct: 0 });
+  });
+});
+
+describe("datos para las solapas", () => {
+  it("un año va entero: arranca en la rueda de esa fecha o en la anterior", () => {
+    const dates = ["2025-12-12", "2025-12-16", "2025-12-18", "2026-12-17"];
+    expect(rangeStart("all", dates)).toBeUndefined();
+    expect(rangeStart("1", dates)).toBe("2025-12-16");
+    // Con menos historia que la pedida va toda.
+    expect(rangeStart("5", dates)).toBeUndefined();
+    expect(rangeStart("1", [])).toBeUndefined();
+    expect(rangeStart("1", ["2027-02-26", "2027-03-01", "2028-02-29"])).toBe("2027-02-26");
+  });
+
+  it("toma las mismas ruedas con otros activos y no simula si falta uno", () => {
+    const s = (id: string, values: number[]) => ({ id: id as ResearchAssetId, dates: ["2026-01-05", "2026-01-06", "2026-01-07"], values });
+    const dataset = alignSeries([s("yahoo:A", [1, 2, 3]), s("yahoo:B", [4, 5, 6])]);
+    expect(pickAssets(dataset, ["yahoo:B"])).toMatchObject({ assetIds: ["yahoo:B"], returns: [dataset.returns[1]], dates: dataset.dates });
+    expect(pickAssets(dataset, ["yahoo:C"])).toBeNull();
+    const lab = initialLab();
+    expect(runBacktest(dataset, specOf(lab.portfolios[0], lab.settings), { riskFreeAnnual: 0.04 })).toBeNull();
+  });
+
+  it("la TIR en dólares va en fracción y por cada especie; la de un bono en pesos no va", () => {
+    const v = (ticker: string, displayCurrency: "ARS" | "USD", impliedTEA: number | null) =>
+      ({ bond: { ticker, tickerMEP: `${ticker}D`, tickerCCL: `${ticker}C` }, displayCurrency, impliedTEA }) as BondValuation;
+    expect(dollarYields([v("AL30", "USD", 9), v("T30J7", "ARS", 30), v("GD35", "USD", null)])).toEqual({
+      "turbonos:bonds:AL30": 0.09,
+      "turbonos:bonds:AL30D": 0.09,
+      "turbonos:bonds:AL30C": 0.09,
+    });
+  });
+
+  it("agrupa para los topes y no adivina un símbolo que no conoce", () => {
+    expect(groupOf("yahoo:SPY")).toBe("equity");
+    expect(groupOf("yahoo:TLT")).toBe("bonds");
+    expect(groupOf("yahoo:GLD")).toBe("commodity");
+    expect(groupOf("yahoo:YPF")).toBe("argentina");
+    expect(groupOf("turbonos:cedears:AAPL")).toBe("equity");
+    expect(groupOf("yahoo:RARO")).toBeNull();
+  });
+
+  it("el gráfico conserva la primera y la última rueda", () => {
+    expect(sampleIndexes(3)).toEqual([0, 1, 2]);
+    const at = sampleIndexes(6000);
+    expect(at.length).toBeLessThanOrEqual(502);
+    expect([at[0], at.at(-1)]).toEqual([0, 5999]);
+  });
+});
