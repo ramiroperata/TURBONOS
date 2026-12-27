@@ -29,6 +29,7 @@ import type {
   PortfolioPosition,
   PortfolioTrade,
 } from "@/types/turbonos";
+import { InfoTip } from "./InfoTip";
 
 interface PortfolioCashflowPanelProps {
   trades: PortfolioTrade[];
@@ -157,14 +158,16 @@ export function PortfolioCashflowPanel({
     <div className="space-y-4">
       <div className={`${CARD} flex flex-wrap items-center justify-between gap-3 px-4 py-3`}>
         <div>
-          <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-            <CalendarDays className="h-4 w-4 text-[var(--brand-accent)]" />
-            Mis cobros
-          </h3>
-          <p className="text-[0.6875rem] text-[var(--ink-secondary)]">
-            Renta y amortización de tus nominales con derecho al cobro en cada fecha de registro, en la moneda
-            de pago del bono. Los montos de CER, TAMAR y dólar linked siguen el escenario.
-          </p>
+          <div className="flex items-center gap-0.5">
+            <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
+              <CalendarDays className="h-4 w-4 text-[var(--brand-accent)]" />
+              Mis cobros
+            </h3>
+            <InfoTip label="Mis cobros">
+              Renta y amortización de tus nominales con derecho al cobro en cada fecha de registro, en la moneda
+              de pago del bono. Los montos de CER, TAMAR y dólar linked siguen el escenario.
+            </InfoTip>
+          </div>
           <PutCashflowNote tickers={calendar.events.map((e) => e.ticker)} valuations={valuations} />
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs">

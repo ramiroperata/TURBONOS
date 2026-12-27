@@ -17,6 +17,7 @@ import {
 } from "@/engine/marketSignalsEngine";
 import { isUnreliableQuote } from "@/lib/quoteMid";
 import { NumericInput } from "./NumericInput";
+import { InfoTip } from "./InfoTip";
 
 interface SovereignSignalsPanelProps {
   /** Valuaciones de toda la app (se filtran HARD_DOLLAR / BOPREAL adentro). */
@@ -116,14 +117,23 @@ export function SovereignSignalsPanel({
       <section className={cardClass}>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-              Spread de legislación (Ley NY vs Ley ARG)
-            </h3>
-            <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
-              Spread de TIR de Ley ARG sobre Ley NY (la señal se mide en TIR para que no dependa de
-              la duration). Spread alto: vender GD y comprar AL suma nominales. Spread bajo: pasar a
-              Ley NY sale barato.
-            </p>
+            <div className="flex items-center gap-0.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                Spread de legislación (Ley NY vs Ley ARG)
+              </h3>
+              <InfoTip label="Spread de legislación">
+                <p>
+                  Spread de TIR de Ley ARG sobre Ley NY (la señal se mide en TIR para que no dependa de
+                  la duration). Spread alto: vender GD y comprar AL suma nominales. Spread bajo: pasar a
+                  Ley NY sale barato.
+                </p>
+                <p className="mt-1.5">
+                  GD38 y GD41 se rigen por el Indenture 2005 (CACs más exigentes), así que parte de su
+                  prima es contractual y no revierte. El swap a Ley ARG suma nominales a cambio de asumir
+                  riesgo jurisdiccional.
+                </p>
+              </InfoTip>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
             <label className="flex items-center gap-1">
@@ -258,23 +268,20 @@ export function SovereignSignalsPanel({
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-[0.6875rem] text-[var(--ink-muted)]">
-          GD38 y GD41 se rigen por el Indenture 2005 (CACs más exigentes), así que parte de su
-          prima es contractual y no revierte. El swap a Ley ARG suma nominales a cambio de asumir
-          riesgo jurisdiccional.
-        </p>
       </section>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Ratios precio vs paridad */}
         <section className={cardClass}>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-            Ratios entre nodos: precio vs paridad
-          </h3>
-          <p className="mt-0.5 mb-3 text-[0.6875rem] text-[var(--ink-muted)]">
-            En bonos amortizables el ratio de precios engaña: los 2029/2030 ya devolvieron capital.
-            Compará siempre el ratio de paridades.
-          </p>
+          <div className="flex items-center gap-0.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+              Ratios entre nodos: precio vs paridad
+            </h3>
+            <InfoTip label="Ratios entre nodos">
+              En bonos amortizables el ratio de precios engaña: los 2029/2030 ya devolvieron capital.
+              Compará siempre el ratio de paridades.
+            </InfoTip>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-xs">
               <thead>
@@ -383,14 +390,16 @@ export function SovereignSignalsPanel({
       <section className={cardClass}>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-              Compresión a TIR objetivo
-            </h3>
-            <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
-              Ganancia de precio si cada bono pasa a rendir la TIR objetivo (DCF exacto con
-              convexidad, TEA, sin contar cupones cobrados en el camino).
-              {usdYieldConvention === "sa" && " Los objetivos se miden en TEA."}
-            </p>
+            <div className="flex items-center gap-0.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                Compresión a TIR objetivo
+              </h3>
+              <InfoTip label="Compresión a TIR objetivo">
+                Ganancia de precio si cada bono pasa a rendir la TIR objetivo (DCF exacto con
+                convexidad, TEA, sin contar cupones cobrados en el camino).
+                {usdYieldConvention === "sa" && " Los objetivos se miden en TEA."}
+              </InfoTip>
+            </div>
           </div>
           <div className="flex items-center gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
             Objetivos

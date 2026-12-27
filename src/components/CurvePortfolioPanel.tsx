@@ -6,6 +6,7 @@ import type { BondValuation } from "@/types/turbonos";
 import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { buildStructures, computeRollDown } from "@/engine/curveAnalyticsEngine";
 import { NumericInput } from "./NumericInput";
+import { InfoTip } from "./InfoTip";
 
 const cardClass =
   "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
@@ -69,20 +70,22 @@ export function CurvePortfolioPanel({
       <section className={cardClass}>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-2xl">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-              Retorno esperado con curva estática: carry + roll-down
-            </h3>
-            <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
-              Si la curva no se mueve, cada bono rinde su propia TIR (carry) más lo que gana o pierde al
-              deslizarse a un plazo más corto (roll-down).{" "}
-              {group === "USD"
-                ? "Cada pago se descuenta al horizonte con la curva de hoy. La prima de los Bonares por el cambio de gobierno queda en su fecha, diciembre de 2027: se acerca con el paso del tiempo."
-                : "En una curva positiva el roll-down suma; en una invertida resta."}{" "}
-              No reinvierte cupones. Quedan afuera los bonos con puntas muy abiertas.
-              {rollRows.some((r) => r.isSteepSegment)
-                ? " ≈ marca un roll orientativo: la curva cambia más de 2,5 puntos en ese tramo y el número depende del ajuste."
-                : ""}
-            </p>
+            <div className="flex items-center gap-0.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                Retorno esperado con curva estática: carry + roll-down
+              </h3>
+              <InfoTip label="Retorno esperado con curva estática">
+                Si la curva no se mueve, cada bono rinde su propia TIR (carry) más lo que gana o pierde al
+                deslizarse a un plazo más corto (roll-down).{" "}
+                {group === "USD"
+                  ? "Cada pago se descuenta al horizonte con la curva de hoy. La prima de los Bonares por el cambio de gobierno queda en su fecha, diciembre de 2027: se acerca con el paso del tiempo."
+                  : "En una curva positiva el roll-down suma; en una invertida resta."}{" "}
+                No reinvierte cupones. Quedan afuera los bonos con puntas muy abiertas.
+                {rollRows.some((r) => r.isSteepSegment)
+                  ? " ≈ marca un roll orientativo: la curva cambia más de 2,5 puntos en ese tramo y el número depende del ajuste."
+                  : ""}
+              </InfoTip>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[0.6875rem]">
             <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5">
@@ -157,13 +160,18 @@ export function CurvePortfolioPanel({
       <section className={cardClass}>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-2xl">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-              Constructor de cartera: bullet, barbell o ladder
-            </h3>
-            <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
-              Tres maneras de armar la cartera soberana en dólares para una duration objetivo, con su
-              convexidad, TIR ponderada y flujo de los próximos 12 meses.
-            </p>
+            <div className="flex items-center gap-0.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                Constructor de cartera: bullet, barbell o ladder
+              </h3>
+              <InfoTip label="Constructor de cartera">
+                <p>
+                  Tres maneras de armar la cartera soberana en dólares para una duration objetivo, con su
+                  convexidad, TIR ponderada y flujo de los próximos 12 meses.
+                </p>
+                <p className="mt-1.5">Flujo 12m: cupones y amortizaciones por cada USD 100.000 invertidos.</p>
+              </InfoTip>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
             <label className="flex items-center gap-1">
@@ -238,7 +246,6 @@ export function CurvePortfolioPanel({
             ))}
           </div>
         )}
-        <p className="mt-2 text-[0.6875rem] text-[var(--ink-muted)]">Flujo 12m: cupones y amortizaciones por cada USD 100.000 invertidos.</p>
       </section>
     </div>
   );

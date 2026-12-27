@@ -14,6 +14,7 @@ import type {
   CouponCutFlow,
   ProjectedCashFlow,
 } from "@/types/turbonos";
+import { InfoTip } from "./InfoTip";
 
 // Cache por objeto bono + fecha: la tabla re-renderiza en cada tick de precios.
 const cache = new WeakMap<BondCatalogItem, { date: string; info: CouponCutInfo | null }>();
@@ -187,10 +188,17 @@ export function CouponCutCard({
       } ${className}`}
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-          <Scissors className="h-3.5 w-3.5" aria-hidden />
-          Corte de {amort ? "pago" : "cupón"}
-        </h3>
+        <div className="flex items-center gap-0.5">
+          <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+            <Scissors className="h-3.5 w-3.5" aria-hidden />
+            Corte de {amort ? "pago" : "cupón"}
+          </h3>
+          <InfoTip label="Corte de cupón">
+            Cobra quien tiene los títulos acreditados al cierre de la fecha de registro ({formatDateAR(info.recordDate)},{" "}
+            {lagText(info)}). CI liquida en el día y 24 hs al día hábil siguiente, por eso el día de registro CI
+            todavía cobra y 24 hs no.
+          </InfoTip>
+        </div>
         <span className="font-mono text-[0.6875rem] text-[var(--ink-secondary)]">
           Pago {formatDateAR(info.paymentDate)}
           {info.paymentDate !== info.contractualDate && ` (contractual ${formatDateAR(info.contractualDate)})`}
@@ -223,11 +231,6 @@ export function CouponCutCard({
           </tr>
         </tbody>
       </table>
-      <p className="mt-2 text-[0.625rem] text-[var(--ink-muted)]">
-        Cobra quien tiene los títulos acreditados al cierre de la fecha de registro ({formatDateAR(info.recordDate)},{" "}
-        {lagText(info)}). CI liquida en el día y 24 hs al día hábil siguiente, por eso el día de registro CI
-        todavía cobra y 24 hs no.
-      </p>
     </section>
   );
 }

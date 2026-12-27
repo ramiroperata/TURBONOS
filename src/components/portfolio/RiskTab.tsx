@@ -42,7 +42,7 @@ import type { Benchmark } from "@/types/portfolio";
 import type { PortfolioTabProps } from "./context";
 import { CorrelationMatrix } from "./CorrelationMatrix";
 import { DollarPanel } from "./DollarPanel";
-import { CellBar, EpisodesPanel, Method, signedMoney, StressPanel } from "./StressPanel";
+import { CellBar, EpisodesPanel, signedMoney, StressPanel } from "./StressPanel";
 import {
   Card,
   ChartFrame,
@@ -62,6 +62,7 @@ import {
   Y_AXIS_PROPS,
   type DataColumn,
 } from "./ui";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 const CURRENCIES = [
   { value: "ARS", label: "Pesos" },
@@ -512,12 +513,12 @@ function AssetRiskTable({
           {formatPct(reading.volPct, 1)}.
         </p>
       )}
-      <Method>
+      <HowItWorks>
         <p>Vol. 20r, 60r y 252r: volatilidad anualizada (√252) de las últimas 20, 60 y 252 ruedas. El peso es sobre la parte con historia.</p>
         <p>Los retornos suman los cupones de los bonos. Los dividendos en efectivo no entran: la historia de precios no los trae.</p>
         <p>Aporte al riesgo: qué parte de la volatilidad pone cada uno, según su peso y cuánto se mueve con el resto. Negativo si la baja.</p>
         <p>En las peores ruedas: qué parte puso de lo que se perdió en el 5% de ruedas peores.</p>
-      </Method>
+      </HowItWorks>
     </>
   );
 }
@@ -570,14 +571,14 @@ function TailTable({ tails, sessions, money }: { tails: readonly TailRisk[]; ses
           text={`Usá el 95%. Al 99% la cola son ${at99.tailCount} ${at99.tailCount === 1 ? "rueda" : "ruedas"} sobre ${sessions}: una sola mala cambia el número, y no dice nada de una caída peor que las de esta historia.`}
         />
       )}
-      <Method>
+      <HowItWorks>
         <p>VaR: el umbral que solo se pasó en 5 (o 1) de cada 100 casos. Pérdida media: el promedio de los que lo pasaron. Casos: cuántos fueron.</p>
         <p>
           A 10 ruedas se usan los retornos reales de cada tramo de 10, que se superponen: independientes son {Math.floor(sessions / 10)}. No es el de
           una rueda por √10.
         </p>
         <p>VaR normal: el que daría la volatilidad sola, sin colas gordas. Va para comparar.</p>
-      </Method>
+      </HowItWorks>
     </>
   );
 }
@@ -690,9 +691,9 @@ function RateRisk({ risk, keyRates }: { risk: PortfolioRiskAnalysis; keyRates: K
           <Dv01Table caption="DV01 por tipo de tasa" header="Tasa" rows={factors} />
         </div>
         {factors.some((f) => f.note) && (
-          <Method>
+          <HowItWorks>
             <p>En TAMAR y duales es por pb de margen: si sube la tasa, su pago sube con ella.</p>
-          </Method>
+          </HowItWorks>
         )}
       </Card>
       <HedgeCard hedges={risk.hedges} />
@@ -763,11 +764,11 @@ function KeyRateCard({ reading }: { reading: KeyRateReading }) {
         <EmptyChart text="Ningún bono de la cartera tiene precio para medir su duration." />
       )}
       {missing.length > 0 && <SourceIssue text={`Sin medir, por falta de precio o de tasa: ${missing.join(", ")}.`} />}
-      <Method>
+      <HowItWorks>
         <p>Cada pago se reparte entre los dos plazos que lo rodean. Los plazos suman la duration modificada, y en dólares, el DV01 de arriba.</p>
         <p>Las familias no se suman: la tasa en dólares, la nominal en pesos y la real se mueven por separado. Cada bono se descuenta a su propia TIR.</p>
         <p>Convexity: cuánto se aparta de una recta el precio cuando la tasa se mueve mucho. Los 100 pb la incluyen, con toda la curva de esa familia moviéndose junta. Un bono con put cuenta su opción.</p>
-      </Method>
+      </HowItWorks>
     </Card>
   );
 }
@@ -860,11 +861,11 @@ function HedgeCard({ hedges: h }: { hedges: PortfolioHedgeSuggestion }) {
       <p className="mt-3 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
         {h.rotationHint ?? "Ningún bono pasa los 3 años de duration: no hace falta acortar."}
       </p>
-      <Method>
+      <HowItWorks>
         <p>Cada tasa se neutraliza con el bono líquido de su familia de duration más parecida: la nominal, la real y la de dólares son riesgos distintos.</p>
         <p>Del dólar se cubren los bonos en pesos que no lo acompañan; de los duales con pata dólar, solo lo que les falta. Un contrato DLR son US$1.000.</p>
         <p>Vender en corto en el mercado local es poco líquido: rotar suele ser más simple. TAMAR, duales y dólar linked no suman en tasa real.</p>
-      </Method>
+      </HowItWorks>
     </Card>
   );
 }

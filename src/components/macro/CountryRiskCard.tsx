@@ -24,6 +24,7 @@ import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
 import { formatDayMonth, formatMacroChange, signedText } from "@/lib/macro/formatMacro";
 import type { MacroPoint } from "@/types/macro";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 const points0 = (value: number) => formatNumberAR(value, 0);
 
@@ -138,9 +139,13 @@ export function CountryRiskCard({
         <Insight>
           En 12 meses fue de {points0(extremes.min[1])} ({formatDayMonth(extremes.min[0])}) a {points0(extremes.max[1])} (
           {formatDayMonth(extremes.max[0])}).
-          {live && ` El estimado en vivo es el publicado del ${formatDayMonth(live.from.date)} más lo que cambió en la rueda el spread de los Globales en cable. No incluye lo que se movió hoy la curva del Tesoro de EE.UU.`}
         </Insight>
       </div>
+      {live && (
+        <HowItWorks>
+          El estimado en vivo es el publicado del {formatDayMonth(live.from.date)} más lo que cambió en la rueda el spread de los Globales en cable. No incluye lo que se movió hoy la curva del Tesoro de EE.UU.
+        </HowItWorks>
+      )}
     </MacroCard>
   );
 }

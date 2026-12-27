@@ -9,8 +9,9 @@ import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatNumberAR, formatPct } from "@/lib/format";
 import type { PortfolioBook } from "@/types/portfolio";
 import type { BondValuation } from "@/types/turbonos";
-import { AssetBreakdown, Method, signedMoney } from "./StressPanel";
+import { AssetBreakdown, signedMoney } from "./StressPanel";
 import { Card, ChartFrame, EmptyChart, GRID_PROPS, Legend, MAIN_COLOR, REFERENCE_COLOR, SignedNumber, TooltipBox, Y_AXIS_PROPS } from "./ui";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 const MIN_MOVE = -20;
 const MAX_MOVE = 50;
@@ -173,7 +174,7 @@ export function DollarPanel({
               <BetaRow label="Cada 5 ruedas" reading={measured.beta.weekly} />
             </dl>
             <p className="mt-3 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">{readBetaText(measured.beta.daily)}</p>
-            <Method>
+            <HowItWorks>
               <p>
                 Retornos reales con los pesos de hoy{measured.coveragePct < 99.5 && `, sobre el ${formatPct(measured.coveragePct, 0)} de la cartera que tiene historia`}.
                 No tiene por qué coincidir con la otra cuenta: acá entran también las bajas de precio que vinieron junto con el dólar.
@@ -184,7 +185,7 @@ export function DollarPanel({
                   {betas.basketVsDollar.sessions} ruedas, con R² {formatNumberAR(betas.basketVsDollar.r2, 2)}.
                 </p>
               )}
-            </Method>
+            </HowItWorks>
           </>
         ) : (
           <EmptyChart text={historyNote} />

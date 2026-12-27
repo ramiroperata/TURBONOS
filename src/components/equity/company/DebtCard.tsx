@@ -7,7 +7,7 @@ import type { CompanyCredit } from "@/lib/equity/companyData";
 import { hasIssuerSheet } from "@/lib/equity/companies";
 import { formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
 import { formatIndicator, indicator, type Indicator, type IndicatorKey } from "../../credit/indicators";
-import { DataTable, MacroCard } from "../../macro/parts";
+import { CardNote, DataTable, MacroCard } from "../../macro/parts";
 import { HowItWorks } from "../../macro/TrendBlock";
 import { Missing, Pending, plural } from "../equityParts";
 import { NO_DATA } from "./companyFormat";
@@ -142,7 +142,7 @@ export function DebtCard({
                 { key: "ust", header: "vs UST", className: "whitespace-nowrap !pl-1.5 @md:!pl-3", cell: (r) => spreadText(r.spreadOverUstBps) },
               ]}
             />
-            {status === "error" && rows.every((r) => r.price === null) && <HowItWorks>No llegaron los precios de las ONs.</HowItWorks>}
+            {status === "error" && rows.every((r) => r.price === null) && <CardNote>No llegaron los precios de las ONs.</CardNote>}
             <HowItWorks>
               Precio cada 100 nominales, {priceNote}. Último: sin las dos puntas va la última operación, que puede ser de días anteriores. vs UST: diferencia con el bono del Tesoro de EE.UU. de
               la misma vida.

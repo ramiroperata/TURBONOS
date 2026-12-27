@@ -29,6 +29,7 @@ import { BenchmarkEditor, refLabel } from "./BenchmarkEditor";
 import { ReturnsPanel } from "./ReturnsPanel";
 import type { PortfolioTabProps } from "./context";
 import { Card, DataTable, EmptyChart, Kpi, MAIN_COLOR, REFERENCE_COLOR, Segmented, SignedNumber, SourceIssue, type DataColumn } from "./ui";
+import { CardNote } from "@/components/macro/parts";
 
 type View = "actual" | "today";
 
@@ -293,9 +294,9 @@ export function PerformanceTab({
                   </HowItWorks>
                 )}
                 {undated.length > 0 && (
-                  <HowItWorks>Sin fecha de compra, el costo en dólares puede estar al MEP de hoy: {undated.map((l) => l.symbol).join(", ")}.</HowItWorks>
+                  <CardNote>Sin fecha de compra, el costo en dólares puede estar al MEP de hoy: {undated.map((l) => l.symbol).join(", ")}.</CardNote>
                 )}
-                {legsLeftOut.length > 0 && <HowItWorks>No entran: {describeLeftOut(legsLeftOut)}.</HowItWorks>}
+                {legsLeftOut.length > 0 && <CardNote>No entran: {describeLeftOut(legsLeftOut)}.</CardNote>}
               </>
             }
             unknownPayments={view === "actual" ? [...new Set(book.ledger.pendingIndexCashflows.map((p) => p.ticker))] : []}
@@ -481,8 +482,8 @@ function ContributionCard({
             Aporte = peso medio × retorno propio; los aportes suman el resultado sobre {base}.
             {view === "actual" && !isSinceBuy && " Peso medio: mientras lo tuviste."}
             {read.rows.some((r) => r.split && r.split.fx !== null) && " Tipo de cambio: lo que se movió el dólar sobre el capital puesto."}
-            {unknownPayments.length > 0 && ` Falta sumar pagos de los que no se sabe el monto: ${unknownPayments.join(", ")}.`}
           </HowItWorks>
+          {unknownPayments.length > 0 && <CardNote>Falta sumar pagos de los que no se sabe el monto: {unknownPayments.join(", ")}.</CardNote>}
           {notes}
         </>
       ) : (
@@ -754,8 +755,8 @@ function CurrencyTable({
           <HowItWorks>
             Real: en pesos, descontando el CER. Entra: qué parte de la cartera de hoy tiene historia para esa fila. Un período que empieza antes que{" "}
             {view === "actual" ? "la primera compra" : "la historia"} va sin dato.
-            {partial.length > 0 && <> * Sin {describeLeftOut(partial)}.</>}
           </HowItWorks>
+          {partial.length > 0 && <CardNote>* Sin {describeLeftOut(partial)}.</CardNote>}
         </>
       )}
     </Card>

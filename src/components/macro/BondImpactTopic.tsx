@@ -30,6 +30,7 @@ import { formatDateAR, formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatMonthName, NBSP, signedText } from "@/lib/macro/formatMacro";
 import { buildImpactCsv } from "@/lib/macro/macroCsv";
 import type { BondValuation } from "@/types/turbonos";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 /** Con qué se valúa la cartera guardada en este navegador. */
 export type MacroPortfolio = PortfolioBookSources;
@@ -240,21 +241,19 @@ function EffectCard({
           </button>
         )}
       </div>
-      <div className="mt-3 grid gap-x-8 gap-y-1.5 text-[0.8125rem] leading-snug text-[var(--ink-secondary)] @3xl:grid-cols-2">
-        <p>
-          <Term>Inflación.</Term> Puntos de más {shockMonths.length > 1 ? `por mes, de ${formatMonthLabel(shockMonths[0])} a ${formatMonthLabel(shockMonths[shockMonths.length - 1])}` : `en ${formatMonthLabel(shockMonths[0])}`}.
-          Suben los pagos que toman un CER que todavía no se conoce, y las tasas quedan quietas.
-        </p>
-        <p>
-          <Term>Dólar.</Term> El MEP sube lo mismo que el oficial. {currency === "ARS" ? "Un bono en dólares gana eso en pesos." : "Un bono en pesos pierde eso en dólares."}
-        </p>
-        <p>
-          <Term>Tasa en pesos.</Term> Suben todas por igual, con la misma inflación y devaluación esperadas. En un TAMAR sube también el pago.
-        </p>
-        <p>
-          <Term>Riesgo país.</Term> Sube lo mismo la TIR de todos los bonos en dólares, también la del BOPREAL.
-        </p>
-      </div>
+      <HowItWorks>
+        <Term>Inflación.</Term> Puntos de más {shockMonths.length > 1 ? `por mes, de ${formatMonthLabel(shockMonths[0])} a ${formatMonthLabel(shockMonths[shockMonths.length - 1])}` : `en ${formatMonthLabel(shockMonths[0])}`}.
+        Suben los pagos que toman un CER que todavía no se conoce, y las tasas quedan quietas.
+      </HowItWorks>
+      <HowItWorks>
+        <Term>Dólar.</Term> El MEP sube lo mismo que el oficial. {currency === "ARS" ? "Un bono en dólares gana eso en pesos." : "Un bono en pesos pierde eso en dólares."}
+      </HowItWorks>
+      <HowItWorks>
+        <Term>Tasa en pesos.</Term> Suben todas por igual, con la misma inflación y devaluación esperadas. En un TAMAR sube también el pago.
+      </HowItWorks>
+      <HowItWorks>
+        <Term>Riesgo país.</Term> Sube lo mismo la TIR de todos los bonos en dólares, también la del BOPREAL.
+      </HowItWorks>
       {unpriced.length > 0 && families.length > 0 && (
         <p className="mt-2 text-[0.8125rem] text-[var(--ink-secondary)]">Sin precio: {unpriced.join(", ")}.</p>
       )}
@@ -390,21 +389,21 @@ function PortfolioCard({
               {showAll ? "Ver menos" : `Ver las ${holdings.length}`}
             </button>
           )}
-          <div className="mt-2 space-y-1 text-xs leading-snug text-[var(--ink-secondary)]">
+          <div className="mt-2 space-y-1 text-xs leading-snug text-[var(--ink-secondary)] empty:hidden">
             {has("stock") && (
-              <p>
+              <HowItWorks>
                 <Term>Acciones.</Term> Se mueven según cuánto acompañaron al dólar y a los bonos soberanos en hasta tres años de historia. La inflación y la tasa no las mueven en esta cuenta.
-              </p>
+              </HowItWorks>
             )}
             {has("cedear") && (
-              <p>
+              <HowItWorks>
                 <Term>CEDEARs.</Term> Suben lo mismo que el dólar; el precio de afuera queda quieto.
-              </p>
+              </HowItWorks>
             )}
             {has("fci", "other") && (
-              <p>
+              <HowItWorks>
                 <Term>Fondos y otros.</Term> Los que están en dólares acompañan al dólar. Los que están en pesos quedan quietos, porque no se sabe qué tienen adentro.
-              </p>
+              </HowItWorks>
             )}
             {assumed.length > 0 && (
               <p>
