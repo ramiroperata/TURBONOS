@@ -13,8 +13,8 @@ import type { FeedKey } from "@/types/portfolio";
 import type { ResearchHistoryResponse } from "@/types/research";
 import type { CorporateBondItem, CorporateBondRow, MarketExtraApiResponse } from "@/types/turbonos";
 import { stockListing } from "./catalog";
-import { hasCompanyData, insiderCodeOf } from "./companies";
-import type { CompanyData } from "./companyData";
+import { hasCompanyData, insiderCodeOf, isCovered } from "./companies";
+import type { CompanyData, CompanyStatements } from "./companyData";
 import { createSharedResource, type ResourceState } from "./sharedResource";
 import { shared, useResource } from "./useSharedResource";
 
@@ -34,6 +34,10 @@ function useJson<T>(url: string | null, intervalMs: number): Loaded<T> {
 /** Balances y datos del BCRA. Solo cambian cuando se publica una versión de la app. */
 export const useCompanyData = (list: EquityList, symbol: string) =>
   useJson<CompanyData>(hasCompanyData(list, symbol) ? `/api/equity/company/${symbol}` : null, 6 * 60 * MINUTE_MS);
+
+/** Los estados contables completos. Solo los tienen los papeles que se pueden valuar. */
+export const useCompanyStatements = (list: EquityList, symbol: string) =>
+  useJson<CompanyStatements>(isCovered(list, symbol) ? `/api/equity/statements/${symbol}` : null, 6 * 60 * MINUTE_MS);
 
 /** Los balances de todas las acciones cubiertas, para compararlas. */
 export const useComparables = () => useJson<ComparablesResponse>("/api/equity/comparables", 6 * 60 * MINUTE_MS);

@@ -160,6 +160,7 @@ describe("controles", () => {
   it("un EBITDA en cero es un campo sin completar, y un costo con signo positivo no se usa", () => {
     const statement = {
       unreadable: false,
+      lines: {},
       values: {
         assets: 1e6, liabilities: 6e5, equity: 4e5, liabilitiesAndEquity: 1e6, cash: 1, investments: null, debtShort: 1, debtLong: 1,
         revenue: 1, operatingResult: 1, ebitda: 0, financeCosts: 20, depreciation: 0, ...NO_EQUITY_DATA,

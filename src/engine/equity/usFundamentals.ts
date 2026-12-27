@@ -80,6 +80,26 @@ export function trailingYear(facts: readonly SecFact[], closeISO: string, since?
   return isRestated ? { value, issue: "reexpresado" } : { value };
 }
 
+/** Un trimestre dura 13 semanas. PepsiCo hace tres de 12 y uno de 16, o de 17 en un ejercicio de 53. */
+const isQuarterLong = (days: number) => days >= 80 && days <= 120;
+
+/**
+ * El trimestre suelto que termina en `closeISO`. El flujo de caja y el cuarto trimestre no se publican sueltos: salen de
+ * restar dos acumulados del mismo ejercicio. null si falta alguno.
+ */
+export function singleQuarter(facts: readonly SecFact[], closeISO: string): number | null {
+  const closing = facts.filter((f) => f.start !== null && f.end === closeISO && lengthOf(f) <= 380);
+  const own = newest(closing.filter((f) => isQuarterLong(lengthOf(f))));
+  if (own) return own.value;
+  if (closing.length === 0) return null;
+  const longest = Math.max(...closing.map(lengthOf));
+  const total = newest(closing.filter((f) => lengthOf(f) === longest))!;
+  const before = newest(
+    facts.filter((f) => f.start !== null && isNear(toDay(f.start), toDay(total.start!), EDGE_TOLERANCE) && isQuarterLong(toDay(closeISO) - toDay(f.end)) && f.filedISO <= total.filedISO)
+  );
+  return before && total.value - before.value;
+}
+
 /** Saldo al cierre. */
 export function balanceAt(facts: readonly SecFact[], closeISO: string): number | null {
   return newest(facts.filter((f) => f.start === null && f.end === closeISO))?.value ?? null;
@@ -106,6 +126,17 @@ export type UsFlow = (typeof US_FLOWS)[number];
 export const US_BALANCES = ["assets", "equity", "preferredEquity", "minorityInterest", "debt", "cash", "shortInvestments", "longInvestments"] as const;
 export type UsBalance = (typeof US_BALANCES)[number];
 
+/**
+ * Lo que solo usan los estados y los controles contables. Van aparte porque no entran en los múltiplos: si una empresa
+ * no los publica, su valuación no cambia.
+ */
+export const US_DETAIL_FLOWS = ["costOfRevenue", "grossProfit", "incomeTax", "interestCost", "investingCashFlow", "financingCashFlow", "dividendsPaid", "shareRepurchases"] as const;
+export type UsDetailFlow = (typeof US_DETAIL_FLOWS)[number];
+export const US_DETAIL_BALANCES = ["currentAssets", "currentLiabilities", "debtLong"] as const;
+export type UsDetailBalance = (typeof US_DETAIL_BALANCES)[number];
+type AnyFlow = UsFlow | UsDetailFlow;
+type AnyBalance = UsBalance | UsDetailBalance;
+
 /** Etiquetas del mismo renglón, en orden de preferencia: cada empresa elige la suya y algunas la cambian con los años. */
 type Line = readonly string[];
 
@@ -122,10 +153,10 @@ interface LineRule {
 export type ConceptRule = LineRule | { sumOf: ReadonlyArray<LineRule & { minus?: true; optional?: true }> };
 
 /** `no-tiene`: consta en el balance que la empresa no tiene ese renglón, y vale cero. */
-export type UsConcepts = Partial<Record<UsFlow | UsBalance, ConceptRule | "no-tiene">>;
+export type UsConcepts = Partial<Record<AnyFlow | AnyBalance, ConceptRule | "no-tiene">>;
 
 /** Importes en millones de dólares; los resultados y flujos, de los últimos 12 meses. */
-export interface UsFundamentalPoint extends Record<UsFlow | UsBalance, number | null> {
+export interface UsFundamentalPoint extends Record<UsFlow | UsBalance, number | null>, Partial<Record<UsDetailFlow | UsDetailBalance, number | null>> {
   closeISO: string;
   form: string;
   filedISO: string;
@@ -137,6 +168,8 @@ export interface UsFundamentalPoint extends Record<UsFlow | UsBalance, number | 
   /** El promedio del trimestre va cuando la tapa no trae el total: es de unas semanas antes. */
   sharesBasis: "tapa" | "promedio" | null;
   issues?: Partial<Record<UsFlow, FundamentalIssue>>;
+  /** El trimestre solo, sin acumular. */
+  quarter?: Partial<Record<AnyFlow, number | null>>;
 }
 
 /** `src/data/equity/us_financials.json`. Lo escribe `npm run us:update`. */
@@ -170,18 +203,49 @@ function applyRule(rule: ConceptRule | "no-tiene" | undefined, read: ReadConcept
   return { value: parts.reduce((sum, p) => sum + (p.minus ? -1 : 1) * (p.result?.value ?? 0), 0), ...(issue && { issue }) };
 }
 
+/** Hasta acá, ventas menos costo y resultado bruto son el mismo número. */
+const SAME_GROSS = 0.01;
+
+/**
+ * El costo y el resultado bruto tienen que cerrar con las ventas. Si se publica uno solo, el otro es la resta; si no
+ * cierran, no se usa ninguno.
+ */
+function closeGross(flows: Partial<Record<AnyFlow, number | null>>) {
+  const { revenue = null, costOfRevenue: cost = null, grossProfit: gross = null } = flows;
+  if (revenue === null || (cost === null && gross === null)) return { costOfRevenue: null, grossProfit: null };
+  const round = (v: number) => Math.round(v * 10) / 10;
+  if (cost === null) return { costOfRevenue: round(revenue - gross!), grossProfit: gross };
+  if (gross === null) return { costOfRevenue: cost, grossProfit: round(revenue - cost) };
+  return Math.abs(revenue - cost - gross) <= Math.abs(revenue) * SAME_GROSS ? { costOfRevenue: cost, grossProfit: gross } : { costOfRevenue: null, grossProfit: null };
+}
+
 /** Los renglones de un cierre, en millones. Lo que la empresa no informa queda en null. */
-export function readUsPoint(concepts: UsConcepts, read: ReadConcept, closeISO: string): Pick<UsFundamentalPoint, UsFlow | UsBalance | "issues"> {
+export function readUsPoint(
+  concepts: UsConcepts,
+  read: ReadConcept,
+  closeISO: string
+): Pick<UsFundamentalPoint, UsFlow | UsBalance | UsDetailFlow | UsDetailBalance | "issues" | "quarter"> {
   const issues: Partial<Record<UsFlow, FundamentalIssue>> = {};
-  const flows = Object.fromEntries(
-    US_FLOWS.map((key) => {
+  const all = [...US_FLOWS, ...US_DETAIL_FLOWS] as const;
+  const twelveMonths = Object.fromEntries(
+    all.map((key) => {
       const result = applyRule(concepts[key], read, (facts, since) => trailingYear(facts, closeISO, since), closeISO);
-      if (result?.issue) issues[key] = result.issue;
+      if (result?.issue && (US_FLOWS as readonly string[]).includes(key)) issues[key as UsFlow] = result.issue;
       return [key, result && toMillions(result.value)];
     })
-  ) as Record<UsFlow, number | null>;
+  ) as Record<AnyFlow, number | null>;
+  const ownQuarter = Object.fromEntries(
+    all.map((key) => {
+      const measure: Measure = (facts) => {
+        const value = singleQuarter(facts, closeISO);
+        return value === null ? null : { value };
+      };
+      const result = applyRule(concepts[key], read, measure, closeISO);
+      return [key, result && toMillions(result.value)];
+    })
+  ) as Record<AnyFlow, number | null>;
   const balances = Object.fromEntries(
-    US_BALANCES.map((key) => {
+    [...US_BALANCES, ...US_DETAIL_BALANCES].map((key) => {
       const measure: Measure = (facts) => {
         const value = balanceAt(facts, closeISO);
         return value === null ? null : { value };
@@ -189,6 +253,12 @@ export function readUsPoint(concepts: UsConcepts, read: ReadConcept, closeISO: s
       const result = applyRule(concepts[key], read, measure, closeISO);
       return [key, result && toMillions(result.value)];
     })
-  ) as Record<UsBalance, number | null>;
-  return { ...flows, ...balances, ...(Object.keys(issues).length > 0 && { issues }) };
+  ) as Record<AnyBalance, number | null>;
+  return {
+    ...twelveMonths,
+    ...closeGross(twelveMonths),
+    ...balances,
+    quarter: { ...ownQuarter, ...closeGross(ownQuarter) },
+    ...(Object.keys(issues).length > 0 && { issues }),
+  };
 }

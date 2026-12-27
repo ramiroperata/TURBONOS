@@ -176,7 +176,8 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 - **9.5. Ficha 2.0, primera oleada (en curso):** en cuatro PR, sin fuentes pagas.
   - **Dividendos y retorno total (hecha):** 438 pagos de 57 acciones desde 2019, con el aviso de cada uno; 396 entran en el retorno total, 18 no tienen fecha ex y 24 están en cuarentena o sin leer. Retorno total por defecto en la ficha, y dividendo neto estimado por CEDEAR. Falta sumarlos en Cartera y en Investigación.
   - **Riesgo, gráfico y pares (hecha):** volatilidad, peor caída, beta semanal y sensibilidad al riesgo país; comparación en base 100, escala logarítmica y medias de 50 y 200; pares locales en la ficha. Se retiró Stooq, que ya no contesta a un servidor. La beta local va contra una canasta de cinco acciones: falta una fuente con la historia del MSCI Merval.
-  - **Pendiente:** estados completos, DuPont y bancos; bandas históricas de valuación y solapas.
+  - **Estados, DuPont y bancos (hecha):** los estados completos por 12 meses, ejercicio o trimestre, con descarga en Excel y CSV; DuPont, nueve controles contables sin puntaje, liquidez y solvencia con las capitalizaciones separadas de las emisiones, y margen y eficiencia de los bancos. Falta la inversión en bienes de uso, que la planilla de la CNV no trae, y cuatro cierres de Banco de Valores que están solo en PDF.
+  - **Pendiente:** bandas históricas de valuación y solapas.
 
 ---
 

@@ -7,6 +7,7 @@ import { US_COMPANIES } from "@/data/equity/us_companies";
 import dividendsData from "@/data/equity/dividends.json";
 import usData from "@/data/equity/us_financials.json";
 import type { Fundamentals } from "@/engine/equity/fundamentals";
+import { buildUsStatements, type Statements } from "@/engine/equity/statements";
 import { buildUsAccounts, type UsAccounts } from "@/engine/equity/usAccounts";
 import type { UsFinancialsFile } from "@/engine/equity/usFundamentals";
 import type { EquityList } from "@/types/equity";
@@ -14,7 +15,7 @@ import type { DividendGap, DividendNotice, DividendsFile } from "@/types/equityD
 import { bankIndicatorsOf, type BankIndicators } from "./bankIndicators";
 import { STOCK_LISTINGS } from "./catalog";
 import { issuerOf, PAPERS_OF_CEDEAR_ISSUERS, usCompanyOf } from "./companies";
-import { COMPANY_IPC, companyFilings, EQUITY_FINANCIALS_METADATA, fundamentalsOf } from "./fundamentals";
+import { COMPANY_IPC, companyFilings, EQUITY_FINANCIALS_METADATA, fundamentalsOf, statementsOf } from "./fundamentals";
 
 /** Los indicadores de deuda del emisor, los mismos de su ficha de ONs. */
 export interface CompanyCredit {
@@ -60,6 +61,7 @@ export const COMPANY_PAPERS: readonly CompanyPaper[] = [
   ...US_COMPANIES.map((c): CompanyPaper => ({ list: "cedears", symbol: c.cedear })),
 ];
 
+const US_FINANCIALS = usData as unknown as UsFinancialsFile;
 const DIVIDENDS = dividendsData as DividendsFile;
 
 export const dividendsOf = (symbol: string): CompanyDividends => ({
@@ -69,6 +71,19 @@ export const dividendsOf = (symbol: string): CompanyDividends => ({
   updatedISO: DIVIDENDS._metadata.updatedISO,
 });
 
+/** `GET /api/equity/statements/GGAL`. Va aparte de la ficha porque pesa más que todo el resto. null: sin balances cargados. */
+export interface CompanyStatements {
+  symbol: string;
+  statements: Statements;
+  source: string;
+}
+
+export function companyStatementsOf({ list, symbol }: CompanyPaper): CompanyStatements | null {
+  const us = usCompanyOf(list, symbol);
+  const statements = us ? buildUsStatements(US_FINANCIALS.companies[us.symbol] ?? []) : list === "stocks" ? statementsOf(symbol) : null;
+  return statements && { symbol, statements, source: us ? US_FINANCIALS._metadata.source : EQUITY_FINANCIALS_METADATA.source };
+}
+
 export function companyDataOf({ list, symbol }: CompanyPaper): CompanyData {
   const issuer = issuerOf(list, symbol);
   const credit = issuer && buildIssuerCredit(issuer, companyFilings(issuer.name), COMPANY_IPC);
@@ -77,7 +92,7 @@ export function companyDataOf({ list, symbol }: CompanyPaper): CompanyData {
   return {
     symbol,
     fundamentals: list === "stocks" ? fundamentalsOf(symbol) : null,
-    us: us && buildUsAccounts(us, usData as unknown as UsFinancialsFile),
+    us: us && buildUsAccounts(us, US_FINANCIALS),
     credit: credit && { issuer: credit.issuer, latest: credit.latest, yearBefore: pointYearBefore(credit) },
     bank: list === "stocks" ? bankIndicatorsOf(symbol) : null,
     dividends: list === "stocks" ? dividendsOf(symbol) : null,

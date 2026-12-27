@@ -8,7 +8,9 @@ import { BankCard } from "./BankCard";
 import { DebtCard } from "./DebtCard";
 import { InsidersCard } from "./InsidersCard";
 import { NewsCard } from "./NewsCard";
+import { AccountingChecksCard, BankOperationsCard, DuPontCard, SolvencyCard } from "./QualityCards";
 import { ResultsCard } from "./ResultsCard";
+import { StatementsCard } from "./StatementsCard";
 import { CompanyValueCard, MultiplesCard } from "./ValuationCards";
 import type { CompanyView } from "./useCompanyView";
 
@@ -33,7 +35,7 @@ export function CompanySections({
   onOpenInsiders?: () => void;
   onOpenComparables?: () => void;
 }) {
-  const { company, structure, accounts, isCovered, hasDebtCard, model, bonds, events, insiders, insiderCode, sections } = view;
+  const { company, structure, accounts, shares, isCovered, hasDebtCard, model, bonds, events, insiders, insiderCode, sections } = view;
   const { data } = company;
   const has = (id: string) => sections.some((s) => s.id === id);
   const isFinancial = model === "banco" || model === "mercado";
@@ -68,10 +70,19 @@ export function CompanySections({
         </>
       )}
       {isCovered && accounts && <ResultsCard data={accounts} model={model} className="@4xl:col-span-3" />}
+      {isCovered && <StatementsCard key={symbol} list={list} symbol={symbol} className="@4xl:col-span-3" />}
+      {isCovered && accounts && model !== "banco" && (
+        <>
+          <DuPontCard data={accounts} className={model === "mercado" ? "@4xl:col-span-3" : ""} />
+          <AccountingChecksCard data={accounts} model={model} shares={shares} className="@4xl:col-span-2" />
+        </>
+      )}
+      {isCovered && accounts && <BankOperationsCard data={accounts} className="@4xl:col-span-3" />}
       {data?.bank && <BankCard bank={data.bank} className="@4xl:col-span-3" />}
       {data?.credit && has("ficha-deuda") && (
         <DebtCard credit={data.credit} bonds={bonds} earningsYieldPct={structure ? structure.multiples.earningsYieldPct : undefined} className="@4xl:col-span-3" />
       )}
+      {isCovered && accounts && <SolvencyCard data={accounts} model={model} shares={shares} className="@4xl:col-span-3" />}
       {news && (
         <NewsCard
           symbol={symbol}

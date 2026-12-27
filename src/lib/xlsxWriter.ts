@@ -3,6 +3,9 @@
  * El lector es `portfolio/xlsxTable.ts`.
  */
 
+/** Para armar el `Blob` de la descarga. */
+export const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 export type SheetFormat = "text" | "integer" | "decimal" | "pct" | "date" | "bold" | "title" | "header";
 export interface SheetCell {
   /** `pct` va en puntos (12,5 es 12,5%) y `date` como AAAA-MM-DD. */
