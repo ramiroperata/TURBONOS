@@ -66,7 +66,7 @@ function periodOf(iso: string, freq: "monthly" | "quarterly" | "annual"): number
 }
 
 /** true en la última rueda de cada período. La última de la muestra no cuenta: puede faltar parte del período. */
-function periodEnds(dates: readonly string[], freq: ResearchRebalance | ResearchContributionFreq): boolean[] {
+export function periodEnds(dates: readonly string[], freq: ResearchRebalance | ResearchContributionFreq): boolean[] {
   if (freq === "none" || freq === "cashflow_only" || freq in REBALANCE_BANDS) return dates.map(() => false);
   return dates.map((d, i) => i + 1 < dates.length && periodOf(d, freq as "monthly" | "quarterly" | "annual") !== periodOf(dates[i + 1], freq as "monthly" | "quarterly" | "annual"));
 }

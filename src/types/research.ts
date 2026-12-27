@@ -394,3 +394,92 @@ export interface OptimizationResult {
   portfolios: Record<OptimizedPortfolioKind, OptimizedPortfolio | null>;
   warnings: string[];
 }
+
+// ---------------------------------------------------------------------------
+// Estrategias dinámicas y Walk-Forward (fuera de muestra)
+// ---------------------------------------------------------------------------
+
+/** Efectivo virtual al 0%: nunca proyecta la tasa UST 3M actual hacia atrás. */
+export const CASH_ASSET_ID = "cash:USD" as const;
+export type StrategyAssetId = ResearchAssetId | typeof CASH_ASSET_ID;
+
+export type StrategyKind = "walk_forward" | "momentum" | "trend_sma" | "inverse_vol" | "vol_target";
+export type StrategyRebalanceFreq = "monthly" | "quarterly" | "annual";
+export type WalkForwardWindowType = "rolling" | "expanding";
+export type StrategyBaseWeightsMode = "portfolio" | "equal";
+
+export interface StrategyConfig {
+  kind: StrategyKind;
+  rebalanceFreq: StrategyRebalanceFreq;
+  optimizerKind: OptimizedPortfolioKind;
+  /** Ruedas de entrenamiento para Walk-Forward. */
+  trainDays: number;
+  windowType: WalkForwardWindowType;
+  /** Ventana en ruedas para momentum relativo y absoluto. */
+  momentumLookback: number;
+  momentumTopK: number;
+  absoluteFilter: boolean;
+  /** Días de la media móvil simple de tendencia. */
+  smaDays: number;
+  /** Ruedas para estimar volatilidad en inverse_vol y vol_target. */
+  volWindowDays: number;
+  /** Tope máximo por activo en inverse_vol (en fracción, 0 a 1). */
+  maxWeightCap: number;
+  /** Volatilidad anual objetivo en vol_target (en fracción). */
+  targetVolAnnual: number;
+  /** Pesos base para trend_sma y vol_target. */
+  baseWeightsMode: StrategyBaseWeightsMode;
+  /** Activo defensivo: un id del universo o `cash:USD` (0%). */
+  defensiveAssetId: StrategyAssetId;
+}
+
+export interface StrategyRebalanceEvent {
+  date: string;
+  turnover: number;
+  weights: Record<string, number>;
+  usedFallback?: boolean;
+}
+
+export interface StrategyAttributionRow {
+  assetId: StrategyAssetId;
+  averageWeight: number;
+  finalWeight: number;
+  assetTotalReturn: number | null;
+  returnContribution: number;
+  worstDrawdownContribution: number | null;
+}
+
+export interface StrategyBacktestResult {
+  config: StrategyConfig;
+  assetIds: StrategyAssetId[];
+  startDate: string;
+  endDate: string;
+  warmupDays: number;
+  points: BacktestPoint[];
+  dailyReturns: number[];
+  metrics: PortfolioMetrics;
+  rolling: RollingPoint[];
+  calendar: CalendarReturnRow[];
+  finalValue: number;
+  netContributed: number;
+  turnoverAnnualized: number | null;
+  rebalanceCount: number;
+  totalCostsPaid: number;
+  totalAnnualFeesPaid: number;
+  investorXirr: number | null;
+  depletedDate: string | null;
+  finalWeights: Record<string, number>;
+  /** Pesos que elegiría la regla al último cierre disponible (informativo). */
+  latestSignal: StrategyRebalanceEvent;
+  /** Serie de pesos al cierre `[activo][t]` (incluye `cash:USD` si se usó). */
+  weightSeries: number[][];
+  assetAttribution: StrategyAttributionRow[];
+  /** Peso medio en el refugio defensivo (null si la estrategia no usa refugio). */
+  avgDefensiveWeight: number | null;
+  /** Cantidad de decisiones en las que Walk-Forward usó respaldo (GMV o pesos previos). */
+  fallbackCount: number;
+  /** Total de decisiones tomadas por la regla (incluye la inicial). */
+  totalWindows: number;
+  rebalanceHistory: StrategyRebalanceEvent[];
+  warnings: string[];
+}

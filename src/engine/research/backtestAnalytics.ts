@@ -58,15 +58,15 @@ function linkCarino(
   return sum;
 }
 
-export function computeAssetAttribution(params: {
-  assetIds: readonly ResearchAssetId[];
+export function computeAssetAttribution<T extends string = ResearchAssetId>(params: {
+  assetIds: readonly T[];
   targetWeights: readonly number[];
   assetReturns: readonly (readonly number[])[];
   /** Pesos al cierre `[activo][t]` (largo `dates.length`). */
   weightSeries: readonly (readonly number[])[];
   dates: readonly string[];
   worstDrawdown: DrawdownEpisode | null;
-}): AssetAttributionRow[] {
+}): Array<Omit<AssetAttributionRow, "assetId"> & { assetId: T }> {
   const { assetIds, targetWeights, assetReturns, weightSeries, dates, worstDrawdown } = params;
   const n = dates.length - 1;
   const periodContrib = linkCarino(assetReturns, weightSeries, 0, n);
