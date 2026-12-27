@@ -1,0 +1,893 @@
+{
+  "_metadata": {
+    "description": "Avisos de dividendos que hubo que leer a mano, porque el formulario de la CNV está mal cargado o el monto está solo en el texto. Pisan lo que dedujo update-dividends.ts.",
+    "rules": [
+      "El monto es por la unidad que cotizaba en ese momento, sin corregir por splits posteriores.",
+      "Un aviso con dos pagos lleva un segundo renglón con el número seguido de -2.",
+      "Sin fecha de registro ni fecha ex, el pago se muestra y no entra en el retorno total."
+    ],
+    "asOf": "2026-12-27"
+  },
+  "readings": [
+    {
+      "ticker": "METR",
+      "id": "3544275",
+      "values": {
+        "amountPerShare": 175.69,
+        "recordDate": "2026-07-17",
+        "paymentDate": "2026-07-23"
+      },
+      "reason": "El formulario de la CNV trae mal cargado el porcentaje; el texto del aviso informa el monto por acción. Dice \"17.569\" y es 17.569%.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/fecc1dc2-abad-4bda-af79-44d660927d41"
+      }
+    },
+    {
+      "ticker": "GGAL",
+      "id": "3507210",
+      "values": {
+        "amountPerShare": 26.0090022870789,
+        "recordDate": "2026-04-10",
+        "paymentDate": "2026-04-15"
+      },
+      "reason": "El formulario de la CNV trae mal cargado el porcentaje; el texto del aviso informa el monto por acción. Dice 2006,9% y es 2600,9%.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/9a5e4de1-febe-41fe-b766-baddcace19ce"
+      }
+    },
+    {
+      "ticker": "BBAR",
+      "id": "3103345",
+      "values": {
+        "amountPerShare": 13.7098597435,
+        "recordDate": "2023-10-27",
+        "paymentDate": "2023-11-01",
+        "kind": "in_kind"
+      },
+      "reason": "El formulario de la CNV trae mal cargado el porcentaje; el texto del aviso informa el monto por acción. Se pagó en títulos, con opción de efectivo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/602306ec-a9fc-46ac-be8f-ade20d9e18bd"
+      }
+    },
+    {
+      "ticker": "BBAR",
+      "id": "3093446",
+      "values": {
+        "amountPerShare": 13.7098597435,
+        "recordDate": "2023-10-02",
+        "paymentDate": "2023-10-05",
+        "kind": "in_kind"
+      },
+      "reason": "El formulario de la CNV trae mal cargado el porcentaje; el texto del aviso informa el monto por acción. Se pagó en títulos, con opción de efectivo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/b5eb4c50-0669-455e-9edd-8e71bee1b66f"
+      }
+    },
+    {
+      "ticker": "BBAR",
+      "id": "3062918",
+      "values": {
+        "amountPerShare": 13.7098597435,
+        "recordDate": "2023-07-17",
+        "paymentDate": "2023-07-20",
+        "kind": "in_kind"
+      },
+      "reason": "El formulario de la CNV trae mal cargado el porcentaje; el texto del aviso informa el monto por acción. Se pagó en títulos, con opción de efectivo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/2018138f-b5e7-44e8-922c-d08a2536d685"
+      }
+    },
+    {
+      "ticker": "BYMA",
+      "id": "3179185",
+      "values": {
+        "amountPerShare": 47.83178,
+        "recordDate": "2024-04-16",
+        "paymentDate": "2024-04-17",
+        "currency": "ARS",
+        "kind": "cash"
+      },
+      "reason": "El aviso suma US$0,045 (a $864,75) y $8,918 por acción: 4.783,178% del nominal. Se carga el total en pesos.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/d07a0b12-fd40-473a-b60f-793af33e05d7"
+      }
+    },
+    {
+      "ticker": "CGPA2",
+      "id": "3521154",
+      "values": {
+        "amountPerShare": 125.2096395075,
+        "recordDate": "2026-05-12",
+        "paymentDate": "2026-05-18"
+      },
+      "reason": "El formulario de la CNV trae mal cargado el porcentaje; el texto del aviso informa el monto por acción.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/2dd33a2d-5dac-49b6-9a20-ce44953341b8"
+      }
+    },
+    {
+      "ticker": "CRES",
+      "id": "3583281",
+      "values": {
+        "amountPerShare": 114.485352996969,
+        "recordDate": "2026-10-27",
+        "paymentDate": "2026-11-05",
+        "kind": "cash"
+      },
+      "reason": "El aviso reparte dos pagos: se carga la parte en efectivo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/faf316b1-074f-46cf-916a-687dac8aaf8e"
+      }
+    },
+    {
+      "ticker": "CRES",
+      "id": "3583281-2",
+      "values": {
+        "amountPerShare": 49.065151828241,
+        "recordDate": "2026-10-27",
+        "paymentDate": "2026-11-05",
+        "kind": "in_kind"
+      },
+      "reason": "El aviso reparte dos pagos: se carga la parte en títulos o acciones, al valor que informa. Son acciones de IRSA.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/faf316b1-074f-46cf-916a-687dac8aaf8e"
+      }
+    },
+    {
+      "ticker": "CRES",
+      "id": "3435154",
+      "values": {
+        "amountPerShare": 103.8769027273,
+        "recordDate": "2025-11-04",
+        "paymentDate": "2025-11-07",
+        "kind": "cash"
+      },
+      "reason": "El aviso reparte dos pagos: se carga la parte en efectivo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/664e0d45-95f4-4aac-b341-311b700501ef"
+      }
+    },
+    {
+      "ticker": "CRES",
+      "id": "3435154-2",
+      "values": {
+        "amountPerShare": 45.812517324644,
+        "recordDate": "2025-11-04",
+        "paymentDate": "2025-11-07",
+        "kind": "in_kind"
+      },
+      "reason": "El aviso reparte dos pagos: se carga la parte en títulos o acciones, al valor que informa. Son acciones de IRSA.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/664e0d45-95f4-4aac-b341-311b700501ef"
+      }
+    },
+    {
+      "ticker": "CRES",
+      "id": "3099083",
+      "values": {
+        "amountPerShare": 37.43644234382,
+        "recordDate": "2023-10-11",
+        "paymentDate": "2023-10-12",
+        "kind": "cash"
+      },
+      "reason": "El aviso reparte dos pagos: se carga la parte en efectivo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/03ac303e-03fc-4eee-8b40-c5efa49a5626"
+      }
+    },
+    {
+      "ticker": "CRES",
+      "id": "3099083-2",
+      "values": {
+        "amountPerShare": 24.23657698,
+        "recordDate": "2023-10-11",
+        "paymentDate": "2023-10-12",
+        "kind": "in_kind"
+      },
+      "reason": "El aviso reparte dos pagos: se carga la parte en títulos o acciones, al valor que informa. Son acciones de IRSA.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/03ac303e-03fc-4eee-8b40-c5efa49a5626"
+      }
+    },
+    {
+      "ticker": "TECO2",
+      "id": "3603747",
+      "values": {
+        "amountPerShare": 17.2743824529,
+        "recordDate": "2026-12-18",
+        "paymentDate": "2026-12-29",
+        "kind": "cash"
+      },
+      "reason": "El aviso reparte dos pagos: se carga la parte en efectivo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/ac651911-951f-435f-9699-fc8d4cc07e4c"
+      }
+    },
+    {
+      "ticker": "TECO2",
+      "id": "3603747-2",
+      "values": {
+        "amountPerShare": 228.4942,
+        "recordDate": "2026-12-18",
+        "paymentDate": "2026-12-22",
+        "kind": "in_kind",
+        "totalAmount": 492105293542
+      },
+      "reason": "El aviso reparte dos pagos: se carga la parte en títulos o acciones, al valor que informa. Son bonos GD30.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/ac651911-951f-435f-9699-fc8d4cc07e4c"
+      }
+    },
+    {
+      "ticker": "TECO2",
+      "id": "3439828",
+      "values": {
+        "amountPerShare": 13.632047274,
+        "exDate": "2025-11-18",
+        "paymentDate": "2025-11-25",
+        "kind": "cash"
+      },
+      "reason": "El aviso reparte dos pagos: se carga la parte en efectivo. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/e3b3e47f-15b6-4f4a-8c70-dbac7e0c50a6"
+      }
+    },
+    {
+      "ticker": "TECO2",
+      "id": "3439828-2",
+      "values": {
+        "amountPerShare": 88.7422,
+        "recordDate": "2025-11-11",
+        "paymentDate": "2025-11-14",
+        "kind": "in_kind"
+      },
+      "reason": "El aviso reparte dos pagos: se carga la parte en títulos o acciones, al valor que informa.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/e3b3e47f-15b6-4f4a-8c70-dbac7e0c50a6"
+      }
+    },
+    {
+      "ticker": "TECO2",
+      "id": "3278376",
+      "values": {
+        "amountPerShare": 53.7335,
+        "recordDate": "2024-11-12",
+        "paymentDate": "2024-11-15",
+        "kind": "in_kind"
+      },
+      "reason": "Se pagó en bonos. El porcentaje del aviso da el valor por acción.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/6e8cdd6d-1ab5-4775-b114-b178f85676a1"
+      }
+    },
+    {
+      "ticker": "TECO2",
+      "id": "3038478",
+      "values": {
+        "amountPerShare": 22.1485,
+        "paymentDate": "2023-05-09",
+        "kind": "in_kind"
+      },
+      "reason": "Se pagó en bonos. El porcentaje del aviso da el valor por acción. No dice la fecha de registro.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/adab6ce5-a1fa-449e-9e26-8e19574571d0"
+      }
+    },
+    {
+      "ticker": "TECO2",
+      "id": "2901236",
+      "values": {
+        "amountPerShare": 14.6881,
+        "paymentDate": "2022-06-07",
+        "kind": "in_kind"
+      },
+      "reason": "Se pagó en bonos. El porcentaje del aviso da el valor por acción. No dice la fecha de registro.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/cc60e5ec-a73f-455c-9f22-ff1852d257d7"
+      }
+    },
+    {
+      "ticker": "TECO2",
+      "id": "2781441",
+      "values": {
+        "amountPerShare": 16.2829,
+        "paymentDate": "2021-08-17",
+        "kind": "in_kind"
+      },
+      "reason": "Se pagó en bonos. El porcentaje del aviso da el valor por acción. No dice la fecha de registro.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/76411f1b-b2c9-4c3a-aa34-93ce05beccd1"
+      }
+    },
+    {
+      "ticker": "TECO2",
+      "id": "2680703",
+      "values": {
+        "amountPerShare": 11.4796,
+        "paymentDate": "2020-11-18",
+        "kind": "in_kind"
+      },
+      "reason": "Se pagó en bonos. El porcentaje del aviso da el valor por acción. No dice la fecha de registro.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/4dfb9f5e-dc9c-4883-93ba-aa5676ff152a"
+      }
+    },
+    {
+      "ticker": "ECOG",
+      "id": "3570026",
+      "values": {
+        "amountPerShare": 331.449227269942,
+        "recordDate": "2026-09-18",
+        "paymentDate": "2026-09-24",
+        "totalAmount": 82921986571
+      },
+      "reason": "El formulario de la CNV cargó una parte del total; el texto del aviso informa el monto completo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/9d5c9903-697c-437e-8f94-0722e1fedaa0"
+      }
+    },
+    {
+      "ticker": "ECOG",
+      "id": "3441231",
+      "values": {
+        "amountPerShare": 272.390649227488,
+        "recordDate": "2025-11-13",
+        "paymentDate": "2025-11-25"
+      },
+      "reason": "El formulario de la CNV trae mal cargado el porcentaje; el texto del aviso informa el monto por acción.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/a6a5f6e0-aa68-45c4-b334-7845e304a57e"
+      }
+    },
+    {
+      "ticker": "ECOG",
+      "id": "3345883",
+      "values": {
+        "amountPerShare": 1218.62049010431,
+        "recordDate": "2025-04-16",
+        "paymentDate": "2025-04-29"
+      },
+      "reason": "Las acciones eran de $10 de valor nominal: el monto es por acción de entonces.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/848107b5-564e-42bc-b764-e9e6f3903c68"
+      }
+    },
+    {
+      "ticker": "ECOG",
+      "id": "3322882",
+      "values": {
+        "amountPerShare": 1140.90268231228,
+        "recordDate": "2025-02-26",
+        "paymentDate": "2025-03-10"
+      },
+      "reason": "Las acciones eran de $10 de valor nominal: el monto es por acción de entonces.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/ee985f7b-442a-4c55-96c6-68ecdcbd815e"
+      }
+    },
+    {
+      "ticker": "HAVA",
+      "id": "3185529",
+      "values": {
+        "amountPerShare": 118.6704792976,
+        "recordDate": "2024-04-23",
+        "paymentDate": "2024-04-26",
+        "currency": "ARS",
+        "kind": "cash"
+      },
+      "reason": "El aviso reparte dos pagos: se carga la parte en pesos.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/0b932858-894b-4268-bbee-0e4e3f5b831a"
+      }
+    },
+    {
+      "ticker": "HAVA",
+      "id": "3185529-2",
+      "values": {
+        "amountPerShare": 0.0212874048,
+        "recordDate": "2024-04-23",
+        "paymentDate": "2024-04-26",
+        "currency": "USD",
+        "kind": "cash"
+      },
+      "reason": "El aviso reparte dos pagos: se carga la parte en dólares.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/0b932858-894b-4268-bbee-0e4e3f5b831a"
+      }
+    },
+    {
+      "ticker": "RICH",
+      "id": "3522345",
+      "values": {
+        "amountPerShare": 16.0987747507,
+        "exDate": "2026-05-14",
+        "paymentDate": "2026-05-15"
+      },
+      "reason": "El formulario de la CNV trae mal cargado el porcentaje; el texto del aviso informa el monto por acción. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/f35e7195-38f1-4425-9350-c24e2d9263ea"
+      }
+    },
+    {
+      "ticker": "VALO",
+      "id": "3457727",
+      "values": {
+        "amountPerShare": 0.4723932986,
+        "recordDate": "2025-12-23",
+        "paymentDate": "2025-12-30"
+      },
+      "reason": "El formulario de la CNV trae mal cargado el porcentaje; el texto del aviso informa el monto por acción.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/39edcc00-06d0-4942-8edc-58e261a39b5f"
+      }
+    },
+    {
+      "ticker": "VALO",
+      "id": "2938611",
+      "values": {
+        "amountPerShare": 0.1046322535,
+        "recordDate": "2022-09-06",
+        "paymentDate": "2022-09-07"
+      },
+      "reason": "El formulario de la CNV trae mal cargado el porcentaje; el texto del aviso informa el monto por acción.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/186b66c7-32ab-478f-b6a9-f4099fd0f12b"
+      }
+    },
+    {
+      "ticker": "VALO",
+      "id": "3418059",
+      "values": {
+        "amountPerShare": 0.50767579902,
+        "recordDate": "2025-09-24",
+        "paymentDate": "2025-09-29"
+      },
+      "reason": "Yahoo informa otro monto. El aviso es coherente: total, porcentaje y monto por acción dan lo mismo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/c57cf268-ddc1-43bf-a863-1ee541d75266"
+      }
+    },
+    {
+      "ticker": "DGCU2",
+      "id": "3537093",
+      "values": {
+        "amountPerShare": 51.6044653938649,
+        "recordDate": "2026-06-25"
+      },
+      "reason": "Yahoo informa otro monto. Vale el del aviso, que coincide con el total.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/5b5b5a2d-a869-4823-befb-e41e2bbfbf02"
+      }
+    },
+    {
+      "ticker": "DGCU2",
+      "id": "3345880",
+      "values": {
+        "amountPerShare": 90.66346609071,
+        "recordDate": "2025-04-16"
+      },
+      "reason": "Yahoo informa otro monto. Vale el del aviso, que coincide con el total.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/80702ff0-2ecc-421b-85d7-fc3eb428bbe1"
+      }
+    },
+    {
+      "ticker": "DGCU2",
+      "id": "3130413",
+      "values": {
+        "amountPerShare": 82.5827437826835,
+        "recordDate": "2023-12-26",
+        "currency": "ARS"
+      },
+      "reason": "Yahoo informa otro monto. Vale el del aviso, que coincide con el porcentaje.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/4e34f9c2-f6fd-4bed-aa91-d3cbb2c4fbaa"
+      }
+    },
+    {
+      "ticker": "SUPV",
+      "id": "2610925",
+      "values": {
+        "amountPerShare": 0.93273304936,
+        "recordDate": "2020-05-28",
+        "paymentDate": "2020-05-29"
+      },
+      "reason": "Yahoo informa el monto por ADS, que son 5 acciones. Este es por acción.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/a5bc0d3f-0744-4491-8e87-9d6d1a46ba4f"
+      }
+    },
+    {
+      "ticker": "CEPU",
+      "id": "3134430",
+      "values": {
+        "amountPerShare": 5.75,
+        "recordDate": "2024-01-10",
+        "paymentDate": "2024-01-11",
+        "currency": "ARS"
+      },
+      "reason": "Yahoo informa solo el 7% que se pagó en pesos ($0,4025). El aviso reparte $5,75.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/f638f148-975b-43d5-9e5a-18c5e80e7482"
+      }
+    },
+    {
+      "ticker": "CEPU",
+      "id": "3128220",
+      "values": {
+        "amountPerShare": 11,
+        "recordDate": "2023-12-26",
+        "paymentDate": "2023-12-27",
+        "currency": "ARS"
+      },
+      "reason": "Yahoo informa solo el 7% que se pagó en pesos ($0,77). El aviso reparte $11.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/6ef81302-4cfa-4766-92b9-0d21c8b2aedd"
+      }
+    },
+    {
+      "ticker": "CEPU",
+      "id": "3122961",
+      "values": {
+        "amountPerShare": 32.431222,
+        "recordDate": "2023-12-11",
+        "paymentDate": "2023-12-18",
+        "currency": "ARS",
+        "kind": "in_kind"
+      },
+      "reason": "El 91,68% se pagó en títulos. El aviso informa el monto total por acción; Yahoo, solo el 7% en pesos.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/9393c321-c60e-4dda-9644-00c335ff17e6"
+      }
+    },
+    {
+      "ticker": "CEPU",
+      "id": "3110100",
+      "values": {
+        "amountPerShare": 29.72,
+        "paymentDate": "2023-11-09",
+        "currency": "ARS",
+        "kind": "in_kind"
+      },
+      "reason": "El 93% se pagó en bonos. El aviso no dice la fecha de registro.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/36c2400a-2370-4150-a080-395eb60a1067"
+      }
+    },
+    {
+      "ticker": "CECO2",
+      "id": "3122944",
+      "values": {
+        "amountPerShare": 5.9,
+        "recordDate": "2023-12-07",
+        "paymentDate": "2023-12-11"
+      },
+      "reason": "El aviso trae solo el monto por acción.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/b5c1a2ca-a288-4edb-9fbc-a6ddcc1234ff"
+      }
+    },
+    {
+      "ticker": "GCLA",
+      "id": "3520161",
+      "values": {
+        "amountPerShare": 0.08428860102,
+        "recordDate": "2026-05-13",
+        "paymentDate": "2026-05-15",
+        "currency": "USD"
+      },
+      "reason": "El aviso da el monto por acción en dólares.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/a6ccaeaa-112e-4eed-8b1a-f63da9bf4fad"
+      }
+    },
+    {
+      "ticker": "CVH",
+      "id": "3324753",
+      "values": {
+        "amountPerShare": 246.49,
+        "recordDate": "2025-02-07",
+        "paymentDate": "2025-02-12",
+        "kind": "in_kind"
+      },
+      "reason": "Se pagó en bonos GD30. El aviso informa 24.649% del nominal, al valor de la reserva desafectada.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/887635f5-7902-48b5-b4d2-3bf673d97bd8"
+      }
+    },
+    {
+      "ticker": "BPAT",
+      "id": "2906827",
+      "values": {
+        "amountPerShare": 4.08147666,
+        "recordDate": "2022-06-21",
+        "paymentDate": "2022-06-22"
+      },
+      "reason": "El aviso junta las cuotas 1 a 6, que se pagaron el mismo día.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/ff7adf17-7529-40cd-96db-a16b7d480197"
+      }
+    },
+    {
+      "ticker": "MOLA",
+      "id": "2495135",
+      "values": {
+        "amountPerShare": 46.860333225,
+        "exDate": "2019-07-17",
+        "paymentDate": "2019-07-19"
+      },
+      "reason": "El aviso suma dos dividendos que se pagaron el mismo día. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/4c5c5c43-9b2b-4aca-b1bc-da6207e72d18"
+      }
+    },
+    {
+      "ticker": "COME",
+      "id": "2750541",
+      "values": {
+        "amountPerShare": 0.11,
+        "recordDate": "2021-05-27",
+        "paymentDate": "2021-05-28"
+      },
+      "reason": "El aviso escribe el monto en letras: once centavos por acción.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/e1b0ab49-67e6-4f19-b2a2-4b5b24981aa4"
+      }
+    },
+    {
+      "ticker": "MIRG",
+      "id": "3441743",
+      "values": {
+        "amountPerShare": 55.555555,
+        "exDate": "2025-11-17"
+      },
+      "reason": "Hasta el 3/8/2026 el precio era por 10 acciones de $1: se multiplica por 10 el monto por acción del aviso. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/66cb66a8-cec1-4f4b-b360-7c31910707dd"
+      }
+    },
+    {
+      "ticker": "MIRG",
+      "id": "3412906",
+      "values": {
+        "amountPerShare": 111.111111,
+        "exDate": "2025-09-12"
+      },
+      "reason": "Hasta el 3/8/2026 el precio era por 10 acciones de $1: se multiplica por 10 el monto por acción del aviso. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/9a94aac9-eec1-4eb2-8003-8288b43a0e96"
+      }
+    },
+    {
+      "ticker": "MIRG",
+      "id": "3384798",
+      "values": {
+        "amountPerShare": 111.111111,
+        "exDate": "2025-07-14"
+      },
+      "reason": "Hasta el 3/8/2026 el precio era por 10 acciones de $1: se multiplica por 10 el monto por acción del aviso. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/bdf43e5a-70c0-4efa-a267-9a5da1cb6d2c"
+      }
+    },
+    {
+      "ticker": "MIRG",
+      "id": "3358967",
+      "values": {
+        "amountPerShare": 111.111111,
+        "exDate": "2025-05-15"
+      },
+      "reason": "Hasta el 3/8/2026 el precio era por 10 acciones de $1: se multiplica por 10 el monto por acción del aviso. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/c8607b5b-c639-4c52-b5f9-235c2ecfa55e"
+      }
+    },
+    {
+      "ticker": "MIRG",
+      "id": "3038589",
+      "values": {
+        "amountPerShare": 83.333333,
+        "exDate": "2023-05-08"
+      },
+      "reason": "Hasta el 3/8/2026 el precio era por 10 acciones de $1: se multiplica por 10 el monto por acción del aviso. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/f7e85968-72e0-4913-9dab-25a2d93d9e2f"
+      }
+    },
+    {
+      "ticker": "MIRG",
+      "id": "2914835",
+      "values": {
+        "amountPerShare": 27.777778,
+        "exDate": "2022-07-11"
+      },
+      "reason": "Hasta el 3/8/2026 el precio era por 10 acciones de $1: se multiplica por 10 el monto por acción del aviso. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/74e6e119-3ee3-4362-b686-077596d0b6e3"
+      }
+    },
+    {
+      "ticker": "MIRG",
+      "id": "2902813",
+      "values": {
+        "amountPerShare": 27.777778,
+        "exDate": "2022-06-13"
+      },
+      "reason": "Hasta el 3/8/2026 el precio era por 10 acciones de $1: se multiplica por 10 el monto por acción del aviso. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/928b20f3-d244-4d92-bc20-65ad9d8499d1"
+      }
+    },
+    {
+      "ticker": "MIRG",
+      "id": "2887180",
+      "values": {
+        "amountPerShare": 27.777778,
+        "exDate": "2022-05-09"
+      },
+      "reason": "Hasta el 3/8/2026 el precio era por 10 acciones de $1: se multiplica por 10 el monto por acción del aviso. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/c6ed73bf-0620-4390-87c6-42ddf3ecfdf8"
+      }
+    },
+    {
+      "ticker": "MIRG",
+      "id": "2818011",
+      "values": {
+        "amountPerShare": 12.222222,
+        "exDate": "2021-11-09"
+      },
+      "reason": "Hasta el 3/8/2026 el precio era por 10 acciones de $1: se multiplica por 10 el monto por acción del aviso. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/9836f8a0-facb-4cd9-bc5f-232fc8c0465d"
+      }
+    },
+    {
+      "ticker": "MIRG",
+      "id": "2800136",
+      "values": {
+        "amountPerShare": 11.111111,
+        "exDate": "2021-10-12"
+      },
+      "reason": "Hasta el 3/8/2026 el precio era por 10 acciones de $1: se multiplica por 10 el monto por acción del aviso. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/c51e3c3d-cae2-4477-99c9-6000460e00c0"
+      }
+    },
+    {
+      "ticker": "MIRG",
+      "id": "2788322",
+      "values": {
+        "amountPerShare": 10,
+        "exDate": "2021-09-07"
+      },
+      "reason": "Hasta el 3/8/2026 el precio era por 10 acciones de $1: se multiplica por 10 el monto por acción del aviso. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/fbaf0486-54b8-43d6-a397-66ecf033d81c"
+      }
+    },
+    {
+      "ticker": "MIRG",
+      "id": "2743335",
+      "values": {
+        "amountPerShare": 22.222222,
+        "exDate": "2021-05-10"
+      },
+      "reason": "Hasta el 3/8/2026 el precio era por 10 acciones de $1: se multiplica por 10 el monto por acción del aviso. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/7881e4b5-f426-4ca9-873e-e81d693ec44b"
+      }
+    },
+    {
+      "ticker": "MIRG",
+      "id": "2702963",
+      "values": {
+        "amountPerShare": 27.777778,
+        "exDate": "2021-01-19"
+      },
+      "reason": "Hasta el 3/8/2026 el precio era por 10 acciones de $1: se multiplica por 10 el monto por acción del aviso. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/1dc63aac-3c0d-4f15-9537-02ec2b5e2690"
+      }
+    },
+    {
+      "ticker": "OEST",
+      "id": "2582461",
+      "values": {
+        "amountPerShare": 1.875,
+        "exDate": "2020-03-06",
+        "paymentDate": "2020-03-10"
+      },
+      "reason": "El aviso está escaneado: el total y el porcentaje sobre el nominal de $1 dan el mismo monto. La fecha ex es la de Yahoo.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/93888f55-795c-4c02-90c6-5542c0e0823e"
+      }
+    },
+    {
+      "ticker": "OEST",
+      "id": "2529107",
+      "values": {
+        "amountPerShare": 2.1875,
+        "paymentDate": "2019-10-16"
+      },
+      "reason": "El aviso está escaneado: el total y el porcentaje sobre el nominal de $1 dan el mismo monto. No dice la fecha de registro.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/7b5f8c68-799d-4ace-8310-d71405278f17"
+      }
+    },
+    {
+      "ticker": "OEST",
+      "id": "2508556",
+      "values": {
+        "amountPerShare": 4.0625,
+        "paymentDate": "2019-08-21"
+      },
+      "reason": "El aviso está escaneado: el total y el porcentaje sobre el nominal de $1 dan el mismo monto. No dice la fecha de registro.",
+      "source": {
+        "name": "Aviso presentado en la CNV",
+        "url": "https://aif2.cnv.gov.ar/presentations/publicview/67a2d3d2-72a6-4d1d-b8a1-eb2500e6d751"
+      }
+    }
+  ]
+}

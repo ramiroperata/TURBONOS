@@ -20,6 +20,7 @@
     "issuers:update": "tsx scripts/update-issuer-financials.ts",
     "cedears:update": "tsx scripts/update-cedear-ratios.ts",
     "us:update": "tsx scripts/update-us-financials.ts",
+    "dividends:update": "tsx scripts/update-dividends.ts",
     "banks:update": "tsx scripts/update-bank-indicators.ts",
     "stock:update": "tsx scripts/update-peso-stock.ts",
     "history:backfill": "tsx scripts/backfill-history.ts",
