@@ -5,6 +5,8 @@ import { Download, RotateCcw } from "lucide-react";
 import { FACTOR_LABEL, ImpactTable } from "@/components/macro/ImpactTable";
 import { DataTable, EmptyChart, MacroCard, Segmented, SignedNumber } from "@/components/macro/parts";
 import { SHOCK_LIMITS, shockFromUrl, writeShockToUrl } from "@/components/macro/shockLocation";
+import { usePortfolio } from "@/components/portfolio/PortfolioProvider";
+import { usePortfolioBook, type PortfolioBookSources } from "@/components/portfolio/usePortfolioBook";
 import { NumericInput } from "@/components/NumericInput";
 import type { ShockContext } from "@/engine/bondShocks";
 import {
@@ -21,22 +23,16 @@ import {
   type PortfolioImpact,
   type ShockInputs,
 } from "@/engine/macro/bondImpact";
-import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
+import { BENCHMARK_PRESETS } from "@/engine/portfolio/returnPanel";
+import { buildStressBetas } from "@/engine/portfolio/stress";
 import { triggerCsvDownload } from "@/lib/exportCsv";
 import { formatDateAR, formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatMonthName, NBSP, signedText } from "@/lib/macro/formatMacro";
 import { buildImpactCsv } from "@/lib/macro/macroCsv";
-import type { BondValuation, LiveFxSnapshot, MarketQuote, PortfolioPosition, PortfolioTrade } from "@/types/turbonos";
+import type { BondValuation } from "@/types/turbonos";
 
-/** La cartera que ya está guardada en este navegador. */
-export interface MacroPortfolio {
-  positions: PortfolioPosition[];
-  trades: PortfolioTrade[];
-  /** Todo lo que se puede tener, con las ONs. */
-  valuations: BondValuation[];
-  quotes: Record<string, MarketQuote>;
-  liveFx: LiveFxSnapshot;
-}
+/** Con qué se valúa la cartera guardada en este navegador. */
+export type MacroPortfolio = PortfolioBookSources;
 
 export interface BondImpactTopicProps {
   /** Bonos valuados con lo que descuenta el mercado, no con el escenario de quien mira. */
@@ -57,6 +53,7 @@ export interface BondImpactTopicProps {
 const wide = "@4xl:col-span-7";
 const narrow = "@4xl:col-span-5";
 const RANKED = 6;
+const HOLDINGS_SHOWN = 10;
 
 const REPEAT_OPTIONS = [
   { value: 1, label: "Solo ese mes" },
@@ -81,26 +78,19 @@ export function BondImpactTopic(props: BondImpactTopicProps) {
   const shock = useMemo(() => toShock(inputs, nextIpcMonth), [inputs, nextIpcMonth]);
   const families = useMemo(() => buildBondImpact({ valuations, shock, ctx, currency }), [valuations, shock, ctx, currency]);
 
-  const { positions, trades, valuations: universe, quotes, liveFx } = props.portfolio;
-  const holdings = useMemo(() => {
-    if (positions.length === 0 && trades.length === 0) return [];
-    const { cerByDate, tamarHistory, fxA3500ByDate } = ctx.rem;
-    return computePortfolioLedgerAnalytics({
-      trades,
-      legacyPositions: positions,
-      valuations: universe,
-      quotes,
-      liveFx,
-      valuationDateISO: ctx.valuationDateISO,
-      indexHistory: { cerByDate, tamarHistory, fxA3500ByDate },
-    }).holdings;
-  }, [positions, trades, universe, quotes, liveFx, ctx]);
+  // La cartera entera, con todas sus cuentas, valuada con el mismo libro que muestra Cartera.
+  const { state } = usePortfolio();
+  const { events, cashMode } = state;
+  const { book, market } = usePortfolioBook({ ...props.portfolio, events, cashMode, benchmarks: BENCHMARK_PRESETS, enabled: events.length > 0 });
+  const universe = props.portfolio.valuations;
+  const { panel, status: historyStatus } = market.history;
+  const betas = useMemo(() => buildStressBetas(panel, book.holdings), [panel, book.holdings]);
   const portfolio = useMemo(() => {
     // Los del catálogo, con lo que descuenta el mercado; las ONs, con su valuación de Cartera.
     const known = new Set(valuations.map((v) => v.bond.ticker));
     const all = [...valuations, ...universe.filter((v) => !known.has(v.bond.ticker))];
-    return buildPortfolioImpact({ holdings, valuations: all, shock, ctx, currency });
-  }, [holdings, valuations, universe, shock, ctx, currency]);
+    return buildPortfolioImpact({ book, valuations: all, betas, shock, ctx, currency });
+  }, [book, valuations, universe, betas, shock, ctx, currency]);
 
   return (
     <>
@@ -115,7 +105,13 @@ export function BondImpactTopic(props: BondImpactTopicProps) {
         shockMonths={shock.ipcMonths}
       />
       <RankingCard families={families} currency={currency} />
-      <PortfolioCard impact={portfolio} hasTrades={positions.length + trades.length > 0} currency={currency} onOpenPortfolio={props.onOpenPortfolio} />
+      <PortfolioCard
+        impact={portfolio}
+        hasEvents={events.length > 0}
+        isLoading={state.status === "loading" || (events.length > 0 && (market.quotesStatus === "loading" || historyStatus === "loading"))}
+        currency={currency}
+        onOpenPortfolio={props.onOpenPortfolio}
+      />
     </>
   );
 }
@@ -325,33 +321,46 @@ const signedMoney = (value: number, currency: ImpactCurrency) => {
   return /[1-9]/.test(text) ? `${value > 0 ? "+" : "-"}${text}` : text;
 };
 
+const holdingLabel = (h: HoldingImpact) => (h.holdingClass === "cash" ? h.name : h.symbol);
+
 function PortfolioCard({
   impact,
-  hasTrades,
+  hasEvents,
+  isLoading,
   currency,
   onOpenPortfolio,
 }: {
   impact: PortfolioImpact | null;
   /** Hay operaciones cargadas, aunque estén todas cerradas. */
-  hasTrades: boolean;
+  hasEvents: boolean;
+  /** Todavía faltan llegar cotizaciones o historia. */
+  isLoading: boolean;
   currency: ImpactCurrency;
   onOpenPortfolio: () => void;
 }) {
+  const [showAll, setShowAll] = useState(false);
+  const holdings = impact?.holdings ?? [];
+  const has = (...classes: Array<HoldingImpact["holdingClass"]>) => holdings.some((h) => classes.includes(h.holdingClass));
+  const assumed = holdings.filter((h) => h.assumedBeta).map((h) => h.symbol);
   return (
     <MacroCard
       id="macro-mi-cartera"
       title="Tu cartera con esos movimientos"
-      note="La que tenés cargada en este navegador. No sale de tu equipo."
+      note="Con los mismos valores que muestra Cartera. Las cantidades no salen de tu equipo."
       className={wide}
     >
-      {!impact?.holdings.length ? (
+      {!impact || holdings.length === 0 ? (
         <div className="flex min-h-40 flex-1 flex-col items-center justify-center gap-3 rounded-lg bg-[var(--surface-subtle)] px-6 text-center text-[0.8125rem] text-[var(--ink-secondary)]">
-          <p>
-            {impact
-              ? `Sin precio para hacer la cuenta: ${impact.unpriced.join(", ")}.`
-              : hasTrades
-              ? "No hay tenencias abiertas."
-              : "No hay tenencias cargadas. Con ellas, acá ves cuánta plata gana o pierde cada una."}
+          <p role="status">
+            {isLoading
+              ? "Buscando los precios de tu cartera…"
+              : impact?.missingMep
+                ? "Falta el dólar MEP para medir en dólares."
+                : impact
+                  ? `Sin precio para hacer la cuenta: ${impact.unmeasured.join(", ")}.`
+                  : hasEvents
+                    ? "No hay tenencias abiertas."
+                    : "No hay tenencias cargadas. Con ellas, acá ves cuánta plata gana o pierde cada una."}
           </p>
           <button type="button" onClick={onOpenPortfolio} className={LINK_BUTTON}>
             Ir a Cartera
@@ -367,18 +376,48 @@ function PortfolioCard({
           </dl>
           <DataTable<HoldingImpact>
             caption="Resultado de cada tenencia"
-            rows={impact.holdings}
-            rowKey={(h) => h.ticker}
+            rows={showAll ? holdings : holdings.slice(0, HOLDINGS_SHOWN)}
+            rowKey={(h) => h.key}
             columns={[
-              { key: "bono", header: "Bono", align: "left", cell: (h) => <span className="font-mono">{h.ticker}</span> },
+              { key: "activo", header: "Activo", align: "left", cell: holdingLabel },
               { key: "valor", header: "Valor hoy", cell: (h) => money(h.value, currency) },
               { key: "pct", header: "Cambio", className: "hidden @xl:table-cell", cell: (h) => <SignedNumber value={(h.total / h.value) * 100} decimals={2} suffix="%" /> },
               { key: "total", header: "Resultado", cell: (h) => signedMoney(h.total, currency) },
             ]}
           />
-          {impact.unpriced.length > 0 && (
-            <p className="mt-2 text-[0.8125rem] text-[var(--ink-secondary)]">Fuera de la cuenta por falta de precio: {impact.unpriced.join(", ")}.</p>
+          {holdings.length > HOLDINGS_SHOWN && (
+            <button type="button" onClick={() => setShowAll((v) => !v)} className={`mt-2 self-start ${LINK_BUTTON}`}>
+              {showAll ? "Ver menos" : `Ver las ${holdings.length}`}
+            </button>
           )}
+          <div className="mt-2 space-y-1 text-xs leading-snug text-[var(--ink-secondary)]">
+            {has("stock") && (
+              <p>
+                <Term>Acciones.</Term> Se mueven según cuánto acompañaron al dólar y a los bonos soberanos en hasta tres años de historia. La inflación y la tasa no las mueven en esta cuenta.
+              </p>
+            )}
+            {has("cedear") && (
+              <p>
+                <Term>CEDEARs.</Term> Suben lo mismo que el dólar; el precio de afuera queda quieto.
+              </p>
+            )}
+            {has("fci", "other") && (
+              <p>
+                <Term>Fondos y otros.</Term> Los que están en dólares acompañan al dólar. Los que están en pesos quedan quietos, porque no se sabe qué tienen adentro.
+              </p>
+            )}
+            {assumed.length > 0 && (
+              <p>
+                {isLoading ? "Mientras llega la historia" : "Sin historia para medirlo"}, se supone que se mueven uno a uno: {assumed.join(", ")}.
+              </p>
+            )}
+            {impact.negativeCash < 0 && (
+              <p>
+                No cuenta la caja en negativo, {signedMoney(impact.negativeCash, currency)}: revisá en Cartera si falta cargar un depósito.
+              </p>
+            )}
+            {impact.unmeasured.length > 0 && <p>Fuera de la cuenta, sin precio o sin dato: {impact.unmeasured.join(", ")}.</p>}
+          </div>
         </>
       )}
     </MacroCard>
