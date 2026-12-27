@@ -417,6 +417,16 @@ export interface OversoldWarning {
   excessQty: number;
 }
 
+/** Lo que queda de una compra. Los costos son de lo que queda, con comisiones; null: sin dato. */
+export interface CostTranche {
+  /** null: tenencia cargada sin fecha de compra. */
+  date: string | null;
+  quantity: number;
+  costNative: number | null;
+  costArs: number | null;
+  costUsdMep: number | null;
+}
+
 export interface UnifiedPositionLot {
   key: string;
   accountId: string;
@@ -443,6 +453,11 @@ export interface UnifiedPositionLot {
   feesNative: number;
   taxesNative: number;
   firstBuyDate: string | null;
+  /** Las compras que siguen abiertas si cada venta sale de la más vieja (FIFO). El resto del lote usa el precio promedio. */
+  tranches: CostTranche[];
+  /** Resultado de lo vendido y amortizado, con el costo FIFO. null: falta un costo o un tipo de cambio. */
+  fifoRealizedArs: number | null;
+  fifoRealizedUsdMep: number | null;
   hasMissingFx: boolean;
   hasMissingCost: boolean;
 }
