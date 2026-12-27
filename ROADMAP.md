@@ -177,7 +177,7 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 
 **Objetivo:** Un laboratorio cuantitativo para carteras en dólares que mezclan activos de afuera con bonos, ONs, acciones y CEDEARs de TURBONOS.
 
-- **10.1. Laboratorio híbrido (hecha, falta verla con datos en vivo):** hasta tres carteras contra un benchmark, con rebalanceo, aportes y costos; medidas de rendimiento y riesgo, caídas, ventanas móviles y retornos por mes; frontera eficiente y cuatro carteras optimizadas con límites; aporte de cada activo al riesgo y correlaciones; y un botón que trae la Cartera sin modificarla.
+- **10.1. Laboratorio híbrido (hecha):** hasta tres carteras contra un benchmark, con rebalanceo, aportes y costos; medidas de rendimiento y riesgo, caídas, ventanas móviles y retornos por mes; frontera eficiente y cuatro carteras optimizadas con límites; aporte de cada activo al riesgo y correlaciones; y un botón que trae la Cartera sin modificarla.
 - **10.2. Pendiente:** Monte Carlo, Black-Litterman, componentes principales, qué activo conviene sumar, validación fuera de la muestra (*walk-forward*), regímenes macro argentinos, repetición de crisis, laboratorio de estrategias y pares.
 
 ---

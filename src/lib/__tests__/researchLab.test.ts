@@ -5,6 +5,7 @@ import { alignSeries } from "@/engine/research/alignSeries";
 import {
   addsUp,
   assetsOf,
+  dollarSessions,
   dollarYields,
   equalWeights,
   freeSlot,
@@ -28,6 +29,7 @@ import type { BondValuation } from "@/types/turbonos";
 
 const w = (id: string, pct: number) => ({ id: id as ResearchAssetId, pct });
 const always = () => true;
+const longHistory = () => 500;
 type Holding = Parameters<typeof mapHoldings>[0][number];
 const holding = (symbol: string, valueUsd: number | null, over: Partial<Holding> = {}): Holding => ({
   holdingClass: "bond",
@@ -89,7 +91,7 @@ describe("lugares y máximo de activos", () => {
 
 describe("mapHoldings", () => {
   it("pesa por valor en dólares, ordena de mayor a menor y deja afuera el efectivo sin contarlo", () => {
-    const out = mapHoldings([holding("GD35D", 1000), holding("AL30D", 3000), holding("USD", 9999, { holdingClass: "cash", feedKey: null })], always);
+    const out = mapHoldings([holding("GD35D", 1000), holding("AL30D", 3000), holding("USD", 9999, { holdingClass: "cash", feedKey: null })], always, longHistory);
     expect(out).toEqual({ weights: [w("turbonos:bonds:AL30D", 75), w("turbonos:bonds:GD35D", 25)], leftOut: [], coveragePct: 100 });
   });
 
@@ -100,7 +102,8 @@ describe("mapHoldings", () => {
         holding("Cocos Ahorro", 400, { holdingClass: "fci", feedKey: null }),
         holding("GGAL", null, { holdingClass: "stock", feedKey: "stocks:GGAL", priceSource: "missing" }),
       ],
-      always
+      always,
+      longHistory
     );
     expect(out.coveragePct).toBeCloseTo(60, 9);
     expect(out.leftOut).toEqual([
@@ -110,14 +113,38 @@ describe("mapHoldings", () => {
   });
 
   it("al llegar al máximo entran los que más pesan", () => {
-    const out = mapHoldings([holding("A", 1), holding("B", 3), holding("C", 2)], (_, own) => own.size < 2);
+    const out = mapHoldings([holding("A", 1), holding("B", 3), holding("C", 2)], (_, own) => own.size < 2, longHistory);
     expect(out.weights.map((x) => labelOf(x.id))).toEqual(["B", "C"]);
     expect(out.leftOut).toEqual([{ symbol: "A", reason: `se llegó a ${MAX_RESEARCH_ASSETS} activos` }]);
     expect(out.coveragePct).toBeCloseTo((5 / 6) * 100, 9);
   });
 
+  it("el que no tiene historia no entra ni ocupa un lugar, y el que no se pudo averiguar entra", () => {
+    const sessions: Record<string, number | null> = { "bonds:A": 0, "bonds:B": 2, "bonds:C": 60, "bonds:D": null };
+    const out = mapHoldings(
+      [holding("A", 40), holding("B", 30), holding("C", 20), holding("D", 10)],
+      (_, own) => own.size < 2,
+      (key) => sessions[key]
+    );
+    expect(out.weights.map((x) => labelOf(x.id))).toEqual(["C", "D"]);
+    expect(out.leftOut).toEqual([
+      { symbol: "A", reason: "sin historia de precios" },
+      { symbol: "B", reason: "solo 2 ruedas de historia" },
+    ]);
+    expect(out.coveragePct).toBeCloseTo(30, 9);
+  });
+
+  it("cuenta solo las ruedas con precio y con el dólar que hace falta", () => {
+    const history = {
+      prices: { "bonds:AL30D": [1, null, 3], "bonds:GD35C": [1, 2, 3], "cedears:C": [1, 2, 3] },
+      currency: { "bonds:AL30D": "USD" as const, "bonds:GD35C": "USD" as const, "cedears:C": "ARS" as const },
+      fx: { mep: [1000, 1000, 1000], ccl: [null, null, 1100], official: [null, null, null] },
+    };
+    expect(dollarSessions(history)).toEqual({ "bonds:AL30D": 2, "bonds:GD35C": 1, "cedears:C": 3 });
+  });
+
   it("sin títulos no inventa una cartera", () => {
-    expect(mapHoldings([], always)).toEqual({ weights: [], leftOut: [], coveragePct: 0 });
+    expect(mapHoldings([], always, longHistory)).toEqual({ weights: [], leftOut: [], coveragePct: 0 });
   });
 });
 

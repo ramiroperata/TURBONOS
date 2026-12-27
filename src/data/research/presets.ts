@@ -105,9 +105,6 @@ export const RESEARCH_ASSETS: readonly ResearchPresetAsset[] = [
     GD35D: "Global 2035",
     AE38D: "Bonar 2038",
     GD41D: "Global 2041",
-    YMCXD: "ON YPF 2031",
-    TLCMD: "ON Telecom 2031",
-    MGCMD: "ON Pampa Energía 2031",
   }),
 ];
 

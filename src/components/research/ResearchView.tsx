@@ -258,6 +258,9 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
         : "No se pudo traer ningún activo de tu Cartera.",
       ...(left ? [`Quedaron afuera: ${left}.`] : []),
       ...(brought.quotesFailed ? ["No respondieron las cotizaciones de acciones, CEDEARs y fondos. Reintentá en un rato."] : []),
+      ...(brought.unchecked.length > 0
+        ? [`No respondió la historia de ${brought.unchecked.join(", ")}: puede faltar un split y los pesos estar mal. Volvé a traerla en un rato.`]
+        : []),
     ]);
   };
 

@@ -1,6 +1,6 @@
 /** El estado de Investigación y sus cuentas chicas: qué carteras hay, qué activos piden y cómo se reparten los pesos. */
 import { DEFAULT_BENCHMARK, RESEARCH_PORTFOLIOS, presetAsset, type ResearchPortfolioPreset } from "@/data/research/presets";
-import type { BookHolding } from "@/types/portfolio";
+import type { BookHolding, FeedKey, PortfolioHistoryResponse } from "@/types/portfolio";
 import {
   MAX_RESEARCH_ASSETS,
   type AlignedDataset,
@@ -197,13 +197,28 @@ export interface BridgeResult {
   coveragePct: number;
 }
 
+/** Con menos ruedas no hay Sharpe, y un solo activo así le recorta el período a toda la cartera. */
+export const MIN_BRIDGE_SESSIONS = 60;
+
+/** Ruedas de cada activo con precio y con el dólar para llevarlo a MEP. Es lo que puede usar Investigación. */
+export function dollarSessions({ prices, currency, fx }: Pick<PortfolioHistoryResponse, "prices" | "currency" | "fx">): Partial<Record<FeedKey, number>> {
+  return Object.fromEntries(
+    Object.entries(prices).map(([key, closes]) => {
+      const needsCcl = currency[key] === "USD" && key.endsWith("C");
+      return [key, closes.filter((c, i) => c !== null && fx.mep[i] != null && (!needsCcl || fx.ccl[i] != null)).length];
+    })
+  );
+}
+
 /**
  * De la Cartera a Investigación. El efectivo no cuenta: los pesos son sobre los títulos. `hasRoom` corta
- * en el máximo de activos; entran primero los que más pesan.
+ * en el máximo de activos; entran primero los que más pesan. `sessionsOf` da las ruedas de historia de
+ * cada uno: null si no se pudo averiguar, y entonces entra igual.
  */
 export function mapHoldings(
   holdings: ReadonlyArray<Pick<BookHolding, "holdingClass" | "symbol" | "priceSource" | "valueUsd" | "feedKey">>,
-  hasRoom: (id: ResearchAssetId, own: ReadonlySet<string>) => boolean
+  hasRoom: (id: ResearchAssetId, own: ReadonlySet<string>) => boolean,
+  sessionsOf: (key: FeedKey) => number | null
 ): BridgeResult {
   const leftOut: LeftOut[] = [];
   const values = new Map<ResearchAssetId, number>();
@@ -217,6 +232,11 @@ export function mapHoldings(
     total += h.valueUsd;
     if (h.holdingClass === "fci" || h.feedKey === null) {
       leftOut.push({ symbol: h.symbol, reason: h.holdingClass === "fci" ? "los fondos no tienen historia acá" : "sin historia de precios" });
+      continue;
+    }
+    const sessions = sessionsOf(h.feedKey);
+    if (sessions !== null && sessions < MIN_BRIDGE_SESSIONS) {
+      leftOut.push({ symbol: h.symbol, reason: sessions === 0 ? "sin historia de precios" : `solo ${sessions} ${sessions === 1 ? "rueda" : "ruedas"} de historia` });
       continue;
     }
     const id: ResearchAssetId = `turbonos:${h.feedKey}`;
