@@ -4,18 +4,21 @@
  */
 import { COMPARABILITY_NOTES } from "@/data/equity/comparability_notes";
 import type { ComparableCompany, ComparablesResponse } from "@/engine/equity/comparables";
-import type { Fundamentals } from "@/engine/equity/fundamentals";
+import type { FundamentalPoint, Fundamentals } from "@/engine/equity/fundamentals";
 import { yearBefore } from "@/engine/issuerCredit";
 import { assetInfo } from "@/lib/portfolio/assetInfo";
 import { BANK_INDICATORS, bankIndicatorsOf } from "./bankIndicators";
 import { STOCK_LISTINGS } from "./catalog";
 import { EQUITY_FINANCIALS_METADATA, fundamentalsOf } from "./fundamentals";
 
+/** La tabla no muestra el detalle de solvencia ni de bancos. */
+const slim = (point: FundamentalPoint): FundamentalPoint => ({ ...point, detail: undefined, capitalizedSince: undefined });
+
 /** El de un año antes va aunque esté en otra moneda: así se puede decir por qué no se compara. */
 const lastYear = ({ points, latest, ...rest }: Fundamentals): Fundamentals => ({
   ...rest,
-  points: latest ? points.filter((p) => p === latest || p.closeISO === yearBefore(latest.closeISO)) : [],
-  latest,
+  points: latest ? points.filter((p) => p === latest || p.closeISO === yearBefore(latest.closeISO)).map(slim) : [],
+  latest: latest && slim(latest),
 });
 
 export function comparableCompanies(): ComparableCompany[] {

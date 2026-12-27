@@ -10,13 +10,12 @@ import { formatDateAR, formatPct } from "@/lib/format";
 import { allocationReference } from "@/lib/portfolio/allocationReference";
 import { buildPortfolioReport, cellText, printableSections, reportFileName, type CellKind, type PortfolioReport } from "@/lib/portfolio/portfolioReport";
 import { reportSheets } from "@/lib/portfolio/reportSheets";
-import { writeXlsx } from "@/lib/xlsxWriter";
+import { writeXlsx, XLSX_TYPE } from "@/lib/xlsxWriter";
 import { DialogFrame, PLAIN_BUTTON } from "./AssetForm";
 import type { PortfolioTabProps } from "./context";
 import { usePortfolio } from "./PortfolioProvider";
 import { useTargetPlan } from "./TargetsCard";
 
-const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const isNumeric = (kind: CellKind) => kind !== "text" && kind !== "date";
 
 /** El informe en papel: al imprimir es lo único que se ve (`.print-report` en globals.css). */

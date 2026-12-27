@@ -52,9 +52,16 @@ describe("sus balances", () => {
 
   it("en el último, lo único que falta es lo que la empresa no publica", () => {
     const NOT_FILED: Record<string, string[]> = { banco: ["cash", "debt", "interestExpense", "operatingIncome"], otras: ["interestExpense"] };
+    // Renglones que solo van a los estados. Si aparece uno nuevo, la empresa cambió de etiqueta: mirarlo en us_concepts.ts.
+    const NOT_IN_STATEMENTS: Record<string, string[]> = {
+      AAPL: ["interestCost"], AMD: ["dividendsPaid"], AMZN: ["dividendsPaid", "shareRepurchases"], CVX: ["debtLong"], DIS: ["costOfRevenue", "grossProfit", "interestCost"],
+      IBM: ["shareRepurchases"], INTC: ["dividendsPaid", "shareRepurchases"], JPM: ["costOfRevenue", "grossProfit", "interestCost", "currentAssets", "currentLiabilities", "debtLong"],
+      LLY: ["interestCost"], MA: ["costOfRevenue", "grossProfit"], MCD: ["costOfRevenue", "grossProfit"], MELI: ["interestCost", "dividendsPaid"], NFLX: ["dividendsPaid"],
+      ORCL: ["costOfRevenue", "grossProfit", "shareRepurchases"], PFE: ["shareRepurchases"], TSLA: ["dividendsPaid", "shareRepurchases", "debtLong"], UBER: ["costOfRevenue", "grossProfit", "dividendsPaid"],
+    };
     for (const { company, points } of each) {
       const gaps = Object.entries(points.at(-1)!).flatMap(([key, value]) => (value === null ? [key] : []));
-      const allowed = company.model === "banco" ? NOT_FILED.banco : [...NOT_FILED.otras, ...(company.note?.includes("resultado operativo") ? ["operatingIncome"] : [])];
+      const allowed = [...(company.model === "banco" ? NOT_FILED.banco : [...NOT_FILED.otras, ...(company.note?.includes("resultado operativo") ? ["operatingIncome"] : [])]), ...(NOT_IN_STATEMENTS[company.symbol] ?? [])];
       expect([company.symbol, gaps.filter((g) => !allowed.includes(g))]).toEqual([company.symbol, []]);
     }
   });
