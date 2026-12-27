@@ -1,4 +1,5 @@
 import { addDaysISO } from "@/engine/curveEngine";
+import { fitLine } from "@/engine/leastSquares";
 import { lastOnOrBefore } from "@/engine/macro/points";
 import type { MacroPoint } from "@/types/macro";
 
@@ -72,7 +73,9 @@ export function splitCountryRisk(embi: readonly MacroPoint[], spread: readonly M
   const last = closes[closes.length - 1];
   return {
     asOf,
-    ...fit,
+    beta: fit.beta,
+    tStat: fit.tStat,
+    r2: fit.r2,
     isStable: fit.r2 >= MIN_R2,
     periods: SPLIT_WEEKS.map((weeks) => {
       const then = closes[closes.length - 1 - weeks];
@@ -81,17 +84,4 @@ export function splitCountryRisk(embi: readonly MacroPoint[], spread: readonly M
       return { weeks, change, global, own: change - global };
     }),
   };
-}
-
-/** Recta por mínimos cuadrados. El error de la pendiente no supone que todas las semanas sean igual de volátiles (HC1). */
-function fitLine(points: ReadonlyArray<{ x: number; y: number }>): { beta: number; tStat: number; r2: number } | null {
-  const n = points.length;
-  const [mx, my] = [points.reduce((s, p) => s + p.x, 0) / n, points.reduce((s, p) => s + p.y, 0) / n];
-  const sxx = points.reduce((s, p) => s + (p.x - mx) ** 2, 0);
-  const syy = points.reduce((s, p) => s + (p.y - my) ** 2, 0);
-  if (sxx === 0 || syy === 0) return null;
-  const beta = points.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0) / sxx;
-  const residuals = points.map((p) => p.y - my - beta * (p.x - mx));
-  const variance = (points.reduce((s, p, i) => s + ((p.x - mx) * residuals[i]) ** 2, 0) / sxx ** 2) * (n / (n - 2));
-  return { beta, tStat: beta / Math.sqrt(variance), r2: 1 - residuals.reduce((s, r) => s + r * r, 0) / syy };
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useSyncExternalStore } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { buildEquityRows } from "@/engine/equity/equityRows";
@@ -85,6 +86,7 @@ export function EquityPageClient({
   const { rows: bondRows, status: bondStatus } = useIssuerBonds(issuerBonds, { mep: fx.mep, sessionISO: session?.iso ?? null });
   const bonds = useMemo<CompanyBonds>(() => ({ rows: bondRows, status: bondStatus, basis: "mep", convention: "tea" }), [bondRows, bondStatus]);
   const back = backLink(symbol);
+  const router = useRouter();
 
   return (
     <div className="turbonos-shell flex min-h-screen flex-col bg-[var(--surface-canvas)] text-[var(--ink-primary)]">
@@ -133,6 +135,7 @@ export function EquityPageClient({
             onChangeCurrency={saveEquityCurrency}
             session={session}
             bonds={bonds}
+            onOpenPaper={(other) => router.push(`/accion/${other}`)}
           />
         ) : (
           <TableSkeleton label="Cargando la ficha" />

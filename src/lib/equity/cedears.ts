@@ -18,6 +18,9 @@ export function newYorkSymbol(symbol: string): string | null {
   return program && TRADES_IN_US.test(program.market) ? program.underlying : null;
 }
 
+/** Símbolo con que Yahoo conoce a una acción de EE.UU.: la clase va con guion. */
+export const yahooSymbol = (symbol: string | null): string | null => symbol?.replace(/[./ ]/g, "-") ?? null;
+
 /**
  * Por cuánto se multiplicaron las acciones de la empresa entre dos fechas. Un split de afuera se ve en el precio del
  * CEDEAR o, si el programa lo compensó, en su ratio.
