@@ -11,7 +11,7 @@ import { bondMetricValue } from "@/engine/alertsEngine";
 import { buildCalculatorContext, computeCalculatorSnapshot } from "@/engine/bondCalculator";
 import { simulateBondSwitch } from "@/engine/executionEngine";
 import { getPrimaryYieldForBond } from "@/engine/historyEngine";
-import { computePortfolioAnalytics } from "@/engine/portfolioEngine";
+import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
 import { computePortfolioRiskAnalysis } from "@/engine/portfolioRiskEngine";
 import { computeCarryTradeTable } from "@/engine/strategyEngine";
 import { buildValuationsCsv } from "@/lib/exportCsv";
@@ -140,8 +140,9 @@ describe("TY30P al PUT en el resto de la app", () => {
   } as LiveFxSnapshot;
 
   it("Cartera: tasa al PUT y DV01 con la duration efectiva", () => {
-    const { holdings } = computePortfolioAnalytics({
-      positions: [{ id: "1", ticker: "TY30P", nominalVN: 1_000_000, species: "ars" }],
+    const { holdings } = computePortfolioLedgerAnalytics({
+      trades: [],
+      legacyPositions: [{ id: "1", ticker: "TY30P", nominalVN: 1_000_000, species: "ars" }],
       valuations: m.valuations, quotes, liveFx, valuationDateISO: DATE,
     });
     expect(holdings[0].nativeYieldPct).toBe(put.impliedTEM);

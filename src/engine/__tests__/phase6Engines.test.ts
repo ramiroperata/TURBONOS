@@ -21,7 +21,7 @@ import {
   computeHistoricalBondStats,
   sliceSeriesByRange,
 } from "@/engine/historyEngine";
-import { computePortfolioAnalytics } from "@/engine/portfolioEngine";
+import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
 import { buildValuationsCsv } from "@/lib/exportCsv";
 import {
   buildData912FallbackBook,
@@ -303,8 +303,9 @@ describe("portfolioEngine, exportCsv & primaryConnector", () => {
       S16A7: makeQuote("S16A7", 102),
     };
 
-    const pf = computePortfolioAnalytics({
-      positions: [
+    const pf = computePortfolioLedgerAnalytics({
+      trades: [],
+      legacyPositions: [
         { id: "1", ticker: "AL30", species: "mep", nominalVN: 10_000, avgCostPrice: 60 },
         { id: "2", ticker: "S16A7", species: "ars", nominalVN: 100_000, avgCostPrice: 100 },
       ],
@@ -317,7 +318,7 @@ describe("portfolioEngine, exportCsv & primaryConnector", () => {
     // AL30: 100 * 65 USD * 1500 = 9,750,000 ARS; S16A7: 1000 * 102 = 102,000 ARS
     expect(pf.totalValueArs).toBeCloseTo(9_750_000 + 102_000, 0);
     expect(pf.totalValueUsd).toBeCloseTo(pf.totalValueArs / 1500, 1);
-    expect(pf.totalPnlArs!).toBeGreaterThan(0);
+    expect(pf.unrealizedPnlArs).toBeGreaterThan(0);
     expect(pf.weightedModDuration!).toBeGreaterThan(0);
     expect(pf.totalDv01Ars).toBeGreaterThan(0);
     expect(pf.upcomingCashflows.length).toBeGreaterThan(0);

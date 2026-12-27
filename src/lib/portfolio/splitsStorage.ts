@@ -22,19 +22,32 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const readRawSplits = (): string | null => readRawKey(SPLITS_KEY);
 
+export function sanitizeKnownSplits(raw: unknown): KnownSplits {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return NO_SPLITS;
+  const saved = raw as Partial<Record<keyof KnownSplits, unknown>>;
+  const keys = Array.isArray(saved.keys) ? [...new Set(saved.keys.filter(isEquityKey))].sort() : [];
+  const adjustments = (Array.isArray(saved.adjustments) ? saved.adjustments : [])
+    .filter(
+      (a: Partial<PriceAdjustment> | null): a is PriceAdjustment =>
+        isEquityKey(a?.key) && ISO_DATE.test(a.date ?? "") && typeof a.factor === "number" && Number.isFinite(a.factor) && a.factor > 0
+    )
+    .sort((a, b) => a.key.localeCompare(b.key) || a.date.localeCompare(b.date));
+  return { keys, adjustments };
+}
+
 export function parseSplits(raw: string | null): KnownSplits {
   if (!raw) return NO_SPLITS;
   try {
-    const saved = JSON.parse(raw) as Partial<Record<keyof KnownSplits, unknown>> | null;
-    const keys = Array.isArray(saved?.keys) ? saved.keys.filter(isEquityKey) : [];
-    const adjustments = (Array.isArray(saved?.adjustments) ? saved.adjustments : []).filter(
-      (a: Partial<PriceAdjustment> | null): a is PriceAdjustment =>
-        isEquityKey(a?.key) && ISO_DATE.test(a.date ?? "") && typeof a.factor === "number" && Number.isFinite(a.factor) && a.factor > 0
-    );
-    return { keys, adjustments };
+    return sanitizeKnownSplits(JSON.parse(raw));
   } catch {
     return NO_SPLITS;
   }
+}
+
+export function saveSplits(splits: KnownSplits): boolean {
+  const clean = sanitizeKnownSplits(splits);
+  const isEmpty = clean.keys.length === 0 && clean.adjustments.length === 0;
+  return writeKey(SPLITS_KEY, isEmpty ? null : JSON.stringify(clean));
 }
 
 /** De cada papel vale lo último que llegó. El que no vino esta vez conserva lo guardado. */

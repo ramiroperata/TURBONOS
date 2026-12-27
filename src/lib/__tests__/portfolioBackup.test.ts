@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   BACKUP_MAX_BYTES,
   createBackupPayload,
+  mergeBenchmarks,
+  mergeInstrumentAliases,
+  mergeKnownSplits,
   mergePortfolioAssets,
   mergePortfolioPositions,
   mergePortfolioTrades,
+  mergeScenarios,
   parseAndValidateBackup,
   selectSettingsToRestore,
   serializeBackup,
@@ -75,7 +79,7 @@ describe("serializeBackup / parseAndValidateBackup", () => {
       now: new Date("2026-12-20T22:00:00Z"),
     });
     const text = serializeBackup(payload);
-    expect(text).toContain('\n  "schemaVersion": 2');
+    expect(text).toContain('\n  "schemaVersion": 3');
     const res = parseAndValidateBackup(text);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
@@ -84,15 +88,21 @@ describe("serializeBackup / parseAndValidateBackup", () => {
   });
 
   it("JSON malformado se rechaza limpio", () => {
-    const res = parseAndValidateBackup("{ schemaVersion: 2,");
+    const res = parseAndValidateBackup("{ schemaVersion: 3,");
     expect(res).toEqual({ ok: false, errors: ["El archivo no es un JSON válido."] });
   });
 
-  it("schemaVersion distinta se rechaza", () => {
-    const res = parseAndValidateBackup(payloadText({ schemaVersion: 1 }));
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.errors[0]).toContain("Versión de respaldo no soportada (1)");
+  it("acepta respaldo v2 y rechaza versiones 1 o 4", () => {
+    const v2 = parseAndValidateBackup(payloadText({ schemaVersion: 2 }));
+    expect(v2.ok).toBe(true);
+    if (v2.ok) expect(v2.data.schemaVersion).toBe(3);
+
+    for (const v of [1, 4]) {
+      const res = parseAndValidateBackup(payloadText({ schemaVersion: v }));
+      expect(res.ok).toBe(false);
+      if (res.ok) continue;
+      expect(res.errors[0]).toContain(`Versión de respaldo no soportada (${v})`);
+    }
   });
 
   it("nominales cero o negativos se rechazan con el número de operación", () => {
@@ -462,5 +472,91 @@ describe("tenencias sin fecha y activos que no son bonos", () => {
     });
     expect(merged.positions).toEqual(assets.positions);
     expect(merged.trades.map((t) => t.id)).toEqual(["t1", "t9"]);
+  });
+});
+
+describe("respaldo v3: benchmarks, escenarios, alias y splits", () => {
+  const benchmarks = {
+    custom: [{ id: "b1", name: "Mi mix", components: [{ ref: { kind: "fx" as const, route: "mep" as const }, weightPct: 100 }], custom: true }],
+    selectedId: "b1",
+  };
+  const scenarios = [
+    { id: "s1", name: "Salto", fxPct: 20, countryRiskBps: 100, arsRateBps: 0, ipcPp: 0, ipcMonths: 1, argStocksPct: 0, spxPct: 0 },
+  ];
+  const aliases = { "mi fondo": { kind: "asset" as const, assetClass: "fci" as const, symbol: "COCOS AHORRO" } };
+  const splits = { keys: ["cedears:AAPL" as const], adjustments: [{ key: "cedears:AAPL" as const, date: "2026-08-03", factor: 0.5 }] };
+
+  it("round-trip completo de los 4 campos nuevos", () => {
+    const payload = createBackupPayload({
+      portfolioTrades: trades,
+      portfolioBenchmarks: benchmarks,
+      portfolioScenarios: scenarios,
+      portfolioAliases: aliases,
+      portfolioSplits: splits,
+      now: new Date("2026-12-20T22:00:00Z"),
+    });
+    const res = parseAndValidateBackup(serializeBackup(payload));
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.schemaVersion).toBe(3);
+    expect(res.data.portfolioBenchmarks).toEqual(benchmarks);
+    expect(res.data.portfolioScenarios).toEqual(scenarios);
+    expect(res.data.portfolioAliases).toEqual(aliases);
+    expect(res.data.portfolioSplits).toEqual(splits);
+    expect(res.warnings).toEqual([]);
+  });
+
+  it("avisa cuando llegan formatos inválidos en campos v3 sin descartar las operaciones", () => {
+    const res = parseAndValidateBackup(
+      payloadText({
+        portfolioBenchmarks: "mal",
+        portfolioScenarios: [{ id: "", name: "" }],
+        portfolioAliases: { ok: { kind: "ignore" }, bad: { kind: "unknown" } },
+        portfolioSplits: { keys: ["cedears:AAPL"], adjustments: [{ key: "cedears:AAPL", date: "2026-08-03", factor: -1 }] },
+      })
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.portfolioTrades).toHaveLength(2);
+    expect(res.data.portfolioAliases).toEqual({ ok: { kind: "ignore" } });
+    expect(res.warnings).toHaveLength(4);
+  });
+
+  it("fusiona benchmarks, escenarios, alias y splits dando prioridad a lo local", () => {
+    const mb = mergeBenchmarks(benchmarks, {
+      custom: [
+        { id: "b1", name: "Remoto", components: [{ ref: { kind: "cer" as const }, weightPct: 100 }], custom: true },
+        { id: "b2", name: "Otro", components: [{ ref: { kind: "cer" as const }, weightPct: 100 }], custom: true },
+      ],
+      selectedId: "b2",
+    });
+    expect(mb.selectedId).toBe("b1");
+    expect(mb.custom.map((b) => b.name)).toEqual(["Mi mix", "Otro"]);
+
+    const ms = mergeScenarios(scenarios, [
+      { ...scenarios[0], name: "Remoto" },
+      { ...scenarios[0], id: "s2", name: "Segundo" },
+    ]);
+    expect(ms.map((s) => s.name)).toEqual(["Salto", "Segundo"]);
+
+    const ma = mergeInstrumentAliases(aliases, {
+      "mi fondo": { kind: "ignore" },
+      otro: { kind: "bond", ticker: "AL30" },
+    });
+    expect(ma["mi fondo"]).toEqual(aliases["mi fondo"]);
+    expect(ma.otro).toEqual({ kind: "bond", ticker: "AL30" });
+
+    const msp = mergeKnownSplits(splits, {
+      keys: ["cedears:AAPL", "stocks:GGAL"],
+      adjustments: [
+        { key: "cedears:AAPL", date: "2026-08-03", factor: 0.25 },
+        { key: "stocks:GGAL", date: "2026-05-01", factor: 0.5 },
+      ],
+    });
+    expect(msp.keys).toEqual(["cedears:AAPL", "stocks:GGAL"]);
+    expect(msp.adjustments).toEqual([
+      { key: "cedears:AAPL", date: "2026-08-03", factor: 0.5 },
+      { key: "stocks:GGAL", date: "2026-05-01", factor: 0.5 },
+    ]);
   });
 });

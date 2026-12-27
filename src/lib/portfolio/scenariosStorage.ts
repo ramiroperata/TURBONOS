@@ -90,7 +90,7 @@ export function parseScenarios(raw: string | null): CustomScenario[] {
   }
 }
 
-export function saveScenarios(scenarios: readonly CustomScenario[]): void {
+export function saveScenarios(scenarios: readonly CustomScenario[]): boolean {
   const clean = sanitizeScenarios(scenarios);
-  writeKey(SCENARIOS_KEY, clean.length === 0 ? null : JSON.stringify(clean));
+  return writeKey(SCENARIOS_KEY, clean.length === 0 ? null : JSON.stringify(clean));
 }

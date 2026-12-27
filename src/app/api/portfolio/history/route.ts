@@ -1,6 +1,7 @@
 import { format, parseISO, subYears } from "date-fns";
 import { NextResponse } from "next/server";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
+import { getLatestSessionISO } from "@/lib/calendarAR";
 import { isValidIsoDate } from "@/lib/isoDate";
 import { HISTORY_MIN_DATE, MAX_HISTORY_KEYS, buildHistoryPayload, parseFeedKey } from "@/lib/portfolio/historyPayload";
 import { loadHistoryBundle } from "@/lib/portfolio/priceHistory";
@@ -31,6 +32,7 @@ async function handleGet(req: Request) {
     fromISO: from < HISTORY_MIN_DATE ? HISTORY_MIN_DATE : from,
     histories,
     axis: sessions,
+    latestSessionISO: getLatestSessionISO(new Date()),
     ...series,
     updatedAt: new Date().toISOString(),
   });

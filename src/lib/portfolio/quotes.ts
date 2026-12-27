@@ -146,6 +146,8 @@ export interface FundRow {
   /** Valor de una cuotaparte. */
   price: number;
   isMoneyMarket: boolean;
+  /** Moneda explícita de la fuente si vino informada. */
+  currency?: Ccy;
 }
 
 /** La CNV publica el valor de cada 1.000 cuotapartes. */
@@ -153,6 +155,18 @@ const UNITS_PER_VCP = 1000;
 /** Con montos redondeados a centavos, el control solo sirve en fondos con patrimonio. */
 const MIN_ASSETS_TO_CHECK = 1000;
 export const MAX_FUND_AGE_DAYS = 10;
+
+function parseFundCurrencyMetadata(raw: unknown): Ccy | undefined {
+  if (typeof raw !== "string") return undefined;
+  const text = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toUpperCase();
+  if (/^(USD|U\$S|US\$|U\$D|DOLAR|DOLARES|DOLLAR)$/.test(text)) return "USD";
+  if (/^(ARS|PESO|PESOS|\$)$/.test(text)) return "ARS";
+  return undefined;
+}
 
 export function parseFundRows(json: unknown, isMoneyMarket: boolean): FundRow[] {
   if (!Array.isArray(json)) return [];
@@ -164,7 +178,16 @@ export function parseFundRows(json: unknown, isMoneyMarket: boolean): FundRow[] 
     const price = vcp / UNITS_PER_VCP;
     // Si patrimonio sobre cuotapartes da otra cosa, no se sabe en qué unidad vino ese fondo.
     if (units !== null && assets !== null && assets > MIN_ASSETS_TO_CHECK && Math.abs(price / (assets / units) - 1) > 0.05) return [];
-    return [{ name: row.fondo.replace(/\s+/g, " ").trim(), date: row.fecha.slice(0, 10), price, isMoneyMarket }];
+    const currency = parseFundCurrencyMetadata(row.moneda);
+    return [
+      {
+        name: row.fondo.replace(/\s+/g, " ").trim(),
+        date: row.fecha.slice(0, 10),
+        price,
+        isMoneyMarket,
+        ...(currency !== undefined ? { currency } : {}),
+      },
+    ];
   });
 }
 
@@ -242,8 +265,16 @@ export function buildQuotesPayload(input: QuotesInput): PortfolioQuotesResponse 
   const minDate = minusDays(input.todayISO, MAX_FUND_AGE_DAYS);
   for (const name of new Set(input.funds)) {
     const row = matchFund(name, input.fundRows, minDate);
-    if (row) funds[name] = { name: row.name, price: row.price, currency: fundCurrency(row.name), date: row.date, isMoneyMarket: row.isMoneyMarket };
-    else missing.push(name);
+    if (row) {
+      funds[name] = {
+        name: row.name,
+        price: row.price,
+        currency: row.currency ?? fundCurrency(row.name),
+        currencySource: row.currency ? "metadata" : "name",
+        date: row.date,
+        isMoneyMarket: row.isMoneyMarket,
+      };
+    } else missing.push(name);
   }
   return {
     updatedAt: input.updatedAt,
@@ -258,7 +289,7 @@ export function buildQuotesPayload(input: QuotesInput): PortfolioQuotesResponse 
 // Descarga
 // ---------------------------------------------------------------------------
 
-const FUND_LISTS = ["mercadoDinero", "rentaFija", "rentaMixta", "rentaVariable"] as const;
+export const FUND_LISTS = ["mercadoDinero", "rentaFija", "rentaMixta", "rentaVariable", "retornoTotal", "otros"] as const;
 const FEED_OPTIONS = { init: { next: { revalidate: 60 } }, retryDelaysMs: [400], attemptTimeoutMs: 5000 };
 
 export interface QuotesSources {

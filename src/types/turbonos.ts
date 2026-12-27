@@ -1645,32 +1645,17 @@ export interface PortfolioCashflowItem {
   totalAmount: number;
 }
 
-export interface PortfolioAnalytics {
-  holdings: PortfolioHoldingValuation[];
-  totalValueArs: number;
-  totalValueUsd: number | null;
-  totalCostArs: number | null;
-  totalPnlArs: number | null;
-  totalPnlPct: number | null;
-  weightedModDuration: number | null;
-  weightedTirArsPct: number | null;
-  weightedTirUsdPct: number | null;
-  totalDv01Ars: number;
-  totalDv01Usd: number;
-  allocationByFamily: Array<{
-    label: string;
-    color: string;
-    valueArs: number;
-    sharePct: number;
-  }>;
-  allocationByCurrency: Array<{
-    label: string;
-    valueArs: number;
-    sharePct: number;
-  }>;
-  upcomingCashflows: PortfolioCashflowItem[];
-  next12mArs: number;
-  next12mUsd: number;
+export interface PortfolioFamilyAllocation {
+  label: string;
+  color: string;
+  valueArs: number;
+  sharePct: number;
+}
+
+export interface PortfolioCurrencyAllocation {
+  label: string;
+  valueArs: number;
+  sharePct: number;
 }
 
 export interface PortfolioTrade {
@@ -1793,8 +1778,8 @@ export interface PortfolioLedgerAnalytics {
   weightedTirUsdPct: number | null;
   totalDv01Ars: number;
   totalDv01Usd: number;
-  allocationByFamily: PortfolioAnalytics["allocationByFamily"];
-  allocationByCurrency: PortfolioAnalytics["allocationByCurrency"];
+  allocationByFamily: PortfolioFamilyAllocation[];
+  allocationByCurrency: PortfolioCurrencyAllocation[];
   upcomingCashflows: PortfolioCashflowItem[];
   collectedCashflows: CollectedCashflowItem[];
   pendingIndexCashflows: PendingIndexCashflow[];

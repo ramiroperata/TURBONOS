@@ -329,24 +329,30 @@ function readRef(raw: unknown): InstrumentRef | null {
   return null;
 }
 
+export function sanitizeInstrumentAliases(raw: unknown): InstrumentAliases {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw).flatMap(([key, value]) => {
+      const ref = readRef(value);
+      return ref && key ? [[key, ref]] : [];
+    })
+  );
+}
+
 export function parseInstrumentAliases(raw: string | null): InstrumentAliases {
   if (!raw) return {};
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    return Object.fromEntries(
-      Object.entries(parsed).flatMap(([key, value]) => {
-        const ref = readRef(value);
-        return ref && key ? [[key, ref]] : [];
-      })
-    );
+    return sanitizeInstrumentAliases(JSON.parse(raw));
   } catch {
     return {};
   }
 }
 
-export const readInstrumentAliases = (): InstrumentAliases => parseInstrumentAliases(readRawKey(ALIASES_KEY));
+export const readRawInstrumentAliases = (): string | null => readRawKey(ALIASES_KEY);
 
-export function saveInstrumentAliases(aliases: InstrumentAliases): void {
-  writeKey(ALIASES_KEY, Object.keys(aliases).length > 0 ? JSON.stringify(aliases) : null);
+export const readInstrumentAliases = (): InstrumentAliases => parseInstrumentAliases(readRawInstrumentAliases());
+
+export function saveInstrumentAliases(aliases: InstrumentAliases): boolean {
+  const clean = sanitizeInstrumentAliases(aliases);
+  return writeKey(ALIASES_KEY, Object.keys(clean).length > 0 ? JSON.stringify(clean) : null);
 }
