@@ -6,10 +6,9 @@ import { EQUITY_CURRENCIES, EQUITY_PERIODS, periodReturns, type EquityCurrency }
 import { priceSeries, yearRange, type PricePoint } from "@/engine/equity/priceSeries";
 import { corporateActionsOf, indexPeriodAt, LEADING_INDEX_ID, stockListing } from "@/lib/equity/catalog";
 import { useEquityHistory, type EquityMarket } from "@/lib/equity/useEquityMarket";
-import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
+import { formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
 import { formatDateTimeAR } from "@/lib/macro/formatMacro";
 import { assetInfo } from "@/lib/portfolio/assetInfo";
-import type { AdrLink } from "@/types/equityData";
 import type { EquityHistoryResponse, EquityList, EquityQuote, EquityReturns, EquityRow } from "@/types/equity";
 import type { FeedKey, PriceAdjustment } from "@/types/portfolio";
 import { DataTable, EmptyChart, Figures, MacroCard, Segmented, SignedNumber, SourceIssue, type DataColumn, type Figure } from "../macro/parts";
@@ -19,6 +18,7 @@ import { CompanySections } from "./company/CompanySections";
 import { CompanySummary, SectionNav } from "./company/CompanySummary";
 import { useCompanyView } from "./company/useCompanyView";
 import { amountText, EquityChart, priceText, type ChartEvent } from "./EquityChart";
+import { AdrCard, CedearCard } from "./ImpliedFxCards";
 import { CARD, clockAR, NoData, Pending, ReturnValue, SOURCE_NAME, ThinTag, volumeRatioText, type EquitySession, type HistoryStatus } from "./equityParts";
 
 export interface EquityProfileProps {
@@ -359,50 +359,6 @@ function LiquidityCard({ row, quote, history, session, className }: { row: Equit
 }
 
 // ---------------------------------------------------------------------------
-// ADR
-// ---------------------------------------------------------------------------
-
-function AdrCard({ symbol, adr, row, usd, ccl }: { symbol: string; adr: AdrLink; row: EquityRow | null; usd: number | null; ccl: number | null }) {
-  const local = row?.last ?? null;
-  const implied = row?.implied ?? null;
-  const parts = [
-    { value: local === null ? NO_DATA : priceText(local, "ARS"), label: `${symbol} en Buenos Aires`, sign: null },
-    { value: formatNumberAR(adr.ratio, Number.isInteger(adr.ratio) ? 0 : 4), label: `${adr.ratio === 1 ? "acción" : "acciones"} por ADR`, sign: "×" },
-    { value: usd === null ? NO_DATA : formatMoney(usd, "USD"), label: `${adr.symbol} en Nueva York`, sign: "÷" },
-    { value: implied ? formatMoney(implied.implied, "ARS") : NO_DATA, label: "por dólar", sign: "=" },
-  ];
-  return (
-    <MacroCard id="ficha-adr" title="Dólar implícito del ADR" note={`Los pesos por dólar que salen de comparar ${symbol} con su ADR en Nueva York, ${adr.symbol}.`}>
-      <Figures
-        items={[
-          { label: "Dólar implícito", value: implied ? formatMoney(implied.implied, "ARS") : NO_DATA },
-          { label: "CCL de los bonos", value: formatMoney(ccl, "ARS").replace("—", NO_DATA) },
-          { label: "Diferencia", value: implied?.gapPct == null ? NO_DATA : formatPct(implied.gapPct, 2, true), hint: implied?.isOff ? "más de 2%: revisá si el precio es de hoy" : undefined },
-        ]}
-      />
-      <dl className="flex flex-wrap items-start gap-x-2 gap-y-2 rounded-lg bg-[var(--surface-subtle)] px-3 py-2.5">
-        {parts.map(({ value, label, sign }) => (
-          <div key={label} className="flex items-start gap-x-2">
-            {sign && (
-              <span aria-hidden className="text-[0.9375rem] text-[var(--ink-secondary)]">
-                {sign}
-              </span>
-            )}
-            <div className="flex flex-col-reverse">
-              <dt className="text-xs text-[var(--ink-secondary)]">{label}</dt>
-              <dd className="font-mono text-[0.9375rem] font-medium tabular-nums text-[var(--ink-primary)]">{value}</dd>
-            </div>
-          </div>
-        ))}
-      </dl>
-      <HowItWorks>
-        Los dos precios no son del mismo instante: Buenos Aires y Nueva York pueden cerrar a distinta hora o no abrir el mismo día, así que alguna diferencia hay siempre.
-      </HowItWorks>
-    </MacroCard>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // La ficha
 // ---------------------------------------------------------------------------
 
@@ -513,8 +469,9 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
               className="@4xl:col-span-2"
             />
             <YearRangeCard points={points} currency={currency} status={status} />
-            <LiquidityCard row={row} quote={quote} history={base} session={session} className={adr ? "" : "@4xl:col-span-2"} />
-            {adr && <AdrCard symbol={symbol} adr={adr} row={row} usd={panel?.adrs[adr.symbol]?.last ?? null} ccl={fx.ccl} />}
+            <LiquidityCard row={row} quote={quote} history={base} session={session} className={adr || list === "cedears" ? "" : "@4xl:col-span-2"} />
+            {adr && <AdrCard symbol={symbol} adr={adr} row={row} usd={panel?.newYork[adr.symbol]?.last ?? null} ccl={fx.ccl} />}
+            {list === "cedears" && <CedearCard symbol={symbol} row={row} quote={quote} panel={panel} fx={fx} session={session} />}
           </>
         )}
         <CompanySections view={view} symbol={symbol} list={list} priceArs={row?.last ?? null} ccl={fx.ccl} sessionISO={session.iso} onOpenInsiders={onOpenInsiders} />

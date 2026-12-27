@@ -3,7 +3,9 @@
  * contesta, devuelve lo último que llegó.
  */
 import { getEquitySessionAR, getLatestSessionISO, type MarketSessionAR } from "@/lib/calendarAR";
+import { hasEnoughOperations, type SpeciesQuote } from "@/engine/equity/cedearSpecies";
 import { STOCKS_WITH_ADR } from "@/lib/equity/catalog";
+import { CEDEAR_RATIOS, newYorkSymbol } from "@/lib/equity/cedears";
 import { equityProviders, type EquityClass } from "@/lib/equity/quotes";
 import { readEquityDays } from "@/lib/equity/snapshotStore";
 import { assetInfo } from "@/lib/portfolio/assetInfo";
@@ -24,12 +26,17 @@ import {
   type RawBymaRow,
 } from "@/lib/priceProviders";
 import { DATA912_EQUITY_URL, fetchData912Rows, type FeedFetchOptions } from "@/lib/publicPriceFeeds";
-import type { EquityDay } from "@/types/equityData";
-import type { AdrQuote, EquityList, EquityPanelResponse, EquityQuote, EquitySource } from "@/types/equity";
+import type { EquityDay, EquityDayQuote } from "@/types/equityData";
+import type { NewYorkQuote, EquityList, EquityPanelResponse, EquityQuote, EquitySource } from "@/types/equity";
 import type { MarketQuote, PriceFeedMeta } from "@/types/turbonos";
 
 const CLASS_OF: Record<EquityList, EquityClass> = { stocks: "stock", cedears: "cedear" };
 const DATA912_ADRS = "https://data912.com/live/usa_adrs";
+/** Los precios de Nueva York de cada lista. Data912 no trae los ETF. */
+const NEW_YORK_LISTS: Record<EquityList, readonly string[]> = {
+  stocks: [DATA912_ADRS],
+  cedears: ["https://data912.com/live/usa_stocks", DATA912_ADRS],
+};
 
 const BYMA_FREE = "https://open.bymadata.com.ar/vanoms-be-core/rest/api/bymadata/free";
 const BYMA_LISTS: Record<EquityList, readonly string[]> = {
@@ -119,10 +126,10 @@ async function fetchBymaEquity(list: EquityList, session: MarketSessionAR, signa
 
 const newBreakers = () => ({ IOL: new CircuitBreaker(), DATA912: new CircuitBreaker(), BYMA: new CircuitBreaker() });
 const breakers: Record<EquityList, Partial<Record<LiveSourceId, CircuitBreaker>>> = { stocks: newBreakers(), cedears: newBreakers() };
-const adrBreaker = new CircuitBreaker();
+const newYorkBreakers: Record<EquityList, CircuitBreaker> = { stocks: new CircuitBreaker(), cedears: new CircuitBreaker() };
 
-/** Los ADR se guardan con las acciones: un dólar implícito con precios de momentos distintos no existió. */
-const lastGood: Partial<Record<EquityList, { snapshot: PriceSnapshot; adrs: EquityPanelResponse["adrs"] }>> = {};
+/** Los precios de Nueva York se guardan con los de acá: un dólar implícito con precios de momentos distintos no existió. */
+const lastGood: Partial<Record<EquityList, { snapshot: PriceSnapshot; newYork: EquityPanelResponse["newYork"] }>> = {};
 
 const providersOf = (list: EquityList, now: Date): PriceProvider[] => [
   ...equityProviders(CLASS_OF[list], "LIVE", LIVE_OPTIONS, now),
@@ -134,23 +141,28 @@ const providersOf = (list: EquityList, now: Date): PriceProvider[] => [
   },
 ];
 
-const ADR_SYMBOLS = STOCKS_WITH_ADR.flatMap((s) => s.adr?.symbol ?? []);
+const NEW_YORK_SYMBOLS: Record<EquityList, readonly string[]> = {
+  stocks: STOCKS_WITH_ADR.flatMap((s) => s.adr?.symbol ?? []),
+  cedears: Object.keys(CEDEAR_RATIOS.programs).flatMap((symbol) => newYorkSymbol(symbol) ?? []),
+};
 
-/** Los ADR de las acciones locales. null: la lista no llegó. */
-async function fetchAdrs(session: MarketSessionAR): Promise<EquityPanelResponse["adrs"] | null> {
-  if (!adrBreaker.canRequest()) return null;
+/** Lo que cada lista compara con Nueva York. null: los precios no llegaron. */
+async function fetchNewYork(list: EquityList, session: MarketSessionAR): Promise<EquityPanelResponse["newYork"] | null> {
+  const breaker = newYorkBreakers[list];
+  if (!breaker.canRequest()) return null;
   try {
-    const quotes = normalizeEquityRows(await fetchData912Rows(DATA912_ADRS, LIVE_OPTIONS), session);
-    adrBreaker.recordSuccess();
+    const rows = await Promise.all(NEW_YORK_LISTS[list].map((url) => fetchData912Rows(url, LIVE_OPTIONS)));
+    const quotes = normalizeEquityRows(rows.flat(), session);
+    breaker.recordSuccess();
     return Object.fromEntries(
-      ADR_SYMBOLS.flatMap((symbol): Array<[string, AdrQuote]> => {
+      NEW_YORK_SYMBOLS[list].flatMap((symbol): Array<[string, NewYorkQuote]> => {
         const q = quotes[symbol];
         return q ? [[symbol, { symbol, last: q.last, pctChange: dayChange(q) }]] : [];
       })
     );
   } catch (err) {
-    adrBreaker.recordFailure();
-    console.warn("[equity/panel] No llegaron los ADR:", String(err));
+    breaker.recordFailure();
+    console.warn(`[equity/panel] No llegaron los precios de Nueva York (${list}):`, String(err));
     return null;
   }
 }
@@ -201,49 +213,63 @@ function toEquityQuote(q: MarketQuote, source: EquitySource): EquityQuote {
   };
 }
 
+/** null: no operó lo suficiente para comparar su precio con el de pesos, o no se sabe. */
+const toSpeciesQuote = (q: MarketQuote): SpeciesQuote | null => {
+  const operations = q.volume === 0 ? 0 : (q.operationsCount ?? null);
+  return hasEnoughOperations(operations) ? { last: q.last, bid: q.bid, ask: q.ask, operations } : null;
+};
+
+/** Lo operado de la rueda guardada: con el mercado cerrado la fuente lo borra. */
+const withSaved = (q: MarketQuote, day: EquityDayQuote | null | undefined): MarketQuote =>
+  day ? { ...q, volume: day.volume, operationsCount: day.operations } : q;
+
 const listText = (items: readonly string[]) => new Intl.ListFormat("es", { type: "conjunction" }).format(items);
 
-function describeIssue(meta: PriceFeedMeta, isStored: boolean, hasAdrs: boolean): string | null {
+function describeIssue(list: EquityList, meta: PriceFeedMeta, isStored: boolean, hasNewYork: boolean): string | null {
   if (isStored) return "No responde ninguna fuente: son los últimos precios que llegaron.";
   const down = meta.providers.filter((p) => !p.ok).map((p) => SOURCE_LABEL[p.source]);
   const partial = meta.providers.filter((p) => p.ok && p.error).map((p) => SOURCE_LABEL[p.source]);
   const parts = [
     ...(down.length > 0 ? [`${listText(down)} no ${down.length > 1 ? "responden" : "responde"}: precios de ${listText(meta.activeSources.map((s) => SOURCE_LABEL[s]))}.`] : []),
     ...(partial.length > 0 ? [`${listText(partial)} ${partial.length > 1 ? "responden" : "responde"} en parte.`] : []),
-    ...(hasAdrs ? [] : ["No llegaron los precios de los ADR."]),
+    ...(hasNewYork ? [] : [list === "stocks" ? "No llegaron los precios de los ADR." : "No llegaron los precios de Nueva York: no hay dólar implícito."]),
   ];
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
 /** null: no contestó nadie y esta instancia no tiene nada guardado. */
 export async function loadEquityPanel(list: EquityList, now: Date = new Date()): Promise<EquityPanelResponse | null> {
-  const [feed, adrs] = await Promise.all([
+  const [feed, newYork] = await Promise.all([
     resolvePriceFeed({
       providers: providersOf(list, now),
       breakers: breakers[list],
       catalogTickers: [],
       lastKnownGood: lastGood[list]?.snapshot ?? null,
     }),
-    list === "stocks" ? fetchAdrs(getEquitySessionAR(now)) : {},
+    fetchNewYork(list, getEquitySessionAR(now)),
   ]);
   if (!feed.ok) return null;
-  if (feed.snapshot) lastGood[list] = { snapshot: feed.snapshot, adrs: adrs ?? {} };
+  if (feed.snapshot) lastGood[list] = { snapshot: feed.snapshot, newYork: newYork ?? {} };
 
   const saved = await savedVolumes(list, feed.quotes, now);
   const quotes: EquityPanelResponse["quotes"] = {};
-  for (const [symbol, { ars }] of Object.entries(groupSpecies(feed.quotes))) {
+  const dollarSpecies: EquityPanelResponse["dollarSpecies"] = {};
+  for (const [symbol, { ars, ...dollars }] of Object.entries(groupSpecies(feed.quotes))) {
     const source = SOURCES[feed.sourceByTicker[symbol]];
-    const day = saved?.papers[symbol]?.ars;
-    if (source) quotes[symbol] = toEquityQuote(day ? { ...ars, volume: day.volume, operationsCount: day.operations } : ars, source);
+    const day = saved?.papers[symbol];
+    if (source) quotes[symbol] = toEquityQuote(withSaved(ars, day?.ars), source);
+    const [mep, ccl] = (["mep", "ccl"] as const).map((basis) => dollars[basis] && toSpeciesQuote(withSaved(dollars[basis], day?.[basis])));
+    if (list === "cedears" && (mep || ccl)) dollarSpecies[symbol] = { mep, ccl };
   }
   const used = new Set(Object.values(quotes).map((q) => q.source));
   return {
     list,
     updatedAt: feed.meta.fetchedAt,
     quotes,
-    adrs: (feed.servedFromCache ? lastGood[list]?.adrs : adrs) ?? {},
+    newYork: (feed.servedFromCache ? lastGood[list]?.newYork : newYork) ?? {},
+    dollarSpecies,
     sources: Object.values(SOURCES).filter((s): s is EquitySource => s !== null && used.has(s)),
-    issue: describeIssue(feed.meta, feed.servedFromCache, adrs !== null),
+    issue: describeIssue(list, feed.meta, feed.servedFromCache, newYork !== null),
     isStored: feed.servedFromCache,
   };
 }

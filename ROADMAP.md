@@ -164,9 +164,9 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 **Objetivo:** Acciones y CEDEARs con la misma vara que los bonos, y la empresa completa en un solo lugar: acción, ADR, ONs y balance.
 
 - **9.0. Guardar datos (hecha, falta verla en rueda):** captura diaria de puntas, volumen y especies D y C, horario hasta las 18 y archivos comunes con fuente. Falta completar la clase listada, la fuente de los ratios de ADR y el valor nominal de las que no tienen balance cargado.
-- **9.1. Panel (hecha, falta verla en rueda):** líder, general y CEDEARs con la misma tabla, retornos en pesos, MEP, CCL y reales, volumen contra lo normal, CCL por ADR y ficha básica de cada papel. Falta la prima de los CEDEARs, que depende de los ratios de la 9.3.
+- **9.1. Panel (hecha, falta verla en rueda):** líder, general y CEDEARs con la misma tabla, retornos en pesos, MEP, CCL y reales, volumen contra lo normal, CCL por ADR y ficha básica de cada papel.
 - **9.2. Ficha integrada (hecha):** cada acción muestra su valor de mercado y su valor empresa, los múltiplos con su cuenta, los resultados de 12 meses, la mora si es un banco, la deuda con la TIR de sus ONs, lo que presentó en la CNV y los insiders, y se va y se vuelve entre la acción y su emisor. Los balances son de 23 empresas, cotejados contra el PDF; las novedades, de 71 acciones. Falta qué se movió primero, si la acción en CCL o el spread de sus ONs: la base guarda precios de ONs desde el 23/12/2026 y hacen falta unos meses. También la tabla para comparar los múltiplos de las 23, y el monto y la fecha de cada dividendo, que hoy solo están en el documento.
-- **9.3. CEDEARs completos:** ratios con historia y fuente, prima, pesos contra D y C, y fundamentales de la SEC.
+- **9.3. CEDEARs completos (primera parte hecha, falta verla en rueda):** ratios de 430 programas con historia y fuente, dólar implícito y diferencia contra el CCL de los bonos, pesos contra D y C, y aviso de los cambios de ratio. Faltan los fundamentales de 20 a 30 empresas de EE.UU., de la SEC, y una fuente con el precio de los ETFs en Nueva York.
 - **9.4. Puente con renta fija:** contra Lecap y soberanos, sensibilidad al riesgo país y dividendos.
 
 ---
