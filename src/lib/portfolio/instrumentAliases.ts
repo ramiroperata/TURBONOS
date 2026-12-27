@@ -1,7 +1,7 @@
 import { formatDateAR } from "@/lib/format";
 import { isValidIsoDate } from "@/lib/isoDate";
 import { normalizeText, textKey } from "@/lib/portfolio/csvTable";
-import { PORTFOLIO_EXTRA_PREFIX, readRawKey, writeKey } from "@/lib/storage";
+import { readPortfolioPref, writePortfolioPref } from "@/lib/storage";
 import type { AssetClass, Ccy, PortfolioAssets, PortfolioQuotesResponse } from "@/types/portfolio";
 import type { BondCatalogItem, CalculatorSpecies } from "@/types/turbonos";
 
@@ -315,7 +315,6 @@ export function searchInstruments(query: string, index: InstrumentIndex, limit =
     .map(({ p }) => p.ref);
 }
 
-const ALIASES_KEY = `${PORTFOLIO_EXTRA_PREFIX}aliases`;
 const CLASSES: readonly AssetClass[] = ["stock", "cedear", "fci", "cash", "other"];
 
 function readRef(raw: unknown): InstrumentRef | null {
@@ -348,11 +347,11 @@ export function parseInstrumentAliases(raw: string | null): InstrumentAliases {
   }
 }
 
-export const readRawInstrumentAliases = (): string | null => readRawKey(ALIASES_KEY);
+export const readRawInstrumentAliases = (): string | null => readPortfolioPref("aliases");
 
 export const readInstrumentAliases = (): InstrumentAliases => parseInstrumentAliases(readRawInstrumentAliases());
 
 export function saveInstrumentAliases(aliases: InstrumentAliases): boolean {
   const clean = sanitizeInstrumentAliases(aliases);
-  return writeKey(ALIASES_KEY, Object.keys(clean).length > 0 ? JSON.stringify(clean) : null);
+  return writePortfolioPref("aliases", Object.keys(clean).length > 0 ? JSON.stringify(clean) : null);
 }

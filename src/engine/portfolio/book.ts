@@ -3,6 +3,7 @@
  * fondos y efectivo. Todas las solapas de Cartera leen de acá.
  */
 import { buildAssetLedger, type AssetLot } from "@/engine/portfolio/assetLedger";
+import { convertCurrency } from "@/engine/portfolio/unifiedLedger";
 import { atPutHorizon } from "@/engine/putHorizon";
 import { computeVolumeAnalytics } from "@/engine/volumeEngine";
 import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
@@ -19,6 +20,7 @@ import type {
   PortfolioBook,
   PriceAdjustment,
 } from "@/types/portfolio";
+import type { CashCurrency } from "@/types/portfolioV2";
 import type {
   BondValuation,
   CalculatorSpecies,
@@ -121,9 +123,66 @@ export interface BookInput {
   sessionVolumes?: SessionVolumes;
   /** Splits, de la historia de precios. */
   adjustments?: readonly PriceAdjustment[];
+  /** Caja, cauciones y cobros pendientes del libro de caja. Si viene, reemplaza al efectivo de `assets`. */
+  cashLines?: readonly CashLine[];
   liveFx: LiveFxSnapshot;
   officialFx: number | null;
   dateISO: string;
+}
+
+export interface CashLine {
+  key: string;
+  kind: NonNullable<BookHolding["cashKind"]>;
+  symbol: string;
+  name: string;
+  currency: CashCurrency;
+  /** Puede ser negativo: una compra sin el depósito cargado. */
+  amount: number;
+}
+
+function cashHolding(line: CashLine, liveFx: LiveFxSnapshot): BookHolding {
+  const isUsd = line.currency !== "ARS";
+  const fx = { mep: positiveOrNull(liveFx.mep), ccl: positiveOrNull(liveFx.ccl) };
+  const valueArs = convertCurrency(line.amount, line.currency, "ARS", fx);
+  const valueUsd = convertCurrency(line.amount, line.currency, "MEP", fx);
+  const isCable = line.currency === "USD_CCL" || line.currency === "USD_EXT";
+  return {
+    key: line.key,
+    holdingClass: "cash",
+    symbol: line.symbol,
+    name: line.name,
+    familyLabel: ASSET_CLASS_LABEL.cash,
+    species: null,
+    currency: isUsd ? "USD" : "ARS",
+    quantity: line.amount,
+    priceUnit: 1,
+    price: 1,
+    priceSource: "live",
+    priceDate: null,
+    ...dayMove({ valueArs: valueArs ?? 0, valueUsd, currency: isUsd ? "USD" : "ARS", pct: 0, fxPct: isCable ? liveFx.cclPctChange : liveFx.mepPctChange }),
+    valueArs: valueArs ?? 0,
+    valueUsd,
+    missingLiveFx: valueArs === null || valueUsd === null,
+    weightPct: 0,
+    avgCost: null,
+    costArs: null,
+    costUsd: null,
+    pnlArs: null,
+    pnlArsPct: null,
+    pnlUsd: null,
+    pnlUsdPct: null,
+    firstBuyDate: null,
+    modifiedDuration: null,
+    dv01Usd: null,
+    maturityDate: null,
+    yieldPct: null,
+    yieldLabel: null,
+    tradedArs: null,
+    feedKey: null,
+    fromTrades: true,
+    positionId: null,
+    cashKind: line.kind,
+  };
 }
 
 const refPrice = (q: { last: number | null; bid?: number | null; ask?: number | null } | undefined): number | null =>
@@ -322,8 +381,10 @@ function bondMoves(input: BookInput, corporates: ReadonlySet<string>, mep: numbe
   const { trades, valuations, ledger } = input;
   const byTicker = new Map(valuations.map((v) => [v.bond.ticker, v]));
   const open = new Map<string, number>();
+  /** Lo que se puso y sigue adentro: es lo que se lleva una transferencia de salida. */
+  const cost = new Map<string, { ars: number; usd: number }>();
   const moves: BookMove[] = [];
-  for (const t of [...trades].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))) {
+  for (const t of [...trades].sort((a, b) => a.date.localeCompare(b.date))) {
     const v = byTicker.get(t.ticker);
     if (!v) continue;
     const isUsdBond = v.bond.type === "HARD_DOLLAR" || v.bond.type === "BOPREAL";
@@ -350,6 +411,14 @@ function bondMoves(input: BookInput, corporates: ReadonlySet<string>, mep: numbe
       amountArs = native;
       amountUsd = fxMep !== null ? native / fxMep : 0;
     }
+    const put = cost.get(key) ?? { ars: 0, usd: 0 };
+    if (t.side === "BUY") {
+      cost.set(key, { ars: put.ars + amountArs, usd: put.usd + amountUsd });
+    } else {
+      const share = t.inKind === "adjust" ? 0 : quantity / held;
+      if (t.inKind) [amountArs, amountUsd] = [put.ars * share, put.usd * share];
+      cost.set(key, { ars: put.ars * (1 - share), usd: put.usd * (1 - share) });
+    }
     moves.push({
       date: t.date,
       key,
@@ -357,6 +426,7 @@ function bondMoves(input: BookInput, corporates: ReadonlySet<string>, mep: numbe
       quantity,
       amountArs,
       amountUsd,
+      ...(t.inKind ? { inKind: t.inKind } : {}),
     });
   }
   for (const c of ledger.collectedCashflows) {
@@ -381,7 +451,10 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
 
   const open = [
     ...bondHoldings(input),
-    ...assetLedger.lots.filter((l) => l.quantity > 0).map((l) => assetHolding(l, input, mep)),
+    ...assetLedger.lots
+      .filter((l) => l.quantity > 0 && (l.assetClass !== "cash" || input.cashLines === undefined))
+      .map((l) => assetHolding(l, input, mep)),
+    ...(input.cashLines ?? []).map((line) => cashHolding(line, liveFx)),
   ];
   const totalArs = open.reduce((s, h) => s + h.valueArs, 0);
   const holdings = open

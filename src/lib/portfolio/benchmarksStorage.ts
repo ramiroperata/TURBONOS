@@ -1,9 +1,8 @@
 import { BENCHMARK_PRESETS } from "@/engine/portfolio/returnPanel";
-import { PORTFOLIO_EXTRA_PREFIX, readRawKey, writeKey } from "@/lib/storage";
+import { readPortfolioPref, writePortfolioPref } from "@/lib/storage";
 import type { Benchmark, BenchmarkComponent, BenchmarkRef, FeedKey } from "@/types/portfolio";
 
 /** Benchmarks propios y cuál está elegido. Vive en el navegador, como el resto de la cartera. */
-const BENCHMARKS_KEY = `${PORTFOLIO_EXTRA_PREFIX}benchmarks`;
 
 export interface SavedBenchmarks {
   /** Solo los propios: los de la app no se guardan. */
@@ -62,7 +61,7 @@ export function sanitizeSavedBenchmarks(raw: unknown): SavedBenchmarks {
   return { custom, selectedId: isKnown ? (saved.selectedId as string) : DEFAULT_BENCHMARK_ID };
 }
 
-export const readRawBenchmarks = (): string | null => readRawKey(BENCHMARKS_KEY);
+export const readRawBenchmarks = (): string | null => readPortfolioPref("benchmarks");
 
 export function parseBenchmarks(raw: string | null): SavedBenchmarks {
   if (!raw) return sanitizeSavedBenchmarks(null);
@@ -76,5 +75,5 @@ export function parseBenchmarks(raw: string | null): SavedBenchmarks {
 export function saveBenchmarks(saved: SavedBenchmarks): boolean {
   const clean = sanitizeSavedBenchmarks(saved);
   const isDefault = clean.custom.length === 0 && clean.selectedId === DEFAULT_BENCHMARK_ID;
-  return writeKey(BENCHMARKS_KEY, isDefault ? null : JSON.stringify(clean));
+  return writePortfolioPref("benchmarks", isDefault ? null : JSON.stringify(clean));
 }

@@ -30,6 +30,22 @@ export function sumLines(lines: readonly FeeOrTaxLine[], currency?: CashCurrency
   return total;
 }
 
+/** Interés devengado de una caución a una fecha, lineal en días corridos y con tope en su plazo. */
+export function accrueCaucion(
+  ev: Pick<CaucionOpenEvent, "tradeDate" | "termDays" | "expectedGrossInterest" | "principal" | "tnaPct">,
+  asOfISO: string
+): { elapsedDays: number; accruedInterest: number } {
+  const elapsedRaw = isoToDayNum(asOfISO) - isoToDayNum(ev.tradeDate);
+  const elapsedDays = Number.isFinite(elapsedRaw) ? Math.max(0, Math.min(ev.termDays, elapsedRaw)) : 0;
+  return {
+    elapsedDays,
+    accruedInterest:
+      ev.termDays > 0
+        ? ev.expectedGrossInterest * (elapsedDays / ev.termDays)
+        : ev.principal * (ev.tnaPct / 100) * (elapsedDays / 365),
+  };
+}
+
 const zeroDust = (x: number): number => (Math.abs(x) < DUST ? 0 : x);
 
 interface MutableBucket {
@@ -219,14 +235,7 @@ export function buildCashLedger(
 
         const cKey = `${ev.accountId}::${ev.caucionId}`;
         if (!maturedKeys.has(cKey)) {
-          const elapsedRaw = isoToDayNum(asOfISO) - isoToDayNum(ev.tradeDate);
-          const elapsedDays = Number.isFinite(elapsedRaw)
-            ? Math.max(0, Math.min(ev.termDays, elapsedRaw))
-            : 0;
-          const accruedInterest =
-            ev.termDays > 0
-              ? ev.expectedGrossInterest * (elapsedDays / ev.termDays)
-              : ev.principal * (ev.tnaPct / 100) * (elapsedDays / 365);
+          const { elapsedDays, accruedInterest } = accrueCaucion(ev, asOfISO);
           openCauciones.push({
             caucionId: ev.caucionId,
             eventId: ev.id,

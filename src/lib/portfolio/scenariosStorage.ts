@@ -1,7 +1,6 @@
-import { PORTFOLIO_EXTRA_PREFIX, readRawKey, writeKey } from "@/lib/storage";
+import { readPortfolioPref, writePortfolioPref } from "@/lib/storage";
 
 /** Escenarios que arma el usuario para su cartera. Viven en el navegador, como la cartera. */
-const SCENARIOS_KEY = `${PORTFOLIO_EXTRA_PREFIX}scenarios`;
 
 /** Los movimientos de un escenario, todos a la vez. */
 export interface ScenarioMoves {
@@ -79,7 +78,7 @@ export function sanitizeScenarios(raw: unknown): CustomScenario[] {
   return [...byId.values()].slice(0, MAX_SCENARIOS);
 }
 
-export const readRawScenarios = (): string | null => readRawKey(SCENARIOS_KEY);
+export const readRawScenarios = (): string | null => readPortfolioPref("scenarios");
 
 export function parseScenarios(raw: string | null): CustomScenario[] {
   if (!raw) return [];
@@ -92,5 +91,5 @@ export function parseScenarios(raw: string | null): CustomScenario[] {
 
 export function saveScenarios(scenarios: readonly CustomScenario[]): boolean {
   const clean = sanitizeScenarios(scenarios);
-  return writeKey(SCENARIOS_KEY, clean.length === 0 ? null : JSON.stringify(clean));
+  return writePortfolioPref("scenarios", clean.length === 0 ? null : JSON.stringify(clean));
 }
