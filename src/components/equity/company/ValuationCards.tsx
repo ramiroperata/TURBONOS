@@ -5,7 +5,7 @@ import { MULTIPLE_GAPS, type Multiple } from "@/engine/equity/multiples";
 import type { UsAccounts } from "@/engine/equity/usAccounts";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { NBSP } from "@/lib/macro/formatMacro";
-import { DataTable, Legend, MacroCard, MAIN_COLOR, REFERENCE_COLOR } from "../../macro/parts";
+import { CardNote, DataTable, Legend, MacroCard, MAIN_COLOR, REFERENCE_COLOR } from "../../macro/parts";
 import { HowItWorks } from "../../macro/TrendBlock";
 import { priceText } from "../EquityChart";
 import { amountUnit, moneyText, NO_DATA, timesText, type AmountUnit } from "./companyFormat";
@@ -181,8 +181,8 @@ export function MultiplesCard({
           { key: "valor", header: "Valor", className: "whitespace-nowrap", cell: (r) => <span className="font-semibold">{r.gap ? "—" : r.value}</span> },
         ]}
       />
+      {us?.notes.map((note) => <CardNote key={note}>{note}</CardNote>)}
       <HowItWorks>
-        {us?.notes.map((note) => `${note} `)}
         {isFinancial ? `${basisText(structure)} ` : `${ebitdaText(us, isEbitdaRead)}El valor empresa no descuenta lo que valen sus participaciones en empresas que no controla. `}
         <SourceLink href={filingUrl}>Balance al {formatDateAR(closeISO)}</SourceLink>
       </HowItWorks>

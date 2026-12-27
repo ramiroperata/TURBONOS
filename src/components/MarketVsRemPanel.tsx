@@ -5,6 +5,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatDateAR, formatMonthLabel, formatNumberAR, formatPct } from "@/lib/format";
 import type { MonthlyMacroPoint, RemDefaults } from "@/types/turbonos";
+import { InfoTip } from "./InfoTip";
 
 export type MacroSeries = "inflation" | "deval" | "tamar";
 
@@ -61,9 +62,16 @@ export function MarketVsRemPanel({
   return (
     <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
-        <h3 className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-          Mes a mes: mercado contra REM ({cfg.unit})
-        </h3>
+        <div className="flex items-center gap-0.5">
+          <h3 className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+            Mes a mes: mercado contra REM ({cfg.unit})
+          </h3>
+          <InfoTip label="Mercado contra REM">
+            {cfg.source} REM: mediana de los analistas que releva el BCRA
+            {rem.remSurveyDate ? `, encuesta del ${formatDateAR(rem.remSurveyDate)}` : ""}. La diferencia incluye primas de
+            riesgo y liquidez: no es un pronóstico.
+          </InfoTip>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-0.5 w-3.5 bg-[var(--data-series-1)]" />
@@ -176,11 +184,6 @@ export function MarketVsRemPanel({
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[0.6875rem] text-[var(--ink-muted)]">
-        {cfg.source} REM: mediana de los analistas que releva el BCRA
-        {rem.remSurveyDate ? `, encuesta del ${formatDateAR(rem.remSurveyDate)}` : ""}. La diferencia incluye primas de
-        riesgo y liquidez: no es un pronóstico.
-      </p>
     </section>
   );
 }

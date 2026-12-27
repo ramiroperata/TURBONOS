@@ -25,6 +25,7 @@ import {
   sectorMedian,
   type IndicatorKey,
 } from "./issuerCredits";
+import { InfoTip } from "../InfoTip";
 
 interface IssuerDrawerProps {
   issuerName: string;
@@ -247,7 +248,13 @@ export function IssuerDrawer({ issuerName, corporateRows, usdYieldConvention, on
           </section>
 
           <section className={`${CARD} overflow-hidden`}>
-            <h3 className={`${TITLE} px-4 pb-2 pt-4`}>Balances</h3>
+            <div className="flex items-center gap-0.5 px-4 pb-2 pt-4">
+              <h3 className={TITLE}>Balances</h3>
+              <InfoTip label="Balances">
+                Fuente: {CREDIT_METADATA.source}. Dólares al {CREDIT_METADATA.fxSource}; inflación, {CREDIT_METADATA.ipcSource}. La
+                planilla no trae el detalle de vencimientos, garantías ni compromisos: están en las notas del balance.
+              </InfoTip>
+            </div>
             <div className="overflow-x-auto">
               <table id="issuer-filings-table" className="w-full min-w-[42rem] text-xs">
                 <thead>
@@ -298,17 +305,13 @@ export function IssuerDrawer({ issuerName, corporateRows, usdYieldConvention, on
                 </tbody>
               </table>
             </div>
-            <div className="space-y-1 px-4 py-3 text-[0.6875rem] leading-relaxed text-[var(--ink-muted)]">
+            <div className="space-y-1 px-4 py-3 text-[0.6875rem] leading-relaxed text-[var(--ink-muted)] empty:hidden">
               {issues.map(({ issue, closes }) => (
                 <p key={issue}>
                   * {FILING_ISSUES[issue]} Balances: {closes.map(monthOf).join(", ")}.
                 </p>
               ))}
               {missing.length > 0 && <p>Sin planilla usable en la CNV: {missing.map(formatDateAR).join(", ")}.</p>}
-              <p>
-                Fuente: {CREDIT_METADATA.source}. Dólares al {CREDIT_METADATA.fxSource}; inflación, {CREDIT_METADATA.ipcSource}. La
-                planilla no trae el detalle de vencimientos, garantías ni compromisos: están en las notas del balance.
-              </p>
             </div>
           </section>
         </div>

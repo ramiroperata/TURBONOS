@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ExternalLink, Trash2 } from "lucide-react";
 import { NumericInput } from "@/components/NumericInput";
 import { MARKET_EPISODES, type MarketEpisode } from "@/data/portfolio/episodes";
@@ -34,6 +34,7 @@ import { subscribeStorage } from "@/lib/storage";
 import type { Ccy, PortfolioBook } from "@/types/portfolio";
 import type { BondValuation, LiveFxSnapshot, RemDefaults, ScenarioAssumptions } from "@/types/turbonos";
 import { Card, DataTable, EmptyChart, MAIN_COLOR, SignedNumber, SourceIssue } from "./ui";
+import { HowItWorks } from "@/components/macro/TrendBlock";
 
 /** "-$1,2 M": en las tablas importa el orden de magnitud. */
 export function signedMoney(value: number | null, currency: Ccy): string {
@@ -244,13 +245,13 @@ function DeskScenarios({ book, valuations, liveFx, rem, globalScenario, betas, o
             ]}
           />
           <Unmeasured result={selected.result} />
-          <Method>
+          <HowItWorks>
             <p>Los bonos se revalúan flujo por flujo. CEDEARs y dólares acompañan 1 a 1 al tipo de cambio.</p>
             <p>
               Las acciones argentinas se mueven con el riesgo país según su beta contra AL30, GD30, AL35 y GD35, y con el dólar según la beta de la
               canasta contra el MEP. Con inflación o tasa en pesos quedan quietas, igual que los CEDEARs: no hay una relación que se pueda medir.
             </p>
-          </Method>
+          </HowItWorks>
         </div>
         <div className="flex min-w-0 flex-col @4xl:col-span-5">
           <h4 className="text-[0.8125rem] font-medium text-[var(--ink-primary)]">{selected.label}, activo por activo</h4>
@@ -470,11 +471,11 @@ function CustomScenarios({ book, valuations, ctx, betas, rem }: StressPanelProps
           {ctx === null && <SourceIssue text="Faltan los supuestos macro: los bonos en pesos quedan sin dato." />}
           <AssetBreakdown caption="Resultado de cada tenencia en el escenario" result={result} fxPct={fxPct} />
           <Unmeasured result={result} />
-          <Method>
+          <HowItWorks>
             <p>CEDEARs: lo que sube el dólar por lo que mueve cada uno el S&P 500, según su beta.</p>
             <p>Acciones argentinas: igual, con su beta contra GGAL, YPFD, PAMP, BMA y TGSU2 en partes iguales, en dólares.</p>
             <p>Las betas salen de hasta tres años de ruedas. Los bonos se revalúan flujo por flujo.</p>
-          </Method>
+          </HowItWorks>
         </div>
       </div>
     </Card>
@@ -602,13 +603,13 @@ export function EpisodesPanel({ book }: { book: PortfolioBook }) {
                 { key: "cubre", header: "Cubre", cell: (r) => <Coverage pct={r.impact.coveragePct} /> },
               ]}
             />
-            <Method>
+            <HowItWorks>
               <p>De cierre a cierre, con los cupones de los bonos. Los dividendos en efectivo no entran: la historia de precios no los trae. En dólares, al CCL.</p>
               <p>
                 Cubre: qué parte de la cartera de hoy tenía precio en esas fechas. El resto no entra en la cuenta. Los soberanos actuales salieron en
                 septiembre de 2020.
               </p>
-            </Method>
+            </HowItWorks>
           </div>
           <EpisodeDetail episode={selected.episode} impact={selected.impact} />
         </div>
@@ -651,16 +652,6 @@ function EpisodeDetail({ episode, impact }: { episode: MarketEpisode; impact: Ep
       )}
       <BreakdownTable caption={`${episode.label}: resultado de cada tenencia`} rows={rows} />
     </div>
-  );
-}
-
-/** El método, cerrado: hace falta una vez, no cada vez que se mira el número. */
-export function Method({ children }: { children: ReactNode }) {
-  return (
-    <details className="mt-2 text-xs leading-snug text-[var(--ink-secondary)]">
-      <summary className="w-fit cursor-pointer py-1.5 hover:text-[var(--ink-primary)]">Cómo se calcula</summary>
-      <div className="grid gap-1.5 pb-1">{children}</div>
-    </details>
   );
 }
 

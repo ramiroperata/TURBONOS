@@ -4,7 +4,7 @@ import { useState } from "react";
 import { auctionGap, ExchangeNote, LINK, listText } from "@/components/macro/AgendaTable";
 import { AuctionTable } from "@/components/macro/AuctionTable";
 import { shortDate } from "@/components/macro/ElectionPanel";
-import { DataTable, EmptyChart, Figures, MacroCard, Segmented, TableToggle, type DataColumn } from "@/components/macro/parts";
+import { CardNote, DataTable, EmptyChart, Figures, MacroCard, Segmented, TableToggle, type DataColumn } from "@/components/macro/parts";
 import { inBillions, KIND, PesoMaturitiesChart, pesoText } from "@/components/macro/PesoMaturitiesChart";
 import { HowItWorks } from "@/components/macro/TrendBlock";
 import { ELECTION } from "@/data/macro/election";
@@ -105,8 +105,8 @@ export function PesoMaturitiesCard({
             El {put.ticker} se puede devolver el {formatDateAR(put.date)}: si lo hacen todos, ese mes suma {formatMacroValue(put.amountM, "ARS_M", { short: true })} más.
           </span>
         ))}
-        {missing.length > 0 && ` Sin monto en circulación: ${listText(missing)}.`}
       </HowItWorks>
+      {missing.length > 0 && <CardNote>Sin monto en circulación: {listText(missing)}.</CardNote>}
     </MacroCard>
   );
 }
@@ -216,12 +216,10 @@ export function AuctionsCard({
           ),
         ]}
       />
-      <div className="mt-auto pt-1">
-        <HowItWorks>
-          Lo que vencía sale del porcentaje de renovación que informó Finanzas, según la prensa: el comunicado no lo trae. El plazo va ponderado por
-          monto y los duales cuentan en la pata en la que se licitaron. {notes.join(" ")}
-        </HowItWorks>
-      </div>
+      <HowItWorks>
+        Lo que vencía sale del porcentaje de renovación que informó Finanzas, según la prensa: el comunicado no lo trae. El plazo va ponderado por
+        monto y los duales cuentan en la pata en la que se licitaron. {notes.join(" ")}
+      </HowItWorks>
     </MacroCard>
   );
 }
@@ -247,12 +245,10 @@ export function AuctionCutoffsCard({ auctions, priceDate, className }: { auction
       className={className}
     >
       <AuctionTable rows={reading.rows} priceDate={priceDate} change />
-      <div className="mt-auto pt-1">
-        <HowItWorks>
-          Los duales van con la pata en la que se licitaron. La tasa de hoy de los TAMAR depende de la TAMAR que se espera hasta el vencimiento.
-          {reading.rows.some((r) => r.nowPct === null) && " Con guion, no hay una tasa de hoy para comparar: ya venció, le quedan menos de 15 días o falta el precio de esa pata."}
-        </HowItWorks>
-      </div>
+      <HowItWorks>
+        Los duales van con la pata en la que se licitaron. La tasa de hoy de los TAMAR depende de la TAMAR que se espera hasta el vencimiento.
+        {reading.rows.some((r) => r.nowPct === null) && " Con guion, no hay una tasa de hoy para comparar: ya venció, le quedan menos de 15 días o falta el precio de esa pata."}
+      </HowItWorks>
     </MacroCard>
   );
 }

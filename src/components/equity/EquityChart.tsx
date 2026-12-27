@@ -39,6 +39,7 @@ import { formatAxisCompact, formatDateAR, formatMoney, formatPct } from "@/lib/f
 import { NBSP } from "@/lib/macro/formatMacro";
 import { monthTicks } from "./chartAxis";
 import { ComparisonChart, REFERENCE_COLORS } from "./ComparisonChart";
+import { HowItWorks } from "../macro/TrendBlock";
 
 /** Un papel de centavos necesita más decimales: en dólares, el Panel General está lleno. */
 const priceDecimals = (value: number) => (Math.abs(value) >= 1 ? 2 : Math.abs(value) >= 0.1 ? 3 : 4);
@@ -393,7 +394,7 @@ export function EquityChart({ symbol, points, isTotalReturn = false, currency, p
       )}
       {first && <TableToggle shown={showTable} onToggle={() => setShowTable((v) => !v)} />}
       {last && mode === "precio" && shownAverages.length > 0 && <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">{shownAverages.map((a) => averageText(a, last)).join(" ")}</p>}
-      {isTotalReturn && mode === "precio" && <p className="mt-2 text-pretty text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">El último punto es el precio de hoy. Los anteriores bajan en la proporción de lo que se pagó después: la pendiente es el retorno total.</p>}
+      {isTotalReturn && mode === "precio" && <HowItWorks>El último punto es el precio de hoy. Los anteriores bajan en la proporción de lo que se pagó después: la pendiente es el retorno total.</HowItWorks>}
       {notes}
     </MacroCard>
   );

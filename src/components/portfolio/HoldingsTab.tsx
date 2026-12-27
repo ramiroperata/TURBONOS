@@ -12,6 +12,7 @@ import { EmptyPortfolio, SplitNotice } from "./OverviewTab";
 import { CashPanel } from "./CashPanel";
 import { PurchasesTable } from "./PurchasesTable";
 import { Card, Segmented } from "./ui";
+import { HowItWorks } from "../macro/TrendBlock";
 
 type Filter = "todas" | HoldingClass;
 const CLASS_LABEL: Record<HoldingClass, string> = {
@@ -546,7 +547,7 @@ export function HoldingsTab({
           </table>
         </div>
 
-        <div className="mt-2 space-y-1 text-xs leading-snug text-[var(--ink-secondary)]">
+        <div className="mt-2 space-y-1 text-xs leading-snug text-[var(--ink-secondary)] empty:hidden">
           {outOfTotal.length > 0 && (
             <p className="text-[var(--signal-warn)]">Sin precio y fuera del total: {outOfTotal.map((h) => h.symbol).join(", ")}. El valor teórico (DCF) es una cuenta, no un precio al que se pueda vender.</p>
           )}
@@ -556,11 +557,11 @@ export function HoldingsTab({
               {unknownSplits.length === 1 ? "tuvo" : "alguno tuvo"} un split después de tu compra, la cantidad no lo cuenta.
             </p>
           )}
-          <p>
+          <HowItWorks>
             Bonos y ONs: precio cada 100 de valor nominal. La variación del día es en la moneda del precio; el resultado, en{" "}
             {currency === "ARS" ? "pesos" : "dólares, con cada compra al MEP de su día"}
             {withoutCost.length > 0 && `, sin contar ${withoutCost.length === 1 ? "la posición" : `las ${withoutCost.length} posiciones`} sin costo`}.
-          </p>
+          </HowItWorks>
         </div>
       </Card>
       <CashPanel v2={v2} />

@@ -7,7 +7,7 @@ import { corporateActionsOf } from "@/lib/equity/catalog";
 import { formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
 import type { EquityHistoryResponse, EquityList, EquityQuote, EquityReturns, EquityRow } from "@/types/equity";
 import type { FeedKey, PriceAdjustment } from "@/types/portfolio";
-import { DataTable, EmptyChart, Figures, MacroCard, type DataColumn, type Figure } from "../macro/parts";
+import { CardNote, DataTable, EmptyChart, Figures, MacroCard, type DataColumn, type Figure } from "../macro/parts";
 import { HowItWorks } from "../macro/TrendBlock";
 import { amountText, priceText } from "./EquityChart";
 import { Pending, ReturnValue, volumeRatioText, type EquitySession, type HistoryStatus } from "./equityParts";
@@ -147,7 +147,7 @@ export function PriceNotes({ symbol, list, feedKey, adjustments, points, session
       {adjustments.map((a) => {
         const source = actionOf(a)?.source;
         return (
-          <HowItWorks key={a.date}>
+          <CardNote key={a.date}>
             {describeAdjustment(symbol, list, a)}
             {source && (
               <>
@@ -163,13 +163,13 @@ export function PriceNotes({ symbol, list, feedKey, adjustments, points, session
                 .
               </>
             )}
-          </HowItWorks>
+          </CardNote>
         );
       })}
       {cut && start && (
-        <HowItWorks>
+        <CardNote>
           La historia empieza el {formatDateAR(start)}: ese día el precio saltó por un evento que no pudimos identificar, y lo de antes no se puede comparar.
-        </HowItWorks>
+        </CardNote>
       )}
     </>
   );
@@ -271,7 +271,7 @@ export function LiquidityCard({ row, quote, history, session, className }: { row
   return (
     <MacroCard id="ficha-liquidez" title="Liquidez" note="Cuánto se opera y a qué precio se puede entrar y salir. Los dólares, al CCL." className={className}>
       <Figures items={items} />
-      {row?.isThin && <HowItWorks>Opera poco: el precio puede ser viejo, y comprar o vender puede correrlo.</HowItWorks>}
+      {row?.isThin && <CardNote>Opera poco: el precio puede ser viejo, y comprar o vender puede correrlo.</CardNote>}
     </MacroCard>
   );
 }
@@ -296,7 +296,7 @@ export function MarketGlanceCard({ row, ccl, ratio, hasImplied, why, session, cl
   return (
     <MacroCard id="ficha-mercado" title={hasImplied ? "Dólar implícito y liquidez" : "Liquidez"} note="Los montos, en dólares al CCL." className={className}>
       <Figures items={items} />
-      {row?.isThin && <HowItWorks>Opera poco: el precio puede ser viejo, y comprar o vender puede correrlo.</HowItWorks>}
+      {row?.isThin && <CardNote>Opera poco: el precio puede ser viejo, y comprar o vender puede correrlo.</CardNote>}
     </MacroCard>
   );
 }

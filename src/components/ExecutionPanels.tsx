@@ -23,6 +23,7 @@ import { atPutHorizon } from "@/engine/putHorizon";
 import { DOLLAR_NAME } from "@/engine/yieldDisplay";
 import { NumericInput } from "./NumericInput";
 import { ModelTransparencyStrip } from "./ModelTransparencyStrip";
+import { InfoTip } from "./InfoTip";
 
 const cardClass =
   "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
@@ -70,12 +71,15 @@ export function CanjeArbitragePanel({
     <section className={cardClass}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-            Arbitraje de canje (Cable ↔ MEP)
-          </h3>
+          <div className="flex items-center gap-0.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+              Arbitraje de canje (Cable ↔ MEP)
+            </h3>
+            <InfoTip label="Arbitraje de canje">Se usan solo especies con precio propio en el feed.</InfoTip>
+          </div>
           <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
             Canje actual {canjePct !== null ? <strong className="font-mono">{formatPct(canjePct, 2)}</strong> : "—"}.{" "}
-            {headline} Se usan solo especies con precio propio en el feed.
+            {headline}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
@@ -238,13 +242,23 @@ export function NetYieldPanel({
     <section className={cardClass}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-            TIR neta de impuestos
-          </h3>
+          <div className="flex items-center gap-0.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+              TIR neta de impuestos
+            </h3>
+            <InfoTip label="TIR neta de impuestos">
+              <p>
+                Ranking después de Ganancias y Bienes Personales según tu perfil.
+                {currency === "USD" && ` Precios en ${DOLLAR_NAME[usdPriceBasis]}: lo que no cotiza ahí no aparece.`}
+              </p>
+              <p className="mt-1.5">
+                Bienes Personales se resta como costo anual sobre el valor de la tenencia. Mantener caución o
+                saldo líquido al 31/12 también tributa BP: conviene rotar a instrumentos exentos antes del cierre.
+              </p>
+            </InfoTip>
+          </div>
           <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
-            Ranking después de Ganancias y Bienes Personales según tu perfil. Aproximación del período
-            fiscal 2026: validalo con tu contador.
-            {currency === "USD" && ` Precios en ${DOLLAR_NAME[usdPriceBasis]}: lo que no cotiza ahí no aparece.`}
+            Aproximación del período fiscal 2026: validalo con tu contador.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[0.6875rem] text-[var(--ink-muted)]">
@@ -377,10 +391,6 @@ export function NetYieldPanel({
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[0.6875rem] text-[var(--ink-muted)]">
-        Bienes Personales se resta como costo anual sobre el valor de la tenencia. Mantener caución o
-        saldo líquido al 31/12 también tributa BP: conviene rotar a instrumentos exentos antes del cierre.
-      </p>
     </section>
   );
 }

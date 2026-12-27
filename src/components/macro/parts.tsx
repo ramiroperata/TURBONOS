@@ -1,11 +1,13 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useContext, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { TriangleAlert } from "lucide-react";
 import { toDateISO } from "@/engine/macro/chartRows";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
 import { formatMonthTick } from "@/lib/macro/formatMacro";
 import type { MacroPoint } from "@/types/macro";
+import { HelpSlot, InfoTip } from "../InfoTip";
 
 /** Color por serie, igual en toda la vista: el dólar y las barras en dorado, la referencia en azul. */
 export const MAIN_COLOR = "var(--data-series-1)";
@@ -67,6 +69,7 @@ export function MacroCard({
   className?: string;
   children: ReactNode;
 }) {
+  const [helpSlot, setHelpSlot] = useState<HTMLElement | null>(null);
   return (
     <section
       id={id}
@@ -75,15 +78,21 @@ export function MacroCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">
         <div className="min-w-0 flex-1 basis-56">
-          <h3 id={`${id}-titulo`} className="text-[0.9375rem] font-semibold leading-snug text-[var(--ink-primary)]">
+          <h3 id={`${id}-titulo`} className="inline text-[0.9375rem] font-semibold leading-snug text-[var(--ink-primary)]">
             {title}
           </h3>
+          {/* Acá va lo que la tarjeta explica con `HowItWorks`. Sin explicación no hay ícono. */}
+          <InfoTip label={title} className="ml-0.5">
+            <div ref={setHelpSlot} data-help className="space-y-2" />
+          </InfoTip>
           <p className="mt-0.5 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">{note}</p>
         </div>
         {controls}
       </div>
       {issue && <SourceIssue text={issue} />}
-      <div className="mt-3 flex min-w-0 flex-1 flex-col">{children}</div>
+      <HelpSlot value={helpSlot}>
+        <div className="mt-3 flex min-w-0 flex-1 flex-col">{children}</div>
+      </HelpSlot>
     </section>
   );
 }
@@ -93,6 +102,24 @@ export interface Figure {
   value: string;
   /** Contra qué se compara, o de qué fecha es. */
   hint?: string;
+  /** Qué mide y cómo se calcula: va detrás de un ícono. */
+  help?: ReactNode;
+}
+
+/** El ícono va pegado a la última palabra: si no entra en el renglón, bajan juntos. */
+function LabelWithHelp({ label, help }: { label: string; help: ReactNode }) {
+  const lastWord = label.lastIndexOf(" ") + 1;
+  return (
+    <>
+      {label.slice(0, lastWord)}
+      <span className="whitespace-nowrap">
+        {label.slice(lastWord)}
+        <InfoTip label={label} className="whitespace-normal">
+          {help}
+        </InfoTip>
+      </span>
+    </>
+  );
 }
 
 /** Los números de la tarjeta, arriba del gráfico. */
@@ -100,9 +127,11 @@ export function Figures({ items }: { items: readonly Figure[] }) {
   if (items.length === 0) return null;
   return (
     <dl className="mb-3 grid grid-cols-2 gap-x-4 gap-y-3 @2xl:flex @2xl:flex-wrap @2xl:gap-x-8">
-      {items.map(({ label, value, hint }) => (
+      {items.map(({ label, value, hint, help }) => (
         <div key={label} className="min-w-0">
-          <dt className="text-[0.8125rem] text-[var(--ink-secondary)]">{label}</dt>
+          <dt className="text-[0.8125rem] text-[var(--ink-secondary)]">
+            {help ? <LabelWithHelp label={label} help={help} /> : label}
+          </dt>
           <dd>
             <span className="text-lg font-semibold tabular-nums text-[var(--ink-primary)]">{value}</span>
             {hint && <span className="block text-xs leading-snug text-[var(--ink-secondary)]">{hint}</span>}
@@ -110,6 +139,29 @@ export function Figures({ items }: { items: readonly Figure[] }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/** Un dato o una salvedad de la tarjeta que tiene que verse siempre, como lo que quedó afuera de la cuenta. */
+export function CardNote({ children }: { children: ReactNode }) {
+  return <p className="mt-2 text-pretty text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">{children}</p>;
+}
+
+/**
+ * Cómo se hace la cuenta y qué límites tiene. En una tarjeta va detrás del ícono del título, esté donde
+ * esté en su contenido. Lo que falta o quedó afuera va con `CardNote`, a la vista.
+ */
+export function HowItWorks({ children }: { children: ReactNode }) {
+  const slot = useContext(HelpSlot);
+  if (slot === undefined) return <CardNote>{children}</CardNote>;
+  return (
+    slot &&
+    createPortal(
+      <div onClick={(e) => e.stopPropagation()} className="space-y-1.5 text-pretty">
+        {children}
+      </div>,
+      slot
+    )
   );
 }
 

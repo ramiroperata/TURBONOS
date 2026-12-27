@@ -6,7 +6,7 @@ import { bandOf, coversWindow, MIN_SESSIONS, percentileText, windowsOf, windowSt
 import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
 import type { EquityModel } from "@/types/equityData";
-import { ChartFrame, DataTable, EmptyChart, GRID_PROPS, Legend, MacroCard, MAIN_COLOR, REFERENCE_COLOR, Segmented, SESSION_AXIS_PROPS, TooltipBox, Y_AXIS_PROPS } from "../../macro/parts";
+import { CardNote, ChartFrame, DataTable, EmptyChart, GRID_PROPS, Legend, MacroCard, MAIN_COLOR, REFERENCE_COLOR, Segmented, SESSION_AXIS_PROPS, TooltipBox, Y_AXIS_PROPS } from "../../macro/parts";
 import { HowItWorks } from "../../macro/TrendBlock";
 import { monthTicks } from "../chartAxis";
 import { plural, RetryNotice } from "../equityParts";
@@ -106,9 +106,9 @@ function BandsChart({ rows, multiple, band, cepo, label }: { rows: readonly Mult
         </ResponsiveContainer>
       </ChartFrame>
       {above > 0 && (
-        <HowItWorks>
+        <CardNote>
           El dibujo llega hasta {timesText(ceiling, axis.decimals)}: {plural(above, "rueda queda", "ruedas quedan")} por encima, hasta {timesText(highest, decimals)}. En la cuenta entran todas.
-        </HowItWorks>
+        </CardNote>
       )}
     </>
   );
@@ -223,13 +223,17 @@ export function ValuationBandsCard({
               </div>
             </div>
           )}
-          {data && points.length > 0 && (
+          {data && noCcl > 0 && band && <CardNote>En la ventana hay {plural(noCcl, "rueda", "ruedas")} sin CCL guardado: no se cuentan.</CardNote>}
+          {data?.baseSinceISO && points.length > 0 && (
+            <CardNote>
+              La empresa cambió la moneda de sus cuentas: lo anterior al balance del {formatDateAR(data.baseSinceISO)} no se compara, y los 12 meses que mezclan las dos monedas no se usan.
+            </CardNote>
+          )}
+          {data && band && (
             <HowItWorks>
-              {band && "P10: el múltiplo estuvo por debajo de ese número en una de cada diez ruedas. Las ruedas con pérdida, o a las que les falta un dato, quedan vacías y no se cuentan."}
-              {band && noCcl > 0 && ` En la ventana hay ${plural(noCcl, "rueda", "ruedas")} sin CCL guardado.`}
-              {band && cepo.some((c) => c.to >= fromISO) && " Con el CCL lejos del oficial, el múltiplo refleja también el control de cambios: ese tramo va sombreado y no se corrige."}
-              {data.baseSinceISO && ` La empresa cambió la moneda de sus cuentas: lo anterior al balance del ${formatDateAR(data.baseSinceISO)} no se compara, y los 12 meses que mezclan las dos monedas no se usan.`}
-              {band && !isUs && fromISO < TREASURY_KNOWN_FROM && " Hasta mediados de 2023 la cantidad de acciones incluye las que la empresa tenía en su poder."}
+              P10: el múltiplo estuvo por debajo de ese número en una de cada diez ruedas. Las ruedas con pérdida, o a las que les falta un dato, quedan vacías y no se cuentan.
+              {cepo.some((c) => c.to >= fromISO) && " Con el CCL lejos del oficial, el múltiplo refleja también el control de cambios: ese tramo va sombreado y no se corrige."}
+              {!isUs && fromISO < TREASURY_KNOWN_FROM && " Hasta mediados de 2023 la cantidad de acciones incluye las que la empresa tenía en su poder."}
             </HowItWorks>
           )}
         </>

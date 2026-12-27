@@ -10,8 +10,7 @@ import type { Loaded } from "@/lib/equity/useCompany";
 import { formatDateAR } from "@/lib/format";
 import { formatDateTimeAR } from "@/lib/macro/formatMacro";
 import type { CompanyEventsResponse } from "@/types/equity";
-import { EmptyChart, MacroCard, Segmented } from "../../macro/parts";
-import { HowItWorks } from "../../macro/TrendBlock";
+import { CardNote, EmptyChart, MacroCard, Segmented } from "../../macro/parts";
 import { RetryNotice } from "../equityParts";
 import { SourceLink, TEXT_BUTTON } from "./companyParts";
 
@@ -109,11 +108,11 @@ export function NewsCard({
         </button>
       )}
       {next && (
-        <HowItWorks>
+        <CardNote>
           {sessionISO > next.dueISO
             ? `El plazo para presentar el balance al ${formatDateAR(next.closeISO)} venció el ${formatDateAR(next.dueISO)} y todavía no está cargado acá.`
             : `Próximo balance: el del ${formatDateAR(next.closeISO)}. El plazo de la CNV vence el ${formatDateAR(next.dueISO)}; la empresa puede presentarlo antes.`}
-        </HowItWorks>
+        </CardNote>
       )}
     </MacroCard>
   );

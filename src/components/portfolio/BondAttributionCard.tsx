@@ -5,6 +5,7 @@ import { HowItWorks } from "@/components/macro/TrendBlock";
 import type { BondAttribution, BondEffects, UnopenedReason } from "@/engine/portfolio/bondAttribution";
 import { formatNumberAR } from "@/lib/format";
 import { Card, DataTable, EmptyChart, Segmented, SignedNumber, type DataColumn } from "./ui";
+import { CardNote } from "@/components/macro/parts";
 
 type Unit = "money" | "share";
 
@@ -154,12 +155,12 @@ export function BondAttributionCard({
         {isSinceBuy && total.fx !== null && !isReal && " El tipo de cambio puede diferir de la tabla de arriba: allá se mide de la compra a hoy, de una sola vez."}
       </HowItWorks>
       {partial.length > 0 && (
-        <HowItWorks>
+        <CardNote>
           Ruedas sin una TIR medible, que quedan en el residuo:{" "}
           {partial.map((r) => `${r.symbol}, ${formatNumberAR(r.sessions - r.openedSessions, 0)} de ${formatNumberAR(r.sessions, 0)}`).join("; ")}.
-        </HowItWorks>
+        </CardNote>
       )}
-      {unopened.length > 0 && <HowItWorks>No entran: {describeUnopened(unopened)}.</HowItWorks>}
+      {unopened.length > 0 && <CardNote>No entran: {describeUnopened(unopened)}.</CardNote>}
     </Card>
   );
 }

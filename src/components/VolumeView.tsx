@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import type { BondHistoryStats, VolumeAnalytics } from "@/types/turbonos";
 import { formatNumberAR, formatPct, formatAxisCompact } from "@/lib/format";
+import { InfoTip } from "./InfoTip";
 
 interface VolumeViewProps {
   analytics: VolumeAnalytics;
@@ -66,10 +67,18 @@ export function VolumeView({
     <section aria-label="Volumen operado por familia" className="space-y-4">
       <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5 space-y-4">
         <div>
-          <h2 className="flex items-center gap-2 text-sm font-bold tracking-tight text-[var(--ink-primary)]">
-            <BarChart3 className="h-4 w-4 text-[var(--brand-accent)]" />
-            Dónde estuvo la plata
-          </h2>
+          <div className="flex items-center gap-0.5">
+            <h2 className="flex items-center gap-2 text-sm font-bold tracking-tight text-[var(--ink-primary)]">
+              <BarChart3 className="h-4 w-4 text-[var(--brand-accent)]" />
+              Dónde estuvo la plata
+            </h2>
+            <InfoTip label="Dónde estuvo la plata">
+              Nota: AL30 se separa explícitamente porque concentra operatoria cambiaria MEP/CCL.
+              {familyAvgIsReference
+                ? " La comparación contra un día normal aparece cuando haya 5 ruedas guardadas."
+                : " Relativo × normal: contra el promedio real de las últimas 20 ruedas."}
+            </InfoTip>
+          </div>
           <p className="mt-0.5 text-xs font-medium text-[var(--ink-secondary)]">
             {analytics.headline}
           </p>
@@ -204,12 +213,6 @@ export function VolumeView({
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            <p className="mt-1 text-center text-[0.6875rem] text-[var(--ink-muted)]">
-              Nota: AL30 se separa explícitamente porque concentra operatoria cambiaria MEP/CCL.
-              {familyAvgIsReference
-                ? " La comparación contra un día normal aparece cuando haya 5 ruedas guardadas."
-                : " Relativo × normal: contra el promedio real de las últimas 20 ruedas."}
-            </p>
           </div>
         </div>
       </div>

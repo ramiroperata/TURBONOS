@@ -8,7 +8,7 @@ import { yearBefore } from "@/engine/issuerCredit";
 import { formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
 import type { EquityModel } from "@/types/equityData";
 import { AfterPaint } from "../../AfterPaint";
-import { DataTable, MacroCard, MAIN_COLOR, Segmented, SignedNumber } from "../../macro/parts";
+import { CardNote, DataTable, MacroCard, MAIN_COLOR, Segmented, SignedNumber } from "../../macro/parts";
 import { HowItWorks, plainTick, TrendBlock } from "../../macro/TrendBlock";
 import { amountUnit, closeMonthText, monthYear, NO_DATA, timesText, type AmountUnit } from "./companyFormat";
 import { SourceLink } from "./companyParts";
@@ -58,7 +58,7 @@ function Evolution({ data, model, ipcMonth }: { data: CompanyAccounts; model: Eq
         tick={plainTick}
         height="min-h-56"
       />
-      {shown.points.some((p) => p.value === null) && <HowItWorks>Sin barra: falta algún balance para sumar los cuatro trimestres.</HowItWorks>}
+      {shown.points.some((p) => p.value === null) && <CardNote>Sin barra: falta algún balance para sumar los cuatro trimestres.</CardNote>}
     </div>
   );
 }

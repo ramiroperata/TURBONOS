@@ -29,6 +29,7 @@ import { NumericInput } from "../NumericInput";
 import { Card } from "../portfolio/ui";
 import { AssetSearch } from "./AssetSearch";
 import { Field, FIELD, num, NUMBER_FIELD, SLOT_COLOR, TEXT_BUTTON } from "./shared";
+import { HowItWorks } from "../macro/TrendBlock";
 
 const REBALANCES: ReadonlyArray<{ value: ResearchRebalance; label: string }> = [
   { value: "none", label: "No rebalancear" },
@@ -305,10 +306,10 @@ export function PortfolioEditor({ lab, valuations, seriesById, failedById, onSel
               </Field>
             )}
           </div>
-          <p className="mt-3 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+          <HowItWorks>
             El costo se cobra sobre lo que se mueve en cada rebalanceo. Los aportes entran al cierre y no cambian el rendimiento, que mide la
             estrategia; sí cambian el capital final.
-          </p>
+          </HowItWorks>
         </Card>
       </div>
     </div>

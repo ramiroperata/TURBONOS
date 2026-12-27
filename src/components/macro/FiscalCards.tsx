@@ -1,7 +1,7 @@
 "use client";
 
 import { LINK } from "@/components/macro/AgendaTable";
-import { DataTable, EmptyChart, Figures, MacroCard, MAIN_COLOR, REFERENCE_COLOR, SignedNumber, type Figure } from "@/components/macro/parts";
+import { CardNote, DataTable, EmptyChart, Figures, MacroCard, MAIN_COLOR, REFERENCE_COLOR, SignedNumber, type Figure } from "@/components/macro/parts";
 import { HowItWorks, pctTick, plainTick, TrendBlock } from "@/components/macro/TrendBlock";
 import { FISCAL_TARGET } from "@/data/macro/fiscalTarget";
 import { readFiscalMonths, readRealGrowth, type FiscalCheck, type FiscalFigure, type FiscalTargetReading } from "@/engine/macro/fiscal";
@@ -104,8 +104,12 @@ export function FiscalTargetCard({ reading, issue, className }: { reading: Fisca
         {later && `La de ${formatMonthName(later.month)} de ${later.month.slice(0, 4)} es ${money(later.amountM)} `}
         {before} va en pesos de ese año{courtInBefore && " y cuenta como gasto los pagos a la Ciudad, como lo midió el FMI ese año"}.
         {rem && ` El REM pregunta por el resultado primario de Hacienda, ${courtExcluded ? "sin ninguno de los dos ajustes" : "que sí incluye los recursos extraordinarios"}.`}
-        {unadjusted.length > 0 && ` Hacienda no informó todos los ajustes de ${unadjusted.map((m) => formatMonthLabel(m).toLowerCase()).join(", ")}: la cuenta va sin ellos.`}
       </HowItWorks>
+      {unadjusted.length > 0 && (
+        <CardNote>
+          Hacienda no informó todos los ajustes de {unadjusted.map((m) => formatMonthLabel(m).toLowerCase()).join(", ")}: la cuenta va sin ellos.
+        </CardNote>
+      )}
     </MacroCard>
   );
 }
@@ -206,7 +210,8 @@ export function FiscalMonthsCard({ series, issue, className }: CardProps) {
         tick={plainTick}
         height="min-h-56"
       />
-      <HowItWorks>{twelve.length > 0 && `En los últimos 12 meses sumó ${twelve.join(" y ")}. `}El financiero es el primario menos los intereses.</HowItWorks>
+      {twelve.length > 0 && <CardNote>En los últimos 12 meses sumó {twelve.join(" y ")}.</CardNote>}
+      <HowItWorks>El financiero es el primario menos los intereses.</HowItWorks>
     </MacroCard>
   );
 }

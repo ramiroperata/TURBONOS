@@ -27,7 +27,7 @@ import {
   CARD,
   clockAR,
   NoData,
-  Notes,
+  NoteList,
   Pending,
   plural,
   RetryNotice,
@@ -37,6 +37,7 @@ import {
   type EquitySession,
 } from "./equityParts";
 import { RatioNotices } from "./RatioNotices";
+import { InfoTip } from "../InfoTip";
 
 /** Lo elegido en cada lista. Vive arriba para no perderse al pasar de una sección a otra. */
 export interface PanelFilters {
@@ -347,6 +348,9 @@ export function EquityPanelSection({
           <p aria-live="polite" className="ml-auto whitespace-nowrap text-xs text-[var(--ink-secondary)] @max-[40rem]:hidden">
             {shown.length === rows.length ? plural(rows.length, text.one, text.many) : `${shown.length} de ${plural(rows.length, text.one, text.many)}`}
           </p>
+          <InfoTip label={text.caption}>
+            <NoteList items={notes} />
+          </InfoTip>
           <div className="flex w-full items-center justify-between gap-2 @min-[40rem]:hidden">
             <span aria-hidden className="text-xs text-[var(--ink-secondary)]">
               Retorno a la vista
@@ -382,7 +386,6 @@ export function EquityPanelSection({
         )}
       </section>
 
-      <Notes items={notes} />
     </>
   );
 }

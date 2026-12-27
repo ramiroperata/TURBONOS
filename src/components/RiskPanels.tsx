@@ -31,6 +31,7 @@ import { CaucionTakerBreakdown, CaucionTakerMarginField, useCaucionTakerMargin }
 import { EmComparablesPanel } from "./EmComparablesPanel";
 import { NumericInput } from "./NumericInput";
 import { UstCurveNote } from "./UstCurveNote";
+import { InfoTip } from "./InfoTip";
 
 const cardClass =
   "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)]";
@@ -118,14 +119,16 @@ export function DistressedPanel({
       <section className={cardClass}>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-2xl">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-              Escenario distressed: recupero ante un canje hipotético
-            </h3>
-            <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-secondary)]">
-              Si hubiera un default con aceleración, se negocia sobre el capital residual. El recupero es el
-              valor de los bonos nuevos a la exit yield. Los bonos con menor precio por cada 100 de reclamo
-              protegen mejor el capital. Escenario hipotético: no incluye lo cobrado antes del evento.
-            </p>
+            <div className="flex items-center gap-0.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
+                Escenario distressed: recupero ante un canje hipotético
+              </h3>
+              <InfoTip label="Escenario distressed">
+                Si hubiera un default con aceleración, se negocia sobre el capital residual. El recupero es el
+                valor de los bonos nuevos a la exit yield. Los bonos con menor precio por cada 100 de reclamo
+                protegen mejor el capital. Escenario hipotético: no incluye lo cobrado antes del evento.
+              </InfoTip>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-2 text-[0.6875rem] text-[var(--ink-secondary)] sm:grid-cols-4">
             <label className="space-y-0.5">
@@ -226,13 +229,15 @@ export function DistressedPanel({
       <section id="implied-default-section" className={cardClass}>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-2xl">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
-              Probabilidad de default implícita y recupero de mercado (RFV)
-            </h3>
-            <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-secondary)]">
-              Lectura inversa sobre la curva cero cupón del Tesoro de EE.UU.: dado un recupero supuesto R,
-              calcula el hazard rate anual λ y la probabilidad acumulada de evento crediticio por horizonte.
-            </p>
+            <div className="flex items-center gap-0.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
+                Probabilidad de default implícita y recupero de mercado (RFV)
+              </h3>
+              <InfoTip label="Probabilidad de default implícita">
+                Lectura inversa sobre la curva cero cupón del Tesoro de EE.UU.: dado un recupero supuesto R,
+                calcula el hazard rate anual λ y la probabilidad acumulada de evento crediticio por horizonte.
+              </InfoTip>
+            </div>
           </div>
           <div className="flex flex-wrap items-end gap-2 text-[0.6875rem] text-[var(--ink-secondary)]">
             <div>
@@ -469,14 +474,16 @@ export function LeveragePanel({
   return (
     <section className={cardClass}>
       <div className="mb-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-          Apalancamiento con caución tomadora
-        </h3>
-        <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
-          Tomar caución para comprar más del activo solo suma si su TEA supera el costo financiero total.
-          El riesgo real no es solo la caída de precios: BYMA puede recortar aforos en picos de volatilidad.
-          Solo para cuentas sofisticadas y con liquidez fuera de garantía.
-        </p>
+        <div className="flex items-center gap-0.5">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+            Apalancamiento con caución tomadora
+          </h3>
+          <InfoTip label="Apalancamiento con caución">
+            Tomar caución para comprar más del activo solo suma si su TEA supera el costo financiero total.
+            El riesgo real no es solo la caída de precios: BYMA puede recortar aforos en picos de volatilidad.
+            Solo para cuentas sofisticadas y con liquidez fuera de garantía.
+          </InfoTip>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4 lg:grid-cols-9">

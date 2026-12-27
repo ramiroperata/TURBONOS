@@ -24,6 +24,7 @@ import type { HistoryState, PortfolioTabProps } from "./context";
 import { HealthPanel } from "./HealthPanel";
 import { RadarCard } from "./RadarCard";
 import { Card, DataTable, EmptyChart, Kpi, MAIN_COLOR, Segmented, SourceIssue } from "./ui";
+import { HowItWorks } from "../macro/TrendBlock";
 
 const money = (value: number | null, currency: Ccy, showSign = false) => formatMoney(value, currency, showSign, 0);
 const toneClass = (value: number) =>
@@ -248,9 +249,9 @@ function ResultCard({ book, yields }: { book: PortfolioBook; yields: BondYield[]
           </div>
         ))}
       </dl>
-      <p className="mt-1.5 text-xs leading-snug text-[var(--ink-secondary)]">
+      <HowItWorks>
         Efectiva anual, por valor. En CER, TAMAR y dólar linked usa las proyecciones del escenario.
-      </p>
+      </HowItWorks>
     </Card>
   );
 }
@@ -398,9 +399,9 @@ function CashflowCard({ book, onOpen }: { book: PortfolioBook; onOpen: () => voi
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs leading-snug text-[var(--ink-secondary)]">
+          <HowItWorks>
             CER, TAMAR y dólar linked, con las proyecciones del escenario. No incluye dividendos.
-          </p>
+          </HowItWorks>
         </>
       )}
       <div className="mt-auto pt-2">
