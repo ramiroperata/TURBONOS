@@ -108,6 +108,7 @@ export function CommandPalette({
 
   const allActions = useMemo<CommandPaletteAction[]>(() => {
     const actions: CommandPaletteAction[] = [];
+    if (!isOpen) return actions;
 
     for (const v of valuations) {
       const rated = atPutHorizon(v);
@@ -245,6 +246,7 @@ export function CommandPalette({
 
     return actions;
   }, [
+    isOpen,
     usdYieldConvention,
     arsYieldMetric,
     valuations,
