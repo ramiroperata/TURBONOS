@@ -21,6 +21,12 @@ const isISO = (value: unknown): value is string => typeof value === "string" && 
 // companyfacts
 // ---------------------------------------------------------------------------
 
+/**
+ * La convocatoria a la asamblea (DEF 14A) repite el resultado del año en su cuadro de sueldos, redondeado y a veces en
+ * otra unidad. Se presenta después del 10-K: sin sacarla, taparía el número del balance.
+ */
+const IS_PROXY = /^(DEF|PRE)/;
+
 export interface CompanyFacts {
   cik: number;
   entityName: string;
@@ -42,7 +48,7 @@ export function parseCompanyFacts(json: unknown): CompanyFacts {
       const rows = isRecord(entry) && isRecord(entry.units) ? entry.units[unit] : undefined;
       if (!Array.isArray(rows)) return [];
       return rows.flatMap((row): SecFact[] => {
-        if (!isRecord(row) || typeof row.val !== "number" || !isISO(row.end) || !isISO(row.filed)) return [];
+        if (!isRecord(row) || typeof row.val !== "number" || !isISO(row.end) || !isISO(row.filed) || IS_PROXY.test(String(row.form))) return [];
         return [
           {
             start: isISO(row.start) ? row.start : null,
@@ -57,6 +63,9 @@ export function parseCompanyFacts(json: unknown): CompanyFacts {
     },
   };
 }
+
+/** Una empresa que presentó con dos números de la SEC: los datos de los dos, como si fuera uno. */
+export const joinCompanyFacts = (all: readonly CompanyFacts[]): CompanyFacts => ({ ...all[0], read: (concept, unit) => all.flatMap((facts) => facts.read(concept, unit)) });
 
 // ---------------------------------------------------------------------------
 // Presentaciones

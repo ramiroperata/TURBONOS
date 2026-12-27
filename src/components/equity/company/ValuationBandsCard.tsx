@@ -31,7 +31,7 @@ const MOSTLY = 0.9;
 /** Los que se pueden medir en ese negocio, con el que más dice primero. */
 function multiplesFor(model: EquityModel, points: readonly MultiplePoint[]) {
   const usable = MULTIPLES.filter((m) => points.some((p) => p[m.value] !== null));
-  return model === "banco" ? [...usable].sort((a, b) => Number(b.value === "pb") - Number(a.value === "pb")) : usable;
+  return model === "banco" || model === "aseguradora" ? [...usable].sort((a, b) => Number(b.value === "pb") - Number(a.value === "pb")) : usable;
 }
 
 /** "de los últimos 5 años" o, si la historia no llega, "desde el 13/04/2022". */
@@ -151,7 +151,7 @@ export function ValuationBandsCard({
   const note = !data
     ? "Cada múltiplo contra su propia historia."
     : `Cada rueda usa el último balance presentado hasta ese día${data.base === "ARS" ? ", llevado con el IPC que ya estaba publicado" : isUs ? "" : ", y pasa el precio a dólares al CCL de esa rueda"}.`;
-  const valid = multiple ? points.filter((p) => (p[multiple.value] ?? 0) > 0).length : 0;
+  const valid = multiple ? inside.filter((p) => (p[multiple.value] ?? 0) > 0).length : 0;
   const empty = !data
     ? "Cargando los balances…"
     : points.length === 0
@@ -160,7 +160,7 @@ export function ValuationBandsCard({
         : `Ninguna fuente gratuita trae la historia de precios de ${symbol}: sin eso no hay múltiplos anteriores.`
       : !multiple
         ? "No hay ninguna rueda con un múltiplo que se pueda calcular."
-        : `${multiple.label}: ${plural(valid, "rueda", "ruedas")} con dato. Con menos de ${MIN_SESSIONS}, un año, no se miden las bandas.`;
+        : `${multiple.label}: ${plural(valid, "rueda", "ruedas")} con un valor positivo en el período. Con menos de ${MIN_SESSIONS}, un año, no se miden las bandas.`;
 
   return (
     <MacroCard

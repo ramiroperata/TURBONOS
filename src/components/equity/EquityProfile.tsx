@@ -77,7 +77,8 @@ function ValuationTab({ paper, onOpenPaper }: { paper: Paper; onOpenPaper: (symb
   const { symbol, list, view, fx, session, context, currency, market, multiples, isLoadingPrices } = paper;
   const { structure, model, company, accounts, isUs } = view;
   const isLocal = list === "stocks";
-  const isFinancial = model === "banco" || model === "mercado";
+  const hasBookCard = model === "banco" || model === "aseguradora";
+  const isFinancial = hasBookCard || model === "mercado";
   // Los pares salen del mismo panel que la tabla de Fundamentales: el mismo precio da el mismo múltiplo.
   const papers = useMemo(() => (isLocal ? buildEquityRows({ ...context, history: market.history, currency }) : []), [isLocal, context, market.history, currency]);
   return (
@@ -87,7 +88,7 @@ function ValuationTab({ paper, onOpenPaper }: { paper: Paper; onOpenPaper: (symb
       {structure && (
         <>
           {!isFinancial && <CompanyValueCard structure={structure} ccl={fx.ccl} us={company.data?.us} />}
-          {model === "banco" && <BookAndReturnCard paper={paper} />}
+          {hasBookCard && <BookAndReturnCard paper={paper} />}
           <MultiplesCard
             structure={structure}
             isFinancial={isFinancial}
@@ -113,7 +114,7 @@ function ResultsTab({ paper }: { paper: Paper }) {
       <StatementsCard key={symbol} list={list} symbol={symbol} className={WIDE} />
       {accounts && model !== "banco" && (
         <>
-          <DuPontCard data={accounts} className={model === "mercado" ? WIDE : ""} />
+          <DuPontCard data={accounts} className={model === "mercado" || model === "aseguradora" ? WIDE : ""} />
           <AccountingChecksCard data={accounts} model={model} shares={shares} className="@4xl:col-span-2" />
         </>
       )}

@@ -61,6 +61,13 @@ describe("resultados de 12 meses contra un año antes", () => {
     expect(series.map((s) => [s.key, s.points.length])).toEqual([["revenue", 3], ["ebitda", 4], ["netIncomeOwners", 4]]);
     expect(trailingSeries(data, "no_financiera")).toEqual([]);
   });
+
+  it("la que todavía no vende no lleva el renglón ni el gráfico de ventas", () => {
+    const none = { revenue: 0 };
+    const starting = company([point("2025-09-30", none), point("2026-03-31", none), point("2026-06-30", none), point("2026-09-30", none)]);
+    expect(companyResults(starting, "no_financiera").map((r) => r.key)).not.toContain("revenue");
+    expect(trailingSeries(starting, "no_financiera").map((s) => s.key)).toEqual(["ebitda", "netIncomeOwners"]);
+  });
 });
 
 describe("novedades, plazos y ONs", () => {

@@ -7,10 +7,11 @@ import historyData from "@/data/equity/equity_history.json";
 import usHistoryData from "@/data/equity/us_history.json";
 import { buildFundamentals, sharesOutstandingM, type FundamentalBase } from "@/engine/equity/fundamentals";
 import { less, total, usEbitda } from "@/engine/equity/usAccounts";
-import type { UsHistoryFile } from "@/engine/equity/usFundamentals";
+import type { UsHistoryFile, UsHistoryPoint } from "@/engine/equity/usFundamentals";
 import type { ValuationReport } from "@/engine/equity/valuationBands";
 import { yearBefore } from "@/engine/issuerCredit";
 import { stockListing } from "./catalog";
+import { sharesFactor } from "./cedears";
 import { usCompanyOf } from "./companies";
 import type { CompanyPaper } from "./companyData";
 import { companyExtras, companyFilings, shareRatiosOf, type EquityHistoryFile } from "./fundamentals";
@@ -74,10 +75,16 @@ function localHistory(ticker: string): ValuationHistory | null {
   };
 }
 
+type Count = Pick<UsHistoryPoint, "shares" | "sharesAsOfISO">;
 /** Entre dos tapas seguidas, la cantidad de acciones solo se multiplica por un entero en un split. */
 const SPLIT_TOLERANCE = 0.04;
-function splitBetween(before: number | null, after: number | null): number {
+/** Lo que pueden cambiar las acciones en un trimestre además del split: una empresa que emite mucho. */
+const ISSUED = 0.3;
+function splitBetween(cedear: string, { shares: before, sharesAsOfISO: from }: Count, { shares: after, sharesAsOfISO: until }: Count): number {
   if (!before || !after) return 1;
+  // Si el split está cargado, vale ese: con una emisión en el medio, 10 a 1 parece 11 a 1.
+  const known = from && until ? sharesFactor(cedear, from, until) : 1;
+  if (known !== 1 && Math.abs(after / before / known - 1) <= ISSUED) return known;
   const times = Math.round(after / before);
   return times >= 2 && Math.abs(after / before / times - 1) <= SPLIT_TOLERANCE ? times : 1;
 }
@@ -90,7 +97,7 @@ function usHistory(symbol: string, cedear: string): ValuationHistory | null {
     .map((p, i): ValuationReport => {
       const at = filed.length - 1 - i;
       const point = filed[at];
-      if (i > 0) splits *= splitBetween(point.shares, filed[at + 1].shares);
+      if (i > 0) splits *= splitBetween(cedear, point, filed[at + 1]);
       return {
         closeISO: point.closeISO,
         filedISO: point.filedISO,

@@ -10,6 +10,7 @@ export const MULTIPLE_GAPS = {
   "no-aplica-banco": "En un banco la deuda es parte del negocio: este múltiplo no se aplica.",
   "no-aplica-inmobiliaria": "El EBITDA incluye el cambio de valor de campos e inmuebles, que no es caja: no se usa.",
   "no-aplica-mercado": "Su caja incluye fondos de los participantes del mercado: el valor empresa no se aplica.",
+  "no-aplica-aseguradora": "Sus inversiones respaldan los seguros que tiene que pagar: ni la deuda neta ni el valor empresa se aplican.",
   perdida: "El resultado de los últimos 12 meses es una pérdida.",
   participaciones: "Más de la mitad del valor empresa son participaciones en empresas que no controla, y el EBITDA no incluye lo que ganan.",
   "empresa-negativo": "La caja neta supera al valor de mercado: el valor empresa no es positivo.",
@@ -66,6 +67,7 @@ export const EV_NOT_APPLICABLE: Partial<Record<EquityModel, MultipleGap>> = {
   banco: "no-aplica-banco",
   inmobiliaria: "no-aplica-inmobiliaria",
   mercado: "no-aplica-mercado",
+  aseguradora: "no-aplica-aseguradora",
 };
 
 /** Con más de esto del valor empresa en participaciones, dividirlo por el EBITDA compara cosas distintas. */

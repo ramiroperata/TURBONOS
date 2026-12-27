@@ -87,7 +87,8 @@ export function companyResults(data: CompanyAccounts, model: EquityModel): Resul
       flow("operatingCashFlow"),
     ];
   }
-  return rows.filter((r) => r.now !== null || r.before !== null);
+  // Dos ceros son un renglón que la empresa no tiene: las ventas de una que todavía no produce.
+  return rows.filter((r) => (r.now !== null || r.before !== null) && !(r.now === 0 && !r.before));
 }
 
 export interface TrailingSeries {
@@ -108,6 +109,7 @@ export function trailingSeries(data: CompanyAccounts, model: EquityModel): Trail
   return keys.flatMap((key) => {
     const from = points.findIndex((p) => p[key] !== null);
     const own = from < 0 ? [] : points.slice(from).map((p) => ({ closeISO: p.closeISO, value: p[key] }));
-    return own.filter((p) => p.value !== null).length < MIN_BARS ? [] : [{ key, label: FLOW_LABEL[key], points: own }];
+    // Una empresa que todavía no vende tiene ventas en cero: no hay evolución que dibujar.
+    return own.filter((p) => p.value !== null).length < MIN_BARS || own.every((p) => !p.value) ? [] : [{ key, label: FLOW_LABEL[key], points: own }];
   });
 }
