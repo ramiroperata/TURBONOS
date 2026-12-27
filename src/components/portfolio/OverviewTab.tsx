@@ -22,6 +22,7 @@ import type { BondValuation } from "@/types/turbonos";
 import { NavCard } from "./CashPanel";
 import type { HistoryState, PortfolioTabProps } from "./context";
 import { HealthPanel } from "./HealthPanel";
+import { RadarCard } from "./RadarCard";
 import { Card, DataTable, EmptyChart, Kpi, MAIN_COLOR, Segmented, SourceIssue } from "./ui";
 
 const money = (value: number | null, currency: Ccy, showSign = false) => formatMoney(value, currency, showSign, 0);
@@ -533,11 +534,15 @@ export function OverviewTab({
   onDeposit,
   history,
   valuations,
+  catalog,
+  todayISO,
   onOpenTab,
   onImport,
   onAddAsset,
   moneyMarketFunds,
 }: PortfolioTabProps & {
+  /** Hoy en Buenos Aires. El libro lleva la fecha de la última rueda. */
+  todayISO: string;
   onImport: () => void;
   onAddAsset: () => void;
   /** Abre el formulario para cargar un depósito. */
@@ -652,6 +657,8 @@ export function OverviewTab({
         <MoversCard book={book} onOpen={() => onOpenTab("rendimiento")} />
         <CashflowCard book={book} onOpen={() => onOpenTab("cobros")} />
       </div>
+
+      <RadarCard book={book} history={history} catalog={catalog} todayISO={todayISO} />
 
       <LiquidityCard book={book} history={history} moneyMarketFunds={moneyMarketFunds} />
     </div>

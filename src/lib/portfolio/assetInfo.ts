@@ -1,7 +1,7 @@
 import assetInfoData from "@/data/portfolio/asset_info.json";
 import corporateData from "@/data/corporate_bonds_catalog.json";
 import provincialData from "@/data/provinciales_catalog.json";
-import type { AssetClass } from "@/types/portfolio";
+import type { AssetClass, BookHolding } from "@/types/portfolio";
 
 /** Quién emite un papel y a qué se dedica. */
 export interface IssuerInfo {
@@ -53,6 +53,14 @@ const CORPORATES = new Map<string, IssuerInfo>(
 
 /** Emisor y sector de una ON, por su ticker en pesos. */
 export const corporateInfo = (ticker: string): IssuerInfo | null => CORPORATES.get(ticker) ?? null;
+
+/** El nombre con que la app conoce a la empresa detrás de un papel. null si no es de una empresa. */
+export const companyOf = (h: Pick<BookHolding, "holdingClass" | "symbol" | "name">): string | null =>
+  h.holdingClass === "on"
+    ? (corporateInfo(h.symbol)?.issuer ?? null)
+    : h.holdingClass === "stock" || h.holdingClass === "cedear"
+      ? (assetInfo(h.holdingClass, h.symbol)?.name ?? h.name)
+      : null;
 
 interface ProvincialRow {
   ticker: string;

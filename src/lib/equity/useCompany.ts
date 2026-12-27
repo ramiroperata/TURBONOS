@@ -8,6 +8,7 @@ import { fetchJson } from "@/lib/poller";
 import { STATIC_UST_CURVE } from "@/lib/ustCurve";
 import type { CompanyEventsResponse, EquityList } from "@/types/equity";
 import type { InsidersApiResponse } from "@/types/insiders";
+import type { ResearchHistoryResponse } from "@/types/research";
 import type { CorporateBondItem, CorporateBondRow, MarketExtraApiResponse } from "@/types/turbonos";
 import { stockListing } from "./catalog";
 import { hasCompanyData, insiderCodeOf } from "./companies";
@@ -42,6 +43,10 @@ export const useCompanyEvents = (list: EquityList, symbol: string) =>
 /** Compras y ventas de directores y accionistas informadas a la SEC, de todas las empresas argentinas. */
 export const useCompanyInsiders = (list: EquityList, symbol: string) =>
   useJson<InsidersApiResponse>(insiderCodeOf(list, symbol) ? "/api/insiders-ar" : null, 30 * MINUTE_MS);
+
+/** Precio ajustado y dividendos en dólares de un papel de Nueva York. null: no se pide. */
+export const useUsHistory = (symbol: string | null) =>
+  useJson<ResearchHistoryResponse>(symbol ? `/api/research/history?ids=yahoo:${encodeURIComponent(symbol)}` : null, 60 * MINUTE_MS);
 
 const NO_ROWS: CorporateBondRow[] = [];
 

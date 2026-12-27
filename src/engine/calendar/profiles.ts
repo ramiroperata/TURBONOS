@@ -1,5 +1,18 @@
 import type { CalendarCategory, CalendarSource, ImpactScores, InstrumentTag, MarketTag } from "@/types/calendar";
 import type { ReleaseId } from "@/types/macro";
+import type { BondType } from "@/types/turbonos";
+
+/** Con qué etiqueta del calendario va cada tipo de bono. */
+export const FAMILY_TAG: Readonly<Record<BondType, InstrumentTag>> = {
+  FIXED: "Tasa fija",
+  CER: "CER",
+  TAMAR: "TAMAR",
+  DUAL_CER_TAMAR: "Duales",
+  DUAL_TAMAR_DL: "Duales",
+  DOLLAR_LINKED: "Dólar linked",
+  HARD_DOLLAR: "Soberanos en dólares",
+  BOPREAL: "BOPREAL",
+};
 
 /** Lo que comparten todos los eventos de un mismo tipo: puntaje, instrumentos y por qué se miran. */
 export interface EventProfile {
