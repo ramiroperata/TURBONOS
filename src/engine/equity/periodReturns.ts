@@ -3,7 +3,7 @@
  * cada rueda salen de `returnPanel.ts` y los períodos, de `performance.ts`. Acá se suma la rueda en curso,
  * que la historia todavía no tiene, y se dice por qué falta un número.
  *
- * Son retornos de precio: los dividendos en efectivo no están cargados.
+ * Son retornos de precio si el panel trae precios, y totales si los trae ajustados por dividendos (`totalReturn.ts`).
  */
 import { chain, isContinuous, periodBase } from "@/engine/portfolio/performance";
 import { assetReturns, buildReturnPanel, convertReturns, pesosPer, type ReturnPanel } from "@/engine/portfolio/returnPanel";

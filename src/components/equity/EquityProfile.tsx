@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { equityReturnPanel } from "@/engine/equity/equityRows";
+import { dayTotalPct, type LeftOutDividend, type LeftOutReason } from "@/engine/equity/totalReturn";
 import { EQUITY_CURRENCIES, EQUITY_PERIODS, periodReturns, type EquityCurrency } from "@/engine/equity/periodReturns";
 import { priceSeries, yearRange, type PricePoint } from "@/engine/equity/priceSeries";
 import { corporateActionsOf, indexPeriodAt, LEADING_INDEX_ID, stockListing } from "@/lib/equity/catalog";
@@ -19,8 +20,10 @@ import { CompanySections } from "./company/CompanySections";
 import { CompanySummary, SectionNav } from "./company/CompanySummary";
 import { useCompanyView } from "./company/useCompanyView";
 import { amountText, EquityChart, priceText, type ChartEvent } from "./EquityChart";
+import { CedearDividendsCard, StockDividendsCard } from "./DividendsCard";
 import { AdrCard, CedearCard } from "./ImpliedFxCards";
 import { CARD, clockAR, NoData, Pending, ReturnValue, SOURCE_NAME, ThinTag, volumeRatioText, type EquitySession, type HistoryStatus } from "./equityParts";
+import { PRICE_BASES, useTotalReturn, type PriceBasis } from "./useTotalReturn";
 
 export interface EquityProfileProps {
   /** null: el papel todavía no está en el panel, o ninguna fuente lo trae. */
@@ -150,7 +153,40 @@ function PriceBlock({ row, dayPct, market, fx, session, controls }: { row: Equit
 
 type PeriodRow = (typeof EQUITY_PERIODS)[number];
 
-function ReturnsCard({ returns, currency, status, className }: { returns: Record<EquityCurrency, EquityReturns> | null; currency: EquityCurrency; status: HistoryStatus; className?: string }) {
+const LEFT_OUT: Record<LeftOutReason, string> = {
+  undated: "sin fecha ex confirmada",
+  unread: "sin monto confirmado",
+  noFx: "en dólares, sin MEP de ese día",
+  noNotice: "sin aviso leído en la CNV",
+};
+const MAX_LISTED = 3;
+
+/** Los pagos que faltan en el retorno, con su motivo: sin esto, el número pasaría por completo. */
+function leftOutText(leftOut: readonly LeftOutDividend[]): string | null {
+  if (leftOut.length === 0) return null;
+  const listed = leftOut.slice(0, MAX_LISTED).map((d) => `${formatDateAR(d.date)} (${LEFT_OUT[d.reason]})`);
+  const more = leftOut.length - listed.length;
+  return `Hay pagos que no están sumados: ${listed.join(", ")}${more > 0 ? ` y ${more} más` : ""}.`;
+}
+
+function ReturnsCard({
+  returns,
+  currency,
+  status,
+  basis,
+  isCedear,
+  leftOut,
+  issue,
+}: {
+  returns: Record<EquityCurrency, EquityReturns> | null;
+  currency: EquityCurrency;
+  status: HistoryStatus;
+  /** Lo que se está mostrando, que puede no ser lo elegido si faltan los dividendos. */
+  basis: PriceBasis;
+  isCedear: boolean;
+  leftOut: readonly LeftOutDividend[];
+  issue: string | null;
+}) {
   const baseOf = (period: PeriodRow) => EQUITY_CURRENCIES.map((c) => returns?.[c.value][period.id].baseDate).find(Boolean) ?? null;
   const columns: DataColumn<PeriodRow>[] = [
     {
@@ -183,9 +219,21 @@ function ReturnsCard({ returns, currency, status, className }: { returns: Record
     }),
   ];
   return (
-    <MacroCard id="ficha-retornos" title="Retornos" note="Debajo de cada período, el cierre contra el que se mide." className={className}>
+    <MacroCard
+      id="ficha-retornos"
+      title={basis === "total" ? "Retorno total" : "Retorno del precio"}
+      note="Debajo de cada período, el cierre contra el que se mide."
+      issue={issue ?? leftOutText(leftOut)}
+    >
       <DataTable caption="Retorno del papel por período, en pesos, dólar MEP, dólar CCL y descontada la inflación" columns={columns} rows={EQUITY_PERIODS} rowKey={(p) => p.id} />
-      <HowItWorks>Solo el precio: no suma dividendos en efectivo. Real descuenta la inflación con el CER.</HowItWorks>
+      <HowItWorks>
+        {basis === "price"
+          ? "Solo el precio: no suma dividendos."
+          : isCedear
+            ? "Con los dividendos reinvertidos, antes de impuestos y comisiones: el precio de Nueva York en dólares, al CCL de los bonos de cada rueda. El del día es el del precio."
+            : "Con los dividendos reinvertidos en su fecha ex, antes de impuestos."}{" "}
+        Real descuenta la inflación con el CER.
+      </HowItWorks>
     </MacroCard>
   );
 }
@@ -364,6 +412,8 @@ function LiquidityCard({ row, quote, history, session, className }: { row: Equit
 // La ficha
 // ---------------------------------------------------------------------------
 
+const NO_ADJUSTMENTS: readonly PriceAdjustment[] = [];
+
 const hasSeries = (history: EquityHistoryResponse | null, key: FeedKey): history is EquityHistoryResponse => history?.prices[key] !== undefined;
 
 /** Lo operado por rueda, alineado con el panel: la rueda en curso no está en la historia y sale de la fila. */
@@ -386,6 +436,8 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
   const abroad = list === "cedears" ? newYorkSymbol(symbol) : null;
   const priceUsd = (abroad && panel?.newYork[abroad]?.last) || null;
   const view = useCompanyView({ list, symbol, row, priceUsd, ccl: fx.ccl, bonds, sessionISO: session.iso });
+  const [chosenBasis, setBasis] = useState<PriceBasis>("total");
+  const total = useTotalReturn({ list, symbol, company: view.company, priceUsd, sessionISO: session.iso });
 
   // Los retornos salen de la misma historia que la tabla. Mientras esa lista no trajo el papel, sirve la suya.
   const base = hasSeries(history, key) ? history : hasSeries(long.history, key) ? long.history : (history ?? long.history);
@@ -399,23 +451,30 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
   // La variación de la fuente vale si el precio es de esta rueda, con el mismo criterio que la tabla.
   const dayPct = row?.priceDate === session.iso ? (quote?.pctChange ?? null) : null;
   const dayMissing = row?.returns.DAY.missing ?? "noHistory";
-  const returns = useMemo(() => {
+  const last = row?.last ?? null;
+  const { returns, isTotal, leftOut } = useMemo(() => {
     const table = equityReturnPanel({ ...context, history: base });
-    if (!table) return null;
-    return Object.fromEntries(
+    if (!table) return { returns: null, isTotal: false, leftOut: [] };
+    const paid = chosenBasis === "total" ? total.apply(table, base?.adjustments ?? []) : null;
+    const shownDay = paid && dayPct !== null && last !== null ? dayTotalPct(dayPct, last, paid.paidToday) : dayPct;
+    const byCurrency = Object.fromEntries(
       EQUITY_CURRENCIES.map(({ value }) => {
-        const all = periodReturns(table, key, value, dayPct);
+        const all = periodReturns(paid?.panel ?? table, key, value, shownDay);
         return [value, dayPct === null ? { ...all, DAY: { pct: null, baseDate: null, missing: dayMissing } } : all];
       })
     ) as Record<EquityCurrency, EquityReturns>;
-  }, [context, base, key, dayPct, dayMissing]);
+    const since = byCurrency.ARS.Y1.baseDate;
+    return { returns: byCurrency, isTotal: paid !== null, leftOut: (paid?.leftOut ?? []).filter((d) => since === null || d.date > since) };
+  }, [context, base, key, dayPct, dayMissing, chosenBasis, total, last]);
 
   // El gráfico usa la historia larga. Si no llegó, el año que trae la lista.
   const drawn = hasSeries(long.history, key) ? long.history : base;
-  const points = useMemo(() => {
-    const table = drawn && equityReturnPanel({ ...context, history: drawn });
-    return table ? priceSeries(table, key, currency, turnoverFor(drawn, key, table.dates, row)) : [];
-  }, [context, drawn, key, currency, row]);
+  const table = useMemo(() => (drawn ? equityReturnPanel({ ...context, history: drawn }) : null), [context, drawn]);
+  const points = useMemo(() => (table && drawn ? priceSeries(table, key, currency, turnoverFor(drawn, key, table.dates, row)) : []), [table, drawn, key, currency, row]);
+  const adjusted = useMemo(() => {
+    const paid = table && drawn && chosenBasis === "total" ? total.apply(table, drawn.adjustments) : null;
+    return paid && drawn ? priceSeries(paid.panel, key, currency, turnoverFor(drawn, key, paid.panel.dates, row)) : null;
+  }, [table, drawn, key, currency, row, chosenBasis, total]);
   const adjustments = useMemo(() => (drawn?.adjustments ?? []).filter((a) => a.key === key), [drawn, key]);
   const events = useMemo<ChartEvent[]>(() => adjustments.map((a) => ({ date: a.date, mark: markOf(a) })), [adjustments]);
 
@@ -440,12 +499,15 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
               fx={fx}
               session={session}
               controls={
-                <Segmented
-                  label="Moneda de los retornos, el gráfico y el rango"
-                  options={EQUITY_CURRENCIES}
-                  value={currency}
-                  onChange={onChangeCurrency}
-                />
+                <div className="flex flex-wrap gap-2">
+                  <Segmented label="Retornos y gráfico con dividendos o solo con el precio" options={PRICE_BASES} value={chosenBasis} onChange={setBasis} />
+                  <Segmented
+                    label="Moneda de los retornos, el gráfico y el rango"
+                    options={EQUITY_CURRENCIES}
+                    value={currency}
+                    onChange={onChangeCurrency}
+                  />
+                </div>
               }
             />
           )}
@@ -460,10 +522,19 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
         </div>
         {!hasNoMarket && (
           <>
-            <ReturnsCard returns={returns} currency={currency} status={status} />
+            <ReturnsCard
+              returns={returns}
+              currency={currency}
+              status={status}
+              basis={isTotal ? "total" : "price"}
+              isCedear={list === "cedears"}
+              leftOut={leftOut}
+              issue={chosenBasis === "total" ? total.issue : null}
+            />
             <EquityChart
               symbol={symbol}
-              points={points}
+              points={adjusted ?? points}
+              isTotalReturn={adjusted !== null}
               currency={currency}
               events={events}
               cerDate={drawn?.today.cer != null ? drawn.today.date : null}
@@ -477,6 +548,11 @@ export function EquityProfile({ row, symbol, list, market, fx, currency, onChang
             {adr && <AdrCard symbol={symbol} adr={adr} row={row} usd={panel?.newYork[adr.symbol]?.last ?? null} ccl={fx.ccl} />}
             {list === "cedears" && <CedearCard symbol={symbol} row={row} quote={quote} panel={panel} fx={fx} session={session} />}
           </>
+        )}
+        {list === "stocks" ? (
+          <StockDividendsCard symbol={symbol} company={view.company} panel={table} adjustments={drawn?.adjustments ?? NO_ADJUSTMENTS} price={last} sessionISO={session.iso} className="@4xl:col-span-3" />
+        ) : (
+          <CedearDividendsCard symbol={symbol} us={total.us} status={total.status} issue={total.issue} sessionISO={session.iso} className="@4xl:col-span-3" />
         )}
         <CompanySections view={view} symbol={symbol} list={list} ccl={fx.ccl} sessionISO={session.iso} onOpenInsiders={onOpenInsiders} onOpenComparables={onOpenComparables} />
       </div>

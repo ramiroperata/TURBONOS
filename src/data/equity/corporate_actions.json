@@ -88,6 +88,8 @@
     {"key": "stocks:FIPL", "date": "2022-11-18", "kind": "unknown", "factor": null, "source": null},
     {"key": "stocks:MORI", "date": "2025-09-05", "kind": "unknown", "factor": null, "source": null},
     {"key": "stocks:SEMI", "date": "2024-12-17", "kind": "unknown", "factor": null, "source": null},
+    {"key": "stocks:BYMA", "date": "2022-07-07", "kind": "split", "factor": 0.1, "source": {"name": "BYMA, aviso de pago de dividendos en acciones", "url": "https://aif2.cnv.gov.ar/presentations/publicview/e0660a3a-1fa4-4ec7-b3c6-a13698621b56", "asOf": "2022-07-04"}, "note": "Nueve acciones nuevas por cada una: 900% del capital. La fuente de precios ya lo trae corregido; sirve para los dividendos anteriores."},
+    {"key": "stocks:BYMA", "date": "2024-05-10", "kind": "split", "factor": 0.2, "source": {"name": "BYMA, aviso de pago por capitalización de la cuenta Ajuste de Capital", "url": "https://aif2.cnv.gov.ar/presentations/publicview/07010303-81b9-402a-a8e8-50f465b081aa", "asOf": "2024-05-07"}, "note": "Cuatro acciones nuevas por cada una: el capital pasó de $ 762,5 M a $ 3.812,5 M. La fuente de precios ya lo trae corregido; sirve para los dividendos anteriores."},
     {"key": "stocks:YPFD", "date": "2026-08-03", "kind": "split", "factor": 0.1, "source": {"name": "YPF, 6-K ante la SEC", "url": "https://www.sec.gov/Archives/edgar/data/0000904851/000155485526001593/MainDocument.htm"}, "note": "10 por 1. El ADR pasó de 1 a 10 acciones, así que su precio no cambió."}
   ]
 }

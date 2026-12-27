@@ -206,7 +206,7 @@ export function EquityPanelSection({
   const notes: ReactNode[] = [
     <>
       Los retornos son de precio, {currencyLabel.note.charAt(0).toLowerCase() + currencyLabel.note.slice(1)}, y no suman los dividendos en
-      efectivo. El del día sale contra el cierre oficial de BYMA.
+      efectivo: el retorno total está en la ficha de cada papel. El del día sale contra el cierre oficial de BYMA.
       {currency === "REAL" && " El CER sigue a la inflación con rezago."}
     </>,
     <>

@@ -112,7 +112,7 @@ describe("R-14: precios de Investigación", () => {
     expect(calls[1]).toBe("https://stooq.com/q/d/l/?s=spy.us&i=d");
     expect(response.headers.get("Cache-Control")).toContain("s-maxage=60,");
     const saved = commands.filter((c) => c[0] === "SET");
-    expect(saved.map((c) => [c[1], c[4]])).toEqual([["turbonos:research:v1:stooq:SPY", "7200"]]);
+    expect(saved.map((c) => [c[1], c[4]])).toEqual([["turbonos:research:v2:stooq:SPY", "7200"]]);
   });
 
   it.each([403, 500, 503])("también con un %s", async (status) => {
@@ -155,7 +155,7 @@ describe("R-14: precios de Investigación", () => {
     const second = await ask("yahoo:SPY", { isFresh: true });
     expect(second.body.series).toEqual(first.body.series);
     expect(calls).toHaveLength(1);
-    expect(commands.filter((c) => c[0] === "SET").map((c) => [c[1], c[4]])).toEqual([["turbonos:research:v1:yahoo:SPY", "64800"]]);
+    expect(commands.filter((c) => c[0] === "SET").map((c) => [c[1], c[4]])).toEqual([["turbonos:research:v2:yahoo:SPY", "64800"]]);
   });
 
   it("con la base caída responde igual, y dentro de la media hora usa la memoria", async () => {
@@ -199,6 +199,13 @@ describe("lectura de Yahoo y de Stooq", () => {
     expect(url.searchParams.get("period1")).toBe("946684800");
     expect(url.searchParams.get("interval")).toBe("1d");
     expect(() => parseYahooChart(chart({ granularity: "1mo" }), "SPY", NOW)).toThrow("1mo");
+  });
+
+  it("trae los dividendos en dólares por fecha ex, del más viejo al más nuevo", () => {
+    const json = chart();
+    const at = (iso: string) => Date.parse(`${iso}T14:30:00Z`) / 1000;
+    Object.assign(json.chart.result[0], { events: { dividends: { b: { amount: 2.34, date: at("2026-12-18") }, a: { amount: 1.89, date: at("2026-09-18") }, c: { date: at("2026-06-18") } } } });
+    expect(parseYahooChart(json, "SPY", NOW).dividends).toEqual([{ date: "2026-09-18", amount: 1.89 }, { date: "2026-12-18", amount: 2.34 }]);
   });
 
   it("sin precio ajustado usa el cierre y lo dice", () => {
