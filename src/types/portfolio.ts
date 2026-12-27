@@ -284,6 +284,8 @@ export interface PortfolioBook {
   results: AssetResult[];
   moves: BookMove[];
   totalArs: number;
+  /** Lo que se tiene, sin restar los saldos negativos: sobre esto se miden los pesos y las coberturas. */
+  ownedArs: number;
   /** null si falta el dólar MEP en vivo. */
   totalUsd: number | null;
   cashArs: number;

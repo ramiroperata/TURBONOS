@@ -204,7 +204,7 @@ export function bondTradeEvent(t: PortfolioTrade, ctx: AdapterContext): Portfoli
   };
 }
 
-const UNDATED = "undatedPosition:true";
+const UNDATED = "Cargada sin fecha de compra";
 
 export function bondPositionEvent(p: PortfolioPosition, ctx: AdapterContext): TransferInEvent {
   const instrument = makeBondInstrument(p.ticker, p.species, ctx.catalog);

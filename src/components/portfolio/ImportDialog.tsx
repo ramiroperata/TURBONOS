@@ -141,10 +141,13 @@ function ImportDialogBody({ onClose, catalog, universe, positions, trades, asset
     setMapping(detectCocosFile(table, picked.name));
   };
 
-  const confirm = () => {
+  const confirm = async () => {
     if (!preview) return;
     if (Object.keys(choices).length > 0) saveInstrumentAliases({ ...savedAliases, ...choices });
-    void store.updateLegacy((current) => ({ ...current, ...applyCocosImport(preview, current) }), "import");
+    if (!(await store.updateLegacy((current) => ({ ...current, ...applyCocosImport(preview, current) }), "import"))) {
+      setProblem("No se pudo guardar en este navegador: arriba dice por qué. No se registró nada.");
+      return;
+    }
     const missing = nextStep(preview);
     setDone([...summaryLines(preview), ...(missing ? [missing] : [])]);
     setFile(null);

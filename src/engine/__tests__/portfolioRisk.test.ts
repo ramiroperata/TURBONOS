@@ -91,6 +91,7 @@ function bookOf(holdings: BookHolding[]): PortfolioBook {
     fx: { mep: 1000, ccl: 1000, official: 1000 },
     holdings: holdings.map((h) => ({ ...h, weightPct: (h.valueArs / totalArs) * 100 })),
     totalArs,
+    ownedArs: totalArs,
     ledger: { holdings: [] },
   } as unknown as PortfolioBook;
 }

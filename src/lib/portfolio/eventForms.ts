@@ -1,5 +1,5 @@
 import { resolveActiveEvents, resolveSettlementDate } from "@/engine/portfolio/events";
-import { CASH_NAME } from "@/engine/portfolio/portfolioState";
+import { cashName } from "@/engine/portfolio/portfolioState";
 import { adjustFollowingBusinessDay, isoToDayNum } from "@/lib/calendarAR";
 import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { isValidIsoDate } from "@/lib/isoDate";
@@ -256,7 +256,7 @@ export interface EventView {
 export function viewOf(ev: PortfolioEvent): EventView {
   const currency = ev.settlementCurrency === "ARS" ? "ARS" : "USD";
   const fees = [...ev.fees, ...ev.taxes].reduce((s, l) => s + l.amount, 0);
-  const cash = CASH_NAME[ev.settlementCurrency].toLowerCase();
+  const cash = cashName(ev.settlementCurrency);
   const view = (p: Partial<EventView>): EventView => ({ symbol: "", detail: "", quantity: null, price: null, amount: null, currency, fees, ...p });
   switch (ev.type) {
     case "BUY":
@@ -274,7 +274,7 @@ export function viewOf(ev: PortfolioEvent): EventView {
     case "FX_CONVERSION":
       return view({
         currency: ev.toCurrency === "ARS" ? "ARS" : "USD",
-        detail: `${moneyIn(ev.fromAmount, ev.fromCurrency)} de ${CASH_NAME[ev.fromCurrency].toLowerCase()} a ${CASH_NAME[ev.toCurrency].toLowerCase()}`,
+        detail: `${moneyIn(ev.fromAmount, ev.fromCurrency)} de ${cashName(ev.fromCurrency)} a ${cashName(ev.toCurrency)}`,
         amount: ev.toAmount,
       });
     case "COUPON":

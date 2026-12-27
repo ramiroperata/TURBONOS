@@ -1,7 +1,8 @@
 "use client";
 
-import { CASH_NAME } from "@/engine/portfolio/portfolioState";
+import { CASH_NAME, knownTotalArs } from "@/engine/portfolio/portfolioState";
 import { formatDateAR, formatMoney, formatPct } from "@/lib/format";
+import type { PortfolioBook } from "@/types/portfolio";
 import type { CashCurrency } from "@/types/portfolioV2";
 import type { PortfolioV2Reading } from "./context";
 import { usePortfolio } from "./PortfolioProvider";
@@ -16,26 +17,29 @@ const KIND_NAME = { COUPON: "cupón", AMORTIZATION: "amortización", DIVIDEND: "
 const SUBTITLE = "mt-4 text-[0.8125rem] font-medium text-[var(--ink-primary)]";
 
 /** De qué está hecho el patrimonio, y aparte lo que solo tiene un valor teórico. */
-export function NavCard({ v2, onOpen }: { v2: PortfolioV2Reading; onOpen: () => void }) {
+export function NavCard({ v2, book, onOpen }: { v2: PortfolioV2Reading; book: PortfolioBook; onOpen: () => void }) {
   const { snapshot, cashMode } = v2;
-  const { nav, positionsTotal, cashTotal, caucionesTotal, receivablesTotal, theoreticalTotal } = snapshot;
-  const rows = [
-    { label: "Activos a precio de mercado", value: positionsTotal },
+  const { positionsTotal, cashTotal, caucionesTotal, receivablesTotal, theoreticalTotal } = snapshot;
+  const nav = knownTotalArs(snapshot, book);
+  const assets = book.holdings.filter((h) => h.holdingClass !== "cash");
+  const isCashKnown = !book.holdings.some((h) => h.holdingClass === "cash" && h.currency === "USD" && h.missingLiveFx);
+  const rows: Array<{ label: string; value: number | null }> = [
+    { label: "Activos a precio de mercado", value: assets.length > 0 && assets.every((h) => h.price === null) ? null : positionsTotal },
     ...(cashMode === "full"
       ? [
-          { label: "Caja", value: cashTotal },
+          { label: "Caja", value: isCashKnown ? cashTotal : null },
           { label: "Cauciones, con el interés corrido", value: caucionesTotal },
           { label: "Cobros con fecha de corte pasada", value: receivablesTotal },
         ]
       : []),
   ];
   return (
-    <Card id="pf-patrimonio" title="Valor de mercado (NAV)" note={cashMode === "full" ? "Lo que suma el patrimonio, en pesos." : "Solo los activos: la caja está fuera de la cuenta."}>
+    <Card id="pf-patrimonio" title="De qué está hecho" note={cashMode === "full" ? "Lo que suma al valor de mercado (NAV), en pesos." : "Solo los activos: la caja está fuera de la cuenta."}>
       <dl className="text-[0.8125rem]">
         {rows.map((r) => (
           <div key={r.label} className="flex items-baseline justify-between gap-3 border-b border-[var(--border-hairline)] py-1.5">
             <dt className="text-[var(--ink-secondary)]">{r.label}</dt>
-            <dd className={`font-mono tabular-nums ${r.value < 0 ? "text-[var(--signal-neg)]" : "text-[var(--ink-primary)]"}`}>{amountIn(r.value, "ARS")}</dd>
+            <dd className={`font-mono tabular-nums ${r.value !== null && r.value < 0 ? "text-[var(--signal-neg)]" : "text-[var(--ink-primary)]"}`}>{r.value === null ? "sin dato" : amountIn(r.value, "ARS")}</dd>
           </div>
         ))}
         <div className="flex items-baseline justify-between gap-3 py-1.5 font-semibold">

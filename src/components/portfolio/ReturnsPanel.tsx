@@ -180,7 +180,7 @@ function PeriodTable({ returns }: { returns: PortfolioReturns }) {
   return (
     <Card id="pf-meses" title="Mes a mes" note="TWR de cada mes y de cada año, en %. El primero y el último pueden ser parciales." className="@4xl:col-span-2">
       <div className="macro-scroll overflow-x-auto">
-        <div className="min-w-[42rem]">
+        <div className="min-w-[36rem] [&_td]:pl-1.5 [&_thead_th:not(:first-child)]:pl-1.5">
           <DataTable
             caption="Retorno por mes y por año"
             rows={years.sort((a, b) => b.period.localeCompare(a.period))}

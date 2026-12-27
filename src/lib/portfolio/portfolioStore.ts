@@ -138,7 +138,9 @@ export class PortfolioStore {
   private async init(): Promise<void> {
     const { catalog, storage, withLock = (run) => run() } = this.deps;
     const migrate = () => withLock(() => migrateLegacyPortfolio({ repo: this.repo, catalog, storage, now: this.now() }));
+    let hadPortfolios = true;
     try {
+      hadPortfolios = (await this.repo.listPortfolios()).length > 0;
       await migrate();
       await this.load();
     } catch (err) {
@@ -148,6 +150,8 @@ export class PortfolioStore {
       await migrate();
       await this.load();
     }
+    // Lo que se acaba de migrar es la primera cartera: se pide que el navegador la conserve.
+    if (!hadPortfolios && this.state.portfolios.length > 0 && !this.state.isSessionOnly) await (this.deps.requestPersistence ?? requestPersistentStorage)();
     const persistence = this.state.isSessionOnly ? "unsupported" : ((await this.deps.readPersistence?.()) ?? null);
     this.set({ status: "ready", persistence });
   }

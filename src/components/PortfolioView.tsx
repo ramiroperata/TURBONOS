@@ -189,10 +189,10 @@ export function PortfolioView({
     [valuationDateISO, bondHistory, panel]
   );
   const unified = useMemo(() => {
-    const derived = deriveSystemEvents({ events, collected: ledger.collectedCashflows, adjustments, todayISO });
+    const derived = withMarketFx(deriveSystemEvents({ events, collected: ledger.collectedCashflows, adjustments, todayISO }), pastIndexes?.mepAt, pastIndexes?.cclAt);
     const full = buildUnifiedBook([...events, ...derived], todayISO);
     return state.cashMode === "full" ? full : withoutCash(full);
-  }, [events, ledger, adjustments, todayISO, state.cashMode]);
+  }, [events, ledger, adjustments, todayISO, state.cashMode, pastIndexes]);
   const book = useMemo(
     () =>
       buildPortfolioBook({
@@ -302,7 +302,7 @@ export function PortfolioView({
   const missingNames = missingKeys.filter((k) => !failedKeys.includes(k) && book.holdings.some((h) => h.feedKey === k)).map(nameOf);
   const seriesIssue = [
     failedNames.length > 0 ? `No se pudo bajar la historia de ${listNames(failedNames)}: se vuelve a pedir en media hora o al recargar.` : "",
-    missingNames.length > 0 ? `Sin historia de precios: ${listNames(missingNames)}. No entran en el rendimiento ni en el riesgo.` : "",
+    missingNames.length > 0 ? `Sin historia de precios: ${listNames(missingNames)}. ${missingNames.length === 1 ? "No entra" : "No entran"} en el rendimiento ni en el riesgo.` : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -321,48 +321,48 @@ export function PortfolioView({
         <h2 className="sr-only">Cartera</h2>
         <PortfolioHeader />
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0 overflow-x-auto">
-          <div role="tablist" aria-label="Secciones de cartera" className="flex w-max gap-1">
-            {TABS.map(({ key, label }) => (
-              <button
-                key={key}
-                id={`pf-tab-${key}`}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === key}
-                aria-controls="pf-panel"
-                onClick={() => openTab(key)}
-                className={`min-h-9 cursor-pointer rounded-lg px-3 lg:max-xl:px-2 text-[0.8125rem] font-medium transition-colors ${
-                  activeTab === key
-                    ? "accent-solid"
-                    : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="min-w-0 overflow-x-auto">
+            <div role="tablist" aria-label="Secciones de cartera" className="flex w-max gap-1">
+              {TABS.map(({ key, label }) => (
+                <button
+                  key={key}
+                  id={`pf-tab-${key}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === key}
+                  aria-controls="pf-panel"
+                  onClick={() => openTab(key)}
+                  className={`min-h-9 cursor-pointer rounded-lg px-3 lg:max-xl:px-2 text-[0.8125rem] font-medium transition-colors ${
+                    activeTab === key
+                      ? "accent-solid"
+                      : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-        <div className="flex shrink-0 gap-2 max-lg:order-first">
-          <button
-            id="pf-import"
-            type="button"
-            onClick={openImport}
-            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-strong)] px-3 text-[0.8125rem] font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
-          >
-            <FileUp aria-hidden className="h-4 w-4" />
-            Importar de Cocos
-          </button>
-          <button
-            id="pf-add-asset"
-            type="button"
-            onClick={() => setAssetForm({})}
-            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 text-[0.8125rem] font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
-          >
-            <Plus aria-hidden className="h-4 w-4" />
-            Agregar
-          </button>
-        </div>
+          <div className="flex shrink-0 gap-2 max-lg:order-first">
+            <button
+              id="pf-import"
+              type="button"
+              onClick={openImport}
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-strong)] px-3 text-[0.8125rem] font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
+            >
+              <FileUp aria-hidden className="h-4 w-4" />
+              Importar de Cocos
+            </button>
+            <button
+              id="pf-add-asset"
+              type="button"
+              onClick={() => setAssetForm({})}
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 text-[0.8125rem] font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
+            >
+              <Plus aria-hidden className="h-4 w-4" />
+              Agregar
+            </button>
+          </div>
         </div>
       </div>
 

@@ -83,70 +83,68 @@ export function OperationsTab({
         <EventForm v2={v2} catalog={catalog} liveFx={liveFx} sessionISO={sessionISO} todayISO={todayISO} kind={eventKind} onKind={onEventKind} />
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
-        <EventLog v2={v2} feesUsd={book.feesUsd} />
+      <EventLog v2={v2} feesUsd={book.feesUsd} />
 
-        <div className="space-y-4 xl:col-span-4">
-          <Card
-            id="cartera-cobrado"
-            title="Cupones y amortizaciones cobrados"
-            note="Los calcula la app con el flujo de cada bono y la fecha de tus compras."
-          >
-            {ledger.pendingIndexCashflows.length > 0 && (
-              <p className="mb-3 text-[0.8125rem] text-[var(--ink-secondary)]">
-                Sin sumar, porque falta el índice publicado o el monto de un pago viejo:{" "}
-                {ledger.pendingIndexCashflows.map((p) => `${p.ticker} ${formatShortDateAR(p.date)}`).join(", ")}.
-              </p>
-            )}
-            {ledger.collectedCashflows.length === 0 ? (
-              <p className="text-[0.8125rem] text-[var(--ink-secondary)]">
-                Ningún pago desde tus compras. Las tenencias sin fecha de compra no entran.
-              </p>
-            ) : (
-              <DataTable
-                caption="Cupones y amortizaciones cobrados"
-                rows={ledger.collectedCashflows.map((c, i) => ({ ...c, id: `${c.date}-${c.ticker}-${i}` }))}
-                rowKey={(c) => c.id}
-                columns={[
-                  { key: "fecha", header: "Fecha", align: "left", cell: (c) => <span className="font-mono tabular-nums">{formatDateAR(c.date)}</span> },
-                  { key: "bono", header: "Bono", align: "left", cell: (c) => <span title={c.detail}>{c.ticker}</span> },
-                  { key: "monto", header: "Monto", cell: (c) => formatMoney(c.totalAmount, c.currency, false, 0) },
-                  { key: "usd", header: "En US$", cell: (c) => formatNumberAR(c.amountUsd, 0) },
-                ]}
-              />
-            )}
-          </Card>
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <Card
+          id="cartera-cobrado"
+          title="Cupones y amortizaciones cobrados"
+          note="Los calcula la app con el flujo de cada bono y la fecha de tus compras."
+        >
+          {ledger.pendingIndexCashflows.length > 0 && (
+            <p className="mb-3 text-[0.8125rem] text-[var(--ink-secondary)]">
+              Sin sumar, porque falta el índice publicado o el monto de un pago viejo:{" "}
+              {ledger.pendingIndexCashflows.map((p) => `${p.ticker} ${formatShortDateAR(p.date)}`).join(", ")}.
+            </p>
+          )}
+          {ledger.collectedCashflows.length === 0 ? (
+            <p className="text-[0.8125rem] text-[var(--ink-secondary)]">
+              Ningún pago desde tus compras. Las tenencias sin fecha de compra no entran.
+            </p>
+          ) : (
+            <DataTable
+              caption="Cupones y amortizaciones cobrados"
+              rows={ledger.collectedCashflows.map((c, i) => ({ ...c, id: `${c.date}-${c.ticker}-${i}` }))}
+              rowKey={(c) => c.id}
+              columns={[
+                { key: "fecha", header: "Fecha", align: "left", cell: (c) => <span className="font-mono tabular-nums">{formatDateAR(c.date)}</span> },
+                { key: "bono", header: "Bono", align: "left", cell: (c) => <span title={c.detail}>{c.ticker}</span> },
+                { key: "monto", header: "Monto", cell: (c) => formatMoney(c.totalAmount, c.currency, false, 0) },
+                { key: "usd", header: "En US$", cell: (c) => formatNumberAR(c.amountUsd, 0) },
+              ]}
+            />
+          )}
+        </Card>
 
-          <Card
-            id="cartera-copias"
-            title="Copias y conexiones"
-            note="La cartera se guarda solo en este navegador: bajá un respaldo si vas a cambiar de equipo o a borrar los datos."
-          >
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={onImport} className={PLAIN_BUTTON}>
-                <FileUp aria-hidden className="h-4 w-4" />
-                Importar de Cocos
+        <Card
+          id="cartera-copias"
+          title="Copias y conexiones"
+          note="La cartera se guarda solo en este navegador: bajá un respaldo si vas a cambiar de equipo o a borrar los datos."
+        >
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={onImport} className={PLAIN_BUTTON}>
+              <FileUp aria-hidden className="h-4 w-4" />
+              Importar de Cocos
+            </button>
+            {book.holdings.length > 0 && (
+              <button
+                type="button"
+                onClick={() => triggerCsvDownload(`turbonos-cartera-${book.dateISO}.csv`, buildBookCsv(book))}
+                className={PLAIN_BUTTON}
+              >
+                <Download aria-hidden className="h-4 w-4" />
+                Bajar tenencias (CSV)
               </button>
-              {book.holdings.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => triggerCsvDownload(`turbonos-cartera-${book.dateISO}.csv`, buildBookCsv(book))}
-                  className={PLAIN_BUTTON}
-                >
-                  <Download aria-hidden className="h-4 w-4" />
-                  Bajar tenencias (CSV)
-                </button>
-              )}
-              <PortfolioBackupControls />
-              {onOpenSettings && (
-                <button type="button" onClick={onOpenSettings} className={PLAIN_BUTTON}>
-                  <Plug aria-hidden className="h-4 w-4" />
-                  Conectar Primary
-                </button>
-              )}
-            </div>
-          </Card>
-        </div>
+            )}
+            <PortfolioBackupControls />
+            {onOpenSettings && (
+              <button type="button" onClick={onOpenSettings} className={PLAIN_BUTTON}>
+                <Plug aria-hidden className="h-4 w-4" />
+                Conectar Primary
+              </button>
+            )}
+          </div>
+        </Card>
       </div>
     </div>
   );

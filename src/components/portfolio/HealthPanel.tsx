@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronDown, CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
-import { CASH_NAME } from "@/engine/portfolio/portfolioState";
+import { cashName } from "@/engine/portfolio/portfolioState";
 import type { HealthIndicator, HealthSeverity } from "@/engine/portfolio/health";
 import { formatMoney } from "@/lib/format";
 import { eventNames } from "@/lib/portfolio/migrationReview";
@@ -52,10 +52,10 @@ export function HealthPanel({ v2, onDeposit }: { v2: PortfolioV2Reading; onDepos
     if (i.id === "negative_cash") {
       return snapshot.quality.negativeCashAccounts.map((a) => {
         const account = state.accounts.find((x) => x.id === a.accountId)?.label ?? "Cuenta";
-        return `${account}: ${formatMoney(a.balance, a.currency === "ARS" ? "ARS" : "USD", false, 0)} en ${CASH_NAME[a.currency].toLowerCase()}`;
+        return `${account}: ${formatMoney(a.balance, a.currency === "ARS" ? "ARS" : "USD", false, 0)} en ${cashName(a.currency)}`;
       });
     }
-    if (i.id === "missing_historical_fx") return eventNames(i.affectedIds, unified.auditLog);
+    if (i.id === "missing_historical_fx") return [...new Set(eventNames(i.affectedIds, unified.auditLog))];
     const symbols = new Map(unified.lots.map((l) => [l.instrument.instrumentId, l.instrument.symbol]));
     return [...new Set(i.affectedIds.map((id) => symbols.get(id) ?? id))];
   };

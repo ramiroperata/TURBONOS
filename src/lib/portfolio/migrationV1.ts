@@ -8,6 +8,7 @@ import { parseScenarios } from "@/lib/portfolio/scenariosStorage";
 import { parseSplits } from "@/lib/portfolio/splitsStorage";
 import { createBackupPayload, type TurbonosBackupV3 } from "@/lib/portfolioBackup";
 import { parsePortfolio, parsePortfolioTrades } from "@/lib/storage";
+import { formatDateAR } from "@/lib/format";
 import { newUuidV7, type Account, type ImportBatch, type Portfolio } from "@/types/portfolioV2";
 import type { BondCatalogItem } from "@/types/turbonos";
 
@@ -147,9 +148,9 @@ export async function migrateLegacyPortfolio(params: {
   for (const ev of events) {
     const symbol = "instrument" in ev && ev.instrument ? ev.instrument.symbol : null;
     if ((ev.type === "BUY" || ev.type === "SELL") && ev.fxRefs.mep === null && ev.fxRefs.ccl === null) {
-      warnings.push(`Operación ${symbol} (${ev.tradeDate}) migrada sin tipo de cambio histórico.`);
+      warnings.push(`${symbol}, operación del ${formatDateAR(ev.tradeDate)}: sin el dólar de ese día.`);
     }
-    if (ev.type === "TRANSFER_IN") warnings.push(`Tenencia sin fecha ${symbol} migrada como TRANSFER_IN.`);
+    if (ev.type === "TRANSFER_IN") warnings.push(`${symbol}: no tenía fecha de compra. Cuenta en el valor, no en el rendimiento.`);
   }
   if (coveredSymbols.length > 0) {
     warnings.push(`Tenencias que ya no contaban porque el papel tiene operaciones: ${coveredSymbols.join(", ")}.`);

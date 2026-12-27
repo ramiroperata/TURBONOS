@@ -253,7 +253,7 @@ export function HoldingsTab({
       ),
       resultado: <ResultCell h={h} currency={currency} onEditCost={onEditCost} />,
       resultadoDia: <DayPnl h={h} currency={currency} />,
-      peso: isOutOfTotal(h) || missingArsByFx(h) ? "—" : formatPct(h.weightPct, 1),
+      peso: isOutOfTotal(h) || missingArsByFx(h) || h.valueArs < 0 ? "—" : formatPct(h.weightPct, 1),
       tir: (
         <>
           {yieldText(h)}
@@ -394,174 +394,174 @@ export function HoldingsTab({
   const TD = "py-2 pl-2 md:pl-3 text-right align-baseline font-mono text-[0.8125rem] tabular-nums";
   return (
     <div className="space-y-4">
-    <Card
-      id="pf-tenencias"
-      title="Tenencias"
-      note={`${holdings.length === 1 ? "1 posición abierta" : `${holdings.length} posiciones abiertas`}, a los precios de la rueda del ${formatDayMonth(book.dateISO)}.`}
-      controls={
-        <Segmented
-          label="Moneda del valor y del resultado"
-          options={[
-            { value: "ARS", label: "ARS" },
-            { value: "USD", label: "USD MEP" },
-          ]}
-          value={currency}
-          onChange={setCurrency}
-        />
-      }
-    >
-      <div className="mb-2 empty:hidden">
-        <SplitNotice book={book} history={history} />
-      </div>
-      {(classes.length > 1 || holdings.length > SEARCH_FROM) && (
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          {classes.length > 1 && (
-            <div className="no-scrollbar max-w-full overflow-x-auto">
-              <Segmented
-                label="Clase de activo"
-                options={[{ value: "todas" as Filter, label: "Todas" }, ...classes.map((c) => ({ value: c as Filter, label: CLASS_LABEL[c] }))]}
-                value={activeFilter}
-                onChange={setFilter}
-              />
-            </div>
-          )}
-          {holdings.length > SEARCH_FROM && (
-            <label className="relative min-w-40 flex-1 sm:max-w-64">
-              <span className="sr-only">Buscar un activo</span>
-              <Search aria-hidden className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-muted)]" />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar"
-                className="min-h-9 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] pl-8 pr-2.5 text-[0.8125rem] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
-              />
-            </label>
-          )}
+      <Card
+        id="pf-tenencias"
+        title="Tenencias"
+        note={`${holdings.length === 1 ? "1 posición abierta" : `${holdings.length} posiciones abiertas`}, a los precios de la rueda del ${formatDayMonth(book.dateISO)}.`}
+        controls={
+          <Segmented
+            label="Moneda del valor y del resultado"
+            options={[
+              { value: "ARS", label: "ARS" },
+              { value: "USD", label: "USD MEP" },
+            ]}
+            value={currency}
+            onChange={setCurrency}
+          />
+        }
+      >
+        <div className="mb-2 empty:hidden">
+          <SplitNotice book={book} history={history} />
         </div>
-      )}
+        {(classes.length > 1 || holdings.length > SEARCH_FROM) && (
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            {classes.length > 1 && (
+              <div className="no-scrollbar max-w-full overflow-x-auto">
+                <Segmented
+                  label="Clase de activo"
+                  options={[{ value: "todas" as Filter, label: "Todas" }, ...classes.map((c) => ({ value: c as Filter, label: CLASS_LABEL[c] }))]}
+                  value={activeFilter}
+                  onChange={setFilter}
+                />
+              </div>
+            )}
+            {holdings.length > SEARCH_FROM && (
+              <label className="relative min-w-40 flex-1 sm:max-w-64">
+                <span className="sr-only">Buscar un activo</span>
+                <Search aria-hidden className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-muted)]" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Buscar"
+                  className="min-h-9 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] pl-8 pr-2.5 text-[0.8125rem] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+                />
+              </label>
+            )}
+          </div>
+        )}
 
-      <div className="relative overflow-x-auto">
-        <table className="w-full border-collapse">
-          <caption className="sr-only">Tenencias abiertas de la cartera</caption>
-          <thead>
-            <tr className="border-b border-[var(--border-strong)]">
-              {COLUMNS.map((c) => {
-                const isActive = sort.key === c.key;
-                const Arrow = sort.descending ? ArrowDown : ArrowUp;
-                return (
-                  <th
-                    key={c.key}
-                    scope="col"
-                    aria-sort={isActive ? (sort.descending ? "descending" : "ascending") : "none"}
-                    className={`${c.key === "activo" ? "text-left" : "pl-2 text-right md:pl-3"} ${c.className}`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleSort(c.key)}
-                      className={`inline-flex min-h-9 cursor-pointer items-center gap-1 text-[0.8125rem] font-medium hover:text-[var(--ink-primary)] ${
-                        isActive ? "text-[var(--ink-primary)]" : "text-[var(--ink-secondary)]"
-                      }`}
+        <div className="relative overflow-x-auto">
+          <table className="w-full border-collapse">
+            <caption className="sr-only">Tenencias abiertas de la cartera</caption>
+            <thead>
+              <tr className="border-b border-[var(--border-strong)]">
+                {COLUMNS.map((c) => {
+                  const isActive = sort.key === c.key;
+                  const Arrow = sort.descending ? ArrowDown : ArrowUp;
+                  return (
+                    <th
+                      key={c.key}
+                      scope="col"
+                      aria-sort={isActive ? (sort.descending ? "descending" : "ascending") : "none"}
+                      className={`${c.key === "activo" ? "text-left" : "pl-2 text-right md:pl-3"} ${c.className}`}
                     >
-                      {isActive && c.key !== "activo" && <Arrow aria-hidden className="h-3 w-3" />}
-                      {c.label}
-                      {isActive && c.key === "activo" && <Arrow aria-hidden className="h-3 w-3" />}
-                    </button>
-                  </th>
-                );
-              })}
-              <th scope="col" className="w-7 md:w-8">
-                <span className="sr-only">Detalle</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--border-hairline)]">
-            {rows.map((h) => {
-              const cell = cells(h);
-              const isOpen = openKey === h.key;
-              return (
-                <Fragment key={h.key}>
-                  <tr className={isOpen ? "border-b-0" : "hover:bg-[var(--surface-subtle)]"}>
-                    <th scope="row" className="py-2 text-left align-baseline text-[0.8125rem] font-normal text-[var(--ink-primary)]">
-                      {nameCell(h)}
-                    </th>
-                    {COLUMNS.map(
-                      (c) =>
-                        c.key !== "activo" && (
-                          <td key={c.key} className={`${TD} text-[var(--ink-primary)] ${c.className}`}>
-                            {cell[c.key]}
-                          </td>
-                        )
-                    )}
-                    <td className="py-1 text-right align-top">
                       <button
                         type="button"
-                        aria-expanded={isOpen}
-                        onClick={() => setOpenKey(isOpen ? null : h.key)}
-                        className="inline-flex h-8 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+                        onClick={() => toggleSort(c.key)}
+                        className={`inline-flex min-h-9 cursor-pointer items-center gap-1 text-[0.8125rem] font-medium hover:text-[var(--ink-primary)] ${
+                          isActive ? "text-[var(--ink-primary)]" : "text-[var(--ink-secondary)]"
+                        }`}
                       >
-                        <ChevronDown aria-hidden className={`h-4 w-4 transition-transform ${isOpen ? "rotate-180" : ""}`} />
-                        <span className="sr-only">
-                          {isOpen ? "Cerrar" : "Ver"} el detalle de {h.symbol}
-                        </span>
+                        {isActive && c.key !== "activo" && <Arrow aria-hidden className="h-3 w-3" />}
+                        {c.label}
+                        {isActive && c.key === "activo" && <Arrow aria-hidden className="h-3 w-3" />}
                       </button>
-                    </td>
-                  </tr>
-                  {isOpen && (
-                    <tr>
-                      <td colSpan={COLUMNS.length + 1}>{detail(h)}</td>
-                    </tr>
-                  )}
-                </Fragment>
-              );
-            })}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={COLUMNS.length + 1} className="py-6 text-center text-[0.8125rem] text-[var(--ink-secondary)]">
-                  Ninguna tenencia coincide con la búsqueda.
-                </td>
-              </tr>
-            )}
-          </tbody>
-          {rows.length > 0 && (
-            <tfoot>
-              <tr className="border-t border-[var(--border-strong)] font-semibold">
-                <th scope="row" className="py-2 text-left align-baseline text-[0.8125rem] text-[var(--ink-primary)]">
-                  {rows.length === holdings.length ? "Total" : "Subtotal"}
+                    </th>
+                  );
+                })}
+                <th scope="col" className="w-7 md:w-8">
+                  <span className="sr-only">Detalle</span>
                 </th>
-                {COLUMNS.map(
-                  (c) =>
-                    c.key !== "activo" && (
-                      <td key={c.key} className={`${TD} text-[var(--ink-primary)] ${c.className}`}>
-                        {totals[c.key]}
-                      </td>
-                    )
-                )}
-                <td />
               </tr>
-            </tfoot>
-          )}
-        </table>
-      </div>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-hairline)]">
+              {rows.map((h) => {
+                const cell = cells(h);
+                const isOpen = openKey === h.key;
+                return (
+                  <Fragment key={h.key}>
+                    <tr className={isOpen ? "border-b-0" : "hover:bg-[var(--surface-subtle)]"}>
+                      <th scope="row" className="py-2 text-left align-baseline text-[0.8125rem] font-normal text-[var(--ink-primary)]">
+                        {nameCell(h)}
+                      </th>
+                      {COLUMNS.map(
+                        (c) =>
+                          c.key !== "activo" && (
+                            <td key={c.key} className={`${TD} text-[var(--ink-primary)] ${c.className}`}>
+                              {cell[c.key]}
+                            </td>
+                          )
+                      )}
+                      <td className="py-1 text-right align-top">
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => setOpenKey(isOpen ? null : h.key)}
+                          className="inline-flex h-8 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+                        >
+                          <ChevronDown aria-hidden className={`h-4 w-4 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                          <span className="sr-only">
+                            {isOpen ? "Cerrar" : "Ver"} el detalle de {h.symbol}
+                          </span>
+                        </button>
+                      </td>
+                    </tr>
+                    {isOpen && (
+                      <tr>
+                        <td colSpan={COLUMNS.length + 1}>{detail(h)}</td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={COLUMNS.length + 1} className="py-6 text-center text-[0.8125rem] text-[var(--ink-secondary)]">
+                    Ninguna tenencia coincide con la búsqueda.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+            {rows.length > 0 && (
+              <tfoot>
+                <tr className="border-t border-[var(--border-strong)] font-semibold">
+                  <th scope="row" className="py-2 text-left align-baseline text-[0.8125rem] text-[var(--ink-primary)]">
+                    {rows.length === holdings.length ? "Total" : "Subtotal"}
+                  </th>
+                  {COLUMNS.map(
+                    (c) =>
+                      c.key !== "activo" && (
+                        <td key={c.key} className={`${TD} text-[var(--ink-primary)] ${c.className}`}>
+                          {totals[c.key]}
+                        </td>
+                      )
+                  )}
+                  <td />
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
 
-      <div className="mt-2 space-y-1 text-xs leading-snug text-[var(--ink-secondary)]">
-        {outOfTotal.length > 0 && (
-          <p className="text-[var(--signal-warn)]">Sin precio y fuera del total: {outOfTotal.map((h) => h.symbol).join(", ")}. El valor teórico (DCF) es una cuenta, no un precio al que se pueda vender.</p>
-        )}
-        {unknownSplits.length > 0 && (
+        <div className="mt-2 space-y-1 text-xs leading-snug text-[var(--ink-secondary)]">
+          {outOfTotal.length > 0 && (
+            <p className="text-[var(--signal-warn)]">Sin precio y fuera del total: {outOfTotal.map((h) => h.symbol).join(", ")}. El valor teórico (DCF) es una cuenta, no un precio al que se pueda vender.</p>
+          )}
+          {unknownSplits.length > 0 && (
+            <p>
+              Sin historia de precios: {unknownSplits.map((h) => h.symbol).join(", ")}. Si{" "}
+              {unknownSplits.length === 1 ? "tuvo" : "alguno tuvo"} un split después de tu compra, la cantidad no lo cuenta.
+            </p>
+          )}
           <p>
-            Sin historia de precios: {unknownSplits.map((h) => h.symbol).join(", ")}. Si{" "}
-            {unknownSplits.length === 1 ? "tuvo" : "alguno tuvo"} un split después de tu compra, la cantidad no lo cuenta.
+            Bonos y ONs: precio cada 100 de valor nominal. La variación del día es en la moneda del precio; el resultado, en{" "}
+            {currency === "ARS" ? "pesos" : "dólares, con cada compra al MEP de su día"}
+            {withoutCost.length > 0 && `, sin contar ${withoutCost.length === 1 ? "la posición" : `las ${withoutCost.length} posiciones`} sin costo`}.
           </p>
-        )}
-        <p>
-          Bonos y ONs: precio cada 100 de valor nominal. La variación del día es en la moneda del precio; el resultado, en{" "}
-          {currency === "ARS" ? "pesos" : "dólares, con cada compra al MEP de su día"}
-          {withoutCost.length > 0 && `, sin contar ${withoutCost.length === 1 ? "la posición" : `las ${withoutCost.length} posiciones`} sin costo`}.
-        </p>
-      </div>
-    </Card>
-    <CashPanel v2={v2} />
+        </div>
+      </Card>
+      <CashPanel v2={v2} />
     </div>
   );
 }

@@ -169,6 +169,8 @@ export const CASH_NAME: Record<CashCurrency, string> = {
   USD_CCL: "Dólares cable",
   USD_EXT: "Dólares en el exterior",
 };
+/** Para el medio de una frase: "dólares MEP". */
+export const cashName = (c: CashCurrency): string => CASH_NAME[c][0].toLowerCase() + CASH_NAME[c].slice(1);
 /** `cash:USD` es la clave que ya usan los motores para los dólares MEP. */
 const cashSuffix = (c: CashCurrency) => (c === "USD_MEP" ? "USD" : c);
 const DUST = 0.005;
@@ -190,8 +192,8 @@ export function cashLinesOf(cash: CashLedgerState): CashLine[] {
   });
   return [
     ...total(cash.balances, (b) => b.currency, (b) => b.netTotal).map(line("balance", "", (c) => CASH_NAME[c])),
-    ...total(cash.openCauciones, (c) => c.currency, (c) => c.carryingValue).map(line("caucion", "caucion:", (c) => `Caución en ${CASH_NAME[c].toLowerCase()}`)),
-    ...total(cash.receivables, (r) => r.currency, (r) => r.netAmount).map(line("receivable", "cobro:", (c) => `Por cobrar en ${CASH_NAME[c].toLowerCase()}`)),
+    ...total(cash.openCauciones, (c) => c.currency, (c) => c.carryingValue).map(line("caucion", "caucion:", (c) => `Caución en ${cashName(c)}`)),
+    ...total(cash.receivables, (r) => r.currency, (r) => r.netAmount).map(line("receivable", "cobro:", (c) => `Por cobrar en ${cashName(c)}`)),
   ];
 }
 
@@ -260,6 +262,12 @@ export function valuePortfolio(unified: UnifiedBookState, book: PortfolioBook, p
   if (snapshot.nav === null) return snapshot;
   const reconciliationDiff = Math.max(snapshot.quality.reconciliationDiff, Math.abs(snapshot.nav - book.totalArs));
   return { ...snapshot, quality: { ...snapshot.quality, reconciliationDiff } };
+}
+
+/** El total en pesos, o null si falta el dólar de un saldo o el precio de todos los activos: una parte sola engaña. */
+export function knownTotalArs(snapshot: UnifiedValuationSnapshot, book: PortfolioBook): number | null {
+  const assets = book.holdings.filter((h) => h.holdingClass !== "cash");
+  return snapshot.nav === null || (assets.length > 0 && assets.every((h) => h.price === null)) ? null : book.totalArs;
 }
 
 export function healthInput(params: {

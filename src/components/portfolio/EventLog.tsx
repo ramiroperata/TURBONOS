@@ -52,7 +52,7 @@ export function EventLog({ v2, feesUsd }: { v2: PortfolioV2Reading; feesUsd: num
   const muted = (r: Row) => (r.status === "reversed" ? "line-through decoration-[var(--ink-muted)] text-[var(--ink-secondary)]" : "");
 
   const columns: DataColumn<Row>[] = [
-    { key: "fecha", header: "Fecha", align: "left", cell: (r) => <span className="whitespace-nowrap font-mono tabular-nums">{formatDateAR(r.ev.tradeDate)}</span> },
+    { key: "fecha", header: "Fecha", align: "left", cell: (r) => r.ev.snapshot && r.ev.reversesEventId === null ? <span className="whitespace-nowrap text-[var(--ink-secondary)]">sin fecha</span> : <span className="whitespace-nowrap font-mono tabular-nums">{formatDateAR(r.ev.tradeDate)}</span> },
     {
       key: "movimiento",
       header: "Movimiento",
@@ -69,7 +69,7 @@ export function EventLog({ v2, feesUsd }: { v2: PortfolioV2Reading; feesUsd: num
               r.view.detail,
               r.ev.settlementDate !== r.ev.tradeDate ? `liquida ${formatDateAR(r.ev.settlementDate)}` : "",
               state.accounts.length > 1 ? accountName(r.ev.accountId) : "",
-              r.ev.note && r.ev.note !== r.view.detail ? r.ev.note : "",
+              r.ev.note && !r.ev.snapshot && r.ev.note !== r.view.detail ? r.ev.note : "",
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -123,7 +123,6 @@ export function EventLog({ v2, feesUsd }: { v2: PortfolioV2Reading; feesUsd: num
           ? "Todavía no hay registros."
           : `${formatNumberAR(own, 0)} ${own === 1 ? "registro vigente" : "registros vigentes"}. Gastos de operaciones: US$ ${formatNumberAR(feesUsd, 2)}. Nada se borra: lo que está mal se anula y queda a la vista.`
       }
-      className="xl:col-span-8"
     >
       {rows.length > 0 && (
         <div className="macro-scroll mb-2 max-w-full overflow-x-auto">

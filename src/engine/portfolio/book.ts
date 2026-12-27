@@ -457,8 +457,10 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
     ...(input.cashLines ?? []).map((line) => cashHolding(line, liveFx)),
   ];
   const totalArs = open.reduce((s, h) => s + h.valueArs, 0);
+  // El peso es sobre lo que se tiene: un saldo negativo achica el total, pero no agranda cada activo.
+  const ownedArs = open.reduce((s, h) => s + Math.max(0, h.valueArs), 0);
   const holdings = open
-    .map((h) => ({ ...h, weightPct: totalArs > 0 ? (h.valueArs / totalArs) * 100 : 0 }))
+    .map((h) => ({ ...h, weightPct: ownedArs > 0 ? (Math.max(0, h.valueArs) / ownedArs) * 100 : 0 }))
     .sort((a, b) => b.valueArs - a.valueArs);
   const byKey = new Map(holdings.map((h) => [h.key, h]));
 
@@ -532,13 +534,14 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
     results,
     moves: [...bondMoves(input, corporates, mep, ccl), ...assetLedger.moves].sort((a, b) => a.date.localeCompare(b.date)),
     totalArs,
+    ownedArs,
     totalUsd: mep !== null ? totalArs / mep : null,
     cashArs: sum(cash, (h) => (h.currency === "ARS" ? h.valueArs : 0)),
     cashUsd: sum(cash, (h) => (h.currency === "USD" ? (h.valueUsd ?? 0) : 0)),
     dayPnlArs,
     dayPnlUsd: mep !== null ? sum(holdings, (h) => h.dayPnlUsd ?? 0) : null,
     dayPct: movedArs - dayPnlArs > 0 ? (dayPnlArs / (movedArs - dayPnlArs)) * 100 : null,
-    dayCoveragePct: totalArs > 0 ? (movedArs / totalArs) * 100 : 0,
+    dayCoveragePct: ownedArs > 0 ? (sum(moved, (h) => Math.max(0, h.valueArs)) / ownedArs) * 100 : 0,
     investedArs,
     investedUsd,
     totalPnlArs,

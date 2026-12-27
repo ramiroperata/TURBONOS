@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { buildPortfolioBook } from "@/engine/portfolio/book";
-import { cashLinesOf, deriveSystemEvents, valuePortfolio } from "@/engine/portfolio/portfolioState";
+import { cashLinesOf, deriveSystemEvents, knownTotalArs, valuePortfolio } from "@/engine/portfolio/portfolioState";
 import { computePortfolioReturns, type CashMode } from "@/engine/portfolio/returnSeries";
 import { buildReturnPanel } from "@/engine/portfolio/returnPanel";
+import { riskAdjusted } from "@/engine/portfolio/riskFree";
 import { buildUnifiedBook } from "@/engine/portfolio/unifiedLedger";
 import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
 import { isArgTradingDay } from "@/lib/calendarAR";
 import { instantsFrom, makeAssetInstrument, projectLegacy } from "@/lib/portfolio/eventAdapters";
 import type { PortfolioHistoryResponse } from "@/types/portfolio";
 import { newUuidV7, type BaseCurrency, type EventEnvelope, type PortfolioEvent } from "@/types/portfolioV2";
-import type { LiveFxSnapshot } from "@/types/turbonos";
+import type { LiveFxSnapshot, UstCurve } from "@/types/turbonos";
 
 const DATES = Array.from({ length: 90 }, (_, i) => new Date(Date.UTC(2026, 6, 1 + i)).toISOString().slice(0, 10)).filter(isArgTradingDay);
 const LAST = DATES.at(-1)!;
@@ -164,5 +165,34 @@ describe("Retorno de la cartera con su caja", () => {
     expect(real!.from).toBe(DATES[july]);
     expect(real!.to).toBe(DATES[august]);
     expect(real!.value).toBeCloseTo(ggal[august] / ggal[july] / 1.03 - 1, 10);
+  });
+
+  it("la caja negativa achica el total, pero no agranda el peso de los activos", () => {
+    const { book, snapshot } = run([trade("BUY", 5, 1000)], "ARS");
+    expect(book.totalArs).toBeLessThan(book.ownedArs);
+    expect(book.holdings.find((h) => h.symbol === "GGAL")!.weightPct).toBeCloseTo(100, 10);
+    expect(book.holdings.find((h) => h.holdingClass === "cash")!.weightPct).toBe(0);
+    expect(knownTotalArs(snapshot, book)).toBe(book.totalArs);
+  });
+
+  it("sin el precio de ningún activo no hay total, aunque la caja se sepa", () => {
+    const { book, snapshot } = run([deposit(5, 2000 * ggal[5]), trade("BUY", 5, 1000)], "ARS");
+    const unpriced = { ...book, holdings: book.holdings.map((h) => (h.holdingClass === "cash" ? h : { ...h, price: null, valueArs: 0 })) };
+    expect(knownTotalArs(snapshot, unpriced)).toBeNull();
+    expect(knownTotalArs({ ...snapshot, nav: null }, book)).toBeNull();
+  });
+
+  it("cada base usa su tasa sin riesgo, y sin esa tasa no hay ratios", () => {
+    const { daily } = run([deposit(5, 1000 * ggal[5]), trade("BUY", 5, 1000)], "ARS").returns;
+    const ust: UstCurve = { points: [{ years: 0.25, label: "3M", yieldPct: 4 }], source: "US_TREASURY_OFFICIAL", asOfDate: "2026-09-25" };
+    expect(riskAdjusted("ARS", daily, panel, null).riskFree).toBe("TAMAR de cada rueda");
+    expect(riskAdjusted("MEP", daily, panel, ust).riskFree).toBe("Tesoro de EE.UU. a 3 meses, 4,00% al 25/09/2026");
+    expect(riskAdjusted("REAL_CER", daily, panel, null).riskFree).toBe("0% real");
+    expect(riskAdjusted("CCL", daily, panel, null).metrics).toBeNull();
+    const withoutTamar = buildReturnPanel({ ...history, rates: { ...history.rates, tamar: DATES.map(() => null) } });
+    expect(riskAdjusted("ARS", daily, withoutTamar, null).metrics).toBeNull();
+    // Menos de 60 ruedas: no alcanzan para un ratio.
+    expect(daily.length).toBeLessThan(60);
+    expect(riskAdjusted("REAL_CER", daily, panel, null).metrics!.sampleStatus).toBe("insufficient");
   });
 });

@@ -53,6 +53,8 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
   );
 }
 
+const SAVE_FAILED = "No se pudo guardar en este navegador: arriba dice por qué. No se registró nada.";
+
 /** Carga a mano de una compra, una venta o un cobro, de cualquier tipo de activo. */
 export function TradeForm({
   catalog,
@@ -133,13 +135,14 @@ export function TradeForm({
     return null;
   };
 
-  const submit = () => {
+  const submit = async () => {
     const error = problem();
     if (error || !validDate || !mep || (isCclBond && !ccl)) {
       setMessage({ tone: "error", text: error ?? "Revisá los datos." });
       return;
     }
     const fee = Math.max(0, feePct ?? 0);
+    let saved: boolean;
     if (isBond) {
       const trade: PortfolioTrade = {
         id: newId(`${ticker}-${side}`),
@@ -154,10 +157,10 @@ export function TradeForm({
         ...(isCclBond && ccl ? { fxCclAtTrade: ccl } : {}),
         settlementTerm: term,
       };
-      void store.updateLegacy((c) => ({ ...c, trades: [...c.trades, trade] }));
+      saved = await store.updateLegacy((c) => ({ ...c, trades: [...c.trades, trade] }));
     } else {
       const base = { id: newId(cleanSymbol.slice(0, 24)), date: validDate, assetClass, symbol: cleanSymbol, currency };
-      void store.updateAssets((current) =>
+      saved = await store.updateAssets((current) =>
         isIncome
           ? {
               ...current,
@@ -180,6 +183,10 @@ export function TradeForm({
             }
       );
     }
+    if (!saved) {
+      setMessage({ tone: "error", text: SAVE_FAILED });
+      return;
+    }
     const name = isBond ? ticker : cleanSymbol;
     setMessage({
       tone: "ok",
@@ -192,7 +199,7 @@ export function TradeForm({
     setQuantity(undefined);
   };
 
-  const addUndated = () => {
+  const addUndated = async () => {
     if (!(quantity && quantity > 0)) {
       setMessage({ tone: "error", text: "Falta la cantidad." });
       return;
@@ -204,7 +211,10 @@ export function TradeForm({
       nominalVN: Math.round(quantity),
       ...(price && price > 0 ? { avgCostPrice: price } : {}),
     };
-    void store.updateLegacy((c) => ({ ...c, positions: [...c.positions, position] }));
+    if (!(await store.updateLegacy((c) => ({ ...c, positions: [...c.positions, position] })))) {
+      setMessage({ tone: "error", text: SAVE_FAILED });
+      return;
+    }
     setMessage({ tone: "ok", text: `${ticker} sumado sin fecha de compra.` });
     setPrice(undefined);
     setQuantity(undefined);
@@ -219,7 +229,7 @@ export function TradeForm({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          submit();
+          void submit();
         }}
       >
         <div className="flex flex-wrap gap-2">
