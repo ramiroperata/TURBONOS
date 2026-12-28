@@ -11,6 +11,7 @@ import { parseBenchmarks, readRawBenchmarks, saveBenchmarks } from "@/lib/portfo
 import { useMepHistory } from "@/lib/portfolio/useMepHistory";
 import type { PortfolioStorageErrorKind } from "@/lib/portfolio/repository";
 import { clearStorageWriteError, getLastStorageWriteError, subscribeStorage } from "@/lib/storage";
+import { isPositionOf } from "@/engine/portfolio/book";
 import type { AssetPosition, Benchmark, BookHolding, FeedKey } from "@/types/portfolio";
 import type {
   BondCatalogItem,
@@ -198,8 +199,12 @@ export function PortfolioView({
       openTab("operaciones");
       return;
     }
-    const without = <T extends { id: string }>(list: T[]) => list.filter((p) => p.id !== h.positionId);
-    void store.updateLegacy((c) => ({ ...c, positions: without(c.positions), assets: { ...c.assets, positions: without(c.assets.positions) } }));
+    // La fila junta el mismo bono de varias cuentas: se quita entero.
+    void store.updateLegacy((c) => ({
+      ...c,
+      positions: c.positions.filter((p) => !isPositionOf(h, p)),
+      assets: { ...c.assets, positions: c.assets.positions.filter((p) => p.id !== h.positionId) },
+    }));
   };
 
   const tabProps: PortfolioTabProps = {
@@ -234,7 +239,8 @@ export function PortfolioView({
   const failedNames = market.history.status === "error" ? [] : failedKeys.map(nameOf);
   const missingNames = missingKeys.filter((k) => !failedKeys.includes(k) && book.holdings.some((h) => h.feedKey === k)).map(nameOf);
   const seriesIssue = [
-    failedNames.length > 0 ? `No se pudo bajar la historia de ${listNames(failedNames)}: se vuelve a pedir en media hora o al recargar.` : "",
+    failedNames.length > 0 ? `No se pudo bajar la historia de ${listNames(failedNames)}: se vuelve a pedir en unos minutos.` : "",
+    market.history.isPartial && failedNames.length === 0 ? "La historia llegó incompleta: pueden faltar precios, el dólar o el CER de algunos días. Se vuelve a pedir en unos minutos." : "",
     missingNames.length > 0 ? `Sin historia de precios: ${listNames(missingNames)}. ${missingNames.length === 1 ? "No entra" : "No entran"} en el rendimiento ni en el riesgo.` : "",
   ]
     .filter(Boolean)

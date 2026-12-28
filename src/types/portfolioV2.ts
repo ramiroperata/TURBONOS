@@ -334,7 +334,8 @@ export interface NegativeCashAccount {
 export interface DataQualityMeta {
   asOfDate: string;
   /** % del patrimonio con precio real de mercado (no stale crítico). */
-  coveragePct: number;
+  /** Parte del patrimonio con precio de estos días, con lo que no tiene precio a su costo. null: falta también el costo o el dólar. */
+  coveragePct: number | null;
   pricedCount: number;
   missingPriceIds: string[];
   staleIds: string[];
@@ -344,8 +345,10 @@ export interface DataQualityMeta {
   priceReturnOnlyIds: string[];
   negativeCashAccounts: NegativeCashAccount[];
   excludedByReason: Record<string, string[]>;
-  /** Diferencia absoluta entre NAV y suma de componentes; invariante < 0,01. */
-  reconciliationDiff: number;
+  /** Diferencia entre el patrimonio de los dos libros; invariante < 0,01. null: no se pudo comparar. */
+  reconciliationDiff: number | null;
+  /** Activos cuyo resultado no explica la plata que entró y salió por ellos. */
+  resultGaps: Array<{ symbol: string; diffArs: number }>;
 }
 
 export interface CashBucketBalance {

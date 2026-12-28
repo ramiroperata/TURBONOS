@@ -2,6 +2,7 @@
  * La cartera entera en una sola lista: junta el libro de bonos y ONs con el de acciones, CEDEARs,
  * fondos y efectivo. Todas las solapas de Cartera leen de acá.
  */
+import type { CashResult } from "@/engine/portfolio/cashResult";
 import { buildAssetLedger, type AssetLot } from "@/engine/portfolio/assetLedger";
 import { convertCurrency } from "@/engine/portfolio/unifiedLedger";
 import { atPutHorizon } from "@/engine/putHorizon";
@@ -47,6 +48,10 @@ export const bondKey = (ticker: string, species: CalculatorSpecies, isCorporate:
 
 /** Resultado del día de un valor que cambió `pct`, medido en la moneda que cambió `fxPct`. */
 const dayPnl = (value: number, pct: number) => (pct > -100 ? value - value / (1 + pct / 100) : 0);
+
+/** Si una tenencia sin fecha es parte de la fila de ese bono: la fila junta las de todas las cuentas. */
+export const isPositionOf = (h: Pick<BookHolding, "symbol" | "species">, p: { ticker: string; species: CalculatorSpecies }) =>
+  p.ticker === h.symbol && p.species === h.species;
 
 /** Con qué ticker cotiza un bono en la especie pedida. */
 export function speciesTicker(v: BondValuation, species: CalculatorSpecies): string {
@@ -125,6 +130,8 @@ export interface BookInput {
   adjustments?: readonly PriceAdjustment[];
   /** Caja, cauciones y cobros pendientes del libro de caja. Si viene, reemplaza al efectivo de `assets`. */
   cashLines?: readonly CashLine[];
+  /** Gastos, impuestos e intereses que no son de ningún activo. Sin él, el resultado es solo el de los activos. */
+  cashResult?: CashResult;
   liveFx: LiveFxSnapshot;
   officialFx: number | null;
   dateISO: string;
@@ -218,12 +225,13 @@ function bondHoldings(input: BookInput): BookHolding[] {
         priceUnit: 100,
         price: h.pricePer100,
         priceSource: h.pricePer100 === null ? "missing" : "live",
+        ...(h.estimatedFrom ? { priceEstimatedFrom: h.estimatedFrom } : {}),
         priceDate: null,
         ...dayMove({
           valueArs: h.marketValueArs,
           valueUsd: h.marketValueUsd,
           currency: h.currency,
-          pct: h.pricePer100 === null ? null : (quotes[feedTicker]?.pctChange ?? null),
+          pct: h.pricePer100 === null || h.estimatedFrom ? null : (quotes[feedTicker]?.pctChange ?? null),
           fxPct: quoted === "ccl" ? liveFx.cclPctChange : liveFx.mepPctChange,
         }),
         valueArs: h.marketValueArs,
@@ -373,6 +381,27 @@ function assetHolding(lot: AssetLot, input: BookInput, mep: number | null): Book
   };
 }
 
+/** Lo que se tiene y no se puede pasar a pesos, porque no llegó el dólar. Su `valueArs` es 0. */
+export const missingArsByFx = (h: BookHolding): boolean => h.missingLiveFx === true && h.valueArs === 0 && h.quantity !== 0;
+
+/** Si hay con qué decir cuánto vale la cartera. Si no, un porcentaje sobre el total engaña. */
+export function isTotalKnown(book: Pick<PortfolioBook, "holdings">): boolean {
+  const assets = book.holdings.filter((h) => h.holdingClass !== "cash");
+  return !book.holdings.some(missingArsByFx) && (assets.length === 0 || assets.some((h) => h.price !== null));
+}
+
+/** Un activo abierto que no se puede valuar en una moneda no tiene resultado en ella, y su costo no va al divisor. */
+function onlyMeasured(r: AssetResult, h: BookHolding | undefined): AssetResult {
+  if (!h) return r;
+  const noArs = h.costArs !== null && h.pnlArs === null;
+  const noUsd = h.costUsd !== null && h.pnlUsd === null;
+  return {
+    ...r,
+    ...(noArs ? { investedArs: 0, unrealizedArs: 0, realizedArs: 0, incomeArs: 0, totalArs: 0 } : {}),
+    ...(noUsd ? { investedUsd: 0, unrealizedUsd: 0, realizedUsd: 0, incomeUsd: 0, totalUsd: 0 } : {}),
+  };
+}
+
 const withTotal = (r: Omit<AssetResult, "totalArs" | "totalUsd">): AssetResult => ({
   ...r,
   totalArs: r.unrealizedArs + r.realizedArs + r.incomeArs,
@@ -433,9 +462,12 @@ function bondMoves(input: BookInput, corporates: ReadonlySet<string>, mep: numbe
     });
   }
   for (const c of ledger.collectedCashflows) {
+    const key = bondKey(c.ticker, c.species, corporates.has(c.ticker));
+    // Sin fecha de compra no hay un rendimiento al que sumarle este cobro.
+    if (!open.has(key)) continue;
     moves.push({
       date: c.paymentDate ?? c.date,
-      key: bondKey(c.ticker, c.species, corporates.has(c.ticker)),
+      key,
       kind: "INCOME",
       quantity: 0,
       amountArs: c.amountArs,
@@ -518,7 +550,9 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
           incomeUsd: l.incomeUsd,
         });
       }),
-  ].filter((r) => (r.investedArs > 0 || r.investedUsd > 0 || r.totalArs !== 0 || r.totalUsd !== 0) && !unpriced.has(r.key));
+  ]
+    .map((r) => onlyMeasured(r, byKey.get(r.key)))
+    .filter((r) => (r.investedArs > 0 || r.investedUsd > 0 || r.totalArs !== 0 || r.totalUsd !== 0) && !unpriced.has(r.key));
 
   const sum = <T,>(rows: readonly T[], pick: (row: T) => number) => rows.reduce((s, row) => s + pick(row), 0);
   const cash = holdings.filter((h) => h.holdingClass === "cash" && (h.cashKind ?? "balance") === "balance");
@@ -527,8 +561,9 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
   const movedArs = sum(moved, (h) => h.valueArs);
   const investedArs = sum(results, (r) => r.investedArs);
   const investedUsd = sum(results, (r) => r.investedUsd);
-  const totalPnlArs = sum(results, (r) => r.totalArs);
-  const totalPnlUsd = sum(results, (r) => r.totalUsd);
+  const cashResult = input.cashResult ?? { ars: 0, usd: 0, missingFx: 0 };
+  const totalPnlArs = sum(results, (r) => r.totalArs) + cashResult.ars;
+  const totalPnlUsd = sum(results, (r) => r.totalUsd) + cashResult.usd;
 
   return {
     dateISO: input.dateISO,
@@ -547,6 +582,7 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
     dayCoveragePct: ownedArs > 0 ? (sum(moved, (h) => Math.max(0, h.valueArs)) / ownedArs) * 100 : 0,
     investedArs,
     investedUsd,
+    cashResult,
     totalPnlArs,
     totalPnlUsd,
     returnArsPct: investedArs > 0 ? (totalPnlArs / investedArs) * 100 : null,

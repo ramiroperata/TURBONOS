@@ -172,6 +172,8 @@ export interface PortfolioHistoryResponse {
   cer: Array<number | null>;
   /** TNA en %. */
   rates: Record<"plazoFijo" | "tamar", Array<number | null>>;
+  /** Alguna fuente no contestó: puede faltar un precio, el dólar o el CER de algunos días. */
+  isPartial?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -197,6 +199,8 @@ export interface BookHolding {
   price: number | null;
   /** `live`: cotización. `file`: del archivo importado o cargado a mano. `missing`: sin precio de mercado (no suma al total). */
   priceSource: "live" | "file" | "missing";
+  /** Bono en dólares cuya especie no cotiza: el precio se pasó desde esta otra con el MEP y el CCL. */
+  priceEstimatedFrom?: "ars" | "mep" | "ccl";
   /** Fecha del precio cuando no es una cotización. */
   priceDate: string | null;
   /** Variación de la rueda en la moneda del precio, en %. */
@@ -304,6 +308,8 @@ export interface PortfolioBook {
   dayCoveragePct: number;
   investedArs: number;
   investedUsd: number;
+  /** Gastos e impuestos sueltos, interés de cauciones y rentas del efectivo: van en el total, no en `results`. */
+  cashResult: { ars: number; usd: number; missingFx: number };
   totalPnlArs: number;
   totalPnlUsd: number;
   /** Sobre lo invertido. null si no hay ningún costo cargado. */

@@ -210,13 +210,14 @@ const UNDATED = "Cargada sin fecha de compra";
 
 export function bondPositionEvent(p: PortfolioPosition, ctx: AdapterContext): TransferInEvent {
   const instrument = makeBondInstrument(p.ticker, p.species, ctx.catalog);
+  const date = p.asOfISO ?? ctx.todayISO;
   const price = positive(p.avgCostPrice);
   const cost = price === null ? null : (p.nominalVN / 100) * price;
   return {
     ...envelope(ctx, "pos", p.id, {
-      tradeDate: ctx.todayISO,
+      tradeDate: date,
       settlementCurrency: instrument.quoteCurrency,
-      fxRefs: NO_FX(ctx.todayISO),
+      fxRefs: NO_FX(date),
       snapshot: true,
       note: p.notes ? `${UNDATED} | ${p.notes}` : UNDATED,
     }),
@@ -466,7 +467,7 @@ export function projectLegacy(events: readonly PortfolioEvent[]): LegacyPortfoli
       const { quantity, avgCost, refPrice, refPriceDate } = ev.coveredSnapshot;
       if (!traded.has(holdingKeyOf(ev.instrument))) continue;
       if (isBondKind(ev.instrument)) {
-        out.positions.push(defined({ id, ticker: tickerOf(ev.instrument), nominalVN: quantity, avgCostPrice: avgCost, species: ev.instrument.species ?? "ars", notes: noteOf(ev.note) }));
+        out.positions.push(defined({ id, ticker: tickerOf(ev.instrument), nominalVN: quantity, asOfISO: ev.tradeDate, avgCostPrice: avgCost, species: ev.instrument.species ?? "ars", notes: noteOf(ev.note) }));
       } else {
         out.assets.positions.push(
           defined({ id, assetClass: classOf(ev.instrument), symbol: ev.instrument.symbol, name: ev.instrument.name, currency: ccyOf(ev.instrument.quoteCurrency), quantity, asOfISO: ev.tradeDate, avgCost, costFxMep: positive(ev.fxRefs.mep) ?? undefined, refPrice, refPriceDate, source })
@@ -511,7 +512,7 @@ export function projectLegacy(events: readonly PortfolioEvent[]): LegacyPortfoli
       const cost = nativeCarry(ev);
       const avgCost = cost === null ? undefined : (cost / ev.quantity) * (isBond ? 100 : 1);
       if (isBond) {
-        out.positions.push(defined({ id, ticker: tickerOf(instrument), nominalVN: ev.quantity, avgCostPrice: avgCost, species: instrument.species ?? "ars", notes: noteOf(ev.note) }));
+        out.positions.push(defined({ id, ticker: tickerOf(instrument), nominalVN: ev.quantity, asOfISO: ev.tradeDate, avgCostPrice: avgCost, species: instrument.species ?? "ars", notes: noteOf(ev.note) }));
       } else {
         out.assets.positions.push(
           defined({ id: isPosition ? id : `${id}${PRICE_ONLY}`, assetClass: classOf(instrument), symbol: instrument.symbol, name: instrument.name, currency: ccyOf(instrument.quoteCurrency), quantity: ev.quantity, asOfISO: ev.tradeDate, avgCost, costFxMep: positive(ev.fxRefs.mep) ?? undefined, refPrice: ev.refPrice, refPriceDate: ev.refPriceDate, source })

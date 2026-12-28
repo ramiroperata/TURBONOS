@@ -14,6 +14,7 @@ import {
   type Concentration,
   type CrossTable,
 } from "@/engine/portfolio/allocation";
+import { isTotalKnown } from "@/engine/portfolio/book";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { allocationReference } from "@/lib/portfolio/allocationReference";
 import { ASSET_INFO_AS_OF, ASSET_INFO_NOTE, assetInfo, companyOf } from "@/lib/portfolio/assetInfo";
@@ -292,10 +293,11 @@ export function AllocationTab({
   const cross = useMemo(() => crossTable(rows, "sector", "moneda"), [rows]);
   const concentrated = useMemo(() => concentration(rows), [rows]);
 
-  if (rows.length === 0) {
+  const isKnown = isTotalKnown(book);
+  if (rows.length === 0 || !isKnown) {
     return (
       <Card id="pf-composicion" title="Composición" note="Cómo se reparte la cartera.">
-        <EmptyChart text={holdings.length === 0 ? "Todavía no hay tenencias cargadas." : "Ninguna tenencia tiene precio."} />
+        <EmptyChart text={holdings.length === 0 ? "Todavía no hay tenencias cargadas." : rows.length === 0 ? "Ninguna tenencia tiene precio." : "Falta el dólar para valuar toda la cartera: los porcentajes serían sobre una parte."} />
       </Card>
     );
   }

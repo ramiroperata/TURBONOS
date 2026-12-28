@@ -6,6 +6,7 @@ import { isValidIsoDate } from "@/lib/isoDate";
 import { HISTORY_MIN_DATE, MAX_HISTORY_KEYS, buildHistoryPayload, parseFeedKey } from "@/lib/portfolio/historyPayload";
 import { loadHistoryBundle } from "@/lib/portfolio/priceHistory";
 import { withRateLimit } from "@/lib/rateLimit";
+import type { PortfolioHistoryResponse } from "@/types/portfolio";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -27,7 +28,7 @@ async function handleGet(req: Request) {
   const from = fromParam ?? defaultFrom();
 
   const { histories, sessions, isPartial, ...series } = await loadHistoryBundle(served);
-  const payload = buildHistoryPayload({
+  const payload: PortfolioHistoryResponse = buildHistoryPayload({
     keys: served,
     fromISO: from < HISTORY_MIN_DATE ? HISTORY_MIN_DATE : from,
     histories,
@@ -44,6 +45,7 @@ async function handleGet(req: Request) {
   }
   payload.missing.push(...keys.slice(MAX_HISTORY_KEYS), ...parsed.flatMap(({ raw, key }) => (key === null ? [raw] : [])));
 
+  if (isPartial) payload.isPartial = true;
   // Con algo faltante, caché corta: una caída breve de una fuente no debe durar horas.
   const cacheControl = isPartial
     ? "public, s-maxage=60, stale-while-revalidate=120"
