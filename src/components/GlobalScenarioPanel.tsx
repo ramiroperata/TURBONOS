@@ -960,11 +960,11 @@ function GlobalScenarioPanelImpl({
               <div className="text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Largo Plazo (&gt;12m)
               </div>
-              <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-                <div>
+              <div className="mt-1.5 space-y-1.5">
+                <div className="grid grid-cols-[1fr_4.5rem] items-center gap-2">
                   <label
                     htmlFor="global-lt-inflation"
-                    className="block text-[0.625rem] text-[var(--ink-muted)]"
+                    className="text-[0.6875rem] text-[var(--ink-muted)]"
                   >
                     IPC %
                   </label>
@@ -990,13 +990,13 @@ function GlobalScenarioPanelImpl({
                           rem.longTerm.inflationMonthlyPct
                       ) > EPS
                     }
-                    className="px-1.5 py-1 text-center text-xs font-semibold"
+                    className="px-1.5 py-1 text-right text-xs font-semibold"
                   />
                 </div>
-                <div>
+                <div className="grid grid-cols-[1fr_4.5rem] items-center gap-2">
                   <label
                     htmlFor="global-lt-tamar"
-                    className="block text-[0.625rem] text-[var(--ink-muted)]"
+                    className="text-[0.6875rem] text-[var(--ink-muted)]"
                   >
                     TAMAR
                   </label>
@@ -1018,13 +1018,13 @@ function GlobalScenarioPanelImpl({
                         globalScenario.longTerm.tamarTNA - rem.longTerm.tamarTNA
                       ) > EPS
                     }
-                    className="px-1.5 py-1 text-center text-xs font-semibold"
+                    className="px-1.5 py-1 text-right text-xs font-semibold"
                   />
                 </div>
-                <div>
+                <div className="grid grid-cols-[1fr_4.5rem] items-center gap-2">
                   <label
                     htmlFor="global-lt-deval"
-                    className="block text-[0.625rem] text-[var(--ink-muted)]"
+                    className="text-[0.6875rem] text-[var(--ink-muted)]"
                   >
                     Deval %
                   </label>
@@ -1050,7 +1050,7 @@ function GlobalScenarioPanelImpl({
                           rem.longTerm.devalMonthlyPct
                       ) > EPS
                     }
-                    className="px-1.5 py-1 text-center text-xs font-semibold"
+                    className="px-1.5 py-1 text-right text-xs font-semibold"
                   />
                 </div>
               </div>

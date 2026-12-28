@@ -52,6 +52,7 @@ import {
 import { moveTab } from "@/lib/tabKeys";
 import { InfoTip } from "./InfoTip";
 import { NumericInput } from "./NumericInput";
+import { DataTableBox, DESKTOP_CELL, PHONE_CELL, PINNED_CELL } from "./dataTable";
 import { Overlay, OverlayClose } from "./Overlay";
 import { SyntheticsTradeDrawer } from "./SyntheticsTradeDrawer";
 import { SEGMENT_ON } from "./segmented";
@@ -308,6 +309,17 @@ export function SyntheticsView({
   const positiveCount = rows.filter((r) => (r.spreadBps ?? 0) > 0).length;
   // El primero al que se le puede medir una tasa: con pocos días, un peso mueve varios puntos.
   const frontFuture = curvePoints.find((p) => p.impliedTeaPct !== null) ?? curvePoints[0] ?? null;
+
+  const spreadTitle = (
+    <span className="inline-flex items-center gap-1">
+      Spread (bps)
+      <InfoTip label="Contra comprar directo">
+        Tasa neta del sintético menos la del bono directo, en TEA. Si el último bono directo vence más de {MAX_BENCHMARK_GAP_DAYS} días
+        antes, restar las tasas mezclaría plazos. En ese caso va la tasa que habría que conseguir al reinvertirlo, desde que vence hasta que
+        vence el sintético, para terminar con lo mismo.
+      </InfoTip>
+    </span>
+  );
 
   return (
     <div className="space-y-4">
@@ -910,7 +922,7 @@ export function SyntheticsView({
       {/* 4. Tabla principal de oportunidades */}
       <section
         aria-label="Tabla de oportunidades sintéticas"
-        className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden"
+        className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-clip"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3 text-xs sm:px-5">
           <div className="flex items-center gap-2">
@@ -932,29 +944,24 @@ export function SyntheticsView({
           </p>
         )}
 
-        <div className="overflow-x-auto">
+        <DataTableBox>
           <table className="w-full min-w-[61.25rem] border-collapse text-left text-xs lg:min-w-[55rem]">
             <thead>
               <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                <th className="py-2.5 pl-4 pr-2 sm:pl-5">Bono</th>
+                <th data-corner className="py-2.5 pl-4 pr-2 sm:pl-5 max-md:left-0">Bono</th>
+                <th className={`px-2 py-2.5 text-right ${PHONE_CELL}`}>Tasa neta (TEA)</th>
+                <th className={`px-2 py-2.5 text-right ${PHONE_CELL}`}>{spreadTitle}</th>
                 <th className="px-2 py-2.5 text-right">Vto</th>
                 <th className="px-2 py-2.5">Futuro DLR</th>
                 <th className="px-2 py-2.5 text-center">Descalce (días)</th>
                 <th className="px-2 py-2.5 text-right">Precio Bono</th>
                 <th className="px-2 py-2.5 text-right">Precio Futuro</th>
-                <th className="px-2 py-2.5 text-right">
+                <th className={`px-2 py-2.5 text-right ${DESKTOP_CELL}`}>
                   Tasa Sintética Neta (TEM / TEA)
                 </th>
                 <th className="px-2 py-2.5 text-right">Benchmark Directo</th>
-                <th className="py-2.5 pl-2 pr-4 text-right sm:pr-5">
-                  <span className="inline-flex items-center gap-1">
-                    Spread (bps)
-                    <InfoTip label="Contra comprar directo">
-                      Tasa neta del sintético menos la del bono directo, en TEA. Si el último bono directo vence más de {MAX_BENCHMARK_GAP_DAYS} días
-                      antes, restar las tasas mezclaría plazos. En ese caso va la tasa que habría que conseguir al reinvertirlo, desde que vence hasta que
-                      vence el sintético, para terminar con lo mismo.
-                    </InfoTip>
-                  </span>
+                <th className={`py-2.5 pl-2 pr-4 text-right sm:pr-5 ${DESKTOP_CELL}`}>
+                  {spreadTitle}
                 </th>
               </tr>
             </thead>
@@ -963,6 +970,26 @@ export function SyntheticsView({
                 const isPositive = (r.spreadBps ?? 0) > 0;
                 const hasMismatch = r.mismatchDays !== 0;
                 const rowKey = `${r.mode}:${r.bondTicker}`;
+                const spread =
+                  r.spreadBps !== null ? (
+                    <span
+                      className={`inline-flex items-center whitespace-nowrap rounded-md px-2 py-1 text-xs font-bold ${
+                        isPositive
+                          ? "bg-[var(--signal-pos)] text-[var(--signal-ink-on)] shadow-xs"
+                          : "bg-[var(--surface-muted)] text-[var(--ink-secondary)]"
+                      }`}
+                    >
+                      {r.spreadBps > 0 ? "+" : ""}
+                      {r.spreadBps} bps
+                    </span>
+                  ) : r.reinvestment ? (
+                    <>
+                      <div className="font-semibold text-[var(--ink-primary)]">{formatPct(r.reinvestment.temPct, 2)} TEM</div>
+                      <div className="text-[0.625rem] text-[var(--ink-muted)]">para empatar, desde {formatDateAR(r.reinvestment.fromISO)}</div>
+                    </>
+                  ) : (
+                    <span className="text-[var(--ink-muted)]">sin dato</span>
+                  );
 
                 return (
                   <tr
@@ -976,20 +1003,22 @@ export function SyntheticsView({
                         setSelectedRowKey(rowKey);
                       }
                     }}
-                    className={`cursor-pointer transition-colors focus:outline-none focus:bg-[var(--brand-soft)] ${
+                    className={`group cursor-pointer transition-colors focus:outline-none focus:bg-[var(--brand-soft)] ${
                       isPositive
                         ? "bg-[var(--signal-pos-soft)] hover:bg-[var(--surface-hover)] shadow-[inset_3px_0_0_var(--signal-pos)]"
                         : "bg-[var(--surface-panel)] hover:bg-[var(--surface-hover)]"
                     }`}
                   >
-                    <td className="py-3 pl-4 pr-2 sm:pl-5 font-sans">
+                    <td className={`py-3 pl-4 pr-2 sm:pl-5 font-sans ${PINNED_CELL}`}>
                       <div className="font-mono text-sm font-bold text-[var(--ink-primary)]">
                         {r.bondTicker}
                       </div>
-                      <div className="max-w-[11.25rem] truncate text-[0.625rem] text-[var(--ink-muted)]">
+                      <div className="max-w-[11.25rem] truncate max-md:max-w-28 text-[0.625rem] text-[var(--ink-muted)]">
                         {r.bondName}
                       </div>
                     </td>
+                    <td className={`px-2 py-3 text-right font-bold text-[var(--ink-primary)] ${PHONE_CELL}`}>{formatPct(r.teaNetPct, 2)}</td>
+                    <td className={`px-2 py-3 text-right ${PHONE_CELL}`}>{spread}</td>
 
                     <td className="px-2 py-3 text-right">
                       <div className="text-[var(--ink-primary)] font-medium">
@@ -1062,7 +1091,7 @@ export function SyntheticsView({
                       </div>
                     </td>
 
-                    <td className="px-2 py-3 text-right">
+                    <td className={`px-2 py-3 text-right ${DESKTOP_CELL}`}>
                       <div className="font-bold text-[var(--ink-primary)]">
                         {formatPct(r.temNetPct, 2)}{" "}
                         <span className="text-[var(--ink-muted)] font-normal">/</span>{" "}
@@ -1085,26 +1114,8 @@ export function SyntheticsView({
                       </div>
                     </td>
 
-                    <td className="py-3 pl-2 pr-4 text-right sm:pr-5">
-                      {r.spreadBps !== null ? (
-                        <span
-                          className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-bold ${
-                            isPositive
-                              ? "bg-[var(--signal-pos)] text-[var(--signal-ink-on)] shadow-xs"
-                              : "bg-[var(--surface-muted)] text-[var(--ink-secondary)]"
-                          }`}
-                        >
-                          {r.spreadBps > 0 ? "+" : ""}
-                          {r.spreadBps} bps
-                        </span>
-                      ) : r.reinvestment ? (
-                        <>
-                          <div className="font-semibold text-[var(--ink-primary)]">{formatPct(r.reinvestment.temPct, 2)} TEM</div>
-                          <div className="text-[0.625rem] text-[var(--ink-muted)]">para empatar, desde {formatDateAR(r.reinvestment.fromISO)}</div>
-                        </>
-                      ) : (
-                        <span className="text-[var(--ink-muted)]">sin dato</span>
-                      )}
+                    <td className={`py-3 pl-2 pr-4 text-right sm:pr-5 ${DESKTOP_CELL}`}>
+                      {spread}
                     </td>
                   </tr>
                 );
@@ -1124,7 +1135,7 @@ export function SyntheticsView({
               )}
             </tbody>
           </table>
-        </div>
+        </DataTableBox>
       </section>
 
       {/* Modal "Pegar desde Excel / Matriz" */}

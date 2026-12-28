@@ -226,26 +226,26 @@ function AlertRuleForm({
         <button
           type="button"
           onClick={() => applyQuick({ type: "PAIR_SPREAD_BPS", operator: "ABOVE", tickerA: "AL30", tickerB: "GD30" })}
-          className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-0.5 text-[0.66rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+          className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-0.5 text-[0.6875rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
         >
           Spread AL30 − GD30
         </button>
         <button
           type="button"
           onClick={() => applyQuick({ type: "MARKET_METRIC", marketMetric: "BRECHA_PCT", operator: "ABOVE" })}
-          className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-0.5 text-[0.66rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+          className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-0.5 text-[0.6875rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
         >
           Brecha MEP
         </button>
         <button
           type="button"
           onClick={() => applyQuick({ type: "BOND_METRIC", bondMetric: "TIR", operator: "ABOVE" })}
-          className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-0.5 text-[0.66rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+          className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-0.5 text-[0.6875rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
         >
           TIR de {draft.ticker || "un bono"}
         </button>
       </div>
-      <p className="text-[0.66rem] text-[var(--ink-muted)]">
+      <p className="text-[0.6875rem] text-[var(--ink-muted)]">
         Los accesos rápidos precargan el valor vivo como umbral: ajustalo antes de guardar.
       </p>
 
@@ -316,7 +316,7 @@ function AlertRuleForm({
                 {tickerOptions}
               </select>
             </div>
-            <p className="col-span-2 text-[0.66rem] text-[var(--ink-muted)]">Spread = TIR A − TIR B, en puntos básicos de TIR.</p>
+            <p className="col-span-2 text-[0.6875rem] text-[var(--ink-muted)]">Spread = TIR A − TIR B, en puntos básicos de TIR.</p>
           </>
         )}
 
@@ -645,7 +645,7 @@ export function AlertsDrawer({
                               <button
                                 type="button"
                                 onClick={() => toggleRule(r.id)}
-                                className="cursor-pointer rounded px-1.5 py-0.5 text-[0.66rem] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+                                className="cursor-pointer rounded px-1.5 py-0.5 text-[0.6875rem] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
                               >
                                 {r.enabled ? "Pausar" : "Activar"}
                               </button>
@@ -660,7 +660,7 @@ export function AlertsDrawer({
                             </span>
                           </div>
                           {ev?.pauseReason && (
-                            <p className="text-[0.66rem] text-[var(--signal-warn)]">{ev.pauseReason}</p>
+                            <p className="text-[0.6875rem] text-[var(--signal-warn)]">{ev.pauseReason}</p>
                           )}
                           <p className="text-[0.625rem] text-[var(--ink-muted)]">
                             Cooldown {formatNumberAR(r.cooldownMinutes, 0)} min
@@ -699,14 +699,14 @@ export function AlertsDrawer({
                       <li key={e.id} className={`px-3 py-2 ${e.read ? "" : "bg-[var(--brand-soft)]"}`}>
                         <div className="flex items-start justify-between gap-2">
                           <span className="text-xs font-semibold text-[var(--ink-primary)]">{e.ruleSummary}</span>
-                          <span className="shrink-0 font-mono text-[0.66rem] text-[var(--ink-muted)]">
+                          <span className="shrink-0 font-mono text-[0.6875rem] text-[var(--ink-muted)]">
                             {formatDateAR(e.triggeredAt.slice(0, 10))} {formatTimeAR(e.triggeredAt)}
                           </span>
                         </div>
                         <div className="font-mono text-[0.6875rem] tabular-nums text-[var(--ink-secondary)]">
                           Observado {fmtValue(e.observedValue, e.unit)} · umbral {fmtValue(e.threshold, e.unit)}
                         </div>
-                        {e.qualityNote && <p className="text-[0.66rem] text-[var(--signal-warn)]">{e.qualityNote}</p>}
+                        {e.qualityNote && <p className="text-[0.6875rem] text-[var(--signal-warn)]">{e.qualityNote}</p>}
                       </li>
                     ))}
                   </ul>

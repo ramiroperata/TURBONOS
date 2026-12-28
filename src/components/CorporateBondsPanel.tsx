@@ -53,8 +53,8 @@ const DEBT_VIEWS: ReadonlyArray<{ view: CorporateView; label: string }> = [
 
 /** Columnas de cada vista, además de la ON (primera) y lo operado (última). */
 const VIEW_COLUMNS: Record<TableView, readonly ColumnKey[]> = {
-  price: ["maturity", "yield", "price", "technicalValue", "parity", "currentYield", "duration", "worst", "spread", "coupon"],
-  purchase: ["maturity", "yield", "price", "worst", "buyMep", "buyCable", "duration", "coupon"],
+  price: ["yield", "maturity", "price", "technicalValue", "parity", "currentYield", "duration", "worst", "spread", "coupon"],
+  purchase: ["yield", "maturity", "price", "worst", "buyMep", "buyCable", "duration", "coupon"],
   issuer: ["yield", ...CORPORATE_CREDIT_KEYS, "spread", "maturity"],
 };
 

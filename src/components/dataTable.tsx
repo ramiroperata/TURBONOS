@@ -4,9 +4,18 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { ariaSort } from "./equity/paperTable";
 
 /**
+ * En el celular, la primera columna queda fija y la tasa va al lado, para verla sin desplazar. La celda de la tasa
+ * se dibuja dos veces: `PHONE_CELL` es la que va al lado del bono y `DESKTOP_CELL` la de su lugar de siempre.
+ */
+export const PHONE_CELL = "md:hidden";
+export const DESKTOP_CELL = "max-md:hidden";
+/** Celda fija de la primera columna. La fila lleva `group`; el título, `pinned` en `SortTh` o `data-corner` y `max-md:left-0`. */
+export const PINNED_CELL = "max-md:sticky max-md:left-0 max-md:z-10 max-md:bg-[var(--surface-panel)] max-md:group-hover:bg-[var(--surface-hover)]";
+
+/**
  * Recuadro de una tabla de bonos, con el encabezado siempre a la vista. Si la tabla entra a lo ancho, el
  * encabezado queda fijo debajo del de la app; si no entra, la tabla se desplaza adentro del recuadro en los dos
- * sentidos. Los estilos están en `.data-table` de `globals.css`. La tarjeta que lo contiene lleva `overflow-clip`
+ * sentidos y el borde derecho se desvanece mientras queden columnas por ver. Los estilos están en `.data-table` de `globals.css`. La tarjeta que lo contiene lleva `overflow-clip`
  * y no `overflow-hidden`, que dejaría el encabezado quieto.
  */
 export function DataTableBox({ className = "", children }: { className?: string; children: ReactNode }) {
@@ -16,12 +25,18 @@ export function DataTableBox({ className = "", children }: { className?: string;
     const table = el?.querySelector("table");
     if (!el || !table) return;
     const measure = () => {
-      el.dataset.fit = table.offsetWidth > el.clientWidth + 1 ? "scroll" : "whole";
+      const hidden = table.offsetWidth - el.clientWidth;
+      el.dataset.fit = hidden > 1 ? "scroll" : "whole";
+      el.dataset.more = String(hidden - el.scrollLeft > 1);
     };
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     observer.observe(table);
-    return () => observer.disconnect();
+    el.addEventListener("scroll", measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", measure);
+    };
   }, []);
   return (
     <div ref={box} className={`data-table ${className}`}>
@@ -42,6 +57,7 @@ export function SortTh<K extends string>({
   onSort,
   ascendingFirst = false,
   align = "right",
+  pinned = false,
   className = "px-1.5 py-2",
   title,
   children,
@@ -51,6 +67,8 @@ export function SortTh<K extends string>({
   onSort: (next: ColumnSort<K>) => void;
   ascendingFirst?: boolean;
   align?: "left" | "right";
+  /** Primera columna, que en el celular queda fija. */
+  pinned?: boolean;
   className?: string;
   title?: string;
   children: ReactNode;
@@ -58,7 +76,12 @@ export function SortTh<K extends string>({
   const isActive = sort?.key === column;
   const desc = sort?.desc ?? false;
   return (
-    <th aria-sort={ariaSort(isActive, desc)} title={title} className={`${className} ${align === "right" ? "text-right" : "text-left"}`}>
+    <th
+      aria-sort={ariaSort(isActive, desc)}
+      title={title}
+      data-corner={pinned || undefined}
+      className={`${className} ${pinned ? "max-md:left-0" : ""} ${align === "right" ? "text-right" : "text-left"}`}
+    >
       <button
         type="button"
         onClick={() => onSort({ key: column, desc: isActive ? !desc : !ascendingFirst })}

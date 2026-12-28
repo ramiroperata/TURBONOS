@@ -37,7 +37,7 @@ import {
   formatPct,
 } from "@/lib/format";
 import { BondTypeBadge } from "./Badges";
-import { DataTableBox, PriceFlash } from "./dataTable";
+import { DataTableBox, DESKTOP_CELL, PHONE_CELL, PINNED_CELL, PriceFlash } from "./dataTable";
 import { ariaSort } from "./equity/paperTable";
 import { CouponCutBadge } from "./CouponCut";
 import { QuoteQualityBadge, isDimmedQuote } from "./QuoteQualityBadge";
@@ -160,6 +160,20 @@ const ValuationRow = memo(function ValuationRow({
       ? "shadow-[inset_3px_0_0_var(--signal-neg)]"
       : "";
 
+  const yieldCell = (className: string) => (
+    <td className={`px-2 py-2.5 text-right font-mono tabular-nums ${className}`}>
+      <div className={`text-xs font-bold ${isWeakPrice ? "text-[var(--ink-secondary)]" : "text-[var(--ink-primary)]"}`}>
+        <PriceFlash price={row.marketPrice} series={`${row.quoteTicker}-${nativeYield.label}`}>
+          {formatPct(nativeYield.value, 2)}
+        </PriceFlash>
+      </div>
+      <div className="text-[0.625rem] uppercase text-[var(--ink-muted)]">
+        {nativeYield.label}
+        {row.putHorizon ? " al put" : ""}
+      </div>
+    </td>
+  );
+
   return (
     <tr
       id={`bond-row-${row.bond.ticker}`}
@@ -205,8 +219,8 @@ const ValuationRow = memo(function ValuationRow({
       </td>
 
       {/* Bono + Badge compacto + indicador ajuste propio */}
-      <td className="py-2.5 pl-1 pr-2">
-        <div className="flex items-center gap-2">
+      <td className={`py-2.5 pl-1 pr-2 max-md:pl-2 ${PINNED_CELL}`}>
+        <div className="flex items-center gap-2 max-md:w-28 max-md:flex-wrap max-md:gap-1">
           <span className="font-mono text-[0.8125rem] font-bold tracking-tight text-[var(--ink-primary)]">
             {row.quoteTicker}
           </span>
@@ -242,10 +256,12 @@ const ValuationRow = memo(function ValuationRow({
             </span>
           )}
         </div>
-        <div className="mt-0.5 max-w-[13.125rem] truncate text-[0.6875rem] text-[var(--ink-muted)]">
+        <div className="mt-0.5 max-w-[13.125rem] truncate max-md:max-w-28 text-[0.6875rem] text-[var(--ink-muted)]">
           {row.bond.name}
         </div>
       </td>
+
+      {yieldCell(PHONE_CELL)}
 
       {/* Vencimiento */}
       <td className="px-2 py-2.5 text-right font-mono tabular-nums">
@@ -299,18 +315,7 @@ const ValuationRow = memo(function ValuationRow({
           : "—"}
       </td>
 
-      {/* TIR Nativa */}
-      <td className="px-2 py-2.5 text-right font-mono tabular-nums">
-        <div className={`text-xs font-bold ${isWeakPrice ? "text-[var(--ink-secondary)]" : "text-[var(--ink-primary)]"}`}>
-          <PriceFlash price={row.marketPrice} series={`${row.quoteTicker}-${nativeYield.label}`}>
-            {formatPct(nativeYield.value, 2)}
-          </PriceFlash>
-        </div>
-        <div className="text-[0.625rem] uppercase text-[var(--ink-muted)]">
-          {nativeYield.label}
-          {row.putHorizon ? " al put" : ""}
-        </div>
-      </td>
+      {yieldCell(DESKTOP_CELL)}
 
       {/* Valor Presente */}
       <td className="px-2.5 py-2.5 text-right font-mono text-xs font-semibold tabular-nums text-[var(--ink-primary)]">
@@ -583,6 +588,18 @@ function ValuationTableImpl({
       : screenerSide === "mid"
         ? "upsidePct"
         : "longEdgePct";
+
+  const yieldHeader = (className: string) => (
+    <th className={`px-2 py-2.5 text-right ${className}`} aria-sort={sortState("nativeYield")}>
+      <button
+        type="button"
+        onClick={() => handleSort("nativeYield")}
+        className="inline-flex items-center gap-1 uppercase tracking-[0.08em] hover:text-[var(--ink-primary)] cursor-pointer"
+      >
+        TIR Nativa {renderSortIcon("nativeYield")}
+      </button>
+    </th>
+  );
 
   return (
     <section
@@ -921,7 +938,7 @@ function ValuationTableImpl({
                 <span className="sr-only">Favorito</span>
                 <Star className="mx-auto h-3 w-3 opacity-40" />
               </th>
-              <th className="py-2.5 pl-1 pr-2" aria-sort={sortState("ticker")}>
+              <th data-corner className="py-2.5 pl-1 pr-2 max-md:left-0 max-md:pl-2" aria-sort={sortState("ticker")}>
                 <button
                   type="button"
                   onClick={() => handleSort("ticker")}
@@ -930,6 +947,7 @@ function ValuationTableImpl({
                   Bono {renderSortIcon("ticker")}
                 </button>
               </th>
+              {yieldHeader(PHONE_CELL)}
               <th className="px-2 py-2.5 text-right" aria-sort={sortState("daysToMaturity")}>
                 <button
                   type="button"
@@ -957,15 +975,7 @@ function ValuationTableImpl({
                   MD {renderSortIcon("modifiedDuration")}
                 </button>
               </th>
-              <th className="px-2 py-2.5 text-right" aria-sort={sortState("nativeYield")}>
-                <button
-                  type="button"
-                  onClick={() => handleSort("nativeYield")}
-                  className="inline-flex items-center gap-1 uppercase tracking-[0.08em] hover:text-[var(--ink-primary)] cursor-pointer"
-                >
-                  TIR Nativa {renderSortIcon("nativeYield")}
-                </button>
-              </th>
+              {yieldHeader(DESKTOP_CELL)}
               <th className="px-2.5 py-2.5 text-right" aria-sort={sortState("presentValue")}>
                 <button
                   type="button"

@@ -61,7 +61,7 @@ export function PriceStatusBadge({ status, source, updatedAt, isRefreshing, onRe
   return (
     <div
       ref={root}
-      className="relative flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] py-1 pl-2 pr-1.5 text-xs"
+      className="relative flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] py-1 pl-2 pr-1.5 text-xs pointer-coarse:py-0"
     >
       <button
         ref={trigger}

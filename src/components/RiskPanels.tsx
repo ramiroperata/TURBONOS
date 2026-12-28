@@ -270,7 +270,7 @@ export function DistressedPanel({
                     id="btn-use-exit12-recovery"
                     type="button"
                     onClick={() => setRecoveryPct(Number(Math.min(90, Math.max(5, recoveryFromExit12)).toFixed(1)))}
-                    className="cursor-pointer rounded border border-[var(--border-hairline)] px-2 py-1 text-[0.66rem] font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
+                    className="cursor-pointer rounded border border-[var(--border-hairline)] px-2 py-1 text-[0.6875rem] font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
                   >
                     Usar canje ({formatNumberAR(recoveryFromExit12, 0)}%)
                   </button>
@@ -319,7 +319,7 @@ export function DistressedPanel({
               <div className="mt-1 text-xl font-bold text-[var(--ink-primary)]">
                 {formatPct(k.value, 1)}
               </div>
-              <div className="font-sans text-[0.66rem] text-[var(--ink-secondary)]">{k.sub}</div>
+              <div className="font-sans text-[0.6875rem] text-[var(--ink-secondary)]">{k.sub}</div>
             </div>
           ))}
         </div>
@@ -332,7 +332,7 @@ export function DistressedPanel({
               <span className="font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 PD acumulada por horizonte
               </span>
-              <div className="flex items-center gap-3 text-[0.66rem] text-[var(--ink-secondary)]">
+              <div className="flex items-center gap-3 text-[0.6875rem] text-[var(--ink-secondary)]">
                 <span className="inline-flex items-center gap-1">
                   <span className="h-2 w-2 rounded-full bg-[var(--brand-accent)]" />
                   Ley NY
