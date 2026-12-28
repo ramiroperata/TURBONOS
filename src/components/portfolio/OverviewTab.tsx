@@ -209,6 +209,10 @@ function bondYields(book: PortfolioBook, valuations: readonly BondValuation[]): 
 /** Los gastos sueltos, las cauciones y las rentas del efectivo también son resultado, aunque no haya ningún activo. */
 const hasCashResult = (book: PortfolioBook) => book.cashResult.ars !== 0 || book.cashResult.usd !== 0 || book.cashResult.missingFx > 0;
 
+/** Sin ningún costo ni resultado en esa moneda, un 0 no sería un dato. */
+const hasResultIn = (book: PortfolioBook, currency: Ccy) =>
+  currency === "ARS" ? book.investedArs > 0 || book.totalPnlArs !== 0 : book.investedUsd > 0 || book.totalPnlUsd !== 0;
+
 function ResultCard({ book, yields }: { book: PortfolioBook; yields: BondYield[] }) {
   const rows = [
     { label: "No realizado", ars: book.unrealizedArs, usd: book.unrealizedUsd },
@@ -219,6 +223,7 @@ function ResultCard({ book, yields }: { book: PortfolioBook; yields: BondYield[]
   ];
   const hasCost = book.investedArs > 0 || hasCashResult(book);
   const cell = (row: (typeof rows)[number], currency: Ccy) => {
+    if (!hasResultIn(book, currency)) return "sin dato";
     const value = currency === "ARS" ? row.ars : row.usd;
     return <span className={`whitespace-nowrap ${toneClass(value)} ${row.label === "Total" ? "font-semibold" : ""}`}>{money(value, currency, true)}</span>;
   };
@@ -633,8 +638,14 @@ export function OverviewTab({
               <>
                 {book.returnArsPct !== null && `${formatPct(book.returnArsPct, 1, true)} en pesos`}
                 <span className="block">
-                  {signed(book.totalPnlUsd, "USD")}
-                  {book.returnUsdPct !== null && `, ${formatPct(book.returnUsdPct, 1, true)}`} en dólares
+                  {hasResultIn(book, "USD") ? (
+                    <>
+                      {signed(book.totalPnlUsd, "USD")}
+                      {book.returnUsdPct !== null && `, ${formatPct(book.returnUsdPct, 1, true)}`} en dólares
+                    </>
+                  ) : (
+                    "sin dato en dólares"
+                  )}
                 </span>
                 {book.withoutCost.length > 0 && (
                   <span className="block" title={book.withoutCost.join(", ")}>
