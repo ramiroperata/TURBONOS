@@ -117,7 +117,7 @@ export function SplitNotice({ book, history }: Pick<PortfolioTabProps, "book" | 
 const MIX_GROUPS = [
   { label: "Bonos en dólares", color: "var(--data-series-2)" },
   { label: "Bonos en pesos", color: "var(--data-series-1)" },
-  { label: "ONs", color: "var(--data-bopreal)" },
+  { label: "ONs", color: "var(--data-series-6)" },
   { label: "Acciones", color: "var(--data-series-3)" },
   { label: "CEDEARs", color: "var(--data-series-4)" },
   { label: "Fondos y efectivo", color: "var(--data-series-5)" },

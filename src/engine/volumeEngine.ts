@@ -6,6 +6,7 @@ import type {
   VolumeAnalytics,
   VolumeFamilyBucket,
 } from "@/types/turbonos";
+import { ASSET_COLOR } from "./assetColors";
 
 interface FamilyMeta {
   key: string;
@@ -14,14 +15,14 @@ interface FamilyMeta {
 }
 
 const FAMILY_META: Record<string, FamilyMeta> = {
-  FIXED: { key: "FIXED", label: "Tasa fija", color: "#2563EB" },
-  DOLLAR_LINKED: { key: "DOLLAR_LINKED", label: "Dólar linked", color: "#7C3AED" },
-  BONARES: { key: "BONARES", label: "Bonares (sin AL30)", color: "#0284C7" },
-  CER: { key: "CER", label: "CER", color: "#B48400" },
-  TAMAR: { key: "TAMAR", label: "TAMAR", color: "#16A34A" },
-  GLOBALES: { key: "GLOBALES", label: "Globales", color: "#DB2777" },
-  DUAL: { key: "DUAL", label: "Duales", color: "#9A3412" },
-  BOPREAL: { key: "BOPREAL", label: "BOPREAL", color: "var(--data-bopreal)" },
+  FIXED: { key: "FIXED", label: "Tasa fija", color: ASSET_COLOR.fija },
+  CER: { key: "CER", label: "CER", color: ASSET_COLOR.cer },
+  TAMAR: { key: "TAMAR", label: "TAMAR", color: ASSET_COLOR.tamar },
+  DUAL: { key: "DUAL", label: "Duales", color: ASSET_COLOR.dual },
+  DOLLAR_LINKED: { key: "DOLLAR_LINKED", label: "Dólar linked", color: ASSET_COLOR.linked },
+  BONARES: { key: "BONARES", label: "Bonares (sin AL30)", color: ASSET_COLOR.leyArg },
+  GLOBALES: { key: "GLOBALES", label: "Globales", color: ASSET_COLOR.leyNy },
+  BOPREAL: { key: "BOPREAL", label: "BOPREAL", color: ASSET_COLOR.bopreal },
 };
 
 function getFamilyKey(bond: BondCatalogItem): string {
@@ -117,7 +118,7 @@ export function computeVolumeAnalytics(params: {
         bondRows.push({
           ticker: "AL30 (ARS+D+C)",
           familyLabel: "AL30 (dólar MEP/CCL)",
-          color: "#94A3B8",
+          color: "var(--ink-muted)",
           volumeArsM: volArsM,
           volumeUsdM: fxMep > 0 ? volArsM / fxMep : null,
           pctChange,

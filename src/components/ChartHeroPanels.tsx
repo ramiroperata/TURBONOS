@@ -64,13 +64,14 @@ import { emptyPricesText, type PriceStatus } from "@/lib/priceStatus";
 import { moveTab } from "@/lib/tabKeys";
 import { buildLinearAxis, computeNiceTicks } from "@/lib/axisTicks";
 import { placeLabels, type LabelSide } from "@/lib/labelPlacement";
+import { ASSET_COLOR } from "@/engine/assetColors";
 
 /* ------------------------------------------------------------------ */
 /* Tokens (Obsidiana Mesa)                                              */
 /* ------------------------------------------------------------------ */
 
-const NY_COLOR = "var(--ink-secondary)";
-const ARG_COLOR = "var(--signal-pos)";
+const NY_COLOR = ASSET_COLOR.leyNy;
+const ARG_COLOR = ASSET_COLOR.leyArg;
 const CHEAP_COLOR = "var(--signal-pos)";
 const RICH_COLOR = "var(--signal-neg)";
 const GRID_COLOR = "var(--border-hairline)";

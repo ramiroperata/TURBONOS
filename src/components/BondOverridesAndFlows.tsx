@@ -203,10 +203,10 @@ export function BondOverridesAndFlows({
                     : "border-[var(--border-strong)] bg-[var(--surface-subtle)]";
               const badgeTone =
                 leg.shortLabel === "CER"
-                  ? "bg-[var(--data-series-3)] text-[var(--signal-ink-on)]"
+                  ? "bg-[var(--asset-cer)] text-[var(--signal-ink-on)]"
                   : leg.shortLabel === "DL A3500"
-                    ? "bg-[var(--signal-warn)] text-[var(--signal-ink-on)]"
-                    : "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]";
+                    ? "bg-[var(--asset-linked)] text-[var(--signal-ink-on)]"
+                    : "bg-[var(--asset-tamar)] text-[var(--signal-ink-on)]";
 
               return (
                 <div

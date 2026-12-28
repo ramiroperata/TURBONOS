@@ -47,6 +47,14 @@ describe("guardia del tema Obsidiana en src/components", () => {
   });
 });
 
+it("los gráficos y los motores no fijan colores: van las variables de globals.css", () => {
+  const engineDir = path.resolve(import.meta.dirname, "../../engine");
+  const hits = [...listSourceFiles(COMPONENTS_DIR), ...listSourceFiles(engineDir)]
+    .filter((file) => !file.includes("__tests__") && /["'[_]#[0-9a-f]{6}(?![0-9a-z])/i.test(stripComments(readFileSync(file, "utf8"))))
+    .map((file) => path.basename(file));
+  expect(hits).toEqual([]);
+});
+
 /** Letras en px: no crecen con el tamaño general de la app, que se fija en `html` (globals.css). */
 const FIXED_TEXT: Array<{ label: string; pattern: RegExp }> = [
   { label: "text-[…px]", pattern: /(?<![\w-])text-\[[\d.]+px\]/g },

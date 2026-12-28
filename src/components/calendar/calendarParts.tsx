@@ -15,7 +15,7 @@ export const CATEGORY_STYLE: Readonly<Record<CalendarCategory, { icon: LucideIco
   PAGOS: { icon: Banknote, color: "var(--signal-pos)" },
   DERIVADOS: { icon: Hourglass, color: "var(--data-series-5)" },
   REGULACION: { icon: Scale, color: "var(--data-series-4)" },
-  INTERNACIONAL: { icon: Globe, color: "var(--data-bopreal)" },
+  INTERNACIONAL: { icon: Globe, color: "var(--data-series-6)" },
   CORPORATIVO: { icon: Building2, color: "var(--data-series-3)" },
 };
 
