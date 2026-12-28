@@ -487,6 +487,11 @@ export function subArgBusinessDays(isoDate: string, n: number): string {
   return addArgBusinessDays(isoDate, -n);
 }
 
+/** Último día hábil de un mes: ahí vencen los futuros de dólar. */
+export function getLastArgBusinessDayOfMonth(year: number, month1To12: number): string {
+  return subArgBusinessDays(new Date(Date.UTC(year, month1To12, 1)).toISOString().slice(0, 10), 1);
+}
+
 /**
  * Convención Following Business Day: si `isoDate` no es día hábil AR,
  * avanza día a día hasta el primer día hábil inmediato posterior.

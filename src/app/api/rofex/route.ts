@@ -7,6 +7,7 @@ import {
   buildClosingPricesUrl,
   parseClosingPrices,
   ROFEX_REVALIDATE_SEC,
+  spotOfSession,
   type MatbaRofexCurve,
 } from "@/lib/matbaRofex";
 import type { RofexApiResponse, RofexFutureQuote } from "@/types/turbonos";
@@ -27,10 +28,10 @@ function posOrNull(raw: unknown): number | null {
   return Number.isFinite(n) && n > 0 ? Math.round(n * 10000) / 10000 : null;
 }
 
-async function fetchSpotA3500(fallback: {
-  value: number;
-  date: string;
-}): Promise<{ value: number; date: string }> {
+type Spot = { value: number; date: string };
+
+/** Los últimos A3500, del más nuevo al más viejo. Si el BCRA no responde, solo el de respaldo. */
+async function fetchSpotsA3500(fallback: Spot): Promise<Spot[]> {
   try {
     const todayBA = getTodayBuenosAiresISO();
     const desde = format(subDays(new Date(`${todayBA}T12:00:00`), 20), "yyyy-MM-dd");
@@ -44,14 +45,14 @@ async function fetchSpotA3500(fallback: {
       signal: AbortSignal.timeout(6000),
     });
 
-    if (!res.ok) return fallback;
+    if (!res.ok) return [fallback];
     const json = (await res.json()) as {
       results?: Array<{
         detalle?: Array<{ fecha?: string; valor?: number | string | null }>;
       }>;
     };
     const detalle = json.results?.[0]?.detalle;
-    if (!Array.isArray(detalle) || detalle.length === 0) return fallback;
+    if (!Array.isArray(detalle) || detalle.length === 0) return [fallback];
 
     const valid = detalle
       .map((row) => ({
@@ -64,10 +65,10 @@ async function fetchSpotA3500(fallback: {
       )
       .sort((a, b) => b.date.localeCompare(a.date));
 
-    if (valid.length === 0) return fallback;
-    return { value: valid[0].value, date: valid[0].date };
+    if (valid.length === 0) return [fallback];
+    return valid;
   } catch {
-    return fallback;
+    return [fallback];
   }
 }
 
@@ -97,16 +98,19 @@ async function fetchMatbaRofexCurve(): Promise<MatbaRofexCurve | null> {
 
 async function handleGet() {
   const defaults = rofexDefaultsData as RofexDefaultsFile;
-  const [spotA3500, liveCurve] = await Promise.all([
-    fetchSpotA3500(defaults.spotA3500),
+  const [spots, liveCurve] = await Promise.all([
+    fetchSpotsA3500(defaults.spotA3500),
     fetchMatbaRofexCurve(),
   ]);
 
+  const futuresDate = liveCurve?.date ?? defaults._metadata.asOfDate;
   const payload: RofexApiResponse = {
     source: liveCurve ? "matbarofex" : "rofex_defaults",
     updatedAt: new Date().toISOString(),
-    spotA3500,
-    futuresDate: liveCurve?.date ?? defaults._metadata.asOfDate,
+    spotA3500: spots[0],
+    futuresDate,
+    // La curva de respaldo trae el A3500 de su propia rueda.
+    futuresSpot: (liveCurve && spotOfSession(spots, futuresDate)) ?? defaults.spotA3500,
     futures: liveCurve?.futures ?? defaults.futures,
   };
 

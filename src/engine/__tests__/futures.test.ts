@@ -1,0 +1,241 @@
+import { describe, expect, it } from "vitest";
+import { theoreticalFuture, roundTripCostPct } from "@/engine/futures/fairValue";
+import { buildFuturesCurve, futureAt, futurePriceFor, hasFutureBook, resolveFuture } from "@/engine/futures/curve";
+import { buildPass, buildPassMatrix } from "@/engine/futures/passes";
+import { ratesFromRatio } from "@/engine/futures/rateConversion";
+import { relationAt, relationByDays, relationStats, type ContractSeries } from "@/engine/futures/relations";
+import {
+  buildDollarLinkedBenchmarkCurve,
+  buildFixedBenchmarkCurve,
+  computeSyntheticDollarLinkedOpportunities,
+  computeSyntheticFixedOpportunities,
+} from "@/engine/syntheticsEngine";
+import { dollarLinkedFixingISO } from "@/engine/dcfEngine";
+import { getLastArgBusinessDayOfMonth, isoToDayNum } from "@/lib/calendarAR";
+import type { BondCatalogItem, MarketQuote, RofexFutureQuote } from "@/types/turbonos";
+
+const contract = (maturityDate: string, settlement: number, book: { bid?: number; ask?: number } = {}): RofexFutureQuote => ({
+  symbol: `DLR/${maturityDate.slice(0, 7)}`,
+  maturityDate,
+  bid: book.bid ?? null,
+  ask: book.ask ?? null,
+  last: settlement,
+  settlement,
+});
+
+/** [vencimiento, ajuste, tasa que publica A3] de la rueda del 30/9/2026, con el A3500 de ese día: 1517,5209. */
+const A3_SEPTEMBER = [
+  ["2026-10-30", 1546.5, 23.2339],
+  ["2026-11-30", 1575.5, 22.8612],
+  ["2026-12-30", 1604.5, 22.9896],
+  ["2027-01-29", 1633.5, 23.0543],
+  ["2027-02-26", 1661.5, 23.2419],
+  ["2027-03-31", 1695, 23.4549],
+  ["2027-04-30", 1725.5, 23.5962],
+  ["2027-05-31", 1760, 24.0008],
+  ["2027-06-30", 1792, 24.1827],
+  ["2027-07-30", 1822.5, 24.2095],
+  ["2027-08-31", 1862, 24.733],
+] as const;
+
+describe("curva de futuros", () => {
+  it("da la tasa implícita que publica A3, contrato por contrato", () => {
+    const curve = buildFuturesCurve({ futures: A3_SEPTEMBER.map(([date, price]) => contract(date, price)), spot: 1517.5209, priceDateISO: "2026-09-30" })!;
+    expect(curve.points).toHaveLength(A3_SEPTEMBER.length);
+    curve.points.forEach((p, i) => expect(p.impliedTnaPct, p.maturityDate).toBeCloseTo(A3_SEPTEMBER[i][2], 3));
+  });
+
+  it("cuenta los días desde la rueda del precio: ENE27 al 23/12 son 37 días y no los 32 de la liquidación", () => {
+    const [ene] = buildFuturesCurve({ futures: [contract("2027-01-29", 1665)], spot: 1629.2208, priceDateISO: "2026-12-23" })!.points;
+    expect(ene.days).toBe(37);
+    expect(ene.impliedTnaPct).toBeCloseTo(21.66, 2);
+  });
+
+  it("a menos de 10 días no anualiza, y el contrato igual queda como nodo", () => {
+    const curve = buildFuturesCurve({ futures: [contract("2026-12-30", 1630), contract("2027-01-29", 1665)], spot: 1629.2208, priceDateISO: "2026-12-23" })!;
+    expect(curve.points[0]).toMatchObject({ days: 7, impliedTnaPct: null, impliedTeaPct: null, impliedTemPct: null, monthlyForwardPassPct: null });
+    expect(curve.points[1].monthlyForwardPassPct).toBeCloseTo((Math.pow(1665 / 1630, 365 / 12 / 30) - 1) * 100, 10);
+    expect(ratesFromRatio(1.01, 9)).toBeNull();
+    expect(ratesFromRatio(0, 30)).toBeNull();
+  });
+
+  it("sin A3500 no hay curva, y un contrato vencido o sin precio no entra", () => {
+    expect(buildFuturesCurve({ futures: [contract("2027-01-29", 1665)], spot: null, priceDateISO: "2026-12-23" })).toBeNull();
+    const curve = buildFuturesCurve({ futures: [contract("2026-12-23", 1629), contract("2027-01-29", 0)], spot: 1629, priceDateISO: "2026-12-23" })!;
+    expect(curve.points).toEqual([]);
+    expect(resolveFuture({ curve, targetDateISO: "2027-01-10", matchMode: "interpolated", side: "buy", priceBasis: "mid" })).toBeNull();
+  });
+});
+
+describe("el dólar de los futuros a una fecha", () => {
+  const curve = buildFuturesCurve({ futures: [contract("2027-01-29", 1665), contract("2027-02-26", 1695)], spot: 1629, priceDateISO: "2026-12-23" })!;
+
+  it("pasa por el A3500 y por cada contrato, con un ritmo parejo en el medio", () => {
+    expect(futureAt(curve, "2026-12-23")!.price).toBe(1629);
+    expect(futureAt(curve, "2027-01-29")!.price).toBe(1665);
+    expect(futureAt(curve, "2027-02-12")!.price).toBeCloseTo(Math.sqrt(1665 * 1695), 8);
+    // El primer tramo sale del dólar de hoy: no se extiende la tasa del primer contrato.
+    expect(futureAt(curve, "2026-12-28")!.price).toBeCloseTo(1629 * Math.pow(1665 / 1629, 5 / 37), 8);
+  });
+
+  it("después del último contrato no inventa un precio", () => {
+    expect(futureAt(curve, "2027-02-27")).toBeNull();
+    for (const matchMode of ["nearest", "interpolated"] as const) {
+      expect(resolveFuture({ curve, targetDateISO: "2027-03-05", matchMode, side: "buy", priceBasis: "mid" })).toBeNull();
+    }
+  });
+
+  it("dice qué contratos lo forman", () => {
+    const at = (targetDateISO: string) => resolveFuture({ curve, targetDateISO, matchMode: "interpolated", side: "sell", priceBasis: "mid" })!;
+    expect(at("2027-01-12")).toMatchObject({ isInterpolated: true, label: "Interp. A3500–2027-01", mismatchDays: 17 });
+    expect(at("2027-02-10").label).toBe("Interp. 2027-01–2027-02");
+    expect(at("2027-01-29")).toMatchObject({ isInterpolated: false, price: 1665, mismatchDays: 0 });
+  });
+
+  it("en ejecutable vende al bid y compra al ask, y sin la punta no hay precio", () => {
+    const booked = contract("2027-01-29", 1665, { bid: 1664, ask: 1666.5 });
+    expect(futurePriceFor(booked, "sell", "executable")).toEqual({ price: 1664, field: "bid" });
+    expect(futurePriceFor(booked, "buy", "executable")).toEqual({ price: 1666.5, field: "ask" });
+    expect(futurePriceFor(booked, "buy", "mid")).toEqual({ price: 1665.25, field: "mid" });
+    const oneSided = contract("2027-01-29", 1665, { bid: 1664 });
+    expect(futurePriceFor(oneSided, "buy", "executable")).toBeNull();
+    expect(futurePriceFor(oneSided, "buy", "mid")).toEqual({ price: 1665, field: "settlement" });
+    // Si a uno de los dos contratos le falta la punta, el interpolado tampoco es ejecutable.
+    const mixed = buildFuturesCurve({ futures: [booked, contract("2027-02-26", 1695)], spot: 1629, priceDateISO: "2026-12-23" })!;
+    expect(futureAt(mixed, "2027-02-10", "buy", "executable")).toBeNull();
+    expect(hasFutureBook(mixed.points)).toBe(true);
+    expect(hasFutureBook(curve.points)).toBe(false);
+  });
+});
+
+describe("pases, teórico y costo", () => {
+  const points = buildFuturesCurve({
+    futures: [contract("2027-01-29", 1665, { bid: 1664, ask: 1666 }), contract("2027-02-26", 1695, { bid: 1693, ask: 1697 }), contract("2027-03-31", 1730.5)],
+    spot: 1629,
+    priceDateISO: "2026-12-23",
+  })!.points;
+
+  it("cada pata va a la punta que le toca", () => {
+    expect(buildPass(points[0], points[1], "buy", "executable")).toMatchObject({ days: 28, points: 1697 - 1664 });
+    expect(buildPass(points[0], points[1], "sell", "executable")!.points).toBe(1693 - 1666);
+    expect(buildPass(points[1], points[2], "buy", "executable")).toBeNull();
+    expect(buildPass(points[0], points[1])!.rates!.tnaPct).toBeCloseTo((1695 / 1665 - 1) * (365 / 28) * 100, 10);
+    expect(buildPass(points[1], points[0])).toBeNull();
+  });
+
+  it("los pases consecutivos encadenados dan el largo", () => {
+    const matrix = buildPassMatrix(points);
+    expect(matrix).toHaveLength(3);
+    const growth = (i: number) => Math.pow(1 + matrix[i].rates!.teaPct / 100, matrix[i].days / 365);
+    expect(growth(0) * growth(2)).toBeCloseTo(growth(1), 12);
+  });
+
+  it("la diferencia contra el teórico es la tasa en dólares cubierta", () => {
+    const fair = theoreticalFuture({ spot: 1629, days: 90, arsTeaPct: 30 });
+    expect(fair).toBeCloseTo(1629 * Math.pow(1.3, 90 / 365), 10);
+    expect(theoreticalFuture({ spot: 1629, days: 90, arsTeaPct: 30, usdTeaPct: 30 })).toBeCloseTo(1629, 10);
+  });
+
+  it("el costo suma puntas y comisiones, y sin puntas o a pocos días no hay", () => {
+    expect(roundTripCostPct({ spot: 1629.2208, days: 37, bid: 1664.5, ask: 1665, feesPct: 0.27 })).toBeCloseTo(2.97, 2);
+    expect(roundTripCostPct({ spot: 1629, days: 37, bid: null, ask: 1665, feesPct: 0 })).toBeNull();
+    expect(roundTripCostPct({ spot: 1629, days: 7, bid: 1664, ask: 1665, feesPct: 0 })).toBeNull();
+  });
+});
+
+describe("en un mercado sin arbitrajes los sintéticos no muestran ganancia", () => {
+  const PRICE_DATE = "2026-12-23";
+  const SETTLEMENT = "2026-12-28";
+  const SPOT = 1629;
+  const days = (fromISO: string, toISO: string) => isoToDayNum(toISO) - isoToDayNum(fromISO);
+  /** Una devaluación distinta cada mes, para que un error de fechas no se compense. */
+  const futures = Array.from({ length: 11 }, (_, i) => {
+    const maturityDate = getLastArgBusinessDayOfMonth(2027, i + 1);
+    return contract(maturityDate, SPOT * Math.exp((0.2 + 0.02 * i) * (days(PRICE_DATE, maturityDate) / 365)));
+  });
+  const curve = buildFuturesCurve({ futures, spot: SPOT, priceDateISO: PRICE_DATE })!;
+  const dollarAt = (iso: string) => futureAt(curve, iso)!.price;
+  /** Pesos hoy por cada peso de esa fecha: rinde lo que sube el dólar más 4% anual. */
+  const discount = (iso: string) => (dollarAt(SETTLEMENT) / dollarAt(iso)) * Math.exp(-0.04 * (days(SETTLEMENT, iso) / 365));
+
+  const MATURITIES = ["2027-01-15", "2027-01-29", "2027-03-31", "2027-05-10", "2027-06-30", "2027-08-31", "2027-11-30"];
+  const bond = (ticker: string, type: "FIXED" | "DOLLAR_LINKED", date: string): BondCatalogItem => ({
+    ticker,
+    name: ticker,
+    type,
+    currency: type === "FIXED" ? "ARS" : "USD_LINKED_ARS",
+    maturityDate: date,
+    priceUnit: 100,
+    cashflows: [type === "FIXED" ? { date, amount: 130 } : { date, usdAmount: 100 }],
+  });
+  const catalog = MATURITIES.flatMap((date) => [bond(`F${date}`, "FIXED", date), bond(`D${date}`, "DOLLAR_LINKED", date)]);
+  const quotes = Object.fromEntries(
+    catalog.map(({ ticker, type, maturityDate }) => {
+      const price = type === "FIXED" ? 130 * discount(maturityDate) : 100 * dollarAt(dollarLinkedFixingISO(maturityDate)) * discount(maturityDate);
+      return [ticker, { ticker, bid: price, ask: price, last: price, mid: price } as MarketQuote];
+    })
+  );
+  const common = { catalog, quotes, curve, spotA3500: SPOT, settlementDateISO: SETTLEMENT, priceBasis: "mid", commissionBps: 0, matchMode: "interpolated" } as const;
+
+  it("dólar linked con futuro vendido rinde lo mismo que la letra", () => {
+    const rows = computeSyntheticFixedOpportunities({ ...common, fixedBenchmark: buildFixedBenchmarkCurve(common) });
+    expect(rows).toHaveLength(MATURITIES.length);
+    for (const r of rows) {
+      expect(r.teaGrossPct, r.bondTicker).toBeCloseTo(r.benchmarkTeaPct!, 6);
+      expect(r.spreadBps, r.bondTicker).toBeCloseTo(0, 8);
+    }
+  });
+
+  it("la letra con futuro comprado rinde lo mismo que el dólar linked, y es la tasa en dólares del mercado", () => {
+    const rows = computeSyntheticDollarLinkedOpportunities({ ...common, dlBenchmark: buildDollarLinkedBenchmarkCurve(common) });
+    expect(rows).toHaveLength(MATURITIES.length);
+    for (const r of rows) {
+      expect(r.teaGrossPct, r.bondTicker).toBeCloseTo((Math.exp(0.04) - 1) * 100, 6);
+      expect(r.spreadBps, r.bondTicker).toBeCloseTo(0, 8);
+    }
+  });
+
+  it("un bono que fija su dólar después del último futuro queda afuera", () => {
+    const late = bond("DLATE", "DOLLAR_LINKED", "2028-06-30");
+    const rows = computeSyntheticFixedOpportunities({ ...common, catalog: [late], quotes: { DLATE: { ticker: "DLATE", mid: 170000 } as MarketQuote }, fixedBenchmark: [] });
+    expect(rows).toEqual([]);
+  });
+
+  it("en ejecutable, sin puntas de futuros no hay resultado; con el futuro al ajuste, sí y lo dice", () => {
+    const executable = { ...common, priceBasis: "executable" as const, fixedBenchmark: [] };
+    expect(computeSyntheticFixedOpportunities(executable)).toEqual([]);
+    const rows = computeSyntheticFixedOpportunities({ ...executable, futurePriceBasis: "mid" });
+    expect(rows[0]).toMatchObject({ bondPriceField: "ask", futurePriceField: "settlement" });
+  });
+});
+
+describe("relaciones contra los contratos anteriores", () => {
+  const series = (symbol: string, maturityDate: string, settlements: Array<[string, number]>): ContractSeries => ({ symbol, maturityDate, settlements });
+
+  it("mide contra el oficial y contra el mes siguiente, a cada distancia del vencimiento", () => {
+    const jan = series("ENE", "2027-01-29", [["2026-12-22", 1664], ["2026-12-23", 1665], ["2027-01-22", 1670]]);
+    const feb = series("FEB", "2027-02-26", [["2026-12-23", 1695], ["2027-01-22", 1700]]);
+    const spot = new Map([["2026-12-23", 1629.2208], ["2027-01-22", 1665]]);
+    const official = relationByDays(jan, null, spot);
+    expect([...official.keys()]).toEqual([37]); // el 22/12 no tiene A3500 y a 7 días no se anualiza
+    expect(official.get(37)).toBeCloseTo(21.66, 2);
+    const pass = relationByDays(jan, feb, spot);
+    expect([...pass.keys()]).toEqual([37, 7]); // el pase dura 28 días aunque el primero esté por vencer
+    expect(pass.get(37)).toBeCloseTo((1695 / 1665 - 1) * (365 / 28) * 100, 10);
+  });
+
+  it("un feriado toma el último cierre de hasta 3 días antes; más lejos queda el hueco", () => {
+    const values = new Map([[34, 20]]);
+    expect(relationAt(values, 31)).toBe(20);
+    expect(relationAt(values, 30)).toBeNull();
+    expect(relationAt(values, 35)).toBeNull();
+  });
+
+  it("con pocos contratos no hay promedio ni bandas, y siempre dice cuántos hay", () => {
+    const sample = (n: number) => Array.from({ length: n }, (_, i) => new Map([[30, 20 + i]]));
+    expect(relationStats(sample(7), 30)).toEqual({ count: 7, range: null, deviation: null });
+    expect(relationStats(sample(8), 30)).toEqual({ count: 8, range: { min: 20, max: 27, average: 23.5 }, deviation: null });
+    expect(relationStats(sample(12), 30).deviation).toBeCloseTo(Math.sqrt(13), 10); // varianza muestral de 12 enteros seguidos
+    expect(relationStats(sample(12), 60)).toEqual({ count: 0, range: null, deviation: null });
+  });
+});

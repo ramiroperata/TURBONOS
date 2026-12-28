@@ -61,7 +61,7 @@ import { getMacroSeriesDef, type MacroSeriesId } from "@/data/macro/catalog";
 import { readCaucion } from "@/engine/macro/caucionQuote";
 import { assessFreshness } from "@/engine/macro/freshness";
 import type { MacroPoint } from "@/types/macro";
-import { mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
+import { futuresSpotOf, mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
 import { createDetailSelection } from "@/lib/detailSelection";
 import { onDemand } from "@/lib/onDemand";
 import { usePolledJson } from "@/lib/usePolledJson";
@@ -620,7 +620,7 @@ export function TurbonosApp({
 
   const {
     quoteQualityByTicker,
-    appliedRofex,
+    futuresCurve,
     marketImpliedCurves,
     marketBaseRem,
     activeBaseRem,
@@ -811,8 +811,7 @@ export function TurbonosApp({
         catalog,
         quotes,
         rem: effectiveRem,
-        rofexFutures: appliedRofex.futures,
-        spotA3500: appliedRofex.spotA3500 || effectiveRem.fxA3500Current,
+        futures: futuresCurve,
         valuationDateISO,
         priceMode: "mid",
         devalSource: source,
@@ -848,7 +847,7 @@ export function TurbonosApp({
       catalog,
       quotes,
       effectiveRem,
-      appliedRofex,
+      futuresCurve,
       valuationDateISO,
       quoteQualityByTicker,
       globalScenario,
@@ -2113,6 +2112,7 @@ export function TurbonosApp({
               todayISO={todayISO}
               futures={rofexData.futures}
               futuresDate={rofexData.futuresDate}
+              futuresSpot={futuresSpotOf(rofexData)}
               futuresOrigin={
                 rofexData.source === "matbarofex" ? "vivo" : rofexData === ROFEX_FALLBACK ? "cargando" : "respaldo"
               }

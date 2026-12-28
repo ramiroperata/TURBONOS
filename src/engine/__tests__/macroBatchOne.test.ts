@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildFuturesCurve } from "@/engine/futures/curve";
 import catalogFile from "@/data/bonds_catalog.json";
 import outstanding from "@/data/outstanding_usd.json";
 import remJson from "@/data/rem_defaults.json";
@@ -285,7 +286,10 @@ describe("carry ajustado por riesgo", () => {
     ceiling: series["banda-techo"],
     inflationFor: buildInflationPath({ published: series["inflacion-mensual"], market: null, rem: REM.monthly }),
   });
-  const input = { valuations, catalog: CATALOG, quotes, futures, dollar: series["dolar-oficial"], band, ust, settlementISO: "2026-12-23" };
+  const spot = series["dolar-oficial"].at(-1)![1];
+  /** Rueda del 22/12: los bonos se liquidan el 23 y el dólar llega ahí subiendo como el futuro de abril. */
+  const contracts = buildFuturesCurve({ futures, spot, priceDateISO: "2026-12-22" });
+  const input = { valuations, catalog: CATALOG, quotes, contracts, dollar: series["dolar-oficial"], band, ust, settlementISO: "2026-12-23" };
   const reading = buildRiskCarry(input)!;
   const row = (ticker: string) => reading.rows.find((r) => r.ticker === ticker)!;
 
@@ -314,14 +318,14 @@ describe("carry ajustado por riesgo", () => {
 
   it("la tasa cubierta descuenta el futuro del día en que vence", () => {
     // Vence el mismo día que el contrato de junio: rinde en dólares lo que gana la letra menos lo que sube el futuro.
-    const spot = series["dolar-oficial"].at(-1)![1];
+    const settlementDollar = spot * Math.pow(1769 / spot, 1 / 129);
     const bond = CATALOG.find((b) => b.ticker === "T30J7")!;
     const payoff = bond.cashflows.at(-1)!.amount!;
-    const expected = (Math.pow(payoff / ASKS.T30J7 / (1836 / spot), 365 / 189) - 1) * 100;
+    const expected = (Math.pow(payoff / ASKS.T30J7 / (1836 / settlementDollar), 365 / 189) - 1) * 100;
     expect(row("T30J7").coveredTeaPct).toBeCloseTo(expected, 6);
     // Con cupones en el medio, o sin puntas de venta, no hay tasa cubierta.
     expect(row("TY30P")).toMatchObject({ isPut: true, coveredTeaPct: null });
-    expect(buildRiskCarry({ ...input, futures: [] })!.rows.every((r) => r.coveredTeaPct === null)).toBe(true);
+    expect(buildRiskCarry({ ...input, contracts: buildFuturesCurve({ futures: [], spot, priceDateISO: "2026-12-22" }) })!.rows.every((r) => r.coveredTeaPct === null)).toBe(true);
   });
 
   it("sin tasa del Tesoro o sin volatilidad no hay carry por riesgo, y sin dólar no hay tabla", () => {

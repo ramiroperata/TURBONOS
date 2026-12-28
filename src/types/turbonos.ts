@@ -1585,25 +1585,6 @@ export interface RofexContractInput {
   price: number;
 }
 
-export interface RofexArbitrageRow {
-  symbol: string;
-  label: string;
-  expiryDate: string;
-  daysToExpiry: number;
-  futuresPrice: number;
-  directDevalPct: number;
-  impliedTnaPct: number;
-  impliedTeaPct: number;
-  impliedTemPct: number;
-  matchedArsTicker: string | null;
-  matchedArsTeaPct: number | null;
-  syntheticUsdTirPct: number | null;
-  matchedDlTicker: string | null;
-  matchedDlUsdTirPct: number | null;
-  arbitrageBps: number | null;
-  winner: "SYNTHETIC" | "DL" | "NEUTRAL";
-}
-
 export interface MarketExtraApiResponse {
   updatedAt: string;
   caucion: CaucionRates;
@@ -1869,6 +1850,8 @@ export interface RofexApiResponse {
   spotA3500: { value: number; date: string };
   /** Rueda de los ajustes (o fecha de carga de la curva de respaldo). */
   futuresDate: string;
+  /** El A3500 de esa rueda, o el último anterior. No es `spotA3500` cuando el BCRA ya publicó el de hoy. */
+  futuresSpot?: { value: number; date: string };
   futures: RofexFutureQuote[];
 }
 
@@ -1888,9 +1871,10 @@ export interface RofexCurvePoint extends RofexFutureQuote {
   days: number;
   midPrice: number;
   directDevalPct: number;
-  impliedTnaPct: number;
-  impliedTeaPct: number;
-  impliedTemPct: number;
+  /** Simple sobre 365 días. null a menos de 10 días del vencimiento, igual que las demás tasas. */
+  impliedTnaPct: number | null;
+  impliedTeaPct: number | null;
+  impliedTemPct: number | null;
   monthlyForwardPassPct: number | null;
   isOverridden: boolean;
 }
@@ -1928,6 +1912,10 @@ export interface SyntheticOpportunityRow {
   benchmarkTemPct: number | null;
   benchmarkDaysDiff: number | null;
   spreadBps: number | null;
+  /** Dólar linked: el día en que se fija el A3500 con el que paga. */
+  fxFixDate: string | null;
+  /** El dólar llevado con los futuros al día en que se liquida el bono. */
+  spotAtSettlement: number;
   hedgeNotionalUsdPer100VN: number;
   /** A3500 spot usado (para pasar a USD el resultado del Modo B). */
   spotA3500: number;
