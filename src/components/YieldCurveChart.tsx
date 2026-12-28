@@ -33,6 +33,7 @@ import { buildLinearAxis } from "@/lib/axisTicks";
 import { placeLabels, type LabelSide } from "@/lib/labelPlacement";
 import { ModelTransparencyStrip } from "./ModelTransparencyStrip";
 import { nelsonSiegelTransparency } from "@/engine/zeroCurve";
+import { ASSET_COLOR, lighter } from "@/engine/assetColors";
 
 interface ScatterDatum {
   ticker: string;
@@ -229,10 +230,10 @@ export function YieldCurveChart({
       }));
 
     scatterSeries.push(
-      { name: "Ley Argentina", color: "var(--data-series-1)", data: sovArg.filter((d) => d.series !== NEW_BONARS), showLabels: true },
-      { name: NEW_BONARS, color: "#0D9488", data: sovArg.filter((d) => d.series === NEW_BONARS), showLabels: true },
-      { name: "Ley Nueva York", color: "var(--data-series-2)", data: sovNy, showLabels: true },
-      { name: "BOPREAL", color: "#6D28D9", data: bops, showLabels: true }
+      { name: "Ley Argentina", color: ASSET_COLOR.leyArg, data: sovArg.filter((d) => d.series !== NEW_BONARS), showLabels: true },
+      { name: NEW_BONARS, color: "var(--data-series-1)", data: sovArg.filter((d) => d.series === NEW_BONARS), showLabels: true },
+      { name: "Ley Nueva York", color: ASSET_COLOR.leyNy, data: sovNy, showLabels: true },
+      { name: "BOPREAL", color: ASSET_COLOR.bopreal, data: bops, showLabels: true }
     );
 
     const convPt = (p: CurvePoint) =>
@@ -242,12 +243,12 @@ export function YieldCurveChart({
     lineSeries.push(
       {
         name: "Curva Ley ARG (AL/AE)",
-        color: "var(--data-series-1)",
+        color: ASSET_COLOR.leyArg,
         data: toLineData(analytics.sovereignArgCurve.points.map(convPt)),
       },
       {
         name: "Curva Ley NY",
-        color: "var(--data-series-2)",
+        color: ASSET_COLOR.leyNy,
         data: toLineData(analytics.sovereignNyCurve.points.map(convPt)),
       }
     );
@@ -292,8 +293,8 @@ export function YieldCurveChart({
       }));
 
     scatterSeries.push(
-      { name: "BOPREAL", color: "#6D28D9", data: bops, showLabels: true },
-      { name: "Tesoro Ley ARG", color: "var(--data-series-1)", data: argRef, showLabels: true }
+      { name: "BOPREAL", color: ASSET_COLOR.bopreal, data: bops, showLabels: true },
+      { name: "Tesoro Ley ARG", color: ASSET_COLOR.leyArg, data: argRef, showLabels: true }
     );
     const argLine = analytics.sovereignArgCurve.points
       .filter((p) => p.x <= 2.6)
@@ -304,7 +305,7 @@ export function YieldCurveChart({
       );
     lineSeries.push({
       name: "Curva Ley ARG",
-      color: "var(--data-series-1)",
+      color: ASSET_COLOR.leyArg,
       data: toLineData(argLine),
     });
   } else if (family === "FIXED") {
@@ -342,8 +343,8 @@ export function YieldCurveChart({
       }));
 
     scatterSeries.push(
-      { name: "LECAP", color: "var(--data-series-1)", data: lecaps, showLabels: true },
-      { name: "BONCAP", color: "#0284C7", data: boncaps, showLabels: true }
+      { name: "LECAP", color: ASSET_COLOR.fija, data: lecaps, showLabels: true },
+      { name: "BONCAP", color: lighter(ASSET_COLOR.fija), data: boncaps, showLabels: true }
     );
 
     const puttable = valid
@@ -359,14 +360,14 @@ export function YieldCurveChart({
         extra: putHorizonNote(v, arsYieldMetric) ?? undefined,
       }));
     if (puttable.length > 0) {
-      scatterSeries.push({ name: `${puttable.map((p) => p.ticker).join(", ")} al put`, color: "#DB2777", data: puttable, showLabels: true });
+      scatterSeries.push({ name: `${puttable.map((p) => p.ticker).join(", ")} al put`, color: "var(--data-series-4)", data: puttable, showLabels: true });
     }
 
     if (tamarSpotTNA !== undefined && tamarSpotTNA > 0) {
       const tamarTea = (Math.pow(1 + tamarSpotTNA / 100 / 12, 12) - 1) * 100;
       scatterSeries.push({
         name: `TAMAR (${arsLabel} eq.)`,
-        color: "#D97706",
+        color: ASSET_COLOR.tamar,
         data: [
           {
             ticker: "",
@@ -386,7 +387,7 @@ export function YieldCurveChart({
       const caucionTea = (Math.pow(1 + caucion1dTna / 100 / 365, 365) - 1) * 100;
       scatterSeries.push({
         name: `Caución 1d (${arsLabel} eq.)`,
-        color: "#7C3AED",
+        color: "var(--ink-primary)",
         data: [
           {
             ticker: "",
@@ -404,7 +405,7 @@ export function YieldCurveChart({
 
     lineSeries.push({
       name: "Curva ajustada",
-      color: "var(--data-series-1)",
+      color: ASSET_COLOR.fija,
       data: toLineData(
         analytics.fixedTemCurve.points.map((p) => ({ x: p.x, y: inArsUnit(unitToTea(p.y, "tem")) }))
       ),
@@ -434,8 +435,8 @@ export function YieldCurveChart({
       );
       spliceLegend = `Empalme largo: ${formatTamarPlusSpread(arsDiscountCurve.longEndSpreadBps ?? 200)} desde ${arsDiscountCurve.lastLiquidMarketTicker ?? `${formatNumberAR(tCut, 0)} d`}`;
       lineSeries.push(
-        { name: "Descuento ARS (líquido)", color: "var(--data-series-1)", data: toArsUnit(liquid), solid: true },
-        { name: "Descuento ARS (empalme)", color: "var(--data-series-1)", data: toArsUnit(extrapolated) }
+        { name: "Descuento ARS (líquido)", color: ASSET_COLOR.fija, data: toArsUnit(liquid), solid: true },
+        { name: "Descuento ARS (empalme)", color: ASSET_COLOR.fija, data: toArsUnit(extrapolated) }
       );
     }
   } else if (family === "CER") {
@@ -461,7 +462,7 @@ export function YieldCurveChart({
         }));
       scatterSeries.push({
         name: "Spread vs Tasa Fija",
-        color: "#0D9488",
+        color: ASSET_COLOR.cer,
         data: comp,
         showLabels: true,
       });
@@ -514,13 +515,13 @@ export function YieldCurveChart({
         }));
 
       scatterSeries.push(
-        { name: "LECER", color: "#DB2777", data: lecers, showLabels: true },
-        { name: "Boncer Zero", color: "#0D9488", data: zeros, showLabels: true },
-        { name: "Con cupón", color: "var(--data-series-2)", data: coupons, showLabels: true }
+        { name: "LECER", color: "var(--ink-muted)", data: lecers, showLabels: true },
+        { name: "Boncer Zero", color: ASSET_COLOR.cer, data: zeros, showLabels: true },
+        { name: "Con cupón", color: lighter(ASSET_COLOR.cer), data: coupons, showLabels: true }
       );
       lineSeries.push({
         name: "Curva CER",
-        color: "#0D9488",
+        color: ASSET_COLOR.cer,
         data: toLineData(analytics.cerRealCurve.points),
       });
     }
@@ -541,9 +542,9 @@ export function YieldCurveChart({
           extra: v.bond.spreadTNA ? `Margen de emisión ${formatPct(v.bond.spreadTNA * 100, 2)}` : undefined,
         }));
     scatterSeries.push(
-      { name: "TAMAR", color: "var(--ink-primary)", data: marginPoints(["TAMAR"], "TAMAR"), showLabels: true },
-      { name: "Dual CER/TAMAR", color: "#7C3AED", data: marginPoints(["DUAL_CER_TAMAR"], "Dual CER/TAMAR"), showLabels: true },
-      { name: "Dual TAMAR/DL", color: "var(--data-series-2)", data: marginPoints(["DUAL_TAMAR_DL"], "Dual TAMAR/DL"), showLabels: true }
+      { name: "TAMAR", color: ASSET_COLOR.tamar, data: marginPoints(["TAMAR"], "TAMAR"), showLabels: true },
+      { name: "Dual CER/TAMAR", color: ASSET_COLOR.dual, data: marginPoints(["DUAL_CER_TAMAR"], "Dual CER/TAMAR"), showLabels: true },
+      { name: "Dual TAMAR/DL", color: lighter(ASSET_COLOR.dual), data: marginPoints(["DUAL_TAMAR_DL"], "Dual TAMAR/DL"), showLabels: true }
     );
   } else if (family === "TAMAR") {
     xLabel = "Días al vencimiento";
@@ -575,12 +576,12 @@ export function YieldCurveChart({
       .filter((p): p is NonNullable<typeof p> => p !== null);
 
     scatterSeries.push(
-      { name: "TAMAR", color: "var(--ink-primary)", data: tamarPts, showLabels: true },
-      { name: "Tasa Fija (ref.)", color: "#0284C7", data: fixedRefPts }
+      { name: "TAMAR", color: ASSET_COLOR.tamar, data: tamarPts, showLabels: true },
+      { name: "Tasa Fija (ref.)", color: ASSET_COLOR.fija, data: fixedRefPts }
     );
     lineSeries.push({
       name: "Curva TAMAR",
-      color: "var(--ink-primary)",
+      color: ASSET_COLOR.tamar,
       data: teaCurveLine(analytics.tamarCurve.points),
     });
   } else if (family === "DUAL") {
@@ -607,12 +608,12 @@ export function YieldCurveChart({
         series: "Dual TAMAR/DL",
       }));
     scatterSeries.push(
-      { name: "CER / TAMAR", color: "#7C3AED", data: cerDuals, showLabels: true },
-      { name: "TAMAR / DL", color: "var(--data-series-2)", data: dlDuals, showLabels: true }
+      { name: "CER / TAMAR", color: ASSET_COLOR.dual, data: cerDuals, showLabels: true },
+      { name: "TAMAR / DL", color: lighter(ASSET_COLOR.dual), data: dlDuals, showLabels: true }
     );
     lineSeries.push({
       name: "Curva Dual",
-      color: "#7C3AED",
+      color: ASSET_COLOR.dual,
       data: teaCurveLine(analytics.dualCurve.points),
     });
   } else if (family === "DL") {
@@ -638,7 +639,7 @@ export function YieldCurveChart({
         }));
       scatterSeries.push({
         name: "Spread vs Tasa Fija",
-        color: "var(--data-series-2)",
+        color: ASSET_COLOR.linked,
         data: comp,
         showLabels: true,
       });
@@ -656,13 +657,13 @@ export function YieldCurveChart({
         }));
       scatterSeries.push({
         name: "Dólar Linked",
-        color: "var(--data-series-2)",
+        color: ASSET_COLOR.linked,
         data: dlPts,
         showLabels: true,
       });
       lineSeries.push({
         name: "Curva DL",
-        color: "var(--data-series-2)",
+        color: ASSET_COLOR.linked,
         data: toLineData(analytics.dlCurve.points),
       });
     }

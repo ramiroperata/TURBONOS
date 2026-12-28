@@ -148,21 +148,21 @@ const QUICK_SWITCH_PAIRS: Array<{ sell: string; buy: string; label: string }> = 
 function signalBadge(signal: "CER" | "DL" | "FIXED" | "NEUTRAL") {
   if (signal === "CER") {
     return (
-      <span className="rounded bg-[var(--data-series-3)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--signal-ink-on)]">
+      <span className="rounded bg-[var(--asset-cer)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--signal-ink-on)]">
         CER
       </span>
     );
   }
   if (signal === "DL") {
     return (
-      <span className="rounded bg-[var(--signal-warn)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--signal-ink-on)]">
+      <span className="rounded bg-[var(--asset-linked)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--signal-ink-on)]">
         DL
       </span>
     );
   }
   if (signal === "FIXED") {
     return (
-      <span className="rounded bg-[var(--brand-accent)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--brand-ink-on)]">
+      <span className="rounded bg-[var(--asset-fija)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--signal-ink-on)]">
         FIJA
       </span>
     );
@@ -488,7 +488,7 @@ export function StrategiesView({
               </span>
               <div className="flex items-center gap-3">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[var(--data-series-3)]/80" />
+                  <span className="h-2.5 w-2.5 rounded-xs bg-[var(--data-series-1)]/80" />
                   BEI implícita
                 </span>
                 <span className="inline-flex items-center gap-1.5">
@@ -565,7 +565,7 @@ export function StrategiesView({
                     />
                     <Bar
                       dataKey="beiMonthlyPct"
-                      fill="var(--data-series-3)"
+                      fill="var(--data-series-1)"
                       fillOpacity={0.78}
                       radius={[3, 3, 0, 0]}
                       maxBarSize={32}
@@ -692,7 +692,7 @@ export function StrategiesView({
               </span>
               <div className="flex items-center gap-3">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[var(--signal-warn)]/80" />
+                  <span className="h-2.5 w-2.5 rounded-xs bg-[var(--data-series-1)]/80" />
                   Deval. implícita
                 </span>
                 <span className="inline-flex items-center gap-1.5">
@@ -769,7 +769,7 @@ export function StrategiesView({
                     />
                     <Bar
                       dataKey="impliedDevalMonthlyPct"
-                      fill="var(--signal-warn)"
+                      fill="var(--data-series-1)"
                       fillOpacity={0.78}
                       radius={[3, 3, 0, 0]}
                       maxBarSize={36}
