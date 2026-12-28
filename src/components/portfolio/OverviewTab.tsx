@@ -12,6 +12,7 @@ import {
   type ExitRow,
   type VolumeShare,
 } from "@/engine/portfolio/liquidity";
+import { dayPctOf } from "@/engine/portfolio/book";
 import { knownTotalArs } from "@/engine/portfolio/portfolioState";
 import { atPutHorizon } from "@/engine/putHorizon";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
@@ -558,8 +559,7 @@ export function OverviewTab({
   const { fx, holdings } = book;
   const today = availability(holdings, moneyMarketFunds).find((b) => b.id === "today");
   const unpriced = holdings.filter((h) => h.price === null && !h.missingLiveFx).map((h) => h.symbol);
-  const movedUsd = holdings.filter((h) => h.dayPnlUsd !== null && h.valueUsd !== null).reduce((s, h) => s + (h.valueUsd ?? 0), 0);
-  const dayUsdPct = book.dayPnlUsd !== null && movedUsd - book.dayPnlUsd > 0 ? (book.dayPnlUsd / (movedUsd - book.dayPnlUsd)) * 100 : null;
+  const dayUsdPct = book.dayPnlUsd === null ? null : dayPctOf(holdings, "USD");
   const hasCost = book.returnArsPct !== null;
   const cashText = [
     book.cashArs > 0 ? money(book.cashArs, "ARS") : null,
@@ -609,6 +609,7 @@ export function OverviewTab({
                 <span className="block">
                   {book.dayPnlUsd === null ? "sin dato en dólares" : <>{signed(book.dayPnlUsd, "USD")}, {formatPct(dayUsdPct, 2, true)} en dólares</>}
                 </span>
+                {book.daySoldOut.length > 0 && <span className="block">Sin contar lo vendido entero: {book.daySoldOut.join(", ")}</span>}
                 {book.dayCoveragePct < 99.5 && <span className="block">Mide el {formatPct(book.dayCoveragePct, 0)} de la cartera</span>}
               </>
             )
