@@ -87,16 +87,54 @@ const attribute = (tag: string, name: string): string | null => {
   const m = new RegExp(`(?:^|\\s)(?:\\w+:)?${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag);
   return m ? decode(m[1] ?? m[2]) : null;
 };
-/** Las etiquetas pueden venir con prefijo (`x:row`), según qué programa la guardó. */
-const elements = (xml: string, name: string): Array<{ attributes: string; body: string }> =>
-  [...xml.matchAll(new RegExp(`<(?:\\w+:)?${name}(\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${name}>)`, "g"))].map((m) => ({ attributes: m[1] ?? "", body: m[2] ?? "" }));
+interface XmlElement {
+  attributes: string;
+  body: string;
+  start: number;
+  end: number;
+}
+
+/**
+ * Las etiquetas pueden venir con prefijo (`x:row`), según qué programa la guardó. El texto se recorre una sola
+ * vez: si a una etiqueta le falta el cierre, tampoco lo tienen las que siguen, y no se vuelve a buscar.
+ */
+function elements(xml: string, name: string): XmlElement[] {
+  const open = new RegExp(`<(?:\\w+:)?${name}(\\s[^<>]*?)?(/)?>`, "g");
+  const close = new RegExp(`</(?:\\w+:)?${name}>`, "g");
+  const found: XmlElement[] = [];
+  let hasClose = true;
+  for (let m = open.exec(xml); m; m = open.exec(xml)) {
+    const attributes = m[1] ?? "";
+    if (m[2]) {
+      found.push({ attributes, body: "", start: m.index, end: open.lastIndex });
+      continue;
+    }
+    if (!hasClose) continue;
+    close.lastIndex = open.lastIndex;
+    const end = close.exec(xml);
+    if (!end) {
+      hasClose = false;
+      continue;
+    }
+    found.push({ attributes, body: xml.slice(open.lastIndex, end.index), start: m.index, end: close.lastIndex });
+    open.lastIndex = close.lastIndex;
+  }
+  return found;
+}
+
 /** El texto de una celda, sin la guía fonética. */
-const textOf = (xml: string): string =>
-  elements(xml.replace(/<(?:\w+:)?rPh[\s\S]*?<\/(?:\w+:)?rPh>/g, ""), "t").map((t) => decode(t.body)).join("");
+function textOf(xml: string): string {
+  let [text, from] = ["", 0];
+  for (const guide of elements(xml, "rPh")) {
+    text += xml.slice(from, guide.start);
+    from = guide.end;
+  }
+  return elements(text + xml.slice(from), "t").map((t) => decode(t.body)).join("");
+}
 
 /** Formatos de fecha que Excel trae numerados. */
 const isBuiltInDate = (id: number): boolean => (id >= 14 && id <= 17) || id === 22 || (id >= 27 && id <= 36) || (id >= 50 && id <= 58);
-const isDateFormat = (code: string): boolean => /[dy]/i.test(code.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, ""));
+const isDateFormat = (code: string): boolean => /[dy]/i.test(code.replace(/"[^"]*"|\\.|\[[^[\]]*\]/g, ""));
 
 /** Qué estilos de celda son fechas. */
 function dateStyles(xml: string | null): boolean[] {
@@ -174,7 +212,7 @@ export async function readXlsx(bytes: Uint8Array): Promise<{ sheets: NamedTable[
     const sheets: NamedTable[] = [];
     for (const sheet of elements(elements(workbook, "sheets")[0]?.body ?? "", "sheet")) {
       if ((attribute(sheet.attributes, "state") ?? "visible") !== "visible") continue;
-      const target = links.get(/\w+:id\s*=\s*["']([^"']*)/.exec(sheet.attributes)?.[1] ?? null);
+      const target = links.get(/(?:^|\s)\w+:id\s*=\s*["']([^"']*)/.exec(sheet.attributes)?.[1] ?? null);
       if (!target) continue;
       const xml = await read(target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`);
       const rows = xml === null ? [] : readSheet(xml, shared, isDate, is1904);

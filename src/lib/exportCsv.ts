@@ -4,7 +4,9 @@ import type { BondValuation } from "@/types/turbonos";
 
 function escapeCsvCell(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return "";
-  const str = String(value);
+  let str = String(value);
+  // Una planilla ejecuta como fórmula un texto que empieza así, y un nombre puede venir de un archivo ajeno.
+  if (/^[=+\-@\t\r]/.test(str) && !/^[+-]?\d+(\.\d+)?$/.test(str)) str = `'${str}`;
   if (/[",\r\n;]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
