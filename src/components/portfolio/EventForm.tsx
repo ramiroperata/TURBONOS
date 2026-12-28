@@ -165,6 +165,7 @@ export function EventForm({
       instrument: kind === "TRANSFER_IN" ? newInstrument() : isPicking ? (lot?.instrument ?? null) : null,
       toAccountId: toAccountId || null,
       lot: isPicking ? lot : null,
+      adjustsAsset: isPicking && kind === "ADJUST",
       caucion,
       taxKind,
       description,
@@ -358,7 +359,7 @@ export function EventForm({
             </>
           )}
           {kind === "SPLIT" && number("ratio", "Unidades nuevas por cada 1", { hint: "Split 3 a 1: 3. Contrasplit 1 a 10: 0,1." })}
-          {kind === "ADJUST" && number("delta", isAdjustingCash ? "Diferencia" : "Diferencia de cantidad", { hint: "Con signo menos si sobra.", min: -1e15 })}
+          {kind === "ADJUST" && number("delta", isAdjustingCash ? "Diferencia" : "Diferencia de cantidad", { hint: isAdjustingCash ? "Con signo menos si sobra." : "Con signo menos si sobra. Mantiene tu costo por unidad.", min: -1e15 })}
           <Field id="pf-ev-note" label={kind === "ADJUST" ? "Motivo" : kind === "FEE" || kind === "TAX" ? "Concepto" : "Nota (opcional)"}>
             <input id="pf-ev-note" value={description} maxLength={140} autoComplete="off" onChange={(e) => setDescription(e.target.value)} className={FIELD_CLASS} />
           </Field>

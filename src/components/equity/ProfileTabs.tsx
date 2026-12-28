@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, type KeyboardEvent } from "react";
 import { ChevronDown } from "lucide-react";
+import { moveTab } from "@/lib/tabKeys";
 import type { ProfileTab } from "./profileTabs";
 
 export const PANEL_ID = "ficha-solapa";
@@ -9,16 +9,6 @@ const tabId = (id: ProfileTab) => `solapa-${id}`;
 
 /** Las solapas de la ficha. En el celular son un desplegable: seis no entran en una fila. */
 export function ProfileTabs({ tabs, tab, onChange }: { tabs: ReadonlyArray<{ id: ProfileTab; label: string }>; tab: ProfileTab; onChange: (tab: ProfileTab) => void }) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const move = (e: KeyboardEvent) => {
-    const at = tabs.findIndex((t) => t.id === tab);
-    const next = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : null;
-    if (next === null) return;
-    e.preventDefault();
-    const target = tabs[(next + tabs.length) % tabs.length].id;
-    onChange(target);
-    listRef.current?.querySelector<HTMLElement>(`#${tabId(target)}`)?.focus();
-  };
   return (
     <>
       <div className="relative md:hidden">
@@ -36,7 +26,7 @@ export function ProfileTabs({ tabs, tab, onChange }: { tabs: ReadonlyArray<{ id:
         </select>
         <ChevronDown aria-hidden className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-secondary)]" />
       </div>
-      <div ref={listRef} role="tablist" aria-label="Partes de la ficha" onKeyDown={move} className="hidden border-b border-[var(--border-strong)] md:flex">
+      <div role="tablist" aria-label="Partes de la ficha" onKeyDown={(e) => moveTab(e, tabs.map((t) => t.id), tab, onChange)} className="hidden border-b border-[var(--border-strong)] md:flex">
         {tabs.map(({ id, label }) => {
           const isOpen = id === tab;
           return (

@@ -1,5 +1,6 @@
 import { MARKET_EPISODES } from "@/data/portfolio/episodes";
 import { episodeReturn, type PortfolioEpisodesResponse } from "@/engine/portfolio/stress";
+import { MAX_EPISODE_KEYS } from "@/lib/portfolio/marketRequests";
 import { loadCleanHistories } from "@/lib/portfolio/priceHistory";
 import { withRateLimit } from "@/lib/rateLimit";
 import type { FeedKey } from "@/types/portfolio";
@@ -7,14 +8,13 @@ import type { FeedKey } from "@/types/portfolio";
 export const maxDuration = 60;
 
 const FEED_KEY = /^(bonds|stocks|cedears):[A-Z0-9.]{1,12}$/;
-const MAX_KEYS = 60;
 
 /** Qué hizo cada papel en los episodios de `episodes.ts`, con sus precios reales. */
 async function handleGet(request: Request): Promise<Response> {
   const asked = new URL(request.url).searchParams.get("keys")?.split(",") ?? [];
   const keys = [...new Set(asked.map((k) => k.trim()).filter((k) => FEED_KEY.test(k)))] as FeedKey[];
-  if (keys.length === 0 || keys.length > MAX_KEYS) {
-    return Response.json({ error: `Pedí entre 1 y ${MAX_KEYS} claves, por ejemplo keys=stocks:GGAL.` }, { status: 400 });
+  if (keys.length === 0 || keys.length > MAX_EPISODE_KEYS) {
+    return Response.json({ error: `Pedí entre 1 y ${MAX_EPISODE_KEYS} claves, por ejemplo keys=stocks:GGAL.` }, { status: 400 });
   }
   let histories: Awaited<ReturnType<typeof loadCleanHistories>>;
   try {

@@ -7,6 +7,7 @@ import { runBacktest } from "@/engine/research/backtest";
 import { DEFAULT_STRATEGY_CONFIG } from "@/engine/research/strategies";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
 import { exportResearchXlsx } from "@/lib/research/exportResearch";
+import { moveTab } from "@/lib/tabKeys";
 import {
   assetsOf,
   dollarYields,
@@ -269,7 +270,7 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
     if (brought.weights.length > 0) place("cartera", "Mi Cartera", brought.weights, false);
     setNotes([
       brought.weights.length > 0
-        ? `Se trajeron ${brought.weights.length} activos de tu Cartera, el ${formatNumberAR(brought.coveragePct, 0)}% del valor de tus títulos. Los pesos se llevaron a 100% y el efectivo no cuenta.`
+        ? `Se trajeron ${brought.weights.length} activos de tu Cartera, el ${formatNumberAR(brought.coveragePct, 0)}% del valor de tus títulos en todas tus cuentas. Los pesos se llevaron a 100% y el efectivo no cuenta.`
         : "No se pudo traer ningún activo de tu Cartera.",
       ...brought.mappedNotes,
       ...(left ? [`Quedaron afuera: ${left}.`] : []),
@@ -398,7 +399,7 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
       <Transparency dataset={dataset} series={usedSeries} riskFree={riskFree} isLoading={isLoading} />
 
       <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2 shadow-[var(--shadow-card)]">
-        <div role="tablist" aria-label="Secciones de Investigación" className="flex w-max gap-1">
+        <div role="tablist" aria-label="Secciones de Investigación" onKeyDown={(e) => moveTab(e, TABS.map((t) => t.key), tab, setTab)} className="flex w-max gap-1">
           {TABS.map(({ key, label }) => (
             <button
               key={key}
@@ -407,6 +408,7 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
               role="tab"
               aria-selected={tab === key}
               aria-controls="inv-panel"
+              tabIndex={tab === key ? 0 : -1}
               onClick={() => setTab(key)}
               className={`min-h-9 cursor-pointer rounded-lg px-3 text-[0.8125rem] font-medium transition-colors ${
                 tab === key ? "accent-solid" : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"

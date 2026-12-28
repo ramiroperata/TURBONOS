@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import remDefaultsData from "@/data/rem_defaults.json";
 import { createGlobalFromRem, valuateBond } from "@/engine/dcfEngine";
-import { buildAssetLedger, countOpenAssets } from "@/engine/portfolio/assetLedger";
+import { buildAssetLedger } from "@/engine/portfolio/assetLedger";
 import { buildPortfolioBook, sessionVolumes } from "@/engine/portfolio/book";
 import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
 import { buildBookCsv } from "@/lib/exportCsv";
@@ -127,11 +127,6 @@ describe("libro de acciones, CEDEARs, fondos y efectivo", () => {
     const after = { ...snap, refPriceDate: "2026-08-03" };
     expect(buildAssetLedger({ positions: [after], trades: [], incomes: [] }, 1500, split).lots[0].quantity).toBe(100);
   });
-
-  it("cuenta los activos abiertos sin el efectivo ni lo ya vendido", () => {
-    expect(countOpenAssets(assets)).toBe(2);
-    expect(countOpenAssets({ positions: [], incomes: [], trades: [buy, { ...sell, quantity: 100 }] })).toBe(0);
-  });
 });
 
 describe("cartera completa", () => {
@@ -178,6 +173,14 @@ describe("cartera completa", () => {
     // El fondo no tiene variación del día: queda fuera y se dice cuánto cubre.
     expect(row("COCOS AHORRO").dayPnlArs).toBeNull();
     expect(b.dayCoveragePct).toBeCloseTo((1 - 1_250_000 / 14_875_000) * 100, 6);
+  });
+
+  it("un bono comprado en la rueda gana ese día la diferencia contra su precio", () => {
+    const today: PortfolioTrade = { ...bondTrade, id: "b2", date: VAL_DATE, nominalVN: 2_000, pricePer100: 64, fxMepAtTrade: 1500 };
+    const al30Row = book({ trades: [bondTrade, today] }).holdings.find((h) => h.symbol === "AL30")!;
+    expect(al30Row.quantity).toBe(12_000);
+    expect(al30Row.dayPnlUsd).toBeCloseTo(6_500 * (1 - 1 / 1.005) + 20, 6);
+    expect(al30Row.dayPnlArs).toBeCloseTo(9_750_000 * (1 - 1 / (1.005 * 1.01)) + 30_000, 4);
   });
 
   it("con el mercado cerrado, lo operado y la variación salen de lo guardado de esa misma rueda", () => {
@@ -242,6 +245,16 @@ describe("cartera completa", () => {
     const columns = lines[0].split(",").length;
     expect(lines.every((l) => l.split(",").length === columns)).toBe(true);
     expect(lines[1]).toContain("AL30");
+  });
+
+  it.each(["=", "+", "-", "@"])("un nombre importado que empieza con %s no sale como fórmula, y los números negativos quedan igual", (prefix) => {
+    const symbol = `${prefix}HYPERLINK("HTTP://X")`;
+    const losing = { ...buy, id: "x", symbol, quantity: 1, price: 20_000 };
+    const b = book({ assets: { positions: [], incomes: [], trades: [losing] }, assetQuotes: { [symbol]: { ...aaplQuote, symbol, last: 10 } } });
+    const row = buildBookCsv(b).split("\r\n").find((l) => l.includes("HYPERLINK"))!;
+    expect(row).toContain(`"'${prefix}HYPERLINK(""HTTP://X"")"`);
+    expect(row).toMatch(/,-\d+\.\d\d,/);
+    expect(row).not.toMatch(/'-\d/);
   });
 });
 

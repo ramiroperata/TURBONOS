@@ -345,7 +345,7 @@ function PortfolioCard({
     <MacroCard
       id="macro-mi-cartera"
       title="Tu cartera con esos movimientos"
-      note="Con los mismos valores que muestra Cartera. Las cantidades no salen de tu equipo."
+      note="Suma todas tus cuentas, con los mismos valores que muestra Cartera. Las cantidades no salen de tu equipo."
       className={wide}
     >
       {!impact || holdings.length === 0 ? (

@@ -8,9 +8,11 @@ import { healthInput, valuePortfolio } from "@/engine/portfolio/portfolioState";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
 import type { EventKind } from "@/lib/portfolio/eventForms";
 import { parseBenchmarks, readRawBenchmarks, saveBenchmarks } from "@/lib/portfolio/benchmarksStorage";
+import { unsummedPaymentsText } from "@/lib/portfolio/unsummedPayments";
 import { useMepHistory } from "@/lib/portfolio/useMepHistory";
 import type { PortfolioStorageErrorKind } from "@/lib/portfolio/repository";
 import { clearStorageWriteError, getLastStorageWriteError, subscribeStorage } from "@/lib/storage";
+import { moveTab } from "@/lib/tabKeys";
 import { isPositionOf } from "@/engine/portfolio/book";
 import type { AssetPosition, Benchmark, BookHolding, FeedKey } from "@/types/portfolio";
 import type {
@@ -230,6 +232,7 @@ export function PortfolioView({
   const known = new Set(catalog.map((b) => b.ticker));
   const outOfCatalog = [...new Set([...trades, ...positions].map((t) => t.ticker))].filter((ticker) => !known.has(ticker));
   const missingFxTickers = [...new Set(missingFxTrades.map((t) => t.ticker))];
+  const unsummed = unsummedPaymentsText(book.ledger.pendingIndexCashflows);
   const needsFx = (liveFx.mep === null || book.withoutFx.length > 0) && book.holdings.length > 0;
 
   const overdue = unified.cash.openCauciones.filter((c) => c.maturityDate < unified.asOfDate).sort((a, b) => a.maturityDate.localeCompare(b.maturityDate));
@@ -261,7 +264,7 @@ export function PortfolioView({
         <PortfolioHeader />
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0 overflow-x-auto">
-            <div role="tablist" aria-label="Secciones de cartera" className="flex w-max gap-1">
+            <div role="tablist" aria-label="Secciones de cartera" onKeyDown={(e) => moveTab(e, TABS.map((t) => t.key), activeTab, openTab)} className="flex w-max gap-1">
               {TABS.map(({ key, label }) => (
                 <button
                   key={key}
@@ -270,6 +273,7 @@ export function PortfolioView({
                   role="tab"
                   aria-selected={activeTab === key}
                   aria-controls="pf-panel"
+                  tabIndex={activeTab === key ? 0 : -1}
                   onClick={() => openTab(key)}
                   className={`min-h-9 cursor-pointer rounded-lg px-3 lg:max-xl:px-2 text-[0.8125rem] font-medium transition-colors ${
                     activeTab === key
@@ -372,6 +376,17 @@ export function PortfolioView({
         <p role="status" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
           <strong className="font-semibold">Sin tipo de cambio histórico en operaciones: {listNames(missingFxTickers)}.</strong>{" "}
           El resultado en la otra moneda queda sin dato hasta cargar el MEP (o CCL en cable) de esas fechas.
+        </p>
+      )}
+      {unsummed && (
+        <p role="status" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
+          {market.history.status === "loading" ? (
+            "Buscando los datos de tus cobros anteriores: la caja y el resultado pueden cambiar."
+          ) : (
+            <>
+              <strong className="font-semibold">{unsummed}</strong> {v2.cashMode === "full" ? "La caja y el resultado dan" : "El resultado da"} de menos hasta que aparezca.
+            </>
+          )}
         </p>
       )}
       {book.withoutPrice.length > 0 && (

@@ -2,7 +2,7 @@
 
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ListOrdered, Pencil, Search, Trash2 } from "lucide-react";
-import { isTotalKnown, missingArsByFx } from "@/engine/portfolio/book";
+import { dayPctOf, isTotalKnown, missingArsByFx } from "@/engine/portfolio/book";
 import { SPECIES_NAME } from "@/engine/yieldDisplay";
 import { formatAxisCompact, formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { assetInfo } from "@/lib/portfolio/assetInfo";
@@ -221,7 +221,7 @@ export function HoldingsTab({
   const totalCost = sum(measured, (h) => (currency === "ARS" ? h.costArs : h.costUsd));
   const moved = rows.filter((h) => (currency === "ARS" ? h.dayPnlArs : h.dayPnlUsd) !== null);
   const dayPnl = sum(moved, (h) => (currency === "ARS" ? h.dayPnlArs : h.dayPnlUsd));
-  const dayBase = sum(moved, inCurrency) - dayPnl;
+  const dayPct = dayPctOf(rows, currency);
   const outOfTotal = rows.filter(isOutOfTotal);
   const isKnown = isTotalKnown(book);
   const missingTotalValue = rows.some((h) => (h.price !== null || h.missingLiveFx === true) && inCurrency(h) === null);
@@ -275,7 +275,7 @@ export function HoldingsTab({
   const totals: Record<Exclude<SortKey, "activo">, ReactNode> = {
     cantidad: null,
     precio: null,
-    dia: moved.length > 0 && dayBase > 0 ? <span className={signClass(dayPnl, 0.5)}>{formatPct((dayPnl / dayBase) * 100, 2, true)}</span> : null,
+    dia: dayPct !== null ? <span className={signClass(dayPnl, 0.5)}>{formatPct(dayPct, 2, true)}</span> : null,
     valor: missingTotalValue ? <span className="whitespace-nowrap text-[var(--signal-warn)]">sin dato</span> : <Amount value={sum(rows, inCurrency)} currency={currency} />,
     resultado:
       measured.length === 0 ? (

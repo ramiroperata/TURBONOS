@@ -92,7 +92,7 @@ describe("objetivos de composición", () => {
 const input: PortfolioReportInput = {
   portfolioName: "Jubilación 2040",
   accountName: null,
-  book: { dateISO: "2026-12-23", holdings: HOLDINGS, withoutPrice: ["XYZ"], withoutFx: [], investedArs: 0, cashResult: { ars: 0, usd: 0, missingFx: 0 }, totalUsd: 1000, fx: { mep: MEP, ccl: null, official: null } } as unknown as PortfolioBook,
+  book: { dateISO: "2026-12-23", holdings: HOLDINGS, withoutPrice: ["XYZ"], withoutFx: [], investedArs: 0, cashResult: { ars: 0, usd: 0, missingFx: 0 }, totalUsd: 1000, ledger: { pendingIndexCashflows: [] }, fx: { mep: MEP, ccl: null, official: null } } as unknown as PortfolioBook,
   totalArs: 1_000_000,
   coveragePct: 87.5,
   health: {
@@ -120,6 +120,11 @@ describe("informe de la cartera", () => {
     expect(fact("Activos sin precio")).toBe("XYZ");
     expect(report.warnings).toEqual(["Precios viejos: XYZ"]);
     expect(reportFileName(report)).toBe("turbonos-cartera-jubilacion-2040-2026-12-23");
+  });
+
+  it("avisa el pago que no se pudo sumar", () => {
+    const ledger = { pendingIndexCashflows: [{ ticker: "TX28", date: "2026-11-09", nominalHeld: 1000, reason: "" }] } as unknown as PortfolioBook["ledger"];
+    expect(buildPortfolioReport({ ...input, book: { ...input.book, ledger } }).warnings[0]).toMatch(/^Hay un pago sin sumar: TX28 del 09\/11\/2026\..*dan de menos\.$/);
   });
 
   it("lo que falta es sin dato, no cero", () => {

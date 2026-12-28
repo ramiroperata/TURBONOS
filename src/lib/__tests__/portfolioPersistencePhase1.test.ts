@@ -27,6 +27,7 @@ import {
   requestPersistentStorage,
   type PortfolioRepository,
 } from "@/lib/portfolio/repository";
+import { PortfolioStore } from "@/lib/portfolio/portfolioStore";
 import { parseAndValidateBackup } from "@/lib/portfolioBackup";
 import type { FeedKey, PortfolioAssets, PortfolioHistoryResponse } from "@/types/portfolio";
 import type { BuyEvent, InstrumentRef, MarketPriceInput, PortfolioEvent } from "@/types/portfolioV2";
@@ -42,9 +43,9 @@ interface FakeStoreDef {
   rows: Map<string, unknown>;
 }
 
-function createFakeIdbFactory(): { factory: IDBFactory; stores: Map<string, FakeStoreDef>; failNextWriteWithQuota: () => void } {
+function createFakeIdbFactory(): { factory: IDBFactory; stores: Map<string, FakeStoreDef>; failWithQuotaAfter: (writes: number) => void } {
   const stores = new Map<string, FakeStoreDef>();
-  let quotaOnce = false;
+  let writesUntilQuota: number | null = null;
   let openedOnce = false;
 
   const makeRequest = <T>(): IDBRequest<T> => {
@@ -84,7 +85,17 @@ function createFakeIdbFactory(): { factory: IDBFactory; stores: Map<string, Fake
         void storeNames;
         let pending = 0;
         let aborted = false;
+        // Como en el navegador: si la transacción se cae, vuelve lo que había.
+        const before = new Map(Array.from(stores, ([name, def]) => [name, new Map(def.rows)]));
+        const rollback = () => {
+          aborted = true;
+          for (const [name, rows] of before) stores.get(name)!.rows = rows;
+        };
         const tx = {
+          abort() {
+            rollback();
+            queueMicrotask(() => tx.onabort?.(new Event("abort")));
+          },
           error: null as DOMException | null,
           oncomplete: null as ((ev: Event) => void) | null,
           onerror: null as ((ev: Event) => void) | null,
@@ -102,7 +113,7 @@ function createFakeIdbFactory(): { factory: IDBFactory; stores: Map<string, Fake
                   (req as unknown as { result: T }).result = res;
                   req.onsuccess?.(new Event("success"));
                 } catch (err) {
-                  aborted = true;
+                  rollback();
                   const domErr = err as DOMException;
                   (req as unknown as { error: DOMException }).error = domErr;
                   tx.error = domErr;
@@ -113,19 +124,20 @@ function createFakeIdbFactory(): { factory: IDBFactory; stores: Map<string, Fake
                 }
                 pending -= 1;
                 if (pending === 0 && !aborted) {
-                  queueMicrotask(() => {
+                  // La transacción sigue abierta mientras lo que se leyó pide escribir algo más.
+                  setTimeout(() => {
                     if (pending === 0 && !aborted) {
                       tx.oncomplete?.(new Event("complete"));
                     }
-                  });
+                  }, 0);
                 }
               });
               return req;
             };
             const putImpl = (val: unknown) =>
               schedule(() => {
-                if (quotaOnce) {
-                  quotaOnce = false;
+                if (writesUntilQuota !== null && writesUntilQuota-- === 0) {
+                  writesUntilQuota = null;
                   throw new DOMException("Quota exceeded", "QuotaExceededError");
                 }
                 const key = String((val as Record<string, unknown>)[def.keyPath]);
@@ -181,8 +193,9 @@ function createFakeIdbFactory(): { factory: IDBFactory; stores: Map<string, Fake
   return {
     factory,
     stores,
-    failNextWriteWithQuota: () => {
-      quotaOnce = true;
+    /** Se llena después de `writes` escrituras. */
+    failWithQuotaAfter: (writes: number) => {
+      writesUntilQuota = writes;
     },
   };
 }
@@ -311,7 +324,7 @@ describe("PortfolioRepository (IndexedDB v1 y memoria)", () => {
       "tradeDate",
     ]);
 
-    fake.failNextWriteWithQuota();
+    fake.failWithQuotaAfter(0);
     await expect(
       repo.savePortfolio({
         id: "p-q",
@@ -322,6 +335,66 @@ describe("PortfolioRepository (IndexedDB v1 y memoria)", () => {
         tags: [],
       })
     ).rejects.toSatisfy((err: unknown) => err instanceof PortfolioStorageError && err.kind === "quota");
+  });
+
+  describe("restaurar un respaldo entra todo o no entra nada", () => {
+    const batch = { id: "batch-1", accountId: "a-1", adapterId: "cocos_csv" as const, fileName: "op.csv", fileHash: "h1", importedAt: "2026-10-05T16:00:00.000Z", rowCount: 2, eventIds: ["e-1", "e-2"], warnings: [], revertedAt: null };
+    const snapshot = {
+      schemaVersion: 2 as const,
+      exportedAt: "2026-10-06T00:00:00.000Z",
+      portfolios: [{ id: "p-1", name: "Respaldo", baseCurrency: "ARS" as const, createdAt: "2026-10-01T00:00:00.000Z", archivedAt: null, tags: [] }],
+      accounts: [{ id: "a-1", portfolioId: "p-1", broker: "cocos" as const, label: "Cocos", currencyScope: ["ARS" as const], createdAt: "2026-10-01T00:00:00.000Z" }],
+      events: [makeBuyEvent("e-1", "a-1:rh-1", "batch-1"), makeBuyEvent("e-2", "a-1:rh-2", "batch-1")],
+      importBatches: [batch],
+      config: { "cash_mode:p-1": "invested_only" },
+    };
+    const open = async () => {
+      const fake = createFakeIdbFactory();
+      const repo = new IndexedDbPortfolioRepository(fake.factory);
+      const store = new PortfolioStore({ repo, catalog: [], storage: null });
+      await store.start();
+      return { fake, repo, store };
+    };
+
+    // Cartera, cuenta, dos eventos, lote, modo de caja y cartera abierta.
+    it.each([0, 1, 2, 3, 4, 5, 6])("si el navegador se queda sin espacio después de %i escrituras, queda como estaba", async (writes) => {
+      const { fake, repo, store } = await open();
+      const before = await repo.exportSnapshot();
+      fake.failWithQuotaAfter(writes);
+      expect(await store.restoreSnapshot(snapshot)).toBe(false);
+      expect(store.getState().error?.kind).toBe("quota");
+      expect({ ...(await repo.exportSnapshot()), exportedAt: "" }).toEqual({ ...before, exportedAt: "" });
+
+      expect(await store.restoreSnapshot(snapshot)).toBe(true);
+      expect(store.getState()).toMatchObject({ activeId: "p-1", cashMode: "invested_only", batches: [batch] });
+      expect(store.getState().events.map((ev) => ev.id)).toEqual(["e-1", "e-2"]);
+    });
+
+    it("no toca lo que ya estaba", async () => {
+      const { repo, store } = await open();
+      await store.restoreSnapshot(snapshot);
+      await store.updatePortfolio("p-1", { name: "Otro nombre" });
+      await store.setCashMode("full");
+      expect(await store.restoreSnapshot(snapshot)).toBe(true);
+      expect(store.getState()).toMatchObject({ portfolios: [{ name: "Otro nombre" }], cashMode: "full" });
+      expect(await repo.listEvents()).toHaveLength(2);
+    });
+
+    it("deshacer la misma importación en dos pestañas la deshace una sola vez", async () => {
+      const { repo, store } = await open();
+      await store.restoreSnapshot(snapshot);
+      const other = new PortfolioStore({ repo, catalog: [], storage: null });
+      await other.start();
+      expect(await store.revertBatch("batch-1")).toBe(true);
+      const events = await repo.listEvents();
+      expect(events).toHaveLength(4);
+      const { revertedAt } = store.getState().batches[0];
+      // La otra pestaña todavía la ve vigente.
+      expect(other.getState().batches[0].revertedAt).toBeNull();
+      expect(await other.revertBatch("batch-1")).toBe(true);
+      expect(await repo.listEvents()).toEqual(events);
+      expect(other.getState().batches[0].revertedAt).toBe(revertedAt);
+    });
   });
 
   it("consulta persistencia del navegador con StorageManager API", async () => {
