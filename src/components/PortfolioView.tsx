@@ -8,6 +8,7 @@ import { healthInput, valuePortfolio } from "@/engine/portfolio/portfolioState";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
 import type { EventKind } from "@/lib/portfolio/eventForms";
 import { parseBenchmarks, readRawBenchmarks, saveBenchmarks } from "@/lib/portfolio/benchmarksStorage";
+import { unsummedPaymentsText } from "@/lib/portfolio/unsummedPayments";
 import { useMepHistory } from "@/lib/portfolio/useMepHistory";
 import type { PortfolioStorageErrorKind } from "@/lib/portfolio/repository";
 import { clearStorageWriteError, getLastStorageWriteError, subscribeStorage } from "@/lib/storage";
@@ -231,6 +232,7 @@ export function PortfolioView({
   const known = new Set(catalog.map((b) => b.ticker));
   const outOfCatalog = [...new Set([...trades, ...positions].map((t) => t.ticker))].filter((ticker) => !known.has(ticker));
   const missingFxTickers = [...new Set(missingFxTrades.map((t) => t.ticker))];
+  const unsummed = unsummedPaymentsText(book.ledger.pendingIndexCashflows);
   const needsFx = (liveFx.mep === null || book.withoutFx.length > 0) && book.holdings.length > 0;
 
   const overdue = unified.cash.openCauciones.filter((c) => c.maturityDate < unified.asOfDate).sort((a, b) => a.maturityDate.localeCompare(b.maturityDate));
@@ -374,6 +376,17 @@ export function PortfolioView({
         <p role="status" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
           <strong className="font-semibold">Sin tipo de cambio histórico en operaciones: {listNames(missingFxTickers)}.</strong>{" "}
           El resultado en la otra moneda queda sin dato hasta cargar el MEP (o CCL en cable) de esas fechas.
+        </p>
+      )}
+      {unsummed && (
+        <p role="status" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
+          {market.history.status === "loading" ? (
+            "Buscando los datos de tus cobros anteriores: la caja y el resultado pueden cambiar."
+          ) : (
+            <>
+              <strong className="font-semibold">{unsummed}</strong> {v2.cashMode === "full" ? "La caja y el resultado dan" : "El resultado da"} de menos hasta que aparezca.
+            </>
+          )}
         </p>
       )}
       {book.withoutPrice.length > 0 && (

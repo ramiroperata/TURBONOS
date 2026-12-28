@@ -269,11 +269,13 @@ export function RiskTab({
           <Kpi label={`Beta contra ${benchmarkName}`} value={reading?.beta.beta == null ? "sin dato" : number(reading.beta.beta)} hint={benchmark && isRateOnly(benchmark) ? "Contra una tasa no se mide" : betaHint(reading?.beta ?? null)} />
           <Kpi
             label={`Si el dólar sube ${DOLLAR_MOVE}%`}
-            value={dollarMove.pct === null ? "sin dato" : formatPct(currency === "ARS" ? dollarMove.pct : dollarMove.usdPct, 1, true)}
+            value={dollarMove.pct === null || !isTotalKnown(book) ? "sin dato" : formatPct(currency === "ARS" ? dollarMove.pct : dollarMove.usdPct, 1, true)}
             hint={
-              currency === "ARS"
-                ? `En pesos. En dólares, ${formatPct(dollarMove.usdPct, 1, true)}`
-                : `En dólares. En pesos, ${formatPct(dollarMove.pct, 1, true)}`
+              !isTotalKnown(book)
+                ? "Falta un precio o un dólar"
+                : currency === "ARS"
+                  ? `En pesos. En dólares, ${formatPct(dollarMove.usdPct, 1, true)}`
+                  : `En dólares. En pesos, ${formatPct(dollarMove.pct, 1, true)}`
             }
           />
         </div>
