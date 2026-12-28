@@ -406,6 +406,18 @@ export interface CashLedgerState {
   negativeCashAccounts: NegativeCashAccount[];
 }
 
+/** Salió de una cuenta más de lo que tenía, y el resto estaba en otra cuenta propia: se descuenta de ahí. */
+export interface WrongAccountWarning {
+  eventId: string;
+  /** La cuenta en la que se cargó. */
+  accountId: string;
+  /** Las que tenían el papel. */
+  heldInAccountIds: string[];
+  symbol: string;
+  date: string;
+  quantity: number;
+}
+
 export interface OversoldWarning {
   eventId: string;
   accountId: string;
@@ -467,6 +479,7 @@ export interface UnifiedBookState {
   lots: UnifiedPositionLot[];
   cash: CashLedgerState;
   oversold: OversoldWarning[];
+  wrongAccount: WrongAccountWarning[];
   missingFxEventIds: string[];
   missingCostIds: string[];
   reversedIds: string[];
