@@ -301,6 +301,8 @@ export interface PortfolioBook {
   dayCoveragePct: number;
   investedArs: number;
   investedUsd: number;
+  /** Gastos e impuestos sueltos, interés de cauciones y rentas del efectivo: van en el total, no en `results`. */
+  cashResult: { ars: number; usd: number; missingFx: number };
   totalPnlArs: number;
   totalPnlUsd: number;
   /** Sobre lo invertido. null si no hay ningún costo cargado. */

@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { bondKey, buildPortfolioBook, sessionVolumes } from "@/engine/portfolio/book";
+import { cashResultOf } from "@/engine/portfolio/cashResult";
 import { feedKeyOf } from "@/engine/portfolio/performance";
 import { cashLinesOf, deriveSystemEvents, withMarketFx, withoutCash } from "@/engine/portfolio/portfolioState";
 import { benchmarkFeedKeys } from "@/engine/portfolio/returnPanel";
@@ -149,12 +150,14 @@ export function usePortfolioBook({
         funds: market.funds,
         adjustments,
         cashLines: cashLinesOf(unified.cash),
+        // Sin caja, el resultado es solo el de los activos.
+        cashResult: cashMode === "full" ? cashResultOf(unified, liveFx) : undefined,
         sessionVolumes: volumes,
         liveFx,
         officialFx,
         dateISO: valuationDateISO,
       }),
-    [ledger, trades, valuations, quotes, assets, market.quotes, market.funds, adjustments, unified, volumes, liveFx, officialFx, valuationDateISO]
+    [ledger, trades, valuations, quotes, assets, market.quotes, market.funds, adjustments, unified, cashMode, volumes, liveFx, officialFx, valuationDateISO]
   );
 
   return { market, positions, trades, storedAssets, unified, book };

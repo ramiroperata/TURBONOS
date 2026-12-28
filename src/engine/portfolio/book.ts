@@ -2,6 +2,7 @@
  * La cartera entera en una sola lista: junta el libro de bonos y ONs con el de acciones, CEDEARs,
  * fondos y efectivo. Todas las solapas de Cartera leen de acá.
  */
+import type { CashResult } from "@/engine/portfolio/cashResult";
 import { buildAssetLedger, type AssetLot } from "@/engine/portfolio/assetLedger";
 import { convertCurrency } from "@/engine/portfolio/unifiedLedger";
 import { atPutHorizon } from "@/engine/putHorizon";
@@ -125,6 +126,8 @@ export interface BookInput {
   adjustments?: readonly PriceAdjustment[];
   /** Caja, cauciones y cobros pendientes del libro de caja. Si viene, reemplaza al efectivo de `assets`. */
   cashLines?: readonly CashLine[];
+  /** Gastos, impuestos e intereses que no son de ningún activo. Sin él, el resultado es solo el de los activos. */
+  cashResult?: CashResult;
   liveFx: LiveFxSnapshot;
   officialFx: number | null;
   dateISO: string;
@@ -524,8 +527,9 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
   const movedArs = sum(moved, (h) => h.valueArs);
   const investedArs = sum(results, (r) => r.investedArs);
   const investedUsd = sum(results, (r) => r.investedUsd);
-  const totalPnlArs = sum(results, (r) => r.totalArs);
-  const totalPnlUsd = sum(results, (r) => r.totalUsd);
+  const cashResult = input.cashResult ?? { ars: 0, usd: 0, missingFx: 0 };
+  const totalPnlArs = sum(results, (r) => r.totalArs) + cashResult.ars;
+  const totalPnlUsd = sum(results, (r) => r.totalUsd) + cashResult.usd;
 
   return {
     dateISO: input.dateISO,
@@ -544,6 +548,7 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
     dayCoveragePct: ownedArs > 0 ? (sum(moved, (h) => Math.max(0, h.valueArs)) / ownedArs) * 100 : 0,
     investedArs,
     investedUsd,
+    cashResult,
     totalPnlArs,
     totalPnlUsd,
     returnArsPct: investedArs > 0 ? (totalPnlArs / investedArs) * 100 : null,

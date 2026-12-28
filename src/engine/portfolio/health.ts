@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/format";
 import type { DataQualityMeta } from "@/types/portfolioV2";
 
 /**
@@ -208,17 +209,25 @@ export function evaluatePortfolioHealth(input: PortfolioHealthInput): PortfolioH
     action: persistenceAction,
   });
 
-  // 8. Reconciliación patrimonial (invariante < $0,01).
-  const reconOk = Number.isFinite(quality.reconciliationDiff) && quality.reconciliationDiff < 0.01;
+  // 8. Dos controles: los dos libros valen lo mismo, y cada resultado explica la plata que movió el activo.
+  const { reconciliationDiff: diff, resultGaps: gaps } = quality;
+  const isApart = diff !== null && !(diff < 0.01);
+  const reconProblems = [
+    ...(isApart ? [`El patrimonio difiere en ${formatMoney(diff, "ARS", false, 2)} entre los dos libros.`] : []),
+    ...(gaps.length > 0 ? [`El resultado no explica la plata de ${gaps.map((g) => `${g.symbol} (${formatMoney(g.diffArs, "ARS", true, 0)})`).join(", ")}.`] : []),
+  ];
   indicators.push({
     id: "nav_reconciliation",
     label: "Reconciliación patrimonial",
-    severity: reconOk ? "ok" : "error",
-    summary: reconOk
-      ? "Σ activos + caja + cauciones + ex-cupón coincide con el NAV (< $0,01)."
-      : `Diferencia bloqueante de $${quality.reconciliationDiff.toFixed(2)} contra el NAV.`,
-    affectedIds: [],
-    action: reconOk ? undefined : "Revisá los eventos contables; la suma no coincide con el patrimonio.",
+    severity: reconProblems.length > 0 ? "error" : diff === null ? "warn" : "ok",
+    summary:
+      reconProblems.length > 0
+        ? reconProblems.join(" ")
+        : diff === null
+          ? "No se pudo comparar: falta el dólar de algún saldo."
+          : "Los dos libros valen lo mismo y el resultado de cada activo coincide con la plata que movió.",
+    affectedIds: gaps.map((g) => g.symbol),
+    action: reconProblems.length > 0 ? "Revisá esos movimientos en Operaciones: falta o sobra algo en el patrimonio o en el resultado." : undefined,
   });
 
   const errorCount = indicators.filter((i) => i.severity === "error").length;
