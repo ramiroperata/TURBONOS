@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import { insiderCodeOf, issuerOf, isCovered, usCompanyOf } from "@/lib/equity/companies";
+import { foreignCompanyOf, insiderCodeOf, issuerOf, isCovered, usCompanyOf } from "@/lib/equity/companies";
 import { stockListing } from "@/lib/equity/catalog";
 import { readRawEquityTab, saveEquityTab } from "@/lib/equity/viewPrefs";
 import { subscribeStorage } from "@/lib/storage";
@@ -27,7 +27,7 @@ export function tabsFor(list: EquityList, symbol: string): Array<{ id: ProfileTa
   const hasBalance = isCovered(list, symbol);
   const issuer = issuerOf(list, symbol);
   const hasDebt = hasBalance || (issuer !== null && stockListing(symbol)?.model !== "mercado");
-  const hasEvents = list === "stocks" || usCompanyOf(list, symbol) !== null || insiderCodeOf(list, symbol) !== null;
+  const hasEvents = list === "stocks" || (usCompanyOf(list, symbol) !== null && foreignCompanyOf(list, symbol) === null) || insiderCodeOf(list, symbol) !== null;
   return PROFILE_TABS.filter(({ id }) => hasBalance || (id !== "valuacion" && id !== "resultados")).map(({ id, label }) => ({
     id,
     label: id === "deuda" && !hasDebt ? "Dividendos" : id === "eventos" && !hasEvents ? "Ejecución" : label,

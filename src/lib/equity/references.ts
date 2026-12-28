@@ -1,5 +1,6 @@
 /** Con qué se compara un papel en su ficha: el mercado local, el S&P 500 y empresas de su sector. */
 import { STOCK_LISTINGS, indexPeriodAt, LEADING_INDEX_ID } from "@/lib/equity/catalog";
+import { FOREIGN_COMPANIES } from "@/data/equity/foreign_companies";
 import { US_COMPANIES } from "@/data/equity/us_companies";
 import { BENCHMARK_PRESETS } from "@/engine/portfolio/returnPanel";
 import { assetInfo } from "@/lib/portfolio/assetInfo";
@@ -41,7 +42,7 @@ function peersOf(list: EquityList, symbol: string, sessionISO: string): string[]
   const sector = assetInfo(kind, symbol)?.sector;
   if (!sector) return [];
   const leaders = new Set(indexPeriodAt(LEADING_INDEX_ID, sessionISO)?.members ?? []);
-  const covered = list === "stocks" ? STOCK_LISTINGS.map((s) => s.ticker) : US_COMPANIES.map((c) => c.cedear);
+  const covered = list === "stocks" ? STOCK_LISTINGS.map((s) => s.ticker) : [...US_COMPANIES, ...FOREIGN_COMPANIES].map((c) => c.cedear);
   return covered
     .filter((other) => other !== symbol && assetInfo(kind, other)?.sector === sector)
     .sort((a, b) => Number(leaders.has(b)) - Number(leaders.has(a)) || a.localeCompare(b))

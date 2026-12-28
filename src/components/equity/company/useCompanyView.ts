@@ -24,7 +24,7 @@ export interface CompanyView {
   shares: ShareCount[];
   /** El papel tiene balances y cantidad de acciones: se puede valuar. Se sabe antes de que lleguen. */
   isCovered: boolean;
-  /** Empresa de EE.UU., con balances de la SEC y precio de Nueva York. */
+  /** Empresa de afuera, con balances de la SEC o de Yahoo y precio de Nueva York. */
   isUs: boolean;
   /** Hay deuda u ONs para mostrar cuando lleguen los balances. */
   hasDebtCard: boolean;

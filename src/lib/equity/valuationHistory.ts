@@ -12,7 +12,7 @@ import type { ValuationReport } from "@/engine/equity/valuationBands";
 import { yearBefore } from "@/engine/issuerCredit";
 import { stockListing } from "./catalog";
 import { sharesFactor } from "./cedears";
-import { usCompanyOf } from "./companies";
+import { hasValuationHistory, usCompanyOf } from "./companies";
 import type { CompanyPaper } from "./companyData";
 import { companyExtras, companyFilings, shareRatiosOf, type EquityHistoryFile } from "./fundamentals";
 
@@ -115,6 +115,7 @@ function usHistory(symbol: string, cedear: string): ValuationHistory | null {
 
 /** null: el papel no tiene balances o no se sabe cuántas acciones tiene. */
 export function valuationHistoryOf({ list, symbol }: CompanyPaper): ValuationHistory | null {
+  if (!hasValuationHistory(list, symbol)) return null;
   const us = usCompanyOf(list, symbol);
   return us ? usHistory(us.symbol, symbol) : list === "stocks" ? localHistory(symbol) : null;
 }

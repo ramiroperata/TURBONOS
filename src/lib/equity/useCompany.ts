@@ -13,7 +13,7 @@ import type { FeedKey } from "@/types/portfolio";
 import type { ResearchHistoryResponse } from "@/types/research";
 import type { CorporateBondItem, CorporateBondRow, MarketExtraApiResponse } from "@/types/turbonos";
 import { stockListing } from "./catalog";
-import { hasCompanyData, insiderCodeOf, isCovered } from "./companies";
+import { hasCompanyData, hasValuationHistory, insiderCodeOf, isCovered } from "./companies";
 import type { CompanyData, CompanyStatements } from "./companyData";
 import { createSharedResource, type ResourceState } from "./sharedResource";
 import { shared, useResource } from "./useSharedResource";
@@ -42,7 +42,7 @@ export const useCompanyStatements = (list: EquityList, symbol: string) =>
 
 /** Los balances como se fueron presentando, para medir los múltiplos de cada rueda. */
 export const useValuationHistory = (list: EquityList, symbol: string) =>
-  useJson<ValuationHistory>(isCovered(list, symbol) ? `/api/equity/valuation/${symbol}` : null, 6 * 60 * MINUTE_MS);
+  useJson<ValuationHistory>(hasValuationHistory(list, symbol) ? `/api/equity/valuation/${symbol}` : null, 6 * 60 * MINUTE_MS);
 
 /** Los balances de todas las acciones cubiertas, para compararlas. */
 export const useComparables = () => useJson<ComparablesResponse>("/api/equity/comparables", 6 * 60 * MINUTE_MS);

@@ -205,7 +205,10 @@ function usFlows(f: Partial<UsFundamentalPoint>): StatementPeriod["values"] {
   };
 }
 
-/** Los estados de una empresa de EE.UU., con lo que guarda `us_financials.json`. */
+/** Los balances de un ejercicio: el de EE.UU., los de afuera y el que solo trae Yahoo. */
+const IS_ANNUAL = /^(10-K|20-F|40-F|anual)$/;
+
+/** Los estados de una empresa con CEDEAR, con lo que guarda `us_financials.json` o `foreign_financials.json`. */
 export function buildUsStatements(points: readonly UsFundamentalPoint[]): Statements | null {
   if (!points.some((p) => p.quarter)) return null;
   const period = (p: UsFundamentalPoint, flows: Partial<UsFundamentalPoint>): StatementPeriod => {
@@ -232,7 +235,7 @@ export function buildUsStatements(points: readonly UsFundamentalPoint[]): Statem
     baseChangeISO: null,
     periods: {
       ttm: points.map((p) => period(p, p)),
-      annual: points.filter((p) => p.form === "10-K").map((p) => period(p, p)),
+      annual: points.filter((p) => IS_ANNUAL.test(p.form)).map((p) => period(p, p)),
       quarter: points.map((p) => period(p, p.quarter ?? {})),
     },
   };

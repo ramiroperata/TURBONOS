@@ -7,12 +7,14 @@ import { marginPct } from "@/engine/equity/companyResults";
 import { fundamentalYearBefore, netDebtToEbitda, type CompanyAccounts } from "@/engine/equity/fundamentals";
 import { MULTIPLE_GAPS, type Multiple } from "@/engine/equity/multiples";
 import { bandOf, coversWindow, windowStart, type BandMultiple, type MultiplePoint } from "@/engine/equity/valuationBands";
-import { hasIssuerSheet } from "@/lib/equity/companies";
+import { foreignCompanyOf, hasIssuerSheet } from "@/lib/equity/companies";
 import { formatDateAR, formatPct } from "@/lib/format";
 import { NO_DATA, moneyText, timesText } from "./companyFormat";
-import { LINK } from "./companyParts";
+import { LINK, SourceLink } from "./companyParts";
 import { yieldRangeText } from "./DebtCard";
 import { Pending } from "../equityParts";
+import type { EquityList } from "@/types/equity";
+import { InfoTip } from "../../InfoTip";
 import type { CompanyView } from "./useCompanyView";
 
 interface Item {
@@ -45,6 +47,23 @@ function multipleItem(label: string, multiple: Multiple | undefined, key: BandMu
   return { label, value: timesText(multiple.value, decimals), hint };
 }
 
+/** La moneda en la que lleva sus cuentas una empresa de afuera. */
+const CURRENCY_NAMES: Record<string, string> = {
+  BRL: "reales",
+  CAD: "dólares canadienses",
+  CLP: "pesos chilenos",
+  CNY: "yuanes",
+  DKK: "coronas danesas",
+  EUR: "euros",
+  GBP: "libras",
+  INR: "rupias",
+  JPY: "yenes",
+  KRW: "wones",
+  MXN: "pesos mexicanos",
+  SEK: "coronas suecas",
+  TWD: "dólares taiwaneses",
+};
+
 /** Lo que vale la empresa en el mercado y lo que rinden sus ONs, al pie del precio. */
 export function CompanyLine({ view, ccl }: { view: CompanyView; ccl: number | null }) {
   const { structure, bonds, isUs } = view;
@@ -74,6 +93,23 @@ export function CompanyLine({ view, ccl }: { view: CompanyView; ccl: number | nu
         </span>
       )}
     </p>
+  );
+}
+
+/** De dónde salen los números de una empresa de afuera de EE.UU. Va arriba de las solapas: cambia cómo se leen todos. */
+export function ForeignSourceNote({ list, symbol, view }: { list: EquityList; symbol: string; view: CompanyView }) {
+  if (!foreignCompanyOf(list, symbol)) return null;
+  const check = view.company.data?.us?.foreign;
+  return (
+    <div className="mt-2 text-pretty text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+      Balances de Yahoo Finance, una fuente no oficial, controlados contra el {check ? <SourceLink href={check.url}>{`${check.form} al ${formatDateAR(check.closeISO)}`}</SourceLink> : "último balance anual"}.{" "}
+      {check && check.currency !== "USD" && `La empresa lleva sus cuentas en ${CURRENCY_NAMES[check.currency] ?? check.currency}: acá van en dólares. `}
+      {check && !check.isSharesChecked && "La cantidad de acciones no se pudo controlar. "}
+      <InfoTip label="Cómo se controlan los balances">
+        Cada renglón de Yahoo se compara con el balance anual más reciente que se puede leer de la SEC. El que no coincide, o no se puede comparar, queda sin dato. Los trimestres posteriores no tienen ese control.
+        {check && check.currency !== "USD" && " Los resultados se pasan al dólar promedio del período y los saldos, al del cierre: las variaciones incluyen el movimiento de la moneda."}
+      </InfoTip>
+    </div>
   );
 }
 

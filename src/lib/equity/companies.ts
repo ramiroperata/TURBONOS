@@ -3,6 +3,7 @@
  * (credit/issuers.ts). Módulo puro y liviano, sin los balances: lo pueden importar las pantallas.
  */
 import { COMPANIES, CREDIT_ISSUERS } from "@/data/credit/issuers";
+import { FOREIGN_COMPANIES, type ForeignCompany } from "@/data/equity/foreign_companies";
 import { US_COMPANIES, type UsCompany } from "@/data/equity/us_companies";
 import type { CreditIssuer } from "@/engine/issuerCredit";
 import type { EquityList } from "@/types/equity";
@@ -15,9 +16,13 @@ export function issuerOf(list: EquityList, symbol: string): CreditIssuer | null 
   return (cuit && COMPANIES.find((c) => c.cuit === cuit)) || null;
 }
 
-/** La empresa de EE.UU. detrás de un CEDEAR. null: sus balances no están cargados. */
+/** La empresa de afuera de EE.UU. detrás de un CEDEAR: sus números salen de Yahoo. null: no es una, o no está cargada. */
+export const foreignCompanyOf = (list: EquityList, symbol: string): ForeignCompany | null =>
+  (list === "cedears" && FOREIGN_COMPANIES.find((c) => c.cedear === symbol)) || null;
+
+/** La empresa detrás de un CEDEAR, sea o no de EE.UU. null: sus balances no están cargados. */
 export const usCompanyOf = (list: EquityList, symbol: string): UsCompany | null =>
-  (list === "cedears" && US_COMPANIES.find((c) => c.cedear === symbol)) || null;
+  (list === "cedears" && US_COMPANIES.find((c) => c.cedear === symbol)) || foreignCompanyOf(list, symbol);
 
 /** El papel que cotiza de un emisor de ONs. null: no cotiza en Buenos Aires. */
 export function paperOfIssuer(issuerName: string): { list: EquityList; symbol: string } | null {
@@ -48,6 +53,9 @@ export const PAPERS_OF_CEDEAR_ISSUERS: ReadonlyArray<{ list: EquityList; symbol:
 /** Si hay balances de la empresa: los pide la ficha de cualquier acción local y la de esos CEDEARs. */
 export const hasCompanyData = (list: EquityList, symbol: string): boolean =>
   list === "stocks" || issuerOf(list, symbol) !== null || usCompanyOf(list, symbol) !== null;
+
+/** Si están los balances como se fueron presentando. De las de afuera de EE.UU. hay uno por año: no alcanza para medir cada rueda. */
+export const hasValuationHistory = (list: EquityList, symbol: string): boolean => isCovered(list, symbol) && foreignCompanyOf(list, symbol) === null;
 
 /** Si el papel tiene lo que hace falta para valuar a la empresa: balances y cantidad de acciones. */
 export const isCovered = (list: EquityList, symbol: string): boolean =>

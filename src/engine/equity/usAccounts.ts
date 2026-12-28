@@ -1,4 +1,5 @@
 import type { UsCompany } from "@/data/equity/us_companies";
+import type { ForeignCheck } from "./foreignFundamentals";
 import type { AccountPoint, CompanyAccounts } from "./fundamentals";
 import { nextUsBalance, type DueBalance } from "./nextEvents";
 import { FUNDAMENTAL_ISSUES, type UsFinancialsFile, type UsFundamentalPoint } from "./usFundamentals";
@@ -60,7 +61,7 @@ function accountPoint(p: UsFundamentalPoint): AccountPoint {
   };
 }
 
-/** Los balances de una empresa de EE.UU., con las mismas cuentas que los de una acción argentina. En dólares. */
+/** Los balances de una empresa con CEDEAR, con las mismas cuentas que los de una acción argentina. En dólares. */
 export interface UsAccounts extends CompanyAccounts {
   sharesM: number | null;
   sharesAsOfISO: string | null;
@@ -73,9 +74,17 @@ export interface UsAccounts extends CompanyAccounts {
   notes: string[];
   /** El balance que falta presentar. null: no está el del mismo trimestre de un año antes. */
   nextBalance: DueBalance | null;
+  /** Los números son de Yahoo y se controlaron contra este balance. null: salen de la SEC. */
+  foreign: ForeignCheck | null;
 }
 
-export function buildUsAccounts(company: UsCompany, { companies }: Pick<UsFinancialsFile, "companies">): UsAccounts | null {
+/** Lo que no se puede mostrar de una empresa con números de Yahoo. */
+const FOREIGN_NOTES = [
+  "Los renglones de Yahoo que no coinciden con el balance anual, o que no se pueden controlar, quedan sin dato: por eso puede faltar algún múltiplo.",
+  "No hay historia de los múltiplos: Yahoo trae pocos cierres y no dice cuándo se publicó cada uno.",
+];
+
+export function buildUsAccounts(company: UsCompany, { companies }: Pick<UsFinancialsFile, "companies">, foreign: ForeignCheck | null = null): UsAccounts | null {
   const filed = companies[company.symbol];
   const last = filed?.at(-1);
   if (!last) return null;
@@ -93,7 +102,8 @@ export function buildUsAccounts(company: UsCompany, { companies }: Pick<UsFinanc
     sharesBasis: last.sharesBasis,
     shares: filed.map(({ closeISO, shares, sharesAsOfISO }) => ({ closeISO, shares, sharesAsOfISO })),
     longInvestments: last.longInvestments,
-    notes: [nonOperatingNote(last), company.note, ...new Set(Object.values(last.issues ?? {}).map((issue) => FUNDAMENTAL_ISSUES[issue]))].filter((n) => n != null),
-    nextBalance: isYearRound ? nextUsBalance(sameQuarter) : null,
+    notes: [nonOperatingNote(last), company.note, ...new Set(Object.values(last.issues ?? {}).map((issue) => FUNDAMENTAL_ISSUES[issue])), ...(foreign ? FOREIGN_NOTES : [])].filter((n) => n != null),
+    nextBalance: isYearRound && !foreign ? nextUsBalance(sameQuarter) : null,
+    foreign,
   };
 }

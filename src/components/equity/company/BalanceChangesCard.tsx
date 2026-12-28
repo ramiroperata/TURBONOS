@@ -30,11 +30,12 @@ const eventText = ({ kind, date, closeISO, isLate, isEstimated }: NextEvent) => 
 };
 
 /** Lo próximo que se sabe, con la fuente si es un aviso. */
-export function NextEventLines({ data, sessionISO, max = 2 }: { data: CompanyData | null; sessionISO: string; max?: number }) {
+export function NextEventLines({ data, sessionISO, max = 2, title }: { data: CompanyData | null; sessionISO: string; max?: number; title?: string }) {
   const events = nextEvents({ sessionISO, notices: data?.dividends?.notices ?? [], balance: dueBalanceOf(data) }).slice(0, max);
   if (events.length === 0) return null;
   return (
     <>
+      {title && <h4 className="mt-3 text-[0.8125rem] font-medium text-[var(--ink-secondary)]">{title}</h4>}
       {events.map((e) => (
         <p key={`${e.kind}-${e.date}`} className="mt-1 text-pretty text-[0.8125rem] leading-snug text-[var(--ink-primary)]">
           {eventText(e)} {e.url && <SourceLink href={e.url}>Aviso</SourceLink>}
@@ -74,7 +75,9 @@ export function BalanceChangesCard({ view, sessionISO, className }: { view: Comp
     >
       {rows.length === 0 ? (
         <p className="text-[0.8125rem] text-[var(--ink-secondary)]">
-          {accounts.points.some((p) => p.base !== latest.base) ? "La empresa cambió la moneda de sus cuentas: no se compara con el año anterior." : "Falta el balance de un año antes para comparar."}
+          {accounts.points.some((p) => p.base !== latest.base) ? "La empresa cambió la moneda de sus cuentas: no se compara con el año anterior." : company.data?.us?.foreign
+              ? "Yahoo no trae los 12 meses de un año antes. La comparación por ejercicio está en Resultados y caja, en los estados anuales."
+              : "Falta el balance de un año antes para comparar."}
         </p>
       ) : (
         <ul className="divide-y divide-[var(--border-hairline)]">
@@ -93,8 +96,7 @@ export function BalanceChangesCard({ view, sessionISO, className }: { view: Comp
           ))}
         </ul>
       )}
-      <h4 className="mt-3 text-[0.8125rem] font-medium text-[var(--ink-secondary)]">Lo que viene</h4>
-      <NextEventLines data={company.data} sessionISO={sessionISO} />
+      <NextEventLines data={company.data} sessionISO={sessionISO} title="Lo que viene" />
       {rows.some((r) => r.key === "netDebt") && <HowItWorks>La deuda neta es el saldo al cierre: deuda financiera menos caja e inversiones corrientes.</HowItWorks>}
     </MacroCard>
   );

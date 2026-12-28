@@ -7,7 +7,7 @@ import { STOCK_LISTINGS } from "@/lib/equity/catalog";
 import { cedearOf } from "@/lib/equity/cedears";
 import { Segmented } from "../macro/parts";
 import { BalanceChangesCard } from "./company/BalanceChangesCard";
-import { CompanyLine, CompanySummary } from "./company/CompanySummary";
+import { CompanyLine, CompanySummary, ForeignSourceNote } from "./company/CompanySummary";
 import { EquityChart } from "./EquityChart";
 import { NoData } from "./equityParts";
 import { missingCedearFx } from "./ImpliedFxCards";
@@ -18,7 +18,17 @@ import type { Paper } from "./usePaper";
 import { PRICE_BASES } from "./useTotalReturn";
 
 /** El precio, con la moneda y la base que mandan en toda la ficha. */
-export function PaperPrice({ paper, onChangeCurrency }: { paper: Paper; onChangeCurrency: (currency: EquityCurrency) => void }) {
+export function PaperPrice(props: { paper: Paper; onChangeCurrency: (currency: EquityCurrency) => void }) {
+  const { list, symbol, view } = props.paper;
+  return (
+    <div className="min-w-0">
+      <PriceWithControls {...props} />
+      <ForeignSourceNote list={list} symbol={symbol} view={view} />
+    </div>
+  );
+}
+
+function PriceWithControls({ paper, onChangeCurrency }: { paper: Paper; onChangeCurrency: (currency: EquityCurrency) => void }) {
   const { row, symbol, market, fx, session, currency, dayPct, view, chosenBasis, setBasis, hasNoMarket } = paper;
   if (hasNoMarket) return <NoData text={`No responde ninguna fuente: no hay precio ni historia de ${symbol} para mostrar.`} onRetry={market.refresh} />;
   return (

@@ -12,7 +12,7 @@ import type { CreditIssuer, IssuerFiling } from "@/engine/issuerCredit";
 import { companyDataOf, COMPANY_PAPERS, companyStatementsOf, type CompanyData } from "@/lib/equity/companyData";
 import { statementSheets } from "@/lib/equity/statementSheets";
 import { stockListing } from "@/lib/equity/catalog";
-import { usCompanyOf } from "@/lib/equity/companies";
+import { foreignCompanyOf, usCompanyOf } from "@/lib/equity/companies";
 import { localShareCounts, usShareCounts } from "@/lib/equity/shareCounts";
 
 const ALL = COMPANY_PAPERS.map((paper) => ({ ...paper, data: companyDataOf(paper), statements: companyStatementsOf(paper)?.statements ?? null }))
@@ -264,7 +264,9 @@ describe("los estados de cada empresa", () => {
   it("toda acción cubierta y todo CEDEAR con balances los tienen", () => {
     // Cotizan o presentan 10-Q hace poco: tienen menos cierres.
     const RECENT = new Set(["CLS", "CRWV", "IREN", "KEEL", "LAC", "SATL", "SHOP", "SNDK", "TLN"]);
-    for (const { symbol, statements } of COVERED) expect(statements?.periods.ttm.length, symbol).toBeGreaterThanOrEqual(RECENT.has(symbol) ? 4 : 9);
+    // De las de otros países Yahoo trae cuatro ejercicios y los últimos trimestres.
+    const least = (symbol: string) => (RECENT.has(symbol) || foreignCompanyOf("cedears", symbol) ? 4 : 9);
+    for (const { symbol, statements } of COVERED) expect(statements?.periods.ttm.length, symbol).toBeGreaterThanOrEqual(least(symbol));
     expect(buildStatements(COMPANIES[0], [], [], {})).toBeNull();
   });
 
