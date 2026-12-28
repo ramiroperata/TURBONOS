@@ -4,6 +4,9 @@ import provincialesData from "@/data/provinciales_catalog.json";
 import corporateData from "@/data/corporate_bonds_catalog.json";
 import { resolveRecordDateLag } from "@/engine/couponCutEngine";
 import { validateAllCatalogs } from "@/lib/catalogValidation";
+import { MATURED_BONDS_FILE } from "@/lib/maturedBonds";
+import auctions from "@/data/treasury_auctions.json";
+import close from "./fixtures/close_2026-12-18.json";
 import type {
   BaseCashFlow,
   BondCatalogItem,
@@ -191,6 +194,17 @@ describe("integridad de provinciales y ONs", () => {
   });
 });
 
+describe("bonos vencidos", () => {
+  it("ningún bono licitado ni operado se pierde al salir del catálogo: Cartera necesita lo que pagó", () => {
+    const known = new Set([...sovereigns, ...MATURED_BONDS_FILE.bonds].map((b) => b.ticker));
+    const { fixed, cer, tamar, dl, usd } = close;
+    const listed = [fixed, cer, tamar, dl, usd].flatMap((family) => Object.keys(family));
+    // Los que vencieron antes del primer catálogo nunca estuvieron.
+    const auctioned = auctions.auctions.flatMap((a) => a.instruments.filter((i) => i.maturityDate > "2026-12-18").map((i) => i.ticker));
+    expect([...new Set([...listed, ...auctioned])].filter((t) => !known.has(t))).toEqual([]);
+  });
+});
+
 describe("validador compartido (src/lib/catalogValidation.ts)", () => {
   it("los tres catálogos pasan las mismas reglas que usa npm run catalog:validate", () => {
     const report = validateAllCatalogs({
@@ -198,6 +212,7 @@ describe("validador compartido (src/lib/catalogValidation.ts)", () => {
       provincial: provincialesData as ProvincialBondItem[],
       corporate: (corporateData as CorporateBondsFile).bonds,
       retiredCorporate: (corporateData as CorporateBondsFile).retired,
+      matured: MATURED_BONDS_FILE,
     });
     expect(report.errors).toEqual([]);
     expect(report.sovereignCount).toBe(sovereigns.length);

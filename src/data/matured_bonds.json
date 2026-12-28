@@ -1,0 +1,7 @@
+{
+  "_metadata": {
+    "description": "Bonos y ONs que ya terminaron de pagar y salieron del catálogo, con todos sus flujos. Cartera los necesita para saber cuánto cobró quien los tuvo. No se borran ni se les sacan flujos."
+  },
+  "bonds": [],
+  "corporate": []
+}

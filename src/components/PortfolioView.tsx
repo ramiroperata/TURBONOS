@@ -373,7 +373,7 @@ export function PortfolioView({
       {outOfCatalog.length > 0 && (
         <p role="status" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
           <strong className="font-semibold">Fuera del catálogo: {listNames(outOfCatalog)}.</strong> La app no sabe cuánto {outOfCatalog.length === 1 ? "pagó" : "pagaron"}:
-          no {outOfCatalog.length === 1 ? "cuenta" : "cuentan"} en la cartera ni en el resultado.
+          no {outOfCatalog.length === 1 ? "cuenta" : "cuentan"} en la cartera ni en el resultado, y lo que cobraste falta en la caja.
         </p>
       )}
       {oversoldTrades.length > 0 && (
