@@ -48,6 +48,7 @@ import {
   formatPct,
   formatTimeAR,
 } from "@/lib/format";
+import { moveTab } from "@/lib/tabKeys";
 import { NumericInput } from "./NumericInput";
 import { Overlay, OverlayClose } from "./Overlay";
 import { SyntheticsTradeDrawer } from "./SyntheticsTradeDrawer";
@@ -97,6 +98,10 @@ export function SyntheticsView({
 }: SyntheticsViewProps) {
   const [isCurveOpen, setIsCurveOpen] = useState(false);
   const [mode, setMode] = useState<SyntheticsMode>("SYNTHETIC_FIXED");
+  const changeMode = (next: SyntheticsMode) => {
+    setMode(next);
+    setSelectedRowKey(null);
+  };
   const [matchMode, setMatchMode] = useState<FutureMatchMode>("interpolated");
   const [priceBasisOverride, setPriceBasisOverride] =
     useState<SyntheticsPriceBasis | null>(null);
@@ -561,16 +566,15 @@ export function SyntheticsView({
           className="inline-flex flex-wrap items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs"
           role="tablist"
           aria-label="Modo de sintético"
+          onKeyDown={(e) => moveTab(e, ["SYNTHETIC_FIXED", "SYNTHETIC_DL"] as const, mode, changeMode)}
         >
           <button
             id="synth-mode-fixed"
             type="button"
             role="tab"
             aria-selected={mode === "SYNTHETIC_FIXED"}
-            onClick={() => {
-              setMode("SYNTHETIC_FIXED");
-              setSelectedRowKey(null);
-            }}
+            tabIndex={mode === "SYNTHETIC_FIXED" ? 0 : -1}
+            onClick={() => changeMode("SYNTHETIC_FIXED")}
             className={`rounded-md px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
               mode === "SYNTHETIC_FIXED"
                 ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
@@ -584,10 +588,8 @@ export function SyntheticsView({
             type="button"
             role="tab"
             aria-selected={mode === "SYNTHETIC_DL"}
-            onClick={() => {
-              setMode("SYNTHETIC_DL");
-              setSelectedRowKey(null);
-            }}
+            tabIndex={mode === "SYNTHETIC_DL" ? 0 : -1}
+            onClick={() => changeMode("SYNTHETIC_DL")}
             className={`rounded-md px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
               mode === "SYNTHETIC_DL"
                 ? "bg-amber-600 text-white shadow-xs"

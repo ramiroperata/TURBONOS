@@ -22,6 +22,7 @@ import {
   formatMonthLabel,
   formatNumberAR,
 } from "@/lib/format";
+import { moveTab } from "@/lib/tabKeys";
 import type {
   BondValuation,
   CurrencySplitTotals,
@@ -221,6 +222,7 @@ export function PortfolioCashflowPanel({
           <div
             role="tablist"
             aria-label="Moneda del gráfico"
+            onKeyDown={(e) => moveTab(e, ["USD", "ARS"] as const, chartCurrency, setChartCurrency)}
             className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]"
           >
             {(["USD", "ARS"] as const).map((c) => (
@@ -229,6 +231,7 @@ export function PortfolioCashflowPanel({
                 type="button"
                 role="tab"
                 aria-selected={chartCurrency === c}
+                tabIndex={chartCurrency === c ? 0 : -1}
                 onClick={() => setChartCurrency(c)}
                 className={`cursor-pointer rounded-md px-2.5 py-1 font-semibold ${
                   chartCurrency === c ? "accent-solid" : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"

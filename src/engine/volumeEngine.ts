@@ -199,7 +199,7 @@ export function computeVolumeAnalytics(params: {
   const headline =
     totalExAl30ArsM > 0
       ? `${fmtMoneyB(totalExAl30ArsM)} en renta fija (sin contar AL30, que movió ${fmtMoneyB(al30TotalArsM)}) · lidera ${topFam.label} (${topFam.shareExAl30Pct.toFixed(0)}%)`
-      : "Cargando volumen operado de la rueda en Data912…";
+      : "Sin operado";
 
   return {
     families,

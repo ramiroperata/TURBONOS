@@ -60,6 +60,8 @@ import { HEATMAP_SUBTITLE, YieldHeatmap } from "./YieldHeatmap";
 import emComparablesData from "@/data/em_comparables.json";
 import { formatDateAR,
   formatMoney, formatNumberAR, formatPct } from "@/lib/format";
+import { emptyPricesText, type PriceStatus } from "@/lib/priceStatus";
+import { moveTab } from "@/lib/tabKeys";
 import { buildLinearAxis, computeNiceTicks } from "@/lib/axisTicks";
 import { placeLabels, type LabelSide } from "@/lib/labelPlacement";
 
@@ -139,9 +141,14 @@ function Legend({
   );
 }
 
-function EmptyNote({ children }: { children: ReactNode }) {
+/** Con `minHeight` ocupa lo mismo que lo que falta, para que al llegar no corra el resto de la pantalla. */
+function EmptyNote({ children, minHeight }: { children: ReactNode; minHeight?: string }) {
   return (
-    <p className="rounded-lg border border-dashed border-[var(--border-hairline)] px-3 py-6 text-center text-xs text-[var(--ink-secondary)]">
+    <p
+      role="status"
+      style={{ minHeight }}
+      className="flex items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] px-3 py-6 text-center text-xs text-[var(--ink-secondary)]"
+    >
       {children}
     </p>
   );
@@ -320,6 +327,7 @@ function FlexibleCurveChart({
   usdPriceBasis,
   simulation = null,
   minHeight,
+  priceStatus,
   showBand,
   onSelectBond,
 }: {
@@ -331,6 +339,7 @@ function FlexibleCurveChart({
   simulation?: CurveSimulationResult | null;
   /** El gráfico crece hasta llenar la tarjeta; esto es lo mínimo. */
   minHeight: string;
+  priceStatus: PriceStatus;
   showBand?: boolean;
   onSelectBond: (ticker: string) => void;
 }) {
@@ -457,8 +466,8 @@ function FlexibleCurveChart({
 
   if (rows.length === 0) {
     return (
-      <EmptyNote>
-        Sin cotizaciones válidas en {meta.label} para dibujar la curva.
+      <EmptyNote minHeight={minHeight}>
+        {emptyPricesText(priceStatus, `Sin cotizaciones válidas en ${meta.label} para dibujar la curva.`)}
       </EmptyNote>
     );
   }
@@ -708,9 +717,11 @@ function renderEdgeLabel(props: unknown) {
 }
 
 function ModelEdgeBars({
+  priceStatus,
   rows,
   onSelectBond,
 }: {
+  priceStatus: PriceStatus;
   rows: FamilyCurveRow[];
   onSelectBond: (ticker: string) => void;
 }) {
@@ -726,7 +737,7 @@ function ModelEdgeBars({
     }));
 
   if (data.length === 0) {
-    return <EmptyNote>Sin bonos con precio y valor presente para comparar.</EmptyNote>;
+    return <EmptyNote minHeight="16rem">{emptyPricesText(priceStatus, "Sin bonos con precio y valor presente para comparar.")}</EmptyNote>;
   }
   const height = Math.max(160, data.length * 26 + 24);
   return (
@@ -805,9 +816,11 @@ const EDGE_LEGEND = [
 /* ------------------------------------------------------------------ */
 
 function PriceValueDumbbell({
+  priceStatus,
   rows,
   onSelectBond,
 }: {
+  priceStatus: PriceStatus;
   rows: FamilyCurveRow[];
   onSelectBond: (ticker: string) => void;
 }) {
@@ -816,7 +829,7 @@ function PriceValueDumbbell({
   const data = sorted
     .slice(0, MAX_COMPARISON_ROWS)
     .sort((a, b) => b.edgePct - a.edgePct);
-  if (data.length === 0) return <EmptyNote>Sin datos.</EmptyNote>;
+  if (data.length === 0) return <EmptyNote minHeight="16rem">{emptyPricesText(priceStatus, "Sin datos.")}</EmptyNote>;
 
   const rawPrices = data.map((r) => r.price).filter((p) => p > 0);
   const rawMinPx = Math.min(...rawPrices);
@@ -974,6 +987,7 @@ const DEFAULT_SIM_STATE: CurveSimState = {
 };
 
 function CurveSimulatorPanel({
+  priceStatus,
   family,
   rows,
   analytics,
@@ -985,6 +999,7 @@ function CurveSimulatorPanel({
   onResetSim,
   onSelectBond,
 }: {
+  priceStatus: PriceStatus;
   family: CurveFamilyKey;
   rows: FamilyCurveRow[];
   analytics: CrossCurveAnalytics;
@@ -1040,11 +1055,14 @@ function CurveSimulatorPanel({
         <div
           className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-[0.6875rem]"
           role="tablist"
+          aria-label="Simulador o lectura"
+          onKeyDown={(e) => moveTab(e, ["sim", "read"] as const, panelTab, setPanelTab)}
         >
           <button
             id="hero-tab-sim"
             type="button"
             role="tab"
+            tabIndex={panelTab === "sim" ? 0 : -1}
             aria-selected={panelTab === "sim"}
             onClick={() => setPanelTab("sim")}
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition-colors ${
@@ -1060,6 +1078,7 @@ function CurveSimulatorPanel({
             id="hero-tab-read"
             type="button"
             role="tab"
+            tabIndex={panelTab === "read" ? 0 : -1}
             aria-selected={panelTab === "read"}
             onClick={() => setPanelTab("read")}
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition-colors ${
@@ -1095,7 +1114,7 @@ function CurveSimulatorPanel({
           usdPriceBasis={usdPriceBasis}
         />
       ) : rows.length === 0 ? (
-        <EmptyNote>Sin bonos en esta curva para simular.</EmptyNote>
+        <EmptyNote minHeight="26.875rem">{emptyPricesText(priceStatus, "Sin bonos en esta curva para simular.")}</EmptyNote>
       ) : (
         <div className="flex flex-col gap-3">
           {/* Modo de simulación */}
@@ -1424,6 +1443,7 @@ export interface ChartHeroPanelsProps extends ChartHeroBaseProps {
   usdPriceBasis?: UsdPriceBasis;
   onChangeUsdPriceBasis?: (basis: UsdPriceBasis) => void;
   canjePct?: number | null;
+  priceStatus: PriceStatus;
   showCurveSelector?: boolean;
   extraLinks?: ReactNode;
 }
@@ -1439,6 +1459,7 @@ export function ChartHeroPanels({
   usdPriceBasis = "ccl",
   onChangeUsdPriceBasis,
   canjePct = null,
+  priceStatus,
   showCurveSelector = true,
   extraLinks,
 }: ChartHeroPanelsProps) {
@@ -1562,7 +1583,7 @@ export function ChartHeroPanels({
                       isActive ? "bg-black/15" : "bg-[var(--surface-subtle)] text-[var(--ink-rail-muted)]"
                     }`}
                   >
-                    {count}
+                    {priceStatus === "loading" || priceStatus === "down" ? "–" : count}
                   </span>
                 </button>
               );
@@ -1672,6 +1693,7 @@ export function ChartHeroPanels({
                 usdPriceBasis={isUsdCurve ? usdPriceBasis : undefined}
                 simulation={simulation}
                 minHeight="26.875rem"
+                priceStatus={priceStatus}
                 showBand
                 onSelectBond={onSelectBond}
               />
@@ -1680,6 +1702,7 @@ export function ChartHeroPanels({
         </section>
 
         <CurveSimulatorPanel
+          priceStatus={priceStatus}
           family={activeCurve}
           rows={rows}
           analytics={analytics}
@@ -1709,7 +1732,7 @@ export function ChartHeroPanels({
             ]}
           />
           <div className="mt-2">
-            <PriceValueDumbbell rows={rows} onSelectBond={onSelectBond} />
+            <PriceValueDumbbell priceStatus={priceStatus} rows={rows} onSelectBond={onSelectBond} />
           </div>
         </section>
         <section className={`${CARD} px-4 py-4`}>
@@ -1718,7 +1741,7 @@ export function ChartHeroPanels({
             title={`Margen frente al modelo · ${meta.shortLabel}${isUsdCurve ? ` (${usdBasisTag})` : ""}`}
           />
           <Legend items={EDGE_LEGEND} />
-          <ModelEdgeBars rows={rows} onSelectBond={onSelectBond} />
+          <ModelEdgeBars priceStatus={priceStatus} rows={rows} onSelectBond={onSelectBond} />
         </section>
       </div>
     </div>

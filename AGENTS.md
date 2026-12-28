@@ -56,6 +56,8 @@ Cuatro tests cuidan estas reglas. Si uno falla, buscá la causa; cambiar una tol
 - La pantalla de mesa (`DeskView.tsx`) crece con el monitor: todo lo que se ve ahí se mide en `rem`, no en `px`, y tiene que entrar sin desplazarse a 1920 × 1080 y a 1920 × 940 px.
 - **Las explicaciones van detrás de un ícono** al lado del título o de la métrica, no a la vista: `HowItWorks` en una tarjeta, `help` en una cifra de `Figures`, `InfoTip` en el resto. A la vista queda lo que cambia cómo se toma el dato: una fuente caída (`SourceIssue`) y lo que falta o quedó afuera de la cuenta (`CardNote`).
 - **Un panel lateral o una ventana se arma con `Overlay.tsx`**, que encierra el foco, cierra con Escape, lo devuelve al cerrar y anima la entrada y la salida. La cruz es `OverlayClose`. Duraciones y curvas, con `--dur-*` y `--ease-*` de `globals.css`; `animate-spin` y `animate-pulse`, siempre con `motion-safe:`.
+- **Sin precios, una pantalla dice por qué** con `emptyPricesText` (`lib/priceStatus.ts`): cargando, caído o sin dato no son lo mismo. Lo que falta guarda el alto de lo que va a llegar, para que la pantalla no salte.
+- **Cambiar de vista o abrir una ficha suma una entrada al historial** (`lib/viewLocation.ts`, `lib/detailSelection.ts`): el "atrás" tiene que volver a lo anterior. Un menú que se corre de costado se arma con `SideStrip.tsx`.
 - Números y fechas con `src/lib/format.ts`.
 - Mirá cada cambio visual en el navegador, en escritorio (1440 px) y celular (390 px), con las fuentes respondiendo y caídas.
 
