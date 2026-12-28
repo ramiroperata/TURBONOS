@@ -10,6 +10,7 @@ import type {
   InstrumentRef,
   MarketPriceInput,
   OversoldWarning,
+  WrongAccountWarning,
   PortfolioEvent,
   ReportCurrency,
   TransferInEvent,
@@ -162,6 +163,7 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
   const { active, reversedIds, auditLog } = resolveActiveEvents(events);
   const lots = new Map<string, UnifiedPositionLot>();
   const oversold: OversoldWarning[] = [];
+  const wrongAccount: WrongAccountWarning[] = [];
   const effectiveSellRatios = new Map<string, number>();
   const missingFxEventIds = new Set<string>();
   const missingCostIds = new Set<string>();
@@ -189,6 +191,43 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
     if (!source || source.quantity < ev.quantity - EPS || alreadyTaken.has(key)) return null;
     alreadyTaken.add(key);
     return consumeFifo(source.tranches, ev.quantity);
+  };
+
+  /**
+   * Lo que le falta a una cuenta para una salida se trae, con su costo, de las otras que tienen el papel. La
+   * tenencia de la pantalla junta las cuentas: si acá la venta se recortara, los dos libros no cerrarían.
+   */
+  const coverFromOtherAccounts = (lot: UnifiedPositionLot, wanted: number, ev: PortfolioEvent): void => {
+    let missing = wanted - lot.quantity;
+    // Una diferencia de redondeo no es una venta en otra cuenta.
+    if (missing <= Math.max(EPS, wanted * 1e-9)) return;
+    const heldIn: string[] = [];
+    let covered = 0;
+    for (const source of lots.values()) {
+      if (missing <= EPS) break;
+      if (source === lot || source.instrument.instrumentId !== lot.instrument.instrumentId || source.quantity <= EPS) continue;
+      const quantity = Math.min(missing, source.quantity);
+      const share = quantity / source.quantity;
+      for (const cost of ["openCostNative", "openCostArs", "openCostUsdMep", "openCostUsdCcl"] as const) {
+        lot[cost] = addOrNull(lot[cost], scaleOrNull(source[cost], share));
+        source[cost] = scaleOrNull(source[cost], 1 - share);
+      }
+      lot.tranches.push(...consumeFifo(source.tranches, quantity));
+      lot.hasMissingFx ||= source.hasMissingFx;
+      lot.hasMissingCost ||= source.hasMissingCost;
+      if (source.firstBuyDate !== null && (lot.firstBuyDate === null || source.firstBuyDate < lot.firstBuyDate)) lot.firstBuyDate = source.firstBuyDate;
+      lot.quantity += quantity;
+      source.quantity -= quantity;
+      if (source.quantity <= EPS) resetClosedLotCosts(source);
+      else refreshAvgCost(source);
+      heldIn.push(source.accountId);
+      covered += quantity;
+      missing -= quantity;
+    }
+    if (covered <= EPS) return;
+    lot.tranches.sort(byPurchaseDate);
+    refreshAvgCost(lot);
+    wrongAccount.push({ eventId: ev.id, accountId: lot.accountId, heldInAccountIds: heldIn, symbol: lot.instrument.symbol, date: ev.tradeDate, quantity: covered });
   };
 
   for (const ev of active) {
@@ -231,6 +270,7 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
       case "SELL": {
         if (ev.tradeDate > asOfISO) break;
         const lot = getLot(ev.accountId, ev.instrument, ev.priceUnit);
+        coverFromOtherAccounts(lot, ev.quantity, ev);
         const available = lot.quantity;
         if (ev.quantity > available + EPS) {
           const excessQty = Math.max(0, ev.quantity - available);
@@ -368,6 +408,7 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
       case "TRANSFER_OUT": {
         if (ev.tradeDate > asOfISO) break;
         const lot = getLot(ev.accountId, ev.instrument);
+        coverFromOtherAccounts(lot, ev.quantity, ev);
         const available = lot.quantity;
         if (ev.quantity > available + EPS) {
           oversold.push({
@@ -541,6 +582,7 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
         if (ev.tradeDate > asOfISO) break;
         if (ev.instrument !== null && ev.quantityDelta !== null) {
           const lot = getLot(ev.accountId, ev.instrument);
+          if (ev.quantityDelta < 0) coverFromOtherAccounts(lot, -ev.quantityDelta, ev);
           const before = lot.quantity;
           lot.quantity = Math.max(0, lot.quantity + ev.quantityDelta);
           // El ajuste cambia la cantidad y no el costo, como en el promedio.
@@ -573,6 +615,7 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
     lots: Array.from(lots.values()).sort((a, b) => a.key.localeCompare(b.key)),
     cash,
     oversold,
+    wrongAccount,
     missingFxEventIds: Array.from(missingFxEventIds),
     missingCostIds: Array.from(missingCostIds),
     reversedIds: Array.from(reversedIds),
