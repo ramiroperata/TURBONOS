@@ -3,6 +3,7 @@ import type { PortfolioHealthReport } from "@/engine/portfolio/health";
 import { allocationBars, type AllocationCut, type TaggedHolding } from "@/engine/portfolio/allocation";
 import { compareTargets, type TargetStatus } from "@/engine/portfolio/targets";
 import { formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
+import { unsummedPaymentsText } from "@/lib/portfolio/unsummedPayments";
 import type { TargetPlan } from "@/lib/portfolio/targetsStorage";
 import type { BookHolding, PortfolioBook } from "@/types/portfolio";
 
@@ -145,6 +146,9 @@ export function buildPortfolioReport(input: PortfolioReportInput): PortfolioRepo
   // Si el navegador guarda la cartera es un tema de la app, no de los números.
   const warnings = health.indicators.filter((i) => i.severity !== "ok" && i.id !== "local_persistence_backup").map((i) => `${i.label}: ${i.summary}`);
   if (input.isInvestedOnly) warnings.unshift("Retorno sobre capital invertido (sin caja): el patrimonio no incluye el efectivo.");
+
+  const unsummed = unsummedPaymentsText(book.ledger.pendingIndexCashflows);
+  if (unsummed) warnings.unshift(`${unsummed} ${input.isInvestedOnly ? "El resultado da" : "La caja y el resultado dan"} de menos.`);
 
   // Sin el total no hay pesos: un porcentaje sobre una parte engaña.
   const isKnown = input.totalArs !== null;
