@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { Bell, BellRing, Check, Plus, Trash2, X } from "lucide-react";
+import { Bell, BellRing, Check, Plus, Trash2 } from "lucide-react";
 import {
   BOND_METRIC_LABELS,
   MARKET_METRIC_LABELS,
@@ -27,6 +27,7 @@ import {
   subscribeStorage,
 } from "@/lib/storage";
 import { formatDateAR, formatNumberAR, formatTimeAR } from "@/lib/format";
+import { Overlay, OverlayClose } from "./Overlay";
 import type {
   AlertOperator,
   AlertRule,
@@ -548,185 +549,170 @@ export function AlertsDrawer({
       </button>
 
       {isOpen && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[60] flex justify-end" role="dialog" aria-modal="true" aria-labelledby="alerts-title">
-          <button
-            type="button"
-            aria-label="Cerrar alertas"
-            onClick={() => onOpenChange(false)}
-            className="absolute inset-0 cursor-default bg-[var(--overlay-scrim)]"
-          />
-          <aside className="relative flex h-full w-full max-w-[27.5rem] flex-col border-l border-[var(--border-strong)] bg-[var(--surface-panel)] shadow-[var(--shadow-popover)]">
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
-              <div>
-                <h2 id="alerts-title" className="font-display flex items-center gap-2 text-base font-medium text-[var(--ink-primary)]">
-                  <Bell className="h-4 w-4 text-[var(--brand-accent)]" />
-                  Alertas
-                </h2>
-                <p className="text-[0.6875rem] text-[var(--ink-secondary)]">
-                  Se evalúan con cada precio nuevo. Sin precio firme o con el feed en caché, no disparan.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onOpenChange(false)}
-                aria-label="Cerrar panel de alertas"
-                className="cursor-pointer rounded-lg border border-[var(--border-hairline)] p-1.5 text-[var(--ink-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
-              >
-                <X className="h-4 w-4" />
-              </button>
+        <Overlay kind="drawer" labelledBy="alerts-title" onClose={() => onOpenChange(false)} widthClass="max-w-[27.5rem]">
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
+            <div>
+              <h2 id="alerts-title" className="font-display flex items-center gap-2 text-base font-medium text-[var(--ink-primary)]">
+                <Bell className="h-4 w-4 text-[var(--brand-accent)]" />
+                Alertas
+              </h2>
+              <p className="text-[0.6875rem] text-[var(--ink-secondary)]">
+                Se evalúan con cada precio nuevo. Sin precio firme o con el feed en caché, no disparan.
+              </p>
             </div>
+            <OverlayClose label="Cerrar panel de alertas" />
+          </div>
 
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-2">
-              <div role="tablist" aria-label="Secciones de alertas" className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]">
-                {(
-                  [
-                    { key: "rules", label: `Reglas (${rules.length})` },
-                    { key: "history", label: `Historial${unread > 0 ? ` · ${unread}` : ""}` },
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === t.key}
-                    onClick={() => setTab(t.key)}
-                    className={`cursor-pointer rounded-md px-2.5 py-1 font-semibold ${
-                      tab === t.key ? "accent-solid" : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[0.6875rem] text-[var(--ink-secondary)]">
-                <input
-                  type="checkbox"
-                  checked={desktopNotify}
-                  onChange={(e) => void handleDesktopToggle(e.target.checked)}
-                  className="accent-[var(--brand-accent)]"
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-2">
+            <div role="tablist" aria-label="Secciones de alertas" className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]">
+              {(
+                [
+                  { key: "rules", label: `Reglas (${rules.length})` },
+                  { key: "history", label: `Historial${unread > 0 ? ` · ${unread}` : ""}` },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.key}
+                  onClick={() => setTab(t.key)}
+                  className={`cursor-pointer rounded-md px-2.5 py-1 font-semibold ${
+                    tab === t.key ? "accent-solid" : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[0.6875rem] text-[var(--ink-secondary)]">
+              <input
+                type="checkbox"
+                checked={desktopNotify}
+                onChange={(e) => void handleDesktopToggle(e.target.checked)}
+                className="accent-[var(--brand-accent)]"
+              />
+              Notificaciones de escritorio
+            </label>
+          </div>
+          {notifyNote && (
+            <p className="border-b border-[var(--border-hairline)] px-4 py-1.5 text-[0.6875rem] text-[var(--signal-warn)]">{notifyNote}</p>
+          )}
+
+          <div className="flex-1 space-y-3 overflow-y-auto p-4">
+            {tab === "rules" ? (
+              <>
+                <AlertRuleForm
+                  key={prefillNonce}
+                  tickers={tickers}
+                  prefillTicker={prefillTicker}
+                  valuationsByTicker={valuationsByTicker}
+                  marketMetrics={marketMetrics}
+                  canAdd={rules.length < ALERT_LIMITS.maxRules}
+                  onAdd={addRule}
                 />
-                Notificaciones de escritorio
-              </label>
-            </div>
-            {notifyNote && (
-              <p className="border-b border-[var(--border-hairline)] px-4 py-1.5 text-[0.6875rem] text-[var(--signal-warn)]">{notifyNote}</p>
-            )}
-
-            <div className="flex-1 space-y-3 overflow-y-auto p-4">
-              {tab === "rules" ? (
-                <>
-                  <AlertRuleForm
-                    key={prefillNonce}
-                    tickers={tickers}
-                    prefillTicker={prefillTicker}
-                    valuationsByTicker={valuationsByTicker}
-                    marketMetrics={marketMetrics}
-                    canAdd={rules.length < ALERT_LIMITS.maxRules}
-                    onAdd={addRule}
-                  />
-                  {rules.length === 0 ? (
-                    <p className="py-6 text-center text-xs text-[var(--ink-secondary)]">Todavía no creaste alertas.</p>
-                  ) : (
-                    <ul className="divide-y divide-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)]">
-                      {rules.map((r) => {
-                        const ev = evalById.get(r.id);
-                        const status: AlertRuleStatus = ev?.status ?? (r.enabled ? "WATCHING" : "DISABLED");
-                        const meta = STATUS_META[status];
-                        const val = r.ticker ? valuationsByTicker[r.ticker] : undefined;
-                        const unit = alertRuleUnit(r, val);
-                        return (
-                          <li key={r.id} className="space-y-1 px-3 py-2.5">
-                            <div className="flex items-start justify-between gap-2">
-                              <span className="text-xs font-semibold text-[var(--ink-primary)]">{describeAlertRule(r, val)}</span>
-                              <span
-                                title={ev?.pauseReason}
-                                className={`shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[0.625rem] font-semibold ${meta.className}`}
-                              >
-                                {meta.label}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-secondary)]">
-                              <span className="font-mono tabular-nums">
-                                Ahora {fmtValue(ev?.currentValue ?? null, unit)}
-                                {ev?.distanceToThreshold !== null && ev?.distanceToThreshold !== undefined && (
-                                  <> · a {fmtValue(Math.abs(ev.distanceToThreshold), unit)} del umbral</>
-                                )}
-                              </span>
-                              <span className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => toggleRule(r.id)}
-                                  className="cursor-pointer rounded px-1.5 py-0.5 text-[0.66rem] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
-                                >
-                                  {r.enabled ? "Pausar" : "Activar"}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => removeRule(r.id)}
-                                  aria-label={`Borrar alerta ${describeAlertRule(r, val)}`}
-                                  className="cursor-pointer rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--signal-neg)]"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </span>
-                            </div>
-                            {ev?.pauseReason && (
-                              <p className="text-[0.66rem] text-[var(--signal-warn)]">{ev.pauseReason}</p>
-                            )}
-                            <p className="text-[0.625rem] text-[var(--ink-muted)]">
-                              Cooldown {formatNumberAR(r.cooldownMinutes, 0)} min
-                              {r.onlyFreshQuotes ? " · solo puntas firmes" : ""}
-                              {r.lastTriggeredAt
-                                ? ` · último disparo ${formatDateAR(r.lastTriggeredAt.slice(0, 10))} ${formatTimeAR(r.lastTriggeredAt)}`
-                                : ""}
-                            </p>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </>
-              ) : (
-                <>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[0.6875rem] text-[var(--ink-secondary)]">
-                      Últimos {ALERT_LIMITS.maxHistory} disparos
-                    </span>
-                    <button
-                      type="button"
-                      onClick={markAllRead}
-                      disabled={unread === 0}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-hairline)] px-2 py-1 text-[0.6875rem] font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      Marcar leídas
-                    </button>
-                  </div>
-                  {history.length === 0 ? (
-                    <p className="py-6 text-center text-xs text-[var(--ink-secondary)]">Sin disparos todavía.</p>
-                  ) : (
-                    <ul className="divide-y divide-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)]">
-                      {history.map((e) => (
-                        <li key={e.id} className={`px-3 py-2 ${e.read ? "" : "bg-[var(--brand-soft)]"}`}>
+                {rules.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[var(--ink-secondary)]">Todavía no creaste alertas.</p>
+                ) : (
+                  <ul className="divide-y divide-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)]">
+                    {rules.map((r) => {
+                      const ev = evalById.get(r.id);
+                      const status: AlertRuleStatus = ev?.status ?? (r.enabled ? "WATCHING" : "DISABLED");
+                      const meta = STATUS_META[status];
+                      const val = r.ticker ? valuationsByTicker[r.ticker] : undefined;
+                      const unit = alertRuleUnit(r, val);
+                      return (
+                        <li key={r.id} className="space-y-1 px-3 py-2.5">
                           <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-semibold text-[var(--ink-primary)]">{e.ruleSummary}</span>
-                            <span className="shrink-0 font-mono text-[0.66rem] text-[var(--ink-muted)]">
-                              {formatDateAR(e.triggeredAt.slice(0, 10))} {formatTimeAR(e.triggeredAt)}
+                            <span className="text-xs font-semibold text-[var(--ink-primary)]">{describeAlertRule(r, val)}</span>
+                            <span
+                              title={ev?.pauseReason}
+                              className={`shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[0.625rem] font-semibold ${meta.className}`}
+                            >
+                              {meta.label}
                             </span>
                           </div>
-                          <div className="font-mono text-[0.6875rem] tabular-nums text-[var(--ink-secondary)]">
-                            Observado {fmtValue(e.observedValue, e.unit)} · umbral {fmtValue(e.threshold, e.unit)}
+                          <div className="flex items-center justify-between gap-2 text-[0.6875rem] text-[var(--ink-secondary)]">
+                            <span className="font-mono tabular-nums">
+                              Ahora {fmtValue(ev?.currentValue ?? null, unit)}
+                              {ev?.distanceToThreshold !== null && ev?.distanceToThreshold !== undefined && (
+                                <> · a {fmtValue(Math.abs(ev.distanceToThreshold), unit)} del umbral</>
+                              )}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => toggleRule(r.id)}
+                                className="cursor-pointer rounded px-1.5 py-0.5 text-[0.66rem] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+                              >
+                                {r.enabled ? "Pausar" : "Activar"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeRule(r.id)}
+                                aria-label={`Borrar alerta ${describeAlertRule(r, val)}`}
+                                className="cursor-pointer rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--signal-neg)]"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </span>
                           </div>
-                          {e.qualityNote && <p className="text-[0.66rem] text-[var(--signal-warn)]">{e.qualityNote}</p>}
+                          {ev?.pauseReason && (
+                            <p className="text-[0.66rem] text-[var(--signal-warn)]">{ev.pauseReason}</p>
+                          )}
+                          <p className="text-[0.625rem] text-[var(--ink-muted)]">
+                            Cooldown {formatNumberAR(r.cooldownMinutes, 0)} min
+                            {r.onlyFreshQuotes ? " · solo puntas firmes" : ""}
+                            {r.lastTriggeredAt
+                              ? ` · último disparo ${formatDateAR(r.lastTriggeredAt.slice(0, 10))} ${formatTimeAR(r.lastTriggeredAt)}`
+                              : ""}
+                          </p>
                         </li>
-                      ))}
-                    </ul>
-                  )}
-                </>
-              )}
-            </div>
-          </aside>
-        </div>,
+                      );
+                    })}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className="text-[0.6875rem] text-[var(--ink-secondary)]">
+                    Últimos {ALERT_LIMITS.maxHistory} disparos
+                  </span>
+                  <button
+                    type="button"
+                    onClick={markAllRead}
+                    disabled={unread === 0}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-hairline)] px-2 py-1 text-[0.6875rem] font-semibold text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Marcar leídas
+                  </button>
+                </div>
+                {history.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[var(--ink-secondary)]">Sin disparos todavía.</p>
+                ) : (
+                  <ul className="divide-y divide-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)]">
+                    {history.map((e) => (
+                      <li key={e.id} className={`px-3 py-2 ${e.read ? "" : "bg-[var(--brand-soft)]"}`}>
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-xs font-semibold text-[var(--ink-primary)]">{e.ruleSummary}</span>
+                          <span className="shrink-0 font-mono text-[0.66rem] text-[var(--ink-muted)]">
+                            {formatDateAR(e.triggeredAt.slice(0, 10))} {formatTimeAR(e.triggeredAt)}
+                          </span>
+                        </div>
+                        <div className="font-mono text-[0.6875rem] tabular-nums text-[var(--ink-secondary)]">
+                          Observado {fmtValue(e.observedValue, e.unit)} · umbral {fmtValue(e.threshold, e.unit)}
+                        </div>
+                        {e.qualityNote && <p className="text-[0.66rem] text-[var(--signal-warn)]">{e.qualityNote}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
+        </Overlay>,
         document.body
       )}
     </>

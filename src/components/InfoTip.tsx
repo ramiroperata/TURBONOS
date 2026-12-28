@@ -140,7 +140,7 @@ export function InfoTip({ label, children, className = "" }: { label: string; ch
         popover="manual"
         role="note"
         aria-label={label}
-        className="fixed inset-auto m-0 w-max max-w-[min(26rem,calc(100vw-1rem))] cursor-auto overflow-y-auto overscroll-contain whitespace-normal rounded-lg border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3.5 py-3 text-left font-sans text-[0.8125rem] font-normal normal-case leading-snug tracking-normal text-[var(--ink-primary)] shadow-[var(--shadow-popover)]"
+        className="info-tip fixed inset-auto m-0 w-max max-w-[min(26rem,calc(100vw-1rem))] cursor-auto overflow-y-auto overscroll-contain whitespace-normal rounded-lg border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3.5 py-3 text-left font-sans text-[0.8125rem] font-normal normal-case leading-snug tracking-normal text-[var(--ink-primary)] shadow-[var(--shadow-popover)]"
       >
         {children}
       </div>

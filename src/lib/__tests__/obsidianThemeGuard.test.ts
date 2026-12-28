@@ -67,3 +67,17 @@ describe("letras en rem en src/components", () => {
     expect(hits).toEqual([]);
   });
 });
+
+describe("paneles, ventanas y movimiento en src/components", () => {
+  const files = listSourceFiles(COMPONENTS_DIR);
+  const filesWith = (pattern: RegExp) =>
+    files.filter((file) => pattern.test(stripComments(readFileSync(file, "utf8")))).map((file) => path.relative(COMPONENTS_DIR, file));
+
+  it("toda ventana modal usa Overlay, que encierra el foco y cierra con Escape", () => {
+    expect(filesWith(/aria-modal|showModal\(|<dialog/)).toEqual(["Overlay.tsx"]);
+  });
+
+  it("los giros y pulsos respetan el movimiento reducido", () => {
+    expect(filesWith(/(?<!motion-safe:)animate-(?:spin|pulse|ping|bounce)/)).toEqual([]);
+  });
+});

@@ -9,7 +9,6 @@ import {
   ClipboardPaste,
   RotateCcw,
   SlidersHorizontal,
-  X,
 } from "lucide-react";
 import {
   CartesianGrid,
@@ -49,6 +48,7 @@ import {
   formatTimeAR,
 } from "@/lib/format";
 import { NumericInput } from "./NumericInput";
+import { Overlay, OverlayClose } from "./Overlay";
 import { SyntheticsTradeDrawer } from "./SyntheticsTradeDrawer";
 
 interface SyntheticsViewProps {
@@ -1084,95 +1084,83 @@ export function SyntheticsView({
 
       {/* Modal "Pegar desde Excel / Matriz" */}
       {isPasteOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Pegar curva ROFEX desde Excel o Matriz"
+        <Overlay
+          kind="modal"
+          id="modal-paste-rofex"
+          label="Pegar curva ROFEX desde Excel o Matriz"
+          onClose={() => setIsPasteOpen(false)}
+          closeOnBackdrop={false}
+          widthClass="max-w-lg"
+          className="gap-4 overflow-y-auto p-5"
         >
-          <div
-            className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[1px]"
-            onClick={() => setIsPasteOpen(false)}
-          />
-          <div
-            id="modal-paste-rofex"
-            className="relative z-10 w-full max-w-lg rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-5 shadow-2xl space-y-4"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-[var(--ink-primary)]">
-                  Pegar curva DLR desde Excel o Matriz
-                </h3>
-                <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-                  Pegá líneas con formato <strong>contrato/mes</strong> + <strong>precio</strong> (tabulaciones, coma o punto decimal).
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsPasteOpen(false)}
-                className="rounded-lg border border-[var(--border-hairline)] p-1 text-[var(--ink-muted)] hover:bg-[var(--surface-hover)] cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[var(--ink-primary)]">
+                Pegar curva DLR desde Excel o Matriz
+              </h3>
+              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                Pegá líneas con formato <strong>contrato/mes</strong> + <strong>precio</strong> (tabulaciones, coma o punto decimal).
+              </p>
             </div>
-
-            <textarea
-              id="textarea-paste-rofex"
-              rows={7}
-              value={pasteText}
-              onChange={(e) => setPasteText(e.target.value)}
-              placeholder={"DLR/ENE27\t1.670,50\nDLR/FEB27\t1.705,00\nMAR27\t1742.50"}
-              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] p-3 font-mono text-xs text-[var(--ink-primary)] focus:border-[var(--brand-accent)] focus:bg-[var(--surface-panel)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]/15"
-            />
-
-            <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-[var(--ink-secondary)]">
-                  Vista previa detectada
-                </span>
-                <span className="font-mono text-[0.6875rem] font-bold text-[var(--brand-accent)]">
-                  {parsedPreview.length}{" "}
-                  {parsedPreview.length === 1 ? "contrato" : "contratos"}
-                </span>
-              </div>
-              {parsedPreview.length > 0 ? (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {parsedPreview.map((p) => (
-                    <span
-                      key={p.symbol}
-                      className="rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-1.5 py-0.5 font-mono text-[0.625rem] text-[var(--ink-secondary)]"
-                    >
-                      {p.symbol}: <strong>${formatNumberAR(p.settlement, 2)}</strong>
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]">
-                  Esperando datos válidos…
-                </p>
-              )}
-            </div>
-
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setIsPasteOpen(false)}
-                className="rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                id="btn-apply-pasted-rofex"
-                type="button"
-                disabled={parsedPreview.length === 0}
-                onClick={handleApplyPastedCurve}
-                className="rounded-lg bg-[var(--brand-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--brand-ink-on)] transition-colors hover:bg-[#0B3A63] disabled:opacity-40 cursor-pointer"
-              >
-                Aplicar curva ({parsedPreview.length})
-              </button>
-            </div>
+            <OverlayClose label="Cerrar" />
           </div>
-        </div>
+
+          <textarea
+            id="textarea-paste-rofex"
+            rows={7}
+            value={pasteText}
+            onChange={(e) => setPasteText(e.target.value)}
+            placeholder={"DLR/ENE27\t1.670,50\nDLR/FEB27\t1.705,00\nMAR27\t1742.50"}
+            className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] p-3 font-mono text-xs text-[var(--ink-primary)] focus:border-[var(--brand-accent)] focus:bg-[var(--surface-panel)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]/15"
+          />
+
+          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-[var(--ink-secondary)]">
+                Vista previa detectada
+              </span>
+              <span className="font-mono text-[0.6875rem] font-bold text-[var(--brand-accent)]">
+                {parsedPreview.length}{" "}
+                {parsedPreview.length === 1 ? "contrato" : "contratos"}
+              </span>
+            </div>
+            {parsedPreview.length > 0 ? (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {parsedPreview.map((p) => (
+                  <span
+                    key={p.symbol}
+                    className="rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-1.5 py-0.5 font-mono text-[0.625rem] text-[var(--ink-secondary)]"
+                  >
+                    {p.symbol}: <strong>${formatNumberAR(p.settlement, 2)}</strong>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1 text-[0.6875rem] text-[var(--ink-muted)]">
+                Esperando datos válidos…
+              </p>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setIsPasteOpen(false)}
+              className="rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              id="btn-apply-pasted-rofex"
+              type="button"
+              disabled={parsedPreview.length === 0}
+              onClick={handleApplyPastedCurve}
+              className="rounded-lg bg-[var(--brand-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--brand-ink-on)] transition-colors hover:bg-[var(--brand-accent-hover)] disabled:opacity-40 cursor-pointer"
+            >
+              Aplicar curva ({parsedPreview.length})
+            </button>
+          </div>
+        </Overlay>
       )}
 
       {/* Drawer / Calculadora de armado */}

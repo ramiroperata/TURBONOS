@@ -1,16 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import {
   ArrowRight,
   CandlestickChart,
   Compass,
   Landmark,
   LayoutPanelLeft,
-  Palette,
   Search,
+  Settings2,
   Sparkles,
-  X,
 } from "lucide-react";
 import { EQUITY_SECTIONS, type EquityPlace, type EquitySection } from "@/components/equity/equityLocation";
 import { MACRO_SECTIONS, seriesRowId } from "@/components/macro/sections";
@@ -23,10 +22,11 @@ import type { ArsYieldMetric, BondValuation, FamilyKey, UsdYieldConvention } fro
 import type { UiLayout } from "@/lib/storage";
 import { formatMoney, formatPct } from "@/lib/format";
 import { searchPalette } from "@/lib/paletteSearch";
+import { Overlay, OverlayClose } from "./Overlay";
 
 export interface CommandPaletteAction {
   id: string;
-  group: "Bonos" | "Renta fija" | "Acciones" | "CEDEARs" | "Macro" | "Estrategias" | "Vistas" | "Estudio Visual";
+  group: "Bonos" | "Renta fija" | "Acciones" | "CEDEARs" | "Macro" | "Estrategias" | "Vistas" | "Ajustes";
   label: string;
   subtitle?: string;
   meta?: string;
@@ -105,15 +105,6 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const t = window.setTimeout(() => {
-      inputRef.current?.focus();
-    }, 10);
-    return () => window.clearTimeout(t);
-  }, [isOpen]);
 
   const allActions = useMemo<CommandPaletteAction[]>(() => {
     const actions: CommandPaletteAction[] = [];
@@ -245,17 +236,17 @@ export function CommandPalette({
     actions.push(
       {
         id: "layout-rail",
-        group: "Estudio Visual",
-        label: "Layout: Rail Lateral",
-        subtitle: "Navegación lateral fija tipo workstation",
+        group: "Ajustes",
+        label: "Menú lateral",
+        subtitle: "La navegación queda fija a la izquierda",
         keywords: "layout sidebar rail lateral",
         onSelect: () => onChangeLayout("rail"),
       },
       {
         id: "layout-topbar",
-        group: "Estudio Visual",
-        label: "Layout: Barra Superior",
-        subtitle: "Navegación horizontal de ancho completo",
+        group: "Ajustes",
+        label: "Barra superior",
+        subtitle: "La navegación va arriba, a todo el ancho",
         keywords: "layout topbar barra superior",
         onSelect: () => onChangeLayout("topbar"),
       }
@@ -286,7 +277,7 @@ export function CommandPalette({
         ...allActions.filter((a) => a.group === "Macro").slice(0, 3),
         ...allActions.filter((a) => a.group === "Estrategias").slice(0, 4),
         ...allActions.filter((a) => a.group === "Bonos").slice(0, 6),
-        ...allActions.filter((a) => a.group === "Estudio Visual"),
+        ...allActions.filter((a) => a.group === "Ajustes"),
       ];
     }
     return searchPalette(allActions, query, MAX_RESULTS);
@@ -299,35 +290,26 @@ export function CommandPalette({
     if (isOpen && activeId) document.getElementById(`cmdk-item-${activeId}`)?.scrollIntoView({ block: "nearest" });
   }, [isOpen, activeId]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      } else if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setActiveIndex((prev) => (prev + 1) % Math.max(1, filtered.length));
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setActiveIndex((prev) =>
-          (prev - 1 + Math.max(1, filtered.length)) % Math.max(1, filtered.length)
-        );
-      } else if (e.key === "Enter" && filtered[safeIndex]) {
-        e.preventDefault();
-        filtered[safeIndex].onSelect();
-        setQuery("");
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen, filtered, safeIndex, onClose]);
+  const onKeyDown = (e: KeyboardEvent) => {
+    const count = Math.max(1, filtered.length);
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIndex((safeIndex + 1) % count);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIndex((safeIndex - 1 + count) % count);
+    } else if (e.key === "Enter" && filtered[safeIndex]) {
+      e.preventDefault();
+      filtered[safeIndex].onSelect();
+      setQuery("");
+      onClose();
+    }
+  };
 
   if (!isOpen) return null;
 
   const groupIcon = (group: CommandPaletteAction["group"]) => {
-    if (group === "Estudio Visual") return <Palette className="h-3.5 w-3.5" />;
+    if (group === "Ajustes") return <Settings2 className="h-3.5 w-3.5" />;
     if (group === "Vistas") return <LayoutPanelLeft className="h-3.5 w-3.5" />;
     if (group === "Acciones" || group === "CEDEARs") return <CandlestickChart className="h-3.5 w-3.5" />;
     if (group === "Macro") return <Landmark className="h-3.5 w-3.5" />;
@@ -337,119 +319,99 @@ export function CommandPalette({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh]"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Buscador rápido y comandos"
-    >
-      <div
-        className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[2px]"
-        onClick={onClose}
-      />
-      <div
-        id="command-palette"
-        className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-panel)] shadow-[var(--shadow-popover)]"
-      >
-        <div className="flex items-center gap-2.5 border-b border-[var(--border-hairline)] px-4 py-3">
-          <Search className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
-          <input
-            ref={inputRef}
-            id="cmdk-input"
-            type="text"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActiveIndex(0);
-            }}
-            placeholder="Buscar bono, acción o CEDEAR (AL30, GGAL, AAPL…), vista o tema…"
-            className="flex-1 bg-transparent text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar buscador"
-            className="rounded-md p-1 text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="macro-scroll max-h-[55vh] overflow-y-auto p-2">
-          {filtered.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[var(--ink-muted)]">
-              No se encontraron resultados para “{query}”.
-            </div>
-          ) : (
-            <div className="space-y-0.5">
-              {filtered.map((item, idx) => {
-                const isActive = idx === safeIndex;
-                return (
-                  <button
-                    key={item.id}
-                    id={`cmdk-item-${item.id}`}
-                    type="button"
-                    onMouseEnter={() => setActiveIndex(idx)}
-                    onClick={() => {
-                      item.onSelect();
-                      setQuery("");
-                      onClose();
-                    }}
-                    className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors cursor-pointer ${
-                      isActive
-                        ? "bg-[var(--brand-soft)] text-[var(--ink-primary)]"
-                        : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]"
-                    }`}
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
-                          isActive
-                            ? "border-[var(--brand-accent)]/40 bg-[var(--surface-panel)] text-[var(--brand-accent)]"
-                            : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]"
-                        }`}
-                      >
-                        {groupIcon(item.group)}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate font-mono text-xs font-semibold text-[var(--ink-primary)]">
-                            {item.label}
-                          </span>
-                          <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[0.625rem] font-medium text-[var(--ink-muted)]">
-                            {item.group}
-                          </span>
-                        </div>
-                        {item.subtitle && (
-                          <div className="truncate text-[0.6875rem] text-[var(--ink-muted)]">
-                            {item.subtitle}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    {item.meta && (
-                      <span className="shrink-0 font-mono text-[0.6875rem] font-medium tabular-nums text-[var(--ink-secondary)]">
-                        {item.meta}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]/60 px-4 py-2 text-[0.625rem] text-[var(--ink-muted)]">
-          <div className="flex items-center gap-3 font-mono">
-            <span>↑↓ navegar</span>
-            <span>↵ abrir</span>
-            <span>esc cerrar</span>
-          </div>
-          <span>
-            {bondCount} bonos · {paperCount} acciones y CEDEARs · {allActions.length - bondCount - paperCount} vistas, series y comandos
-          </span>
-        </div>
+    <Overlay kind="palette" id="command-palette" label="Buscador rápido y comandos" onClose={onClose} widthClass="max-w-xl">
+      <div className="flex items-center gap-2.5 border-b border-[var(--border-hairline)] px-4 py-3">
+        <Search className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
+        <input
+          data-autofocus
+          id="cmdk-input"
+          type="text"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActiveIndex(0);
+          }}
+          onKeyDown={onKeyDown}
+          placeholder="Buscar bono, acción o CEDEAR (AL30, GGAL, AAPL…), vista o tema…"
+          className="flex-1 bg-transparent text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
+        />
+        <OverlayClose label="Cerrar buscador" />
       </div>
-    </div>
+
+      <div className="macro-scroll max-h-[55vh] overflow-y-auto p-2">
+        {filtered.length === 0 ? (
+          <div className="py-10 text-center text-xs text-[var(--ink-muted)]">
+            No se encontraron resultados para “{query}”.
+          </div>
+        ) : (
+          <div className="space-y-0.5">
+            {filtered.map((item, idx) => {
+              const isActive = idx === safeIndex;
+              return (
+                <button
+                  key={item.id}
+                  id={`cmdk-item-${item.id}`}
+                  type="button"
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onClick={() => {
+                    item.onSelect();
+                    setQuery("");
+                    onClose();
+                  }}
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors cursor-pointer ${
+                    isActive
+                      ? "bg-[var(--brand-soft)] text-[var(--ink-primary)]"
+                      : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]"
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
+                        isActive
+                          ? "border-[var(--brand-accent)]/40 bg-[var(--surface-panel)] text-[var(--brand-accent)]"
+                          : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]"
+                      }`}
+                    >
+                      {groupIcon(item.group)}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate font-mono text-xs font-semibold text-[var(--ink-primary)]">
+                          {item.label}
+                        </span>
+                        <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[0.625rem] font-medium text-[var(--ink-muted)]">
+                          {item.group}
+                        </span>
+                      </div>
+                      {item.subtitle && (
+                        <div className="truncate text-[0.6875rem] text-[var(--ink-muted)]">
+                          {item.subtitle}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  {item.meta && (
+                    <span className="shrink-0 font-mono text-[0.6875rem] font-medium tabular-nums text-[var(--ink-secondary)]">
+                      {item.meta}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]/60 px-4 py-2 text-[0.625rem] text-[var(--ink-muted)]">
+        <div className="flex items-center gap-3 font-mono">
+          <span>↑↓ navegar</span>
+          <span>↵ abrir</span>
+          <span>esc cerrar</span>
+        </div>
+        <span>
+          {bondCount} bonos · {paperCount} acciones y CEDEARs · {allActions.length - bondCount - paperCount} vistas, series y comandos
+        </span>
+      </div>
+    </Overlay>
   );
 }

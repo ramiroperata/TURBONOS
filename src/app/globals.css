@@ -46,6 +46,12 @@
   --font-mono-active: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
   --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 2px 6px rgba(0, 0, 0, 0.25);
   --shadow-popover: 0 24px 60px -12px rgba(0, 0, 0, 0.65);
+  /* Movimiento: curvas para entrar y para lo demás, y duraciones. La salida es siempre más corta que la entrada. */
+  --ease-out-quart: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out-subtle: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-instant: 90ms;
+  --dur-fast: 150ms;
+  --dur-normal: 220ms;
   color-scheme: dark;
 }
 
@@ -271,6 +277,89 @@ input[type="number"] {
 @media (min-width: 1760px) and (min-height: 870px) {
   html[data-mesa] {
     font-size: clamp(14.5px, min(100vw / 120, 100dvh / 64), 48px);
+  }
+}
+
+/* Paneles laterales, ventanas (`Overlay.tsx`) y carteles (`InfoTip.tsx`). La regla sin `[open]` es la salida.
+ * El fondo solo cambia de opacidad: el desenfoque se recalcula en cada cuadro y traba el desplazamiento. */
+.overlay-drawer,
+.overlay-modal,
+.info-tip {
+  --enter: var(--dur-fast);
+  --exit: var(--dur-fast);
+  opacity: 0;
+  transition-property: opacity, transform, overlay, display;
+  transition-duration: var(--exit);
+  transition-timing-function: var(--ease-in-out-subtle);
+  transition-behavior: allow-discrete;
+}
+.overlay-drawer {
+  --enter: var(--dur-normal);
+  transform: translateX(1.5rem);
+}
+.overlay-modal {
+  transform: translateY(-0.375rem) scale(0.98);
+}
+.overlay-palette {
+  --enter: var(--dur-instant);
+  --exit: var(--dur-instant);
+}
+.info-tip {
+  --enter: var(--dur-instant);
+  --exit: var(--dur-instant);
+  transform: translateY(-0.25rem);
+}
+.overlay-drawer[open],
+.overlay-modal[open],
+.info-tip:popover-open {
+  opacity: 1;
+  transform: none;
+  transition-duration: var(--enter);
+  transition-timing-function: var(--ease-out-quart);
+}
+.overlay-drawer::backdrop,
+.overlay-modal::backdrop {
+  background: var(--overlay-scrim);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-in-out-subtle), overlay var(--dur-fast) allow-discrete, display var(--dur-fast) allow-discrete;
+}
+.overlay-drawer[open]::backdrop,
+.overlay-modal[open]::backdrop {
+  opacity: 1;
+}
+@starting-style {
+  .overlay-drawer[open] {
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+  .overlay-modal[open] {
+    opacity: 0;
+    transform: translateY(-0.375rem) scale(0.98);
+  }
+  .info-tip:popover-open {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+  .overlay-drawer[open]::backdrop,
+  .overlay-modal[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* Con movimiento reducido en el sistema, todo aparece en su lugar. La marca de un dato nuevo en la mesa queda:
+ * informa, y pasa a ser un fondo fijo que se va de golpe. */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.macro-dato-nuevo),
+  *::before,
+  *::after,
+  *::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .macro-dato-nuevo {
+    animation-timing-function: step-end !important;
   }
 }
 

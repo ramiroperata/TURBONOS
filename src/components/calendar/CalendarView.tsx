@@ -42,7 +42,7 @@ interface CalendarViewProps {
 export function CalendarView(props: CalendarViewProps) {
   const { calendar, failed, refresh } = useCalendar();
   if (calendar) return <CalendarBoard {...props} calendar={calendar} failed={failed} />;
-  if (!failed) return <div aria-busy="true" aria-label="Cargando el calendario" className="h-96 animate-pulse rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)]" />;
+  if (!failed) return <div aria-busy="true" aria-label="Cargando el calendario" className="h-96 motion-safe:animate-pulse rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)]" />;
   return (
     <Panel>
       <h2 className="text-lg font-medium text-[var(--ink-primary)]">No se pudo cargar el calendario</h2>
