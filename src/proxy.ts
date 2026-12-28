@@ -8,8 +8,13 @@ import { isAuthorized } from "@/lib/appAccess";
  */
 export function proxy(request: NextRequest) {
   const password = process.env.APP_PASSWORD;
-  if (!password || isAuthorized(request.headers.get("authorization"), password)) {
+  if (!password) {
     return NextResponse.next();
+  }
+  if (isAuthorized(request.headers.get("authorization"), password)) {
+    const response = NextResponse.next();
+    response.headers.set("Vary", "Authorization");
+    return response;
   }
   return new NextResponse("Ingresá la contraseña para ver TURBONOS.", {
     status: 401,

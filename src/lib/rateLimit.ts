@@ -12,6 +12,7 @@
  *
  * La IP nunca se guarda en claro: la clave usa un hash liviano no reversible.
  */
+import { applyProtectedCacheHeaders } from "./appAccess";
 
 export interface RateLimitHit {
   /** Pedidos contados en la ventana vigente, incluido el actual. */
@@ -307,6 +308,7 @@ export function withRateLimit(
     for (const [name, value] of Object.entries(result.headers)) {
       response.headers.set(name, value);
     }
+    applyProtectedCacheHeaders(response.headers);
     return response;
   };
 }
