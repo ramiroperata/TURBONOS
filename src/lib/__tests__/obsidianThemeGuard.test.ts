@@ -24,6 +24,11 @@ const FORBIDDEN: Array<{ label: string; pattern: RegExp }> = [
   { label: "bg-gray", pattern: /(?<![\w-])bg-gray-/g },
   { label: "text-slate", pattern: /(?<![\w-])text-slate-/g },
   { label: "border-slate", pattern: /(?<![\w-])border-slate-/g },
+  {
+    label: "colores de la paleta de Tailwind (van las variables de globals.css)",
+    pattern:
+      /(?<![\w-])(?:bg|text|border|ring|outline|divide|fill|stroke|accent|decoration|shadow|from|via|to)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+)(?![\w-])/g,
+  },
 ];
 
 describe("guardia del tema Obsidiana en src/components", () => {
@@ -40,6 +45,14 @@ describe("guardia del tema Obsidiana en src/components", () => {
     });
     expect(hits).toEqual([]);
   });
+});
+
+it("los gráficos y los motores no fijan colores: van las variables de globals.css", () => {
+  const engineDir = path.resolve(import.meta.dirname, "../../engine");
+  const hits = [...listSourceFiles(COMPONENTS_DIR), ...listSourceFiles(engineDir)]
+    .filter((file) => !file.includes("__tests__") && /["'[_]#[0-9a-f]{6}(?![0-9a-z])/i.test(stripComments(readFileSync(file, "utf8"))))
+    .map((file) => path.basename(file));
+  expect(hits).toEqual([]);
 });
 
 /** Letras en px: no crecen con el tamaño general de la app, que se fija en `html` (globals.css). */

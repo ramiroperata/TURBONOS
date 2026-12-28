@@ -6,15 +6,17 @@ import {
   applyRofexOverrides,
   buildDollarLinkedBenchmarkCurve,
   buildFixedBenchmarkCurve,
-  computeRofexCurveMetrics,
   computeSyntheticDollarLinkedOpportunities,
   computeSyntheticFixedOpportunities,
   computeSyntheticTradeSizing,
   normalizeDollarLinkedPrice,
   parsePastedRofexCurve,
 } from "@/engine/syntheticsEngine";
+import { buildFuturesCurve } from "@/engine/futures/curve";
 import type { BondCatalogItem, MarketQuote } from "@/types/turbonos";
 
+/** Rueda de los precios: desde ahí se cuentan los días de los futuros. */
+const PRICE_DATE = "2026-12-18";
 const SETTLEMENT = "2026-12-21";
 const SPOT = 1622.943;
 
@@ -76,26 +78,27 @@ describe("syntheticsEngine", () => {
   });
 
   it("computes DLR curve implied deval, TNA, TEA, TEM, and forward pass", () => {
-    const curve = computeRofexCurveMetrics(rofexFixture.futures, SPOT, SETTLEMENT);
+    const curve = buildFuturesCurve({ futures: rofexFixture.futures, spot: SPOT, priceDateISO: PRICE_DATE })!.points;
     expect(curve.length).toBe(12);
     expect(curve[0].symbol).toBe("DLR/ENE27");
     expect(curve[0].directDevalPct).toBeCloseTo((1662 / SPOT - 1) * 100, 3);
     expect(curve[0].impliedTnaPct).toBeGreaterThan(20);
-    expect(curve[0].impliedTeaPct).toBeGreaterThan(curve[0].impliedTnaPct);
-    expect(curve[0].monthlyForwardPassPct).toBeCloseTo(curve[0].impliedTemPct, 6);
+    expect(curve[0].days).toBe(42);
+    expect(curve[0].impliedTeaPct).toBeGreaterThan(curve[0].impliedTnaPct!);
+    expect(curve[0].monthlyForwardPassPct).toBeCloseTo(curve[0].impliedTemPct!, 6);
     expect(curve[1].monthlyForwardPassPct).toBeGreaterThan(1);
     expect(curve[1].monthlyForwardPassPct!).toBeLessThan(5);
   });
 
   it("el respaldo son cierres sin puntas: se usa el ajuste y la curva sube con el plazo", () => {
-    const curve = computeRofexCurveMetrics(rofexDefaults.futures, SPOT, SETTLEMENT);
+    const curve = buildFuturesCurve({ futures: rofexDefaults.futures, spot: SPOT, priceDateISO: PRICE_DATE })!.points;
     expect(curve.length).toBeGreaterThanOrEqual(6);
     for (const f of rofexDefaults.futures) expect([f.bid, f.ask]).toEqual([null, null]);
     for (let i = 1; i < curve.length; i++) expect(curve[i].settlement).toBeGreaterThan(curve[i - 1].settlement);
   });
 
   it("computes Mode A (Synthetic Fixed ARS) with exact match vs interpolated and commission drag", () => {
-    const curve = computeRofexCurveMetrics(rofexFixture.futures, SPOT, SETTLEMENT);
+    const curve = buildFuturesCurve({ futures: rofexFixture.futures, spot: SPOT, priceDateISO: PRICE_DATE })!;
     const fixedBench = buildFixedBenchmarkCurve({
       catalog: SAMPLE_CATALOG,
       quotes: SAMPLE_QUOTES,
@@ -117,14 +120,17 @@ describe("syntheticsEngine", () => {
 
     const d31m7 = nearestGross.find((r) => r.bondTicker === "D31M7")!;
     expect(d31m7.bondPriceWasNormalized).toBe(true);
-    expect(d31m7.mismatchDays).toBe(0);
+    // El 24 de marzo y el feriado puente corren la fijación al 23: el contrato vence 8 días después.
+    expect(d31m7.fxFixDate).toBe("2027-03-23");
+    expect(d31m7.mismatchDays).toBe(8);
     expect(d31m7.futurePriceField).toBe("bid");
     expect(d31m7.futurePrice).toBe(1732);
     expect(d31m7.teaGrossPct).toBeCloseTo((Math.pow(1732 / 1599, 365 / 100) - 1) * 100, 4);
 
     const d12m7 = nearestGross.find((r) => r.bondTicker === "D12M7")!;
     expect(d12m7.bondPriceWasNormalized).toBe(false);
-    expect(d12m7.mismatchDays).toBe(19);
+    expect(d12m7.fxFixDate).toBe("2027-03-09");
+    expect(d12m7.mismatchDays).toBe(22);
 
     const interpNet = computeSyntheticFixedOpportunities({
       catalog: SAMPLE_CATALOG,
@@ -147,10 +153,11 @@ describe("syntheticsEngine", () => {
   });
 
   it("computes Mode B (Synthetic Dollar-Linked) and trade sizing with USD 1,000 contracts", () => {
-    const curve = computeRofexCurveMetrics(rofexFixture.futures, SPOT, SETTLEMENT);
+    const curve = buildFuturesCurve({ futures: rofexFixture.futures, spot: SPOT, priceDateISO: PRICE_DATE })!;
     const dlBench = buildDollarLinkedBenchmarkCurve({
       catalog: SAMPLE_CATALOG,
       quotes: SAMPLE_QUOTES,
+      curve,
       spotA3500: SPOT,
       settlementDateISO: SETTLEMENT,
       priceBasis: "executable",
@@ -189,6 +196,43 @@ describe("syntheticsEngine", () => {
     );
   });
 
+  it("un bono directo que vence más de 31 días antes se compara por la reinversión que empata", () => {
+    const curve = buildFuturesCurve({ futures: rofexFixture.futures, spot: SPOT, priceDateISO: PRICE_DATE })!;
+    const point = (ticker: string, days: number) => ({ ticker, days, maturityDate: "", teaPct: 30, temPct: 2.2, priceUnit: 100 });
+    const common = {
+      catalog: SAMPLE_CATALOG,
+      quotes: SAMPLE_QUOTES,
+      curve,
+      spotA3500: SPOT,
+      settlementDateISO: SETTLEMENT,
+      matchMode: "nearest",
+      priceBasis: "mid",
+      commissionBps: 0,
+    } as const;
+    const linked = (...fixedBenchmark: ReturnType<typeof point>[]) =>
+      computeSyntheticFixedOpportunities({ ...common, fixedBenchmark }).find((r) => r.bondTicker === "D31M7")!;
+    const letter = (...dlBenchmark: ReturnType<typeof point>[]) =>
+      computeSyntheticDollarLinkedOpportunities({ ...common, dlBenchmark }).find((r) => r.bondTicker === "T31Y7")!;
+
+    for (const [build, days] of [[linked, 100], [letter, 161]] as const) {
+      expect(build(point("X", days)).days).toBe(days);
+      for (const gap of [-31, 31]) expect(build(point("X", days + gap)).spreadBps, `${gap}`).not.toBeNull();
+      // Vence antes: comprarlo y reinvertir a esa tasa termina con lo mismo que el sintético.
+      const row = build(point("X", days - 32));
+      expect([row.spreadBps, row.benchmarkTicker, row.benchmarkDaysDiff]).toEqual([null, "X", -32]);
+      const grow = (teaPct: number, d: number) => Math.pow(1 + teaPct / 100, d / 365);
+      expect(grow(30, days - 32) * grow(row.reinvestment!.teaPct, 32)).toBeCloseTo(grow(row.teaNetPct, days), 10);
+      expect(Math.pow(1 + row.reinvestment!.temPct / 100, 12)).toBeCloseTo(1 + row.reinvestment!.teaPct / 100, 10);
+      // Vence después: no hay nada que reinvertir.
+      const later = build(point("X", days + 32));
+      expect([later.spreadBps, later.benchmarkTeaPct, later.reinvestment]).toEqual([null, null, null]);
+      // Entre dos, la tasa del plazo sale de la curva, aunque las dos estén lejos.
+      const between = build(point("X", days - 50), point("Y", days + 60));
+      expect([between.benchmarkLabel, between.reinvestment]).toEqual(["X–Y", null]);
+      expect(between.spreadBps).not.toBeNull();
+    }
+  });
+
   it("applies overrides preserving spreads and parses Excel/Matriz pasted curves", () => {
     const pasted = parsePastedRofexCurve(
       "DLR/ENE27\t1.670,50\nFEB27;1705,25\nMar 27  1745.00\n2027-04\t1780"
@@ -202,6 +246,8 @@ describe("syntheticsEngine", () => {
     expect(pasted[2].settlement).toBeCloseTo(1745, 2);
     expect(pasted[3].symbol).toBe("DLR/ABR27");
     expect(pasted[3].settlement).toBeCloseTo(1780, 2);
+    // Un solo precio no trae puntas, y no se inventan.
+    for (const f of pasted) expect([f.bid, f.ask]).toEqual([null, null]);
 
     const applied = applyRofexOverrides(rofexFixture.futures, SPOT, {
       spotA3500: 1650,

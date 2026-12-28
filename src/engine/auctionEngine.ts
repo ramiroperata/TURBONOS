@@ -6,6 +6,7 @@ import type {
   TreasuryAuction,
   TreasuryAuctionInstrument,
 } from "@/types/turbonos";
+import { ASSET_COLOR } from "./assetColors";
 
 const FAMILY_CONFIG: Record<
   TreasuryAuctionInstrument["family"],
@@ -13,22 +14,22 @@ const FAMILY_CONFIG: Record<
 > = {
   FIXED: {
     label: "Tasa fija",
-    color: "#2563EB",
+    color: ASSET_COLOR.fija,
     rateNote: "TIREA",
   },
   CER: {
     label: "CER",
-    color: "#B48400",
+    color: ASSET_COLOR.cer,
     rateNote: "real",
   },
   DOLLAR_LINKED: {
     label: "Dólar",
-    color: "#7C3AED",
+    color: ASSET_COLOR.linked,
     rateNote: "en dólares",
   },
   TAMAR: {
     label: "TAMAR",
-    color: "#16A34A",
+    color: ASSET_COLOR.tamar,
     rateNote: "TEA",
   },
 };

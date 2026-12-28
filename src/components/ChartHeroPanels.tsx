@@ -60,15 +60,18 @@ import { HEATMAP_SUBTITLE, YieldHeatmap } from "./YieldHeatmap";
 import emComparablesData from "@/data/em_comparables.json";
 import { formatDateAR,
   formatMoney, formatNumberAR, formatPct } from "@/lib/format";
+import { emptyPricesText, type PriceStatus } from "@/lib/priceStatus";
+import { moveTab } from "@/lib/tabKeys";
 import { buildLinearAxis, computeNiceTicks } from "@/lib/axisTicks";
 import { placeLabels, type LabelSide } from "@/lib/labelPlacement";
+import { ASSET_COLOR } from "@/engine/assetColors";
 
 /* ------------------------------------------------------------------ */
 /* Tokens (Obsidiana Mesa)                                              */
 /* ------------------------------------------------------------------ */
 
-const NY_COLOR = "var(--ink-secondary)";
-const ARG_COLOR = "var(--signal-pos)";
+const NY_COLOR = ASSET_COLOR.leyNy;
+const ARG_COLOR = ASSET_COLOR.leyArg;
 const CHEAP_COLOR = "var(--signal-pos)";
 const RICH_COLOR = "var(--signal-neg)";
 const GRID_COLOR = "var(--border-hairline)";
@@ -139,9 +142,14 @@ function Legend({
   );
 }
 
-function EmptyNote({ children }: { children: ReactNode }) {
+/** Con `minHeight` ocupa lo mismo que lo que falta, para que al llegar no corra el resto de la pantalla. */
+function EmptyNote({ children, minHeight }: { children: ReactNode; minHeight?: string }) {
   return (
-    <p className="rounded-lg border border-dashed border-[var(--border-hairline)] px-3 py-6 text-center text-xs text-[var(--ink-secondary)]">
+    <p
+      role="status"
+      style={{ minHeight }}
+      className="flex items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] px-3 py-6 text-center text-xs text-[var(--ink-secondary)]"
+    >
       {children}
     </p>
   );
@@ -320,6 +328,7 @@ function FlexibleCurveChart({
   usdPriceBasis,
   simulation = null,
   minHeight,
+  priceStatus,
   showBand,
   onSelectBond,
 }: {
@@ -331,6 +340,7 @@ function FlexibleCurveChart({
   simulation?: CurveSimulationResult | null;
   /** El gráfico crece hasta llenar la tarjeta; esto es lo mínimo. */
   minHeight: string;
+  priceStatus: PriceStatus;
   showBand?: boolean;
   onSelectBond: (ticker: string) => void;
 }) {
@@ -457,8 +467,8 @@ function FlexibleCurveChart({
 
   if (rows.length === 0) {
     return (
-      <EmptyNote>
-        Sin cotizaciones válidas en {meta.label} para dibujar la curva.
+      <EmptyNote minHeight={minHeight}>
+        {emptyPricesText(priceStatus, `Sin cotizaciones válidas en ${meta.label} para dibujar la curva.`)}
       </EmptyNote>
     );
   }
@@ -708,9 +718,11 @@ function renderEdgeLabel(props: unknown) {
 }
 
 function ModelEdgeBars({
+  priceStatus,
   rows,
   onSelectBond,
 }: {
+  priceStatus: PriceStatus;
   rows: FamilyCurveRow[];
   onSelectBond: (ticker: string) => void;
 }) {
@@ -726,7 +738,7 @@ function ModelEdgeBars({
     }));
 
   if (data.length === 0) {
-    return <EmptyNote>Sin bonos con precio y valor presente para comparar.</EmptyNote>;
+    return <EmptyNote minHeight="16rem">{emptyPricesText(priceStatus, "Sin bonos con precio y valor presente para comparar.")}</EmptyNote>;
   }
   const height = Math.max(160, data.length * 26 + 24);
   return (
@@ -805,9 +817,11 @@ const EDGE_LEGEND = [
 /* ------------------------------------------------------------------ */
 
 function PriceValueDumbbell({
+  priceStatus,
   rows,
   onSelectBond,
 }: {
+  priceStatus: PriceStatus;
   rows: FamilyCurveRow[];
   onSelectBond: (ticker: string) => void;
 }) {
@@ -816,7 +830,7 @@ function PriceValueDumbbell({
   const data = sorted
     .slice(0, MAX_COMPARISON_ROWS)
     .sort((a, b) => b.edgePct - a.edgePct);
-  if (data.length === 0) return <EmptyNote>Sin datos.</EmptyNote>;
+  if (data.length === 0) return <EmptyNote minHeight="16rem">{emptyPricesText(priceStatus, "Sin datos.")}</EmptyNote>;
 
   const rawPrices = data.map((r) => r.price).filter((p) => p > 0);
   const rawMinPx = Math.min(...rawPrices);
@@ -947,7 +961,7 @@ function CurveInsightsList({
             <strong className="text-xs font-semibold leading-snug text-[var(--ink-primary)] sm:text-[0.8125rem]">
               {it.title}
             </strong>
-            <span className="text-[0.72rem] leading-relaxed text-[var(--ink-secondary)]">
+            <span className="text-[0.75rem] leading-relaxed text-[var(--ink-secondary)]">
               {it.body}
             </span>
           </div>
@@ -974,6 +988,7 @@ const DEFAULT_SIM_STATE: CurveSimState = {
 };
 
 function CurveSimulatorPanel({
+  priceStatus,
   family,
   rows,
   analytics,
@@ -985,6 +1000,7 @@ function CurveSimulatorPanel({
   onResetSim,
   onSelectBond,
 }: {
+  priceStatus: PriceStatus;
   family: CurveFamilyKey;
   rows: FamilyCurveRow[];
   analytics: CrossCurveAnalytics;
@@ -1040,11 +1056,14 @@ function CurveSimulatorPanel({
         <div
           className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-[0.6875rem]"
           role="tablist"
+          aria-label="Simulador o lectura"
+          onKeyDown={(e) => moveTab(e, ["sim", "read"] as const, panelTab, setPanelTab)}
         >
           <button
             id="hero-tab-sim"
             type="button"
             role="tab"
+            tabIndex={panelTab === "sim" ? 0 : -1}
             aria-selected={panelTab === "sim"}
             onClick={() => setPanelTab("sim")}
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition-colors ${
@@ -1060,6 +1079,7 @@ function CurveSimulatorPanel({
             id="hero-tab-read"
             type="button"
             role="tab"
+            tabIndex={panelTab === "read" ? 0 : -1}
             aria-selected={panelTab === "read"}
             onClick={() => setPanelTab("read")}
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition-colors ${
@@ -1078,7 +1098,7 @@ function CurveSimulatorPanel({
             id="hero-sim-reset"
             type="button"
             onClick={onResetSim}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[0.66rem] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[0.6875rem] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
           >
             <RotateCcw className="h-3 w-3" />
             Resetear
@@ -1095,15 +1115,15 @@ function CurveSimulatorPanel({
           usdPriceBasis={usdPriceBasis}
         />
       ) : rows.length === 0 ? (
-        <EmptyNote>Sin bonos en esta curva para simular.</EmptyNote>
+        <EmptyNote minHeight="26.875rem">{emptyPricesText(priceStatus, "Sin bonos en esta curva para simular.")}</EmptyNote>
       ) : (
         <div className="flex flex-col gap-3">
           {/* Modo de simulación */}
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[0.66rem] font-semibold uppercase tracking-wider text-[var(--brand-accent)]">
+            <span className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--brand-accent)]">
               {meta.yieldShortLabel} · {meta.shortLabel}
             </span>
-            <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-[0.66rem]">
+            <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-[0.6875rem]">
               <button
                 id="hero-sim-mode-parallel"
                 type="button"
@@ -1181,7 +1201,7 @@ function CurveSimulatorPanel({
                       id={`hero-preset-${bps}`}
                       type="button"
                       onClick={() => onChangeSimState({ parallelBps: bps })}
-                      className={`cursor-pointer rounded border px-1 py-1 font-mono text-[0.66rem] font-semibold tabular-nums transition-colors ${
+                      className={`cursor-pointer rounded border px-1 py-1 font-mono text-[0.6875rem] font-semibold tabular-nums transition-colors ${
                         isSel
                           ? "border-[var(--brand-accent)] bg-[var(--brand-soft)] text-[var(--brand-accent)]"
                           : "border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
@@ -1249,7 +1269,7 @@ function CurveSimulatorPanel({
                       key={opt.label}
                       type="button"
                       onClick={() => onChangeSimState({ targetYield: clamped })}
-                      className="cursor-pointer rounded border border-[var(--border-hairline)] px-1.5 py-1 font-mono text-[0.66rem] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+                      className="cursor-pointer rounded border border-[var(--border-hairline)] px-1.5 py-1 font-mono text-[0.6875rem] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
                     >
                       {opt.label}
                     </button>
@@ -1315,7 +1335,7 @@ function CurveSimulatorPanel({
                   : "—"}
               </div>
               <div
-                className="font-mono text-[0.66rem] tabular-nums"
+                className="font-mono text-[0.6875rem] tabular-nums"
                 style={{
                   color: !simulation.isActive
                     ? "var(--ink-rail-muted)"
@@ -1334,7 +1354,7 @@ function CurveSimulatorPanel({
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-[var(--ink-primary)]">
                 {formatPct(simulation.avgBaseYieldPct, yDec)}
               </div>
-              <div className="font-mono text-[0.66rem] tabular-nums text-[var(--brand-accent)]">
+              <div className="font-mono text-[0.6875rem] tabular-nums text-[var(--brand-accent)]">
                 → {formatPct(simulation.avgSimYieldPct, yDec)}
               </div>
             </div>
@@ -1367,7 +1387,7 @@ function CurveSimulatorPanel({
                       <span className="block truncate font-mono font-semibold text-[var(--ink-primary)]">
                         {it.row.quoteTicker}
                       </span>
-                      <span className="block font-mono text-[0.66rem] tabular-nums text-[var(--ink-secondary)]">
+                      <span className="block font-mono text-[0.6875rem] tabular-nums text-[var(--ink-secondary)]">
                         {formatNumberAR(it.baseYieldPct, yDec)}%
                         {simulation.isActive && (
                           <span className="text-[var(--brand-accent)]">
@@ -1393,7 +1413,7 @@ function CurveSimulatorPanel({
             </div>
           </div>
 
-          <p className="text-[0.66rem] leading-snug text-[var(--ink-rail-muted)]">
+          <p className="text-[0.6875rem] leading-snug text-[var(--ink-rail-muted)]">
             {family === "CER"
               ? "Revaluación exacta por flujos (Fisher): mantiene constante la inflación del escenario."
               : family === "DL"
@@ -1424,6 +1444,7 @@ export interface ChartHeroPanelsProps extends ChartHeroBaseProps {
   usdPriceBasis?: UsdPriceBasis;
   onChangeUsdPriceBasis?: (basis: UsdPriceBasis) => void;
   canjePct?: number | null;
+  priceStatus: PriceStatus;
   showCurveSelector?: boolean;
   extraLinks?: ReactNode;
 }
@@ -1439,6 +1460,7 @@ export function ChartHeroPanels({
   usdPriceBasis = "ccl",
   onChangeUsdPriceBasis,
   canjePct = null,
+  priceStatus,
   showCurveSelector = true,
   extraLinks,
 }: ChartHeroPanelsProps) {
@@ -1559,10 +1581,10 @@ export function ChartHeroPanels({
                   <span>{famMeta.shortLabel}</span>
                   <span
                     className={`rounded px-1 font-mono text-[0.625rem] leading-tight ${
-                      isActive ? "bg-black/15" : "bg-[var(--surface-subtle)] text-[var(--ink-rail-muted)]"
+                      isActive ? "bg-[var(--brand-ink-on)]/15" : "bg-[var(--surface-subtle)] text-[var(--ink-rail-muted)]"
                     }`}
                   >
-                    {count}
+                    {priceStatus === "loading" || priceStatus === "down" ? "–" : count}
                   </span>
                 </button>
               );
@@ -1672,6 +1694,7 @@ export function ChartHeroPanels({
                 usdPriceBasis={isUsdCurve ? usdPriceBasis : undefined}
                 simulation={simulation}
                 minHeight="26.875rem"
+                priceStatus={priceStatus}
                 showBand
                 onSelectBond={onSelectBond}
               />
@@ -1680,6 +1703,7 @@ export function ChartHeroPanels({
         </section>
 
         <CurveSimulatorPanel
+          priceStatus={priceStatus}
           family={activeCurve}
           rows={rows}
           analytics={analytics}
@@ -1709,7 +1733,7 @@ export function ChartHeroPanels({
             ]}
           />
           <div className="mt-2">
-            <PriceValueDumbbell rows={rows} onSelectBond={onSelectBond} />
+            <PriceValueDumbbell priceStatus={priceStatus} rows={rows} onSelectBond={onSelectBond} />
           </div>
         </section>
         <section className={`${CARD} px-4 py-4`}>
@@ -1718,7 +1742,7 @@ export function ChartHeroPanels({
             title={`Margen frente al modelo · ${meta.shortLabel}${isUsdCurve ? ` (${usdBasisTag})` : ""}`}
           />
           <Legend items={EDGE_LEGEND} />
-          <ModelEdgeBars rows={rows} onSelectBond={onSelectBond} />
+          <ModelEdgeBars priceStatus={priceStatus} rows={rows} onSelectBond={onSelectBond} />
         </section>
       </div>
     </div>

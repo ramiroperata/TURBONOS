@@ -33,6 +33,8 @@ import type { PortfolioTab, PortfolioTabProps, PortfolioV2Reading } from "./port
 import { HoldingsTab } from "./portfolio/HoldingsTab";
 import { ImportDialog } from "./portfolio/ImportDialog";
 import { MigrationBanner } from "./portfolio/MigrationBanner";
+import { NoticeStack, type PortfolioNotice } from "./portfolio/NoticeStack";
+import { listNames } from "./portfolio/ui";
 import { OperationsTab } from "./portfolio/OperationsTab";
 import { OverviewTab } from "./portfolio/OverviewTab";
 import { PerformanceTab } from "./portfolio/PerformanceTab";
@@ -73,10 +75,6 @@ const STORAGE_TEXT: Record<PortfolioStorageErrorKind, string> = {
   unavailable: "El navegador no deja guardar la cartera.",
   tx_failed: "No se pudo guardar en este navegador.",
 };
-
-/** "AAPL, KO y 3 más". */
-const listNames = (names: readonly string[]): string =>
-  names.length <= 4 ? names.join(", ") : `${names.slice(0, 3).join(", ")} y ${names.length - 3} más`;
 
 const TABS: ReadonlyArray<{ key: PortfolioTab; label: string }> = [
   { key: "resumen", label: "Resumen" },
@@ -249,6 +247,120 @@ export function PortfolioView({
     .filter(Boolean)
     .join(" ");
 
+  const notices: PortfolioNotice[] = [
+    {
+      isOn: Boolean(seriesIssue),
+      title: "historia de precios incompleta",
+      body: seriesIssue,
+    },
+    {
+      isOn: needsFx,
+      title: liveFx.mep === null ? "falta el dólar MEP" : "falta el dólar CCL",
+      body: (
+        <>
+          <strong className="font-semibold">
+            {liveFx.mep === null ? "No llegó el dólar MEP" : "No llegó el dólar CCL"}
+            {book.withoutFx.length > 0 ? `: ${listNames(book.withoutFx)}.` : "."}
+          </strong>{" "}
+          Las conversiones que dependen de ese tipo de cambio se muestran sin dato hasta que vuelva.
+        </>
+      ),
+    },
+    {
+      isOn: missingFxTickers.length > 0,
+      title: "operaciones sin tipo de cambio",
+      body: (
+        <>
+          <strong className="font-semibold">Sin tipo de cambio histórico en operaciones: {listNames(missingFxTickers)}.</strong>{" "}
+          El resultado en la otra moneda queda sin dato hasta cargar el MEP (o CCL en cable) de esas fechas.
+        </>
+      ),
+    },
+    {
+      isOn: Boolean(unsummed),
+      title: "cobros sin sumar",
+      body: (
+        <>
+          {market.history.status === "loading" ? (
+            "Buscando los datos de tus cobros anteriores: la caja y el resultado pueden cambiar."
+          ) : (
+            <>
+              <strong className="font-semibold">{unsummed}</strong> {v2.cashMode === "full" ? "La caja y el resultado dan" : "El resultado da"} de menos hasta que aparezca.
+            </>
+          )}
+        </>
+      ),
+    },
+    {
+      isOn: book.withoutPrice.length > 0,
+      title: "papeles sin precio",
+      body: (
+        <>
+          <strong className="font-semibold">
+            {market.quotesStatus === "loading" ? "Buscando el precio de " : "Sin precio: "}
+            {listNames(book.withoutPrice)}.
+          </strong>{" "}
+          Mientras tanto {book.withoutPrice.length === 1 ? "no suma" : "no suman"} al total ni{" "}
+          {book.withoutPrice.length === 1 ? "cuenta" : "cuentan"} en el resultado.
+        </>
+      ),
+    },
+    {
+      isOn: overdue.length > 0,
+      title: "caución vencida sin registrar",
+      body: (
+        <>
+          <strong className="font-semibold">
+            {overdue.length === 1 ? `Venció una caución el ${formatDateAR(overdue[0].maturityDate)}` : `Vencieron ${overdue.length} cauciones`} y falta registrar el cobro.
+          </strong>{" "}
+          Hasta entonces, esa plata no figura como disponible.{" "}
+          <button type="button" onClick={() => openMaturity(overdue[0].eventId)} className="inline-flex min-h-8 cursor-pointer items-center underline underline-offset-4">
+            Registrar
+          </button>
+        </>
+      ),
+    },
+    {
+      isOn: outOfCatalog.length > 0,
+      title: "bonos fuera del catálogo",
+      body: (
+        <>
+          <strong className="font-semibold">Fuera del catálogo: {listNames(outOfCatalog)}.</strong> La app no sabe cuánto {outOfCatalog.length === 1 ? "pagó" : "pagaron"}:
+          no {outOfCatalog.length === 1 ? "cuenta" : "cuentan"} en la cartera ni en el resultado, y lo que cobraste falta en la caja.
+        </>
+      ),
+    },
+    {
+      isOn: oversoldTrades.length > 0,
+      title: "ventas por más de lo que tenías",
+      body: (
+        <>
+          <strong className="font-semibold">Ventas por más de lo que tenías:</strong>{" "}
+          {oversoldTrades
+            .slice(0, 4)
+            .map((o) => `${o.ticker} del ${formatDateAR(o.date)} (sobran ${formatNumberAR(o.excessVN, 0)})`)
+            .join(", ")}
+          {oversoldTrades.length > 4 ? ` y ${oversoldTrades.length - 4} más` : ""}. Lo que sobra no se cuenta: revisá si
+          falta cargar una compra.
+        </>
+      ),
+    },
+    {
+      isOn: unified.wrongAccount.length > 0,
+      title: "salidas en otra cuenta",
+      body: (
+        <>
+          <strong className="font-semibold">Salidas cargadas en una cuenta que no tenía el papel:</strong>{" "}
+          {unified.wrongAccount
+            .slice(0, 4)
+            .map((w) => `${formatNumberAR(w.quantity, 0)} ${w.symbol} del ${formatDateAR(w.date)}, en ${accountName(w.accountId)} y no en ${w.heldInAccountIds.map(accountName).join(" ni en ")}`)
+            .join("; ")}
+          {unified.wrongAccount.length > 4 ? ` y ${unified.wrongAccount.length - 4} más` : ""}. El total ya las descuenta: corregí la cuenta para que cada una muestre lo suyo.
+        </>
+      ),
+    },
+  ].filter((n) => n.isOn);
+
   if (state.status === "loading") {
     return (
       <p role="status" className="py-12 text-center text-[0.8125rem] text-[var(--ink-secondary)]">
@@ -358,88 +470,7 @@ export function PortfolioView({
           Cargando series {formatNumberAR(progress.loadedKeys, 0)}/{formatNumberAR(progress.totalKeys, 0)}...
         </p>
       )}
-      {seriesIssue && (
-        <p role="status" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
-          {seriesIssue}
-        </p>
-      )}
-      {needsFx && (
-        <p role="alert" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
-          <strong className="font-semibold">
-            {liveFx.mep === null ? "No llegó el dólar MEP" : "No llegó el dólar CCL"}
-            {book.withoutFx.length > 0 ? `: ${listNames(book.withoutFx)}.` : "."}
-          </strong>{" "}
-          Las conversiones que dependen de ese tipo de cambio se muestran sin dato hasta que vuelva.
-        </p>
-      )}
-      {missingFxTickers.length > 0 && (
-        <p role="status" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
-          <strong className="font-semibold">Sin tipo de cambio histórico en operaciones: {listNames(missingFxTickers)}.</strong>{" "}
-          El resultado en la otra moneda queda sin dato hasta cargar el MEP (o CCL en cable) de esas fechas.
-        </p>
-      )}
-      {unsummed && (
-        <p role="status" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
-          {market.history.status === "loading" ? (
-            "Buscando los datos de tus cobros anteriores: la caja y el resultado pueden cambiar."
-          ) : (
-            <>
-              <strong className="font-semibold">{unsummed}</strong> {v2.cashMode === "full" ? "La caja y el resultado dan" : "El resultado da"} de menos hasta que aparezca.
-            </>
-          )}
-        </p>
-      )}
-      {book.withoutPrice.length > 0 && (
-        <p
-          role="status"
-          className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]"
-        >
-          <strong className="font-semibold">
-            {market.quotesStatus === "loading" ? "Buscando el precio de " : "Sin precio: "}
-            {listNames(book.withoutPrice)}.
-          </strong>{" "}
-          Mientras tanto {book.withoutPrice.length === 1 ? "no suma" : "no suman"} al total ni{" "}
-          {book.withoutPrice.length === 1 ? "cuenta" : "cuentan"} en el resultado.
-        </p>
-      )}
-      {overdue.length > 0 && (
-        <p role="status" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
-          <strong className="font-semibold">
-            {overdue.length === 1 ? `Venció una caución el ${formatDateAR(overdue[0].maturityDate)}` : `Vencieron ${overdue.length} cauciones`} y falta registrar el cobro.
-          </strong>{" "}
-          Hasta entonces, esa plata no figura como disponible.{" "}
-          <button type="button" onClick={() => openMaturity(overdue[0].eventId)} className="inline-flex min-h-8 cursor-pointer items-center underline underline-offset-4">
-            Registrar
-          </button>
-        </p>
-      )}
-      {outOfCatalog.length > 0 && (
-        <p role="status" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
-          <strong className="font-semibold">Fuera del catálogo: {listNames(outOfCatalog)}.</strong> La app no sabe cuánto {outOfCatalog.length === 1 ? "pagó" : "pagaron"}:
-          no {outOfCatalog.length === 1 ? "cuenta" : "cuentan"} en la cartera ni en el resultado, y lo que cobraste falta en la caja.
-        </p>
-      )}
-      {oversoldTrades.length > 0 && (
-        <p role="alert" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
-          <strong className="font-semibold">Ventas por más de lo que tenías:</strong>{" "}
-          {oversoldTrades
-            .slice(0, 4)
-            .map((o) => `${o.ticker} del ${formatDateAR(o.date)} (sobran ${formatNumberAR(o.excessVN, 0)})`)
-            .join(", ")}
-          {oversoldTrades.length > 4 ? ` y ${oversoldTrades.length - 4} más` : ""}. Lo que sobra no se cuenta: revisá si
-          falta cargar una compra.
-        </p>
-      )}
-      {unified.wrongAccount.length > 0 && (
-        <p role="alert" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
-          <strong className="font-semibold">Salidas cargadas en una cuenta que no tenía el papel:</strong>{" "}
-          {unified.wrongAccount
-            .slice(0, 4)
-            .map((w) => `${formatNumberAR(w.quantity, 0)} ${w.symbol} del ${formatDateAR(w.date)}, en ${accountName(w.accountId)} y no en ${w.heldInAccountIds.map(accountName).join(" ni en ")}`)
-            .join("; ")}
-          {unified.wrongAccount.length > 4 ? ` y ${unified.wrongAccount.length - 4} más` : ""}. El total ya las descuenta: corregí la cuenta para que cada una muestre lo suyo.
-        </p>
-      )}
+      <NoticeStack notices={notices} />
 
       <div id="pf-panel" role="tabpanel" aria-labelledby={`pf-tab-${activeTab}`}>
         {activeTab === "resumen" && (

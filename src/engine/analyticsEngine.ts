@@ -948,7 +948,7 @@ export function computeCrossCurveAnalytics(
   const sovHeadline =
     sovereignStats.medianTirPct !== null
       ? `TIR mediana ${fmtNumES(teaToUnit(sovereignStats.medianTirPct, usdUnit), 2)}% ${usdUnitText} · Spread Ley ARG/NY ${medianLegislationSpreadBps !== null ? `${Math.round(medianLegislationSpreadBps)} pb` : "—"}${sovCount > 0 ? ` · subieron ${sovUp} de ${sovCount}` : ""}`
-      : "Cargando cotizaciones soberanas en vivo…";
+      : "Sin cotizaciones de soberanos.";
 
   const bopTirs = boprealVals
     .filter((v) => v.impliedTEA !== null)
@@ -956,7 +956,7 @@ export function computeCrossCurveAnalytics(
   const bopHeadline =
     bopTirs.length > 0
       ? `Rinden entre ${fmtNumES(Math.min(...bopTirs), 2)}% y ${fmtNumES(Math.max(...bopTirs), 2)}% ${usdUnitText} · comparados contra curva Tesoro Ley ARG`
-      : "Cargando cotizaciones BOPREAL en vivo…";
+      : "Sin cotizaciones de BOPREAL.";
 
   const fixedUnit = display.ars ?? "tem";
   const fixedRates = fixedZeros
@@ -966,7 +966,7 @@ export function computeCrossCurveAnalytics(
   const fixedHeadline =
     fixedRates.length > 0
       ? `Curva en ${fmtNumES(Math.min(...fixedRates), 2)}%–${fmtNumES(Math.max(...fixedRates), 2)}% ${ARS_METRIC_LABEL[fixedUnit]} · subieron ${fixedUp} de ${fixedZeros.length} letras`
-      : "Cargando curva de LECAP y BONCAP en vivo…";
+      : "Sin cotizaciones de LECAP y BONCAP.";
 
   // El empate no depende del escenario. Contar cuántos "le ganan a la fija" sí: con la curva de
   // mercado, la inflación sale de estos mismos bonos y la cuenta no decía nada.
@@ -987,7 +987,7 @@ export function computeCrossCurveAnalytics(
       ? `Empatan con la tasa fija con inflación ${breakevenRange(cerComp)}${cerLongTirs.length > 0 ? ` · tramo largo en ${fmtNumES(median(cerLongTirs) ?? 0, 2)}% real` : ""}`
       : cerLongTirs.length > 0
         ? `Tramo largo rinde ${fmtNumES(median(cerLongTirs) ?? 0, 2)}% real sobre CER`
-        : "Cargando curva CER en vivo…";
+        : "Sin cotizaciones de bonos CER.";
 
   const tamarUnit = display.ars ?? "tea";
   const tamarTirs = tamarVals
@@ -1003,7 +1003,7 @@ export function computeCrossCurveAnalytics(
   const tamarHeadline =
     tamarTirs.length > 0
       ? `Rinden entre ${fmtNumES(Math.min(...tamarTirs), 1)}% y ${fmtNumES(Math.max(...tamarTirs), 1)}% ${ARS_METRIC_LABEL[tamarUnit]}${tamarBe.length > 0 ? ` · empate fija: ${tamarBe.map((x) => `${x.tk} ${fmtNumES(x.be, 1)}%`).join(" / ")}` : ""}`
-      : "Cargando curva TAMAR en vivo…";
+      : "Sin cotizaciones de bonos TAMAR.";
 
   const cerDualBe = dualVals
     .filter(
@@ -1019,7 +1019,7 @@ export function computeCrossCurveAnalytics(
   const dualHeadline =
     cerDualBe.length > 0
       ? `Duales CER/TAMAR pagan TAMAR hasta ~${fmtNumES(median(cerDualBe) ?? 0, 2)}% IPC mens.${dlDualBe != null ? ` · TMVE8 hasta ${fmtNumES(dlDualBe, 2)}% deval.` : ""}`
-      : "Cargando bonos Duales en vivo…";
+      : "Sin cotizaciones de Duales.";
 
   const dlComp = dlVals.filter(
     (v) => metricsByTicker[v.bond.ticker]?.spreadVsFixedPct != null
@@ -1029,7 +1029,7 @@ export function computeCrossCurveAnalytics(
       ? `Empatan con la tasa fija si el dólar oficial sube ${breakevenRange(dlComp)}`
       : dlVals.some((v) => v.usdOfficialTIR !== null)
         ? "Curva Dólar Linked sobre TC Mayorista A3500 en vivo"
-        : "Cargando curva Dólar Linked en vivo…";
+        : "Sin cotizaciones de Dólar Linked.";
 
   const headlinesByFamily: Record<FamilyKey, string> = {
     SOBERANOS: sovHeadline,

@@ -56,9 +56,9 @@ export function SameTermPanel({
   const hasThin = shared.some((r) => bondsOf(r).some((b) => b.thin));
   const assumed = useAssumedTerms(shared);
   return (
-    <OverviewCard id="macro-panel-empates" title="Fija, CER y linked: qué los empata" onOpen={onOpen} className={className}>
+    <OverviewCard id="macro-panel-empates" title="Fija, CER y linked: qué los empata" onOpen={onOpen} className={`${className ?? ""} ${shared.length === 0 ? "self-start" : ""}`}>
       {shared.length === 0 ? (
-        <p className="py-6 text-center text-[0.8125rem] text-[var(--ink-secondary)]">Faltan los precios de los bonos en pesos para hacer la cuenta.</p>
+        <p className="text-[0.8125rem] text-[var(--ink-secondary)]">Faltan los precios de los bonos en pesos para hacer la cuenta.</p>
       ) : (
         <>
           <table className="w-full border-collapse">

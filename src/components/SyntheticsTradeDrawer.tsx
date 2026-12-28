@@ -14,6 +14,7 @@ import { computeSyntheticTradeSizing } from "@/engine/syntheticsEngine";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { NumericInput } from "./NumericInput";
 import { Overlay, OverlayClose } from "./Overlay";
+import { OPTION_ON } from "./segmented";
 
 interface SyntheticsTradeDrawerProps {
   row: SyntheticOpportunityRow | null;
@@ -108,41 +109,44 @@ export function SyntheticsTradeDrawer({
               Benchmark
             </div>
             <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-[var(--ink-primary)]">
-              {formatPct(row.benchmarkTeaPct, 2)}
+              {row.benchmarkTeaPct === null ? "sin dato" : formatPct(row.benchmarkTeaPct, 2)}
             </div>
-            <div className="truncate font-mono text-[0.625rem] text-[var(--ink-muted)]">
+            <div className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
               {row.benchmarkLabel}
+              {row.reinvestment && ` · vence ${formatDateAR(row.reinvestment.fromISO)}`}
             </div>
           </div>
 
           <div
             className={`rounded-lg border p-2.5 ${
               isPositiveSpread
-                ? "border-emerald-300 bg-emerald-50/70"
+                ? "border-[var(--border-strong)] bg-[var(--signal-pos-soft)]"
                 : "border-[var(--border-hairline)] bg-[var(--surface-subtle)]"
             }`}
           >
             <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              Spread Neto
+              {row.reinvestment ? "Para empatar" : "Spread Neto"}
             </div>
             <div
               className={`mt-0.5 font-mono text-base font-bold tabular-nums ${
-                isPositiveSpread ? "text-emerald-700" : "text-[var(--ink-secondary)]"
+                isPositiveSpread ? "text-[var(--signal-pos)]" : "text-[var(--ink-secondary)]"
               }`}
             >
               {row.spreadBps !== null
                 ? `${row.spreadBps > 0 ? "+" : ""}${row.spreadBps} bps`
-                : "—"}
+                : row.reinvestment
+                  ? `${formatPct(row.reinvestment.temPct, 2)} TEM`
+                  : "sin dato"}
             </div>
             <div className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
-              Com. {commissionBps} bps
+              {row.reinvestment ? `Reinvirtiendo ${row.benchmarkLabel} desde que vence` : `Com. ${commissionBps} bps`}
             </div>
           </div>
         </div>
 
         {hasBasisMismatch && (
-          <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50/80 px-3 py-2 text-xs text-amber-900">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+          <div className="flex items-start gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--signal-warn-soft)] px-3 py-2 text-xs text-[var(--signal-warn)]">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--signal-warn)]" />
             <span>
               <strong>Riesgo de basis por descalce:</strong> el vencimiento del bono ({formatDateAR(row.maturityDate)}) difiere en{" "}
               <strong className="font-mono">
@@ -183,7 +187,7 @@ export function SyntheticsTradeDrawer({
                   onClick={() => setInvestmentArs(p.value)}
                   className={`rounded border px-2 py-0.5 font-mono text-[0.625rem] font-semibold transition-colors cursor-pointer ${
                     investmentArs === p.value
-                      ? "border-[var(--brand-accent)] bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                      ? OPTION_ON
                       : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                   }`}
                 >
@@ -222,9 +226,9 @@ export function SyntheticsTradeDrawer({
         {/* Dos patas de armado */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {/* Pata 1: Bono */}
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-2">
+          <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--signal-pos-soft)] p-3.5 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-[0.6875rem] font-bold uppercase tracking-wider text-emerald-800">
+              <span className="inline-flex items-center gap-1 text-[0.6875rem] font-bold uppercase tracking-wider text-[var(--signal-pos)]">
                 <ArrowUpRight className="h-3.5 w-3.5" />
                 Pata 1 · Comprar Bono
               </span>
@@ -245,7 +249,7 @@ export function SyntheticsTradeDrawer({
               </div>
             </div>
 
-            <div className="space-y-1 border-t border-emerald-200/70 pt-2 font-mono text-[0.6875rem] tabular-nums">
+            <div className="space-y-1 border-t border-[var(--border-strong)] pt-2 font-mono text-[0.6875rem] tabular-nums">
               <div className="flex justify-between text-[var(--ink-secondary)]">
                 <span>Precio ({row.bondPriceField}):</span>
                 <span className="font-semibold text-[var(--ink-primary)]">
@@ -269,15 +273,15 @@ export function SyntheticsTradeDrawer({
           <div
             className={`rounded-xl border p-3.5 space-y-2 ${
               sizing.futureDirection === "SELL"
-                ? "border-rose-200 bg-rose-50/40"
-                : "border-sky-200 bg-sky-50/40"
+                ? "border-[var(--border-strong)] bg-[var(--signal-neg-soft)]"
+                : "border-[var(--border-strong)] bg-[var(--surface-subtle)]"
             }`}
           >
             <div className="flex items-center justify-between">
               <span
                 className={`inline-flex items-center gap-1 text-[0.6875rem] font-bold uppercase tracking-wider ${
                   sizing.futureDirection === "SELL"
-                    ? "text-rose-800"
+                    ? "text-[var(--signal-neg)]"
                     : "text-[var(--brand-accent)]"
                 }`}
               >
@@ -328,8 +332,8 @@ export function SyntheticsTradeDrawer({
                   id="synth-calc-residual"
                   className={`font-semibold ${
                     Math.abs(sizing.residualUsd) >= 1
-                      ? "text-amber-700"
-                      : "text-emerald-700"
+                      ? "text-[var(--signal-warn)]"
+                      : "text-[var(--signal-pos)]"
                   }`}
                 >
                   {sizing.residualUsd >= 0 ? "+" : "-"}US$
@@ -400,7 +404,7 @@ export function SyntheticsTradeDrawer({
               </span>
             </div>
           )}
-          <div className="flex justify-between text-emerald-700 font-bold">
+          <div className="flex justify-between text-[var(--signal-pos)] font-bold">
             <span>
               {isModeA
                 ? "Resultado neto estimado en ARS"
@@ -420,7 +424,7 @@ export function SyntheticsTradeDrawer({
             </div>
           )}
           {isModeA && sizing.residualFxRiskArsPer10Pct > 0 && (
-            <p className="pt-1 font-sans text-[0.625rem] text-amber-700">
+            <p className="pt-1 font-sans text-[0.625rem] text-[var(--signal-warn)]">
               US${formatNumberAR(Math.abs(sizing.residualUsd), 0)} quedan sin cubrir por el redondeo de
               contratos: cada 10% de desvío del dólar mueve el resultado ±
               {formatMoney(sizing.residualFxRiskArsPer10Pct, "ARS")}.

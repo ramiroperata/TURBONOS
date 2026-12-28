@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildFuturesCurve } from "@/engine/futures/curve";
 import remDefaults from "@/data/rem_defaults.json";
 import { MACRO_CATALOG, type MacroSeriesId } from "@/data/macro/catalog";
 import { buildInflationPath } from "@/engine/macro/bandProjection";
@@ -206,7 +207,11 @@ describe("qué descuenta el mercado, mes a mes", () => {
       series,
       marketInflation: [{ month: "2026-12", inflationMonthlyPct: 1.5 }],
       remPath: remDefaults.monthly,
-      futures: [future("2026-12-30", 1629), future("2027-01-29", 1663), future("2027-02-26", 1694), future("2027-04-30", 1763)],
+      futures: buildFuturesCurve({
+        futures: [future("2026-12-30", 1629), future("2027-01-29", 1663), future("2027-02-26", 1694), future("2027-04-30", 1763)],
+        spot: 1628,
+        priceDateISO: "2026-12-22",
+      }),
       settlementISO: "2026-12-23",
       curve: flat,
       inflationFor: buildInflationPath({ published: series["inflacion-mensual"], market: null, rem: remDefaults.monthly }),
@@ -291,7 +296,7 @@ describe("qué descuenta el mercado, mes a mes", () => {
   });
 
   it("sin fuentes queda vacío y no en cero", () => {
-    const months = build({ series: empty, futures: [], marketInflation: null, curve: null, inflationFor: () => null });
+    const months = build({ series: empty, futures: null, marketInflation: null, curve: null, inflationFor: () => null });
     for (const { month, ...rest } of months) expect(Object.values(rest).every((v) => v === null), month).toBe(true);
   });
 });
@@ -309,7 +314,7 @@ it("la lista de series que se controlan cubre todo lo que usan la pantalla gener
         series: from,
         marketInflation: null,
         remPath: remDefaults.monthly,
-        futures: FUTURES,
+        futures: buildFuturesCurve({ futures: FUTURES, spot: 1628, priceDateISO: "2026-12-22" }),
         settlementISO: "2026-12-23",
         curve: null,
         inflationFor: buildInflationPath({ published: from["inflacion-mensual"], market: null, rem: remDefaults.monthly }),

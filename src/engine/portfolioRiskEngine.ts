@@ -10,6 +10,7 @@ import { cerLegRatio, dualShockPct, repriceYieldDeltaPct, tamarLegRatio, type Ma
 import { atPutHorizon } from "@/engine/putHorizon";
 import { PROVINCIAL_SUBTYPE } from "@/lib/provincialBonds";
 import { isUnreliableQuote } from "@/lib/quoteMid";
+import { ASSET_COLOR } from "./assetColors";
 
 /**
  * Motor de riesgo de cartera:
@@ -88,12 +89,12 @@ const BUCKET_DEFS = [
 ];
 
 export const FACTOR_META: Record<string, { label: string; color: string }> = {
-  HARD_DOLLAR: { label: "Hard Dollar", color: "#D5A13E" },
-  BOPREAL: { label: "BOPREAL", color: "#94A3B8" },
-  FIXED: { label: "Tasa Fija", color: "#38BDF8" },
-  CER: { label: "CER (Inflación)", color: "#2DD4BF" },
-  TAMAR: { label: "TAMAR / Dual", color: "#34D399" },
-  DOLLAR_LINKED: { label: "Dólar Linked", color: "#A78BFA" },
+  HARD_DOLLAR: { label: "Hard Dollar", color: ASSET_COLOR.leyArg },
+  BOPREAL: { label: "BOPREAL", color: ASSET_COLOR.bopreal },
+  FIXED: { label: "Tasa Fija", color: ASSET_COLOR.fija },
+  CER: { label: "CER (Inflación)", color: ASSET_COLOR.cer },
+  TAMAR: { label: "TAMAR / Dual", color: ASSET_COLOR.tamar },
+  DOLLAR_LINKED: { label: "Dólar Linked", color: ASSET_COLOR.linked },
 };
 
 export function factorKeyOf(val: BondValuation): string {
@@ -132,7 +133,7 @@ export function computeDv01BucketsAndFactors(params: {
 
     const val = valByTicker.get(h.position.ticker);
     const fKey = val ? factorKeyOf(val) : "FIXED";
-    const meta = FACTOR_META[fKey] ?? { label: h.familyLabel, color: "#64748B" };
+    const meta = FACTOR_META[fKey] ?? { label: h.familyLabel, color: "var(--ink-muted)" };
     const existing = factorMap.get(meta.label) ?? {
       factor: meta.label,
       color: meta.color,

@@ -10,13 +10,14 @@ import { PESO_KINDS, type PesoKind, type PesoMonth } from "@/engine/macro/pesoDe
 import { buildBarAxis } from "@/lib/axisTicks";
 import { formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatDayMonth } from "@/lib/macro/formatMacro";
+import { ASSET_COLOR } from "@/engine/assetColors";
 
 export const KIND: Readonly<Record<PesoKind, { label: string; color: string }>> = {
-  fija: { label: "Tasa fija", color: "var(--data-series-2)" },
-  cer: { label: "CER", color: "var(--data-series-1)" },
-  tamar: { label: "TAMAR", color: "var(--data-series-3)" },
-  dual: { label: "Duales", color: "var(--data-series-4)" },
-  linked: { label: "Dólar linked", color: "var(--data-series-5)" },
+  fija: { label: "Tasa fija", color: ASSET_COLOR.fija },
+  cer: { label: "CER", color: ASSET_COLOR.cer },
+  tamar: { label: "TAMAR", color: ASSET_COLOR.tamar },
+  dual: { label: "Duales", color: ASSET_COLOR.dual },
+  linked: { label: "Dólar linked", color: ASSET_COLOR.linked },
 };
 
 /** Millones de pesos en billones: "27,33". */

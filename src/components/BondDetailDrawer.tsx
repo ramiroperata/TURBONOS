@@ -49,6 +49,7 @@ import { AfterPaint } from "./AfterPaint";
 import { BondCalculatorPanel } from "./BondCalculatorPanel";
 import { CouponCutBadge, CouponCutCard } from "./CouponCut";
 import { BondOverridesAndFlows } from "./BondOverridesAndFlows";
+import { SEGMENT_ON } from "./segmented";
 
 interface BondDetailDrawerProps {
   valuation: BondValuation | null;
@@ -182,7 +183,7 @@ export function BondDetailDrawer({
               id="btn-open-fullscreen-bond"
               href={`/bono/${bond.ticker}`}
               title="Abrir vista completa del bono"
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--brand-accent)]/25 bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-[var(--brand-accent)] transition-colors hover:bg-sky-100"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--brand-accent)]/25 bg-[var(--surface-subtle)] px-2.5 py-1.5 text-xs font-semibold text-[var(--brand-accent)] transition-colors hover:bg-[var(--surface-hover)]"
             >
               <Maximize2 className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Pantalla completa</span>
@@ -211,7 +212,7 @@ export function BondDetailDrawer({
               title="Limpiar overrides puntuales de este bono"
               className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors ${
                 isCustom
-                  ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 cursor-pointer"
+                  ? "border-[var(--border-strong)] bg-[var(--signal-warn-soft)] text-[var(--signal-warn)] hover:bg-[var(--surface-hover)] cursor-pointer"
                   : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)] cursor-not-allowed"
               }`}
             >
@@ -254,7 +255,7 @@ export function BondDetailDrawer({
             {isCustom && (
               <span
                 aria-label="Override activo"
-                className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                className="h-1.5 w-1.5 rounded-full bg-[var(--signal-warn)]"
               />
             )}
           </button>
@@ -312,21 +313,21 @@ export function BondDetailDrawer({
               id="drawer-short-card"
               className={`rounded-xl border p-3 ${
                 netExec.isNetRotateExecutable || valuation.isExecutableShort
-                  ? "border-rose-300 bg-rose-50/75"
+                  ? "border-[var(--border-strong)] bg-[var(--signal-neg-soft)]"
                   : "border-[var(--border-hairline)] bg-[var(--surface-panel)]"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-[0.625rem] font-bold uppercase tracking-wider text-rose-700">
+                <span className="inline-flex items-center gap-1 text-[0.625rem] font-bold uppercase tracking-wider text-[var(--signal-neg)]">
                   <ArrowDownRight className="h-3.5 w-3.5" />
                   Vender / Rotar (@ Bid)
                 </span>
                 {netExec.isNetRotateExecutable ? (
-                  <span className="rounded bg-rose-600 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
+                  <span className="rounded bg-[var(--signal-neg)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--signal-ink-on)]">
                     NETO EJEC.
                   </span>
                 ) : valuation.isExecutableShort ? (
-                  <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
+                  <span className="rounded bg-[var(--signal-warn)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--signal-ink-on)]">
                     BRUTO
                   </span>
                 ) : (
@@ -342,7 +343,7 @@ export function BondDetailDrawer({
                 <span
                   className={`font-mono text-xs font-bold tabular-nums ${
                     valuation.isExecutableShort
-                      ? "text-rose-700"
+                      ? "text-[var(--signal-neg)]"
                       : "text-[var(--ink-muted)]"
                   }`}
                 >
@@ -356,7 +357,7 @@ export function BondDetailDrawer({
                   <strong
                     className={
                       netExec.isNetRotateExecutable
-                        ? "text-rose-700"
+                        ? "text-[var(--signal-neg)]"
                         : "text-[var(--ink-secondary)]"
                     }
                   >
@@ -374,7 +375,7 @@ export function BondDetailDrawer({
                   title={`Costo de borrow: ${formatPct(netExec.borrowCostPct, 2)} + 2 puntas (${netExec.totalOneWayBps * 2} pb)`}
                   className={`font-semibold ${
                     netExec.isNetShortExecutable
-                      ? "text-rose-700"
+                      ? "text-[var(--signal-neg)]"
                       : "text-[var(--ink-secondary)]"
                   }`}
                 >
@@ -388,21 +389,21 @@ export function BondDetailDrawer({
               id="drawer-long-card"
               className={`rounded-xl border p-3 ${
                 netExec.isNetLongExecutable || valuation.isExecutableArbitrage
-                  ? "border-emerald-300 bg-emerald-50/75"
+                  ? "border-[var(--border-strong)] bg-[var(--signal-pos-soft)]"
                   : "border-[var(--border-hairline)] bg-[var(--surface-panel)]"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-[0.625rem] font-bold uppercase tracking-wider text-emerald-700">
+                <span className="inline-flex items-center gap-1 text-[0.625rem] font-bold uppercase tracking-wider text-[var(--signal-pos)]">
                   <ArrowUpRight className="h-3.5 w-3.5" />
                   Comprar (@ Ask)
                 </span>
                 {netExec.isNetLongExecutable ? (
-                  <span className="rounded bg-emerald-600 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
+                  <span className="rounded bg-[var(--signal-pos)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--signal-ink-on)]">
                     NETO EJEC.
                   </span>
                 ) : valuation.isExecutableArbitrage ? (
-                  <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
+                  <span className="rounded bg-[var(--signal-warn)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--signal-ink-on)]">
                     BRUTO
                   </span>
                 ) : (
@@ -418,7 +419,7 @@ export function BondDetailDrawer({
                 <span
                   className={`font-mono text-xs font-bold tabular-nums ${
                     valuation.isExecutableArbitrage
-                      ? "text-emerald-700"
+                      ? "text-[var(--signal-pos)]"
                       : "text-[var(--ink-muted)]"
                   }`}
                 >
@@ -439,7 +440,7 @@ export function BondDetailDrawer({
                 <span
                   className={`font-semibold ${
                     netExec.isNetLongExecutable
-                      ? "text-emerald-700"
+                      ? "text-[var(--signal-pos)]"
                       : "text-[var(--ink-secondary)]"
                   }`}
                 >
@@ -485,7 +486,7 @@ export function BondDetailDrawer({
                       }}
                       className={`rounded px-2 py-0.5 font-semibold cursor-pointer ${
                         bookSettlement === stl
-                          ? "bg-indigo-600 text-white"
+                          ? SEGMENT_ON
                           : "text-[var(--ink-secondary)]"
                       }`}
                     >
@@ -512,14 +513,14 @@ export function BondDetailDrawer({
                 <div className="space-y-1.5">
                   <div className="grid grid-cols-2 gap-2 font-mono text-[0.6875rem] tabular-nums">
                     <div>
-                      <div className="mb-1 text-[0.625rem] font-sans font-semibold text-emerald-700">
+                      <div className="mb-1 text-[0.625rem] font-sans font-semibold text-[var(--signal-pos)]">
                         Compra (Bid)
                       </div>
                       {bookData.bids.length > 0 ? (
                         bookData.bids.map((lvl, idx) => (
-                          <div key={idx} className="flex justify-between rounded bg-emerald-50/60 px-2 py-0.5 mb-0.5">
+                          <div key={idx} className="flex justify-between rounded bg-[var(--signal-pos-soft)] px-2 py-0.5 mb-0.5">
                             <span>{formatCompactVolume(lvl.size)}</span>
-                            <span className="font-bold text-emerald-800">
+                            <span className="font-bold text-[var(--signal-pos)]">
                               {formatMoney(lvl.price, displayCurrency)}
                             </span>
                           </div>
@@ -529,13 +530,13 @@ export function BondDetailDrawer({
                       )}
                     </div>
                     <div>
-                      <div className="mb-1 text-[0.625rem] font-sans font-semibold text-rose-700">
+                      <div className="mb-1 text-[0.625rem] font-sans font-semibold text-[var(--signal-neg)]">
                         Venta (Ask)
                       </div>
                       {bookData.asks.length > 0 ? (
                         bookData.asks.map((lvl, idx) => (
-                          <div key={idx} className="flex justify-between rounded bg-rose-50/60 px-2 py-0.5 mb-0.5">
-                            <span className="font-bold text-rose-800">
+                          <div key={idx} className="flex justify-between rounded bg-[var(--signal-neg-soft)] px-2 py-0.5 mb-0.5">
+                            <span className="font-bold text-[var(--signal-neg)]">
                               {formatMoney(lvl.price, displayCurrency)}
                             </span>
                             <span>{formatCompactVolume(lvl.size)}</span>
@@ -547,7 +548,7 @@ export function BondDetailDrawer({
                     </div>
                   </div>
                   {bookData.settlement !== bookData.requestedSettlement && (
-                    <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[0.625rem] font-semibold text-amber-800">
+                    <p className="rounded border border-[var(--border-strong)] bg-[var(--signal-warn-soft)] px-2 py-1 text-[0.625rem] font-semibold text-[var(--signal-warn)]">
                       Sin puntas {bookData.requestedSettlement} disponibles: se muestran las de{" "}
                       {bookData.settlement}, no son precios de {bookData.requestedSettlement}.
                     </p>

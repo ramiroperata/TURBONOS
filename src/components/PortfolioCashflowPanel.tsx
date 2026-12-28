@@ -22,6 +22,7 @@ import {
   formatMonthLabel,
   formatNumberAR,
 } from "@/lib/format";
+import { moveTab } from "@/lib/tabKeys";
 import type {
   BondValuation,
   CurrencySplitTotals,
@@ -98,7 +99,7 @@ function WindowCard({
         {formatMoney(totals.arsTotal, "ARS", false, 0)}
       </div>
       {showUsdEquivalent && (
-        <div className="mt-0.5 font-sans text-[0.66rem] text-[var(--ink-secondary)]">
+        <div className="mt-0.5 font-sans text-[0.6875rem] text-[var(--ink-secondary)]">
           Equiv. {totals.totalUsdEquivalent !== undefined ? formatMoney(totals.totalUsdEquivalent, "USD", false, 0) : "—"}
         </div>
       )}
@@ -181,7 +182,7 @@ export function PortfolioCashflowPanel({
             />
             Equiv. USD al MEP
             {mepRate !== null && (
-              <span className="font-mono text-[0.66rem] text-[var(--ink-muted)]">
+              <span className="font-mono text-[0.6875rem] text-[var(--ink-muted)]">
                 (${formatNumberAR(mepRate, 2)})
               </span>
             )}
@@ -221,6 +222,7 @@ export function PortfolioCashflowPanel({
           <div
             role="tablist"
             aria-label="Moneda del gráfico"
+            onKeyDown={(e) => moveTab(e, ["USD", "ARS"] as const, chartCurrency, setChartCurrency)}
             className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]"
           >
             {(["USD", "ARS"] as const).map((c) => (
@@ -229,6 +231,7 @@ export function PortfolioCashflowPanel({
                 type="button"
                 role="tab"
                 aria-selected={chartCurrency === c}
+                tabIndex={chartCurrency === c ? 0 : -1}
                 onClick={() => setChartCurrency(c)}
                 className={`cursor-pointer rounded-md px-2.5 py-1 font-semibold ${
                   chartCurrency === c ? "accent-solid" : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
@@ -327,7 +330,7 @@ export function PortfolioCashflowPanel({
                         >
                           {e.ticker}
                         </button>
-                        <span className="ml-1.5 font-sans text-[0.66rem] text-[var(--ink-muted)]">{e.family}</span>
+                        <span className="ml-1.5 font-sans text-[0.6875rem] text-[var(--ink-muted)]">{e.family}</span>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-[var(--ink-secondary)]">{formatDateAR(e.recordDate)}</td>
                       <td className="px-3 py-2 text-right text-[var(--ink-secondary)]">{formatNumberAR(e.eligibleNominals, 0)}</td>

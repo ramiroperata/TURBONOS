@@ -1,11 +1,12 @@
 import { DAYS_PER_MONTH } from "@/lib/dayCount";
 import { differenceInCalendarDays, parseISO } from "date-fns";
-import { addArgBusinessDays, isArgBusinessDay } from "@/lib/calendarAR";
+import { dollarLinkedFixingISO } from "@/engine/dcfEngine";
+import { futureAt, resolveFuture, type FuturesCurve } from "@/engine/futures/curve";
+import { addArgBusinessDays, getLastArgBusinessDayOfMonth } from "@/lib/calendarAR";
 import type {
   BondCatalogItem,
   FutureMatchMode,
   MarketQuote,
-  RofexCurvePoint,
   RofexFutureQuote,
   SyntheticOpportunityRow,
   SyntheticsCurveBenchmarkPoint,
@@ -15,7 +16,6 @@ import type {
 } from "@/types/turbonos";
 
 export const ROFEX_CONTRACT_SIZE_USD = 1000;
-const MAX_DAYS_BEYOND_CURVE = 45;
 
 const MONTH_ABBR_ES: Record<number, string> = {
   1: "ENE",
@@ -30,21 +30,6 @@ const MONTH_ABBR_ES: Record<number, string> = {
   10: "OCT",
   11: "NOV",
   12: "DIC",
-};
-
-const MONTH_LABEL_ES: Record<number, string> = {
-  1: "Ene",
-  2: "Feb",
-  3: "Mar",
-  4: "Abr",
-  5: "May",
-  6: "Jun",
-  7: "Jul",
-  8: "Ago",
-  9: "Sep",
-  10: "Oct",
-  11: "Nov",
-  12: "Dic",
 };
 
 const MONTH_PARSE_MAP: Record<string, number> = {
@@ -92,31 +77,6 @@ function daysAct365(startISO: string, endISO: string): number {
  */
 export function getSyntheticsSettlementDate(valuationDateISO: string): string {
   return addArgBusinessDays(valuationDateISO, 1);
-}
-
-/**
- * Último día hábil argentino de un mes calendario dado.
- */
-export function getLastArgBusinessDayOfMonth(
-  year: number,
-  month1To12: number
-): string {
-  const lastCalDay = new Date(Date.UTC(year, month1To12, 0)).getUTCDate();
-  for (let d = lastCalDay; d >= 1; d--) {
-    const iso = `${year}-${String(month1To12).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    if (isArgBusinessDay(iso)) return iso;
-  }
-  return `${year}-${String(month1To12).padStart(2, "0")}-${String(lastCalDay).padStart(2, "0")}`;
-}
-
-function formatContractLabel(symbol: string, maturityDate: string): string {
-  const m = maturityDate.match(/^(\d{4})-(\d{2})-/);
-  if (m) {
-    const yy = m[1].slice(2);
-    const mo = Number(m[2]);
-    if (MONTH_LABEL_ES[mo]) return `${MONTH_LABEL_ES[mo]} ${yy}`;
-  }
-  return symbol.replace(/^DLR\//i, "");
 }
 
 /**
@@ -214,35 +174,6 @@ export function applyRofexOverrides(
   return { spotA3500, futures, isSpotOverridden, hasAnyOverride };
 }
 
-function getMidFuturePrice(f: RofexFutureQuote): number {
-  if (f.bid !== null && f.ask !== null && f.bid > 0 && f.ask > 0) {
-    return (f.bid + f.ask) / 2;
-  }
-  return f.settlement > 0 ? f.settlement : f.last;
-}
-
-function selectFuturePriceForSide(
-  f: RofexFutureQuote,
-  side: "sell" | "buy",
-  priceBasis: SyntheticsPriceBasis
-): { price: number; field: "bid" | "ask" | "mid" | "settlement" | "last" } {
-  if (priceBasis === "executable") {
-    if (side === "sell" && f.bid !== null && f.bid > 0) {
-      return { price: f.bid, field: "bid" };
-    }
-    if (side === "buy" && f.ask !== null && f.ask > 0) {
-      return { price: f.ask, field: "ask" };
-    }
-  }
-  if (f.bid !== null && f.ask !== null && f.bid > 0 && f.ask > 0) {
-    return { price: (f.bid + f.ask) / 2, field: "mid" };
-  }
-  if (f.settlement > 0) {
-    return { price: f.settlement, field: "settlement" };
-  }
-  return { price: f.last, field: "last" };
-}
-
 function selectBondQuotePrice(
   quote: MarketQuote | undefined,
   priceBasis: SyntheticsPriceBasis
@@ -259,172 +190,6 @@ function selectBondQuotePrice(
     }
   }
   return null;
-}
-
-/**
- * Calcula las métricas implícitas de cada contrato DLR y el pase forward mensual.
- */
-export function computeRofexCurveMetrics(
-  futures: Array<RofexFutureQuote & { isOverridden?: boolean }>,
-  spotA3500: number,
-  settlementDateISO: string
-): RofexCurvePoint[] {
-  if (spotA3500 <= 0) return [];
-
-  const sorted = [...futures].sort((a, b) =>
-    a.maturityDate.localeCompare(b.maturityDate)
-  );
-  const points: RofexCurvePoint[] = [];
-
-  for (const f of sorted) {
-    const days = daysAct365(settlementDateISO, f.maturityDate);
-    if (days <= 0) continue;
-
-    const midPrice = getMidFuturePrice(f);
-    if (midPrice <= 0) continue;
-
-    const ratio = midPrice / spotA3500;
-    const directDevalPct = (ratio - 1) * 100;
-    const impliedTnaPct = (ratio - 1) * (365 / days) * 100;
-    const impliedTeaPct = (Math.pow(ratio, 365 / days) - 1) * 100;
-    const impliedTemPct = (Math.pow(ratio, DAYS_PER_MONTH / days) - 1) * 100;
-
-    let monthlyForwardPassPct: number | null = null;
-    if (points.length === 0) {
-      monthlyForwardPassPct = impliedTemPct;
-    } else {
-      const prev = points[points.length - 1];
-      const deltaDays = days - prev.days;
-      if (deltaDays > 0 && prev.midPrice > 0) {
-        monthlyForwardPassPct =
-          (Math.pow(midPrice / prev.midPrice, DAYS_PER_MONTH / deltaDays) - 1) * 100;
-      }
-    }
-
-    points.push({
-      symbol: f.symbol,
-      maturityDate: f.maturityDate,
-      bid: f.bid,
-      ask: f.ask,
-      last: f.last,
-      settlement: f.settlement,
-      label: formatContractLabel(f.symbol, f.maturityDate),
-      days,
-      midPrice,
-      directDevalPct,
-      impliedTnaPct,
-      impliedTeaPct,
-      impliedTemPct,
-      monthlyForwardPassPct,
-      isOverridden: Boolean(f.isOverridden),
-    });
-  }
-
-  return points;
-}
-
-export interface ResolvedFutureMatch {
-  symbol: string;
-  label: string;
-  maturityDate: string;
-  mismatchDays: number;
-  isInterpolated: boolean;
-  price: number;
-  priceField: "bid" | "ask" | "mid" | "settlement" | "last";
-}
-
-export function resolveFutureForBond(params: {
-  bondMaturityISO: string;
-  bondDays: number;
-  curve: RofexCurvePoint[];
-  spotA3500: number;
-  matchMode: FutureMatchMode;
-  side: "sell" | "buy";
-  priceBasis: SyntheticsPriceBasis;
-}): ResolvedFutureMatch | null {
-  const {
-    bondMaturityISO,
-    bondDays,
-    curve,
-    spotA3500,
-    matchMode,
-    side,
-    priceBasis,
-  } = params;
-  if (curve.length === 0 || bondDays <= 0 || spotA3500 <= 0) return null;
-
-  const lastContract = curve[curve.length - 1];
-  if (bondDays > lastContract.days + MAX_DAYS_BEYOND_CURVE) {
-    return null;
-  }
-
-  const bondMonth = bondMaturityISO.slice(0, 7);
-  const sameMonth = curve.find((c) => c.maturityDate.slice(0, 7) === bondMonth);
-  const nearest =
-    sameMonth ??
-    curve.reduce((best, cur) =>
-      Math.abs(cur.days - bondDays) < Math.abs(best.days - bondDays) ? cur : best
-    );
-
-  const mismatchDays = daysAct365(bondMaturityISO, nearest.maturityDate);
-  const nearestQuote = selectFuturePriceForSide(nearest, side, priceBasis);
-
-  if (matchMode === "nearest" || mismatchDays === 0) {
-    return {
-      symbol: nearest.symbol,
-      label: nearest.symbol,
-      maturityDate: nearest.maturityDate,
-      mismatchDays,
-      isInterpolated: false,
-      price: nearestQuote.price,
-      priceField: nearestQuote.field,
-    };
-  }
-
-  // Modo interpolado: interpola linealmente la tasa implícita de devaluación (TEA)
-  let lower: RofexCurvePoint | null = null;
-  let upper: RofexCurvePoint | null = null;
-  for (const pt of curve) {
-    if (pt.days <= bondDays) lower = pt;
-    if (pt.days >= bondDays && upper === null) upper = pt;
-  }
-
-  if (lower && upper && lower.symbol !== upper.symbol && upper.days > lower.days) {
-    const qLow = selectFuturePriceForSide(lower, side, priceBasis);
-    const qHigh = selectFuturePriceForSide(upper, side, priceBasis);
-    const rLow = Math.pow(qLow.price / spotA3500, 365 / lower.days) - 1;
-    const rHigh = Math.pow(qHigh.price / spotA3500, 365 / upper.days) - 1;
-    const w = (bondDays - lower.days) / (upper.days - lower.days);
-    const rInterp = rLow + w * (rHigh - rLow);
-    const fInterp = spotA3500 * Math.pow(1 + rInterp, bondDays / 365);
-    const lowShort = lower.symbol.replace(/^DLR\//, "");
-    const highShort = upper.symbol.replace(/^DLR\//, "");
-
-    return {
-      symbol: nearest.symbol,
-      label: `Interp. ${lowShort}–${highShort}`,
-      maturityDate: nearest.maturityDate,
-      mismatchDays,
-      isInterpolated: true,
-      price: fInterp,
-      priceField: qLow.field,
-    };
-  }
-
-  // Extrapolación plana en tasa implícita usando el contrato extremo más cercano
-  const edge = lower ?? upper ?? nearest;
-  const qEdge = selectFuturePriceForSide(edge, side, priceBasis);
-  const rEdge = Math.pow(qEdge.price / spotA3500, 365 / edge.days) - 1;
-  const fExtrap = spotA3500 * Math.pow(1 + rEdge, bondDays / 365);
-  return {
-    symbol: edge.symbol,
-    label: `Extrap. ${edge.symbol.replace(/^DLR\//, "")}`,
-    maturityDate: edge.maturityDate,
-    mismatchDays,
-    isInterpolated: true,
-    price: fExtrap,
-    priceField: qEdge.field,
-  };
 }
 
 function getFixedBulletFutureFlow(
@@ -500,19 +265,26 @@ export function buildFixedBenchmarkCurve(params: {
   return pts.sort((a, b) => a.days - b.days);
 }
 
+/** El dólar del día en que se liquida el bono, llevado con los futuros desde el A3500 de su rueda. */
+const settlementFx = (curve: FuturesCurve, settlementDateISO: string) => futureAt(curve, settlementDateISO)?.price ?? null;
+
 /**
- * Construye la curva directa de instrumentos DOLLAR_LINKED bullet
- * para graficar y comparar contra el sintético DL en Modo B.
+ * Tasa en dólares de los dólar linked, para comparar contra el sintético del Modo B. No es la TIR A3500:
+ * acá los dos lados entran con el dólar de la liquidación y salen con el del vencimiento, y el bono paga
+ * el que se fijó tres hábiles antes. Sin eso, la diferencia muestra como ganancia lo que sube el dólar
+ * en esos días. Los que vencen después del último futuro no tienen contra qué medirse.
  */
 export function buildDollarLinkedBenchmarkCurve(params: {
   catalog: BondCatalogItem[];
   quotes: Record<string, MarketQuote>;
+  curve: FuturesCurve | null;
   spotA3500: number;
   settlementDateISO: string;
   priceBasis: SyntheticsPriceBasis;
 }): SyntheticsCurveBenchmarkPoint[] {
-  const { catalog, quotes, spotA3500, settlementDateISO, priceBasis } = params;
-  if (spotA3500 <= 0) return [];
+  const { catalog, quotes, curve, spotA3500, settlementDateISO, priceBasis } = params;
+  const spotAtSettlement = curve && settlementFx(curve, settlementDateISO);
+  if (!curve || !spotAtSettlement || spotA3500 <= 0) return [];
   const pts: SyntheticsCurveBenchmarkPoint[] = [];
 
   for (const bond of catalog) {
@@ -523,7 +295,10 @@ export function buildDollarLinkedBenchmarkCurve(params: {
     if (!q) continue;
 
     const { pricePerUsdVN } = normalizeDollarLinkedPrice(q.price, spotA3500);
-    const ratio = (spotA3500 * (flow.usdAmount / 100)) / pricePerUsdVN;
+    const fixed = futureAt(curve, dollarLinkedFixingISO(flow.maturityDate));
+    const atMaturity = futureAt(curve, flow.maturityDate);
+    if (!fixed || !atMaturity) continue;
+    const ratio = ((spotAtSettlement * (flow.usdAmount / 100)) / pricePerUsdVN) * (fixed.price / atMaturity.price);
     if (ratio <= 0) continue;
 
     pts.push({
@@ -539,8 +314,14 @@ export function buildDollarLinkedBenchmarkCurve(params: {
   return pts.sort((a, b) => a.days - b.days);
 }
 
+/** Más lejos que esto, un bono solo no sirve de vara: la tasa que falta entre los dos plazos aparecería como ventaja. */
+export const MAX_BENCHMARK_GAP_DAYS = 31;
+
+const isComparable = (point: SyntheticsCurveBenchmarkPoint, days: number) => Math.abs(point.days - days) <= MAX_BENCHMARK_GAP_DAYS;
+
 /**
- * Interpola linealmente una curva benchmark (TEA / TEM) al plazo `targetDays`.
+ * Interpola linealmente una curva benchmark (TEA / TEM) al plazo `targetDays`. Fuera de la curva usa el
+ * bono de la punta, si vence a `MAX_BENCHMARK_GAP_DAYS` o menos; si no, null.
  */
 export function interpolateCurveRate(
   curve: SyntheticsCurveBenchmarkPoint[],
@@ -577,6 +358,7 @@ export function interpolateCurveRate(
   }
 
   const edge = lower ?? upper!;
+  if (!isComparable(edge, targetDays)) return null;
   return {
     teaPct: edge.teaPct,
     temPct: edge.temPct,
@@ -585,18 +367,80 @@ export function interpolateCurveRate(
   };
 }
 
+type DirectComparison = Pick<
+  SyntheticOpportunityRow,
+  "benchmarkLabel" | "benchmarkTicker" | "benchmarkTeaPct" | "benchmarkTemPct" | "benchmarkDaysDiff" | "spreadBps" | "reinvestment"
+>;
+
+/**
+ * El sintético contra comprar directo. Con una tasa a su plazo, la diferencia en pb. Si el último bono
+ * directo vence mucho antes, restar las dos tasas mezclaría plazos: va la tasa que ese bono tendría que
+ * conseguir en el tramo que falta para empatar al sintético, que sale de los dos precios.
+ */
+function compareWithDirect(
+  curve: SyntheticsCurveBenchmarkPoint[],
+  bench: ReturnType<typeof interpolateCurveRate>,
+  days: number,
+  teaNetPct: number
+): DirectComparison {
+  if (bench) {
+    const point = curve.find((p) => p.ticker === bench.label);
+    return {
+      benchmarkLabel: bench.label,
+      benchmarkTicker: bench.refTicker,
+      benchmarkTeaPct: bench.teaPct,
+      benchmarkTemPct: bench.temPct,
+      benchmarkDaysDiff: point ? point.days - days : null,
+      spreadBps: Math.round((teaNetPct - bench.teaPct) * 100),
+      reinvestment: null,
+    };
+  }
+  const last = curve.filter((p) => p.days < days).at(-1);
+  if (!last) {
+    return {
+      benchmarkLabel: "Sin bono directo a ese plazo",
+      benchmarkTicker: null,
+      benchmarkTeaPct: null,
+      benchmarkTemPct: null,
+      benchmarkDaysDiff: null,
+      spreadBps: null,
+      reinvestment: null,
+    };
+  }
+  const gap = days - last.days;
+  const ratio = Math.pow(1 + teaNetPct / 100, days / 365) / Math.pow(1 + last.teaPct / 100, last.days / 365);
+  return {
+    benchmarkLabel: last.ticker,
+    benchmarkTicker: last.ticker,
+    benchmarkTeaPct: last.teaPct,
+    benchmarkTemPct: last.temPct,
+    benchmarkDaysDiff: -gap,
+    spreadBps: null,
+    reinvestment: {
+      fromISO: last.maturityDate,
+      temPct: (Math.pow(ratio, DAYS_PER_MONTH / gap) - 1) * 100,
+      teaPct: (Math.pow(ratio, 365 / gap) - 1) * 100,
+    },
+  };
+}
+
 /**
  * Modo A — Sintético Tasa Fija ARS (Long Dollar-Linked + Short DLR).
+ *
+ * El futuro se busca para el día en que se fija el A3500 del bono, tres hábiles antes del pago: ahí
+ * termina la exposición al dólar.
  */
 export function computeSyntheticFixedOpportunities(params: {
   catalog: BondCatalogItem[];
   quotes: Record<string, MarketQuote>;
-  curve: RofexCurvePoint[];
+  curve: FuturesCurve | null;
   fixedBenchmark: SyntheticsCurveBenchmarkPoint[];
   spotA3500: number;
   settlementDateISO: string;
   matchMode: FutureMatchMode;
   priceBasis: SyntheticsPriceBasis;
+  /** Con qué precio entra el futuro. Por defecto, el mismo criterio que el bono. */
+  futurePriceBasis?: SyntheticsPriceBasis;
   commissionBps: number;
   /** Garantía exigida por ROFEX (% del nocional del futuro). Default 0. */
   marginPct?: number;
@@ -612,8 +456,11 @@ export function computeSyntheticFixedOpportunities(params: {
     settlementDateISO,
     matchMode,
     priceBasis,
+    futurePriceBasis = priceBasis,
     commissionBps,
   } = params;
+  const spotAtSettlement = curve && settlementFx(curve, settlementDateISO);
+  if (!curve || !spotAtSettlement) return [];
 
   const comm = Math.max(0, commissionBps) / 10_000;
   const marginFrac = Math.max(0, Math.min(100, params.marginPct ?? 0)) / 100;
@@ -628,15 +475,8 @@ export function computeSyntheticFixedOpportunities(params: {
     const q = selectBondQuotePrice(quotes[bond.ticker], priceBasis);
     if (!q) continue;
 
-    const future = resolveFutureForBond({
-      bondMaturityISO: flow.maturityDate,
-      bondDays: flow.days,
-      curve,
-      spotA3500,
-      matchMode,
-      side: "sell",
-      priceBasis,
-    });
+    const fxFixDate = dollarLinkedFixingISO(flow.maturityDate);
+    const future = resolveFuture({ curve, targetDateISO: fxFixDate, matchMode, side: "sell", priceBasis: futurePriceBasis });
     if (!future) continue;
 
     const { pricePerUsdVN, wasNormalized } = normalizeDollarLinkedPrice(
@@ -661,8 +501,7 @@ export function computeSyntheticFixedOpportunities(params: {
     const temNetPct = (Math.pow(ratioNet, DAYS_PER_MONTH / flow.days) - 1) * 100;
     const tnaNetPct = (ratioNet - 1) * (365 / flow.days) * 100;
 
-    const bench = interpolateCurveRate(fixedBenchmark, flow.days);
-    const spreadBps = bench ? Math.round((teaNetPct - bench.teaPct) * 100) : null;
+    const direct = compareWithDirect(fixedBenchmark, interpolateCurveRate(fixedBenchmark, flow.days), flow.days, teaNetPct);
 
     rows.push({
       mode: "SYNTHETIC_FIXED",
@@ -688,12 +527,9 @@ export function computeSyntheticFixedOpportunities(params: {
       teaNetPct,
       temNetPct,
       tnaNetPct,
-      benchmarkLabel: bench ? bench.label : "Sin curva FIXED",
-      benchmarkTicker: bench?.refTicker ?? null,
-      benchmarkTeaPct: bench?.teaPct ?? null,
-      benchmarkTemPct: bench?.temPct ?? null,
-      benchmarkDaysDiff: null,
-      spreadBps,
+      ...direct,
+      fxFixDate,
+      spotAtSettlement,
       hedgeNotionalUsdPer100VN: flow.usdAmount,
       spotA3500,
     });
@@ -713,12 +549,14 @@ export function computeSyntheticFixedOpportunities(params: {
 export function computeSyntheticDollarLinkedOpportunities(params: {
   catalog: BondCatalogItem[];
   quotes: Record<string, MarketQuote>;
-  curve: RofexCurvePoint[];
+  curve: FuturesCurve | null;
   dlBenchmark: SyntheticsCurveBenchmarkPoint[];
   spotA3500: number;
   settlementDateISO: string;
   matchMode: FutureMatchMode;
   priceBasis: SyntheticsPriceBasis;
+  /** Con qué precio entra el futuro. Por defecto, el mismo criterio que el bono. */
+  futurePriceBasis?: SyntheticsPriceBasis;
   commissionBps: number;
   /** Garantía exigida por ROFEX (% del nocional del futuro). Default 0. */
   marginPct?: number;
@@ -734,8 +572,11 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
     settlementDateISO,
     matchMode,
     priceBasis,
+    futurePriceBasis = priceBasis,
     commissionBps,
   } = params;
+  const spotAtSettlement = curve && settlementFx(curve, settlementDateISO);
+  if (!curve || !spotAtSettlement) return [];
 
   const comm = Math.max(0, commissionBps) / 10_000;
   const marginFrac = Math.max(0, Math.min(100, params.marginPct ?? 0)) / 100;
@@ -750,27 +591,19 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
     const q = selectBondQuotePrice(quotes[bond.ticker], priceBasis);
     if (!q) continue;
 
-    const future = resolveFutureForBond({
-      bondMaturityISO: flow.maturityDate,
-      bondDays: flow.days,
-      curve,
-      spotA3500,
-      matchMode,
-      side: "buy",
-      priceBasis,
-    });
+    const future = resolveFuture({ curve, targetDateISO: flow.maturityDate, matchMode, side: "buy", priceBasis: futurePriceBasis });
     if (!future) continue;
 
     const hedgeNotionalUsdPer100VN = flow.finalPayoff / future.price;
-    const ratioGross = flow.finalPayoff / q.price / (future.price / spotA3500);
+    const ratioGross = flow.finalPayoff / q.price / (future.price / spotAtSettlement);
     // Neto en USD: salida = (precio + comisión del bono + comisión del futuro sobre su
-    // nocional, ambas en T=0) / spot; llegada = USD del futuro menos el costo de
+    // nocional, ambas en T=0) / dólar de la liquidación; llegada = USD del futuro menos el costo de
     // oportunidad de la garantía.
     const futNotionalArs = flow.finalPayoff; // N_usd × F, con N_usd = V_f / F
     const collateralCostArs =
       futNotionalArs * marginFrac * collateralRate * (flow.days / 365);
     const usdOut = (futNotionalArs - collateralCostArs) / future.price;
-    const usdIn = (q.price * (1 + comm) + futNotionalArs * comm) / spotA3500;
+    const usdIn = (q.price * (1 + comm) + futNotionalArs * comm) / spotAtSettlement;
     const ratioNet = usdOut / usdIn;
     if (ratioGross <= 0 || ratioNet <= 0) continue;
 
@@ -782,7 +615,7 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
     const temNetPct = (Math.pow(ratioNet, DAYS_PER_MONTH / flow.days) - 1) * 100;
     const tnaNetPct = (ratioNet - 1) * (365 / flow.days) * 100;
 
-    const nearestDl =
+    const closestDl =
       dlBenchmark.length > 0
         ? dlBenchmark.reduce((best, cur) =>
             Math.abs(cur.days - flow.days) < Math.abs(best.days - flow.days)
@@ -790,10 +623,12 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
               : best
           )
         : null;
-
-    const spreadBps = nearestDl
-      ? Math.round((teaNetPct - nearestDl.teaPct) * 100)
-      : null;
+    // Con uno cerca, ese; si no, lo que da la curva entre los dos que encierran el plazo.
+    const bench =
+      closestDl && isComparable(closestDl, flow.days)
+        ? { ...closestDl, label: closestDl.ticker, refTicker: closestDl.ticker }
+        : interpolateCurveRate(dlBenchmark, flow.days);
+    const direct = compareWithDirect(dlBenchmark, bench, flow.days, teaNetPct);
 
     rows.push({
       mode: "SYNTHETIC_DL",
@@ -819,12 +654,9 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
       teaNetPct,
       temNetPct,
       tnaNetPct,
-      benchmarkLabel: nearestDl ? nearestDl.ticker : "Sin curva DL",
-      benchmarkTicker: nearestDl?.ticker ?? null,
-      benchmarkTeaPct: nearestDl?.teaPct ?? null,
-      benchmarkTemPct: nearestDl?.temPct ?? null,
-      benchmarkDaysDiff: nearestDl ? nearestDl.days - flow.days : null,
-      spreadBps,
+      ...direct,
+      fxFixDate: null,
+      spotAtSettlement,
       hedgeNotionalUsdPer100VN,
       spotA3500,
     });
@@ -932,7 +764,7 @@ export function computeSyntheticTradeSizing(params: {
   // del futuro es 0 y queda el valor de la LECAP. El resultado relevante es en USD.
   const projectedProfitArs =
     projectedFinalPayoffArs - safeInv - futuresNotionalArs * comm - collateralCostArs;
-  const spot = row.spotA3500 > 0 ? row.spotA3500 : null;
+  const spot = row.spotAtSettlement > 0 ? row.spotAtSettlement : null;
   const projectedFinalPayoffUsd =
     row.futurePrice > 0 ? (projectedFinalPayoffArs - collateralCostArs) / row.futurePrice : null;
   const projectedProfitUsd =
@@ -1100,12 +932,12 @@ export function parsePastedRofexCurve(
     }
 
     if (contract && price !== null) {
-      const halfSpread = Math.max(1, Math.round(price * 0.0015));
+      // Un solo precio no trae puntas: quedan vacías y el contrato no cuenta como ejecutable.
       bySymbol.set(contract.symbol, {
         symbol: contract.symbol,
         maturityDate: contract.maturityDate,
-        bid: Math.round((price - halfSpread) * 100) / 100,
-        ask: Math.round((price + halfSpread) * 100) / 100,
+        bid: null,
+        ask: null,
         last: price,
         settlement: price,
       });

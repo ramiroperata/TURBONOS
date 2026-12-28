@@ -2,8 +2,9 @@ import type { BandProjector } from "@/engine/macro/bandProjection";
 import { semiannualYieldToTea } from "@/engine/dcfEngine";
 import { atPutHorizon } from "@/engine/putHorizon";
 import { breakevenFxAt } from "@/engine/strategyEngine";
-import { computeRofexCurveMetrics, computeSyntheticDollarLinkedOpportunities } from "@/engine/syntheticsEngine";
-import type { BondCatalogItem, BondValuation, MarketQuote, RofexFutureQuote, UstCurve } from "@/types/turbonos";
+import { hasFutureBook, type FuturesCurve } from "@/engine/futures/curve";
+import { computeSyntheticDollarLinkedOpportunities } from "@/engine/syntheticsEngine";
+import type { BondCatalogItem, BondValuation, MarketQuote, UstCurve } from "@/types/turbonos";
 import type { MacroPoint } from "@/types/macro";
 
 /**
@@ -64,13 +65,13 @@ export function buildRiskCarry(input: {
   valuations: readonly BondValuation[];
   catalog: readonly BondCatalogItem[];
   quotes: Record<string, MarketQuote>;
-  futures: readonly RofexFutureQuote[];
+  contracts: FuturesCurve | null;
   dollar: readonly MacroPoint[];
   band: BandProjector | null;
   ust: UstCurve;
   settlementISO: string;
 }): RiskCarryReading | null {
-  const { valuations, catalog, quotes, futures, dollar, band, ust, settlementISO } = input;
+  const { valuations, catalog, quotes, contracts, dollar, band, ust, settlementISO } = input;
   const spot = dollar.at(-1);
   if (!spot) return null;
   const volatilityPct = annualVolatilityPct(dollar);
@@ -80,12 +81,14 @@ export function buildRiskCarry(input: {
     computeSyntheticDollarLinkedOpportunities({
       catalog: [...catalog],
       quotes,
-      curve: computeRofexCurveMetrics([...futures], spot[1], settlementISO),
+      curve: contracts,
       dlBenchmark: [],
       spotA3500: spot[1],
       settlementDateISO: settlementISO,
       matchMode: "interpolated",
       priceBasis: "executable",
+      // Los cierres de A3 no traen puntas: hasta que las haya, el futuro entra a su ajuste.
+      futurePriceBasis: contracts && hasFutureBook(contracts.points) ? "executable" : "mid",
       commissionBps: 0,
     }).flatMap((row) => (row.bondPriceField === "ask" ? [[row.bondTicker, row.teaGrossPct] as const] : []))
   );

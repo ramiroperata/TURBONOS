@@ -122,8 +122,8 @@ export interface BandTouchReading {
   floorPct: number;
 }
 
-/** Dólar de una fecha si sube lo que dice el REM desde el último A3500. null si falta algún mes. */
-function remDollar(spot: MacroPoint, untilISO: string, remPath: ReadonlyArray<{ month: string; devalMonthlyPct: number }>): number | null {
+/** Dólar de una fecha si sube lo que dice el REM desde `spot`, un A3500 con su fecha. null si falta algún mes. */
+export function remDollar(spot: MacroPoint, untilISO: string, remPath: ReadonlyArray<{ month: string; devalMonthlyPct: number }>): number | null {
   const byMonth = new Map(remPath.map((m) => [m.month, m.devalMonthlyPct]));
   let value = spot[1];
   for (const { month, days, daysInMonth } of iterateMonthlySegments(spot[0], untilISO)) {

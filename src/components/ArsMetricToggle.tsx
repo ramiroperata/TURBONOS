@@ -2,6 +2,7 @@
 
 import type { ArsYieldMetric } from "@/types/turbonos";
 import { ARS_METRICS, ARS_METRIC_LABEL } from "@/engine/yieldDisplay";
+import { SEGMENT_ON } from "./segmented";
 
 const METRIC_TITLE: Record<ArsYieldMetric, string> = {
   tna: "Tasa nominal anual: 12 × TEM",
@@ -35,7 +36,7 @@ export function ArsMetricToggle({
           onClick={() => onChange(m)}
           className={`cursor-pointer rounded-md px-2 py-1 font-mono font-semibold transition-colors ${
             value === m
-              ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+              ? SEGMENT_ON
               : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
           }`}
         >

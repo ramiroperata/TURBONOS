@@ -56,13 +56,14 @@ import { buildAgenda } from "@/engine/macro/agenda";
 import { buildAgendaRows } from "@/engine/macro/agendaRows";
 import { groupPayments, listPayments } from "@/engine/macro/payments";
 import { awaitingExchange, buildPesoMaturities, missingResults, readAuctions } from "@/engine/macro/pesoDebt";
-import { buildInflationPath, compareFuturesWithBand, createBandProjector, type BandInflation } from "@/engine/macro/bandProjection";
+import { buildFuturesBand, buildInflationPath } from "@/engine/macro/bandProjection";
 import { readBandTouch } from "@/engine/macro/bandTouch";
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
 import { buildBondImpact, defaultInputs, toShock, typicalMoves } from "@/engine/macro/bondImpact";
 import type { CaucionQuote } from "@/engine/macro/caucionQuote";
 import { buildDebtCoverage } from "@/engine/macro/debtCoverage";
 import { buildDeskMarket, buildEconomyRows } from "@/engine/macro/desk";
+import { buildFuturesCurve } from "@/engine/futures/curve";
 import { readElection } from "@/engine/macro/election";
 import { buildExpectations } from "@/engine/macro/expectations";
 import { FISCAL_SERIES, readFiscalTarget } from "@/engine/macro/fiscal";
@@ -88,8 +89,8 @@ import { FUND_FLOWS, RESERVES_TARGET } from "@/data/macro/reservesTarget";
 import cronograma from "@/data/macro/treasury_calendar.json";
 import treasuryAuctions from "@/data/treasury_auctions.json";
 import { getSessionElapsedAR } from "@/lib/calendarAR";
-import { formatNumberAR } from "@/lib/format";
-import { formatDateTimeAR, formatMonthName } from "@/lib/macro/formatMacro";
+import { formatDateTimeAR } from "@/lib/macro/formatMacro";
+import { describeAssumptions } from "@/lib/macro/bandAssumptions";
 import { useMacroBoard } from "@/lib/macro/useMacroBoard";
 import { listMarketClosures } from "@/lib/marketClosures";
 import type { MacroBoardResponse, MacroPoint } from "@/types/macro";
@@ -137,6 +138,8 @@ export interface MacroViewProps {
   todayISO: string;
   futures: readonly RofexFutureQuote[];
   futuresDate: string;
+  /** A3500 de la rueda de los futuros. */
+  futuresSpot: { value: number; date: string };
   futuresOrigin: FuturesOrigin;
   /** Inflación por mes que descuentan los bonos. null si los precios todavía no alcanzan para medirla. */
   marketInflation: InflationPath | null;
@@ -212,20 +215,6 @@ const PESO_DEBT_MONTHS = 24;
 /** Meses de la tabla de expectativas: hasta donde llegan los futuros. */
 const EXPECTATION_MONTHS = 12;
 
-/** "la inflación que descuentan los bonos: 1,6% en diciembre y 2,1% en enero" */
-function describeAssumptions(assumptions: readonly BandInflation[]): string | null {
-  const expected = assumptions.filter((a) => a.source !== "IPC");
-  if (expected.length === 0) return null;
-  const fromMarket = expected.every((a) => a.source === "mercado");
-  const average = expected.reduce((sum, a) => sum + a.pct, 0) / expected.length;
-  const who = fromMarket ? "la inflación que descuentan los bonos" : expected.some((a) => a.source === "mercado") ? "la inflación de los bonos y, donde falta, la del REM" : "la inflación que espera el REM";
-  const range =
-    expected.length === 1
-      ? `en ${formatMonthName(expected[0].month)}`
-      : `por mes en promedio, de ${formatMonthName(expected[0].month)} a ${formatMonthName(expected[expected.length - 1].month)}`;
-  return `${who}: ${formatNumberAR(average, 1)}% ${range}`;
-}
-
 function MacroBoard({
   board,
   error,
@@ -234,6 +223,7 @@ function MacroBoard({
   todayISO,
   futures,
   futuresDate,
+  futuresSpot,
   futuresOrigin,
   marketInflation,
   remPath,
@@ -306,27 +296,20 @@ function MacroBoard({
   );
 
   const { band, futureRows, assumptionText, alternative } = useMemo(() => {
-    const bandInput = { floor: series["banda-piso"], ceiling: series["banda-techo"] };
-    const published = series["inflacion-mensual"];
-    const band = createBandProjector({
-      ...bandInput,
-      inflationFor: buildInflationPath({ published, market: marketInflation, rem: remPath }),
-    });
     const lastClose = series["dolar-oficial"].at(-1)?.[0] ?? todayISO;
-    const upcoming = futures.filter((f) => f.maturityDate > lastClose);
-    if (!band) return { band, futureRows: [], assumptionText: null, alternative: null };
-
-    const futureRows = compareFuturesWithBand(upcoming, band);
-    const last = futureRows.at(-1);
-    const assumptions = last ? band.assumptions(last.maturityDate) : [];
-    // La misma cuenta con el REM, para ver cuánto pesa el supuesto.
-    const remBand = createBandProjector({ ...bandInput, inflationFor: buildInflationPath({ published, market: null, rem: remPath }) });
-    const withRem = last && assumptions.some((a) => a.source === "mercado") ? remBand?.at(last.maturityDate) : null;
+    const result = buildFuturesBand({
+      floor: series["banda-piso"],
+      ceiling: series["banda-techo"],
+      published: series["inflacion-mensual"],
+      market: marketInflation,
+      rem: remPath,
+      futures: futures.filter((f) => f.maturityDate > lastClose),
+    });
     return {
-      band,
-      futureRows,
-      assumptionText: describeAssumptions(assumptions),
-      alternative: last && withRem ? { ceiling: withRem.ceiling, roomPct: (withRem.ceiling / last.price - 1) * 100 } : null,
+      band: result?.band ?? null,
+      futureRows: result?.rows ?? [],
+      assumptionText: result && describeAssumptions(result.assumptions),
+      alternative: result?.alternative ?? null,
     };
   }, [series, futures, marketInflation, remPath, todayISO]);
 
@@ -334,6 +317,10 @@ function MacroBoard({
   const reservesTarget = useMemo(() => readReservesTarget(series, RESERVES_TARGET, FUND_FLOWS), [series]);
   const nextTemplate = board.calendar.events.find(
     (e) => e.release === "planilla-reservas" && e.period > (netReserves?.official.date.slice(0, 7) ?? "") && e.date >= todayISO
+  );
+  const contracts = useMemo(
+    () => buildFuturesCurve({ futures, spot: futuresSpot.value, priceDateISO: futuresDate }),
+    [futures, futuresSpot.value, futuresDate]
   );
   const expectations = useMemo(
     () =>
@@ -343,12 +330,12 @@ function MacroBoard({
         series,
         marketInflation,
         remPath,
-        futures,
+        futures: contracts,
         settlementISO,
         curve: fixedCurve,
         inflationFor: buildInflationPath({ published: series["inflacion-mensual"], market: marketInflation, rem: remPath }),
       }),
-    [todayISO, series, marketInflation, futures, settlementISO, fixedCurve, remPath]
+    [todayISO, series, marketInflation, contracts, settlementISO, fixedCurve, remPath]
   );
   const deskRows = useMemo(
     () => buildDeskMarket({ market, series, todayISO, calendar: board.calendar.events, netReserves, liveRisk, sessionISO: session }),
@@ -412,12 +399,12 @@ function MacroBoard({
         todayISO,
         valuations: bondValuations,
         quotes: bondMarket.quotes,
-        futures,
+        futures: contracts,
         spot: series["dolar-oficial"].at(-1)?.[1] ?? null,
         settlementISO,
         sessionElapsed,
       }),
-    [todayISO, bondValuations, bondMarket.quotes, sessionElapsed, futures, series, settlementISO]
+    [todayISO, bondValuations, bondMarket.quotes, sessionElapsed, contracts, series, settlementISO]
   );
   const sameTerm = useMemo(
     () =>
@@ -430,10 +417,10 @@ function MacroBoard({
         published: series["inflacion-mensual"],
         surveyed: { inflation: series["rem-inflacion"], dollar: series["rem-dolar"] },
         remPath,
-        futures,
+        contracts,
         sessionElapsed,
       }),
-    [bondValuations, bondMarket.rem, bondMarket.curve, impactContext, session, fixedCurve, series, remPath, futures, sessionElapsed]
+    [bondValuations, bondMarket.rem, bondMarket.curve, impactContext, session, fixedCurve, series, remPath, contracts, sessionElapsed]
   );
   const auctions = useMemo(
     () =>
@@ -459,8 +446,8 @@ function MacroBoard({
   const topic = place?.topic ?? null;
   // Sólo con el tema abierto: el carry recorre todos los bonos con cada precio nuevo.
   const riskCarry = useMemo(
-    () => (topic === "empates" ? buildRiskCarry({ ...bonds, futures, dollar: series["dolar-oficial"], band, ust, settlementISO }) : null),
-    [topic, bonds, futures, series, band, ust, settlementISO]
+    () => (topic === "empates" ? buildRiskCarry({ ...bonds, contracts, dollar: series["dolar-oficial"], band, ust, settlementISO }) : null),
+    [topic, bonds, contracts, series, band, ust, settlementISO]
   );
   const bandTouch = useMemo(
     () => (topic === "dolar" ? readBandTouch({ dollar: series["dolar-oficial"], band, futures, remPath }) : null),

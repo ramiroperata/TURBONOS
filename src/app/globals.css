@@ -14,6 +14,7 @@
   --surface-rail: #090c0f;
   --surface-muted: #202a34;
   --surface-hover: #1f2933;
+  --field-bg: #10151a;
   --overlay-scrim: rgba(0, 0, 0, 0.55);
   --ink-rail: #e7ebf0;
   --ink-rail-muted: #8a97a6;
@@ -28,10 +29,12 @@
   --brand-ink-on: #14110b;
   --signal-pos: #2fb886;
   --signal-pos-soft: rgba(47, 184, 134, 0.14);
-  --signal-neg: #e05e5e;
-  --signal-neg-soft: rgba(224, 94, 94, 0.14);
+  --signal-neg: #ec7373;
+  --signal-neg-soft: rgba(236, 115, 115, 0.14);
   --signal-warn: #d89b3c;
   --signal-warn-soft: rgba(216, 155, 60, 0.14);
+  /* Letra sobre un fondo lleno de --signal-*: en blanco no llega al contraste mínimo */
+  --signal-ink-on: #0b1210;
   /* Series de datos validadas para daltonismo: Ley Arg / Ley NY (y pares análogos) */
   --data-series-1: #c9922e;
   --data-series-2: #4a90c8;
@@ -39,8 +42,17 @@
   --data-series-3: #2a9d8f;
   --data-series-4: #d16b4f;
   --data-series-5: #9a78d8;
-  /* BOPREAL en Operado: lavanda clara, separada del violeta oscuro de Dólar linked */
-  --data-bopreal: #c4b5fd;
+  --data-series-6: #c4b5fd;
+  /* Un color por tipo de bono, igual en todos los gráficos (`engine/assetColors.ts`). Los cinco en pesos son las
+   * series de arriba; los de dólares van más claros. Verde y rojo quedan para las señales. */
+  --asset-fija: var(--data-series-2);
+  --asset-cer: var(--data-series-1);
+  --asset-tamar: var(--data-series-3);
+  --asset-dual: var(--data-series-4);
+  --asset-linked: var(--data-series-5);
+  --asset-ley-arg: #f0cf8f;
+  --asset-ley-ny: #7fd3e6;
+  --asset-bopreal: #e06ba0;
   --font-display: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   --font-sans-active: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono-active: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
@@ -111,135 +123,10 @@
   background-color: var(--brand-accent-hover);
 }
 
-/* Puente de colores semánticos claros (emerald, rose, amber, sky...) a Obsidiana */
-[data-theme="obsidian"] .turbonos-shell .bg-emerald-50,
-[data-theme="obsidian"] .turbonos-shell .bg-emerald-50\/80,
-[data-theme="obsidian"] .turbonos-shell .bg-emerald-50\/75,
-[data-theme="obsidian"] .turbonos-shell .bg-emerald-50\/70,
-[data-theme="obsidian"] .turbonos-shell .bg-emerald-50\/60,
-[data-theme="obsidian"] .turbonos-shell .bg-emerald-50\/40,
-[data-theme="obsidian"] .turbonos-shell .bg-emerald-50\/30,
-[data-theme="obsidian"] .turbonos-shell .bg-emerald-50\/15,
-[data-theme="obsidian"] .turbonos-shell .bg-emerald-100,
-[data-theme="obsidian"] .turbonos-shell .bg-emerald-100\/90,
-[data-theme="obsidian"] .turbonos-shell .bg-emerald-100\/80,
-[data-theme="obsidian"] .turbonos-shell .bg-emerald-200\/90 {
-  background-color: var(--signal-pos-soft) !important;
-}
-[data-theme="obsidian"] .turbonos-shell .bg-rose-50,
-[data-theme="obsidian"] .turbonos-shell .bg-rose-50\/80,
-[data-theme="obsidian"] .turbonos-shell .bg-rose-50\/75,
-[data-theme="obsidian"] .turbonos-shell .bg-rose-50\/70,
-[data-theme="obsidian"] .turbonos-shell .bg-rose-50\/60,
-[data-theme="obsidian"] .turbonos-shell .bg-rose-50\/40,
-[data-theme="obsidian"] .turbonos-shell .bg-rose-50\/15,
-[data-theme="obsidian"] .turbonos-shell .bg-rose-100,
-[data-theme="obsidian"] .turbonos-shell .bg-rose-100\/90,
-[data-theme="obsidian"] .turbonos-shell .bg-rose-100\/75,
-[data-theme="obsidian"] .turbonos-shell .bg-rose-200\/80 {
-  background-color: var(--signal-neg-soft) !important;
-}
-[data-theme="obsidian"] .turbonos-shell .bg-amber-50,
-[data-theme="obsidian"] .turbonos-shell .bg-amber-50\/80,
-[data-theme="obsidian"] .turbonos-shell .bg-amber-50\/70,
-[data-theme="obsidian"] .turbonos-shell .bg-amber-50\/40,
-[data-theme="obsidian"] .turbonos-shell .bg-amber-50\/30,
-[data-theme="obsidian"] .turbonos-shell .bg-amber-100,
-[data-theme="obsidian"] .turbonos-shell .bg-sky-50,
-[data-theme="obsidian"] .turbonos-shell .bg-sky-50\/80,
-[data-theme="obsidian"] .turbonos-shell .bg-sky-50\/70,
-[data-theme="obsidian"] .turbonos-shell .bg-sky-50\/60,
-[data-theme="obsidian"] .turbonos-shell .bg-sky-50\/50,
-[data-theme="obsidian"] .turbonos-shell .bg-sky-50\/40,
-[data-theme="obsidian"] .turbonos-shell .bg-sky-100,
-[data-theme="obsidian"] .turbonos-shell .bg-sky-200\/75,
-[data-theme="obsidian"] .turbonos-shell .bg-violet-50,
-[data-theme="obsidian"] .turbonos-shell .bg-violet-50\/70,
-[data-theme="obsidian"] .turbonos-shell .bg-violet-50\/40,
-[data-theme="obsidian"] .turbonos-shell .bg-teal-50,
-[data-theme="obsidian"] .turbonos-shell .bg-teal-50\/70,
-[data-theme="obsidian"] .turbonos-shell .bg-teal-50\/40,
-[data-theme="obsidian"] .turbonos-shell .bg-indigo-50,
-[data-theme="obsidian"] .turbonos-shell .bg-indigo-50\/70,
-[data-theme="obsidian"] .turbonos-shell .bg-indigo-50\/40,
-[data-theme="obsidian"] .turbonos-shell .bg-cyan-50\/80 {
-  background-color: rgba(255, 255, 255, 0.05) !important;
-}
-[data-theme="obsidian"] .turbonos-shell .text-emerald-950,
-[data-theme="obsidian"] .turbonos-shell .text-emerald-900,
-[data-theme="obsidian"] .turbonos-shell .text-emerald-800,
-[data-theme="obsidian"] .turbonos-shell .text-emerald-700 {
-  color: #54d3a3 !important;
-}
-[data-theme="obsidian"] .turbonos-shell .text-rose-950,
-[data-theme="obsidian"] .turbonos-shell .text-rose-900,
-[data-theme="obsidian"] .turbonos-shell .text-rose-800,
-[data-theme="obsidian"] .turbonos-shell .text-rose-700 {
-  color: #f08282 !important;
-}
-[data-theme="obsidian"] .turbonos-shell .text-amber-950,
-[data-theme="obsidian"] .turbonos-shell .text-amber-900,
-[data-theme="obsidian"] .turbonos-shell .text-amber-800,
-[data-theme="obsidian"] .turbonos-shell .text-amber-700 {
-  color: #e8b55d !important;
-}
-[data-theme="obsidian"] .turbonos-shell .text-violet-800,
-[data-theme="obsidian"] .turbonos-shell .text-violet-700,
-[data-theme="obsidian"] .turbonos-shell .text-indigo-950,
-[data-theme="obsidian"] .turbonos-shell .text-indigo-900,
-[data-theme="obsidian"] .turbonos-shell .text-indigo-800,
-[data-theme="obsidian"] .turbonos-shell .text-indigo-700,
-[data-theme="obsidian"] .turbonos-shell .text-teal-800,
-[data-theme="obsidian"] .turbonos-shell .text-teal-700,
-[data-theme="obsidian"] .turbonos-shell .text-cyan-800 {
-  color: #cbd5e1 !important;
-}
-[data-theme="obsidian"] .turbonos-shell .border-emerald-200,
-[data-theme="obsidian"] .turbonos-shell .border-emerald-200\/90,
-[data-theme="obsidian"] .turbonos-shell .border-emerald-200\/80,
-[data-theme="obsidian"] .turbonos-shell .border-emerald-200\/70,
-[data-theme="obsidian"] .turbonos-shell .border-emerald-300,
-[data-theme="obsidian"] .turbonos-shell .border-emerald-400,
-[data-theme="obsidian"] .turbonos-shell .border-rose-200,
-[data-theme="obsidian"] .turbonos-shell .border-rose-300,
-[data-theme="obsidian"] .turbonos-shell .border-rose-400,
-[data-theme="obsidian"] .turbonos-shell .border-amber-200,
-[data-theme="obsidian"] .turbonos-shell .border-amber-200\/90,
-[data-theme="obsidian"] .turbonos-shell .border-amber-200\/80,
-[data-theme="obsidian"] .turbonos-shell .border-amber-300,
-[data-theme="obsidian"] .turbonos-shell .border-amber-300\/90,
-[data-theme="obsidian"] .turbonos-shell .border-amber-400\/90,
-[data-theme="obsidian"] .turbonos-shell .border-sky-200,
-[data-theme="obsidian"] .turbonos-shell .border-sky-200\/90,
-[data-theme="obsidian"] .turbonos-shell .border-sky-200\/80,
-[data-theme="obsidian"] .turbonos-shell .border-sky-300,
-[data-theme="obsidian"] .turbonos-shell .border-violet-200,
-[data-theme="obsidian"] .turbonos-shell .border-violet-200\/90,
-[data-theme="obsidian"] .turbonos-shell .border-violet-200\/80,
-[data-theme="obsidian"] .turbonos-shell .border-teal-200,
-[data-theme="obsidian"] .turbonos-shell .border-teal-200\/80,
-[data-theme="obsidian"] .turbonos-shell .border-teal-300,
-[data-theme="obsidian"] .turbonos-shell .border-indigo-100,
-[data-theme="obsidian"] .turbonos-shell .border-indigo-200,
-[data-theme="obsidian"] .turbonos-shell .border-indigo-200\/90,
-[data-theme="obsidian"] .turbonos-shell .border-indigo-200\/80,
-[data-theme="obsidian"] .turbonos-shell .border-indigo-300,
-[data-theme="obsidian"] .turbonos-shell .border-cyan-200\/90 {
-  border-color: var(--border-strong) !important;
-}
-[data-theme="obsidian"] .turbonos-shell .hover\:bg-amber-50:hover,
-[data-theme="obsidian"] .turbonos-shell .hover\:bg-amber-100:hover,
-[data-theme="obsidian"] .turbonos-shell .hover\:bg-sky-50\/50:hover,
-[data-theme="obsidian"] .turbonos-shell .hover\:bg-sky-50:hover,
-[data-theme="obsidian"] .turbonos-shell .hover\:bg-sky-100:hover,
-[data-theme="obsidian"] .turbonos-shell .hover\:bg-indigo-50\/40:hover,
-[data-theme="obsidian"] .turbonos-shell .hover\:bg-emerald-50\/40:hover {
-  background-color: var(--surface-hover) !important;
-}
 [data-theme="obsidian"] .turbonos-shell input,
 [data-theme="obsidian"] .turbonos-shell select,
 [data-theme="obsidian"] .turbonos-shell textarea {
-  background-color: #10151a;
+  background-color: var(--field-bg);
   color: var(--ink-primary);
   border-color: var(--border-strong);
 }
@@ -248,6 +135,14 @@
 }
 [data-theme="obsidian"] .turbonos-shell .recharts-text {
   fill: #8d9bab !important;
+}
+
+/* Con el dedo, los controles con recuadro miden al menos 36 px. Los enlaces dentro de un texto quedan como están. */
+@media (pointer: coarse) {
+  .turbonos-shell :is(button, select, input:not([type="checkbox"], [type="radio"], [type="range"])):is(.rounded, .rounded-md, .rounded-lg, .rounded-full),
+  .turbonos-shell [role="tab"] {
+    min-height: 2.25rem;
+  }
 }
 
 /* Remove default browser number spinners for cleaner dense financial grids */
@@ -261,7 +156,7 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-/* Con un enlace a otra vista, tapa la vista Renta fija que manda el servidor hasta que se lee la URL (BootScreen). */
+/* Con un enlace a otra vista o a una familia, tapa la vista Renta fija que manda el servidor hasta que se lee la URL (BootScreen). */
 [data-booting] .turbonos-shell main > * {
   display: none;
 }
@@ -375,6 +270,43 @@ input[type="number"] {
   }
 }
 
+/* Tablas de bonos (`dataTable.tsx`): el encabezado queda a la vista al bajar. */
+.data-table {
+  min-width: 0;
+  overflow-x: auto;
+}
+.data-table[data-fit="whole"] {
+  overflow: visible;
+}
+.data-table[data-fit="scroll"] {
+  overflow: auto;
+  max-height: calc(100dvh - var(--app-header-height, 3rem) - 2rem);
+}
+/* Pista de que la tabla sigue hacia la derecha. */
+.data-table[data-fit="scroll"][data-more="true"] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+}
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 11;
+  background: var(--surface-subtle);
+  box-shadow: inset 0 -1px 0 var(--border-hairline);
+}
+.data-table thead th[data-corner] {
+  z-index: 12;
+}
+.data-table[data-fit="whole"] thead th {
+  top: var(--app-header-height, 3rem);
+}
+/* Al llegar con el teclado, que la fila no quede atrás del encabezado. */
+.data-table tbody :is(tr, button) {
+  scroll-margin-top: calc(var(--app-header-height, 3rem) + 4rem);
+}
+.data-table[data-fit="scroll"] tbody :is(tr, button) {
+  scroll-margin-top: 4rem;
+}
+
 /* Subtle horizontal scrollbar for dense ribbons and 12-month macro matrix */
 .macro-scroll::-webkit-scrollbar {
   height: 5px;
@@ -392,6 +324,19 @@ input[type="number"] {
 
 .macro-scroll::-webkit-scrollbar-thumb:hover {
   background: var(--ink-muted);
+}
+
+/* Tira que se corre de costado (`SideStrip.tsx`): el borde se desvanece del lado donde queda algo por ver. */
+.side-strip {
+  --fade-left: 0rem;
+  --fade-right: 0rem;
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+}
+.side-strip[data-more-left] {
+  --fade-left: 1.5rem;
+}
+.side-strip[data-more-right] {
+  --fade-right: 1.5rem;
 }
 
 .no-scrollbar::-webkit-scrollbar {

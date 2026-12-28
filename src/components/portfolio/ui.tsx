@@ -52,3 +52,7 @@ export function Kpi({
     </div>
   );
 }
+
+/** "AAPL, KO y 3 más". */
+export const listNames = (names: readonly string[]): string =>
+  names.length <= 4 ? names.join(", ") : `${names.slice(0, 3).join(", ")} y ${names.length - 3} más`;

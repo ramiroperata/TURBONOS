@@ -380,7 +380,10 @@ describe("sintéticos", () => {
       benchmarkTemPct: null,
       benchmarkDaysDiff: null,
       spreadBps: null,
+      reinvestment: null,
       hedgeNotionalUsdPer100VN: 115 / 1800,
+      fxFixDate: null,
+      spotAtSettlement: 1600,
       spotA3500: 1600,
     };
     const noCost = computeSyntheticTradeSizing({

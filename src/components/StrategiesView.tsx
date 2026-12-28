@@ -79,6 +79,7 @@ import {
   subscribeStorage,
 } from "@/lib/storage";
 import { InfoTip } from "./InfoTip";
+import { OPTION_ON, SEGMENT_ON } from "./segmented";
 
 const getServerNullThresholds = () => null;
 
@@ -147,21 +148,21 @@ const QUICK_SWITCH_PAIRS: Array<{ sell: string; buy: string; label: string }> = 
 function signalBadge(signal: "CER" | "DL" | "FIXED" | "NEUTRAL") {
   if (signal === "CER") {
     return (
-      <span className="rounded bg-teal-600 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
+      <span className="rounded bg-[var(--asset-cer)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--signal-ink-on)]">
         CER
       </span>
     );
   }
   if (signal === "DL") {
     return (
-      <span className="rounded bg-amber-600 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
+      <span className="rounded bg-[var(--asset-linked)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--signal-ink-on)]">
         DL
       </span>
     );
   }
   if (signal === "FIXED") {
     return (
-      <span className="rounded bg-[var(--brand-accent)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--brand-ink-on)]">
+      <span className="rounded bg-[var(--asset-fija)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--signal-ink-on)]">
         FIJA
       </span>
     );
@@ -471,7 +472,7 @@ export function StrategiesView({
       {subTab === "bei" && (
         <div className="space-y-4">
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-teal-700">
+            <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
               CER vs Curva Tasa Fija / Forward TAMAR
             </div>
             <p className="mt-0.5 text-sm font-semibold text-[var(--ink-primary)]">
@@ -487,11 +488,11 @@ export function StrategiesView({
               </span>
               <div className="flex items-center gap-3">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-teal-600/80" />
+                  <span className="h-2.5 w-2.5 rounded-xs bg-[var(--data-series-1)]/80" />
                   BEI implícita
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-3.5 border-t-2 border-dashed border-[var(--brand-accent)]" />
+                  <span className="h-0.5 w-3.5 border-t-2 border-dashed border-[var(--data-series-2)]" />
                   Inflación {benchmark}
                 </span>
               </div>
@@ -541,7 +542,7 @@ export function StrategiesView({
                               {row.ticker} · {row.horizonDays}d
                             </div>
                             <div className="mt-1 space-y-0.5">
-                              <div className="flex justify-between gap-4 text-teal-700">
+                              <div className="flex justify-between gap-4 text-[var(--ink-primary)]">
                                 <span>BEI implícita</span>
                                 <span className="font-bold">
                                   {formatPct(row.beiMonthlyPct, 2)}/m
@@ -564,7 +565,7 @@ export function StrategiesView({
                     />
                     <Bar
                       dataKey="beiMonthlyPct"
-                      fill="#0D9488"
+                      fill="var(--data-series-1)"
                       fillOpacity={0.78}
                       radius={[3, 3, 0, 0]}
                       maxBarSize={32}
@@ -573,10 +574,10 @@ export function StrategiesView({
                     <Line
                       type="monotone"
                       dataKey="scenarioAvgIpcMonthlyPct"
-                      stroke="var(--brand-accent)"
+                      stroke="var(--data-series-2)"
                       strokeWidth={2}
                       strokeDasharray="4 3"
-                      dot={{ r: 3, fill: "var(--surface-panel)", stroke: "var(--brand-accent)", strokeWidth: 2, strokeDasharray: "none" }}
+                      dot={{ r: 3, fill: "var(--surface-panel)", stroke: "var(--data-series-2)", strokeWidth: 2, strokeDasharray: "none" }}
                       isAnimationActive={false}
                     />
                   </ComposedChart>
@@ -625,7 +626,7 @@ export function StrategiesView({
                     <td className="px-2 py-2.5 text-right text-[var(--ink-muted)]">
                       {row.horizonDays}
                     </td>
-                    <td className="px-2 py-2.5 text-right font-semibold text-teal-800">
+                    <td className="px-2 py-2.5 text-right font-semibold text-[var(--ink-primary)]">
                       {formatPct(row.realTirPct, 2)}
                     </td>
                     <td className="px-2 py-2.5 text-right text-[var(--ink-secondary)]">
@@ -643,7 +644,7 @@ export function StrategiesView({
                     <td
                       className={`px-2 py-2.5 text-right font-semibold ${
                         row.gapMonthlyPct > 0.12
-                          ? "text-teal-700"
+                          ? "text-[var(--ink-primary)]"
                           : row.gapMonthlyPct < -0.12
                             ? "text-[var(--brand-accent)]"
                             : "text-[var(--ink-muted)]"
@@ -675,7 +676,7 @@ export function StrategiesView({
       {subTab === "deval" && (
         <div className="space-y-4">
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-amber-700">
+            <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--signal-warn)]">
               Dólar Linked vs Curva Tasa Fija / Forward TAMAR
             </div>
             <p className="mt-0.5 text-sm font-semibold text-[var(--ink-primary)]">
@@ -691,11 +692,11 @@ export function StrategiesView({
               </span>
               <div className="flex items-center gap-3">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-amber-500/80" />
+                  <span className="h-2.5 w-2.5 rounded-xs bg-[var(--data-series-1)]/80" />
                   Deval. implícita
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-3.5 border-t-2 border-dashed border-[var(--brand-accent)]" />
+                  <span className="h-0.5 w-3.5 border-t-2 border-dashed border-[var(--data-series-2)]" />
                   A3500 {benchmark}
                 </span>
               </div>
@@ -745,7 +746,7 @@ export function StrategiesView({
                               {row.ticker} · {row.daysToMaturity}d
                             </div>
                             <div className="mt-1 space-y-0.5">
-                              <div className="flex justify-between gap-4 text-amber-700">
+                              <div className="flex justify-between gap-4 text-[var(--signal-warn)]">
                                 <span>Deval. implícita</span>
                                 <span className="font-bold">
                                   {formatPct(row.impliedDevalMonthlyPct, 2)}/m
@@ -768,7 +769,7 @@ export function StrategiesView({
                     />
                     <Bar
                       dataKey="impliedDevalMonthlyPct"
-                      fill="#D97706"
+                      fill="var(--data-series-1)"
                       fillOpacity={0.78}
                       radius={[3, 3, 0, 0]}
                       maxBarSize={36}
@@ -777,10 +778,10 @@ export function StrategiesView({
                     <Line
                       type="monotone"
                       dataKey="scenarioAvgDevalMonthlyPct"
-                      stroke="var(--brand-accent)"
+                      stroke="var(--data-series-2)"
                       strokeWidth={2}
                       strokeDasharray="4 3"
-                      dot={{ r: 3, fill: "var(--surface-panel)", stroke: "var(--brand-accent)", strokeWidth: 2, strokeDasharray: "none" }}
+                      dot={{ r: 3, fill: "var(--surface-panel)", stroke: "var(--data-series-2)", strokeWidth: 2, strokeDasharray: "none" }}
                       isAnimationActive={false}
                     />
                   </ComposedChart>
@@ -820,7 +821,7 @@ export function StrategiesView({
                     <td className="px-2 py-2.5 text-right text-[var(--ink-secondary)]">
                       {formatDateAR(row.maturityDate)}
                     </td>
-                    <td className="px-2 py-2.5 text-right font-semibold text-amber-800">
+                    <td className="px-2 py-2.5 text-right font-semibold text-[var(--signal-warn)]">
                       {formatPct(row.usdOfficialTirPct, 2)}
                     </td>
                     <td className="px-2 py-2.5 text-right text-[var(--ink-secondary)]">
@@ -855,7 +856,7 @@ export function StrategiesView({
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-2.5">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-emerald-700">
+                <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--signal-pos)]">
                   Carry Trade · Dólar de equilibrio ({fxBasisLabel})
                 </div>
                 <p className="mt-0.5 text-sm font-semibold text-[var(--ink-primary)]">
@@ -892,7 +893,7 @@ export function StrategiesView({
                       }}
                       className={`rounded px-2.5 py-1 font-mono text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                         fxBasis === opt.key
-                          ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                          ? SEGMENT_ON
                           : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                       }`}
                     >
@@ -908,7 +909,7 @@ export function StrategiesView({
                   onClick={() => onChangeIncludeAllArs(!includeAllArs)}
                   className={`rounded-md border px-2.5 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                     includeAllArs
-                      ? "border-[var(--brand-accent)] bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                      ? OPTION_ON
                       : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                   }`}
                 >
@@ -924,7 +925,7 @@ export function StrategiesView({
                   onClick={() => onChangeCustomTargetFx12m(null)}
                   className={`rounded px-2 py-0.5 font-mono text-[0.625rem] cursor-pointer ${
                     customTargetFx12m === null
-                      ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] font-semibold"
+                      ? `${OPTION_ON} font-semibold`
                       : "bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                   }`}
                 >
@@ -946,7 +947,7 @@ export function StrategiesView({
                       onClick={() => onChangeCustomTargetFx12m(target)}
                       className={`rounded px-2 py-0.5 font-mono text-[0.625rem] cursor-pointer ${
                         isActive
-                          ? "bg-amber-600 text-white font-semibold"
+                          ? `${OPTION_ON} font-semibold`
                           : "bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                       }`}
                     >
@@ -1036,7 +1037,7 @@ export function StrategiesView({
                               {row.ticker} · {row.daysToMaturity}d
                             </div>
                             <div className="mt-1 space-y-0.5">
-                              <div className="flex justify-between gap-4 text-emerald-700">
+                              <div className="flex justify-between gap-4 text-[var(--signal-pos)]">
                                 <span>FX equilibrio</span>
                                 <span className="font-bold">
                                   ${formatNumberAR(row.breakevenFx, 0)} ({formatPct(row.cushionVsSpotPct, 1, true)})
@@ -1051,8 +1052,8 @@ export function StrategiesView({
                                 <span
                                   className={
                                     row.projectedUsdTeaPct >= 0
-                                      ? "text-emerald-700"
-                                      : "text-rose-700"
+                                      ? "text-[var(--signal-pos)]"
+                                      : "text-[var(--signal-neg)]"
                                   }
                                 >
                                   {formatPct(row.projectedUsdTeaPct, 1, true)}
@@ -1147,7 +1148,7 @@ export function StrategiesView({
                     <td className="px-2 py-2.5 text-right font-bold text-[var(--ink-primary)]">
                       ${formatNumberAR(row.breakevenFx, 0)}
                     </td>
-                    <td className="px-2 py-2.5 text-right text-emerald-700 font-semibold">
+                    <td className="px-2 py-2.5 text-right text-[var(--signal-pos)] font-semibold">
                       {formatPct(row.cushionVsSpotPct, 1, true)}
                     </td>
                     <td className="px-2 py-2.5 text-right text-[var(--brand-accent)]">
@@ -1156,8 +1157,8 @@ export function StrategiesView({
                     <td
                       className={`px-2 py-2.5 text-right font-semibold ${
                         row.projectedUsdDirectPct >= 0
-                          ? "text-emerald-700"
-                          : "text-rose-700"
+                          ? "text-[var(--signal-pos)]"
+                          : "text-[var(--signal-neg)]"
                       }`}
                     >
                       {formatPct(row.projectedUsdDirectPct, 2, true)}
@@ -1165,8 +1166,8 @@ export function StrategiesView({
                     <td
                       className={`px-4 py-2.5 text-right font-bold ${
                         row.projectedUsdTeaPct >= 0
-                          ? "text-emerald-700"
-                          : "text-rose-700"
+                          ? "text-[var(--signal-pos)]"
+                          : "text-[var(--signal-neg)]"
                       }`}
                     >
                       {formatPct(row.projectedUsdTeaPct, 1, true)}
@@ -1187,7 +1188,7 @@ export function StrategiesView({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="flex items-center gap-0.5">
-                  <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-indigo-700">
+                  <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                     Arbitraje y Rotación · Ejecución Real BYMA (Bid → Ask)
                   </div>
                   <InfoTip label="Arbitraje y rotación">
@@ -1212,7 +1213,7 @@ export function StrategiesView({
                       }}
                       className={`rounded-md border px-2 py-1 font-mono text-[0.625rem] font-semibold transition-colors cursor-pointer ${
                         active
-                          ? "border-[var(--brand-accent)] bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                          ? OPTION_ON
                           : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
                       }`}
                     >
@@ -1227,7 +1228,7 @@ export function StrategiesView({
               <div>
                 <label
                   htmlFor="switch-sell-ticker"
-                  className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wider text-rose-700"
+                  className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--signal-neg)]"
                 >
                   Vender (@ Bid)
                 </label>
@@ -1248,7 +1249,7 @@ export function StrategiesView({
               <div>
                 <label
                   htmlFor="switch-buy-ticker"
-                  className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wider text-emerald-700"
+                  className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--signal-pos)]"
                 >
                   Comprar (@ Ask)
                 </label>
@@ -1340,9 +1341,9 @@ export function StrategiesView({
               {sim.exceedsTopOfBook && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900"
+                  className="flex items-start gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--signal-warn-soft)] px-4 py-2.5 text-xs text-[var(--signal-warn)]"
                 >
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--signal-warn)]" />
                   <span>
                     El ticket solicitado ({formatCompactVolume(sim.nominalSellVN)} VN) supera la liquidez en primera punta ({formatCompactVolume(sim.maxExecutableSellVN)} VN max. en{" "}
                     <strong>
@@ -1377,8 +1378,8 @@ export function StrategiesView({
                       sim.yieldPickupNetBps === null
                         ? "text-[var(--ink-muted)]"
                         : sim.yieldPickupNetBps >= 0
-                          ? "text-emerald-700"
-                          : "text-rose-700"
+                          ? "text-[var(--signal-pos)]"
+                          : "text-[var(--signal-neg)]"
                     }`}
                   >
                     {sim.yieldPickupNetBps !== null
@@ -1401,8 +1402,8 @@ export function StrategiesView({
                   <div
                     className={`mt-1 font-mono text-xl font-bold tabular-nums ${
                       sim.netPvGainPct >= 0
-                        ? "text-emerald-700"
-                        : "text-rose-700"
+                        ? "text-[var(--signal-pos)]"
+                        : "text-[var(--signal-neg)]"
                     }`}
                   >
                     {formatPct(sim.netPvGainPct, 2, true)}
@@ -1418,7 +1419,7 @@ export function StrategiesView({
                   </div>
                   <div
                     className={`mt-1 font-mono text-xl font-bold tabular-nums ${
-                      sim.exceedsTopOfBook ? "text-amber-700" : "text-[var(--ink-primary)]"
+                      sim.exceedsTopOfBook ? "text-[var(--signal-warn)]" : "text-[var(--ink-primary)]"
                     }`}
                   >
                     {sim.maxExecutableSellVN !== null
@@ -1456,7 +1457,7 @@ export function StrategiesView({
                   <span className="block text-[0.625rem] font-sans uppercase text-[var(--ink-muted)]">
                     Costos totales
                   </span>
-                  <strong className="text-indigo-700">
+                  <strong className="text-[var(--ink-primary)]">
                     {formatMoney(sim.totalFeesInBuyCurrency, sim.buyCurrency)} (
                     {formatNumberAR(sim.totalFrictionBps, 1)} pb)
                   </strong>
@@ -1539,12 +1540,12 @@ export function StrategiesView({
                         setSellTicker(sw.sellTicker);
                         setBuyTicker(sw.buyTicker);
                       }}
-                      className="cursor-pointer transition-colors hover:bg-indigo-50/40"
+                      className="cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
                     >
                       <td className="px-4 py-2.5 font-bold text-[var(--ink-primary)]">
-                        <span className="text-rose-700">{sw.sellTicker}</span>
+                        <span className="text-[var(--signal-neg)]">{sw.sellTicker}</span>
                         <span className="mx-1.5 text-[var(--ink-muted)]">→</span>
-                        <span className="text-emerald-700">{sw.buyTicker}</span>
+                        <span className="text-[var(--signal-pos)]">{sw.buyTicker}</span>
                       </td>
                       <td className="px-2 py-2.5 text-right text-[var(--ink-secondary)]">
                         {formatNumberAR(sw.switchRatio, 4)}x
@@ -1554,15 +1555,15 @@ export function StrategiesView({
                           sw.yieldPickupNetBps === null
                             ? "text-[var(--ink-muted)]"
                             : sw.yieldPickupNetBps >= 0
-                              ? "text-emerald-700"
-                              : "text-rose-700"
+                              ? "text-[var(--signal-pos)]"
+                              : "text-[var(--signal-neg)]"
                         }`}
                       >
                         {sw.yieldPickupNetBps !== null
                           ? `${sw.yieldPickupNetBps >= 0 ? "+" : ""}${Math.round(sw.yieldPickupNetBps)} pb`
                           : "—"}
                       </td>
-                      <td className="px-2 py-2.5 text-right font-bold text-emerald-700">
+                      <td className="px-2 py-2.5 text-right font-bold text-[var(--signal-pos)]">
                         {formatPct(sw.netPvGainPct, 2, true)}
                       </td>
                       <td className="px-2 py-2.5 text-right text-[var(--ink-secondary)]">

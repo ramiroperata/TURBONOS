@@ -71,7 +71,7 @@ function HeatmapRow({
         >
           <span
             style={cell.priceChangePct === null ? undefined : heatBackground(cell.priceChangePct, FULL_COLOR_PCT, MAX_STRENGTH)}
-            className={`block rounded-[3px] py-2 text-center font-mono text-[0.66rem] tabular-nums text-[var(--ink-primary)] @lg:py-1 @2xl:text-[0.6875rem] ${
+            className={`block rounded-[3px] py-2 text-center font-mono text-[0.6875rem] tabular-nums text-[var(--ink-primary)] @lg:py-1 @2xl:text-[0.6875rem] ${
               i === currentIndex ? "font-bold ring-1 ring-inset ring-[var(--ink-primary)]" : ""
             }`}
           >
@@ -160,7 +160,7 @@ export function YieldHeatmap({
               </th>
               {levels.map((level) => {
                 const isSelected = selectedLevelPct !== null && Math.abs(selectedLevelPct - level) < 0.01;
-                const look = `block w-full rounded-[3px] py-1 text-center font-mono text-[0.66rem] font-semibold tabular-nums @2xl:text-[0.6875rem] ${
+                const look = `block w-full rounded-[3px] py-1 text-center font-mono text-[0.6875rem] font-semibold tabular-nums @2xl:text-[0.6875rem] ${
                   isSelected ? "accent-solid" : "bg-[var(--surface-subtle)] text-[var(--ink-primary)]"
                 }`;
                 return (

@@ -10,6 +10,7 @@ import {
 import { curveSamplePrice } from "@/engine/curveNodes";
 import { fitArgLawCurve, NEXT_GOVERNMENT_DATE } from "@/engine/argLawCurve";
 import { computeGlobalForwards, type GlobalForwards } from "@/engine/globalForwards";
+import type { FuturesCurve } from "@/engine/futures/curve";
 import { fitNelsonSiegelZeroCurve, type ZeroCurveBond } from "@/engine/zeroCurve";
 import {
   DEFAULT_LONG_END_SPREAD_BPS,
@@ -37,7 +38,6 @@ import type {
   PriceMode,
   QuoteQuality,
   RemDefaults,
-  RofexFutureQuote,
   ScenarioAssumptions,
   StrategyFxBasis,
   UsdPriceBasis,
@@ -684,8 +684,8 @@ export function deriveMarketImpliedMacroCurves(params: {
   catalog: BondCatalogItem[];
   quotes: Record<string, MarketQuote>;
   rem: RemDefaults;
-  rofexFutures?: RofexFutureQuote[];
-  spotA3500?: number;
+  /** Futuros de dólar con el A3500 de su rueda. */
+  futures?: FuturesCurve | null;
   valuationDateISO: string;
   priceMode?: PriceMode;
   devalSource?: MarketDevalSource;
@@ -696,8 +696,7 @@ export function deriveMarketImpliedMacroCurves(params: {
     catalog,
     quotes,
     rem,
-    rofexFutures = [],
-    spotA3500,
+    futures = null,
     valuationDateISO,
     priceMode = "mid",
     devalSource = "dl",
@@ -705,34 +704,10 @@ export function deriveMarketImpliedMacroCurves(params: {
   } = params;
 
   const settlementDate = getSettlementDateTPlus1(valuationDateISO);
-  const fxSpot =
-    spotA3500 !== undefined && Number.isFinite(spotA3500) && spotA3500 > 0
-      ? spotA3500
-      : rem.fxA3500Current;
   const market = calibrateArsMarket({ catalog, quotes, rem, valuationDateISO, priceMode, quoteQuality });
 
-  const validRofexNodes = rofexFutures
-    .map((f) => {
-      const days = diffCalendarDays(settlementDate, f.maturityDate);
-      const mid =
-        f.bid !== null && f.ask !== null && f.bid > 0 && f.ask > 0
-          ? (f.bid + f.ask) / 2
-          : null;
-      const price =
-        mid !== null && mid > 0
-          ? mid
-          : f.settlement > 0
-            ? f.settlement
-            : f.last > 0
-              ? f.last
-              : 0;
-      return { days, price };
-    })
-    .filter((n) => n.days > 0 && n.price > 0)
-    .sort((a, b) => a.days - b.days);
-
   const canUseDl = market.sources.deval === "dl";
-  const canUseRofex = validRofexNodes.length >= 1 && fxSpot > 0;
+  const canUseRofex = futures !== null && futures.points.length > 0;
 
   let devalSourceUsed: "dl" | "rofex" | "rem" = "rem";
   if (devalSource === "rofex") {
@@ -749,8 +724,10 @@ export function deriveMarketImpliedMacroCurves(params: {
   if (devalSourceUsed === "dl") {
     market.monthly.forEach((pt) => impliedDevalMonthly.push(pt.devalMonthlyPct));
     impliedLongTermDeval = market.longTerm.devalMonthlyPct;
-  } else if (devalSourceUsed === "rofex" && canUseRofex) {
-    const nodes = [{ days: 0, price: fxSpot }, ...validRofexNodes];
+  } else if (devalSourceUsed === "rofex" && futures) {
+    // Los días van desde la liquidación, como el resto del sendero: el A3500 de la rueda queda unos días antes.
+    const startDays = diffCalendarDays(settlementDate, futures.priceDateISO);
+    const nodes = [{ days: 0, midPrice: futures.spot }, ...futures.points].map((p) => ({ days: p.days + startDays, price: p.midPrice }));
     const segRates: number[] = [];
     for (let i = 1; i < nodes.length; i++) {
       const prev = nodes[i - 1];
@@ -767,7 +744,7 @@ export function deriveMarketImpliedMacroCurves(params: {
         : 0.015;
 
     const evalLogFx = (days: number): number => {
-      if (days <= 0) return Math.log(fxSpot);
+      if (days <= nodes[0].days) return Math.log(nodes[0].price);
       const last = nodes[nodes.length - 1];
       if (days >= last.days) {
         return Math.log(last.price) + ((days - last.days) / DAYS_PER_MONTH) * Math.log(1 + Math.max(-0.5, tailMonthlyRate));
@@ -790,7 +767,7 @@ export function deriveMarketImpliedMacroCurves(params: {
       let dEnd = rawEnd;
       if (idx === 0 && dEnd - dStart <= 5) {
         dStart = 0;
-        dEnd = Math.max(30, validRofexNodes[0].days);
+        dEnd = Math.max(30, nodes[1].days);
       } else if (dEnd <= dStart) {
         dEnd = dStart + 30;
       }
@@ -830,7 +807,7 @@ export function deriveMarketImpliedMacroCurves(params: {
       cerCount: market.counts.cer,
       dlCount: market.counts.dl,
       tamarCount: market.counts.tamar,
-      rofexCount: validRofexNodes.length,
+      rofexCount: futures?.points.length ?? 0,
       devalSourceRequested: devalSource,
       devalSourceUsed,
       inflationSourceUsed: market.sources.inflation,

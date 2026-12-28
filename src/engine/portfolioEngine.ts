@@ -26,16 +26,17 @@ import type {
   PortfolioPosition,
   PortfolioTrade,
 } from "@/types/turbonos";
+import { ASSET_COLOR } from "./assetColors";
 
 const FAMILY_META: Record<string, { label: string; color: string }> = {
-  HARD_DOLLAR: { label: "Soberanos", color: "#2563EB" },
-  BOPREAL: { label: "BOPREAL", color: "#1E293B" },
-  FIXED: { label: "Tasa fija", color: "#0284C7" },
-  CER: { label: "CER", color: "#B48400" },
-  TAMAR: { label: "TAMAR", color: "#16A34A" },
-  DUAL_CER_TAMAR: { label: "Duales", color: "#9A3412" },
-  DUAL_TAMAR_DL: { label: "Duales", color: "#9A3412" },
-  DOLLAR_LINKED: { label: "Dólar linked", color: "#7C3AED" },
+  HARD_DOLLAR: { label: "Soberanos", color: ASSET_COLOR.leyArg },
+  BOPREAL: { label: "BOPREAL", color: ASSET_COLOR.bopreal },
+  FIXED: { label: "Tasa fija", color: ASSET_COLOR.fija },
+  CER: { label: "CER", color: ASSET_COLOR.cer },
+  TAMAR: { label: "TAMAR", color: ASSET_COLOR.tamar },
+  DUAL_CER_TAMAR: { label: "Duales", color: ASSET_COLOR.dual },
+  DUAL_TAMAR_DL: { label: "Duales", color: ASSET_COLOR.dual },
+  DOLLAR_LINKED: { label: "Dólar linked", color: ASSET_COLOR.linked },
 };
 
 function nativeYieldFor(v: BondValuation): { value: number | null; label: string } {
@@ -112,9 +113,9 @@ function resolveSpeciesQuote(
 
 /** Las ONs y los provinciales se valúan como HARD_DOLLAR: el subtipo los separa de los soberanos. */
 export function familyInfo(type: BondType, subType?: string): { label: string; color: string } {
-  if (type === "HARD_DOLLAR" && subType === CORPORATE_SUBTYPE) return { label: "ONs", color: "#0D9488" };
-  if (type === "HARD_DOLLAR" && subType === PROVINCIAL_SUBTYPE) return { label: "Provinciales", color: "#7C3AED" };
-  return FAMILY_META[type] ?? { label: type, color: "#64748B" };
+  if (type === "HARD_DOLLAR" && subType === CORPORATE_SUBTYPE) return { label: "ONs", color: "var(--data-series-6)" };
+  if (type === "HARD_DOLLAR" && subType === PROVINCIAL_SUBTYPE) return { label: "Provinciales", color: ASSET_COLOR.leyNy };
+  return FAMILY_META[type] ?? { label: type, color: "var(--ink-muted)" };
 }
 
 /** Las clases de bono con que la app agrupa, sin repetir. */

@@ -43,7 +43,7 @@ interface CommandPaletteProps {
   onSelectBond: (ticker: string) => void;
   onNavigateMonitor: (family: "ALL" | FamilyKey, sovSection?: SovereignSubTab) => void;
   onNavigateStrategy: (subTab: string) => void;
-  onNavigateWorkspace: (view: "CALENDAR" | "VOLUME" | "PORTFOLIO" | "RESEARCH") => void;
+  onNavigateWorkspace: (view: "CALENDAR" | "FUTURES" | "VOLUME" | "PORTFOLIO" | "RESEARCH") => void;
   /** Abre Acciones en una sección o en la ficha de un papel. */
   onNavigateEquity: (place: EquityPlace) => void;
   /** Abre Macro en una tarjeta o una serie. */
@@ -207,6 +207,14 @@ export function CommandPalette({
         subtitle: "Ruedas, liquidación, datos, licitaciones y pagos",
         keywords: "calendario feriados rueda liquidacion agenda eventos fomc ipc vencimientos",
         onSelect: () => onNavigateWorkspace("CALENDAR"),
+      },
+      {
+        id: "ws-futures",
+        group: "Vistas",
+        label: "Futuros de dólar",
+        subtitle: "Tasa implícita, pases, volumen y contratos abiertos",
+        keywords: "futuros dolar rofex matba a3 dlr tasa implicita pases devaluacion interes abierto",
+        onSelect: () => onNavigateWorkspace("FUTURES"),
       },
       {
         id: "ws-volume",

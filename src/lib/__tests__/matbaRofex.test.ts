@@ -19,7 +19,7 @@ describe("buildClosingPricesUrl", () => {
   it("filtra por DLR y por los últimos días", () => {
     const q = new URL(buildClosingPricesUrl("2027-01-04")).searchParams;
     expect(q.get("product")).toBe("DLR");
-    expect(q.get("from")).toBe("2026-12-25");
+    expect(q.get("from")).toBe("2026-11-25");
     expect(q.get("to")).toBe("2027-01-04");
   });
 });

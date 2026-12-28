@@ -25,7 +25,7 @@ import { AfterPaint } from "./AfterPaint";
 const DAY_MS = 86_400_000;
 const isoOfTs = (ts: number) => new Date(ts).toISOString().slice(0, 10);
 
-const LINE_COLORS = ["var(--ink-primary)", "#2563EB", "#0D9488", "#D97706"];
+const LINE_COLORS = ["var(--ink-primary)", "var(--data-series-2)", "var(--data-series-3)", "var(--data-series-1)"];
 
 interface HistoricalYieldChartProps {
   title?: string;
@@ -148,9 +148,9 @@ export function HistoricalYieldChart({
             title="Cierres diarios guardados por la app y, donde faltan, cierres históricos de Data912. El último punto puede ser el precio en vivo de hoy. No hay datos simulados: los días sin dato quedan vacíos."
             className={`rounded-md border px-2 py-0.5 font-mono text-[0.625rem] font-semibold ${
               minCount >= MIN_REAL_POINTS_FOR_STATS
-                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                ? "border-[var(--border-strong)] bg-[var(--signal-pos-soft)] text-[var(--signal-pos)]"
                 : maxCount === 0
-                  ? "border-amber-300 bg-amber-50 text-amber-800"
+                  ? "border-[var(--border-strong)] bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]"
                   : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]"
             }`}
           >

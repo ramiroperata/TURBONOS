@@ -12,7 +12,6 @@ import {
 } from "@/engine/dcfEngine";
 import {
   computeCorporateBondsRows,
-  computeRofexSyntheticComparison,
   computeSovereignUstSpreads,
   interpolateUstYield,
 } from "@/engine/ecosystemEngine";
@@ -235,47 +234,6 @@ describe("ecosystemEngine — UST, ONs & ROFEX", () => {
     const ymcxo = corpRows.find((r) => r.item.ticker === "YMCXO")!;
     expect(ymcxo.impliedTirTeaPct).toBeGreaterThan(5);
     expect(ymcxo.spreadOverUstBps).not.toBeNull();
-  });
-
-  it("computes exact synthetic USD yield and ROFEX vs DL arbitrage bps", () => {
-    const fixedVal = valuateBond({
-      bond: getBond("S16A7"),
-      rem: baseRem,
-      globalScenario,
-      quote: makeQuote("S16A7", 101.2),
-      priceMode: "mid",
-      valuationDateISO: VAL_DATE,
-    });
-    const dlVal = valuateBond({
-      bond: getBond("D31M7"),
-      rem: baseRem,
-      globalScenario,
-      quote: makeQuote("D31M7", 160_000),
-      priceMode: "mid",
-      valuationDateISO: VAL_DATE,
-    });
-
-    const spot = 1600;
-    const rows = computeRofexSyntheticComparison({
-      contracts: [
-        { symbol: "DLR/ABR27", label: "Abr 27", expiryDate: "2027-04-30", price: 1760 },
-      ],
-      spotA3500: spot,
-      valuations: [fixedVal, dlVal],
-      valuationDateISO: VAL_DATE,
-    });
-
-    expect(rows).toHaveLength(1);
-    const r = rows[0];
-    expect(r.directDevalPct).toBeCloseTo(10, 4);
-    expect(r.matchedArsTicker).toBe("S16A7");
-    expect(r.matchedDlTicker).toBe("D31M7");
-    const expectedSynth =
-      ((1 + fixedVal.impliedTEA! / 100) / (1 + r.impliedTeaPct / 100) - 1) * 100;
-    expect(r.syntheticUsdTirPct).toBeCloseTo(expectedSynth, 3);
-    expect(r.arbitrageBps).toBe(
-      Math.round((r.syntheticUsdTirPct! - dlVal.usdOfficialTIR!) * 100)
-    );
   });
 });
 

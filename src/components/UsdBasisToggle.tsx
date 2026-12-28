@@ -1,6 +1,7 @@
 "use client";
 
 import type { UsdPriceBasis } from "@/types/turbonos";
+import { SEGMENT_ON } from "./segmented";
 
 const BASES: Array<{ key: UsdPriceBasis; label: string; title: string }> = [
   { key: "mep", label: "MEP", title: "Curva y precios en dólar MEP (especies D)" },
@@ -33,7 +34,7 @@ export function UsdBasisToggle({
           onClick={() => onChange(b.key)}
           className={`cursor-pointer rounded-md px-2.5 py-1 font-mono font-semibold transition-colors ${
             value === b.key
-              ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+              ? SEGMENT_ON
               : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
           }`}
         >
