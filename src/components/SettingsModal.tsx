@@ -1,15 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Check,
   Copy,
   LayoutPanelLeft,
   PanelTop,
-  Palette,
   Plug,
   Settings2,
-  X,
 } from "lucide-react";
 import type {
   BondCatalogItem,
@@ -24,6 +22,7 @@ import type { ExecutionPricingMode, UiLayout, UiPrefs } from "@/lib/storage";
 import { generatePyRofexBridgeSnippet } from "@/lib/primaryConnector";
 import { ArsMetricToggle } from "./ArsMetricToggle";
 import { CostProfileSelector } from "./CostProfileSelector";
+import { Overlay, OverlayClose } from "./Overlay";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -69,15 +68,6 @@ export function SettingsModal({
   const [copiedSnippet, setCopiedSnippet] = useState(false);
   const [showPrimary, setShowPrimary] = useState(false);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen, onClose]);
-
   const bridgeSnippet = useMemo(
     () =>
       generatePyRofexBridgeSnippet(
@@ -105,312 +95,290 @@ export function SettingsModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Estudio Visual y Configuración"
-    >
-      <div
-        className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[2px]"
-        onClick={onClose}
-      />
-      <div
-        id="settings-modal"
-        className="relative z-10 flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-panel)] shadow-[var(--shadow-popover)]"
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <Palette className="h-4 w-4 text-[var(--brand-accent)]" />
-              <h2 className="font-display text-xl font-medium tracking-tight text-[var(--ink-primary)]">
-                Estudio Visual &amp; Configuración
-              </h2>
-            </div>
-            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-              Probá distintas tipografías, paletas y arquitecturas en vivo sobre datos reales.
-            </p>
+    <Overlay kind="modal" id="settings-modal" labelledBy="settings-title" onClose={onClose} widthClass="max-w-2xl">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <Settings2 className="h-4 w-4 text-[var(--brand-accent)]" />
+            <h2 id="settings-title" className="font-display text-xl font-medium tracking-tight text-[var(--ink-primary)]">
+              Ajustes
+            </h2>
           </div>
-          <button
-            id="btn-close-settings"
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar configuración"
-            className="rounded-lg border border-[var(--border-hairline)] p-1.5 text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+            Navegación, precios, tasas, costos y conector Primary.
+          </p>
         </div>
+        <OverlayClose id="btn-close-settings" label="Cerrar ajustes" />
+      </div>
 
-        <div className="macro-scroll flex-1 space-y-6 overflow-y-auto px-5 py-5">
-          {/* 1. Arquitectura de Layout */}
-          <section className="space-y-3">
-            <div className="text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-              1. Arquitectura de Navegación
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {(
-                [
-                  {
-                    key: "rail" as UiLayout,
-                    label: "Rail Lateral (Workstation)",
-                    desc: "Sidebar fija con secciones, acceso rápido a familias y mayor espacio vertical para tablas.",
-                    icon: <LayoutPanelLeft className="h-4 w-4" />,
-                  },
-                  {
-                    key: "topbar" as UiLayout,
-                    label: "Barra Superior (Editorial)",
-                    desc: "Navegación horizontal de ancho completo ideal para pantallas compactas o presentaciones.",
-                    icon: <PanelTop className="h-4 w-4" />,
-                  },
-                ] as const
-              ).map((opt) => {
-                const active = uiPrefs.layout === opt.key;
-                return (
-                  <button
-                    key={opt.key}
-                    id={`settings-layout-${opt.key}`}
-                    type="button"
-                    onClick={() => onChangeUiPrefs({ ...uiPrefs, layout: opt.key })}
-                    className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+      <div className="macro-scroll flex-1 space-y-6 overflow-y-auto px-5 py-5">
+        {/* 1. Arquitectura de Layout */}
+        <section className="space-y-3">
+          <div className="text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+            1. Arquitectura de Navegación
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {(
+              [
+                {
+                  key: "rail" as UiLayout,
+                  label: "Rail Lateral (Workstation)",
+                  desc: "Sidebar fija con secciones, acceso rápido a familias y mayor espacio vertical para tablas.",
+                  icon: <LayoutPanelLeft className="h-4 w-4" />,
+                },
+                {
+                  key: "topbar" as UiLayout,
+                  label: "Barra Superior (Editorial)",
+                  desc: "Navegación horizontal de ancho completo ideal para pantallas compactas o presentaciones.",
+                  icon: <PanelTop className="h-4 w-4" />,
+                },
+              ] as const
+            ).map((opt) => {
+              const active = uiPrefs.layout === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  id={`settings-layout-${opt.key}`}
+                  type="button"
+                  onClick={() => onChangeUiPrefs({ ...uiPrefs, layout: opt.key })}
+                  className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                    active
+                      ? "border-[var(--brand-accent)] bg-[var(--brand-soft)]/50"
+                      : "border-[var(--border-hairline)] bg-[var(--surface-elevated)] hover:border-[var(--border-strong)]"
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
                       active
-                        ? "border-[var(--brand-accent)] bg-[var(--brand-soft)]/50"
-                        : "border-[var(--border-hairline)] bg-[var(--surface-elevated)] hover:border-[var(--border-strong)]"
+                        ? "border-[var(--brand-accent)]/30 bg-[var(--surface-panel)] text-[var(--brand-accent)]"
+                        : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-muted)]"
                     }`}
                   >
-                    <span
-                      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
-                        active
-                          ? "border-[var(--brand-accent)]/30 bg-[var(--surface-panel)] text-[var(--brand-accent)]"
-                          : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-muted)]"
-                      }`}
-                    >
-                      {opt.icon}
-                    </span>
-                    <div>
-                      <div className="text-xs font-bold text-[var(--ink-primary)]">
-                        {opt.label}
-                      </div>
-                      <p className="mt-0.5 text-[0.6875rem] leading-snug text-[var(--ink-muted)]">
-                        {opt.desc}
-                      </p>
+                    {opt.icon}
+                  </span>
+                  <div>
+                    <div className="text-xs font-bold text-[var(--ink-primary)]">
+                      {opt.label}
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* 2. Perfil Operativo Unificado */}
-          <section className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
-            <div className="flex items-center gap-1.5 text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-              <Settings2 className="h-3.5 w-3.5" />
-              2. Perfil Operativo Global
-            </div>
-            <p className="text-[0.6875rem] text-[var(--ink-muted)]">
-              Aplica de forma consistente a Valuación DCF, Señales de Mesa, Sintéticos, Canje C↔D y Simulador de Switch.
-            </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-3">
-                <div className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  Perfil de comisiones (+ derechos BYMA)
-                </div>
-                <CostProfileSelector
-                  costs={executionCosts}
-                  onChange={onChangeExecutionCosts}
-                  variant="wide"
-                  idPrefix="settings-cost"
-                />
-              </div>
-
-              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3">
-                <div className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  Base USD Soberanos
-                </div>
-                <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-xs">
-                  {(["ccl", "mep"] as const).map((b) => (
-                    <button
-                      key={b}
-                      type="button"
-                      onClick={() => onChangeUsdPriceBasis(b)}
-                      className={`flex-1 rounded-md py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                        usdPriceBasis === b
-                          ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
-                          : "text-[var(--ink-muted)]"
-                      }`}
-                    >
-                      {b === "ccl" ? "Cable" : "MEP"}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-2">
-                <div className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  Tasa en dólares
-                </div>
-                <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-xs">
-                  {(
-                    [
-                      { key: "tea" as const, label: "TIR (TEA) · IAMC" },
-                      { key: "sa" as const, label: "TIR (semestral) · Bloomberg" },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      onClick={() => onChangeUsdYieldConvention(opt.key)}
-                      className={`flex-1 rounded-md py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                        usdYieldConvention === opt.key
-                          ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
-                          : "text-[var(--ink-muted)]"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-3">
-                <div>
-                  <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                    Tasa en pesos
+                    <p className="mt-0.5 text-[0.6875rem] leading-snug text-[var(--ink-muted)]">
+                      {opt.desc}
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
-                    Tasa fija, TAMAR y duales. CER sigue en TIR real y dólar linked en TIR A3500.
-                  </p>
-                </div>
-                <ArsMetricToggle
-                  value={arsYieldMetric}
-                  onChange={onChangeArsYieldMetric}
-                  idPrefix="settings-ars"
-                />
-              </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-3">
-                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                    Convención de precios (Estrategias multi-pata)
-                  </span>
-                  <span className="font-mono text-[0.625rem] text-[var(--brand-accent)]">
-                    Curvas siempre en Mid
-                  </span>
+        {/* 2. Perfil Operativo Unificado */}
+        <section className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
+          <div className="flex items-center gap-1.5 text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+            <Settings2 className="h-3.5 w-3.5" />
+            2. Perfil Operativo Global
+          </div>
+          <p className="text-[0.6875rem] text-[var(--ink-muted)]">
+            Aplica de forma consistente a Valuación DCF, Señales de Mesa, Sintéticos, Canje C↔D y Simulador de Switch.
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-3">
+              <div className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                Perfil de comisiones (+ derechos BYMA)
+              </div>
+              <CostProfileSelector
+                costs={executionCosts}
+                onChange={onChangeExecutionCosts}
+                variant="wide"
+                idPrefix="settings-cost"
+              />
+            </div>
+
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3">
+              <div className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                Base USD Soberanos
+              </div>
+              <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-xs">
+                {(["ccl", "mep"] as const).map((b) => (
+                  <button
+                    key={b}
+                    type="button"
+                    onClick={() => onChangeUsdPriceBasis(b)}
+                    className={`flex-1 rounded-md py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
+                      usdPriceBasis === b
+                        ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                        : "text-[var(--ink-muted)]"
+                    }`}
+                  >
+                    {b === "ccl" ? "Cable" : "MEP"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-2">
+              <div className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                Tasa en dólares
+              </div>
+              <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-xs">
+                {(
+                  [
+                    { key: "tea" as const, label: "TIR (TEA) · IAMC" },
+                    { key: "sa" as const, label: "TIR (semestral) · Bloomberg" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => onChangeUsdYieldConvention(opt.key)}
+                    className={`flex-1 rounded-md py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
+                      usdYieldConvention === opt.key
+                        ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                        : "text-[var(--ink-muted)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-3">
+              <div>
+                <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  Tasa en pesos
                 </div>
-                <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-xs sm:w-auto">
-                  {(
-                    [
-                      { key: "executable" as const, label: "Ejecutable (puntas cruzadas)" },
-                      { key: "mid" as const, label: "Mid (teórico)" },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.key}
-                      id={`settings-exec-${opt.key}`}
-                      type="button"
-                      onClick={() => onChangeExecutionPricingMode?.(opt.key)}
-                      className={`flex-1 whitespace-nowrap rounded-md px-3 py-1 font-mono text-[0.6875rem] font-semibold transition-colors cursor-pointer sm:flex-none ${
-                        executionPricingMode === opt.key
-                          ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
-                          : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-1.5 text-[0.6875rem] text-[var(--ink-muted)]">
-                  Curvas y TIRs calibran siempre en Mid. Estrategias multi-pata cruzan puntas reales en Ejecutable (Ask compra / Bid venta).
+                <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-muted)]">
+                  Tasa fija, TAMAR y duales. CER sigue en TIR real y dólar linked en TIR A3500.
                 </p>
               </div>
+              <ArsMetricToggle
+                value={arsYieldMetric}
+                onChange={onChangeArsYieldMetric}
+                idPrefix="settings-ars"
+              />
             </div>
-          </section>
 
-          {/* 3. Conector Primary / pyRofex (avanzado, colapsado por defecto) */}
-          <section className="border-t border-[var(--border-hairline)] pt-4">
-            <button
-              type="button"
-              onClick={() => setShowPrimary((prev) => !prev)}
-              className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2">
-                <Plug className="h-3.5 w-3.5 text-[var(--brand-accent)]" />
-                Conector Primary / pyRofex (Avanzado)
-              </span>
-              <span className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
-                {showPrimary ? "Ocultar" : "Mostrar"}
-              </span>
-            </button>
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 p-3 sm:col-span-3">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  Convención de precios (Estrategias multi-pata)
+                </span>
+                <span className="font-mono text-[0.625rem] text-[var(--brand-accent)]">
+                  Curvas siempre en Mid
+                </span>
+              </div>
+              <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-xs sm:w-auto">
+                {(
+                  [
+                    { key: "executable" as const, label: "Ejecutable (puntas cruzadas)" },
+                    { key: "mid" as const, label: "Mid (teórico)" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    id={`settings-exec-${opt.key}`}
+                    type="button"
+                    onClick={() => onChangeExecutionPricingMode?.(opt.key)}
+                    className={`flex-1 whitespace-nowrap rounded-md px-3 py-1 font-mono text-[0.6875rem] font-semibold transition-colors cursor-pointer sm:flex-none ${
+                      executionPricingMode === opt.key
+                        ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                        : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[0.6875rem] text-[var(--ink-muted)]">
+                Curvas y TIRs calibran siempre en Mid. Estrategias multi-pata cruzan puntas reales en Ejecutable (Ask compra / Bid venta).
+              </p>
+            </div>
+          </div>
+        </section>
 
-            {showPrimary && (
-              <div className="mt-3 space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/40 p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <p className="text-[0.6875rem] text-[var(--ink-muted)]">
-                    Definí <code className="font-mono">PRIMARY_API_URL</code>,{" "}
-                    <code className="font-mono">PRIMARY_USERNAME</code> y{" "}
-                    <code className="font-mono">PRIMARY_PASSWORD</code> o ejecutá el bridge local.
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5">
-                      {(["remarkets", "production"] as const).map((env) => (
-                        <button
-                          key={env}
-                          type="button"
-                          onClick={() =>
-                            onChangePrimaryConfig({ ...primaryConfig, environment: env })
-                          }
-                          className={`rounded-md px-2 py-0.5 text-[0.6875rem] font-semibold cursor-pointer ${
-                            primaryConfig.environment === env
-                              ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
-                              : "text-[var(--ink-muted)]"
-                          }`}
-                        >
-                          {env === "remarkets" ? "ReMarkets" : "Producción"}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5">
-                      {(["24hs", "CI"] as const).map((stl) => (
-                        <button
-                          key={stl}
-                          type="button"
-                          onClick={() =>
-                            onChangePrimaryConfig({ ...primaryConfig, settlement: stl })
-                          }
-                          className={`rounded-md px-2 py-0.5 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                            primaryConfig.settlement === stl
-                              ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
-                              : "text-[var(--ink-muted)]"
-                          }`}
-                        >
-                          {stl}
-                        </button>
-                      ))}
-                    </div>
+        {/* 3. Conector Primary / pyRofex (avanzado, colapsado por defecto) */}
+        <section className="border-t border-[var(--border-hairline)] pt-4">
+          <button
+            type="button"
+            onClick={() => setShowPrimary((prev) => !prev)}
+            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Plug className="h-3.5 w-3.5 text-[var(--brand-accent)]" />
+              Conector Primary / pyRofex (Avanzado)
+            </span>
+            <span className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
+              {showPrimary ? "Ocultar" : "Mostrar"}
+            </span>
+          </button>
+
+          {showPrimary && (
+            <div className="mt-3 space-y-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/40 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <p className="text-[0.6875rem] text-[var(--ink-muted)]">
+                  Definí <code className="font-mono">PRIMARY_API_URL</code>,{" "}
+                  <code className="font-mono">PRIMARY_USERNAME</code> y{" "}
+                  <code className="font-mono">PRIMARY_PASSWORD</code> o ejecutá el bridge local.
+                </p>
+                <div className="flex items-center gap-2">
+                  <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5">
+                    {(["remarkets", "production"] as const).map((env) => (
+                      <button
+                        key={env}
+                        type="button"
+                        onClick={() =>
+                          onChangePrimaryConfig({ ...primaryConfig, environment: env })
+                        }
+                        className={`rounded-md px-2 py-0.5 text-[0.6875rem] font-semibold cursor-pointer ${
+                          primaryConfig.environment === env
+                            ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                            : "text-[var(--ink-muted)]"
+                        }`}
+                      >
+                        {env === "remarkets" ? "ReMarkets" : "Producción"}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5">
+                    {(["24hs", "CI"] as const).map((stl) => (
+                      <button
+                        key={stl}
+                        type="button"
+                        onClick={() =>
+                          onChangePrimaryConfig({ ...primaryConfig, settlement: stl })
+                        }
+                        className={`rounded-md px-2 py-0.5 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
+                          primaryConfig.settlement === stl
+                            ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                            : "text-[var(--ink-muted)]"
+                        }`}
+                      >
+                        {stl}
+                      </button>
+                    ))}
                   </div>
                 </div>
-
-                <div className="relative overflow-x-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-rail)] p-3 font-mono text-[0.6875rem] text-[var(--ink-primary)]">
-                  <button
-                    type="button"
-                    onClick={() => void handleCopySnippet()}
-                    className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded bg-[var(--brand-accent)] px-2 py-1 font-sans text-[0.625rem] font-semibold text-[var(--brand-ink-on)] hover:bg-[var(--brand-accent-hover)] cursor-pointer"
-                  >
-                    {copiedSnippet ? (
-                      <Check className="h-3 w-3 text-emerald-400" />
-                    ) : (
-                      <Copy className="h-3 w-3" />
-                    )}
-                    {copiedSnippet ? "Copiado" : "Copiar"}
-                  </button>
-                  <pre className="pr-16 leading-relaxed">{bridgeSnippet}</pre>
-                </div>
               </div>
-            )}
-          </section>
-        </div>
+
+              <div className="relative overflow-x-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-rail)] p-3 font-mono text-[0.6875rem] text-[var(--ink-primary)]">
+                <button
+                  type="button"
+                  onClick={() => void handleCopySnippet()}
+                  className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded bg-[var(--brand-accent)] px-2 py-1 font-sans text-[0.625rem] font-semibold text-[var(--brand-ink-on)] hover:bg-[var(--brand-accent-hover)] cursor-pointer"
+                >
+                  {copiedSnippet ? (
+                    <Check className="h-3 w-3 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                  {copiedSnippet ? "Copiado" : "Copiar"}
+                </button>
+                <pre className="pr-16 leading-relaxed">{bridgeSnippet}</pre>
+              </div>
+            </div>
+          )}
+        </section>
       </div>
-    </div>
+    </Overlay>
   );
 }

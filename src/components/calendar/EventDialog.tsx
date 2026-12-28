@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { X } from "lucide-react";
 import { CATEGORY_LABEL } from "@/engine/calendar/profiles";
 import { CATEGORY_STYLE, FirmnessBadge, ImpactBadge, longDay } from "@/components/calendar/calendarParts";
+import { Overlay, OverlayClose } from "@/components/Overlay";
 import { SourceLink } from "@/components/SourceLink";
 import { formatDateAR } from "@/lib/format";
 import { formatDateTimeAR } from "@/lib/macro/formatMacro";
@@ -49,23 +48,11 @@ function Block({ title, text }: { title: string; text: string | null }) {
 }
 
 export function EventDialog({ event, onClose, onSelectTicker }: { event: CalendarEvent; onClose: () => void; onSelectTicker: ((ticker: string) => void) | null }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
   const { icon: Icon, color } = CATEGORY_STYLE[event.category];
   const withYear = (iso: string) => `${longDay(iso)} de ${iso.slice(0, 4)}`;
   const dates = event.endDate ? `${withYear(event.date)} al ${withYear(event.endDate).toLowerCase()}` : withYear(event.date);
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby="evento-titulo"
-      onClose={onClose}
-      // El fondo es el propio dialog: un clic ahí, y no en el contenido, cierra.
-      onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(40rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-0 text-[var(--ink-primary)] shadow-[var(--shadow-popover)] backdrop:bg-[var(--overlay-scrim)]"
-    >
+    <Overlay kind="modal" labelledBy="evento-titulo" onClose={onClose} widthClass="max-w-[40rem]" className="overflow-y-auto bg-[var(--surface-elevated)]">
       <div className="p-5">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
@@ -82,14 +69,7 @@ export function EventDialog({ event, onClose, onSelectTicker }: { event: Calenda
               {event.sourceTime && <span className="text-[var(--ink-secondary)]"> ({event.sourceTime})</span>}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => ref.current?.close()}
-            aria-label="Cerrar"
-            className="-mr-1.5 -mt-1.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
-          >
-            <X aria-hidden className="h-4 w-4" />
-          </button>
+          <OverlayClose label="Cerrar" />
         </div>
         <div className="mt-3 flex flex-wrap gap-1.5">
           <FirmnessBadge event={event} always />
@@ -164,6 +144,6 @@ export function EventDialog({ event, onClose, onSelectTicker }: { event: Calenda
           </p>
         </div>
       </div>
-    </dialog>
+    </Overlay>
   );
 }

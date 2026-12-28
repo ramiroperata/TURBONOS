@@ -8,7 +8,6 @@ import { STOCKS_WITH_ADR } from "@/lib/equity/catalog";
 import { useEquityMarket } from "@/lib/equity/useEquityMarket";
 import { parseEquityCurrency, readRawEquityCurrency, saveEquityCurrency } from "@/lib/equity/viewPrefs";
 import { subscribeStorage } from "@/lib/storage";
-import type { DetailSelection } from "@/lib/detailSelection";
 import type { EquityList } from "@/types/equity";
 import type { CompanyBonds } from "./company/companyParts";
 import { ComparablesDates, ComparablesSection } from "./ComparablesSection";
@@ -42,7 +41,6 @@ export interface EquityViewProps {
   /** Las ONs con los precios de la app, para mostrar en cada ficha las de esa empresa. */
   bonds: CompanyBonds;
   /** La ficha de una ON o de un emisor se abre encima de la del papel. */
-  detail: DetailSelection;
   /** Para esconder la tira de secciones cuando el menú lateral ya las muestra. */
   tabsClassName?: string;
 }
@@ -63,7 +61,7 @@ function useEquitySession(todayISO: string): EquitySession {
 }
 
 /** Acciones: el panel, los CEDEARs, los fundamentales, el dólar implícito y los insiders, con una sola ficha por papel. */
-export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx, isFxPending, bondCcl, todayISO, bonds, detail, tabsClassName }: EquityViewProps) {
+export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx, isFxPending, bondCcl, todayISO, bonds, tabsClassName }: EquityViewProps) {
   const session = useEquitySession(todayISO);
   const rawCurrency = useSyncExternalStore(subscribeStorage, readRawEquityCurrency, getServerNull);
   const currency = parseEquityCurrency(rawCurrency);
@@ -187,7 +185,6 @@ export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx,
           session={session}
           bonds={bonds}
           onOpenComparables={compare}
-          detail={detail}
           onClose={() => onOpenSymbol(null)}
         />
       )}

@@ -55,6 +55,7 @@ Cuatro tests cuidan estas reglas. Si uno falla, buscá la causa; cambiar una tol
 - **Letras, anchos y altos en `rem`, no en `px`** (`text-[0.6875rem]`, y en los gráficos `fontSize: "0.6875rem"`). El tamaño de toda la app es un solo número: `html` en `globals.css`, 110% desde 768 px de ancho y 100% en el celular. Los cortes `md` a `2xl` están corridos en la misma proporción. La letra más chica es `0.625rem`, 11 px en la computadora.
 - La pantalla de mesa (`DeskView.tsx`) crece con el monitor: todo lo que se ve ahí se mide en `rem`, no en `px`, y tiene que entrar sin desplazarse a 1920 × 1080 y a 1920 × 940 px.
 - **Las explicaciones van detrás de un ícono** al lado del título o de la métrica, no a la vista: `HowItWorks` en una tarjeta, `help` en una cifra de `Figures`, `InfoTip` en el resto. A la vista queda lo que cambia cómo se toma el dato: una fuente caída (`SourceIssue`) y lo que falta o quedó afuera de la cuenta (`CardNote`).
+- **Un panel lateral o una ventana se arma con `Overlay.tsx`**, que encierra el foco, cierra con Escape, lo devuelve al cerrar y anima la entrada y la salida. La cruz es `OverlayClose`. Duraciones y curvas, con `--dur-*` y `--ease-*` de `globals.css`; `animate-spin` y `animate-pulse`, siempre con `motion-safe:`.
 - Números y fechas con `src/lib/format.ts`.
 - Mirá cada cambio visual en el navegador, en escritorio (1440 px) y celular (390 px), con las fuentes respondiendo y caídas.
 

@@ -616,7 +616,7 @@ export function CiVs24Calculator({
             title="Reconsultar puntas CI / 24 hs"
             className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-[0.6875rem] font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw className={`h-3 w-3 ${isRefreshingFeed ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-3 w-3 ${isRefreshingFeed ? "motion-safe:animate-spin" : ""}`} />
             Actualizar
           </button>
         </div>
