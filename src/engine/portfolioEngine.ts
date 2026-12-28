@@ -9,7 +9,8 @@ import {
   type IndexHistory,
 } from "@/engine/realizedFlowEngine";
 import { atPutHorizon } from "@/engine/putHorizon";
-import { buildLotMoves, lotNominalsAtRecord } from "@/engine/tradeSettlement";
+import { atUsdPrice } from "@/engine/speciesYield";
+import { buildLotMoves, lotNominalsAtRecord, positionsAsTrades } from "@/engine/tradeSettlement";
 import { bondFlowsSince, type DatedFlow } from "@/lib/pastBondFlows";
 import type {
   BondType,
@@ -50,39 +51,49 @@ function nativeYieldFor(v: BondValuation): { value: number | null; label: string
   }
 }
 
+interface SpeciesPrice {
+  pricePer100: number | null;
+  currency: "ARS" | "USD";
+  /** La especie de la que salió, si la que se tiene no cotiza: el precio es una estimación. */
+  estimatedFrom?: PortfolioPosition["species"];
+}
+
 /**
- * Precio de una ON en la especie que se tiene, con el mismo criterio que la tabla. Si esa especie no
- * cotiza se pasa el precio de otra con el MEP y el CCL: en dólares cable no es el mismo número que en MEP.
+ * Precio de un bono en dólares en la especie que se tiene. Si esa especie no cotiza se pasa el precio de
+ * otra con el MEP y el CCL, y queda dicho de cuál: en dólares cable no es el mismo número que en MEP.
  */
-function resolveCorporateQuote(
-  bond: BondValuation["bond"],
+function resolveUsdBondQuote(
+  val: BondValuation,
   species: PortfolioPosition["species"],
   quotes: Record<string, MarketQuote>,
   fxMep: number | null,
   fxCcl: number | null
-): { pricePer100: number | null; currency: "ARS" | "USD" } {
+): SpeciesPrice {
+  const { bond } = val;
+  const isCorporate = bond.subType === CORPORATE_SUBTYPE;
+  const priceOf = (ticker: string | null | undefined): number | null => {
+    const q = ticker ? quotes[ticker] : undefined;
+    // Un cable calculado desde el MEP no es una cotización: la cuenta se hace acá, y se dice.
+    if (q?.isDerived) return null;
+    return isCorporate ? corporatePrice(q ?? null).price : (q?.last ?? q?.mid ?? q?.bid ?? q?.ask ?? null);
+  };
   const legs = {
-    mep: { ticker: corporateSpeciesTicker(bond, "mep"), toArs: fxMep },
-    ccl: { ticker: corporateSpeciesTicker(bond, "ccl"), toArs: fxCcl },
+    mep: { ticker: isCorporate ? corporateSpeciesTicker(bond, "mep") : bond.tickerMEP, toArs: fxMep },
+    ccl: { ticker: isCorporate ? corporateSpeciesTicker(bond, "ccl") : bond.tickerCCL, toArs: fxCcl },
     ars: { ticker: bond.ticker, toArs: 1 as number | null },
   };
+  const currency = species === "ars" ? "ARS" : "USD";
+  // Sin ninguna cotización queda el precio de la valuación, que es de la especie que dice `quoteTicker`.
+  const valued = val.quoteTicker === bond.tickerCCL ? "ccl" : "mep";
+  const hasQuote = [legs.mep, legs.ccl, legs.ars].some((leg) => priceOf(leg.ticker) !== null);
   for (const key of [species, "mep", "ccl", "ars"] as const) {
-    const { ticker, toArs } = legs[key];
-    const { price } = corporatePrice(ticker ? quotes[ticker] : null);
-    if (price !== null) {
-      if (key === species) {
-        return { pricePer100: price, currency: species === "ars" ? "ARS" : "USD" };
-      }
-      const targetToArs = legs[species].toArs;
-      if (toArs !== null && targetToArs !== null && targetToArs > 0) {
-        return {
-          pricePer100: (price * toArs) / targetToArs,
-          currency: species === "ars" ? "ARS" : "USD",
-        };
-      }
-    }
+    const price = hasQuote || isCorporate || key !== valued ? priceOf(legs[key].ticker) : val.marketPrice;
+    if (price === null) continue;
+    if (key === species) return { pricePer100: price, currency };
+    const [from, to] = [legs[key].toArs, legs[species].toArs];
+    if (from !== null && to !== null && to > 0) return { pricePer100: (price * from) / to, currency, estimatedFrom: key };
   }
-  return { pricePer100: null, currency: species === "ars" ? "ARS" : "USD" };
+  return { pricePer100: null, currency };
 }
 
 function resolveSpeciesQuote(
@@ -91,33 +102,12 @@ function resolveSpeciesQuote(
   quotes: Record<string, MarketQuote>,
   fxMep: number | null,
   fxCcl: number | null
-): { pricePer100: number | null; currency: "ARS" | "USD" } {
-  if (val.bond.subType === CORPORATE_SUBTYPE) return resolveCorporateQuote(val.bond, species, quotes, fxMep, fxCcl);
-  const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
-  if (species === "mep" && isUsdBond) {
-    const q = quotes[val.bond.tickerMEP ?? ""];
-    const px = q?.last ?? q?.mid ?? q?.bid ?? q?.ask ?? val.marketPrice;
-    return { pricePer100: px ?? null, currency: "USD" };
-  }
-  if (species === "ccl" && isUsdBond) {
-    const q = quotes[val.bond.tickerCCL ?? ""];
-    const px = q?.last ?? q?.mid ?? q?.bid ?? q?.ask ?? val.marketPrice;
-    return { pricePer100: px ?? null, currency: "USD" };
+): SpeciesPrice {
+  if (val.bond.subType === CORPORATE_SUBTYPE || val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL") {
+    return resolveUsdBondQuote(val, species, quotes, fxMep, fxCcl);
   }
   const q = quotes[val.bond.ticker];
-  const liveArsPx = q?.last ?? q?.mid ?? q?.bid ?? q?.ask ?? null;
-  if (liveArsPx !== null) {
-    return { pricePer100: liveArsPx, currency: "ARS" };
-  }
-  const fallbackPx =
-    val.marketPrice !== null
-      ? isUsdBond
-        ? fxMep !== null
-          ? val.marketPrice * fxMep
-          : null
-        : val.marketPrice
-      : null;
-  return { pricePer100: fallbackPx, currency: "ARS" };
+  return { pricePer100: q?.last ?? q?.mid ?? q?.bid ?? q?.ask ?? val.marketPrice, currency: "ARS" };
 }
 
 /** Las ONs y los provinciales se valúan como HARD_DOLLAR: el subtipo los separa de los soberanos. */
@@ -238,7 +228,11 @@ export function computePortfolioLedgerAnalytics(params: {
   const fxMepAt = (dateISO: string): number | null => lookupFx(dateISO, params.mepAt, fxSamples, fxMepNow);
   const fxCclAt = (dateISO: string): number | null => lookupFx(dateISO, params.cclAt, cclSamples, fxCclNow);
 
-  const movesByTicker = buildLotMoves(trades);
+  // Una tenencia sin fecha cuenta mientras ese bono y especie no tengan operaciones.
+  const tradedKeys = new Set(trades.map((t) => lotKey(t.ticker, t.species)));
+  const undated = legacyPositions.filter((p) => !tradedKeys.has(lotKey(p.ticker, p.species)));
+  const entries = positionsAsTrades(undated);
+  const movesByTicker = buildLotMoves([...trades, ...entries]);
 
   // Índice de próximo flujo a procesar por lote
   const nextCfIdx = new Map<string, number>();
@@ -246,7 +240,7 @@ export function computePortfolioLedgerAnalytics(params: {
   // El catálogo solo trae lo que falta cobrar: los pagos desde la primera compra se reconstruyen.
   const flowsByLot = new Map<string, DatedFlow[]>();
   const firstTradeDate = new Map<string, string>();
-  for (const t of sortedTrades) {
+  for (const t of [...sortedTrades, ...entries.sort((a, b) => a.date.localeCompare(b.date))]) {
     const key = lotKey(t.ticker, t.species);
     if (!firstTradeDate.has(key)) firstTradeDate.set(key, t.date);
   }
@@ -597,9 +591,9 @@ export function computePortfolioLedgerAnalytics(params: {
   }
 
   // Fusionar posiciones legacy que no tengan trades registrados
-  for (const pos of legacyPositions) {
+  for (const pos of undated) {
     const key = lotKey(pos.ticker, pos.species);
-    if (lots.has(key)) continue;
+    const known = lots.get(key);
     const val = valByTicker.get(pos.ticker);
     if (!val) continue;
     const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
@@ -641,6 +635,19 @@ export function computePortfolioLedgerAnalytics(params: {
     }
     if (hasArsCost) investedArs += costArs;
     if (hasUsdCost) investedUsd += costUsd;
+    if (known) {
+      // El mismo bono en otra cuenta: se suma. Si a uno le falta el costo, el del conjunto no se sabe.
+      known.openVN += pos.nominalVN;
+      known.openCostNative += costNative;
+      known.openCostArs += costArs;
+      known.openCostUsd += costUsd;
+      known.hasNativeCost &&= hasCost;
+      known.hasArsCost &&= hasArsCost;
+      known.hasUsdCost &&= hasUsdCost;
+      known.investedArs += costArs;
+      known.investedUsd += costUsd;
+      continue;
+    }
     lots.set(key, {
       ticker: pos.ticker,
       species: pos.species,
@@ -659,6 +666,11 @@ export function computePortfolioLedgerAnalytics(params: {
       investedArs: hasArsCost ? costArs : 0,
       investedUsd: hasUsdCost ? costUsd : 0,
     });
+  }
+
+  for (const { ticker, species } of undated) {
+    const lot = lots.get(lotKey(ticker, species));
+    if (lot && movesByTicker.get(ticker)?.has(species)) accrueCashflows(lotKey(ticker, species), lot, valuationDateISO, true);
   }
 
   collectedCashflows.sort((a, b) => b.date.localeCompare(a.date));
@@ -684,13 +696,42 @@ export function computePortfolioLedgerAnalytics(params: {
   let next12mArs = 0;
   let next12mUsd = 0;
 
+  const addUpcoming = (val: BondValuation, flow: BondValuation["projectedFlows"][number], nominalVN: number) => {
+    const date = flow.paymentDate ?? flow.date;
+    const currency = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL" ? "USD" : "ARS";
+    const scale = nominalVN / 100;
+    const totalAmount = flow.nominalAmount * scale;
+    const key = `${date}|${val.bond.ticker}|${currency}`;
+    const item = cashflowMap.get(key) ?? { date, ticker: val.bond.ticker, currency, couponAmount: 0, principalAmount: 0, totalAmount: 0 };
+    item.couponAmount += flow.nominalCoupon * scale;
+    item.principalAmount += flow.nominalPrincipal * scale;
+    item.totalAmount += totalAmount;
+    cashflowMap.set(key, item);
+    if (date > cutoff12m) return;
+    if (currency === "USD") next12mUsd += totalAmount;
+    else next12mArs += totalAmount;
+  };
+  // Entre el registro y el pago el cobro ya está asegurado: es de quien tenía el bono en el registro, aunque
+  // después lo haya vendido o el bono haya terminado.
+  for (const lot of lots.values()) {
+    const val = valByTicker.get(lot.ticker);
+    if (!val) continue;
+    const moves = movesByTicker.get(lot.ticker)?.get(lot.species);
+    for (const flow of [...(val.exCouponFlows ?? []), ...(val.pendingPaymentFlows ?? [])]) {
+      const paymentDate = flow.paymentDate ?? flow.date;
+      if (paymentDate <= valuationDateISO) continue;
+      const held = moves ? lotNominalsAtRecord(moves, flow.recordDate ?? paymentDate) : lot.openVN;
+      if (held > 0) addUpcoming(val, flow, held);
+    }
+  }
+
   for (const lot of lots.values()) {
     if (lot.openVN <= 0) continue;
     const val = valByTicker.get(lot.ticker);
     if (!val) continue;
 
     const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
-    const { pricePer100, currency } = resolveSpeciesQuote(
+    const { pricePer100, currency, estimatedFrom } = resolveSpeciesQuote(
       val,
       lot.species,
       quotes,
@@ -767,7 +808,9 @@ export function computePortfolioLedgerAnalytics(params: {
       costValueUsd = lot.hasUsdCost && lot.openCostUsd > 0 ? lot.openCostUsd : null;
     }
 
-    const rated = atPutHorizon(val);
+    // La tasa y la duration son las del precio de esta especie, no las de la que se eligió en Renta fija.
+    const usdPrice = pricePer100 === null ? null : currency === "USD" ? pricePer100 : fxMepNow !== null ? pricePer100 / fxMepNow : null;
+    const rated = isUsdBond ? atUsdPrice(val, usdPrice) : atPutHorizon(val);
     const md = rated.modifiedDuration;
     const dv01Native = rated.dv01 !== null ? (lot.openVN / 100) * rated.dv01 : 0;
     const dv01Usd = hasMarketPrice
@@ -818,38 +861,7 @@ export function computePortfolioLedgerAnalytics(params: {
       }
     }
 
-    const scale = lot.openVN / 100;
-    const flowCurrency: "ARS" | "USD" =
-      val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL" ? "USD" : "ARS";
-    const calendarFlows = lot.isFromTrades
-      ? val.projectedFlows
-      : [...val.projectedFlows, ...(val.exCouponFlows ?? [])];
-    for (const flow of calendarFlows) {
-      const date = flow.paymentDate ?? flow.date;
-      const couponAmount = flow.nominalCoupon * scale;
-      const principalAmount = flow.nominalPrincipal * scale;
-      const totalAmount = flow.nominalAmount * scale;
-      const key = `${date}|${val.bond.ticker}|${flowCurrency}`;
-      const existing = cashflowMap.get(key);
-      if (existing) {
-        existing.couponAmount += couponAmount;
-        existing.principalAmount += principalAmount;
-        existing.totalAmount += totalAmount;
-      } else {
-        cashflowMap.set(key, {
-          date,
-          ticker: val.bond.ticker,
-          currency: flowCurrency,
-          couponAmount,
-          principalAmount,
-          totalAmount,
-        });
-      }
-      if (date <= cutoff12m) {
-        if (flowCurrency === "USD") next12mUsd += totalAmount;
-        else next12mArs += totalAmount;
-      }
-    }
+    for (const flow of val.projectedFlows) addUpcoming(val, flow, lot.openVN);
 
     const avgCostNative =
       lot.hasNativeCost && lot.openVN > 0 ? (lot.openCostNative / lot.openVN) * 100 : null;
@@ -870,6 +882,7 @@ export function computePortfolioLedgerAnalytics(params: {
       familyLabel: fam.label,
       currency,
       pricePer100: pricePer100 ?? null,
+      ...(estimatedFrom ? { estimatedFrom } : {}),
       marketValueArs,
       marketValueUsd,
       theoreticalValueArs,

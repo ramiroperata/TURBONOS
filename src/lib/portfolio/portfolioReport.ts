@@ -1,3 +1,4 @@
+import { SPECIES_NAME } from "@/engine/yieldDisplay";
 import type { PortfolioHealthReport } from "@/engine/portfolio/health";
 import { allocationBars, type AllocationCut, type TaggedHolding } from "@/engine/portfolio/allocation";
 import { compareTargets, type TargetStatus } from "@/engine/portfolio/targets";
@@ -48,7 +49,8 @@ export interface PortfolioReportInput {
   book: PortfolioBook;
   /** El total en pesos. null si no se puede saber. */
   totalArs: number | null;
-  coveragePct: number;
+  /** null: no se puede medir. */
+  coveragePct: number | null;
   health: PortfolioHealthReport;
   isInvestedOnly: boolean;
   rows: readonly TaggedHolding[];
@@ -75,12 +77,12 @@ export const TARGET_STATUS: Record<TargetStatus, string> = {
   no_target: "Sin objetivo",
 };
 
-function holdingRow(h: BookHolding): CellValue[] {
+function holdingRow(h: BookHolding, isTotalKnown: boolean): CellValue[] {
   const isCash = h.holdingClass === "cash";
   const isValued = isCash || (h.price !== null && !h.missingLiveFx);
   const value = <T extends number | null>(v: T) => (isValued ? v : null);
   const result = (v: number | null) => (isCash ? "" : v);
-  const priceDate = isCash ? "" : h.priceSource === "live" ? "Cotización" : h.priceDate ? formatDateAR(h.priceDate) : h.priceSource === "file" ? "Cargado a mano" : null;
+  const priceDate = isCash ? "" : h.priceEstimatedFrom ? `Estimado con la especie ${SPECIES_NAME[h.priceEstimatedFrom]}` : h.priceSource === "live" ? "Cotización" : h.priceDate ? formatDateAR(h.priceDate) : h.priceSource === "file" ? "Cargado a mano" : null;
   return [
     h.symbol,
     h.name,
@@ -92,7 +94,7 @@ function holdingRow(h: BookHolding): CellValue[] {
     priceDate,
     value(h.valueArs),
     value(h.valueUsd),
-    value(h.weightPct),
+    value(isTotalKnown ? h.weightPct : null),
     result(h.costArs),
     result(h.pnlArs),
     result(h.pnlArsPct),
@@ -122,7 +124,7 @@ const HOLDING_COLUMNS: ReportColumn[] = [
 
 export function buildPortfolioReport(input: PortfolioReportInput): PortfolioReport {
   const { book, rows, plan, health } = input;
-  const hasCost = book.investedArs > 0;
+  const hasCost = book.investedArs > 0 || book.cashResult.ars !== 0 || book.cashResult.usd !== 0;
   const facts: ReportFact[] = [
     { label: "Fecha de corte", kind: "date", value: book.dateISO },
     { label: "Cuenta", kind: "text", value: input.accountName ?? "Todas" },
@@ -133,6 +135,9 @@ export function buildPortfolioReport(input: PortfolioReportInput): PortfolioRepo
     { label: "Activos sin precio", kind: "text", value: [...new Set([...book.withoutPrice, ...book.withoutFx])].join(", ") || "Ninguno" },
     { label: "Resultado en pesos", kind: "ars", value: hasCost ? book.totalPnlArs : null },
     { label: "Resultado en USD MEP", kind: "usd", value: hasCost ? book.totalPnlUsd : null },
+    ...(book.cashResult.ars !== 0 || book.cashResult.usd !== 0
+      ? [{ label: "De eso, gastos, impuestos e intereses de la caja, en pesos", kind: "ars" as const, value: book.cashResult.ars }]
+      : []),
     { label: "Dólar MEP", kind: "number", value: book.fx.mep },
     { label: "Dólar CCL", kind: "number", value: book.fx.ccl },
   ];
@@ -141,14 +146,17 @@ export function buildPortfolioReport(input: PortfolioReportInput): PortfolioRepo
   const warnings = health.indicators.filter((i) => i.severity !== "ok" && i.id !== "local_persistence_backup").map((i) => `${i.label}: ${i.summary}`);
   if (input.isInvestedOnly) warnings.unshift("Retorno sobre capital invertido (sin caja): el patrimonio no incluye el efectivo.");
 
+  // Sin el total no hay pesos: un porcentaje sobre una parte engaña.
+  const isKnown = input.totalArs !== null;
+  if (!isKnown) warnings.unshift("Falta un precio o un dólar para saber el total: los pesos quedan sin dato y no se comparan los objetivos.");
   const sections: ReportSection[] = [
-    { name: "Tenencias", note: "Cantidad en VN y precio cada 100 en bonos y ONs.", columns: HOLDING_COLUMNS, rows: book.holdings.map(holdingRow) },
+    { name: "Tenencias", note: "Cantidad en VN y precio cada 100 en bonos y ONs.", columns: HOLDING_COLUMNS, rows: book.holdings.map((h) => holdingRow(h, isKnown)) },
   ];
 
   const weightNote = book.holdings.some((h) => h.valueArs < 0) ? "Sobre lo que se tiene, sin restar la caja negativa." : undefined;
   for (const cut of CUTS) {
     const weights = plan.cuts[cut];
-    if (!weights) continue;
+    if (!weights || !isKnown) continue;
     const { rows: compared, assignedPct } = compareTargets(allocationBars(rows, cut), weights, plan.tolerancePp, book.fx.mep);
     sections.push({
       name: `Objetivos por ${CUT_NAME[cut].toLowerCase()}`,
@@ -190,7 +198,7 @@ export function buildPortfolioReport(input: PortfolioReportInput): PortfolioRepo
           { header: "Valor en USD MEP", kind: "usd", isSheetOnly: !PRINTED_CUTS.has(cut) },
           { header: "Peso", kind: "pct", isSheetOnly: !PRINTED_CUTS.has(cut) },
         ],
-        rows: allocationBars(rows, cut).map((b) => [b.label, b.valueArs, b.valueUsd, b.weightPct]),
+        rows: allocationBars(rows, cut).map((b) => [b.label, b.valueArs, b.valueUsd, isKnown ? b.weightPct : null]),
       });
     }
   }

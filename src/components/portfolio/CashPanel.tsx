@@ -1,5 +1,6 @@
 "use client";
 
+import { isCaucionDue } from "@/engine/portfolio/cashLedger";
 import { CASH_NAME, knownTotalArs } from "@/engine/portfolio/portfolioState";
 import { formatDateAR, formatMoney, formatPct } from "@/lib/format";
 import type { PortfolioBook } from "@/types/portfolio";
@@ -70,7 +71,7 @@ export function NavCard({ v2, book, onOpen }: { v2: PortfolioV2Reading; book: Po
 }
 
 /** Saldos por cuenta y moneda, cauciones abiertas y cobros que ya son del tenedor. */
-export function CashPanel({ v2 }: { v2: PortfolioV2Reading }) {
+export function CashPanel({ v2, onMature }: { v2: PortfolioV2Reading; /** Abre el formulario para registrar el vencimiento de una caución. */ onMature: (eventId: string) => void }) {
   const { state } = usePortfolio();
   const { cash } = v2.unified;
   const accountName = (id: string) => state.accounts.find((a) => a.id === id)?.label ?? "Cuenta";
@@ -116,7 +117,28 @@ export function CashPanel({ v2 }: { v2: PortfolioV2Reading }) {
             rows={cash.openCauciones}
             rowKey={(c) => c.eventId}
             columns={[
-              { key: "vence", header: "Vence", align: "left", cell: (c) => <span className="font-mono tabular-nums">{formatDateAR(c.maturityDate)}</span> },
+              {
+                key: "vence",
+                header: "Vence",
+                align: "left",
+                cell: (c) => (
+                  <>
+                    <span className="font-mono tabular-nums">{formatDateAR(c.maturityDate)}</span>
+                    {isCaucionDue(c, cash.asOfDate) && (
+                      <span className="block text-xs text-[var(--signal-warn)]">
+                        {c.maturityDate < cash.asOfDate ? "Vencida, falta registrar" : "Vence hoy"}
+                        <button
+                          type="button"
+                          onClick={() => onMature(c.eventId)}
+                          className="ml-2 inline-flex min-h-8 cursor-pointer items-center text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4"
+                        >
+                          Registrar
+                        </button>
+                      </span>
+                    )}
+                  </>
+                ),
+              },
               { key: "tna", header: "TNA", cell: (c) => formatPct(c.tnaPct, 2) },
               { key: "capital", header: "Capital", cell: (c) => amountIn(c.principal, c.currency) },
               { key: "interes", header: "Interés corrido", cell: (c) => amountIn(c.accruedInterest, c.currency) },

@@ -1,5 +1,5 @@
 import { addArgBusinessDays } from "@/lib/calendarAR";
-import type { PortfolioTrade } from "@/types/turbonos";
+import type { PortfolioPosition, PortfolioTrade } from "@/types/turbonos";
 
 /**
  * Liquidación de operaciones y derecho al cobro (puro). Lo comparten el libro de cartera
@@ -42,6 +42,14 @@ export function buildLotMoves(trades: readonly PortfolioTrade[]): Map<string, Ma
   }
   return movesByTicker;
 }
+
+/** Una tenencia sin fecha de compra, como entrada del día en que se cargó: desde ahí cobra. Sin ese día, ninguna. */
+export const positionsAsTrades = (positions: readonly PortfolioPosition[]): PortfolioTrade[] =>
+  positions.flatMap((p) =>
+    p.asOfISO
+      ? [{ id: p.id, date: p.asOfISO, side: "BUY" as const, ticker: p.ticker, species: p.species, nominalVN: p.nominalVN, pricePer100: 0, feePct: 0, fxMepAtTrade: null }]
+      : []
+  );
 
 /** Nominales de un lote liquidados hasta la fecha de registro, con piso 0 en cada venta. */
 export function lotNominalsAtRecord(moves: readonly LotMove[], recordDate: string): number {

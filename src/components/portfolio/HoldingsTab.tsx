@@ -2,6 +2,8 @@
 
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ListOrdered, Pencil, Search, Trash2 } from "lucide-react";
+import { dayPctOf, isTotalKnown, missingArsByFx } from "@/engine/portfolio/book";
+import { SPECIES_NAME } from "@/engine/yieldDisplay";
 import { formatAxisCompact, formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { assetInfo } from "@/lib/portfolio/assetInfo";
 import { withoutKnownSplits } from "@/lib/portfolio/splitsStorage";
@@ -84,7 +86,6 @@ function Amount({ value, currency, showSign = false }: { value: number; currency
 
 /** Sin precio de mercado: ningún activo (ni bono ni ON) suma al total. */
 const isOutOfTotal = (h: BookHolding) => h.price === null;
-const missingArsByFx = (h: BookHolding) => h.currency === "USD" && h.missingLiveFx === true;
 
 function PriceCell({ h }: { h: BookHolding }) {
   if (h.holdingClass === "cash") return "—";
@@ -110,6 +111,8 @@ function PriceCell({ h }: { h: BookHolding }) {
       {h.priceSource !== "live" ? (
         <span className={`block whitespace-nowrap text-xs ${h.holdingClass === "fci" ? "text-[var(--ink-secondary)]" : "text-[var(--signal-warn)]"}`}>
           {h.priceDate ? `del ${formatDateAR(h.priceDate)}` : "sin fecha"}</span>
+      ) : h.priceEstimatedFrom ? (
+        <span className="block text-xs text-[var(--signal-warn)]">estimado con la especie {SPECIES_NAME[h.priceEstimatedFrom]}</span>
       ) : (
         h.priceUnit === 100 && <span className={SMALL}>cada 100 VN</span>
       )}
@@ -162,11 +165,13 @@ export function HoldingsTab({
   onRemovePosition,
   onImport,
   onAddAsset,
+  onMature,
 }: PortfolioTabProps & {
   onEditCost: (h: BookHolding) => void;
   onRemovePosition: (h: BookHolding) => void;
   onImport: () => void;
   onAddAsset: () => void;
+  onMature: (eventId: string) => void;
 }) {
   const [currency, setCurrency] = useState<Ccy>("ARS");
   const [filter, setFilter] = useState<Filter>("todas");
@@ -216,8 +221,9 @@ export function HoldingsTab({
   const totalCost = sum(measured, (h) => (currency === "ARS" ? h.costArs : h.costUsd));
   const moved = rows.filter((h) => (currency === "ARS" ? h.dayPnlArs : h.dayPnlUsd) !== null);
   const dayPnl = sum(moved, (h) => (currency === "ARS" ? h.dayPnlArs : h.dayPnlUsd));
-  const dayBase = sum(moved, inCurrency) - dayPnl;
+  const dayPct = dayPctOf(rows, currency);
   const outOfTotal = rows.filter(isOutOfTotal);
+  const isKnown = isTotalKnown(book);
   const missingTotalValue = rows.some((h) => (h.price !== null || h.missingLiveFx === true) && inCurrency(h) === null);
   const unknownSplits = history.panel ? withoutKnownSplits(rows, history.splits) : [];
   const withoutCost = rows.filter((h) => h.holdingClass !== "cash" && (currency === "ARS" ? h.costArs : h.costUsd) === null);
@@ -255,7 +261,7 @@ export function HoldingsTab({
       ),
       resultado: <ResultCell h={h} currency={currency} onEditCost={onEditCost} />,
       resultadoDia: <DayPnl h={h} currency={currency} />,
-      peso: isOutOfTotal(h) || missingArsByFx(h) || h.valueArs < 0 ? "—" : formatPct(h.weightPct, 1),
+      peso: !isKnown || isOutOfTotal(h) || missingArsByFx(h) || h.valueArs < 0 ? "—" : formatPct(h.weightPct, 1),
       tir: (
         <>
           {yieldText(h)}
@@ -269,7 +275,7 @@ export function HoldingsTab({
   const totals: Record<Exclude<SortKey, "activo">, ReactNode> = {
     cantidad: null,
     precio: null,
-    dia: moved.length > 0 && dayBase > 0 ? <span className={signClass(dayPnl, 0.5)}>{formatPct((dayPnl / dayBase) * 100, 2, true)}</span> : null,
+    dia: dayPct !== null ? <span className={signClass(dayPnl, 0.5)}>{formatPct(dayPct, 2, true)}</span> : null,
     valor: missingTotalValue ? <span className="whitespace-nowrap text-[var(--signal-warn)]">sin dato</span> : <Amount value={sum(rows, inCurrency)} currency={currency} />,
     resultado:
       measured.length === 0 ? (
@@ -281,7 +287,7 @@ export function HoldingsTab({
         </>
       ),
     resultadoDia: moved.length > 0 ? <Amount value={dayPnl} currency={currency} showSign /> : "sin dato",
-    peso: formatPct(sum(rows, (h) => h.weightPct), 1),
+    peso: isKnown ? formatPct(sum(rows, (h) => h.weightPct), 1) : "—",
     tir: null,
     duration: null,
   };
@@ -564,7 +570,7 @@ export function HoldingsTab({
           </HowItWorks>
         </div>
       </Card>
-      <CashPanel v2={v2} />
+      <CashPanel v2={v2} onMature={onMature} />
     </div>
   );
 }

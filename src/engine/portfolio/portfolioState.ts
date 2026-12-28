@@ -1,11 +1,13 @@
-import type { CashLine } from "@/engine/portfolio/book";
+import { isTotalKnown, type CashLine } from "@/engine/portfolio/book";
+import { resultGaps } from "@/engine/portfolio/cashResult";
 import { resolveActiveEvents } from "@/engine/portfolio/events";
 import type { PortfolioHealthInput } from "@/engine/portfolio/health";
 import type { ReturnPanel } from "@/engine/portfolio/returnPanel";
 import { feedOf, hasSplit } from "@/engine/portfolio/splits";
 import { evaluateUnifiedPortfolio } from "@/engine/portfolio/unifiedLedger";
-import { buildLotMoves, lotNominalsAtRecord } from "@/engine/tradeSettlement";
+import { buildLotMoves, lotNominalsAtRecord, positionsAsTrades } from "@/engine/tradeSettlement";
 import { subArgSessions } from "@/lib/calendarAR";
+import { formatDateAR } from "@/lib/format";
 import { holdingKeyOf, projectLegacy } from "@/lib/portfolio/eventAdapters";
 import type { FeedKey, PortfolioBook, PriceAdjustment } from "@/types/portfolio";
 import type {
@@ -84,7 +86,8 @@ export function deriveSystemEvents({ events, collected, adjustments, todayISO }:
   for (const ev of active) if ("instrument" in ev && ev.instrument) instruments.set(holdingKeyOf(ev.instrument), ev.instrument);
   const byTicker = new Map([...instruments.values()].flatMap((i) => (i.species ? [[`${i.underlyingId.split(":")[1]}|${i.species}`, i] as const] : [])));
   const accountOf = new Map(active.map((ev) => [ev.legacyId ?? ev.id, ev.accountId]));
-  const { trades } = projectLegacy(active);
+  const legacy = projectLegacy(active);
+  const trades = [...legacy.trades, ...positionsAsTrades(legacy.positions)];
   const movesOf = new Map(accounts.map((id) => [id, buildLotMoves(trades.filter((t) => accountOf.get(t.id) === id))]));
 
   collected.forEach((c, index) => {
@@ -160,23 +163,29 @@ const DUST = 0.005;
 
 /** Los saldos, las cauciones y los cobros pendientes como tenencias, sumando las cuentas. */
 export function cashLinesOf(cash: CashLedgerState): CashLine[] {
-  const total = <T,>(rows: readonly T[], currency: (r: T) => CashCurrency, amount: (r: T) => number) => {
-    const sums = new Map<CashCurrency, number>();
-    for (const r of rows) sums.set(currency(r), (sums.get(currency(r)) ?? 0) + amount(r));
-    return [...sums].filter(([, v]) => Math.abs(v) >= DUST);
+  // Lo que vuelve en fechas distintas va en renglones distintos: no está disponible a la vez.
+  const total = <T,>(rows: readonly T[], currency: (r: T) => CashCurrency, amount: (r: T) => number, date?: (r: T) => string) => {
+    const sums = new Map<string, { currency: CashCurrency; amount: number; availableISO?: string }>();
+    for (const r of rows) {
+      const availableISO = date?.(r);
+      const key = `${currency(r)}|${availableISO ?? ""}`;
+      sums.set(key, { currency: currency(r), amount: (sums.get(key)?.amount ?? 0) + amount(r), ...(availableISO ? { availableISO } : {}) });
+    }
+    return [...sums.values()].filter((s) => Math.abs(s.amount) >= DUST);
   };
-  const line = (kind: CashLine["kind"], prefix: string, name: (c: CashCurrency) => string) => ([currency, amount]: [CashCurrency, number]): CashLine => ({
-    key: `cash:${prefix}${cashSuffix(currency)}`,
-    kind,
-    symbol: name(currency),
-    name: name(currency),
-    currency,
-    amount,
-  });
+  const line =
+    (kind: CashLine["kind"], prefix: string, name: (c: CashCurrency) => string) =>
+    (s: { currency: CashCurrency; amount: number; availableISO?: string }): CashLine => ({
+      ...s,
+      key: `cash:${prefix}${cashSuffix(s.currency)}${s.availableISO ? `:${s.availableISO}` : ""}`,
+      kind,
+      symbol: name(s.currency),
+      name: `${name(s.currency)}${s.availableISO ? `, al ${formatDateAR(s.availableISO)}` : ""}`,
+    });
   return [
     ...total(cash.balances, (b) => b.currency, (b) => b.netTotal).map(line("balance", "", (c) => CASH_NAME[c])),
-    ...total(cash.openCauciones, (c) => c.currency, (c) => c.carryingValue).map(line("caucion", "caucion:", (c) => `Caución en ${cashName(c)}`)),
-    ...total(cash.receivables, (r) => r.currency, (r) => r.netAmount).map(line("receivable", "cobro:", (c) => `Por cobrar en ${cashName(c)}`)),
+    ...total(cash.openCauciones, (c) => c.currency, (c) => c.carryingValue, (c) => c.maturityDate).map(line("caucion", "caucion:", (c) => `Caución en ${cashName(c)}`)),
+    ...total(cash.receivables, (r) => r.currency, (r) => r.netAmount, (r) => r.paymentDate).map(line("receivable", "cobro:", (c) => `Por cobrar en ${cashName(c)}`)),
   ];
 }
 
@@ -232,8 +241,9 @@ export const withoutCash = (book: UnifiedBookState): UnifiedBookState => ({
 });
 
 /**
- * Valúa el libro v2 con los precios de la pantalla. La reconciliación compara dos cuentas independientes:
- * el patrimonio del libro de eventos contra el total del libro que se muestra.
+ * Valúa el libro v2 con los precios de la pantalla y hace dos controles: el patrimonio del libro de eventos
+ * contra el total que se muestra, y el resultado de cada activo contra la plata que movió. El segundo ve lo
+ * que falta en los dos libros a la vez, que el primero no puede ver.
  */
 export function valuePortfolio(unified: UnifiedBookState, book: PortfolioBook, panel: ReturnPanel | null): UnifiedValuationSnapshot {
   const snapshot = evaluateUnifiedPortfolio(unified, {
@@ -242,15 +252,13 @@ export function valuePortfolio(unified: UnifiedBookState, book: PortfolioBook, p
     pricesByInstrumentId: marketPrices(book, unified, panel),
     liveFx: { mep: book.fx.mep, ccl: book.fx.ccl },
   });
-  if (snapshot.nav === null) return snapshot;
-  const reconciliationDiff = Math.max(snapshot.quality.reconciliationDiff, Math.abs(snapshot.nav - book.totalArs));
-  return { ...snapshot, quality: { ...snapshot.quality, reconciliationDiff } };
+  const reconciliationDiff = snapshot.nav === null ? null : Math.abs(snapshot.nav - book.totalArs);
+  return { ...snapshot, quality: { ...snapshot.quality, reconciliationDiff, resultGaps: resultGaps(unified, book) } };
 }
 
-/** El total en pesos, o null si falta el dólar de un saldo o el precio de todos los activos: una parte sola engaña. */
+/** El total en pesos, o null si falta el dólar de un saldo o de un activo, o el precio de todos: una parte sola engaña. */
 export function knownTotalArs(snapshot: UnifiedValuationSnapshot, book: PortfolioBook): number | null {
-  const assets = book.holdings.filter((h) => h.holdingClass !== "cash");
-  return snapshot.nav === null || (assets.length > 0 && assets.every((h) => h.price === null)) ? null : book.totalArs;
+  return snapshot.nav === null || !isTotalKnown(book) ? null : book.totalArs;
 }
 
 export function healthInput(params: {

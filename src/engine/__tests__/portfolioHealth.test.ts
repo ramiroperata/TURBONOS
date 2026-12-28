@@ -14,6 +14,7 @@ const HEALTHY_QUALITY: DataQualityMeta = {
   negativeCashAccounts: [],
   excludedByReason: {},
   reconciliationDiff: 0,
+  resultGaps: [],
 };
 
 describe("evaluatePortfolioHealth (RFC Fase 1 §6)", () => {

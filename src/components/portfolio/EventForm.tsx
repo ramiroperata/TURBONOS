@@ -76,6 +76,7 @@ export function EventForm({
   todayISO,
   kind,
   onKind,
+  initialCaucionId = "",
 }: {
   v2: PortfolioV2Reading;
   catalog: BondCatalogItem[];
@@ -84,9 +85,12 @@ export function EventForm({
   todayISO: string;
   kind: EventKind;
   onKind: (kind: EventKind) => void;
+  /** La caución que se quiere registrar como vencida. */
+  initialCaucionId?: string;
 }) {
   const { store, state } = usePortfolio();
-  const [date, setDate] = useState(todayISO);
+  // Una caución que ya venció se registra con su fecha, no con la de hoy.
+  const [date, setDate] = useState(() => v2.unified.cash.openCauciones.find((c) => c.eventId === initialCaucionId && c.maturityDate <= todayISO)?.maturityDate ?? todayISO);
   const [accountChoice, setAccountChoice] = useState<string | null>(null);
   const [currency, setCurrency] = useState<CashCurrency>("ARS");
   const [toCurrency, setToCurrency] = useState<CashCurrency>("USD_MEP");
@@ -95,7 +99,7 @@ export function EventForm({
   const [description, setDescription] = useState("");
   const [toAccountId, setToAccountId] = useState("");
   const [heldId, setHeldId] = useState("");
-  const [caucionId, setCaucionId] = useState("");
+  const [caucionId, setCaucionId] = useState(initialCaucionId);
   const [newClass, setNewClass] = useState<"bond" | InstrumentClass>("bond");
   const [ticker, setTicker] = useState("AL30");
   const [species, setSpecies] = useState<CalculatorSpecies>("mep");
