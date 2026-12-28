@@ -659,7 +659,7 @@ export function OverviewTab({
         <CashflowCard book={book} onOpen={() => onOpenTab("cobros")} />
       </div>
 
-      <RadarCard book={book} history={history} catalog={catalog} todayISO={todayISO} />
+      <RadarCard book={book} catalog={catalog} todayISO={todayISO} />
 
       <LiquidityCard book={book} history={history} moneyMarketFunds={moneyMarketFunds} />
     </div>
