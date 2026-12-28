@@ -4,7 +4,7 @@
  */
 import { COMPANIES } from "@/data/credit/issuers";
 import historyData from "@/data/equity/equity_history.json";
-import usHistoryData from "@/data/equity/us_history.json";
+import { readEquityJson } from "./readEquityJson";
 import { buildFundamentals, sharesOutstandingM, type FundamentalBase } from "@/engine/equity/fundamentals";
 import { less, total, usEbitda } from "@/engine/equity/usAccounts";
 import type { UsHistoryFile, UsHistoryPoint } from "@/engine/equity/usFundamentals";
@@ -17,7 +17,7 @@ import type { CompanyPaper } from "./companyData";
 import { companyExtras, companyFilings, shareRatiosOf, type EquityHistoryFile } from "./fundamentals";
 
 const HISTORY = historyData as unknown as EquityHistoryFile;
-const US_HISTORY = usHistoryData as unknown as UsHistoryFile;
+const usHistoryData = () => readEquityJson<UsHistoryFile>("us_history.json");
 
 /** `GET /api/equity/valuation/GGAL`. */
 export interface ValuationHistory {
@@ -90,7 +90,8 @@ function splitBetween(cedear: string, { shares: before, sharesAsOfISO: from }: C
 }
 
 function usHistory(symbol: string, cedear: string): ValuationHistory | null {
-  const filed = US_HISTORY.companies[symbol];
+  const history = usHistoryData();
+  const filed = history.companies[symbol];
   if (!filed?.length) return null;
   let splits = 1;
   const reports = filed
@@ -110,7 +111,7 @@ function usHistory(symbol: string, cedear: string): ValuationHistory | null {
       };
     })
     .reverse();
-  return { symbol: cedear, base: "USD", reports, ipc: {}, baseSinceISO: null, source: US_HISTORY._metadata.source };
+  return { symbol: cedear, base: "USD", reports, ipc: {}, baseSinceISO: null, source: history._metadata.source };
 }
 
 /** null: el papel no tiene balances o no se sabe cuántas acciones tiene. */

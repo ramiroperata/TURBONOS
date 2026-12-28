@@ -8,7 +8,7 @@ import { cedearTotalReturnPanel, stockDividends, stockTotalReturnPanel } from "@
 import { benchmarkReturns, buildReturnPanel, type ReturnPanel } from "@/engine/portfolio/returnPanel";
 import { getLatestSessionISO } from "@/lib/calendarAR";
 import { newYorkSymbol, yahooSymbol } from "@/lib/equity/cedears";
-import { dividendsOf } from "@/lib/equity/companyData";
+import { dividendsOf } from "@/lib/equity/dividends";
 import { buildEquityHistory } from "@/lib/equity/historyFeed";
 import { perShareFactor } from "@/lib/equity/splits";
 import { HISTORY_MIN_DATE, parseFeedKey } from "@/lib/portfolio/historyPayload";
