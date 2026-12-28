@@ -314,8 +314,14 @@ export function buildDollarLinkedBenchmarkCurve(params: {
   return pts.sort((a, b) => a.days - b.days);
 }
 
+/** Más lejos que esto, un bono solo no sirve de vara: la tasa que falta entre los dos plazos aparecería como ventaja. */
+export const MAX_BENCHMARK_GAP_DAYS = 31;
+
+const isComparable = (point: SyntheticsCurveBenchmarkPoint, days: number) => Math.abs(point.days - days) <= MAX_BENCHMARK_GAP_DAYS;
+
 /**
- * Interpola linealmente una curva benchmark (TEA / TEM) al plazo `targetDays`.
+ * Interpola linealmente una curva benchmark (TEA / TEM) al plazo `targetDays`. Fuera de la curva usa el
+ * bono de la punta, si vence a `MAX_BENCHMARK_GAP_DAYS` o menos; si no, null.
  */
 export function interpolateCurveRate(
   curve: SyntheticsCurveBenchmarkPoint[],
@@ -352,6 +358,7 @@ export function interpolateCurveRate(
   }
 
   const edge = lower ?? upper!;
+  if (!isComparable(edge, targetDays)) return null;
   return {
     teaPct: edge.teaPct,
     temPct: edge.temPct,
@@ -464,7 +471,7 @@ export function computeSyntheticFixedOpportunities(params: {
       teaNetPct,
       temNetPct,
       tnaNetPct,
-      benchmarkLabel: bench ? bench.label : "Sin curva FIXED",
+      benchmarkLabel: bench ? bench.label : `Sin Lecap a ${MAX_BENCHMARK_GAP_DAYS} días o menos`,
       benchmarkTicker: bench?.refTicker ?? null,
       benchmarkTeaPct: bench?.teaPct ?? null,
       benchmarkTemPct: bench?.temPct ?? null,
@@ -557,7 +564,7 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
     const temNetPct = (Math.pow(ratioNet, DAYS_PER_MONTH / flow.days) - 1) * 100;
     const tnaNetPct = (ratioNet - 1) * (365 / flow.days) * 100;
 
-    const nearestDl =
+    const closestDl =
       dlBenchmark.length > 0
         ? dlBenchmark.reduce((best, cur) =>
             Math.abs(cur.days - flow.days) < Math.abs(best.days - flow.days)
@@ -565,6 +572,7 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
               : best
           )
         : null;
+    const nearestDl = closestDl && isComparable(closestDl, flow.days) ? closestDl : null;
 
     const spreadBps = nearestDl
       ? Math.round((teaNetPct - nearestDl.teaPct) * 100)
@@ -594,7 +602,7 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
       teaNetPct,
       temNetPct,
       tnaNetPct,
-      benchmarkLabel: nearestDl ? nearestDl.ticker : "Sin curva DL",
+      benchmarkLabel: nearestDl ? nearestDl.ticker : `Sin linked a ${MAX_BENCHMARK_GAP_DAYS} días o menos`,
       benchmarkTicker: nearestDl?.ticker ?? null,
       benchmarkTeaPct: nearestDl?.teaPct ?? null,
       benchmarkTemPct: nearestDl?.temPct ?? null,

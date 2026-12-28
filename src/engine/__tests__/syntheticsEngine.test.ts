@@ -196,6 +196,37 @@ describe("syntheticsEngine", () => {
     );
   });
 
+  it("no compara contra un bono que vence a más de 31 días", () => {
+    const curve = buildFuturesCurve({ futures: rofexFixture.futures, spot: SPOT, priceDateISO: PRICE_DATE })!;
+    const point = (ticker: string, days: number) => ({ ticker, days, maturityDate: "", teaPct: 30, temPct: 2.2, priceUnit: 100 });
+    const common = {
+      catalog: SAMPLE_CATALOG,
+      quotes: SAMPLE_QUOTES,
+      curve,
+      spotA3500: SPOT,
+      settlementDateISO: SETTLEMENT,
+      matchMode: "nearest",
+      priceBasis: "mid",
+      commissionBps: 0,
+    } as const;
+    const linked = (...fixedBenchmark: ReturnType<typeof point>[]) =>
+      computeSyntheticFixedOpportunities({ ...common, fixedBenchmark }).find((r) => r.bondTicker === "D31M7")!;
+    const letter = (...dlBenchmark: ReturnType<typeof point>[]) =>
+      computeSyntheticDollarLinkedOpportunities({ ...common, dlBenchmark }).find((r) => r.bondTicker === "T31Y7")!;
+
+    for (const [build, days] of [[linked, 100], [letter, 161]] as const) {
+      expect(build(point("X", days)).days).toBe(days);
+      for (const gap of [-31, 31]) expect(build(point("X", days + gap)).spreadBps, `${gap}`).not.toBeNull();
+      for (const gap of [-32, 32]) {
+        const row = build(point("X", days + gap));
+        expect([row.spreadBps, row.benchmarkTeaPct, row.benchmarkTicker], `${gap}`).toEqual([null, null, null]);
+        expect(row.benchmarkLabel).toContain("31 días o menos");
+      }
+    }
+    // Entre dos letras la tasa del plazo sale de la curva, aunque las dos estén lejos.
+    expect(linked(point("X", 50), point("Y", 160)).benchmarkLabel).toBe("X–Y");
+  });
+
   it("applies overrides preserving spreads and parses Excel/Matriz pasted curves", () => {
     const pasted = parsePastedRofexCurve(
       "DLR/ENE27\t1.670,50\nFEB27;1705,25\nMar 27  1745.00\n2027-04\t1780"

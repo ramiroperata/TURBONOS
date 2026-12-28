@@ -108,9 +108,9 @@ export function SyntheticsTradeDrawer({
               Benchmark
             </div>
             <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-[var(--ink-primary)]">
-              {formatPct(row.benchmarkTeaPct, 2)}
+              {row.benchmarkTeaPct === null ? "sin dato" : formatPct(row.benchmarkTeaPct, 2)}
             </div>
-            <div className="truncate font-mono text-[0.625rem] text-[var(--ink-muted)]">
+            <div className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
               {row.benchmarkLabel}
             </div>
           </div>
@@ -132,7 +132,7 @@ export function SyntheticsTradeDrawer({
             >
               {row.spreadBps !== null
                 ? `${row.spreadBps > 0 ? "+" : ""}${row.spreadBps} bps`
-                : "—"}
+                : "sin dato"}
             </div>
             <div className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
               Com. {commissionBps} bps

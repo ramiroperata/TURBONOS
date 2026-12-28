@@ -1065,7 +1065,7 @@ export function SyntheticsView({
 
                     <td className="px-2 py-3 text-right">
                       <div className="font-semibold text-[var(--ink-primary)]">
-                        {formatPct(r.benchmarkTeaPct, 2)}
+                        {r.benchmarkTeaPct === null ? "sin dato" : formatPct(r.benchmarkTeaPct, 2)}
                       </div>
                       <div className="text-[0.625rem] text-[var(--ink-muted)]">
                         {r.benchmarkLabel}
@@ -1088,7 +1088,7 @@ export function SyntheticsView({
                           {r.spreadBps} bps
                         </span>
                       ) : (
-                        <span className="text-[var(--ink-muted)]">—</span>
+                        <span className="text-[var(--ink-muted)]">sin dato</span>
                       )}
                     </td>
                   </tr>
