@@ -8,7 +8,7 @@ import { NBSP } from "@/lib/macro/formatMacro";
 import { CardNote, DataTable, Legend, MacroCard, MAIN_COLOR, REFERENCE_COLOR } from "../../macro/parts";
 import { HowItWorks } from "../../macro/TrendBlock";
 import { priceText } from "../EquityChart";
-import { amountUnit, moneyText, NO_DATA, timesText, type AmountUnit } from "./companyFormat";
+import { amountUnit, moneyText, NO_DATA, priceNote, timesText, type AmountUnit } from "./companyFormat";
 import { SourceLink } from "./companyParts";
 
 interface ValuationProps {
@@ -23,10 +23,7 @@ const unitOf = (s: CapitalStructure): AmountUnit =>
   amountUnit(s.base, s.ipcMonth, [s.marketCap, s.enterpriseValue, s.debt, s.multiples.pb.denominator, s.multiples.pe.denominator]);
 
 /** De cuándo son el precio y el balance: nunca es el mismo día. */
-function datesNote({ priceISO, closeISO, marketCap, priceCurrency }: CapitalStructure, unit: AmountUnit): string {
-  const price = marketCap !== null && priceCurrency === "USD" ? "Último precio de Nueva York" : priceISO ? `Precio del ${formatDateAR(priceISO)}` : marketCap === null ? "Sin precio de la acción" : "Precio sin fecha";
-  return `${price} y balance al ${formatDateAR(closeISO)}. En ${unit.label}.`;
-}
+const datesNote = (s: CapitalStructure, unit: AmountUnit): string => `${priceNote(s)} y balance al ${formatDateAR(s.closeISO)}. En ${unit.label}.`;
 
 /** Con el precio en pesos de hoy y el balance en otra moneda o de otro mes, hay que decir cómo se juntan. */
 const basisText = ({ base, priceCurrency }: CapitalStructure) =>

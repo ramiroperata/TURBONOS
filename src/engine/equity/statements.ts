@@ -6,6 +6,7 @@ import {
   type FlowFiling,
   type IssuerFiling,
 } from "@/engine/issuerCredit";
+import { freeCashFlowOf } from "./freeCashFlow";
 import type { EquityFiling, FundamentalBase } from "./fundamentals";
 import { STATEMENT_LINES, type LineKey, type LineSpec, type StatementLines, type StatementSection, type StatementTemplate } from "./statementLines";
 import type { UsFundamentalPoint } from "./usFundamentals";
@@ -112,6 +113,12 @@ function readLine(key: LineKey, f: CompanyFiling): number | null {
     case "investingCashFlow":
     case "financingCashFlow":
       return f[key] ?? null;
+    // Se leen a mano de algunos balances: donde falta uno, el período queda sin dato.
+    case "capex":
+    case "interestInFinancing":
+      return cost(f[key]);
+    case "freeCashFlow":
+      return freeCashFlowOf(f as Parameters<typeof freeCashFlowOf>[0]);
     case "dividendsPaid":
     case "shareRepurchases":
     case "preferredEquity":
@@ -185,8 +192,15 @@ export function buildStatements(
 const cost = (value: number | null | undefined) => (value == null ? null : value === 0 ? 0 : -value);
 const add = (a: number | null | undefined, b: number | null | undefined) => (a == null || b == null ? null : a + b);
 
-function usFlows(f: Partial<UsFundamentalPoint>): StatementPeriod["values"] {
+function usFlows(f: Partial<UsFundamentalPoint>, hasFreeCashFlow: boolean): StatementPeriod["values"] {
+  // Con normas de EE.UU. los intereses van siempre en el flujo operativo, y el renglón no está.
+  const interestInFinancing = f.interestInFinancing === undefined ? 0 : f.interestInFinancing;
   return {
+    ...(hasFreeCashFlow && {
+      capex: cost(f.capex),
+      interestInFinancing: cost(interestInFinancing),
+      freeCashFlow: freeCashFlowOf({ operatingCashFlow: f.operatingCashFlow, capex: f.capex, interestInFinancing }),
+    }),
     revenue: f.revenue ?? null,
     costOfSales: cost(f.costOfRevenue),
     grossProfit: f.grossProfit ?? null,
@@ -209,11 +223,11 @@ function usFlows(f: Partial<UsFundamentalPoint>): StatementPeriod["values"] {
 const IS_ANNUAL = /^(10-K|20-F|40-F|anual)$/;
 
 /** Los estados de una empresa con CEDEAR, con lo que guarda `us_financials.json` o `foreign_financials.json`. */
-export function buildUsStatements(points: readonly UsFundamentalPoint[]): Statements | null {
+export function buildUsStatements(points: readonly UsFundamentalPoint[], hasFreeCashFlow = true): Statements | null {
   if (!points.some((p) => p.quarter)) return null;
   const period = (p: UsFundamentalPoint, flows: Partial<UsFundamentalPoint>): StatementPeriod => {
     const values = {
-      ...usFlows(flows),
+      ...usFlows(flows, hasFreeCashFlow),
       cash: p.cash,
       investments: p.shortInvestments,
       currentAssets: p.currentAssets ?? null,

@@ -75,6 +75,8 @@ export const US_DEFAULT_CONCEPTS: UsConcepts = {
   financingCashFlow: only("NetCashProvidedByUsedInFinancingActivities"),
   dividendsPaid: only("PaymentsOfDividendsCommonStock", "PaymentsOfOrdinaryDividends", "PaymentsOfDividends"),
   shareRepurchases: only("PaymentsForRepurchaseOfCommonStock"),
+  capex: only("PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"),
+  stockCompensation: only("ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"),
   currentAssets: only("AssetsCurrent"),
   currentLiabilities: only("LiabilitiesCurrent"),
   debtLong: only("LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations", "LongTermLoansPayable", "LongTermNotesAndLoans", "LongTermNotesPayable"),
@@ -1055,3 +1057,68 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
   },
   ZM: { debt: "no-tiene", debtLong: "no-tiene", shortInvestments: only("AvailableForSaleSecuritiesDebtSecuritiesCurrent") },
 };
+
+const PLANT = ["PaymentsToAcquirePropertyPlantAndEquipment"];
+const INTANGIBLES = ["PaymentsToAcquireIntangibleAssets"];
+const OWN_SOFTWARE = ["PaymentsToDevelopSoftware"];
+const LEASED = ["PaymentsToAcquireEquipmentOnLease"];
+
+/**
+ * Lo que cada empresa pagó por bienes de uso e intangibles, sin compras de empresas ni de investigación en curso, cuando
+ * no alcanza con la regla general. Va aparte porque la mayoría lo informa en un solo renglón y estas lo abren.
+ * `undefined`: no lo publica, o el renglón no es la inversión del negocio.
+ */
+export const US_CAPEX: Readonly<Record<string, UsConcepts["capex"]>> = {
+  ADP: sum(["PaymentsToAcquireOtherPropertyPlantAndEquipment"], INTANGIBLES),
+  ASTS: sumWith(PLANT, INTANGIBLES),
+  BB: sumWith(PLANT, INTANGIBLES),
+  BIIB: sumWith(PLANT, INTANGIBLES),
+  // Las que tienen una financiera suman las máquinas que compran para alquilar: son parte del negocio.
+  CAT: sum(PLANT, LEASED),
+  DE: sum(PLANT, LEASED),
+  PCAR: sum(PLANT, LEASED),
+  CRWD: sumWith(PLANT, INTANGIBLES, OWN_SOFTWARE),
+  CVX: only("PaymentsToAcquireProductiveAssets"),
+  DAL: sum(["PaymentsForFlightEquipment"], ["PaymentsToAcquireOtherProductiveAssets"]),
+  DOW: only("PaymentsToAcquireMachineryAndEquipment"),
+  ETSY: sum(PLANT, OWN_SOFTWARE),
+  GLW: only("PaymentsForCapitalImprovements"),
+  HIMS: only("PaymentsToAcquireProductiveAssets"),
+  HL: only(...PLANT),
+  HOOD: sum(["PaymentsToAcquireOtherProductiveAssets"], OWN_SOFTWARE),
+  HUT: only("PaymentsToAcquireMachineryAndEquipment"),
+  IFF: sumWith(PLANT, INTANGIBLES),
+  IREN: sumWith(PLANT, INTANGIBLES),
+  LLY: only("PaymentsToAcquireOtherPropertyPlantAndEquipment"),
+  MA: sum(PLANT, ["PaymentsToAcquireSoftware"]),
+  MCD: only(...PLANT),
+  MRNA: sumWith(PLANT, INTANGIBLES),
+  MRVL: sumWith(PLANT, INTANGIBLES),
+  MUX: only("PaymentsToAcquireMiningAssets"),
+  NOW: sumWith(PLANT, INTANGIBLES),
+  NTRA: sumWith(PLANT, INTANGIBLES),
+  // Un fondo inmobiliario crece comprando propiedades: ese renglón no es lo que gasta para sostener el negocio.
+  O: undefined,
+  PLD: undefined,
+  WELL: undefined,
+  RBLX: sumWith(PLANT, INTANGIBLES),
+  RIOT: sum(PLANT, ["PaymentsToAcquireMachineryAndEquipment"]),
+  RTX: sumWith(PLANT, INTANGIBLES),
+  SLB: sumWith(PLANT, INTANGIBLES),
+  SNA: only("PaymentsForCapitalImprovements"),
+  SNOW: sumWith(PLANT, INTANGIBLES),
+  TMUS: sumWith(PLANT, INTANGIBLES),
+  TWLO: sum(["PaymentsToAcquireOtherProductiveAssets"], OWN_SOFTWARE),
+  UPST: sum(PLANT, ["PaymentsForSoftware"]),
+  VST: sumWith(PLANT, INTANGIBLES),
+  VZ: sumWith(["PaymentsToAcquireOtherProductiveAssets"], INTANGIBLES),
+  XRX: sum(PLANT, OWN_SOFTWARE),
+  ZM: sumWith(PLANT, INTANGIBLES),
+};
+
+/** Todas las reglas de una empresa. */
+export const usConceptsOf = (symbol: string): UsConcepts => ({
+  ...US_DEFAULT_CONCEPTS,
+  ...(symbol in US_CAPEX && { capex: US_CAPEX[symbol] }),
+  ...US_CONCEPTS[symbol],
+});

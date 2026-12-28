@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { US_COMPANIES } from "@/data/equity/us_companies";
-import { US_CONCEPTS } from "@/data/equity/us_concepts";
+import { US_CAPEX, US_CONCEPTS } from "@/data/equity/us_concepts";
 import data from "@/data/equity/us_financials.json";
 import { daysBetween } from "@/engine/calendar/dates";
 import readingsData from "@/data/equity/us_readings.json";
@@ -212,10 +212,14 @@ describe("sus balances", () => {
       YELP: ["costOfRevenue", "grossProfit", "interestCost", "dividendsPaid"],
       ZM: ["interestCost", "dividendsPaid"],
     };
+    // La inversión de estas viene repartida en renglones propios (compra de aviones, de inmuebles, de autos para alquilar) o no se publica: no tienen flujo libre en la ficha, y se aclara por qué.
+    const NO_CAPEX = ["ABNB", "AIG", "BAC", "BMNR", "CAR", "COIN", "IBKR", "JPM", "MS", "O", "PLD", "TRV", "USB", "WELL", "WFC"];
+    // Pagan en acciones, pero el monto está solo en una nota del balance anual, o en ningún lado.
+    const NO_STOCK_COMPENSATION = ["AAL", "AIG", "BNY", "BRK.B", "CEG", "COP", "CVX", "DAL", "DOW", "GE", "GEV", "GM", "HAL", "HWM", "MELI", "MO", "MUX", "NEE", "NEM", "OXY", "PM", "PSX", "SCCO", "T", "UAL", "USB", "VZ", "WFC", "WMT", "XOM"];
     for (const { company, points } of each) {
       const gaps = Object.entries(points.at(-1)!).flatMap(([key, value]) => (value === null ? [key] : []));
       const isFinancial = company.model === "banco" || company.model === "aseguradora";
-      const allowed = [...(isFinancial ? FINANCIAL : ["interestExpense", ...(company.note?.match(/no publica resultado operativo/i) ? ["operatingIncome"] : [])]), ...(NOT_IN_STATEMENTS[company.symbol] ?? [])];
+      const allowed = [...(isFinancial ? FINANCIAL : ["interestExpense", ...(company.note?.match(/no publica resultado operativo/i) ? ["operatingIncome"] : [])]), ...(NOT_IN_STATEMENTS[company.symbol] ?? []), ...(NO_CAPEX.includes(company.symbol) ? ["capex"] : []), ...(NO_STOCK_COMPENSATION.includes(company.symbol) ? ["stockCompensation"] : [])];
       expect([company.symbol, gaps.filter((g) => !allowed.includes(g))]).toEqual([company.symbol, []]);
     }
   });
@@ -273,7 +277,7 @@ describe("lo que se lee a mano de cada presentación", () => {
     const symbols = new Set(US_COMPANIES.map((c) => c.symbol));
     for (const r of readings) {
       const at = `${r.symbol} ${r.fromISO}`;
-      expect([at, symbols.has(r.symbol), r.fromISO <= r.toISO, r.url.startsWith("https://"), (r.shares ?? r.preferredEquity ?? 0) > 0]).toEqual([at, true, true, true, true]);
+      expect([at, symbols.has(r.symbol), r.fromISO <= r.toISO, r.url.startsWith("https://"), (r.shares ?? r.preferredEquity ?? r.capex ?? 0) > 0]).toEqual([at, true, true, true, true]);
       if (r.sharesAsOfISO) expect([at, r.sharesAsOfISO > r.toISO]).toEqual([at, true]);
     }
   });
@@ -281,14 +285,18 @@ describe("lo que se lee a mano de cada presentación", () => {
   it("no hay dos lecturas del mismo dato para un cierre", () => {
     readings.forEach((a, i) =>
       readings.slice(i + 1).forEach((b) => {
-        const isSame = a.symbol === b.symbol && (a.shares === undefined) === (b.shares === undefined);
+        const isSame = a.symbol === b.symbol && (["shares", "preferredEquity", "capex"] as const).some((k) => a[k] !== undefined && b[k] !== undefined);
         expect([a.symbol, a.fromISO, b.fromISO, isSame && a.fromISO <= b.toISO && b.fromISO <= a.toISO]).toEqual([a.symbol, a.fromISO, b.fromISO, false]);
       })
     );
   });
 
+  it("cada regla propia de inversión es de una empresa cargada", () => {
+    expect(Object.keys(US_CAPEX).filter((s) => !US_COMPANIES.some((c) => c.symbol === s))).toEqual([]);
+  });
+
   it("un cierre nuevo queda sin el dato hasta que se lea", () => {
-    expect(readingAt(readings, "V", "2026-09-30")).toEqual({ shares: 1867, sharesAsOfISO: undefined, preferredEquity: undefined });
+    expect(readingAt(readings, "V", "2026-09-30")).toEqual({ shares: 1867, sharesAsOfISO: undefined, preferredEquity: undefined, capex: undefined });
     expect(readingAt(readings, "V", "2026-12-31").shares).toBeUndefined();
     expect(last("BAC").preferredEquity).toBe(24996);
     // 480.476 clase A por 1.500, más 1.403.805.594 clase B.

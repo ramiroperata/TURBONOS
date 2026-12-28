@@ -8,6 +8,7 @@ import foreignData from "@/data/equity/foreign_financials.json";
 import { US_COMPANIES } from "@/data/equity/us_companies";
 import dividendsData from "@/data/equity/dividends.json";
 import usData from "@/data/equity/us_financials.json";
+import { hasFreeCashFlow } from "@/engine/equity/freeCashFlow";
 import type { Fundamentals } from "@/engine/equity/fundamentals";
 import { buildUsStatements, type Statements } from "@/engine/equity/statements";
 import { buildUsAccounts, type UsAccounts } from "@/engine/equity/usAccounts";
@@ -87,7 +88,7 @@ export interface CompanyStatements {
 export function companyStatementsOf({ list, symbol }: CompanyPaper): CompanyStatements | null {
   const us = usCompanyOf(list, symbol);
   const filed = filedOf({ list, symbol });
-  const statements = us ? buildUsStatements(filed.companies[us.symbol] ?? []) : list === "stocks" ? statementsOf(symbol) : null;
+  const statements = us ? buildUsStatements(filed.companies[us.symbol] ?? [], hasFreeCashFlow(us.model) && !us.noFreeCashFlow) : list === "stocks" ? statementsOf(symbol) : null;
   return statements && { symbol, statements, source: us ? filed._metadata.source : EQUITY_FINANCIALS_METADATA.source };
 }
 

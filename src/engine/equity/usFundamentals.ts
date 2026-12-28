@@ -144,7 +144,7 @@ export type UsBalance = (typeof US_BALANCES)[number];
  * Lo que solo usan los estados y los controles contables. Van aparte porque no entran en los múltiplos: si una empresa
  * no los publica, su valuación no cambia.
  */
-export const US_DETAIL_FLOWS = ["costOfRevenue", "grossProfit", "incomeTax", "interestCost", "investingCashFlow", "financingCashFlow", "dividendsPaid", "shareRepurchases"] as const;
+export const US_DETAIL_FLOWS = ["costOfRevenue", "grossProfit", "incomeTax", "interestCost", "investingCashFlow", "financingCashFlow", "dividendsPaid", "shareRepurchases", "capex", "stockCompensation"] as const;
 export type UsDetailFlow = (typeof US_DETAIL_FLOWS)[number];
 export const US_DETAIL_BALANCES = ["currentAssets", "currentLiabilities", "debtLong"] as const;
 export type UsDetailBalance = (typeof US_DETAIL_BALANCES)[number];
@@ -186,8 +186,10 @@ export interface UsFundamentalPoint extends Record<UsFlow | UsBalance, number | 
   /** El promedio del trimestre va cuando la tapa no trae el total: es de unas semanas antes. `balance`: las del cierre. */
   sharesBasis: "tapa" | "promedio" | "balance" | null;
   issues?: Partial<Record<UsFlow, FundamentalIssue>>;
+  /** Intereses pagados que van en financiación. Solo en empresas de otros países: con normas de EE.UU. van siempre en el flujo operativo. */
+  interestInFinancing?: number | null;
   /** El trimestre solo, sin acumular. */
-  quarter?: Partial<Record<AnyFlow, number | null>>;
+  quarter?: Partial<Record<AnyFlow | "interestInFinancing", number | null>>;
 }
 
 /** `src/data/equity/us_financials.json`. Lo escribe `npm run us:update`. */
@@ -210,6 +212,8 @@ export interface UsReading {
   sharesAsOfISO?: string;
   /** Acciones preferidas, en millones de dólares. */
   preferredEquity?: number;
+  /** Inversión de 12 meses en bienes de uso e intangibles, en millones de dólares, si la empresa la publica con una etiqueta propia. */
+  capex?: number;
   /** De dónde sale la cuenta, si no es una suma. */
   note?: string;
   url: string;
@@ -222,10 +226,15 @@ export interface UsReadingsFile {
 }
 
 /** Lo leído de un cierre. */
-export function readingAt(readings: readonly UsReading[], symbol: string, closeISO: string): Pick<UsReading, "shares" | "sharesAsOfISO" | "preferredEquity"> {
+export function readingAt(readings: readonly UsReading[], symbol: string, closeISO: string): Pick<UsReading, "shares" | "sharesAsOfISO" | "preferredEquity" | "capex"> {
   const inside = readings.filter((r) => r.symbol === symbol && r.fromISO <= closeISO && closeISO <= r.toISO);
   const count = inside.find((r) => r.shares !== undefined);
-  return { shares: count?.shares, sharesAsOfISO: count?.sharesAsOfISO, preferredEquity: inside.find((r) => r.preferredEquity !== undefined)?.preferredEquity };
+  return {
+    shares: count?.shares,
+    sharesAsOfISO: count?.sharesAsOfISO,
+    preferredEquity: inside.find((r) => r.preferredEquity !== undefined)?.preferredEquity,
+    capex: inside.find((r) => r.capex !== undefined)?.capex,
+  };
 }
 
 /** Alguna tapa trae las acciones multiplicadas por mil. Ninguna empresa de EE.UU. pasa de 100.000 millones. */

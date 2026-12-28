@@ -61,6 +61,8 @@ const DEBT_TAGS = [
   "Borrowings-CurrentLeaseLiabilities-NoncurrentLeaseLiabilities",
 ];
 
+const INTEREST_IN_FINANCING = "InterestPaidClassifiedAsFinancingActivities";
+
 /** De dónde sale cada renglón y contra qué se controla. */
 export const FOREIGN_LINES = {
   assets: { kind: "balance", ways: ways(["TotalAssets"], "Assets") },
@@ -124,6 +126,34 @@ export const FOREIGN_LINES = {
   operatingCashFlow: { kind: "flow", ways: ways(["OperatingCashFlow"], "CashFlowsFromUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivities") },
   investingCashFlow: { kind: "flow", ways: ways(["InvestingCashFlow"], "CashFlowsFromUsedInInvestingActivities", "NetCashProvidedByUsedInInvestingActivities") },
   financingCashFlow: { kind: "flow", ways: ways(["FinancingCashFlow"], "CashFlowsFromUsedInFinancingActivities", "NetCashProvidedByUsedInFinancingActivities") },
+  // Si el balance abre los intangibles, tienen que estar: con los bienes de uso solos, falta una parte.
+  capex: {
+    kind: "flow",
+    isStrict: true,
+    ways: [
+      {
+        value: "-CapitalExpenditure",
+        official: [
+          "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities+PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities",
+          "PaymentsToAcquirePropertyPlantAndEquipment+PaymentsToAcquireIntangibleAssets",
+          "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities+PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities+PurchaseOfBiologicalAssets",
+          "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities+PurchaseOfExplorationAndEvaluationAssets",
+        ],
+      },
+      {
+        value: "-CapitalExpenditure",
+        official: [
+          "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets",
+          "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+          "PaymentsToAcquirePropertyPlantAndEquipment",
+          "PaymentsToAcquireProductiveAssets",
+          "PurchaseOfOtherLongtermAssetsClassifiedAsInvestingActivities",
+        ],
+      },
+    ],
+  },
+  interestInFinancing: { kind: "flow", ways: ways(["-InterestPaidCFF"], INTEREST_IN_FINANCING) },
+  stockCompensation: { kind: "flow", ways: ways(["StockBasedCompensation"], "AdjustmentsForSharebasedPayments", "ShareBasedCompensation") },
   cash: { kind: "balance", ways: ways(["CashAndCashEquivalents"], "CashAndCashEquivalents", "CashAndCashEquivalentsAtCarryingValue") },
   shortInvestments: {
     kind: "balance",
@@ -206,6 +236,12 @@ function checkLine({ ways: options, isStrict }: LineSpec, yahoo: YahooAccounts, 
     if (hasOfficial) return null;
   }
   return null;
+}
+
+/** Ni Yahoo ni el balance traen intereses entre los flujos de financiación: el flujo operativo ya los resta. */
+export function hasNoFinancingInterest({ annual, quarterly, trailing }: YahooAccounts, read: ReadOfficial): boolean {
+  const inYahoo = [annual, quarterly, trailing].some(({ InterestPaidCFF = {} }) => Object.values(InterestPaidCFF).some((v) => v !== 0));
+  return !inYahoo && !Object.keys(annual.TotalAssets ?? {}).some((closeISO) => read(INTEREST_IN_FINANCING, closeISO).some((v) => v !== 0));
 }
 
 /** Los renglones que coinciden con el balance anual. Mira los dos últimos ejercicios. */
@@ -303,6 +339,8 @@ export interface ForeignTerms {
   hybrids?: ByClose;
   /** Ejercicios con una cantidad de acciones que no es la del balance: quedan sin el dato. */
   wrongShares?: readonly string[];
+  /** El flujo operativo ya resta todos los intereses pagados. */
+  noFinancingInterest?: boolean;
 }
 
 const toMillions = (value: number | null) => (value === null ? null : Math.round(value / 1e5) / 10);
@@ -317,7 +355,7 @@ export function buildForeignPoints(
   checked: Partial<Record<ForeignLine, CheckedLine>>,
   /** null: la empresa lleva sus cuentas en dólares. */
   rates: Rates | null,
-  { sharesPerPaper, hybrids, wrongShares = [] }: ForeignTerms,
+  { sharesPerPaper, hybrids, wrongShares = [], noFinancingInterest = false }: ForeignTerms,
   sourceOf: (closeISO: string, isAnnual: boolean) => Pick<UsFundamentalPoint, "form" | "filedISO" | "url">
 ): UsFundamentalPoint[] {
   const annualCloses = new Set(Object.keys(yahoo.annual.TotalAssets ?? {}));
@@ -364,6 +402,9 @@ export function buildForeignPoints(
         financingCashFlow: read("financingCashFlow"),
         dividendsPaid: null,
         shareRepurchases: null,
+        capex: read("capex"),
+        interestInFinancing: noFinancingInterest ? 0 : read("interestInFinancing"),
+        stockCompensation: read("stockCompensation"),
       };
     };
     const count = sharesAt(yahoo, closeISO, wrongShares);

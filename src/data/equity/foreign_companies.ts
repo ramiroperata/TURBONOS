@@ -1,4 +1,4 @@
-import type { UsCompany } from "./us_companies";
+import { CAPTIVE_FINANCE, type UsCompany } from "./us_companies";
 
 /**
  * Una empresa de afuera de EE.UU. con CEDEAR. A la SEC le presenta un balance por año (20-F o 40-F): los trimestres salen
@@ -61,7 +61,7 @@ export const FOREIGN_COMPANIES: readonly ForeignCompany[] = [
   { cedear: "GPRK", symbol: "GPRK", name: "GeoPark", cik: 1464591, model: "no_financiera", sharesPerPaper: 1 },
   { cedear: "GSK", symbol: "GSK", name: "GSK", cik: 1131399, model: "no_financiera", sharesPerPaper: 2 },
   { cedear: "HDB", symbol: "HDB", name: "HDFC Bank", cik: 1144967, model: "banco", sharesPerPaper: 3 },
-  { cedear: "HMC", symbol: "HMC", name: "Honda", cik: 715153, model: "no_financiera", sharesPerPaper: 3 },
+  { cedear: "HMC", symbol: "HMC", name: "Honda", cik: 715153, model: "no_financiera", sharesPerPaper: 3, noFreeCashFlow: CAPTIVE_FINANCE },
   { cedear: "HSBC", symbol: "HSBC", name: "HSBC", cik: 1089113, model: "banco", sharesPerPaper: 5, hybridsIn: "OtherEquityInterest" },
   { cedear: "INFY", symbol: "INFY", name: "Infosys", cik: 1067491, model: "no_financiera", sharesPerPaper: 1 },
   { cedear: "ITUB", symbol: "ITUB", name: "Itaú Unibanco", cik: 1132597, model: "banco", sharesPerPaper: 1, allClasses: true },
@@ -101,13 +101,13 @@ export const FOREIGN_COMPANIES: readonly ForeignCompany[] = [
   { cedear: "SID", symbol: "SID", name: "CSN (Companhia Siderúrgica Nacional)", cik: 1049659, model: "no_financiera", sharesPerPaper: 1, allClasses: true },
   { cedear: "SONY", symbol: "SONY", name: "Sony", cik: 313838, model: "no_financiera", sharesPerPaper: 1 },
   { cedear: "SPOT", symbol: "SPOT", name: "Spotify", cik: 1639920, model: "no_financiera", sharesPerPaper: 1 },
-  { cedear: "STLA", symbol: "STLA", name: "Stellantis", cik: 1605484, model: "no_financiera", sharesPerPaper: 1 },
+  { cedear: "STLA", symbol: "STLA", name: "Stellantis", cik: 1605484, model: "no_financiera", sharesPerPaper: 1, noFreeCashFlow: CAPTIVE_FINANCE },
   { cedear: "STNE", symbol: "STNE", name: "StoneCo", cik: 1745431, model: "no_financiera", sharesPerPaper: 1, allClasses: true },
   { cedear: "SUZ", symbol: "SUZ", name: "Suzano", cik: 909327, model: "no_financiera", sharesPerPaper: 1, allClasses: true },
   { cedear: "TCOM", symbol: "TCOM", name: "Trip.com", cik: 1269238, model: "no_financiera", sharesPerPaper: 1 },
   { cedear: "TEN", symbol: "TS", name: "Tenaris", cik: 1190723, model: "no_financiera", sharesPerPaper: 2 },
   { cedear: "TIMB", symbol: "TIMB", name: "TIM Brasil", cik: 1826168, model: "no_financiera", sharesPerPaper: 5, allClasses: true },
-  { cedear: "TM", symbol: "TM", name: "Toyota", cik: 1094517, model: "no_financiera", sharesPerPaper: 10 },
+  { cedear: "TM", symbol: "TM", name: "Toyota", cik: 1094517, model: "no_financiera", sharesPerPaper: 10, noFreeCashFlow: CAPTIVE_FINANCE },
   { cedear: "TSM", symbol: "TSM", name: "TSMC", cik: 1046179, model: "no_financiera", sharesPerPaper: 5 },
   { cedear: "TTE", symbol: "TTE", name: "TotalEnergies", cik: 879764, model: "no_financiera", sharesPerPaper: 1, note: PERPETUAL },
   { cedear: "TXR", symbol: "TX", name: "Ternium", cik: 1342874, model: "no_financiera", sharesPerPaper: 10 },

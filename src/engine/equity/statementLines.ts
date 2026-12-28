@@ -85,7 +85,10 @@ type OtherLine =
   | "financingCashFlow"
   | "dividendsPaid"
   | "shareRepurchases"
-  | "preferredEquity";
+  | "preferredEquity"
+  | "capex"
+  | "interestInFinancing"
+  | "freeCashFlow";
 export type LineKey = keyof StatementLines | OtherLine;
 
 export interface LineSpec {
@@ -100,6 +103,12 @@ const total = (key: LineKey, label: string): LineSpec => ({ key, label, isTotal:
 
 const EQUITY_LINES = [line("equityOwners", "De los accionistas"), line("minorityInterest", "De terceros en controladas"), total("equity", "Patrimonio")];
 const CASH_FLOW = [line("operatingCashFlow", "Operaciones"), line("investingCashFlow", "Inversión"), line("financingCashFlow", "Financiación")];
+/** Lo que invierte ya está adentro del flujo de inversión: acá va aparte, para restarlo del operativo. */
+const FREE_CASH_FLOW = [
+  line("capex", "Compra de bienes de uso e intangibles"),
+  line("interestInFinancing", "Intereses pagados que van en financiación"),
+  total("freeCashFlow", "Flujo de caja libre"),
+];
 
 export const STATEMENT_LINES: Readonly<Record<StatementTemplate, Readonly<Record<StatementSection, readonly LineSpec[]>>>> = {
   empresa: {
@@ -146,7 +155,7 @@ export const STATEMENT_LINES: Readonly<Record<StatementTemplate, Readonly<Record
       total("liabilities", "Pasivo"),
       ...EQUITY_LINES,
     ],
-    flujo: CASH_FLOW,
+    flujo: [...CASH_FLOW, ...FREE_CASH_FLOW],
   },
   banco: {
     resultados: [
@@ -211,6 +220,6 @@ export const STATEMENT_LINES: Readonly<Record<StatementTemplate, Readonly<Record
       line("equityOwners", "Patrimonio de los accionistas"),
       line("minorityInterest", "De terceros en controladas"),
     ],
-    flujo: [...CASH_FLOW, line("dividendsPaid", "Dividendos pagados"), line("shareRepurchases", "Recompra de acciones")],
+    flujo: [...CASH_FLOW, line("dividendsPaid", "Dividendos pagados"), line("shareRepurchases", "Recompra de acciones"), ...FREE_CASH_FLOW],
   },
 };

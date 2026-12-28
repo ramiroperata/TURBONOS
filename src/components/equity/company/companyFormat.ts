@@ -1,6 +1,7 @@
 import { addDays } from "@/engine/calendar/dates";
+import type { CapitalStructure } from "@/engine/equity/capitalStructure";
 import type { FundamentalBase } from "@/engine/equity/fundamentals";
-import { formatMonthLabel, formatNumberAR } from "@/lib/format";
+import { formatDateAR, formatMonthLabel, formatNumberAR } from "@/lib/format";
 import { formatMacroValue, formatMonthName } from "@/lib/macro/formatMacro";
 
 export const NO_DATA = "sin dato";
@@ -43,3 +44,7 @@ export function amountUnit(base: FundamentalBase, ipcMonth: string | null, value
     scale,
   };
 }
+
+/** De cuándo es el precio con que se midió el valor de mercado. */
+export const priceNote = ({ priceISO, marketCap, priceCurrency }: Pick<CapitalStructure, "priceISO" | "marketCap" | "priceCurrency">): string =>
+  marketCap !== null && priceCurrency === "USD" ? "Último precio de Nueva York" : priceISO ? `Precio del ${formatDateAR(priceISO)}` : marketCap === null ? "Sin precio de la acción" : "Precio sin fecha";

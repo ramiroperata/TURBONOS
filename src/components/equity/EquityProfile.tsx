@@ -13,6 +13,7 @@ import { NextEventLines } from "./company/BalanceChangesCard";
 import { BankCard } from "./company/BankCard";
 import { NO_DATA, timesText } from "./company/companyFormat";
 import { PairedFigures } from "./company/companyParts";
+import { FreeCashFlowCard, RoicCard } from "./company/CashFlowCards";
 import { DebtCard } from "./company/DebtCard";
 import { InsidersCard } from "./company/InsidersCard";
 import { NewsCard } from "./company/NewsCard";
@@ -107,19 +108,21 @@ function ValuationTab({ paper, onOpenPaper }: { paper: Paper; onOpenPaper: (symb
 
 function ResultsTab({ paper }: { paper: Paper }) {
   const { symbol, list, view } = paper;
-  const { accounts, company, model, shares } = view;
+  const { accounts, company, model, shares, structure } = view;
   const foreign = company.data?.us?.foreign;
   return (
     <>
       {!company.data && <BalancesPending paper={paper} />}
       {accounts && <ResultsCard data={accounts} model={model} isConverted={foreign != null && foreign.currency !== "USD"} className={WIDE} />}
       <StatementsCard key={symbol} list={list} symbol={symbol} className={WIDE} />
+      {accounts && <FreeCashFlowCard data={accounts} model={model} structure={structure} className={WIDE} />}
       {accounts && model !== "banco" && (
         <>
           <DuPontCard data={accounts} className={model === "mercado" || model === "aseguradora" ? WIDE : ""} />
           <AccountingChecksCard data={accounts} model={model} shares={shares} className="@4xl:col-span-2" />
         </>
       )}
+      {accounts && <RoicCard data={accounts} model={model} className={WIDE} />}
       {accounts && <BankOperationsCard data={accounts} className={WIDE} />}
       {company.data?.bank && <BankCard bank={company.data.bank} className={WIDE} />}
     </>

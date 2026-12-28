@@ -11,7 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { FOREIGN_COMPANIES, type ForeignCompany } from "@/data/equity/foreign_companies";
-import { buildForeignPoints, checkLines, checkShares, FOREIGN_LINES, REQUIRED_LINES, type ByClose, type ForeignCheck, type ForeignFinancialsFile, type ForeignLine, type Rates } from "@/engine/equity/foreignFundamentals";
+import { buildForeignPoints, checkLines, checkShares, FOREIGN_LINES, hasNoFinancingInterest, REQUIRED_LINES, type ByClose, type ForeignCheck, type ForeignFinancialsFile, type ForeignLine, type Rates } from "@/engine/equity/foreignFundamentals";
 import type { UsFundamentalPoint } from "@/engine/equity/usFundamentals";
 import { annualFilings, joinYahooAccounts, officialReader, parseYahooAccounts, parseYahooRates, yahooAccountsUrl, yahooPageUrl, yahooRatesUrl, YAHOO_PERIODS, type ForeignReadingsFile } from "@/lib/equity/foreignFacts";
 import { companyFactsUrl, submissionsUrl } from "@/lib/equity/secFacts";
@@ -84,7 +84,7 @@ async function readCompany(company: ForeignCompany, cache: string | undefined): 
   const closes = Object.keys(yahoo.annual.TotalAssets);
   const hybrids: ByClose | undefined = !hybridsIn ? undefined : Object.fromEntries(closes.flatMap((d) => official(hybridsIn, d).slice(-1).map((v) => [d, v])));
   const everyDay = yahoo.currency === "USD" ? null : await ratesOf(yahoo.currency, cache);
-  const points = buildForeignPoints(yahoo, checked, everyDay, { sharesPerPaper: company.sharesPerPaper, hybrids, wrongShares: shares.wrongCloses }, (closeISO, isAnnual) => {
+  const points = buildForeignPoints(yahoo, checked, everyDay, { sharesPerPaper: company.sharesPerPaper, hybrids, wrongShares: shares.wrongCloses, noFinancingInterest: hasNoFinancingInterest(yahoo, official) }, (closeISO, isAnnual) => {
     const filing = isAnnual ? filings.get(closeISO) : undefined;
     return filing ?? { form: isAnnual ? "anual" : "trimestre", filedISO: "", url: yahooPageUrl(yahooSymbol) };
   });
@@ -98,7 +98,7 @@ async function readCompany(company: ForeignCompany, cache: string | undefined): 
   return {
     check: { currency: yahoo.currency, closeISO, form: source.form, url: source.url, isSharesChecked: shares.isChecked || cover !== undefined },
     points,
-    missing: (Object.keys(FOREIGN_LINES) as ForeignLine[]).filter((key) => !checked[key] && key !== "commonIncome"),
+    missing: (Object.keys(FOREIGN_LINES) as ForeignLine[]).filter((key) => !checked[key] && key !== "commonIncome" && (key !== "interestInFinancing" || points.at(-1)!.interestInFinancing === null)),
   };
 }
 
