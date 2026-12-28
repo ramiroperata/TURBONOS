@@ -81,6 +81,8 @@ export interface MarketCacheEntry {
   adjustments: PriceAdjustment[];
   lastTrade: LastTrade | null;
   normalTurnover: NormalTurnover | null;
+  /** Si todas las fuentes contestaron. Sin este dato, lo guardó una versión que no lo sabía. */
+  isComplete?: boolean;
 }
 
 export interface MacroSpineCacheEntry {
@@ -91,6 +93,7 @@ export interface MacroSpineCacheEntry {
   fx: PortfolioHistoryResponse["fx"];
   cer: Array<number | null>;
   rates: PortfolioHistoryResponse["rates"];
+  isComplete?: boolean;
 }
 
 export interface OutboxEntry {

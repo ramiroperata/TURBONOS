@@ -585,9 +585,20 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
           if (ev.quantityDelta < 0) coverFromOtherAccounts(lot, -ev.quantityDelta, ev);
           const before = lot.quantity;
           lot.quantity = Math.max(0, lot.quantity + ev.quantityDelta);
-          // El ajuste cambia la cantidad y no el costo, como en el promedio.
-          if (before > EPS) scaleTranches(lot.tranches, { quantity: lot.quantity / before });
-          else if (lot.quantity > EPS) lot.tranches.push({ date: null, quantity: lot.quantity, costNative: null, costArs: null, costUsdMep: null });
+          // El ajuste mantiene el costo por unidad, el promedio y el de cada compra: corregir una carga no crea un resultado.
+          if (before > EPS) {
+            const factor = lot.quantity / before;
+            scaleTranches(lot.tranches, { quantity: factor, cost: factor });
+            lot.openCostNative = scaleOrNull(lot.openCostNative, factor);
+            lot.openCostArs = scaleOrNull(lot.openCostArs, factor);
+            lot.openCostUsdMep = scaleOrNull(lot.openCostUsdMep, factor);
+            lot.openCostUsdCcl = scaleOrNull(lot.openCostUsdCcl, factor);
+          } else if (lot.quantity > EPS) {
+            lot.openCostNative = lot.openCostArs = lot.openCostUsdMep = lot.openCostUsdCcl = null;
+            lot.hasMissingCost = true;
+            missingCostIds.add(ev.instrument.instrumentId);
+            lot.tranches.push({ date: null, quantity: lot.quantity, costNative: null, costArs: null, costUsdMep: null });
+          }
           if (lot.quantity <= EPS) {
             resetClosedLotCosts(lot);
           } else {
@@ -787,8 +798,6 @@ export function evaluateUnifiedPortfolio(
   }
 
   const nav = navFxMissing ? null : positionsTotal + cashTotal + caucionesTotal + receivablesTotal;
-  const reconciliationDiff =
-    nav !== null ? Math.abs(nav - (positionsTotal + cashTotal + caucionesTotal + receivablesTotal)) : 0;
 
   const positions: EvaluatedPosition[] = evaluatedRaw.map((p) => ({
     ...p,
@@ -798,12 +807,17 @@ export function evaluateUnifiedPortfolio(
         : null,
   }));
 
-  let coveragePct = 0;
+  // Lo que no tiene precio pesa por lo que costó: sin eso, una cartera con un activo sin precio daría 100%.
+  const unvalued = evaluatedRaw.filter((p) => p.marketValue.value === null);
+  const unvaluedCost = unvalued.reduce((s, p) => s + (p.costBasis ?? 0), 0);
+  const isMeasurable = nav !== null && unvalued.every((p) => p.costBasis !== null && p.costBasis > 0);
+  let coveragePct: number | null = null;
   if (openLots.length === 0 && !navFxMissing) {
     coveragePct = 100;
-  } else if (nav !== null && nav > EPS) {
+  } else if (isMeasurable) {
+    const whole = nav + unvaluedCost;
     const covered = freshPricedPositionsTotal + cashTotal + caucionesTotal + receivablesTotal;
-    coveragePct = Math.max(0, Math.min(100, (covered / nav) * 100));
+    coveragePct = whole > EPS ? Math.max(0, Math.min(100, (covered / whole) * 100)) : 0;
   }
 
   const quality: DataQualityMeta = {
@@ -817,7 +831,9 @@ export function evaluateUnifiedPortfolio(
     priceReturnOnlyIds: Array.from(priceReturnOnlyIds),
     negativeCashAccounts: book.cash.negativeCashAccounts,
     excludedByReason,
-    reconciliationDiff,
+    // Acá no hay contra qué comparar: los dos controles los hace `valuePortfolio`.
+    reconciliationDiff: null,
+    resultGaps: [],
   };
 
   return {

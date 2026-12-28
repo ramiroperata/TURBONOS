@@ -92,7 +92,7 @@ describe("objetivos de composición", () => {
 const input: PortfolioReportInput = {
   portfolioName: "Jubilación 2040",
   accountName: null,
-  book: { dateISO: "2026-12-23", holdings: HOLDINGS, withoutPrice: ["XYZ"], withoutFx: [], investedArs: 0, totalUsd: 1000, fx: { mep: MEP, ccl: null, official: null } } as unknown as PortfolioBook,
+  book: { dateISO: "2026-12-23", holdings: HOLDINGS, withoutPrice: ["XYZ"], withoutFx: [], investedArs: 0, cashResult: { ars: 0, usd: 0, missingFx: 0 }, totalUsd: 1000, fx: { mep: MEP, ccl: null, official: null } } as unknown as PortfolioBook,
   totalArs: 1_000_000,
   coveragePct: 87.5,
   health: {

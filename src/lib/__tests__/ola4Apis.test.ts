@@ -136,6 +136,24 @@ describe("reintentos del poller", () => {
     await vi.advanceTimersByTimeAsync(600_000);
     expect(at).toHaveLength(8);
   });
+
+  it("una respuesta incompleta se muestra y se vuelve a pedir antes del intervalo", async () => {
+    vi.useFakeTimers();
+    const applied: number[] = [];
+    const poller = createPoller<number>({
+      fetcher: async () => applied.length + 1,
+      onData: (n) => applied.push(n),
+      intervalMs: 1_800_000,
+      incomplete: { is: (n) => n <= 2, retryMs: 120_000 },
+    });
+    poller.start();
+    await vi.advanceTimersByTimeAsync(119_000);
+    expect(applied).toEqual([1]);
+    await vi.advanceTimersByTimeAsync(1_500_000);
+    // La tercera llegó entera: no se insiste más.
+    expect(applied).toEqual([1, 2, 3]);
+    poller.stop();
+  });
 });
 
 describe("poller ante 429", () => {

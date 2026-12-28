@@ -12,6 +12,7 @@
  *   Los últimos datos buenos quedan en pantalla: onData no se llama con nada.
  * - Con `retryMs`, después de una falla prueba de nuevo a esos plazos en vez de esperar el intervalo.
  *   Al agotarlos vuelve al ritmo normal, y con la primera respuesta buena empieza de cero.
+ * - Con `incomplete`, una respuesta incompleta se muestra y se vuelve a pedir a ese plazo.
  */
 export interface PollerOptions<T> {
   fetcher: (signal: AbortSignal) => Promise<T>;
@@ -22,6 +23,8 @@ export interface PollerOptions<T> {
   intervalMs: number | null;
   /** Esperas entre un pedido que falló y el siguiente. */
   retryMs?: readonly number[];
+  /** Qué respuesta llegó incompleta y cuánto esperar para pedirla de nuevo. */
+  incomplete?: { is: (data: T) => boolean; retryMs: number };
   /** Inyectables para tests. */
   isVisible?: () => boolean;
   now?: () => number;
@@ -59,7 +62,9 @@ export function createPoller<T>(opts: PollerOptions<T>): Poller {
   const scheduleRetry = () => {
     const wait = opts.retryMs?.[failures];
     failures += 1;
-    if (wait === undefined) return;
+    if (wait !== undefined) runIn(wait);
+  };
+  const runIn = (wait: number) => {
     if (retryTimer !== null) clearTimeout(retryTimer);
     retryTimer = setTimeout(() => {
       retryTimer = null;
@@ -80,8 +85,10 @@ export function createPoller<T>(opts: PollerOptions<T>): Poller {
     try {
       const data = await opts.fetcher(ctrl.signal);
       if (stopped || mySeq !== seq) return;
-      lastSuccessAt = now();
       failures = 0;
+      // Incompleta, no cuenta como al día: al volver a la pestaña también se pide.
+      if (opts.incomplete?.is(data)) runIn(opts.incomplete.retryMs);
+      else lastSuccessAt = now();
       opts.onData(data);
     } catch (err) {
       if (stopped || mySeq !== seq || ctrl.signal.aborted) return;

@@ -25,6 +25,8 @@ export interface HistoryState {
   progress?: HistoryLoadProgress | null;
   /** Las que se pidieron y no se pudieron bajar. Las que no tienen historia están en `panel.history.missing`. */
   failedKeys: readonly FeedKey[];
+  /** Alguna fuente no contestó: se vuelve a pedir sola en unos minutos. */
+  isPartial?: boolean;
 }
 
 /** El libro de eventos ya valuado, con la caja. */
