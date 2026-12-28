@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { ShockContext } from "@/engine/bondShocks";
+import { isTotalKnown } from "@/engine/portfolio/book";
 import { benchmarkReturns } from "@/engine/portfolio/returnPanel";
 import {
   annualVolPct,
@@ -62,6 +63,7 @@ import {
   Y_AXIS_PROPS,
   type DataColumn,
 } from "./ui";
+import { CardNote } from "@/components/macro/parts";
 import { HowItWorks } from "@/components/macro/TrendBlock";
 
 const CURRENCIES = [
@@ -228,6 +230,7 @@ export function RiskTab({
   return (
     <div className="@container">
       <div className="grid gap-4">
+        {!isTotalKnown(book) && <CardNote>Falta un precio o un dólar para valuar toda la cartera: los porcentajes son sobre la parte que sí tiene valor.</CardNote>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Segmented label="Moneda en la que se mide" options={CURRENCIES} value={currency} onChange={setCurrency} />
           <Segmented label="Cuánta historia" options={WINDOWS} value={window} onChange={setWindow} />

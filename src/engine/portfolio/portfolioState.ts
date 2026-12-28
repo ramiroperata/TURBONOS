@@ -1,4 +1,4 @@
-import type { CashLine } from "@/engine/portfolio/book";
+import { isTotalKnown, type CashLine } from "@/engine/portfolio/book";
 import { resultGaps } from "@/engine/portfolio/cashResult";
 import { resolveActiveEvents } from "@/engine/portfolio/events";
 import type { PortfolioHealthInput } from "@/engine/portfolio/health";
@@ -249,10 +249,9 @@ export function valuePortfolio(unified: UnifiedBookState, book: PortfolioBook, p
   return { ...snapshot, quality: { ...snapshot.quality, reconciliationDiff, resultGaps: resultGaps(unified, book) } };
 }
 
-/** El total en pesos, o null si falta el dólar de un saldo o el precio de todos los activos: una parte sola engaña. */
+/** El total en pesos, o null si falta el dólar de un saldo o de un activo, o el precio de todos: una parte sola engaña. */
 export function knownTotalArs(snapshot: UnifiedValuationSnapshot, book: PortfolioBook): number | null {
-  const assets = book.holdings.filter((h) => h.holdingClass !== "cash");
-  return snapshot.nav === null || (assets.length > 0 && assets.every((h) => h.price === null)) ? null : book.totalArs;
+  return snapshot.nav === null || !isTotalKnown(book) ? null : book.totalArs;
 }
 
 export function healthInput(params: {

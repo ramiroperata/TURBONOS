@@ -796,12 +796,17 @@ export function evaluateUnifiedPortfolio(
         : null,
   }));
 
-  let coveragePct = 0;
+  // Lo que no tiene precio pesa por lo que costó: sin eso, una cartera con un activo sin precio daría 100%.
+  const unvalued = evaluatedRaw.filter((p) => p.marketValue.value === null);
+  const unvaluedCost = unvalued.reduce((s, p) => s + (p.costBasis ?? 0), 0);
+  const isMeasurable = nav !== null && unvalued.every((p) => p.costBasis !== null && p.costBasis > 0);
+  let coveragePct: number | null = null;
   if (openLots.length === 0 && !navFxMissing) {
     coveragePct = 100;
-  } else if (nav !== null && nav > EPS) {
+  } else if (isMeasurable) {
+    const whole = nav + unvaluedCost;
     const covered = freshPricedPositionsTotal + cashTotal + caucionesTotal + receivablesTotal;
-    coveragePct = Math.max(0, Math.min(100, (covered / nav) * 100));
+    coveragePct = whole > EPS ? Math.max(0, Math.min(100, (covered / whole) * 100)) : 0;
   }
 
   const quality: DataQualityMeta = {

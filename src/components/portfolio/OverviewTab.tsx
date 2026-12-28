@@ -12,6 +12,7 @@ import {
   type ExitRow,
   type VolumeShare,
 } from "@/engine/portfolio/liquidity";
+import { isTotalKnown, missingArsByFx } from "@/engine/portfolio/book";
 import { knownTotalArs } from "@/engine/portfolio/portfolioState";
 import { atPutHorizon } from "@/engine/putHorizon";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
@@ -190,14 +191,16 @@ interface BondYield {
   label: string;
   teaPct: number | null;
   /** Qué parte de la cartera promedia, en %. */
-  coveragePct: number;
+  /** null: falta un precio o un dólar para saber cuánto pesa. */
+  coveragePct: number | null;
 }
 
 /** El promedio es el del libro; acá solo se mide cuánto de la cartera entra en él. */
 function bondYields(book: PortfolioBook, valuations: readonly BondValuation[]): BondYield[] {
   const usd = new Map(valuations.filter((v) => atPutHorizon(v).impliedTEA !== null).map((v) => [v.bond.ticker, isUsdBond(v)]));
+  const isKnown = isTotalKnown(book);
   const coverage = (wantUsd: boolean) =>
-    book.holdings
+    !isKnown ? null : book.holdings
       .filter((h) => h.species !== null && usd.get(h.symbol) === wantUsd)
       .reduce((s, h) => s + h.weightPct, 0);
   return [
@@ -256,7 +259,7 @@ function ResultCard({ book, yields }: { book: PortfolioBook; yields: BondYield[]
           <div key={y.label} className="flex items-baseline gap-2">
             <dt className="text-[var(--ink-secondary)]">{y.label}</dt>
             <dd className="flex flex-1 items-baseline justify-between gap-2">
-              <span className="text-xs text-[var(--ink-secondary)]">{y.teaPct !== null && `${formatPct(y.coveragePct, 0)} de la cartera`}</span>
+              <span className="text-xs text-[var(--ink-secondary)]">{y.teaPct !== null && y.coveragePct !== null && `${formatPct(y.coveragePct, 0)} de la cartera`}</span>
               <span className="font-mono text-base font-semibold tabular-nums text-[var(--ink-primary)]">
                 {y.teaPct === null ? "—" : formatPct(y.teaPct, 1)}
               </span>
@@ -454,6 +457,7 @@ function LiquidityCard({
 }) {
   const [share, setShare] = useState<`${VolumeShare}`>("20");
   const [showAll, setShowAll] = useState(false);
+  const isKnown = isTotalKnown(book);
   const buckets = availability(book.holdings, moneyMarketFunds);
   const rows = exitRows(book.holdings, Number(share), history.panel?.history.normalTurnover);
   const { inOneSessionPct, withoutVolume } = exitSummary(rows);
@@ -479,12 +483,14 @@ function LiquidityCard({
                 <span className="font-medium text-[var(--ink-primary)]">{AVAILABILITY_TEXT[b.id].label}</span>
                 <span className="font-mono tabular-nums text-[var(--ink-primary)]">
                   {money(b.valueArs, "ARS")}
-                  <span className="ml-3 inline-block w-12 text-right">{formatPct(b.weightPct, 1)}</span>
+                  {isKnown && <span className="ml-3 inline-block w-12 text-right">{formatPct(b.weightPct, 1)}</span>}
                 </span>
               </div>
-              <div aria-hidden className="mt-1 h-1.5 rounded-full bg-[var(--surface-subtle)]">
-                <div className="h-full rounded-full" style={{ width: `${Math.max(0.5, b.weightPct)}%`, backgroundColor: MAIN_COLOR }} />
-              </div>
+              {isKnown && (
+                <div aria-hidden className="mt-1 h-1.5 rounded-full bg-[var(--surface-subtle)]">
+                  <div className="h-full rounded-full" style={{ width: `${Math.max(0.5, b.weightPct)}%`, backgroundColor: MAIN_COLOR }} />
+                </div>
+              )}
               <p className="mt-1 text-xs text-[var(--ink-secondary)]">{AVAILABILITY_TEXT[b.id].note}</p>
             </li>
           ))}
@@ -573,6 +579,7 @@ export function OverviewTab({
   const { fx, holdings } = book;
   const today = availability(holdings, moneyMarketFunds).find((b) => b.id === "today");
   const unpriced = holdings.filter((h) => h.price === null && !h.missingLiveFx).map((h) => h.symbol);
+  const unmeasured = holdings.filter((h) => h.holdingClass !== "cash" && (h.price === null || missingArsByFx(h))).map((h) => h.symbol);
   const movedUsd = holdings.filter((h) => h.dayPnlUsd !== null && h.valueUsd !== null).reduce((s, h) => s + (h.valueUsd ?? 0), 0);
   const dayUsdPct = book.dayPnlUsd !== null && movedUsd - book.dayPnlUsd > 0 ? (book.dayPnlUsd / (movedUsd - book.dayPnlUsd)) * 100 : null;
   const hasCost = book.returnArsPct !== null || hasCashResult(book);
@@ -582,6 +589,8 @@ export function OverviewTab({
   ].filter((t) => t !== null);
 
   const totalArs = knownTotalArs(v2.snapshot, book);
+  // Sin el total, la variación de una parte de la cartera no es la del día.
+  const hasDay = totalArs !== null && book.dayPct !== null && book.dayCoveragePct > 0;
   const isUnpriced = totalArs === null && unpriced.length > 0;
   const usdValues: Array<[string, number | null]> = [
     ["MEP", fx.mep === null || totalArs === null ? null : totalArs / fx.mep],
@@ -615,10 +624,10 @@ export function OverviewTab({
         </div>
         <Kpi
           label={`Resultado del día (${formatDayMonth(book.dateISO)})`}
-          value={book.dayPct === null || book.dayCoveragePct === 0 ? "sin dato" : money(book.dayPnlArs, "ARS", true)}
-          tone={book.dayPct === null ? null : book.dayPnlArs}
+          value={!hasDay ? "sin dato" : money(book.dayPnlArs, "ARS", true)}
+          tone={hasDay ? book.dayPnlArs : null}
           hint={
-            book.dayPct !== null && (
+            hasDay && (
               <>
                 {formatPct(book.dayPct, 2, true)} en pesos
                 <span className="block">
@@ -652,6 +661,11 @@ export function OverviewTab({
                     Sin contar {book.withoutCost.length === 1 ? "1 activo" : `${book.withoutCost.length} activos`} sin costo
                   </span>
                 )}
+                {unmeasured.length > 0 && (
+                  <span className="block" title={unmeasured.join(", ")}>
+                    Sin contar {unmeasured.length === 1 ? "1 activo" : `${unmeasured.length} activos`} sin precio o sin dólar
+                  </span>
+                )}
               </>
             ) : (
               isUnpriced ? "Falta el precio de hoy" : "Falta el precio de compra"
@@ -664,7 +678,7 @@ export function OverviewTab({
             value={money(today?.valueArs ?? 0, "ARS")}
             hint={
               <>
-                {formatPct(today?.weightPct ?? 0, 1)} de la cartera
+                {totalArs === null ? "Falta un precio o un dólar para saber qué parte es" : `${formatPct(today?.weightPct ?? 0, 1)} de la cartera`}
                 <span className="block">{v2.cashMode === "invested_only" ? "La caja está fuera de la cuenta" : cashText.length > 0 ? `Efectivo: ${cashText.join(" y ")}` : v2.snapshot.cashTotal < 0 ? "La caja está en negativo" : "Sin efectivo cargado"}</span>
               </>
             }
@@ -672,7 +686,7 @@ export function OverviewTab({
         </div>
       </div>
 
-      <MixBar book={book} usdBonds={usdBonds} onOpen={() => onOpenTab("composicion")} />
+      {totalArs !== null && <MixBar book={book} usdBonds={usdBonds} onOpen={() => onOpenTab("composicion")} />}
 
       <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-4">
         <NavCard v2={v2} book={book} onOpen={() => onOpenTab("tenencias")} />

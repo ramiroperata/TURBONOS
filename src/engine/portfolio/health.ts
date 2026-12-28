@@ -1,4 +1,4 @@
-import { formatMoney } from "@/lib/format";
+import { formatMoney, formatPct } from "@/lib/format";
 import type { DataQualityMeta } from "@/types/portfolioV2";
 
 /**
@@ -53,7 +53,7 @@ export interface PortfolioHealthInput {
   investedOnly?: boolean;
 }
 
-const fmtPct = (v: number): string => `${v.toFixed(1).replace(".", ",")}%`;
+const fmtPct = (v: number): string => formatPct(v, 1);
 
 export function evaluatePortfolioHealth(input: PortfolioHealthInput): PortfolioHealthReport {
   const {
@@ -72,9 +72,9 @@ export function evaluatePortfolioHealth(input: PortfolioHealthInput): PortfolioH
   // 1. Cobertura de precios vivos.
   const hasMissingPrices = quality.missingPriceIds.length > 0;
   const coverageSeverity: HealthSeverity =
-    hasMissingPrices || quality.coveragePct < 85
+    hasMissingPrices || (quality.coveragePct !== null && quality.coveragePct < 85)
       ? "error"
-      : quality.coveragePct < 98
+      : quality.coveragePct === null || quality.coveragePct < 98
         ? "warn"
         : "ok";
   indicators.push({
@@ -82,8 +82,10 @@ export function evaluatePortfolioHealth(input: PortfolioHealthInput): PortfolioH
     label: "Cobertura de precios vivos",
     severity: coverageSeverity,
     summary: hasMissingPrices
-      ? `${fmtPct(quality.coveragePct)} cubierto; ${quality.missingPriceIds.length} activo(s) sin precio de mercado.`
-      : `${fmtPct(quality.coveragePct)} del patrimonio con precio real de mercado.`,
+      ? `${quality.missingPriceIds.length} activo(s) sin precio de mercado. ${quality.coveragePct === null ? "No se puede medir cuánto pesan." : `Contándolos a su costo, el ${fmtPct(quality.coveragePct)} de la cartera tiene precio.`}`
+      : quality.coveragePct === null
+        ? "No se puede medir: falta el dólar para valuar algún activo."
+        : `${fmtPct(quality.coveragePct)} del patrimonio con precio real de mercado.`,
     affectedIds: [...quality.missingPriceIds],
     action:
       coverageSeverity === "ok"
