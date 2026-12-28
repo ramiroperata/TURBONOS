@@ -202,6 +202,8 @@ function AssetFormBody({ onClose, assets: saved, universe, initial, liveMep }: O
       ...(initial?.name && initial.symbol === cleanSymbol ? { name: initial.name } : {}),
       currency,
       quantity,
+      // Con la misma cantidad vale la fecha que tenía: los splits de después se siguen contando.
+      ...(!isCash ? { asOfISO: quantity === initial?.quantity && initial.asOfISO ? initial.asOfISO : getTodayBuenosAiresISO() } : {}),
       ...(!isCash && isPositive(avgCost) ? { avgCost, ...(isPositive(costFxMep) ? { costFxMep } : {}) } : {}),
       ...(!isCash && isPositive(refPrice)
         ? { refPrice, refPriceDate: isSamePrice ? initial.refPriceDate : getTodayBuenosAiresISO() }

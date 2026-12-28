@@ -297,7 +297,7 @@ export function PortfolioView({
         </div>
       </div>
 
-      <MigrationBanner holdings={book.holdings} />
+      <MigrationBanner holdings={book.holdings} splits={splits.adjustments} />
 
       {storageKind !== null && (
         <div

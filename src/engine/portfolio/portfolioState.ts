@@ -2,9 +2,10 @@ import type { CashLine } from "@/engine/portfolio/book";
 import { resolveActiveEvents } from "@/engine/portfolio/events";
 import type { PortfolioHealthInput } from "@/engine/portfolio/health";
 import type { ReturnPanel } from "@/engine/portfolio/returnPanel";
+import { feedOf, hasSplit } from "@/engine/portfolio/splits";
 import { evaluateUnifiedPortfolio } from "@/engine/portfolio/unifiedLedger";
 import { buildLotMoves, lotNominalsAtRecord } from "@/engine/tradeSettlement";
-import { isoToDayNum, subArgSessions } from "@/lib/calendarAR";
+import { subArgSessions } from "@/lib/calendarAR";
 import { holdingKeyOf, projectLegacy } from "@/lib/portfolio/eventAdapters";
 import type { FeedKey, PortfolioBook, PriceAdjustment } from "@/types/portfolio";
 import type {
@@ -40,24 +41,6 @@ export function withMarketFx(events: readonly PortfolioEvent[], mepAt?: FxAt, cc
     if (mep === ev.fxRefs.mep && ccl === ev.fxRefs.ccl) return ev;
     return { ...ev, fxRefs: { ...ev.fxRefs, mep, ccl, source: ev.fxRefs.source === "legacy_missing" ? "al30_close" : ev.fxRefs.source } };
   });
-}
-
-/** Un split cargado a mano y el que trae la historia son el mismo si caen con pocos días de diferencia. */
-const SAME_SPLIT_DAYS = 7;
-const feedOf = (i: InstrumentRef): FeedKey | null =>
-  i.assetKind === "stock" ? `stocks:${i.symbol}` : i.assetKind === "cedear" ? `cedears:${i.symbol}` : null;
-const isNear = (a: string, b: string) => Math.abs(isoToDayNum(a) - isoToDayNum(b)) <= SAME_SPLIT_DAYS;
-
-/** Los splits de la historia más los cargados a mano que la historia no conoce. */
-export function mergeUserSplits(known: readonly PriceAdjustment[], events: readonly PortfolioEvent[]): PriceAdjustment[] {
-  const own = resolveActiveEvents(events).active.flatMap((ev): PriceAdjustment[] => {
-    const key = ev.type === "SPLIT" ? feedOf(ev.instrument) : null;
-    return ev.type === "SPLIT" && key && !known.some((k) => k.key === key && isNear(k.date, ev.effectiveDate))
-      ? [{ key, date: ev.effectiveDate, factor: ev.factor }]
-      : [];
-  });
-  const unique = new Map(own.map((a) => [`${a.key}|${a.date}`, a]));
-  return [...known, ...unique.values()];
 }
 
 export interface DerivedInput {
@@ -145,7 +128,7 @@ export function deriveSystemEvents({ events, collected, adjustments, todayISO }:
     for (const instrument of instruments.values()) {
       if (feedOf(instrument) !== a.key) continue;
       for (const accountId of accounts) {
-        if (own.some((ev) => ev.accountId === accountId && feedOf(ev.instrument) === a.key && isNear(ev.effectiveDate, a.date))) continue;
+        if (own.some((ev) => ev.accountId === accountId && feedOf(ev.instrument) === a.key && hasSplit([a], a.key, ev.effectiveDate))) continue;
         out.push({
           ...base(`split:${accountId}:${a.key}:${a.date}`, accountId, portfolioId, a.date, instrument.quoteCurrency, { mep: null, ccl: null, a3500: null, source: "legacy_missing", asOf: a.date }),
           type: "SPLIT",

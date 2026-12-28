@@ -35,6 +35,7 @@ function readPosition(raw: Record<string, unknown>): AssetPosition | null {
     ...base,
     ...nameOf(raw),
     quantity: raw.quantity,
+    ...optional("asOfISO", isValidIsoDate(raw.asOfISO) ? raw.asOfISO : undefined),
     ...optional("avgCost", isPositive(raw.avgCost) ? raw.avgCost : undefined),
     ...optional("costFxMep", isPositive(raw.costFxMep) ? raw.costFxMep : undefined),
     ...optional("refPrice", isPositive(raw.refPrice) ? raw.refPrice : undefined),
