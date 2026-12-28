@@ -215,6 +215,7 @@ function bondHoldings(input: BookInput): BookHolding[] {
         priceUnit: 100,
         price: h.pricePer100,
         priceSource: h.pricePer100 === null ? "missing" : "live",
+        ...(h.estimatedFrom ? { priceEstimatedFrom: h.estimatedFrom } : {}),
         priceDate: null,
         ...dayMove({
           valueArs: h.marketValueArs,

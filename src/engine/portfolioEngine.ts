@@ -9,6 +9,7 @@ import {
   type IndexHistory,
 } from "@/engine/realizedFlowEngine";
 import { atPutHorizon } from "@/engine/putHorizon";
+import { atUsdPrice } from "@/engine/speciesYield";
 import { buildLotMoves, lotNominalsAtRecord } from "@/engine/tradeSettlement";
 import { bondFlowsSince, type DatedFlow } from "@/lib/pastBondFlows";
 import type {
@@ -50,39 +51,47 @@ function nativeYieldFor(v: BondValuation): { value: number | null; label: string
   }
 }
 
+interface SpeciesPrice {
+  pricePer100: number | null;
+  currency: "ARS" | "USD";
+  /** La especie de la que salió, si la que se tiene no cotiza: el precio es una estimación. */
+  estimatedFrom?: PortfolioPosition["species"];
+}
+
 /**
- * Precio de una ON en la especie que se tiene, con el mismo criterio que la tabla. Si esa especie no
- * cotiza se pasa el precio de otra con el MEP y el CCL: en dólares cable no es el mismo número que en MEP.
+ * Precio de un bono en dólares en la especie que se tiene. Si esa especie no cotiza se pasa el precio de
+ * otra con el MEP y el CCL, y queda dicho de cuál: en dólares cable no es el mismo número que en MEP.
  */
-function resolveCorporateQuote(
-  bond: BondValuation["bond"],
+function resolveUsdBondQuote(
+  val: BondValuation,
   species: PortfolioPosition["species"],
   quotes: Record<string, MarketQuote>,
   fxMep: number | null,
   fxCcl: number | null
-): { pricePer100: number | null; currency: "ARS" | "USD" } {
+): SpeciesPrice {
+  const { bond } = val;
+  const isCorporate = bond.subType === CORPORATE_SUBTYPE;
+  const priceOf = (ticker: string | null | undefined): number | null => {
+    const q = ticker ? quotes[ticker] : undefined;
+    return isCorporate ? corporatePrice(q ?? null).price : (q?.last ?? q?.mid ?? q?.bid ?? q?.ask ?? null);
+  };
   const legs = {
-    mep: { ticker: corporateSpeciesTicker(bond, "mep"), toArs: fxMep },
-    ccl: { ticker: corporateSpeciesTicker(bond, "ccl"), toArs: fxCcl },
+    mep: { ticker: isCorporate ? corporateSpeciesTicker(bond, "mep") : bond.tickerMEP, toArs: fxMep },
+    ccl: { ticker: isCorporate ? corporateSpeciesTicker(bond, "ccl") : bond.tickerCCL, toArs: fxCcl },
     ars: { ticker: bond.ticker, toArs: 1 as number | null },
   };
+  const currency = species === "ars" ? "ARS" : "USD";
+  // Sin ninguna cotización queda el precio de la valuación, que es de la especie que dice `quoteTicker`.
+  const valued = val.quoteTicker === bond.tickerCCL ? "ccl" : "mep";
+  const hasQuote = [legs.mep, legs.ccl, legs.ars].some((leg) => priceOf(leg.ticker) !== null);
   for (const key of [species, "mep", "ccl", "ars"] as const) {
-    const { ticker, toArs } = legs[key];
-    const { price } = corporatePrice(ticker ? quotes[ticker] : null);
-    if (price !== null) {
-      if (key === species) {
-        return { pricePer100: price, currency: species === "ars" ? "ARS" : "USD" };
-      }
-      const targetToArs = legs[species].toArs;
-      if (toArs !== null && targetToArs !== null && targetToArs > 0) {
-        return {
-          pricePer100: (price * toArs) / targetToArs,
-          currency: species === "ars" ? "ARS" : "USD",
-        };
-      }
-    }
+    const price = hasQuote || isCorporate || key !== valued ? priceOf(legs[key].ticker) : val.marketPrice;
+    if (price === null) continue;
+    if (key === species) return { pricePer100: price, currency };
+    const [from, to] = [legs[key].toArs, legs[species].toArs];
+    if (from !== null && to !== null && to > 0) return { pricePer100: (price * from) / to, currency, estimatedFrom: key };
   }
-  return { pricePer100: null, currency: species === "ars" ? "ARS" : "USD" };
+  return { pricePer100: null, currency };
 }
 
 function resolveSpeciesQuote(
@@ -91,33 +100,12 @@ function resolveSpeciesQuote(
   quotes: Record<string, MarketQuote>,
   fxMep: number | null,
   fxCcl: number | null
-): { pricePer100: number | null; currency: "ARS" | "USD" } {
-  if (val.bond.subType === CORPORATE_SUBTYPE) return resolveCorporateQuote(val.bond, species, quotes, fxMep, fxCcl);
-  const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
-  if (species === "mep" && isUsdBond) {
-    const q = quotes[val.bond.tickerMEP ?? ""];
-    const px = q?.last ?? q?.mid ?? q?.bid ?? q?.ask ?? val.marketPrice;
-    return { pricePer100: px ?? null, currency: "USD" };
-  }
-  if (species === "ccl" && isUsdBond) {
-    const q = quotes[val.bond.tickerCCL ?? ""];
-    const px = q?.last ?? q?.mid ?? q?.bid ?? q?.ask ?? val.marketPrice;
-    return { pricePer100: px ?? null, currency: "USD" };
+): SpeciesPrice {
+  if (val.bond.subType === CORPORATE_SUBTYPE || val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL") {
+    return resolveUsdBondQuote(val, species, quotes, fxMep, fxCcl);
   }
   const q = quotes[val.bond.ticker];
-  const liveArsPx = q?.last ?? q?.mid ?? q?.bid ?? q?.ask ?? null;
-  if (liveArsPx !== null) {
-    return { pricePer100: liveArsPx, currency: "ARS" };
-  }
-  const fallbackPx =
-    val.marketPrice !== null
-      ? isUsdBond
-        ? fxMep !== null
-          ? val.marketPrice * fxMep
-          : null
-        : val.marketPrice
-      : null;
-  return { pricePer100: fallbackPx, currency: "ARS" };
+  return { pricePer100: q?.last ?? q?.mid ?? q?.bid ?? q?.ask ?? val.marketPrice, currency: "ARS" };
 }
 
 /** Las ONs y los provinciales se valúan como HARD_DOLLAR: el subtipo los separa de los soberanos. */
@@ -682,7 +670,7 @@ export function computePortfolioLedgerAnalytics(params: {
     if (!val) continue;
 
     const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
-    const { pricePer100, currency } = resolveSpeciesQuote(
+    const { pricePer100, currency, estimatedFrom } = resolveSpeciesQuote(
       val,
       lot.species,
       quotes,
@@ -759,7 +747,9 @@ export function computePortfolioLedgerAnalytics(params: {
       costValueUsd = lot.hasUsdCost && lot.openCostUsd > 0 ? lot.openCostUsd : null;
     }
 
-    const rated = atPutHorizon(val);
+    // La tasa y la duration son las del precio de esta especie, no las de la que se eligió en Renta fija.
+    const usdPrice = pricePer100 === null ? null : currency === "USD" ? pricePer100 : fxMepNow !== null ? pricePer100 / fxMepNow : null;
+    const rated = isUsdBond ? atUsdPrice(val, usdPrice) : atPutHorizon(val);
     const md = rated.modifiedDuration;
     const dv01Native = rated.dv01 !== null ? (lot.openVN / 100) * rated.dv01 : 0;
     const dv01Usd = hasMarketPrice
@@ -862,6 +852,7 @@ export function computePortfolioLedgerAnalytics(params: {
       familyLabel: fam.label,
       currency,
       pricePer100: pricePer100 ?? null,
+      ...(estimatedFrom ? { estimatedFrom } : {}),
       marketValueArs,
       marketValueUsd,
       theoreticalValueArs,
