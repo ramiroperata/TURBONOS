@@ -4,12 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { HistoryState } from "@/components/portfolio/context";
 import { buildReturnPanel, type ReturnPanel } from "@/engine/portfolio/returnPanel";
 import { getLatestSessionISO } from "@/lib/calendarAR";
-import { createPoller, fetchJson } from "@/lib/poller";
+import { createPoller } from "@/lib/poller";
 import {
   fetchBatchedPortfolioHistory,
   type BatchedHistoryResult,
   type HistoryLoadProgress,
 } from "@/lib/portfolio/historyBatcher";
+import { fetchQuotes } from "@/lib/portfolio/marketRequests";
 import { getDefaultPortfolioRepository } from "@/lib/portfolio/repository";
 import { mergeSplits, parseSplits, readRawSplits, rememberSplits } from "@/lib/portfolio/splitsStorage";
 import { subscribeStorage } from "@/lib/storage";
@@ -38,20 +39,19 @@ const NOTHING_YET: Pick<PortfolioQuotesResponse, "quotes" | "funds" | "universe"
 /** El mismo conjunto da siempre el mismo texto: cambiar el orden no vuelve a pedir. */
 const canonical = (values: readonly string[]) => JSON.stringify([...new Set(values)].sort());
 const listOf = (text: string) => JSON.parse(text) as string[];
-const inQuery = (values: readonly string[]) => values.map(encodeURIComponent).join(",");
 
-/** `usePolledJson` con apagado: con `url` en null no pide nada. */
-function usePolledWhen<T>(url: string | null, intervalMs: number, onData: (data: T, url: string) => void, onError?: (url: string) => void) {
+/** `usePolledJson` con apagado: con `fetcher` en null no pide nada. */
+function usePolledWhen<T>(fetcher: ((signal: AbortSignal) => Promise<T>) | null, intervalMs: number, onData: (data: T) => void, onError?: () => void) {
   const callbacks = useRef({ onData, onError });
   useEffect(() => {
     callbacks.current = { onData, onError };
   });
   useEffect(() => {
-    if (url === null) return;
+    if (fetcher === null) return;
     const poller = createPoller<T>({
-      fetcher: (signal) => fetchJson<T>(url, signal),
-      onData: (data) => callbacks.current.onData(data, url),
-      onError: () => callbacks.current.onError?.(url),
+      fetcher,
+      onData: (data) => callbacks.current.onData(data),
+      onError: () => callbacks.current.onError?.(),
       intervalMs,
       retryMs: RETRY_MS,
       isVisible: () => document.visibilityState !== "hidden",
@@ -63,7 +63,7 @@ function usePolledWhen<T>(url: string | null, intervalMs: number, onData: (data:
       document.removeEventListener("visibilitychange", onVisibility);
       poller.stop();
     };
-  }, [url, intervalMs]);
+  }, [fetcher, intervalMs]);
 }
 
 /**
@@ -78,19 +78,13 @@ export function usePortfolioMarket(params: { symbols: string[]; funds: string[];
   const keys = canonical(params.keys);
 
   const [market, setMarket] = useState<PortfolioQuotesResponse | null>(null);
-  const quotesUrl = useMemo(() => {
-    const query = [
-      ["symbols", inQuery(listOf(symbols))],
-      ["funds", inQuery(listOf(funds))],
-    ].flatMap(([name, value]) => (value ? [`${name}=${value}`] : []));
-    return `/api/portfolio/quotes${query.length > 0 ? `?${query.join("&")}` : ""}`;
-  }, [symbols, funds]);
+  const askQuotes = useCallback((signal: AbortSignal) => fetchQuotes(listOf(symbols), listOf(funds), signal), [symbols, funds]);
   const [quotesFailed, setQuotesFailed] = useState(false);
   const onQuotes = useCallback((data: PortfolioQuotesResponse) => {
     setMarket(data);
     setQuotesFailed(false);
   }, []);
-  usePolledWhen<PortfolioQuotesResponse>(enabled ? quotesUrl : null, QUOTES_INTERVAL_MS, onQuotes, () => setQuotesFailed(true));
+  usePolledWhen<PortfolioQuotesResponse>(enabled ? askQuotes : null, QUOTES_INTERVAL_MS, onQuotes, () => setQuotesFailed(true));
 
   const [loaded, setLoaded] = useState<{ keysKey: string; panel: ReturnPanel; keys: ReadonlySet<string>; failed: FeedKey[] } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
