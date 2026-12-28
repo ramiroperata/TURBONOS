@@ -18,6 +18,7 @@ import {
   type PortfolioRepositorySnapshot,
   type PortfolioStorageErrorKind,
 } from "@/lib/portfolio/repository";
+import { backupConfig, cashModeKey } from "@/lib/portfolio/snapshotValidation";
 import type { TurbonosBackupV3 } from "@/lib/portfolioBackup";
 import { newUuidV7, type Account, type BaseCurrency, type BrokerId, type EventEnvelope, type EventSource, type ImportAdapterId, type ImportBatch, type Portfolio, type PortfolioEvent } from "@/types/portfolioV2";
 import type { PortfolioAssets } from "@/types/portfolio";
@@ -30,7 +31,6 @@ import type { BondCatalogItem } from "@/types/turbonos";
 
 const ACTIVE_KEY = "active_portfolio";
 const BACKUP_AT_KEY = "last_backup_at";
-const cashModeKey = (portfolioId: string) => `cash_mode:${portfolioId}`;
 
 export interface StoreError {
   kind: PortfolioStorageErrorKind;
@@ -473,6 +473,9 @@ export class PortfolioStore {
       if (snapshot.events.length > 0) await this.repo.appendEvents(snapshot.events);
       const knownBatches = new Set((await this.repo.listImportBatches()).map((b) => b.id));
       for (const b of snapshot.importBatches) if (!knownBatches.has(b.id) && b.adapterId !== "legacy_migration") await this.repo.saveImportBatch(b);
+      for (const [key, value] of Object.entries(backupConfig(snapshot.config, snapshot.portfolios))) {
+        if ((await this.repo.getMeta(key)) === null) await this.repo.setMeta(key, value);
+      }
       const first = snapshot.portfolios.find((p) => p.archivedAt === null && snapshot.events.some((ev) => ev.portfolioId === p.id));
       await this.load(wasEmpty && first ? first.id : null);
       await this.repo.setMeta(ACTIVE_KEY, this.state.activeId);

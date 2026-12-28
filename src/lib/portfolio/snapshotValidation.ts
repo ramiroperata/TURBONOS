@@ -1,3 +1,4 @@
+import type { CashMode } from "@/engine/portfolio/returnSeries";
 import { isValidIsoDate } from "@/lib/isoDate";
 import type { PortfolioRepositorySnapshot } from "@/lib/portfolio/repository";
 import type { Account, ImportBatch, PortfolioEvent, Portfolio } from "@/types/portfolioV2";
@@ -6,6 +7,22 @@ import type { Account, ImportBatch, PortfolioEvent, Portfolio } from "@/types/po
  * Lee el libro v2 de un respaldo. Un evento ilegible se descarta y se avisa, pero nunca se arregla solo: un
  * importe inventado cambiaría la caja sin que nadie lo note.
  */
+
+/** Si la caja de una cartera entra en la cuenta. Es lo único de `config` que viaja en un respaldo. */
+const CASH_MODE_PREFIX = "cash_mode:";
+export const cashModeKey = (portfolioId: string): string => `${CASH_MODE_PREFIX}${portfolioId}`;
+const CASH_MODES: readonly unknown[] = ["full", "invested_only"] satisfies CashMode[];
+
+/** De la configuración, solo el modo de caja de esas carteras: ni cachés ni la copia de la migración. */
+export function backupConfig(raw: unknown, portfolios: readonly Portfolio[]): Record<string, unknown> {
+  if (!isRecord(raw)) return {};
+  return Object.fromEntries(
+    portfolios.flatMap((p) => {
+      const key = cashModeKey(p.id);
+      return CASH_MODES.includes(raw[key]) ? [[key, raw[key]]] : [];
+    })
+  );
+}
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
@@ -98,5 +115,5 @@ export function readSnapshot(raw: unknown, warnings: string[]): PortfolioReposit
     .filter(isBatch)
     .filter((b) => portfolioOf.has(b.accountId))
     .map((b) => ({ ...b, fileHash: isText(b.fileHash) ? b.fileHash : "", eventIds: Array.isArray(b.eventIds) ? b.eventIds.filter(isText) : [], warnings: Array.isArray(b.warnings) ? b.warnings.filter(isText) : [] }));
-  return { schemaVersion: 2, exportedAt: isText(raw.exportedAt) ? raw.exportedAt : "", portfolios, accounts, events, importBatches, config: {} };
+  return { schemaVersion: 2, exportedAt: isText(raw.exportedAt) ? raw.exportedAt : "", portfolios, accounts, events, importBatches, config: backupConfig(raw.config, portfolios) };
 }
