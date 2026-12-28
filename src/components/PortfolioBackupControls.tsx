@@ -166,7 +166,15 @@ export function PortfolioBackupControls() {
     const incomingAssets = data.portfolioAssets ?? EMPTY_ASSETS;
     if (data.portfolioV2) {
       const before = state.events.length;
-      allSaved = await store.restoreSnapshot(data.portfolioV2);
+      if (!(await store.restoreSnapshot(data.portfolioV2))) {
+        setPending(null);
+        setNotice(null);
+        setFailure({
+          title: "No se restauró nada.",
+          items: ["El navegador no pudo guardar el respaldo (espacio insuficiente o almacenamiento bloqueado). Tu cartera quedó como estaba: podés volver a intentarlo."],
+        });
+        return;
+      }
       const added = store.getState().events.length - before;
       if (data.portfolioBenchmarks) saveBenchmarks(mergeBenchmarks(parseBenchmarks(readRawBenchmarks()), data.portfolioBenchmarks));
       if (data.portfolioScenarios) saveScenarios(mergeScenarios(parseScenarios(readRawScenarios()), data.portfolioScenarios));

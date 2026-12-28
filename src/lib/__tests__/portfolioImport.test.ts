@@ -77,6 +77,30 @@ describe("lectura de planillas .xlsx", () => {
     expect(sheets[0].table.rows[1].cells[3]).not.toMatch(/^\d\.\d{3}$/);
   });
 
+  it("lee etiquetas con prefijo, celdas vacías y texto con guía fonética", async () => {
+    const { sheets } = await readXlsx(
+      workbook(
+        '<x:row r="1"><x:c r="A1" t="s"><x:v>0</x:v></x:c><x:c r="B1"/><x:c r="C1" t="inlineStr"><x:is><x:t>uno</x:t><x:rPh sb="0" eb="1"><x:t>NO</x:t></x:rPh><x:t> dos</x:t></x:is></x:c></x:row><row r="2"/>',
+      )
+    );
+    expect(sheets[0].table.rows).toEqual([{ line: 1, cells: ["instrumento", "", "uno dos"] }]);
+  });
+
+  // Con el recorrido anterior, 200.000 etiquetas sin cerrar tardaban más de 20 segundos con la pestaña congelada.
+  const MANY = 200_000;
+  it.each([
+    ["textos sin cerrar", { "xl/sharedStrings.xml": `<sst>${"<si>".repeat(MANY)}</sst>` }],
+    ["etiquetas a medio escribir", { "xl/sharedStrings.xml": `<sst>${"<si ".repeat(MANY)}` }],
+    ["guías fonéticas sin cerrar", { "xl/sharedStrings.xml": `<sst><si>${"<rPh>".repeat(MANY)}</si></sst>` }],
+    ["celdas sin cerrar", { "xl/worksheets/sheet1.xml": `<worksheet><sheetData><row>${"<c>".repeat(MANY)}</row></sheetData></worksheet>` }],
+    ["un formato de número con corchetes sueltos", { "xl/styles.xml": `<styleSheet><numFmt numFmtId="200" formatCode="${"[".repeat(MANY)}"/><cellXfs><xf numFmtId="200"/></cellXfs></styleSheet>` }],
+  ])("un archivo dañado con %s no congela la pestaña", async (_, files) => {
+    const file = workbook('<row r="1"><c r="A1"><v>1</v></c></row>', files);
+    const start = performance.now();
+    await readXlsx(file);
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
   it("dice qué pasa con un archivo que no es una planilla y reconoce el mismo contenido con otro nombre", async () => {
     expect((await readXlsx(zip({ "word/document.xml": "<w/>" }))).problem).not.toBeNull();
     expect((await readXlsx(bytes("PK\x03\x04 roto"))).problem).not.toBeNull();
@@ -164,9 +188,9 @@ describe("plantilla TURBONOS", () => {
   });
 });
 
-function newStore() {
+function newStore(repo = new MemoryPortfolioRepository()) {
   let ms = Date.parse("2026-12-23T18:00:00Z");
-  const store = new PortfolioStore({ repo: new MemoryPortfolioRepository(), catalog, storage: null, now: () => new Date((ms += 1000)), requestPersistence: async () => "persisted" });
+  const store = new PortfolioStore({ repo, catalog, storage: null, now: () => new Date((ms += 1000)), requestPersistence: async () => "persisted" });
   return store;
 }
 const accountOf = (store: PortfolioStore) => store.getState().accounts[0]?.id ?? null;
@@ -253,6 +277,26 @@ describe("lotes de importación", () => {
     expect(held()).toEqual([["GGAL", 500], ["YPFD", 10]]);
     expect(await store.revertBatch(first.id)).toBe(true);
     expect(held()).toEqual([]);
+  });
+
+  it("con dos pestañas, deshacer dos veces no duplica lo que vuelve ni saltea una importación posterior", async () => {
+    const repo = new MemoryPortfolioRepository();
+    const [store, other] = [newStore(repo), newStore(repo)];
+    await store.start();
+    await importBroker(store, `${HOLDINGS}\nGGAL;100;7.000;700.000`, "tenencia-1.csv");
+    await other.start();
+    await importBroker(store, `${HOLDINGS}\nGGAL;800;7.000;5.600.000`, "tenencia-2.csv");
+    const batchOf = (name: string) => store.getState().batches.find((b) => b.fileName === name)!.id;
+    const held = (s: PortfolioStore) => projectLegacy(s.getState().events).assets.positions.map((p) => p.quantity);
+
+    // La otra pestaña no vio la segunda importación, y aun así no la saltea.
+    expect(await other.revertBatch(batchOf("tenencia-1.csv"))).toBe(false);
+    expect(other.getState().error?.message).toContain("tenencia-2.csv");
+
+    await other.load();
+    expect(await Promise.all([store, other].map((s) => s.revertBatch(batchOf("tenencia-2.csv"))))).toEqual([true, true]);
+    await store.load();
+    expect([held(store), held(other)]).toEqual([[100], [100]]);
   });
 
   it("lo importado y corregido a mano se va con su importación", async () => {

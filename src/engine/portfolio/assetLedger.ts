@@ -103,18 +103,25 @@ export function buildAssetLedger(assets: PortfolioAssets, fxMepNow: number | nul
     lot.feesUsd += toUsd(t.feeAmount);
 
     if (t.inKind !== undefined && (t.side === "SELL" || t.inKind !== "transfer")) {
-      // Sin plata de por medio: cambia la cantidad y, si se fue, el costo que se llevó.
+      // Sin plata de por medio: entra o sale con su costo por unidad, y el resultado no cambia.
       if (t.side === "BUY") {
+        // Un ajuste hacia arriba suma unidades al costo promedio: conciliar no crea una ganancia.
+        const share = t.inKind === "adjust" && lot.quantity > 0 ? units / lot.quantity : null;
+        if (share === null) [lot.costArs, lot.costUsd] = [null, null];
+        const [inArs, inUsd] = [(lot.costArs ?? 0) * (share ?? 0), (lot.costUsd ?? 0) * (share ?? 0)];
         lot.quantity += units;
-        if (t.inKind === "unknownCost") [lot.costArs, lot.costUsd] = [null, null];
+        if (lot.costArs !== null) lot.costArs += inArs;
+        if (lot.costUsd !== null) lot.costUsd += inUsd;
+        lot.investedArs += inArs;
+        lot.investedUsd += inUsd;
         lot.firstBuyDate ??= t.date;
-        moves.push({ date: t.date, key, kind: "BUY", quantity: units, amountArs: 0, amountUsd: 0, inKind: t.inKind });
+        moves.push({ date: t.date, key, kind: "BUY", quantity: units, amountArs: inArs, amountUsd: inUsd, inKind: share === null ? "unknownCost" : t.inKind });
         continue;
       }
       if (units > lot.quantity * (1 + EPS) + EPS) oversold.push({ date: t.date, ticker: t.symbol, excessVN: units - lot.quantity });
       const out = Math.min(units, lot.quantity);
       if (!(out > 0)) continue;
-      const share = t.inKind === "transfer" ? out / lot.quantity : 0;
+      const share = out / lot.quantity;
       const [outArs, outUsd] = [(lot.costArs ?? 0) * share, (lot.costUsd ?? 0) * share];
       lot.quantity = lot.quantity - out < EPS ? 0 : lot.quantity - out;
       if (lot.costArs !== null) lot.costArs -= outArs;

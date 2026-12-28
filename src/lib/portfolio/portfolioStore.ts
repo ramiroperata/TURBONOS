@@ -1,4 +1,4 @@
-import { buildBatchReversalEvents, buildReversalEvents, resolveActiveEvents } from "@/engine/portfolio/events";
+import { buildBatchReversalEvents, buildReversalEvents, comparePortfolioEvents, resolveActiveEvents } from "@/engine/portfolio/events";
 import type { CashMode } from "@/engine/portfolio/returnSeries";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { catalogMapOf, instantsFrom, planLegacyChange, projectLegacy, settleSnapshots, type LegacyPortfolio } from "@/lib/portfolio/eventAdapters";
@@ -421,24 +421,27 @@ export class PortfolioStore {
   /** Deshace una importación: anula lo que trajo y vuelve a contar lo que había reemplazado. */
   revertBatch = (batchId: string) =>
     this.write(async () => {
-      const { batches, events } = this.state;
-      const batch = batches.find((b) => b.id === batchId);
+      const batch = this.state.batches.find((b) => b.id === batchId);
       if (!batch || batch.revertedAt !== null) return;
-      const blocker = laterBatchOver(batchId, batches, events);
-      if (blocker) throw new Error(`Primero deshacé la importación de ${blocker.fileName}, que se hizo encima de esta.`);
-      const now = this.now();
-      const nextInstant = instantsFrom(now);
+      const { activeId } = this.state;
+      const nextInstant = instantsFrom(this.now());
       const nowISO = nextInstant().toISOString();
       const reason = `Importación deshecha: ${batch.fileName}`;
-      const byId = new Map(events.map((ev) => [ev.id, ev]));
-      const restored = events.flatMap((ev): PortfolioEvent[] => {
-        const before = ev.importBatchId === batchId && ev.reversesEventId !== null ? byId.get(ev.reversesEventId) : undefined;
-        if (!before || before.importBatchId === batchId) return [];
-        const at = nextInstant();
-        return [{ ...before, id: newUuidV7(at), createdAt: at.toISOString() }];
+      // Con lo que hay guardado en ese momento: otra pestaña pudo escribir después de que esta leyó.
+      await this.repo.revertImportBatch(batchId, nowISO, reason, (saved) => {
+        const events = saved.events.filter((ev) => ev.portfolioId === activeId).sort(comparePortfolioEvents);
+        const blocker = laterBatchOver(batchId, saved.batches, events);
+        if (blocker) throw new Error(`Primero deshacé la importación de ${blocker.fileName}, que se hizo encima de esta.`);
+        const byId = new Map(events.map((ev) => [ev.id, ev]));
+        const restored = events.flatMap((ev): PortfolioEvent[] => {
+          const before = ev.importBatchId === batchId && ev.reversesEventId !== null ? byId.get(ev.reversesEventId) : undefined;
+          if (!before || before.importBatchId === batchId) return [];
+          const at = nextInstant();
+          return [{ ...before, id: newUuidV7(at), createdAt: at.toISOString() }];
+        });
+        const after = [...events, ...buildBatchReversalEvents(events, batchId, nowISO, reason), ...restored];
+        return [...restored, ...settleSnapshots(after, nextInstant)];
       });
-      const after = [...events, ...buildBatchReversalEvents(events, batchId, nowISO, reason), ...restored];
-      await this.repo.revertImportBatch(batchId, nowISO, reason, [...restored, ...settleSnapshots(after, nextInstant)]);
       await this.load();
     });
 
@@ -462,23 +465,21 @@ export class PortfolioStore {
       await this.load();
     });
 
-  /** Suma lo que falta por id. No borra ni reactiva nada de lo que ya está. */
+  /** Suma lo que falta por id, todo junto o nada. No borra ni reactiva nada de lo que ya está. */
   restoreSnapshot = (snapshot: PortfolioRepositorySnapshot) =>
     this.write(async () => {
       const wasEmpty = this.state.events.length === 0;
-      const known = new Set(this.state.portfolios.map((p) => p.id));
-      const knownAccounts = new Set((await this.repo.listAccounts()).map((a) => a.id));
-      for (const p of snapshot.portfolios) if (!known.has(p.id)) await this.repo.savePortfolio(p);
-      for (const a of snapshot.accounts) if (!knownAccounts.has(a.id)) await this.repo.saveAccount(a);
-      if (snapshot.events.length > 0) await this.repo.appendEvents(snapshot.events);
-      const knownBatches = new Set((await this.repo.listImportBatches()).map((b) => b.id));
-      for (const b of snapshot.importBatches) if (!knownBatches.has(b.id) && b.adapterId !== "legacy_migration") await this.repo.saveImportBatch(b);
-      for (const [key, value] of Object.entries(backupConfig(snapshot.config, snapshot.portfolios))) {
-        if ((await this.repo.getMeta(key)) === null) await this.repo.setMeta(key, value);
-      }
       const first = snapshot.portfolios.find((p) => p.archivedAt === null && snapshot.events.some((ev) => ev.portfolioId === p.id));
-      await this.load(wasEmpty && first ? first.id : null);
-      await this.repo.setMeta(ACTIVE_KEY, this.state.activeId);
+      const open = wasEmpty && first ? first.id : this.state.activeId;
+      await this.repo.mergeSnapshot({
+        portfolios: snapshot.portfolios,
+        accounts: snapshot.accounts,
+        events: snapshot.events,
+        importBatches: snapshot.importBatches.filter((b) => b.adapterId !== "legacy_migration"),
+        config: backupConfig(snapshot.config, snapshot.portfolios),
+        ...(open === null ? {} : { active: { key: ACTIVE_KEY, id: open } }),
+      });
+      await this.load(open);
     });
 
   /** Limpia las claves de v1. Solo se llama cuando el usuario confirmó que los totales coinciden. */

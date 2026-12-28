@@ -492,13 +492,23 @@ export function computePortfolioLedgerAnalytics(params: {
     accrueCashflows(key, lot, tr.date, false);
 
     if (tr.inKind !== undefined && (tr.side === "SELL" || tr.inKind !== "transfer")) {
-      // Sin plata de por medio: cambia la cantidad y, si los títulos se fueron, el costo que se llevaron.
+      // Sin plata de por medio: los títulos entran o salen con su costo por unidad, y el resultado no cambia.
       if (tr.side === "BUY") {
-        lot.openVN += tr.nominalVN;
-        if (tr.inKind === "unknownCost") {
+        if (tr.inKind === "unknownCost" || !(lot.openVN > 1e-9)) {
           lot.hasArsCost = false;
           lot.hasUsdCost = false;
+        } else {
+          // Un ajuste hacia arriba suma unidades al costo promedio: conciliar no crea una ganancia.
+          const share = tr.nominalVN / lot.openVN;
+          investedArs += lot.openCostArs * share;
+          lot.investedArs += lot.openCostArs * share;
+          investedUsd += lot.openCostUsd * share;
+          lot.investedUsd += lot.openCostUsd * share;
+          lot.openCostNative *= 1 + share;
+          lot.openCostArs *= 1 + share;
+          lot.openCostUsd *= 1 + share;
         }
+        lot.openVN += tr.nominalVN;
         continue;
       }
       if (tr.nominalVN > lot.openVN + 1e-9) {
@@ -506,16 +516,14 @@ export function computePortfolioLedgerAnalytics(params: {
       }
       const outVN = Math.min(lot.openVN, tr.nominalVN);
       if (!(outVN > 0)) continue;
-      if (tr.inKind === "transfer") {
-        const share = outVN / lot.openVN;
-        lot.openCostNative -= lot.openCostNative * share;
-        investedArs -= lot.openCostArs * share;
-        lot.investedArs -= lot.openCostArs * share;
-        lot.openCostArs -= lot.openCostArs * share;
-        investedUsd -= lot.openCostUsd * share;
-        lot.investedUsd -= lot.openCostUsd * share;
-        lot.openCostUsd -= lot.openCostUsd * share;
-      }
+      const share = outVN / lot.openVN;
+      lot.openCostNative -= lot.openCostNative * share;
+      investedArs -= lot.openCostArs * share;
+      lot.investedArs -= lot.openCostArs * share;
+      lot.openCostArs -= lot.openCostArs * share;
+      investedUsd -= lot.openCostUsd * share;
+      lot.investedUsd -= lot.openCostUsd * share;
+      lot.openCostUsd -= lot.openCostUsd * share;
       lot.openVN -= outVN;
       continue;
     }

@@ -175,6 +175,14 @@ describe("cartera completa", () => {
     expect(b.dayCoveragePct).toBeCloseTo((1 - 1_250_000 / 14_875_000) * 100, 6);
   });
 
+  it("un bono comprado en la rueda gana ese día la diferencia contra su precio", () => {
+    const today: PortfolioTrade = { ...bondTrade, id: "b2", date: VAL_DATE, nominalVN: 2_000, pricePer100: 64, fxMepAtTrade: 1500 };
+    const al30Row = book({ trades: [bondTrade, today] }).holdings.find((h) => h.symbol === "AL30")!;
+    expect(al30Row.quantity).toBe(12_000);
+    expect(al30Row.dayPnlUsd).toBeCloseTo(6_500 * (1 - 1 / 1.005) + 20, 6);
+    expect(al30Row.dayPnlArs).toBeCloseTo(9_750_000 * (1 - 1 / (1.005 * 1.01)) + 30_000, 4);
+  });
+
   it("con el mercado cerrado, lo operado y la variación salen de lo guardado de esa misma rueda", () => {
     const point = (date: string, volumeArsM: number | null, isReal = true) => ({ date, price: 65, yieldPct: null, spreadVsCurveBps: null, volumeArsM, isReal });
     const read = (lastTradeISO: string, al30: ReturnType<typeof point>[], volume: number | null = null) => {
@@ -237,6 +245,16 @@ describe("cartera completa", () => {
     const columns = lines[0].split(",").length;
     expect(lines.every((l) => l.split(",").length === columns)).toBe(true);
     expect(lines[1]).toContain("AL30");
+  });
+
+  it.each(["=", "+", "-", "@"])("un nombre importado que empieza con %s no sale como fórmula, y los números negativos quedan igual", (prefix) => {
+    const symbol = `${prefix}HYPERLINK("HTTP://X")`;
+    const losing = { ...buy, id: "x", symbol, quantity: 1, price: 20_000 };
+    const b = book({ assets: { positions: [], incomes: [], trades: [losing] }, assetQuotes: { [symbol]: { ...aaplQuote, symbol, last: 10 } } });
+    const row = buildBookCsv(b).split("\r\n").find((l) => l.includes("HYPERLINK"))!;
+    expect(row).toContain(`"'${prefix}HYPERLINK(""HTTP://X"")"`);
+    expect(row).toMatch(/,-\d+\.\d\d,/);
+    expect(row).not.toMatch(/'-\d/);
   });
 });
 

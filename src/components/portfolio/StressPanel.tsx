@@ -30,8 +30,9 @@ import {
   type CustomScenario,
   type ScenarioMoves,
 } from "@/lib/portfolio/scenariosStorage";
+import { fetchEpisodes } from "@/lib/portfolio/marketRequests";
 import { subscribeStorage } from "@/lib/storage";
-import type { Ccy, PortfolioBook } from "@/types/portfolio";
+import type { Ccy, FeedKey, PortfolioBook } from "@/types/portfolio";
 import type { BondValuation, LiveFxSnapshot, RemDefaults, ScenarioAssumptions } from "@/types/turbonos";
 import { Card, DataTable, EmptyChart, MAIN_COLOR, SignedNumber, SourceIssue } from "./ui";
 import { HowItWorks } from "@/components/macro/TrendBlock";
@@ -515,11 +516,8 @@ function useEpisodes(book: PortfolioBook): EpisodesState & { retry: () => void }
   useEffect(() => {
     if (keys === "") return;
     const controller = new AbortController();
-    fetch(`/api/portfolio/episodes?keys=${encodeURIComponent(keys)}`, { signal: controller.signal })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        setAnswer({ request, data: (await res.json()) as PortfolioEpisodesResponse });
-      })
+    fetchEpisodes(keys.split(",") as FeedKey[], controller.signal)
+      .then((data) => setAnswer({ request, data }))
       .catch(() => {
         if (!controller.signal.aborted) setAnswer({ request, data: null });
       });

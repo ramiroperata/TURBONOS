@@ -586,9 +586,20 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
           if (ev.quantityDelta < 0) coverFromOtherAccounts(lot, -ev.quantityDelta, ev);
           const before = lot.quantity;
           lot.quantity = Math.max(0, lot.quantity + ev.quantityDelta);
-          // El ajuste cambia la cantidad y no el costo, como en el promedio.
-          if (before > EPS) scaleTranches(lot.tranches, { quantity: lot.quantity / before });
-          else if (lot.quantity > EPS) lot.tranches.push({ date: null, quantity: lot.quantity, costNative: null, costArs: null, costUsdMep: null });
+          // El ajuste mantiene el costo por unidad, el promedio y el de cada compra: corregir una carga no crea un resultado.
+          if (before > EPS) {
+            const factor = lot.quantity / before;
+            scaleTranches(lot.tranches, { quantity: factor, cost: factor });
+            lot.openCostNative = scaleOrNull(lot.openCostNative, factor);
+            lot.openCostArs = scaleOrNull(lot.openCostArs, factor);
+            lot.openCostUsdMep = scaleOrNull(lot.openCostUsdMep, factor);
+            lot.openCostUsdCcl = scaleOrNull(lot.openCostUsdCcl, factor);
+          } else if (lot.quantity > EPS) {
+            lot.openCostNative = lot.openCostArs = lot.openCostUsdMep = lot.openCostUsdCcl = null;
+            lot.hasMissingCost = true;
+            missingCostIds.add(ev.instrument.instrumentId);
+            lot.tranches.push({ date: null, quantity: lot.quantity, costNative: null, costArs: null, costUsdMep: null });
+          }
           if (lot.quantity <= EPS) {
             resetClosedLotCosts(lot);
           } else {
