@@ -4,12 +4,12 @@ import { a3500AnchorDate, getMacroForMonth, getSettlementDateTPlus1, iterateMont
 import { computeBreakevenInflationCurve, computeImpliedDevaluationCurve, type FixedReference } from "@/engine/strategyEngine";
 import type { DeskAssumptions } from "@/engine/macro/deskAssumptions";
 import { shiftMonth } from "@/engine/macro/months";
-import { computeRofexCurveMetrics, resolveFutureForBond } from "@/engine/syntheticsEngine";
-import { adjustFollowingBusinessDay, subArgBusinessDays } from "@/lib/calendarAR";
+import { futureAt, type FuturesCurve } from "@/engine/futures/curve";
+import { adjustFollowingBusinessDay, getLastArgBusinessDayOfMonth } from "@/lib/calendarAR";
 import { DAYS_PER_MONTH } from "@/lib/dayCount";
 import { hasTwoSidedBook } from "@/lib/quoteMid";
 import type { MacroPoint } from "@/types/macro";
-import type { BondType, BondValuation, MonthlyMacroPoint, RemDefaults, RofexFutureQuote, ScenarioAssumptions } from "@/types/turbonos";
+import type { BondType, BondValuation, MonthlyMacroPoint, RemDefaults, ScenarioAssumptions } from "@/types/turbonos";
 
 /**
  * Tasa fija, CER y dólar linked que vencen el mismo día: con qué inflación, con qué dólar y con qué
@@ -106,7 +106,7 @@ const daysBetween = (fromISO: string, toISO: string) => (Date.parse(toISO) - Dat
 const growthOf = (teaPct: number, days: number) => Math.pow(1 + teaPct / 100, days / 365);
 
 /** Los futuros vencen el último hábil del mes. */
-const contractDate = (month: string) => subArgBusinessDays(`${shiftMonth(month, 1)}-01`, 1);
+const contractDate = (month: string) => getLastArgBusinessDayOfMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)));
 
 /**
  * El dólar oficial de una fecha con el sendero de la mesa. Se mide como los futuros: de un vencimiento al
@@ -181,7 +181,7 @@ export function buildSameTerm(input: {
   /** Los meses que releva la encuesta del REM: los demás son un ritmo parejo que completa el año. */
   surveyed: { inflation: readonly MacroPoint[]; dollar: readonly MacroPoint[] };
   remPath: readonly Pick<MonthlyMacroPoint, "month" | "inflationMonthlyPct" | "devalMonthlyPct">[];
-  futures: readonly RofexFutureQuote[];
+  contracts: FuturesCurve | null;
   sessionElapsed?: number;
 }): SameTermReading {
   const { rem, scenario, valuationDateISO, fixedReference, remPath, sessionElapsed = 1 } = input;
@@ -236,7 +236,6 @@ export function buildSameTerm(input: {
   };
   const inflationRows = fixedReference ? computeBreakevenInflationCurve({ ...common, fixedReference }) : [];
   const dollarRows = fixedReference ? computeImpliedDevaluationCurve({ ...common, fixedReference }) : [];
-  const curve = computeRofexCurveMetrics([...input.futures], spot, settlementISO);
   const remPct = (month: string) => (month > lastRemMonth ? null : getMacroForMonth(month, common.expectations).devalMonthlyPct);
 
   const dates = [...new Set([...cerBonds.keys(), ...linkedBonds.keys()])].sort();
@@ -302,16 +301,7 @@ export function buildSameTerm(input: {
       const atMaturity = dollarRows.find((r) => r.ticker === linked.bond.ticker)?.scenarioFxAtMaturity;
       remDollar = atMaturity && month <= lastRemMonth ? { value: atMaturity, estimated: month > lastSurveyedDollar } : null;
       const { fxFixDate } = projectA3500Fixing(rem, scenario, payDate, settlementISO);
-      const match = resolveFutureForBond({
-        bondMaturityISO: fxFixDate,
-        bondDays: daysBetween(settlementISO, fxFixDate),
-        curve,
-        spotA3500: spot,
-        matchMode: "interpolated",
-        side: "sell",
-        priceBasis: "mid",
-      });
-      future = match?.price ?? null;
+      future = input.contracts && (futureAt(input.contracts, fxFixDate)?.price ?? null);
       fixingMonth = fxFixDate.slice(0, 7);
       dollarWith = (desk) => assumedDollar({ spot, anchorISO: a3500AnchorDate(rem, settlementISO), settlementISO, untilISO: fxFixDate, desk, remPct });
       if (dollarTie) {

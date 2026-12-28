@@ -1,9 +1,9 @@
 import { ELECTION } from "@/data/macro/election";
 import { addDaysISO } from "@/engine/curveEngine";
 import { computeImpliedTEA, teaToTem } from "@/engine/dcfEngine";
-import { computeRofexCurveMetrics } from "@/engine/syntheticsEngine";
+import type { FuturesCurve } from "@/engine/futures/curve";
 import { hasTwoSidedBook } from "@/lib/quoteMid";
-import type { BondCatalogItem, BondType, BondValuation, MarketQuote, RofexFutureQuote } from "@/types/turbonos";
+import type { BondCatalogItem, BondType, BondValuation, MarketQuote } from "@/types/turbonos";
 
 /**
  * Qué paga cada mercado antes, durante y después de la elección.
@@ -15,8 +15,6 @@ import type { BondCatalogItem, BondType, BondValuation, MarketQuote, RofexFuture
 
 /** El tramo de después tiene que durar esto como mínimo: más corto, un centavo del precio mueve puntos de tasa. */
 const MIN_AFTER_DAYS = 90;
-/** Con menos días entre dos contratos, llevar el ritmo a un mes no dice nada. Es el corte de la tabla de expectativas. */
-const MIN_CONTRACT_DAYS = 10;
 /** Con menos de esto operado en una rueda completa, en dólares, el precio es una referencia y no un mercado. */
 export const THIN_USD = 100_000;
 
@@ -64,7 +62,7 @@ export interface ElectionMarket {
 }
 
 export interface ElectionReading {
-  /** Desde cuándo se cuentan los días. */
+  /** Desde cuándo se cuentan los días de los bonos. Los futuros van desde la rueda de su precio. */
   settlementISO: string;
   markets: ElectionMarket[];
 }
@@ -197,8 +195,9 @@ export function readElection(input: {
   todayISO: string;
   valuations: readonly BondValuation[];
   quotes: Readonly<Record<string, MarketQuote>>;
-  futures: readonly RofexFutureQuote[];
-  /** Último A3500. null si no se conoce: sin él no hay ritmo hasta el primer contrato. */
+  /** Los futuros, con el A3500 de su rueda. null si no se conoce: sin él no hay ritmo hasta el primer contrato. */
+  futures: FuturesCurve | null;
+  /** Último A3500, para pasar a dólares lo operado. */
   spot: number | null;
   settlementISO: string;
   /** Qué parte de la rueda pasó, de 0 a 1: a la mañana todavía se operó poco de todo. */
@@ -213,7 +212,7 @@ export function readElection(input: {
     usable.flatMap((v) => (v.bond.type === type && isZeroCoupon(v.bond) ? zeroCouponNode(v, rate(v), spot ?? Infinity, thinUsd) : []));
   const bullets = usable.filter((v) => isBulletBonar(v.bond));
   const dollars = (species: "tickerMEP" | "tickerCCL") => bullets.flatMap((v) => dollarNode(v, quotes[v.bond[species] ?? ""], thinUsd));
-  const contracts = spot ? computeRofexCurveMetrics([...futures], spot, settlementISO) : [];
+  const contracts = futures?.points ?? [];
   return {
     settlementISO,
     markets: [
@@ -224,14 +223,14 @@ export function readElection(input: {
           date: c.maturityDate,
           days: c.days,
           flows: [{ daysFromSettlement: c.days, nominalAmount: 1 }],
-          price: spot! / c.midPrice,
-          book: c.bid && c.ask && c.bid < c.ask ? { bid: spot! / c.ask, ask: spot! / c.bid } : null,
+          price: futures!.spot / c.midPrice,
+          book: c.bid && c.ask && c.bid < c.ask ? { bid: futures!.spot / c.ask, ask: futures!.spot / c.bid } : null,
           traded: null,
           thin: false,
         })),
         true,
-        contracts.flatMap((c, i) =>
-          c.monthlyForwardPassPct === null || c.days - (contracts[i - 1]?.days ?? 0) < MIN_CONTRACT_DAYS
+        contracts.flatMap((c) =>
+          c.monthlyForwardPassPct === null
             ? []
             : [{ label: c.label, date: c.maturityDate, ratePct: c.monthlyForwardPassPct, thin: false, traded: null }]
         )

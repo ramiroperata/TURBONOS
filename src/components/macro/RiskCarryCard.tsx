@@ -102,7 +102,8 @@ export function RiskCarryCard({
         anticipa un cambio de régimen. Oficial de equilibrio: con ese dólar oficial al final, el bono rinde lo mismo que quedarse en dólares.
         <span className="hidden @2xl:inline">
           {" "}
-          Cubierta: tasa en dólares si además se compra el futuro que vence con el bono, sin comisiones ni garantías; va sin dato cuando el bono
+          Cubierta: tasa en dólares si además se compra el futuro que vence con el bono, a su precio de ajuste mientras no haya
+          puntas, sin comisiones ni garantías; va sin dato cuando el bono
           paga en más de una fecha o vence después del último contrato.
         </span>
       </HowItWorks>

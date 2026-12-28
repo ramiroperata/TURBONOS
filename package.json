@@ -25,7 +25,8 @@
     "banks:update": "tsx scripts/update-bank-indicators.ts",
     "stock:update": "tsx scripts/update-peso-stock.ts",
     "history:backfill": "tsx scripts/backfill-history.ts",
-    "history:status": "tsx scripts/backfill-history.ts --status"
+    "history:status": "tsx scripts/backfill-history.ts --status",
+    "futures:backfill": "tsx scripts/backfill-futures.ts"
   },
   "dependencies": {
     "date-fns": "^4.4.0",

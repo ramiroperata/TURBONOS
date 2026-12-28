@@ -112,7 +112,7 @@ describe("tasa de cada bono", () => {
 
   it("la forward es la del panel de la elección", () => {
     const { byTicker } = runModel(mids);
-    const reading = readElection({ todayISO: FAIR_DATE, valuations: Object.values(byTicker), quotes: base.quotes, futures: [], spot: 1628, settlementISO: "2026-12-23" })!;
+    const reading = readElection({ todayISO: FAIR_DATE, valuations: Object.values(byTicker), quotes: base.quotes, futures: null, spot: 1628, settlementISO: "2026-12-23" })!;
     expect(rows.get("forward-eleccion")!.numbers.value).toBeCloseTo(reading.markets.find((m) => m.id === "mep")!.crossing!.ratePct, 6);
   });
 

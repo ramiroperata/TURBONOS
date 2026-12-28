@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildFuturesCurve } from "@/engine/futures/curve";
 import catalogFile from "@/data/bonds_catalog.json";
 import { ELECTION } from "@/data/macro/election";
 import remFile from "@/data/rem_defaults.json";
@@ -58,7 +59,7 @@ const FUTURES: RofexFutureQuote[] = ["2027-06-30", "2027-09-30", "2027-10-29", "
 });
 
 const read = (overrides: Partial<Parameters<typeof readElection>[0]> = {}) =>
-  readElection({ todayISO: DATE, valuations: VALUATIONS, quotes: QUOTES, futures: FUTURES, spot: SPOT, settlementISO: SETTLEMENT, ...overrides });
+  readElection({ todayISO: DATE, valuations: VALUATIONS, quotes: QUOTES, futures: buildFuturesCurve({ futures: FUTURES, spot: SPOT, priceDateISO: SETTLEMENT }), spot: SPOT, settlementISO: SETTLEMENT, ...overrides });
 const market = (id: ElectionMarketId, overrides: Parameters<typeof read>[0] = {}) => read(overrides)!.markets.find((m) => m.id === id)!;
 const ends = (id: ElectionMarketId, overrides: Parameters<typeof read>[0] = {}) => {
   const { before, crossing, after } = market(id, overrides);
@@ -221,10 +222,10 @@ describe("antes y después de la elección, con los cierres del 18/12/2026", () 
   });
 
   it("sin precios, sin futuros o sin dólar queda vacío y no en cero", () => {
-    for (const m of read({ valuations: [], quotes: {}, futures: [] })!.markets) {
+    for (const m of read({ valuations: [], quotes: {}, futures: null })!.markets) {
       expect([m.points, m.before, m.crossing, m.after], m.id).toEqual([[], null, null, null]);
     }
-    expect(market("futuros", { spot: null })).toMatchObject({ points: [], before: null, crossing: null });
+    expect(market("futuros", { futures: null, spot: null })).toMatchObject({ points: [], before: null, crossing: null });
     expect(market("cer", { spot: null }).crossing!.ratePct).toBeCloseTo(market("cer").crossing!.ratePct, 8);
   });
 

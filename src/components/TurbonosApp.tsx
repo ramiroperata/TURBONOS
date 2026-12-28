@@ -14,6 +14,7 @@ import {
   BarChart3,
   CalendarDays,
   CandlestickChart,
+  ChartSpline,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -60,7 +61,7 @@ import { getMacroSeriesDef, type MacroSeriesId } from "@/data/macro/catalog";
 import { readCaucion } from "@/engine/macro/caucionQuote";
 import { assessFreshness } from "@/engine/macro/freshness";
 import type { MacroPoint } from "@/types/macro";
-import { mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
+import { futuresSpotOf, mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
 import { createDetailSelection, followHistory } from "@/lib/detailSelection";
 import { emptyPricesText, priceStatus } from "@/lib/priceStatus";
 import { goToPlace } from "@/lib/viewLocation";
@@ -189,6 +190,7 @@ const MacroView = lazyView(() => import("./macro/MacroView").then((m) => m.Macro
 const CalendarView = lazyView(() => import("./calendar/CalendarView").then((m) => m.CalendarView));
 const EquityView = lazyView(() => import("./equity/EquityView").then((m) => m.EquityView));
 const StrategiesView = lazyView(() => import("./StrategiesView").then((m) => m.StrategiesView));
+const FuturesView = lazyView(() => import("./futures/FuturesView").then((m) => m.FuturesView));
 const VolumeView = lazyView(() => import("./VolumeView").then((m) => m.VolumeView));
 const PortfolioView = lazyView(() => import("./PortfolioView").then((m) => m.PortfolioView));
 const ResearchView = lazyView(() => import("./research/ResearchView").then((m) => m.ResearchView));
@@ -203,6 +205,7 @@ const VIEW_CODE: Partial<Record<WorkspaceView, { preload: () => void }>> = {
   MACRO: MacroView,
   CALENDAR: CalendarView,
   EQUITY: EquityView,
+  FUTURES: FuturesView,
   STRATEGIES: StrategiesView,
   VOLUME: VolumeView,
   PORTFOLIO: PortfolioView,
@@ -230,12 +233,13 @@ type WorkspaceView =
   | "EQUITY"
   | "MACRO"
   | "CALENDAR"
+  | "FUTURES"
   | "STRATEGIES"
   | "VOLUME"
   | "PORTFOLIO"
   | "RESEARCH";
 /** El nombre en la dirección cuando no es el de la vista. */
-const VIEW_IN_URL: Partial<Record<WorkspaceView, string>> = { RESEARCH: "investigacion" };
+const VIEW_IN_URL: Partial<Record<WorkspaceView, string>> = { RESEARCH: "investigacion", FUTURES: "futuros" };
 type AppTab = "ALL" | FamilyKey;
 
 const FEED_SOURCE_NAME: Record<string, string> = { data912: "Data912", bymadata: "BYMA", "data912+bymadata": "Data912 y BYMA" };
@@ -355,6 +359,7 @@ export function TurbonosApp({
   const [historyData, setHistoryData] = useState<HistoryApiResponse | null>(null);
   const [marketExtra, setMarketExtra] = useState<MarketExtraApiResponse | null>(null);
   const [rofexData, setRofexData] = useState<RofexApiResponse>(ROFEX_FALLBACK);
+  const [hasRofexFailed, setHasRofexFailed] = useState(false);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("MONITOR");
   const [activeTab, setActiveTab] = useState<AppTab>("ALL");
   const [layoutBCurve, setLayoutBCurve] = useState<CurveFamilyKey>("SOBERANOS");
@@ -520,7 +525,7 @@ export function TurbonosApp({
         }
         if (redirectInsiders(params)) window.history.replaceState({}, "", `?${params}`);
         const named = params.get("view")?.toUpperCase();
-        const v = named === "INVESTIGACION" ? "RESEARCH" : named;
+        const v = Object.entries(VIEW_IN_URL).find(([, name]) => name.toUpperCase() === named)?.[0] ?? named;
         const fam = params.get("family")?.toUpperCase();
         const strat = params.get("strat")?.toLowerCase();
         const validViews: WorkspaceView[] = [
@@ -528,6 +533,7 @@ export function TurbonosApp({
           "EQUITY",
           "MACRO",
           "CALENDAR",
+          "FUTURES",
           "STRATEGIES",
           "VOLUME",
           "PORTFOLIO",
@@ -622,7 +628,7 @@ export function TurbonosApp({
 
   const {
     quoteQualityByTicker,
-    appliedRofex,
+    futuresCurve,
     marketImpliedCurves,
     marketBaseRem,
     activeBaseRem,
@@ -703,6 +709,7 @@ export function TurbonosApp({
   usePolledJson<RofexApiResponse>("/api/rofex", {
     intervalMs: ROFEX_POLL_INTERVAL_MS,
     onData: (data) => setRofexData((prev) => mergeRofexResponse(prev, data)),
+    onError: () => setHasRofexFailed(true),
   });
 
   // Carga única de escenario compartido por URL (?sc=...) sin setState dentro de useEffect
@@ -813,8 +820,7 @@ export function TurbonosApp({
         catalog,
         quotes,
         rem: effectiveRem,
-        rofexFutures: appliedRofex.futures,
-        spotA3500: appliedRofex.spotA3500 || effectiveRem.fxA3500Current,
+        futures: futuresCurve,
         valuationDateISO,
         priceMode: "mid",
         devalSource: source,
@@ -850,7 +856,7 @@ export function TurbonosApp({
       catalog,
       quotes,
       effectiveRem,
-      appliedRofex,
+      futuresCurve,
       valuationDateISO,
       quoteQualityByTicker,
       globalScenario,
@@ -1393,6 +1399,7 @@ export function TurbonosApp({
     { key: "EQUITY", label: "Acciones", short: "Acc", icon: CandlestickChart },
     { key: "MACRO", label: "Macro", short: "Mac", icon: Landmark },
     { key: "CALENDAR", label: "Calendario", short: "Cal", icon: CalendarDays },
+    { key: "FUTURES", label: "Futuros", short: "Fut", icon: ChartSpline },
     { key: "STRATEGIES", label: "Estrategias", short: "Est", icon: Compass },
     { key: "VOLUME", label: "Operado", short: "Vol", icon: BarChart3 },
     {
@@ -1429,6 +1436,8 @@ export function TurbonosApp({
           ? "Macro"
           : workspaceView === "CALENDAR"
             ? "Calendario financiero"
+            : workspaceView === "FUTURES"
+              ? "Futuros de dólar"
             : workspaceView === "VOLUME"
               ? "Volumen Operado"
               : workspaceView === "EQUITY"
@@ -2034,6 +2043,7 @@ export function TurbonosApp({
               todayISO={todayISO}
               futures={rofexData.futures}
               futuresDate={rofexData.futuresDate}
+              futuresSpot={futuresSpotOf(rofexData)}
               futuresOrigin={
                 rofexData.source === "matbarofex" ? "vivo" : rofexData === ROFEX_FALLBACK ? "cargando" : "respaldo"
               }
@@ -2080,6 +2090,14 @@ export function TurbonosApp({
               catalog={catalog}
               corporates={CORPORATE_BONDS_CATALOG}
               onSelectBond={detail.openBond}
+            />
+          ) : workspaceView === "FUTURES" ? (
+            <FuturesView
+              data={rofexData}
+              isLoading={rofexData === ROFEX_FALLBACK && !hasRofexFailed}
+              fixedCurve={fixedCurve}
+              settlementISO={settlementDateISO}
+              bondsDateISO={valuationDateISO}
             />
           ) : workspaceView === "VOLUME" ? (
             <VolumeView

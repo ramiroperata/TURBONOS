@@ -8,7 +8,6 @@ import {
   diffCalendarDays,
   getSettlementDateTPlus1,
   teaToSemiannualYield,
-  teaToTem,
 } from "@/engine/dcfEngine";
 import type {
   BondValuation,
@@ -25,8 +24,6 @@ import type {
   MarketQuote,
   RatingAgency,
   RatingBucket,
-  RofexArbitrageRow,
-  RofexContractInput,
   SovereignRatings,
   UsdPriceBasis,
   UsdYieldConvention,
@@ -239,103 +236,6 @@ export function computeCorporateBondsRows(params: {
       (a, b) =>
         Number(b.price !== null) - Number(a.price !== null) || (b.volumeArsM ?? 0) - (a.volumeArsM ?? 0)
     );
-}
-
-function findClosestByDays<T extends { daysToMaturity: number }>(
-  items: T[],
-  targetDays: number,
-  maxGapDays = 95
-): T | null {
-  let best: T | null = null;
-  let bestDiff = Infinity;
-  for (const item of items) {
-    const d = Math.abs(item.daysToMaturity - targetDays);
-    if (d < bestDiff && d <= maxGapDays) {
-      best = item;
-      bestDiff = d;
-    }
-  }
-  return best;
-}
-
-export function computeRofexSyntheticComparison(params: {
-  contracts: RofexContractInput[];
-  spotA3500: number;
-  valuations: BondValuation[];
-  valuationDateISO: string;
-}): RofexArbitrageRow[] {
-  const { contracts, spotA3500, valuations, valuationDateISO } = params;
-  if (spotA3500 <= 0) return [];
-  const settlementDate = getSettlementDateTPlus1(valuationDateISO);
-
-  const fixedCandidates = valuations.filter(
-    (v) =>
-      !v.isAnomalousQuote &&
-      v.bond.type === "FIXED" &&
-      v.bond.cashflows.length === 1 &&
-      v.impliedTEA !== null &&
-      v.daysToMaturity > 0
-  );
-  const dlCandidates = valuations.filter(
-    (v) =>
-      !v.isAnomalousQuote &&
-      v.bond.type === "DOLLAR_LINKED" &&
-      v.usdOfficialTIR !== null &&
-      v.daysToMaturity > 0
-  );
-
-  return contracts
-    .map((contract): RofexArbitrageRow | null => {
-      const daysToExpiry = diffCalendarDays(settlementDate, contract.expiryDate);
-      if (daysToExpiry <= 0 || contract.price <= 0) return null;
-
-      const fxFactor = contract.price / spotA3500;
-      const directDevalPct = (fxFactor - 1) * 100;
-      const impliedTnaPct = (directDevalPct * 365) / daysToExpiry;
-      const impliedTeaPct = (Math.pow(fxFactor, 365 / daysToExpiry) - 1) * 100;
-      const impliedTemPct = teaToTem(impliedTeaPct);
-
-      const matchedArs = findClosestByDays(fixedCandidates, daysToExpiry, 120);
-      const matchedArsTeaPct = matchedArs?.impliedTEA ?? null;
-      const syntheticUsdTirPct =
-        matchedArsTeaPct !== null
-          ? ((1 + matchedArsTeaPct / 100) / (1 + impliedTeaPct / 100) - 1) * 100
-          : null;
-
-      const matchedDl = findClosestByDays(dlCandidates, daysToExpiry, 120);
-      const matchedDlUsdTirPct = matchedDl?.usdOfficialTIR ?? null;
-
-      const arbitrageBps =
-        syntheticUsdTirPct !== null && matchedDlUsdTirPct !== null
-          ? Math.round((syntheticUsdTirPct - matchedDlUsdTirPct) * 100)
-          : null;
-
-      let winner: RofexArbitrageRow["winner"] = "NEUTRAL";
-      if (arbitrageBps !== null) {
-        if (arbitrageBps > 25) winner = "SYNTHETIC";
-        else if (arbitrageBps < -25) winner = "DL";
-      }
-
-      return {
-        symbol: contract.symbol,
-        label: contract.label,
-        expiryDate: contract.expiryDate,
-        daysToExpiry,
-        futuresPrice: contract.price,
-        directDevalPct,
-        impliedTnaPct,
-        impliedTeaPct,
-        impliedTemPct,
-        matchedArsTicker: matchedArs?.bond.ticker ?? null,
-        matchedArsTeaPct,
-        syntheticUsdTirPct,
-        matchedDlTicker: matchedDl?.bond.ticker ?? null,
-        matchedDlUsdTirPct,
-        arbitrageBps,
-        winner,
-      };
-    })
-    .filter((r): r is RofexArbitrageRow => r !== null);
 }
 
 // ---------------------------------------------------------------------------

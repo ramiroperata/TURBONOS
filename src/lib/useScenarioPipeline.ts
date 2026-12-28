@@ -2,7 +2,9 @@
 
 import { useMemo } from "react";
 import { deriveMarketImpliedMacroCurves } from "@/engine/curveEngine";
+import { buildFuturesCurve } from "@/engine/futures/curve";
 import { applyRofexOverrides } from "@/engine/syntheticsEngine";
+import { futuresSpotOf } from "@/lib/matbaRofex";
 import type { MarketSessionAR } from "@/lib/calendarAR";
 import { buildQuoteQualityMap } from "@/lib/quoteMid";
 import {
@@ -63,6 +65,15 @@ export function useScenarioPipeline(params: {
     () => applyRofexOverrides(rofexData.futures, rofexData.spotA3500.value, syntheticsOverrides),
     [rofexData, syntheticsOverrides]
   );
+  const futuresCurve = useMemo(
+    () =>
+      buildFuturesCurve({
+        futures: appliedRofex.futures,
+        spot: appliedRofex.isSpotOverridden ? appliedRofex.spotA3500 : futuresSpotOf(rofexData).value,
+        priceDateISO: rofexData.futuresDate,
+      }),
+    [appliedRofex, rofexData]
+  );
 
   // Calidad de cada cotización: el mismo diagnóstico pondera los senderos implícitos, la
   // curva de descuento, las valuaciones y las señales.
@@ -82,14 +93,13 @@ export function useScenarioPipeline(params: {
         catalog,
         quotes,
         rem: effectiveRem,
-        rofexFutures: appliedRofex.futures,
-        spotA3500: appliedRofex.spotA3500 || effectiveRem.fxA3500Current,
+        futures: futuresCurve,
         valuationDateISO,
         priceMode: "mid",
         devalSource: storedScenarioPrefs.marketDevalSource,
         quoteQuality: quoteQualityByTicker,
       }),
-    [catalog, quotes, effectiveRem, appliedRofex, valuationDateISO, storedScenarioPrefs.marketDevalSource, quoteQualityByTicker]
+    [catalog, quotes, effectiveRem, futuresCurve, valuationDateISO, storedScenarioPrefs.marketDevalSource, quoteQualityByTicker]
   );
 
   const marketBaseRem = useMemo<RemDefaults>(
@@ -127,7 +137,7 @@ export function useScenarioPipeline(params: {
   return {
     quoteQualityByTicker,
     storedScenarioPrefs,
-    appliedRofex,
+    futuresCurve,
     marketImpliedCurves,
     marketBaseRem,
     activeBaseRem,
