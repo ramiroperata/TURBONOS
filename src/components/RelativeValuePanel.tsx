@@ -194,7 +194,7 @@ export function RelativeValuePanel({
               disabled={loading}
               className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-hairline)] px-2.5 py-1 text-[0.6875rem] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-50"
             >
-              <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-3 w-3 ${loading ? "motion-safe:animate-spin" : ""}`} />
               Actualizar
             </button>
           </div>

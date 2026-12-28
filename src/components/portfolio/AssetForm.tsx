@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { NumericInput } from "@/components/NumericInput";
+import { Overlay, OverlayClose } from "@/components/Overlay";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { isPositionOf } from "@/engine/portfolio/book";
@@ -19,7 +19,7 @@ export const PRIMARY_BUTTON =
 export const PLAIN_BUTTON =
   "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 text-[0.8125rem] font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]";
 
-/** Ventana modal de Cartera. El `<dialog>` nativo encierra el foco y lo devuelve al cerrar. */
+/** Ventana modal de Cartera. No se cierra al tocar afuera: tiene formularios. */
 export function DialogFrame({
   title,
   note,
@@ -38,37 +38,16 @@ export function DialogFrame({
   step?: string;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
-  useLayoutEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
   useEffect(() => {
-    const first = ref.current?.querySelector<HTMLElement>("[data-autofocus]");
+    const first = bodyRef.current?.querySelector<HTMLElement>("[data-autofocus]");
     (first ?? document.getElementById(titleId))?.focus();
   }, [step, titleId]);
 
   return (
-    <dialog
-      ref={ref}
-      // La app busca `[role="dialog"]` para no usar sus atajos con una ventana abierta.
-      role="dialog"
-      aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-      onClose={() => {
-        if (!ref.current?.open) onClose();
-      }}
-      className={`m-auto flex max-h-[92dvh] w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-panel)] p-0 text-[var(--ink-primary)] shadow-[var(--shadow-popover)] backdrop:bg-[var(--overlay-scrim)] ${
-        isWide ? "max-w-5xl" : "max-w-xl"
-      }`}
-    >
+    <Overlay kind="modal" labelledBy={titleId} onClose={onClose} closeOnBackdrop={false} widthClass={isWide ? "max-w-5xl" : "max-w-xl"}>
       <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3 sm:px-5">
         <div className="min-w-0">
           <h2 id={titleId} tabIndex={-1} className="text-base font-semibold outline-none">
@@ -76,18 +55,11 @@ export function DialogFrame({
           </h2>
           {note && <p className="mt-0.5 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">{note}</p>}
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Cerrar"
-          className="shrink-0 cursor-pointer rounded-lg border border-[var(--border-hairline)] p-2 text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
-        >
-          <X aria-hidden className="h-4 w-4" />
-        </button>
+        <OverlayClose label="Cerrar" />
       </div>
-      <div className="macro-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">{children}</div>
+      <div ref={bodyRef} className="macro-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">{children}</div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-hairline)] px-4 py-3 sm:px-5">{footer}</div>
-    </dialog>
+    </Overlay>
   );
 }
 

@@ -1491,7 +1491,7 @@ export function TurbonosApp({
         className="ml-0.5 rounded p-0.5 text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer disabled:opacity-50"
       >
         <RefreshCw
-          className={`h-3.5 w-3.5 ${isLoadingQuotes ? "animate-spin" : ""}`}
+          className={`h-3.5 w-3.5 ${isLoadingQuotes ? "motion-safe:animate-spin" : ""}`}
         />
       </button>
 
@@ -1806,10 +1806,10 @@ export function TurbonosApp({
                 isRailCollapsed ? "justify-center px-0" : ""
               }`}
               style={{ color: "var(--ink-rail)" }}
-              title="Estudio Visual, costos y conector Primary"
+              title="Ajustes: navegación, costos y conector Primary"
             >
               <Settings2 className="h-4 w-4 shrink-0" />
-              {!isRailCollapsed && <span>Ajustes y Estudio</span>}
+              {!isRailCollapsed && <span>Ajustes</span>}
             </button>
           </div>
         </aside>
@@ -1962,8 +1962,8 @@ export function TurbonosApp({
                   id="btn-open-settings"
                   type="button"
                   onClick={() => setIsSettingsOpen(true)}
-                  title="Estudio Visual, costos y conector Primary"
-                  aria-label="Ajustes y Estudio Visual"
+                  title="Ajustes: navegación, costos y conector Primary"
+                  aria-label="Ajustes"
                   className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1.5 text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
                 >
                   <Settings2 className="h-3.5 w-3.5" />
@@ -2181,7 +2181,6 @@ export function TurbonosApp({
               bondCcl={bondCcl}
               todayISO={todayISO}
               bonds={companyBonds}
-              detail={detail}
               tabsClassName={isRailLayout ? "lg:hidden" : ""}
             />
           ) : workspaceView === "STRATEGIES" ? (
@@ -2404,7 +2403,7 @@ export function TurbonosApp({
         }}
       />
 
-      {/* Modal de Ajustes, Estudio Visual y Conector Primary */}
+      {/* Ajustes y conector Primary */}
       <SettingsModal
         isOpen={isSettingsOpen}
         uiPrefs={uiPrefs}

@@ -516,7 +516,7 @@ export function BondDetailPageClient({
                 className="ml-0.5 rounded p-0.5 text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw
-                  className={`h-3.5 w-3.5 ${isLoadingQuotes ? "animate-spin" : ""}`}
+                  className={`h-3.5 w-3.5 ${isLoadingQuotes ? "motion-safe:animate-spin" : ""}`}
                 />
               </button>
             </div>
