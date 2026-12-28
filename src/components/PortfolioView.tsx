@@ -213,6 +213,7 @@ export function PortfolioView({
     onSelectBenchmark: (selectedId: string) => saveBenchmarks({ ...parseBenchmarks(readRawBenchmarks()), selectedId }),
   };
   const { oversoldTrades, missingFxTrades } = book.ledger;
+  const accountName = (id: string) => state.accounts.find((a) => a.id === id)?.label ?? "otra cuenta";
   const known = new Set(catalog.map((b) => b.ticker));
   const outOfCatalog = [...new Set([...trades, ...positions].map((t) => t.ticker))].filter((ticker) => !known.has(ticker));
   const missingFxTickers = [...new Set(missingFxTrades.map((t) => t.ticker))];
@@ -385,6 +386,16 @@ export function PortfolioView({
             .join(", ")}
           {oversoldTrades.length > 4 ? ` y ${oversoldTrades.length - 4} más` : ""}. Lo que sobra no se cuenta: revisá si
           falta cargar una compra.
+        </p>
+      )}
+      {unified.wrongAccount.length > 0 && (
+        <p role="alert" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
+          <strong className="font-semibold">Salidas cargadas en una cuenta que no tenía el papel:</strong>{" "}
+          {unified.wrongAccount
+            .slice(0, 4)
+            .map((w) => `${formatNumberAR(w.quantity, 0)} ${w.symbol} del ${formatDateAR(w.date)}, en ${accountName(w.accountId)} y no en ${w.heldInAccountIds.map(accountName).join(" ni en ")}`)
+            .join("; ")}
+          {unified.wrongAccount.length > 4 ? ` y ${unified.wrongAccount.length - 4} más` : ""}. El total ya las descuenta: corregí la cuenta para que cada una muestre lo suyo.
         </p>
       )}
 
