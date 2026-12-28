@@ -10,6 +10,7 @@
  */
 import path from "node:path";
 import {
+  archiveMatured,
   buildBondCatalogItem,
   buildCorporateBondItem,
   cerBaseDateFor,
@@ -32,6 +33,7 @@ import type {
   CorporateBondItem,
   CorporateBondsFile,
   DailySeriesPoint,
+  MaturedBondsFile,
   ProvincialBondItem,
 } from "@/types/turbonos";
 import {
@@ -53,6 +55,7 @@ const FILES = {
   sovereign: path.join(DATA_DIR, "bonds_catalog.json"),
   provincial: path.join(DATA_DIR, "provinciales_catalog.json"),
   corporate: path.join(DATA_DIR, "corporate_bonds_catalog.json"),
+  matured: path.join(DATA_DIR, "matured_bonds.json"),
 };
 
 function loadAll() {
@@ -60,6 +63,7 @@ function loadAll() {
     sovereign: readJsonFile(FILES.sovereign) as BondsCatalogFile,
     provincial: readJsonFile(FILES.provincial) as ProvincialBondItem[],
     corporate: readJsonFile(FILES.corporate) as CorporateBondsFile,
+    matured: readJsonFile(FILES.matured) as MaturedBondsFile,
   };
 }
 
@@ -70,6 +74,7 @@ function runValidate(): number {
     provincial: all.provincial,
     corporate: all.corporate.bonds,
     retiredCorporate: all.corporate.retired,
+    matured: all.matured,
   });
   console.log(
     `Catálogos: ${report.sovereignCount} soberanos · ${report.provincialCount} provinciales · ${report.corporateCount} ONs`
@@ -215,7 +220,7 @@ async function runAdd(args: ParsedArgs): Promise<number> {
   console.log(`\nAltas: ${res.added.join(", ") || "—"} · Reemplazos: ${res.updated.join(", ") || "—"} · Salteados: ${res.skipped.join(", ") || "—"}`);
   for (const m of res.messages) console.log(`  · ${m}`);
   if (res.skipped.length > 0 && res.added.length === 0 && res.updated.length === 0) return 1;
-  const check = validateAllCatalogs({ sovereign: res.catalog.bonds, provincial: all.provincial, corporate: all.corporate.bonds, retiredCorporate: all.corporate.retired });
+  const check = validateAllCatalogs({ sovereign: res.catalog.bonds, provincial: all.provincial, corporate: all.corporate.bonds, retiredCorporate: all.corporate.retired, matured: all.matured });
   if (check.errors.length > 0) {
     console.error("El catálogo resultante no pasa la validación:");
     for (const e of check.errors) console.error(`  · ${e}`);
@@ -256,13 +261,15 @@ function runPrune(args: ParsedArgs): number {
   const date = flagString(args, "date") ?? todayBuenosAires();
   const all = loadAll();
   const res = pruneExpiredBonds(all.sovereign, date, grace);
-  console.log(`Referencia ${date}, gracia ${grace} días: ${res.pruned.length} bono(s) para sacar${res.pruned.length ? `: ${res.pruned.join(", ")}` : "."}`);
+  console.log(`Referencia ${date}, gracia ${grace} días: ${res.pruned.length} bono(s) para sacar${res.pruned.length ? `: ${res.pruned.map((b) => b.ticker).join(", ")}` : "."}`);
   if (res.pruned.length === 0 || hasFlag(args, "dry-run")) {
     if (res.pruned.length > 0) console.log("--dry-run: no se escribió bonds_catalog.json.");
     return 0;
   }
+  // Primero los vencidos: si algo falla en el medio, un bono repetido lo marca catalog:validate; uno perdido, no.
+  writeTextFile(FILES.matured, serializeCatalogJson(archiveMatured(all.matured, res.pruned)));
   writeTextFile(FILES.sovereign, serializeCatalogJson(res.catalog));
-  console.log(`Escrito ${path.relative(process.cwd(), FILES.sovereign)} (${res.catalog.bonds.length} bonos).`);
+  console.log(`Escrito ${path.relative(process.cwd(), FILES.sovereign)} (${res.catalog.bonds.length} bonos). Los que salieron quedaron en ${path.relative(process.cwd(), FILES.matured)}.`);
   return 0;
 }
 

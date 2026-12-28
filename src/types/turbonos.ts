@@ -400,6 +400,13 @@ export interface BondsCatalogFile {
   bonds: BondCatalogItem[];
 }
 
+/** matured_bonds.json: lo que salió de los catálogos después de su último pago. */
+export interface MaturedBondsFile {
+  _metadata?: Record<string, unknown>;
+  bonds: BondCatalogItem[];
+  corporate: CorporateBondItem[];
+}
+
 export interface DualLegBreakdown {
   shortLabel: string; // "CER" | "TAMAR" | "DL A3500"
   title: string;

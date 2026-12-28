@@ -15,6 +15,7 @@ import type {
   BondType,
   BondsCatalogFile,
   CorporateBondItem,
+  MaturedBondsFile,
   CorporateBondsFile,
   DailySeriesPoint,
   EmbeddedPutOption,
@@ -684,17 +685,18 @@ function lastPaymentDate(b: BondCatalogItem): string {
 /**
  * Saca los bonos cuyo último pago (Following) fue hace más de `graceDays` días corridos
  * respecto de `referenceDate`. Justo en el borde (= graceDays) se conservan.
+ * Los devuelve enteros: van a matured_bonds.json, de donde Cartera saca lo que pagaron.
  */
 export function pruneExpiredBonds(
   catalog: BondsCatalogFile,
   referenceDate: string,
   graceDays = 30
-): { catalog: BondsCatalogFile; pruned: string[] } {
-  const pruned: string[] = [];
+): { catalog: BondsCatalogFile; pruned: BondCatalogItem[] } {
+  const pruned: BondCatalogItem[] = [];
   const keep = catalog.bonds.filter((b) => {
     const age = daysBetween(lastPaymentDate(b), referenceDate);
     if (age > graceDays) {
-      pruned.push(b.ticker);
+      pruned.push(b);
       return false;
     }
     return true;
@@ -877,8 +879,14 @@ export function isPrimaryAuctionCallLike(raw: unknown): boolean {
 
 // ─── Serialización con el mismo formato que los archivos de src/data/ ────────
 
+/** Suma al archivo de vencidos los que salieron del catálogo, sin repetir. */
+export function archiveMatured(file: MaturedBondsFile, removed: readonly BondCatalogItem[]): MaturedBondsFile {
+  const known = new Set(file.bonds.map((b) => b.ticker));
+  return { ...file, bonds: [...file.bonds, ...removed.filter((b) => !known.has(b.ticker))] };
+}
+
 /** bonds_catalog.json y provinciales_catalog.json: JSON con 2 espacios y salto final. */
-export function serializeCatalogJson(value: BondsCatalogFile | ProvincialBondItem[]): string {
+export function serializeCatalogJson(value: BondsCatalogFile | MaturedBondsFile | ProvincialBondItem[]): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 

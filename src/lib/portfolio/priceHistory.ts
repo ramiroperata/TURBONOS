@@ -18,6 +18,7 @@ import {
   parseFeedKey,
   type RawClose,
 } from "@/lib/portfolio/historyPayload";
+import { MATURED_BONDS_FILE } from "@/lib/maturedBonds";
 import { provincialBondsWithSchedule } from "@/lib/provincialBonds";
 import type { Ccy, FeedKey, HistoryPayment, LastTrade, PriceAdjustment } from "@/types/portfolio";
 import type {
@@ -69,6 +70,8 @@ const bondsBySpecies: ReadonlyMap<string, BondSpecies> = new Map(
     ...(bondsCatalogData as unknown as { bonds: BondCatalogItem[] }).bonds,
     ...provincialBondsWithSchedule(provincialCatalogData as ProvincialBondItem[]),
     ...(corporateCatalogData as unknown as { bonds: CorporateBondItem[] }).bonds.map((b) => ({ ...b, cashflows: b.cashflows ?? [] })),
+    ...MATURED_BONDS_FILE.bonds,
+    ...MATURED_BONDS_FILE.corporate.map((b) => ({ ...b, cashflows: b.cashflows ?? [] })),
   ].flatMap((bond): Array<[string, BondSpecies]> => [
     [bond.ticker, { bond, species: "ars", currency: "ARS" }],
     ...(paysInDollars(bond) && bond.tickerMEP ? [[bond.tickerMEP, { bond, species: "mep", currency: "USD" }] as [string, BondSpecies]] : []),

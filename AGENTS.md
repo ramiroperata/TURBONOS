@@ -86,6 +86,7 @@ En un contenedor con proxy, Node necesita `NODE_USE_ENV_PROXY=1` para salir a la
 | Cuándo | Qué |
 |---|---|
 | Primeros días del mes | Cargar el REM nuevo (`npm run rem:update`). `rem:check` avisa a los 45 días |
+| Al sacar del catálogo un bono o una ON que ya venció | Los soberanos, con `npx tsx scripts/catalog-tool.ts prune`, que los pasa enteros a `src/data/matured_bonds.json`. Una ON se mueve a mano, con sus flujos, a `corporate` de ese archivo. Nunca borrarlos: Cartera saca de ahí lo que pagaron. Si falta un soberano, falla `catalogIntegrity.test.ts` |
 | Antes de sacar del catálogo un cupón ya pagado | Confirmar que la historia esté guardada. La completa sola `/api/cron/history` cada día hábil; si falló, `npm run history:backfill`, y después con `-- --write`. Sin ese flujo, el backfill no recalcula las TIR anteriores |
 | Después de cada licitación del Tesoro | Actualizar `treasury_auctions.json` y dar de alta los bonos nuevos: `npm run treasury:review` los detecta y arma el borrador, `npm run catalog:add` los carga. Después, `npm run stock:update` para el monto en circulación de los que están en pesos: sin eso falla `macroAgenda.test.ts`. Un canje con el BCRA que no informe el monto se anota en `_metadata.exchange` de `outstanding_ars.json` |
 | Cuando la Secretaría de Finanzas publica el cronograma de licitaciones del año | Copiar las fechas del PDF en `src/data/macro/treasury_calendar.json`, con el enlace y `until`. Sin eso, la agenda solo muestra una licitación cuando sale el llamado |

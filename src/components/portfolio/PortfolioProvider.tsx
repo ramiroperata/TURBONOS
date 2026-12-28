@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState, useSyncExterna
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
 import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import { corporateBondsWithSchedule } from "@/lib/corporateBonds";
+import { MATURED_PORTFOLIO_CATALOG } from "@/lib/maturedBonds";
 import { provincialBondsWithSchedule } from "@/lib/provincialBonds";
 import { projectLegacy, type LegacyPortfolio } from "@/lib/portfolio/eventAdapters";
 import type { LegacyStorageAccess } from "@/lib/portfolio/migrationV1";
@@ -57,7 +58,7 @@ export function PortfolioProvider({ catalog, children }: { catalog: BondCatalogI
     let channel: BroadcastChannel | null = null;
     return new PortfolioStore({
       repo: getDefaultPortfolioRepository(),
-      catalog: [...catalog, ...provincialBondsWithSchedule(provincialesCatalogData as ProvincialBondItem[]), ...corporateBondsWithSchedule((corporateBondsCatalogData as CorporateBondsFile).bonds)],
+      catalog: [...catalog, ...provincialBondsWithSchedule(provincialesCatalogData as ProvincialBondItem[]), ...corporateBondsWithSchedule((corporateBondsCatalogData as CorporateBondsFile).bonds), ...MATURED_PORTFOLIO_CATALOG],
       storage: browserStorage,
       readPersistence,
       keepPrefs,
