@@ -172,6 +172,8 @@ export interface PortfolioHistoryResponse {
   cer: Array<number | null>;
   /** TNA en %. */
   rates: Record<"plazoFijo" | "tamar", Array<number | null>>;
+  /** Alguna fuente no contestó: puede faltar un precio, el dólar o el CER de algunos días. */
+  isPartial?: boolean;
 }
 
 // ---------------------------------------------------------------------------

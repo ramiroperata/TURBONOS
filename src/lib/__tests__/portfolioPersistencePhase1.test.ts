@@ -427,6 +427,49 @@ describe("G-19: batching > 60 claves y caché IndexedDB", () => {
     expect(await repo.getMeta(MACRO_SPINE_CONFIG_KEY)).not.toBeNull();
   });
 
+  it("una respuesta incompleta se muestra, se vuelve a pedir y no borra lo que ya se tenía", async () => {
+    const repo = new MemoryPortfolioRepository();
+    const keys: FeedKey[] = ["stocks:GGAL"];
+    const [t0, minute] = [Date.parse("2026-12-23T21:00:00.000Z"), 60_000];
+    const complete = makeBatchResponse(keys);
+    const partial = { ...complete, isPartial: true, cer: [null, null, null], fx: { ...complete.fx, mep: [null, null, null] } };
+    let calls = 0;
+    const load = (response: PortfolioHistoryResponse, nowMs: number, latestSessionISO = "2026-12-23") =>
+      fetchBatchedPortfolioHistory({ keys, repo, latestSessionISO, nowMs, fetcher: async () => ((calls += 1), response) }).then((r) => r.response);
+
+    const first = await load(partial, t0);
+    expect(first).toMatchObject({ isPartial: true, cer: [null, null, null], prices: { "stocks:GGAL": [100, 102, 105] } });
+    // Dentro del minuto no insiste, y sigue diciendo que está incompleta.
+    expect((await load(complete, t0 + minute / 2)).isPartial).toBe(true);
+    expect(calls).toBe(1);
+    // Al recargar después, con la fuente recuperada, llega entera y queda guardada.
+    const recovered = await load(complete, t0 + 2 * minute);
+    expect(calls).toBe(2);
+    expect(recovered.isPartial).toBeUndefined();
+    expect(recovered.cer).toEqual([800, 801, 802]);
+    await load(partial, t0 + 60 * minute);
+    expect(calls).toBe(2);
+
+    // Dos ruedas después hay que pedir de nuevo: si la fuente vuelve a caer, el CER y el MEP que había siguen.
+    const later = await load({ ...partial, updatedAt: "2026-12-28T21:00:00.000Z" }, Date.parse("2026-12-28T21:00:00.000Z"), "2026-12-28");
+    expect(calls).toBe(3);
+    expect(later).toMatchObject({ isPartial: true, cer: [800, 801, 802], fx: { mep: [1400, 1410, 1420] } });
+  });
+
+  it("lo que guardó una versión anterior, sin decir si estaba completo, se pide una vez más", async () => {
+    const repo = new MemoryPortfolioRepository();
+    const keys: FeedKey[] = ["stocks:GGAL"];
+    let calls = 0;
+    const load = (nowMs: number) => fetchBatchedPortfolioHistory({ keys, repo, latestSessionISO: "2026-12-23", nowMs, fetcher: async () => ((calls += 1), makeBatchResponse(keys)) });
+    await load(0);
+    const saved = await repo.getMarketCache(keys);
+    await repo.putMarketCache(Object.values(saved).map((entry) => ({ ...entry, isComplete: undefined })));
+    const tomorrow = Date.parse("2026-12-24T12:00:00.000Z");
+    await load(tomorrow);
+    await load(tomorrow);
+    expect(calls).toBe(2);
+  });
+
   it("reporta lotes fallidos en missing/failedBatches sin perder los lotes sanos y soporta keys vacías", async () => {
     const repo = new MemoryPortfolioRepository();
     const keys: FeedKey[] = Array.from({ length: 30 }, (_, i) => `stocks:T${i}` as FeedKey);
