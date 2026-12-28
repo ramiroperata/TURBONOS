@@ -63,6 +63,7 @@ import { buildBondImpact, defaultInputs, toShock, typicalMoves } from "@/engine/
 import type { CaucionQuote } from "@/engine/macro/caucionQuote";
 import { buildDebtCoverage } from "@/engine/macro/debtCoverage";
 import { buildDeskMarket, buildEconomyRows } from "@/engine/macro/desk";
+import { buildFuturesCurve } from "@/engine/futures/curve";
 import { readElection } from "@/engine/macro/election";
 import { buildExpectations } from "@/engine/macro/expectations";
 import { FISCAL_SERIES, readFiscalTarget } from "@/engine/macro/fiscal";
@@ -137,6 +138,8 @@ export interface MacroViewProps {
   todayISO: string;
   futures: readonly RofexFutureQuote[];
   futuresDate: string;
+  /** A3500 de la rueda de los futuros. */
+  futuresSpot: { value: number; date: string };
   futuresOrigin: FuturesOrigin;
   /** Inflación por mes que descuentan los bonos. null si los precios todavía no alcanzan para medirla. */
   marketInflation: InflationPath | null;
@@ -234,6 +237,7 @@ function MacroBoard({
   todayISO,
   futures,
   futuresDate,
+  futuresSpot,
   futuresOrigin,
   marketInflation,
   remPath,
@@ -335,6 +339,10 @@ function MacroBoard({
   const nextTemplate = board.calendar.events.find(
     (e) => e.release === "planilla-reservas" && e.period > (netReserves?.official.date.slice(0, 7) ?? "") && e.date >= todayISO
   );
+  const contracts = useMemo(
+    () => buildFuturesCurve({ futures, spot: futuresSpot.value, priceDateISO: futuresDate }),
+    [futures, futuresSpot.value, futuresDate]
+  );
   const expectations = useMemo(
     () =>
       buildExpectations({
@@ -343,12 +351,12 @@ function MacroBoard({
         series,
         marketInflation,
         remPath,
-        futures,
+        futures: contracts,
         settlementISO,
         curve: fixedCurve,
         inflationFor: buildInflationPath({ published: series["inflacion-mensual"], market: marketInflation, rem: remPath }),
       }),
-    [todayISO, series, marketInflation, futures, settlementISO, fixedCurve, remPath]
+    [todayISO, series, marketInflation, contracts, settlementISO, fixedCurve, remPath]
   );
   const deskRows = useMemo(
     () => buildDeskMarket({ market, series, todayISO, calendar: board.calendar.events, netReserves, liveRisk, sessionISO: session }),
@@ -412,12 +420,12 @@ function MacroBoard({
         todayISO,
         valuations: bondValuations,
         quotes: bondMarket.quotes,
-        futures,
+        futures: contracts,
         spot: series["dolar-oficial"].at(-1)?.[1] ?? null,
         settlementISO,
         sessionElapsed,
       }),
-    [todayISO, bondValuations, bondMarket.quotes, sessionElapsed, futures, series, settlementISO]
+    [todayISO, bondValuations, bondMarket.quotes, sessionElapsed, contracts, series, settlementISO]
   );
   const sameTerm = useMemo(
     () =>
@@ -430,10 +438,10 @@ function MacroBoard({
         published: series["inflacion-mensual"],
         surveyed: { inflation: series["rem-inflacion"], dollar: series["rem-dolar"] },
         remPath,
-        futures,
+        contracts,
         sessionElapsed,
       }),
-    [bondValuations, bondMarket.rem, bondMarket.curve, impactContext, session, fixedCurve, series, remPath, futures, sessionElapsed]
+    [bondValuations, bondMarket.rem, bondMarket.curve, impactContext, session, fixedCurve, series, remPath, contracts, sessionElapsed]
   );
   const auctions = useMemo(
     () =>
@@ -459,8 +467,8 @@ function MacroBoard({
   const topic = place?.topic ?? null;
   // Sólo con el tema abierto: el carry recorre todos los bonos con cada precio nuevo.
   const riskCarry = useMemo(
-    () => (topic === "empates" ? buildRiskCarry({ ...bonds, futures, dollar: series["dolar-oficial"], band, ust, settlementISO }) : null),
-    [topic, bonds, futures, series, band, ust, settlementISO]
+    () => (topic === "empates" ? buildRiskCarry({ ...bonds, contracts, dollar: series["dolar-oficial"], band, ust, settlementISO }) : null),
+    [topic, bonds, contracts, series, band, ust, settlementISO]
   );
   const bandTouch = useMemo(
     () => (topic === "dolar" ? readBandTouch({ dollar: series["dolar-oficial"], band, futures, remPath }) : null),

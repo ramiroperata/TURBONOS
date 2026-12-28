@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildFuturesCurve } from "@/engine/futures/curve";
 import close from "./fixtures/close_2026-12-18.json";
 import rofexFixture from "./fixtures/rofex_curve.json";
 import { iterateCerPeriods } from "@/engine/cerProjection";
@@ -9,6 +10,8 @@ import { buildExpectations } from "@/engine/macro/expectations";
 import { subArgBusinessDays } from "@/lib/calendarAR";
 import type { MarketQuote, RofexFutureQuote } from "@/types/turbonos";
 import { buildFairMarket, FAIR_DATE, FAIR_REM, runModel } from "./helpers/fairMarket";
+
+const curveOf = (futures: readonly RofexFutureQuote[]) => buildFuturesCurve({ futures, spot: SPOT, priceDateISO: FAIR_DATE });
 
 type Input = Parameters<typeof buildSameTerm>[0];
 
@@ -30,7 +33,7 @@ function read(edit: Partial<Input> = {}, prices = mids, quoteEdits: Record<strin
     published: [[`${LAST_IPC}-01`, FAIR_REM.ipcByMonth?.[LAST_IPC] ?? 2]],
     surveyed: { inflation: asPoints("inflationMonthlyPct"), dollar: asPoints("devalMonthlyPct") },
     remPath: truth.monthly,
-    futures: [],
+    contracts: null,
     ...edit,
   });
 }
@@ -91,7 +94,7 @@ describe("empates", () => {
     const { value } = rowAt(read({}, moved), "2027-06-30").dollar!;
     // Un contrato que vence el día en que el bono fija su dólar.
     const contract = { ...(rofexFixture.futures[0] as unknown as RofexFutureQuote), maturityDate: subArgBusinessDays("2027-06-30", 3), bid: value, ask: value, last: value, settlement: value };
-    const row = rowAt(read({ futures: [contract] }, moved), "2027-06-30");
+    const row = rowAt(read({ contracts: curveOf([contract]) }, moved), "2027-06-30");
     expect(row.dollar!.future).toBeCloseTo(value, 6);
     expect(row.pesos.linkedFuture).toBeCloseTo(row.fixed!.temPct, 3);
   });
@@ -151,7 +154,7 @@ describe("contra las tasas que publicó 1816 el 18/12/2026", () => {
     published: [[`${LAST_IPC}-01`, 2]],
     surveyed: { inflation: asPoints("inflationMonthlyPct"), dollar: asPoints("devalMonthlyPct") },
     remPath: truth.monthly,
-    futures: [],
+    contracts: null,
   });
 
   it("dólar: el de hoy por el cociente de las dos tasas", () => {
@@ -244,7 +247,7 @@ describe("lo que falta se dice", () => {
   });
 
   it("sin precios no hay renglones", () => {
-    expect(buildSameTerm({ valuations: [], rem: FAIR_REM, scenario: truth, valuationDateISO: FAIR_DATE, fixedReference: null, published: [], surveyed: { inflation: [], dollar: [] }, remPath: [], futures: [] })).toEqual({ rows: [], fixed: [] });
+    expect(buildSameTerm({ valuations: [], rem: FAIR_REM, scenario: truth, valuationDateISO: FAIR_DATE, fixedReference: null, published: [], surveyed: { inflation: [], dollar: [] }, remPath: [], contracts: null })).toEqual({ rows: [], fixed: [] });
   });
 
   it("un bono que casi no se operó queda marcado", () => {
@@ -309,9 +312,9 @@ describe("con los supuestos de la mesa", () => {
   });
 
   it("cargar los futuros, como los muestra la tabla de cada mes, da el dólar de los futuros", () => {
-    const reading = read({ futures });
+    const reading = read({ contracts: curveOf(futures) });
     const months = buildExpectations({
-      fromMonth: "2026-12", months: 12, marketInflation: null, remPath: truth.monthly, futures, settlementISO: getSettlementDateTPlus1(FAIR_DATE), curve: null, inflationFor: () => null,
+      fromMonth: "2026-12", months: 12, marketInflation: null, remPath: truth.monthly, futures: curveOf(futures), settlementISO: getSettlementDateTPlus1(FAIR_DATE), curve: null, inflationFor: () => null,
       series: { "dolar-oficial": [[FAIR_DATE, SPOT]], "rem-inflacion": [], "rem-dolar": [] } as unknown as Parameters<typeof buildExpectations>[0]["series"],
     });
     const dollar = Object.fromEntries(months.flatMap((m) => (m.dollar === null ? [] : [[m.month, m.dollar]])));

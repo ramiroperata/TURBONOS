@@ -34,12 +34,13 @@ import {
   applyRofexOverrides,
   buildDollarLinkedBenchmarkCurve,
   buildFixedBenchmarkCurve,
-  computeRofexCurveMetrics,
   computeSyntheticDollarLinkedOpportunities,
   computeSyntheticFixedOpportunities,
   getSyntheticsSettlementDate,
   parsePastedRofexCurve,
 } from "@/engine/syntheticsEngine";
+import { buildFuturesCurve, hasFutureBook } from "@/engine/futures/curve";
+import { futuresSpotOf } from "@/lib/matbaRofex";
 import {
   formatDateAR,
   formatMoney,
@@ -66,7 +67,11 @@ interface SyntheticsViewProps {
   onOpenBondDetail: (ticker: string) => void;
 }
 
-const SYNTH_DEFAULT_MARGIN_PCT = 18;
+/**
+ * Garantía por contrato sobre su valor: $150.000 el primer mes, contra $1.665.000 de ENE27 al 23/12/2026.
+ * Argentina Clearing, Com. 523 del 30/4/2026. Hay comunicaciones posteriores: se edita en la barra.
+ */
+const SYNTH_DEFAULT_MARGIN_PCT = 9;
 
 interface UnifiedChartPoint {
   days: number;
@@ -126,15 +131,17 @@ export function SyntheticsView({
     [rofexData.futures, rofexData.spotA3500.value, overrides]
   );
 
-  const curvePoints = useMemo(
-    () =>
-      computeRofexCurveMetrics(
-        appliedRofex.futures,
-        appliedRofex.spotA3500,
-        settlementDateISO
-      ),
-    [appliedRofex.futures, appliedRofex.spotA3500, settlementDateISO]
-  );
+  const sessionSpot = futuresSpotOf(rofexData);
+  const curveSpot = appliedRofex.isSpotOverridden ? appliedRofex.spotA3500 : sessionSpot.value;
+  const curve = useMemo(() => {
+    const spot = appliedRofex.isSpotOverridden ? appliedRofex.spotA3500 : futuresSpotOf(rofexData).value;
+    return buildFuturesCurve({ futures: appliedRofex.futures, spot, priceDateISO: rofexData.futuresDate });
+  }, [appliedRofex, rofexData]);
+  const curvePoints = curve?.points ?? [];
+  // Sin puntas de futuros no hay resultado ejecutable: el futuro entra al ajuste y la pantalla lo dice.
+  const hasBook = hasFutureBook(appliedRofex.futures);
+  const futurePriceBasis: SyntheticsPriceBasis = hasBook ? priceBasis : "mid";
+  const isExecutable = priceBasis === "executable" && hasBook;
 
   const fixedBenchmark = useMemo(
     () =>
@@ -152,11 +159,12 @@ export function SyntheticsView({
       buildDollarLinkedBenchmarkCurve({
         catalog,
         quotes,
+        curve,
         spotA3500: appliedRofex.spotA3500,
         settlementDateISO,
         priceBasis,
       }),
-    [catalog, quotes, appliedRofex.spotA3500, settlementDateISO, priceBasis]
+    [catalog, quotes, curve, appliedRofex.spotA3500, settlementDateISO, priceBasis]
   );
 
   const rows: SyntheticOpportunityRow[] = useMemo(() => {
@@ -164,12 +172,13 @@ export function SyntheticsView({
       return computeSyntheticFixedOpportunities({
         catalog,
         quotes,
-        curve: curvePoints,
+        curve,
         fixedBenchmark,
         spotA3500: appliedRofex.spotA3500,
         settlementDateISO,
         matchMode,
         priceBasis,
+        futurePriceBasis,
         commissionBps,
         marginPct,
         collateralTnaPct,
@@ -178,12 +187,13 @@ export function SyntheticsView({
     return computeSyntheticDollarLinkedOpportunities({
       catalog,
       quotes,
-      curve: curvePoints,
+      curve,
       dlBenchmark,
       spotA3500: appliedRofex.spotA3500,
       settlementDateISO,
       matchMode,
       priceBasis,
+      futurePriceBasis,
       commissionBps,
       marginPct,
       collateralTnaPct,
@@ -194,7 +204,8 @@ export function SyntheticsView({
     mode,
     catalog,
     quotes,
-    curvePoints,
+    curve,
+    futurePriceBasis,
     fixedBenchmark,
     dlBenchmark,
     appliedRofex.spotA3500,
@@ -287,7 +298,8 @@ export function SyntheticsView({
   };
 
   const positiveCount = rows.filter((r) => (r.spreadBps ?? 0) > 0).length;
-  const frontFuture = curvePoints[0] ?? null;
+  // El primero al que se le puede medir una tasa: con pocos días, un peso mueve varios puntos.
+  const frontFuture = curvePoints.find((p) => p.impliedTeaPct !== null) ?? curvePoints[0] ?? null;
 
   return (
     <div className="space-y-4">
@@ -357,7 +369,7 @@ export function SyntheticsView({
                         ${formatNumberAR(frontFuture.midPrice, 2)}
                       </strong>{" "}
                       <span className="font-mono text-[0.6875rem] text-violet-700">
-                        (TEA {formatPct(frontFuture.impliedTeaPct, 1)})
+                        (TNA {formatPct(frontFuture.impliedTnaPct, 1)})
                       </span>
                     </span>
                   </>
@@ -366,10 +378,12 @@ export function SyntheticsView({
                 <span className="font-mono text-[0.6875rem] text-[var(--ink-muted)]">
                   Act. {formatTimeAR(rofexData.updatedAt)}
                 </span>
-                {rofexData.source === "matbarofex" && (
+                {sessionSpot.date < rofexData.futuresDate && !appliedRofex.isSpotOverridden && (
                   <>
                     <span className="text-[var(--ink-muted)]">|</span>
-                    <span>Futuros a precio de ajuste, sin puntas</span>
+                    <span>
+                      Sin A3500 del {formatDateAR(rofexData.futuresDate)}: se usa el del {formatDateAR(sessionSpot.date)}
+                    </span>
                   </>
                 )}
               </div>
@@ -456,7 +470,10 @@ export function SyntheticsView({
               </div>
 
               <p className="text-[0.6875rem] text-[var(--ink-muted)]">
-                Base T+1: <strong className="font-mono">{formatDateAR(settlementDateISO)}</strong> · Convención <strong>ACT/365</strong> · Todos los cambios se guardan en este navegador.
+                Futuros: días desde el <strong className="font-mono">{formatDateAR(rofexData.futuresDate)}</strong>, contra el A3500 del{" "}
+                <strong className="font-mono">{formatDateAR(sessionSpot.date)}</strong> (${formatNumberAR(curveSpot, 2)}). Bonos: desde la liquidación,{" "}
+                <strong className="font-mono">{formatDateAR(settlementDateISO)}</strong>. TNA simple sobre 365 días. Los cambios se guardan en este
+                navegador.
               </p>
             </div>
 
@@ -673,7 +690,7 @@ export function SyntheticsView({
           {/* Costo de la garantía ROFEX */}
           <div
             className="flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2 py-1"
-            title="La garantía inmovilizada en ROFEX resigna su rendimiento hasta el vencimiento. Poné 0% de costo si la integrás aforando el mismo bono comprado."
+            title="9% sale de la Com. 523 de Argentina Clearing (30/4/2026) para el primer mes: confirmá la vigente con tu bróker. La garantía en efectivo resigna su rendimiento hasta el vencimiento. Poné 0% de costo si la integrás aforando el mismo bono comprado."
           >
             <label htmlFor="synth-margin-pct" className="text-[0.6875rem] font-medium text-[var(--ink-secondary)] whitespace-nowrap">
               Garantía
@@ -897,13 +914,18 @@ export function SyntheticsView({
             </span>
             <span className="text-[var(--ink-muted)]">|</span>
             <span className="font-medium text-emerald-700">
-              {positiveCount} con arbitraje neto positivo
+              {positiveCount} {isExecutable ? "con arbitraje neto positivo" : "con diferencia neta positiva"}
             </span>
           </div>
           <span className="text-[0.6875rem] text-[var(--ink-muted)]">
             Ordenado por Spread (bps) ↓ · Clic en una fila para calcular armado
           </span>
         </div>
+        {!hasBook && (
+          <p id="synth-sin-puntas" className="border-b border-[var(--border-hairline)] px-4 py-2 text-xs text-[var(--ink-secondary)] sm:px-5">
+            Los futuros no tienen puntas: entran al precio de ajuste. Estas tasas son de referencia, no ejecutables.
+          </p>
+        )}
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[61.25rem] border-collapse text-left text-xs lg:min-w-[55rem]">
@@ -962,7 +984,7 @@ export function SyntheticsView({
                         {formatDateAR(r.maturityDate)}
                       </div>
                       <div className="text-[0.625rem] text-[var(--ink-muted)]">
-                        {r.days} d
+                        {r.days} d{r.fxFixDate && ` · fija ${formatDateAR(r.fxFixDate)}`}
                       </div>
                     </td>
 
@@ -981,7 +1003,11 @@ export function SyntheticsView({
                       {hasMismatch ? (
                         <span
                           id={`synth-mismatch-${r.bondTicker}`}
-                          title="Diferencia entre vencimiento del futuro DLR y vencimiento del bono (riesgo de basis)"
+                          title={
+                            r.fxFixDate
+                              ? "Días entre la fecha en que el bono fija su A3500 y el vencimiento del futuro: en ese lapso queda abierto lo que rinde el futuro"
+                              : "Días entre el vencimiento del bono y el del futuro (riesgo de basis)"
+                          }
                           className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[0.6875rem] font-bold text-amber-800"
                         >
                           <AlertTriangle className="h-3 w-3 text-amber-600" />
@@ -1073,7 +1099,9 @@ export function SyntheticsView({
                     colSpan={9}
                     className="px-5 py-10 text-center font-sans text-sm text-[var(--ink-muted)]"
                   >
-                    No hay bonos con vencimiento cubierto por la curva DLR actual o sin cotización activa.
+                    {isExecutable
+                      ? "No hay bonos con precio y con la punta del futuro que les corresponde."
+                      : "No hay bonos con precio que venzan antes del último futuro."}
                   </td>
                 </tr>
               )}

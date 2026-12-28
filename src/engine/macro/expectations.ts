@@ -4,9 +4,9 @@ import { endOfMonthISO, shiftMonth } from "@/engine/macro/months";
 import { averageOf } from "@/engine/macro/points";
 import { expectedInflationPct, realRatePct } from "@/engine/macro/realRate";
 import type { MacroSeriesPoints } from "@/engine/macro/reservesBridge";
-import { computeRofexCurveMetrics } from "@/engine/syntheticsEngine";
+import type { FuturesCurve } from "@/engine/futures/curve";
+import { isoToDayNum } from "@/lib/calendarAR";
 import { DAYS_PER_MONTH } from "@/lib/dayCount";
-import type { RofexFutureQuote } from "@/types/turbonos";
 
 /** Con menos días que esto hasta el vencimiento, llevar la tasa a un mes agranda cualquier centavo. */
 const MIN_DAYS = 10;
@@ -61,8 +61,9 @@ function remDollarByMonth(series: MacroSeriesPoints): Map<string, number> {
 }
 
 /**
- * Qué descuenta el mercado mes a mes. La tasa fija se mide entre los mismos días que el dólar futuro
- * y con la misma convención (`computeRofexCurveMetrics`), por mes de 30,4 días. Para restarle el REM, que
+ * Qué descuenta el mercado mes a mes. La tasa fija se mide entre los mismos vencimientos que el dólar
+ * futuro y con la misma convención (`buildFuturesCurve`), por mes de 30,4 días. En el primer tramo cada uno
+ * arranca de su precio: el dólar de la rueda, y la tasa fija de la liquidación. Para restarle el REM, que
  * es por mes calendario, se lleva a esos días: febrero tiene 28 y de contrato a contrato puede haber 33.
  */
 export function buildExpectations(input: {
@@ -72,7 +73,7 @@ export function buildExpectations(input: {
   marketInflation: ReadonlyArray<{ month: string; inflationMonthlyPct: number }> | null;
   /** El REM cargado para valuar: completa los meses que la encuesta no releva. */
   remPath: ReadonlyArray<{ month: string; inflationMonthlyPct: number; devalMonthlyPct: number }>;
-  futures: readonly RofexFutureQuote[];
+  futures: FuturesCurve | null;
   /** Liquidación de los bonos: desde ahí se cuentan los días. */
   settlementISO: string;
   /** Curva de Lecaps: factor de descuento, y hasta cuántos días llega el último bono. null sin curva. */
@@ -80,7 +81,6 @@ export function buildExpectations(input: {
   inflationFor: (month: string) => BandInflation | null;
 }): ExpectationMonth[] {
   const { fromMonth, months, series, marketInflation, remPath, futures, settlementISO, curve, inflationFor } = input;
-  const spotA3500 = series["dolar-oficial"].at(-1)?.[1] ?? 0;
   const surveyed = new Map(series["rem-inflacion"].map(([date, value]) => [date.slice(0, 7), value]));
   const lastSurveyed = [...surveyed.keys()].at(-1) ?? "";
   const surveyedDollar = remDollarByMonth(series);
@@ -91,22 +91,28 @@ export function buildExpectations(input: {
   // Hasta donde llegan las Lecaps, la inflación de los bonos se mide; después depende de la curva que completan los TAMAR.
   const lastFixedISO = curve ? addDaysISO(settlementISO, curve.untilDays) : "";
   let previous = { date: settlementISO, days: 0, discount: 1 };
-  for (const contract of computeRofexCurveMetrics([...futures], spotA3500, settlementISO)) {
-    const days = contract.days - previous.days;
-    const inCurve = curve !== null && contract.days <= curve.untilDays;
-    const discount = inCurve ? curve.discountAt(contract.days, contract.maturityDate) : NaN;
+  for (const contract of futures?.points ?? []) {
+    const month = contract.maturityDate.slice(0, 7);
+    const dollar = contract.monthlyForwardPassPct;
+    const daysToMaturity = isoToDayNum(contract.maturityDate) - isoToDayNum(settlementISO);
+    if (daysToMaturity <= 0) {
+      byContract.set(month, { dollar, fixedRate: null, realRate: null, span: null });
+      continue;
+    }
+    const days = daysToMaturity - previous.days;
+    const inCurve = curve !== null && daysToMaturity <= curve.untilDays;
+    const discount = inCurve ? curve.discountAt(daysToMaturity, contract.maturityDate) : NaN;
     const enough = days >= MIN_DAYS;
     const rate = (Math.pow(previous.discount / discount, DAYS_PER_MONTH / days) - 1) * 100;
     const fixedRate = enough && Number.isFinite(rate) ? rate : null;
-    const month = contract.maturityDate.slice(0, 7);
     const real = net(fixedRate, expectedInflationPct(previous.date, days, rem));
     byContract.set(month, {
-      dollar: enough ? contract.monthlyForwardPassPct : null,
+      dollar,
       fixedRate,
       realRate: real === null ? null : { pct: real, estimated: !surveyed.has(month) },
       span: fixedRate === null ? null : { fromISO: previous.date, days },
     });
-    previous = { date: contract.maturityDate, days: contract.days, discount };
+    previous = { date: contract.maturityDate, days: daysToMaturity, discount };
   }
 
   return Array.from({ length: months }, (_, i) => {

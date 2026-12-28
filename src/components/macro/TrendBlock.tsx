@@ -75,7 +75,7 @@ export function TrendBlock({
   min?: number;
   height?: string;
   dateLabel?: (date: string) => string;
-  /** Texto de las fechas del eje, si no alcanza con el mes. */
+  /** Texto de las fechas del eje, si no alcanza con el mes. En un gráfico por rueda, las marcas dejan de ir una por mes. */
   dateTick?: (date: string) => string;
   /** Las fechas son futuras: la tabla arranca por la más cercana. */
   upcoming?: boolean;
@@ -124,7 +124,7 @@ export function TrendBlock({
                 <CartesianGrid {...GRID_PROPS} />
                 <XAxis
                   {...SESSION_AXIS_PROPS}
-                  {...(frequency === "Y" ? { tickFormatter: yearOf } : { ticks: frequency === "M" ? (rows.length > 18 ? yearTicksOf(rows) : undefined) : monthTicksOf(rows) })}
+                  {...(frequency === "Y" ? { tickFormatter: yearOf } : { ticks: frequency === "M" ? (rows.length > 18 ? yearTicksOf(rows) : undefined) : dateTick ? undefined : monthTicksOf(rows) })}
                   {...(dateTick && { tickFormatter: dateTick })}
                 />
                 <YAxis {...Y_AXIS_PROPS} width={yWidth} domain={axis.domain} ticks={axis.ticks} tickFormatter={yTick} />

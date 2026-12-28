@@ -860,6 +860,10 @@ export function a3500AnchorDate(rem: RemDefaults, baseDateISO: string): string {
   return rem.asOfDate && rem.asOfDate <= baseDateISO ? rem.asOfDate : baseDateISO;
 }
 
+/** Día en que se fija el A3500 de un dólar linked: tres hábiles antes del pago, que corre al hábil siguiente. */
+export const dollarLinkedFixingISO = (maturityISO: string) =>
+  subArgBusinessDays(adjustFollowingBusinessDay(maturityISO), A3500_LAG_BUSINESS_DAYS);
+
 /** A3500 proyectado al fixing de una fecha de pago (pago − 3 hábiles) con el sendero del escenario. */
 export function projectA3500Fixing(
   rem: RemDefaults,

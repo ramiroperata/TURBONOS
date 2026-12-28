@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildFuturesCurve } from "@/engine/futures/curve";
 import remDefaultsJson from "@/data/rem_defaults.json";
 import rofexDefaultsJson from "@/data/rofex_defaults.json";
 import {
@@ -27,7 +28,11 @@ import type {
 
 const VAL_DATE = "2026-12-19";
 const REM = remDefaultsJson as RemDefaults;
-const ROFEX_FUTURES = rofexDefaultsJson.futures as RofexFutureQuote[];
+const FUTURES = buildFuturesCurve({
+  futures: rofexDefaultsJson.futures as RofexFutureQuote[],
+  spot: rofexDefaultsJson.spotA3500.value,
+  priceDateISO: rofexDefaultsJson.spotA3500.date,
+});
 
 const SAMPLE_CATALOG: BondCatalogItem[] = [
   // FIXED (LECAP/BONCAP)
@@ -185,8 +190,7 @@ describe("deriveMarketImpliedMacroCurves", () => {
       catalog: SAMPLE_CATALOG,
       quotes: makeSampleQuotes(),
       rem: REM,
-      rofexFutures: ROFEX_FUTURES,
-      spotA3500: REM.fxA3500Current,
+      futures: FUTURES,
       valuationDateISO: VAL_DATE,
       priceMode: "mid",
       devalSource: "dl",
@@ -255,8 +259,7 @@ describe("deriveMarketImpliedMacroCurves", () => {
       catalog: SAMPLE_CATALOG,
       quotes: makeSampleQuotes(),
       rem: REM,
-      rofexFutures: ROFEX_FUTURES,
-      spotA3500: REM.fxA3500Current,
+      futures: FUTURES,
       valuationDateISO: VAL_DATE,
       priceMode: "mid",
       devalSource: "dl",
@@ -265,8 +268,7 @@ describe("deriveMarketImpliedMacroCurves", () => {
       catalog: SAMPLE_CATALOG,
       quotes: makeSampleQuotes(),
       rem: REM,
-      rofexFutures: ROFEX_FUTURES,
-      spotA3500: REM.fxA3500Current,
+      futures: FUTURES,
       valuationDateISO: VAL_DATE,
       priceMode: "mid",
       devalSource: "rofex",
@@ -286,7 +288,7 @@ describe("deriveMarketImpliedMacroCurves", () => {
       catalog: SAMPLE_CATALOG,
       quotes: {},
       rem: REM,
-      rofexFutures: [],
+      futures: null,
       valuationDateISO: VAL_DATE,
     });
 
