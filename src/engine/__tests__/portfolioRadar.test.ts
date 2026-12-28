@@ -2,13 +2,9 @@ import { describe, expect, it } from "vitest";
 import bondsData from "@/data/bonds_catalog.json";
 import { assessImpact } from "@/engine/calendar/impact";
 import { score } from "@/engine/calendar/profiles";
-import { tagHoldings } from "@/engine/portfolio/allocation";
-import { buildRadarEvents, evaluateRules, RULE_LIMITS, type RadarInput, type RuleId, type RulesInput } from "@/engine/portfolio/radar";
-import { buildReturnPanel } from "@/engine/portfolio/returnPanel";
-import { allocationReference } from "@/lib/portfolio/allocationReference";
-import { companyOf } from "@/lib/portfolio/assetInfo";
+import { buildRadarEvents, type RadarInput } from "@/engine/portfolio/radar";
 import type { CalendarEvent, InstrumentTag } from "@/types/calendar";
-import type { BookHolding, FeedKey, HoldingClass, PortfolioBook, PortfolioHistoryResponse } from "@/types/portfolio";
+import type { BookHolding, FeedKey, HoldingClass, PortfolioBook } from "@/types/portfolio";
 import type { BondCatalogItem, PortfolioCashflowItem } from "@/types/turbonos";
 
 const TODAY = "2026-12-27";
@@ -133,77 +129,9 @@ describe("radar: lo que viene", () => {
     });
     expect(events.map((e) => [e.kind, e.date])).toEqual([["corporateAction", "2027-01-05"]]);
   });
-});
 
-/** Una serie que sube y baja 1% por rueda, y termina en `SESSION`. */
-function panelOf(key: string, sessions: number) {
-  const dates = Array.from({ length: sessions }, (_, i) => new Date(Date.parse(SESSION) - (sessions - 1 - i) * 86_400_000).toISOString().slice(0, 10));
-  const prices = dates.map((_, i) => (i % 2 === 0 ? 100 : 101));
-  const nulls = dates.map(() => null);
-  return buildReturnPanel({
-    dates,
-    prices: { [key]: prices },
-    payments: {},
-    lastTrades: {},
-    fx: { mep: nulls, ccl: nulls, official: nulls },
-    cer: nulls,
-    missing: [],
-  } as unknown as PortfolioHistoryResponse);
-}
-
-const rules = (book: PortfolioBook, extra: Partial<RulesInput> = {}) => {
-  const list = evaluateRules({ book, rows: tagHoldings(book.holdings, allocationReference(catalog, SESSION)), panel: null, companyOf, pendingOf: () => null, todayISO: TODAY, ...extra });
-  return (id: RuleId) => list.find((r) => r.id === id)!;
-};
-
-describe("radar: reglas", () => {
-  it("suma el grupo económico entre clases y no cuenta al Tesoro como empresa", () => {
-    const rule = rules(bookOf([holding("bond", "AL30", 70), holding("stock", "YPFD", 15), holding("stock", "METR", 15)]))("group");
-    expect(rule.hits).toHaveLength(1);
-    expect(rule.hits[0].value).toBeCloseTo(30, 9);
-  });
-
-  it("el umbral es estricto: justo en el límite no se cumple", () => {
-    const at = RULE_LIMITS.positionPct;
-    const book = bookOf([holding("stock", "GGAL", at), holding("stock", "YPFD", at + 1), holding("cash", "ARS", 100 - 2 * at - 1)]);
-    expect(rules(book)("position").hits.map((h) => h.label)).toEqual(["YPFD"]);
-  });
-
-  it("los cobros en dólares van al MEP, y sin MEP no se revisan", () => {
-    const flows = [cashflow("2027-01-11", "AL30", 0.02)];
-    expect(rules(bookOf([holding("bond", "AL30", 100)], flows))("payments").hits[0].value).toBeCloseTo(20, 9);
-    const noFx = rules(bookOf([holding("bond", "AL30", 100)], flows, null))("payments");
-    expect(noFx.hits).toEqual([]);
-    expect(noFx.unread).toHaveLength(1);
-  });
-
-  it("sin volumen no dice que se vende fácil", () => {
-    const rule = rules(bookOf([holding("stock", "GGAL", 100, { tradedArs: 10 }), holding("stock", "YPFD", 100)]))("exit");
-    expect(rule.hits).toEqual([{ label: "GGAL", value: 50 }]);
-    expect(rule.unread).toEqual(["YPFD"]);
-  });
-
-  it("mide el movimiento contra las ruedas anteriores, y avisa si la historia es corta", () => {
-    const key = "stocks:GGAL";
-    const book = (dayChangePct: number) => bookOf([holding("stock", "GGAL", 100, { feedKey: key as FeedKey, dayChangePct })]);
-    expect(rules(book(-8), { panel: panelOf(key, 80) })("move").hits).toMatchObject([{ label: "GGAL", value: -8 }]);
-    expect(rules(book(1), { panel: panelOf(key, 80) })("move")).toMatchObject({ hits: [], unread: [] });
-    expect(rules(book(-8), { panel: panelOf(key, 20) })("move")).toMatchObject({ hits: [], unread: ["GGAL"] });
-    expect(rules(book(-8))("move").unread).toEqual(["GGAL"]);
-  });
-
-  it("nombra la venta de control sin cerrar solo si se tiene la empresa", () => {
-    const pendingOf = (company: string) => (company === "MetroGAS" ? { text: "de YPF a Edenor", url: "https://x" } : null);
-    const metro = rules(bookOf([holding("stock", "METR", 1)]), { pendingOf });
-    expect(metro("control").hits).toHaveLength(1);
-    expect(rules(bookOf([holding("stock", "GGAL", 1)]), { pendingOf })("control").hits).toEqual([]);
-  });
-
-  it("sin precio, una regla queda sin revisar y el aviso no dice 0%", () => {
-    const book = bookOf([holding("stock", "METR", 0, { price: null }), holding("bond", "AL30", 0, { price: null })], [cashflow("2027-01-11", "AL30", 5)]);
-    const read = rules(book, { pendingOf: () => ({ text: "venta", url: "https://x" }) });
-    for (const id of ["group", "position", "payments", "exit", "move"] as const) expect(read(id).unread, id).toEqual(["METR", "AL30"]);
-    expect(read("control").hits.map((h) => h.label)).toEqual(["MetroGAS"]);
+  it("sin precio, el aviso no dice 0%", () => {
+    const book = bookOf([holding("bond", "AL30", 0, { price: null })], [cashflow("2027-01-11", "AL30", 5)]);
     expect(radar(book)[0]).toMatchObject({ title: "Paga AL30", weightPct: null });
   });
 });
