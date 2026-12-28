@@ -3,7 +3,7 @@
  *
  * Invariante de causalidad: toda decisión tomada al cierre de la rueda `t` usa exclusivamente precios
  * hasta `t` (`levels[a][0..t]`) y retornos hasta `t - 1` (`returns[a][0..t-1]`). Se ejecuta al cierre
- * pagando `transactionCostBps` sobre la rotación de una punta y rige recién desde la rueda `t + 1`.
+ * pagando `transactionCostBps` por punta operada (activos no efectivo) y rige recién desde la rueda `t + 1`.
  *
  * Si el refugio defensivo es `cash:USD`, rinde 0%: nunca se proyecta la tasa UST 3M de hoy hacia atrás.
  * Módulo puro, sin React, Next, red ni variables de entorno.
@@ -335,7 +335,11 @@ export function runStrategyBacktest(input: StrategyRunInput): StrategyBacktestRe
     if (isRebalanceDay[k]) {
       const signal = computeSignalAt(t, weights);
       const moved = weights.reduce((s, w, a) => s + Math.abs(signal.weights[a] - w), 0) / 2;
-      cost = (Math.max(0, capital.transactionCostBps) / 10_000) * moved;
+      const traded = weights.reduce(
+        (s, w, a) => (simAssetIds[a] === CASH_ASSET_ID ? s : s + Math.abs(signal.weights[a] - w)),
+        0
+      );
+      cost = (Math.max(0, capital.transactionCostBps) / 10_000) * traded;
       turnover += moved;
       if (moved > MOVE_EPS) rebalanceCount += 1;
       totalCostsPaid += value * growth * cost;

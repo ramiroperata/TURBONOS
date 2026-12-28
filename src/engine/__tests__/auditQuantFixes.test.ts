@@ -5,7 +5,9 @@ import { createGlobalFromRem, valuateBond } from "@/engine/dcfEngine";
 import { simulateBondSwitch } from "@/engine/executionEngine";
 import { runBacktest } from "@/engine/research/backtest";
 import { expectedReturnsOf } from "@/engine/research/optimizer";
-import type { AlignedDataset, ResearchAssetId } from "@/types/research";
+import { DEFAULT_STRATEGY_CONFIG, runStrategyBacktest } from "@/engine/research/strategies";
+import { dayNumToIso, isoToDayNum } from "@/lib/calendarAR";
+import { CASH_ASSET_ID, type AlignedDataset, type ResearchAssetId } from "@/types/research";
 import type { BondCatalogItem, MarketQuote, RemDefaults } from "@/types/turbonos";
 
 const CATALOG = (catalogFile as { bonds: BondCatalogItem[] }).bonds;
@@ -160,5 +162,84 @@ describe("auditoría quant: regresiones confirmadas", () => {
     expect(sim!.sellYieldPct!).toBeGreaterThan(sim!.buyYieldPct!);
     expect(sim!.yieldPickupGrossBps!).toBeLessThan(-100);
     expect(sim!.yieldPickupNetBps!).toBeLessThan(sim!.yieldPickupGrossBps!);
+  });
+
+  it("research/strategies cobra 2 × moved en switch riesgoso→riesgoso y 1 × moved hacia efectivo", () => {
+    const a: ResearchAssetId = "yahoo:A";
+    const b: ResearchAssetId = "yahoo:B";
+    const dates: string[] = [];
+    let d = isoToDayNum("2026-01-02");
+    while (dates.length < 70) {
+      const dow = new Date(d * 86_400_000).getUTCDay();
+      if (dow !== 0 && dow !== 6) dates.push(dayNumToIso(d));
+      d += 1;
+    }
+    const n = dates.length - 1;
+    // Calentamiento de 20 ruedas (startIndex = 20): A sube +1%/día, B queda plano → arranca 100% A.
+    // Desde rueda 20 (primer día OOS): A cae -5%/día y sigue levemente negativa para evitar empate 0 vs 0 en marzo.
+    const retA = Array.from({ length: n }, (_, t) => (t < 20 ? 0.01 : t < 30 ? -0.05 : -0.001));
+    const retB = Array.from({ length: n }, () => 0);
+
+    const dsRisky: AlignedDataset = {
+      assetIds: [a, b],
+      dates,
+      returns: [retA, retB],
+      effectiveStartDate: dates[0],
+      effectiveEndDate: dates[dates.length - 1],
+      tradingDays: dates.length,
+      limitingAssetId: null,
+      droppedDaysByAsset: { [a]: 0, [b]: 0 },
+      warnings: [],
+    };
+    const capital = {
+      initialCapital: 100,
+      periodicContribution: 0,
+      contributionFreq: "none" as const,
+      transactionCostBps: 100,
+      annualFeeBps: 0,
+    };
+
+    const mom = runStrategyBacktest({
+      dataset: dsRisky,
+      config: {
+        ...DEFAULT_STRATEGY_CONFIG,
+        kind: "momentum",
+        momentumLookback: 20,
+        momentumTopK: 1,
+        absoluteFilter: false,
+        rebalanceFreq: "monthly",
+      },
+      capital,
+      riskFreeAnnual: 0,
+    })!;
+    const momSwitch = mom.rebalanceHistory.find((ev) => ev.turnover > 0)!;
+    const momPreRebal = mom.points.find((p) => p.date === momSwitch.date)!.value / (1 - 0.02 * momSwitch.turnover);
+    expect(mom.rebalanceCount).toBe(1);
+    expect(momSwitch.turnover).toBeCloseTo(1, 8);
+    expect(mom.totalCostsPaid).toBeCloseTo(momPreRebal * 0.02, 6);
+
+    const dsCash: AlignedDataset = {
+      ...dsRisky,
+      assetIds: [a],
+      returns: [retA],
+      droppedDaysByAsset: { [a]: 0 },
+    };
+    const sma = runStrategyBacktest({
+      dataset: dsCash,
+      config: {
+        ...DEFAULT_STRATEGY_CONFIG,
+        kind: "trend_sma",
+        smaDays: 20,
+        rebalanceFreq: "monthly",
+        defensiveAssetId: CASH_ASSET_ID,
+      },
+      capital,
+      riskFreeAnnual: 0,
+    })!;
+    const smaSwitch = sma.rebalanceHistory.find((ev) => ev.turnover > 0)!;
+    const smaPreRebal = sma.points.find((p) => p.date === smaSwitch.date)!.value / (1 - 0.01 * smaSwitch.turnover);
+    expect(sma.rebalanceCount).toBe(1);
+    expect(smaSwitch.turnover).toBeCloseTo(1, 8);
+    expect(sma.totalCostsPaid).toBeCloseTo(smaPreRebal * 0.01, 6);
   });
 });
