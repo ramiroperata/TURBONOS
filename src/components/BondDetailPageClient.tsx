@@ -432,11 +432,11 @@ export function BondDetailPageClient({
                     : `Marcar ${bond.ticker} como favorito`
                 }
                 onClick={() => toggleFavorite(bond.ticker)}
-                className="rounded p-1 hover:bg-amber-50 cursor-pointer"
+                className="rounded p-1 hover:bg-[var(--surface-hover)] cursor-pointer"
               >
                 <Star
                   className={`h-4 w-4 ${
-                    isFav ? "fill-amber-400 text-amber-500" : "text-[var(--ink-muted)]"
+                    isFav ? "fill-[var(--signal-warn)] text-[var(--signal-warn)]" : "text-[var(--ink-muted)]"
                   }`}
                 />
               </button>
@@ -467,9 +467,9 @@ export function BondDetailPageClient({
             >
               {(
                 [
-                  { key: "ask" as const, label: "ASK", active: "bg-emerald-600 text-white" },
+                  { key: "ask" as const, label: "ASK", active: "bg-[var(--signal-pos)] text-[var(--signal-ink-on)]" },
                   { key: "mid" as const, label: "MID", active: "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs" },
-                  { key: "bid" as const, label: "BID", active: "bg-rose-600 text-white" },
+                  { key: "bid" as const, label: "BID", active: "bg-[var(--signal-neg)] text-[var(--signal-ink-on)]" },
                 ] as const
               ).map((m) => (
                 <button
@@ -493,10 +493,10 @@ export function BondDetailPageClient({
               <span
                 className={`h-2 w-2 rounded-full ${
                   feedError
-                    ? "bg-rose-500"
+                    ? "bg-[var(--signal-neg)]"
                     : isLoadingQuotes
-                      ? "bg-amber-400"
-                      : "bg-emerald-500"
+                      ? "bg-[var(--signal-warn)]"
+                      : "bg-[var(--signal-pos)]"
                 }`}
               />
               <span className="font-mono text-[0.6875rem] uppercase text-[var(--ink-secondary)]">
@@ -528,7 +528,7 @@ export function BondDetailPageClient({
         {feedError && (
           <div
             role="alert"
-            className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800"
+            className="flex items-center justify-between rounded-lg border border-[var(--border-strong)] bg-[var(--signal-neg-soft)] px-4 py-2.5 text-xs text-[var(--signal-neg)]"
           >
             <span>
               No se pudo actualizar el feed de precios ({feedError}). Mostrando última valuación disponible.
@@ -558,9 +558,9 @@ export function BondDetailPageClient({
                   <span
                     className={`rounded px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums ${
                       quote.pctChange > 0
-                        ? "bg-emerald-50 text-emerald-700"
+                        ? "bg-[var(--signal-pos-soft)] text-[var(--signal-pos)]"
                         : quote.pctChange < 0
-                          ? "bg-rose-50 text-rose-700"
+                          ? "bg-[var(--signal-neg-soft)] text-[var(--signal-neg)]"
                           : "bg-[var(--surface-muted)] text-[var(--ink-secondary)]"
                     }`}
                   >
@@ -599,12 +599,12 @@ export function BondDetailPageClient({
           <div
             className={`rounded-xl border p-4 lg:col-span-3 ${
               valuation.isExecutableShort
-                ? "border-rose-300 bg-rose-50/75"
+                ? "border-[var(--border-strong)] bg-[var(--signal-neg-soft)]"
                 : "border-[var(--border-hairline)] bg-[var(--surface-panel)]"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-[0.625rem] font-bold uppercase tracking-wider text-rose-700">
+              <span className="inline-flex items-center gap-1 text-[0.625rem] font-bold uppercase tracking-wider text-[var(--signal-neg)]">
                 <ArrowDownRight className="h-3.5 w-3.5" />
                 Shortear (@ Bid)
               </span>
@@ -617,7 +617,7 @@ export function BondDetailPageClient({
                 </span>
               )}
               {valuation.isExecutableShort && (
-                <span className="rounded bg-rose-600 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
+                <span className="rounded bg-[var(--signal-neg)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--signal-ink-on)]">
                   EJECUTABLE
                 </span>
               )}
@@ -629,7 +629,7 @@ export function BondDetailPageClient({
               <span
                 className={`font-mono text-sm font-bold tabular-nums ${
                   valuation.isExecutableShort
-                    ? "text-rose-700"
+                    ? "text-[var(--signal-neg)]"
                     : "text-[var(--ink-muted)]"
                 }`}
               >
@@ -645,12 +645,12 @@ export function BondDetailPageClient({
           <div
             className={`rounded-xl border p-4 lg:col-span-3 ${
               valuation.isExecutableArbitrage
-                ? "border-emerald-300 bg-emerald-50/75"
+                ? "border-[var(--border-strong)] bg-[var(--signal-pos-soft)]"
                 : "border-[var(--border-hairline)] bg-[var(--surface-panel)]"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-[0.625rem] font-bold uppercase tracking-wider text-emerald-700">
+              <span className="inline-flex items-center gap-1 text-[0.625rem] font-bold uppercase tracking-wider text-[var(--signal-pos)]">
                 <ArrowUpRight className="h-3.5 w-3.5" />
                 Comprar (@ Ask)
               </span>
@@ -663,7 +663,7 @@ export function BondDetailPageClient({
                 </span>
               )}
               {valuation.isExecutableArbitrage && (
-                <span className="rounded bg-emerald-600 px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-white">
+                <span className="rounded bg-[var(--signal-pos)] px-1.5 py-0.5 font-mono text-[0.625rem] font-bold text-[var(--signal-ink-on)]">
                   EJECUTABLE
                 </span>
               )}
@@ -675,7 +675,7 @@ export function BondDetailPageClient({
               <span
                 className={`font-mono text-sm font-bold tabular-nums ${
                   valuation.isExecutableArbitrage
-                    ? "text-emerald-700"
+                    ? "text-[var(--signal-pos)]"
                     : "text-[var(--ink-muted)]"
                 }`}
               >

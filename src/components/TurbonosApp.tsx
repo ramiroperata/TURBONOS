@@ -1519,7 +1519,7 @@ export function TurbonosApp({
           }}
         >
           {/* Brand + collapse */}
-          <div className="flex h-12 items-center justify-between border-b border-black/10 px-3.5">
+          <div className="flex h-12 items-center justify-between border-b border-[var(--border-hairline)] px-3.5">
             {!isRailCollapsed ? (
               <div className="flex items-baseline gap-2 overflow-hidden">
                 <span className="font-display text-lg font-medium tracking-[0.04em] whitespace-nowrap">
@@ -1544,7 +1544,7 @@ export function TurbonosApp({
                 isRailCollapsed ? "Expandir barra lateral" : "Colapsar barra lateral"
               }
               title={isRailCollapsed ? "Expandir rail" : "Colapsar rail"}
-              className={`rounded-md p-1 transition-colors hover:bg-black/10 cursor-pointer ${
+              className={`rounded-md p-1 transition-colors hover:bg-[var(--surface-hover)] cursor-pointer ${
                 isRailCollapsed ? "hidden" : ""
               }`}
               style={{ color: "var(--ink-rail-muted)" }}
@@ -1559,7 +1559,7 @@ export function TurbonosApp({
               id="btn-open-cmdk"
               type="button"
               onClick={() => setIsCmdkOpen(true)}
-              className={`flex w-full items-center gap-2 rounded-lg border border-current/15 px-2.5 py-1.5 text-xs transition-colors hover:bg-black/5 cursor-pointer ${
+              className={`flex w-full items-center gap-2 rounded-lg border border-current/15 px-2.5 py-1.5 text-xs transition-colors hover:bg-[var(--surface-hover)] cursor-pointer ${
                 isRailCollapsed ? "justify-center px-0" : "justify-between"
               }`}
               style={{ color: "var(--ink-rail-muted)" }}
@@ -1598,7 +1598,7 @@ export function TurbonosApp({
                       title={isRailCollapsed ? item.label : undefined}
                       className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
                         isRailCollapsed ? "justify-center px-0" : "justify-between"
-                      } ${active ? "shadow-xs" : "hover:bg-black/5"}`}
+                      } ${active ? "shadow-xs" : "hover:bg-[var(--surface-hover)]"}`}
                       style={
                         active
                           ? {
@@ -1632,8 +1632,8 @@ export function TurbonosApp({
                               onClick={() => navigateTo("MONITOR", tab.key)}
                               className={`flex items-center rounded-md px-2 py-1 text-left text-[0.6875rem] transition-colors cursor-pointer ${
                                 subActive
-                                  ? "font-semibold bg-black/10"
-                                  : "opacity-75 hover:opacity-100 hover:bg-black/5"
+                                  ? "font-semibold bg-[var(--surface-subtle)]"
+                                  : "opacity-75 hover:opacity-100 hover:bg-[var(--surface-hover)]"
                               }`}
                               style={{ color: "var(--ink-rail)" }}
                             >
@@ -1656,8 +1656,8 @@ export function TurbonosApp({
                               onClick={() => navigateTo("EQUITY", undefined, undefined, sub.id)}
                               className={`flex items-center rounded-md px-2 py-1 text-left text-[0.6875rem] transition-colors cursor-pointer ${
                                 subActive
-                                  ? "font-semibold bg-black/10"
-                                  : "opacity-75 hover:opacity-100 hover:bg-black/5"
+                                  ? "font-semibold bg-[var(--surface-subtle)]"
+                                  : "opacity-75 hover:opacity-100 hover:bg-[var(--surface-hover)]"
                               }`}
                               style={{ color: "var(--ink-rail)" }}
                             >
@@ -1682,8 +1682,8 @@ export function TurbonosApp({
                               }
                               className={`flex items-center rounded-md px-2 py-1 text-left text-[0.6875rem] transition-colors cursor-pointer ${
                                 subActive
-                                  ? "font-semibold bg-black/10"
-                                  : "opacity-75 hover:opacity-100 hover:bg-black/5"
+                                  ? "font-semibold bg-[var(--surface-subtle)]"
+                                  : "opacity-75 hover:opacity-100 hover:bg-[var(--surface-hover)]"
                               }`}
                               style={{ color: "var(--ink-rail)" }}
                             >
@@ -1700,13 +1700,13 @@ export function TurbonosApp({
           </nav>
 
           {/* Footer: expand (if collapsed), layout switch, settings */}
-          <div className="flex flex-col gap-2 border-t border-black/10 p-2.5">
+          <div className="flex flex-col gap-2 border-t border-[var(--border-hairline)] p-2.5">
             {isRailCollapsed ? (
               <button
                 type="button"
                 onClick={() => setIsRailCollapsed(false)}
                 aria-label="Expandir barra lateral"
-                className="mx-auto rounded-md p-1.5 hover:bg-black/10 cursor-pointer"
+                className="mx-auto rounded-md p-1.5 hover:bg-[var(--surface-hover)] cursor-pointer"
                 style={{ color: "var(--ink-rail-muted)" }}
               >
                 <ChevronRight className="h-4 w-4" />
@@ -1717,7 +1717,7 @@ export function TurbonosApp({
                   type="button"
                   onClick={() => handleChangeLayout("topbar")}
                   title="Cambiar a layout Barra Superior"
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[0.625rem] hover:bg-black/10 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[0.625rem] hover:bg-[var(--surface-hover)] cursor-pointer"
                   style={{ color: "var(--ink-rail-muted)" }}
                 >
                   <PanelTop className="h-3 w-3" />
@@ -1730,7 +1730,7 @@ export function TurbonosApp({
               id="btn-open-settings"
               type="button"
               onClick={() => setIsSettingsOpen(true)}
-              className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-black/10 cursor-pointer ${
+              className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)] cursor-pointer ${
                 isRailCollapsed ? "justify-center px-0" : ""
               }`}
               style={{ color: "var(--ink-rail)" }}
@@ -2212,7 +2212,7 @@ export function TurbonosApp({
                       <span className="h-2.5 w-2.5 rounded-xs bg-[var(--signal-neg)]" />
                       Short (Bid &gt; VP)
                     </span>
-                    <span className="hidden opacity-75 sm:inline">
+                    <span className="hidden sm:inline">
                       · Clic en una barra para abrir el Drawer
                     </span>
                   </div>

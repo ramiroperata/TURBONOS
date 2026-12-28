@@ -3,8 +3,8 @@ import type { BondType, ScenarioSource } from "@/types/turbonos";
 export function SourceBadge({ source }: { source: ScenarioSource }) {
   if (source === "Custom") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-300/90 bg-amber-50 px-2 py-0.5 text-[0.6875rem] font-semibold tracking-wide text-amber-800">
-        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+      <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--signal-warn-soft)] px-2 py-0.5 text-[0.6875rem] font-semibold tracking-wide text-[var(--signal-warn)]">
+        <span className="h-1.5 w-1.5 rounded-full bg-[var(--signal-warn)]" />
         Custom
       </span>
     );
@@ -12,7 +12,7 @@ export function SourceBadge({ source }: { source: ScenarioSource }) {
 
   if (source === "Global") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[0.6875rem] font-semibold tracking-wide text-[var(--brand-accent)]">
+      <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[0.6875rem] font-semibold tracking-wide text-[var(--brand-accent)]">
         <span className="h-1.5 w-1.5 rounded-full bg-[var(--brand-accent)]" />
         Global
       </span>
@@ -34,31 +34,31 @@ const BOND_TYPE_META: Record<BondType, { label: string; className: string }> = {
   },
   CER: {
     label: "CER",
-    className: "border-teal-200/80 bg-teal-50/70 text-teal-800",
+    className: "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--ink-primary)]",
   },
   TAMAR: {
     label: "TAMAR",
-    className: "border-indigo-200/80 bg-indigo-50/70 text-indigo-800",
+    className: "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--ink-primary)]",
   },
   DUAL_CER_TAMAR: {
     label: "DUAL CER",
-    className: "border-cyan-200/90 bg-cyan-50/80 text-cyan-800",
+    className: "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--ink-primary)]",
   },
   DUAL_TAMAR_DL: {
     label: "DUAL DL",
-    className: "border-sky-200/90 bg-sky-50/80 text-[var(--brand-accent)]",
+    className: "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--brand-accent)]",
   },
   DOLLAR_LINKED: {
     label: "DL",
-    className: "border-amber-200/90 bg-amber-50/70 text-amber-800",
+    className: "border-[var(--border-strong)] bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]",
   },
   HARD_DOLLAR: {
     label: "USD",
-    className: "border-emerald-200/90 bg-emerald-50/70 text-emerald-800",
+    className: "border-[var(--border-strong)] bg-[var(--signal-pos-soft)] text-[var(--signal-pos)]",
   },
   BOPREAL: {
     label: "BOPREAL",
-    className: "border-violet-200/90 bg-violet-50/70 text-violet-800",
+    className: "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--ink-primary)]",
   },
 };
 

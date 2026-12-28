@@ -37,13 +37,13 @@ function signalLabel(s: LegislationSignal): { text: string; tone: string } {
   if (s === "to_arg") {
     return {
       text: "Sumar nominales en Ley ARG",
-      tone: "border-sky-200 bg-sky-50 text-[var(--brand-accent)]",
+      tone: "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--brand-accent)]",
     };
   }
   if (s === "to_ny") {
     return {
       text: "Pasar a Ley NY barato",
-      tone: "border-amber-200 bg-amber-50 text-amber-800",
+      tone: "border-[var(--border-strong)] bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]",
     };
   }
   return { text: "Neutral", tone: "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]" };
@@ -51,8 +51,8 @@ function signalLabel(s: LegislationSignal): { text: string; tone: string } {
 
 function returnTone(val: number | null): string {
   if (val === null) return "text-[var(--ink-muted)]";
-  if (val > 0.05) return "text-emerald-700";
-  if (val < -0.05) return "text-rose-700";
+  if (val > 0.05) return "text-[var(--signal-pos)]";
+  if (val < -0.05) return "text-[var(--signal-neg)]";
   return "text-[var(--ink-secondary)]";
 }
 

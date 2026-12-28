@@ -26,6 +26,7 @@ import { preloadIssuerCreditCard } from "./credit/LazyIssuerCreditCard";
 import { YieldToWorstCell } from "./YieldToWorst";
 import { DataTableBox, PriceFlash } from "./dataTable";
 import { InfoTip } from "./InfoTip";
+import { SEGMENT_ON } from "./segmented";
 
 const MIN_YIELDS = [4, 5, 6, 7, 8, 9, 10];
 const CALL_LABEL: Record<CallStatus, string> = {
@@ -372,7 +373,7 @@ export function CorporateBondsPanel({
               aria-pressed={view === option.view}
               onClick={() => changeView(option.view)}
               className={`cursor-pointer rounded-md px-2.5 py-1 text-[0.6875rem] font-semibold ${
-                view === option.view ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
+                view === option.view ? SEGMENT_ON : "text-[var(--ink-secondary)]"
               }`}
             >
               {option.label}

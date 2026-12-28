@@ -58,6 +58,7 @@ import { UsdBasisToggle } from "./UsdBasisToggle";
 import { HEATMAP_SUBTITLE, YieldHeatmap } from "./YieldHeatmap";
 import { buildFamilyCurveRows, getCurveFamilyMeta } from "@/engine/curveSimulator";
 import { InfoTip } from "./InfoTip";
+import { SEGMENT_ON } from "./segmented";
 
 /** Los balances se bajan recién al abrir "Deuda de la empresa". */
 const IssuersTable = dynamic(() => import("./credit/IssuersTable").then((m) => m.IssuersTable), {
@@ -135,17 +136,17 @@ function inlineBarWidth(value: number | null, maxVal: number): number {
 }
 
 function shockTone(val: number): string {
-  if (val > 0.05) return "text-emerald-700";
-  if (val < -0.05) return "text-rose-700";
+  if (val > 0.05) return "text-[var(--signal-pos)]";
+  if (val < -0.05) return "text-[var(--signal-neg)]";
   return "text-[var(--ink-secondary)]";
 }
 
 function forwardHeatClass(val: number, avg: number): string {
   const diff = val - avg;
-  if (diff >= 0.35) return "bg-emerald-200/90 text-emerald-950 font-semibold";
-  if (diff >= 0.1) return "bg-emerald-100/80 text-emerald-900";
-  if (diff <= -0.35) return "bg-rose-200/80 text-rose-950 font-semibold";
-  if (diff <= -0.1) return "bg-rose-100/75 text-rose-900";
+  if (diff >= 0.35) return "bg-[var(--signal-pos-soft)] text-[var(--signal-pos)] font-semibold";
+  if (diff >= 0.1) return "bg-[var(--signal-pos-soft)] text-[var(--signal-pos)]";
+  if (diff <= -0.35) return "bg-[var(--signal-neg-soft)] text-[var(--signal-neg)] font-semibold";
+  if (diff <= -0.1) return "bg-[var(--signal-neg-soft)] text-[var(--signal-neg)]";
   return "bg-[var(--surface-subtle)] text-[var(--ink-secondary)]";
 }
 
@@ -261,7 +262,7 @@ export function FamilyMonitorView({
               type="button"
               onClick={() => setProvMode("ars")}
               className={`rounded-md px-2.5 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                provMode === "ars" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
+                provMode === "ars" ? SEGMENT_ON : "text-[var(--ink-secondary)]"
               }`}
             >
               ARS
@@ -270,7 +271,7 @@ export function FamilyMonitorView({
               type="button"
               onClick={() => setProvMode("mep")}
               className={`rounded-md px-2.5 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                provMode === "mep" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
+                provMode === "mep" ? SEGMENT_ON : "text-[var(--ink-secondary)]"
               }`}
             >
               USD MEP
@@ -312,9 +313,9 @@ export function FamilyMonitorView({
                   <td
                     className={`px-2 py-2.5 text-right font-mono font-semibold tabular-nums ${
                       (row.quote?.pctChange ?? 0) > 0
-                        ? "text-emerald-700"
+                        ? "text-[var(--signal-pos)]"
                         : (row.quote?.pctChange ?? 0) < 0
-                          ? "text-rose-700"
+                          ? "text-[var(--signal-neg)]"
                           : "text-[var(--ink-muted)]"
                     }`}
                   >
@@ -375,7 +376,7 @@ export function FamilyMonitorView({
                     type="button"
                     onClick={() => onChangeUsdYieldConvention("tea")}
                     className={`rounded-md px-2 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                      usdYieldConvention === "tea" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
+                      usdYieldConvention === "tea" ? SEGMENT_ON : "text-[var(--ink-secondary)]"
                     }`}
                   >
                     TEA
@@ -384,7 +385,7 @@ export function FamilyMonitorView({
                     type="button"
                     onClick={() => onChangeUsdYieldConvention("sa")}
                     className={`rounded-md px-2 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                      usdYieldConvention === "sa" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
+                      usdYieldConvention === "sa" ? SEGMENT_ON : "text-[var(--ink-secondary)]"
                     }`}
                   >
                     Semestral
@@ -565,7 +566,7 @@ export function FamilyMonitorView({
   return (
     <div className="space-y-4">
       {showMepWarning && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--signal-warn-soft)] px-4 py-2.5 text-xs text-[var(--signal-warn)]">
           <span>
             Estás viendo precios <strong>MEP</strong> con el canje en{" "}
             <strong className="font-mono">{formatPct(canjePct, 2)}</strong>. Las TIRs del tramo
@@ -575,7 +576,7 @@ export function FamilyMonitorView({
           <button
             type="button"
             onClick={() => onChangeUsdPriceBasis("ccl")}
-            className="rounded-md border border-amber-400 bg-[var(--surface-panel)] px-2 py-1 font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+            className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-panel)] px-2 py-1 font-semibold text-[var(--signal-warn)] hover:bg-[var(--surface-hover)] cursor-pointer"
           >
             Ver en CCL
           </button>
@@ -648,7 +649,7 @@ export function FamilyMonitorView({
                     onClick={() => onChangeUsdYieldConvention("tea")}
                     title="Convención IAMC / BYMA (TEA ACT/365)"
                     className={`rounded-md px-2 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                      usdYieldConvention === "tea" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
+                      usdYieldConvention === "tea" ? SEGMENT_ON : "text-[var(--ink-secondary)]"
                     }`}
                   >
                     TEA
@@ -658,7 +659,7 @@ export function FamilyMonitorView({
                     onClick={() => onChangeUsdYieldConvention("sa")}
                     title="Convención Bloomberg / NY (Semestral)"
                     className={`rounded-md px-2 py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
-                      usdYieldConvention === "sa" ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
+                      usdYieldConvention === "sa" ? SEGMENT_ON : "text-[var(--ink-secondary)]"
                     }`}
                   >
                     Semestral
@@ -686,7 +687,7 @@ export function FamilyMonitorView({
                     onClick={() => setFloatingMode(k)}
                     className={`cursor-pointer rounded-md px-2.5 py-1 text-[0.6875rem] font-semibold ${
                       floatingMode === k
-                        ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                        ? SEGMENT_ON
                         : "text-[var(--ink-secondary)]"
                     }`}
                   >
@@ -710,7 +711,7 @@ export function FamilyMonitorView({
                   type="button"
                   onClick={() => setCerMode("curve")}
                   className={`rounded-md px-2.5 py-1 text-[0.6875rem] font-semibold cursor-pointer ${
-                    cerMode === "curve" ? "bg-teal-700 text-white" : "text-[var(--ink-secondary)]"
+                    cerMode === "curve" ? SEGMENT_ON : "text-[var(--ink-secondary)]"
                   }`}
                 >
                   Curva
@@ -719,7 +720,7 @@ export function FamilyMonitorView({
                   type="button"
                   onClick={() => setCerMode("vs_fixed")}
                   className={`rounded-md px-2.5 py-1 text-[0.6875rem] font-semibold cursor-pointer ${
-                    cerMode === "vs_fixed" ? "bg-teal-700 text-white" : "text-[var(--ink-secondary)]"
+                    cerMode === "vs_fixed" ? SEGMENT_ON : "text-[var(--ink-secondary)]"
                   }`}
                 >
                   Contra la fija
@@ -733,7 +734,7 @@ export function FamilyMonitorView({
                   type="button"
                   onClick={() => setDlMode("curve")}
                   className={`rounded-md px-2.5 py-1 text-[0.6875rem] font-semibold cursor-pointer ${
-                    dlMode === "curve" ? "bg-amber-600 text-white" : "text-[var(--ink-secondary)]"
+                    dlMode === "curve" ? SEGMENT_ON : "text-[var(--ink-secondary)]"
                   }`}
                 >
                   En dólares
@@ -742,7 +743,7 @@ export function FamilyMonitorView({
                   type="button"
                   onClick={() => setDlMode("vs_fixed")}
                   className={`rounded-md px-2.5 py-1 text-[0.6875rem] font-semibold cursor-pointer ${
-                    dlMode === "vs_fixed" ? "bg-amber-600 text-white" : "text-[var(--ink-secondary)]"
+                    dlMode === "vs_fixed" ? SEGMENT_ON : "text-[var(--ink-secondary)]"
                   }`}
                 >
                   Contra la fija
@@ -861,7 +862,7 @@ export function FamilyMonitorView({
                     <tr
                       key={v.bond.ticker}
                       onClick={() => onSelectBond(v.bond.ticker)}
-                      className="hover:bg-sky-50/50 cursor-pointer transition-colors"
+                      className="hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
                     >
                       <td
                         className="py-2 pl-2"
@@ -873,11 +874,11 @@ export function FamilyMonitorView({
                         <button
                           type="button"
                           aria-label={`Marcar ${v.bond.ticker} como favorito`}
-                          className="text-[var(--ink-muted)] hover:text-amber-500 cursor-pointer"
+                          className="text-[var(--ink-muted)] hover:text-[var(--signal-warn)] cursor-pointer"
                         >
                           <Star
                             className={`h-3.5 w-3.5 ${
-                              isFav ? "fill-amber-400 text-amber-500" : ""
+                              isFav ? "fill-[var(--signal-warn)] text-[var(--signal-warn)]" : ""
                             }`}
                           />
                         </button>
@@ -905,8 +906,8 @@ export function FamilyMonitorView({
                             <span
                               className={`rounded px-1 py-0.5 font-mono text-[0.625rem] font-semibold ${
                                 v.bond.law === "NY"
-                                  ? "bg-amber-50 text-amber-800 border border-amber-200"
-                                  : "bg-sky-50 text-[var(--brand-accent)] border border-sky-200"
+                                  ? "bg-[var(--signal-warn-soft)] text-[var(--signal-warn)] border border-[var(--border-strong)]"
+                                  : "bg-[var(--surface-subtle)] text-[var(--brand-accent)] border border-[var(--border-strong)]"
                               }`}
                             >
                               {v.bond.law}
@@ -921,7 +922,7 @@ export function FamilyMonitorView({
                               }
                               className={`rounded px-1 py-0.5 font-mono text-[0.625rem] font-semibold border ${
                                 v.bond.indenture === "2005"
-                                  ? "bg-violet-50 text-violet-800 border-violet-200"
+                                  ? "bg-[var(--surface-subtle)] text-[var(--ink-primary)] border-[var(--border-strong)]"
                                   : "bg-[var(--surface-subtle)] text-[var(--ink-muted)] border-[var(--border-hairline)]"
                               }`}
                             >
@@ -931,7 +932,7 @@ export function FamilyMonitorView({
                           {v.quote?.isDerived && (
                             <span
                               title="Sin cotización propia en el feed: precio derivado de la especie D por el canje."
-                              className="font-mono text-[0.625rem] font-semibold text-amber-700"
+                              className="font-mono text-[0.625rem] font-semibold text-[var(--signal-warn)]"
                             >
                               ≈
                             </span>
@@ -954,9 +955,9 @@ export function FamilyMonitorView({
                       <td
                         className={`px-1.5 py-2 text-right font-mono tabular-nums ${
                           (v.quote?.pctChange ?? 0) > 0
-                            ? "text-emerald-700"
+                            ? "text-[var(--signal-pos)]"
                             : (v.quote?.pctChange ?? 0) < 0
-                              ? "text-rose-700"
+                              ? "text-[var(--signal-neg)]"
                               : "text-[var(--ink-muted)]"
                         }`}
                       >
@@ -967,7 +968,7 @@ export function FamilyMonitorView({
                       <td className="px-2 py-2 text-right">
                         <div className="relative ml-auto w-20 overflow-hidden rounded bg-[var(--surface-muted)] px-1.5 py-0.5">
                           <div
-                            className="absolute inset-y-0 left-0 bg-sky-200/75"
+                            className="absolute inset-y-0 left-0 bg-[var(--surface-muted)]"
                             style={{ width: `${barW}%` }}
                           />
                           <span className="relative font-mono font-bold tabular-nums text-[var(--ink-primary)]">
@@ -1057,9 +1058,9 @@ export function FamilyMonitorView({
                           <td
                             className={`px-1.5 py-2 text-right font-mono font-semibold tabular-nums ${
                               (m?.spreadVsFixedPct ?? 0) > 0
-                                ? "text-emerald-700"
+                                ? "text-[var(--signal-pos)]"
                                 : (m?.spreadVsFixedPct ?? 0) < 0
-                                  ? "text-rose-700"
+                                  ? "text-[var(--signal-neg)]"
                                   : "text-[var(--ink-muted)]"
                             }`}
                           >
@@ -1091,9 +1092,9 @@ export function FamilyMonitorView({
                           <td
                             className={`whitespace-nowrap px-1.5 py-2 text-right font-mono tabular-nums ${
                               (m?.spreadVsCurveBps ?? 0) > 25
-                                ? "font-semibold text-emerald-700"
+                                ? "font-semibold text-[var(--signal-pos)]"
                                 : (m?.spreadVsCurveBps ?? 0) < -25
-                                  ? "font-semibold text-rose-700"
+                                  ? "font-semibold text-[var(--signal-neg)]"
                                   : "text-[var(--ink-secondary)]"
                             }`}
                           >
@@ -1106,7 +1107,7 @@ export function FamilyMonitorView({
 
                       <td
                         className={`px-1.5 py-2 text-right font-mono font-semibold tabular-nums ${
-                          v.isExecutableArbitrage ? "text-emerald-700" : "text-[var(--ink-muted)]"
+                          v.isExecutableArbitrage ? "text-[var(--signal-pos)]" : "text-[var(--ink-muted)]"
                         }`}
                       >
                         {formatPct(v.longEdgePct, 2, true)}
@@ -1182,7 +1183,7 @@ export function FamilyMonitorView({
                     sovLongTir !== null &&
                     sovShortTir !== null &&
                     sovLongTir < sovShortTir
-                      ? "text-rose-700"
+                      ? "text-[var(--signal-neg)]"
                       : "text-[var(--ink-primary)]"
                   }`}
                 >
@@ -1225,8 +1226,8 @@ export function FamilyMonitorView({
                     <span
                       className={`font-mono font-bold tabular-nums ${
                         (v.quote?.pctChange ?? 0) >= 0
-                          ? "text-emerald-700"
-                          : "text-rose-700"
+                          ? "text-[var(--signal-pos)]"
+                          : "text-[var(--signal-neg)]"
                       }`}
                     >
                       {formatPct(v.quote?.pctChange ?? null, 2, true)}

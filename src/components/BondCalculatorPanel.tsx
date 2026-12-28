@@ -55,6 +55,7 @@ import { NumericInput } from "./NumericInput";
 import { historyDisplayForType, isArsNominalType } from "@/engine/yieldDisplay";
 import { ArsMetricToggle } from "./ArsMetricToggle";
 import { HistoricalYieldChart } from "./HistoricalYieldChart";
+import { OPTION_ON, SEGMENT_ON } from "./segmented";
 
 interface BondCalculatorPanelProps {
   valuation: BondValuation;
@@ -387,7 +388,7 @@ function BondCalculatorInner({
                   {snapshot.quoteTicker}
                 </span>{" "}
                 devuelve{" "}
-                <span className="font-mono font-bold text-emerald-700">
+                <span className="font-mono font-bold text-[var(--signal-pos)]">
                   {formatMoney(
                     snapshot.payback.nextPaymentRecoveryPer100,
                     currency
@@ -420,7 +421,7 @@ function BondCalculatorInner({
               Payback de flujos
             </span>
             {snapshot.payback.totalReturnPer100Invested !== null && (
-              <span className="font-mono text-[0.625rem] font-semibold text-emerald-700">
+              <span className="font-mono text-[0.625rem] font-semibold text-[var(--signal-pos)]">
                 {formatMoney(
                   snapshot.payback.totalReturnPer100Invested,
                   currency
@@ -454,7 +455,7 @@ function BondCalculatorInner({
                       >
                         {profitShare > 0.5 && (
                           <div
-                            className="w-full bg-emerald-600"
+                            className="w-full bg-[var(--signal-pos)]"
                             style={{ height: `${profitShare}%` }}
                           />
                         )}
@@ -483,7 +484,7 @@ function BondCalculatorInner({
                     recup.
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-[2px] bg-emerald-600" />
+                    <span className="h-2 w-2 rounded-[2px] bg-[var(--signal-pos)]" />
                     gan.
                   </span>
                 </span>
@@ -505,9 +506,9 @@ function BondCalculatorInner({
                 <span
                   className={`rounded border px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold tabular-nums ${
                     spreadVsCurveBps > 5
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      ? "border-[var(--border-strong)] bg-[var(--signal-pos-soft)] text-[var(--signal-pos)]"
                       : spreadVsCurveBps < -5
-                        ? "border-rose-200 bg-rose-50 text-rose-800"
+                        ? "border-[var(--border-strong)] bg-[var(--signal-neg-soft)] text-[var(--signal-neg)]"
                         : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)]"
                   }`}
                 >
@@ -531,7 +532,7 @@ function BondCalculatorInner({
                 <div
                   className={`font-mono font-bold tabular-nums ${
                     valuation.isExecutableArbitrage
-                      ? "text-emerald-700"
+                      ? "text-[var(--signal-pos)]"
                       : "text-[var(--ink-muted)]"
                   }`}
                 >
@@ -569,9 +570,9 @@ function BondCalculatorInner({
                   <strong
                     className={
                       bondHistoryStats.percentile1Y >= 70
-                        ? "text-emerald-700"
+                        ? "text-[var(--signal-pos)]"
                         : bondHistoryStats.percentile1Y <= 30
-                          ? "text-rose-700"
+                          ? "text-[var(--signal-neg)]"
                           : "text-[var(--ink-primary)]"
                     }
                   >
@@ -588,7 +589,7 @@ function BondCalculatorInner({
                   del año
                 </div>
                 <div className="space-y-1">
-                  <div className="relative h-2 w-full rounded-full bg-gradient-to-r from-amber-200 via-[var(--border-hairline)] to-emerald-400">
+                  <div className="relative h-2 w-full rounded-full bg-gradient-to-r from-[var(--signal-warn)] via-[var(--border-hairline)] to-[var(--signal-pos)]">
                     <div
                       className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--ink-primary)] bg-[var(--surface-panel)] shadow-xs"
                       style={{ left: `${bondHistoryStats.percentile1Y}%` }}
@@ -617,7 +618,7 @@ function BondCalculatorInner({
                 <div className="text-xs text-[var(--ink-primary)] leading-relaxed">
                   En el último año, uno de cada veinte días el{" "}
                   <strong className="font-mono">{valuation.quoteTicker}</strong> cayó más que{" "}
-                  <strong className="font-mono text-rose-700">
+                  <strong className="font-mono text-[var(--signal-neg)]">
                     {formatPct(bondHistoryStats.var95DailyPct, 2)}
                   </strong>
                   .
@@ -652,9 +653,9 @@ function BondCalculatorInner({
             <span
               className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold ${
                 isSimulated
-                  ? "bg-amber-100 text-amber-800"
+                  ? "bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]"
                   : context.hasLiveQuote
-                    ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                    ? "bg-[var(--signal-pos-soft)] text-[var(--signal-pos)] ring-1 ring-[var(--signal-pos)]/40"
                     : "bg-[var(--surface-muted)] text-[var(--ink-secondary)]"
               }`}
             >
@@ -684,7 +685,7 @@ function BondCalculatorInner({
                   onClick={() => handleConventionChange("tea")}
                   className={`rounded px-2 py-0.5 font-mono font-semibold transition-colors cursor-pointer ${
                     effectiveConvention === "tea"
-                      ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                      ? SEGMENT_ON
                       : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
@@ -696,7 +697,7 @@ function BondCalculatorInner({
                   onClick={() => handleConventionChange("sa")}
                   className={`rounded px-2 py-0.5 font-mono font-semibold transition-colors cursor-pointer ${
                     effectiveConvention === "sa"
-                      ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                      ? SEGMENT_ON
                       : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
@@ -899,7 +900,7 @@ function BondCalculatorInner({
                   onClick={() => setNominalVN(preset)}
                   className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] transition-colors cursor-pointer ${
                     nominalVN === preset
-                      ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] font-semibold"
+                      ? `${OPTION_ON} font-semibold`
                       : "bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]"
                   }`}
                 >
@@ -1097,7 +1098,7 @@ function BondCalculatorInner({
                       onClick={() => setStepBps(p)}
                       className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] cursor-pointer ${
                         stepBps === p
-                          ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                          ? OPTION_ON
                           : "bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]"
                       }`}
                     >
@@ -1130,7 +1131,7 @@ function BondCalculatorInner({
                       onClick={() => setStepPricePct(p)}
                       className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] cursor-pointer ${
                         stepPricePct === p
-                          ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                          ? OPTION_ON
                           : "bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]"
                       }`}
                     >
@@ -1217,9 +1218,9 @@ function BondCalculatorInner({
                               <div
                                 className={`flex justify-between gap-4 border-t border-[var(--border-hairline)] pt-1 font-bold ${
                                   d.pnlPosition > 0.5
-                                    ? "text-emerald-700"
+                                    ? "text-[var(--signal-pos)]"
                                     : d.pnlPosition < -0.5
-                                      ? "text-rose-700"
+                                      ? "text-[var(--signal-neg)]"
                                       : "text-[var(--ink-secondary)]"
                                 }`}
                               >
@@ -1259,7 +1260,7 @@ function BondCalculatorInner({
             </div>
             <div className="mt-1 flex items-center justify-center gap-4 text-[0.6875rem] text-[var(--ink-muted)]">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-0.5 w-4 bg-[var(--brand-accent)]" />
+                <span className="h-0.5 w-4 bg-[var(--ink-primary)]" />
                 el precio
               </span>
               {sensitivityMode === "yield" && (
@@ -1337,8 +1338,8 @@ function BondCalculatorInner({
                             row.isBase
                               ? "text-[var(--ink-secondary)]"
                               : row.pnlPosition > 0
-                                ? "text-emerald-700"
-                                : "text-rose-700"
+                                ? "text-[var(--signal-pos)]"
+                                : "text-[var(--signal-neg)]"
                           }`}
                         >
                           {row.isBase
@@ -1371,8 +1372,8 @@ function BondCalculatorInner({
                             row.isBase
                               ? "text-[var(--ink-secondary)]"
                               : row.pnlPosition > 0
-                                ? "text-emerald-700"
-                                : "text-rose-700"
+                                ? "text-[var(--signal-pos)]"
+                                : "text-[var(--signal-neg)]"
                           }`}
                         >
                           {row.isBase
@@ -1523,7 +1524,7 @@ function BondCalculatorInner({
                 }}
                 className={`rounded px-2 py-0.5 font-mono text-[0.625rem] cursor-pointer ${
                   horizonDays === d
-                    ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] font-semibold"
+                    ? `${OPTION_ON} font-semibold`
                     : "bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]"
                 }`}
               >
@@ -1554,9 +1555,9 @@ function BondCalculatorInner({
                 <td
                   className={`py-1.5 pl-2 text-right font-semibold ${
                     horizon.pricePnl > 0.5
-                      ? "text-emerald-700"
+                      ? "text-[var(--signal-pos)]"
                       : horizon.pricePnl < -0.5
-                        ? "text-rose-700"
+                        ? "text-[var(--signal-neg)]"
                         : "text-[var(--ink-secondary)]"
                   }`}
                 >
@@ -1576,7 +1577,7 @@ function BondCalculatorInner({
                 <td
                   className={`py-1.5 pl-2 text-right font-semibold ${
                     horizon.couponsCollected > 0
-                      ? "text-emerald-700"
+                      ? "text-[var(--signal-pos)]"
                       : "text-[var(--ink-muted)]"
                   }`}
                 >
@@ -1592,9 +1593,9 @@ function BondCalculatorInner({
                 <td
                   className={`py-1.5 pl-2 text-right ${
                     horizon.totalPnl > 0.5
-                      ? "text-emerald-700"
+                      ? "text-[var(--signal-pos)]"
                       : horizon.totalPnl < -0.5
-                        ? "text-rose-700"
+                        ? "text-[var(--signal-neg)]"
                         : "text-[var(--ink-secondary)]"
                   }`}
                 >
@@ -1609,9 +1610,9 @@ function BondCalculatorInner({
                   <span
                     className={
                       horizon.simpleReturnPct > 0.01
-                        ? "text-emerald-700"
+                        ? "text-[var(--signal-pos)]"
                         : horizon.simpleReturnPct < -0.01
-                          ? "text-rose-700"
+                          ? "text-[var(--signal-neg)]"
                           : "text-[var(--ink-secondary)]"
                     }
                   >
