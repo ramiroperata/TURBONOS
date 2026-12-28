@@ -1,5 +1,6 @@
 import { getLastArgBusinessDayOfMonth } from "@/lib/calendarAR";
-import type { RofexApiResponse, RofexFutureQuote } from "@/types/turbonos";
+import { summarizeSession } from "@/engine/futures/session";
+import type { FuturesSession, RofexApiResponse, RofexFutureQuote } from "@/types/turbonos";
 
 /**
  * Cierres diarios de Matba Rofex (API pública, sin credenciales). Trae una fila por
@@ -12,10 +13,10 @@ export const MATBAROFEX_CLOSING_URL =
 export const ROFEX_REVALIDATE_SEC = 900;
 export const ROFEX_POLL_INTERVAL_MS = ROFEX_REVALIDATE_SEC * 1000;
 
-/** Cubre fines de semana largos (Navidad, Carnaval, Semana Santa). */
-const LOOKBACK_DAYS = 10;
-/** Futuros y opciones de toda la ventana entran en una página (147 filas en 7 ruedas de dic 2026). */
-const PAGE_SIZE = 500;
+/** Las 20 ruedas con las que se mide el volumen normal, con feriados y fines de semana largos. */
+const LOOKBACK_DAYS = 40;
+/** Futuros y opciones de toda la ventana entran en una página (unas 21 filas por rueda en dic 2026). */
+const PAGE_SIZE = 2000;
 
 const MONTH_CODES = [
   "ENE", "FEB", "MAR", "ABR", "MAY", "JUN",
@@ -26,6 +27,7 @@ export interface MatbaRofexCurve {
   /** Rueda a la que corresponden todos los ajustes (YYYY-MM-DD). */
   date: string;
   futures: RofexFutureQuote[];
+  session: FuturesSession | null;
 }
 
 /** Los cierres de DLR entre dos fechas, en una sola página. */
@@ -125,7 +127,7 @@ export function parseClosingPrices(
     // Sin operaciones en el día, vale el ajuste.
     .map(({ symbol, maturityDate, close, settlement }): RofexFutureQuote => ({ symbol, maturityDate, bid: null, ask: null, last: close ?? settlement, settlement }))
     .sort((a, b) => a.maturityDate.localeCompare(b.maturityDate));
-  return futures.length === 0 ? null : { date, futures };
+  return futures.length === 0 ? null : { date, futures, session: summarizeSession(rows, date) };
 }
 
 /** El A3500 de la rueda de los futuros, o el último anterior. `rows`: del más nuevo al más viejo. */

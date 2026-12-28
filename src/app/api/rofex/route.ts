@@ -104,6 +104,7 @@ async function handleGet() {
   ]);
 
   const futuresDate = liveCurve?.date ?? defaults._metadata.asOfDate;
+  const session = liveCurve?.session;
   const payload: RofexApiResponse = {
     source: liveCurve ? "matbarofex" : "rofex_defaults",
     updatedAt: new Date().toISOString(),
@@ -112,6 +113,7 @@ async function handleGet() {
     // La curva de respaldo trae el A3500 de su propia rueda.
     futuresSpot: (liveCurve && spotOfSession(spots, futuresDate)) ?? defaults.spotA3500,
     futures: liveCurve?.futures ?? defaults.futures,
+    ...(session && { session: { ...session, previousSpot: session.previousDate ? spotOfSession(spots, session.previousDate) : null } }),
   };
 
   return NextResponse.json(payload, {

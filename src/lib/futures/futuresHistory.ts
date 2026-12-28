@@ -68,10 +68,17 @@ export async function readContractHistories(kv: KvConfig, symbols?: readonly str
   );
 }
 
-/** Lee lo guardado, le suma lo nuevo y lo escribe de a lotes. Devuelve cuántos contratos guardó. */
+/** El primer contrato que publica A3. */
+const FIRST_CONTRACT = "DLR/ENE20";
+
+/** Ya se cargó la historia desde 2020: la carga guarda el primer contrato al final, así una cortada no cuenta. */
+export const hasFullHistory = async (kv: KvConfig) => (await readContractHistories(kv, [FIRST_CONTRACT])).size > 0;
+
+/** Lee lo guardado, le suma lo nuevo y lo escribe de a lotes, del contrato más largo al más viejo. Devuelve cuántos guardó. */
 export async function saveContractHistories(kv: KvConfig, histories: readonly ContractHistory[]): Promise<number> {
-  for (let i = 0; i < histories.length; i += KV_BATCH_SIZE) {
-    const batch = histories.slice(i, i + KV_BATCH_SIZE);
+  const newestFirst = [...histories].reverse();
+  for (let i = 0; i < newestFirst.length; i += KV_BATCH_SIZE) {
+    const batch = newestFirst.slice(i, i + KV_BATCH_SIZE);
     const stored = await readContractHistories(kv, batch.map((h) => h.symbol));
     const fields = batch.flatMap((h) => [h.symbol, JSON.stringify(mergeContractHistory(stored.get(h.symbol) ?? null, h))]);
     await kvCommand(kv, ["HSET", KV_FUTURES_HASH_KEY, ...fields], 15_000);

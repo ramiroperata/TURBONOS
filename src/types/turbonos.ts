@@ -1853,6 +1853,30 @@ export interface RofexApiResponse {
   /** El A3500 de esa rueda, o el último anterior. No es `spotA3500` cuando el BCRA ya publicó el de hoy. */
   futuresSpot?: { value: number; date: string };
   futures: RofexFutureQuote[];
+  /** Lo operado y la rueda anterior. No viene con la curva de respaldo. */
+  session?: FuturesSession & { previousSpot: { value: number; date: string } | null };
+}
+
+/** Lo operado de un contrato en la última rueda, en contratos de US$ 1.000. */
+export interface ContractActivity {
+  symbol: string;
+  /** Ajuste de la rueda anterior. null si el contrato es nuevo. */
+  previousSettlement: number | null;
+  volume: number | null;
+  /** Promedio de las ruedas anteriores, hasta 20. */
+  normalVolume: number | null;
+  /** Con cuántas ruedas se hizo ese promedio. */
+  normalSessions: number;
+  /** Contratos abiertos al cierre. */
+  openInterest: number | null;
+  openInterestChange: number | null;
+}
+
+export interface FuturesSession {
+  previousDate: string | null;
+  contracts: ContractActivity[];
+  /** Total de todos los contratos por rueda, de la más vieja a la última. */
+  daily: Array<{ date: string; volume: number | null; openInterest: number | null }>;
 }
 
 export interface SyntheticsRofexOverrides {
