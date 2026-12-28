@@ -1,11 +1,13 @@
 "use client";
 
 import { useDeferredValue, useMemo, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { FileSpreadsheet, SlidersHorizontal } from "lucide-react";
 import { HISTORICAL_CRISES } from "@/data/research/presets";
 import { evaluateCrises } from "@/engine/research/backtestAnalytics";
+import { runParameterSensitivity } from "@/engine/research/sensitivity";
 import { buildStrategyComparison, strategyUsesDefensive, strategyWarmupDays } from "@/engine/research/strategies";
 import { formatDateAR, formatMoney, formatNumberAR } from "@/lib/format";
+import { exportStrategyXlsx } from "@/lib/research/exportResearch";
 import { groupOf, GROUPS, labelOf, specOf, type LabSettings } from "@/lib/research/lab";
 import {
   CASH_ASSET_ID,
@@ -14,6 +16,9 @@ import {
   type OptimizedPortfolioKind,
   type PortfolioMetrics,
   type ResearchAssetId,
+  type SensitivityCell,
+  type SensitivityGrid,
+  type SensitivityMetric,
   type StrategyBacktestResult,
   type StrategyBaseWeightsMode,
   type StrategyConfig,
@@ -26,7 +31,7 @@ import { NumericInput } from "../NumericInput";
 import { Card, DataTable, EmptyChart, Figures, Legend, Segmented, SignedNumber, TableToggle, type DataColumn, type Figure } from "../portfolio/ui";
 import { legendOf, ResearchSeriesChart, ResearchWeightsAreaChart, rowsOf, type ChartRow, type ChartSeries } from "./ResearchCharts";
 import { KINDS, type OptimizerSettings } from "./ResearchOptimizerTab";
-import { BENCHMARK_COLOR, Field, FIELD, NameWithDot, Notices, num, NUMBER_FIELD, orNoData, pct, type ResearchTabProps } from "./shared";
+import { BENCHMARK_COLOR, BUTTON, Field, FIELD, NameWithDot, Notices, num, NUMBER_FIELD, orNoData, pct, type ResearchTabProps } from "./shared";
 
 const STRATEGIES: ReadonlyArray<{ value: StrategyKind; label: string; help: string }> = [
   {
@@ -134,6 +139,45 @@ function extraOf(r: BacktestResult | StrategyBacktestResult) {
   };
 }
 
+const SENS_METRICS: ReadonlyArray<{ value: SensitivityMetric; label: string }> = [
+  { value: "sharpe", label: "Sharpe OOS" },
+  { value: "cagr", label: "CAGR" },
+  { value: "maxDrawdown", label: "Caída máx." },
+];
+
+function sensitivityCellValue(cell: SensitivityCell, metric: SensitivityMetric): string {
+  if (!cell.valid) return "s/d";
+  if (metric === "sharpe") return orNoData(cell.sharpe, num);
+  if (metric === "cagr") return orNoData(cell.cagr, (v) => pct(v, 1));
+  return orNoData(cell.maxDrawdown, (v) => pct(v, 1));
+}
+
+function sensitivityCellClass(cell: SensitivityCell, metric: SensitivityMetric, grid: SensitivityGrid): string {
+  if (!cell.valid) return "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]";
+  if (metric === "sharpe") {
+    if (cell.sharpe === null) return "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]";
+    if (cell.sharpe > 0) return "border-[var(--border-hairline)] bg-[var(--signal-pos-soft)] text-[var(--signal-pos)]";
+    if (cell.sharpe < 0) return "border-[var(--border-hairline)] bg-[var(--signal-neg-soft)] text-[var(--signal-neg)]";
+    return "border-[var(--border-hairline)] bg-[var(--surface-muted)] text-[var(--ink-primary)]";
+  }
+  if (metric === "cagr") {
+    if (cell.cagr === null) return "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]";
+    if (cell.cagr > 0) return "border-[var(--border-hairline)] bg-[var(--signal-pos-soft)] text-[var(--signal-pos)]";
+    if (cell.cagr < 0) return "border-[var(--border-hairline)] bg-[var(--signal-neg-soft)] text-[var(--signal-neg)]";
+    return "border-[var(--border-hairline)] bg-[var(--surface-muted)] text-[var(--ink-primary)]";
+  }
+  const dds = grid.cells.flat().flatMap((c) => (c.valid && c.maxDrawdown !== null ? [c.maxDrawdown] : []));
+  if (cell.maxDrawdown === null || dds.length === 0) return "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]";
+  const worst = Math.min(...dds);
+  const best = Math.max(...dds);
+  const span = best - worst;
+  if (span < 1e-6) return "border-[var(--border-hairline)] bg-[var(--surface-muted)] text-[var(--ink-primary)]";
+  const norm = (cell.maxDrawdown - worst) / span;
+  if (norm >= 0.66) return "border-[var(--border-hairline)] bg-[var(--signal-pos-soft)] text-[var(--signal-pos)]";
+  if (norm <= 0.33) return "border-[var(--border-hairline)] bg-[var(--signal-neg-soft)] text-[var(--signal-neg)]";
+  return "border-[var(--border-hairline)] bg-[var(--surface-muted)] text-[var(--ink-primary)]";
+}
+
 function formatDeltaPp(delta: number | null, suffix = " pp"): string | undefined {
   if (delta === null || !Number.isFinite(delta)) return undefined;
   return `${delta >= 0 ? "+" : ""}${formatNumberAR(delta * 100, 1)}${suffix} vs fija`;
@@ -164,6 +208,8 @@ export function ResearchStrategyTab({
   const [asTable, setAsTable] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [detailView, setDetailView] = useState<DetailView>("attribution");
+  const [sensMetric, setSensMetric] = useState<SensitivityMetric>("sharpe");
+  const [sensState, setSensState] = useState<{ key: string; grid: SensitivityGrid } | null>(null);
 
   const deferredConfig = useDeferredValue(config);
   const deferredOptimizer = useDeferredValue(optimizer);
@@ -626,11 +672,89 @@ export function ResearchStrategyTab({
   const warnings = [...strategy.warnings, ...strategy.metrics.warnings];
   const historyRows = strategy.rebalanceHistory.toReversed();
 
+  const sensKey = JSON.stringify({
+    kind: config.kind,
+    opt: config.optimizerKind,
+    win: config.windowType,
+    def: effectiveDefValue,
+    base: config.baseWeightsMode,
+    abs: config.absoluteFilter,
+    cap: config.maxWeightCap,
+    activeIds,
+    start: activeDataset?.dates[0],
+    end: activeDataset?.dates.at(-1),
+    rf: riskFree?.annualRate,
+    bps: settings.transactionCostBps,
+    ter: settings.annualFeeBps,
+    min: optimizer.minPct,
+    max: optimizer.maxPct,
+    groups: optimizer.groupPct,
+    cov: covarianceMethod,
+    portWeights: active.portfolio.weights,
+  });
+  const activeGrid = sensState && sensState.key === sensKey ? sensState.grid : null;
+  const isGridStale = sensState !== null && sensState.key !== sensKey;
+  const computeSensitivity = () => {
+    if (!activeDataset) return;
+    const constraints = {
+      minWeight: optimizer.minPct / 100,
+      maxWeight: optimizer.maxPct / 100,
+      maxWeightByAsset: {},
+      groupCaps: GROUPS.flatMap((g) => {
+        const cap = optimizer.groupPct[g.id];
+        const ids = activeDataset.assetIds.filter((id) => groupOf(id) === g.id);
+        return cap === undefined || ids.length === 0 ? [] : [{ name: g.label, assetIds: ids, maxWeight: cap / 100 }];
+      }),
+      covarianceMethod,
+      expectedReturnMode: "historical" as const,
+    };
+    const grid = runParameterSensitivity({
+      dataset: activeDataset,
+      config,
+      capital: {
+        initialCapital: settings.initialCapital,
+        periodicContribution: settings.contributionFreq === "none" ? 0 : settings.periodicContribution,
+        contributionFreq: settings.contributionFreq,
+        transactionCostBps: settings.transactionCostBps,
+        annualFeeBps: settings.annualFeeBps,
+      },
+      riskFreeAnnual: riskFree?.annualRate ?? null,
+      portfolioWeights: Object.fromEntries(active.portfolio.weights.map((w) => [w.id, w.pct / 100])),
+      constraints,
+      benchmarkReturns: benchmark?.returns ?? null,
+    });
+    setSensState({ key: sensKey, grid });
+  };
+
   return (
     <div className="@container space-y-3">
       {configCard}
 
-      <Card id="inv-est-resumen" title="Resumen fuera de muestra" note={`${strategyInfo.label} · ${active.portfolio.name || "Cartera activa"}`}>
+      <Card
+        id="inv-est-resumen"
+        title="Resumen fuera de muestra"
+        note={`${strategyInfo.label} · ${active.portfolio.name || "Cartera activa"}`}
+        controls={
+          <button
+            type="button"
+            title="Descargar resumen OOS, evolución, atribución y rebalanceos en Excel"
+            onClick={() =>
+              exportStrategyXlsx({
+                comparison,
+                strategyLabel: strategyInfo.label,
+                activeName: active.portfolio.name || "Cartera activa",
+                benchmarkLabel: benchmark?.label ?? null,
+                settings,
+                riskFree,
+              })
+            }
+            className={BUTTON}
+          >
+            <FileSpreadsheet aria-hidden className="h-4 w-4" />
+            Exportar .xlsx
+          </button>
+        }
+      >
         <Figures items={figures} />
       </Card>
 
@@ -852,6 +976,127 @@ export function ResearchStrategyTab({
           <HowItWorks>
             La atribución Carino suma el retorno bruto fuera de muestra antes de descontar costos y TER. El historial registra cada fecha de decisión, la
             rotación de una punta y los pesos resultantes (incluyendo efectivo al 0% cuando aplica).
+          </HowItWorks>
+        </Card>
+
+        <Card
+          id="inv-est-sensibilidad"
+          className="@5xl:col-span-12"
+          title="Estabilidad de parámetros"
+          note={
+            activeGrid
+              ? `${strategyInfo.label} · ${activeGrid.validCount} de ${activeGrid.totalCells} combinaciones válidas. Tocá una celda para aplicarla.`
+              : `Evalúa una grilla 2D de parámetros para ${strategyInfo.label} bajo demanda.`
+          }
+          controls={
+            <div className="flex flex-wrap items-center gap-2">
+              {activeGrid && (
+                <div className="max-w-full overflow-x-auto">
+                  <div className="w-max">
+                    <Segmented label="Métrica de sensibilidad" value={sensMetric} onChange={setSensMetric} options={SENS_METRICS} />
+                  </div>
+                </div>
+              )}
+              <button type="button" onClick={computeSensitivity} className={BUTTON}>
+                {activeGrid ? "Recalcular mapa" : isGridStale ? "Recalcular para esta configuración" : "Calcular mapa"}
+              </button>
+            </div>
+          }
+        >
+          {!activeGrid ? (
+            <EmptyChart
+              text={
+                isGridStale
+                  ? "Cambiaron la estrategia, los activos o los costos. Recalculá el mapa para actualizar la grilla."
+                  : "Hacé clic en «Calcular mapa» para probar combinaciones vecinas de parámetros sin bloquear la pantalla."
+              }
+            />
+          ) : (
+            <>
+              <Figures
+                items={[
+                  {
+                    label: "Sharpe mediano",
+                    value: orNoData(activeGrid.medianSharpe, num),
+                    hint:
+                      activeGrid.minSharpe !== null && activeGrid.maxSharpe !== null
+                        ? `Rango: ${num(activeGrid.minSharpe)} a ${num(activeGrid.maxSharpe)}`
+                        : undefined,
+                  },
+                  {
+                    label: "CAGR mediano",
+                    value: orNoData(activeGrid.medianCagr, (v) => pct(v, 1)),
+                    hint:
+                      activeGrid.minCagr !== null && activeGrid.maxCagr !== null
+                        ? `Rango: ${pct(activeGrid.minCagr, 1)} a ${pct(activeGrid.maxCagr, 1)}`
+                        : undefined,
+                  },
+                  {
+                    label: "Celdas con Sharpe > 0",
+                    value: orNoData(activeGrid.positiveSharpePct, (v) => pct(v, 0)),
+                    hint: `${activeGrid.validCount}/${activeGrid.totalCells} con historia suficiente`,
+                  },
+                ]}
+              />
+              <div className="min-w-0 overflow-x-auto">
+                <table className="w-full border-separate border-spacing-1">
+                  <caption className="sr-only">
+                    Sensibilidad de {strategyInfo.label}: {activeGrid.rowLabel} contra {activeGrid.colLabel}
+                  </caption>
+                  <thead>
+                    <tr className="text-xs font-medium text-[var(--ink-secondary)]">
+                      <th scope="col" className="whitespace-nowrap px-2 py-1 text-left font-medium">
+                        {activeGrid.rowLabel} \ {activeGrid.colLabel}
+                      </th>
+                      {activeGrid.cols.map((col) => (
+                        <th key={col} scope="col" className="whitespace-nowrap px-2 py-1 text-center font-medium">
+                          {col}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeGrid.cells.map((row, rIdx) => (
+                      <tr key={activeGrid.rows[rIdx]}>
+                        <th scope="row" className="whitespace-nowrap px-2 py-1 text-left text-xs font-medium text-[var(--ink-secondary)]">
+                          {activeGrid.rows[rIdx]}
+                        </th>
+                        {row.map((cell) => {
+                          const isCurrentNow = Object.entries(cell.patch).every(([k, v]) => {
+                            const cur = config[k as keyof StrategyConfig];
+                            return typeof v === "number" && typeof cur === "number" ? Math.abs(cur - v) < 1e-6 : cur === v;
+                          });
+                          return (
+                            <td key={`${rIdx}-${cell.colIndex}`} className="p-0">
+                              <button
+                                type="button"
+                                disabled={!cell.valid}
+                                aria-pressed={isCurrentNow}
+                                title={
+                                  cell.valid
+                                    ? `Sharpe ${orNoData(cell.sharpe, num)} · CAGR ${orNoData(cell.cagr, (v) => pct(v, 1))} · Caída máx. ${orNoData(cell.maxDrawdown, (v) => pct(v, 1))} · Rotación ${orNoData(cell.turnover, (v) => pct(v, 1))}`
+                                    : "Sin historia suficiente para esta combinación"
+                                }
+                                onClick={() => onConfig(cell.patch)}
+                                className={`min-h-10 w-full min-w-18 cursor-pointer rounded-md border px-2 py-1.5 font-mono text-xs tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${sensitivityCellClass(cell, sensMetric, activeGrid)} ${
+                                  isCurrentNow ? "ring-2 ring-[var(--brand-accent)]" : "hover:border-[var(--border-strong)]"
+                                }`}
+                              >
+                                {sensitivityCellValue(cell, sensMetric)}
+                              </button>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+          <HowItWorks>
+            Una regla robusta mantiene resultados parejos en toda una meseta de parámetros vecinos. Si solo una celda aislada se destaca, probablemente
+            sea sobreajuste al pasado. Hacé clic en cualquier celda válida para cargarla arriba.
           </HowItWorks>
         </Card>
       </div>

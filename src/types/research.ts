@@ -483,3 +483,118 @@ export interface StrategyBacktestResult {
   rebalanceHistory: StrategyRebalanceEvent[];
   warnings: string[];
 }
+
+// ---------------------------------------------------------------------------
+// Monte Carlo, pruebas de estrés y sensibilidad de parámetros (Etapa 3)
+// ---------------------------------------------------------------------------
+
+export type MonteCarloMethod = "block_bootstrap" | "parametric";
+
+export interface MonteCarloConfig {
+  method: MonteCarloMethod;
+  horizonYears: number;
+  simulations: number;
+  /** Tamaño del bloque diario en `block_bootstrap` (21 ruedas ≈ 1 mes). */
+  blockSize?: number;
+  /** Meta de capital final en dólares (opcional). */
+  targetCapital?: number | null;
+  /** Semilla determinística para reproducibilidad. */
+  seed?: number;
+}
+
+export interface MonteCarloPathPoint {
+  month: number;
+  year: number;
+  p5: number;
+  p25: number;
+  p50: number;
+  p75: number;
+  p95: number;
+  /** Capital acumulado aportado (piso 0). */
+  contributed: number;
+}
+
+export interface MonteCarloResult {
+  config: MonteCarloConfig;
+  observations: number;
+  path: MonteCarloPathPoint[];
+  finalP5: number;
+  finalP25: number;
+  finalP50: number;
+  finalP75: number;
+  finalP95: number;
+  netContributed: number;
+  cagrP5: number | null;
+  cagrP50: number | null;
+  cagrP95: number | null;
+  /** Mediana de la caída máxima de TWR a lo largo del horizonte. */
+  maxDrawdownP50: number;
+  /** Percentil 5 (peor 5% de las simulaciones) de la caída máxima. */
+  maxDrawdownP95: number;
+  probGain: number;
+  probLoss: number;
+  probDepletion: number;
+  probTarget: number | null;
+  warnings: string[];
+}
+
+export type StressGroupKey = "equity" | "bonds" | "commodity" | "argentina";
+
+export interface StressScenarioPreset {
+  id: string;
+  label: string;
+  note: string;
+  shocksByGroup: Record<StressGroupKey, number>;
+}
+
+export interface StressAssetImpact {
+  assetId: ResearchAssetId;
+  weight: number;
+  shock: number;
+  contribution: number;
+  pnlUsd: number;
+  betaToDriver?: number | null;
+  correlationToDriver?: number | null;
+  ungrouped?: boolean;
+}
+
+export interface StressTestResult {
+  label: string;
+  portfolioReturn: number;
+  pnlUsd: number;
+  postValue: number;
+  rows: StressAssetImpact[];
+  warnings: string[];
+}
+
+export type SensitivityMetric = "sharpe" | "cagr" | "maxDrawdown";
+
+export interface SensitivityCell {
+  rowIndex: number;
+  colIndex: number;
+  patch: Partial<StrategyConfig>;
+  isCurrent: boolean;
+  valid: boolean;
+  sharpe: number | null;
+  cagr: number | null;
+  maxDrawdown: number | null;
+  turnover: number | null;
+}
+
+export interface SensitivityGrid {
+  kind: StrategyKind;
+  rowLabel: string;
+  colLabel: string;
+  rows: string[];
+  cols: string[];
+  cells: SensitivityCell[][];
+  validCount: number;
+  totalCells: number;
+  minSharpe: number | null;
+  medianSharpe: number | null;
+  maxSharpe: number | null;
+  minCagr: number | null;
+  medianCagr: number | null;
+  maxCagr: number | null;
+  positiveSharpePct: number | null;
+}

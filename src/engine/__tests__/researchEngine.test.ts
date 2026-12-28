@@ -6,9 +6,12 @@ import { calendarReturns, compareRebalanceRules, resolveWeights, runBacktest } f
 import { computeCohortAnalysis, evaluateCrises } from "@/engine/research/backtestAnalytics";
 import { analyzeCovariance, isPositiveDefinite, portfolioVolatility, riskContribution } from "@/engine/research/covariance";
 import { defaultConstraints, optimizePortfolios, solveMeanVariance, solveSinglePortfolio } from "@/engine/research/optimizer";
+import { DEFAULT_MONTE_CARLO_CONFIG, runMonteCarlo } from "@/engine/research/monteCarlo";
 import { isWithin, projectWeights } from "@/engine/research/projection";
+import { runParameterSensitivity } from "@/engine/research/sensitivity";
 import { computePortfolioMetrics, topDrawdowns } from "@/engine/research/stats";
 import { buildStrategyComparison, DEFAULT_STRATEGY_CONFIG, runStrategyBacktest } from "@/engine/research/strategies";
+import { runConditionalStressTest, runCustomStressTest, shocksForScenario, STRESS_SCENARIOS } from "@/engine/research/stressTest";
 import { dayNumToIso, isoToDayNum } from "@/lib/calendarAR";
 import { CASH_ASSET_ID, type AlignedDataset, type OptimizationConstraints, type ResearchAssetId, type ResearchPortfolioSpec, type StrategyConfig } from "@/types/research";
 
@@ -802,5 +805,127 @@ describe("estrategias dinámicas y Walk-Forward (Etapa 2)", () => {
   it("retorna null si la historia no alcanza calentamiento + 20 ruedas OOS", () => {
     const short = datasetOf(FOUR.slice(0, 2).map((col) => col.slice(0, 80)), [A, B], "2024-01-01");
     expect(runStrategyBacktest({ dataset: short, config: { ...DEFAULT_STRATEGY_CONFIG, kind: "walk_forward", trainDays: 252 }, capital: baseCapital, riskFreeAnnual: 0.03 })).toBeNull();
+  });
+});
+
+describe("Monte Carlo, estrés y sensibilidad (Etapa 3)", () => {
+  it("runMonteCarlo es determinístico, monótono en percentiles y detecta agotamiento y metas", () => {
+    const returns = FOUR[0].slice(0, 300);
+    for (const method of ["block_bootstrap", "parametric"] as const) {
+      const cfg = { ...DEFAULT_MONTE_CARLO_CONFIG, method, horizonYears: 5, simulations: 200, targetCapital: 12_000, seed: 42 };
+      const r1 = runMonteCarlo({ dailyReturns: returns, initialCapital: 10_000, periodicContribution: 0, contributionFreq: "none", config: cfg })!;
+      const r2 = runMonteCarlo({ dailyReturns: returns, initialCapital: 10_000, periodicContribution: 0, contributionFreq: "none", config: cfg })!;
+      expect(r1.finalP50).toBe(r2.finalP50);
+      expect(r1.path).toHaveLength(61);
+      for (const pt of r1.path) {
+        expect(pt.p5).toBeLessThanOrEqual(pt.p25 + 1e-9);
+        expect(pt.p25).toBeLessThanOrEqual(pt.p50 + 1e-9);
+        expect(pt.p50).toBeLessThanOrEqual(pt.p75 + 1e-9);
+        expect(pt.p75).toBeLessThanOrEqual(pt.p95 + 1e-9);
+      }
+      expect(r1.maxDrawdownP95).toBeLessThanOrEqual(r1.maxDrawdownP50 + 1e-9);
+      expect(r1.probGain + r1.probLoss).toBeCloseTo(1, 10);
+      expect(r1.probTarget).not.toBeNull();
+      expectNoBadNumbers(r1);
+    }
+
+    const draining = runMonteCarlo({
+      dailyReturns: returns,
+      initialCapital: 10_000,
+      periodicContribution: -500,
+      contributionFreq: "monthly",
+      config: { ...DEFAULT_MONTE_CARLO_CONFIG, horizonYears: 5, simulations: 200, seed: 7 },
+    })!;
+    expect(draining.probDepletion).toBeGreaterThan(0);
+
+    const lowTarget = runMonteCarlo({
+      dailyReturns: returns,
+      initialCapital: 10_000,
+      periodicContribution: 0,
+      contributionFreq: "none",
+      config: { ...DEFAULT_MONTE_CARLO_CONFIG, horizonYears: 3, simulations: 100, targetCapital: 100 },
+    })!;
+    const highTarget = runMonteCarlo({
+      dailyReturns: returns,
+      initialCapital: 10_000,
+      periodicContribution: 0,
+      contributionFreq: "none",
+      config: { ...DEFAULT_MONTE_CARLO_CONFIG, horizonYears: 3, simulations: 100, targetCapital: 1_000_000_000 },
+    })!;
+    expect(lowTarget.probTarget).toBeGreaterThan(highTarget.probTarget!);
+
+    expect(
+      runMonteCarlo({
+        dailyReturns: returns.slice(0, 40),
+        initialCapital: 10_000,
+        periodicContribution: 0,
+        contributionFreq: "none",
+        config: DEFAULT_MONTE_CARLO_CONFIG,
+      })
+    ).toBeNull();
+  });
+
+  it("runCustomStressTest y runConditionalStressTest respetan aportes, pisos, betas y sin grupo", () => {
+    const mapped = shocksForScenario([A, B, C], STRESS_SCENARIOS[0], (assetId) =>
+      assetId === A ? "equity" : assetId === B ? "bonds" : null
+    );
+    expect(mapped.ungroupedIds).toEqual([C]);
+    const custom = runCustomStressTest({
+      label: "Crash",
+      assetIds: [A, B, C],
+      weights: [0.5, 0.3, 0.2],
+      shocksByAsset: mapped.shocksByAsset,
+      initialCapital: 10_000,
+      ungroupedIds: mapped.ungroupedIds,
+    });
+    const sumContrib = custom.rows.reduce((s, r) => s + r.contribution, 0);
+    expect(custom.portfolioReturn).toBeCloseTo(sumContrib, 12);
+    expect(custom.warnings.join(" ")).toContain("sin grupo");
+    expectNoBadNumbers(custom);
+
+    // Dos series independientes: beta entre A y B cercana a 0; driver con beta === 1.
+    const n = 500;
+    const rng = gaussian(mulberry(99));
+    const sA = Array.from({ length: n }, () => 0.01 * rng());
+    const sB = Array.from({ length: n }, () => 0.01 * rng());
+    const cov = analyzeCovariance([A, B], [sA, sB], "sample")!;
+    const cond = runConditionalStressTest({
+      covariance: cov,
+      weights: [0.6, 0.4],
+      driverIndex: 0,
+      driverShock: -0.25,
+      initialCapital: 10_000,
+      driverLabel: "A",
+    })!;
+    expect(cond.rows[0].betaToDriver).toBe(1);
+    expect(cond.rows[0].shock).toBeCloseTo(-0.25, 12);
+    expect(Math.abs(cond.rows[1].betaToDriver!)).toBeLessThan(0.2);
+    expect(cond.warnings.join(" ")).toContain("lineal");
+    expectNoBadNumbers(cond);
+  });
+
+  it("runParameterSensitivity genera grillas válidas en las 5 estrategias", () => {
+    const dataset = datasetOf(FOUR.slice(0, 3), [A, B, C], "2020-01-01");
+    const baseCapital = {
+      initialCapital: 10_000,
+      periodicContribution: 0,
+      contributionFreq: "none" as const,
+      transactionCostBps: 10,
+      annualFeeBps: 0,
+    };
+    const kinds: StrategyConfig["kind"][] = ["walk_forward", "momentum", "trend_sma", "inverse_vol", "vol_target"];
+    for (const kind of kinds) {
+      const grid = runParameterSensitivity({
+        dataset,
+        config: { ...DEFAULT_STRATEGY_CONFIG, kind, optimizerKind: "hrp", trainDays: 252, momentumLookback: 126, momentumTopK: 2, smaDays: 100, volWindowDays: 63, targetVolAnnual: 0.12, rebalanceFreq: "quarterly" },
+        capital: baseCapital,
+        riskFreeAnnual: 0.03,
+      });
+      expect(grid.cells).toHaveLength(grid.rows.length);
+      expect(grid.cells[0]).toHaveLength(grid.cols.length);
+      expect(grid.validCount).toBeGreaterThan(0);
+      expect(grid.cells.flat().some((c) => c.isCurrent)).toBe(true);
+      expectNoBadNumbers(grid);
+    }
   });
 });
