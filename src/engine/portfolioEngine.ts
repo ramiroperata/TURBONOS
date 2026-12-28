@@ -9,7 +9,7 @@ import {
   type IndexHistory,
 } from "@/engine/realizedFlowEngine";
 import { atPutHorizon } from "@/engine/putHorizon";
-import { buildLotMoves, lotNominalsAtRecord } from "@/engine/tradeSettlement";
+import { buildLotMoves, lotNominalsAtRecord, positionsAsTrades } from "@/engine/tradeSettlement";
 import { bondFlowsSince, type DatedFlow } from "@/lib/pastBondFlows";
 import type {
   BondType,
@@ -238,7 +238,11 @@ export function computePortfolioLedgerAnalytics(params: {
   const fxMepAt = (dateISO: string): number | null => lookupFx(dateISO, params.mepAt, fxSamples, fxMepNow);
   const fxCclAt = (dateISO: string): number | null => lookupFx(dateISO, params.cclAt, cclSamples, fxCclNow);
 
-  const movesByTicker = buildLotMoves(trades);
+  // Una tenencia sin fecha cuenta mientras ese bono y especie no tengan operaciones.
+  const tradedKeys = new Set(trades.map((t) => lotKey(t.ticker, t.species)));
+  const undated = legacyPositions.filter((p) => !tradedKeys.has(lotKey(p.ticker, p.species)));
+  const entries = positionsAsTrades(undated);
+  const movesByTicker = buildLotMoves([...trades, ...entries]);
 
   // Índice de próximo flujo a procesar por lote
   const nextCfIdx = new Map<string, number>();
@@ -246,7 +250,7 @@ export function computePortfolioLedgerAnalytics(params: {
   // El catálogo solo trae lo que falta cobrar: los pagos desde la primera compra se reconstruyen.
   const flowsByLot = new Map<string, DatedFlow[]>();
   const firstTradeDate = new Map<string, string>();
-  for (const t of sortedTrades) {
+  for (const t of [...sortedTrades, ...entries.sort((a, b) => a.date.localeCompare(b.date))]) {
     const key = lotKey(t.ticker, t.species);
     if (!firstTradeDate.has(key)) firstTradeDate.set(key, t.date);
   }
@@ -589,9 +593,9 @@ export function computePortfolioLedgerAnalytics(params: {
   }
 
   // Fusionar posiciones legacy que no tengan trades registrados
-  for (const pos of legacyPositions) {
+  for (const pos of undated) {
     const key = lotKey(pos.ticker, pos.species);
-    if (lots.has(key)) continue;
+    const known = lots.get(key);
     const val = valByTicker.get(pos.ticker);
     if (!val) continue;
     const isUsdBond = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL";
@@ -633,6 +637,19 @@ export function computePortfolioLedgerAnalytics(params: {
     }
     if (hasArsCost) investedArs += costArs;
     if (hasUsdCost) investedUsd += costUsd;
+    if (known) {
+      // El mismo bono en otra cuenta: se suma. Si a uno le falta el costo, el del conjunto no se sabe.
+      known.openVN += pos.nominalVN;
+      known.openCostNative += costNative;
+      known.openCostArs += costArs;
+      known.openCostUsd += costUsd;
+      known.hasNativeCost &&= hasCost;
+      known.hasArsCost &&= hasArsCost;
+      known.hasUsdCost &&= hasUsdCost;
+      known.investedArs += costArs;
+      known.investedUsd += costUsd;
+      continue;
+    }
     lots.set(key, {
       ticker: pos.ticker,
       species: pos.species,
@@ -651,6 +668,11 @@ export function computePortfolioLedgerAnalytics(params: {
       investedArs: hasArsCost ? costArs : 0,
       investedUsd: hasUsdCost ? costUsd : 0,
     });
+  }
+
+  for (const { ticker, species } of undated) {
+    const lot = lots.get(lotKey(ticker, species));
+    if (lot && movesByTicker.get(ticker)?.has(species)) accrueCashflows(lotKey(ticker, species), lot, valuationDateISO, true);
   }
 
   collectedCashflows.sort((a, b) => b.date.localeCompare(a.date));
@@ -675,6 +697,35 @@ export function computePortfolioLedgerAnalytics(params: {
   let weightedUsdYieldDen = 0;
   let next12mArs = 0;
   let next12mUsd = 0;
+
+  const addUpcoming = (val: BondValuation, flow: BondValuation["projectedFlows"][number], nominalVN: number) => {
+    const date = flow.paymentDate ?? flow.date;
+    const currency = val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL" ? "USD" : "ARS";
+    const scale = nominalVN / 100;
+    const totalAmount = flow.nominalAmount * scale;
+    const key = `${date}|${val.bond.ticker}|${currency}`;
+    const item = cashflowMap.get(key) ?? { date, ticker: val.bond.ticker, currency, couponAmount: 0, principalAmount: 0, totalAmount: 0 };
+    item.couponAmount += flow.nominalCoupon * scale;
+    item.principalAmount += flow.nominalPrincipal * scale;
+    item.totalAmount += totalAmount;
+    cashflowMap.set(key, item);
+    if (date > cutoff12m) return;
+    if (currency === "USD") next12mUsd += totalAmount;
+    else next12mArs += totalAmount;
+  };
+  // Entre el registro y el pago el cobro ya está asegurado: es de quien tenía el bono en el registro, aunque
+  // después lo haya vendido o el bono haya terminado.
+  for (const lot of lots.values()) {
+    const val = valByTicker.get(lot.ticker);
+    if (!val) continue;
+    const moves = movesByTicker.get(lot.ticker)?.get(lot.species);
+    for (const flow of [...(val.exCouponFlows ?? []), ...(val.pendingPaymentFlows ?? [])]) {
+      const paymentDate = flow.paymentDate ?? flow.date;
+      if (paymentDate <= valuationDateISO) continue;
+      const held = moves ? lotNominalsAtRecord(moves, flow.recordDate ?? paymentDate) : lot.openVN;
+      if (held > 0) addUpcoming(val, flow, held);
+    }
+  }
 
   for (const lot of lots.values()) {
     if (lot.openVN <= 0) continue;
@@ -810,38 +861,7 @@ export function computePortfolioLedgerAnalytics(params: {
       }
     }
 
-    const scale = lot.openVN / 100;
-    const flowCurrency: "ARS" | "USD" =
-      val.bond.type === "HARD_DOLLAR" || val.bond.type === "BOPREAL" ? "USD" : "ARS";
-    const calendarFlows = lot.isFromTrades
-      ? val.projectedFlows
-      : [...val.projectedFlows, ...(val.exCouponFlows ?? [])];
-    for (const flow of calendarFlows) {
-      const date = flow.paymentDate ?? flow.date;
-      const couponAmount = flow.nominalCoupon * scale;
-      const principalAmount = flow.nominalPrincipal * scale;
-      const totalAmount = flow.nominalAmount * scale;
-      const key = `${date}|${val.bond.ticker}|${flowCurrency}`;
-      const existing = cashflowMap.get(key);
-      if (existing) {
-        existing.couponAmount += couponAmount;
-        existing.principalAmount += principalAmount;
-        existing.totalAmount += totalAmount;
-      } else {
-        cashflowMap.set(key, {
-          date,
-          ticker: val.bond.ticker,
-          currency: flowCurrency,
-          couponAmount,
-          principalAmount,
-          totalAmount,
-        });
-      }
-      if (date <= cutoff12m) {
-        if (flowCurrency === "USD") next12mUsd += totalAmount;
-        else next12mArs += totalAmount;
-      }
-    }
+    for (const flow of val.projectedFlows) addUpcoming(val, flow, lot.openVN);
 
     const avgCostNative =
       lot.hasNativeCost && lot.openVN > 0 ? (lot.openCostNative / lot.openVN) * 100 : null;

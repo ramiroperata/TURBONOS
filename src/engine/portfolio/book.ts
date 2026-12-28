@@ -430,9 +430,12 @@ function bondMoves(input: BookInput, corporates: ReadonlySet<string>, mep: numbe
     });
   }
   for (const c of ledger.collectedCashflows) {
+    const key = bondKey(c.ticker, c.species, corporates.has(c.ticker));
+    // Sin fecha de compra no hay un rendimiento al que sumarle este cobro.
+    if (!open.has(key)) continue;
     moves.push({
       date: c.paymentDate ?? c.date,
-      key: bondKey(c.ticker, c.species, corporates.has(c.ticker)),
+      key,
       kind: "INCOME",
       quantity: 0,
       amountArs: c.amountArs,

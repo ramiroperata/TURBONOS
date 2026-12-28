@@ -1623,6 +1623,8 @@ export interface PortfolioPosition {
   id: string;
   ticker: string;
   nominalVN: number;
+  /** Día en que se cargó la cantidad: desde ahí se cuentan sus cobros. */
+  asOfISO?: string;
   avgCostPrice?: number;
   species: CalculatorSpecies;
   notes?: string;

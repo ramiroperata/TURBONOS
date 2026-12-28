@@ -102,7 +102,7 @@ export function OperationsTab({
           )}
           {ledger.collectedCashflows.length === 0 ? (
             <p className="text-[0.8125rem] text-[var(--ink-secondary)]">
-              Ningún pago desde tus compras. Las tenencias sin fecha de compra no entran.
+              Ningún pago todavía. Una tenencia sin fecha de compra cobra desde el día en que la cargaste.
             </p>
           ) : (
             <DataTable
