@@ -24,6 +24,7 @@ import type { CorporateBondRow, CorporatePurchase, UsdPriceBasis, UsdYieldConven
 import { PurchaseYieldCell } from "./CorporatePurchase";
 import { preloadIssuerCreditCard } from "./credit/LazyIssuerCreditCard";
 import { YieldToWorstCell } from "./YieldToWorst";
+import { DataTableBox, PriceFlash } from "./dataTable";
 import { InfoTip } from "./InfoTip";
 
 const MIN_YIELDS = [4, 5, 6, 7, 8, 9, 10];
@@ -233,6 +234,7 @@ export function CorporateBondsPanel({
   const header = (key: CorporateSortKey, label: string, help?: string, className = "px-1.5 py-2 text-right") => (
     <th
       key={key}
+      data-corner={key === "ticker" || undefined}
       aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"}
       className={className}
       title={help}
@@ -276,7 +278,9 @@ export function CorporateBondsPanel({
         return (
           <span title={flag?.detail}>
             <span className={`font-bold ${flag ? "text-[var(--signal-warn)]" : "text-[var(--brand-accent)]"}`}>
-              {formatPct(corporateYield(r, convention), 2)}
+              <PriceFlash price={r.price} series={`${r.displayTicker}-${convention}`}>
+                {formatPct(corporateYield(r, convention), 2)}
+              </PriceFlash>
             </span>
             {flag && <span className="block font-sans text-[0.625rem] text-[var(--signal-warn)]">{flag.label}</span>}
           </span>
@@ -286,7 +290,9 @@ export function CorporateBondsPanel({
         return (
           <span className="font-semibold text-[var(--ink-primary)]">
             {r.price !== null ? (
-              formatMoney(r.price, "USD")
+              <PriceFlash price={r.price} series={r.displayTicker}>
+                {formatMoney(r.price, "USD")}
+              </PriceFlash>
             ) : (
               <span className="font-sans text-[0.625rem] font-normal text-[var(--ink-muted)]">sin precio</span>
             )}
@@ -534,11 +540,11 @@ export function CorporateBondsPanel({
         </div>
 
         {shown.length > 0 && (
-          <div className="overflow-x-auto">
+          <DataTableBox>
             <table id="corporate-table" className="w-full min-w-[58rem] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold text-[var(--ink-muted)]">
-                  {header("ticker", "ON", undefined, "sticky left-0 z-10 bg-[var(--surface-subtle)] py-2 pl-2 pr-2")}
+                  {header("ticker", "ON", undefined, "left-0 py-2 pl-2 pr-2")}
                   {VIEW_COLUMNS[view].map((key) => header(key, column(key).label, column(key).help))}
                   {view === "issuer" ? (
                     <th className="px-1.5 py-2 text-right uppercase tracking-wider">Balance</th>
@@ -583,7 +589,7 @@ export function CorporateBondsPanel({
                 })}
               </tbody>
             </table>
-          </div>
+          </DataTableBox>
         )}
         {view === "issuer" && creditsFailed && (
           <p className="text-[0.6875rem] text-[var(--signal-warn)]">No se pudieron cargar los balances: probá de nuevo.</p>
