@@ -1,4 +1,5 @@
 import type { CashLine } from "@/engine/portfolio/book";
+import { resultGaps } from "@/engine/portfolio/cashResult";
 import { resolveActiveEvents } from "@/engine/portfolio/events";
 import type { PortfolioHealthInput } from "@/engine/portfolio/health";
 import type { ReturnPanel } from "@/engine/portfolio/returnPanel";
@@ -233,8 +234,9 @@ export const withoutCash = (book: UnifiedBookState): UnifiedBookState => ({
 });
 
 /**
- * Valúa el libro v2 con los precios de la pantalla. La reconciliación compara dos cuentas independientes:
- * el patrimonio del libro de eventos contra el total del libro que se muestra.
+ * Valúa el libro v2 con los precios de la pantalla y hace dos controles: el patrimonio del libro de eventos
+ * contra el total que se muestra, y el resultado de cada activo contra la plata que movió. El segundo ve lo
+ * que falta en los dos libros a la vez, que el primero no puede ver.
  */
 export function valuePortfolio(unified: UnifiedBookState, book: PortfolioBook, panel: ReturnPanel | null): UnifiedValuationSnapshot {
   const snapshot = evaluateUnifiedPortfolio(unified, {
@@ -243,9 +245,8 @@ export function valuePortfolio(unified: UnifiedBookState, book: PortfolioBook, p
     pricesByInstrumentId: marketPrices(book, unified, panel),
     liveFx: { mep: book.fx.mep, ccl: book.fx.ccl },
   });
-  if (snapshot.nav === null) return snapshot;
-  const reconciliationDiff = Math.max(snapshot.quality.reconciliationDiff, Math.abs(snapshot.nav - book.totalArs));
-  return { ...snapshot, quality: { ...snapshot.quality, reconciliationDiff } };
+  const reconciliationDiff = snapshot.nav === null ? null : Math.abs(snapshot.nav - book.totalArs);
+  return { ...snapshot, quality: { ...snapshot.quality, reconciliationDiff, resultGaps: resultGaps(unified, book) } };
 }
 
 /** El total en pesos, o null si falta el dólar de un saldo o el precio de todos los activos: una parte sola engaña. */

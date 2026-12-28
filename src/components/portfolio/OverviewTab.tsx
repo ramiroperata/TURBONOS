@@ -24,6 +24,7 @@ import type { HistoryState, PortfolioTabProps } from "./context";
 import { HealthPanel } from "./HealthPanel";
 import { RadarCard } from "./RadarCard";
 import { Card, DataTable, EmptyChart, Kpi, MAIN_COLOR, Segmented, SourceIssue } from "./ui";
+import { CardNote } from "../macro/parts";
 import { HowItWorks } from "../macro/TrendBlock";
 
 const money = (value: number | null, currency: Ccy, showSign = false) => formatMoney(value, currency, showSign, 0);
@@ -205,17 +206,26 @@ function bondYields(book: PortfolioBook, valuations: readonly BondValuation[]): 
   ];
 }
 
+/** Los gastos sueltos, las cauciones y las rentas del efectivo también son resultado, aunque no haya ningún activo. */
+const hasCashResult = (book: PortfolioBook) => book.cashResult.ars !== 0 || book.cashResult.usd !== 0 || book.cashResult.missingFx > 0;
+
+/** Sin ningún costo ni resultado en esa moneda, un 0 no sería un dato. */
+const hasResultIn = (book: PortfolioBook, currency: Ccy) =>
+  currency === "ARS" ? book.investedArs > 0 || book.totalPnlArs !== 0 : book.investedUsd > 0 || book.totalPnlUsd !== 0;
+
 function ResultCard({ book, yields }: { book: PortfolioBook; yields: BondYield[] }) {
   const rows = [
     { label: "No realizado", ars: book.unrealizedArs, usd: book.unrealizedUsd },
     { label: "Realizado", ars: book.realizedArs, usd: book.realizedUsd },
     { label: "Rentas cobradas", ars: book.incomeArs, usd: book.incomeUsd },
+    ...(hasCashResult(book) ? [{ label: "Gastos e intereses", ars: book.cashResult.ars, usd: book.cashResult.usd }] : []),
     { label: "Total", ars: book.totalPnlArs, usd: book.totalPnlUsd },
   ];
-  const hasCost = book.investedArs > 0;
+  const hasCost = book.investedArs > 0 || hasCashResult(book);
   const cell = (row: (typeof rows)[number], currency: Ccy) => {
+    if (!hasResultIn(book, currency)) return "sin dato";
     const value = currency === "ARS" ? row.ars : row.usd;
-    return <span className={`${toneClass(value)} ${row.label === "Total" ? "font-semibold" : ""}`}>{money(value, currency, true)}</span>;
+    return <span className={`whitespace-nowrap ${toneClass(value)} ${row.label === "Total" ? "font-semibold" : ""}`}>{money(value, currency, true)}</span>;
   };
   return (
     <Card id="pf-resultado" title="Resultado desde la compra" note="Con gastos. Cada compra, al MEP de su día.">
@@ -235,6 +245,11 @@ function ResultCard({ book, yields }: { book: PortfolioBook; yields: BondYield[]
           {book.withoutPrice.length > 0 ? "Sin dato: ninguna tenencia tiene a la vez precio de compra y precio de hoy." : "Sin dato: ninguna tenencia tiene precio de compra. Se carga en Tenencias."}
         </p>
       )}
+      {book.cashResult.missingFx > 0 && (
+        <CardNote>
+          Falta el dólar de {book.cashResult.missingFx === 1 ? "un gasto o interés" : `${book.cashResult.missingFx} gastos o intereses`}: ese importe no está en las dos monedas.
+        </CardNote>
+      )}
       <h4 className="mt-3 text-[0.8125rem] font-medium text-[var(--ink-primary)]">TIR promedio de bonos y ONs</h4>
       <dl className="mt-1 space-y-0.5 text-[0.8125rem]">
         {yields.map((y) => (
@@ -250,7 +265,7 @@ function ResultCard({ book, yields }: { book: PortfolioBook; yields: BondYield[]
         ))}
       </dl>
       <HowItWorks>
-        Efectiva anual, por valor. En CER, TAMAR y dólar linked usa las proyecciones del escenario.
+        El resultado suma los gastos y los impuestos sueltos, el interés de las cauciones y las rentas del efectivo. No incluye lo que cambian en pesos los dólares en efectivo. La TIR es efectiva anual, por valor. En CER, TAMAR y dólar linked usa las proyecciones del escenario.
       </HowItWorks>
     </Card>
   );
@@ -560,7 +575,7 @@ export function OverviewTab({
   const unpriced = holdings.filter((h) => h.price === null && !h.missingLiveFx).map((h) => h.symbol);
   const movedUsd = holdings.filter((h) => h.dayPnlUsd !== null && h.valueUsd !== null).reduce((s, h) => s + (h.valueUsd ?? 0), 0);
   const dayUsdPct = book.dayPnlUsd !== null && movedUsd - book.dayPnlUsd > 0 ? (book.dayPnlUsd / (movedUsd - book.dayPnlUsd)) * 100 : null;
-  const hasCost = book.returnArsPct !== null;
+  const hasCost = book.returnArsPct !== null || hasCashResult(book);
   const cashText = [
     book.cashArs > 0 ? money(book.cashArs, "ARS") : null,
     book.cashUsd > 0 ? money(book.cashUsd, "USD") : null,
@@ -621,9 +636,16 @@ export function OverviewTab({
           hint={
             hasCost ? (
               <>
-                {formatPct(book.returnArsPct, 1, true)} en pesos
+                {book.returnArsPct !== null && `${formatPct(book.returnArsPct, 1, true)} en pesos`}
                 <span className="block">
-                  {signed(book.totalPnlUsd, "USD")}, {formatPct(book.returnUsdPct, 1, true)} en dólares
+                  {hasResultIn(book, "USD") ? (
+                    <>
+                      {signed(book.totalPnlUsd, "USD")}
+                      {book.returnUsdPct !== null && `, ${formatPct(book.returnUsdPct, 1, true)}`} en dólares
+                    </>
+                  ) : (
+                    "sin dato en dólares"
+                  )}
                 </span>
                 {book.withoutCost.length > 0 && (
                   <span className="block" title={book.withoutCost.join(", ")}>
