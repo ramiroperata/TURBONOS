@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { companyFactsUrl, filingUrl, parseCompanyFacts, parseDocuments, periodicFilings } from "@/lib/equity/secFacts";
+import { companyFactsUrl, filingUrl, joinCompanyFacts, parseCompanyFacts, parseDocuments, periodicFilings } from "@/lib/equity/secFacts";
 
 const row = (end: string, accn: string, filed: string, form = "10-Q", val = 1) => ({ end, val, accn, filed, form });
 const factsOf = (assets: unknown[], dei: Record<string, unknown> = {}) =>
@@ -19,6 +19,15 @@ describe("datos de la SEC", () => {
     expect(facts.read("Assets")).toEqual([{ start: null, end: "2026-09-30", value: 1, accession: "a", form: "10-Q", filedISO: "2026-10-30" }]);
     expect(facts.read("EntityCommonStockSharesOutstanding", "shares")).toHaveLength(1);
     expect(facts.read("NoExiste")).toEqual([]);
+  });
+
+  it("deja afuera la convocatoria a la asamblea, que redondea el resultado", () => {
+    expect(factsOf([row("2026-09-30", "a", "2026-10-30", "10-K", 1260), row("2026-09-30", "b", "2027-04-30", "DEF 14A", 1300)]).read("Assets").map((f) => f.value)).toEqual([1260]);
+  });
+
+  it("junta las presentaciones hechas con dos números", () => {
+    const [now, before] = [factsOf([row("2026-09-30", "a", "2026-10-30")]), factsOf([row("2025-12-31", "k", "2026-02-10", "10-K")])];
+    expect(periodicFilings(joinCompanyFacts([now, before])).map((f) => f.closeISO)).toEqual(["2025-12-31", "2026-09-30"]);
   });
 
   it("una respuesta sin normas de EE.UU. es un error, no una empresa vacía", () => {

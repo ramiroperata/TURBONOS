@@ -1,56 +1,23 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { HISTORICAL_CRISES } from "@/data/research/presets";
 import { compareRebalanceRules } from "@/engine/research/backtest";
 import { computeCohortAnalysis, evaluateCrises } from "@/engine/research/backtestAnalytics";
-import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatDateAR, formatMoney, formatNumberAR } from "@/lib/format";
-import { labelOf, pickAssets, sampleIndexes } from "@/lib/research/lab";
+import { labelOf, pickAssets } from "@/lib/research/lab";
 import type { BacktestResult, PortfolioMetrics, ResearchRebalance, RollingPoint } from "@/types/research";
 import { HowItWorks } from "../macro/TrendBlock";
-import {
-  Card,
-  ChartFrame,
-  DataTable,
-  EmptyChart,
-  GRID_PROPS,
-  Legend,
-  Segmented,
-  SESSION_AXIS_PROPS,
-  SignedNumber,
-  TableToggle,
-  TooltipBox,
-  Y_AXIS_PROPS,
-  type DataColumn,
-} from "../portfolio/ui";
-import { ASSET_COLORS, BENCHMARK_COLOR, NameWithDot, Notices, num, orNoData, pct, type ResearchTabProps } from "./shared";
+import { Card, DataTable, EmptyChart, Legend, Segmented, SignedNumber, TableToggle, type DataColumn } from "../portfolio/ui";
+import { legendOf, ResearchSeriesChart, ResearchWeightsAreaChart, rowsOf, type ChartRow, type ChartSeries } from "./ResearchCharts";
+import { BENCHMARK_COLOR, NameWithDot, Notices, num, orNoData, pct, type ResearchTabProps } from "./shared";
 
-interface ChartSeries {
-  key: string;
-  name: string;
-  color: string;
-  isDashed: boolean;
+interface BacktestSeries extends ChartSeries {
   result: BacktestResult;
 }
 
-type Row = { date: string } & Record<string, number | string | null>;
 type GrowthMode = "twr" | "capital";
 
-const LONG_YEARS = 4;
-const yearOf = (date: string) => date.slice(0, 4);
 const RED = "text-[var(--signal-neg)]";
 
 const REBALANCE_LABELS: Record<ResearchRebalance, string> = {
@@ -63,200 +30,6 @@ const REBALANCE_LABELS: Record<ResearchRebalance, string> = {
   band_10pct: "Banda ±10%",
   cashflow_only: "Solo aportes",
 };
-
-/** Una fila por fecha elegida y una columna por cartera. */
-function rowsOf(series: readonly ChartSeries[], valueAt: (r: BacktestResult, from: number, i: number) => number | null): Row[] {
-  const dates = series[0]?.result.points ?? [];
-  const at = sampleIndexes(dates.length);
-  return at.map((i, k) => ({
-    date: dates[i].date,
-    ...Object.fromEntries(series.map((s) => [s.key, valueAt(s.result, k === 0 ? 0 : at[k - 1] + 1, i)])),
-  }));
-}
-
-/** Marcas positivas espaciadas en escala logarítmica (1, 2, 5 × 10^k). */
-function buildLogAxis(values: readonly number[]): { domain: [number, number]; ticks: number[] } | null {
-  const positives = values.filter((v) => Number.isFinite(v) && v > 0);
-  if (positives.length === 0) return null;
-  const rawMin = Math.min(...positives);
-  const rawMax = Math.max(...positives);
-  const lo = rawMin * 0.92;
-  const hi = rawMax === rawMin ? rawMax * 1.15 : rawMax * 1.08;
-  const minPow = Math.floor(Math.log10(lo));
-  const maxPow = Math.ceil(Math.log10(hi));
-  const ticks: number[] = [];
-  for (let exp = minPow; exp <= maxPow; exp++) {
-    const base = 10 ** exp;
-    for (const m of [1, 2, 5]) {
-      const tick = m * base;
-      if (tick >= lo * 0.99 && tick <= hi * 1.01) ticks.push(Number(tick.toPrecision(6)));
-    }
-  }
-  return { domain: [lo, hi], ticks: ticks.length >= 2 ? ticks : [Number(lo.toPrecision(3)), Number(hi.toPrecision(3))] };
-}
-
-function formatAxisValue(v: number, decimals: number, suffix: string, prefix: string): string {
-  if (prefix) {
-    return `${prefix}${formatNumberAR(v, Math.abs(v) >= 100 ? 0 : decimals)}`;
-  }
-  return `${formatNumberAR(v, decimals)}${suffix}`;
-}
-
-function SeriesChart({
-  label,
-  series,
-  rows,
-  decimals,
-  suffix = "",
-  prefix = "",
-  reference,
-  max,
-  logScale = false,
-  className = "min-h-64",
-}: {
-  label: string;
-  series: readonly ChartSeries[];
-  rows: readonly Row[];
-  decimals: number;
-  suffix?: string;
-  prefix?: string;
-  reference?: number;
-  max?: number;
-  logScale?: boolean;
-  className?: string;
-}) {
-  const axis = useMemo(() => {
-    const values = rows.flatMap((r) => series.flatMap((s) => (typeof r[s.key] === "number" ? [r[s.key] as number] : [])));
-    if (reference !== undefined && (!logScale || reference > 0)) values.push(reference);
-    if (logScale) {
-      const log = buildLogAxis(values);
-      if (log) return { ...log, decimals, isLog: true };
-    }
-    const spread = Math.max(...values) - Math.min(...values) || 1;
-    const scale = buildLinearAxis(values, { pad: spread * 0.04 });
-    const bounded = max === undefined ? scale : { ...scale, domain: [scale.domain[0], max] as [number, number], ticks: scale.ticks.filter((t) => t <= max) };
-    return { ...bounded, isLog: false };
-  }, [rows, series, reference, max, logScale, decimals]);
-
-  // Con muchos años, el mes solo no dice nada: va una marca por año.
-  const yearStarts = rows.flatMap((r, i) => (i > 0 && yearOf(rows[i - 1].date) !== yearOf(r.date) ? [r.date] : []));
-  const isLong = yearStarts.length >= LONG_YEARS;
-
-  return (
-    <ChartFrame label={label} className={className}>
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={rows as Row[]} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-          <CartesianGrid {...GRID_PROPS} />
-          <XAxis {...SESSION_AXIS_PROPS} minTickGap={28} {...(isLong && { ticks: yearStarts, tickFormatter: yearOf })} />
-          <YAxis
-            {...Y_AXIS_PROPS}
-            scale={axis.isLog ? "log" : "linear"}
-            domain={axis.domain}
-            ticks={axis.ticks}
-            tickFormatter={(v: number) => formatAxisValue(v, axis.decimals, suffix, prefix)}
-          />
-          {reference !== undefined && (!axis.isLog || reference > 0) && <ReferenceLine y={reference} stroke="var(--border-strong)" />}
-          <Tooltip
-            cursor={{ stroke: "var(--border-strong)" }}
-            content={({ active, payload }) => {
-              const row = active ? (payload?.[0]?.payload as Row | undefined) : undefined;
-              if (!row) return null;
-              return (
-                <TooltipBox
-                  date={row.date}
-                  rows={series.map((s) => ({
-                    label: s.name,
-                    color: s.color,
-                    value: orNoData(row[s.key] as number | null, (v) =>
-                      prefix ? formatMoney(v, "USD", false, decimals) : `${formatNumberAR(v, decimals)}${suffix}`
-                    ),
-                  }))}
-                />
-              );
-            }}
-          />
-          {series.map((s) => (
-            <Line
-              key={s.key}
-              dataKey={s.key}
-              name={s.name}
-              stroke={s.color}
-              strokeWidth={s.isDashed ? 1.5 : 2}
-              strokeDasharray={s.isDashed ? "5 4" : undefined}
-              dot={false}
-              activeDot={{ r: 4 }}
-              isAnimationActive={false}
-            />
-          ))}
-        </LineChart>
-      </ResponsiveContainer>
-    </ChartFrame>
-  );
-}
-
-function WeightsAreaChart({ result, name }: { result: BacktestResult; name: string }) {
-  const assets = result.assetAttribution.map((a) => a.assetId);
-  const rows = useMemo(() => {
-    const at = sampleIndexes(result.points.length);
-    return at.map((i) => ({
-      date: result.points[i].date,
-      ...Object.fromEntries(assets.map((id, a) => [id, (result.weightSeries[a]?.[i] ?? 0) * 100])),
-    })) as Row[];
-  }, [result, assets]);
-  const yearStarts = rows.flatMap((r, i) => (i > 0 && yearOf(rows[i - 1].date) !== yearOf(r.date) ? [r.date] : []));
-  const isLong = yearStarts.length >= LONG_YEARS;
-
-  return (
-    <>
-      <Legend items={assets.map((id, a) => ({ label: labelOf(id), color: ASSET_COLORS[a % ASSET_COLORS.length], mark: "bar" as const }))} />
-      <ChartFrame label={`Evolución de pesos de ${name}`} className="min-h-64">
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} stackOffset="none">
-            <CartesianGrid {...GRID_PROPS} />
-            <XAxis {...SESSION_AXIS_PROPS} minTickGap={28} {...(isLong && { ticks: yearStarts, tickFormatter: yearOf })} />
-            <YAxis {...Y_AXIS_PROPS} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v: number) => `${v}%`} />
-            <Tooltip
-              cursor={{ stroke: "var(--border-strong)" }}
-              content={({ active, payload }) => {
-                const row = active ? (payload?.[0]?.payload as Row | undefined) : undefined;
-                if (!row) return null;
-                return (
-                  <TooltipBox
-                    date={row.date}
-                    rows={assets.map((id, a) => ({
-                      label: labelOf(id),
-                      color: ASSET_COLORS[a % ASSET_COLORS.length],
-                      value: orNoData(row[id] as number | null, (v) => `${formatNumberAR(v, 1)}%`),
-                    }))}
-                  />
-                );
-              }}
-            />
-            {assets.map((id, a) => {
-              const color = ASSET_COLORS[a % ASSET_COLORS.length];
-              return (
-                <Area
-                  key={id}
-                  type="monotone"
-                  dataKey={id}
-                  stackId="weights"
-                  stroke={color}
-                  fill={color}
-                  fillOpacity={0.45}
-                  strokeWidth={1.25}
-                  isAnimationActive={false}
-                />
-              );
-            })}
-          </AreaChart>
-        </ResponsiveContainer>
-      </ChartFrame>
-    </>
-  );
-}
-
-const legendOf = (series: readonly ChartSeries[]) =>
-  series.map((s) => ({ label: s.name, color: s.color, mark: s.isDashed ? ("dashed" as const) : ("line" as const) }));
 
 interface KpiRow {
   label: string;
@@ -383,18 +156,22 @@ export function ResearchBacktestTab({ runs, active, benchmark, dataset, riskFree
   const picked = pickedState.forActive === activeKey ? pickedState.key : null;
   const setPicked = (key: string) => setPickedState({ key, forActive: activeKey });
 
-  const series = useMemo<ChartSeries[]>(
+  const series = useMemo<BacktestSeries[]>(
     () => [
       ...runs.flatMap((r) =>
-        r.result ? [{ key: `c${r.portfolio.slot}`, name: r.portfolio.name || "Sin nombre", color: r.color, isDashed: false, result: r.result }] : []
+        r.result
+          ? [{ key: `c${r.portfolio.slot}`, name: r.portfolio.name || "Sin nombre", color: r.color, isDashed: false, points: r.result.points, result: r.result }]
+          : []
       ),
-      ...(benchmark ? [{ key: "bench", name: benchmark.label, color: BENCHMARK_COLOR, isDashed: true, result: benchmark.result }] : []),
+      ...(benchmark
+        ? [{ key: "bench", name: benchmark.label, color: BENCHMARK_COLOR, isDashed: true, points: benchmark.result.points, result: benchmark.result }]
+        : []),
     ],
     [runs, benchmark]
   );
 
   const growthRows = useMemo(
-    () => rowsOf(series, (r, _, i) => (growthMode === "capital" ? r.points[i].value : r.points[i].twrIndex * 100)),
+    () => rowsOf(series, (pts, _, i) => (growthMode === "capital" ? pts[i].value : pts[i].twrIndex * 100)),
     [series, growthMode]
   );
   const canUseLog = useMemo(
@@ -405,7 +182,7 @@ export function ResearchBacktestTab({ runs, active, benchmark, dataset, riskFree
 
   // De cada tramo se dibuja lo más hondo: saltear puntos escondería la caída máxima.
   const underwater = useMemo(
-    () => rowsOf(series, (r, from, i) => r.points.slice(from, i + 1).reduce((min, p) => Math.min(min, p.drawdown), 0) * 100),
+    () => rowsOf(series, (pts, from, i) => pts.slice(from, i + 1).reduce((min, p) => Math.min(min, p.drawdown), 0) * 100),
     [series]
   );
   const option = ROLLING.find((o) => o.value === rolling)!;
@@ -418,7 +195,7 @@ export function ResearchBacktestTab({ runs, active, benchmark, dataset, riskFree
         const v = byDate[i].get(row.date) ?? null;
         return [s.key, v === null ? null : v * scale] as const;
       });
-      return values.some(([, v]) => v !== null) ? [{ date: row.date, ...Object.fromEntries(values) } as Row] : [];
+      return values.some(([, v]) => v !== null) ? [{ date: row.date, ...Object.fromEntries(values) } as ChartRow] : [];
     });
   }, [ownSeries, rolling, option.isRatio]);
 
@@ -502,10 +279,10 @@ export function ResearchBacktestTab({ runs, active, benchmark, dataset, riskFree
     ),
   ];
 
-  const pointColumns: DataColumn<Row>[] = [
+  const pointColumns: DataColumn<ChartRow>[] = [
     { key: "date", header: "Fecha", align: "left", cell: (r) => formatDateAR(r.date) },
     ...series.map(
-      (s): DataColumn<Row> => ({
+      (s): DataColumn<ChartRow> => ({
         key: s.key,
         header: s.name,
         cell: (r) =>
@@ -574,7 +351,7 @@ export function ResearchBacktestTab({ runs, active, benchmark, dataset, riskFree
           {asTable ? (
             <DataTable caption="Valores al cierre de cada año" columns={pointColumns} rows={yearEnds} rowKey={(r) => r.date} minHeight="min-h-72" />
           ) : (
-            <SeriesChart
+            <ResearchSeriesChart
               label={growthMode === "capital" ? "Evolución del capital en dólares" : "Evolución de cada cartera en base 100"}
               series={series}
               rows={growthRows}
@@ -603,7 +380,7 @@ export function ResearchBacktestTab({ runs, active, benchmark, dataset, riskFree
 
         <Card id="inv-caidas" className="@5xl:col-span-6" title="Caídas desde el máximo" note="Cuánto perdía cada cartera contra su mejor momento.">
           <Legend items={legendOf(series)} />
-          <SeriesChart label="Caída de cada cartera desde su máximo" series={series} rows={underwater} decimals={1} suffix="%" max={0} />
+          <ResearchSeriesChart label="Caída de cada cartera desde su máximo" series={series} rows={underwater} decimals={1} suffix="%" max={0} />
         </Card>
 
         <Card
@@ -622,7 +399,7 @@ export function ResearchBacktestTab({ runs, active, benchmark, dataset, riskFree
           {rollingRows.length > 1 ? (
             <>
               <Legend items={legendOf(ownSeries)} />
-              <SeriesChart
+              <ResearchSeriesChart
                 label={`${option.label} móvil de cada cartera`}
                 series={ownSeries}
                 rows={rollingRows}
@@ -645,7 +422,12 @@ export function ResearchBacktestTab({ runs, active, benchmark, dataset, riskFree
         <Card id="inv-atribucion" className="@5xl:col-span-12" title="Evolución de pesos y atribución" note={detail.name} controls={detailPicker}>
           <div className="grid gap-4 @5xl:grid-cols-12">
             <div className="min-w-0 @5xl:col-span-5">
-              <WeightsAreaChart result={detail.result} name={detail.name} />
+              <ResearchWeightsAreaChart
+                dates={detail.result.points.map((p) => p.date)}
+                assetIds={detail.result.assetAttribution.map((a) => a.assetId)}
+                weightSeries={detail.result.weightSeries}
+                name={detail.name}
+              />
             </div>
             <div className="min-w-0 overflow-x-auto @5xl:col-span-7">
               <DataTable

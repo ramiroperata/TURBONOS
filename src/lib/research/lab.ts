@@ -174,6 +174,7 @@ const KIND_SUFFIX: Record<string, string> = { stocks: " (BYMA)", cedears: " (CED
 
 /** Con su mercado cuando el mismo símbolo cotiza afuera y acá. */
 export const labelOf = (id: string): string => {
+  if (id === "cash:USD") return "Efectivo US$ (0%)";
   const [source, kind] = id.split(":");
   return symbolOf(id) + (source === "turbonos" ? (KIND_SUFFIX[kind] ?? "") : "");
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balanceAt, readUsPoint, trailingYear, type SecFact, type UsConcepts } from "@/engine/equity/usFundamentals";
+import { balanceAt, isShareCount, readUsPoint, trailingYear, type SecFact, type UsConcepts } from "@/engine/equity/usFundamentals";
 
 const fact = (start: string | null, end: string, value: number, filedISO: string, form = "10-Q"): SecFact => ({
   start,
@@ -19,6 +19,18 @@ const calendar = [
 ];
 
 describe("trailingYear", () => {
+  it("si el 10-K separó un negocio y abre los trimestres, usa esos", () => {
+    // DuPont en 2025: el 10-Q de septiembre todavía sumaba Qnity y el 10-K ya no.
+    const facts = [
+      fact("2025-01-01", "2025-09-30", 8720, "2025-11-06"),
+      fact("2025-10-01", "2025-12-31", 1693, "2026-02-17", "10-K"),
+      fact("2025-01-01", "2025-12-31", 6849, "2026-02-17", "10-K"),
+      fact("2025-01-01", "2025-09-30", 5156, "2026-11-03"),
+      fact("2026-01-01", "2026-09-30", 5368, "2026-11-03"),
+    ];
+    expect(trailingYear(facts, "2026-09-30")).toEqual({ value: 7061 });
+  });
+
   it("suma el acumulado, el ejercicio anterior y resta el mismo acumulado", () => {
     expect(trailingYear(calendar, "2026-09-30")).toEqual({ value: 120 });
   });
@@ -103,5 +115,29 @@ describe("readUsPoint", () => {
     expect(read(concepts)).toMatchObject({ preferredDividends: 3, preferredEquity: 60 });
     expect(read(concepts, "2025-12-31")).toMatchObject({ preferredDividends: 0, preferredEquity: 0 });
     expect(read({ preferredDividends: { anyOf: ["DividendoPreferidas"] } }).preferredDividends).toBeNull();
+  });
+
+  it("un renglón que la empresa dejó de tener vale cero desde esa fecha", () => {
+    const debt = { anyOf: ["BonosLargos"], until: "2026-12-01" };
+    expect(read({ debt }).debt).toBe(500);
+    expect(read({ debt }, "2026-12-31").debt).toBe(0);
+  });
+
+  it("un saldo sale de las presentaciones con el balance de esa fecha, no de un estado de cambios posterior", () => {
+    const own: Record<string, SecFact[]> = {
+      Assets: [fact(null, "2026-09-30", 900 * M, filed)],
+      Patrimonio: [fact(null, "2026-09-30", 400 * M, filed), fact(null, "2026-09-30", 950 * M, "2027-10-30")],
+    };
+    expect(readUsPoint({ equity: { anyOf: ["Patrimonio"] } }, (concept) => own[concept] ?? [], "2026-09-30").equity).toBe(400);
+  });
+});
+
+describe("isShareCount", () => {
+  it("descarta una tapa con las acciones multiplicadas por mil", () => {
+    // Hecla, junio de 2023: la tapa dice 617.339.547.000 y tenía 617 millones.
+    expect(isShareCount(617_339_547_000)).toBe(false);
+    expect(isShareCount(617_339_547)).toBe(true);
+    // Nvidia, la que más tiene.
+    expect(isShareCount(24_300_000_000)).toBe(true);
   });
 });

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { RESEARCH_ASSETS, RESEARCH_PORTFOLIOS } from "@/data/research/presets";
 import { runBacktest } from "@/engine/research/backtest";
 import { alignSeries } from "@/engine/research/alignSeries";
+import { buildStrategyComparison, DEFAULT_STRATEGY_CONFIG } from "@/engine/research/strategies";
+import { buildResearchWorkbookSheets, buildStrategyWorkbookSheets } from "@/lib/research/exportResearch";
+import { writeXlsx } from "@/lib/xlsxWriter";
 import {
   addsUp,
   assetsOf,
@@ -250,5 +253,56 @@ describe("datos para las solapas", () => {
     const at = sampleIndexes(6000);
     expect(at.length).toBeLessThanOrEqual(502);
     expect([at[0], at.at(-1)]).toEqual([0, 5999]);
+  });
+
+  it("etiqueta cash:USD como efectivo al 0%", () => {
+    expect(labelOf("cash:USD")).toBe("Efectivo US$ (0%)");
+  });
+
+  it("arma libros Excel multi-hoja válidos con porcentajes en puntos", () => {
+    const dates = Array.from({ length: 120 }, (_, i) => {
+      const d = new Date(Date.UTC(2025, 0, 1 + i * 2));
+      return d.toISOString().slice(0, 10);
+    });
+    const dataset = alignSeries([
+      { id: "yahoo:SPY", dates, values: dates.map((_, i) => 100 * 1.001 ** i) },
+      { id: "yahoo:AGG", dates, values: dates.map((_, i) => 100 * 1.0002 ** i) },
+    ]);
+    const lab = initialLab();
+    const spec = specOf(lab.portfolios[0], lab.settings);
+    const bt = runBacktest(dataset, spec, { riskFreeAnnual: 0.04 })!;
+    const resSheets = buildResearchWorkbookSheets({
+      runs: [{ name: "60/40", result: bt }],
+      activeName: "60/40",
+      activeResult: bt,
+      benchmark: null,
+      settings: lab.settings,
+      riskFree: { annualRate: 0.04, label: "UST 3M", asOfDate: "2026-12-24", source: "US_TREASURY_OFFICIAL" },
+      dataset,
+    });
+    expect(resSheets.map((s) => s.name)).toEqual(["Resumen", "Pesos y atribución", "Evolución", "Retornos mensuales", "Crisis"]);
+    const rfCell = resSheets[0].rows[8][1];
+    expect(rfCell).toEqual({ value: 4, format: "pct" });
+    const resZip = writeXlsx(resSheets);
+    expect([resZip[0], resZip[1], resZip[2], resZip[3]]).toEqual([0x50, 0x4b, 0x03, 0x04]);
+
+    const cmp = buildStrategyComparison({
+      dataset,
+      config: { ...DEFAULT_STRATEGY_CONFIG, kind: "momentum", momentumLookback: 20, momentumTopK: 1, rebalanceFreq: "monthly" },
+      capital: { initialCapital: 10_000, periodicContribution: 0, contributionFreq: "none", transactionCostBps: 10, annualFeeBps: 0 },
+      riskFreeAnnual: 0.04,
+      activeSpec: spec,
+    })!;
+    const stratSheets = buildStrategyWorkbookSheets({
+      comparison: cmp,
+      strategyLabel: "Momentum",
+      activeName: "60/40",
+      benchmarkLabel: null,
+      settings: lab.settings,
+      riskFree: { annualRate: 0.04, label: "UST 3M", asOfDate: "2026-12-24", source: "US_TREASURY_OFFICIAL" },
+    });
+    expect(stratSheets.map((s) => s.name)).toEqual(["Resumen OOS", "Evolución OOS", "Atribución", "Rebalanceos"]);
+    const stratZip = writeXlsx(stratSheets);
+    expect([stratZip[0], stratZip[1], stratZip[2], stratZip[3]]).toEqual([0x50, 0x4b, 0x03, 0x04]);
   });
 });

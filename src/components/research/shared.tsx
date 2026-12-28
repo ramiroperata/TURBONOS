@@ -40,7 +40,7 @@ export interface ResearchTabProps {
   runs: PortfolioRun[];
   /** La cartera elegida arriba: sus activos son el universo de Optimización y Riesgo. */
   active: PortfolioRun;
-  benchmark: { label: string; result: BacktestResult } | null;
+  benchmark: { label: string; result: BacktestResult; returns: readonly number[] } | null;
   /** Ruedas comunes de la vista (para recalcular comparativas de rebalanceo). */
   dataset?: AlignedDataset | null;
   /** Las ruedas comunes, solo con los activos de la cartera elegida. null: falta historia. */

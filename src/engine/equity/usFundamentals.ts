@@ -39,6 +39,8 @@ const isNear = (a: number, b: number, days: number) => Math.abs(a - b) <= days;
 
 /** 52 semanas son 364 días y 53 son 371. */
 const isYear = (fact: SecFact) => lengthOf(fact) >= 350 && lengthOf(fact) <= 380;
+/** Un trimestre dura 13 semanas. PepsiCo hace tres de 12 y uno de 16, o de 17 en un ejercicio de 53. */
+const isQuarterLong = (days: number) => days >= 80 && days <= 120;
 const EDGE_TOLERANCE = 3;
 /** Entre un ejercicio de 52 semanas y uno de 53, un acumulado puede correrse una semana. */
 const LENGTH_TOLERANCE = 10;
@@ -49,11 +51,25 @@ const RESTATED = 0.01;
 const newest = (facts: readonly SecFact[]): SecFact | null =>
   facts.reduce<SecFact | null>((best, f) => (best === null || f.filedISO > best.filedISO ? f : best), null);
 
+/** Los trimestres que el mismo 10-K publica desde `fromISO` hasta el fin del ejercicio, sumados. null si falta alguno. */
+function restOfYear(facts: readonly SecFact[], year: SecFact, fromISO: string): number | null {
+  const quarters = facts.filter((f) => f.accession === year.accession && f.start !== null && isQuarterLong(lengthOf(f)));
+  let [end, sum] = [fromISO, 0];
+  while (toDay(end) < toDay(year.end) - EDGE_TOLERANCE) {
+    const next = quarters.find((f) => isNear(toDay(f.start!), toDay(end) + 1, EDGE_TOLERANCE));
+    if (!next) return null;
+    end = next.end;
+    sum += next.value;
+  }
+  return sum;
+}
+
 /**
  * Suma de los 12 meses que terminan en `closeISO`. null si falta alguno de los tres períodos.
  *
  * El ejercicio anterior y su acumulado se restan entre sí, así que tienen que estar en la misma base: del
- * acumulado se toma lo que se había presentado hasta ese 10-K, no la versión reexpresada del 10-Q de este año.
+ * acumulado se toma lo que se había presentado hasta ese 10-K, no la versión reexpresada del 10-Q de este año. Si el
+ * 10-K abre los trimestres, van esos: cuando separa un negocio, también cambia el acumulado que ya había presentado.
  *
  * `since`: el renglón existe desde esa fecha, así que un período anterior que falta vale cero.
  */
@@ -74,14 +90,12 @@ export function trailingYear(facts: readonly SecFact[], closeISO: string, since?
   );
   const latest = newest(same);
   if (!latest) return isBefore(toDay(closeISO) - 365) ? { value: current.value + year.value } : null;
-  const original = newest(same.filter((f) => f.filedISO <= year.filedISO)) ?? latest;
-  const isRestated = Math.abs(latest.value - original.value) > Math.abs(year.value) * RESTATED;
-  const value = current.value + year.value - original.value;
+  const rest = restOfYear(facts, year, latest.end);
+  const original = rest === null ? (newest(same.filter((f) => f.filedISO <= year.filedISO)) ?? latest).value : year.value - rest;
+  const isRestated = Math.abs(latest.value - original) > Math.abs(year.value) * RESTATED;
+  const value = current.value + year.value - original;
   return isRestated ? { value, issue: "reexpresado" } : { value };
 }
-
-/** Un trimestre dura 13 semanas. PepsiCo hace tres de 12 y uno de 16, o de 17 en un ejercicio de 53. */
-const isQuarterLong = (days: number) => days >= 80 && days <= 120;
 
 /**
  * El trimestre suelto que termina en `closeISO`. El flujo de caja y el cuarto trimestre no se publican sueltos: salen de
@@ -140,10 +154,14 @@ type AnyBalance = UsBalance | UsDetailBalance;
 /** Etiquetas del mismo renglón, en orden de preferencia: cada empresa elige la suya y algunas la cambian con los años. */
 type Line = readonly string[];
 
-/** Un renglón del balance. Con `since`, la empresa lo tiene desde esa fecha y antes valía cero. */
+/**
+ * Un renglón del balance. Con `since`, la empresa lo tiene desde esa fecha y antes valía cero. Con `until`, dejó de
+ * tenerlo: desde esa fecha vale cero aunque ya no lo publique.
+ */
 interface LineRule {
   anyOf: Line;
   since?: string;
+  until?: string;
 }
 
 /**
@@ -165,8 +183,8 @@ export interface UsFundamentalPoint extends Record<UsFlow | UsBalance, number | 
   /** Millones de acciones, todas las clases. */
   shares: number | null;
   sharesAsOfISO: string | null;
-  /** El promedio del trimestre va cuando la tapa no trae el total: es de unas semanas antes. */
-  sharesBasis: "tapa" | "promedio" | null;
+  /** El promedio del trimestre va cuando la tapa no trae el total: es de unas semanas antes. `balance`: las del cierre. */
+  sharesBasis: "tapa" | "promedio" | "balance" | null;
   issues?: Partial<Record<UsFlow, FundamentalIssue>>;
   /** El trimestre solo, sin acumular. */
   quarter?: Partial<Record<AnyFlow, number | null>>;
@@ -178,6 +196,40 @@ export interface UsFinancialsFile {
   /** Por símbolo en EE.UU., del cierre más viejo al más nuevo. */
   companies: Record<string, UsFundamentalPoint[]>;
 }
+
+/**
+ * Lo que la SEC no trae en los datos estructurados porque la empresa lo abre por clase, leído de la presentación. Vale
+ * para los cierres de `fromISO` a `toISO`: un cierre nuevo queda sin el dato hasta que alguien lo lea.
+ */
+export interface UsReading {
+  symbol: string;
+  fromISO: string;
+  toISO: string;
+  /** Millones de acciones, sumadas todas las clases. Sin `sharesAsOfISO`, son las del cierre. */
+  shares?: number;
+  sharesAsOfISO?: string;
+  /** Acciones preferidas, en millones de dólares. */
+  preferredEquity?: number;
+  /** De dónde sale la cuenta, si no es una suma. */
+  note?: string;
+  url: string;
+}
+
+/** `src/data/equity/us_readings.json`. */
+export interface UsReadingsFile {
+  _metadata: { description: string; rules: string[]; asOf: string };
+  readings: UsReading[];
+}
+
+/** Lo leído de un cierre. */
+export function readingAt(readings: readonly UsReading[], symbol: string, closeISO: string): Pick<UsReading, "shares" | "sharesAsOfISO" | "preferredEquity"> {
+  const inside = readings.filter((r) => r.symbol === symbol && r.fromISO <= closeISO && closeISO <= r.toISO);
+  const count = inside.find((r) => r.shares !== undefined);
+  return { shares: count?.shares, sharesAsOfISO: count?.sharesAsOfISO, preferredEquity: inside.find((r) => r.preferredEquity !== undefined)?.preferredEquity };
+}
+
+/** Alguna tapa trae las acciones multiplicadas por mil. Ninguna empresa de EE.UU. pasa de 100.000 millones. */
+export const isShareCount = (shares: number) => shares > 0 && shares < 1e11;
 
 /** Lo que piden los múltiplos. */
 export const US_HISTORY_KEYS = [
@@ -214,8 +266,8 @@ const toMillions = (value: number) => Math.round(value / 1e5) / 10;
  * Cada etiqueta se mide sola y vale la primera que alcanza. Solo si ninguna cubre los 12 meses se leen juntas:
  * es una empresa que cambió de etiqueta en el medio.
  */
-function measureLine({ anyOf, since }: LineRule, read: ReadConcept, measure: Measure, closeISO: string): TrailingValue | null {
-  if (since !== undefined && closeISO < since) return { value: 0 };
+function measureLine({ anyOf, since, until }: LineRule, read: ReadConcept, measure: Measure, closeISO: string): TrailingValue | null {
+  if ((since !== undefined && closeISO < since) || (until !== undefined && closeISO >= until)) return { value: 0 };
   return anyOf.reduce<TrailingValue | null>((found, concept) => found ?? measure(read(concept), since), null) ?? measure(anyOf.flatMap((c) => read(c)), since);
 }
 
@@ -270,10 +322,13 @@ export function readUsPoint(
       return [key, result && toMillions(result.value)];
     })
   ) as Record<AnyFlow, number | null>;
+  // El estado de cambios en el patrimonio repite saldos viejos, a veces con un ajuste posterior que el balance no tiene:
+  // un saldo sale solo de las presentaciones que traen el balance de esa fecha.
+  const withSheet = new Set(read("Assets").filter((f) => f.start === null && f.end === closeISO).map((f) => f.accession));
   const balances = Object.fromEntries(
     [...US_BALANCES, ...US_DETAIL_BALANCES].map((key) => {
       const measure: Measure = (facts) => {
-        const value = balanceAt(facts, closeISO);
+        const value = balanceAt(withSheet.size > 0 ? facts.filter((f) => withSheet.has(f.accession)) : facts, closeISO);
         return value === null ? null : { value };
       };
       const result = applyRule(concepts[key], read, measure, closeISO);

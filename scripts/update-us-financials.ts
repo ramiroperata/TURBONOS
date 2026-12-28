@@ -14,11 +14,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { US_COMPANIES, type UsCompany } from "@/data/equity/us_companies";
 import { US_CONCEPTS, US_DEFAULT_CONCEPTS } from "@/data/equity/us_concepts";
-import { readUsPoint, US_HISTORY_KEYS, type SecFact, type UsFinancialsFile, type UsFundamentalPoint, type UsHistoryFile, type UsHistoryKey, type UsHistoryPoint } from "@/engine/equity/usFundamentals";
-import { companyFactsUrl, filingUrl, parseCompanyFacts, parseDocuments, periodicFilings, submissionsUrl, type CompanyFacts, type SecFiling } from "@/lib/equity/secFacts";
+import { isShareCount, readingAt, readUsPoint, US_HISTORY_KEYS, type SecFact, type UsFinancialsFile, type UsFundamentalPoint, type UsHistoryFile, type UsHistoryKey, type UsHistoryPoint, type UsReadingsFile } from "@/engine/equity/usFundamentals";
+import { companyFactsUrl, filingUrl, joinCompanyFacts, parseCompanyFacts, parseDocuments, periodicFilings, submissionsUrl, type CompanyFacts, type SecFiling } from "@/lib/equity/secFacts";
 import { DATA_DIR, flagString, hasFlag, parseArgs, readJsonFile, todayBuenosAires, writeTextFile } from "./cliUtils";
 
 const FILE = path.join(DATA_DIR, "equity", "us_financials.json");
+const READINGS = (readJsonFile(path.join(DATA_DIR, "equity", "us_readings.json")) as UsReadingsFile).readings;
 const HISTORY_FILE = path.join(DATA_DIR, "equity", "us_history.json");
 /** Tres años: alcanza para ver la tendencia y comparar cada cierre con el del año anterior. */
 const QUARTERS = 12;
@@ -50,39 +51,57 @@ const inMillions = (shares: number) => Math.round(shares / 1e3) / 1e3;
 
 /**
  * Acciones de todas las clases, en millones. Salen de la tapa de la presentación. Si la empresa las abre por clase,
- * el total no está en estos datos y va el promedio del trimestre, que es el del resultado por acción.
+ * el total no está en estos datos: van las leídas a mano (us_readings.json) y, si nadie las leyó, el promedio del
+ * trimestre, que es el del resultado por acción.
  */
-function readShares(facts: CompanyFacts, filing: SecFiling): Shares {
-  const cover = facts.read("EntityCommonStockSharesOutstanding", "shares").find((f) => f.accession === filing.accession);
-  if (cover) return { shares: inMillions(cover.value), sharesAsOfISO: cover.end, sharesBasis: "tapa" };
+function readShares({ symbol, sharesConcept, averageShares }: UsCompany, facts: CompanyFacts, filing: SecFiling): Shares {
+  const { shares, sharesAsOfISO } = readingAt(READINGS, symbol, filing.closeISO);
+  if (shares !== undefined) return { shares, sharesAsOfISO: sharesAsOfISO ?? filing.closeISO, sharesBasis: sharesAsOfISO ? "tapa" : "balance" };
+  const own = sharesConcept && facts.read(sharesConcept, "shares").find((f) => f.accession === filing.accession && f.end === filing.closeISO);
+  if (own) return { shares: inMillions(own.value), sharesAsOfISO: own.end, sharesBasis: "balance" };
   const average = facts
     .read("WeightedAverageNumberOfSharesOutstandingBasic", "shares")
     .filter((f) => f.end === filing.closeISO && f.accession === filing.accession)
     .reduce<SecFact | null>((best, f) => (best === null || f.start! > best.start! ? f : best), null);
+  const cover = averageShares ? undefined : facts.read("EntityCommonStockSharesOutstanding", "shares").find((f) => f.accession === filing.accession);
+  if (cover && isShareCount(cover.value)) return { shares: inMillions(cover.value), sharesAsOfISO: cover.end, sharesBasis: "tapa" };
   return average
     ? { shares: inMillions(average.value), sharesAsOfISO: average.end, sharesBasis: "promedio" }
     : { shares: null, sharesAsOfISO: null, sharesBasis: null };
 }
 
 async function readIssuer(issuer: UsCompany, cache: string | undefined): Promise<{ points: UsFundamentalPoint[]; history: UsHistoryPoint[] }> {
-  const cached = (name: string) => (cache ? path.join(cache, `${issuer.symbol}.${name}.json`) : null);
-  const documents = parseDocuments(JSON.parse(await get(submissionsUrl(issuer.cik), cached("sub"))));
-  const facts = parseCompanyFacts(JSON.parse(await get(companyFactsUrl(issuer.cik), cached("facts"))));
+  const documents = new Map<string, string>();
+  const parts: CompanyFacts[] = [];
+  for (const cik of [issuer.cik, issuer.otherCik]) {
+    if (cik === undefined) continue;
+    const cached = (name: string) => (cache ? path.join(cache, `${issuer.symbol}.${cik}.${name}.json`) : null);
+    parseDocuments(JSON.parse(await get(submissionsUrl(cik), cached("sub")))).forEach((document, accession) => documents.set(accession, document));
+    parts.push(parseCompanyFacts(JSON.parse(await get(companyFactsUrl(cik), cached("facts")))));
+  }
+  const facts = joinCompanyFacts(parts);
   const points: UsFundamentalPoint[] = [];
   const concepts = { ...US_DEFAULT_CONCEPTS, ...US_CONCEPTS[issuer.symbol] };
-  const history = periodicFilings(facts)
+  /** Las preferidas que se leyeron a mano, si los datos no las traen. */
+  const withReading = <T extends Pick<UsFundamentalPoint, "preferredEquity">>(values: T, closeISO: string): T => ({
+    ...values,
+    preferredEquity: values.preferredEquity ?? readingAt(READINGS, issuer.symbol, closeISO).preferredEquity ?? null,
+  });
+  const filings = periodicFilings(facts).filter(({ closeISO }) => !issuer.fromISO || closeISO >= issuer.fromISO);
+  const history = filings
     .slice(-HISTORY_QUARTERS)
+    .filter(({ closeISO }) => !issuer.historyFromISO || closeISO >= issuer.historyFromISO)
     .map((filing): UsHistoryPoint => {
       // Lo que se sabía ese día: una corrección que vino después no estaba en el precio.
       const known = (concept: string) => facts.read(concept).filter((f) => f.filedISO <= filing.filedISO);
-      const values = readUsPoint(concepts, known, filing.closeISO);
-      const { shares, sharesAsOfISO } = readShares(facts, filing);
+      const values = withReading(readUsPoint(concepts, known, filing.closeISO), filing.closeISO);
+      const { shares, sharesAsOfISO } = readShares(issuer, facts, filing);
       return { closeISO: filing.closeISO, filedISO: filing.filedISO, ...(Object.fromEntries(US_HISTORY_KEYS.map((key) => [key, values[key]])) as Pick<UsHistoryPoint, UsHistoryKey>), shares, sharesAsOfISO };
     });
-  for (const filing of periodicFilings(facts).slice(-QUARTERS)) {
+  for (const filing of filings.slice(-QUARTERS)) {
     const { accession, closeISO, form, filedISO } = filing;
-    const values = readUsPoint(concepts, facts.read, closeISO);
-    points.push({ closeISO, form, filedISO, url: filingUrl(issuer.cik, accession, documents.get(accession)), ...values, ...readShares(facts, filing) });
+    const values = withReading(readUsPoint(concepts, facts.read, closeISO), closeISO);
+    points.push({ closeISO, form, filedISO, url: filingUrl(issuer.cik, accession, documents.get(accession)), ...values, ...readShares(issuer, facts, filing) });
   }
   if (points.length === 0) throw new Error("ningún cierre con datos");
   return { points, history };

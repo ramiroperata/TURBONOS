@@ -203,6 +203,7 @@ const SHORT_WHY = new Map<string, string>([
   [MULTIPLE_GAPS["no-aplica-banco"], "no aplica"],
   [MULTIPLE_GAPS["no-aplica-inmobiliaria"], "no aplica"],
   [MULTIPLE_GAPS["no-aplica-mercado"], "no aplica"],
+  [MULTIPLE_GAPS["no-aplica-aseguradora"], "no aplica"],
   [MULTIPLE_GAPS.participaciones, "no aplica"],
   [MULTIPLE_GAPS["empresa-negativo"], "negativo"],
   [CHANGED_BASE, "pasó a US$"],

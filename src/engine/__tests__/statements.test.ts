@@ -168,7 +168,7 @@ describe("F-12: nueve controles sueltos", () => {
     let companies = 0;
     for (const paper of COVERED) {
       const checks = buildPiotroski(accountsOf(paper.data)!, modelOf(paper), sharesOf(paper));
-      if (["banco", "mercado"].includes(modelOf(paper))) {
+      if (["banco", "mercado", "aseguradora"].includes(modelOf(paper))) {
         expect(checks, paper.symbol).toBeNull();
         continue;
       }
@@ -262,7 +262,9 @@ describe("los estados de cada empresa", () => {
   });
 
   it("toda acción cubierta y todo CEDEAR con balances los tienen", () => {
-    for (const { symbol, statements } of COVERED) expect(statements?.periods.ttm.length, symbol).toBeGreaterThanOrEqual(9);
+    // Cotizan o presentan 10-Q hace poco: tienen menos cierres.
+    const RECENT = new Set(["CLS", "CRWV", "IREN", "KEEL", "LAC", "SATL", "SHOP", "SNDK", "TLN"]);
+    for (const { symbol, statements } of COVERED) expect(statements?.periods.ttm.length, symbol).toBeGreaterThanOrEqual(RECENT.has(symbol) ? 4 : 9);
     expect(buildStatements(COMPANIES[0], [], [], {})).toBeNull();
   });
 

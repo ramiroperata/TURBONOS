@@ -327,3 +327,54 @@ export function optimizePortfolios(input: OptimizationInput): OptimizationResult
   }
   return { ...known, feasible: true, frontier, portfolios: { max_sharpe: maxSharpe, gmv: build("gmv", gmv), erc, hrp } };
 }
+
+/**
+ * Resuelve una sola cartera sin calcular la frontera de 28 puntos (pensado para Walk-Forward).
+ * Devuelve null si la ventana no tiene covarianza válida, el conjunto no es factible o hay activos quietos.
+ */
+export function solveSinglePortfolio(
+  input: OptimizationInput,
+  kind: OptimizedPortfolioKind
+): { weights: number[]; usedFallback: boolean } | null {
+  const { dataset, constraints, riskFreeAnnual: rf } = input;
+  const { assetIds, returns } = dataset;
+  const covariance = analyzeCovariance(assetIds, returns, constraints.covarianceMethod);
+  if (!covariance) return null;
+  const set = feasibleSet(assetIds, constraints);
+  if (infeasibility(set)) return null;
+  if (assetIds.some((_, i) => stdev(returns[i])! < FLAT)) return null;
+
+  const cov = covariance.matrix;
+  const zeros = assetIds.map(() => 0);
+
+  if (kind === "gmv") {
+    const weights = solveMeanVariance(cov, zeros, 1, set);
+    return isWithin(weights, set) ? { weights, usedFallback: false } : null;
+  }
+  if (kind === "erc") {
+    const weights = projectWeights(equalRiskWeights(cov), set);
+    return isWithin(weights, set) ? { weights, usedFallback: false } : null;
+  }
+  if (kind === "hrp") {
+    const weights = projectWeights(hrpWeights(cov, covariance.correlation), set);
+    return isWithin(weights, set) ? { weights, usedFallback: false } : null;
+  }
+
+  // max_sharpe
+  const gmv = solveMeanVariance(cov, zeros, 1, set);
+  if (rf === null) return isWithin(gmv, set) ? { weights: gmv, usedFallback: true } : null;
+
+  const mu = expectedReturnsOf(input).values.map((e) => e.value);
+  const spread = Math.max(...mu) - Math.min(...mu);
+  const variance = mean(cov.map((row, i) => row[i]))!;
+  const maxMu = spread < FLAT || !(variance > 0) ? gmv : solveMeanVariance(cov, mu, (spread / variance) * 1e-6, set, gmv);
+  const eq = projectWeights(mu.map(() => 1 / mu.length), set);
+  const erc = projectWeights(equalRiskWeights(cov), set);
+  const seeds = [maxMu, gmv, eq, erc];
+
+  if (!seeds.some((w) => dot(w, mu) - rf > FLAT)) {
+    return isWithin(gmv, set) ? { weights: gmv, usedFallback: true } : null;
+  }
+  const weights = maximizeSharpe(cov, mu, rf, set, seeds);
+  return isWithin(weights, set) ? { weights, usedFallback: false } : null;
+}

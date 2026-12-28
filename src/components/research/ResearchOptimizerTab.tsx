@@ -176,6 +176,7 @@ function PortfolioCard({
   portfolio,
   result,
   onTest,
+  onWalkForward,
   blocked,
 }: {
   name: string;
@@ -183,6 +184,7 @@ function PortfolioCard({
   portfolio: OptimizedPortfolio | null;
   result: OptimizationResult;
   onTest: () => void;
+  onWalkForward: () => void;
   blocked: boolean;
 }) {
   const rows = portfolio
@@ -226,10 +228,15 @@ function PortfolioCard({
             ))}
           </ul>
           <Notices items={portfolio.warnings} />
-          <button type="button" onClick={onTest} disabled={blocked} className={`${BUTTON} mt-auto`}>
-            <FlaskConical aria-hidden className="h-4 w-4" />
-            Probar en Backtest
-          </button>
+          <div className="mt-auto flex flex-col gap-1.5">
+            <button type="button" onClick={onTest} disabled={blocked} className={BUTTON}>
+              <FlaskConical aria-hidden className="h-4 w-4" />
+              Probar en Backtest
+            </button>
+            <button type="button" onClick={onWalkForward} className="min-h-8 cursor-pointer rounded-lg border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]">
+              Validar Walk-Forward
+            </button>
+          </div>
         </>
       ) : (
         <p className="mt-3 text-[0.8125rem] text-[var(--ink-secondary)]">No se pudo calcular con estos datos.</p>
@@ -250,6 +257,7 @@ export function ResearchOptimizerTab({
   yieldByAsset,
   canTest,
   onTest,
+  onWalkForward,
 }: ResearchTabProps & {
   method: CovarianceMethod;
   onMethod: (method: CovarianceMethod) => void;
@@ -259,6 +267,7 @@ export function ResearchOptimizerTab({
   /** false: las tres carteras están ocupadas y ninguna es de una optimización anterior. */
   canTest: boolean;
   onTest: (name: string, weights: LabWeight[]) => void;
+  onWalkForward: (kind: OptimizedPortfolioKind) => void;
 }) {
   const [asTable, setAsTable] = useState(false);
   // Optimizar tarda una décima de segundo: que no trabe lo que se escribe.
@@ -482,6 +491,7 @@ export function ResearchOptimizerTab({
                         assetIds.flatMap((id, i) => (portfolio.weights[i] >= MIN_SHOWN ? [{ id, pct: portfolio.weights[i] * 100 }] : []))
                       )
                     }
+                    onWalkForward={() => onWalkForward(kind)}
                   />
                 );
               })}
