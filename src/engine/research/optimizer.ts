@@ -53,13 +53,23 @@ export function defaultConstraints(): OptimizationConstraints {
 // Supuestos
 // ---------------------------------------------------------------------------
 
-/** Media diaria por 252, la TIR de hoy o lo que cargó el usuario, según el modo. */
+function geometricAnnualReturn(series: readonly number[]): number {
+  if (series.length === 0) return 0;
+  let logSum = 0;
+  for (const r of series) {
+    if (!(r > -1)) return (mean(series) ?? 0) * SESSIONS_PER_YEAR;
+    logSum += Math.log(1 + r);
+  }
+  return Math.exp((logSum / series.length) * SESSIONS_PER_YEAR) - 1;
+}
+
+/** Retorno compuesto anual histórico, la TIR de hoy o lo que cargó el usuario, según el modo. */
 export function expectedReturnsOf(input: OptimizationInput): { values: ExpectedReturn[]; warnings: string[] } {
   const { dataset, constraints, yieldByAsset = {}, customReturnByAsset = {} } = input;
   const mode = constraints.expectedReturnMode;
   const missing: string[] = [];
   const values = dataset.assetIds.map((id, i): ExpectedReturn => {
-    const historical: ExpectedReturn = { value: mean(dataset.returns[i])! * SESSIONS_PER_YEAR, source: "historical" };
+    const historical: ExpectedReturn = { value: geometricAnnualReturn(dataset.returns[i]), source: "historical" };
     if (mode === "historical") return historical;
     const given = mode === "custom" ? customReturnByAsset[id] : yieldByAsset[id];
     if (given !== undefined && Number.isFinite(given)) return { value: given, source: mode === "custom" ? "custom" : "tir" };

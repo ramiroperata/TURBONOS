@@ -1789,7 +1789,7 @@ export function valuateBond(params: {
   } else if (marketPrice !== null && marketPrice > 0 && impliedTEA !== null) {
     riskMetrics = computeBondRiskMetrics(projectedFlows, marketPrice, impliedTEA);
     rateShocks = computeRateShocks(projectedFlows, marketPrice, impliedTEA);
-  } else if (straightPresentValue > 0) {
+  } else if (marketPrice === null && straightPresentValue > 0) {
     riskMetrics = computeBondRiskMetrics(
       projectedFlows,
       straightPresentValue,
@@ -1802,11 +1802,15 @@ export function valuateBond(params: {
     );
   }
 
+  const modelFairTea =
+    embeddedOptionValuePV > 0 && presentValue > 0 && projectedFlows.length > 0
+      ? (computeImpliedTEA(projectedFlows, presentValue) ?? effectiveDiscountRateTEA)
+      : effectiveDiscountRateTEA;
   const edgeBps =
     impliedTeaAsk !== null
-      ? (impliedTeaAsk - effectiveDiscountRateTEA) * 100
+      ? (impliedTeaAsk - modelFairTea) * 100
       : impliedTEA !== null
-        ? (impliedTEA - effectiveDiscountRateTEA) * 100
+        ? (impliedTEA - modelFairTea) * 100
         : null;
   const edgePerDuration =
     longEdgePct !== null &&

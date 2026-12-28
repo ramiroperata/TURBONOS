@@ -119,6 +119,8 @@ interface StrategiesViewProps {
   surveyRem?: RemDefaults;
   /** Calibración de las curvas de descuento (checklist: aviso de curva degradada). */
   curveCalibration?: { ars?: CurveCalibrationReport; usd?: CurveCalibrationReport };
+  /** Clases extra para la barra de pestañas (p. ej. ocultarla en desktop cuando el rail ya las lista). */
+  tabsClassName?: string;
 }
 
 export type StrategyTab =
@@ -202,6 +204,7 @@ export function StrategiesView({
   marketCurve,
   marketMonthly,
   surveyRem,
+  tabsClassName = "",
 }: StrategiesViewProps) {
   const [internalSubTab, setInternalSubTab] = useState<StrategyTab>("signals");
   const subTab: StrategyTab = activeSubTab ?? internalSubTab;
@@ -303,7 +306,7 @@ export function StrategiesView({
       className="space-y-4"
     >
       {/* Navegación agrupada en 3 categorías claras */}
-      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3 shadow-[var(--shadow-card)]">
+      <div className={`rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3 shadow-[var(--shadow-card)] ${tabsClassName}`}>
         <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {/* Grupo 1: Panorama */}

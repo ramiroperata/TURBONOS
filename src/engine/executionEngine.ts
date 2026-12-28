@@ -1,5 +1,7 @@
-import { computeImpliedTEA } from "@/engine/dcfEngine";
+import { computeFlowRecordDates } from "@/engine/couponCutEngine";
+import { buildCerRealFlows, computeImpliedTEA, diffCalendarDays } from "@/engine/dcfEngine";
 import { atPutHorizon, horizonFlows } from "@/engine/putHorizon";
+import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import type {
   BondCatalogItem,
   BondValuation,
@@ -124,9 +126,21 @@ function computeYieldAtPrice(
   if (price <= 0) return null;
   if (val.bond.type === "CER") {
     if (val.realTIR !== null && val.marketPrice !== null && val.marketPrice > 0) {
+      const unscaled = buildCerRealFlows(val.bond, val.settlementDate, 1);
+      if (unscaled.length > 0) {
+        const y = val.realTIR / 100;
+        const pvUnscaled = unscaled.reduce(
+          (sum, f) => sum + f.nominalAmount / Math.pow(1 + y, f.daysFromSettlement / 365),
+          0
+        );
+        if (pvUnscaled > 0) {
+          const cerScale = val.marketPrice / pvUnscaled;
+          return computeImpliedTEA(unscaled, price / cerScale);
+        }
+      }
       const md = val.modifiedDuration ?? 0;
       const pctChg = (price - val.marketPrice) / val.marketPrice;
-      if (md > 0.02 && Math.abs(pctChg) < 0.08) {
+      if (md > 0.02) {
         return val.realTIR - (pctChg / md) * 100;
       }
       return val.realTIR;
@@ -139,9 +153,32 @@ function computeYieldAtPrice(
       val.marketPrice !== null &&
       val.marketPrice > 0
     ) {
+      const usdFlows = val.bond.cashflows
+        .map((cf) => {
+          const { adjustedPaymentDate: payDate, recordDate } = computeFlowRecordDates(
+            cf.date,
+            val.bond
+          );
+          const days = diffCalendarDays(val.settlementDate, adjustFollowingBusinessDay(payDate));
+          const amt = (cf.usdAmortization ?? cf.usdAmount ?? 0) + (cf.usdInterest ?? 0);
+          return { daysFromSettlement: days, nominalAmount: amt, recordDate };
+        })
+        .filter((f) => f.daysFromSettlement > 0 && val.settlementDate <= f.recordDate && f.nominalAmount > 0)
+        .map(({ daysFromSettlement, nominalAmount }) => ({ daysFromSettlement, nominalAmount }));
+      if (usdFlows.length > 0) {
+        const y = val.usdOfficialTIR / 100;
+        const pvUsd = usdFlows.reduce(
+          (sum, f) => sum + f.nominalAmount / Math.pow(1 + y, f.daysFromSettlement / 365),
+          0
+        );
+        if (pvUsd > 0) {
+          const fxScale = val.marketPrice / pvUsd;
+          return computeImpliedTEA(usdFlows, price / fxScale);
+        }
+      }
       const md = val.modifiedDuration ?? 0;
       const pctChg = (price - val.marketPrice) / val.marketPrice;
-      if (md > 0.02 && Math.abs(pctChg) < 0.08) {
+      if (md > 0.02) {
         return val.usdOfficialTIR - (pctChg / md) * 100;
       }
       return val.usdOfficialTIR;
