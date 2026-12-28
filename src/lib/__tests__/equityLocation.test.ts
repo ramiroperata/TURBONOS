@@ -29,6 +29,10 @@ describe("enlaces de Acciones", () => {
     expect(sectionOfSymbol("SPY")).toBe("cedears");
   });
 
+  it("en el buscador se abre un papel de cualquiera de las dos listas sin salir", () => {
+    for (const symbol of ["GGAL", "AAPL"]) expect(read(`view=equity&sec=buscador&papel=${symbol}`)).toEqual({ section: "buscador", symbol });
+  });
+
   it("ignora lo que no existe", () => {
     expect(read("view=equity&sec=otra&papel=NOEXISTE")).toEqual({ section: "panel", symbol: null });
     expect(read("view=equity&sec=cedears&papel=")).toEqual({ section: "cedears", symbol: null });

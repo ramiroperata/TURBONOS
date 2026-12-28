@@ -63,6 +63,22 @@ export function stockDividends(
   return { counted, leftOut: leftOut.sort((a, b) => b.date.localeCompare(a.date)) };
 }
 
+export interface YearDividends {
+  count: number;
+  /** En pesos de cada fecha, por acción de hoy. */
+  paid: number;
+  /** Pagos sin contar: falta confirmar el monto o la fecha. */
+  leftOut: number;
+}
+
+/** Lo que pagó una acción en los 12 meses hasta `sessionISO`. */
+export function yearDividends(panel: ReturnPanel, dividends: Parameters<typeof stockDividends>[1], perShare: (dateISO: string) => number, sessionISO: string): YearDividends {
+  const since = `${Number(sessionISO.slice(0, 4)) - 1}${sessionISO.slice(4)}`;
+  const { counted, leftOut } = stockDividends(panel, dividends, perShare);
+  const inYear = counted.filter((d) => d.date > since);
+  return { count: inYear.length, paid: inYear.reduce((sum, d) => sum + d.amount, 0), leftOut: leftOut.filter((d) => d.date > since).length };
+}
+
 const withCloses = (panel: ReturnPanel, key: FeedKey, closes: Array<number | null>): ReturnPanel => ({
   ...panel,
   history: { ...panel.history, prices: { ...panel.history.prices, [key]: closes }, payments: { ...panel.history.payments, [key]: [] } },

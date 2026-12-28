@@ -184,7 +184,8 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
   - **CEDEARs de otros países, 96 (hecha, falta verla en rueda):** las que presentan 20-F o 40-F, con números de Yahoo Finance controlados renglón por renglón contra el balance anual y pasados a dólares. Afuera por ahora: Mitsubishi UFJ y Mizuho (Yahoo usa otras normas contables), ING, BHP y Harmony (no cierran el patrimonio o el resultado), Televisa (Yahoo trae otra cantidad de acciones), BrasilAgro (Yahoo no trae sus dos últimos ejercicios), Orange (dejó de presentar en la SEC), ICICI y SK Hynix (sin datos con qué controlar), las 22 que cotizan en B3 y otras 9 sin balance en la SEC. Falta la historia de los múltiplos, y la deuda, la caja o la depreciación de 66: se pueden leer a mano del balance y sumar a `foreign_readings.json`.
   - **Inversión, flujo libre y ROIC (hecha, falta verla en rueda):** la inversión de 17 argentinas, leída del balance, la de unas 185 empresas de EE.UU. y la de 43 de otros países. Falta en Mirgor y Sociedad Comercial del Plata separar los intereses, y sumar cierres anteriores a septiembre de 2024 para ver más historia.
   - **DCF inverso (hecha, falta verla en rueda):** qué crecimiento supone el precio, con supuestos que se cambian y una tabla de 5 × 5.
-  - **Pendiente:** ficha de ETF, buscador con filtros y pares de Brasil.
+  - **Buscador (hecho, falta verlo en rueda):** 14 filtros sobre acciones y CEDEARs, con los que no tienen el dato contados aparte. Falta filtrar por el percentil histórico de un múltiplo, que pide guardar cinco años de precios de cada papel, y los dividendos de las empresas de otros países.
+  - **Pendiente:** ficha de ETF y pares de Brasil.
 
 ---
 

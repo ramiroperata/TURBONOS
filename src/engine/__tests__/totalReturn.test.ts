@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import dividendsData from "@/data/equity/dividends.json";
 import { COMAFI_NOTE, netCedearDividend } from "@/engine/equity/cedearDividends";
 import { periodReturns } from "@/engine/equity/periodReturns";
-import { cedearTotalReturnPanel, dayTotalPct, stockDividends, stockTotalReturnPanel } from "@/engine/equity/totalReturn";
+import { cedearTotalReturnPanel, dayTotalPct, stockDividends, stockTotalReturnPanel, yearDividends } from "@/engine/equity/totalReturn";
 import { assetReturns, buildReturnPanel } from "@/engine/portfolio/returnPanel";
 import type { DividendNotice, DividendsFile } from "@/types/equityData";
 import { historyOf, sessionsUntil } from "./equityFixtures";
@@ -154,5 +154,19 @@ describe("F-04: retorno total de un CEDEAR", () => {
     const total = cedearTotalReturnPanel(panel, KO, holiday, null)!;
     expect([total.history.prices[KO][100], total.history.prices[KO].at(-1)]).toEqual([null, null]);
     expect(cedearTotalReturnPanel(panel, KO, { dates: ["2001-01-02"], values: [1] }, null)).toBeNull();
+  });
+});
+
+describe("lo pagado en 12 meses", () => {
+  const panel = buildReturnPanel(historyOf(dates, { [TRAN]: tranCloses }));
+  const year = (...notices: DividendNotice[]) => yearDividends(panel, { notices, gaps: [] }, same, LAST);
+
+  it("suma lo de 12 meses y deja afuera lo anterior", () => {
+    expect(year(notice({}), notice({ id: "2", exDate: "2025-12-22", paymentDate: "2025-12-26" }))).toEqual({ count: 1, paid: 100, leftOut: 0 });
+    expect(year()).toEqual({ count: 0, paid: 0, leftOut: 0 });
+  });
+
+  it("cuenta aparte el pago que no se pudo confirmar", () => {
+    expect(year(notice({}), notice({ id: "2", exDate: null, exDateVerified: false, exDateSource: null }))).toEqual({ count: 1, paid: 100, leftOut: 1 });
   });
 });

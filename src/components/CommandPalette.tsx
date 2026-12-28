@@ -83,6 +83,7 @@ const EQUITY_KEYWORDS: Record<EquitySection, string> = {
   cedears: "acciones merval lider general adr ccl etf",
   fundamentales:
     "acciones multiplos comparables comparar valuacion balances per p/e ev/ebitda p/b valor libros roe roa margen ebitda ventas deuda neta valor de mercado market cap bancos mora inmobiliarias",
+  buscador: "acciones cedears screener filtro filtrar buscar multiplos per p/e ev/ebitda p/b flujo libre fcf roic roe dividendos liquidez deuda",
   dolar: "acciones merval lider general adr ccl etf",
   insiders: "acciones form 4 sec adr directores ejecutivos accionistas",
 };
