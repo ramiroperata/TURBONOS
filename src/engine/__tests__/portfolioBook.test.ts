@@ -243,6 +243,16 @@ describe("cartera completa", () => {
     expect(lines.every((l) => l.split(",").length === columns)).toBe(true);
     expect(lines[1]).toContain("AL30");
   });
+
+  it.each(["=", "+", "-", "@"])("un nombre importado que empieza con %s no sale como fórmula, y los números negativos quedan igual", (prefix) => {
+    const symbol = `${prefix}HYPERLINK("HTTP://X")`;
+    const losing = { ...buy, id: "x", symbol, quantity: 1, price: 20_000 };
+    const b = book({ assets: { positions: [], incomes: [], trades: [losing] }, assetQuotes: { [symbol]: { ...aaplQuote, symbol, last: 10 } } });
+    const row = buildBookCsv(b).split("\r\n").find((l) => l.includes("HYPERLINK"))!;
+    expect(row).toContain(`"'${prefix}HYPERLINK(""HTTP://X"")"`);
+    expect(row).toMatch(/,-\d+\.\d\d,/);
+    expect(row).not.toMatch(/'-\d/);
+  });
 });
 
 describe("cobros anteriores a los que lista el catálogo", () => {
