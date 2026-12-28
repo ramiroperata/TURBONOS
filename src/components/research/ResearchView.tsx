@@ -269,7 +269,7 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
     if (brought.weights.length > 0) place("cartera", "Mi Cartera", brought.weights, false);
     setNotes([
       brought.weights.length > 0
-        ? `Se trajeron ${brought.weights.length} activos de tu Cartera, el ${formatNumberAR(brought.coveragePct, 0)}% del valor de tus títulos. Los pesos se llevaron a 100% y el efectivo no cuenta.`
+        ? `Se trajeron ${brought.weights.length} activos de tu Cartera, el ${formatNumberAR(brought.coveragePct, 0)}% del valor de tus títulos en todas tus cuentas. Los pesos se llevaron a 100% y el efectivo no cuenta.`
         : "No se pudo traer ningún activo de tu Cartera.",
       ...brought.mappedNotes,
       ...(left ? [`Quedaron afuera: ${left}.`] : []),

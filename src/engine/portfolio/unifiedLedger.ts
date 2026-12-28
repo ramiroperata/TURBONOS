@@ -365,13 +365,14 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
         if (ev.tradeDate > asOfISO) break;
         const lot = getLot(ev.accountId, ev.instrument);
         const nativeFromCarry =
-          ev.instrument.quoteCurrency === "ARS"
+          ev.carryCostNative ??
+          (ev.instrument.quoteCurrency === "ARS"
             ? ev.carryCostArs
             : ev.instrument.quoteCurrency === "USD_MEP"
               ? ev.carryCostUsdMep
               : ev.carryCostArs !== null && validFx(ev.fxRefs.ccl)
                 ? ev.carryCostArs / ev.fxRefs.ccl
-                : null;
+                : null);
         const carryCcl =
           ev.carryCostArs !== null && validFx(ev.fxRefs.ccl)
             ? ev.carryCostArs / ev.fxRefs.ccl
@@ -379,7 +380,7 @@ export function buildUnifiedBook(events: readonly PortfolioEvent[], asOfISO: str
               ? (ev.carryCostUsdMep * ev.fxRefs.mep) / ev.fxRefs.ccl
               : null;
 
-        if (ev.carryCostArs === null && ev.carryCostUsdMep === null) {
+        if (nativeFromCarry === null && ev.carryCostArs === null && ev.carryCostUsdMep === null) {
           lot.hasMissingCost = true;
           missingCostIds.add(ev.instrument.instrumentId);
         }

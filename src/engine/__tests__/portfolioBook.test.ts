@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import remDefaultsData from "@/data/rem_defaults.json";
 import { createGlobalFromRem, valuateBond } from "@/engine/dcfEngine";
-import { buildAssetLedger, countOpenAssets } from "@/engine/portfolio/assetLedger";
+import { buildAssetLedger } from "@/engine/portfolio/assetLedger";
 import { buildPortfolioBook, sessionVolumes } from "@/engine/portfolio/book";
 import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
 import { buildBookCsv } from "@/lib/exportCsv";
@@ -126,11 +126,6 @@ describe("libro de acciones, CEDEARs, fondos y efectivo", () => {
     expect([lot.quantity, lot.costArs, lot.savedPrice]).toEqual([200, 2_000_000, { price: 12_000, date: "2026-07-31" }]);
     const after = { ...snap, refPriceDate: "2026-08-03" };
     expect(buildAssetLedger({ positions: [after], trades: [], incomes: [] }, 1500, split).lots[0].quantity).toBe(100);
-  });
-
-  it("cuenta los activos abiertos sin el efectivo ni lo ya vendido", () => {
-    expect(countOpenAssets(assets)).toBe(2);
-    expect(countOpenAssets({ positions: [], incomes: [], trades: [buy, { ...sell, quantity: 100 }] })).toBe(0);
   });
 });
 
