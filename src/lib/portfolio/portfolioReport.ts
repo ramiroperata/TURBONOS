@@ -1,3 +1,4 @@
+import { SPECIES_NAME } from "@/engine/yieldDisplay";
 import type { PortfolioHealthReport } from "@/engine/portfolio/health";
 import { allocationBars, type AllocationCut, type TaggedHolding } from "@/engine/portfolio/allocation";
 import { compareTargets, type TargetStatus } from "@/engine/portfolio/targets";
@@ -81,7 +82,7 @@ function holdingRow(h: BookHolding, isTotalKnown: boolean): CellValue[] {
   const isValued = isCash || (h.price !== null && !h.missingLiveFx);
   const value = <T extends number | null>(v: T) => (isValued ? v : null);
   const result = (v: number | null) => (isCash ? "" : v);
-  const priceDate = isCash ? "" : h.priceSource === "live" ? "Cotización" : h.priceDate ? formatDateAR(h.priceDate) : h.priceSource === "file" ? "Cargado a mano" : null;
+  const priceDate = isCash ? "" : h.priceEstimatedFrom ? `Estimado con la especie ${SPECIES_NAME[h.priceEstimatedFrom]}` : h.priceSource === "live" ? "Cotización" : h.priceDate ? formatDateAR(h.priceDate) : h.priceSource === "file" ? "Cargado a mano" : null;
   return [
     h.symbol,
     h.name,
@@ -123,7 +124,7 @@ const HOLDING_COLUMNS: ReportColumn[] = [
 
 export function buildPortfolioReport(input: PortfolioReportInput): PortfolioReport {
   const { book, rows, plan, health } = input;
-  const hasCost = book.investedArs > 0;
+  const hasCost = book.investedArs > 0 || book.cashResult.ars !== 0 || book.cashResult.usd !== 0;
   const facts: ReportFact[] = [
     { label: "Fecha de corte", kind: "date", value: book.dateISO },
     { label: "Cuenta", kind: "text", value: input.accountName ?? "Todas" },
@@ -134,6 +135,9 @@ export function buildPortfolioReport(input: PortfolioReportInput): PortfolioRepo
     { label: "Activos sin precio", kind: "text", value: [...new Set([...book.withoutPrice, ...book.withoutFx])].join(", ") || "Ninguno" },
     { label: "Resultado en pesos", kind: "ars", value: hasCost ? book.totalPnlArs : null },
     { label: "Resultado en USD MEP", kind: "usd", value: hasCost ? book.totalPnlUsd : null },
+    ...(book.cashResult.ars !== 0 || book.cashResult.usd !== 0
+      ? [{ label: "De eso, gastos, impuestos e intereses de la caja, en pesos", kind: "ars" as const, value: book.cashResult.ars }]
+      : []),
     { label: "Dólar MEP", kind: "number", value: book.fx.mep },
     { label: "Dólar CCL", kind: "number", value: book.fx.ccl },
   ];

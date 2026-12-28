@@ -3,6 +3,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ListOrdered, Pencil, Search, Trash2 } from "lucide-react";
 import { isTotalKnown, missingArsByFx } from "@/engine/portfolio/book";
+import { SPECIES_NAME } from "@/engine/yieldDisplay";
 import { formatAxisCompact, formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { assetInfo } from "@/lib/portfolio/assetInfo";
 import { withoutKnownSplits } from "@/lib/portfolio/splitsStorage";
@@ -110,6 +111,8 @@ function PriceCell({ h }: { h: BookHolding }) {
       {h.priceSource !== "live" ? (
         <span className={`block whitespace-nowrap text-xs ${h.holdingClass === "fci" ? "text-[var(--ink-secondary)]" : "text-[var(--signal-warn)]"}`}>
           {h.priceDate ? `del ${formatDateAR(h.priceDate)}` : "sin fecha"}</span>
+      ) : h.priceEstimatedFrom ? (
+        <span className="block text-xs text-[var(--signal-warn)]">estimado con la especie {SPECIES_NAME[h.priceEstimatedFrom]}</span>
       ) : (
         h.priceUnit === 100 && <span className={SMALL}>cada 100 VN</span>
       )}

@@ -787,8 +787,6 @@ export function evaluateUnifiedPortfolio(
   }
 
   const nav = navFxMissing ? null : positionsTotal + cashTotal + caucionesTotal + receivablesTotal;
-  const reconciliationDiff =
-    nav !== null ? Math.abs(nav - (positionsTotal + cashTotal + caucionesTotal + receivablesTotal)) : 0;
 
   const positions: EvaluatedPosition[] = evaluatedRaw.map((p) => ({
     ...p,
@@ -822,7 +820,9 @@ export function evaluateUnifiedPortfolio(
     priceReturnOnlyIds: Array.from(priceReturnOnlyIds),
     negativeCashAccounts: book.cash.negativeCashAccounts,
     excludedByReason,
-    reconciliationDiff,
+    // Acá no hay contra qué comparar: los dos controles los hace `valuePortfolio`.
+    reconciliationDiff: null,
+    resultGaps: [],
   };
 
   return {

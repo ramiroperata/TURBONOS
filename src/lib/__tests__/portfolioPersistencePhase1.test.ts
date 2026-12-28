@@ -651,7 +651,6 @@ describe("G-20: migración legacy localStorage (7 claves) → IndexedDB v2", () 
     });
     const explicitCashArs = 1_500_000 + 2_000 * 1400;
     expect(Math.abs(snapV2.positionsTotal + explicitCashArs - bookV0.totalArs)).toBeLessThan(0.01);
-    expect(snapV2.quality.reconciliationDiff).toBeLessThan(0.01);
 
     // Recién al confirmar se borran las 7 claves legacy.
     const removed = confirmLegacyCleanup(storage);

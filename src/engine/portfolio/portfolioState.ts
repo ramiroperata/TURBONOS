@@ -1,10 +1,11 @@
 import { isTotalKnown, type CashLine } from "@/engine/portfolio/book";
+import { resultGaps } from "@/engine/portfolio/cashResult";
 import { resolveActiveEvents } from "@/engine/portfolio/events";
 import type { PortfolioHealthInput } from "@/engine/portfolio/health";
 import type { ReturnPanel } from "@/engine/portfolio/returnPanel";
 import { feedOf, hasSplit } from "@/engine/portfolio/splits";
 import { evaluateUnifiedPortfolio } from "@/engine/portfolio/unifiedLedger";
-import { buildLotMoves, lotNominalsAtRecord } from "@/engine/tradeSettlement";
+import { buildLotMoves, lotNominalsAtRecord, positionsAsTrades } from "@/engine/tradeSettlement";
 import { subArgSessions } from "@/lib/calendarAR";
 import { holdingKeyOf, projectLegacy } from "@/lib/portfolio/eventAdapters";
 import type { FeedKey, PortfolioBook, PriceAdjustment } from "@/types/portfolio";
@@ -84,7 +85,8 @@ export function deriveSystemEvents({ events, collected, adjustments, todayISO }:
   for (const ev of active) if ("instrument" in ev && ev.instrument) instruments.set(holdingKeyOf(ev.instrument), ev.instrument);
   const byTicker = new Map([...instruments.values()].flatMap((i) => (i.species ? [[`${i.underlyingId.split(":")[1]}|${i.species}`, i] as const] : [])));
   const accountOf = new Map(active.map((ev) => [ev.legacyId ?? ev.id, ev.accountId]));
-  const { trades } = projectLegacy(active);
+  const legacy = projectLegacy(active);
+  const trades = [...legacy.trades, ...positionsAsTrades(legacy.positions)];
   const movesOf = new Map(accounts.map((id) => [id, buildLotMoves(trades.filter((t) => accountOf.get(t.id) === id))]));
 
   collected.forEach((c, index) => {
@@ -232,8 +234,9 @@ export const withoutCash = (book: UnifiedBookState): UnifiedBookState => ({
 });
 
 /**
- * Valúa el libro v2 con los precios de la pantalla. La reconciliación compara dos cuentas independientes:
- * el patrimonio del libro de eventos contra el total del libro que se muestra.
+ * Valúa el libro v2 con los precios de la pantalla y hace dos controles: el patrimonio del libro de eventos
+ * contra el total que se muestra, y el resultado de cada activo contra la plata que movió. El segundo ve lo
+ * que falta en los dos libros a la vez, que el primero no puede ver.
  */
 export function valuePortfolio(unified: UnifiedBookState, book: PortfolioBook, panel: ReturnPanel | null): UnifiedValuationSnapshot {
   const snapshot = evaluateUnifiedPortfolio(unified, {
@@ -242,9 +245,8 @@ export function valuePortfolio(unified: UnifiedBookState, book: PortfolioBook, p
     pricesByInstrumentId: marketPrices(book, unified, panel),
     liveFx: { mep: book.fx.mep, ccl: book.fx.ccl },
   });
-  if (snapshot.nav === null) return snapshot;
-  const reconciliationDiff = Math.max(snapshot.quality.reconciliationDiff, Math.abs(snapshot.nav - book.totalArs));
-  return { ...snapshot, quality: { ...snapshot.quality, reconciliationDiff } };
+  const reconciliationDiff = snapshot.nav === null ? null : Math.abs(snapshot.nav - book.totalArs);
+  return { ...snapshot, quality: { ...snapshot.quality, reconciliationDiff, resultGaps: resultGaps(unified, book) } };
 }
 
 /** El total en pesos, o null si falta el dólar de un saldo o de un activo, o el precio de todos: una parte sola engaña. */

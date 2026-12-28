@@ -345,8 +345,10 @@ export interface DataQualityMeta {
   priceReturnOnlyIds: string[];
   negativeCashAccounts: NegativeCashAccount[];
   excludedByReason: Record<string, string[]>;
-  /** Diferencia absoluta entre NAV y suma de componentes; invariante < 0,01. */
-  reconciliationDiff: number;
+  /** Diferencia entre el patrimonio de los dos libros; invariante < 0,01. null: no se pudo comparar. */
+  reconciliationDiff: number | null;
+  /** Activos cuyo resultado no explica la plata que entró y salió por ellos. */
+  resultGaps: Array<{ symbol: string; diffArs: number }>;
 }
 
 export interface CashBucketBalance {
