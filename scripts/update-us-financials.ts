@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { US_COMPANIES, type UsCompany } from "@/data/equity/us_companies";
 import { US_CONCEPTS, US_DEFAULT_CONCEPTS } from "@/data/equity/us_concepts";
-import { readingAt, readUsPoint, US_HISTORY_KEYS, type SecFact, type UsFinancialsFile, type UsFundamentalPoint, type UsHistoryFile, type UsHistoryKey, type UsHistoryPoint, type UsReadingsFile } from "@/engine/equity/usFundamentals";
+import { isShareCount, readingAt, readUsPoint, US_HISTORY_KEYS, type SecFact, type UsFinancialsFile, type UsFundamentalPoint, type UsHistoryFile, type UsHistoryKey, type UsHistoryPoint, type UsReadingsFile } from "@/engine/equity/usFundamentals";
 import { companyFactsUrl, filingUrl, joinCompanyFacts, parseCompanyFacts, parseDocuments, periodicFilings, submissionsUrl, type CompanyFacts, type SecFiling } from "@/lib/equity/secFacts";
 import { DATA_DIR, flagString, hasFlag, parseArgs, readJsonFile, todayBuenosAires, writeTextFile } from "./cliUtils";
 
@@ -54,17 +54,17 @@ const inMillions = (shares: number) => Math.round(shares / 1e3) / 1e3;
  * el total no está en estos datos: van las leídas a mano (us_readings.json) y, si nadie las leyó, el promedio del
  * trimestre, que es el del resultado por acción.
  */
-function readShares({ symbol, sharesConcept }: UsCompany, facts: CompanyFacts, filing: SecFiling): Shares {
+function readShares({ symbol, sharesConcept, averageShares }: UsCompany, facts: CompanyFacts, filing: SecFiling): Shares {
   const { shares, sharesAsOfISO } = readingAt(READINGS, symbol, filing.closeISO);
   if (shares !== undefined) return { shares, sharesAsOfISO: sharesAsOfISO ?? filing.closeISO, sharesBasis: sharesAsOfISO ? "tapa" : "balance" };
   const own = sharesConcept && facts.read(sharesConcept, "shares").find((f) => f.accession === filing.accession && f.end === filing.closeISO);
   if (own) return { shares: inMillions(own.value), sharesAsOfISO: own.end, sharesBasis: "balance" };
-  const cover = facts.read("EntityCommonStockSharesOutstanding", "shares").find((f) => f.accession === filing.accession);
-  if (cover) return { shares: inMillions(cover.value), sharesAsOfISO: cover.end, sharesBasis: "tapa" };
   const average = facts
     .read("WeightedAverageNumberOfSharesOutstandingBasic", "shares")
     .filter((f) => f.end === filing.closeISO && f.accession === filing.accession)
     .reduce<SecFact | null>((best, f) => (best === null || f.start! > best.start! ? f : best), null);
+  const cover = averageShares ? undefined : facts.read("EntityCommonStockSharesOutstanding", "shares").find((f) => f.accession === filing.accession);
+  if (cover && isShareCount(cover.value)) return { shares: inMillions(cover.value), sharesAsOfISO: cover.end, sharesBasis: "tapa" };
   return average
     ? { shares: inMillions(average.value), sharesAsOfISO: average.end, sharesBasis: "promedio" }
     : { shares: null, sharesAsOfISO: null, sharesBasis: null };
