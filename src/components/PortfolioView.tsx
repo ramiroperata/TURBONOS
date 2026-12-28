@@ -11,6 +11,7 @@ import { parseBenchmarks, readRawBenchmarks, saveBenchmarks } from "@/lib/portfo
 import { useMepHistory } from "@/lib/portfolio/useMepHistory";
 import type { PortfolioStorageErrorKind } from "@/lib/portfolio/repository";
 import { clearStorageWriteError, getLastStorageWriteError, subscribeStorage } from "@/lib/storage";
+import { isPositionOf } from "@/engine/portfolio/book";
 import type { AssetPosition, Benchmark, BookHolding, FeedKey } from "@/types/portfolio";
 import type {
   BondCatalogItem,
@@ -190,8 +191,12 @@ export function PortfolioView({
       openTab("operaciones");
       return;
     }
-    const without = <T extends { id: string }>(list: T[]) => list.filter((p) => p.id !== h.positionId);
-    void store.updateLegacy((c) => ({ ...c, positions: without(c.positions), assets: { ...c.assets, positions: without(c.assets.positions) } }));
+    // La fila junta el mismo bono de varias cuentas: se quita entero.
+    void store.updateLegacy((c) => ({
+      ...c,
+      positions: c.positions.filter((p) => !isPositionOf(h, p)),
+      assets: { ...c.assets, positions: c.assets.positions.filter((p) => p.id !== h.positionId) },
+    }));
   };
 
   const tabProps: PortfolioTabProps = {

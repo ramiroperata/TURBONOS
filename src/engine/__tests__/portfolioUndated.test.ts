@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import bondsCatalogData from "@/data/bonds_catalog.json";
 import remDefaultsData from "@/data/rem_defaults.json";
 import { createGlobalFromRem, valuateCatalog } from "@/engine/dcfEngine";
-import { buildPortfolioBook } from "@/engine/portfolio/book";
+import { buildPortfolioBook, isPositionOf } from "@/engine/portfolio/book";
 import { cashLinesOf, deriveSystemEvents, valuePortfolio } from "@/engine/portfolio/portfolioState";
 import { buildRadarEvents } from "@/engine/portfolio/radar";
 import { buildUnifiedBook } from "@/engine/portfolio/unifiedLedger";
@@ -91,7 +91,18 @@ describe("una tenencia sin fecha de compra", () => {
     const [holding] = r.book.holdings;
     expect(holding.quantity).toBe(1_500);
     expect(holding.costUsd).toBeCloseTo(850, 6);
+    const events = [...undated("AL30", "mep", 1_000, 60), ...undated("AL30", "mep", 500, 50, "b"), ...undated("AL30", "ccl", 10, 50)];
+    expect(projectLegacy(events).positions.filter((p) => isPositionOf(holding, p)).map((p) => p.nominalVN).sort((x, y) => x - y)).toEqual([500, 1_000]);
     expect(r.diff).toBeLessThan(0.01);
+  });
+});
+
+describe("costo en una sola de las dos cuentas", () => {
+  it("no compara el valor de todo con el costo de una parte", () => {
+    const [bare] = legacyToEvents(lists([{ id: "b", ticker: "AL30", species: "mep", nominalVN: 500 }]), ctx(LOADED, "b")).events;
+    const [holding] = run([...undated("AL30", "mep", 1_000, 60), bare], "2026-12-23", { AL30D: 60 }).book.holdings;
+    expect(holding.quantity).toBe(1_500);
+    expect(holding.pnlUsd).toBeNull();
   });
 });
 
