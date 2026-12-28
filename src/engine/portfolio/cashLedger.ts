@@ -46,6 +46,9 @@ export function accrueCaucion(
   };
 }
 
+/** Llegó el vencimiento y sigue abierta: su plata no está en la caja hasta que se registre el cobro. */
+export const isCaucionDue = (c: Pick<OpenCaucionState, "maturityDate">, asOfISO: string): boolean => c.maturityDate <= asOfISO;
+
 const zeroDust = (x: number): number => (Math.abs(x) < DUST ? 0 : x);
 
 interface MutableBucket {

@@ -14,6 +14,7 @@ import {
 } from "@/engine/portfolio/liquidity";
 import { knownTotalArs } from "@/engine/portfolio/portfolioState";
 import { atPutHorizon } from "@/engine/putHorizon";
+import { addArgBusinessDays } from "@/lib/calendarAR";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { formatDayMonth } from "@/lib/macro/formatMacro";
 import { withoutKnownSplits } from "@/lib/portfolio/splitsStorage";
@@ -419,7 +420,8 @@ function CashflowCard({ book, onOpen }: { book: PortfolioBook; onOpen: () => voi
 
 const AVAILABILITY_TEXT: Record<AvailabilityId, { label: string; note: string }> = {
   today: { label: "Hoy", note: "Efectivo y fondos de mercado de dinero" },
-  nextDay: { label: "A 24 horas", note: "Lo que cotiza: se vende en rueda y se cobra al día hábil siguiente" },
+  nextDay: { label: "A 24 horas", note: "Lo que se vende en rueda y se cobra al día hábil siguiente, y lo que vence hasta ese día" },
+  dated: { label: "Con fecha", note: "Cauciones y cobros pendientes: entran" },
   fund: { label: "Según el fondo", note: "Fondos sin rescate en el día confirmado" },
   none: { label: "Sin mercado", note: "Sin cotización: va a un precio guardado o teórico" },
 };
@@ -428,18 +430,28 @@ const EXIT_ROWS_SHOWN = 6;
 const sessionsText = (r: ExitRow) =>
   r.sessions === null ? "sin dato" : r.sessions < 1 ? "menos de 1" : formatNumberAR(r.sessions, r.sessions < 10 ? 1 : 0);
 
+/** "el 21/01/2027", o entre qué fechas si son varias. */
+function datesOf(members: readonly BookHolding[]): string {
+  const dates = members.flatMap((h) => h.availableISO ?? []).sort();
+  const [first, last] = [dates[0], dates.at(-1)];
+  if (!first || !last) return "en su vencimiento";
+  return first === last ? `el ${formatDateAR(first)}` : `entre el ${formatDateAR(first)} y el ${formatDateAR(last)}`;
+}
+
 function LiquidityCard({
   book,
+  todayISO,
   history,
   moneyMarketFunds,
 }: {
   book: PortfolioBook;
+  todayISO: string;
   history: HistoryState;
   moneyMarketFunds?: ReadonlySet<string>;
 }) {
   const [share, setShare] = useState<`${VolumeShare}`>("20");
   const [showAll, setShowAll] = useState(false);
-  const buckets = availability(book.holdings, moneyMarketFunds);
+  const buckets = availability(book.holdings, addArgBusinessDays(todayISO, 1), moneyMarketFunds);
   const rows = exitRows(book.holdings, Number(share), history.panel?.history.normalTurnover);
   const { inOneSessionPct, withoutVolume } = exitSummary(rows);
   return (
@@ -470,7 +482,7 @@ function LiquidityCard({
               <div aria-hidden className="mt-1 h-1.5 rounded-full bg-[var(--surface-subtle)]">
                 <div className="h-full rounded-full" style={{ width: `${Math.max(0.5, b.weightPct)}%`, backgroundColor: MAIN_COLOR }} />
               </div>
-              <p className="mt-1 text-xs text-[var(--ink-secondary)]">{AVAILABILITY_TEXT[b.id].note}</p>
+              <p className="mt-1 text-xs text-[var(--ink-secondary)]">{AVAILABILITY_TEXT[b.id].note}{b.id === "dated" && ` ${datesOf(b.members)}`}</p>
             </li>
           ))}
         </ul>
@@ -556,7 +568,7 @@ export function OverviewTab({
   if (book.holdings.length === 0 && book.results.length === 0) return <EmptyPortfolio onImport={onImport} onAddAsset={onAddAsset} />;
 
   const { fx, holdings } = book;
-  const today = availability(holdings, moneyMarketFunds).find((b) => b.id === "today");
+  const today = availability(holdings, addArgBusinessDays(todayISO, 1), moneyMarketFunds).find((b) => b.id === "today");
   const unpriced = holdings.filter((h) => h.price === null && !h.missingLiveFx).map((h) => h.symbol);
   const movedUsd = holdings.filter((h) => h.dayPnlUsd !== null && h.valueUsd !== null).reduce((s, h) => s + (h.valueUsd ?? 0), 0);
   const dayUsdPct = book.dayPnlUsd !== null && movedUsd - book.dayPnlUsd > 0 ? (book.dayPnlUsd / (movedUsd - book.dayPnlUsd)) * 100 : null;
@@ -566,6 +578,7 @@ export function OverviewTab({
     book.cashUsd > 0 ? money(book.cashUsd, "USD") : null,
   ].filter((t) => t !== null);
 
+  const inCaucion = holdings.filter((h) => h.cashKind === "caucion");
   const totalArs = knownTotalArs(v2.snapshot, book);
   const isUnpriced = totalArs === null && unpriced.length > 0;
   const usdValues: Array<[string, number | null]> = [
@@ -644,6 +657,11 @@ export function OverviewTab({
               <>
                 {formatPct(today?.weightPct ?? 0, 1)} de la cartera
                 <span className="block">{v2.cashMode === "invested_only" ? "La caja está fuera de la cuenta" : cashText.length > 0 ? `Efectivo: ${cashText.join(" y ")}` : v2.snapshot.cashTotal < 0 ? "La caja está en negativo" : "Sin efectivo cargado"}</span>
+                {inCaucion.length > 0 && (
+                  <span className="block">
+                    En caución: {money(inCaucion.reduce((s, h) => s + h.valueArs, 0), "ARS")}, {inCaucion.length === 1 ? "vence" : "vencen"} {datesOf(inCaucion)}
+                  </span>
+                )}
               </>
             }
           />
@@ -661,7 +679,7 @@ export function OverviewTab({
 
       <RadarCard book={book} catalog={catalog} todayISO={todayISO} />
 
-      <LiquidityCard book={book} history={history} moneyMarketFunds={moneyMarketFunds} />
+      <LiquidityCard book={book} todayISO={todayISO} history={history} moneyMarketFunds={moneyMarketFunds} />
     </div>
   );
 }

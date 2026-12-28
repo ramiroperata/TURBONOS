@@ -113,6 +113,7 @@ export function PortfolioView({
 
   const [eventKind, setEventKind] = useState<EventKind>("DEPOSIT");
   const [isDepositing, setIsDepositing] = useState(false);
+  const [maturing, setMaturing] = useState<string | undefined>();
   const { store, state, events: storedEvents } = usePortfolio();
   const rawBenchmarks = useSyncExternalStore(subscribeStorage, readRawBenchmarks, getServerNull);
   const savedBenchmarks = useMemo(() => parseBenchmarks(rawBenchmarks), [rawBenchmarks]);
@@ -176,10 +177,17 @@ export function PortfolioView({
 
   const openTab = (tab: PortfolioTab) => {
     setIsDepositing(false);
+    setMaturing(undefined);
     setActiveTab(tab);
   };
   const openDeposit = () => {
     setEventKind("DEPOSIT");
+    setIsDepositing(true);
+    setActiveTab("operaciones");
+  };
+  const openMaturity = (eventId: string) => {
+    setEventKind("CAUCION_MATURE");
+    setMaturing(eventId);
     setIsDepositing(true);
     setActiveTab("operaciones");
   };
@@ -218,6 +226,8 @@ export function PortfolioView({
   const outOfCatalog = [...new Set([...trades, ...positions].map((t) => t.ticker))].filter((ticker) => !known.has(ticker));
   const missingFxTickers = [...new Set(missingFxTrades.map((t) => t.ticker))];
   const needsFx = (liveFx.mep === null || book.withoutFx.length > 0) && book.holdings.length > 0;
+
+  const overdue = unified.cash.openCauciones.filter((c) => c.maturityDate < unified.asOfDate).sort((a, b) => a.maturityDate.localeCompare(b.maturityDate));
 
   const nameOf = (key: FeedKey) => key.slice(key.indexOf(":") + 1);
   // Que falle todo el pedido ya lo dice cada solapa que usa la historia.
@@ -371,6 +381,17 @@ export function PortfolioView({
           {book.withoutPrice.length === 1 ? "cuenta" : "cuentan"} en el resultado.
         </p>
       )}
+      {overdue.length > 0 && (
+        <p role="status" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
+          <strong className="font-semibold">
+            {overdue.length === 1 ? `Venció una caución el ${formatDateAR(overdue[0].maturityDate)}` : `Vencieron ${overdue.length} cauciones`} y falta registrar el cobro.
+          </strong>{" "}
+          Hasta entonces, esa plata no figura como disponible.{" "}
+          <button type="button" onClick={() => openMaturity(overdue[0].eventId)} className="inline-flex min-h-8 cursor-pointer items-center underline underline-offset-4">
+            Registrar
+          </button>
+        </p>
+      )}
       {outOfCatalog.length > 0 && (
         <p role="status" className="rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
           <strong className="font-semibold">Fuera del catálogo: {listNames(outOfCatalog)}.</strong> La app no sabe cuánto {outOfCatalog.length === 1 ? "pagó" : "pagaron"}:
@@ -415,6 +436,7 @@ export function PortfolioView({
             {...tabProps}
             onEditCost={setCostOf}
             onRemovePosition={removeHolding}
+            onMature={openMaturity}
             onImport={openImport}
             onAddAsset={() => setAssetForm({})}
           />
@@ -453,6 +475,7 @@ export function PortfolioView({
             sessionISO={valuationDateISO}
             todayISO={todayISO}
             eventKind={eventKind}
+            caucionId={maturing}
             onEventKind={setEventKind}
             focusEvent={isDepositing}
             onImport={openImport}

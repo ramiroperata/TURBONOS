@@ -237,6 +237,8 @@ export interface BookHolding {
   positionId: string | null;
   /** Solo en los renglones que arma el libro de caja. Una caución o un cobro pendiente no es plata disponible. */
   cashKind?: "balance" | "caucion" | "receivable";
+  /** Cuándo vuelve a la caja una caución o entra un cobro pendiente. */
+  availableISO?: string;
 }
 
 /** Compra, venta o cobro, en una sola lista para bonos y para el resto. */
@@ -290,6 +292,7 @@ export interface PortfolioBook {
   ownedArs: number;
   /** null si falta el dólar MEP en vivo. */
   totalUsd: number | null;
+  /** Pesos en la caja, sin lo colocado en cauciones ni lo que falta cobrar. */
   cashArs: number;
   /** Dólares en efectivo, en dólares. */
   cashUsd: number;

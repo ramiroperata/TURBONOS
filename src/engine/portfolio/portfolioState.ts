@@ -6,6 +6,7 @@ import { feedOf, hasSplit } from "@/engine/portfolio/splits";
 import { evaluateUnifiedPortfolio } from "@/engine/portfolio/unifiedLedger";
 import { buildLotMoves, lotNominalsAtRecord } from "@/engine/tradeSettlement";
 import { subArgSessions } from "@/lib/calendarAR";
+import { formatDateAR } from "@/lib/format";
 import { holdingKeyOf, projectLegacy } from "@/lib/portfolio/eventAdapters";
 import type { FeedKey, PortfolioBook, PriceAdjustment } from "@/types/portfolio";
 import type {
@@ -160,23 +161,29 @@ const DUST = 0.005;
 
 /** Los saldos, las cauciones y los cobros pendientes como tenencias, sumando las cuentas. */
 export function cashLinesOf(cash: CashLedgerState): CashLine[] {
-  const total = <T,>(rows: readonly T[], currency: (r: T) => CashCurrency, amount: (r: T) => number) => {
-    const sums = new Map<CashCurrency, number>();
-    for (const r of rows) sums.set(currency(r), (sums.get(currency(r)) ?? 0) + amount(r));
-    return [...sums].filter(([, v]) => Math.abs(v) >= DUST);
+  // Lo que vuelve en fechas distintas va en renglones distintos: no está disponible a la vez.
+  const total = <T,>(rows: readonly T[], currency: (r: T) => CashCurrency, amount: (r: T) => number, date?: (r: T) => string) => {
+    const sums = new Map<string, { currency: CashCurrency; amount: number; availableISO?: string }>();
+    for (const r of rows) {
+      const availableISO = date?.(r);
+      const key = `${currency(r)}|${availableISO ?? ""}`;
+      sums.set(key, { currency: currency(r), amount: (sums.get(key)?.amount ?? 0) + amount(r), ...(availableISO ? { availableISO } : {}) });
+    }
+    return [...sums.values()].filter((s) => Math.abs(s.amount) >= DUST);
   };
-  const line = (kind: CashLine["kind"], prefix: string, name: (c: CashCurrency) => string) => ([currency, amount]: [CashCurrency, number]): CashLine => ({
-    key: `cash:${prefix}${cashSuffix(currency)}`,
-    kind,
-    symbol: name(currency),
-    name: name(currency),
-    currency,
-    amount,
-  });
+  const line =
+    (kind: CashLine["kind"], prefix: string, name: (c: CashCurrency) => string) =>
+    (s: { currency: CashCurrency; amount: number; availableISO?: string }): CashLine => ({
+      ...s,
+      key: `cash:${prefix}${cashSuffix(s.currency)}${s.availableISO ? `:${s.availableISO}` : ""}`,
+      kind,
+      symbol: name(s.currency),
+      name: `${name(s.currency)}${s.availableISO ? `, al ${formatDateAR(s.availableISO)}` : ""}`,
+    });
   return [
     ...total(cash.balances, (b) => b.currency, (b) => b.netTotal).map(line("balance", "", (c) => CASH_NAME[c])),
-    ...total(cash.openCauciones, (c) => c.currency, (c) => c.carryingValue).map(line("caucion", "caucion:", (c) => `Caución en ${cashName(c)}`)),
-    ...total(cash.receivables, (r) => r.currency, (r) => r.netAmount).map(line("receivable", "cobro:", (c) => `Por cobrar en ${cashName(c)}`)),
+    ...total(cash.openCauciones, (c) => c.currency, (c) => c.carryingValue, (c) => c.maturityDate).map(line("caucion", "caucion:", (c) => `Caución en ${cashName(c)}`)),
+    ...total(cash.receivables, (r) => r.currency, (r) => r.netAmount, (r) => r.paymentDate).map(line("receivable", "cobro:", (c) => `Por cobrar en ${cashName(c)}`)),
   ];
 }
 
