@@ -15,6 +15,7 @@ import {
 import type { BondHistoryStats, VolumeAnalytics } from "@/types/turbonos";
 import { formatAxisCompact, formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
 import { emptyPricesText, type PriceStatus } from "@/lib/priceStatus";
+import { DataTableBox, DESKTOP_CELL, PHONE_CELL, PINNED_CELL } from "./dataTable";
 import { InfoTip } from "./InfoTip";
 import { OPTION_ON } from "./segmented";
 
@@ -234,7 +235,7 @@ export function VolumeView({
       </div>
 
       {/* Top bonos más operados */}
-      <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+      <div className="overflow-clip rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3 sm:px-5">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
             Top bonos más operados
@@ -252,81 +253,82 @@ export function VolumeView({
           </button>
         </div>
 
-        <table className="w-full min-w-[46.25rem] border-collapse text-left text-xs">
-          <thead>
-            <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              <th className="px-4 py-2.5">Ticker</th>
-              <th className="px-2 py-2.5">Familia</th>
-              <th className="px-2 py-2.5 text-right">Operado ARS (M)</th>
-              <th className="px-2 py-2.5 text-right">Eq. USD (M)</th>
-              {!familyAvgIsReference && <th className="px-2 py-2.5 text-right">× normal</th>}
-              <th className="px-2 py-2.5 text-right">Var. hoy</th>
-              <th className="px-4 py-2.5 text-right">Operaciones</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
-            {topRows.length === 0 && (
-              <tr>
-                <td colSpan={familyAvgIsReference ? 6 : 7} className="px-4 py-8 text-center font-sans text-[var(--ink-secondary)]">
-                  {hasVolume ? "Sin otros bonos operados." : missingText}
-                </td>
+        <DataTableBox>
+          <table className={`w-full border-collapse md:min-w-[46.25rem] ${topRows.length > 0 ? "max-md:min-w-[30rem]" : ""} text-left text-xs`}>
+            <thead>
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                <th data-corner className="px-4 py-2.5 max-md:left-0">Ticker</th>
+                <th className={`px-2 py-2.5 ${DESKTOP_CELL}`}>Familia</th>
+                <th className="px-2 py-2.5 text-right">Operado ARS (M)</th>
+                <th className="px-2 py-2.5 text-right">Eq. USD (M)</th>
+                {!familyAvgIsReference && <th className="px-2 py-2.5 text-right">× normal</th>}
+                <th className="px-2 py-2.5 text-right">Var. hoy</th>
+                <th className="px-4 py-2.5 text-right">Operaciones</th>
               </tr>
-            )}
-            {topRows.map((row) => {
-              const statKey = row.isAl30 ? "AL30" : row.ticker;
-              const avgVol = statsByTicker?.[statKey]?.avgVolume20dArsM ?? null;
-              return (
-                <tr
-                  key={row.ticker}
-                  onClick={() => onSelectBond(statKey)}
-                  className="cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
-                >
-                  <td className="px-4 py-2 font-bold text-[var(--ink-primary)]">
-                    {row.ticker}
-                  </td>
-                  <td className="px-2 py-2 font-sans text-[var(--ink-secondary)]">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span
-                        className="h-2 w-2 rounded-full"
-                        style={{ backgroundColor: row.color }}
-                      />
-                      {row.familyLabel}
-                    </span>
-                  </td>
-                  <td className="px-2 py-2 text-right font-bold text-[var(--ink-primary)]">
-                    ${formatNumberAR(row.volumeArsM, 0)} M
-                  </td>
-                  <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">
-                    {row.volumeUsdM !== null
-                      ? `US$${formatNumberAR(row.volumeUsdM, 1)} M`
-                      : "—"}
-                  </td>
-                  {!familyAvgIsReference && (
-                    <td className="px-2 py-2 text-right font-semibold text-[var(--ink-secondary)]">
-                      {fmtRelVol(row.volumeArsM, avgVol)}
-                    </td>
-                  )}
-                  <td
-                    className={`px-2 py-2 text-right font-semibold ${
-                      (row.pctChange ?? 0) > 0
-                        ? "text-[var(--signal-pos)]"
-                        : (row.pctChange ?? 0) < 0
-                          ? "text-[var(--signal-neg)]"
-                          : "text-[var(--ink-muted)]"
-                    }`}
-                  >
-                    {row.pctChange !== null ? formatPct(row.pctChange, 2, true) : "—"}
-                  </td>
-                  <td className="px-4 py-2 text-right text-[var(--ink-muted)]">
-                    {row.operationsCount !== null
-                      ? new Intl.NumberFormat("es-AR").format(row.operationsCount)
-                      : "—"}
+            </thead>
+            <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
+              {topRows.length === 0 && (
+                <tr>
+                  <td colSpan={familyAvgIsReference ? 6 : 7} className="px-4 py-8 text-center font-sans text-[var(--ink-secondary)]">
+                    {hasVolume ? "Sin otros bonos operados." : missingText}
                   </td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              )}
+              {topRows.map((row) => {
+                const statKey = row.isAl30 ? "AL30" : row.ticker;
+                const avgVol = statsByTicker?.[statKey]?.avgVolume20dArsM ?? null;
+                const familyName = (
+                  <span className="inline-flex items-center gap-1.5 font-sans text-[var(--ink-secondary)]">
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />
+                    {row.familyLabel}
+                  </span>
+                );
+                return (
+                  <tr
+                    key={row.ticker}
+                    onClick={() => onSelectBond(statKey)}
+                    className="group cursor-pointer hover:bg-[var(--surface-hover)]"
+                  >
+                    <td className={`px-4 py-2 font-bold text-[var(--ink-primary)] ${PINNED_CELL}`}>
+                      {row.ticker}
+                      <span className={`block text-[0.6875rem] font-normal ${PHONE_CELL}`}>{familyName}</span>
+                    </td>
+                    <td className={`px-2 py-2 ${DESKTOP_CELL}`}>{familyName}</td>
+                    <td className="whitespace-nowrap px-2 py-2 text-right font-bold text-[var(--ink-primary)]">
+                      ${formatNumberAR(row.volumeArsM, 0)} M
+                    </td>
+                    <td className="whitespace-nowrap px-2 py-2 text-right text-[var(--ink-secondary)]">
+                      {row.volumeUsdM !== null
+                        ? `US$${formatNumberAR(row.volumeUsdM, 1)} M`
+                        : "—"}
+                    </td>
+                    {!familyAvgIsReference && (
+                      <td className="whitespace-nowrap px-2 py-2 text-right font-semibold text-[var(--ink-secondary)]">
+                        {fmtRelVol(row.volumeArsM, avgVol)}
+                      </td>
+                    )}
+                    <td
+                      className={`px-2 py-2 text-right font-semibold ${
+                        (row.pctChange ?? 0) > 0
+                          ? "text-[var(--signal-pos)]"
+                          : (row.pctChange ?? 0) < 0
+                            ? "text-[var(--signal-neg)]"
+                            : "text-[var(--ink-muted)]"
+                      }`}
+                    >
+                      {row.pctChange !== null ? formatPct(row.pctChange, 2, true) : "—"}
+                    </td>
+                    <td className="px-4 py-2 text-right text-[var(--ink-muted)]">
+                      {row.operationsCount !== null
+                        ? new Intl.NumberFormat("es-AR").format(row.operationsCount)
+                        : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </DataTableBox>
       </div>
     </section>
   );

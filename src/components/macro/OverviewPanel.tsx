@@ -96,7 +96,7 @@ export function OverviewPanel(props: OverviewPanelProps) {
         </div>
       )}
       <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-12">
-        <MarketTable groups={props.marketTable} onOpen={onOpen} className="@2xl:col-span-12 @4xl:col-span-8" />
+        <MarketTable groups={props.marketTable} onOpen={onOpen} className="@2xl:col-span-12 @4xl:col-span-8 @4xl:self-start" />
         <div className="flex min-w-0 flex-col gap-3 @2xl:col-span-12 @4xl:col-span-4">
           <ReleasesPanel
             rows={props.agenda}

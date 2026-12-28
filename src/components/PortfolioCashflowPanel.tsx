@@ -99,7 +99,7 @@ function WindowCard({
         {formatMoney(totals.arsTotal, "ARS", false, 0)}
       </div>
       {showUsdEquivalent && (
-        <div className="mt-0.5 font-sans text-[0.66rem] text-[var(--ink-secondary)]">
+        <div className="mt-0.5 font-sans text-[0.6875rem] text-[var(--ink-secondary)]">
           Equiv. {totals.totalUsdEquivalent !== undefined ? formatMoney(totals.totalUsdEquivalent, "USD", false, 0) : "—"}
         </div>
       )}
@@ -182,7 +182,7 @@ export function PortfolioCashflowPanel({
             />
             Equiv. USD al MEP
             {mepRate !== null && (
-              <span className="font-mono text-[0.66rem] text-[var(--ink-muted)]">
+              <span className="font-mono text-[0.6875rem] text-[var(--ink-muted)]">
                 (${formatNumberAR(mepRate, 2)})
               </span>
             )}
@@ -330,7 +330,7 @@ export function PortfolioCashflowPanel({
                         >
                           {e.ticker}
                         </button>
-                        <span className="ml-1.5 font-sans text-[0.66rem] text-[var(--ink-muted)]">{e.family}</span>
+                        <span className="ml-1.5 font-sans text-[0.6875rem] text-[var(--ink-muted)]">{e.family}</span>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-[var(--ink-secondary)]">{formatDateAR(e.recordDate)}</td>
                       <td className="px-3 py-2 text-right text-[var(--ink-secondary)]">{formatNumberAR(e.eligibleNominals, 0)}</td>

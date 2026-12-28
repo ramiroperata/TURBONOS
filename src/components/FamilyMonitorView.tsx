@@ -33,7 +33,7 @@ import type {
 } from "@/types/turbonos";
 import { CorporateBondsPanel, type CorporateView } from "./CorporateBondsPanel";
 import { CostProfileSelector } from "./CostProfileSelector";
-import { DataTableBox, PriceFlash, SortTh, type ColumnSort } from "./dataTable";
+import { DataTableBox, DESKTOP_CELL, PHONE_CELL, PINNED_CELL, PriceFlash, SortTh, type ColumnSort } from "./dataTable";
 import { sortRows, type SortValue } from "@/lib/tableSort";
 import { oneWayCostBps } from "@/engine/executionEngine";
 import { atPutHorizon, putHorizonNote } from "@/engine/putHorizon";
@@ -249,6 +249,11 @@ export function FamilyMonitorView({
       }
     };
     const sortedProvRows = sort ? sortRows(provRows, (row) => provValue(row, sort.key), sort.desc) : provRows;
+    const yieldCell = (row: (typeof provRows)[number], className: string) => (
+      <td className={`px-2 py-2.5 text-right font-mono tabular-nums text-[var(--ink-primary)] ${className}`}>
+        {row.valuation ? formatPct(displayYieldForBond(row.valuation, usdYieldConvention, arsYieldMetric).value, 2) : <span className="font-sans text-[var(--ink-muted)]">sin dato</span>}
+      </td>
+    );
 
     return (
       <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-clip">
@@ -283,27 +288,29 @@ export function FamilyMonitorView({
           <table className="w-full min-w-[47.5rem] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                <SortTh {...sortable("ticker")} ascendingFirst align="left" className="py-2.5 pl-5 pr-2">Ticker</SortTh>
+                <SortTh {...sortable("ticker")} ascendingFirst align="left" pinned className="py-2.5 pl-5 pr-2 max-md:pl-3">Ticker</SortTh>
+                <SortTh {...sortable("yield")} className={`px-2 py-2.5 ${PHONE_CELL}`}>{usdYieldLabel(usdYieldConvention)}</SortTh>
                 <SortTh {...sortable("province")} ascendingFirst align="left" className="px-2 py-2.5">Provincia</SortTh>
                 <SortTh {...sortable("price")} className="px-2 py-2.5">Precio</SortTh>
                 <SortTh {...sortable("change")} className="px-2 py-2.5">Var. %</SortTh>
                 <SortTh {...sortable("bid")} className="px-2 py-2.5">Bid</SortTh>
                 <SortTh {...sortable("ask")} className="px-2 py-2.5">Ask</SortTh>
                 <SortTh {...sortable("bidAsk")} className="px-2 py-2.5">Spread</SortTh>
-                <SortTh {...sortable("yield")} className="px-2 py-2.5">{usdYieldLabel(usdYieldConvention)}</SortTh>
+                <SortTh {...sortable("yield")} className={`px-2 py-2.5 ${DESKTOP_CELL}`}>{usdYieldLabel(usdYieldConvention)}</SortTh>
                 <SortTh {...sortable("term")} className="px-2 py-2.5">Duration</SortTh>
                 <SortTh {...sortable("volume")} className="py-2.5 pl-2 pr-5">Operado</SortTh>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
               {sortedProvRows.map((row) => (
-                <tr key={row.item.ticker} className="hover:bg-[var(--surface-hover)]">
-                  <td className="py-2.5 pl-5 pr-2">
+                <tr key={row.item.ticker} className="group hover:bg-[var(--surface-hover)]">
+                  <td className={`py-2.5 pl-5 pr-2 max-md:pl-3 ${PINNED_CELL}`}>
                     <div className="font-mono font-bold text-[var(--ink-primary)]">
                       {row.displayTicker}
                     </div>
-                    <div className="text-[0.6875rem] text-[var(--ink-muted)]">{row.item.name}</div>
+                    <div className="text-[0.6875rem] text-[var(--ink-muted)] max-md:w-28">{row.item.name}</div>
                   </td>
+                  {yieldCell(row, PHONE_CELL)}
                   <td className="px-2 py-2.5 text-[var(--ink-secondary)]">{row.item.province}</td>
                   <td className="px-2 py-2.5 text-right font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
                     <PriceFlash price={row.price} series={row.displayTicker}>
@@ -332,9 +339,7 @@ export function FamilyMonitorView({
                   <td className="px-2 py-2.5 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                     {row.spreadPct !== null ? formatPct(row.spreadPct, 2) : "—"}
                   </td>
-                  <td className="px-2 py-2.5 text-right font-mono tabular-nums text-[var(--ink-primary)]">
-                    {row.valuation ? formatPct(displayYieldForBond(row.valuation, usdYieldConvention, arsYieldMetric).value, 2) : <span className="font-sans text-[var(--ink-muted)]">sin dato</span>}
-                  </td>
+                  {yieldCell(row, DESKTOP_CELL)}
                   <td className="px-2 py-2.5 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                     {row.valuation && row.valuation.impliedTEA !== null ? formatNumberAR(row.valuation.modifiedDuration, 1) : "—"}
                   </td>
@@ -452,6 +457,13 @@ export function FamilyMonitorView({
   const primaryYield = (v: BondValuation): number | null =>
     displayYieldForBond(v, usdYieldConvention, arsYieldMetric).value;
   const isPesoRate = family === "FIXED" || family === "TAMAR" || family === "DUAL";
+  const yieldLabel = isPesoRate
+    ? `${ARS_METRIC_LABEL[arsYieldMetric]}${family === "FIXED" ? "" : " proy."}`
+    : family === "CER"
+      ? "TIR Real"
+      : family === "DL"
+        ? "TIR A3500"
+        : usdYieldLabel(usdYieldConvention);
   const secondaryArsMetrics = ARS_METRICS.filter((m) => m !== arsYieldMetric);
   const inUsdUnit = (teaPct: number | null) =>
     teaPct === null ? null : teaToUnit(teaPct, usdYieldConvention);
@@ -778,21 +790,14 @@ export function FamilyMonitorView({
               <thead>
                 <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="w-7 py-2 pl-2" />
-                  <SortTh {...sortable("ticker")} ascendingFirst align="left" className="py-2 pr-2">Bono</SortTh>
+                  <SortTh {...sortable("ticker")} ascendingFirst align="left" pinned className="py-2 pr-2 max-md:pl-2">Bono</SortTh>
+                  <SortTh {...sortable("yield")} className={`px-2 py-2 ${PHONE_CELL}`}>{yieldLabel}</SortTh>
                   <SortTh {...sortable("term")} ascendingFirst>
                     {family === "SOBERANOS" || family === "BOPREAL" ? "MD" : "Días"}
                   </SortTh>
                   <SortTh {...sortable("price")}>Precio</SortTh>
                   <SortTh {...sortable("change")}>Var.</SortTh>
-                  <SortTh {...sortable("yield")} className="px-2 py-2">
-                    {isPesoRate
-                      ? `${ARS_METRIC_LABEL[arsYieldMetric]}${family === "FIXED" ? "" : " proy."}`
-                      : family === "CER"
-                        ? "TIR Real"
-                        : family === "DL"
-                          ? "TIR A3500"
-                          : usdYieldLabel(usdYieldConvention)}
-                  </SortTh>
+                  <SortTh {...sortable("yield")} className={`px-2 py-2 ${DESKTOP_CELL}`}>{yieldLabel}</SortTh>
 
                   {family === "FIXED" && (
                     <>
@@ -857,12 +862,27 @@ export function FamilyMonitorView({
                   const py = primaryYield(v);
                   const isFav = favorites.has(v.bond.ticker);
                   const barW = inlineBarWidth(py, maxPrimaryYield);
+                  const yieldCell = (className: string) => (
+                  <td className={`px-2 py-2 text-right ${className}`}>
+                    <div className="relative ml-auto w-20 overflow-hidden rounded bg-[var(--surface-muted)] px-1.5 py-0.5">
+                      <div
+                        className="absolute inset-y-0 left-0 bg-[var(--border-strong)]"
+                        style={{ width: `${barW}%` }}
+                      />
+                      <span className="relative font-mono font-bold tabular-nums text-[var(--ink-primary)]">
+                        <PriceFlash price={v.marketPrice} series={`${v.quoteTicker}-${isPesoRate ? arsYieldMetric : usdYieldConvention}`}>
+                          {formatPct(py, 2)}
+                        </PriceFlash>
+                      </span>
+                    </div>
+                  </td>
+                  );
 
                   return (
                     <tr
                       key={v.bond.ticker}
                       onClick={() => onSelectBond(v.bond.ticker)}
-                      className="hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
+                      className="group cursor-pointer hover:bg-[var(--surface-hover)]"
                     >
                       <td
                         className="py-2 pl-2"
@@ -883,8 +903,8 @@ export function FamilyMonitorView({
                           />
                         </button>
                       </td>
-                      <td className="py-2 pr-2">
-                        <div className="flex items-center gap-1.5">
+                      <td className={`py-2 pr-2 max-md:pl-2 ${PINNED_CELL}`}>
+                        <div className="flex items-center gap-1.5 max-md:w-24 max-md:flex-wrap max-md:gap-y-1">
                           {/* Sin acción propia: el clic, o Enter en el teclado, llega a la fila. */}
                           <button
                             type="button"
@@ -940,6 +960,7 @@ export function FamilyMonitorView({
                           {isDimmedQuote(v.quoteQuality) && <QuoteQualityBadge quality={v.quoteQuality} />}
                         </div>
                       </td>
+                      {yieldCell(PHONE_CELL)}
                       <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                         {family === "SOBERANOS" || family === "BOPREAL"
                           ? v.modifiedDuration !== null
@@ -965,19 +986,7 @@ export function FamilyMonitorView({
                           ? formatPct(v.quote.pctChange, 2, true)
                           : "—"}
                       </td>
-                      <td className="px-2 py-2 text-right">
-                        <div className="relative ml-auto w-20 overflow-hidden rounded bg-[var(--surface-muted)] px-1.5 py-0.5">
-                          <div
-                            className="absolute inset-y-0 left-0 bg-[var(--surface-muted)]"
-                            style={{ width: `${barW}%` }}
-                          />
-                          <span className="relative font-mono font-bold tabular-nums text-[var(--ink-primary)]">
-                            <PriceFlash price={v.marketPrice} series={`${v.quoteTicker}-${isPesoRate ? arsYieldMetric : usdYieldConvention}`}>
-                              {formatPct(py, 2)}
-                            </PriceFlash>
-                          </span>
-                        </div>
-                      </td>
+                      {yieldCell(DESKTOP_CELL)}
 
                       {family === "FIXED" && (
                         <>
@@ -1312,11 +1321,11 @@ export function FamilyMonitorView({
               <InfoTip label="Si se mueve la tasa">Variación porcentual DCF incluyendo convexidad</InfoTip>
             </div>
           </div>
-          <div className="overflow-x-auto">
+          <DataTableBox>
             <table className="w-full min-w-[47.5rem] border-collapse text-xs">
               <thead>
                 <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  <th className="py-2 pl-3 pr-2 text-left">Bono</th>
+                  <th data-corner className="py-2 pl-3 pr-2 text-left max-md:left-0">Bono</th>
                   <th className="px-2 py-2 text-right">Precio</th>
                   <th className="px-2 py-2 text-right">
                     {family === "CER" ? "TIR Real" : usdYieldLabel(usdYieldConvention)}
@@ -1337,9 +1346,9 @@ export function FamilyMonitorView({
                     <tr
                       key={v.bond.ticker}
                       onClick={() => onSelectBond(v.bond.ticker)}
-                      className="hover:bg-[var(--surface-hover)] cursor-pointer"
+                      className="group cursor-pointer hover:bg-[var(--surface-hover)]"
                     >
-                      <td className="py-2 pl-3 pr-2 font-mono font-bold text-[var(--ink-primary)]">
+                      <td className={`py-2 pl-3 pr-2 font-mono font-bold text-[var(--ink-primary)] ${PINNED_CELL}`}>
                         {v.quoteTicker}
                       </td>
                       <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
@@ -1406,7 +1415,7 @@ export function FamilyMonitorView({
                   ))}
               </tbody>
             </table>
-          </div>
+          </DataTableBox>
         </section>
       )}
 

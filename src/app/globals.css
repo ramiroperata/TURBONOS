@@ -137,6 +137,14 @@
   fill: #8d9bab !important;
 }
 
+/* Con el dedo, los controles con recuadro miden al menos 36 px. Los enlaces dentro de un texto quedan como están. */
+@media (pointer: coarse) {
+  .turbonos-shell :is(button, select, input:not([type="checkbox"], [type="radio"], [type="range"])):is(.rounded, .rounded-md, .rounded-lg, .rounded-full),
+  .turbonos-shell [role="tab"] {
+    min-height: 2.25rem;
+  }
+}
+
 /* Remove default browser number spinners for cleaner dense financial grids */
 input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button {
@@ -273,6 +281,10 @@ input[type="number"] {
 .data-table[data-fit="scroll"] {
   overflow: auto;
   max-height: calc(100dvh - var(--app-header-height, 3rem) - 2rem);
+}
+/* Pista de que la tabla sigue hacia la derecha. */
+.data-table[data-fit="scroll"][data-more="true"] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
 }
 .data-table thead th {
   position: sticky;

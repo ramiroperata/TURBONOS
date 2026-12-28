@@ -220,7 +220,7 @@ export function SignalEvidenceCard({
 
   const rotationBlock = evidence.rotation && (
     <div className="sm:col-span-2">
-      <div className="text-[0.66rem] text-[var(--ink-secondary)]">
+      <div className="text-[0.6875rem] text-[var(--ink-secondary)]">
         La otra regla, la del semáforo (≥ 150 pb a Ley ARG, ≤ 50 pb a Ley NY): ventaja anual neta sobre quedarse quieto
         en el mejor de los dos
       </div>
@@ -275,7 +275,7 @@ export function SignalEvidenceCard({
               />
             </div>
 
-            <div className="mt-3 text-[0.66rem] text-[var(--ink-secondary)]">
+            <div className="mt-3 text-[0.6875rem] text-[var(--ink-secondary)]">
               Ganancia neta acumulada, sumando operaciones (% de lo comprado en cada una)
             </div>
             <div className="h-[10.625rem] w-full">
@@ -340,7 +340,7 @@ export function SignalEvidenceCard({
 
           <div className="grid grid-cols-1 content-start gap-x-5 gap-y-3 sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
             <div>
-              <div className="text-[0.66rem] text-[var(--ink-secondary)]">
+              <div className="text-[0.6875rem] text-[var(--ink-secondary)]">
                 Neto por operación con otras reglas: {s.gridWins} de {s.gridCells} ganan
               </div>
               <table className="mt-1 w-full text-[0.6875rem]">
@@ -381,7 +381,7 @@ export function SignalEvidenceCard({
               </table>
             </div>
             <div>
-              <div className="text-[0.66rem] text-[var(--ink-secondary)]">Últimas operaciones</div>
+              <div className="text-[0.6875rem] text-[var(--ink-secondary)]">Últimas operaciones</div>
               <table className="mt-1 w-full text-[0.6875rem]">
                 <thead>
                   <tr className="text-[0.625rem] text-[var(--ink-secondary)]">
@@ -424,7 +424,7 @@ export function SignalEvidenceCard({
       )}
       {s.trades === 0 && rotationBlock}
 
-      <details className="mt-2 text-[0.66rem] text-[var(--ink-secondary)]">
+      <details className="mt-2 text-[0.6875rem] text-[var(--ink-secondary)]">
         <summary className="cursor-pointer font-semibold">Cómo se prueba</summary>
         <ul className="mt-1 list-disc space-y-0.5 pl-4">
           <li>

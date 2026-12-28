@@ -961,7 +961,7 @@ function CurveInsightsList({
             <strong className="text-xs font-semibold leading-snug text-[var(--ink-primary)] sm:text-[0.8125rem]">
               {it.title}
             </strong>
-            <span className="text-[0.72rem] leading-relaxed text-[var(--ink-secondary)]">
+            <span className="text-[0.75rem] leading-relaxed text-[var(--ink-secondary)]">
               {it.body}
             </span>
           </div>
@@ -1098,7 +1098,7 @@ function CurveSimulatorPanel({
             id="hero-sim-reset"
             type="button"
             onClick={onResetSim}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[0.66rem] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[0.6875rem] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
           >
             <RotateCcw className="h-3 w-3" />
             Resetear
@@ -1120,10 +1120,10 @@ function CurveSimulatorPanel({
         <div className="flex flex-col gap-3">
           {/* Modo de simulación */}
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[0.66rem] font-semibold uppercase tracking-wider text-[var(--brand-accent)]">
+            <span className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--brand-accent)]">
               {meta.yieldShortLabel} · {meta.shortLabel}
             </span>
-            <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-[0.66rem]">
+            <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-[0.6875rem]">
               <button
                 id="hero-sim-mode-parallel"
                 type="button"
@@ -1201,7 +1201,7 @@ function CurveSimulatorPanel({
                       id={`hero-preset-${bps}`}
                       type="button"
                       onClick={() => onChangeSimState({ parallelBps: bps })}
-                      className={`cursor-pointer rounded border px-1 py-1 font-mono text-[0.66rem] font-semibold tabular-nums transition-colors ${
+                      className={`cursor-pointer rounded border px-1 py-1 font-mono text-[0.6875rem] font-semibold tabular-nums transition-colors ${
                         isSel
                           ? "border-[var(--brand-accent)] bg-[var(--brand-soft)] text-[var(--brand-accent)]"
                           : "border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
@@ -1269,7 +1269,7 @@ function CurveSimulatorPanel({
                       key={opt.label}
                       type="button"
                       onClick={() => onChangeSimState({ targetYield: clamped })}
-                      className="cursor-pointer rounded border border-[var(--border-hairline)] px-1.5 py-1 font-mono text-[0.66rem] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+                      className="cursor-pointer rounded border border-[var(--border-hairline)] px-1.5 py-1 font-mono text-[0.6875rem] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
                     >
                       {opt.label}
                     </button>
@@ -1335,7 +1335,7 @@ function CurveSimulatorPanel({
                   : "—"}
               </div>
               <div
-                className="font-mono text-[0.66rem] tabular-nums"
+                className="font-mono text-[0.6875rem] tabular-nums"
                 style={{
                   color: !simulation.isActive
                     ? "var(--ink-rail-muted)"
@@ -1354,7 +1354,7 @@ function CurveSimulatorPanel({
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-[var(--ink-primary)]">
                 {formatPct(simulation.avgBaseYieldPct, yDec)}
               </div>
-              <div className="font-mono text-[0.66rem] tabular-nums text-[var(--brand-accent)]">
+              <div className="font-mono text-[0.6875rem] tabular-nums text-[var(--brand-accent)]">
                 → {formatPct(simulation.avgSimYieldPct, yDec)}
               </div>
             </div>
@@ -1387,7 +1387,7 @@ function CurveSimulatorPanel({
                       <span className="block truncate font-mono font-semibold text-[var(--ink-primary)]">
                         {it.row.quoteTicker}
                       </span>
-                      <span className="block font-mono text-[0.66rem] tabular-nums text-[var(--ink-secondary)]">
+                      <span className="block font-mono text-[0.6875rem] tabular-nums text-[var(--ink-secondary)]">
                         {formatNumberAR(it.baseYieldPct, yDec)}%
                         {simulation.isActive && (
                           <span className="text-[var(--brand-accent)]">
@@ -1413,7 +1413,7 @@ function CurveSimulatorPanel({
             </div>
           </div>
 
-          <p className="text-[0.66rem] leading-snug text-[var(--ink-rail-muted)]">
+          <p className="text-[0.6875rem] leading-snug text-[var(--ink-rail-muted)]">
             {family === "CER"
               ? "Revaluación exacta por flujos (Fisher): mantiene constante la inflación del escenario."
               : family === "DL"

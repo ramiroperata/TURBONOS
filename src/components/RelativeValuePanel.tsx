@@ -219,7 +219,7 @@ export function RelativeValuePanel({
             ))}
           </div>
           {data && (
-            <span className="font-mono text-[0.66rem] text-[var(--ink-rail-muted)]">
+            <span className="font-mono text-[0.6875rem] text-[var(--ink-rail-muted)]">
               {data.source === "data912_historical"
                 ? `Historia real · ${data.tickersLoaded.length} especies`
                 : data.source === "partial"
@@ -354,7 +354,7 @@ export function RelativeValuePanel({
                       </div>
                     </div>
                   </div>
-                  <div className="mb-2 flex flex-wrap gap-3 text-[0.66rem] text-[var(--ink-secondary)]">
+                  <div className="mb-2 flex flex-wrap gap-3 text-[0.6875rem] text-[var(--ink-secondary)]">
                     <span className="inline-flex items-center gap-1">
                       <span className="h-0.5 w-3 bg-[var(--brand-accent)]" />
                       Spread
