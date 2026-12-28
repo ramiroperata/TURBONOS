@@ -16,6 +16,8 @@ import { EquityHeader, EquitySectionTabs } from "./EquityHeader";
 import { EquityPanelSection, INITIAL_FILTERS, type PanelFilters } from "./EquityPanelSection";
 import { EQUITY_SECTIONS, sectionOfSymbol, type EquitySection } from "./equityLocation";
 import { TableSkeleton, type EquitySession } from "./equityParts";
+import { ScreenerSection } from "./ScreenerSection";
+import { INITIAL_SCREENER, type ScreenerPrefs } from "./screenerSpec";
 import { ImpliedFxSection, type ImpliedFxRow } from "./ImpliedFxSection";
 
 export type { EquitySection };
@@ -60,13 +62,14 @@ function useEquitySession(todayISO: string): EquitySession {
   return useMemo(() => ({ iso, isOpen, elapsed }), [iso, isOpen, elapsed]);
 }
 
-/** Acciones: el panel, los CEDEARs, los fundamentales, el dólar implícito y los insiders, con una sola ficha por papel. */
+/** Acciones: el panel, los CEDEARs, el buscador, los fundamentales, el dólar implícito y los insiders, con una sola ficha por papel. */
 export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx, isFxPending, bondCcl, todayISO, bonds, tabsClassName }: EquityViewProps) {
   const session = useEquitySession(todayISO);
   const rawCurrency = useSyncExternalStore(subscribeStorage, readRawEquityCurrency, getServerNull);
   const currency = parseEquityCurrency(rawCurrency);
   const [filters, setFilters] = useState<Record<EquityList, PanelFilters>>(INITIAL_FILTERS);
   const [comparables, setComparables] = useState<ComparablesPrefs>(INITIAL_COMPARABLES);
+  const [screener, setScreener] = useState<ScreenerPrefs>(INITIAL_SCREENER);
   /** Se vino a comparar desde su ficha: falta mostrar su fila. */
   const [comparedSymbol, setComparedSymbol] = useState<string | null>(null);
   const clearCompared = useCallback(() => setComparedSymbol(null), []);
@@ -80,6 +83,7 @@ export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx,
 
   const openList: EquityList = symbol !== null && (sectionOfSymbol(symbol) ?? section) === "cedears" ? "cedears" : "stocks";
   const isListNeeded = (list: EquityList) =>
+    section === "buscador" ||
     (list === "cedears" ? section === "cedears" : section === "panel" || section === "fundamentales" || section === "dolar") || (symbol !== null && openList === list);
   const stocks = useEquityMarket("stocks", isListNeeded("stocks"));
   const cedears = useEquityMarket("cedears", isListNeeded("cedears"));
@@ -141,6 +145,20 @@ export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx,
           />
           {section === "dolar" ? (
             <ImpliedFxSection rows={adrRows} bondCcl={bondCcl} market={stocks} session={session} openSymbol={symbol} onOpen={onOpenSymbol} />
+          ) : section === "buscador" ? (
+            <ScreenerSection
+              stocks={stocks}
+              cedears={cedears}
+              stockRows={stockRows}
+              cedearRows={cedearRows}
+              fx={fx}
+              isFxPending={isFxPending}
+              session={session}
+              prefs={screener}
+              onChangePrefs={setScreener}
+              openKey={symbol === null ? null : `${openList}:${symbol}`}
+              onOpen={onOpenSymbol}
+            />
           ) : section === "fundamentales" ? (
             <ComparablesSection
               papers={stockRows}

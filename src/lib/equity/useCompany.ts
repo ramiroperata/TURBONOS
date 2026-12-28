@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 import { withCorporatePrices } from "@/engine/corporatePrice";
 import { computeCorporateBondsRows } from "@/engine/ecosystemEngine";
 import type { ComparablesResponse } from "@/engine/equity/comparables";
+import type { ScreenerResponse } from "@/engine/equity/screener";
 import { fetchJson } from "@/lib/poller";
 import { STATIC_UST_CURVE } from "@/lib/ustCurve";
 import type { CompanyEventsResponse, EquityList, EquityReferenceResponse } from "@/types/equity";
@@ -46,6 +47,9 @@ export const useValuationHistory = (list: EquityList, symbol: string) =>
 
 /** Los balances de todas las acciones cubiertas, para compararlas. */
 export const useComparables = () => useJson<ComparablesResponse>("/api/equity/comparables", 6 * 60 * MINUTE_MS);
+
+/** Los de todas las acciones y los CEDEARs, con los dividendos de las argentinas, para el buscador. */
+export const useScreener = () => useJson<ScreenerResponse>("/api/equity/screener", 6 * 60 * MINUTE_MS);
 
 /** Lo que la empresa presentó en la CNV en el último año. */
 export const useCompanyEvents = (list: EquityList, symbol: string) =>

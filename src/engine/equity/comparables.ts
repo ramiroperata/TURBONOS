@@ -3,7 +3,7 @@ import type { EquityModel } from "@/types/equityData";
 import { buildBankMetrics, returnOnEquityPct } from "./bankMetrics";
 import { buildCapitalStructure, type CapitalStructure } from "./capitalStructure";
 import { marginPct } from "./companyResults";
-import { fundamentalYearBefore, netDebtToEbitda, yearGrowthPct, type Fundamentals } from "./fundamentals";
+import { fundamentalYearBefore, netDebtToEbitda, yearGrowthPct, type CompanyAccounts, type Fundamentals } from "./fundamentals";
 import { EV_NOT_APPLICABLE, MULTIPLE_GAPS, type Multiple } from "./multiples";
 
 /**
@@ -97,26 +97,26 @@ const NO_BCRA = "El BCRA no informa este dato.";
 const known = (value: number | null, why: string): MetricValue => (value === null ? { value: null, why } : { value, why: null });
 
 /** Están los dos balances y el patrimonio promedio no es positivo: un ROE sobre eso no dice nada. */
-function returnsOnNothing(accounts: Fundamentals): boolean {
+function returnsOnNothing(accounts: CompanyAccounts): boolean {
   const [end, start] = [accounts.latest?.equityOwners, fundamentalYearBefore(accounts)?.equityOwners];
   return end != null && start != null && end + start <= 0;
 }
 
-function compare(company: ComparableCompany, quote: ComparableQuote | undefined, ccl: number | null): ComparableRow | null {
-  const { accounts, model, bank } = company;
-  const structure = buildCapitalStructure(
-    accounts,
-    { model, nominalValue: company.nominalValue },
-    { priceArs: quote?.priceArs ?? null, priceISO: quote?.priceISO ?? null, ccl }
-  );
-  const { latest } = accounts;
-  if (!structure || !latest) return null;
-
+/**
+ * Las medidas de una empresa que se comparan con las de otra, o por qué falta cada una. Las usan la tabla de
+ * Fundamentales y el buscador, con el precio de Buenos Aires o el de Nueva York.
+ */
+export function companyMetrics(
+  accounts: CompanyAccounts,
+  structure: CapitalStructure,
+  { model, bank, ccl }: { model: EquityModel; bank: ComparableCompany["bank"]; ccl: number | null }
+): Record<ComparableMetric, MetricValue> {
+  const latest = accounts.latest!;
   const { multiples } = structure;
   const { evEbitda } = multiples;
   const banking = buildBankMetrics(accounts);
   // Con precio, a la que lleva sus cuentas en dólares le falta solo el CCL: se dice eso.
-  const noCap = structure.base === "USD" && structure.price !== null && !(ccl !== null && ccl > 0) ? NO_CCL : MULTIPLE_GAPS["sin-capitalizacion"];
+  const noCap = structure.base === "USD" && structure.priceCurrency === "ARS" && structure.price !== null && !(ccl !== null && ccl > 0) ? NO_CCL : MULTIPLE_GAPS["sin-capitalizacion"];
   const fromMultiple = ({ value, gap }: Multiple): MetricValue => ({ value, why: gap && (gap === "sin-capitalizacion" ? noCap : MULTIPLE_GAPS[gap]) });
   // Los múltiplos ya están en una sola base. Los tamaños se pasan a dólares para poder ordenarlos juntos.
   const size = (millions: number | null, why: string): MetricValue =>
@@ -136,6 +136,32 @@ function compare(company: ComparableCompany, quote: ComparableQuote | undefined,
   const noRoe = returnsOnNothing(accounts) ? MULTIPLE_GAPS["patrimonio-negativo"] : noPast;
 
   return {
+    marketCap: size(structure.marketCap, noCap),
+    enterpriseValue: size(structure.enterpriseValue, noEv()),
+    pe: fromMultiple(multiples.pe),
+    evEbitda: fromMultiple(evEbitda),
+    pb: fromMultiple(multiples.pb),
+    netDebtToEbitda: isOperating ? known(netDebtToEbitda(latest), latest.netDebt === null ? MULTIPLE_GAPS["sin-deuda"] : noEbitda) : notApplicable,
+    netDebtToEv: known(structure.netDebtToEvPct, noEv()),
+    ebitdaMargin: isOperating ? known(marginPct(latest, "ebitda"), latest.ebitda === null ? noEbitda : NO_REVENUE) : notApplicable,
+    revenueGrowth: known(yearGrowthPct(accounts, "revenue"), noPast),
+    roe: known(returnOnEquityPct(accounts), noRoe),
+    roa: known(banking?.roaPct ?? null, noPast),
+    leverage: known(banking?.leverage ?? null, "Solo se calcula en bancos."),
+    arrears: known(bank?.irregularPct ?? null, NO_BCRA),
+    coverage: known(bank?.coveragePct ?? null, bank?.irregularPct === 0 ? "No tiene mora." : NO_BCRA),
+  };
+}
+
+function compare(company: ComparableCompany, quote: ComparableQuote | undefined, ccl: number | null): ComparableRow | null {
+  const { accounts, model, bank } = company;
+  const structure = buildCapitalStructure(
+    accounts,
+    { model, nominalValue: company.nominalValue },
+    { priceArs: quote?.priceArs ?? null, priceISO: quote?.priceISO ?? null, ccl }
+  );
+  if (!structure) return null;
+  return {
     symbol: company.symbol,
     name: company.name,
     sector: company.sector,
@@ -144,22 +170,7 @@ function compare(company: ComparableCompany, quote: ComparableQuote | undefined,
     structure,
     accounts,
     note: company.note,
-    metrics: {
-      marketCap: size(structure.marketCap, noCap),
-      enterpriseValue: size(structure.enterpriseValue, noEv()),
-      pe: fromMultiple(multiples.pe),
-      evEbitda: fromMultiple(evEbitda),
-      pb: fromMultiple(multiples.pb),
-      netDebtToEbitda: isOperating ? known(netDebtToEbitda(latest), latest.netDebt === null ? MULTIPLE_GAPS["sin-deuda"] : noEbitda) : notApplicable,
-      netDebtToEv: known(structure.netDebtToEvPct, noEv()),
-      ebitdaMargin: isOperating ? known(marginPct(latest, "ebitda"), latest.ebitda === null ? noEbitda : NO_REVENUE) : notApplicable,
-      revenueGrowth: known(yearGrowthPct(accounts, "revenue"), noPast),
-      roe: known(returnOnEquityPct(accounts), noRoe),
-      roa: known(banking?.roaPct ?? null, noPast),
-      leverage: known(banking?.leverage ?? null, "Solo se calcula en bancos."),
-      arrears: known(bank?.irregularPct ?? null, NO_BCRA),
-      coverage: known(bank?.coveragePct ?? null, bank?.irregularPct === 0 ? "No tiene mora." : NO_BCRA),
-    },
+    metrics: companyMetrics(accounts, structure, { model, bank, ccl }),
   };
 }
 

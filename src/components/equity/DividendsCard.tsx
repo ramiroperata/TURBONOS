@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { subYears, format, parseISO } from "date-fns";
 import { COMAFI_NOTE, netCedearDividend, OTHER_ISSUER_NOTE } from "@/engine/equity/cedearDividends";
 import type { ReturnPanel } from "@/engine/portfolio/returnPanel";
-import { stockDividends } from "@/engine/equity/totalReturn";
+import { yearDividends } from "@/engine/equity/totalReturn";
 import { cedearOf, newYorkSymbol } from "@/lib/equity/cedears";
 import type { CompanyData } from "@/lib/equity/companyData";
 import { perShareFactor } from "@/lib/equity/splits";
@@ -82,10 +82,7 @@ export function StockDividendsCard({
   const factorOf = (date: string) => perShareFactor(key, date, sessionISO, adjustments);
   const year = useMemo(() => {
     if (!panel || !dividends) return null;
-    const { counted, leftOut } = stockDividends(panel, dividends, (date) => perShareFactor(key, date, sessionISO, adjustments));
-    const since = yearBefore(sessionISO);
-    const inYear = counted.filter((d) => d.date > since);
-    return { count: inYear.length, paid: inYear.reduce((sum, d) => sum + d.amount, 0), leftOut: leftOut.filter((d) => d.date > since).length };
+    return yearDividends(panel, dividends, (date) => perShareFactor(key, date, sessionISO, adjustments), sessionISO);
   }, [panel, dividends, key, adjustments, sessionISO]);
 
   const columns: DataColumn<StockRow>[] = [
