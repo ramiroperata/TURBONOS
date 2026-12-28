@@ -58,6 +58,7 @@ import type {
 } from "@/types/turbonos";
 import type { EquityList } from "@/types/equity";
 import { getMacroSeriesDef, type MacroSeriesId } from "@/data/macro/catalog";
+import { oneWayCostBps } from "@/engine/executionEngine";
 import { readCaucion } from "@/engine/macro/caucionQuote";
 import { assessFreshness } from "@/engine/macro/freshness";
 import type { MacroPoint } from "@/types/macro";
@@ -168,6 +169,7 @@ import {
   type EquitySection,
 } from "./equity/equityLocation";
 import type { CompanyBonds } from "./equity/company/companyParts";
+import { readFuturesSection, redirectSynthetics, writeFuturesSection, type FuturesSection } from "./futures/futuresLocation";
 import { clearDeskParams, isDeskUrl, leaveDesk, pushDesk } from "./macro/deskLocation";
 import { leaveTopic, pushTopic, topicFromUrl } from "./macro/topicLocation";
 import { MacroSkeleton } from "./macro/MacroSkeleton";
@@ -364,6 +366,7 @@ export function TurbonosApp({
   const [activeTab, setActiveTab] = useState<AppTab>("ALL");
   const [layoutBCurve, setLayoutBCurve] = useState<CurveFamilyKey>("SOBERANOS");
   const [sovSubTab, setSovSubTab] = useState<SovereignSubTab>("curve");
+  const [futuresSection, setFuturesSection] = useState<FuturesSection>("contratos");
   const [strategySubTab, setStrategySubTab] = useState<StrategyTab>("signals");
   const [isCmdkOpen, setIsCmdkOpen] = useState(false);
   const [equityPlace, setEquityPlace] = useState<EquityPlace>({ section: "panel", symbol: null });
@@ -401,7 +404,7 @@ export function TurbonosApp({
   );
 
   const navigateTo = useCallback(
-    (view: WorkspaceView, family?: AppTab, strat?: StrategyTab, equitySection?: EquitySection) => {
+    (view: WorkspaceView, family?: AppTab, strat?: StrategyTab, equitySection?: EquitySection, nextFutures: FuturesSection = "contratos") => {
       const nextEquity: EquityPlace = { section: equitySection ?? equityPlace.section, symbol: null };
       setWorkspaceView(view);
       setEquityPlace(nextEquity);
@@ -409,6 +412,7 @@ export function TurbonosApp({
       setIsMacroDesk(false);
       if (family) setActiveTab(family);
       if (strat) setStrategySubTab(strat);
+      setFuturesSection(nextFutures);
       try {
         const url = new URL(window.location.href);
         url.searchParams.set("view", VIEW_IN_URL[view] ?? view.toLowerCase());
@@ -418,6 +422,7 @@ export function TurbonosApp({
         clearCalendarParams(url.searchParams);
         clearEquityParams(url.searchParams);
         if (view === "EQUITY") writeEquityPlace(url.searchParams, nextEquity);
+        if (view === "FUTURES") writeFuturesSection(url.searchParams, nextFutures);
         if (view === "MONITOR") {
           const nextFamily = family ?? activeTab;
           if (nextFamily === "ALL") url.searchParams.delete("family");
@@ -438,6 +443,7 @@ export function TurbonosApp({
     },
     [activeTab, strategySubTab, equityPlace.section]
   );
+  const openFutures = (section: FuturesSection) => navigateTo("FUTURES", undefined, undefined, undefined, section);
 
   const openEquity = useCallback((place: EquityPlace) => {
     pushSymbol(place);
@@ -523,6 +529,7 @@ export function TurbonosApp({
           params.set("tema", "tesoro");
           window.history.replaceState({}, "", `?${params}`);
         }
+        if (redirectSynthetics(params)) window.history.replaceState({}, "", `?${params}`);
         if (redirectInsiders(params)) window.history.replaceState({}, "", `?${params}`);
         const named = params.get("view")?.toUpperCase();
         const v = Object.entries(VIEW_IN_URL).find(([, name]) => name.toUpperCase() === named)?.[0] ?? named;
@@ -543,6 +550,7 @@ export function TurbonosApp({
         const view = validViews.find((known) => known === v) ?? "MONITOR";
         setWorkspaceView(view);
         if (v === "EQUITY") setEquityPlace(readEquityPlace(params));
+        if (v === "FUTURES") setFuturesSection(readFuturesSection(params));
         const place = v === "MACRO" ? topicFromUrl(params) : null;
         // Si el tema ya estaba abierto queda como está: cerrar la ficha de un bono con "atrás" no lo mueve.
         setMacroPlace((prev) => (place && prev?.topic === place.topic ? prev : place && { topic: place.topic, cardId: place.card, nonce: Date.now() }));
@@ -551,7 +559,6 @@ export function TurbonosApp({
         const validStrats: StrategyTab[] = [
           "signals",
           "relative_value",
-          "synthetics",
           "bei",
           "deval",
           "carry",
@@ -1415,7 +1422,6 @@ export function TurbonosApp({
   const STRATEGY_RAIL_ITEMS: Array<{ key: StrategyTab; label: string }> = [
     { key: "signals", label: "Semáforo" },
     { key: "relative_value", label: "Valor relativo (Z)" },
-    { key: "synthetics", label: "Sintéticos (DL)" },
     { key: "bei", label: "Inflación (BEI)" },
     { key: "deval", label: "Deval. Implícita" },
     { key: "carry", label: "Carry USD" },
@@ -1691,6 +1697,14 @@ export function TurbonosApp({
                             </button>
                           );
                         })}
+                        <button
+                          type="button"
+                          onClick={() => openFutures("sinteticos")}
+                          className="flex cursor-pointer items-center rounded-md px-2 py-1 text-left text-[0.6875rem] opacity-75 transition-colors hover:bg-black/5 hover:opacity-100"
+                          style={{ color: "var(--ink-rail)" }}
+                        >
+                          Sintéticos, en Futuros
+                        </button>
                       </div>
                     )}
                   </div>
@@ -2093,6 +2107,8 @@ export function TurbonosApp({
             />
           ) : workspaceView === "FUTURES" ? (
             <FuturesView
+              section={futuresSection}
+              onChangeSection={openFutures}
               data={rofexData}
               isLoading={rofexData === ROFEX_FALLBACK && !hasRofexFailed}
               fixedCurve={fixedCurve}
@@ -2100,6 +2116,17 @@ export function TurbonosApp({
               bondsDateISO={valuationDateISO}
               rem={effectiveRem}
               marketInflation={marketImpliedCurves.meta.inflationSourceUsed !== "rem" ? marketImpliedCurves.monthly : null}
+              synthetics={{
+                catalog,
+                quotes,
+                overrides: syntheticsOverrides,
+                commissionBps: Math.round(oneWayCostBps(executionCosts)),
+                priceBasis: executionPricingMode,
+                caucionTnaPct: marketExtra?.caucion.d30Tna ?? marketExtra?.caucion.d7Tna ?? null,
+                onUpdateOverrides: handleUpdateSyntheticsOverrides,
+                onResetOverrides: handleResetSyntheticsOverrides,
+                onOpenBond: detail.openBond,
+              }}
             />
           ) : workspaceView === "VOLUME" ? (
             <VolumeView
@@ -2132,10 +2159,7 @@ export function TurbonosApp({
               valuations={valuations}
               catalog={catalog}
               quotes={quotes}
-              rofexData={rofexData}
-              syntheticsOverrides={syntheticsOverrides}
-              onUpdateSyntheticsOverrides={handleUpdateSyntheticsOverrides}
-              onResetSyntheticsOverrides={handleResetSyntheticsOverrides}
+              onOpenSynthetics={() => openFutures("sinteticos")}
               executionCosts={executionCosts}
               onChangeExecutionCosts={handleChangeExecutionCosts}
               liveFx={liveFx}
@@ -2147,10 +2171,8 @@ export function TurbonosApp({
               onChangeCustomTargetFx12m={setCarryCustomTargetFx12m}
               marketExtra={marketExtra}
               embiBps={effectiveEmbiBps}
-              valuationDateISO={valuationDateISO}
               corporateRows={corporateRowsByBasis[usdPriceBasis]}
               usdPriceBasis={usdPriceBasis}
-              defaultExecutionPricingMode={executionPricingMode}
               activeSubTab={strategySubTab}
               onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
               onSelectBond={detail.openBond}
@@ -2323,6 +2345,10 @@ export function TurbonosApp({
         }}
         onNavigateStrategy={(sub) => {
           navigateTo("STRATEGIES", undefined, sub as StrategyTab);
+          setIsCmdkOpen(false);
+        }}
+        onNavigateSynthetics={() => {
+          openFutures("sinteticos");
           setIsCmdkOpen(false);
         }}
         onNavigateWorkspace={(view) => {

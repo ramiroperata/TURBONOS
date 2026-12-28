@@ -1952,6 +1952,7 @@ export interface SyntheticsCurveBenchmarkPoint {
   teaPct: number;
   temPct: number;
   priceUnit: number;
+  priceField: "ask" | "mid" | "last" | "bid";
 }
 
 export interface SyntheticTradeSizing {

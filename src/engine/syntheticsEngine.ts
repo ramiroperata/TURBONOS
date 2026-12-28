@@ -186,7 +186,8 @@ function selectBondQuotePrice(
   for (const field of order) {
     const val = quote[field];
     if (typeof val === "number" && Number.isFinite(val) && val > 0) {
-      return { price: val, field };
+      // Sin las dos puntas, el "medio" de la cotización es el último precio operado.
+      return { price: val, field: field === "mid" && !(quote.bid && quote.ask) ? "last" : field };
     }
   }
   return null;
@@ -259,6 +260,7 @@ export function buildFixedBenchmarkCurve(params: {
       teaPct: (Math.pow(ratio, 365 / flow.days) - 1) * 100,
       temPct: (Math.pow(ratio, DAYS_PER_MONTH / flow.days) - 1) * 100,
       priceUnit: q.price,
+      priceField: q.field,
     });
   }
 
@@ -308,6 +310,7 @@ export function buildDollarLinkedBenchmarkCurve(params: {
       teaPct: (Math.pow(ratio, 365 / flow.days) - 1) * 100,
       temPct: (Math.pow(ratio, DAYS_PER_MONTH / flow.days) - 1) * 100,
       priceUnit: pricePerUsdVN,
+      priceField: q.field,
     });
   }
 

@@ -2,9 +2,9 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import {
-  Activity,
   AlertTriangle,
   ArrowLeftRight,
+  ArrowUpRight,
   Compass,
   DollarSign,
   Landmark,
@@ -42,11 +42,9 @@ import type {
   MarketQuote,
   MonthlyMacroPoint,
   RemDefaults,
-  RofexApiResponse,
   StrategiesAnalytics,
   StrategyFxBasis,
   SwitchSizingMode,
-  SyntheticsRofexOverrides,
   UsdPriceBasis,
 } from "@/types/turbonos";
 import {
@@ -63,7 +61,6 @@ import {
 } from "@/lib/format";
 import { useCaucionTakerMargin } from "./CaucionTakerMargin";
 import { NumericInput } from "./NumericInput";
-import { SyntheticsView } from "./SyntheticsView";
 import { CostProfileSelector } from "./CostProfileSelector";
 import { CanjeArbitragePanel, NetYieldPanel } from "./ExecutionPanels";
 import { LeveragePanel } from "./RiskPanels";
@@ -87,10 +84,8 @@ interface StrategiesViewProps {
   valuations: BondValuation[];
   catalog: BondCatalogItem[];
   quotes: Record<string, MarketQuote>;
-  rofexData: RofexApiResponse;
-  syntheticsOverrides: SyntheticsRofexOverrides;
-  onUpdateSyntheticsOverrides: (next: SyntheticsRofexOverrides) => void;
-  onResetSyntheticsOverrides: () => void;
+  /** Sintéticos está en Futuros: desde acá se llega con un enlace. */
+  onOpenSynthetics: () => void;
   executionCosts: ExecutionCostConfig;
   onChangeExecutionCosts: (next: ExecutionCostConfig) => void;
   liveFx: LiveFxSnapshot;
@@ -104,11 +99,9 @@ interface StrategiesViewProps {
   marketExtra?: MarketExtraApiResponse | null;
   /** Riesgo país publicado o, sin él, la estimación en vivo. */
   embiBps?: number | null;
-  valuationDateISO?: string;
   /** ONs corporativas con TIR (para el ranking de TIR neta). */
   corporateRows?: CorporateBondRow[];
   usdPriceBasis: UsdPriceBasis;
-  defaultExecutionPricingMode?: "executable" | "mid";
   activeSubTab?: StrategyTab;
   onChangeSubTab?: (tab: StrategyTab) => void;
   /** Curvas de mercado, para el roll-down flujo por flujo. */
@@ -134,8 +127,7 @@ export type StrategyTab =
   | "canje"
   | "neta"
   | "caucion"
-  | "curva"
-  | "synthetics";
+  | "curva";
 
 const QUICK_SWITCH_PAIRS: Array<{ sell: string; buy: string; label: string }> = [
   { sell: "AL30", buy: "GD30", label: "AL30→GD30" },
@@ -178,10 +170,7 @@ export function StrategiesView({
   valuations,
   catalog,
   quotes,
-  rofexData,
-  syntheticsOverrides,
-  onUpdateSyntheticsOverrides,
-  onResetSyntheticsOverrides,
+  onOpenSynthetics,
   executionCosts,
   onChangeExecutionCosts,
   liveFx,
@@ -194,10 +183,8 @@ export function StrategiesView({
   onSelectBond,
   marketExtra = null,
   embiBps = null,
-  valuationDateISO = new Date().toISOString().slice(0, 10),
   corporateRows = [],
   usdPriceBasis,
-  defaultExecutionPricingMode = "executable",
   activeSubTab,
   onChangeSubTab,
   curveCalibration,
@@ -339,7 +326,6 @@ export function StrategiesView({
               {(
                 [
                   { id: "relative_value" as const, label: "Valor relativo (Z)", icon: LineChart },
-                  { id: "synthetics" as const, label: "Sintéticos (DL + ROFEX)", icon: Activity },
                   { id: "bei" as const, label: "Inflación (BEI)", icon: Percent },
                   { id: "deval" as const, label: "Deval. Implícita", icon: TrendingUp },
                   { id: "carry" as const, label: "Carry USD", icon: DollarSign },
@@ -361,6 +347,15 @@ export function StrategiesView({
                   {label}
                 </button>
               ))}
+              <button
+                type="button"
+                id="strat-link-synthetics"
+                onClick={onOpenSynthetics}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+              >
+                Sintéticos, en Futuros
+                <ArrowUpRight aria-hidden className="h-3.5 w-3.5" />
+              </button>
             </div>
 
             <span className="hidden h-5 w-px bg-[var(--border-hairline)] xl:inline-block" />
@@ -1594,23 +1589,6 @@ export function StrategiesView({
             </table>
           </div>
         </div>
-      )}
-
-      {/* SINTÉTICOS (DL + ROFEX) */}
-      {subTab === "synthetics" && (
-        <SyntheticsView
-          catalog={catalog}
-          quotes={quotes}
-          rofexData={rofexData}
-          overrides={syntheticsOverrides}
-          valuationDateISO={valuationDateISO}
-          defaultCommissionBps={Math.round(oneWayCostBps(executionCosts))}
-          defaultPriceBasis={defaultExecutionPricingMode}
-          caucionTnaPct={marketExtra?.caucion.d30Tna ?? marketExtra?.caucion.d7Tna ?? null}
-          onUpdateOverrides={onUpdateSyntheticsOverrides}
-          onResetOverrides={onResetSyntheticsOverrides}
-          onOpenBondDetail={onSelectBond}
-        />
       )}
     </section>
   );

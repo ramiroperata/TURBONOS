@@ -43,6 +43,7 @@ interface CommandPaletteProps {
   onSelectBond: (ticker: string) => void;
   onNavigateMonitor: (family: "ALL" | FamilyKey, sovSection?: SovereignSubTab) => void;
   onNavigateStrategy: (subTab: string) => void;
+  onNavigateSynthetics: () => void;
   onNavigateWorkspace: (view: "CALENDAR" | "FUTURES" | "VOLUME" | "PORTFOLIO" | "RESEARCH") => void;
   /** Abre Acciones en una sección o en la ficha de un papel. */
   onNavigateEquity: (place: EquityPlace) => void;
@@ -66,7 +67,6 @@ const MONITOR_ITEMS: Array<{ key: "ALL" | FamilyKey; label: string; desc: string
 
 const STRATEGY_ITEMS: Array<{ key: string; label: string; desc: string }> = [
   { key: "signals", label: "Semáforo de Estrategias", desc: "Panorama de señales activas" },
-  { key: "synthetics", label: "Sintéticos (DL + ROFEX)", desc: "Long DL + Short DLR y viceversa" },
   { key: "bei", label: "Inflación Breakeven (BEI)", desc: "CER vs Tasa Fija" },
   { key: "deval", label: "Devaluación Implícita", desc: "DL vs Tasa Fija" },
   { key: "carry", label: "Carry Trade (USD)", desc: "Dólar de equilibrio" },
@@ -98,6 +98,7 @@ export function CommandPalette({
   onSelectBond,
   onNavigateMonitor,
   onNavigateStrategy,
+  onNavigateSynthetics,
   onNavigateWorkspace,
   onNavigateEquity,
   onNavigateMacro,
@@ -216,6 +217,14 @@ export function CommandPalette({
         onSelect: () => onNavigateWorkspace("FUTURES"),
       },
       {
+        id: "ws-synthetics",
+        group: "Vistas",
+        label: "Sintéticos",
+        subtitle: "Dólar linked o letra con futuro, contra comprar directo",
+        keywords: "sinteticos futuros dolar linked lecap rofex dlr cobertura estrategias arbitraje",
+        onSelect: onNavigateSynthetics,
+      },
+      {
         id: "ws-volume",
         group: "Vistas",
         label: "Volumen Operado",
@@ -269,6 +278,7 @@ export function CommandPalette({
     onSelectBond,
     onNavigateMonitor,
     onNavigateStrategy,
+    onNavigateSynthetics,
     onNavigateWorkspace,
     onNavigateEquity,
     onNavigateMacro,

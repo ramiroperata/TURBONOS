@@ -2,10 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { ContractsTable } from "@/components/futures/ContractsTable";
-import { FUTURES_SECTIONS, readFuturesSection, writeFuturesSection, type FuturesSection } from "@/components/futures/futuresLocation";
+import { FUTURES_SECTIONS, type FuturesSection } from "@/components/futures/futuresLocation";
 import { count, pct, RATE_OPTIONS, rateName } from "@/components/futures/futuresParts";
 import { PassesSection } from "@/components/futures/PassesSection";
 import { PriceSection } from "@/components/futures/PriceSection";
+import { SyntheticsSection, type SyntheticsInputs } from "@/components/futures/SyntheticsSection";
 import { CardNote, EmptyChart, Figures, MacroCard, MAIN_COLOR, REFERENCE_COLOR, Segmented, type Figure } from "@/components/macro/parts";
 import { HowItWorks, pctTick, plainTick, TrendBlock } from "@/components/macro/TrendBlock";
 import { buildFuturesBoard, buildPreviousCurve, type FixedCurve, type RateMetric } from "@/engine/futures/board";
@@ -20,6 +21,8 @@ const SECTIONS = FUTURES_SECTIONS.map(({ id, label }) => ({ value: id, label }))
 const signed = (value: number) => `${value > 0 ? "+" : ""}${count(value)}`;
 
 export function FuturesView({
+  section,
+  onChangeSection,
   data,
   isLoading,
   fixedCurve,
@@ -27,7 +30,10 @@ export function FuturesView({
   bondsDateISO,
   rem,
   marketInflation,
+  synthetics,
 }: {
+  section: FuturesSection;
+  onChangeSection: (section: FuturesSection) => void;
   data: RofexApiResponse;
   /** Todavía no llegó la primera respuesta: `data` es la curva de respaldo. */
   isLoading: boolean;
@@ -38,21 +44,14 @@ export function FuturesView({
   rem: RemDefaults;
   /** Inflación que descuentan los bonos. null si no hay con qué despejarla. */
   marketInflation: ReadonlyArray<{ month: string; inflationMonthlyPct: number }> | null;
+  synthetics: SyntheticsInputs;
 }) {
-  const [section, setSection] = useState<FuturesSection>(() => readFuturesSection(new URLSearchParams(window.location.search)));
   const [metric, setMetric] = useState<RateMetric>("tnaPct");
   const { curve, previous, board } = useMemo(() => {
     const curve = buildFuturesCurve({ futures: data.futures, spot: futuresSpotOf(data).value, priceDateISO: data.futuresDate });
     const previous = buildPreviousCurve(data);
     return { curve, previous, board: curve && buildFuturesBoard({ curve, previous, session: data.session, fixedCurve, settlementISO }) };
   }, [data, fixedCurve, settlementISO]);
-
-  const openSection = (next: FuturesSection) => {
-    setSection(next);
-    const url = new URL(window.location.href);
-    writeFuturesSection(url.searchParams, next);
-    window.history.replaceState(window.history.state, "", url);
-  };
 
   if (isLoading) {
     return <div aria-busy="true" aria-label="Cargando los futuros" className="h-96 motion-safe:animate-pulse rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)]" />;
@@ -97,9 +96,19 @@ export function FuturesView({
 
   return (
     <div className="space-y-4">
-      <Segmented label="Sección de Futuros" options={SECTIONS} value={section} onChange={openSection} />
+      <Segmented label="Sección de Futuros" options={SECTIONS} value={section} onChange={onChangeSection} />
       {section === "pases" ? (
         <PassesSection curve={curve} previous={previous} note={note} issue={issue} metric={metric} onChangeMetric={setMetric} />
+      ) : section === "sinteticos" ? (
+        <SyntheticsSection
+          data={data}
+          settlementISO={settlementISO}
+          bondsDateISO={bondsDateISO}
+          issue={issue}
+          metric={metric}
+          onChangeMetric={setMetric}
+          inputs={synthetics}
+        />
       ) : (
         <>
           <MacroCard

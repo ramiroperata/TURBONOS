@@ -5,6 +5,8 @@ import { buildFuturesBoard, buildPreviousCurve, listConsecutivePasses } from "@/
 import { buildPass, buildPassMatrix } from "@/engine/futures/passes";
 import { comparePrices } from "@/engine/futures/priceReference";
 import { ratesFromRatio } from "@/engine/futures/rateConversion";
+import { buildSyntheticBoard } from "@/engine/futures/syntheticBoard";
+import { readFuturesSection, redirectSynthetics } from "@/components/futures/futuresLocation";
 import { relationAt, relationByDays, relationStats, type ContractSeries } from "@/engine/futures/relations";
 import {
   buildDollarLinkedBenchmarkCurve,
@@ -334,5 +336,97 @@ describe("precio de los futuros contra el REM y la banda", () => {
     expect(jun.band!.projected).toBe(true);
     expect(result.alternative!.ceiling).toBeGreaterThan(jun.band!.ceiling);
     expect(buildFuturesBand({ ...input, market: null })!.alternative).toBeNull(); // ya es la del REM
+  });
+});
+
+describe("sintéticos en Futuros", () => {
+  const bond = (ticker: string, type: "DOLLAR_LINKED" | "FIXED", maturityDate: string, cashflow: object): BondCatalogItem =>
+    ({ ticker, name: ticker, type, currency: "ARS", maturityDate, priceUnit: 100, cashflows: [{ date: maturityDate, ...cashflow }] }) as BondCatalogItem;
+  const catalog = [
+    bond("DL2", "DOLLAR_LINKED", "2027-04-30", { usdAmount: 100 }),
+    bond("DL1", "DOLLAR_LINKED", "2027-02-26", { usdAmount: 100 }),
+    bond("L1", "FIXED", "2027-01-29", { amount: 110 }),
+    bond("L2", "FIXED", "2027-05-31", { amount: 125 }),
+  ];
+  const book = (bid: number, ask: number): MarketQuote => ({ ticker: "", bid, ask, last: (bid + ask) / 2, mid: (bid + ask) / 2 });
+  const quotes: Record<string, MarketQuote> = { DL1: book(1600, 1610), DL2: { ...book(1600, 1610), ask: null }, L1: book(106, 107), L2: book(106, 107) };
+  const months: Array<[string, number]> = [["2027-01-29", 1665], ["2027-02-26", 1696], ["2027-04-30", 1765], ["2027-05-31", 1800]];
+  const curveWith = (spread: number | null) =>
+    buildFuturesCurve({ futures: months.map(([date, price]) => contract(date, price, spread === null ? {} : { bid: price - spread, ask: price + spread })), spot: 1629.2208, priceDateISO: "2026-12-23" });
+  const build = (over: Partial<Parameters<typeof buildSyntheticBoard>[0]> = {}) =>
+    buildSyntheticBoard({
+      mode: "SYNTHETIC_FIXED",
+      catalog,
+      quotes,
+      curve: curveWith(2),
+      spotA3500: 1629.2208,
+      settlementDateISO: "2026-12-28",
+      matchMode: "nearest",
+      priceBasis: "executable",
+      commissionBps: 0,
+      marginPct: 0,
+      collateralTnaPct: 0,
+      ...over,
+    });
+
+  it("operable es comprar al ask y vender al bid: sin ask, el bono queda afuera y se dice", () => {
+    const board = build();
+    expect(board.isExecutable).toBe(true);
+    expect(board.withoutAsk).toEqual(["DL2"]);
+    const [dl1] = board.rows;
+    expect([dl1.row.bondPriceUnit, dl1.row.futurePrice]).toEqual([1610, 1694]);
+    expect(dl1.net!.tnaPct).toBeCloseTo((1694 / 1610 - 1) * (365 / dl1.row.days) * 100, 8);
+    const letters = build({ mode: "SYNTHETIC_DL" });
+    expect(letters.rows.map((r) => [r.row.bondPriceUnit, r.row.futurePrice])).toEqual([[107, 1667], [107, 1802]]); // compra las dos patas
+  });
+
+  it("sin puntas de futuros nada es operable, y el precio es el ajuste", () => {
+    const board = build({ curve: curveWith(null) });
+    expect(board.isExecutable).toBe(false);
+    expect(board.withoutAsk).toEqual([]);
+    expect(board.rows.map((r) => [r.row.bondTicker, r.row.futurePriceField])).toEqual([["DL1", "settlement"], ["DL2", "settlement"]]);
+  });
+
+  it("los costos bajan la neta y no tocan la bruta, y con títulos la garantía no cuesta", () => {
+    const [free] = build().rows;
+    const [fees] = build({ commissionBps: 20 }).rows;
+    const [cash] = build({ marginPct: 9, collateralTnaPct: 25 }).rows;
+    const [bonds] = build({ marginPct: 9 }).rows;
+    expect(free.net!.tnaPct).toBeCloseTo(free.gross!.tnaPct, 8);
+    expect(fees.net!.tnaPct).toBeLessThan(free.net!.tnaPct);
+    expect(cash.net!.tnaPct).toBeLessThan(free.net!.tnaPct);
+    expect(bonds.net!.tnaPct).toBeCloseTo(free.net!.tnaPct, 8);
+    expect(cash.gross!.tnaPct).toBeCloseTo(free.gross!.tnaPct, 8);
+  });
+
+  it("no compara contra un bono a más de 31 días: la diferencia sería del plazo", () => {
+    const only = (maturityDate: string) => build({ priceBasis: "mid", catalog: [catalog[1], bond("L1", "FIXED", maturityDate, { amount: 110 })] }).rows[0];
+    expect(only("2027-01-29")).toMatchObject({ directDaysOff: -28 });
+    expect(only("2027-01-29").direct).not.toBeNull();
+    expect(only("2027-04-30")).toMatchObject({ directDaysOff: 63, direct: null });
+  });
+
+  it("sin arbitraje y sin costos, el sintético rinde lo mismo que la letra directa en las tres tasas", () => {
+    // El linked vale lo que da vender el futuro del día de fijación, descontado a la tasa de la letra que vence con él.
+    const curve = curveWith(null)!;
+    const maturity = "2027-02-26";
+    const letter = bond("L3", "FIXED", maturity, { amount: 120 });
+    const linkedPrice = futureAt(curve, dollarLinkedFixingISO(maturity))!.price * (115 / 120);
+    const flat = (price: number): MarketQuote => ({ ticker: "", bid: price, ask: price, last: price, mid: price });
+    const { rows } = build({ curve, catalog: [catalog[1], letter], quotes: { DL1: flat(linkedPrice), L3: flat(115) }, matchMode: "interpolated", priceBasis: "mid" });
+    expect(rows).toHaveLength(1);
+    for (const metric of ["tnaPct", "teaPct", "temPct"] as const) expect(rows[0].net![metric]).toBeCloseTo(rows[0].direct![metric], 8);
+  });
+});
+
+describe("dirección de Sintéticos", () => {
+  it("los enlaces viejos de Estrategias abren la sección de Futuros, y los demás no se tocan", () => {
+    const old = new URLSearchParams("view=strategies&strat=synthetics");
+    expect(redirectSynthetics(old)).toBe(true);
+    expect(old.toString()).toBe("view=futuros&sec=sinteticos");
+    expect(readFuturesSection(old)).toBe("sinteticos");
+    const other = new URLSearchParams("view=strategies&strat=carry");
+    expect(redirectSynthetics(other)).toBe(false);
+    expect(other.toString()).toBe("view=strategies&strat=carry");
   });
 });
