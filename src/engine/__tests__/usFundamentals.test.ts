@@ -104,4 +104,18 @@ describe("readUsPoint", () => {
     expect(read(concepts, "2025-12-31")).toMatchObject({ preferredDividends: 0, preferredEquity: 0 });
     expect(read({ preferredDividends: { anyOf: ["DividendoPreferidas"] } }).preferredDividends).toBeNull();
   });
+
+  it("un renglón que la empresa dejó de tener vale cero desde esa fecha", () => {
+    const debt = { anyOf: ["BonosLargos"], until: "2026-12-01" };
+    expect(read({ debt }).debt).toBe(500);
+    expect(read({ debt }, "2026-12-31").debt).toBe(0);
+  });
+
+  it("un saldo sale de las presentaciones con el balance de esa fecha, no de un estado de cambios posterior", () => {
+    const own: Record<string, SecFact[]> = {
+      Assets: [fact(null, "2026-09-30", 900 * M, filed)],
+      Patrimonio: [fact(null, "2026-09-30", 400 * M, filed), fact(null, "2026-09-30", 950 * M, "2027-10-30")],
+    };
+    expect(readUsPoint({ equity: { anyOf: ["Patrimonio"] } }, (concept) => own[concept] ?? [], "2026-09-30").equity).toBe(400);
+  });
 });

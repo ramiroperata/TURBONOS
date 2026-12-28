@@ -42,7 +42,7 @@ export interface ComparablesResponse {
 
 /** Un banco no se compara con una industria: cada grupo tiene su tabla y su mediana. */
 export type ComparableGroup = "no_financieras" | "bancos" | "otras";
-const GROUP_OF: Record<EquityModel, ComparableGroup> = { no_financiera: "no_financieras", banco: "bancos", inmobiliaria: "otras", mercado: "otras" };
+const GROUP_OF: Record<EquityModel, ComparableGroup> = { no_financiera: "no_financieras", banco: "bancos", inmobiliaria: "otras", mercado: "otras", aseguradora: "otras" };
 
 export const COMPARABLE_METRICS = [
   "marketCap",

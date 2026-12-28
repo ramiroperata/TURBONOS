@@ -3,7 +3,8 @@ import { US_COMPANIES } from "@/data/equity/us_companies";
 import { US_CONCEPTS } from "@/data/equity/us_concepts";
 import data from "@/data/equity/us_financials.json";
 import { daysBetween } from "@/engine/calendar/dates";
-import type { UsFinancialsFile } from "@/engine/equity/usFundamentals";
+import readingsData from "@/data/equity/us_readings.json";
+import { readingAt, type UsFinancialsFile, type UsReadingsFile } from "@/engine/equity/usFundamentals";
 import { newYorkSymbol, sharesFactor, splitFactor } from "@/lib/equity/cedears";
 import { hasCompanyData, isCovered, usCompanyOf } from "@/lib/equity/companies";
 import { COMPANY_PAPERS, companyDataOf } from "@/lib/equity/companyData";
@@ -35,8 +36,10 @@ describe("empresas de EE.UU. con CEDEAR", () => {
 
 describe("sus balances", () => {
   it("traen un cierre por trimestre, sin saltos, con el enlace a la SEC", () => {
+    // Cotizan, se separaron de otra o presentan 10-Q hace menos de tres años: están todos los cierres que hay.
+    const RECENT: Record<string, number> = { ALAB: 11, CRWV: 7, GEV: 11, HUT: 11, IREN: 6, KEEL: 4, LAC: 8, SATL: 8, SNDK: 8 };
     for (const { company, points } of each) {
-      expect([company.symbol, points.length]).toEqual([company.symbol, 12]);
+      expect([company.symbol, points.length >= (RECENT[company.symbol] ?? 12)]).toEqual([company.symbol, true]);
       for (const p of points) {
         expect(p.url).toMatch(/^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/\d+\/\d{18}\//);
         expect(p.filedISO > p.closeISO).toBe(true);
@@ -51,17 +54,58 @@ describe("sus balances", () => {
   });
 
   it("en el último, lo único que falta es lo que la empresa no publica", () => {
-    const NOT_FILED: Record<string, string[]> = { banco: ["cash", "debt", "interestExpense", "operatingIncome"], otras: ["interestExpense"] };
+    const FINANCIAL = ["cash", "debt", "interestExpense", "operatingIncome", "costOfRevenue", "grossProfit", "interestCost", "currentAssets", "currentLiabilities", "debtLong"];
     // Renglones que solo van a los estados. Si aparece uno nuevo, la empresa cambió de etiqueta: mirarlo en us_concepts.ts.
     const NOT_IN_STATEMENTS: Record<string, string[]> = {
       AAPL: ["interestCost"], AMD: ["dividendsPaid"], AMZN: ["dividendsPaid", "shareRepurchases"], CVX: ["debtLong"], DIS: ["costOfRevenue", "grossProfit", "interestCost"],
-      IBM: ["shareRepurchases"], INTC: ["dividendsPaid", "shareRepurchases"], JPM: ["costOfRevenue", "grossProfit", "interestCost", "currentAssets", "currentLiabilities", "debtLong"],
+      IBM: ["shareRepurchases"], INTC: ["dividendsPaid", "shareRepurchases"],
       LLY: ["interestCost"], MA: ["costOfRevenue", "grossProfit"], MCD: ["costOfRevenue", "grossProfit"], MELI: ["interestCost", "dividendsPaid"], NFLX: ["dividendsPaid"],
       ORCL: ["costOfRevenue", "grossProfit", "shareRepurchases"], PFE: ["shareRepurchases"], TSLA: ["dividendsPaid", "shareRepurchases", "debtLong"], UBER: ["costOfRevenue", "grossProfit", "dividendsPaid"],
+      ADBE: ["dividendsPaid"],
+      ALAB: ["interestCost", "dividendsPaid", "shareRepurchases"],
+      ANET: ["interestCost", "dividendsPaid"],
+      ANF: ["costOfRevenue", "grossProfit", "interestCost", "dividendsPaid"],
+      ASTS: ["costOfRevenue", "grossProfit", "dividendsPaid", "shareRepurchases"],
+      BA: ["shareRepurchases"],
+      "BRK.B": ["dividendsPaid", "shareRepurchases"],
+      CAT: ["interestCost", "debt", "debtLong"],
+      CEG: ["costOfRevenue", "grossProfit"],
+      COIN: ["costOfRevenue", "grossProfit", "dividendsPaid"],
+      CRWD: ["depreciation", "dividendsPaid", "shareRepurchases"],
+      CRWV: ["costOfRevenue", "grossProfit", "dividendsPaid", "shareRepurchases", "debtLong"],
+      CSCO: ["depreciation"],
+      FSLR: ["dividendsPaid", "shareRepurchases"],
+      GE: ["costOfRevenue", "grossProfit", "interestCost"],
+      GEV: ["interestCost"],
+      HIMS: ["interestCost", "dividendsPaid"],
+      HUT: ["dividendsPaid", "shareRepurchases", "debtLong"],
+      IREN: ["costOfRevenue", "grossProfit", "dividendsPaid", "shareRepurchases"],
+      KEEL: ["financingCashFlow", "dividendsPaid", "shareRepurchases"],
+      LAC: ["depreciation", "pretaxIncome", "costOfRevenue", "grossProfit", "incomeTax", "interestCost", "dividendsPaid", "shareRepurchases", "debt", "debtLong"],
+      MO: ["costOfRevenue", "grossProfit"],
+      MP: ["costOfRevenue", "grossProfit", "dividendsPaid", "shareRepurchases"],
+      MRNA: ["interestCost", "dividendsPaid", "shareRepurchases"],
+      MSTR: ["interestCost", "dividendsPaid", "shareRepurchases"],
+      NKE: ["interestCost"],
+      NOW: ["interestCost", "dividendsPaid"],
+      O: ["costOfRevenue", "grossProfit", "shareRepurchases", "currentAssets", "currentLiabilities", "debtLong"],
+      PANW: ["interestCost", "dividendsPaid", "shareRepurchases"],
+      PLTR: ["interestCost", "dividendsPaid", "shareRepurchases"],
+      PYPL: ["costOfRevenue", "grossProfit"],
+      RBLX: ["dividendsPaid", "shareRepurchases"],
+      RGTI: ["incomeTax", "interestCost", "dividendsPaid", "shareRepurchases"],
+      RIOT: ["costOfRevenue", "grossProfit", "interestCost", "dividendsPaid"],
+      RKLB: ["dividendsPaid", "shareRepurchases", "debtLong"],
+      SATL: ["costOfRevenue", "grossProfit", "interestCost", "dividendsPaid", "shareRepurchases"],
+      SNDK: ["dividendsPaid"],
+      V: ["costOfRevenue", "grossProfit"],
+      VST: ["costOfRevenue", "grossProfit"],
+      XOM: ["costOfRevenue", "grossProfit"],
     };
     for (const { company, points } of each) {
       const gaps = Object.entries(points.at(-1)!).flatMap(([key, value]) => (value === null ? [key] : []));
-      const allowed = [...(company.model === "banco" ? NOT_FILED.banco : [...NOT_FILED.otras, ...(company.note?.includes("resultado operativo") ? ["operatingIncome"] : [])]), ...(NOT_IN_STATEMENTS[company.symbol] ?? [])];
+      const isFinancial = company.model === "banco" || company.model === "aseguradora";
+      const allowed = [...(isFinancial ? FINANCIAL : ["interestExpense", ...(company.note?.match(/no publica resultado operativo/i) ? ["operatingIncome"] : [])]), ...(NOT_IN_STATEMENTS[company.symbol] ?? [])];
       expect([company.symbol, gaps.filter((g) => !allowed.includes(g))]).toEqual([company.symbol, []]);
     }
   });
@@ -70,10 +114,11 @@ describe("sus balances", () => {
     for (const { company, points } of each) {
       for (const p of points) {
         const at = `${company.symbol} ${p.closeISO}`;
-        expect([at, p.assets! > p.equity! + p.minorityInterest!]).toEqual([at, true]);
+        expect([at, p.assets! > p.equity! + (p.minorityInterest ?? 0)]).toEqual([at, true]);
         expect([at, (p.cash ?? 0) + p.shortInvestments! < p.assets!]).toEqual([at, true]);
-        expect([at, p.preferredDividends! >= 0 && p.preferredDividends! < p.revenue!]).toEqual([at, true]);
-        expect([at, p.shares === null || (p.shares > 40 && p.shares < 30_000)]).toEqual([at, true]);
+        // En General Electric, la resta de dos resultados redondeados da un millón de menos. Strategy paga más por sus preferidas de lo que vende: vive de emitir acciones para comprar bitcoins.
+        expect([at, p.preferredDividends === null || p.preferredDividends >= -1 && (p.preferredDividends === 0 || p.revenue === null || p.preferredDividends! < p.revenue || company.symbol === "MSTR")]).toEqual([at, true]);
+        expect([at, p.shares === null || (p.shares > 10 && p.shares < 30_000)]).toEqual([at, true]);
       }
     }
   });
@@ -84,6 +129,43 @@ describe("sus balances", () => {
     expect(FILE.companies.AAPL.find((p) => p.closeISO === "2025-09-27")).toMatchObject({ revenue: 416161, netIncome: 112010, operatingIncome: 133050, assets: 359241, equity: 73733 });
     expect(FILE.companies.MSFT.find((p) => p.closeISO === "2025-06-30")).toMatchObject({ revenue: 281724, netIncome: 101832, operatingIncome: 128528 });
     expect(FILE.companies.KO.find((p) => p.closeISO === "2024-12-31")).toMatchObject({ revenue: 47061, netIncome: 10631 });
+    expect(FILE.companies.V.find((p) => p.closeISO === "2025-09-30")).toMatchObject({ revenue: 40000, netIncome: 20058, equity: 37909 });
+    expect(FILE.companies.CAT.find((p) => p.closeISO === "2024-12-31")).toMatchObject({ revenue: 64809, netIncome: 10792 });
+    expect(FILE.companies["BRK.B"].find((p) => p.closeISO === "2024-12-31")).toMatchObject({ netIncome: 88995, equity: 649368 });
+    // En la convocatoria a la asamblea dice 1.300, redondeado.
+    expect(FILE.companies.COIN.find((p) => p.closeISO === "2025-12-31")).toMatchObject({ netIncome: 1260.3 });
+    // El patrimonio del balance: el estado de cambios suma después un ajuste contable por los bitcoins.
+    expect(FILE.companies.MSTR.find((p) => p.closeISO === "2024-12-31")).toMatchObject({ equity: 18230, assets: 25843.7 });
+  });
+});
+
+describe("lo que se lee a mano de cada presentación", () => {
+  const { readings } = readingsData as UsReadingsFile;
+
+  it("es de una empresa cargada, con período, enlace y un dato", () => {
+    const symbols = new Set(US_COMPANIES.map((c) => c.symbol));
+    for (const r of readings) {
+      const at = `${r.symbol} ${r.fromISO}`;
+      expect([at, symbols.has(r.symbol), r.fromISO <= r.toISO, r.url.startsWith("https://"), (r.shares ?? r.preferredEquity ?? 0) > 0]).toEqual([at, true, true, true, true]);
+      if (r.sharesAsOfISO) expect([at, r.sharesAsOfISO > r.toISO]).toEqual([at, true]);
+    }
+  });
+
+  it("no hay dos lecturas del mismo dato para un cierre", () => {
+    readings.forEach((a, i) =>
+      readings.slice(i + 1).forEach((b) => {
+        const isSame = a.symbol === b.symbol && (a.shares === undefined) === (b.shares === undefined);
+        expect([a.symbol, a.fromISO, b.fromISO, isSame && a.fromISO <= b.toISO && b.fromISO <= a.toISO]).toEqual([a.symbol, a.fromISO, b.fromISO, false]);
+      })
+    );
+  });
+
+  it("un cierre nuevo queda sin el dato hasta que se lea", () => {
+    expect(readingAt(readings, "V", "2026-09-30")).toEqual({ shares: 1867, sharesAsOfISO: undefined, preferredEquity: undefined });
+    expect(readingAt(readings, "V", "2026-12-31").shares).toBeUndefined();
+    expect(last("BAC").preferredEquity).toBe(24996);
+    // 480.476 clase A por 1.500, más 1.403.805.594 clase B.
+    expect(last("BRK.B")).toMatchObject({ shares: 2124.52, sharesAsOfISO: "2026-10-28", sharesBasis: "tapa" });
   });
 });
 

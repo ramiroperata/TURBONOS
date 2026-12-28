@@ -44,6 +44,7 @@ const SEGMENTS = [
   { key: "marketCap", label: "Accionistas", color: MAIN_COLOR },
   { key: "netDebt", label: "Deuda neta", color: REFERENCE_COLOR },
   { key: "minorityInterest", label: "Socios de las controladas", color: "var(--ink-muted)" },
+  { key: "preferredEquity", label: "Acciones preferidas", color: "var(--ink-primary)" },
 ] as const;
 
 /** Qué parte del valor es de cada uno. Con más caja que deuda no hay partes que dibujar. */

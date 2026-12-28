@@ -21,7 +21,7 @@ import {
 } from "@/engine/equity/valuationBands";
 import { pickTab, PROFILE_TABS, tabsFor } from "@/components/equity/profileTabs";
 import { stockListing } from "@/lib/equity/catalog";
-import { isCovered } from "@/lib/equity/companies";
+import { isCovered, usCompanyOf } from "@/lib/equity/companies";
 import { COMPANY_PAPERS, companyDataOf } from "@/lib/equity/companyData";
 import { valuationHistoryOf } from "@/lib/equity/valuationHistory";
 import type { DividendNotice } from "@/types/equityData";
@@ -66,6 +66,25 @@ describe("F-13: cada rueda usa solo los balances ya presentados", () => {
         if (i > 0) expect(r.closeISO > own[i - 1].closeISO, `${paper.symbol} ${r.closeISO}`).toBe(true);
       });
     }
+  });
+});
+
+describe("las acciones de cada balance de EE.UU., en acciones de hoy", () => {
+  const sharesAt = (symbol: string, closeISO: string) => valuationHistoryOf({ list: "cedears", symbol })!.reports.find((r) => r.closeISO === closeISO)!.sharesM!;
+
+  it("usa el split cargado aunque la empresa haya emitido en el medio", () => {
+    // De junio a septiembre de 2024 pasó de 17,9 a 197,3 millones: es un 10 a 1 con emisión, no un 11 a 1.
+    expect(sharesAt("MSTR", "2024-06-30")).toBeCloseTo(178.61, 1);
+    expect(sharesAt("PANW", "2024-10-31")).toBeCloseTo(656.2, 0);
+  });
+
+  it("no toma una emisión grande por un split", () => {
+    expect(sharesAt("CRWV", "2025-03-31")).toBeCloseTo(479.977, 2);
+  });
+
+  it("no arranca antes de que la empresa se separe de otra", () => {
+    const first = (symbol: string) => valuationHistoryOf({ list: "cedears", symbol })!.reports[0].closeISO;
+    expect([first("GE"), first("WDC")]).toEqual(["2024-06-30", "2025-03-28"]);
   });
 });
 
@@ -165,7 +184,7 @@ describe("el último punto de la historia es el número de la tarjeta", () => {
     const { base, reports, ipc } = valuationHistoryOf(paper)!;
     const listing = stockListing(symbol);
     const isUs = data.us !== null;
-    const model = isUs ? (data.us!.issuer.isBank ? "banco" : symbol === "MELI" ? "mercado" : "no_financiera") : listing!.model!;
+    const model = isUs ? usCompanyOf(paper.list, symbol)!.model : listing!.model!;
     const structure = isUs
       ? buildUsCapitalStructure(data.us!, { model, priceUsd, splitFactor: 1 })!
       : buildCapitalStructure(data.fundamentals!, { model, nominalValue: listing!.nominalValue! }, { priceArs, priceISO: today, ccl })!;

@@ -140,10 +140,14 @@ type AnyBalance = UsBalance | UsDetailBalance;
 /** Etiquetas del mismo renglón, en orden de preferencia: cada empresa elige la suya y algunas la cambian con los años. */
 type Line = readonly string[];
 
-/** Un renglón del balance. Con `since`, la empresa lo tiene desde esa fecha y antes valía cero. */
+/**
+ * Un renglón del balance. Con `since`, la empresa lo tiene desde esa fecha y antes valía cero. Con `until`, dejó de
+ * tenerlo: desde esa fecha vale cero aunque ya no lo publique.
+ */
 interface LineRule {
   anyOf: Line;
   since?: string;
+  until?: string;
 }
 
 /**
@@ -165,8 +169,8 @@ export interface UsFundamentalPoint extends Record<UsFlow | UsBalance, number | 
   /** Millones de acciones, todas las clases. */
   shares: number | null;
   sharesAsOfISO: string | null;
-  /** El promedio del trimestre va cuando la tapa no trae el total: es de unas semanas antes. */
-  sharesBasis: "tapa" | "promedio" | null;
+  /** El promedio del trimestre va cuando la tapa no trae el total: es de unas semanas antes. `balance`: las del cierre. */
+  sharesBasis: "tapa" | "promedio" | "balance" | null;
   issues?: Partial<Record<UsFlow, FundamentalIssue>>;
   /** El trimestre solo, sin acumular. */
   quarter?: Partial<Record<AnyFlow, number | null>>;
@@ -177,6 +181,37 @@ export interface UsFinancialsFile {
   _metadata: { source: string; url: string; updatedISO: string; units: string };
   /** Por símbolo en EE.UU., del cierre más viejo al más nuevo. */
   companies: Record<string, UsFundamentalPoint[]>;
+}
+
+/**
+ * Lo que la SEC no trae en los datos estructurados porque la empresa lo abre por clase, leído de la presentación. Vale
+ * para los cierres de `fromISO` a `toISO`: un cierre nuevo queda sin el dato hasta que alguien lo lea.
+ */
+export interface UsReading {
+  symbol: string;
+  fromISO: string;
+  toISO: string;
+  /** Millones de acciones, sumadas todas las clases. Sin `sharesAsOfISO`, son las del cierre. */
+  shares?: number;
+  sharesAsOfISO?: string;
+  /** Acciones preferidas, en millones de dólares. */
+  preferredEquity?: number;
+  /** De dónde sale la cuenta, si no es una suma. */
+  note?: string;
+  url: string;
+}
+
+/** `src/data/equity/us_readings.json`. */
+export interface UsReadingsFile {
+  _metadata: { description: string; rules: string[]; asOf: string };
+  readings: UsReading[];
+}
+
+/** Lo leído de un cierre. */
+export function readingAt(readings: readonly UsReading[], symbol: string, closeISO: string): Pick<UsReading, "shares" | "sharesAsOfISO" | "preferredEquity"> {
+  const inside = readings.filter((r) => r.symbol === symbol && r.fromISO <= closeISO && closeISO <= r.toISO);
+  const count = inside.find((r) => r.shares !== undefined);
+  return { shares: count?.shares, sharesAsOfISO: count?.sharesAsOfISO, preferredEquity: inside.find((r) => r.preferredEquity !== undefined)?.preferredEquity };
 }
 
 /** Lo que piden los múltiplos. */
@@ -214,8 +249,8 @@ const toMillions = (value: number) => Math.round(value / 1e5) / 10;
  * Cada etiqueta se mide sola y vale la primera que alcanza. Solo si ninguna cubre los 12 meses se leen juntas:
  * es una empresa que cambió de etiqueta en el medio.
  */
-function measureLine({ anyOf, since }: LineRule, read: ReadConcept, measure: Measure, closeISO: string): TrailingValue | null {
-  if (since !== undefined && closeISO < since) return { value: 0 };
+function measureLine({ anyOf, since, until }: LineRule, read: ReadConcept, measure: Measure, closeISO: string): TrailingValue | null {
+  if ((since !== undefined && closeISO < since) || (until !== undefined && closeISO >= until)) return { value: 0 };
   return anyOf.reduce<TrailingValue | null>((found, concept) => found ?? measure(read(concept), since), null) ?? measure(anyOf.flatMap((c) => read(c)), since);
 }
 
@@ -270,10 +305,13 @@ export function readUsPoint(
       return [key, result && toMillions(result.value)];
     })
   ) as Record<AnyFlow, number | null>;
+  // El estado de cambios en el patrimonio repite saldos viejos, a veces con un ajuste posterior que el balance no tiene:
+  // un saldo sale solo de las presentaciones que traen el balance de esa fecha.
+  const withSheet = new Set(read("Assets").filter((f) => f.start === null && f.end === closeISO).map((f) => f.accession));
   const balances = Object.fromEntries(
     [...US_BALANCES, ...US_DETAIL_BALANCES].map((key) => {
       const measure: Measure = (facts) => {
-        const value = balanceAt(facts, closeISO);
+        const value = balanceAt(withSheet.size > 0 ? facts.filter((f) => withSheet.has(f.accession)) : facts, closeISO);
         return value === null ? null : { value };
       };
       const result = applyRule(concepts[key], read, measure, closeISO);

@@ -100,6 +100,9 @@ export function CompanySummary({ view, points }: { view: CompanyView; points: re
       ? { label: "ROA", ...against(accounts && roaOf(accounts), before && roaOf(before), pct) }
       : { label: "Mora del banco", ...against(data?.bank?.latest.irregularPct, data?.bank?.yearBefore?.irregularPct, pct) };
     shown = [pb, pe, roe, last];
+  } else if (model === "aseguradora") {
+    const equity = accounts && fundamentalYearBefore(accounts)?.equityOwners;
+    shown = [pb, pe, roe, { label: "Patrimonio", ...against(accounts?.latest?.equityOwners, equity, (v) => moneyText(v, structure?.base ?? "USD")) }];
   } else if (model === "mercado") {
     shown = [pe, pb, roe, { label: "Margen operativo", ...against(marginPct(accounts?.latest ?? null, "operatingResult"), marginPct(accounts && fundamentalYearBefore(accounts), "operatingResult"), pct) }];
   } else if (model === "inmobiliaria") {

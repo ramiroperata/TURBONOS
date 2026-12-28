@@ -42,7 +42,7 @@ const ratio = (a: number | null | undefined, b: number | null | undefined, scale
 /** null en bancos y en empresas de mercado o seguros: su balance no tiene deuda, costo de ventas ni liquidez en este sentido. */
 export function buildPiotroski(data: CompanyAccounts, model: EquityModel, shares: readonly ShareCount[]): PiotroskiCheck[] | null {
   const { latest, issuer } = data;
-  if (!latest || issuer.isBank || model === "banco" || model === "mercado") return null;
+  if (!latest || issuer.isBank || model === "banco" || model === "mercado" || model === "aseguradora") return null;
   const before = fundamentalYearBefore(data);
   const start = before && fundamentalYearBefore({ ...data, latest: before });
   const noBefore = data.points.some((p) => p.base !== latest.base) ? BASE_CHANGED : NO_YEAR;

@@ -10,6 +10,7 @@ const FIRST: Record<EquityModel, readonly string[]> = {
   no_financiera: ["revenue", "ebitda", "operatingResult", "netDebt", "netIncomeOwners", "roe"],
   inmobiliaria: ["revenue", "netIncomeOwners", "netDebt", "roe"],
   mercado: ["revenue", "operatingResult", "netIncomeOwners", "roe"],
+  aseguradora: ["revenue", "netIncomeOwners", "equityOwners", "roe"],
   banco: ["netIncomeOwners", "roe", "equityOwners", "roa"],
 };
 export const MAX_CHANGES = 3;

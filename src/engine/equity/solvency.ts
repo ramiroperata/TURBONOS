@@ -46,7 +46,7 @@ export function solvencyAt(point: AccountPoint): Solvency {
  * mercado, que tiene en su balance la plata de los clientes.
  */
 export const buildSolvency = ({ issuer, latest }: CompanyAccounts, model: EquityModel): Solvency | null =>
-  issuer.isBank || model === "banco" || model === "mercado" || !latest ? null : solvencyAt(latest);
+  issuer.isBank || model === "banco" || model === "mercado" || model === "aseguradora" || !latest ? null : solvencyAt(latest);
 
 export interface SolvencyRow {
   key: Exclude<keyof Solvency, "closeISO">;

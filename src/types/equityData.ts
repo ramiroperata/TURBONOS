@@ -11,9 +11,10 @@ export interface DataSource {
 
 /**
  * Qué vara corresponde: a un banco no se le mide EV/EBITDA, en una inmobiliaria el resultado incluye revalúos y la
- * caja de un mercado incluye fondos de sus participantes.
+ * caja de un mercado incluye fondos de sus participantes. Las inversiones de una aseguradora respaldan los siniestros que
+ * tiene que pagar: no son caja que baje su deuda.
  */
-export type EquityModel = "no_financiera" | "banco" | "inmobiliaria" | "mercado";
+export type EquityModel = "no_financiera" | "banco" | "inmobiliaria" | "mercado" | "aseguradora";
 
 export interface AdrLink {
   /** Especie en Nueva York: YPF para YPFD. */
