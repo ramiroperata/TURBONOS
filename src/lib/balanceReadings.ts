@@ -9,7 +9,16 @@ import type { DraftFiling } from "./cnvFilings";
 
 const CREDIT_FIELDS = ["debtShort", "debtLong", "investments", "ebitda"] as const;
 type CreditField = (typeof CREDIT_FIELDS)[number];
-type EquityField = "capital" | "netIncomeOwners" | "minorityInterest" | "investingCashFlow" | "financingCashFlow" | "associates";
+type EquityField =
+  | "capital"
+  | "netIncomeOwners"
+  | "minorityInterest"
+  | "operatingCashFlow"
+  | "investingCashFlow"
+  | "financingCashFlow"
+  | "associates"
+  | "capex"
+  | "interestInFinancing";
 
 export interface BalanceCorrection {
   issuer: string;

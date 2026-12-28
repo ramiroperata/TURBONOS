@@ -40,6 +40,10 @@ export interface EquityFiling {
   operatingCashFlow: number | null;
   investingCashFlow: number | null;
   financingCashFlow: number | null;
+  /** Lo pagado por bienes de uso e intangibles, sin compras de empresas. Positivo. No está en la planilla: se lee del balance. */
+  capex?: number | null;
+  /** Intereses pagados que la empresa informa entre los flujos de financiación: el flujo operativo no los resta. Cero si ya los resta. */
+  interestInFinancing?: number | null;
   /**
    * Lo que valen en libros sus participaciones en empresas que no controla. Solo está cargado donde pesa y el EBITDA
    * no incluye lo que ganan esas empresas.
@@ -63,6 +67,15 @@ export interface AccountDetail {
   currentLiabilities: number | null;
   debtShort: number | null;
   debtLong: number | null;
+  /** Lo pagado por bienes de uso e intangibles, sin compras de empresas. Positivo. */
+  capex?: number | null;
+  /** Intereses pagados que el flujo operativo no resta, porque van en financiación. */
+  interestInFinancing?: number | null;
+  /** Resultado antes de impuestos e impuesto a las ganancias (positivo: es un costo). */
+  pretaxResult?: number | null;
+  incomeTax?: number | null;
+  /** Solo en empresas del exterior. */
+  stockCompensation?: number | null;
   /** Solo en empresas de EE.UU. */
   dividendsPaid?: number | null;
   shareRepurchases?: number | null;
@@ -122,7 +135,10 @@ export interface FundamentalPoint extends AccountPoint {
 
 /** Los balances de una empresa: lo que necesitan las cuentas y las pantallas, sin importar quién los publica. */
 export interface CompanyAccounts {
-  issuer: Pick<CreditIssuer, "name" | "isBank" | "isEbitdaRead">;
+  issuer: Pick<CreditIssuer, "name" | "isBank" | "isEbitdaRead"> & {
+    /** Por qué el flujo libre no dice nada de esta empresa. */
+    noFreeCashFlow?: string;
+  };
   /** Mes del IPC al que está llevado todo lo que va en pesos (YYYY-MM). Vacío si todo está en dólares. */
   ipcMonth: string;
   /** Del más viejo al más nuevo. */
@@ -137,6 +153,7 @@ export interface Fundamentals extends CompanyAccounts {
 }
 
 const EXTRA_FLOWS = ["netIncome", "netIncomeOwners", "operatingCashFlow"] as const;
+const READ_FLOWS = ["capex", "interestInFinancing"] as const;
 const CREDIT_FLOWS = ["revenue", "operatingResult", "ebitda"] as const;
 
 type CompanyFiling = IssuerFiling & Partial<EquityFiling>;
@@ -197,7 +214,7 @@ export function buildFundamentals(
     if (!Number.isFinite(toBase)) return [];
     const scaled = (usd: number | null) => (usd === null ? null : usd * toBase);
     const atClose = (pesos: number | null | undefined) => scaled(pesos == null ? null : pesos / filing.fxClose);
-    const flow = (key: (typeof EXTRA_FLOWS)[number]) =>
+    const flow = (key: (typeof EXTRA_FLOWS)[number] | (typeof READ_FLOWS)[number]) =>
       scaled(trailingTwelveMonths((f: CompanyFiling) => f[key] ?? null, filing, byClose, issuer, ipc));
     const lineFlow = (read: (lines: StatementLines, filing: CompanyFiling) => number | undefined) =>
       scaled(trailingTwelveMonths((f: CompanyFiling) => (f.lines && read(f.lines, f)) ?? null, filing, byClose, issuer, ipc));
@@ -210,6 +227,12 @@ export function buildFundamentals(
       currentLiabilities: atClose(lines?.currentLiabilities),
       debtShort: issuer.isBank ? null : atClose(filing.debtShort),
       debtLong: issuer.isBank ? null : atClose(filing.debtLong),
+      ...(!issuer.isBank && {
+        ...Object.fromEntries(READ_FLOWS.map((key) => [key, flow(key)])),
+        pretaxResult: lineFlow((l) => l.pretaxResult),
+        // En la planilla el impuesto es un renglón del resultado: negativo si se paga.
+        incomeTax: lineFlow((l) => (l.incomeTax === undefined ? undefined : -l.incomeTax)),
+      }),
       ...(issuer.isBank && {
         bank: {
           netInterest: lineFlow((l, f) => (l.interestExpense === undefined || f.revenue === null ? undefined : f.revenue + l.interestExpense)),

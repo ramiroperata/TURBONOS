@@ -5,9 +5,10 @@
       "Vale para los cierres de fromISO a toISO. Con cada balance nuevo se suma el renglón y se corre npm run us:update.",
       "shares, en millones, suma todas las clases, llevadas a la que cotiza. sharesAsOfISO es la fecha de la tapa; sin ella, son las del cierre.",
       "preferredEquity, en millones de dólares: lo que cobran las preferidas antes que la acción.",
+      "capex, en millones de dólares y de los últimos 12 meses: lo pagado por bienes de uso, en las que lo publican con una etiqueta propia.",
       "Nunca se estima: sin lectura, queda el promedio del trimestre o el dato en blanco."
     ],
-    "asOf": "2026-12-27"
+    "asOf": "2026-12-28"
   },
   "readings": [
     {"symbol": "ASTS", "fromISO": "2025-12-31", "toISO": "2025-12-31", "shares": 292.637, "sharesAsOfISO": "2026-02-26", "url": "https://www.sec.gov/Archives/edgar/data/1780312/000178031226000006/R1.htm"},
@@ -56,6 +57,13 @@
     {"symbol": "V", "fromISO": "2026-03-31", "toISO": "2026-03-31", "shares": 1894, "note": "Total convertido a acciones clase A: suma las clases B y C y las preferidas.", "url": "https://www.sec.gov/Archives/edgar/data/1403161/000140316126000079/R20.htm"},
     {"symbol": "V", "fromISO": "2026-06-30", "toISO": "2026-06-30", "shares": 1880, "note": "Total convertido a acciones clase A: suma las clases B y C y las preferidas.", "url": "https://www.sec.gov/Archives/edgar/data/1403161/000140316126000104/R20.htm"},
     {"symbol": "V", "fromISO": "2026-09-30", "toISO": "2026-09-30", "shares": 1867, "note": "Total convertido a acciones clase A: suma las clases B y C y las preferidas.", "url": "https://www.sec.gov/Archives/edgar/data/1403161/000140316126000134/R89.htm"},
-    {"symbol": "WFC", "fromISO": "2023-06-30", "toISO": "2023-06-30", "shares": 3658.783, "sharesAsOfISO": "2023-07-21", "url": "https://www.sec.gov/Archives/edgar/data/72971/000007297123000142/"}
+    {"symbol": "WFC", "fromISO": "2023-06-30", "toISO": "2023-06-30", "shares": 3658.783, "sharesAsOfISO": "2023-07-21", "url": "https://www.sec.gov/Archives/edgar/data/72971/000007297123000142/"},
+    {"symbol": "COP", "fromISO": "2025-12-31", "toISO": "2025-12-31", "capex": 12553, "note": "Incluye aportes a empresas en las que participa.", "url": "https://www.sec.gov/Archives/edgar/data/1163165/000116316526000009/R7.htm"},
+    {"symbol": "COP", "fromISO": "2026-09-30", "toISO": "2026-09-30", "capex": 12128, "note": "Ejercicio 2025 (US$12.553) más enero a septiembre de 2026 (US$9.105) menos los mismos meses de 2025 (US$9.530), en millones. Incluye aportes a empresas en las que participa.", "url": "https://www.sec.gov/Archives/edgar/data/1163165/000116316526000045/cop-20260930.htm"},
+    {"symbol": "FCX", "fromISO": "2026-09-30", "toISO": "2026-09-30", "capex": 4241, "note": "Ejercicio 2025 (US$4.494) más enero a septiembre de 2026 (US$3.236) menos los mismos meses de 2025 (US$3.489), en millones. El balance trimestral la abre por mina.", "url": "https://www.sec.gov/Archives/edgar/data/831259/000083125926000051/fcx-20260930.htm"},
+    {"symbol": "NEE", "fromISO": "2025-12-31", "toISO": "2025-12-31", "capex": 24606, "note": "Suma FPL, la generación de NEER, el combustible nuclear y otras.", "url": "https://www.sec.gov/Archives/edgar/data/753308/000075330826000015/R8.htm"},
+    {"symbol": "NEE", "fromISO": "2026-09-30", "toISO": "2026-09-30", "capex": 32832, "note": "Ejercicio 2025 (US$24.606) más enero a septiembre de 2026 (US$27.554) menos los mismos meses de 2025 (US$19.328), en millones. Suma FPL, la generación de NEER, el combustible nuclear y otras.", "url": "https://www.sec.gov/Archives/edgar/data/753308/000075330826000081/nee-20260930.htm"},
+    {"symbol": "PSX", "fromISO": "2025-12-31", "toISO": "2025-12-31", "capex": 2233, "note": "Incluye aportes a empresas en las que participa.", "url": "https://www.sec.gov/Archives/edgar/data/1534701/000153470126000006/R7.htm"},
+    {"symbol": "PSX", "fromISO": "2026-09-30", "toISO": "2026-09-30", "capex": 2670, "note": "Ejercicio 2025 (US$2.233) más enero a septiembre de 2026 (US$1.988) menos los mismos meses de 2025 (US$1.551), en millones. Incluye aportes a empresas en las que participa.", "url": "https://www.sec.gov/Archives/edgar/data/1534701/000153470126000037/psx-20260930.htm"}
   ]
 }

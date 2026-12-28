@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { US_COMPANIES, type UsCompany } from "@/data/equity/us_companies";
-import { US_CONCEPTS, US_DEFAULT_CONCEPTS } from "@/data/equity/us_concepts";
+import { usConceptsOf } from "@/data/equity/us_concepts";
 import { isShareCount, readingAt, readUsPoint, US_HISTORY_KEYS, type SecFact, type UsFinancialsFile, type UsFundamentalPoint, type UsHistoryFile, type UsHistoryKey, type UsHistoryPoint, type UsReadingsFile } from "@/engine/equity/usFundamentals";
 import { companyFactsUrl, filingUrl, joinCompanyFacts, parseCompanyFacts, parseDocuments, periodicFilings, submissionsUrl, type CompanyFacts, type SecFiling } from "@/lib/equity/secFacts";
 import { DATA_DIR, flagString, hasFlag, parseArgs, readJsonFile, todayBuenosAires, writeTextFile } from "./cliUtils";
@@ -81,7 +81,7 @@ async function readIssuer(issuer: UsCompany, cache: string | undefined): Promise
   }
   const facts = joinCompanyFacts(parts);
   const points: UsFundamentalPoint[] = [];
-  const concepts = { ...US_DEFAULT_CONCEPTS, ...US_CONCEPTS[issuer.symbol] };
+  const concepts = usConceptsOf(issuer.symbol);
   /** Las preferidas que se leyeron a mano, si los datos no las traen. */
   const withReading = <T extends Pick<UsFundamentalPoint, "preferredEquity">>(values: T, closeISO: string): T => ({
     ...values,
@@ -100,7 +100,8 @@ async function readIssuer(issuer: UsCompany, cache: string | undefined): Promise
     });
   for (const filing of filings.slice(-QUARTERS)) {
     const { accession, closeISO, form, filedISO } = filing;
-    const values = withReading(readUsPoint(concepts, facts.read, closeISO), closeISO);
+    const read = withReading(readUsPoint(concepts, facts.read, closeISO), closeISO);
+    const values = { ...read, capex: read.capex ?? readingAt(READINGS, issuer.symbol, closeISO).capex ?? null };
     points.push({ closeISO, form, filedISO, url: filingUrl(issuer.cik, accession, documents.get(accession)), ...values, ...readShares(issuer, facts, filing) });
   }
   if (points.length === 0) throw new Error("ningún cierre con datos");
@@ -126,7 +127,7 @@ async function main() {
       histories[issuer.symbol] = history;
       companies[issuer.symbol] = points;
       const last = points.at(-1)!;
-      const rules = { ...US_DEFAULT_CONCEPTS, ...US_CONCEPTS[issuer.symbol] };
+      const rules = usConceptsOf(issuer.symbol);
       const gaps = Object.entries(last).flatMap(([key, value]) => (value === null && key in rules ? [key] : []));
       console.log(`${issuer.symbol}: ${points.length} cierres, hasta ${last.closeISO}${gaps.length ? ` · sin ${gaps.join(", ")}` : ""}`);
     } catch (error) {

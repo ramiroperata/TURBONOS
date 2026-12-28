@@ -17,7 +17,7 @@ const DAY_MS = 86_400_000;
 export const YAHOO_CONCEPTS = [
   "OperatingRevenue", "CostOfRevenue", "GrossProfit", "OperatingIncome", "TotalOperatingIncomeAsReported", "PretaxIncome", "TaxProvision",
   "NetIncome", "NetIncomeCommonStockholders", "NetIncomeIncludingNoncontrollingInterests", "ReconciledDepreciation",
-  "OperatingCashFlow", "InvestingCashFlow", "FinancingCashFlow",
+  "OperatingCashFlow", "InvestingCashFlow", "FinancingCashFlow", "CapitalExpenditure", "PurchaseOfPPE", "InterestPaidCFF", "InterestPaidCFO", "StockBasedCompensation",
   "TotalAssets", "StockholdersEquity", "MinorityInterest", "TotalDebt", "CapitalLeaseObligations", "LongTermDebt",
   "CashAndCashEquivalents", "OtherShortTermInvestments", "CurrentAssets", "CurrentLiabilities", "OrdinarySharesNumber",
 ] as const;

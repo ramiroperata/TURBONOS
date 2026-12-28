@@ -55,6 +55,12 @@ function accountPoint(p: UsFundamentalPoint): AccountPoint {
       currentLiabilities: p.currentLiabilities ?? null,
       debtShort: less(p.debt, p.debtLong ?? null),
       debtLong: p.debtLong ?? null,
+      capex: p.capex ?? null,
+      // Con normas de EE.UU. los intereses pagados van siempre en el flujo operativo: el renglón está solo en las de otros países.
+      interestInFinancing: p.interestInFinancing === undefined ? 0 : p.interestInFinancing,
+      stockCompensation: p.stockCompensation ?? null,
+      pretaxResult: p.pretaxIncome,
+      incomeTax: p.incomeTax ?? null,
       dividendsPaid: p.dividendsPaid ?? null,
       shareRepurchases: p.shareRepurchases ?? null,
     },
@@ -93,7 +99,7 @@ export function buildUsAccounts(company: UsCompany, { companies }: Pick<UsFinanc
   const sameQuarter = filed.at(-4);
   const isYearRound = sameQuarter !== undefined && Date.parse(last.closeISO) - Date.parse(sameQuarter.closeISO) < 300 * 86_400_000;
   return {
-    issuer: { name: company.name, isBank: company.model === "banco" },
+    issuer: { name: company.name, isBank: company.model === "banco", ...(company.noFreeCashFlow && { noFreeCashFlow: company.noFreeCashFlow }) },
     ipcMonth: "",
     points,
     latest: points.at(-1)!,

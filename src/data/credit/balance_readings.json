@@ -7,7 +7,7 @@
       "everyClose: la empresa lo informa siempre así, y hay que leerlo en cada balance nuevo. Si falta, balanceReadings.test.ts no pasa."
     ],
     "source": "CNV, estados contables presentados por cada emisora",
-    "asOf": "2026-12-27"
+    "asOf": "2026-12-28"
   },
   "corrections": [
     {
@@ -562,6 +562,502 @@
       "reason": "La planilla no las separa. Es sobre todo CGC, con su llave de negocio; más Etesio Real Estate y Terminal Bahía Blanca. El EBITDA no las incluye.",
       "values": {
         "2026-09-30": {"reported": null, "value": 223192.3, "page": 27}
+      }
+    },
+    {
+      "issuer": "YPF",
+      "field": "operatingCashFlow",
+      "everyClose": true,
+      "reason": "La planilla suma el efecto del tipo de cambio sobre la caja, que no es de la operación.",
+      "values": {
+        "2023-09-30": {"reported": 1130867, "value": 1058696, "page": 9},
+        "2023-12-31": {"reported": 2258144, "value": 1774199, "page": 10},
+        "2024-03-31": {"reported": 1129225, "value": 1077950, "page": 9},
+        "2024-06-30": {"reported": 2448885, "value": 2345904, "page": 12},
+        "2024-09-30": {"reported": 4062189, "value": 3913669, "page": 12},
+        "2024-12-31": {"reported": 5768608, "value": 5599148, "page": 20},
+        "2025-03-31": {"reported": 955115, "value": 896417, "page": 12},
+        "2025-06-30": {"reported": 2291433, "value": 2132613, "page": 12},
+        "2025-09-30": {"reported": 4025492, "value": 3805532, "page": 12},
+        "2025-12-31": {"reported": 6733735, "value": 6481040, "page": 17},
+        "2026-03-31": {"reported": 2582881, "value": 2624364, "page": 12},
+        "2026-06-30": {"reported": 6647611, "value": 6629799, "page": 12},
+        "2026-09-30": {"reported": 10208649, "value": 10307570, "page": 13}
+      }
+    },
+    {
+      "issuer": "Mirgor",
+      "field": "operatingCashFlow",
+      "everyClose": false,
+      "reason": "La planilla le resta el resultado por inflación de la caja, que no es de la operación.",
+      "values": {
+        "2023-09-30": {"reported": 6643.3, "value": 22791.3, "page": 19},
+        "2023-12-31": {"reported": 111040.7, "value": 145170.3, "page": 10},
+        "2024-03-31": {"reported": -136683, "value": -72687, "page": 20},
+        "2024-09-30": {"reported": -435942, "value": -344162, "page": 15},
+        "2024-12-31": {"reported": -493654, "value": -392426, "page": 43},
+        "2025-03-31": {"reported": -3982, "value": 87, "page": 19},
+        "2025-06-30": {"reported": -15095, "value": -9997, "page": 19},
+        "2025-09-30": {"reported": -23753, "value": -19860, "page": 19},
+        "2025-12-31": {"reported": -78718, "value": -73543, "page": 47},
+        "2026-03-31": {"reported": 24944, "value": 30119, "page": 19}
+      }
+    },
+    {
+      "issuer": "Ecogas",
+      "field": "operatingCashFlow",
+      "everyClose": false,
+      "reason": "La planilla no coincide con el estado de flujo del balance.",
+      "values": {
+        "2024-12-31": {"reported": 105286.8, "value": 86728, "page": 5}
+      }
+    },
+    {
+      "issuer": "Ecogas",
+      "field": "investingCashFlow",
+      "everyClose": false,
+      "reason": "La planilla no coincide con el estado de flujo del balance.",
+      "values": {
+        "2024-12-31": {"reported": -52856.9, "value": -34298, "page": 5}
+      }
+    },
+    {
+      "issuer": "Aluar",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas. La empresa la informa neta de lo que cobra por ventas.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 40051.3, "page": 8},
+        "2025-06-30": {"reported": null, "value": 348950.7, "page": 7},
+        "2025-09-30": {"reported": null, "value": 73653.8, "page": 7},
+        "2026-06-30": {"reported": null, "value": 278373.6, "page": 7},
+        "2026-09-30": {"reported": null, "value": 54638, "page": 7}
+      }
+    },
+    {
+      "issuer": "Central Puerto",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas. Incluye los repuestos que compra para sus centrales.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 76960.6, "page": 9},
+        "2024-12-31": {"reported": null, "value": 142503.2, "page": 9},
+        "2025-09-30": {"reported": null, "value": 184779.4, "page": 9},
+        "2025-12-31": {"reported": null, "value": 295409.3, "page": 9},
+        "2026-09-30": {"reported": null, "value": 162786.1, "page": 9}
+      }
+    },
+    {
+      "issuer": "Sociedad Comercial del Plata",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas. La empresa la informa neta de lo que cobra por ventas.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 6368.9, "page": 9},
+        "2024-12-31": {"reported": null, "value": 7488.7, "page": 9},
+        "2025-09-30": {"reported": null, "value": 8006.7, "page": 9},
+        "2025-12-31": {"reported": null, "value": 10927.8, "page": 9},
+        "2026-09-30": {"reported": null, "value": 5086.9, "page": 10}
+      }
+    },
+    {
+      "issuer": "Cresud",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas. Suma lo invertido en propiedades de inversión.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 25924, "page": 9},
+        "2025-06-30": {"reported": null, "value": 87784, "page": 10},
+        "2025-09-30": {"reported": null, "value": 30510, "page": 9},
+        "2026-06-30": {"reported": null, "value": 141934, "page": 10},
+        "2026-09-30": {"reported": null, "value": 35984, "page": 9}
+      }
+    },
+    {
+      "issuer": "IRSA",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas. Suma lo invertido en propiedades de inversión.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 16079, "page": 9},
+        "2025-06-30": {"reported": null, "value": 49068, "page": 10},
+        "2025-09-30": {"reported": null, "value": 19274, "page": 9},
+        "2026-06-30": {"reported": null, "value": 94428, "page": 10},
+        "2026-09-30": {"reported": null, "value": 28053, "page": 9}
+      }
+    },
+    {
+      "issuer": "Ecogas",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 9040.8, "page": 5},
+        "2024-12-31": {"reported": null, "value": 17431.2, "page": 5},
+        "2025-09-30": {"reported": null, "value": 12841.5, "page": 5},
+        "2025-12-31": {"reported": null, "value": 34253.1, "page": 6},
+        "2026-09-30": {"reported": null, "value": 35899.7, "page": 6}
+      }
+    },
+    {
+      "issuer": "Edenor",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 292817, "page": 10},
+        "2024-12-31": {"reported": null, "value": 359966, "page": 10},
+        "2025-09-30": {"reported": null, "value": 250194, "page": 10},
+        "2025-12-31": {"reported": null, "value": 368467, "page": 10},
+        "2026-09-30": {"reported": null, "value": 242229, "page": 10}
+      }
+    },
+    {
+      "issuer": "Loma Negra",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 48193.1, "page": 9},
+        "2024-12-31": {"reported": null, "value": 73734.3, "page": 9},
+        "2025-09-30": {"reported": null, "value": 47032.8, "page": 9},
+        "2025-12-31": {"reported": null, "value": 69295.7, "page": 9},
+        "2026-09-30": {"reported": null, "value": 41931.9, "page": 9}
+      }
+    },
+    {
+      "issuer": "Metrogas",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 21135, "page": 8},
+        "2024-12-31": {"reported": null, "value": 37621, "page": 8},
+        "2025-09-30": {"reported": null, "value": 32971, "page": 8},
+        "2025-12-31": {"reported": null, "value": 52790, "page": 9},
+        "2026-09-30": {"reported": null, "value": 48986, "page": 8}
+      }
+    },
+    {
+      "issuer": "Mirgor",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas.",
+      "values": {
+        "2023-09-30": {"reported": null, "value": 37029.9, "page": 19},
+        "2024-03-31": {"reported": null, "value": 8087, "page": 20},
+        "2024-06-30": {"reported": null, "value": 26764, "page": 19},
+        "2024-09-30": {"reported": null, "value": 34703, "page": 15},
+        "2024-12-31": {"reported": null, "value": 53663, "page": 43},
+        "2025-03-31": {"reported": null, "value": 20177, "page": 19},
+        "2025-06-30": {"reported": null, "value": 42014, "page": 19},
+        "2025-09-30": {"reported": null, "value": 80779, "page": 19},
+        "2025-12-31": {"reported": null, "value": 121210, "page": 47},
+        "2026-03-31": {"reported": null, "value": 33533, "page": 19},
+        "2026-06-30": {"reported": null, "value": 70445, "page": 19},
+        "2026-09-30": {"reported": null, "value": 152393, "page": 19}
+      }
+    },
+    {
+      "issuer": "Pampa Energía",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 299585, "page": 13},
+        "2024-12-31": {"reported": null, "value": 394783, "page": 115},
+        "2025-09-30": {"reported": null, "value": 858567, "page": 13},
+        "2025-12-31": {"reported": null, "value": 1205311, "page": 106},
+        "2026-09-30": {"reported": null, "value": 1519436, "page": 13}
+      }
+    },
+    {
+      "issuer": "Telecom Argentina",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 235797, "page": 9},
+        "2024-12-31": {"reported": null, "value": 394208, "page": 9},
+        "2025-09-30": {"reported": null, "value": 775954, "page": 9},
+        "2025-12-31": {"reported": null, "value": 1490635, "page": 11},
+        "2026-09-30": {"reported": null, "value": 1471236, "page": 10}
+      }
+    },
+    {
+      "issuer": "Transportadora de Gas del Norte",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 33860.8, "page": 8},
+        "2024-12-31": {"reported": null, "value": 52878.1, "page": 44},
+        "2025-09-30": {"reported": null, "value": 59773.5, "page": 8},
+        "2025-12-31": {"reported": null, "value": 91087.1, "page": 40},
+        "2026-09-30": {"reported": null, "value": 81172.4, "page": 8}
+      }
+    },
+    {
+      "issuer": "Transportadora de Gas del Sur",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 189239.8, "page": 17},
+        "2024-12-31": {"reported": null, "value": 289810.8, "page": 96},
+        "2025-09-30": {"reported": null, "value": 208140.8, "page": 16},
+        "2025-12-31": {"reported": null, "value": 320463, "page": 90},
+        "2026-09-30": {"reported": null, "value": 862969.6, "page": 17}
+      }
+    },
+    {
+      "issuer": "Transener",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 26107.8, "page": 15},
+        "2024-12-31": {"reported": null, "value": 47901.6, "page": 16},
+        "2025-09-30": {"reported": null, "value": 52198.4, "page": 15},
+        "2025-12-31": {"reported": null, "value": 117611.3, "page": 15},
+        "2026-09-30": {"reported": null, "value": 82864, "page": 14}
+      }
+    },
+    {
+      "issuer": "Ternium Argentina",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 246515, "page": 6},
+        "2024-12-31": {"reported": null, "value": 309099, "page": 6},
+        "2025-09-30": {"reported": null, "value": 112244, "page": 6},
+        "2025-12-31": {"reported": null, "value": 157214, "page": 6},
+        "2026-09-30": {"reported": null, "value": 110750, "page": 6}
+      }
+    },
+    {
+      "issuer": "YPF",
+      "field": "capex",
+      "everyClose": true,
+      "reason": "La planilla no trae la inversión. Es lo pagado por bienes de uso e intangibles, sin compras de empresas.",
+      "values": {
+        "2023-09-30": {"reported": null, "value": 1017251, "page": 9},
+        "2023-12-31": {"reported": null, "value": 1590926, "page": 10},
+        "2024-03-31": {"reported": null, "value": 1144236, "page": 9},
+        "2024-06-30": {"reported": null, "value": 2364390, "page": 12},
+        "2024-09-30": {"reported": null, "value": 3747844, "page": 12},
+        "2024-12-31": {"reported": null, "value": 5138965, "page": 20},
+        "2025-03-31": {"reported": null, "value": 1279802, "page": 12},
+        "2025-06-30": {"reported": null, "value": 2770358, "page": 12},
+        "2025-09-30": {"reported": null, "value": 4290491, "page": 12},
+        "2025-12-31": {"reported": null, "value": 6391575, "page": 17},
+        "2026-03-31": {"reported": null, "value": 1530062, "page": 12},
+        "2026-06-30": {"reported": null, "value": 3747742, "page": 12},
+        "2026-09-30": {"reported": null, "value": 5492819, "page": 13}
+      }
+    },
+    {
+      "issuer": "Aluar",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "La planilla no los separa. Son los intereses que la empresa informa entre las actividades de financiación y que el flujo operativo no resta.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 9232.7, "page": 8},
+        "2025-06-30": {"reported": null, "value": 37426.1, "page": 7},
+        "2025-09-30": {"reported": null, "value": 9943.9, "page": 7},
+        "2026-06-30": {"reported": null, "value": 46542.1, "page": 7},
+        "2026-09-30": {"reported": null, "value": 10651.3, "page": 7}
+      }
+    },
+    {
+      "issuer": "Central Puerto",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "La planilla no los separa. Son los intereses que la empresa informa entre las actividades de financiación y que el flujo operativo no resta.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 31036.2, "page": 9},
+        "2024-12-31": {"reported": null, "value": 43713.5, "page": 9},
+        "2025-09-30": {"reported": null, "value": 23555.3, "page": 9},
+        "2025-12-31": {"reported": null, "value": 33539.9, "page": 9},
+        "2026-09-30": {"reported": null, "value": 35153.5, "page": 9}
+      }
+    },
+    {
+      "issuer": "Cresud",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "La planilla no los separa. Son los intereses que la empresa informa entre las actividades de financiación y que el flujo operativo no resta.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 20273, "page": 9},
+        "2025-06-30": {"reported": null, "value": 89339, "page": 10},
+        "2025-09-30": {"reported": null, "value": 33036, "page": 9},
+        "2026-06-30": {"reported": null, "value": 131720, "page": 10},
+        "2026-09-30": {"reported": null, "value": 53316, "page": 9}
+      }
+    },
+    {
+      "issuer": "IRSA",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "La planilla no los separa. Son los intereses que la empresa informa entre las actividades de financiación y que el flujo operativo no resta.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 10216, "page": 9},
+        "2025-06-30": {"reported": null, "value": 46660, "page": 10},
+        "2025-09-30": {"reported": null, "value": 23143, "page": 9},
+        "2026-06-30": {"reported": null, "value": 70824, "page": 10},
+        "2026-09-30": {"reported": null, "value": 34231, "page": 9}
+      }
+    },
+    {
+      "issuer": "Ecogas",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "El flujo operativo ya resta los intereses pagados.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 0, "page": 5},
+        "2024-12-31": {"reported": null, "value": 0, "page": 5},
+        "2025-09-30": {"reported": null, "value": 0, "page": 5},
+        "2025-12-31": {"reported": null, "value": 0, "page": 6},
+        "2026-09-30": {"reported": null, "value": 0, "page": 6}
+      }
+    },
+    {
+      "issuer": "Edenor",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "La planilla no los separa. Son los intereses que la empresa informa entre las actividades de financiación y que el flujo operativo no resta.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 13678, "page": 10},
+        "2024-12-31": {"reported": null, "value": 30703, "page": 10},
+        "2025-09-30": {"reported": null, "value": 42287, "page": 10},
+        "2025-12-31": {"reported": null, "value": 92092, "page": 10},
+        "2026-09-30": {"reported": null, "value": 106241, "page": 10}
+      }
+    },
+    {
+      "issuer": "Loma Negra",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "La planilla no los separa. Son los intereses que la empresa informa entre las actividades de financiación y que el flujo operativo no resta.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 51293.4, "page": 9},
+        "2024-12-31": {"reported": null, "value": 61590.7, "page": 9},
+        "2025-09-30": {"reported": null, "value": 25751.1, "page": 9},
+        "2025-12-31": {"reported": null, "value": 37414.2, "page": 9},
+        "2026-09-30": {"reported": null, "value": 35257.3, "page": 9}
+      }
+    },
+    {
+      "issuer": "Metrogas",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "La planilla no los separa. Son los intereses que la empresa informa entre las actividades de financiación y que el flujo operativo no resta. Suma los de la deuda comercial.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 17755, "page": 8},
+        "2024-12-31": {"reported": null, "value": 22645, "page": 8},
+        "2025-09-30": {"reported": null, "value": 105737, "page": 8},
+        "2025-12-31": {"reported": null, "value": 105152, "page": 9},
+        "2026-09-30": {"reported": null, "value": 24565, "page": 8}
+      }
+    },
+    {
+      "issuer": "Pampa Energía",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "La planilla no los separa. Son los intereses que la empresa informa entre las actividades de financiación y que el flujo operativo no resta.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 104058, "page": 13},
+        "2024-12-31": {"reported": null, "value": 131076, "page": 115},
+        "2025-09-30": {"reported": null, "value": 141214, "page": 13},
+        "2025-12-31": {"reported": null, "value": 197748, "page": 106},
+        "2026-09-30": {"reported": null, "value": 129358, "page": 13}
+      }
+    },
+    {
+      "issuer": "Telecom Argentina",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "La planilla no los separa. Son los intereses que la empresa informa entre las actividades de financiación y que el flujo operativo no resta. El renglón junta intereses, instrumentos derivados y gastos relacionados.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 252245, "page": 9},
+        "2024-12-31": {"reported": null, "value": 325365, "page": 9},
+        "2025-09-30": {"reported": null, "value": 307055, "page": 9},
+        "2025-12-31": {"reported": null, "value": 514351, "page": 12},
+        "2026-09-30": {"reported": null, "value": 451171, "page": 10}
+      }
+    },
+    {
+      "issuer": "Transportadora de Gas del Norte",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "La planilla no los separa. Son los intereses que la empresa informa entre las actividades de financiación y que el flujo operativo no resta.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 4399.3, "page": 8},
+        "2024-12-31": {"reported": null, "value": 4996.8, "page": 44},
+        "2025-09-30": {"reported": null, "value": 1127.5, "page": 8},
+        "2025-12-31": {"reported": null, "value": 1548, "page": 40},
+        "2026-09-30": {"reported": null, "value": 0, "page": 8}
+      }
+    },
+    {
+      "issuer": "Transportadora de Gas del Sur",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "El flujo operativo ya resta los intereses pagados.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 0, "page": 17},
+        "2024-12-31": {"reported": null, "value": 0, "page": 96},
+        "2025-09-30": {"reported": null, "value": 0, "page": 16},
+        "2025-12-31": {"reported": null, "value": 0, "page": 90},
+        "2026-09-30": {"reported": null, "value": 0, "page": 17}
+      }
+    },
+    {
+      "issuer": "Transener",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "La planilla no los separa. Son los intereses que la empresa informa entre las actividades de financiación y que el flujo operativo no resta.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 102, "page": 15},
+        "2024-12-31": {"reported": null, "value": 110.2, "page": 16},
+        "2025-09-30": {"reported": null, "value": 0, "page": 15},
+        "2025-12-31": {"reported": null, "value": 0, "page": 15},
+        "2026-09-30": {"reported": null, "value": 0, "page": 14}
+      }
+    },
+    {
+      "issuer": "Ternium Argentina",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "El flujo operativo ya resta los intereses pagados.",
+      "values": {
+        "2024-09-30": {"reported": null, "value": 0, "page": 6},
+        "2024-12-31": {"reported": null, "value": 0, "page": 6},
+        "2025-09-30": {"reported": null, "value": 0, "page": 6},
+        "2025-12-31": {"reported": null, "value": 0, "page": 6},
+        "2026-09-30": {"reported": null, "value": 0, "page": 6}
+      }
+    },
+    {
+      "issuer": "YPF",
+      "field": "interestInFinancing",
+      "everyClose": true,
+      "reason": "La planilla no los separa. Son los intereses que la empresa informa entre las actividades de financiación y que el flujo operativo no resta. Suma los que paga por el impuesto a las ganancias.",
+      "values": {
+        "2023-09-30": {"reported": null, "value": 125727, "page": 9},
+        "2023-12-31": {"reported": null, "value": 216486, "page": 10},
+        "2024-03-31": {"reported": null, "value": 167343, "page": 9},
+        "2024-06-30": {"reported": null, "value": 280730, "page": 12},
+        "2024-09-30": {"reported": null, "value": 539782, "page": 12},
+        "2024-12-31": {"reported": null, "value": 648180, "page": 20},
+        "2025-03-31": {"reported": null, "value": 232177, "page": 12},
+        "2025-06-30": {"reported": null, "value": 350869, "page": 12},
+        "2025-09-30": {"reported": null, "value": 633045, "page": 12},
+        "2025-12-31": {"reported": null, "value": 835002, "page": 17},
+        "2026-03-31": {"reported": null, "value": 403078, "page": 12},
+        "2026-06-30": {"reported": null, "value": 610248, "page": 12},
+        "2026-09-30": {"reported": null, "value": 1051322, "page": 13}
       }
     }
   ],

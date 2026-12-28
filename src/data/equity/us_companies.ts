@@ -25,7 +25,12 @@ export interface UsCompany {
   averageShares?: true;
   /** Lo que hay que saber para leer sus números. */
   note?: string;
+  /** Por qué el flujo operativo menos la inversión no dice cuánta caja deja el negocio. Con esto, no se calcula. */
+  noFreeCashFlow?: string;
 }
+
+const REAL_ESTATE = "Es un fondo inmobiliario: crece comprando propiedades, y esa compra no se separa de lo que gasta para mantener las que tiene.";
+export const CAPTIVE_FINANCE = "Sus números incluyen la financiera, que presta y compra autos para alquilar: esa plata no se separa de la del negocio.";
 
 const NO_OPERATING_INCOME = "No publica resultado operativo: el EBITDA sale del resultado antes de impuestos, más intereses, depreciación y amortización, y arrastra otros ingresos y gastos.";
 
@@ -35,7 +40,7 @@ export const US_COMPANIES: readonly UsCompany[] = [
   { cedear: "AAP", symbol: "AAP", name: "Advance Auto Parts", cik: 1158449, model: "no_financiera" },
   { cedear: "AAPL", symbol: "AAPL", name: "Apple", cik: 320193, model: "no_financiera" },
   { cedear: "ABBV", symbol: "ABBV", name: "AbbVie", cik: 1551152, model: "no_financiera" },
-  { cedear: "ABNB", symbol: "ABNB", name: "Airbnb", cik: 1559720, model: "no_financiera", note: "No se calcula el EBITDA: en los trimestres dejó de abrir la depreciación y amortización." },
+  { cedear: "ABNB", symbol: "ABNB", name: "Airbnb", cik: 1559720, model: "no_financiera", note: "No se calcula el EBITDA: en los trimestres dejó de abrir la depreciación y amortización.", noFreeCashFlow: "No abre la inversión en bienes de uso en el flujo de efectivo: va en un renglón con otras." },
   { cedear: "ABT", symbol: "ABT", name: "Abbott", cik: 1800, model: "no_financiera" },
   { cedear: "ACN", symbol: "ACN", name: "Accenture", cik: 1467373, model: "no_financiera" },
   { cedear: "ADBE", symbol: "ADBE", name: "Adobe", cik: 796343, model: "no_financiera" },
@@ -65,16 +70,16 @@ export const US_COMPANIES: readonly UsCompany[] = [
   { cedear: "BNG", symbol: "BG", name: "Bunge", cik: 1996862, model: "no_financiera", note: NO_OPERATING_INCOME },
   { cedear: "BNY", symbol: "BNY", name: "BNY", cik: 1390777, model: "banco" },
   { cedear: "BRKB", symbol: "BRK.B", name: "Berkshire Hathaway", cik: 1067983, model: "aseguradora", note: "El resultado incluye cuánto cambió el precio de las acciones que tiene en cartera, que mueve mucho el P/E de un trimestre a otro." },
-  { cedear: "BX", symbol: "BX", name: "Blackstone", cik: 1393818, model: "no_financiera", note: "No publica resultado operativo ni la deuda sin la de los fondos que administra: no se calculan el EBITDA ni el valor empresa. Las acciones son las que cotizan; otros socios tienen parte de la operación." },
+  { cedear: "BX", symbol: "BX", name: "Blackstone", cik: 1393818, model: "no_financiera", note: "No publica resultado operativo ni la deuda sin la de los fondos que administra: no se calculan el EBITDA ni el valor empresa. Las acciones son las que cotizan; otros socios tienen parte de la operación.", noFreeCashFlow: "El flujo operativo incluye el de los fondos que administra, que no es de sus accionistas." },
   { cedear: "CAH", symbol: "CAH", name: "Cardinal Health", cik: 721371, model: "no_financiera", note: "Falta el cierre de marzo de 2026, que no viene en los datos de la SEC." },
-  { cedear: "CAR", symbol: "CAR", name: "Avis Budget", cik: 723612, model: "no_financiera", note: "No publica resultado operativo y no se calcula el EBITDA: la depreciación de los autos que alquila es el costo principal del negocio y no se puede separar. La deuda incluye la que financia la flota." },
+  { cedear: "CAR", symbol: "CAR", name: "Avis Budget", cik: 723612, model: "no_financiera", note: "No publica resultado operativo y no se calcula el EBITDA: la depreciación de los autos que alquila es el costo principal del negocio y no se puede separar. La deuda incluye la que financia la flota.", noFreeCashFlow: "Compra y vende los autos que alquila: esa inversión, que es la principal, no viene separada en los datos de la SEC." },
   { cedear: "CAT", symbol: "CAT", name: "Caterpillar", cik: 18230, model: "no_financiera", note: "No se calculan la deuda neta ni el valor empresa: en los balances trimestrales, la deuda está abierta entre la fábrica y la financiera, sin el total." },
   { cedear: "CCL", symbol: "CCL", name: "Carnival", cik: 815097, model: "no_financiera", averageShares: true, note: "Las acciones son el promedio del trimestre: la tapa del balance no contaba las de Carnival plc, la sociedad inglesa." },
   { cedear: "CDE", symbol: "CDE", name: "Coeur Mining", cik: 215466, model: "no_financiera", note: "No se calculan la deuda neta ni el valor empresa: publica la deuda con etiquetas propias, que no vienen en los datos de la SEC." },
   { cedear: "CEG", symbol: "CEG", name: "Constellation Energy", cik: 1868275, model: "no_financiera", otherCik: 1168165, note: "El EBITDA suma solo la depreciación del estado de resultados: el combustible nuclear, que otras fuentes agregan, es un costo de generar." },
   { cedear: "CL", symbol: "CL", name: "Colgate-Palmolive", cik: 21665, model: "no_financiera" },
   { cedear: "CLS", symbol: "CLS", name: "Celestica", cik: 1030894, model: "no_financiera" },
-  { cedear: "COIN", symbol: "COIN", name: "Coinbase", cik: 1679788, model: "no_financiera", note: "Los activos cripto propios no se cuentan como caja: no bajan la deuda neta." },
+  { cedear: "COIN", symbol: "COIN", name: "Coinbase", cik: 1679788, model: "no_financiera", note: "Los activos cripto propios no se cuentan como caja: no bajan la deuda neta.", noFreeCashFlow: "No publica cuánto invierte en equipos y software." },
   { cedear: "COP", symbol: "COP", name: "ConocoPhillips", cik: 1163165, model: "no_financiera", note: NO_OPERATING_INCOME },
   { cedear: "COST", symbol: "COST", name: "Costco", cik: 909832, model: "no_financiera" },
   { cedear: "CRM", symbol: "CRM", name: "Salesforce", cik: 1108524, model: "no_financiera" },
@@ -96,7 +101,7 @@ export const US_COMPANIES: readonly UsCompany[] = [
   { cedear: "ECL", symbol: "ECL", name: "Ecolab", cik: 31462, model: "no_financiera" },
   { cedear: "EFX", symbol: "EFX", name: "Equifax", cik: 33185, model: "no_financiera" },
   { cedear: "ETSY", symbol: "ETSY", name: "Etsy", cik: 1370637, model: "no_financiera" },
-  { cedear: "F", symbol: "F", name: "Ford", cik: 37996, model: "no_financiera", note: "No se calculan la deuda neta ni el valor empresa: la mayor parte de la deuda es de la financiera que presta a sus clientes, y los datos de la SEC no traen el total. El resultado de 12 meses incluye una pérdida de US$11.064 millones en el último trimestre de 2025." },
+  { cedear: "F", symbol: "F", name: "Ford", cik: 37996, model: "no_financiera", note: "No se calculan la deuda neta ni el valor empresa: la mayor parte de la deuda es de la financiera que presta a sus clientes, y los datos de la SEC no traen el total. El resultado de 12 meses incluye una pérdida de US$11.064 millones en el último trimestre de 2025.", noFreeCashFlow: CAPTIVE_FINANCE },
   { cedear: "FCX", symbol: "FCX", name: "Freeport-McMoRan", cik: 831259, model: "no_financiera" },
   { cedear: "FISV", symbol: "FISV", name: "Fiserv", cik: 798354, model: "no_financiera", note: "No se calcula el EBITDA: publica la depreciación y amortización con etiquetas propias, que no vienen en los datos de la SEC. El resultado de 12 meses incluye una pérdida de US$5.941 millones en el tercer trimestre de 2026." },
   { cedear: "FSLR", symbol: "FSLR", name: "First Solar", cik: 1274494, model: "no_financiera" },
@@ -104,7 +109,7 @@ export const US_COMPANIES: readonly UsCompany[] = [
   { cedear: "GEV", symbol: "GEV", name: "GE Vernova", cik: 1996810, model: "no_financiera", note: "La caja incluye la restringida, que es como la publica." },
   { cedear: "GILD", symbol: "GILD", name: "Gilead Sciences", cik: 882095, model: "no_financiera", note: "El resultado de los últimos 12 meses incluye una pérdida de US$10.496 millones en el segundo trimestre de 2026: el EBITDA y el P/E no son los de un año normal. La caja incluye la restringida, que es como la publica." },
   { cedear: "GLW", symbol: "GLW", name: "Corning", cik: 24741, model: "no_financiera" },
-  { cedear: "GM", symbol: "GM", name: "General Motors", cik: 1467858, model: "no_financiera", note: "No se calculan la deuda neta ni el valor empresa: la mayor parte de la deuda es de la financiera que presta a sus clientes, y los datos de la SEC no traen el total." },
+  { cedear: "GM", symbol: "GM", name: "General Motors", cik: 1467858, model: "no_financiera", note: "No se calculan la deuda neta ni el valor empresa: la mayor parte de la deuda es de la financiera que presta a sus clientes, y los datos de la SEC no traen el total.", noFreeCashFlow: CAPTIVE_FINANCE },
   { cedear: "GOOGL", symbol: "GOOGL", name: "Alphabet", cik: 1652044, model: "no_financiera", note: "Su balance anual no abre la amortización de intangibles: al EBITDA le puede faltar esa parte, que es chica." },
   { cedear: "GRMN", symbol: "GRMN", name: "Garmin", cik: 1121788, model: "no_financiera" },
   { cedear: "GS", symbol: "GS", name: "Goldman Sachs", cik: 886982, model: "banco" },
@@ -165,7 +170,7 @@ export const US_COMPANIES: readonly UsCompany[] = [
   { cedear: "NTRA", symbol: "NTRA", name: "Natera", cik: 1604821, model: "no_financiera", note: "La caja incluye la restringida, que es como la publica." },
   { cedear: "NUE", symbol: "NUE", name: "Nucor", cik: 73309, model: "no_financiera", note: NO_OPERATING_INCOME },
   { cedear: "NVDA", symbol: "NVDA", name: "Nvidia", cik: 1045810, model: "no_financiera" },
-  { cedear: "O", symbol: "O", name: "Realty Income", cik: 726728, model: "no_financiera", note: `${NO_OPERATING_INCOME} Es un fondo inmobiliario (REIT): la depreciación de sus locales baja el resultado y sube el P/E, aunque no sea un gasto en efectivo. La deuda puede no incluir todo lo usado de su línea de crédito.` },
+  { cedear: "O", symbol: "O", name: "Realty Income", cik: 726728, model: "no_financiera", note: `${NO_OPERATING_INCOME} Es un fondo inmobiliario (REIT): la depreciación de sus locales baja el resultado y sube el P/E, aunque no sea un gasto en efectivo. La deuda puede no incluir todo lo usado de su línea de crédito.`, noFreeCashFlow: REAL_ESTATE },
   { cedear: "OKLO", symbol: "OKLO", name: "Oklo", cik: 1849056, model: "no_financiera" },
   { cedear: "ONDS", symbol: "ONDS", name: "Ondas", cik: 1646188, model: "no_financiera", historyFromISO: "2020-12-31", note: "El resultado de los últimos 12 meses es positivo por un trimestre con ganancia no operativa: el resultado operativo es negativo." },
   { cedear: "ORCL", symbol: "ORCL", name: "Oracle", cik: 1341439, model: "no_financiera" },
@@ -179,7 +184,7 @@ export const US_COMPANIES: readonly UsCompany[] = [
   { cedear: "PFE", symbol: "PFE", name: "Pfizer", cik: 78003, model: "no_financiera", note: NO_OPERATING_INCOME },
   { cedear: "PG", symbol: "PG", name: "Procter & Gamble", cik: 80424, model: "no_financiera" },
   { cedear: "PINS", symbol: "PINS", name: "Pinterest", cik: 1506293, model: "no_financiera" },
-  { cedear: "PLD", symbol: "PLD", name: "Prologis", cik: 1045609, model: "no_financiera", otherCik: 1045610, note: "Es un fondo inmobiliario (REIT): la depreciación de sus depósitos baja el resultado y sube el P/E, aunque no sea un gasto en efectivo. El resultado operativo incluye las ganancias por vender propiedades." },
+  { cedear: "PLD", symbol: "PLD", name: "Prologis", cik: 1045609, model: "no_financiera", otherCik: 1045610, note: "Es un fondo inmobiliario (REIT): la depreciación de sus depósitos baja el resultado y sube el P/E, aunque no sea un gasto en efectivo. El resultado operativo incluye las ganancias por vender propiedades.", noFreeCashFlow: REAL_ESTATE },
   { cedear: "PLTR", symbol: "PLTR", name: "Palantir", cik: 1321655, model: "no_financiera" },
   { cedear: "PM", symbol: "PM", name: "Philip Morris", cik: 1413329, model: "no_financiera" },
   { cedear: "PSX", symbol: "PSX", name: "Phillips 66", cik: 1534701, model: "no_financiera", note: NO_OPERATING_INCOME },
@@ -229,7 +234,7 @@ export const US_COMPANIES: readonly UsCompany[] = [
   { cedear: "VST", symbol: "VST", name: "Vistra", cik: 1692819, model: "no_financiera", note: "El EBITDA suma solo la depreciación del estado de resultados: el combustible nuclear, que otras fuentes agregan, es un costo de generar." },
   { cedear: "VZ", symbol: "VZ", name: "Verizon", cik: 732712, model: "no_financiera" },
   { cedear: "WDC", symbol: "WDC", name: "Western Digital", cik: 106040, model: "no_financiera", historyFromISO: "2025-03-28", note: "La historia de los múltiplos empieza después de separar Sandisk, en febrero de 2025. El resultado incluye la ganancia por las acciones de Sandisk que conservó." },
-  { cedear: "WELL", symbol: "WELL", name: "Welltower", cik: 766704, model: "no_financiera", note: `${NO_OPERATING_INCOME} Es un fondo inmobiliario (REIT): la depreciación de sus edificios baja el resultado y sube el P/E, aunque no sea un gasto en efectivo. El EBITDA incluye las ganancias por vender propiedades.` },
+  { cedear: "WELL", symbol: "WELL", name: "Welltower", cik: 766704, model: "no_financiera", note: `${NO_OPERATING_INCOME} Es un fondo inmobiliario (REIT): la depreciación de sus edificios baja el resultado y sube el P/E, aunque no sea un gasto en efectivo. El EBITDA incluye las ganancias por vender propiedades.`, noFreeCashFlow: REAL_ESTATE },
   { cedear: "WFC", symbol: "WFC", name: "Wells Fargo", cik: 72971, model: "banco" },
   { cedear: "WMT", symbol: "WMT", name: "Walmart", cik: 104169, model: "no_financiera" },
   { cedear: "XOM", symbol: "XOM", name: "ExxonMobil", cik: 2115436, model: "no_financiera", otherCik: 34088, note: NO_OPERATING_INCOME },
