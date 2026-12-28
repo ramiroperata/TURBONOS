@@ -2,13 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import bondsCatalog from "@/data/bonds_catalog.json";
 import { buildUnifiedBook } from "@/engine/portfolio/unifiedLedger";
 import { cashLinesOf, deriveSystemEvents } from "@/engine/portfolio/portfolioState";
-import { projectLegacy } from "@/lib/portfolio/eventAdapters";
+import { catalogMapOf, makeBondInstrument, projectLegacy } from "@/lib/portfolio/eventAdapters";
 import { draftsFrom, viewOf, withLinked, type EventForm } from "@/lib/portfolio/eventForms";
 import { compareMigration } from "@/lib/portfolio/migrationReview";
 import { LEGACY_PORTFOLIO_KEYS } from "@/lib/portfolio/migrationV1";
 import { PortfolioStore, type PortfolioStoreDeps } from "@/lib/portfolio/portfolioStore";
 import { MemoryPortfolioRepository, PortfolioStorageError, type PortfolioRepository } from "@/lib/portfolio/repository";
 import { createBackupPayload, parseAndValidateBackup, serializeBackup } from "@/lib/portfolioBackup";
+import type { PortfolioEvent } from "@/types/portfolioV2";
 import type { PortfolioTrade } from "@/types/turbonos";
 import type { BondsCatalogFile } from "@/types/turbonos";
 
@@ -68,6 +69,15 @@ async function add(store: PortfolioStore, over: Partial<EventForm>) {
   if (!result.ok) throw new Error(result.error);
   expect(await store.addEvents(result.drafts.map((d) => ({ ...d, accountId: d.accountId || undefined })))).toBe(true);
 }
+/** Lo que tiene que traer un evento cargado a mano; el resto lo pone el guardado. */
+const eventBody = ({ accountId, settlementCurrency, fxRefs }: PortfolioEvent) => ({
+  accountId,
+  tradeDate: TODAY,
+  settlementDate: TODAY,
+  settlementTerm: "CI" as const,
+  settlementCurrency,
+  fxRefs,
+});
 const cashOf = (store: PortfolioStore) => cashLinesOf(buildUnifiedBook(store.getState().events, TODAY).cash).map((l) => [l.key, l.amount]);
 
 describe("PortfolioStore", () => {
@@ -243,6 +253,98 @@ describe("formularios de eventos", () => {
 });
 
 describe("respaldo con el libro completo", () => {
+  const AL30 = makeBondInstrument("AL30", "mep", catalogMapOf(catalog));
+  /** Lo que baja la pantalla: el libro y, además, las listas de operaciones que deduce de él. */
+  const download = async (store: PortfolioStore) => {
+    const lists = projectLegacy(store.getState().events);
+    return serializeBackup(
+      createBackupPayload({ portfolioTrades: lists.trades, portfolioPositions: lists.positions, portfolioAssets: lists.assets, portfolioV2: await store.exportSnapshot() })
+    );
+  };
+  const restore = async (text: string) => {
+    const parsed = parseAndValidateBackup(text);
+    if (!parsed.ok) throw new Error(parsed.errors.join());
+    const { store } = setup();
+    await store.start();
+    expect(await store.restoreSnapshot(parsed.data.portfolioV2!)).toBe(true);
+    return { store, warnings: parsed.warnings };
+  };
+
+  it("restaura todos los eventos que se pueden cargar, también los que no tienen precio", async () => {
+    const { store } = setup();
+    await store.updateLegacy((c) => ({ ...c, trades: [trade()] }));
+    await store.createAccount("iol", "Otra");
+    const [accountId, toAccountId] = store.getState().accounts.map((a) => a.id);
+    const lot = buildUnifiedBook(store.getState().events, TODAY).lots[0];
+    await add(store, { accountId, amount: 1_000_000 });
+    await add(store, { accountId, kind: "WITHDRAWAL", amount: 1000 });
+    await add(store, { accountId, kind: "FX_CONVERSION", amount: 150_000, toAmount: 100 });
+    await add(store, { accountId, kind: "FEE", amount: 500 });
+    await add(store, { accountId, kind: "TAX", amount: 500 });
+    await add(store, { accountId, kind: "CAUCION_OPEN", amount: 100_000, tnaPct: 25, termDays: 7 });
+    // Los tres que en la lista de operaciones van con precio 0.
+    await add(store, { accountId, kind: "TRANSFER_IN", instrument: AL30, quantity: 500 });
+    await add(store, { accountId, kind: "TRANSFER_OUT", instrument: AL30, quantity: 100, lot });
+    await add(store, { accountId, kind: "TRANSFER_OUT", instrument: AL30, quantity: 100, lot, toAccountId });
+    const [buy] = store.getState().events;
+    await store.addEvents([
+      { ...eventBody(buy), type: "ADJUST", instrument: AL30, cashCurrency: null, quantityDelta: 50, amountDelta: null, reason: "Conciliación" },
+    ]);
+    const { events } = store.getState();
+    expect(events.map((ev) => ev.type)).toContain("ADJUST");
+
+    const text = await download(store);
+    expect(JSON.parse(text).portfolioTrades.some((t: PortfolioTrade) => t.pricePer100 === 0)).toBe(true);
+    const back = await restore(text);
+    expect(back.warnings).toEqual([]);
+    expect(back.store.getState().events).toEqual(events);
+  });
+
+  it("sin el libro, una operación con precio 0 se sigue rechazando", () => {
+    const text = serializeBackup(createBackupPayload({ portfolioTrades: [trade({ pricePer100: 0 })] }));
+    expect(parseAndValidateBackup(text)).toMatchObject({ ok: false });
+  });
+
+  it("conserva el modo de caja de cada cartera y no pisa el que ya se eligió", async () => {
+    const { store } = setup();
+    await store.updateLegacy((c) => ({ ...c, trades: [trade()] }));
+    await store.setCashMode("invested_only");
+    const [first] = store.getState().portfolios;
+    await store.createPortfolio("Con caja", "ARS");
+    const text = await download(store);
+
+    const { store: other } = await restore(text);
+    expect(other.getState()).toMatchObject({ activeId: first.id, cashMode: "invested_only" });
+    await other.selectPortfolio(other.getState().portfolios.find((p) => p.name === "Con caja")!.id);
+    expect(other.getState().cashMode).toBe("full");
+
+    await other.selectPortfolio(first.id);
+    await other.setCashMode("full");
+    const parsed = parseAndValidateBackup(text);
+    if (!parsed.ok) throw new Error(parsed.errors.join());
+    await other.restoreSnapshot(parsed.data.portfolioV2!);
+    expect(other.getState().cashMode).toBe("full");
+  });
+
+  it("de la configuración solo viaja el modo de caja", async () => {
+    const { store } = setup();
+    await store.createPortfolio("P", "ARS");
+    const snapshot = await store.exportSnapshot();
+    const [{ id }] = snapshot.portfolios;
+    const payload = createBackupPayload({
+      portfolioTrades: [],
+      portfolioV2: { ...snapshot, config: { [`cash_mode:${id}`]: "invested_only", "cash_mode:otra": "full", macro_spine: [1], legacy_backup_v1: {} } },
+    });
+    expect(payload.portfolioV2?.config).toEqual({ [`cash_mode:${id}`]: "invested_only" });
+  });
+
+  it("un libro de 10.000 operaciones se puede restaurar", async () => {
+    const { store } = setup();
+    await store.updateLegacy((c) => ({ ...c, trades: Array.from({ length: 10_000 }, (_, i) => trade({ id: `t${i}` })) }));
+    const { store: other } = await restore(await download(store));
+    expect(other.getState().events).toHaveLength(10_000);
+  });
+
   it("va y vuelve sin duplicar, y descarta lo ilegible con aviso", async () => {
     const { store } = setup();
     await store.updateLegacy((c) => ({ ...c, trades: [trade()] }));

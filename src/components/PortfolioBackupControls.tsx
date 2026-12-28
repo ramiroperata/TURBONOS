@@ -18,6 +18,7 @@ import {
   parseAndValidateBackup,
   sanitizeGlobalScenario,
   serializeBackup,
+  isBackupTooBig,
   type TurbonosBackupV3,
 } from "@/lib/portfolioBackup";
 import {
@@ -97,12 +98,13 @@ export function PortfolioBackupControls() {
   const { trades, positions, assets } = whole;
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
-  const [errors, setErrors] = useState<string[] | null>(null);
+  const [failure, setFailure] = useState<{ title: string; items: string[] } | null>(null);
   const [mode, setMode] = useState<ImportMode>("merge");
   const [restoreSettings, setRestoreSettings] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const handleExport = async () => {
+    setFailure(null);
     const rawCosts = readRawExecutionCosts();
     const payload = createBackupPayload({
       portfolioTrades: trades,
@@ -121,19 +123,25 @@ export function PortfolioBackupControls() {
       alerts: parseAlertRules(readRawAlertRules()),
       caucionTakerMarginPct: parseCaucionTakerMargin(readRawCaucionTakerMargin()),
     });
-    downloadJson(backupFileName(payload), serializeBackup(payload));
+    const text = serializeBackup(payload);
+    if (isBackupTooBig(text)) {
+      setNotice(null);
+      setFailure({ title: "No se bajó el respaldo.", items: ["El libro es demasiado grande y después no se podría restaurar."] });
+      return;
+    }
+    downloadJson(backupFileName(payload), text);
     await store.markBackup();
     setNotice(`Respaldo bajado con ${contents(trades.length, positions.length, countAssets(assets))}${state.portfolios.length > 1 ? `, y las otras ${state.portfolios.length - 1} carteras` : ", con toda su historia"}.`);
   };
 
   const handleFile = async (file: File) => {
     setNotice(null);
-    setErrors(null);
+    setFailure(null);
     setPending(null);
     const text = await file.text();
     const res = parseAndValidateBackup(text);
     if (!res.ok) {
-      setErrors(res.errors);
+      setFailure({ title: "No se importó nada: el respaldo tiene errores.", items: res.errors });
       return;
     }
     setMode("merge");
@@ -228,7 +236,10 @@ export function PortfolioBackupControls() {
     }
     setPending(null);
     if (!allSaved) {
-      setErrors(["No se pudieron guardar todos los datos en el navegador (espacio insuficiente o almacenamiento bloqueado)."]);
+      setFailure({
+        title: "El respaldo no se restauró completo.",
+        items: ["No se pudieron guardar todos los datos en el navegador (espacio insuficiente o almacenamiento bloqueado). Volvé a intentarlo: lo que ya entró no se duplica."],
+      });
       setNotice(null);
       return;
     }
@@ -261,24 +272,24 @@ export function PortfolioBackupControls() {
         }}
       />
 
-      {(notice || errors) && (
+      {(notice || failure) && (
         <div
-          role={errors ? "alert" : "status"}
+          role={failure ? "alert" : "status"}
           className={`basis-full rounded-lg border px-3 py-2 text-[0.6875rem] ${
-            errors
+            failure
               ? "border-[var(--signal-neg)] bg-[var(--signal-neg-soft)] text-[var(--ink-primary)]"
               : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)]"
           }`}
         >
           <div className="flex items-start justify-between gap-2">
             <div>
-              {errors ? (
+              {failure ? (
                 <>
                   <strong className="text-[var(--signal-neg)]">
-                    No se importó nada: el respaldo tiene errores.
+                    {failure.title}
                   </strong>
                   <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                    {errors.map((err) => (
+                    {failure.items.map((err) => (
                       <li key={err}>{err}</li>
                     ))}
                   </ul>
@@ -291,7 +302,7 @@ export function PortfolioBackupControls() {
               type="button"
               aria-label="Cerrar aviso"
               onClick={() => {
-                setErrors(null);
+                setFailure(null);
                 setNotice(null);
               }}
               className="cursor-pointer text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -323,18 +334,23 @@ export function PortfolioBackupControls() {
               <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
                 {formatDateAR(d.exportedAt.slice(0, 10))} {formatTimeAR(d.exportedAt)}
               </dd>
-              <dt className="text-[var(--ink-secondary)]">Operaciones</dt>
-              <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
-                {formatNumberAR(d.portfolioTrades.length, 0)}
-              </dd>
-              <dt className="text-[var(--ink-secondary)]">Bonos sin fecha de compra</dt>
-              <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
-                {formatNumberAR(d.portfolioPositions?.length ?? 0, 0)}
-              </dd>
-              <dt className="text-[var(--ink-secondary)]">Acciones, CEDEARs, fondos y efectivo</dt>
-              <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
-                {formatNumberAR(countAssets(d.portfolioAssets ?? EMPTY_ASSETS), 0)}
-              </dd>
+              {/* Con el libro completo, estas listas son un resumen: la cuenta va abajo, en registros. */}
+              {!d.portfolioV2 && (
+                <>
+                  <dt className="text-[var(--ink-secondary)]">Operaciones</dt>
+                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                    {formatNumberAR(d.portfolioTrades.length, 0)}
+                  </dd>
+                  <dt className="text-[var(--ink-secondary)]">Bonos sin fecha de compra</dt>
+                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                    {formatNumberAR(d.portfolioPositions?.length ?? 0, 0)}
+                  </dd>
+                  <dt className="text-[var(--ink-secondary)]">Acciones, CEDEARs, fondos y efectivo</dt>
+                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                    {formatNumberAR(countAssets(d.portfolioAssets ?? EMPTY_ASSETS), 0)}
+                  </dd>
+                </>
+              )}
               {d.portfolioBenchmarks !== undefined && (
                 <>
                   <dt className="text-[var(--ink-secondary)]">Benchmarks propios</dt>

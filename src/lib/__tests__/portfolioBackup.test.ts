@@ -137,12 +137,12 @@ describe("serializeBackup / parseAndValidateBackup", () => {
     ]);
   });
 
-  it("payload mayor a 10 MB se rechaza antes de parsear", () => {
+  it("payload mayor a 50 MB se rechaza antes de parsear", () => {
     const big = payloadText({ padding: "x".repeat(BACKUP_MAX_BYTES) });
     const res = parseAndValidateBackup(big);
     expect(res.ok).toBe(false);
     if (res.ok) return;
-    expect(res.errors[0]).toContain("10 MB");
+    expect(res.errors[0]).toContain("50 MB");
   });
 
   it("archivo de otra app o sin operaciones se rechaza", () => {

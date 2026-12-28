@@ -1,5 +1,5 @@
 import type { PortfolioRepositorySnapshot } from "@/lib/portfolio/repository";
-import { readSnapshot } from "@/lib/portfolio/snapshotValidation";
+import { backupConfig, readSnapshot } from "@/lib/portfolio/snapshotValidation";
 import { pruneTickerOverride } from "@/engine/dcfEngine";
 import {
   inScenarioRange,
@@ -44,7 +44,7 @@ import type { PortfolioAssets } from "@/types/portfolio";
  */
 
 export const BACKUP_SCHEMA_VERSION = 3;
-export const BACKUP_MAX_BYTES = 10 * 1024 * 1024;
+export const BACKUP_MAX_BYTES = 50 * 1024 * 1024;
 const MAX_REPORTED_ERRORS = 20;
 
 export interface TurbonosBackupV3 {
@@ -137,8 +137,10 @@ export function createBackupPayload(params: CreateBackupParams): TurbonosBackupV
     const clean = sanitizeTargets(params.portfolioTargets);
     if (Object.keys(clean).length > 0) payload.portfolioTargets = clean;
   }
-  // Ni la caché de precios ni la copia de la migración: el respaldo es el libro.
-  if (params.portfolioV2) payload.portfolioV2 = { ...params.portfolioV2, config: {} };
+  // Ni la caché de precios ni la copia de la migración: el respaldo es el libro y cómo se mide su caja.
+  if (params.portfolioV2) {
+    payload.portfolioV2 = { ...params.portfolioV2, config: backupConfig(params.portfolioV2.config, params.portfolioV2.portfolios) };
+  }
   if (params.globalScenario && Object.keys(params.globalScenario).length > 0) {
     payload.globalScenario = params.globalScenario;
   }
@@ -160,7 +162,9 @@ export function createBackupPayload(params: CreateBackupParams): TurbonosBackupV
 }
 
 export function serializeBackup(payload: TurbonosBackupV3): string {
-  return `${JSON.stringify(payload, null, 2)}\n`;
+  const readable = `${JSON.stringify(payload, null, 2)}\n`;
+  // Un libro muy grande va sin sangría: mejor difícil de leer a ojo que imposible de restaurar.
+  return isBackupTooBig(readable) ? `${JSON.stringify(payload)}\n` : readable;
 }
 
 export function backupFileName(payload: TurbonosBackupV3): string {
@@ -183,9 +187,8 @@ function isSpecies(v: unknown): v is CalculatorSpecies {
   return v === "ars" || v === "mep" || v === "ccl";
 }
 
-function byteLength(text: string): number {
-  return new TextEncoder().encode(text).length;
-}
+/** Un archivo así no se puede restaurar. */
+export const isBackupTooBig = (text: string): boolean => new TextEncoder().encode(text).length > BACKUP_MAX_BYTES;
 
 // ---------------------------------------------------------------------------
 // Operaciones
@@ -478,10 +481,10 @@ function sanitizeCostProfile(
 // ---------------------------------------------------------------------------
 
 export function parseAndValidateBackup(rawText: string): BackupParseResult {
-  if (byteLength(rawText) > BACKUP_MAX_BYTES) {
+  if (isBackupTooBig(rawText)) {
     return {
       ok: false,
-      errors: ["El archivo supera los 10 MB: no parece un respaldo de TURBONOS."],
+      errors: [`El archivo supera los ${BACKUP_MAX_BYTES / 1024 / 1024} MB: no parece un respaldo de TURBONOS.`],
     };
   }
   let parsed: unknown;
@@ -511,14 +514,20 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
       ? parsed.exportedAt
       : null;
   if (!exportedAt) errors.push("Falta la fecha de exportación (exportedAt) o es inválida.");
-  if (!Array.isArray(parsed.portfolioTrades)) {
+  // Con el libro entero, las listas de operaciones y tenencias son un resumen que no se restaura: un ajuste o una
+  // transferencia va ahí con precio 0, y rechazar el archivo por eso dejaría sin recuperar todo lo demás.
+  const bookWarnings: string[] = [];
+  const book = readSnapshot(parsed.portfolioV2, bookWarnings);
+  const listErrors = book ? [] : errors;
+  const listWarnings = book ? [] : warnings;
+  if (!book && !Array.isArray(parsed.portfolioTrades)) {
     errors.push("Falta la lista de operaciones (portfolioTrades).");
   }
 
   const trades: PortfolioTrade[] = [];
   if (Array.isArray(parsed.portfolioTrades)) {
     parsed.portfolioTrades.forEach((raw, i) => {
-      const t = validateTrade(raw, i, errors, warnings);
+      const t = validateTrade(raw, i, listErrors, listWarnings);
       if (t) trades.push(t);
     });
   }
@@ -539,12 +548,12 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
     app: "TURBONOS",
     portfolioTrades: trades,
   };
-  const positions = readPositions(parsed.portfolioPositions, warnings);
+  const positions = readPositions(parsed.portfolioPositions, listWarnings);
   if (positions) data.portfolioPositions = positions;
   if (isRecord(parsed.portfolioAssets)) {
     const assets = sanitizePortfolioAssets(parsed.portfolioAssets);
     const dropped = rawAssetsCount(parsed.portfolioAssets) - countAssets(assets);
-    if (dropped > 0) warnings.push(`Acciones, CEDEARs y fondos: ${dropped} registro(s) ilegible(s) descartado(s).`);
+    if (dropped > 0) listWarnings.push(`Acciones, CEDEARs y fondos: ${dropped} registro(s) ilegible(s) descartado(s).`);
     data.portfolioAssets = assets;
   }
   if (parsed.portfolioBenchmarks !== undefined && parsed.portfolioBenchmarks !== null) {
@@ -605,8 +614,8 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
     if (!isRecord(parsed.portfolioTargets)) warnings.push("Objetivos de composición con formato inválido: se ignoran.");
     else data.portfolioTargets = sanitizeTargets(parsed.portfolioTargets);
   }
-  const portfolioV2 = readSnapshot(parsed.portfolioV2, warnings);
-  if (portfolioV2) data.portfolioV2 = portfolioV2;
+  warnings.push(...bookWarnings);
+  if (book) data.portfolioV2 = book;
   const globalScenario = sanitizeGlobalScenario(parsed.globalScenario, warnings);
   if (globalScenario) data.globalScenario = globalScenario;
   const tickerOverrides = sanitizeTickerOverrides(parsed.tickerOverrides, warnings);
