@@ -1519,7 +1519,7 @@ export function ChartHeroPanels({
     [valuations, analytics, activeCurve, fixedMetric]
   );
   const putRow = rows.find((r) => r.valuation.putHorizon);
-  const showHeatmap = activeCurve === "SOBERANOS" && mainView === "heatmap";
+  const showHeatmap = mainView === "heatmap";
 
   const avgBase =
     rows.length > 0 ? rows.reduce((acc, r) => acc + r.yieldPct, 0) / rows.length : 0;
@@ -1647,39 +1647,39 @@ export function ChartHeroPanels({
               </div>
             )}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {activeCurve === "SOBERANOS" && (
-              <div
-                className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]"
-                role="group"
-                aria-label="Ver la curva o el mapa de calor"
-              >
-                {(["curve", "heatmap"] as const).map((view) => (
-                  <button
-                    key={view}
-                    id={`hero-view-${view}`}
-                    type="button"
-                    aria-pressed={mainView === view}
-                    onClick={() => setMainView(view)}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition-colors ${
-                      mainView === view
-                        ? "accent-solid shadow-xs"
-                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                    }`}
-                  >
-                    {view === "curve" ? <LineChartIcon className="h-3 w-3" /> : <Grid3x3 className="h-3 w-3" />}
-                    {view === "curve" ? "Curva" : "Mapa de calor"}
-                  </button>
-                ))}
-              </div>
-            )}
+            <div
+              className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]"
+              role="group"
+              aria-label="Ver la curva o el mapa de calor"
+            >
+              {(["curve", "heatmap"] as const).map((view) => (
+                <button
+                  key={view}
+                  id={`hero-view-${view}`}
+                  type="button"
+                  aria-pressed={mainView === view}
+                  onClick={() => setMainView(view)}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                    mainView === view
+                      ? "accent-solid shadow-xs"
+                      : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  }`}
+                >
+                  {view === "curve" ? <LineChartIcon className="h-3 w-3" /> : <Grid3x3 className="h-3 w-3" />}
+                  {view === "curve" ? "Curva" : "Mapa de calor"}
+                </button>
+              ))}
+            </div>
             {!showHeatmap && <Legend items={legendItems} />}
           </div>
           <div className="mt-2 flex flex-1 flex-col">
             {showHeatmap ? (
               <YieldHeatmap
+                family={activeCurve}
+                fixedMetric={isPesoRateFamily(activeCurve) ? fixedMetric : undefined}
                 rows={rows}
                 valuations={valuations}
-                usdPriceBasis={usdPriceBasis}
+                usdPriceBasis={isUsdCurve ? usdPriceBasis : undefined}
                 yieldLabel={meta.yieldShortLabel}
                 selectedLevelPct={simState.mode === "target" ? activeSimValue : null}
                 onSelectBond={onSelectBond}
