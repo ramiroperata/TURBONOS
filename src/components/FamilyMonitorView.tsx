@@ -92,6 +92,8 @@ interface FamilyMonitorViewProps {
   /** Z-spread sobre la curva UST cero cupón, en pb. */
   zSpreads?: Record<string, number>;
   corporateRows?: CorporateBondRow[];
+  /** Hora de los precios guardados de las ONs, cuando Data912 no contesta. */
+  corporateStaleSince?: string | null;
   /** Dólar de las ONs, aparte del de los soberanos. */
   corporatePriceBasis: UsdPriceBasis;
   onChangeCorporatePriceBasis: (basis: UsdPriceBasis) => void;
@@ -173,6 +175,7 @@ export function FamilyMonitorView({
   ustSpreads,
   zSpreads,
   corporateRows,
+  corporateStaleSince,
   corporatePriceBasis,
   onChangeCorporatePriceBasis,
   corporatePurchases,
@@ -406,6 +409,7 @@ export function FamilyMonitorView({
 
         <CorporateBondsPanel
           rows={corporateRows ?? []}
+          staleSince={corporateStaleSince}
           purchases={corporatePurchases}
           valuations={corporateValuations}
           basis={corporatePriceBasis}
