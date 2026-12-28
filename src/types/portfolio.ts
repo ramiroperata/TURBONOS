@@ -207,6 +207,9 @@ export interface BookHolding {
   dayChangePct: number | null;
   dayPnlArs: number | null;
   dayPnlUsd: number | null;
+  /** Lo que entró por ventas de esa rueda. */
+  daySoldArs?: number;
+  daySoldUsd?: number;
   valueArs: number;
   /** Al MEP. null si falta el tipo de cambio en vivo. */
   valueUsd: number | null;
@@ -304,6 +307,8 @@ export interface PortfolioBook {
   /** null si falta el dólar MEP en vivo. */
   dayPnlUsd: number | null;
   dayPct: number | null;
+  /** Vendidos enteros en la rueda: ya no son tenencias y su resultado del día no está en la cuenta. */
+  daySoldOut: string[];
   /** Qué parte del valor tiene variación del día, en %. */
   dayCoveragePct: number;
   investedArs: number;
