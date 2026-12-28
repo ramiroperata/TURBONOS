@@ -197,6 +197,19 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 
 ---
 
+## Fase 11 — Futuros de dólar
+
+**Objetivo:** Los futuros DLR de A3 con la misma vara que los bonos: tasa implícita, pases y sintéticos, con fecha y fuente de cada precio.
+
+- **11.1. Motor, correcciones e histórico (hecha):** una sola curva de futuros, con la tasa que publica A3; días desde la rueda del precio, fijación del dólar linked tres hábiles antes del pago y sin puntas inventadas. Lectura completa de los cierres desde 2020 y su carga. Falta correr la carga con `--write`.
+- **11.2. Primary, cron y degradación:** puntas por REST, solo lectura y solo para futuros, y guardado diario.
+- **11.3. Vista Futuros:** curva, tabla de contratos y volumen.
+- **11.4. Sintéticos:** pasan a Futuros, con un enlace en Estrategias.
+- **11.5. Relaciones:** cada contrato contra los anteriores a la misma distancia del vencimiento.
+- **11.6. Pases, ficha del contrato y calculadora.**
+
+---
+
 ## Resumen ejecutivo
 
 | Fase | Foco | Qué entrega al usuario | Infraestructura |
@@ -211,3 +224,4 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 | **Fase 8** | Calendario financiero | Ruedas, liquidación, licitaciones, datos, pagos y derivados, con fuente y cambios de fecha | Cron + DB/KV |
 | **Fase 9** | Renta variable | Acciones y CEDEARs: captura diaria, panel, ficha de empresa, ratios y puente con renta fija | Cron + DB/KV |
 | **Fase 10** | Investigación | Backtest, optimización y riesgo de carteras en dólares, con activos de afuera y locales | DB/KV |
+| **Fase 11** | Futuros de dólar | Curva, pases, sintéticos y relaciones de los DLR de A3 | API de A3 + Primary + DB/KV |
