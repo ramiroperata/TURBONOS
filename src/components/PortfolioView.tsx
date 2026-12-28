@@ -11,6 +11,7 @@ import { parseBenchmarks, readRawBenchmarks, saveBenchmarks } from "@/lib/portfo
 import { useMepHistory } from "@/lib/portfolio/useMepHistory";
 import type { PortfolioStorageErrorKind } from "@/lib/portfolio/repository";
 import { clearStorageWriteError, getLastStorageWriteError, subscribeStorage } from "@/lib/storage";
+import { moveTab } from "@/lib/tabKeys";
 import { isPositionOf } from "@/engine/portfolio/book";
 import type { AssetPosition, Benchmark, BookHolding, FeedKey } from "@/types/portfolio";
 import type {
@@ -261,7 +262,7 @@ export function PortfolioView({
         <PortfolioHeader />
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0 overflow-x-auto">
-            <div role="tablist" aria-label="Secciones de cartera" className="flex w-max gap-1">
+            <div role="tablist" aria-label="Secciones de cartera" onKeyDown={(e) => moveTab(e, TABS.map((t) => t.key), activeTab, openTab)} className="flex w-max gap-1">
               {TABS.map(({ key, label }) => (
                 <button
                   key={key}
@@ -270,6 +271,7 @@ export function PortfolioView({
                   role="tab"
                   aria-selected={activeTab === key}
                   aria-controls="pf-panel"
+                  tabIndex={activeTab === key ? 0 : -1}
                   onClick={() => openTab(key)}
                   className={`min-h-9 cursor-pointer rounded-lg px-3 lg:max-xl:px-2 text-[0.8125rem] font-medium transition-colors ${
                     activeTab === key

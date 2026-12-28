@@ -21,6 +21,7 @@ import {
   isBackupTooBig,
   type TurbonosBackupV3,
 } from "@/lib/portfolioBackup";
+import { DialogFrame } from "@/components/portfolio/AssetForm";
 import {
   parseAlertRules,
   parseCaucionTakerMargin,
@@ -322,185 +323,12 @@ export function PortfolioBackupControls() {
       )}
 
       {pending && d && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="backup-confirm-title"
-        >
-          <div className="w-full max-w-md rounded-xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-4 shadow-[var(--shadow-popover)]">
-            <h3
-              id="backup-confirm-title"
-              className="font-display text-sm font-semibold text-[var(--ink-primary)]"
-            >
-              Confirmar importación
-            </h3>
-            <p className="mt-0.5 truncate text-[0.6875rem] text-[var(--ink-muted)]">{pending.fileName}</p>
-
-            <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
-              <dt className="text-[var(--ink-secondary)]">Fecha del respaldo</dt>
-              <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
-                {formatDateAR(d.exportedAt.slice(0, 10))} {formatTimeAR(d.exportedAt)}
-              </dd>
-              {/* Con el libro completo, estas listas son un resumen: la cuenta va abajo, en registros. */}
-              {!d.portfolioV2 && (
-                <>
-                  <dt className="text-[var(--ink-secondary)]">Operaciones</dt>
-                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
-                    {formatNumberAR(d.portfolioTrades.length, 0)}
-                  </dd>
-                  <dt className="text-[var(--ink-secondary)]">Bonos sin fecha de compra</dt>
-                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
-                    {formatNumberAR(d.portfolioPositions?.length ?? 0, 0)}
-                  </dd>
-                  <dt className="text-[var(--ink-secondary)]">Acciones, CEDEARs, fondos y efectivo</dt>
-                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
-                    {formatNumberAR(countAssets(d.portfolioAssets ?? EMPTY_ASSETS), 0)}
-                  </dd>
-                </>
-              )}
-              {d.portfolioBenchmarks !== undefined && (
-                <>
-                  <dt className="text-[var(--ink-secondary)]">Benchmarks propios</dt>
-                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
-                    {formatNumberAR(d.portfolioBenchmarks.custom.length, 0)}
-                  </dd>
-                </>
-              )}
-              {d.portfolioScenarios !== undefined && (
-                <>
-                  <dt className="text-[var(--ink-secondary)]">Escenarios propios</dt>
-                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
-                    {formatNumberAR(d.portfolioScenarios.length, 0)}
-                  </dd>
-                </>
-              )}
-              {d.portfolioAliases !== undefined && (
-                <>
-                  <dt className="text-[var(--ink-secondary)]">Alias recordados</dt>
-                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
-                    {formatNumberAR(Object.keys(d.portfolioAliases).length, 0)}
-                  </dd>
-                </>
-              )}
-              {d.portfolioSplits !== undefined && (
-                <>
-                  <dt className="text-[var(--ink-secondary)]">Splits recordados</dt>
-                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
-                    {formatNumberAR(d.portfolioSplits.adjustments.length, 0)}
-                  </dd>
-                </>
-              )}
-              {d.portfolioTargets !== undefined && (
-                <>
-                  <dt className="text-[var(--ink-secondary)]">Carteras con objetivos</dt>
-                  <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
-                    {formatNumberAR(Object.keys(d.portfolioTargets).length, 0)}
-                  </dd>
-                </>
-              )}
-              <dt className="text-[var(--ink-secondary)]">Escenario global</dt>
-              <dd className="text-[var(--ink-primary)]">{d.globalScenario ? "Sí" : "No"}</dd>
-              <dt className="text-[var(--ink-secondary)]">Overrides por ticker</dt>
-              <dd className="text-[var(--ink-primary)]">
-                {overridesCount > 0 ? formatNumberAR(overridesCount, 0) : "No"}
-              </dd>
-              <dt className="text-[var(--ink-secondary)]">Perfil de costos</dt>
-              <dd className="text-[var(--ink-primary)]">{d.costProfile ? "Sí" : "No"}</dd>
-              <dt className="text-[var(--ink-secondary)]">Margen tomador de caución</dt>
-              <dd className="text-[var(--ink-primary)]">
-                {d.caucionTakerMarginPct !== undefined ? `${formatNumberAR(d.caucionTakerMarginPct, 2)} pp` : "No"}
-              </dd>
-              <dt className="text-[var(--ink-secondary)]">Umbrales del semáforo</dt>
-              <dd className="text-[var(--ink-primary)]">
-                {d.signalThresholds && Object.keys(d.signalThresholds).length > 0 ? "Personalizados" : "Por defecto"}
-              </dd>
-              <dt className="text-[var(--ink-secondary)]">Alertas</dt>
-              <dd className="text-[var(--ink-primary)]">
-                {d.alerts && d.alerts.length > 0 ? formatNumberAR(d.alerts.length, 0) : "No"}
-              </dd>
-            </dl>
-
-            {pending.warnings.length > 0 && (
-              <div className="mt-3 rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-2.5 py-2 text-[0.6875rem] text-[var(--ink-primary)]">
-                <strong className="text-[var(--signal-warn)]">Advertencias</strong>
-                <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                  {pending.warnings.slice(0, 8).map((w) => (
-                    <li key={w}>{w}</li>
-                  ))}
-                  {pending.warnings.length > 8 && (
-                    <li>…y {formatNumberAR(pending.warnings.length - 8, 0)} más.</li>
-                  )}
-                </ul>
-              </div>
-            )}
-
-            <fieldset className="mt-3 space-y-1.5 text-xs text-[var(--ink-primary)]">
-              <legend className="mb-1 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                Modo
-              </legend>
-              {d.portfolioV2 && (
-                <p>
-                  Trae el libro completo, con {formatNumberAR(d.portfolioV2.portfolios.length, 0)}{" "}
-                  {d.portfolioV2.portfolios.length === 1 ? "cartera" : "carteras"} y {formatNumberAR(d.portfolioV2.events.length, 0)} registros. Se suma lo que falte;
-                  lo que ya está no se toca.
-                </p>
-              )}
-              {!d.portfolioV2 && (
-                <>
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="radio"
-                  name="backup-mode"
-                  checked={mode === "merge"}
-                  onChange={() => setMode("merge")}
-                  className="accent-[var(--brand-accent)]"
-                />
-                Fusionar con la cartera actual
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="radio"
-                  name="backup-mode"
-                  checked={mode === "replace"}
-                  onChange={() => setMode("replace")}
-                  className="accent-[var(--brand-accent)]"
-                />
-                Reemplazar cartera actual
-              </label>
-                </>
-              )}
-              {hasSettings(d) && (
-                <label className="flex cursor-pointer items-center gap-2 pt-1">
-                  <input
-                    type="checkbox"
-                    checked={restoreSettings}
-                    onChange={(e) => setRestoreSettings(e.target.checked)}
-                    className="accent-[var(--brand-accent)]"
-                  />
-                  Restaurar también escenario, overrides, costos, margen de caución, umbrales del semáforo y alertas
-                </label>
-              )}
-              {hasSettings(d) && restoreSettings && d.signalThresholds !== undefined && (
-                <p className="pl-5 text-[0.6875rem] text-[var(--signal-warn)]">
-                  Tus umbrales del semáforo se reemplazan por los del respaldo.
-                </p>
-              )}
-            </fieldset>
-
-            {mode === "replace" && !d.portfolioV2 && (
-              <p className="mt-2 text-[0.6875rem] text-[var(--signal-warn)]">
-                Se anula lo que tenés cargado hoy, que sigue a la vista en el libro:{" "}
-                {contents(
-                  trades.length,
-                  d.portfolioPositions ? positions.length : 0,
-                  d.portfolioAssets ? countAssets(assets) : 0
-                )}
-                .
-              </p>
-            )}
-
-            <div className="mt-4 flex justify-end gap-2">
+        <DialogFrame
+          title="Confirmar importación"
+          note={<span className="block truncate">{pending.fileName}</span>}
+          onClose={() => setPending(null)}
+          footer={
+            <>
               <button type="button" onClick={() => setPending(null)} className={BTN}>
                 Cancelar
               </button>
@@ -511,9 +339,172 @@ export function PortfolioBackupControls() {
               >
                 Importar
               </button>
+            </>
+          }
+        >
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+            <dt className="text-[var(--ink-secondary)]">Fecha del respaldo</dt>
+            <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+              {formatDateAR(d.exportedAt.slice(0, 10))} {formatTimeAR(d.exportedAt)}
+            </dd>
+            {/* Con el libro completo, estas listas son un resumen: la cuenta va abajo, en registros. */}
+            {!d.portfolioV2 && (
+              <>
+                <dt className="text-[var(--ink-secondary)]">Operaciones</dt>
+                <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                  {formatNumberAR(d.portfolioTrades.length, 0)}
+                </dd>
+                <dt className="text-[var(--ink-secondary)]">Bonos sin fecha de compra</dt>
+                <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                  {formatNumberAR(d.portfolioPositions?.length ?? 0, 0)}
+                </dd>
+                <dt className="text-[var(--ink-secondary)]">Acciones, CEDEARs, fondos y efectivo</dt>
+                <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                  {formatNumberAR(countAssets(d.portfolioAssets ?? EMPTY_ASSETS), 0)}
+                </dd>
+              </>
+            )}
+            {d.portfolioBenchmarks !== undefined && (
+              <>
+                <dt className="text-[var(--ink-secondary)]">Benchmarks propios</dt>
+                <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                  {formatNumberAR(d.portfolioBenchmarks.custom.length, 0)}
+                </dd>
+              </>
+            )}
+            {d.portfolioScenarios !== undefined && (
+              <>
+                <dt className="text-[var(--ink-secondary)]">Escenarios propios</dt>
+                <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                  {formatNumberAR(d.portfolioScenarios.length, 0)}
+                </dd>
+              </>
+            )}
+            {d.portfolioAliases !== undefined && (
+              <>
+                <dt className="text-[var(--ink-secondary)]">Alias recordados</dt>
+                <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                  {formatNumberAR(Object.keys(d.portfolioAliases).length, 0)}
+                </dd>
+              </>
+            )}
+            {d.portfolioSplits !== undefined && (
+              <>
+                <dt className="text-[var(--ink-secondary)]">Splits recordados</dt>
+                <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                  {formatNumberAR(d.portfolioSplits.adjustments.length, 0)}
+                </dd>
+              </>
+            )}
+            {d.portfolioTargets !== undefined && (
+              <>
+                <dt className="text-[var(--ink-secondary)]">Carteras con objetivos</dt>
+                <dd className="font-mono tabular-nums text-[var(--ink-primary)]">
+                  {formatNumberAR(Object.keys(d.portfolioTargets).length, 0)}
+                </dd>
+              </>
+            )}
+            <dt className="text-[var(--ink-secondary)]">Escenario global</dt>
+            <dd className="text-[var(--ink-primary)]">{d.globalScenario ? "Sí" : "No"}</dd>
+            <dt className="text-[var(--ink-secondary)]">Overrides por ticker</dt>
+            <dd className="text-[var(--ink-primary)]">
+              {overridesCount > 0 ? formatNumberAR(overridesCount, 0) : "No"}
+            </dd>
+            <dt className="text-[var(--ink-secondary)]">Perfil de costos</dt>
+            <dd className="text-[var(--ink-primary)]">{d.costProfile ? "Sí" : "No"}</dd>
+            <dt className="text-[var(--ink-secondary)]">Margen tomador de caución</dt>
+            <dd className="text-[var(--ink-primary)]">
+              {d.caucionTakerMarginPct !== undefined ? `${formatNumberAR(d.caucionTakerMarginPct, 2)} pp` : "No"}
+            </dd>
+            <dt className="text-[var(--ink-secondary)]">Umbrales del semáforo</dt>
+            <dd className="text-[var(--ink-primary)]">
+              {d.signalThresholds && Object.keys(d.signalThresholds).length > 0 ? "Personalizados" : "Por defecto"}
+            </dd>
+            <dt className="text-[var(--ink-secondary)]">Alertas</dt>
+            <dd className="text-[var(--ink-primary)]">
+              {d.alerts && d.alerts.length > 0 ? formatNumberAR(d.alerts.length, 0) : "No"}
+            </dd>
+          </dl>
+
+          {pending.warnings.length > 0 && (
+            <div className="mt-3 rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-2.5 py-2 text-[0.6875rem] text-[var(--ink-primary)]">
+              <strong className="text-[var(--signal-warn)]">Advertencias</strong>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {pending.warnings.slice(0, 8).map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+                {pending.warnings.length > 8 && (
+                  <li>…y {formatNumberAR(pending.warnings.length - 8, 0)} más.</li>
+                )}
+              </ul>
             </div>
-          </div>
-        </div>
+          )}
+
+          <fieldset className="mt-3 space-y-1.5 text-xs text-[var(--ink-primary)]">
+            <legend className="mb-1 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              Modo
+            </legend>
+            {d.portfolioV2 && (
+              <p>
+                Trae el libro completo, con {formatNumberAR(d.portfolioV2.portfolios.length, 0)}{" "}
+                {d.portfolioV2.portfolios.length === 1 ? "cartera" : "carteras"} y {formatNumberAR(d.portfolioV2.events.length, 0)} registros. Se suma lo que falte;
+                lo que ya está no se toca.
+              </p>
+            )}
+            {!d.portfolioV2 && (
+              <>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="radio"
+                name="backup-mode"
+                checked={mode === "merge"}
+                onChange={() => setMode("merge")}
+                className="accent-[var(--brand-accent)]"
+              />
+              Fusionar con la cartera actual
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="radio"
+                name="backup-mode"
+                checked={mode === "replace"}
+                onChange={() => setMode("replace")}
+                className="accent-[var(--brand-accent)]"
+              />
+              Reemplazar cartera actual
+            </label>
+              </>
+            )}
+            {hasSettings(d) && (
+              <label className="flex cursor-pointer items-center gap-2 pt-1">
+                <input
+                  type="checkbox"
+                  checked={restoreSettings}
+                  onChange={(e) => setRestoreSettings(e.target.checked)}
+                  className="accent-[var(--brand-accent)]"
+                />
+                Restaurar también escenario, overrides, costos, margen de caución, umbrales del semáforo y alertas
+              </label>
+            )}
+            {hasSettings(d) && restoreSettings && d.signalThresholds !== undefined && (
+              <p className="pl-5 text-[0.6875rem] text-[var(--signal-warn)]">
+                Tus umbrales del semáforo se reemplazan por los del respaldo.
+              </p>
+            )}
+          </fieldset>
+
+          {mode === "replace" && !d.portfolioV2 && (
+            <p className="mt-2 text-[0.6875rem] text-[var(--signal-warn)]">
+              Se anula lo que tenés cargado hoy, que sigue a la vista en el libro:{" "}
+              {contents(
+                trades.length,
+                d.portfolioPositions ? positions.length : 0,
+                d.portfolioAssets ? countAssets(assets) : 0
+              )}
+              .
+            </p>
+          )}
+        </DialogFrame>
       )}
     </>
   );
