@@ -9,6 +9,7 @@ import {
   buildMissingTickersTemplate,
   cerBaseDateFor,
   parseCatalogBondSpec,
+  archiveMatured,
   pruneExpiredBonds,
   serializeCatalogJson,
   serializeCorporateCatalog,
@@ -222,12 +223,15 @@ describe("pruneExpiredBonds", () => {
     const file: BondsCatalogFile = { _metadata: { totalBonds: 1 }, bonds: [lecap] };
     expect(pruneExpiredBonds(file, "2027-07-30", 30).pruned).toEqual([]);
     const out = pruneExpiredBonds(file, "2027-07-31", 30);
-    expect(out.pruned).toEqual(["S30J7"]);
+    // Sale entero, con sus flujos, y archivarlo dos veces no lo repite.
+    expect(out.pruned).toEqual([lecap]);
+    const archived = archiveMatured({ bonds: [], corporate: [] }, out.pruned);
+    expect(archiveMatured(archived, out.pruned)).toEqual({ bonds: [lecap], corporate: [] });
     expect(out.catalog._metadata?.totalBonds).toBe(0);
     // El último pago se mide en fecha Following (30/05/2027 domingo → 31/05).
     const sunday = build({ ...lecapSpec, ticker: "S30Y7", maturityDate: "2027-05-30" });
     expect(pruneExpiredBonds({ bonds: [sunday] }, "2027-06-30", 30).pruned).toEqual([]);
-    expect(pruneExpiredBonds({ bonds: [sunday] }, "2027-07-01", 30).pruned).toEqual(["S30Y7"]);
+    expect(pruneExpiredBonds({ bonds: [sunday] }, "2027-07-01", 30).pruned).toEqual([sunday]);
   });
 });
 

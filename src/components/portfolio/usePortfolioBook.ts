@@ -3,16 +3,17 @@
 import { useMemo } from "react";
 import { bondKey, buildPortfolioBook, sessionVolumes } from "@/engine/portfolio/book";
 import { feedKeyOf } from "@/engine/portfolio/performance";
-import { cashLinesOf, deriveSystemEvents, mergeUserSplits, withMarketFx, withoutCash } from "@/engine/portfolio/portfolioState";
+import { cashLinesOf, deriveSystemEvents, withMarketFx, withoutCash } from "@/engine/portfolio/portfolioState";
 import { benchmarkFeedKeys } from "@/engine/portfolio/returnPanel";
 import type { CashMode } from "@/engine/portfolio/returnSeries";
+import { resolveSplits, withoutPendingSplits } from "@/engine/portfolio/splits";
 import { buildUnifiedBook } from "@/engine/portfolio/unifiedLedger";
 import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
 import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
 import { projectLegacy } from "@/lib/portfolio/eventAdapters";
 import { cclLookup, mepLookup } from "@/lib/portfolio/useMepHistory";
-import { usePortfolioMarket } from "@/lib/portfolio/usePortfolioMarket";
-import type { Benchmark, FeedKey } from "@/types/portfolio";
+import { usePortfolioMarket, type PortfolioMarket } from "@/lib/portfolio/usePortfolioMarket";
+import type { Benchmark, FeedKey, PriceAdjustment } from "@/types/portfolio";
 import type { PortfolioEvent } from "@/types/portfolioV2";
 import type { BondCatalogItem, BondValuation, HistoricalPoint, LiveFxSnapshot, MarketQuote, RemDefaults } from "@/types/turbonos";
 
@@ -83,8 +84,17 @@ export function usePortfolioBook({
       keys: [...keys],
     };
   }, [storedAssets, positions, storedTrades, catalog, benchmarks]);
-  const market = usePortfolioMarket({ ...wanted, enabled });
-  const { panel, splits } = market.history;
+  const feed = usePortfolioMarket({ ...wanted, enabled });
+  const resolved = useMemo(
+    () => resolveSplits({ known: feed.history.splits.adjustments, events: storedEvents, panel: feed.history.panel, quotes: feed.quotes, dateISO: valuationDateISO }),
+    [feed.history, feed.quotes, storedEvents, valuationDateISO]
+  );
+  const { panel } = resolved;
+  // Los precios llegan cada minuto y los splits casi nunca cambian: sin esto, el libro se rehace cada vez.
+  const splitsText = JSON.stringify(resolved.adjustments);
+  const adjustments = useMemo(() => JSON.parse(splitsText) as PriceAdjustment[], [splitsText]);
+  const history = useMemo(() => ({ ...feed.history, panel, splits: { ...feed.history.splits, adjustments } }), [feed.history, panel, adjustments]);
+  const market: PortfolioMarket = { ...feed, quotes: resolved.quotes, history };
 
   // La historia completa lo que las series del día no traen: el CER y el dólar de los cobros viejos.
   const pastIndexes = useMemo(() => {
@@ -99,7 +109,6 @@ export function usePortfolioBook({
   // Lo que falte de MEP y CCL se completa con el cierre de esa fecha, sin tocar lo guardado.
   const events = useMemo(() => withMarketFx(storedEvents, pastIndexes?.mepAt, pastIndexes?.cclAt), [storedEvents, pastIndexes]);
   const { trades, assets } = useMemo(() => projectLegacy(events), [events]);
-  const adjustments = useMemo(() => mergeUserSplits(splits.adjustments, events), [splits, events]);
   const ledger = useMemo(
     () =>
       computePortfolioLedgerAnalytics({
@@ -125,7 +134,7 @@ export function usePortfolioBook({
   );
   const unified = useMemo(() => {
     const derived = withMarketFx(deriveSystemEvents({ events, collected: ledger.collectedCashflows, adjustments, todayISO }), pastIndexes?.mepAt, pastIndexes?.cclAt);
-    const full = buildUnifiedBook([...events, ...derived], todayISO);
+    const full = buildUnifiedBook([...withoutPendingSplits(events, adjustments), ...derived], todayISO);
     return cashMode === "full" ? full : withoutCash(full);
   }, [events, ledger, adjustments, todayISO, cashMode, pastIndexes]);
   const book = useMemo(

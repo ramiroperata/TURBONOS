@@ -6,6 +6,7 @@ import type {
   BaseCashFlow,
   BondCatalogItem,
   CorporateBondItem,
+  MaturedBondsFile,
   ProvincialBondItem,
   RetiredCorporateBond,
 } from "@/types/turbonos";
@@ -308,8 +309,10 @@ export function validateAllCatalogs(params: {
   corporate: CorporateBondItem[];
   /** ONs vencidas o rescatadas: no pueden seguir en `corporate`. */
   retiredCorporate?: RetiredCorporateBond[];
+  /** Vencidos que salieron de los catálogos, con sus flujos. */
+  matured?: Pick<MaturedBondsFile, "bonds" | "corporate">;
 }): CatalogValidationReport {
-  const { sovereign, provincial, corporate, retiredCorporate = [] } = params;
+  const { sovereign, provincial, corporate, retiredCorporate = [], matured = { bonds: [], corporate: [] } } = params;
   const errors: string[] = [];
   for (const b of sovereign) errors.push(...validateBondCatalogItem(b));
   for (const p of provincial) errors.push(...validateProvincialEntry(p));
@@ -317,6 +320,15 @@ export function validateAllCatalogs(params: {
   for (const r of retiredCorporate) {
     if (!isValidIsoDate(r.endedOn) && !/^\d{4}-(0[1-9]|1[0-2])$/.test(r.endedOn)) errors.push(`${r.ticker}: fecha de baja inválida.`);
     if (!r.source) errors.push(`${r.ticker}: falta la fuente de la baja.`);
+  }
+  for (const b of matured.bonds) errors.push(...validateBondCatalogItem(b));
+  for (const c of matured.corporate) {
+    errors.push(...validateCorporateEntry(c));
+    if (!c.cashflows?.length) errors.push(`${c.ticker}: una ON vencida se guarda con todos sus flujos.`);
+  }
+  // Una ON vencida puede estar también en `retired`, que es la lista que se muestra en el monitor.
+  for (const tk of findDuplicateTickers([sovereign, provincial, corporate, matured.bonds, matured.corporate])) {
+    errors.push(`Ticker repetido entre los catálogos y los vencidos: ${tk}.`);
   }
   for (const tk of findDuplicateTickers([sovereign, provincial, corporate, retiredCorporate])) {
     errors.push(`Ticker repetido entre o dentro de los catálogos: ${tk}.`);

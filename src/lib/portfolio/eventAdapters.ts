@@ -276,7 +276,7 @@ export function assetIncomeEvent(inc: AssetIncome, ctx: AdapterContext): Portfol
 
 export function assetPositionEvent(p: AssetPosition, ctx: AdapterContext): PortfolioEvent {
   const currency: CashCurrency = p.currency === "USD" ? "USD_MEP" : "ARS";
-  const date = p.refPriceDate ?? ctx.todayISO;
+  const date = p.asOfISO ?? p.refPriceDate ?? ctx.todayISO;
   const mep = positive(p.costFxMep);
   const common = { tradeDate: date, settlementCurrency: currency, fxRefs: fxFrom(date, mep), snapshot: true, origin: p.source } as const;
   if (p.assetClass === "cash") {
@@ -469,7 +469,7 @@ export function projectLegacy(events: readonly PortfolioEvent[]): LegacyPortfoli
         out.positions.push(defined({ id, ticker: tickerOf(ev.instrument), nominalVN: quantity, avgCostPrice: avgCost, species: ev.instrument.species ?? "ars", notes: noteOf(ev.note) }));
       } else {
         out.assets.positions.push(
-          defined({ id, assetClass: classOf(ev.instrument), symbol: ev.instrument.symbol, name: ev.instrument.name, currency: ccyOf(ev.instrument.quoteCurrency), quantity, avgCost, costFxMep: positive(ev.fxRefs.mep) ?? undefined, refPrice, refPriceDate, source })
+          defined({ id, assetClass: classOf(ev.instrument), symbol: ev.instrument.symbol, name: ev.instrument.name, currency: ccyOf(ev.instrument.quoteCurrency), quantity, asOfISO: ev.tradeDate, avgCost, costFxMep: positive(ev.fxRefs.mep) ?? undefined, refPrice, refPriceDate, source })
         );
       }
       continue;
@@ -514,7 +514,7 @@ export function projectLegacy(events: readonly PortfolioEvent[]): LegacyPortfoli
         out.positions.push(defined({ id, ticker: tickerOf(instrument), nominalVN: ev.quantity, avgCostPrice: avgCost, species: instrument.species ?? "ars", notes: noteOf(ev.note) }));
       } else {
         out.assets.positions.push(
-          defined({ id: isPosition ? id : `${id}${PRICE_ONLY}`, assetClass: classOf(instrument), symbol: instrument.symbol, name: instrument.name, currency: ccyOf(instrument.quoteCurrency), quantity: ev.quantity, avgCost, costFxMep: positive(ev.fxRefs.mep) ?? undefined, refPrice: ev.refPrice, refPriceDate: ev.refPriceDate, source })
+          defined({ id: isPosition ? id : `${id}${PRICE_ONLY}`, assetClass: classOf(instrument), symbol: instrument.symbol, name: instrument.name, currency: ccyOf(instrument.quoteCurrency), quantity: ev.quantity, asOfISO: ev.tradeDate, avgCost, costFxMep: positive(ev.fxRefs.mep) ?? undefined, refPrice: ev.refPrice, refPriceDate: ev.refPriceDate, source })
         );
       }
       if (isPosition) continue;

@@ -70,6 +70,7 @@ import { getLatestSessionISO, getMarketSessionAR, type MarketSessionAR } from "@
 import provincialesCatalogData from "@/data/provinciales_catalog.json";
 import corporateBondsCatalogData from "@/data/corporate_bonds_catalog.json";
 import { provincialBondsWithSchedule } from "@/lib/provincialBonds";
+import { MATURED_PORTFOLIO_CATALOG } from "@/lib/maturedBonds";
 import { CORPORATE_SUBTYPE, corporateBondsWithSchedule, isCorporateMatured, listRetiredCorporates } from "@/lib/corporateBonds";
 import outstandingUsdData from "@/data/outstanding_usd.json";
 import rofexDefaultsData from "@/data/rofex_defaults.json";
@@ -1244,14 +1245,15 @@ export function TurbonosApp({
   const detailValuations = useMemo(() => [...valuations, ...provincialValuations], [valuations, provincialValuations]);
 
   // Cartera suma las ONs y los provinciales con flujos a los soberanos; el resto de las vistas sigue con su propio catálogo.
+  // También los vencidos que salieron del catálogo: sin sus flujos no se sabe cuánto cobró quien los tuvo.
   const portfolioUniverse = useMemo(() => {
     return {
-      catalog: [...detailCatalog, ...CORPORATE_PORTFOLIO_CATALOG],
+      catalog: [...detailCatalog, ...CORPORATE_PORTFOLIO_CATALOG, ...MATURED_PORTFOLIO_CATALOG],
       quotes: { ...quotes, ...corpQuotes },
       valuations: [
         ...detailValuations,
         ...valuateCatalog({
-          catalog: CORPORATE_PORTFOLIO_CATALOG,
+          catalog: [...CORPORATE_PORTFOLIO_CATALOG, ...MATURED_PORTFOLIO_CATALOG],
           rem: effectiveRem,
           globalScenario: deferredGlobalScenario,
           overridesByTicker: {},

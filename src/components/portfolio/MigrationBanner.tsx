@@ -8,7 +8,7 @@ import { compareMigration, type MigrationRow } from "@/lib/portfolio/migrationRe
 import { backupFileName, serializeBackup } from "@/lib/portfolioBackup";
 import { downloadJson } from "@/lib/downloadJson";
 import { parsePortfolio, parsePortfolioTrades, readRawPortfolio, readRawPortfolioTrades } from "@/lib/storage";
-import type { BookHolding } from "@/types/portfolio";
+import type { BookHolding, PriceAdjustment } from "@/types/portfolio";
 import { DialogFrame, PLAIN_BUTTON, PRIMARY_BUTTON } from "./AssetForm";
 import { usePortfolio } from "./PortfolioProvider";
 import { DataTable } from "./ui";
@@ -20,7 +20,7 @@ const readLegacy = () => ({
 });
 
 /** Aviso de que la cartera de antes se pasó al libro nuevo. No bloquea: lo viejo sigue guardado hasta confirmar. */
-export function MigrationBanner({ holdings }: { holdings: readonly BookHolding[] }) {
+export function MigrationBanner({ holdings, splits }: { holdings: readonly BookHolding[]; splits: readonly PriceAdjustment[] }) {
   const { state } = usePortfolio();
   const [isOpen, setIsOpen] = useState(false);
   if (!state.migration) return null;
@@ -35,17 +35,17 @@ export function MigrationBanner({ holdings }: { holdings: readonly BookHolding[]
       <button type="button" onClick={() => setIsOpen(true)} className={PLAIN_BUTTON}>
         Revisar
       </button>
-      {isOpen && <ReviewDialog holdings={holdings} onClose={() => setIsOpen(false)} />}
+      {isOpen && <ReviewDialog holdings={holdings} splits={splits} onClose={() => setIsOpen(false)} />}
     </div>
   );
 }
 
-function ReviewDialog({ holdings, onClose }: { holdings: readonly BookHolding[]; onClose: () => void }) {
+function ReviewDialog({ holdings, splits, onClose }: { holdings: readonly BookHolding[]; splits: readonly PriceAdjustment[]; onClose: () => void }) {
   const { store, state } = usePortfolio();
   const { migration } = state;
   const [isChecked, setIsChecked] = useState(false);
   const isShown = migration?.portfolioId === state.activeId;
-  const rows = useMemo(() => (isShown ? compareMigration(readLegacy(), state.events) : []), [isShown, state.events]);
+  const rows = useMemo(() => (isShown ? compareMigration(readLegacy(), state.events, splits) : []), [isShown, state.events, splits]);
   if (!migration) return null;
   const { backup } = migration;
   const differing = rows.filter((r) => !r.matches);
@@ -53,7 +53,7 @@ function ReviewDialog({ holdings, onClose }: { holdings: readonly BookHolding[];
   const priceOf = new Map(
     holdings.filter((h) => h.holdingClass !== "cash" && h.quantity > 0 && h.price !== null).map((h) => [h.species ? `${h.symbol}|${h.species}` : `${h.holdingClass}|${h.symbol}`, h.valueArs / h.quantity])
   );
-  const totalOf = (pick: (r: MigrationRow) => number) => rows.reduce((s, r) => s + pick(r) * (priceOf.get(r.key) ?? 0), 0);
+  const totalOf = (pick: (r: MigrationRow) => number) => rows.reduce((s, r) => s + pick(r) * r.unitsToday * (priceOf.get(r.key) ?? 0), 0);
   const quantity = (v: number) => formatNumberAR(v, Number.isInteger(v) ? 0 : 2);
 
   return (
