@@ -197,6 +197,8 @@ export interface BookHolding {
   price: number | null;
   /** `live`: cotización. `file`: del archivo importado o cargado a mano. `missing`: sin precio de mercado (no suma al total). */
   priceSource: "live" | "file" | "missing";
+  /** Bono en dólares cuya especie no cotiza: el precio se pasó desde esta otra con el MEP y el CCL. */
+  priceEstimatedFrom?: "ars" | "mep" | "ccl";
   /** Fecha del precio cuando no es una cotización. */
   priceDate: string | null;
   /** Variación de la rueda en la moneda del precio, en %. */

@@ -1,3 +1,4 @@
+import { SPECIES_NAME } from "@/engine/yieldDisplay";
 import type { PortfolioHealthReport } from "@/engine/portfolio/health";
 import { allocationBars, type AllocationCut, type TaggedHolding } from "@/engine/portfolio/allocation";
 import { compareTargets, type TargetStatus } from "@/engine/portfolio/targets";
@@ -80,7 +81,7 @@ function holdingRow(h: BookHolding): CellValue[] {
   const isValued = isCash || (h.price !== null && !h.missingLiveFx);
   const value = <T extends number | null>(v: T) => (isValued ? v : null);
   const result = (v: number | null) => (isCash ? "" : v);
-  const priceDate = isCash ? "" : h.priceSource === "live" ? "Cotización" : h.priceDate ? formatDateAR(h.priceDate) : h.priceSource === "file" ? "Cargado a mano" : null;
+  const priceDate = isCash ? "" : h.priceEstimatedFrom ? `Estimado con la especie ${SPECIES_NAME[h.priceEstimatedFrom]}` : h.priceSource === "live" ? "Cotización" : h.priceDate ? formatDateAR(h.priceDate) : h.priceSource === "file" ? "Cargado a mano" : null;
   return [
     h.symbol,
     h.name,
