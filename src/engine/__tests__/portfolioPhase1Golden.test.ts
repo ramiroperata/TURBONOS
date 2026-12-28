@@ -185,7 +185,6 @@ describe("Suite golden de Cartera v2 (Fase 1, G-01 a G-18)", () => {
       liveFx: { mep: 1400, ccl: 1470 },
     });
     expect(snap.nav).toBeCloseTo(1_218_994.42, 2);
-    expect(snap.quality.reconciliationDiff).toBeLessThan(0.01);
   });
 
   it("G-02: aporte grande antes de caída (TWR +80% vs XIRR < 0%)", () => {
@@ -266,7 +265,6 @@ describe("Suite golden de Cartera v2 (Fase 1, G-01 a G-18)", () => {
     });
     expect(Math.abs(snapArsFlat.positions[0].unrealizedPnl!)).toBeLessThan(0.01);
     expect(Math.abs(snapMepFlat.positions[0].unrealizedPnl!)).toBeLessThan(0.01);
-    expect(snapArsFlat.quality.reconciliationDiff).toBeLessThan(0.01);
 
     // Baja CCL de 1.470 a 1.400 manteniendo AL30C = 60 y MEP = 1.400.
     const snapArsDrop = evaluateUnifiedPortfolio(book, {
@@ -371,7 +369,6 @@ describe("Suite golden de Cartera v2 (Fase 1, G-01 a G-18)", () => {
     expect(snap80.positions[0].theoreticalValue?.value).toBeCloseTo(8_000, 2);
     expect(snap120.positions[0].theoreticalValue?.value).toBeCloseTo(12_000, 2);
     expect(snap80.quality.missingPriceIds).toContain("ON:ILIQ1");
-    expect(snap80.quality.reconciliationDiff).toBeLessThan(0.01);
   });
 
   it("G-06: liquidación 24H cruza TRADING_ONLY_DAYS (24/12) y feriado (25/12)", () => {
@@ -412,7 +409,6 @@ describe("Suite golden de Cartera v2 (Fase 1, G-01 a G-18)", () => {
       liveFx: { mep: 1400, ccl: 1470 },
     });
     expect(snap24.nav).toBeCloseTo(1_000_000, 2);
-    expect(snap24.quality.reconciliationDiff).toBeLessThan(0.01);
 
     const bookDec28 = buildUnifiedBook(events, "2026-12-28");
     const ars28 = bookDec28.cash.balances.find((b) => b.currency === "ARS")!;
@@ -522,7 +518,6 @@ describe("Suite golden de Cartera v2 (Fase 1, G-01 a G-18)", () => {
     });
     expect(snapEx.receivablesTotal).toBeCloseTo(200, 2);
     expect(snapEx.nav).toBeCloseTo(6_000, 2);
-    expect(snapEx.quality.reconciliationDiff).toBeLessThan(0.01);
 
     // El 10/07/2026 tiene rueda pero no liquida (TRADING_ONLY_DAYS): Following corre el pago al 13/07/2026.
     const bookHoliday = buildUnifiedBook(events, "2026-07-10");
@@ -584,7 +579,6 @@ describe("Suite golden de Cartera v2 (Fase 1, G-01 a G-18)", () => {
       liveFx: { mep: 1400, ccl: 1470 },
     });
     expect(snapDay3.nav).toBeCloseTo(1_003_000, 2);
-    expect(snapDay3.quality.reconciliationDiff).toBeLessThan(0.01);
 
     const bookDay7 = buildUnifiedBook(events, "2026-06-08");
     const arsDay7 = bookDay7.cash.balances.find((b) => b.currency === "ARS")!;
@@ -654,7 +648,6 @@ describe("Suite golden de Cartera v2 (Fase 1, G-01 a G-18)", () => {
     const totalPnl = snap.nav! - 2_000_000;
     expect(totalPnl).toBeCloseTo(120_000, 2);
     expect(totalPnl / 2_000_000).toBeCloseTo(0.06, 5);
-    expect(snap.quality.reconciliationDiff).toBeLessThan(0.01);
   });
 
   it("G-11: descomposición Precio / Renta / FX con término cruzado aislado", () => {

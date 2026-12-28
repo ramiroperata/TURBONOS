@@ -226,13 +226,22 @@ describe("liquidez", () => {
         holding("bond", "AL30", 700),
         holding("other", "XX", 50, { priceSource: "file" }),
       ],
+      "2026-12-28",
       new Set(["Ahorro"])
     );
     expect(buckets.map((b) => [b.id, b.weightPct])).toEqual([["today", 20], ["nextDay", 70], ["fund", 5], ["none", 5]]);
   });
 
   it("sin la lista de fondos de mercado de dinero, no los da por disponibles", () => {
-    expect(availability([holding("fci", "Ahorro", 100)]).map((b) => b.id)).toEqual(["fund"]);
+    expect(availability([holding("fci", "Ahorro", 100)], "2026-12-28").map((b) => b.id)).toEqual(["fund"]);
+  });
+
+  it("una caución está a 24 hs solo si vence hasta el próximo día hábil; un cobro pendiente, igual", () => {
+    const caucion = (availableISO: string, cashKind: "caucion" | "receivable" = "caucion") => holding("cash", "Caución en pesos", 100, { cashKind, availableISO });
+    const bucketOf = (h: BookHolding) => availability([h], "2026-12-28")[0].id;
+    expect(bucketOf(caucion("2026-12-28"))).toBe("nextDay");
+    expect(bucketOf(caucion("2027-01-21"))).toBe("dated");
+    expect(bucketOf(caucion("2027-01-11", "receivable"))).toBe("dated");
   });
 
   it("ruedas para vender: valor sobre el 20% de lo operado, con las especies juntas", () => {

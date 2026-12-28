@@ -235,6 +235,8 @@ describe("formularios de eventos", () => {
     expect(error({ amount: 0 })).toMatch(/importe/);
     expect(error({ kind: "FX_CONVERSION", amount: 1, toAmount: 1, toCurrency: "ARS" })).toMatch(/distintas/);
     expect(error({ kind: "ADJUST", delta: -5 })).toMatch(/motivo/);
+    // Sin papeles en la cuenta no se convierte en un ajuste de caja.
+    expect(error({ kind: "ADJUST", delta: -5, description: "Sobra", adjustsAsset: true })).toMatch(/ningún papel/);
     expect(error({ kind: "SPLIT", ratio: 3 })).toMatch(/acción/);
   });
 

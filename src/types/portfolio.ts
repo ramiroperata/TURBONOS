@@ -172,6 +172,8 @@ export interface PortfolioHistoryResponse {
   cer: Array<number | null>;
   /** TNA en %. */
   rates: Record<"plazoFijo" | "tamar", Array<number | null>>;
+  /** Alguna fuente no contestó: puede faltar un precio, el dólar o el CER de algunos días. */
+  isPartial?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -205,6 +207,9 @@ export interface BookHolding {
   dayChangePct: number | null;
   dayPnlArs: number | null;
   dayPnlUsd: number | null;
+  /** Lo que entró por ventas de esa rueda. */
+  daySoldArs?: number;
+  daySoldUsd?: number;
   valueArs: number;
   /** Al MEP. null si falta el tipo de cambio en vivo. */
   valueUsd: number | null;
@@ -239,6 +244,8 @@ export interface BookHolding {
   positionId: string | null;
   /** Solo en los renglones que arma el libro de caja. Una caución o un cobro pendiente no es plata disponible. */
   cashKind?: "balance" | "caucion" | "receivable";
+  /** Cuándo vuelve a la caja una caución o entra un cobro pendiente. */
+  availableISO?: string;
 }
 
 /** Compra, venta o cobro, en una sola lista para bonos y para el resto. */
@@ -292,6 +299,7 @@ export interface PortfolioBook {
   ownedArs: number;
   /** null si falta el dólar MEP en vivo. */
   totalUsd: number | null;
+  /** Pesos en la caja, sin lo colocado en cauciones ni lo que falta cobrar. */
   cashArs: number;
   /** Dólares en efectivo, en dólares. */
   cashUsd: number;
@@ -299,10 +307,14 @@ export interface PortfolioBook {
   /** null si falta el dólar MEP en vivo. */
   dayPnlUsd: number | null;
   dayPct: number | null;
+  /** Vendidos enteros en la rueda: ya no son tenencias y su resultado del día no está en la cuenta. */
+  daySoldOut: string[];
   /** Qué parte del valor tiene variación del día, en %. */
   dayCoveragePct: number;
   investedArs: number;
   investedUsd: number;
+  /** Gastos e impuestos sueltos, interés de cauciones y rentas del efectivo: van en el total, no en `results`. */
+  cashResult: { ars: number; usd: number; missingFx: number };
   totalPnlArs: number;
   totalPnlUsd: number;
   /** Sobre lo invertido. null si no hay ningún costo cargado. */

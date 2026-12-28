@@ -74,6 +74,8 @@ export interface EventForm {
   taxKind: FeeOrTaxKind;
   /** Ajuste: con signo. */
   delta?: number;
+  /** El ajuste es sobre un papel, no sobre la caja. */
+  adjustsAsset?: boolean;
   description: string;
 }
 
@@ -219,6 +221,7 @@ export function draftsFrom(form: EventForm, fx: FxOfDay, todayISO: string): Draf
       return one({ ...base, settlementCurrency: instrument.quoteCurrency, type: "SPLIT", instrument, factor: 1 / form.ratio, effectiveDate: date });
     case "ADJUST": {
       const { delta } = form;
+      if (form.adjustsAsset && !instrument) return fail("En esta cuenta no hay ningún papel para ajustar.");
       if (delta === undefined || !Number.isFinite(delta) || delta === 0) return fail("Falta la diferencia, con su signo.");
       if (!note) return fail("Contá el motivo: queda en el libro.");
       if (instrument && delta < 0 && (!form.lot || -delta > form.lot.quantity + 1e-9)) return fail("No se puede restar más de lo que hay.");

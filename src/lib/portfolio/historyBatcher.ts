@@ -19,6 +19,8 @@ import type { NormalTurnover } from "@/types/equity";
 export const HISTORY_BATCH_SIZE = 25;
 export const HISTORY_MAX_CONCURRENCY = 2;
 
+const PARTIAL_FRESH_MS = 60_000;
+
 export interface HistoryLoadProgress {
   loadedKeys: number;
   totalKeys: number;
@@ -44,6 +46,8 @@ export interface FetchBatchedHistoryParams {
   fetcher?: (url: string, signal?: AbortSignal) => Promise<PortfolioHistoryResponse>;
   signal?: AbortSignal;
   onProgress?: (progress: HistoryLoadProgress) => void;
+  /** Para los tests. */
+  nowMs?: number;
 }
 
 function chunk<T>(items: readonly T[], size: number): T[][] {
@@ -52,17 +56,15 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
   return out;
 }
 
+/** Lo guardado sin que contestaran todas las fuentes vale solo un minuto: después se vuelve a pedir. */
 function isFresh(
-  entry: { flowsRevision: number; lastDate: string | null } | null | undefined,
+  entry: { flowsRevision: number; lastDate: string | null; updatedAt: string; isComplete?: boolean } | null | undefined,
   expectedRevision: number,
-  minFreshDateISO: string
+  minFreshDateISO: string,
+  nowMs: number
 ): boolean {
-  return Boolean(
-    entry &&
-      entry.flowsRevision === expectedRevision &&
-      entry.lastDate !== null &&
-      entry.lastDate >= minFreshDateISO
-  );
+  if (!entry || entry.flowsRevision !== expectedRevision || entry.lastDate === null || entry.lastDate < minFreshDateISO) return false;
+  return entry.isComplete === true || nowMs - Date.parse(entry.updatedAt) < PARTIAL_FRESH_MS;
 }
 
 function alignSeries(
@@ -215,6 +217,7 @@ export async function fetchBatchedPortfolioHistory(
     fetcher = (url, signal) => fetchJson<PortfolioHistoryResponse>(url, signal ?? new AbortController().signal),
     signal,
     onProgress,
+    nowMs = Date.now(),
   } = params;
 
   const uniqueKeys = [...new Set(params.keys)].sort();
@@ -234,14 +237,14 @@ export async function fetchBatchedPortfolioHistory(
     }
   }
 
-  const macroFresh = isFresh(macroSpine, flowsRevision, minFreshDateISO);
+  const macroFresh = isFresh(macroSpine, flowsRevision, minFreshDateISO, nowMs);
   const fromCacheEntries: MarketCacheEntry[] = [];
   const fromCacheKeys: FeedKey[] = [];
   const missingKeys: FeedKey[] = [];
 
   for (const key of uniqueKeys) {
     const entry = cachedMap[key];
-    if (isFresh(entry, flowsRevision, minFreshDateISO)) {
+    if (isFresh(entry, flowsRevision, minFreshDateISO, nowMs)) {
       fromCacheEntries.push(entry);
       fromCacheKeys.push(key);
     } else {
@@ -257,14 +260,16 @@ export async function fetchBatchedPortfolioHistory(
       completedBatches: 0,
       totalBatches: 0,
     });
+    const response = mergeHistorySources({
+      cachedEntries: fromCacheEntries,
+      macroSpine,
+      batches: [],
+      failedKeys: [],
+      updatedAt: macroSpine!.updatedAt,
+    });
+    const isPartial = [macroSpine!, ...fromCacheEntries].some((e) => e.isComplete !== true);
     return {
-      response: mergeHistorySources({
-        cachedEntries: fromCacheEntries,
-        macroSpine,
-        batches: [],
-        failedKeys: [],
-        updatedAt: macroSpine!.updatedAt,
-      }),
+      response: isPartial ? { ...response, isPartial } : response,
       fromCacheKeys,
       fetchedKeys: [],
       failedBatches: [],
@@ -315,9 +320,12 @@ export async function fetchBatchedPortfolioHistory(
   await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
 
   const updatedAt = batchResponses[0]?.updatedAt ?? macroSpine?.updatedAt ?? new Date().toISOString();
+  // Si ahora falta una fuente, el dólar, el CER y las tasas que ya se tenían siguen valiendo: lo nuevo los pisa.
+  const isComplete = failedBatches.length === 0 && batchResponses.every((b) => !b.isPartial);
+  const isSpineUsable = macroFresh || (!isComplete && macroSpine?.flowsRevision === flowsRevision);
   const merged = mergeHistorySources({
     cachedEntries: fromCacheEntries,
-    macroSpine: macroFresh ? macroSpine : null,
+    macroSpine: isSpineUsable ? macroSpine : null,
     batches: batchResponses,
     failedKeys,
     updatedAt,
@@ -343,6 +351,7 @@ export async function fetchBatchedPortfolioHistory(
             adjustments: b.adjustments.filter((a) => a.key === feedKey),
             lastTrade: b.lastTrades[rawKey] ?? null,
             normalTurnover: b.normalTurnover?.[rawKey] ?? null,
+            isComplete: !b.isPartial,
           });
         }
       }
@@ -356,6 +365,8 @@ export async function fetchBatchedPortfolioHistory(
           fx: merged.fx,
           cer: merged.cer,
           rates: merged.rates,
+          // Con el eje completo ya guardado, un lote incompleto no lo empeora.
+          isComplete: batchResponses.some((b) => !b.isPartial) || (macroFresh && macroSpine?.isComplete === true),
         };
         await repo.setMeta(MACRO_SPINE_CONFIG_KEY, nextSpine);
       }
@@ -365,7 +376,7 @@ export async function fetchBatchedPortfolioHistory(
   }
 
   return {
-    response: merged,
+    response: isComplete && fromCacheEntries.every((e) => e.isComplete === true) ? merged : { ...merged, isPartial: true },
     fromCacheKeys,
     fetchedKeys,
     failedBatches,

@@ -508,7 +508,7 @@ function ImportDialogBody({ onClose, catalog, universe, auditLog, fxMepAt, fxCcl
       {preview.covered.length > 0 && (
         <Section
           title="Conciliación con tus operaciones"
-          note="La cartera usa las operaciones, porque traen la fecha y el precio de compra. Si falta alguna, lo mejor es cargarla. Si no la encontrás, ajustá: queda un registro con la diferencia y el motivo."
+          note="La cartera usa las operaciones, porque traen la fecha y el precio de compra. Si falta alguna, lo mejor es cargarla. Si no la encontrás, ajustá: queda un registro con la diferencia y el motivo. El ajuste mantiene tu costo por unidad y no cambia el resultado."
         >
           <GapTable
             rows={preview.covered}
