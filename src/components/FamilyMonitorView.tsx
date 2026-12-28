@@ -33,6 +33,8 @@ import type {
 } from "@/types/turbonos";
 import { CorporateBondsPanel, type CorporateView } from "./CorporateBondsPanel";
 import { CostProfileSelector } from "./CostProfileSelector";
+import { DataTableBox, PriceFlash, SortTh, type ColumnSort } from "./dataTable";
+import { sortRows, type SortValue } from "@/lib/tableSort";
 import { oneWayCostBps } from "@/engine/executionEngine";
 import { atPutHorizon, putHorizonNote } from "@/engine/putHorizon";
 import {
@@ -121,6 +123,12 @@ export type SovereignSubTab = "curve" | "heatmap" | "signals" | "risk" | "histor
 /** Con canje por encima de este umbral, comparar TIRs en MEP distorsiona la lectura vs EMBI. */
 const CANJE_WARNING_PCT = 2;
 
+/** Columnas que ordenan, en las provinciales y en las demás familias. */
+type ColumnKey =
+  | "ticker" | "province" | "term" | "price" | "change" | "bid" | "ask" | "bidAsk" | "yield" | "tna" | "tem" | "tea"
+  | "forward" | "breakeven" | "parity" | "margin" | "issueMargin" | "maturity" | "cerLeg" | "vsFixed" | "ust" | "zSpread"
+  | "vsCurve" | "long" | "volume";
+
 function inlineBarWidth(value: number | null, maxVal: number): number {
   if (value === null || !Number.isFinite(value) || maxVal <= 0) return 0;
   return Math.min(100, Math.max(4, (Math.max(0, value) / maxVal) * 100));
@@ -184,6 +192,10 @@ export function FamilyMonitorView({
   const [dlMode, setDlMode] = useState<"curve" | "vs_fixed">("curve");
   const [floatingMode, setFloatingMode] = useState<"curve" | "margin">("margin");
   const [provMode, setProvMode] = useState<"ars" | "mep">("ars");
+  // El orden es de la familia en la que se eligió: al pasar a otra se vuelve al de siempre.
+  const [sortChoice, setSortChoice] = useState<(ColumnSort<ColumnKey> & { family: FamilyKey }) | null>(null);
+  const sort = sortChoice?.family === family ? sortChoice : null;
+  const sortable = (column: ColumnKey) => ({ column, sort, onSort: (next: ColumnSort<ColumnKey>) => setSortChoice({ ...next, family }) });
   const [corporateView, setCorporateView] = useState<CorporateView>("price");
 
   const defaultCostPerLegPct = executionCosts
@@ -211,9 +223,34 @@ export function FamilyMonitorView({
         return { item, valuation, displayTicker, currency, quote, price, volMoney, spreadPct };
       })
       .sort((a, b) => (b.volMoney ?? 0) - (a.volMoney ?? 0));
+    const provValue = (row: (typeof provRows)[number], column: ColumnKey): SortValue => {
+      switch (column) {
+        case "ticker":
+          return row.displayTicker;
+        case "province":
+          return row.item.province;
+        case "price":
+          return row.price;
+        case "change":
+          return row.quote?.pctChange;
+        case "bid":
+          return row.quote?.bid;
+        case "ask":
+          return row.quote?.ask;
+        case "bidAsk":
+          return row.spreadPct;
+        case "yield":
+          return row.valuation && displayYieldForBond(row.valuation, usdYieldConvention, arsYieldMetric).value;
+        case "term":
+          return row.valuation?.impliedTEA != null ? row.valuation.modifiedDuration : null;
+        default:
+          return row.volMoney;
+      }
+    };
+    const sortedProvRows = sort ? sortRows(provRows, (row) => provValue(row, sort.key), sort.desc) : provRows;
 
     return (
-      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-clip">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
           <div>
             <h2 className="text-sm font-bold text-[var(--ink-primary)]">Bonos Provinciales</h2>
@@ -241,24 +278,24 @@ export function FamilyMonitorView({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <DataTableBox>
           <table className="w-full min-w-[47.5rem] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                <th className="py-2.5 pl-5 pr-2">Ticker</th>
-                <th className="px-2 py-2.5">Provincia</th>
-                <th className="px-2 py-2.5 text-right">Precio</th>
-                <th className="px-2 py-2.5 text-right">Var. %</th>
-                <th className="px-2 py-2.5 text-right">Bid</th>
-                <th className="px-2 py-2.5 text-right">Ask</th>
-                <th className="px-2 py-2.5 text-right">Spread</th>
-                <th className="px-2 py-2.5 text-right">{usdYieldLabel(usdYieldConvention)}</th>
-                <th className="px-2 py-2.5 text-right">Duration</th>
-                <th className="py-2.5 pl-2 pr-5 text-right">Operado</th>
+                <SortTh {...sortable("ticker")} ascendingFirst align="left" className="py-2.5 pl-5 pr-2">Ticker</SortTh>
+                <SortTh {...sortable("province")} ascendingFirst align="left" className="px-2 py-2.5">Provincia</SortTh>
+                <SortTh {...sortable("price")} className="px-2 py-2.5">Precio</SortTh>
+                <SortTh {...sortable("change")} className="px-2 py-2.5">Var. %</SortTh>
+                <SortTh {...sortable("bid")} className="px-2 py-2.5">Bid</SortTh>
+                <SortTh {...sortable("ask")} className="px-2 py-2.5">Ask</SortTh>
+                <SortTh {...sortable("bidAsk")} className="px-2 py-2.5">Spread</SortTh>
+                <SortTh {...sortable("yield")} className="px-2 py-2.5">{usdYieldLabel(usdYieldConvention)}</SortTh>
+                <SortTh {...sortable("term")} className="px-2 py-2.5">Duration</SortTh>
+                <SortTh {...sortable("volume")} className="py-2.5 pl-2 pr-5">Operado</SortTh>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
-              {provRows.map((row) => (
+              {sortedProvRows.map((row) => (
                 <tr key={row.item.ticker} className="hover:bg-[var(--surface-hover)]">
                   <td className="py-2.5 pl-5 pr-2">
                     <div className="font-mono font-bold text-[var(--ink-primary)]">
@@ -268,7 +305,9 @@ export function FamilyMonitorView({
                   </td>
                   <td className="px-2 py-2.5 text-[var(--ink-secondary)]">{row.item.province}</td>
                   <td className="px-2 py-2.5 text-right font-mono font-semibold tabular-nums text-[var(--ink-primary)]">
-                    {formatMoney(row.price, row.currency)}
+                    <PriceFlash price={row.price} series={row.displayTicker}>
+                      {formatMoney(row.price, row.currency)}
+                    </PriceFlash>
                   </td>
                   <td
                     className={`px-2 py-2.5 text-right font-mono font-semibold tabular-nums ${
@@ -307,14 +346,14 @@ export function FamilyMonitorView({
               ))}
             </tbody>
           </table>
-        </div>
+        </DataTableBox>
       </section>
     );
   }
 
   if (family === "CORPORATES") {
     return (
-      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-clip">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
           <div>
             <h2 className="text-sm font-bold text-[var(--ink-primary)]">Obligaciones Negociables (ONs)</h2>
@@ -424,6 +463,53 @@ export function FamilyMonitorView({
     arsYieldMetric
   );
 
+  const sortValue = (v: BondValuation, column: ColumnKey): SortValue => {
+    const m = analytics.metricsByTicker[v.bond.ticker];
+    switch (column) {
+      case "ticker":
+        return v.quoteTicker;
+      case "term":
+        return family === "SOBERANOS" || family === "BOPREAL" ? v.modifiedDuration : v.daysToMaturity;
+      case "maturity":
+        return v.bond.maturityDate;
+      case "price":
+        return v.marketPrice;
+      case "change":
+        return v.quote?.pctChange;
+      case "yield":
+        return primaryYield(v);
+      case "tna":
+      case "tem":
+      case "tea":
+        return v.impliedTEA === null ? null : teaToUnit(v.impliedTEA, column);
+      case "forward":
+        return m?.forwardToNextPct;
+      case "breakeven":
+        return m?.breakevenPct;
+      case "parity":
+        return v.parityPct;
+      case "margin":
+        return m?.marketMarginPct;
+      case "issueMargin":
+        return v.bond.spreadTNA ?? 0;
+      case "cerLeg":
+        return m?.cerLegRealPct;
+      case "vsFixed":
+        return m?.spreadVsFixedPct;
+      case "ust":
+        return ustSpreads?.[v.bond.ticker]?.spreadOverUstBps;
+      case "zSpread":
+        return zSpreads?.[v.bond.ticker];
+      case "vsCurve":
+        return m?.spreadVsCurveBps;
+      case "long":
+        return v.longEdgePct;
+      default:
+        return v.tradedVolumeMoney;
+    }
+  };
+  const sortedFamilyRows = sort ? sortRows(familyRows, (v) => sortValue(v, sort.key), sort.desc) : familyRows;
+
   const maxPrimaryYield = Math.max(
     0.01,
     ...familyRows
@@ -532,7 +618,7 @@ export function FamilyMonitorView({
       )}
 
       {(family !== "SOBERANOS" || sovSubTab === "curve") && (
-      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-clip">
         {/* Encabezado con titular editorial y controles nativos */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
           <div>
@@ -685,19 +771,19 @@ export function FamilyMonitorView({
             />
           </div>
 
-          <div className={`overflow-x-auto ${wideTable ? "2xl:col-span-8" : "xl:col-span-8"}`}>
+          <DataTableBox className={wideTable ? "2xl:col-span-8" : "xl:col-span-8"}>
             {(family === "SOBERANOS" || family === "BOPREAL") && <UstCurveNote ust={ust} className="mb-1.5" />}
             <table className={`w-full min-w-[40rem] border-collapse text-left text-xs ${wideTable ? "lg:max-xl:[&_:is(td,th)]:px-1" : "lg:max-2xl:[&_:is(td,th)]:px-1"}`}>
               <thead>
                 <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   <th className="w-7 py-2 pl-2" />
-                  <th className="py-2 pr-2">Bono</th>
-                  <th className="px-1.5 py-2 text-right">
+                  <SortTh {...sortable("ticker")} ascendingFirst align="left" className="py-2 pr-2">Bono</SortTh>
+                  <SortTh {...sortable("term")} ascendingFirst>
                     {family === "SOBERANOS" || family === "BOPREAL" ? "MD" : "Días"}
-                  </th>
-                  <th className="px-1.5 py-2 text-right">Precio</th>
-                  <th className="px-1.5 py-2 text-right">Var.</th>
-                  <th className="px-2 py-2 text-right">
+                  </SortTh>
+                  <SortTh {...sortable("price")}>Precio</SortTh>
+                  <SortTh {...sortable("change")}>Var.</SortTh>
+                  <SortTh {...sortable("yield")} className="px-2 py-2">
                     {isPesoRate
                       ? `${ARS_METRIC_LABEL[arsYieldMetric]}${family === "FIXED" ? "" : " proy."}`
                       : family === "CER"
@@ -705,67 +791,67 @@ export function FamilyMonitorView({
                         : family === "DL"
                           ? "TIR A3500"
                           : usdYieldLabel(usdYieldConvention)}
-                  </th>
+                  </SortTh>
 
                   {family === "FIXED" && (
                     <>
                       {secondaryArsMetrics.map((m) => (
-                        <th key={m} className="px-1.5 py-2 text-right">
+                        <SortTh {...sortable(m)} key={m}>
                           {ARS_METRIC_LABEL[m]}
-                        </th>
+                        </SortTh>
                       ))}
-                      <th className="px-1.5 py-2 text-right" title="Tasa implícita hasta el próximo vencimiento, en TEM">
+                      <SortTh {...sortable("forward")} title="Tasa implícita hasta el próximo vencimiento, en TEM">
                         Entre vtos
                         <br />
                         (TEM)
-                      </th>
+                      </SortTh>
                     </>
                   )}
                   {family === "CER" && (
                     <>
-                      <th className="px-1.5 py-2 text-right">Empate</th>
-                      <th className="px-1.5 py-2 text-right">Entre vtos</th>
-                      <th className="px-1.5 py-2 text-right">Par.</th>
+                      <SortTh {...sortable("breakeven")}>Empate</SortTh>
+                      <SortTh {...sortable("forward")}>Entre vtos</SortTh>
+                      <SortTh {...sortable("parity")}>Par.</SortTh>
                     </>
                   )}
                   {family === "TAMAR" && (
                     <>
-                      <th className="px-1.5 py-2 text-right">Empate</th>
-                      <th className="px-1.5 py-2 text-right" title={MARGIN_HELP}>Margen</th>
-                      <th className="px-1.5 py-2 text-right" title="Margen fijo sobre TAMAR con el que se emitió">Emisión</th>
-                      <th className="px-1.5 py-2 text-right">Vence</th>
+                      <SortTh {...sortable("breakeven")}>Empate</SortTh>
+                      <SortTh {...sortable("margin")} title={MARGIN_HELP}>Margen</SortTh>
+                      <SortTh {...sortable("issueMargin")} title="Margen fijo sobre TAMAR con el que se emitió">Emisión</SortTh>
+                      <SortTh {...sortable("maturity")} ascendingFirst>Vence</SortTh>
                     </>
                   )}
                   {family === "DUAL" && (
                     <>
-                      <th className="px-1.5 py-2 text-right" title={MARGIN_HELP}>Margen</th>
-                      <th className="px-1.5 py-2 text-right" title="TIR real sobre CER si al vencimiento paga la pata CER">TIR CER</th>
+                      <SortTh {...sortable("margin")} title={MARGIN_HELP}>Margen</SortTh>
+                      <SortTh {...sortable("cerLeg")} title="TIR real sobre CER si al vencimiento paga la pata CER">TIR CER</SortTh>
                       <th className="whitespace-nowrap px-2 py-2">Paga por TAMAR salvo que…</th>
-                      <th className="px-1.5 py-2 text-right">Vence</th>
+                      <SortTh {...sortable("maturity")} ascendingFirst>Vence</SortTh>
                     </>
                   )}
                   {family === "DL" && (
                     <>
-                      <th className="px-1.5 py-2 text-right">Empate</th>
-                      <th className="px-1.5 py-2 text-right">vs Fija</th>
-                      <th className="px-1.5 py-2 text-right">Par.</th>
+                      <SortTh {...sortable("breakeven")}>Empate</SortTh>
+                      <SortTh {...sortable("vsFixed")}>vs Fija</SortTh>
+                      <SortTh {...sortable("parity")}>Par.</SortTh>
                     </>
                   )}
                   {(family === "SOBERANOS" || family === "BOPREAL") && (
                     <>
-                      <th className="px-1.5 py-2 text-right">Par.</th>
-                      <th className="px-1.5 py-2 text-right" title="G-spread: TIR menos el Treasury interpolado a la vida promedio del bono">vs UST</th>
-                      <th className="px-1.5 py-2 text-right" title="Spread constante sobre la curva UST cero cupón, flujo por flujo">Z-spread</th>
-                      <th className="px-1.5 py-2 text-right" title="TIR del bono menos la que tendría si cada pago se descontara con la curva de su ley. Positivo: rinde más que la curva.">vs Curva</th>
+                      <SortTh {...sortable("parity")}>Par.</SortTh>
+                      <SortTh {...sortable("ust")} title="G-spread: TIR menos el Treasury interpolado a la vida promedio del bono">vs UST</SortTh>
+                      <SortTh {...sortable("zSpread")} title="Spread constante sobre la curva UST cero cupón, flujo por flujo">Z-spread</SortTh>
+                      <SortTh {...sortable("vsCurve")} title="TIR del bono menos la que tendría si cada pago se descontara con la curva de su ley. Positivo: rinde más que la curva.">vs Curva</SortTh>
                     </>
                   )}
 
-                  <th className="px-1.5 py-2 text-right">Long</th>
-                  <th className="py-2 pl-1.5 pr-2 text-right">Operado</th>
+                  <SortTh {...sortable("long")}>Long</SortTh>
+                  <SortTh {...sortable("volume")} className="py-2 pl-1.5 pr-2">Operado</SortTh>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-hairline)]">
-                {familyRows.map((v) => {
+                {sortedFamilyRows.map((v) => {
                   const m = analytics.metricsByTicker[v.bond.ticker];
                   const py = primaryYield(v);
                   const isFav = favorites.has(v.bond.ticker);
@@ -798,9 +884,14 @@ export function FamilyMonitorView({
                       </td>
                       <td className="py-2 pr-2">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono font-bold text-[var(--ink-primary)]">
+                          {/* Sin acción propia: el clic, o Enter en el teclado, llega a la fila. */}
+                          <button
+                            type="button"
+                            aria-label={`Ver detalle de ${v.quoteTicker}`}
+                            className="cursor-pointer font-mono font-bold text-[var(--ink-primary)] hover:underline"
+                          >
                             {v.quoteTicker}
-                          </span>
+                          </button>
                           <CouponCutBadge valuation={v} />
                           {v.putHorizon && (
                             <span
@@ -856,7 +947,9 @@ export function FamilyMonitorView({
                           : v.daysToMaturity}
                       </td>
                       <td className="px-1.5 py-2 text-right font-mono tabular-nums text-[var(--ink-primary)]">
-                        {formatMoney(v.marketPrice, v.displayCurrency)}
+                        <PriceFlash price={v.marketPrice} series={v.quoteTicker}>
+                          {formatMoney(v.marketPrice, v.displayCurrency)}
+                        </PriceFlash>
                       </td>
                       <td
                         className={`px-1.5 py-2 text-right font-mono tabular-nums ${
@@ -878,7 +971,9 @@ export function FamilyMonitorView({
                             style={{ width: `${barW}%` }}
                           />
                           <span className="relative font-mono font-bold tabular-nums text-[var(--ink-primary)]">
-                            {py !== null ? formatPct(py, 2) : "—"}
+                            <PriceFlash price={v.marketPrice} series={`${v.quoteTicker}-${isPesoRate ? arsYieldMetric : usdYieldConvention}`}>
+                              {formatPct(py, 2)}
+                            </PriceFlash>
                           </span>
                         </div>
                       </td>
@@ -1026,7 +1121,7 @@ export function FamilyMonitorView({
                 })}
               </tbody>
             </table>
-          </div>
+          </DataTableBox>
         </div>
       </section>
       )}

@@ -32,6 +32,8 @@
   --signal-neg-soft: rgba(224, 94, 94, 0.14);
   --signal-warn: #d89b3c;
   --signal-warn-soft: rgba(216, 155, 60, 0.14);
+  /* Letra sobre un fondo lleno de --signal-*: en blanco no llega al contraste mínimo */
+  --signal-ink-on: #0b1210;
   /* Series de datos validadas para daltonismo: Ley Arg / Ley NY (y pares análogos) */
   --data-series-1: #c9922e;
   --data-series-2: #4a90c8;
@@ -373,6 +375,39 @@ input[type="number"] {
     background-color: var(--signal-pos);
     color: var(--surface-canvas);
   }
+}
+
+/* Tablas de bonos (`dataTable.tsx`): el encabezado queda a la vista al bajar. */
+.data-table {
+  min-width: 0;
+  overflow-x: auto;
+}
+.data-table[data-fit="whole"] {
+  overflow: visible;
+}
+.data-table[data-fit="scroll"] {
+  overflow: auto;
+  max-height: calc(100dvh - var(--app-header-height, 3rem) - 2rem);
+}
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 11;
+  background: var(--surface-subtle);
+  box-shadow: inset 0 -1px 0 var(--border-hairline);
+}
+.data-table thead th[data-corner] {
+  z-index: 12;
+}
+.data-table[data-fit="whole"] thead th {
+  top: var(--app-header-height, 3rem);
+}
+/* Al llegar con el teclado, que la fila no quede atrás del encabezado. */
+.data-table tbody :is(tr, button) {
+  scroll-margin-top: calc(var(--app-header-height, 3rem) + 4rem);
+}
+.data-table[data-fit="scroll"] tbody :is(tr, button) {
+  scroll-margin-top: 4rem;
 }
 
 /* Subtle horizontal scrollbar for dense ribbons and 12-month macro matrix */

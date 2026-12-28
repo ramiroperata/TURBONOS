@@ -58,6 +58,7 @@ Cuatro tests cuidan estas reglas. Si uno falla, buscá la causa; cambiar una tol
 - **Un panel lateral o una ventana se arma con `Overlay.tsx`**, que encierra el foco, cierra con Escape, lo devuelve al cerrar y anima la entrada y la salida. La cruz es `OverlayClose`. Duraciones y curvas, con `--dur-*` y `--ease-*` de `globals.css`; `animate-spin` y `animate-pulse`, siempre con `motion-safe:`.
 - **Sin precios, una pantalla dice por qué** con `emptyPricesText` (`lib/priceStatus.ts`): cargando, caído o sin dato no son lo mismo. Lo que falta guarda el alto de lo que va a llegar, para que la pantalla no salte.
 - **Cambiar de vista o abrir una ficha suma una entrada al historial** (`lib/viewLocation.ts`, `lib/detailSelection.ts`): el "atrás" tiene que volver a lo anterior. Un menú que se corre de costado se arma con `SideStrip.tsx`.
+- **Una tabla de bonos va en `DataTableBox`** (`dataTable.tsx`), que deja el encabezado a la vista; las columnas ordenan con `SortTh` y el precio que cambia se marca con `PriceFlash`. Letra sobre un fondo `--signal-*` lleno, con `--signal-ink-on`, no en blanco.
 - Números y fechas con `src/lib/format.ts`.
 - Mirá cada cambio visual en el navegador, en escritorio (1440 px) y celular (390 px), con las fuentes respondiendo y caídas.
 
