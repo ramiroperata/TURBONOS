@@ -18,6 +18,7 @@ import { DebtCard } from "./company/DebtCard";
 import { InsidersCard } from "./company/InsidersCard";
 import { NewsCard } from "./company/NewsCard";
 import { AccountingChecksCard, BankOperationsCard, DuPontCard, SolvencyCard } from "./company/QualityCards";
+import { ReverseDcfCard } from "./company/ReverseDcfCard";
 import { ResultsCard } from "./company/ResultsCard";
 import { StatementsCard } from "./company/StatementsCard";
 import { ValuationBandsCard } from "./company/ValuationBandsCard";
@@ -99,6 +100,7 @@ function ValuationTab({ paper, onOpenPaper }: { paper: Paper; onOpenPaper: (symb
             isEbitdaRead={accounts?.issuer.isEbitdaRead}
             className={model === "mercado" ? WIDE : "@4xl:col-span-2"}
           />
+          {accounts && <ReverseDcfCard key={`dcf-${symbol}`} structure={structure} accounts={accounts} model={model} isLocal={isLocal} className={WIDE} />}
         </>
       )}
       {isLocal && <PeersCard symbol={symbol} papers={papers} isWaitingPrices={!market.panel && market.panelStatus === "loading"} ccl={fx.ccl} sessionISO={session.iso} onOpen={onOpenPaper} className={WIDE} />}
