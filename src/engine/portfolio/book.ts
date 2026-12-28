@@ -221,7 +221,7 @@ function bondHoldings(input: BookInput): BookHolding[] {
           valueArs: h.marketValueArs,
           valueUsd: h.marketValueUsd,
           currency: h.currency,
-          pct: h.pricePer100 === null ? null : (quotes[feedTicker]?.pctChange ?? null),
+          pct: h.pricePer100 === null || h.estimatedFrom ? null : (quotes[feedTicker]?.pctChange ?? null),
           fxPct: quoted === "ccl" ? liveFx.cclPctChange : liveFx.mepPctChange,
         }),
         valueArs: h.marketValueArs,

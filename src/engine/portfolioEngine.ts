@@ -73,6 +73,8 @@ function resolveUsdBondQuote(
   const isCorporate = bond.subType === CORPORATE_SUBTYPE;
   const priceOf = (ticker: string | null | undefined): number | null => {
     const q = ticker ? quotes[ticker] : undefined;
+    // Un cable calculado desde el MEP no es una cotización: la cuenta se hace acá, y se dice.
+    if (q?.isDerived) return null;
     return isCorporate ? corporatePrice(q ?? null).price : (q?.last ?? q?.mid ?? q?.bid ?? q?.ask ?? null);
   };
   const legs = {

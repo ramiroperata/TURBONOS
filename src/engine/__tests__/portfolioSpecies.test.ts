@@ -82,6 +82,10 @@ describe("un bono en dólares, por especie", () => {
     const noCable = read(without("AL30C"));
     expect(noCable.ccl.pricePer100).toBeCloseTo((60 * MEP) / CCL, 9);
     expect(noCable.ccl.estimatedFrom).toBe("mep");
+
+    // El cable que la app completa sola desde el MEP tampoco es una cotización.
+    const derived = read({ ...without("AL30C"), AL30C: { ...q("AL30C", 57.7), isDerived: true } });
+    expect(derived.ccl.estimatedFrom).toBe("mep");
   });
 
   it("sin el dólar para convertir, o sin ninguna especie, no hay precio ni tasa", () => {
