@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { applyProtectedCacheHeaders } from "@/lib/appAccess";
 import { COMPANY_PAPERS } from "@/lib/equity/companyData";
 import { valuationHistoryOf } from "@/lib/equity/valuationHistory";
 
@@ -10,7 +11,9 @@ export async function GET(_req: Request, { params }: RouteContext<"/api/equity/v
   const { ticker } = await params;
   const paper = COMPANY_PAPERS.find((p) => p.symbol === ticker);
   const history = paper && valuationHistoryOf(paper);
-  return history
+  const response = history
     ? NextResponse.json(history, { headers: CACHE_OK })
     : NextResponse.json({ error: "Sin historia de balances de ese papel" }, { status: 404, headers: CACHE_MISSING });
+  applyProtectedCacheHeaders(response.headers);
+  return response;
 }

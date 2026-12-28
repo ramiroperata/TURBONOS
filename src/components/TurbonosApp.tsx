@@ -176,6 +176,7 @@ import { AlertsDrawer } from "./AlertsDrawer";
 import { SettlementChip } from "./SettlementChip";
 import type { AlertMarketMetrics } from "@/engine/alertsEngine";
 import { ChartHeroPanels } from "./ChartHeroPanels";
+import { ViewErrorBoundary } from "./ViewErrorBoundary";
 import { lazyView } from "./lazyView";
 import { withCableFallbackQuotes } from "@/engine/marketSignalsEngine";
 import { computeZSpreads, estimateCountryRisk, projectCountryRisk } from "@/engine/curveAnalyticsEngine";
@@ -2015,6 +2016,11 @@ export function TurbonosApp({
             />
           )}
 
+          <ViewErrorBoundary
+            resetKey={`${workspaceView}:${activeTab}:${equityPlace.section}:${strategySubTab}`}
+            viewLabel={activeSectionTitle}
+            onGoHome={workspaceView !== "MONITOR" ? () => navigateTo("MONITOR", "ALL") : undefined}
+          >
           {workspaceView === "PORTFOLIO" ? (
             <PortfolioView
               catalog={portfolioUniverse.catalog}
@@ -2268,6 +2274,7 @@ export function TurbonosApp({
               onSelectBond={detail.openBond}
             />
           )}
+          </ViewErrorBoundary>
         </main>
       </div>
 

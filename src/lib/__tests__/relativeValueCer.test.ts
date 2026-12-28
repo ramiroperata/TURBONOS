@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GET } from "@/app/api/relative-value/route";
 import type { RelativeValueApiResponse } from "@/engine/relativeValueEngine";
 import { addArgBusinessDays } from "@/lib/calendarAR";
 import { fetchCerHistory } from "@/lib/bcraSeries";
@@ -30,12 +29,14 @@ function stubFeeds(bcra: (url: URL) => Response): URL[] {
 }
 
 const run = async () => {
+  const { GET } = await import("@/app/api/relative-value/route");
   const res = await GET(new Request("http://localhost/api/relative-value?window=60"));
   const body = (await res.json()) as RelativeValueApiResponse;
   return { res, body, cer: body.series.find((s) => s.id === "cer-tx28-dicp")! };
 };
 
 beforeEach(() => {
+  vi.resetModules(); // la caché vive en la instancia: cada test arranca con una nueva
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-21T22:00:00Z") });
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });

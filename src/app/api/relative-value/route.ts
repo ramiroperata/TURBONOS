@@ -61,68 +61,110 @@ async function fetchCerForPair(catalog: BondCatalogItem[]): Promise<DailySeriesP
   }
 }
 
+interface CachedRelativeValue {
+  payload: RelativeValueApiResponse;
+  cacheControl: string;
+  expiresAtMs: number;
+}
+
+const COMPLETE_TTL_MS = 5 * 60_000;
+const PARTIAL_TTL_MS = 60_000;
+const rvCache = new Map<number, CachedRelativeValue>();
+const rvInFlight = new Map<number, Promise<CachedRelativeValue>>();
+
+async function computeRelativeValueCached(windowDays: 60 | 120 | 252): Promise<CachedRelativeValue> {
+  const cached = rvCache.get(windowDays);
+  if (cached && cached.expiresAtMs > Date.now()) {
+    return cached;
+  }
+  const existing = rvInFlight.get(windowDays);
+  if (existing) {
+    return existing;
+  }
+
+  const job = (async (): Promise<CachedRelativeValue> => {
+    const catalogByTicker: Record<string, BondCatalogItem> = {};
+    const catalog = (bondsCatalogData as { bonds: BondCatalogItem[] }).bonds;
+    for (const b of catalog) {
+      catalogByTicker[b.ticker] = b;
+    }
+
+    const embiPromise = fetchEmbiHistory();
+    const cerPromise = fetchCerForPair(catalog);
+
+    const pricesByTicker = await fetchBondHistories(RV_TICKERS);
+    const tickersLoaded = RV_TICKERS.filter((tk) => pricesByTicker[tk]);
+
+    const [embiSeries, cerSeries] = await Promise.all([embiPromise, cerPromise]);
+
+    // TIR diarias del cron: válidas aunque haya habido pagos en el medio.
+    let storedYieldsByTicker: ReturnType<typeof storedYieldsFromSnapshots> = {};
+    try {
+      storedYieldsByTicker = storedYieldsFromSnapshots((await readStoredSnapshots()).snapshots);
+    } catch {
+      // Sin histórico guardado: solo TIR calculadas desde el último pago.
+    }
+
+    const series = computeRelativeValueUniverse({
+      pricesByTicker,
+      embiSeries,
+      windowDays,
+      catalogByTicker,
+      storedYieldsByTicker,
+      cerSeries,
+    });
+
+    const source: RelativeValueApiResponse["source"] =
+      tickersLoaded.length >= 10
+        ? "data912_historical"
+        : tickersLoaded.length > 0 || embiSeries.length > 0
+          ? "partial"
+          : "empty";
+
+    const evidence = computeSignalEvidence({ series, pricesByTicker, catalogByTicker, windowDays });
+    const payload: RelativeValueApiResponse = {
+      source,
+      updatedAt: new Date().toISOString(),
+      windowDays,
+      series,
+      tickersLoaded,
+      evidence,
+    };
+
+    const isComplete =
+      cerSeries.length > 0 && embiSeries.length > 0 && tickersLoaded.length === RV_TICKERS.length;
+    // Con algo faltante, caché corta: una caída breve de una fuente no debe durar horas.
+    const cacheControl = isComplete
+      ? "public, s-maxage=3600, stale-while-revalidate=7200"
+      : "public, s-maxage=300, stale-while-revalidate=300";
+    const entry: CachedRelativeValue = {
+      payload,
+      cacheControl,
+      expiresAtMs: Date.now() + (isComplete ? COMPLETE_TTL_MS : PARTIAL_TTL_MS),
+    };
+    rvCache.set(windowDays, entry);
+    return entry;
+  })();
+
+  rvInFlight.set(windowDays, job);
+  try {
+    return await job;
+  } finally {
+    rvInFlight.delete(windowDays);
+  }
+}
+
 async function handleGet(req: Request) {
   const url = new URL(req.url);
   const wParam = Number(url.searchParams.get("window"));
-  const windowDays = wParam === 60 || wParam === 252 ? wParam : 120;
+  const windowDays: 60 | 120 | 252 = wParam === 60 || wParam === 252 ? wParam : 120;
 
-  const catalogByTicker: Record<string, BondCatalogItem> = {};
-  const catalog = (bondsCatalogData as { bonds: BondCatalogItem[] }).bonds;
-  for (const b of catalog) {
-    catalogByTicker[b.ticker] = b;
-  }
+  const { payload, cacheControl } = await computeRelativeValueCached(windowDays);
 
-  const embiPromise = fetchEmbiHistory();
-  const cerPromise = fetchCerForPair(catalog);
-
-  const pricesByTicker = await fetchBondHistories(RV_TICKERS);
-  const tickersLoaded = RV_TICKERS.filter((tk) => pricesByTicker[tk]);
-
-  const [embiSeries, cerSeries] = await Promise.all([embiPromise, cerPromise]);
-
-  // TIR diarias del cron: válidas aunque haya habido pagos en el medio.
-  let storedYieldsByTicker: ReturnType<typeof storedYieldsFromSnapshots> = {};
-  try {
-    storedYieldsByTicker = storedYieldsFromSnapshots((await readStoredSnapshots()).snapshots);
-  } catch {
-    // Sin histórico guardado: solo TIR calculadas desde el último pago.
-  }
-
-  const series = computeRelativeValueUniverse({
-    pricesByTicker,
-    embiSeries,
-    windowDays,
-    catalogByTicker,
-    storedYieldsByTicker,
-    cerSeries,
-  });
-
-  const source: RelativeValueApiResponse["source"] =
-    tickersLoaded.length >= 10
-      ? "data912_historical"
-      : tickersLoaded.length > 0 || embiSeries.length > 0
-        ? "partial"
-        : "empty";
-
-  const evidence = computeSignalEvidence({ series, pricesByTicker, catalogByTicker, windowDays });
-  const payload: RelativeValueApiResponse = {
-    source,
-    updatedAt: new Date().toISOString(),
-    windowDays,
-    series,
-    tickersLoaded,
-    evidence,
-  };
-
-  // Con algo faltante, caché corta: una caída breve de una fuente no debe durar horas.
-  const cacheControl =
-    cerSeries.length > 0 && embiSeries.length > 0 && tickersLoaded.length === RV_TICKERS.length
-      ? "public, s-maxage=3600, stale-while-revalidate=7200"
-      : "public, s-maxage=300, stale-while-revalidate=300";
   // El semáforo solo necesita la prueba de la regla de legislación: unos pocos KB.
   if (url.searchParams.get("view") === "rotation") {
     const rotation = Object.fromEntries(
-      Object.entries(evidence).flatMap(([id, e]) => (e.rotation ? [[id, e.rotation]] : []))
+      Object.entries(payload.evidence ?? {}).flatMap(([id, e]) => (e.rotation ? [[id, e.rotation]] : []))
     );
     return NextResponse.json({ rotation }, { headers: { "Cache-Control": cacheControl } });
   }
