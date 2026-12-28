@@ -95,8 +95,11 @@ export function Overlay({ kind, label, labelledBy, onClose, closeOnBackdrop = tr
         e.preventDefault();
         void close();
       }}
-      // El navegador puede cerrarlo sin preguntar, por ejemplo con dos Escape seguidos.
-      onClose={() => void close()}
+      // El navegador puede cerrarlo sin preguntar, por ejemplo con dos Escape seguidos. Si ya está abierto otra vez,
+      // el aviso es viejo: en desarrollo React lo monta dos veces y el cierre de la primera llega con la segunda abierta.
+      onClose={(e) => {
+        if (!e.currentTarget.open) void close();
+      }}
       // El fondo es el propio dialog. Tiene que empezar ahí: seleccionar texto y soltar afuera no cierra.
       onPointerDown={(e) => {
         pressedBackdropRef.current = e.target === e.currentTarget;

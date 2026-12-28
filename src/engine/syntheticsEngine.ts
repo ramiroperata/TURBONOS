@@ -314,8 +314,14 @@ export function buildDollarLinkedBenchmarkCurve(params: {
   return pts.sort((a, b) => a.days - b.days);
 }
 
+/** Más lejos que esto, un bono solo no sirve de vara: la tasa que falta entre los dos plazos aparecería como ventaja. */
+export const MAX_BENCHMARK_GAP_DAYS = 31;
+
+const isComparable = (point: SyntheticsCurveBenchmarkPoint, days: number) => Math.abs(point.days - days) <= MAX_BENCHMARK_GAP_DAYS;
+
 /**
- * Interpola linealmente una curva benchmark (TEA / TEM) al plazo `targetDays`.
+ * Interpola linealmente una curva benchmark (TEA / TEM) al plazo `targetDays`. Fuera de la curva usa el
+ * bono de la punta, si vence a `MAX_BENCHMARK_GAP_DAYS` o menos; si no, null.
  */
 export function interpolateCurveRate(
   curve: SyntheticsCurveBenchmarkPoint[],
@@ -352,11 +358,69 @@ export function interpolateCurveRate(
   }
 
   const edge = lower ?? upper!;
+  if (!isComparable(edge, targetDays)) return null;
   return {
     teaPct: edge.teaPct,
     temPct: edge.temPct,
     label: edge.ticker,
     refTicker: edge.ticker,
+  };
+}
+
+type DirectComparison = Pick<
+  SyntheticOpportunityRow,
+  "benchmarkLabel" | "benchmarkTicker" | "benchmarkTeaPct" | "benchmarkTemPct" | "benchmarkDaysDiff" | "spreadBps" | "reinvestment"
+>;
+
+/**
+ * El sintético contra comprar directo. Con una tasa a su plazo, la diferencia en pb. Si el último bono
+ * directo vence mucho antes, restar las dos tasas mezclaría plazos: va la tasa que ese bono tendría que
+ * conseguir en el tramo que falta para empatar al sintético, que sale de los dos precios.
+ */
+function compareWithDirect(
+  curve: SyntheticsCurveBenchmarkPoint[],
+  bench: ReturnType<typeof interpolateCurveRate>,
+  days: number,
+  teaNetPct: number
+): DirectComparison {
+  if (bench) {
+    const point = curve.find((p) => p.ticker === bench.label);
+    return {
+      benchmarkLabel: bench.label,
+      benchmarkTicker: bench.refTicker,
+      benchmarkTeaPct: bench.teaPct,
+      benchmarkTemPct: bench.temPct,
+      benchmarkDaysDiff: point ? point.days - days : null,
+      spreadBps: Math.round((teaNetPct - bench.teaPct) * 100),
+      reinvestment: null,
+    };
+  }
+  const last = curve.filter((p) => p.days < days).at(-1);
+  if (!last) {
+    return {
+      benchmarkLabel: "Sin bono directo a ese plazo",
+      benchmarkTicker: null,
+      benchmarkTeaPct: null,
+      benchmarkTemPct: null,
+      benchmarkDaysDiff: null,
+      spreadBps: null,
+      reinvestment: null,
+    };
+  }
+  const gap = days - last.days;
+  const ratio = Math.pow(1 + teaNetPct / 100, days / 365) / Math.pow(1 + last.teaPct / 100, last.days / 365);
+  return {
+    benchmarkLabel: last.ticker,
+    benchmarkTicker: last.ticker,
+    benchmarkTeaPct: last.teaPct,
+    benchmarkTemPct: last.temPct,
+    benchmarkDaysDiff: -gap,
+    spreadBps: null,
+    reinvestment: {
+      fromISO: last.maturityDate,
+      temPct: (Math.pow(ratio, DAYS_PER_MONTH / gap) - 1) * 100,
+      teaPct: (Math.pow(ratio, 365 / gap) - 1) * 100,
+    },
   };
 }
 
@@ -437,8 +501,7 @@ export function computeSyntheticFixedOpportunities(params: {
     const temNetPct = (Math.pow(ratioNet, DAYS_PER_MONTH / flow.days) - 1) * 100;
     const tnaNetPct = (ratioNet - 1) * (365 / flow.days) * 100;
 
-    const bench = interpolateCurveRate(fixedBenchmark, flow.days);
-    const spreadBps = bench ? Math.round((teaNetPct - bench.teaPct) * 100) : null;
+    const direct = compareWithDirect(fixedBenchmark, interpolateCurveRate(fixedBenchmark, flow.days), flow.days, teaNetPct);
 
     rows.push({
       mode: "SYNTHETIC_FIXED",
@@ -464,12 +527,7 @@ export function computeSyntheticFixedOpportunities(params: {
       teaNetPct,
       temNetPct,
       tnaNetPct,
-      benchmarkLabel: bench ? bench.label : "Sin curva FIXED",
-      benchmarkTicker: bench?.refTicker ?? null,
-      benchmarkTeaPct: bench?.teaPct ?? null,
-      benchmarkTemPct: bench?.temPct ?? null,
-      benchmarkDaysDiff: null,
-      spreadBps,
+      ...direct,
       fxFixDate,
       spotAtSettlement,
       hedgeNotionalUsdPer100VN: flow.usdAmount,
@@ -557,7 +615,7 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
     const temNetPct = (Math.pow(ratioNet, DAYS_PER_MONTH / flow.days) - 1) * 100;
     const tnaNetPct = (ratioNet - 1) * (365 / flow.days) * 100;
 
-    const nearestDl =
+    const closestDl =
       dlBenchmark.length > 0
         ? dlBenchmark.reduce((best, cur) =>
             Math.abs(cur.days - flow.days) < Math.abs(best.days - flow.days)
@@ -565,10 +623,12 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
               : best
           )
         : null;
-
-    const spreadBps = nearestDl
-      ? Math.round((teaNetPct - nearestDl.teaPct) * 100)
-      : null;
+    // Con uno cerca, ese; si no, lo que da la curva entre los dos que encierran el plazo.
+    const bench =
+      closestDl && isComparable(closestDl, flow.days)
+        ? { ...closestDl, label: closestDl.ticker, refTicker: closestDl.ticker }
+        : interpolateCurveRate(dlBenchmark, flow.days);
+    const direct = compareWithDirect(dlBenchmark, bench, flow.days, teaNetPct);
 
     rows.push({
       mode: "SYNTHETIC_DL",
@@ -594,12 +654,7 @@ export function computeSyntheticDollarLinkedOpportunities(params: {
       teaNetPct,
       temNetPct,
       tnaNetPct,
-      benchmarkLabel: nearestDl ? nearestDl.ticker : "Sin curva DL",
-      benchmarkTicker: nearestDl?.ticker ?? null,
-      benchmarkTeaPct: nearestDl?.teaPct ?? null,
-      benchmarkTemPct: nearestDl?.temPct ?? null,
-      benchmarkDaysDiff: nearestDl ? nearestDl.days - flow.days : null,
-      spreadBps,
+      ...direct,
       fxFixDate: null,
       spotAtSettlement,
       hedgeNotionalUsdPer100VN,

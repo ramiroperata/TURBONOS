@@ -1935,7 +1935,10 @@ export interface SyntheticOpportunityRow {
   benchmarkTeaPct: number | null;
   benchmarkTemPct: number | null;
   benchmarkDaysDiff: number | null;
+  /** null si el bono directo vence mucho antes: ahí la comparación es `reinvestment`. */
   spreadBps: number | null;
+  /** Lo que tendría que rendir el bono directo, desde que vence hasta que vence el sintético, para empatarlo. */
+  reinvestment: { fromISO: string; temPct: number; teaPct: number } | null;
   /** Dólar linked: el día en que se fija el A3500 con el que paga. */
   fxFixDate: string | null;
   /** El dólar llevado con los futuros al día en que se liquida el bono. */

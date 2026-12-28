@@ -32,6 +32,7 @@ import type {
 } from "@/types/turbonos";
 import {
   applyRofexOverrides,
+  MAX_BENCHMARK_GAP_DAYS,
   buildDollarLinkedBenchmarkCurve,
   buildFixedBenchmarkCurve,
   computeSyntheticDollarLinkedOpportunities,
@@ -49,6 +50,7 @@ import {
   formatTimeAR,
 } from "@/lib/format";
 import { moveTab } from "@/lib/tabKeys";
+import { InfoTip } from "./InfoTip";
 import { NumericInput } from "./NumericInput";
 import { DataTableBox, DESKTOP_CELL, PHONE_CELL, PINNED_CELL } from "./dataTable";
 import { Overlay, OverlayClose } from "./Overlay";
@@ -307,6 +309,17 @@ export function SyntheticsView({
   const positiveCount = rows.filter((r) => (r.spreadBps ?? 0) > 0).length;
   // El primero al que se le puede medir una tasa: con pocos días, un peso mueve varios puntos.
   const frontFuture = curvePoints.find((p) => p.impliedTeaPct !== null) ?? curvePoints[0] ?? null;
+
+  const spreadTitle = (
+    <span className="inline-flex items-center gap-1">
+      Spread (bps)
+      <InfoTip label="Contra comprar directo">
+        Tasa neta del sintético menos la del bono directo, en TEA. Si el último bono directo vence más de {MAX_BENCHMARK_GAP_DAYS} días
+        antes, restar las tasas mezclaría plazos. En ese caso va la tasa que habría que conseguir al reinvertirlo, desde que vence hasta que
+        vence el sintético, para terminar con lo mismo.
+      </InfoTip>
+    </span>
+  );
 
   return (
     <div className="space-y-4">
@@ -937,7 +950,7 @@ export function SyntheticsView({
               <tr className="border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 <th data-corner className="py-2.5 pl-4 pr-2 sm:pl-5 max-md:left-0">Bono</th>
                 <th className={`px-2 py-2.5 text-right ${PHONE_CELL}`}>Tasa neta (TEA)</th>
-                <th className={`px-2 py-2.5 text-right ${PHONE_CELL}`}>Spread (bps)</th>
+                <th className={`px-2 py-2.5 text-right ${PHONE_CELL}`}>{spreadTitle}</th>
                 <th className="px-2 py-2.5 text-right">Vto</th>
                 <th className="px-2 py-2.5">Futuro DLR</th>
                 <th className="px-2 py-2.5 text-center">Descalce (días)</th>
@@ -948,7 +961,7 @@ export function SyntheticsView({
                 </th>
                 <th className="px-2 py-2.5 text-right">Benchmark Directo</th>
                 <th className={`py-2.5 pl-2 pr-4 text-right sm:pr-5 ${DESKTOP_CELL}`}>
-                  Spread (bps)
+                  {spreadTitle}
                 </th>
               </tr>
             </thead>
@@ -969,8 +982,13 @@ export function SyntheticsView({
                       {r.spreadBps > 0 ? "+" : ""}
                       {r.spreadBps} bps
                     </span>
+                  ) : r.reinvestment ? (
+                    <>
+                      <div className="font-semibold text-[var(--ink-primary)]">{formatPct(r.reinvestment.temPct, 2)} TEM</div>
+                      <div className="text-[0.625rem] text-[var(--ink-muted)]">para empatar, desde {formatDateAR(r.reinvestment.fromISO)}</div>
+                    </>
                   ) : (
-                    <span className="text-[var(--ink-muted)]">—</span>
+                    <span className="text-[var(--ink-muted)]">sin dato</span>
                   );
 
                 return (
@@ -1086,7 +1104,7 @@ export function SyntheticsView({
 
                     <td className="px-2 py-3 text-right">
                       <div className="font-semibold text-[var(--ink-primary)]">
-                        {formatPct(r.benchmarkTeaPct, 2)}
+                        {r.benchmarkTeaPct === null ? "sin dato" : formatPct(r.benchmarkTeaPct, 2)}
                       </div>
                       <div className="text-[0.625rem] text-[var(--ink-muted)]">
                         {r.benchmarkLabel}
