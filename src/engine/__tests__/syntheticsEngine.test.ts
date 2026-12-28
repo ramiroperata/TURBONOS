@@ -196,7 +196,7 @@ describe("syntheticsEngine", () => {
     );
   });
 
-  it("no compara contra un bono que vence a más de 31 días", () => {
+  it("un bono directo que vence más de 31 días antes se compara por la reinversión que empata", () => {
     const curve = buildFuturesCurve({ futures: rofexFixture.futures, spot: SPOT, priceDateISO: PRICE_DATE })!;
     const point = (ticker: string, days: number) => ({ ticker, days, maturityDate: "", teaPct: 30, temPct: 2.2, priceUnit: 100 });
     const common = {
@@ -217,14 +217,20 @@ describe("syntheticsEngine", () => {
     for (const [build, days] of [[linked, 100], [letter, 161]] as const) {
       expect(build(point("X", days)).days).toBe(days);
       for (const gap of [-31, 31]) expect(build(point("X", days + gap)).spreadBps, `${gap}`).not.toBeNull();
-      for (const gap of [-32, 32]) {
-        const row = build(point("X", days + gap));
-        expect([row.spreadBps, row.benchmarkTeaPct, row.benchmarkTicker], `${gap}`).toEqual([null, null, null]);
-        expect(row.benchmarkLabel).toContain("31 días o menos");
-      }
+      // Vence antes: comprarlo y reinvertir a esa tasa termina con lo mismo que el sintético.
+      const row = build(point("X", days - 32));
+      expect([row.spreadBps, row.benchmarkTicker, row.benchmarkDaysDiff]).toEqual([null, "X", -32]);
+      const grow = (teaPct: number, d: number) => Math.pow(1 + teaPct / 100, d / 365);
+      expect(grow(30, days - 32) * grow(row.reinvestment!.teaPct, 32)).toBeCloseTo(grow(row.teaNetPct, days), 10);
+      expect(Math.pow(1 + row.reinvestment!.temPct / 100, 12)).toBeCloseTo(1 + row.reinvestment!.teaPct / 100, 10);
+      // Vence después: no hay nada que reinvertir.
+      const later = build(point("X", days + 32));
+      expect([later.spreadBps, later.benchmarkTeaPct, later.reinvestment]).toEqual([null, null, null]);
+      // Entre dos, la tasa del plazo sale de la curva, aunque las dos estén lejos.
+      const between = build(point("X", days - 50), point("Y", days + 60));
+      expect([between.benchmarkLabel, between.reinvestment]).toEqual(["X–Y", null]);
+      expect(between.spreadBps).not.toBeNull();
     }
-    // Entre dos letras la tasa del plazo sale de la curva, aunque las dos estén lejos.
-    expect(linked(point("X", 50), point("Y", 160)).benchmarkLabel).toBe("X–Y");
   });
 
   it("applies overrides preserving spreads and parses Excel/Matriz pasted curves", () => {

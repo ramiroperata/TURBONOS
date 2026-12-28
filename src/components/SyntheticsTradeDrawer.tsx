@@ -113,6 +113,7 @@ export function SyntheticsTradeDrawer({
             </div>
             <div className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
               {row.benchmarkLabel}
+              {row.reinvestment && ` · vence ${formatDateAR(row.reinvestment.fromISO)}`}
             </div>
           </div>
 
@@ -124,7 +125,7 @@ export function SyntheticsTradeDrawer({
             }`}
           >
             <div className="text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              Spread Neto
+              {row.reinvestment ? "Para empatar" : "Spread Neto"}
             </div>
             <div
               className={`mt-0.5 font-mono text-base font-bold tabular-nums ${
@@ -133,10 +134,12 @@ export function SyntheticsTradeDrawer({
             >
               {row.spreadBps !== null
                 ? `${row.spreadBps > 0 ? "+" : ""}${row.spreadBps} bps`
-                : "sin dato"}
+                : row.reinvestment
+                  ? `${formatPct(row.reinvestment.temPct, 2)} TEM`
+                  : "sin dato"}
             </div>
             <div className="font-mono text-[0.625rem] text-[var(--ink-muted)]">
-              Com. {commissionBps} bps
+              {row.reinvestment ? `Reinvirtiendo ${row.benchmarkLabel} desde que vence` : `Com. ${commissionBps} bps`}
             </div>
           </div>
         </div>
