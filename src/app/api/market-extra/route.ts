@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { computeQuoteMid } from "@/lib/quoteMid";
+import corporateCatalogData from "@/data/corporate_bonds_catalog.json";
 import historyAnchorsData from "@/data/history_anchors.json";
 import remDefaultsData from "@/data/rem_defaults.json";
 import type {
+  CorporateBondItem,
   MarketExtraApiResponse,
   MarketQuote,
   RemDefaults,
@@ -12,6 +14,7 @@ import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { buildCaucionRates, fetchCaucionRows, fetchIolCaucionRates } from "@/lib/caucionesData";
 import { getMarketSessionAR, isTradingOnlyDay } from "@/lib/calendarAR";
 import { isIolLive } from "@/lib/iolClient";
+import { fetchFreshJson } from "@/lib/freshJson";
 import { fetchIolQuotes } from "@/lib/iolQuotes";
 import { mergeProviderQuotes } from "@/lib/priceFeedResilience";
 import { withRateLimit } from "@/lib/rateLimit";
@@ -22,6 +25,10 @@ export const revalidate = 60;
 const ANCHORS = historyAnchorsData as {
   rofexContracts: RofexContractInput[];
 };
+
+const CORPORATE_SPECIES = (corporateCatalogData as { bonds: CorporateBondItem[] }).bonds.flatMap((b) =>
+  [b.tickerMEP, b.tickerCCL].filter((t) => t != null)
+);
 
 interface RawData912Quote {
   symbol?: string;
@@ -90,7 +97,7 @@ async function handleGet() {
 
   const today = getTodayBuenosAiresISO();
   const [corpRes, caucionRes, embiRes, stocksRes, ustRes, iolCorpRes, iolCaucionRes] = await Promise.allSettled([
-    fetchJson("https://data912.com/live/arg_corp"),
+    fetchFreshJson("https://data912.com/live/arg_corp", { revalidateSec: 60, maxAgeSec: 90, timeoutMs: 6000 }),
     fetchCaucionRows({ next: { revalidate: 60 } }),
     fetchJson("https://api.argentinadatos.com/v1/finanzas/indices/riesgo-pais/ultimo"),
     fetchJson("https://data912.com/live/arg_stocks"),
@@ -100,9 +107,14 @@ async function handleGet() {
   ]);
 
   const data912Corp =
-    corpRes.status === "fulfilled" && Array.isArray(corpRes.value)
-      ? normalizeQuotes(corpRes.value as RawData912Quote[])
+    corpRes.status === "fulfilled" && Array.isArray(corpRes.value.body)
+      ? normalizeQuotes(corpRes.value.body as RawData912Quote[])
       : {};
+  const corpStaleAtMs = corpRes.status === "fulfilled" && corpRes.value.isStale ? corpRes.value.fetchedAtMs : null;
+  if (corpStaleAtMs !== null) {
+    // Con su hora, la calidad de puntas las marca como viejas.
+    for (const quote of Object.values(data912Corp)) quote.quoteTimestamp = corpStaleAtMs;
+  }
 
   if (iolCorpRes.status === "rejected") {
     console.warn("[market-extra] ONs de IOL no disponibles:", String(iolCorpRes.reason));
@@ -114,6 +126,8 @@ async function handleGet() {
     { source: "DATA912", quotes: data912Corp },
   ]);
   const corpQuotes = corp.quotes;
+  const showsStaleCorp =
+    corpStaleAtMs !== null && CORPORATE_SPECIES.some((ticker) => corp.sourceByTicker[ticker] === "DATA912");
 
   if (iolCaucionRes.status === "rejected") {
     console.warn("[market-extra] Cauciones de IOL no disponibles:", String(iolCaucionRes.reason));
@@ -160,6 +174,7 @@ async function handleGet() {
         : Object.keys(corpQuotes).length > 0
           ? "data912"
           : "empty",
+    corpStaleSince: showsStaleCorp ? new Date(corpStaleAtMs).toISOString() : null,
     ggalPctChange,
     rofexContracts: ANCHORS.rofexContracts,
     rofexSource: "reference",

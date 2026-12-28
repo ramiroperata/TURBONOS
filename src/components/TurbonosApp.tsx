@@ -2248,6 +2248,7 @@ export function TurbonosApp({
               zSpreads={getZSpreads()}
               onOpenIssuer={detail.openIssuer}
               corporateRows={corporateRows}
+              corporateStaleSince={marketExtra?.corpStaleSince}
               corporatePriceBasis={corporatePriceBasis}
               onChangeCorporatePriceBasis={setCorporatePriceBasis}
               corporatePurchases={corporatePurchases}

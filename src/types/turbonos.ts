@@ -1595,6 +1595,8 @@ export interface MarketExtraApiResponse {
   ust: UstCurve;
   corpQuotes: Record<string, MarketQuote>;
   corpSource: "iol" | "data912" | "empty";
+  /** Data912 no contestó y alguna ON muestra lo último guardado: la hora de esos precios. */
+  corpStaleSince?: string | null;
   ggalPctChange: number | null;
   rofexContracts: RofexContractInput[];
   rofexSource: "live" | "reference";

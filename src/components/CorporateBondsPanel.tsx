@@ -16,9 +16,10 @@ import {
   type CorporateSort,
   type CorporateSortKey,
 } from "@/engine/corporateScreen";
+import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { ebitdaGapReason } from "@/engine/issuerCredit";
 import { DOLLAR_NAME } from "@/engine/yieldDisplay";
-import { formatDateAR, formatMoney, formatMonthLabel, formatNumberAR, formatPct } from "@/lib/format";
+import { formatDateAR, formatMoney, formatMonthLabel, formatNumberAR, formatPct, formatTimeAR } from "@/lib/format";
 import { emptyPricesText, type PriceStatus } from "@/lib/priceStatus";
 import type { CorporateBondRow, CorporatePurchase, UsdPriceBasis, UsdYieldConvention } from "@/types/turbonos";
 import { PurchaseYieldCell } from "./CorporatePurchase";
@@ -26,6 +27,7 @@ import { preloadIssuerCreditCard } from "./credit/LazyIssuerCreditCard";
 import { YieldToWorstCell } from "./YieldToWorst";
 import { DataTableBox, PriceFlash } from "./dataTable";
 import { InfoTip } from "./InfoTip";
+import { SourceIssue } from "./macro/parts";
 import { SEGMENT_ON } from "./segmented";
 
 const MIN_YIELDS = [4, 5, 6, 7, 8, 9, 10];
@@ -138,6 +140,7 @@ function DollarNote({ basis, canjePct }: { basis: UsdPriceBasis; canjePct: numbe
 /** Las ONs en un dólar: filtros, gráfico de TIR contra duration y tabla ordenable. */
 export function CorporateBondsPanel({
   priceStatus,
+  staleSince,
   rows,
   purchases,
   valuations,
@@ -150,6 +153,8 @@ export function CorporateBondsPanel({
   children,
 }: {
   priceStatus: PriceStatus;
+  /** Hora de los precios guardados, cuando Data912 no contesta. */
+  staleSince?: string | null;
   rows: CorporateBondRow[];
   purchases?: Record<string, CorporatePurchase>;
   valuations?: CorporateRowData["valuations"];
@@ -396,6 +401,11 @@ export function CorporateBondsPanel({
     <>
       {tabs}
       <div className="space-y-4 p-4">
+        {staleSince && (
+          <SourceIssue
+            text={`Data912 no responde: hay ONs con precios guardados el ${formatDateAR(getTodayBuenosAiresISO(new Date(staleSince)))} a las ${formatTimeAR(staleSince).slice(0, 5)}.`}
+          />
+        )}
         <div id="corporate-filters" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" role="group" aria-label="Filtros de ONs">
           <FilterSelect
             id="corporate-filter-issuer"
