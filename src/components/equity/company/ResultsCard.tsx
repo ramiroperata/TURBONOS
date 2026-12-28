@@ -65,7 +65,18 @@ function Evolution({ data, model, ipcMonth }: { data: CompanyAccounts; model: Eq
 
 const SHORT: Record<FlowKey, string> = { revenue: "Ventas", ebitda: "EBITDA", operatingResult: "Operativo", netIncomeOwners: "Resultado", operatingCashFlow: "Flujo" };
 
-export function ResultsCard({ data, model, className }: { data: CompanyAccounts; model: EquityModel; className?: string }) {
+export function ResultsCard({
+  data,
+  model,
+  isConverted = false,
+  className,
+}: {
+  data: CompanyAccounts;
+  model: EquityModel;
+  /** La empresa lleva sus cuentas en otra moneda y acá van pasadas a dólares. */
+  isConverted?: boolean;
+  className?: string;
+}) {
   const { latest } = data;
   if (!latest) return null;
   const rows = companyResults(data, model);
@@ -80,7 +91,9 @@ export function ResultsCard({ data, model, className }: { data: CompanyAccounts;
         <>
           {latest.base === "ARS"
             ? `En ${unit.label}: las variaciones son reales, sin la inflación.`
-            : `En ${unit.label}, la moneda en la que la empresa lleva sus cuentas.`}{" "}
+            : isConverted
+              ? `En ${unit.label}, al dólar promedio de cada período.`
+              : `En ${unit.label}, la moneda en la que la empresa lleva sus cuentas.`}{" "}
           <SourceLink href={latest.filing.url}>Balance al {formatDateAR(latest.closeISO)}</SourceLink>
         </>
       }

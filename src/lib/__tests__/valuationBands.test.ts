@@ -21,7 +21,7 @@ import {
 } from "@/engine/equity/valuationBands";
 import { pickTab, PROFILE_TABS, tabsFor } from "@/components/equity/profileTabs";
 import { stockListing } from "@/lib/equity/catalog";
-import { isCovered, usCompanyOf } from "@/lib/equity/companies";
+import { hasValuationHistory, usCompanyOf } from "@/lib/equity/companies";
 import { COMPANY_PAPERS, companyDataOf } from "@/lib/equity/companyData";
 import { valuationHistoryOf } from "@/lib/equity/valuationHistory";
 import type { DividendNotice } from "@/types/equityData";
@@ -41,7 +41,7 @@ const point = (date: string, pe: number | null): MultiplePoint => ({ date, close
 /** Días corridos desde una fecha: alcanza para armar ruedas de mentira. */
 const days = (from: string, count: number) => Array.from({ length: count }, (_, i) => new Date(Date.parse(from) + i * 86_400_000).toISOString().slice(0, 10));
 
-const COVERED = COMPANY_PAPERS.filter(({ list, symbol }) => isCovered(list, symbol));
+const COVERED = COMPANY_PAPERS.filter(({ list, symbol }) => hasValuationHistory(list, symbol));
 
 describe("F-13: cada rueda usa solo los balances ya presentados", () => {
   const reports = [report({}), report({ closeISO: "2025-12-31", filedISO: "2026-03-10", netIncomeOwners: 200 })];

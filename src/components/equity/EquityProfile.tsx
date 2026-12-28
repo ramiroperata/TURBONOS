@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import { returnOnEquityPct } from "@/engine/equity/bankMetrics";
 import { buildEquityRows } from "@/engine/equity/equityRows";
+import { hasValuationHistory } from "@/lib/equity/companies";
 import { useCompanyEvents, useCompanyInsiders } from "@/lib/equity/useCompany";
 import { formatDateAR, formatPct } from "@/lib/format";
 import type { PriceAdjustment } from "@/types/portfolio";
@@ -83,7 +84,7 @@ function ValuationTab({ paper, onOpenPaper }: { paper: Paper; onOpenPaper: (symb
   const papers = useMemo(() => (isLocal ? buildEquityRows({ ...context, history: market.history, currency }) : []), [isLocal, context, market.history, currency]);
   return (
     <>
-      <ValuationBandsCard key={symbol} symbol={symbol} history={multiples} model={model} isUs={isUs} isLoadingPrices={isLoadingPrices} className={WIDE} />
+      {hasValuationHistory(list, symbol) && <ValuationBandsCard key={symbol} symbol={symbol} history={multiples} model={model} isUs={isUs} isLoadingPrices={isLoadingPrices} className={WIDE} />}
       {!company.data && <BalancesPending paper={paper} />}
       {structure && (
         <>
@@ -107,10 +108,11 @@ function ValuationTab({ paper, onOpenPaper }: { paper: Paper; onOpenPaper: (symb
 function ResultsTab({ paper }: { paper: Paper }) {
   const { symbol, list, view } = paper;
   const { accounts, company, model, shares } = view;
+  const foreign = company.data?.us?.foreign;
   return (
     <>
       {!company.data && <BalancesPending paper={paper} />}
-      {accounts && <ResultsCard data={accounts} model={model} className={WIDE} />}
+      {accounts && <ResultsCard data={accounts} model={model} isConverted={foreign != null && foreign.currency !== "USD"} className={WIDE} />}
       <StatementsCard key={symbol} list={list} symbol={symbol} className={WIDE} />
       {accounts && model !== "banco" && (
         <>

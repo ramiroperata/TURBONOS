@@ -1,0 +1,14 @@
+{
+  "_metadata": {
+    "description": "Renglones del balance anual leídos de la presentación, de empresas que no los traen en los datos estructurados de la SEC. Solo se usan para controlar los números de Yahoo.",
+    "units": "Millones, en la moneda de la empresa. Los nombres son los de las etiquetas de la SEC.",
+    "asOf": "2026-12-28"
+  },
+  "readings": [
+    {"symbol": "ASR", "closeISO": "2025-12-31", "form": "20-F", "url": "https://www.sec.gov/Archives/edgar/data/1123452/000110465926044448/R2.htm", "values": {"Assets": 89245.861, "EquityAttributableToOwnersOfParent": 39507.888, "NoncontrollingInterests": 6898.478, "ProfitLossAttributableToOwnersOfParent": 10488.903, "Revenue": 37237.431, "ProfitLossFromOperatingActivities": 16993.885, "ProfitLossBeforeTax": 14958.942, "IncomeTaxExpenseContinuingOperations": 4034.245, "CashAndCashEquivalents": 11116.335, "Borrowings": 27486.563}, "shares": 300},
+    {"symbol": "BP", "closeISO": "2025-12-31", "form": "20-F", "url": "https://www.sec.gov/Archives/edgar/data/313807/000031380726000006/R5.htm", "values": {"Assets": 278526, "EquityAttributableToOwnersOfParent": 53052, "NoncontrollingInterests": 20948, "ProfitLossAttributableToOwnersOfParent": 55, "Revenue": 189335, "ProfitLossFromOperatingActivities": 12642, "ProfitLossBeforeTax": 7746, "IncomeTaxExpenseContinuingOperations": 6451, "DepreciationAndAmortisationExpense": 17822, "CashAndCashEquivalents": 36556, "Borrowings": 57958, "CurrentAssets": 101786, "CurrentLiabilities": 80581}},
+    {"symbol": "FMX", "closeISO": "2025-12-31", "form": "20-F", "url": "https://www.sec.gov/Archives/edgar/data/1061736/000162828026027231/R4.htm", "values": {"ProfitLossAttributableToOwnersOfParent": 19431, "Revenue": 840954, "ProfitLossBeforeTax": 52837, "IncomeTaxExpenseContinuingOperations": 19860}},
+    {"symbol": "HDB", "closeISO": "2026-03-31", "form": "20-F", "url": "https://www.sec.gov/Archives/edgar/data/1144967/000119312526322004/R2.htm", "values": {"Assets": 52621193.2, "StockholdersEquity": 8167395.6, "MinorityInterest": 993299.1, "NetIncomeLoss": 704793.4, "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest": 939027.9}},
+    {"symbol": "XP", "closeISO": "2025-12-31", "form": "20-F", "url": "https://www.sec.gov/Archives/edgar/data/1787425/000207097926000182/R3.htm", "values": {"Assets": 396528.353, "EquityAttributableToOwnersOfParent": 23546.701, "NoncontrollingInterests": 1.007, "ProfitLoss": 5169.293, "ProfitLossBeforeTax": 5448.556, "CashAndCashEquivalents": 10356.636}}
+  ]
+}
