@@ -334,7 +334,8 @@ export interface NegativeCashAccount {
 export interface DataQualityMeta {
   asOfDate: string;
   /** % del patrimonio con precio real de mercado (no stale crítico). */
-  coveragePct: number;
+  /** Parte del patrimonio con precio de estos días, con lo que no tiene precio a su costo. null: falta también el costo o el dólar. */
+  coveragePct: number | null;
   pricedCount: number;
   missingPriceIds: string[];
   staleIds: string[];

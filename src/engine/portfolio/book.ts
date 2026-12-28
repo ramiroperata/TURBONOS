@@ -370,6 +370,27 @@ function assetHolding(lot: AssetLot, input: BookInput, mep: number | null): Book
   };
 }
 
+/** Lo que se tiene y no se puede pasar a pesos, porque no llegó el dólar. Su `valueArs` es 0. */
+export const missingArsByFx = (h: BookHolding): boolean => h.missingLiveFx === true && h.valueArs === 0 && h.quantity !== 0;
+
+/** Si hay con qué decir cuánto vale la cartera. Si no, un porcentaje sobre el total engaña. */
+export function isTotalKnown(book: Pick<PortfolioBook, "holdings">): boolean {
+  const assets = book.holdings.filter((h) => h.holdingClass !== "cash");
+  return !book.holdings.some(missingArsByFx) && (assets.length === 0 || assets.some((h) => h.price !== null));
+}
+
+/** Un activo abierto que no se puede valuar en una moneda no tiene resultado en ella, y su costo no va al divisor. */
+function onlyMeasured(r: AssetResult, h: BookHolding | undefined): AssetResult {
+  if (!h) return r;
+  const noArs = h.costArs !== null && h.pnlArs === null;
+  const noUsd = h.costUsd !== null && h.pnlUsd === null;
+  return {
+    ...r,
+    ...(noArs ? { investedArs: 0, unrealizedArs: 0, realizedArs: 0, incomeArs: 0, totalArs: 0 } : {}),
+    ...(noUsd ? { investedUsd: 0, unrealizedUsd: 0, realizedUsd: 0, incomeUsd: 0, totalUsd: 0 } : {}),
+  };
+}
+
 const withTotal = (r: Omit<AssetResult, "totalArs" | "totalUsd">): AssetResult => ({
   ...r,
   totalArs: r.unrealizedArs + r.realizedArs + r.incomeArs,
@@ -515,7 +536,9 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
           incomeUsd: l.incomeUsd,
         });
       }),
-  ].filter((r) => (r.investedArs > 0 || r.investedUsd > 0 || r.totalArs !== 0 || r.totalUsd !== 0) && !unpriced.has(r.key));
+  ]
+    .map((r) => onlyMeasured(r, byKey.get(r.key)))
+    .filter((r) => (r.investedArs > 0 || r.investedUsd > 0 || r.totalArs !== 0 || r.totalUsd !== 0) && !unpriced.has(r.key));
 
   const sum = <T,>(rows: readonly T[], pick: (row: T) => number) => rows.reduce((s, row) => s + pick(row), 0);
   const cash = holdings.filter((h) => h.holdingClass === "cash");
