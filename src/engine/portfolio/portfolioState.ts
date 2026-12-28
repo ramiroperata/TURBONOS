@@ -4,7 +4,7 @@ import type { PortfolioHealthInput } from "@/engine/portfolio/health";
 import type { ReturnPanel } from "@/engine/portfolio/returnPanel";
 import { feedOf, hasSplit } from "@/engine/portfolio/splits";
 import { evaluateUnifiedPortfolio } from "@/engine/portfolio/unifiedLedger";
-import { buildLotMoves, lotNominalsAtRecord } from "@/engine/tradeSettlement";
+import { buildLotMoves, lotNominalsAtRecord, positionsAsTrades } from "@/engine/tradeSettlement";
 import { subArgSessions } from "@/lib/calendarAR";
 import { holdingKeyOf, projectLegacy } from "@/lib/portfolio/eventAdapters";
 import type { FeedKey, PortfolioBook, PriceAdjustment } from "@/types/portfolio";
@@ -84,7 +84,8 @@ export function deriveSystemEvents({ events, collected, adjustments, todayISO }:
   for (const ev of active) if ("instrument" in ev && ev.instrument) instruments.set(holdingKeyOf(ev.instrument), ev.instrument);
   const byTicker = new Map([...instruments.values()].flatMap((i) => (i.species ? [[`${i.underlyingId.split(":")[1]}|${i.species}`, i] as const] : [])));
   const accountOf = new Map(active.map((ev) => [ev.legacyId ?? ev.id, ev.accountId]));
-  const { trades } = projectLegacy(active);
+  const legacy = projectLegacy(active);
+  const trades = [...legacy.trades, ...positionsAsTrades(legacy.positions)];
   const movesOf = new Map(accounts.map((id) => [id, buildLotMoves(trades.filter((t) => accountOf.get(t.id) === id))]));
 
   collected.forEach((c, index) => {

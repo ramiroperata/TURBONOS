@@ -48,6 +48,10 @@ export const bondKey = (ticker: string, species: CalculatorSpecies, isCorporate:
 /** Resultado del día de un valor que cambió `pct`, medido en la moneda que cambió `fxPct`. */
 const dayPnl = (value: number, pct: number) => (pct > -100 ? value - value / (1 + pct / 100) : 0);
 
+/** Si una tenencia sin fecha es parte de la fila de ese bono: la fila junta las de todas las cuentas. */
+export const isPositionOf = (h: Pick<BookHolding, "symbol" | "species">, p: { ticker: string; species: CalculatorSpecies }) =>
+  p.ticker === h.symbol && p.species === h.species;
+
 /** Con qué ticker cotiza un bono en la especie pedida. */
 export function speciesTicker(v: BondValuation, species: CalculatorSpecies): string {
   if (species === "mep") return v.bond.tickerMEP ?? v.bond.ticker;
@@ -431,9 +435,12 @@ function bondMoves(input: BookInput, corporates: ReadonlySet<string>, mep: numbe
     });
   }
   for (const c of ledger.collectedCashflows) {
+    const key = bondKey(c.ticker, c.species, corporates.has(c.ticker));
+    // Sin fecha de compra no hay un rendimiento al que sumarle este cobro.
+    if (!open.has(key)) continue;
     moves.push({
       date: c.paymentDate ?? c.date,
-      key: bondKey(c.ticker, c.species, corporates.has(c.ticker)),
+      key,
       kind: "INCOME",
       quantity: 0,
       amountArs: c.amountArs,
