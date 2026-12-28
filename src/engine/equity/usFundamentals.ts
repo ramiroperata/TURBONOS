@@ -39,6 +39,8 @@ const isNear = (a: number, b: number, days: number) => Math.abs(a - b) <= days;
 
 /** 52 semanas son 364 días y 53 son 371. */
 const isYear = (fact: SecFact) => lengthOf(fact) >= 350 && lengthOf(fact) <= 380;
+/** Un trimestre dura 13 semanas. PepsiCo hace tres de 12 y uno de 16, o de 17 en un ejercicio de 53. */
+const isQuarterLong = (days: number) => days >= 80 && days <= 120;
 const EDGE_TOLERANCE = 3;
 /** Entre un ejercicio de 52 semanas y uno de 53, un acumulado puede correrse una semana. */
 const LENGTH_TOLERANCE = 10;
@@ -49,11 +51,25 @@ const RESTATED = 0.01;
 const newest = (facts: readonly SecFact[]): SecFact | null =>
   facts.reduce<SecFact | null>((best, f) => (best === null || f.filedISO > best.filedISO ? f : best), null);
 
+/** Los trimestres que el mismo 10-K publica desde `fromISO` hasta el fin del ejercicio, sumados. null si falta alguno. */
+function restOfYear(facts: readonly SecFact[], year: SecFact, fromISO: string): number | null {
+  const quarters = facts.filter((f) => f.accession === year.accession && f.start !== null && isQuarterLong(lengthOf(f)));
+  let [end, sum] = [fromISO, 0];
+  while (toDay(end) < toDay(year.end) - EDGE_TOLERANCE) {
+    const next = quarters.find((f) => isNear(toDay(f.start!), toDay(end) + 1, EDGE_TOLERANCE));
+    if (!next) return null;
+    end = next.end;
+    sum += next.value;
+  }
+  return sum;
+}
+
 /**
  * Suma de los 12 meses que terminan en `closeISO`. null si falta alguno de los tres períodos.
  *
  * El ejercicio anterior y su acumulado se restan entre sí, así que tienen que estar en la misma base: del
- * acumulado se toma lo que se había presentado hasta ese 10-K, no la versión reexpresada del 10-Q de este año.
+ * acumulado se toma lo que se había presentado hasta ese 10-K, no la versión reexpresada del 10-Q de este año. Si el
+ * 10-K abre los trimestres, van esos: cuando separa un negocio, también cambia el acumulado que ya había presentado.
  *
  * `since`: el renglón existe desde esa fecha, así que un período anterior que falta vale cero.
  */
@@ -74,14 +90,12 @@ export function trailingYear(facts: readonly SecFact[], closeISO: string, since?
   );
   const latest = newest(same);
   if (!latest) return isBefore(toDay(closeISO) - 365) ? { value: current.value + year.value } : null;
-  const original = newest(same.filter((f) => f.filedISO <= year.filedISO)) ?? latest;
-  const isRestated = Math.abs(latest.value - original.value) > Math.abs(year.value) * RESTATED;
-  const value = current.value + year.value - original.value;
+  const rest = restOfYear(facts, year, latest.end);
+  const original = rest === null ? (newest(same.filter((f) => f.filedISO <= year.filedISO)) ?? latest).value : year.value - rest;
+  const isRestated = Math.abs(latest.value - original) > Math.abs(year.value) * RESTATED;
+  const value = current.value + year.value - original;
   return isRestated ? { value, issue: "reexpresado" } : { value };
 }
-
-/** Un trimestre dura 13 semanas. PepsiCo hace tres de 12 y uno de 16, o de 17 en un ejercicio de 53. */
-const isQuarterLong = (days: number) => days >= 80 && days <= 120;
 
 /**
  * El trimestre suelto que termina en `closeISO`. El flujo de caja y el cuarto trimestre no se publican sueltos: salen de

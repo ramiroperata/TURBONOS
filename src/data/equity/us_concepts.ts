@@ -112,12 +112,7 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     shortInvestments: only("MarketableSecuritiesCurrent"),
     interestCost: only("InterestExpense", "InterestExpenseOperating"),
   },
-  AI: {
-    revenue: { anyOf: ["RevenueFromContractWithCustomerExcludingAssessedTax"], since: "2026-04-01" },
-    debt: "no-tiene",
-    debtLong: "no-tiene",
-    shortInvestments: only("MarketableSecuritiesCurrent"),
-  },
+  AI: { debt: "no-tiene", debtLong: "no-tiene", shortInvestments: only("MarketableSecuritiesCurrent") },
   AIG: {
     netIncome: only("NetIncomeLossAvailableToCommonStockholdersBasic"),
     preferredEquity: { anyOf: ["PreferredStockIncludingAdditionalPaidInCapital"], until: "2024-03-31" },
@@ -160,7 +155,7 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     debt: sumWith(["LongTermDebtAndCapitalLeaseObligations"], ["DebtCurrent"]),
     interestCost: only("InterestExpenseNonoperating", "InterestExpense"),
   },
-  AXP: { preferredEquity: undefined, preferredDividends: only("DividendsPreferredStock"), interestCost: undefined },
+  AXP: { revenue: only("RevenuesNetOfInterestExpense"), preferredEquity: undefined, preferredDividends: only("DividendsPreferredStock"), interestCost: undefined },
   BA: {
     // Las preferidas convertibles de octubre de 2024 están adentro del capital adicional: se leen a mano (us_readings.json).
     preferredEquity: { anyOf: [], since: "2024-10-01" },
@@ -202,7 +197,7 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     ...outsidePreferred("2026-08-01"),
     depreciation: only("Depreciation", "DepreciationDepletionAndAmortization"),
     netIncome: only("NetIncomeLossAvailableToCommonStockholdersBasic", "NetIncomeLoss"),
-    minorityInterest: only("MinorityInterest"),
+    minorityInterest: { anyOf: ["MinorityInterest"], since: "2026-05-01" },
     debt: "no-tiene",
     debtLong: "no-tiene",
   },
@@ -240,7 +235,7 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     debtLong: undefined,
   },
   CCL: {
-    minorityInterest: only("MinorityInterest"),
+    minorityInterest: { anyOf: ["MinorityInterest"], since: "2025-11-01" },
     debt: only("LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities"),
     shortInvestments: { anyOf: ["ShortTermInvestments"], until: "2022-08-01" },
   },
@@ -300,6 +295,7 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     interestCost: netInterest("InterestIncomeExpenseNonoperatingNet"),
   },
   DD: {
+    depreciation: undefined,
     interestExpense: only("InterestAndDebtExpense"),
     operatingCashFlow: only("NetCashProvidedByUsedInOperatingActivitiesContinuingOperations", "NetCashProvidedByUsedInOperatingActivities"),
     minorityInterest: only("MinorityInterest"),
@@ -404,6 +400,7 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     preferredEquity: { anyOf: ["PreferredStockValue"], until: "2021-06-30" },
     minorityInterest: only("MinorityInterest"),
     debt: sumWith(["LongTermDebtAndCapitalLeaseObligations"], ["DebtCurrent"]),
+    cash: only("CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"),
   },
   GM: {
     preferredDividends: only("PreferredStockDividendsAndOtherAdjustments"),
@@ -442,6 +439,7 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     minorityInterest: only("MinorityInterest"),
     debt: sumWith(["LongTermDebtNoncurrent", "LongTermDebt"], ["LongTermDebtCurrent"]),
     debtLong: only("LongTermDebtNoncurrent", "LongTermDebt"),
+    cash: only("CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"),
     interestCost: netInterest("InterestIncomeExpenseNonoperatingNet"),
   },
   HD: {
@@ -458,18 +456,19 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     preferredDividends: only("DividendsPreferredStock"),
     preferredEquity: only("PreferredStockValue"),
     debt: sumWith(["LongTermNotesPayable"], ["DebtCurrent"]),
-    shortInvestments: only("ShortTermInvestments"),
+    shortInvestments: { anyOf: ["ShortTermInvestments"], since: "2025-12-01" },
   },
   HOG: { minorityInterest: only("MinorityInterest"), debt: only("DebtLongtermAndShorttermCombinedAmount"), costOfRevenue: undefined },
   HON: {
+    depreciation: undefined,
     minorityInterest: sumWith(["MinorityInterest"], ["RedeemableNoncontrollingInterestEquityCommonCarryingAmount"]),
     debt: sumWith(["LongTermDebt"], ["ShortTermBorrowings"]),
     shortInvestments: only("ShortTermInvestments"),
   },
   HOOD: {
     interestExpense: only("InterestExpenseBorrowings"),
-    equity: EQUITY_LESS_PARTNERS,
-    minorityInterest: only("MinorityInterest"),
+    equity: { sumOf: [{ anyOf: ["StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "StockholdersEquity"] }, { anyOf: ["MinorityInterest"], minus: true, optional: true }] },
+    minorityInterest: { anyOf: ["MinorityInterest"], since: "2025-12-01" },
     debt: undefined,
     debtLong: undefined,
     interestCost: only("InterestExpenseBorrowings"),
@@ -481,7 +480,13 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     preferredEquity: { anyOf: ["PreferredStockValue"], until: "2025-12-31" },
     debt: sumWith(["LongTermDebtNoncurrent"], ["LongTermDebtCurrent"], ["ShortTermBorrowings"]),
   },
-  IBKR: { netIncome: only("NetIncomeLossAvailableToCommonStockholdersBasic"), minorityInterest: only("MinorityInterest"), debt: undefined, debtLong: undefined },
+  IBKR: {
+    revenue: only("RevenuesNetOfInterestExpense"),
+    netIncome: only("NetIncomeLossAvailableToCommonStockholdersBasic"),
+    minorityInterest: only("MinorityInterest"),
+    debt: undefined,
+    debtLong: undefined,
+  },
   IBM: {
     ...INTEREST,
     depreciation: DEPRECIATION_AND_INTANGIBLES,
@@ -726,12 +731,7 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     shortInvestments: only("ShortTermInvestments"),
     longInvestments: only("LongTermInvestments"),
   },
-  PATH: {
-    revenue: { anyOf: ["RevenueFromContractWithCustomerExcludingAssessedTax"], since: "2026-04-01" },
-    debt: "no-tiene",
-    debtLong: "no-tiene",
-    shortInvestments: only("MarketableSecuritiesCurrent"),
-  },
+  PATH: { debt: "no-tiene", debtLong: "no-tiene", shortInvestments: only("MarketableSecuritiesCurrent") },
   PBI: {
     interestExpense: netInterest("InterestIncomeExpenseNet"),
     debt: only("LongTermDebt"),
@@ -925,7 +925,7 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
   },
   TWLO: { debt: only("LongTermDebt"), debtLong: only("LongTermDebt"), shortInvestments: only("AvailableForSaleSecuritiesDebtSecuritiesCurrent") },
   TXN: {
-    depreciation: { sumOf: [{ anyOf: ["Depreciation"] }, { anyOf: ["AmortizationOfIntangibleAssets"], until: "2026-07-01" }] },
+    depreciation: sum(["Depreciation"], ["AmortizationOfIntangibleAssets", "CapitalizedComputerSoftwareAmortization1"]),
     shortInvestments: only("ShortTermInvestments"),
   },
   UAL: {
@@ -957,12 +957,7 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     shortInvestments: only("HeldToMaturitySecuritiesCurrent"),
   },
   UPST: { pretaxIncome: PRETAX_FROM_TAX, debt: only("DebtLongtermAndShorttermCombinedAmount"), interestCost: only("InterestExpenseOperating", "InterestExpense") },
-  URBN: {
-    revenue: { anyOf: ["RevenueFromContractWithCustomerExcludingAssessedTax"], since: "2026-04-01" },
-    debt: "no-tiene",
-    debtLong: "no-tiene",
-    shortInvestments: only("AvailableForSaleSecuritiesDebtSecuritiesCurrent"),
-  },
+  URBN: { debt: "no-tiene", debtLong: "no-tiene", shortInvestments: only("AvailableForSaleSecuritiesDebtSecuritiesCurrent") },
   USB: {
     depreciation: sumWith(["AmortizationOfIntangibleAssets"], ["DepreciationNonproduction"]),
     preferredDividends: only("DividendsPreferredStock"),
@@ -1034,7 +1029,7 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     ...outsidePreferred("2016-12-01"),
     pretaxIncome: PRETAX_FROM_TAX,
     interestExpense: only("InterestExpense"),
-    preferredDividends: only("PreferredStockDividendsIncomeStatementImpact"),
+    preferredDividends: only("PreferredStockDividendsAndOtherAdjustments"),
     minorityInterest: only("MinorityInterest"),
     debt: sumWith(["LongTermDebt"], ["DebtCurrent"]),
     debtLong: only("LongTermDebt"),
@@ -1051,10 +1046,5 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     debtLong: { anyOf: ["LongTermLineOfCredit"], since: "2026-01-01" },
     shortInvestments: only("MarketableSecuritiesCurrent", "ShortTermInvestments"),
   },
-  ZM: {
-    revenue: { anyOf: ["RevenueFromContractWithCustomerExcludingAssessedTax"], since: "2026-04-01" },
-    debt: "no-tiene",
-    debtLong: "no-tiene",
-    shortInvestments: only("AvailableForSaleSecuritiesDebtSecuritiesCurrent"),
-  },
+  ZM: { debt: "no-tiene", debtLong: "no-tiene", shortInvestments: only("AvailableForSaleSecuritiesDebtSecuritiesCurrent") },
 };

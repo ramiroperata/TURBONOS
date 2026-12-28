@@ -97,7 +97,7 @@ describe("sus balances", () => {
       CVS: ["costOfRevenue", "grossProfit", "shareRepurchases"],
       CVX: ["debtLong"],
       DAL: ["costOfRevenue", "grossProfit", "shareRepurchases"],
-      DD: ["shareRepurchases"],
+      DD: ["depreciation", "shareRepurchases"],
       DE: ["costOfRevenue", "grossProfit", "debt", "currentAssets", "currentLiabilities", "debtLong"],
       DECK: ["dividendsPaid"],
       DIS: ["costOfRevenue", "grossProfit", "interestCost"],
@@ -118,7 +118,7 @@ describe("sus balances", () => {
       HD: ["shareRepurchases"],
       HIMS: ["interestCost", "dividendsPaid"],
       HOG: ["costOfRevenue", "grossProfit"],
-      HON: ["interestCost"],
+      HON: ["depreciation", "interestCost"],
       HOOD: ["costOfRevenue", "grossProfit", "dividendsPaid", "debt", "debtLong"],
       HUT: ["dividendsPaid", "shareRepurchases", "debtLong"],
       HWM: ["costOfRevenue", "grossProfit", "interestCost"],
@@ -235,6 +235,11 @@ describe("sus balances", () => {
     }
   });
 
+  it("ventas en cero, solo las que todavía no vendían", () => {
+    const zero = each.filter(({ points }) => points.some((p) => p.revenue === 0)).map(({ company }) => company.symbol);
+    expect(zero.sort()).toEqual(["ASTS", "LAC", "OKLO"]);
+  });
+
   it("los números son los que publicó cada empresa", () => {
     // De sus informes anuales. El operativo de Disney es ventas menos costos: 17.551 es la suma de sus segmentos.
     expect(FILE.companies.DIS.find((p) => p.closeISO === "2025-09-27")).toMatchObject({ revenue: 94425, operatingIncome: 13832 });
@@ -248,6 +253,10 @@ describe("sus balances", () => {
     expect(FILE.companies.COIN.find((p) => p.closeISO === "2025-12-31")).toMatchObject({ netIncome: 1260.3 });
     // El patrimonio del balance: el estado de cambios suma después un ajuste contable por los bitcoins.
     expect(FILE.companies.MSTR.find((p) => p.closeISO === "2024-12-31")).toMatchObject({ equity: 18230, assets: 25843.7 });
+    expect(FILE.companies.IBKR.find((p) => p.closeISO === "2025-12-31")).toMatchObject({ revenue: 6205 });
+    // Sus cuatro trimestres sin Qnity: 1.693 + 1.681 + 1.819 + 1.868.
+    expect(FILE.companies.DD.find((p) => p.closeISO === "2026-09-30")).toMatchObject({ revenue: 7061 });
+    expect(FILE.companies.AXP.find((p) => p.closeISO === "2024-12-31")).toMatchObject({ revenue: 65949, netIncome: 10129 });
     expect(FILE.companies.COST.find((p) => p.closeISO === "2024-09-01")).toMatchObject({ revenue: 254453, netIncome: 7367 });
     expect(FILE.companies.HD.find((p) => p.closeISO === "2025-02-02")).toMatchObject({ revenue: 159514, netIncome: 14806 });
     expect(FILE.companies.MRK.find((p) => p.closeISO === "2024-12-31")).toMatchObject({ revenue: 64168, netIncome: 17117 });

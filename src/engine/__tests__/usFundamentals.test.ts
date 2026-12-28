@@ -19,6 +19,18 @@ const calendar = [
 ];
 
 describe("trailingYear", () => {
+  it("si el 10-K separó un negocio y abre los trimestres, usa esos", () => {
+    // DuPont en 2025: el 10-Q de septiembre todavía sumaba Qnity y el 10-K ya no.
+    const facts = [
+      fact("2025-01-01", "2025-09-30", 8720, "2025-11-06"),
+      fact("2025-10-01", "2025-12-31", 1693, "2026-02-17", "10-K"),
+      fact("2025-01-01", "2025-12-31", 6849, "2026-02-17", "10-K"),
+      fact("2025-01-01", "2025-09-30", 5156, "2026-11-03"),
+      fact("2026-01-01", "2026-09-30", 5368, "2026-11-03"),
+    ];
+    expect(trailingYear(facts, "2026-09-30")).toEqual({ value: 7061 });
+  });
+
   it("suma el acumulado, el ejercicio anterior y resta el mismo acumulado", () => {
     expect(trailingYear(calendar, "2026-09-30")).toEqual({ value: 120 });
   });
