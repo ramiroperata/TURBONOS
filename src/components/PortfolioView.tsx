@@ -224,7 +224,8 @@ export function PortfolioView({
   const failedNames = market.history.status === "error" ? [] : failedKeys.map(nameOf);
   const missingNames = missingKeys.filter((k) => !failedKeys.includes(k) && book.holdings.some((h) => h.feedKey === k)).map(nameOf);
   const seriesIssue = [
-    failedNames.length > 0 ? `No se pudo bajar la historia de ${listNames(failedNames)}: se vuelve a pedir en media hora o al recargar.` : "",
+    failedNames.length > 0 ? `No se pudo bajar la historia de ${listNames(failedNames)}: se vuelve a pedir en unos minutos.` : "",
+    market.history.isPartial && failedNames.length === 0 ? "La historia llegó incompleta: pueden faltar precios, el dólar o el CER de algunos días. Se vuelve a pedir en unos minutos." : "",
     missingNames.length > 0 ? `Sin historia de precios: ${listNames(missingNames)}. ${missingNames.length === 1 ? "No entra" : "No entran"} en el rendimiento ni en el riesgo.` : "",
   ]
     .filter(Boolean)

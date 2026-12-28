@@ -29,6 +29,8 @@ const HISTORY_INTERVAL_MS = 30 * 60_000;
 const getServerNull = () => null;
 const NO_KEYS: FeedKey[] = [];
 const RETRY_MS = [3_000, 10_000, 30_000] as const;
+/** El servidor guarda un minuto una respuesta incompleta: antes de eso daría lo mismo. */
+const PARTIAL_RETRY_MS = 2 * 60_000;
 const NOTHING_YET: Pick<PortfolioQuotesResponse, "quotes" | "funds" | "universe"> = {
   quotes: {},
   funds: {},
@@ -92,7 +94,7 @@ export function usePortfolioMarket(params: { symbols: string[]; funds: string[];
   }, []);
   usePolledWhen<PortfolioQuotesResponse>(enabled ? quotesUrl : null, QUOTES_INTERVAL_MS, onQuotes, () => setQuotesFailed(true));
 
-  const [loaded, setLoaded] = useState<{ keysKey: string; panel: ReturnPanel; keys: ReadonlySet<string>; failed: FeedKey[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ keysKey: string; panel: ReturnPanel; keys: ReadonlySet<string>; failed: FeedKey[]; isPartial: boolean } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [progress, setProgress] = useState<HistoryLoadProgress | null>(null);
   const historyKeysKey = useMemo(() => {
@@ -127,6 +129,7 @@ export function usePortfolioMarket(params: { symbols: string[]; funds: string[];
           panel: buildReturnPanel(data),
           keys: new Set([...Object.keys(data.prices), ...data.missing]),
           failed: result.failedBatches.flatMap((b) => b.keys),
+          isPartial: data.isPartial === true,
         });
         setFailedKey(null);
         setProgress(null);
@@ -138,6 +141,7 @@ export function usePortfolioMarket(params: { symbols: string[]; funds: string[];
       },
       intervalMs: HISTORY_INTERVAL_MS,
       retryMs: RETRY_MS,
+      incomplete: { is: (result) => result.response.isPartial === true, retryMs: PARTIAL_RETRY_MS },
       isVisible: () => document.visibilityState !== "hidden",
     });
     const onVisibility = () => poller.onVisibilityChange();
@@ -157,10 +161,11 @@ export function usePortfolioMarket(params: { symbols: string[]; funds: string[];
     return panel ? mergeSplits(saved, panel.history) : saved;
   }, [rawSplits, panel]);
   const failedKeys = status === "error" ? (listOf(historyKeysKey) as FeedKey[]) : (loaded?.failed ?? NO_KEYS);
+  const isPartial = loaded?.isPartial ?? false;
   const failedText = canonical(failedKeys);
   const history = useMemo<HistoryState>(
-    () => ({ status, panel, splits, progress, failedKeys: listOf(failedText) as FeedKey[] }),
-    [status, panel, splits, progress, failedText]
+    () => ({ status, panel, splits, progress, failedKeys: listOf(failedText) as FeedKey[], isPartial }),
+    [status, panel, splits, progress, failedText, isPartial]
   );
   const { quotes, funds: fundQuotes, universe } = market ?? NOTHING_YET;
   const quotesStatus = quotesFailed ? "error" : market ? "ready" : "loading";
