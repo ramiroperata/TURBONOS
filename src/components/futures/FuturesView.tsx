@@ -5,6 +5,7 @@ import { ContractsTable } from "@/components/futures/ContractsTable";
 import { FUTURES_SECTIONS, readFuturesSection, writeFuturesSection, type FuturesSection } from "@/components/futures/futuresLocation";
 import { count, pct, RATE_OPTIONS, rateName } from "@/components/futures/futuresParts";
 import { PassesSection } from "@/components/futures/PassesSection";
+import { PriceSection } from "@/components/futures/PriceSection";
 import { CardNote, EmptyChart, Figures, MacroCard, MAIN_COLOR, REFERENCE_COLOR, Segmented, type Figure } from "@/components/macro/parts";
 import { HowItWorks, pctTick, plainTick, TrendBlock } from "@/components/macro/TrendBlock";
 import { buildFuturesBoard, buildPreviousCurve, type FixedCurve, type RateMetric } from "@/engine/futures/board";
@@ -13,7 +14,7 @@ import { MIN_ANNUALIZED_DAYS } from "@/engine/futures/rateConversion";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
 import { formatDayMonth } from "@/lib/macro/formatMacro";
 import { futuresSpotOf } from "@/lib/matbaRofex";
-import type { RofexApiResponse } from "@/types/turbonos";
+import type { RemDefaults, RofexApiResponse } from "@/types/turbonos";
 
 const SECTIONS = FUTURES_SECTIONS.map(({ id, label }) => ({ value: id, label }));
 const signed = (value: number) => `${value > 0 ? "+" : ""}${count(value)}`;
@@ -24,6 +25,8 @@ export function FuturesView({
   fixedCurve,
   settlementISO,
   bondsDateISO,
+  rem,
+  marketInflation,
 }: {
   data: RofexApiResponse;
   /** Todavía no llegó la primera respuesta: `data` es la curva de respaldo. */
@@ -32,6 +35,9 @@ export function FuturesView({
   settlementISO: string;
   /** Rueda de los precios de los bonos. */
   bondsDateISO: string;
+  rem: RemDefaults;
+  /** Inflación que descuentan los bonos. null si no hay con qué despejarla. */
+  marketInflation: ReadonlyArray<{ month: string; inflationMonthlyPct: number }> | null;
 }) {
   const [section, setSection] = useState<FuturesSection>(() => readFuturesSection(new URLSearchParams(window.location.search)));
   const [metric, setMetric] = useState<RateMetric>("tnaPct");
@@ -118,6 +124,7 @@ export function FuturesView({
               <p>Un contrato que no operó igual tiene ajuste: lo fija A3. Sus cierres no traen puntas de compra ni de venta.</p>
             </HowItWorks>
           </MacroCard>
+          <PriceSection curve={curve} spot={spot} rem={rem} marketInflation={marketInflation} note={note} issue={issue} />
           <div className="grid gap-4 xl:grid-cols-2">
             <MacroCard
               id="futuros-tasa"

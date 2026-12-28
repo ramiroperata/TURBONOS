@@ -3,6 +3,7 @@ import { theoreticalFuture, roundTripCostPct } from "@/engine/futures/fairValue"
 import { buildFuturesCurve, futureAt, futurePriceFor, hasFutureBook, resolveFuture } from "@/engine/futures/curve";
 import { buildFuturesBoard, buildPreviousCurve, listConsecutivePasses } from "@/engine/futures/board";
 import { buildPass, buildPassMatrix } from "@/engine/futures/passes";
+import { comparePrices } from "@/engine/futures/priceReference";
 import { ratesFromRatio } from "@/engine/futures/rateConversion";
 import { relationAt, relationByDays, relationStats, type ContractSeries } from "@/engine/futures/relations";
 import {
@@ -11,6 +12,7 @@ import {
   computeSyntheticDollarLinkedOpportunities,
   computeSyntheticFixedOpportunities,
 } from "@/engine/syntheticsEngine";
+import { buildFuturesBand } from "@/engine/macro/bandProjection";
 import { dollarLinkedFixingISO } from "@/engine/dcfEngine";
 import { getLastArgBusinessDayOfMonth, isoToDayNum } from "@/lib/calendarAR";
 import type { BondCatalogItem, MarketQuote, RofexFutureQuote } from "@/types/turbonos";
@@ -286,5 +288,51 @@ describe("relaciones contra los contratos anteriores", () => {
     expect(relationStats(sample(8), 30)).toEqual({ count: 8, range: { min: 20, max: 27, average: 23.5 }, deviation: null });
     expect(relationStats(sample(12), 30).deviation).toBeCloseTo(Math.sqrt(13), 10); // varianza muestral de 12 enteros seguidos
     expect(relationStats(sample(12), 60)).toEqual({ count: 0, range: null, deviation: null });
+  });
+});
+
+describe("precio de los futuros contra el REM y la banda", () => {
+  const curve = buildFuturesCurve({
+    futures: [contract("2027-01-29", 1665), contract("2027-02-26", 1696), contract("2027-06-30", 1840)],
+    spot: 1630,
+    priceDateISO: "2026-12-31",
+  })!;
+  const futures = curve.points.map((p) => ({ symbol: p.symbol, maturityDate: p.maturityDate, settlement: p.midPrice }));
+  const months = (from: number, until: number, pct: number) =>
+    Array.from({ length: until - from + 1 }, (_, i) => ({ month: `2027-${String(from + i).padStart(2, "0")}`, devalMonthlyPct: pct, inflationMonthlyPct: pct }));
+  const compare = (remPath: Parameters<typeof comparePrices>[0]["remPath"], bandRows: Parameters<typeof comparePrices>[0]["bandRows"] = []) =>
+    comparePrices({ points: curve.points, spot: ["2026-12-31", 1630], remPath: [{ month: "2026-12", devalMonthlyPct: 2 }, ...remPath], remSurveyDate: "2026-11-30", bandRows });
+
+  it("sube el A3500 de la rueda al ritmo del REM, y marca lo que la encuesta no releva", () => {
+    const [ene, , jun] = compare(months(1, 6, 2));
+    expect(ene.rem!.price).toBeCloseTo(1630 * 1.02 ** (29 / 31), 6);
+    expect(ene.overRemPct).toBeCloseTo((1665 / (1630 * 1.02 ** (29 / 31)) - 1) * 100, 6);
+    expect(jun.rem!.price).toBeCloseTo(1630 * 1.02 ** (1 / 31 + 5 + 29 / 30), 6);
+    expect([ene.rem!.estimated, jun.rem!.estimated]).toEqual([false, true]); // la encuesta de noviembre llega a mayo
+  });
+
+  it("donde el REM no llega no hay valor, y sin banda tampoco se inventa", () => {
+    const [ene, feb] = compare(months(1, 1, 2));
+    expect(ene.rem).not.toBeNull();
+    expect([feb.rem, feb.overRemPct, feb.band]).toEqual([null, null, null]);
+    expect(buildFuturesBand({ floor: [], ceiling: [], published: [], market: null, rem: [], futures })).toBeNull();
+  });
+
+  it("el techo sale publicado hasta donde llega el BCRA y estimado después, con el margen del REM aparte", () => {
+    const input = {
+      floor: [["2027-01-29", 670]] as [string, number][],
+      ceiling: [["2027-01-29", 2060]] as [string, number][],
+      published: [["2026-11-30", 1.5]] as [string, number][],
+      rem: [{ month: "2026-12", inflationMonthlyPct: 2 }, ...months(1, 6, 2)],
+      futures,
+    };
+    const market = input.rem.map((m) => ({ ...m, inflationMonthlyPct: 1 }));
+    const result = buildFuturesBand({ ...input, market })!;
+    const [ene, , jun] = compare(months(1, 6, 2), result.rows);
+    expect(ene.band).toMatchObject({ ceiling: 2060, projected: false });
+    expect(ene.band!.roomPct).toBeCloseTo((2060 / 1665 - 1) * 100, 10);
+    expect(jun.band!.projected).toBe(true);
+    expect(result.alternative!.ceiling).toBeGreaterThan(jun.band!.ceiling);
+    expect(buildFuturesBand({ ...input, market: null })!.alternative).toBeNull(); // ya es la del REM
   });
 });
