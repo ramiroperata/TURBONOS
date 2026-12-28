@@ -1,17 +1,18 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { bondKey, buildPortfolioBook } from "@/engine/portfolio/book";
+import { bondKey } from "@/engine/portfolio/book";
+import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { feedKeyOf } from "@/engine/portfolio/performance";
 import { buildReturnPanel } from "@/engine/portfolio/returnPanel";
 import { resolveSplits } from "@/engine/portfolio/splits";
-import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
 import { usePortfolio } from "@/components/portfolio/PortfolioProvider";
 import { getLatestSessionISO } from "@/lib/calendarAR";
 import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
 import { stockListing } from "@/lib/equity/catalog";
 import { newYorkSymbol, yahooSymbol } from "@/lib/equity/cedears";
 import { fetchJson } from "@/lib/poller";
+import { buildLedgers, completeEvents, pastIndexesOf, valueBook, wantedFeeds } from "@/lib/portfolio/assembleBook";
 import { fetchBatchedPortfolioHistory } from "@/lib/portfolio/historyBatcher";
 import { mergeSplits, parseSplits, readRawSplits } from "@/lib/portfolio/splitsStorage";
 import { dollarSessions, labelOf, mapHoldings, type BridgeResult } from "@/lib/research/lab";
@@ -54,8 +55,7 @@ function resolveYahooForHolding(holdingClass: BookHolding["holdingClass"], symbo
 export function usePortfolioBridge(market: BridgeMarket) {
   const { state, whole } = usePortfolio();
   const [isBringing, setIsBringing] = useState(false);
-  const { positions, trades, assets } = whole;
-  const isEmpty = positions.length + trades.length + assets.positions.length + assets.trades.length === 0;
+  const isEmpty = whole.positions.length + whole.trades.length + whole.assets.positions.length + whole.assets.trades.length === 0;
 
   const bring = useCallback(
     async (
@@ -64,11 +64,9 @@ export function usePortfolioBridge(market: BridgeMarket) {
     ): Promise<BroughtPortfolio> => {
       setIsBringing(true);
       try {
-        const lots = [...assets.positions, ...assets.trades];
-        const symbols = lots.filter((l) => l.assetClass === "stock" || l.assetClass === "cedear").map((l) => l.symbol);
-        const funds = lots.filter((l) => l.assetClass === "fci").map((l) => l.symbol);
-        const { valuations, quotes, liveFx, officialFx, valuationDateISO, rem } = market;
+        const { valuations, officialFx, valuationDateISO } = market;
         const catalog = valuations.map((v) => v.bond);
+        const { symbols, funds, keys: ownKeys } = wantedFeeds(whole, catalog);
         const bondUsdKeyBySymbol = new Map<string, FeedKey>();
         for (const bond of catalog) {
           const isCorporate = bond.subType === CORPORATE_SUBTYPE;
@@ -79,15 +77,8 @@ export function usePortfolioBridge(market: BridgeMarket) {
             if (tk) bondUsdKeyBySymbol.set(tk, mepKey);
           }
         }
-        const keys = new Set<FeedKey>();
-        for (const l of lots) {
-          const key = feedKeyOf(`${l.assetClass}:${l.symbol}`, catalog);
-          if (key) keys.add(key);
-        }
-        for (const t of [...positions, ...trades]) {
-          const isCorporate = catalog.some((bond) => bond.ticker === t.ticker && bond.subType === CORPORATE_SUBTYPE);
-          const key = feedKeyOf(bondKey(t.ticker, t.species, isCorporate), catalog);
-          if (key) keys.add(key);
+        const keys = new Set<FeedKey>(ownKeys);
+        for (const t of [...whole.positions, ...whole.trades]) {
           const mepKey = bondUsdKeyBySymbol.get(t.ticker);
           if (mepKey) keys.add(mepKey);
         }
@@ -109,34 +100,29 @@ export function usePortfolioBridge(market: BridgeMarket) {
         const prices = response === "failed" ? null : response;
         const unchecked = new Set(history.failedBatches.flatMap((b) => b.keys));
         const sessions = dollarSessions(history.response);
-        const splits = resolveSplits({
+        const { adjustments, panel, quotes: assetQuotes } = resolveSplits({
           known: mergeSplits(parseSplits(readRawSplits()), history.response).adjustments,
           events: state.events,
           panel: buildReturnPanel(history.response),
           quotes: prices?.quotes ?? {},
           dateISO: valuationDateISO,
         });
-        const ledger = computePortfolioLedgerAnalytics({
-          trades,
-          legacyPositions: positions,
-          valuations,
-          quotes,
-          liveFx,
-          valuationDateISO,
-          indexHistory: { cerByDate: rem.cerByDate, tamarHistory: rem.tamarHistory, fxA3500ByDate: rem.fxA3500ByDate },
-        });
-        const book = buildPortfolioBook({
-          ledger,
-          trades,
-          valuations,
-          quotes,
-          assets,
-          assetQuotes: splits.quotes,
+        // Los mismos pasos que Cartera. Investigación no cuenta el efectivo.
+        const cashMode = "invested_only";
+        const past = panel ? pastIndexesOf(panel) : null;
+        const completed = completeEvents(state.events, past);
+        const bookMarket = { ...market, todayISO: getTodayBuenosAiresISO() };
+        const book = valueBook({
+          ...buildLedgers({ ...completed, past, adjustments, cashMode, market: bookMarket }),
+          legacy: completed.legacy,
+          adjustments,
+          cashMode,
+          panel,
+          assetQuotes,
           funds: prices?.funds ?? {},
-          adjustments: splits.adjustments,
-          liveFx,
           officialFx,
-          dateISO: valuationDateISO,
+          bondHistory: {},
+          market: bookMarket,
         });
         const mapped = mapHoldings(
           book.holdings,
@@ -159,7 +145,7 @@ export function usePortfolioBridge(market: BridgeMarket) {
         setIsBringing(false);
       }
     },
-    [assets, trades, positions, market, state.events]
+    [whole, market, state.events]
   );
 
   return { bring, isBringing, isEmpty, isLoading: state.status === "loading" };

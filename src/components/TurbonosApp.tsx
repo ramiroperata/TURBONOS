@@ -136,7 +136,6 @@ import {
   subscribeStorage,
   toggleFavorite,
 } from "@/lib/storage";
-import { countOpenAssets } from "@/engine/portfolio/assetLedger";
 import { formatTimeAR } from "@/lib/format";
 import { CopyCatalogTemplateButton } from "./CopyCatalogTemplateButton";
 import { GlobalScenarioPanel } from "./GlobalScenarioPanel";
@@ -147,6 +146,8 @@ import { DailyHeatmapPanel, MarketPulseBar } from "./MarketPulseBar";
 import { FamilyMonitorView, type SovereignSubTab } from "./FamilyMonitorView";
 import type { StrategyTab } from "./StrategiesView";
 import type { BondMarket, MacroPlace } from "./macro/MacroView";
+import { countOpenHoldings } from "@/lib/portfolio/assembleBook";
+import { parseSplits, readRawSplits } from "@/lib/portfolio/splitsStorage";
 import { usePortfolio } from "./portfolio/PortfolioProvider";
 import type { MacroPortfolio } from "./macro/BondImpactTopic";
 import { DESK_SECTION, topicOf, type MacroTopicId } from "./macro/sections";
@@ -590,22 +591,7 @@ export function TurbonosApp({
     () => parseExecutionCosts(rawExecutionCosts),
     [rawExecutionCosts]
   );
-  const { positions: portfolioPositions, trades: portfolioTrades, assets: portfolioAssets } = usePortfolio().whole;
-  // Posiciones abiertas para el badge del menú: libro de operaciones (compras − ventas
-  // por ticker y especie), las posiciones legacy sin operaciones cargadas y el resto de los activos.
-  const openPositionsCount = useMemo(() => {
-    const net = new Map<string, number>();
-    const chronological = [...portfolioTrades].sort((a, b) => a.date.localeCompare(b.date));
-    for (const t of chronological) {
-      const key = `${t.ticker}|${t.species}`;
-      net.set(key, Math.max(0, (net.get(key) ?? 0) + (t.side === "BUY" ? t.nominalVN : -t.nominalVN)));
-    }
-    let count = Array.from(net.values()).filter((vn) => vn > 0).length;
-    for (const p of portfolioPositions) {
-      if (!net.has(`${p.ticker}|${p.species}`) && p.nominalVN > 0) count++;
-    }
-    return count + countOpenAssets(portfolioAssets);
-  }, [portfolioTrades, portfolioPositions, portfolioAssets]);
+  const { events: portfolioEvents, whole: wholePortfolio } = usePortfolio();
   const primaryConfig = useMemo(
     () => parsePrimaryConfig(rawPrimaryConfig),
     [rawPrimaryConfig]
@@ -1282,6 +1268,11 @@ export function TurbonosApp({
   const bondMarket = useMemo<BondMarket>(
     () => ({ catalog, quotes, quality: quoteQualityByTicker, rem: marketBaseRem, curve: marketTermStructure, usdPriceBasis, updatedAt }),
     [catalog, quotes, quoteQualityByTicker, marketBaseRem, marketTermStructure, usdPriceBasis, updatedAt]
+  );
+  // El número del menú: los activos abiertos de la cuenta elegida, contados con el libro de Cartera.
+  const openPositionsCount = useMemo(
+    () => countOpenHoldings(portfolioEvents, parseSplits(readRawSplits()).adjustments, { valuations: portfolioUniverse.valuations, liveFx, valuationDateISO, todayISO }),
+    [portfolioEvents, portfolioUniverse.valuations, liveFx, valuationDateISO, todayISO]
   );
 
   const countryRisk = useMemo(
@@ -2424,7 +2415,7 @@ export function TurbonosApp({
         arsYieldMetric={arsYieldMetric}
         onChangeArsYieldMetric={setArsYieldMetric}
         primaryConfig={primaryConfig}
-        positions={portfolioPositions}
+        positions={wholePortfolio.positions}
         catalog={catalog}
         onChangeUiPrefs={handleChangeUiPrefs}
         onChangeExecutionCosts={handleChangeExecutionCosts}

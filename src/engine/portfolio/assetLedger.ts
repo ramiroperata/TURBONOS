@@ -207,7 +207,3 @@ export function buildAssetLedger(assets: PortfolioAssets, fxMepNow: number | nul
 
   return { lots: [...lots.values()], moves, oversold };
 }
-
-/** Cuántos activos quedan abiertos, sin contar el efectivo. */
-export const countOpenAssets = (assets: PortfolioAssets): number =>
-  buildAssetLedger(assets, 1).lots.filter((l) => l.assetClass !== "cash" && l.quantity > 0).length;
