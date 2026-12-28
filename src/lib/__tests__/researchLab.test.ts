@@ -251,4 +251,8 @@ describe("datos para las solapas", () => {
     expect(at.length).toBeLessThanOrEqual(502);
     expect([at[0], at.at(-1)]).toEqual([0, 5999]);
   });
+
+  it("etiqueta cash:USD como efectivo al 0%", () => {
+    expect(labelOf("cash:USD")).toBe("Efectivo US$ (0%)");
+  });
 });

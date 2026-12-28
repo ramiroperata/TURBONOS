@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Wallet } from "lucide-react";
 import { alignSeries } from "@/engine/research/alignSeries";
 import { runBacktest } from "@/engine/research/backtest";
+import { DEFAULT_STRATEGY_CONFIG } from "@/engine/research/strategies";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
 import {
   assetsOf,
@@ -24,19 +25,21 @@ import {
   type LabState,
   type LabWeight,
 } from "@/lib/research/lab";
-import { RETRYABLE_FAILURES, type AlignedDataset, type CovarianceMethod, type ResearchAssetId, type ResearchSeries } from "@/types/research";
+import { RETRYABLE_FAILURES, type AlignedDataset, type CovarianceMethod, type ResearchAssetId, type ResearchSeries, type StrategyConfig } from "@/types/research";
 import { SourceIssue } from "../portfolio/ui";
 import { PortfolioEditor } from "./PortfolioEditor";
 import { ResearchBacktestTab } from "./ResearchBacktestTab";
 import { DEFAULT_OPTIMIZER, ResearchOptimizerTab, type OptimizerSettings } from "./ResearchOptimizerTab";
 import { ResearchRiskTab } from "./ResearchRiskTab";
+import { ResearchStrategyTab } from "./ResearchStrategyTab";
 import { BUTTON, Notices, pct, SLOT_COLOR, type PortfolioRun, type ResearchTabProps } from "./shared";
 import { usePortfolioBridge, type BridgeMarket } from "./usePortfolioBridge";
 import { useResearchHistory } from "./useResearchHistory";
 
-type Tab = "backtest" | "optimizacion" | "riesgo";
+type Tab = "backtest" | "estrategias" | "optimizacion" | "riesgo";
 const TABS: ReadonlyArray<{ key: Tab; label: string }> = [
   { key: "backtest", label: "Backtest" },
+  { key: "estrategias", label: "Estrategias" },
   { key: "optimizacion", label: "Optimización" },
   { key: "riesgo", label: "Riesgo" },
 ];
@@ -49,11 +52,19 @@ interface Session {
   tab: Tab;
   method: CovarianceMethod;
   optimizer: OptimizerSettings;
+  strategy: StrategyConfig;
   preferForeignUsd: boolean;
 }
 
 // Vive mientras la app está abierta. No se guarda en el navegador: la vista no escribe nada.
-let session: Session = { lab: initialLab(), tab: "backtest", method: "ledoit_wolf", optimizer: DEFAULT_OPTIMIZER, preferForeignUsd: true };
+let session: Session = {
+  lab: initialLab(),
+  tab: "backtest",
+  method: "ledoit_wolf",
+  optimizer: DEFAULT_OPTIMIZER,
+  strategy: DEFAULT_STRATEGY_CONFIG,
+  preferForeignUsd: true,
+};
 
 const BADGE = "inline-flex items-center rounded px-1.5 py-0.5 text-[0.6875rem] font-medium leading-tight";
 
@@ -180,11 +191,12 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
   const [tab, setTab] = useState(session.tab);
   const [method, setMethod] = useState(session.method);
   const [optimizer, setOptimizer] = useState(session.optimizer);
+  const [strategy, setStrategy] = useState(session.strategy);
   const [preferForeignUsd, setPreferForeignUsd] = useState(session.preferForeignUsd);
   const [notes, setNotes] = useState<string[]>([]);
   useEffect(() => {
-    session = { lab, tab, method, optimizer, preferForeignUsd };
-  }, [lab, tab, method, optimizer, preferForeignUsd]);
+    session = { lab, tab, method, optimizer, strategy, preferForeignUsd };
+  }, [lab, tab, method, optimizer, strategy, preferForeignUsd]);
 
   const { valuations } = market;
   const bridge = usePortfolioBridge(market);
@@ -385,6 +397,16 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
       <div id="inv-panel" role="tabpanel" aria-labelledby={`inv-tab-${tab}`}>
         {tab === "backtest" ? (
           <ResearchBacktestTab {...tabProps} />
+        ) : tab === "estrategias" ? (
+          <ResearchStrategyTab
+            {...tabProps}
+            settings={lab.settings}
+            config={strategy}
+            onConfig={(patch) => setStrategy((prev) => ({ ...prev, ...patch }))}
+            optimizer={optimizer}
+            covarianceMethod={method}
+            onOpenOptimizer={() => setTab("optimizacion")}
+          />
         ) : tab === "optimizacion" ? (
           <ResearchOptimizerTab
             {...tabProps}
@@ -397,6 +419,10 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
             onTest={(name, weights) => {
               place("optimizer", name, weights, true);
               setTab("backtest");
+            }}
+            onWalkForward={(optimizerKind) => {
+              setStrategy((prev) => ({ ...prev, kind: "walk_forward", optimizerKind }));
+              setTab("estrategias");
             }}
           />
         ) : (

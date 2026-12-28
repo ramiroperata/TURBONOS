@@ -5,11 +5,12 @@ import { alignSeries } from "@/engine/research/alignSeries";
 import { calendarReturns, compareRebalanceRules, resolveWeights, runBacktest } from "@/engine/research/backtest";
 import { computeCohortAnalysis, evaluateCrises } from "@/engine/research/backtestAnalytics";
 import { analyzeCovariance, isPositiveDefinite, portfolioVolatility, riskContribution } from "@/engine/research/covariance";
-import { defaultConstraints, optimizePortfolios, solveMeanVariance } from "@/engine/research/optimizer";
+import { defaultConstraints, optimizePortfolios, solveMeanVariance, solveSinglePortfolio } from "@/engine/research/optimizer";
 import { isWithin, projectWeights } from "@/engine/research/projection";
 import { computePortfolioMetrics, topDrawdowns } from "@/engine/research/stats";
+import { buildStrategyComparison, DEFAULT_STRATEGY_CONFIG, runStrategyBacktest } from "@/engine/research/strategies";
 import { dayNumToIso, isoToDayNum } from "@/lib/calendarAR";
-import type { AlignedDataset, OptimizationConstraints, ResearchAssetId, ResearchPortfolioSpec } from "@/types/research";
+import { CASH_ASSET_ID, type AlignedDataset, type OptimizationConstraints, type ResearchAssetId, type ResearchPortfolioSpec, type StrategyConfig } from "@/types/research";
 
 const id = (s: string): ResearchAssetId => `yahoo:${s}`;
 const [A, B, C, D] = ["A", "B", "C", "D"].map(id);
@@ -586,5 +587,220 @@ describe("backtest V2 (Etapa 1): bandas, aportes, TER, XIRR, atribución, cohort
     expect(crises[0].maxDrawdown).toBe(0);
     expect(crises[1].covered).toBe(false);
     expect(crises[2].covered).toBe(false);
+  });
+});
+
+describe("estrategias dinámicas y Walk-Forward (Etapa 2)", () => {
+  const baseCapital = {
+    initialCapital: 10_000,
+    periodicContribution: 0,
+    contributionFreq: "none" as const,
+    transactionCostBps: 10,
+    annualFeeBps: 0,
+  };
+
+  it("solveSinglePortfolio coincide con optimizePortfolios y cae a GMV si ningún activo supera rf", () => {
+    const dataset = datasetOf(FOUR, [A, B, C, D], "2020-01-01");
+    const c = constraints({ minWeight: 0, maxWeight: 0.6 });
+    const full = optimizePortfolios({ dataset, constraints: c, riskFreeAnnual: 0.02 });
+    for (const kind of ["gmv", "erc", "hrp", "max_sharpe"] as const) {
+      const single = solveSinglePortfolio({ dataset, constraints: c, riskFreeAnnual: 0.02 }, kind)!;
+      expect(single.usedFallback).toBe(false);
+      single.weights.forEach((w, i) => expect(Math.abs(w - full.portfolios[kind]!.weights[i]), `${kind}[${i}]`).toBeLessThan(1e-4));
+    }
+
+    const highRf = solveSinglePortfolio({ dataset, constraints: c, riskFreeAnnual: 5 }, "max_sharpe")!;
+    expect(highRf.usedFallback).toBe(true);
+    highRf.weights.forEach((w, i) => expect(Math.abs(w - full.portfolios.gmv!.weights[i])).toBeLessThan(1e-6));
+
+    const noRf = solveSinglePortfolio({ dataset, constraints: c, riskFreeAnnual: null }, "max_sharpe")!;
+    expect(noRf.usedFallback).toBe(true);
+  });
+
+  it("cumple causalidad estricta (cero look-ahead) en las 5 estrategias", () => {
+    const base = datasetOf(FOUR.slice(0, 3).map((col) => col.slice(0, 500)), [A, B, C], "2020-01-01");
+    const cutOffset = 120;
+    const configs: StrategyConfig[] = [
+      { ...DEFAULT_STRATEGY_CONFIG, kind: "walk_forward", optimizerKind: "hrp", trainDays: 100, rebalanceFreq: "monthly" },
+      { ...DEFAULT_STRATEGY_CONFIG, kind: "momentum", momentumLookback: 60, momentumTopK: 1, absoluteFilter: true, rebalanceFreq: "monthly" },
+      { ...DEFAULT_STRATEGY_CONFIG, kind: "trend_sma", smaDays: 60, rebalanceFreq: "monthly" },
+      { ...DEFAULT_STRATEGY_CONFIG, kind: "inverse_vol", volWindowDays: 40, rebalanceFreq: "monthly" },
+      { ...DEFAULT_STRATEGY_CONFIG, kind: "vol_target", volWindowDays: 40, targetVolAnnual: 0.1, rebalanceFreq: "monthly" },
+    ];
+
+    for (const cfg of configs) {
+      const warmup = cfg.kind === "trend_sma" ? cfg.smaDays - 1 : cfg.kind === "walk_forward" ? cfg.trainDays : cfg.kind === "momentum" ? cfg.momentumLookback : cfg.volWindowDays;
+      const mutIdx = warmup + cutOffset;
+      const altered: AlignedDataset = {
+        ...base,
+        returns: base.returns.map((col, a) => col.map((r, j) => (j >= mutIdx ? (a === 0 ? -0.25 : 0.35) : r))),
+      };
+      const r1 = runStrategyBacktest({ dataset: base, config: cfg, capital: baseCapital, riskFreeAnnual: 0.03 })!;
+      const r2 = runStrategyBacktest({ dataset: altered, config: cfg, capital: baseCapital, riskFreeAnnual: 0.03 })!;
+
+      for (let i = 0; i <= cutOffset; i++) {
+        expect(r2.points[i].twrIndex, `${cfg.kind} twr[${i}]`).toBeCloseTo(r1.points[i].twrIndex, 12);
+        expect(r2.points[i].value, `${cfg.kind} val[${i}]`).toBeCloseTo(r1.points[i].value, 10);
+        for (let a = 0; a < r1.assetIds.length; a++) {
+          expect(r2.weightSeries[a][i], `${cfg.kind} w[${a}][${i}]`).toBeCloseTo(r1.weightSeries[a][i], 12);
+        }
+      }
+      for (let i = 0; i < cutOffset; i++) {
+        expect(r2.dailyReturns[i], `${cfg.kind} ret[${i}]`).toBeCloseTo(r1.dailyReturns[i], 12);
+      }
+    }
+  });
+
+  it("Momentum y Dual Momentum eligen ganadores, derivan a refugio y cobran costos", () => {
+    const n = 220;
+    const dates = weekdays("2023-01-02", n + 1);
+    const buildRet = (fn: (t: number) => number) => Array.from({ length: n }, (_, t) => fn(t));
+    // A sube fuerte al inicio y cae fuerte luego; B hace lo opuesto; C queda chato cerca de 0%.
+    const retA = buildRet((t) => (t < 110 ? 0.005 : -0.01));
+    const retB = buildRet((t) => (t < 110 ? -0.004 : -0.008));
+    const retC = buildRet(() => 0.0005);
+    const dataset: AlignedDataset = {
+      assetIds: [A, B, C],
+      dates,
+      returns: [retA, retB, retC],
+      effectiveStartDate: dates[0],
+      effectiveEndDate: dates.at(-1)!,
+      tradingDays: dates.length,
+      limitingAssetId: null,
+      droppedDaysByAsset: { [A]: 0, [B]: 0, [C]: 0 },
+      warnings: [],
+    };
+    const cashDual = runStrategyBacktest({
+      dataset: {
+        ...dataset,
+        assetIds: [A, B],
+        returns: [retA, retB],
+        droppedDaysByAsset: { [A]: 0, [B]: 0 },
+      },
+      config: { ...DEFAULT_STRATEGY_CONFIG, kind: "momentum", momentumLookback: 40, momentumTopK: 1, absoluteFilter: true, rebalanceFreq: "monthly", defensiveAssetId: CASH_ASSET_ID },
+      capital: { ...baseCapital, transactionCostBps: 25 },
+      riskFreeAnnual: 0.03,
+    })!;
+    expect(cashDual.assetIds).toContain(CASH_ASSET_ID);
+    expect(cashDual.totalCostsPaid).toBeGreaterThan(0);
+    expect(cashDual.avgDefensiveWeight!).toBeGreaterThan(0);
+    expect(cashDual.finalWeights[CASH_ASSET_ID]).toBeCloseTo(1, 8);
+    expectNoBadNumbers(cashDual);
+
+    const defDual = runStrategyBacktest({
+      dataset,
+      config: { ...DEFAULT_STRATEGY_CONFIG, kind: "momentum", momentumLookback: 40, momentumTopK: 1, absoluteFilter: true, rebalanceFreq: "monthly", defensiveAssetId: C },
+      capital: baseCapital,
+      riskFreeAnnual: 0.03,
+    })!;
+    expect(defDual.assetIds).not.toContain(CASH_ASSET_ID);
+    expect(defDual.finalWeights[C]).toBeCloseTo(1, 8);
+  });
+
+  it("Tendencia SMA funciona con un solo activo y pasa a efectivo bajo la media", () => {
+    const n = 220;
+    const dates = weekdays("2023-01-02", n + 1);
+    const retA = Array.from({ length: n }, (_, t) => (t < 80 ? 0.006 : -0.008));
+    const dataset: AlignedDataset = {
+      assetIds: [A],
+      dates,
+      returns: [retA],
+      effectiveStartDate: dates[0],
+      effectiveEndDate: dates.at(-1)!,
+      tradingDays: dates.length,
+      limitingAssetId: null,
+      droppedDaysByAsset: { [A]: 0 },
+      warnings: [],
+    };
+    const res = runStrategyBacktest({
+      dataset,
+      config: { ...DEFAULT_STRATEGY_CONFIG, kind: "trend_sma", smaDays: 30, rebalanceFreq: "monthly", defensiveAssetId: CASH_ASSET_ID },
+      capital: baseCapital,
+      riskFreeAnnual: 0.03,
+    })!;
+    expect(res.assetIds).toEqual([A, CASH_ASSET_ID]);
+    expect(res.avgDefensiveWeight!).toBeGreaterThan(0.2);
+    expect(res.finalWeights[CASH_ASSET_ID]).toBeCloseTo(1, 8);
+    expect(res.warnings.join(" ")).toContain("0%");
+    expectNoBadNumbers(res);
+  });
+
+  it("Volatilidad inversa respeta tope y Control de volatilidad reduce exposición sin apalancarse", () => {
+    const n = 260;
+    const dates = weekdays("2022-01-03", n + 1);
+    const lowVol = Array.from({ length: n }, (_, t) => (t % 2 === 0 ? 0.001 : -0.0008));
+    const highVol = Array.from({ length: n }, (_, t) => (t % 2 === 0 ? 0.03 : -0.029));
+    const dataset: AlignedDataset = {
+      assetIds: [A, B],
+      dates,
+      returns: [lowVol, highVol],
+      effectiveStartDate: dates[0],
+      effectiveEndDate: dates.at(-1)!,
+      tradingDays: dates.length,
+      limitingAssetId: null,
+      droppedDaysByAsset: { [A]: 0, [B]: 0 },
+      warnings: [],
+    };
+    const inv = runStrategyBacktest({
+      dataset,
+      config: { ...DEFAULT_STRATEGY_CONFIG, kind: "inverse_vol", volWindowDays: 30, maxWeightCap: 0.75, rebalanceFreq: "monthly" },
+      capital: baseCapital,
+      riskFreeAnnual: 0.02,
+    })!;
+    expect(inv.finalWeights[A]).toBeGreaterThan(inv.finalWeights[B]);
+    // En cada rebalanceo el peso objetivo respeta el tope; luego drifta entre cortes.
+    for (const ev of inv.rebalanceHistory) {
+      expect(ev.weights[A]).toBeLessThanOrEqual(0.75 + 1e-6);
+    }
+
+    const vt = runStrategyBacktest({
+      dataset,
+      config: { ...DEFAULT_STRATEGY_CONFIG, kind: "vol_target", volWindowDays: 30, targetVolAnnual: 0.08, baseWeightsMode: "equal", rebalanceFreq: "monthly", defensiveAssetId: CASH_ASSET_ID },
+      capital: baseCapital,
+      riskFreeAnnual: 0.02,
+    })!;
+    expect(vt.avgDefensiveWeight!).toBeGreaterThan(0.3);
+    for (let t = 0; t < vt.points.length; t++) {
+      const risky = vt.weightSeries[0][t] + vt.weightSeries[1][t];
+      expect(risky).toBeLessThanOrEqual(1 + 1e-9);
+    }
+    expectNoBadNumbers(vt);
+  });
+
+  it("Walk-Forward rolling/expanding y buildStrategyComparison alinean OOS, In-Sample y Carino", () => {
+    const dataset = datasetOf(FOUR.slice(0, 3), [A, B, C], "2020-01-01");
+    const activeSpec = spec({ weights: { [A]: 0.5, [B]: 0.3, [C]: 0.2 }, rebalance: "quarterly", transactionCostBps: 0 });
+    const cmp = buildStrategyComparison({
+      dataset,
+      config: { ...DEFAULT_STRATEGY_CONFIG, kind: "walk_forward", optimizerKind: "erc", trainDays: 252, windowType: "rolling", rebalanceFreq: "quarterly" },
+      capital: { ...baseCapital, transactionCostBps: 0 },
+      riskFreeAnnual: 0.03,
+      portfolioWeights: activeSpec.weights,
+      activeSpec,
+      benchmarkReturns: FOUR[3],
+    })!;
+    expect(cmp.strategy.warmupDays).toBe(252);
+    expect(cmp.strategy.startDate).toBe(dataset.dates[252]);
+    expect(cmp.activeFixed?.points[0].date).toBe(cmp.strategy.startDate);
+    expect(cmp.equalWeight?.points[0].date).toBe(cmp.strategy.startDate);
+    expect(cmp.inSample?.points[0].date).toBe(cmp.strategy.startDate);
+    expect(cmp.benchmark?.points[0].date).toBe(cmp.strategy.startDate);
+    const sumRet = cmp.strategy.assetAttribution.reduce((s, r) => s + r.returnContribution, 0);
+    expect(sumRet).toBeCloseTo(cmp.strategy.metrics.totalReturn!, 9);
+    expectNoBadNumbers(cmp);
+
+    const expanding = runStrategyBacktest({
+      dataset,
+      config: { ...DEFAULT_STRATEGY_CONFIG, kind: "walk_forward", optimizerKind: "max_sharpe", trainDays: 252, windowType: "expanding", rebalanceFreq: "annual" },
+      capital: baseCapital,
+      riskFreeAnnual: 5,
+    })!;
+    expect(expanding.fallbackCount).toBe(expanding.totalWindows);
+    expect(expanding.warnings.join(" ")).toContain("respaldo");
+  });
+
+  it("retorna null si la historia no alcanza calentamiento + 20 ruedas OOS", () => {
+    const short = datasetOf(FOUR.slice(0, 2).map((col) => col.slice(0, 80)), [A, B], "2024-01-01");
+    expect(runStrategyBacktest({ dataset: short, config: { ...DEFAULT_STRATEGY_CONFIG, kind: "walk_forward", trainDays: 252 }, capital: baseCapital, riskFreeAnnual: 0.03 })).toBeNull();
   });
 });
