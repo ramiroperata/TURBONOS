@@ -1749,6 +1749,8 @@ export interface PortfolioLedgerHolding extends PortfolioHoldingValuation {
   avgFxMep: number | null;
   firstBuyDate: string | null;
   isFromTrades: boolean;
+  /** La especie que se tiene no cotiza: el precio se pasó de esta otra con el MEP y el CCL. */
+  estimatedFrom?: CalculatorSpecies;
 }
 
 /** Resultado de un lote (bono y especie) desde la primera compra, siga abierto o no. */
