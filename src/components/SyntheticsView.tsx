@@ -32,6 +32,7 @@ import type {
 } from "@/types/turbonos";
 import {
   applyRofexOverrides,
+  MAX_BENCHMARK_GAP_DAYS,
   buildDollarLinkedBenchmarkCurve,
   buildFixedBenchmarkCurve,
   computeSyntheticDollarLinkedOpportunities,
@@ -49,6 +50,7 @@ import {
   formatTimeAR,
 } from "@/lib/format";
 import { moveTab } from "@/lib/tabKeys";
+import { InfoTip } from "./InfoTip";
 import { NumericInput } from "./NumericInput";
 import { Overlay, OverlayClose } from "./Overlay";
 import { SyntheticsTradeDrawer } from "./SyntheticsTradeDrawer";
@@ -945,7 +947,14 @@ export function SyntheticsView({
                 </th>
                 <th className="px-2 py-2.5 text-right">Benchmark Directo</th>
                 <th className="py-2.5 pl-2 pr-4 text-right sm:pr-5">
-                  Spread (bps)
+                  <span className="inline-flex items-center gap-1">
+                    Spread (bps)
+                    <InfoTip label="Contra comprar directo">
+                      Tasa neta del sintético menos la del bono directo, en TEA. Si el último bono directo vence más de {MAX_BENCHMARK_GAP_DAYS} días
+                      antes, restar las tasas mezclaría plazos. En ese caso va la tasa que habría que conseguir al reinvertirlo, desde que vence hasta que
+                      vence el sintético, para terminar con lo mismo.
+                    </InfoTip>
+                  </span>
                 </th>
               </tr>
             </thead>
@@ -1066,7 +1075,7 @@ export function SyntheticsView({
 
                     <td className="px-2 py-3 text-right">
                       <div className="font-semibold text-[var(--ink-primary)]">
-                        {formatPct(r.benchmarkTeaPct, 2)}
+                        {r.benchmarkTeaPct === null ? "sin dato" : formatPct(r.benchmarkTeaPct, 2)}
                       </div>
                       <div className="text-[0.625rem] text-[var(--ink-muted)]">
                         {r.benchmarkLabel}
@@ -1088,8 +1097,13 @@ export function SyntheticsView({
                           {r.spreadBps > 0 ? "+" : ""}
                           {r.spreadBps} bps
                         </span>
+                      ) : r.reinvestment ? (
+                        <>
+                          <div className="font-semibold text-[var(--ink-primary)]">{formatPct(r.reinvestment.temPct, 2)} TEM</div>
+                          <div className="text-[0.625rem] text-[var(--ink-muted)]">para empatar, desde {formatDateAR(r.reinvestment.fromISO)}</div>
+                        </>
                       ) : (
-                        <span className="text-[var(--ink-muted)]">—</span>
+                        <span className="text-[var(--ink-muted)]">sin dato</span>
                       )}
                     </td>
                   </tr>
