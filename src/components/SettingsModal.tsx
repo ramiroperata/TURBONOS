@@ -23,6 +23,7 @@ import { generatePyRofexBridgeSnippet } from "@/lib/primaryConnector";
 import { ArsMetricToggle } from "./ArsMetricToggle";
 import { CostProfileSelector } from "./CostProfileSelector";
 import { Overlay, OverlayClose } from "./Overlay";
+import { SEGMENT_ON } from "./segmented";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -197,7 +198,7 @@ export function SettingsModal({
               <div className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Base USD Soberanos
               </div>
-              <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-xs">
+              <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
                 {(["ccl", "mep"] as const).map((b) => (
                   <button
                     key={b}
@@ -205,7 +206,7 @@ export function SettingsModal({
                     onClick={() => onChangeUsdPriceBasis(b)}
                     className={`flex-1 rounded-md py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
                       usdPriceBasis === b
-                        ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                        ? SEGMENT_ON
                         : "text-[var(--ink-muted)]"
                     }`}
                   >
@@ -219,7 +220,7 @@ export function SettingsModal({
               <div className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                 Tasa en dólares
               </div>
-              <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-xs">
+              <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs">
                 {(
                   [
                     { key: "tea" as const, label: "TIR (TEA) · IAMC" },
@@ -232,7 +233,7 @@ export function SettingsModal({
                     onClick={() => onChangeUsdYieldConvention(opt.key)}
                     className={`flex-1 rounded-md py-1 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
                       usdYieldConvention === opt.key
-                        ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                        ? SEGMENT_ON
                         : "text-[var(--ink-muted)]"
                     }`}
                   >
@@ -267,7 +268,7 @@ export function SettingsModal({
                   Curvas siempre en Mid
                 </span>
               </div>
-              <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5 text-xs sm:w-auto">
+              <div className="inline-flex w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs sm:w-auto">
                 {(
                   [
                     { key: "executable" as const, label: "Ejecutable (puntas cruzadas)" },
@@ -281,7 +282,7 @@ export function SettingsModal({
                     onClick={() => onChangeExecutionPricingMode?.(opt.key)}
                     className={`flex-1 whitespace-nowrap rounded-md px-3 py-1 font-mono text-[0.6875rem] font-semibold transition-colors cursor-pointer sm:flex-none ${
                       executionPricingMode === opt.key
-                        ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                        ? SEGMENT_ON
                         : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                     }`}
                   >
@@ -321,7 +322,7 @@ export function SettingsModal({
                   <code className="font-mono">PRIMARY_PASSWORD</code> o ejecutá el bridge local.
                 </p>
                 <div className="flex items-center gap-2">
-                  <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5">
+                  <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5">
                     {(["remarkets", "production"] as const).map((env) => (
                       <button
                         key={env}
@@ -331,7 +332,7 @@ export function SettingsModal({
                         }
                         className={`rounded-md px-2 py-0.5 text-[0.6875rem] font-semibold cursor-pointer ${
                           primaryConfig.environment === env
-                            ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                            ? SEGMENT_ON
                             : "text-[var(--ink-muted)]"
                         }`}
                       >
@@ -339,7 +340,7 @@ export function SettingsModal({
                       </button>
                     ))}
                   </div>
-                  <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-0.5">
+                  <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5">
                     {(["24hs", "CI"] as const).map((stl) => (
                       <button
                         key={stl}
@@ -349,7 +350,7 @@ export function SettingsModal({
                         }
                         className={`rounded-md px-2 py-0.5 font-mono text-[0.6875rem] font-semibold cursor-pointer ${
                           primaryConfig.settlement === stl
-                            ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                            ? SEGMENT_ON
                             : "text-[var(--ink-muted)]"
                         }`}
                       >
@@ -367,7 +368,7 @@ export function SettingsModal({
                   className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded bg-[var(--brand-accent)] px-2 py-1 font-sans text-[0.625rem] font-semibold text-[var(--brand-ink-on)] hover:bg-[var(--brand-accent-hover)] cursor-pointer"
                 >
                   {copiedSnippet ? (
-                    <Check className="h-3 w-3 text-emerald-400" />
+                    <Check className="h-3 w-3 text-[var(--signal-pos)]" />
                   ) : (
                     <Copy className="h-3 w-3" />
                   )}

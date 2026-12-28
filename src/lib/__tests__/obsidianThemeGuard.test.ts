@@ -24,6 +24,11 @@ const FORBIDDEN: Array<{ label: string; pattern: RegExp }> = [
   { label: "bg-gray", pattern: /(?<![\w-])bg-gray-/g },
   { label: "text-slate", pattern: /(?<![\w-])text-slate-/g },
   { label: "border-slate", pattern: /(?<![\w-])border-slate-/g },
+  {
+    label: "colores de la paleta de Tailwind (van las variables de globals.css)",
+    pattern:
+      /(?<![\w-])(?:bg|text|border|ring|outline|divide|fill|stroke|accent|decoration|shadow|from|via|to)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+)(?![\w-])/g,
+  },
 ];
 
 describe("guardia del tema Obsidiana en src/components", () => {

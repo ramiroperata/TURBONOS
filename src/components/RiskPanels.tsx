@@ -572,7 +572,7 @@ export function LeveragePanel({
         </div>
         <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
           <div className="text-[0.625rem] uppercase text-[var(--ink-muted)]">Distancia a margin call</div>
-          <div className={`mt-0.5 font-mono text-base font-bold ${res.immediateCall ? "text-rose-700" : "text-[var(--ink-primary)]"}`}>
+          <div className={`mt-0.5 font-mono text-base font-bold ${res.immediateCall ? "text-[var(--signal-neg)]" : "text-[var(--ink-primary)]"}`}>
             {res.marginCallDropPct === null ? "Sin deuda" : res.immediateCall ? "Ya en margin call" : `−${formatNumberAR(res.marginCallDropPct, 2)}%`}
           </div>
         </div>
@@ -580,7 +580,7 @@ export function LeveragePanel({
           <div className="text-[0.625rem] uppercase text-[var(--ink-muted)]">Con aforo −10 pts</div>
           <div
             className={`mt-0.5 font-mono text-base font-bold ${
-              res.marginCallDropStressPct !== null && res.marginCallDropStressPct <= 0 ? "text-rose-700" : "text-amber-800"
+              res.marginCallDropStressPct !== null && res.marginCallDropStressPct <= 0 ? "text-[var(--signal-neg)]" : "text-[var(--signal-warn)]"
             }`}
           >
             {res.marginCallDropStressPct === null
@@ -605,15 +605,15 @@ export function LeveragePanel({
           </thead>
           <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
             {grid.map((g) => (
-              <tr key={g.leverage} className={Math.abs(g.leverage - leverage) < 1e-6 ? "bg-indigo-50/40" : ""}>
+              <tr key={g.leverage} className={Math.abs(g.leverage - leverage) < 1e-6 ? "bg-[var(--surface-subtle)]" : ""}>
                 <td className="py-2 pl-3 pr-2 font-bold text-[var(--ink-primary)]">{formatNumberAR(g.leverage, 2)}x</td>
                 <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">{formatMoney(g.borrowed, "ARS")}</td>
                 <td className={`px-2 py-2 text-right font-semibold ${tone(g.roeTeaPct - g.unleveredTeaPct)}`}>{formatPct(g.roeTeaPct, 2)}</td>
-                <td className={`px-2 py-2 text-right ${g.immediateCall ? "text-rose-700 font-semibold" : "text-[var(--ink-secondary)]"}`}>
+                <td className={`px-2 py-2 text-right ${g.immediateCall ? "text-[var(--signal-neg)] font-semibold" : "text-[var(--ink-secondary)]"}`}>
                   {g.marginCallDropPct === null ? "—" : g.immediateCall ? "inmediato" : `−${formatNumberAR(g.marginCallDropPct, 1)}%`}
                 </td>
                 <td
-                  className={`py-2 pl-2 pr-3 text-right ${g.marginCallDropStressPct !== null && g.marginCallDropStressPct <= 0 ? "text-rose-700 font-semibold" : "text-[var(--ink-secondary)]"}`}
+                  className={`py-2 pl-2 pr-3 text-right ${g.marginCallDropStressPct !== null && g.marginCallDropStressPct <= 0 ? "text-[var(--signal-neg)] font-semibold" : "text-[var(--ink-secondary)]"}`}
                 >
                   {g.marginCallDropStressPct === null
                     ? "—"

@@ -1580,7 +1580,7 @@ export function ChartHeroPanels({
                   <span>{famMeta.shortLabel}</span>
                   <span
                     className={`rounded px-1 font-mono text-[0.625rem] leading-tight ${
-                      isActive ? "bg-black/15" : "bg-[var(--surface-subtle)] text-[var(--ink-rail-muted)]"
+                      isActive ? "bg-[var(--brand-ink-on)]/15" : "bg-[var(--surface-subtle)] text-[var(--ink-rail-muted)]"
                     }`}
                   >
                     {priceStatus === "loading" || priceStatus === "down" ? "–" : count}

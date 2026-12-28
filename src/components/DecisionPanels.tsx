@@ -39,35 +39,32 @@ import { NumericInput } from "./NumericInput";
 import { CouponCutoffBadge } from "./CouponCut";
 import { SignalThresholdsEditor } from "./SignalThresholdsEditor";
 import { InfoTip } from "./InfoTip";
+import { OPTION_ON } from "./segmented";
 
 const cardClass =
   "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]";
 
 
-const SIGNAL_STATUS_STYLE: Record<SignalStatus, { dot: string; label: string; chip: string; card: string }> = {
+const SIGNAL_STATUS_STYLE: Record<SignalStatus, { dot: string; label: string; chip: string }> = {
   go: {
     dot: "bg-[var(--signal-pos)]",
     label: "Activa",
     chip: "border-[var(--signal-pos)] bg-[var(--signal-pos-soft)] text-[var(--signal-pos)]",
-    card: "border-[var(--signal-pos)] bg-[var(--signal-pos-soft)]",
   },
   watch: {
     dot: "bg-[var(--signal-warn)]",
     label: "Vigilar",
     chip: "border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] text-[var(--signal-warn)]",
-    card: "border-[var(--signal-warn)] bg-[var(--signal-warn-soft)]",
   },
   off: {
     dot: "bg-[var(--ink-muted)]",
     label: "No aplica",
     chip: "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)]",
-    card: "border-[var(--border-hairline)] bg-[var(--surface-panel)]",
   },
   nodata: {
     dot: "bg-[var(--border-strong)]",
     label: "Sin datos",
     chip: "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-muted)]",
-    card: "border-[var(--border-hairline)] bg-[var(--surface-panel)]",
   },
 };
 
@@ -114,11 +111,16 @@ export function StrategySignalsBoard({
         {sorted.map((s) => {
           const st = SIGNAL_STATUS_STYLE[s.status];
           return (
-            <article key={s.id} className={`rounded-lg border p-3 ${st.card}`}>
+            <article key={s.id} className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${st.dot}`} />
                   <h4 className="text-xs font-bold text-[var(--ink-primary)]">{s.name}</h4>
+                  <InfoTip label={`Gatillo, horizonte y riesgo de ${s.name}`}>
+                    <span className="block"><strong>Gatillo:</strong> {s.trigger}</span>
+                    <span className="mt-1 block"><strong>Horizonte:</strong> {s.horizon}</span>
+                    <span className="mt-1 block"><strong>Riesgo:</strong> {s.risk}</span>
+                  </InfoTip>
                 </div>
                 <span className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[0.625rem] font-semibold ${st.chip}`}>
                   {st.label}
@@ -139,15 +141,6 @@ export function StrategySignalsBoard({
                   </span>
                 )}
               </div>
-              <div className="mt-2 grid grid-cols-1 gap-0.5 text-[0.625rem] text-[var(--ink-muted)]">
-                <span>
-                  <strong className="font-semibold text-[var(--ink-secondary)]">Gatillo:</strong> {s.trigger}
-                </span>
-                <span>
-                  <strong className="font-semibold text-[var(--ink-secondary)]">Horizonte:</strong> {s.horizon} ·{" "}
-                  <strong className="font-semibold text-[var(--ink-secondary)]">Riesgo:</strong> {s.risk}
-                </span>
-              </div>
               {evidence[s.id]}
               <div className="mt-1 text-[0.625rem] uppercase tracking-wider text-[var(--ink-muted)]">{s.family}</div>
             </article>
@@ -163,9 +156,9 @@ export function StrategySignalsBoard({
 // ---------------------------------------------------------------------------
 
 const CHECK_STYLE: Record<ChecklistStatus, { icon: string; tone: string }> = {
-  ok: { icon: "✓", tone: "text-emerald-700 bg-emerald-50 border-emerald-200" },
-  warn: { icon: "!", tone: "text-amber-800 bg-amber-50 border-amber-200" },
-  fail: { icon: "✕", tone: "text-rose-700 bg-rose-50 border-rose-200" },
+  ok: { icon: "✓", tone: "text-[var(--signal-pos)] bg-[var(--signal-pos-soft)] border-[var(--border-strong)]" },
+  warn: { icon: "!", tone: "text-[var(--signal-warn)] bg-[var(--signal-warn-soft)] border-[var(--border-strong)]" },
+  fail: { icon: "✕", tone: "text-[var(--signal-neg)] bg-[var(--signal-neg-soft)] border-[var(--border-strong)]" },
   manual: { icon: "?", tone: "text-[var(--ink-secondary)] bg-[var(--surface-subtle)] border-[var(--border-hairline)]" },
 };
 
@@ -205,13 +198,13 @@ export function PreTradeChecklist({
 
   const verdict =
     fails > 0
-      ? { text: `${fails} bloqueante${fails > 1 ? "s" : ""}: no ejecutar así`, tone: "text-rose-700" }
+      ? { text: `${fails} bloqueante${fails > 1 ? "s" : ""}: no ejecutar así`, tone: "text-[var(--signal-neg)]" }
       : warns > 0 || pendingManual > 0
         ? {
             text: `${warns} advertencia${warns === 1 ? "" : "s"} y ${pendingManual} verificación${pendingManual === 1 ? "" : "es"} pendiente${pendingManual === 1 ? "" : "s"}`,
-            tone: "text-amber-800",
+            tone: "text-[var(--signal-warn)]",
           }
-        : { text: "Todo verificado", tone: "text-emerald-700" };
+        : { text: "Todo verificado", tone: "text-[var(--signal-pos)]" };
 
   return (
     <section className={cardClass}>
@@ -238,7 +231,7 @@ export function PreTradeChecklist({
                   checked={!!confirmed[it.id]}
                   onChange={(e) => setConfirmed((prev) => ({ ...prev, [it.id]: e.target.checked }))}
                   aria-label={it.question}
-                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-emerald-600"
+                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[var(--signal-pos)]"
                 />
               ) : (
                 <span
@@ -593,7 +586,7 @@ export function CiVs24Calculator({
 
         <div className="flex flex-wrap items-center gap-1.5">
           {hasLiveCI ? (
-            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[0.625rem] font-semibold text-emerald-800">
+            <span className="rounded-full border border-[var(--border-strong)] bg-[var(--signal-pos-soft)] px-2.5 py-0.5 font-mono text-[0.625rem] font-semibold text-[var(--signal-pos)]">
               CI + 24 hs en vivo ({CI_SOURCE_LABEL[activeFeed?.source ?? ""] ?? "BYMA"})
             </span>
           ) : (
@@ -603,7 +596,7 @@ export function CiVs24Calculator({
                   ? "Hoy BYMA negocia y no liquida: no hay Contado Inmediato ni caución."
                   : "Ninguna fuente devolvió puntas de CI en este horario (CI opera de 11 a 16 hs)."
               }
-              className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono text-[0.625rem] font-semibold text-amber-800"
+              className="rounded-full border border-[var(--border-strong)] bg-[var(--signal-warn-soft)] px-2.5 py-0.5 font-mono text-[0.625rem] font-semibold text-[var(--signal-warn)]"
             >
               24 hs{source24 ? ` (${source24})` : ""} · {only24 ? "hoy no se opera CI" : "CI en paridad teórica"}
             </span>
@@ -745,7 +738,7 @@ export function CiVs24Calculator({
                   onClick={() => handleSelectTicker(tk)}
                   className={`rounded-md px-2 py-1 font-mono text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                     active
-                      ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
+                      ? OPTION_ON
                       : "border border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
@@ -763,7 +756,7 @@ export function CiVs24Calculator({
           <span className="flex items-center justify-between text-[0.625rem] uppercase text-[var(--ink-muted)]">
             <span>Precio CI (ask)</span>
             {priceCIOverride !== undefined && (
-              <span className="font-semibold text-amber-600">Manual</span>
+              <span className="font-semibold text-[var(--signal-warn)]">Manual</span>
             )}
           </span>
           <NumericInput
@@ -776,7 +769,7 @@ export function CiVs24Calculator({
           <span className="flex items-center justify-between text-[0.625rem] uppercase text-[var(--ink-muted)]">
             <span>Precio 24 hs (bid)</span>
             {price24Override !== undefined && (
-              <span className="font-semibold text-amber-600">Manual</span>
+              <span className="font-semibold text-[var(--signal-warn)]">Manual</span>
             )}
           </span>
           <NumericInput
@@ -837,7 +830,7 @@ export function CiVs24Calculator({
             <span className="text-[0.625rem] uppercase tracking-wider text-[var(--ink-muted)]">
               Comprar CI conviene debajo de
             </span>
-            <span className="font-mono text-xs font-bold text-emerald-700">
+            <span className="font-mono text-xs font-bold text-[var(--signal-pos)]">
               {formatMoney(breakevens.maxBuyPriceCI, "ARS")}
             </span>
           </div>
@@ -845,7 +838,7 @@ export function CiVs24Calculator({
             <span className="text-[0.625rem] uppercase tracking-wider text-[var(--ink-muted)]">
               Vender CI conviene arriba de
             </span>
-            <span className="font-mono text-xs font-bold text-rose-700">
+            <span className="font-mono text-xs font-bold text-[var(--signal-neg)]">
               {formatMoney(breakevens.minSellPriceCI, "ARS")}
             </span>
           </div>
@@ -875,7 +868,7 @@ export function CiVs24Calculator({
           <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
             <div className="text-[0.625rem] uppercase text-[var(--ink-muted)]">vs caución</div>
             <div
-              className={`mt-0.5 font-mono text-base font-bold ${(res.spreadVsCaucionBps ?? 0) > 0 ? "text-emerald-700" : "text-rose-700"}`}
+              className={`mt-0.5 font-mono text-base font-bold ${(res.spreadVsCaucionBps ?? 0) > 0 ? "text-[var(--signal-pos)]" : "text-[var(--signal-neg)]"}`}
             >
               {res.spreadVsCaucionBps !== null
                 ? `${res.spreadVsCaucionBps > 0 ? "+" : ""}${Math.round(res.spreadVsCaucionBps)} pb`
@@ -917,7 +910,7 @@ export function CiVs24Calculator({
                   <td className="px-2 py-2 text-right text-[var(--ink-muted)]">{formatNumberAR(p.costPerLegPct, 2)}%</td>
                   <td className="px-2 py-2 text-right text-[var(--ink-primary)]">{formatPct(p.r?.netTnaPct ?? null, 2)}</td>
                   <td
-                    className={`py-2 pl-2 pr-3 text-right font-semibold ${(p.r?.spreadVsCaucionBps ?? 0) > 0 ? "text-emerald-700" : "text-rose-700"}`}
+                    className={`py-2 pl-2 pr-3 text-right font-semibold ${(p.r?.spreadVsCaucionBps ?? 0) > 0 ? "text-[var(--signal-pos)]" : "text-[var(--signal-neg)]"}`}
                   >
                     {p.r?.spreadVsCaucionBps != null
                       ? `${p.r.spreadVsCaucionBps > 0 ? "+" : ""}${Math.round(p.r.spreadVsCaucionBps)} pb`

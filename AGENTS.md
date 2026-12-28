@@ -50,7 +50,8 @@ Cuatro tests cuidan estas reglas. Si uno falla, buscá la causa; cambiar una tol
 
 ## Pantallas
 
-- Un solo tema, Obsidiana. Usá las variables de `globals.css` (`--surface-*`, `--ink-*`, `--signal-*`), no colores fijos.
+- Un solo tema, Obsidiana. Usá las variables de `globals.css` (`--surface-*`, `--ink-*`, `--signal-*`), no colores fijos. Las clases de color de Tailwind (`text-emerald-700`, `bg-white`) no se usan: las frena un test.
+- **Lo elegido se marca con `SEGMENT_ON` u `OPTION_ON`** (`segmented.ts`). El dorado es solo para la vista o la solapa abierta y la acción principal.
 - La vista Macro va de lo general al detalle: abre con el monitoreo general, que tiene que servir por sí solo y va solo con datos, sin resumen ni títulos que opinen; cada tema se abre aparte, con una flecha para volver.
 - **Letras, anchos y altos en `rem`, no en `px`** (`text-[0.6875rem]`, y en los gráficos `fontSize: "0.6875rem"`). El tamaño de toda la app es un solo número: `html` en `globals.css`, 110% desde 768 px de ancho y 100% en el celular. Los cortes `md` a `2xl` están corridos en la misma proporción. La letra más chica es `0.625rem`, 11 px en la computadora.
 - La pantalla de mesa (`DeskView.tsx`) crece con el monitor: todo lo que se ve ahí se mide en `rem`, no en `px`, y tiene que entrar sin desplazarse a 1920 × 1080 y a 1920 × 940 px.
