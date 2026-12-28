@@ -426,7 +426,10 @@ describe("cartera: sin doble conteo ni agujeros entre ex-cupón y cobrado", () =
     const rec = l.collectedCashflows.find((c) => c.date === "2027-01-09");
     expect(rec?.pendingPayment).toBe(true);
     expect(rec?.totalAmount).toBeCloseTo(82.4, 6);
-    expect(l.upcomingCashflows.some((c) => c.date === "2027-01-11")).toBe(false);
+    // También es el próximo cobro, una sola vez: Resumen y Radar lo muestran hasta que se paga.
+    const next = l.upcomingCashflows.filter((c) => c.date === "2027-01-11");
+    expect(next).toHaveLength(1);
+    expect(next[0].totalAmount).toBeCloseTo(82.4, 6);
   });
 
   it("comprar liquidando después del registro no cobra el flujo", () => {

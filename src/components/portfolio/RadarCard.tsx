@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { isTotalKnown } from "@/engine/portfolio/book";
 import { buildRadarEvents, type RadarEvent } from "@/engine/portfolio/radar";
 import { formatMoney, formatPct } from "@/lib/format";
 import { corporateActionsOf } from "@/lib/equity/catalog";
@@ -25,7 +26,8 @@ const namesOf = (list: readonly string[]) =>
 
 const LINK = "underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]";
 
-function EventRow({ event: e }: { event: RadarEvent }) {
+function EventRow({ event: e, isTotalKnown }: { event: RadarEvent; isTotalKnown: boolean }) {
+  const weight = e.weightPct === null ? "sin precio" : isTotalKnown ? `${formatPct(e.weightPct, 1)} de la cartera` : "";
   return (
     <li className="flex gap-3 py-2 text-[0.8125rem]">
       <span className="w-14 shrink-0 font-mono tabular-nums text-[var(--ink-secondary)]">
@@ -44,11 +46,11 @@ function EventRow({ event: e }: { event: RadarEvent }) {
         </p>
         {e.note && <p className="text-xs leading-snug text-[var(--ink-secondary)]">{e.note}</p>}
         <p className="text-xs leading-snug text-[var(--ink-secondary)]">
-          {e.kind === "calendar" && `Toca a ${namesOf(e.symbols)}: `}
-          {e.weightPct === null ? "sin precio" : `${formatPct(e.weightPct, 1)} de la cartera`}
+          {e.kind === "calendar" && `Toca a ${namesOf(e.symbols)}${weight ? ": " : ""}`}
+          {weight}
           {e.source && (
             <>
-              {" · "}
+              {(weight || e.kind === "calendar") && " · "}
               {e.source.url ? (
                 <a href={e.source.url} target="_blank" rel="noreferrer" className={LINK}>
                   {e.source.name}
@@ -69,6 +71,7 @@ export function RadarCard({ book, catalog, todayISO }: Pick<PortfolioTabProps, "
   const [horizon, setHorizon] = useState<Horizon>("30");
   const [showAll, setShowAll] = useState(false);
   const { calendar, failed } = useCalendar();
+  const isKnown = isTotalKnown(book);
   const calendarEvents = calendar?.events ?? NO_EVENTS;
 
   const events = useMemo(
@@ -91,7 +94,7 @@ export function RadarCard({ book, catalog, todayISO }: Pick<PortfolioTabProps, "
       {events.length > 0 ? (
         <ul className="divide-y divide-[var(--border-hairline)]">
           {(showAll ? events : events.slice(0, EVENTS_SHOWN)).map((e) => (
-            <EventRow key={e.id} event={e} />
+            <EventRow key={e.id} event={e} isTotalKnown={isKnown} />
           ))}
         </ul>
       ) : (
