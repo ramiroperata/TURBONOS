@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { theoreticalFuture, roundTripCostPct } from "@/engine/futures/fairValue";
 import { buildFuturesCurve, futureAt, futurePriceFor, hasFutureBook, resolveFuture } from "@/engine/futures/curve";
+import { buildFuturesBoard, buildPreviousCurve, listConsecutivePasses } from "@/engine/futures/board";
 import { buildPass, buildPassMatrix } from "@/engine/futures/passes";
 import { ratesFromRatio } from "@/engine/futures/rateConversion";
 import { relationAt, relationByDays, relationStats, type ContractSeries } from "@/engine/futures/relations";
@@ -206,6 +207,54 @@ describe("en un mercado sin arbitrajes los sintéticos no muestran ganancia", ()
     expect(computeSyntheticFixedOpportunities(executable)).toEqual([]);
     const rows = computeSyntheticFixedOpportunities({ ...executable, futurePriceBasis: "mid" });
     expect(rows[0]).toMatchObject({ bondPriceField: "ask", futurePriceField: "settlement" });
+  });
+});
+
+describe("lo que muestra la vista Futuros", () => {
+  const futures = [contract("2026-12-30", 1630), contract("2027-01-29", 1665), contract("2027-02-26", 1695)];
+  const traded = (symbol: string, previousSettlement: number | null, volume: number | null, normalVolume: number | null) => ({
+    symbol, previousSettlement, volume, normalVolume, normalSessions: 20, openInterest: 10, openInterestChange: 1,
+  });
+  const session = {
+    previousDate: "2026-12-22",
+    previousSpot: { value: 1627.707, date: "2026-12-22" },
+    contracts: [traded("DLR/2026-12", 1629, 100, 50), traded("DLR/2027-01", 1664, 0, 40), traded("DLR/2027-02", null, null, 40)],
+    daily: [],
+  };
+  const curve = buildFuturesCurve({ futures, spot: 1629.2208, priceDateISO: "2026-12-23" })!;
+  const previous = buildPreviousCurve({ futures, session });
+  const build = (input: Partial<Parameters<typeof buildFuturesBoard>[0]> = {}) =>
+    buildFuturesBoard({ curve, previous, session, fixedCurve: null, settlementISO: "2026-12-28", ...input }).rows;
+
+  it("compara cada contrato con su rueda anterior, medida contra el A3500 de esa rueda", () => {
+    const [dic, ene, feb] = build();
+    expect(ene.changePct).toBeCloseTo((1665 / 1664 - 1) * 100, 10);
+    expect(ene.previousRates!.tnaPct).toBeCloseTo((1664 / 1627.707 - 1) * (365 / 38) * 100, 10);
+    expect([dic.rates, dic.previousRates]).toEqual([null, null]); // a menos de 10 días no se anualiza
+    expect([feb.changePct, feb.previousRates]).toEqual([null, null]); // recién listado
+    expect([dic.volumeRatio, ene.volumeRatio, feb.volumeRatio]).toEqual([2, 0, null]);
+  });
+
+  it("la tasa fija va hasta el mismo día, y más allá del último bono no hay", () => {
+    const fixedCurve = { discountAt: (days: number) => 1 / (1 + (0.25 * days) / 365), untilDays: 40 };
+    const [, ene, feb] = build({ fixedCurve });
+    expect(ene.fixed!.tnaPct).toBeCloseTo(25, 10);
+    expect(feb.fixed).toBeNull();
+  });
+
+  it("los pases consecutivos traen el de la rueda anterior si están los dos contratos", () => {
+    const [first, second] = listConsecutivePasses(curve, previous);
+    expect([first.pass.points, first.previous!.points]).toEqual([35, 35]);
+    expect(second.previous).toBeNull();
+    expect(listConsecutivePasses(curve, null)[0].previous).toBeNull();
+  });
+
+  it("con la curva de respaldo no hay rueda anterior ni volumen", () => {
+    expect(buildPreviousCurve({ futures })).toBeNull();
+    expect(buildPreviousCurve({ futures, session: { ...session, previousSpot: null } })).toBeNull();
+    const [, ene] = build({ session: undefined, previous: null });
+    expect(ene).toMatchObject({ activity: null, changePct: null, volumeRatio: null, previousRates: null });
+    expect(ene.rates!.tnaPct).toBeCloseTo(21.66, 2);
   });
 });
 
