@@ -155,3 +155,40 @@ export function compareFuturesWithBand(
     ];
   });
 }
+
+type MonthlyInflation = ReadonlyArray<{ month: string; inflationMonthlyPct: number }>;
+
+export interface FuturesBand {
+  band: BandProjector;
+  rows: FutureVsBandRow[];
+  /** Inflación con la que se estima el techo hasta el último contrato. */
+  assumptions: BandInflation[];
+  /** El último margen si la inflación fuera la del REM. null si el supuesto ya es ese. */
+  alternative: { ceiling: number; roomPct: number } | null;
+}
+
+/** La banda hasta el último contrato, estimada con lo que descuentan los bonos. La usan Macro y Futuros. */
+export function buildFuturesBand(input: {
+  floor: readonly MacroPoint[];
+  ceiling: readonly MacroPoint[];
+  published: readonly MacroPoint[];
+  market: MonthlyInflation | null;
+  rem: MonthlyInflation;
+  futures: ReadonlyArray<{ symbol: string; maturityDate: string; settlement: number }>;
+}): FuturesBand | null {
+  const { floor, ceiling, published, market, rem, futures } = input;
+  const band = createBandProjector({ floor, ceiling, inflationFor: buildInflationPath({ published, market, rem }) });
+  if (!band) return null;
+  const rows = compareFuturesWithBand(futures, band);
+  const last = rows.at(-1);
+  const assumptions = last ? band.assumptions(last.maturityDate) : [];
+  // La misma cuenta con el REM, para ver cuánto pesa el supuesto.
+  const remBand = createBandProjector({ floor, ceiling, inflationFor: buildInflationPath({ published, market: null, rem }) });
+  const withRem = last && assumptions.some((a) => a.source === "mercado") ? remBand?.at(last.maturityDate) : null;
+  return {
+    band,
+    rows,
+    assumptions,
+    alternative: last && withRem ? { ceiling: withRem.ceiling, roomPct: (withRem.ceiling / last.price - 1) * 100 } : null,
+  };
+}

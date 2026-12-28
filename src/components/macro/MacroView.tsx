@@ -56,7 +56,7 @@ import { buildAgenda } from "@/engine/macro/agenda";
 import { buildAgendaRows } from "@/engine/macro/agendaRows";
 import { groupPayments, listPayments } from "@/engine/macro/payments";
 import { awaitingExchange, buildPesoMaturities, missingResults, readAuctions } from "@/engine/macro/pesoDebt";
-import { buildInflationPath, compareFuturesWithBand, createBandProjector, type BandInflation } from "@/engine/macro/bandProjection";
+import { buildFuturesBand, buildInflationPath } from "@/engine/macro/bandProjection";
 import { readBandTouch } from "@/engine/macro/bandTouch";
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
 import { buildBondImpact, defaultInputs, toShock, typicalMoves } from "@/engine/macro/bondImpact";
@@ -89,8 +89,8 @@ import { FUND_FLOWS, RESERVES_TARGET } from "@/data/macro/reservesTarget";
 import cronograma from "@/data/macro/treasury_calendar.json";
 import treasuryAuctions from "@/data/treasury_auctions.json";
 import { getSessionElapsedAR } from "@/lib/calendarAR";
-import { formatNumberAR } from "@/lib/format";
-import { formatDateTimeAR, formatMonthName } from "@/lib/macro/formatMacro";
+import { formatDateTimeAR } from "@/lib/macro/formatMacro";
+import { describeAssumptions } from "@/lib/macro/bandAssumptions";
 import { useMacroBoard } from "@/lib/macro/useMacroBoard";
 import { listMarketClosures } from "@/lib/marketClosures";
 import type { MacroBoardResponse, MacroPoint } from "@/types/macro";
@@ -215,20 +215,6 @@ const PESO_DEBT_MONTHS = 24;
 /** Meses de la tabla de expectativas: hasta donde llegan los futuros. */
 const EXPECTATION_MONTHS = 12;
 
-/** "la inflación que descuentan los bonos: 1,6% en diciembre y 2,1% en enero" */
-function describeAssumptions(assumptions: readonly BandInflation[]): string | null {
-  const expected = assumptions.filter((a) => a.source !== "IPC");
-  if (expected.length === 0) return null;
-  const fromMarket = expected.every((a) => a.source === "mercado");
-  const average = expected.reduce((sum, a) => sum + a.pct, 0) / expected.length;
-  const who = fromMarket ? "la inflación que descuentan los bonos" : expected.some((a) => a.source === "mercado") ? "la inflación de los bonos y, donde falta, la del REM" : "la inflación que espera el REM";
-  const range =
-    expected.length === 1
-      ? `en ${formatMonthName(expected[0].month)}`
-      : `por mes en promedio, de ${formatMonthName(expected[0].month)} a ${formatMonthName(expected[expected.length - 1].month)}`;
-  return `${who}: ${formatNumberAR(average, 1)}% ${range}`;
-}
-
 function MacroBoard({
   board,
   error,
@@ -310,27 +296,20 @@ function MacroBoard({
   );
 
   const { band, futureRows, assumptionText, alternative } = useMemo(() => {
-    const bandInput = { floor: series["banda-piso"], ceiling: series["banda-techo"] };
-    const published = series["inflacion-mensual"];
-    const band = createBandProjector({
-      ...bandInput,
-      inflationFor: buildInflationPath({ published, market: marketInflation, rem: remPath }),
-    });
     const lastClose = series["dolar-oficial"].at(-1)?.[0] ?? todayISO;
-    const upcoming = futures.filter((f) => f.maturityDate > lastClose);
-    if (!band) return { band, futureRows: [], assumptionText: null, alternative: null };
-
-    const futureRows = compareFuturesWithBand(upcoming, band);
-    const last = futureRows.at(-1);
-    const assumptions = last ? band.assumptions(last.maturityDate) : [];
-    // La misma cuenta con el REM, para ver cuánto pesa el supuesto.
-    const remBand = createBandProjector({ ...bandInput, inflationFor: buildInflationPath({ published, market: null, rem: remPath }) });
-    const withRem = last && assumptions.some((a) => a.source === "mercado") ? remBand?.at(last.maturityDate) : null;
+    const result = buildFuturesBand({
+      floor: series["banda-piso"],
+      ceiling: series["banda-techo"],
+      published: series["inflacion-mensual"],
+      market: marketInflation,
+      rem: remPath,
+      futures: futures.filter((f) => f.maturityDate > lastClose),
+    });
     return {
-      band,
-      futureRows,
-      assumptionText: describeAssumptions(assumptions),
-      alternative: last && withRem ? { ceiling: withRem.ceiling, roomPct: (withRem.ceiling / last.price - 1) * 100 } : null,
+      band: result?.band ?? null,
+      futureRows: result?.rows ?? [],
+      assumptionText: result && describeAssumptions(result.assumptions),
+      alternative: result?.alternative ?? null,
     };
   }, [series, futures, marketInflation, remPath, todayISO]);
 

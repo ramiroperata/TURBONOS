@@ -2098,6 +2098,8 @@ export function TurbonosApp({
               fixedCurve={fixedCurve}
               settlementISO={settlementDateISO}
               bondsDateISO={valuationDateISO}
+              rem={effectiveRem}
+              marketInflation={marketImpliedCurves.meta.inflationSourceUsed !== "rem" ? marketImpliedCurves.monthly : null}
             />
           ) : workspaceView === "VOLUME" ? (
             <VolumeView
