@@ -175,6 +175,7 @@ describe("sus balances", () => {
       SATL: ["costOfRevenue", "grossProfit", "interestCost", "dividendsPaid", "shareRepurchases"],
       SBUX: ["costOfRevenue", "grossProfit"],
       SCCO: ["costOfRevenue", "grossProfit", "shareRepurchases"],
+      SCHW: ["depreciation"],
       SHOP: ["interestCost", "dividendsPaid", "shareRepurchases"],
       SHW: ["shareRepurchases"],
       SLB: ["costOfRevenue", "grossProfit", "shareRepurchases", "debt", "debtLong"],

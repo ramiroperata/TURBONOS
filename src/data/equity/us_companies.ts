@@ -194,6 +194,7 @@ export const US_COMPANIES: readonly UsCompany[] = [
   { cedear: "SATL", symbol: "SATL", name: "Satellogic", cik: 1874315, model: "no_financiera" },
   { cedear: "SBUX", symbol: "SBUX", name: "Starbucks", cik: 829224, model: "no_financiera", note: "La caja incluye la restringida, que es como la publica." },
   { cedear: "SCCO", symbol: "SCCO", name: "Southern Copper", cik: 1001838, model: "no_financiera", note: "Paga parte del dividendo en acciones, cerca de 1% por trimestre: los múltiplos de años anteriores salen algo más bajos." },
+  { cedear: "SCHW", symbol: "SCHW", name: "Charles Schwab", cik: 316709, model: "banco" },
   { cedear: "SHOP", symbol: "SHOP", name: "Shopify", cik: 1594805, model: "no_financiera" },
   { cedear: "SHW", symbol: "SHW", name: "Sherwin-Williams", cik: 89800, model: "no_financiera", note: NO_OPERATING_INCOME },
   { cedear: "SLB", symbol: "SLB", name: "SLB", cik: 87347, model: "no_financiera", note: `${NO_OPERATING_INCOME} No se calculan la deuda neta ni el valor empresa: publica la deuda con etiquetas propias, que no vienen en los datos de la SEC.` },

@@ -831,6 +831,13 @@ export const US_CONCEPTS: Readonly<Record<string, UsConcepts>> = {
     costOfRevenue: undefined,
     interestCost: netInterest("InterestIncomeExpenseNonoperatingNet"),
   },
+  SCHW: {
+    // Desde 2024 abre la amortización de intangibles y no la depreciación.
+    depreciation: undefined,
+    preferredDividends: NOT_FOR_COMMON,
+    preferredEquity: only("PreferredStockValue"),
+    interestCost: undefined,
+  },
   SHOP: {
     pretaxIncome: PRETAX_FROM_TAX,
     debt: { sumOf: [{ anyOf: ["ConvertibleDebtNoncurrent"], until: "2025-12-01", optional: true }, { anyOf: ["ConvertibleDebtCurrent"], until: "2025-12-01", optional: true }] },
