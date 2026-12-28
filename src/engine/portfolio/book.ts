@@ -413,9 +413,10 @@ function bondMoves(input: BookInput, corporates: ReadonlySet<string>, mep: numbe
     }
     const put = cost.get(key) ?? { ars: 0, usd: 0 };
     if (t.side === "BUY") {
+      if (t.inKind === "adjust" && held > 0) [amountArs, amountUsd] = [(put.ars * quantity) / held, (put.usd * quantity) / held];
       cost.set(key, { ars: put.ars + amountArs, usd: put.usd + amountUsd });
     } else {
-      const share = t.inKind === "adjust" ? 0 : quantity / held;
+      const share = quantity / held;
       if (t.inKind) [amountArs, amountUsd] = [put.ars * share, put.usd * share];
       cost.set(key, { ars: put.ars * (1 - share), usd: put.usd * (1 - share) });
     }
@@ -426,7 +427,7 @@ function bondMoves(input: BookInput, corporates: ReadonlySet<string>, mep: numbe
       quantity,
       amountArs,
       amountUsd,
-      ...(t.inKind ? { inKind: t.inKind } : {}),
+      ...(t.inKind ? { inKind: t.side === "BUY" && t.inKind === "adjust" && held <= 0 ? "unknownCost" : t.inKind } : {}),
     });
   }
   for (const c of ledger.collectedCashflows) {
