@@ -165,11 +165,13 @@ export function HoldingsTab({
   onRemovePosition,
   onImport,
   onAddAsset,
+  onMature,
 }: PortfolioTabProps & {
   onEditCost: (h: BookHolding) => void;
   onRemovePosition: (h: BookHolding) => void;
   onImport: () => void;
   onAddAsset: () => void;
+  onMature: (eventId: string) => void;
 }) {
   const [currency, setCurrency] = useState<Ccy>("ARS");
   const [filter, setFilter] = useState<Filter>("todas");
@@ -568,7 +570,7 @@ export function HoldingsTab({
           </HowItWorks>
         </div>
       </Card>
-      <CashPanel v2={v2} />
+      <CashPanel v2={v2} onMature={onMature} />
     </div>
   );
 }

@@ -145,6 +145,8 @@ export interface CashLine {
   currency: CashCurrency;
   /** Puede ser negativo: una compra sin el depósito cargado. */
   amount: number;
+  /** Cuándo se puede usar. Sin fecha: ya está en la caja. */
+  availableISO?: string;
 }
 
 function cashHolding(line: CashLine, liveFx: LiveFxSnapshot): BookHolding {
@@ -189,6 +191,7 @@ function cashHolding(line: CashLine, liveFx: LiveFxSnapshot): BookHolding {
     fromTrades: true,
     positionId: null,
     cashKind: line.kind,
+    ...(line.availableISO ? { availableISO: line.availableISO } : {}),
   };
 }
 
@@ -552,7 +555,7 @@ export function buildPortfolioBook(input: BookInput): PortfolioBook {
     .filter((r) => (r.investedArs > 0 || r.investedUsd > 0 || r.totalArs !== 0 || r.totalUsd !== 0) && !unpriced.has(r.key));
 
   const sum = <T,>(rows: readonly T[], pick: (row: T) => number) => rows.reduce((s, row) => s + pick(row), 0);
-  const cash = holdings.filter((h) => h.holdingClass === "cash");
+  const cash = holdings.filter((h) => h.holdingClass === "cash" && (h.cashKind ?? "balance") === "balance");
   const moved = holdings.filter((h) => h.dayPnlArs !== null);
   const dayPnlArs = sum(moved, (h) => h.dayPnlArs ?? 0);
   const movedArs = sum(moved, (h) => h.valueArs);
