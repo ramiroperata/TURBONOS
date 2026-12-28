@@ -1,11 +1,12 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { RefreshCw, Wallet } from "lucide-react";
+import { FileSpreadsheet, RefreshCw, Wallet } from "lucide-react";
 import { alignSeries } from "@/engine/research/alignSeries";
 import { runBacktest } from "@/engine/research/backtest";
 import { DEFAULT_STRATEGY_CONFIG } from "@/engine/research/strategies";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
+import { exportResearchXlsx } from "@/lib/research/exportResearch";
 import {
   assetsOf,
   dollarYields,
@@ -301,6 +302,29 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
               <span>CEDEARs y ADRs desde EE.UU.</span>
             </label>
           )}
+          <button
+            type="button"
+            disabled={!runs.some((r) => r.result !== null)}
+            title="Descargar resumen, pesos, evolución, retornos mensuales y crisis en Excel"
+            onClick={() => {
+              const exportRuns = runs.flatMap((r) => (r.result ? [{ name: r.portfolio.name || "Sin nombre", result: r.result }] : []));
+              const exportActive = active.result ? { name: active.portfolio.name || "Sin nombre", result: active.result } : exportRuns[0];
+              if (!exportActive) return;
+              exportResearchXlsx({
+                runs: exportRuns,
+                activeName: exportActive.name,
+                activeResult: exportActive.result,
+                benchmark: benchmark ? { label: benchmark.label, result: benchmark.result } : null,
+                settings: lab.settings,
+                riskFree,
+                dataset,
+              });
+            }}
+            className={BUTTON}
+          >
+            <FileSpreadsheet aria-hidden className="h-4 w-4" />
+            Exportar .xlsx
+          </button>
           {bridge.isEmpty && !bridge.isLoading ? (
             <button type="button" onClick={onOpenPortfolio} className={BUTTON}>
               <Wallet aria-hidden className="h-4 w-4" />
@@ -426,7 +450,7 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
             }}
           />
         ) : (
-          <ResearchRiskTab {...tabProps} method={method} onMethod={setMethod} />
+          <ResearchRiskTab {...tabProps} settings={lab.settings} method={method} onMethod={setMethod} />
         )}
       </div>
     </section>
