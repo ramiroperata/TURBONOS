@@ -64,7 +64,7 @@ export function MacroCurveChart({
           />
           <YAxis
             yAxisId="left"
-            tick={{ fontSize: "0.6875rem", fill: "#0F766E", fontFamily: "var(--font-mono)" }}
+            tick={{ fontSize: "0.6875rem", fill: "var(--data-series-3)", fontFamily: "var(--font-mono)" }}
             tickLine={false}
             axisLine={false}
             tickFormatter={(v: number) => `${formatNumberAR(v, 1)}%`}
@@ -92,7 +92,7 @@ export function MacroCurveChart({
                   </div>
                   <div className="mt-1 space-y-0.5 font-mono tabular-nums">
                     {inf && typeof inf.value === "number" && (
-                      <div className="flex items-center justify-between gap-4 text-teal-700">
+                      <div className="flex items-center justify-between gap-4 text-[var(--ink-primary)]">
                         <span>IPC mensual</span>
                         <span className="font-semibold">
                           {formatPct(inf.value, 2)}
@@ -100,7 +100,7 @@ export function MacroCurveChart({
                       </div>
                     )}
                     {deval && typeof deval.value === "number" && (
-                      <div className="flex items-center justify-between gap-4 text-amber-700">
+                      <div className="flex items-center justify-between gap-4 text-[var(--data-series-2)]">
                         <span>Deval. A3500</span>
                         <span className="font-semibold">
                           {formatPct(deval.value, 2)}
@@ -137,9 +137,9 @@ export function MacroCurveChart({
             yAxisId="left"
             dataKey="inflationMonthlyPct"
             name="Inflación mensual (%)"
-            fill="#14B8A6"
+            fill="var(--data-series-3)"
             fillOpacity={0.28}
-            stroke="#0D9488"
+            stroke="var(--data-series-3)"
             strokeWidth={1}
             radius={[3, 3, 0, 0]}
             maxBarSize={26}
@@ -150,10 +150,10 @@ export function MacroCurveChart({
             type="monotone"
             dataKey="devalMonthlyPct"
             name="Deval. A3500 (%)"
-            stroke="#D97706"
+            stroke="var(--data-series-2)"
             strokeWidth={1.75}
             strokeDasharray="4 3"
-            dot={{ r: 2.5, fill: "var(--surface-panel)", stroke: "#D97706", strokeWidth: 1.5 }}
+            dot={{ r: 2.5, fill: "var(--surface-panel)", stroke: "var(--data-series-2)", strokeWidth: 1.5 }}
             isAnimationActive={false}
           />
           <Line
@@ -285,8 +285,8 @@ export function UpsideComparisonChart({
                     <span
                       className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] font-bold ${
                         row.side === "LONG"
-                          ? "bg-emerald-600 text-white"
-                          : "bg-rose-600 text-white"
+                          ? "bg-[var(--signal-pos)] text-[var(--signal-ink-on)]"
+                          : "bg-[var(--signal-neg)] text-[var(--signal-ink-on)]"
                       }`}
                     >
                       {row.side}
@@ -309,7 +309,7 @@ export function UpsideComparisonChart({
                     </div>
                     <div
                       className={`flex justify-between gap-4 border-t border-[var(--border-hairline)] pt-1 font-semibold ${
-                        row.side === "LONG" ? "text-emerald-700" : "text-rose-700"
+                        row.side === "LONG" ? "text-[var(--signal-pos)]" : "text-[var(--signal-neg)]"
                       }`}
                     >
                       <span>{row.side === "LONG" ? "Long Edge" : "Short Edge"}</span>
@@ -344,7 +344,7 @@ export function UpsideComparisonChart({
             {data.map((entry) => (
               <Cell
                 key={`${entry.side}-${entry.ticker}`}
-                fill={entry.side === "LONG" ? "#059669" : "#E11D48"}
+                fill={entry.side === "LONG" ? "var(--signal-pos)" : "var(--signal-neg)"}
                 fillOpacity={0.88}
               />
             ))}
@@ -390,7 +390,7 @@ export function BondFlowsChart({ valuation }: BondFlowsChartProps) {
           </span>
           {hasCoupon && (
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-[#0D9488]" />
+              <span className="h-2.5 w-2.5 rounded-xs bg-[var(--data-series-3)]" />
               Cupón / Interés
             </span>
           )}
@@ -451,7 +451,7 @@ export function BondFlowsChart({ valuation }: BondFlowsChartProps) {
                         </span>
                       </div>
                       {hasCoupon && (
-                        <div className="flex items-center justify-between gap-5 text-teal-700">
+                        <div className="flex items-center justify-between gap-5 text-[var(--ink-primary)]">
                           <span>Cupón / Int.</span>
                           <span className="font-semibold">
                             {formatMoney(row.nominalCoupon, currency)}
@@ -490,7 +490,7 @@ export function BondFlowsChart({ valuation }: BondFlowsChartProps) {
                 dataKey="nominalCoupon"
                 name="Cupón / Interés"
                 stackId="nominal"
-                fill="#0D9488"
+                fill="var(--data-series-3)"
                 fillOpacity={0.9}
                 radius={[4, 4, 0, 0]}
                 maxBarSize={44}

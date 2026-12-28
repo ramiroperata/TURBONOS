@@ -16,6 +16,7 @@ import type { BondHistoryStats, VolumeAnalytics } from "@/types/turbonos";
 import { formatAxisCompact, formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
 import { emptyPricesText, type PriceStatus } from "@/lib/priceStatus";
 import { InfoTip } from "./InfoTip";
+import { OPTION_ON } from "./segmented";
 
 interface VolumeViewProps {
   analytics: VolumeAnalytics;
@@ -243,7 +244,7 @@ export function VolumeView({
             onClick={() => setIncludeAl30InTop((prev) => !prev)}
             className={`rounded-md border px-2.5 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
               includeAl30InTop
-                ? "border-[var(--brand-accent)] bg-[var(--brand-accent)] text-[var(--brand-ink-on)]"
+                ? OPTION_ON
                 : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]"
             }`}
           >
@@ -308,9 +309,9 @@ export function VolumeView({
                   <td
                     className={`px-2 py-2 text-right font-semibold ${
                       (row.pctChange ?? 0) > 0
-                        ? "text-emerald-700"
+                        ? "text-[var(--signal-pos)]"
                         : (row.pctChange ?? 0) < 0
-                          ? "text-rose-700"
+                          ? "text-[var(--signal-neg)]"
                           : "text-[var(--ink-muted)]"
                     }`}
                   >

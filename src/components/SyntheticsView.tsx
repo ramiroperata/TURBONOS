@@ -52,6 +52,7 @@ import { moveTab } from "@/lib/tabKeys";
 import { NumericInput } from "./NumericInput";
 import { Overlay, OverlayClose } from "./Overlay";
 import { SyntheticsTradeDrawer } from "./SyntheticsTradeDrawer";
+import { SEGMENT_ON } from "./segmented";
 
 interface SyntheticsViewProps {
   catalog: BondCatalogItem[];
@@ -336,13 +337,13 @@ export function SyntheticsView({
                 ) : (
                   <span
                     title="No se pudo traer el cierre de Matba Rofex. Estos precios se cargaron a mano y pueden estar viejos."
-                    className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[0.625rem] font-semibold text-amber-800"
+                    className="rounded-md border border-[var(--border-strong)] bg-[var(--signal-warn-soft)] px-2 py-0.5 text-[0.625rem] font-semibold text-[var(--signal-warn)]"
                   >
                     Curva de respaldo del {formatDateAR(rofexData.futuresDate)}, no es de mercado
                   </span>
                 )}
                 {appliedRofex.hasAnyOverride && (
-                  <span className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[0.625rem] font-semibold text-amber-800">
+                  <span className="rounded-md border border-[var(--border-strong)] bg-[var(--signal-warn-soft)] px-2 py-0.5 text-[0.625rem] font-semibold text-[var(--signal-warn)]">
                     Editada (localStorage)
                   </span>
                 )}
@@ -373,7 +374,7 @@ export function SyntheticsView({
                       <strong className="font-mono font-semibold text-[var(--ink-primary)]">
                         ${formatNumberAR(frontFuture.midPrice, 2)}
                       </strong>{" "}
-                      <span className="font-mono text-[0.6875rem] text-violet-700">
+                      <span className="font-mono text-[0.6875rem] text-[var(--ink-primary)]">
                         (TNA {formatPct(frontFuture.impliedTnaPct, 1)})
                       </span>
                     </span>
@@ -413,7 +414,7 @@ export function SyntheticsView({
               disabled={!appliedRofex.hasAnyOverride}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 appliedRofex.hasAnyOverride
-                  ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 cursor-pointer"
+                  ? "border-[var(--border-strong)] bg-[var(--signal-warn-soft)] text-[var(--signal-warn)] hover:bg-[var(--surface-hover)] cursor-pointer"
                   : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)] cursor-not-allowed"
               }`}
             >
@@ -539,7 +540,7 @@ export function SyntheticsView({
                       <td className="px-2 py-1.5 text-right text-[var(--ink-secondary)]">
                         {formatPct(pt.impliedTnaPct, 2)}
                       </td>
-                      <td className="px-2 py-1.5 text-right font-semibold text-violet-700">
+                      <td className="px-2 py-1.5 text-right font-semibold text-[var(--ink-primary)]">
                         {formatPct(pt.impliedTeaPct, 2)}
                       </td>
                       <td className="px-2 py-1.5 text-right text-[var(--ink-secondary)]">
@@ -592,7 +593,7 @@ export function SyntheticsView({
             onClick={() => changeMode("SYNTHETIC_DL")}
             className={`rounded-md px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
               mode === "SYNTHETIC_DL"
-                ? "bg-amber-600 text-white shadow-xs"
+                ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)] shadow-xs"
                 : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
             }`}
           >
@@ -645,7 +646,7 @@ export function SyntheticsView({
               onClick={() => setPriceBasis("executable")}
               className={`rounded-md px-2 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
                 priceBasis === "executable"
-                  ? "bg-emerald-600 text-white shadow-xs"
+                  ? SEGMENT_ON
                   : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
               }`}
             >
@@ -749,7 +750,7 @@ export function SyntheticsView({
             <span className="inline-flex items-center gap-1.5">
               <span
                 className={`h-0.5 w-4 ${
-                  mode === "SYNTHETIC_FIXED" ? "bg-[var(--ink-muted)]" : "bg-amber-600"
+                  mode === "SYNTHETIC_FIXED" ? "bg-[var(--ink-muted)]" : "bg-[var(--signal-warn)]"
                 }`}
               />
               {mode === "SYNTHETIC_FIXED"
@@ -757,7 +758,7 @@ export function SyntheticsView({
                 : "Curva DL directa"}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+              <span className="h-2.5 w-2.5 rounded-full bg-[var(--signal-pos)]" />
               {mode === "SYNTHETIC_FIXED"
                 ? "Sintético Tasa Fija (Neto)"
                 : "Sintético DL (Neto)"}
@@ -848,7 +849,7 @@ export function SyntheticsView({
                           </div>
                         )}
                         {p.syntheticRate !== null && (
-                          <div className="flex justify-between gap-4 text-emerald-700">
+                          <div className="flex justify-between gap-4 text-[var(--signal-pos)]">
                             <span>{p.syntheticLabel ?? "Sintético"}</span>
                             <span className="font-semibold">
                               {formatPct(p.syntheticRate, 2)}{" "}
@@ -877,7 +878,7 @@ export function SyntheticsView({
                       ? "Curva LECAP/BONCAP"
                       : "Curva DL directa"
                   }
-                  stroke={mode === "SYNTHETIC_FIXED" ? "var(--ink-secondary)" : "#D97706"}
+                  stroke={mode === "SYNTHETIC_FIXED" ? "var(--ink-secondary)" : "var(--signal-warn)"}
                   strokeWidth={2}
                   dot={{ r: 3.5 }}
                   connectNulls
@@ -887,10 +888,10 @@ export function SyntheticsView({
                   type="linear"
                   dataKey="syntheticRate"
                   name="Sintético neto"
-                  stroke="#059669"
+                  stroke="var(--signal-pos)"
                   strokeWidth={0}
-                  dot={{ r: 5.5, fill: "#059669", stroke: "var(--surface-panel)", strokeWidth: 1.5 }}
-                  activeDot={{ r: 7, fill: "#047857" }}
+                  dot={{ r: 5.5, fill: "var(--signal-pos)", stroke: "var(--surface-panel)", strokeWidth: 1.5 }}
+                  activeDot={{ r: 7, fill: "var(--signal-pos)" }}
                   connectNulls={false}
                   isAnimationActive={false}
                 />
@@ -915,7 +916,7 @@ export function SyntheticsView({
               {rows.length} oportunidades evaluadas
             </span>
             <span className="text-[var(--ink-muted)]">|</span>
-            <span className="font-medium text-emerald-700">
+            <span className="font-medium text-[var(--signal-pos)]">
               {positiveCount} {isExecutable ? "con arbitraje neto positivo" : "con diferencia neta positiva"}
             </span>
           </div>
@@ -966,9 +967,9 @@ export function SyntheticsView({
                         setSelectedRowKey(rowKey);
                       }
                     }}
-                    className={`cursor-pointer transition-colors focus:outline-none focus:bg-sky-50/70 ${
+                    className={`cursor-pointer transition-colors focus:outline-none focus:bg-[var(--brand-soft)] ${
                       isPositive
-                        ? "bg-emerald-50/15 hover:bg-emerald-50/40 shadow-[inset_3px_0_0_#059669]"
+                        ? "bg-[var(--signal-pos-soft)] hover:bg-[var(--surface-hover)] shadow-[inset_3px_0_0_var(--signal-pos)]"
                         : "bg-[var(--surface-panel)] hover:bg-[var(--surface-hover)]"
                     }`}
                   >
@@ -1010,9 +1011,9 @@ export function SyntheticsView({
                               ? "Días entre la fecha en que el bono fija su A3500 y el vencimiento del futuro: en ese lapso queda abierto lo que rinde el futuro"
                               : "Días entre el vencimiento del bono y el del futuro (riesgo de basis)"
                           }
-                          className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[0.6875rem] font-bold text-amber-800"
+                          className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--signal-warn-soft)] px-1.5 py-0.5 text-[0.6875rem] font-bold text-[var(--signal-warn)]"
                         >
-                          <AlertTriangle className="h-3 w-3 text-amber-600" />
+                          <AlertTriangle className="h-3 w-3 text-[var(--signal-warn)]" />
                           {r.mismatchDays > 0 ? `+${r.mismatchDays}` : r.mismatchDays}d
                         </span>
                       ) : (
@@ -1080,7 +1081,7 @@ export function SyntheticsView({
                         <span
                           className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-bold ${
                             isPositive
-                              ? "bg-emerald-600 text-white shadow-xs"
+                              ? "bg-[var(--signal-pos)] text-[var(--signal-ink-on)] shadow-xs"
                               : "bg-[var(--surface-muted)] text-[var(--ink-secondary)]"
                           }`}
                         >

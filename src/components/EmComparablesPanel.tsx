@@ -35,6 +35,7 @@ import type {
   UstCurve,
 } from "@/types/turbonos";
 import { InfoTip } from "./InfoTip";
+import { SEGMENT_ON } from "./segmented";
 
 const EM_DATA = emComparablesData as EmComparablesFile;
 
@@ -112,7 +113,7 @@ function SegmentedButton({
       aria-pressed={active}
       onClick={onClick}
       className={`cursor-pointer rounded-md px-2.5 py-1 font-mono text-[0.6875rem] font-semibold ${
-        active ? "bg-[var(--brand-accent)] text-[var(--brand-ink-on)]" : "text-[var(--ink-secondary)]"
+        active ? SEGMENT_ON : "text-[var(--ink-secondary)]"
       }`}
     >
       {children}

@@ -48,7 +48,7 @@ export function CostProfileSelector({
               type="button"
               onClick={() => select(id)}
               className={`flex-1 rounded-md px-1.5 py-1 text-[0.6875rem] font-semibold transition-colors cursor-pointer ${
-                active === id ? "bg-[var(--surface-panel)] text-indigo-700 shadow-xs" : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                active === id ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs" : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
               }`}
             >
               {COST_PROFILES[id].label}
@@ -78,7 +78,7 @@ export function CostProfileSelector({
           type="button"
           onClick={() => select(id)}
           className={`rounded px-1.5 py-0.5 text-[0.625rem] font-semibold transition-colors cursor-pointer ${
-            active === id ? "bg-[var(--surface-panel)] text-indigo-700 shadow-xs" : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+            active === id ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs" : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
           }`}
         >
           {COST_PROFILES[id].label}

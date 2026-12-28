@@ -13,8 +13,8 @@ const cardClass =
 const th = "px-2 py-2 text-right";
 
 function tone(v: number): string {
-  if (v > 0.02) return "text-emerald-700";
-  if (v < -0.02) return "text-rose-700";
+  if (v > 0.02) return "text-[var(--signal-pos)]";
+  if (v < -0.02) return "text-[var(--signal-neg)]";
   return "text-[var(--ink-secondary)]";
 }
 
@@ -99,7 +99,7 @@ export function CurvePortfolioPanel({
                   key={k}
                   type="button"
                   onClick={() => setGroup(k)}
-                  className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${group === k ? "bg-[var(--surface-panel)] text-indigo-700 shadow-xs" : "text-[var(--ink-muted)]"}`}
+                  className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${group === k ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs" : "text-[var(--ink-muted)]"}`}
                 >
                   {label}
                 </button>
@@ -111,7 +111,7 @@ export function CurvePortfolioPanel({
                   key={d}
                   type="button"
                   onClick={() => setHorizonDays(d)}
-                  className={`rounded-md px-2 py-0.5 font-mono font-semibold cursor-pointer ${horizonDays === d ? "bg-[var(--surface-panel)] text-indigo-700 shadow-xs" : "text-[var(--ink-muted)]"}`}
+                  className={`rounded-md px-2 py-0.5 font-mono font-semibold cursor-pointer ${horizonDays === d ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs" : "text-[var(--ink-muted)]"}`}
                 >
                   {d === 365 ? "12m" : `${d / 30}m`}
                 </button>
@@ -197,7 +197,7 @@ export function CurvePortfolioPanel({
                   key={k}
                   type="button"
                   onClick={() => setLaw(k)}
-                  className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${law === k ? "bg-[var(--surface-panel)] text-indigo-700 shadow-xs" : "text-[var(--ink-muted)]"}`}
+                  className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${law === k ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs" : "text-[var(--ink-muted)]"}`}
                 >
                   {label}
                 </button>

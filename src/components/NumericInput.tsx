@@ -117,8 +117,8 @@ export function NumericInput({
 
   const toneClass = highlighted
     ? highlightTone === "custom"
-      ? "border-amber-400/90 bg-amber-50/70 text-amber-950 focus:border-amber-500 focus:ring-amber-500/20"
-      : "border-sky-300 bg-sky-50/60 text-[var(--brand-accent)] focus:border-[var(--brand-accent)] focus:ring-[var(--brand-accent)]/20"
+      ? "border-[var(--border-strong)] bg-[var(--signal-warn-soft)] text-[var(--signal-warn)] focus:border-[var(--signal-warn)] focus:ring-[var(--signal-warn)]/20"
+      : "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--brand-accent)] focus:border-[var(--brand-accent)] focus:ring-[var(--brand-accent)]/20"
     : "border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] focus:border-[var(--brand-accent)] focus:ring-[var(--brand-accent)]/20";
 
   // Tailwind no resuelve por orden dos clases del mismo tipo: el ancho y el aire propios

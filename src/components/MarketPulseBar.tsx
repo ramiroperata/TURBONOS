@@ -334,10 +334,10 @@ function tileTone(pct: number | null | undefined): string {
   ) {
     return "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)]";
   }
-  if (pct >= 1.5) return "border-emerald-400 bg-emerald-100/90 text-emerald-950";
-  if (pct > 0) return "border-emerald-200 bg-emerald-50/80 text-emerald-900";
-  if (pct <= -1.5) return "border-rose-400 bg-rose-100/90 text-rose-950";
-  return "border-rose-200 bg-rose-50/80 text-rose-900";
+  if (pct >= 1.5) return "border-[var(--border-strong)] bg-[var(--signal-pos-soft)] text-[var(--signal-pos)]";
+  if (pct > 0) return "border-[var(--border-strong)] bg-[var(--signal-pos-soft)] text-[var(--signal-pos)]";
+  if (pct <= -1.5) return "border-[var(--border-strong)] bg-[var(--signal-neg-soft)] text-[var(--signal-neg)]";
+  return "border-[var(--border-strong)] bg-[var(--signal-neg-soft)] text-[var(--signal-neg)]";
 }
 
 interface DailyHeatmapPanelProps {
@@ -488,8 +488,8 @@ function DailyHeatmapPanelImpl({
                     <span
                       className={`rounded px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold tabular-nums ${
                         activeBond.quote.pctChange >= 0
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-rose-100 text-rose-800"
+                          ? "bg-[var(--signal-pos-soft)] text-[var(--signal-pos)]"
+                          : "bg-[var(--signal-neg-soft)] text-[var(--signal-neg)]"
                       }`}
                     >
                       {formatPct(activeBond.quote.pctChange, 2, true)}

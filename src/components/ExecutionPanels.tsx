@@ -31,8 +31,8 @@ const th = "px-2 py-2 text-right";
 
 function tone(v: number | null): string {
   if (v === null) return "text-[var(--ink-muted)]";
-  if (v > 0.02) return "text-emerald-700";
-  if (v < -0.02) return "text-rose-700";
+  if (v > 0.02) return "text-[var(--signal-pos)]";
+  if (v < -0.02) return "text-[var(--signal-neg)]";
   return "text-[var(--ink-secondary)]";
 }
 
@@ -268,7 +268,7 @@ export function NetYieldPanel({
                 key={c}
                 type="button"
                 onClick={() => setCurrency(c)}
-                className={`rounded-md px-2 py-0.5 font-mono font-semibold cursor-pointer ${currency === c ? "bg-[var(--surface-panel)] text-indigo-700 shadow-xs" : "text-[var(--ink-muted)]"}`}
+                className={`rounded-md px-2 py-0.5 font-mono font-semibold cursor-pointer ${currency === c ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs" : "text-[var(--ink-muted)]"}`}
               >
                 {c}
               </button>
@@ -285,7 +285,7 @@ export function NetYieldPanel({
                 key={k}
                 type="button"
                 onClick={() => setKind(k)}
-                className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${profile.kind === k ? "bg-[var(--surface-panel)] text-indigo-700 shadow-xs" : "text-[var(--ink-muted)]"}`}
+                className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${profile.kind === k ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs" : "text-[var(--ink-muted)]"}`}
               >
                 {label}
               </button>
@@ -376,7 +376,7 @@ export function NetYieldPanel({
                   <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
                     {formatPct(r.grossYieldPct, 2)}
                   </td>
-                  <td className={`px-2 py-2 text-[0.6875rem] ${r.taxDragPct > 0 ? "text-amber-800" : "text-emerald-700"}`}>
+                  <td className={`px-2 py-2 text-[0.6875rem] ${r.taxDragPct > 0 ? "text-[var(--signal-warn)]" : "text-[var(--signal-pos)]"}`}>
                     {r.treatment}
                   </td>
                   <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--ink-muted)]">
