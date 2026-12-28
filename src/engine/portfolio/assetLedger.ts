@@ -43,7 +43,7 @@ export const assetKey = (a: { assetClass: AssetClass; symbol: string }): string 
 const EPS = 1e-9;
 
 /** Por cuánto se multiplica una cantidad vieja para tenerla en unidades de hoy. */
-function splitMultiplier(asset: { assetClass: AssetClass; symbol: string }, date: string, adjustments: readonly PriceAdjustment[]): number {
+export function splitMultiplier(asset: { assetClass: AssetClass; symbol: string }, date: string, adjustments: readonly PriceAdjustment[]): number {
   const feed = asset.assetClass === "stock" ? "stocks" : asset.assetClass === "cedear" ? "cedears" : null;
   if (feed === null) return 1;
   return adjustments
@@ -158,9 +158,11 @@ export function buildAssetLedger(assets: PortfolioAssets, fxMepNow: number | nul
     const key = assetKey(p);
     const known = lots.get(key);
     // Lo que hubo después de la foto cambia la cantidad, no lo que costó.
-    const split = p.refPriceDate ? splitMultiplier(p, p.refPriceDate, adjustments) : 1;
+    // La cantidad y el precio pueden ser de días distintos: cada uno se corrige desde el suyo.
+    const since = (date: string | undefined) => (date ? splitMultiplier(p, date, adjustments) : 1);
+    const split = since(p.asOfISO ?? p.refPriceDate);
     const lot = known ?? { ...newLot(p), fromTrades: false, position: p, costArs: null, costUsd: null };
-    if (p.refPrice !== undefined && p.currency === lot.currency) keepNewest(lot, { price: p.refPrice / split, date: p.refPriceDate ?? null });
+    if (p.refPrice !== undefined && p.currency === lot.currency) keepNewest(lot, { price: p.refPrice / since(p.refPriceDate ?? p.asOfISO), date: p.refPriceDate ?? null });
     if (lot.fromTrades) continue;
     lots.set(key, lot);
     lot.quantity += p.quantity * split;

@@ -3,7 +3,8 @@
 import { useCallback, useState } from "react";
 import { bondKey, buildPortfolioBook } from "@/engine/portfolio/book";
 import { feedKeyOf } from "@/engine/portfolio/performance";
-import { mergeUserSplits } from "@/engine/portfolio/portfolioState";
+import { buildReturnPanel } from "@/engine/portfolio/returnPanel";
+import { resolveSplits } from "@/engine/portfolio/splits";
 import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
 import { usePortfolio } from "@/components/portfolio/PortfolioProvider";
 import { getLatestSessionISO } from "@/lib/calendarAR";
@@ -108,7 +109,13 @@ export function usePortfolioBridge(market: BridgeMarket) {
         const prices = response === "failed" ? null : response;
         const unchecked = new Set(history.failedBatches.flatMap((b) => b.keys));
         const sessions = dollarSessions(history.response);
-        const splits = mergeSplits(parseSplits(readRawSplits()), history.response).adjustments;
+        const splits = resolveSplits({
+          known: mergeSplits(parseSplits(readRawSplits()), history.response).adjustments,
+          events: state.events,
+          panel: buildReturnPanel(history.response),
+          quotes: prices?.quotes ?? {},
+          dateISO: valuationDateISO,
+        });
         const ledger = computePortfolioLedgerAnalytics({
           trades,
           legacyPositions: positions,
@@ -124,9 +131,9 @@ export function usePortfolioBridge(market: BridgeMarket) {
           valuations,
           quotes,
           assets,
-          assetQuotes: prices?.quotes ?? {},
+          assetQuotes: splits.quotes,
           funds: prices?.funds ?? {},
-          adjustments: mergeUserSplits(splits, state.events),
+          adjustments: splits.adjustments,
           liveFx,
           officialFx,
           dateISO: valuationDateISO,

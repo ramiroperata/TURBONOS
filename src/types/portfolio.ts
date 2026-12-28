@@ -20,6 +20,8 @@ export interface AssetPosition {
   /** Moneda de `avgCost` y `refPrice`. */
   currency: Ccy;
   quantity: number;
+  /** Día en que la cantidad era esta: un split posterior la cambia. */
+  asOfISO?: string;
   /** Precio promedio de compra por unidad. */
   avgCost?: number;
   /** MEP del día de la compra, para medir el resultado en dólares. */
