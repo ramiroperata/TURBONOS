@@ -19,6 +19,7 @@ import {
 import { ebitdaGapReason } from "@/engine/issuerCredit";
 import { DOLLAR_NAME } from "@/engine/yieldDisplay";
 import { formatDateAR, formatMoney, formatMonthLabel, formatNumberAR, formatPct } from "@/lib/format";
+import { emptyPricesText, type PriceStatus } from "@/lib/priceStatus";
 import type { CorporateBondRow, CorporatePurchase, UsdPriceBasis, UsdYieldConvention } from "@/types/turbonos";
 import { PurchaseYieldCell } from "./CorporatePurchase";
 import { preloadIssuerCreditCard } from "./credit/LazyIssuerCreditCard";
@@ -134,6 +135,7 @@ function DollarNote({ basis, canjePct }: { basis: UsdPriceBasis; canjePct: numbe
 
 /** Las ONs en un dólar: filtros, gráfico de TIR contra duration y tabla ordenable. */
 export function CorporateBondsPanel({
+  priceStatus,
   rows,
   purchases,
   valuations,
@@ -145,6 +147,7 @@ export function CorporateBondsPanel({
   onSelectBond,
   children,
 }: {
+  priceStatus: PriceStatus;
   rows: CorporateBondRow[];
   purchases?: Record<string, CorporatePurchase>;
   valuations?: CorporateRowData["valuations"];
@@ -482,7 +485,7 @@ export function CorporateBondsPanel({
               </ResponsiveContainer>
             ) : (
               <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-[var(--border-hairline)] text-xs text-[var(--ink-muted)]">
-                {hasPrices ? "Ninguna ON con estos filtros tiene TIR para graficar." : `Sin cotizaciones en vivo de ONs en ${DOLLAR_NAME[basis]}.`}
+                {hasPrices ? "Ninguna ON con estos filtros tiene TIR para graficar." : emptyPricesText(priceStatus, `Sin cotizaciones en vivo de ONs en ${DOLLAR_NAME[basis]}.`)}
               </div>
             )}
           </div>

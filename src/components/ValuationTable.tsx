@@ -27,6 +27,7 @@ import {
 } from "@/engine/curveSimulator";
 import { useDetailSelection, type DetailSelection } from "@/lib/detailSelection";
 import { buildValuationsCsv, triggerCsvDownload } from "@/lib/exportCsv";
+import { emptyPricesText, type PriceStatus } from "@/lib/priceStatus";
 import { DEFAULT_EXECUTION_COSTS, type ScreenerSide } from "@/lib/storage";
 import {
   formatCompactVolume,
@@ -57,9 +58,9 @@ type SortKey =
 interface ValuationTableProps {
   valuations: BondValuation[];
   detail: DetailSelection;
+  priceStatus: PriceStatus;
   screenerSide?: ScreenerSide;
   onChangeScreenerSide?: (side: ScreenerSide) => void;
-  isLoadingQuotes: boolean;
   onSelectBond: (ticker: string) => void;
   favorites?: Set<string>;
   onToggleFavorite?: (ticker: string) => void;
@@ -356,9 +357,9 @@ const ValuationRow = memo(function ValuationRow({
 function ValuationTableImpl({
   valuations: contractualValuations,
   detail,
+  priceStatus,
   screenerSide: screenerSideProp,
   onChangeScreenerSide,
-  isLoadingQuotes,
   onSelectBond,
   favorites,
   onToggleFavorite,
@@ -997,9 +998,7 @@ function ValuationTableImpl({
                   colSpan={10}
                   className="px-5 py-12 text-center text-sm text-[var(--ink-muted)]"
                 >
-                  {isLoadingQuotes
-                    ? "Cargando cotizaciones en vivo…"
-                    : "No hay bonos que coincidan con los filtros seleccionados."}
+                  {emptyPricesText(priceStatus, "No hay bonos que coincidan con los filtros seleccionados.")}
                 </td>
               </tr>
             )}

@@ -46,8 +46,6 @@ interface MarketPulseBarProps {
   /** El de la rueda en curso. null si ya se publicó o si falta con qué medirlo. */
   liveRisk?: LiveCountryRisk | null;
   usdYieldConvention: UsdYieldConvention;
-  /** Curvas principales (pesos y USD) degradadas por falta de cotizaciones limpias. */
-  degradedCurves?: Array<{ label: string; detail: string }>;
   /** Salud del feed de /api/prices; ausente en respuestas viejas o mocks. */
   feedMeta?: PriceFeedMeta | null;
 }
@@ -75,15 +73,14 @@ function MarketPulseBarImpl({
   countryRisk = null,
   liveRisk = null,
   usdYieldConvention,
-  degradedCurves = [],
   feedMeta,
 }: MarketPulseBarProps) {
   const usdUnitText = usdYieldConvention === "sa" ? "semestral" : "TEA";
   const caucionDays = caucionQuote?.days ?? 1;
   // Los 7 días van solo al lado de la de 1 día de la misma consulta: junto a una guardada serían de otro momento.
   const caucion7d = caucion?.shortest?.days === 1 && caucion.shortest.tna === caucionQuote?.tna ? caucion.d7Tna : null;
-  const dollarChange = (pct: number | null) => ({
-    sub: pct !== null ? formatPct(pct, 2, true) : (fx.sourceTicker ?? "live"),
+  const dollarChange = (pct: number | null, value: number | null) => ({
+    sub: value === null ? undefined : pct !== null ? formatPct(pct, 2, true) : (fx.sourceTicker ?? "live"),
     subTone: pct === null || pct === 0 ? ("muted" as const) : pct > 0 ? ("neg" as const) : ("pos" as const),
   });
   return (
@@ -95,14 +92,14 @@ function MarketPulseBarImpl({
         label="MEP"
         title={`Dólar MEP (${fx.sourceTicker ?? "live"})`}
         value={fx.mep !== null ? `$${formatNumberAR(fx.mep, 2)}` : "—"}
-        {...dollarChange(fx.mepPctChange)}
+        {...dollarChange(fx.mepPctChange, fx.mep)}
       />
       <TickerDivider />
       <TickerItem
         label="CCL"
         title={`Dólar CCL (${fx.sourceTicker ?? "live"})`}
         value={fx.ccl !== null ? `$${formatNumberAR(fx.ccl, 2)}` : "—"}
-        {...dollarChange(fx.cclPctChange)}
+        {...dollarChange(fx.cclPctChange, fx.ccl)}
       />
       <TickerDivider />
       <TickerItem
@@ -205,18 +202,6 @@ function MarketPulseBarImpl({
           <TickerDivider />
           <FeedStatusBadge meta={feedMeta} />
         </div>
-      )}
-      {degradedCurves.length > 0 && (
-        <>
-          <TickerDivider />
-          <span
-            title={degradedCurves.map((c) => `${c.label}: ${c.detail}`).join("\n")}
-            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-1.5 py-0.5 text-[0.625rem] font-semibold text-[var(--signal-warn)]"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--signal-warn)]" />
-            Curva degradada (poca liquidez)
-          </span>
-        </>
       )}
     </section>
   );

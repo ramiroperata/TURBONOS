@@ -11,7 +11,7 @@ export function UstCurveNote({ ust, className = "" }: { ust: UstCurve; className
     >
       {official
         ? `Curva UST: Tesoro de EE.UU., oficial al ${formatDateAR(ust.asOfDate)}.`
-        : `Curva UST de respaldo, al ${formatDateAR(ust.asOfDate)}: sin datos en vivo del Tesoro de EE.UU.`}
+        : `Curva UST: Tesoro de EE.UU., respaldo del ${formatDateAR(ust.asOfDate)}.`}
     </p>
   );
 }

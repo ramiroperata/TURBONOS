@@ -261,7 +261,7 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-/* Con un enlace a otra vista, tapa la vista Renta fija que manda el servidor hasta que se lee la URL (BootScreen). */
+/* Con un enlace a otra vista o a una familia, tapa la vista Renta fija que manda el servidor hasta que se lee la URL (BootScreen). */
 [data-booting] .turbonos-shell main > * {
   display: none;
 }
@@ -392,6 +392,19 @@ input[type="number"] {
 
 .macro-scroll::-webkit-scrollbar-thumb:hover {
   background: var(--ink-muted);
+}
+
+/* Tira que se corre de costado (`SideStrip.tsx`): el borde se desvanece del lado donde queda algo por ver. */
+.side-strip {
+  --fade-left: 0rem;
+  --fade-right: 0rem;
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+}
+.side-strip[data-more-left] {
+  --fade-left: 1.5rem;
+}
+.side-strip[data-more-right] {
+  --fade-right: 1.5rem;
 }
 
 .no-scrollbar::-webkit-scrollbar {

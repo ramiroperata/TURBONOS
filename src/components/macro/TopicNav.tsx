@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { ArrowLeft } from "lucide-react";
+import { centerCurrent } from "@/components/SideStrip";
 import { MACRO_NAV, type MacroTopicId } from "@/components/macro/sections";
 
 /**
@@ -12,9 +13,7 @@ import { MACRO_NAV, type MacroTopicId } from "@/components/macro/sections";
 export function TopicNav({ topic, onOpen, onBack }: { topic: MacroTopicId | null; onOpen: (topic: MacroTopicId) => void; onBack?: () => void }) {
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
-    // Solo de costado: `scrollIntoView` movería también la página.
-    const active = list.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (list.current && active) list.current.scrollLeft = active.offsetLeft - (list.current.clientWidth - active.offsetWidth) / 2;
+    if (list.current) centerCurrent(list.current);
   }, [topic]);
   return (
     <div className="sticky top-[var(--app-header-height,3rem)] z-20 -mx-4 mb-2.5 flex items-center gap-2 border-b border-[var(--border-hairline)] bg-[var(--surface-canvas)] px-4 py-1.5 sm:-mx-6 sm:px-6">

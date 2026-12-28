@@ -43,6 +43,8 @@ import {
   formatNumberAR,
   formatPct,
 } from "@/lib/format";
+import { emptyPricesText, type PriceStatus } from "@/lib/priceStatus";
+import { moveTab } from "@/lib/tabKeys";
 import { YieldCurveChart } from "./YieldCurveChart";
 import { HistoricalYieldChart } from "./HistoricalYieldChart";
 import { GlobalForwardsPanel } from "./GlobalForwardsPanel";
@@ -101,6 +103,7 @@ interface FamilyMonitorViewProps {
   onChangeExecutionCosts?: (next: ExecutionCostConfig) => void;
   /** Canje CCL/MEP en % (para avisar cuando se compara en MEP con canje alto). */
   canjePct?: number | null;
+  priceStatus: PriceStatus;
   /** Curva de descuento en pesos para superponer en LECAP/BONCAP (solo market_curve). */
   arsDiscountCurve?: DiscountTermStructureSummary;
   /** De la curva de mercado, aunque el escenario descuente con tasa fija o Fisher. */
@@ -170,6 +173,7 @@ export function FamilyMonitorView({
   executionCosts,
   onChangeExecutionCosts,
   canjePct = null,
+  priceStatus,
   arsDiscountCurve,
   getGlobalForwards,
   onOpenAuctions,
@@ -186,7 +190,7 @@ export function FamilyMonitorView({
     ? oneWayCostBps(executionCosts) / 100
     : 0.25;
 
-  const headline = analytics.headlinesByFamily[family];
+  const headline = emptyPricesText(priceStatus, analytics.headlinesByFamily[family]);
 
   if (family === "PROVINCIALES") {
     const provRows = provinciales
@@ -316,7 +320,7 @@ export function FamilyMonitorView({
             <h2 className="text-sm font-bold text-[var(--ink-primary)]">Obligaciones Negociables (ONs)</h2>
             {corporateView !== "company" ? (
               <>
-                <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{headline}</p>
+                <p className="mt-0.5 min-h-[2lh] text-xs text-[var(--ink-muted)] sm:min-h-0">{headline}</p>
                 <UstCurveNote ust={ust} />
               </>
             ) : (
@@ -362,6 +366,7 @@ export function FamilyMonitorView({
           basis={corporatePriceBasis}
           convention={usdYieldConvention}
           canjePct={canjePct}
+          priceStatus={priceStatus}
           view={corporateView}
           onChangeView={setCorporateView}
           onSelectBond={onSelectBond}
@@ -495,6 +500,7 @@ export function FamilyMonitorView({
           className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-card)]"
           role="tablist"
           aria-label="Secciones de Soberanos Hard Dollar"
+          onKeyDown={(e) => moveTab(e, ["curve", "heatmap", "signals", "risk", "history"] as const, sovSubTab, onChangeSovSubTab)}
         >
           {(
             [
@@ -511,6 +517,7 @@ export function FamilyMonitorView({
               type="button"
               role="tab"
               aria-selected={sovSubTab === t.id}
+              tabIndex={sovSubTab === t.id ? 0 : -1}
               onClick={() => onChangeSovSubTab(t.id)}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 sovSubTab === t.id
@@ -540,7 +547,8 @@ export function FamilyMonitorView({
                 Curva Mid · Long vs Ask
               </span>
             </div>
-            <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">{headline}</p>
+            {/* En el celular ocupa dos renglones cuando llegan los precios: se los guarda desde el principio. */}
+            <p className="mt-0.5 min-h-[2lh] text-xs text-[var(--ink-secondary)] sm:min-h-0">{headline}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -707,7 +715,9 @@ export function FamilyMonitorView({
                         </th>
                       ))}
                       <th className="px-1.5 py-2 text-right" title="Tasa implícita hasta el próximo vencimiento, en TEM">
-                        Entre vtos (TEM)
+                        Entre vtos
+                        <br />
+                        (TEM)
                       </th>
                     </>
                   )}

@@ -21,7 +21,6 @@ import {
   Landmark,
   LayoutPanelLeft,
   PanelTop,
-  RefreshCw,
   Search,
   Settings2,
   Wallet,
@@ -62,7 +61,9 @@ import { readCaucion } from "@/engine/macro/caucionQuote";
 import { assessFreshness } from "@/engine/macro/freshness";
 import type { MacroPoint } from "@/types/macro";
 import { mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib/matbaRofex";
-import { createDetailSelection } from "@/lib/detailSelection";
+import { createDetailSelection, followHistory } from "@/lib/detailSelection";
+import { emptyPricesText, priceStatus } from "@/lib/priceStatus";
+import { goToPlace } from "@/lib/viewLocation";
 import { onDemand } from "@/lib/onDemand";
 import { usePolledJson } from "@/lib/usePolledJson";
 import { useScenarioPipeline } from "@/lib/useScenarioPipeline";
@@ -137,7 +138,8 @@ import {
   toggleFavorite,
 } from "@/lib/storage";
 import { formatTimeAR } from "@/lib/format";
-import { CopyCatalogTemplateButton } from "./CopyCatalogTemplateButton";
+import { PriceStatusBadge } from "./PriceStatusBadge";
+import { SideStrip } from "./SideStrip";
 import { GlobalScenarioPanel } from "./GlobalScenarioPanel";
 import { ValuationTable } from "./ValuationTable";
 import { DetailDrawers } from "./DetailDrawers";
@@ -235,6 +237,8 @@ type WorkspaceView =
 /** El nombre en la dirección cuando no es el de la vista. */
 const VIEW_IN_URL: Partial<Record<WorkspaceView, string>> = { RESEARCH: "investigacion" };
 type AppTab = "ALL" | FamilyKey;
+
+const FEED_SOURCE_NAME: Record<string, string> = { data912: "Data912", bymadata: "BYMA", "data912+bymadata": "Data912 y BYMA" };
 
 const ROFEX_FALLBACK: RofexApiResponse = {
   source: "rofex_defaults",
@@ -422,7 +426,7 @@ export function TurbonosApp({
           url.searchParams.delete("family");
           url.searchParams.delete("strat");
         }
-        window.history.replaceState({}, "", url.toString());
+        goToPlace(url);
       } catch {
         // Ignorar errores de history API
       }
@@ -442,7 +446,8 @@ export function TurbonosApp({
   const openPaper = useCallback(
     (place: EquityPlace) => {
       if (workspaceView === "EQUITY" && place.symbol !== null && place.symbol === equityPlace.symbol) return;
-      navigateTo("EQUITY", undefined, undefined, place.section);
+      // Con Acciones abierta, de un papel a otro no hace falta pasar por la tabla.
+      if (workspaceView !== "EQUITY" || !place.symbol) navigateTo("EQUITY", undefined, undefined, place.section);
       if (place.symbol) openEquity(place);
     },
     [workspaceView, equityPlace.symbol, navigateTo, openEquity]
@@ -528,16 +533,15 @@ export function TurbonosApp({
           "PORTFOLIO",
           "RESEARCH",
         ];
-        if (v && validViews.includes(v as WorkspaceView)) {
-          setWorkspaceView(v as WorkspaceView);
-        }
+        // Lo que la URL no dice es lo que se abre sin pedir nada: al volver con "atrás" hay que reponerlo.
+        const view = validViews.find((known) => known === v) ?? "MONITOR";
+        setWorkspaceView(view);
         if (v === "EQUITY") setEquityPlace(readEquityPlace(params));
         const place = v === "MACRO" ? topicFromUrl(params) : null;
-        setMacroPlace(place && { topic: place.topic, cardId: place.card, nonce: Date.now() });
+        // Si el tema ya estaba abierto queda como está: cerrar la ficha de un bono con "atrás" no lo mueve.
+        setMacroPlace((prev) => (place && prev?.topic === place.topic ? prev : place && { topic: place.topic, cardId: place.card, nonce: Date.now() }));
         setIsMacroDesk(v === "MACRO" && isDeskUrl(params));
-        if (fam && NAV_TABS.some((t) => t.key === fam)) {
-          setActiveTab(fam as AppTab);
-        }
+        if (view === "MONITOR") setActiveTab(NAV_TABS.find((t) => t.key === fam)?.key ?? "ALL");
         const validStrats: StrategyTab[] = [
           "signals",
           "relative_value",
@@ -552,9 +556,7 @@ export function TurbonosApp({
           "neta",
           "curva",
         ];
-        if (strat && validStrats.includes(strat as StrategyTab)) {
-          setStrategySubTab(strat as StrategyTab);
-        }
+        if (view === "STRATEGIES") setStrategySubTab(validStrats.find((known) => known === strat) ?? "signals");
       } catch {
         // Ignorar query inválida
       }
@@ -611,12 +613,12 @@ export function TurbonosApp({
   const [feedMeta, setFeedMeta] = useState<PriceFeedMeta | null>(null);
   const [staleCount, setStaleCount] = useState<number>(0);
   const [uncatalogedTickers, setUncatalogedTickers] = useState<UncatalogedTickerInfo[]>([]);
-  const [showUncataloged, setShowUncataloged] = useState<boolean>(false);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [isLoadingQuotes, setIsLoadingQuotes] = useState<boolean>(true);
   const [feedError, setFeedError] = useState<string | null>(null);
   // Qué ficha está abierta vive fuera de este estado: abrirla o cerrarla no vuelve a dibujar la app.
   const [detail] = useState(createDetailSelection);
+  useEffect(() => followHistory(detail), [detail]);
 
   const {
     quoteQualityByTicker,
@@ -1435,105 +1437,22 @@ export function TurbonosApp({
                   ? "Investigación"
                   : "Cartera";
 
+  const pricesStatus = priceStatus({
+    hasPrices: updatedAt !== null,
+    hasError: feedError !== null,
+    fromCache: feedMeta?.primarySource === "STALE_CACHE",
+  });
   const feedStatusBadge = (
-    <div className="relative flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1 text-xs">
-      <span
-        className={`h-2 w-2 rounded-full ${
-          feedError
-            ? "bg-[var(--signal-neg)]"
-            : isLoadingQuotes
-              ? "bg-[var(--signal-warn)]"
-              : "bg-[var(--signal-pos)]"
-        }`}
-      />
-      <span
-        className="hidden font-mono text-[0.6875rem] uppercase text-[var(--ink-secondary)] sm:inline"
-        title={
-          staleCount > 0
-            ? `${staleCount} especie(s) del catálogo sin rueda o sin puntas hoy`
-            : "Fuentes de precios, en orden de prioridad"
-        }
-      >
-        {feedSource === "data912+bymadata"
-          ? "D912+BYMA"
-          : feedSource === "bymadata"
-            ? "BYMA"
-            : feedSource}
-      </span>
-      {staleCount > 0 && (
-        <span
-          title={`${staleCount} especie(s) sin operaciones hoy o sin puntas`}
-          className="hidden rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[0.625rem] font-semibold text-amber-400 md:inline"
-        >
-          {staleCount} s/r
-        </span>
-      )}
-      {uncatalogedTickers.length > 0 && (
-        <button
-          id="btn-uncataloged-tickers"
-          type="button"
-          onClick={() => setShowUncataloged((prev) => !prev)}
-          title="Ver tickers activos en el feed que todavía no están en el catálogo"
-          className="cursor-pointer rounded bg-[var(--brand-soft)] px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold text-[var(--brand-accent)] hover:opacity-90"
-        >
-          +{uncatalogedTickers.length} nuevos
-        </button>
-      )}
-      <span className="hidden font-mono text-[0.6875rem] tabular-nums text-[var(--ink-muted)] sm:inline">
-        {updatedAt ? formatTimeAR(updatedAt) : "cargando…"}
-      </span>
-      <button
-        id="btn-refresh-prices"
-        type="button"
-        onClick={handleManualRefresh}
-        disabled={isLoadingQuotes}
-        title="Actualizar cotizaciones ahora"
-        aria-label="Actualizar cotizaciones ahora"
-        className="ml-0.5 rounded p-0.5 text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer disabled:opacity-50"
-      >
-        <RefreshCw
-          className={`h-3.5 w-3.5 ${isLoadingQuotes ? "motion-safe:animate-spin" : ""}`}
-        />
-      </button>
-
-      {showUncataloged && uncatalogedTickers.length > 0 && (
-        <div
-          role="dialog"
-          aria-label="Tickers activos sin catalogar"
-          className="absolute right-0 top-full z-50 mt-2 w-80 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3 shadow-[var(--shadow-popover)]"
-        >
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-[var(--brand-accent)]">
-              Activos sin catalogar ({uncatalogedTickers.length})
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowUncataloged(false)}
-              className="cursor-pointer text-[0.6875rem] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-            >
-              Cerrar
-            </button>
-          </div>
-          <p className="mb-2 text-[0.66rem] text-[var(--ink-secondary)]">
-            Tickers con operaciones reales hoy en el feed que todavía no figuran en `bonds_catalog.json`.
-          </p>
-          <div className="max-h-56 space-y-1 overflow-y-auto font-mono text-[0.6875rem]">
-            {uncatalogedTickers.map((u) => (
-              <div
-                key={u.ticker}
-                className="flex items-center justify-between rounded border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-2 py-1"
-              >
-                <span className="font-bold text-[var(--ink-primary)]">{u.ticker}</span>
-                <span className="text-[0.625rem] text-[var(--ink-secondary)]">
-                  {u.operationsCount ? `${u.operationsCount} ops` : u.feed}
-                </span>
-              </div>
-            ))}
-          </div>
-          <CopyCatalogTemplateButton tickers={uncatalogedTickers.map((u) => u.ticker)} />
-        </div>
-      )}
-    </div>
+    <PriceStatusBadge
+      status={pricesStatus}
+      source={FEED_SOURCE_NAME[feedSource] ?? feedSource}
+      updatedAt={updatedAt}
+      isRefreshing={isLoadingQuotes}
+      onRefresh={handleManualRefresh}
+      staleCount={staleCount}
+      uncataloged={uncatalogedTickers}
+      thinCurves={degradedCurves}
+    />
   );
 
   // La mesa ocupa toda la pantalla: sin menú, encabezado ni cinta. Las alertas y el estado de los precios van en el suyo.
@@ -1548,7 +1467,6 @@ export function TurbonosApp({
 
   const marketRibbon = (
     <MarketPulseBar
-      degradedCurves={degradedCurves}
       feedMeta={feedMeta}
       fx={liveFx}
       cerValue={headerCerValue}
@@ -1653,7 +1571,6 @@ export function TurbonosApp({
           {/* Primary Navigation */}
           <nav
             aria-label="Sección principal"
-            role="tablist"
             className="flex-1 overflow-y-auto px-2 py-1"
           >
             <div className="flex flex-col gap-0.5">
@@ -1665,8 +1582,7 @@ export function TurbonosApp({
                     <button
                       id={`workspace-tab-${item.key.toLowerCase()}`}
                       type="button"
-                      role="tab"
-                      aria-selected={active}
+                      aria-current={active ? "page" : undefined}
                       onClick={() => navigateTo(item.key)}
                       onPointerEnter={() => prepareView(item.key)}
                       onFocus={() => prepareView(item.key)}
@@ -1703,6 +1619,7 @@ export function TurbonosApp({
                             <button
                               key={tab.key}
                               type="button"
+                              aria-current={subActive ? "page" : undefined}
                               onClick={() => navigateTo("MONITOR", tab.key)}
                               className={`flex items-center rounded-md px-2 py-1 text-left text-[0.6875rem] transition-colors cursor-pointer ${
                                 subActive
@@ -1750,6 +1667,7 @@ export function TurbonosApp({
                             <button
                               key={sub.key}
                               type="button"
+                              aria-current={subActive ? "page" : undefined}
                               onClick={() =>
                                 navigateTo("STRATEGIES", undefined, sub.key)
                               }
@@ -1851,37 +1769,37 @@ export function TurbonosApp({
             </div>
 
             {/* Mobile/tablet workspace switcher when rail is hidden */}
-            <nav
-              aria-label="Secciones móviles"
-              className="flex gap-1 overflow-x-auto border-t border-[var(--border-hairline)] px-4 py-1.5 lg:hidden no-scrollbar"
-            >
-              {WORKSPACE_ITEMS.map((item) => {
-                const active = workspaceView === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => navigateTo(item.key)}
-                    onPointerEnter={() => prepareView(item.key)}
-                    onFocus={() => prepareView(item.key)}
-                    className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                      active
-                        ? "accent-solid"
-                        : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => setIsSettingsOpen(true)}
-                className="shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] cursor-pointer"
-              >
-                Ajustes
-              </button>
-            </nav>
+            <div className="border-t border-[var(--border-hairline)] lg:hidden">
+              <SideStrip label="Secciones móviles" active={workspaceView} className="gap-1 px-4 py-1.5">
+                {WORKSPACE_ITEMS.map((item) => {
+                  const active = workspaceView === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => navigateTo(item.key)}
+                      onPointerEnter={() => prepareView(item.key)}
+                      onFocus={() => prepareView(item.key)}
+                      className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                        active
+                          ? "accent-solid"
+                          : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setIsSettingsOpen(true)}
+                  className="shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] cursor-pointer"
+                >
+                  Ajustes
+                </button>
+              </SideStrip>
+            </div>
           </header>
         ) : (
           /* Single-row Institutional Topbar Header (layout "topbar") */
@@ -1897,10 +1815,10 @@ export function TurbonosApp({
                   </span>
                 </div>
 
-                <nav
-                  role="tablist"
-                  aria-label="Sección principal"
-                  className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5"
+                <SideStrip
+                  label="Sección principal"
+                  active={workspaceView}
+                  className="min-w-0 items-center gap-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5"
                 >
                   {WORKSPACE_ITEMS.map((item) => {
                     const active = workspaceView === item.key;
@@ -1909,12 +1827,11 @@ export function TurbonosApp({
                         key={item.key}
                         id={`workspace-tab-${item.key.toLowerCase()}`}
                         type="button"
-                        role="tab"
-                        aria-selected={active}
+                        aria-current={active ? "page" : undefined}
                         onClick={() => navigateTo(item.key)}
                         onPointerEnter={() => prepareView(item.key)}
                         onFocus={() => prepareView(item.key)}
-                        className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                           active
                             ? "accent-solid shadow-xs"
                             : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
@@ -1929,7 +1846,7 @@ export function TurbonosApp({
                       </button>
                     );
                   })}
-                </nav>
+                </SideStrip>
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
@@ -1986,8 +1903,10 @@ export function TurbonosApp({
               role="alert"
               className="flex items-center justify-between rounded-lg border border-[var(--signal-neg)]/30 bg-[var(--signal-neg-soft)] px-4 py-2 text-xs text-[var(--signal-neg)]"
             >
-              <span>
-                No se pudo actualizar el feed de precios ({feedError}). Mostrando última valuación disponible.
+              <span title={feedError}>
+                {updatedAt
+                  ? `No se pudieron actualizar los precios: se ven los de las ${formatTimeAR(updatedAt)}.`
+                  : `${emptyPricesText("down", "")} Se vuelve a probar solo.`}
               </span>
               <button
                 type="button"
@@ -2001,9 +1920,10 @@ export function TurbonosApp({
 
           {/* Strip horizontal de familias en Renta fija (oculto en Todos, donde el selector único de curva reemplaza este strip) */}
           {workspaceView === "MONITOR" && activeTab !== "ALL" && (
-            <nav
-              aria-label="Vistas de renta fija por familia"
-              className={`flex gap-1 overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-card)] no-scrollbar ${
+            <SideStrip
+              label="Vistas de renta fija por familia"
+              active={activeTab}
+              className={`shrink-0 gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-1 shadow-[var(--shadow-card)] ${
                 isRailLayout ? "lg:hidden" : ""
               }`}
             >
@@ -2026,7 +1946,7 @@ export function TurbonosApp({
                   </button>
                 );
               })}
-            </nav>
+            </SideStrip>
           )}
 
           {workspaceView === "MONITOR" && activeTab === "ALL" && (
@@ -2039,6 +1959,7 @@ export function TurbonosApp({
               usdPriceBasis={usdPriceBasis}
               onChangeUsdPriceBasis={setUsdPriceBasis}
               canjePct={liveFx.canjePct}
+              priceStatus={pricesStatus}
               showCurveSelector
               extraLinks={
                 // Con menú lateral hacen falta igual en el celular, donde el menú está oculto.
@@ -2163,10 +2084,12 @@ export function TurbonosApp({
           ) : workspaceView === "VOLUME" ? (
             <VolumeView
               analytics={getVolumeAnalytics()}
+              priceStatus={pricesStatus}
               familyAvgVolume20d={historyData?.familyAvgVolume20dArsM}
               familyAvgVolumeSource={historyData?.familyAvgVolumeSource}
               statsByTicker={historyData?.statsByTicker}
               onSelectBond={detail.openBond}
+              sessionISO={valuationDateISO}
             />
           ) : workspaceView === "EQUITY" ? (
             <EquityView
@@ -2222,9 +2145,9 @@ export function TurbonosApp({
               <ValuationTable
                 valuations={valuations}
                 detail={detail}
+                priceStatus={pricesStatus}
                 screenerSide={deferredScreenerSide}
                 onChangeScreenerSide={handleChangeScreenerSide}
-                isLoadingQuotes={isLoadingQuotes}
                 onSelectBond={detail.openBond}
                 favorites={favorites}
                 onToggleFavorite={handleToggleFavorite}
@@ -2314,6 +2237,7 @@ export function TurbonosApp({
               historyData={liveHistoryData}
               executionCosts={executionCosts}
               canjePct={liveFx.canjePct}
+              priceStatus={pricesStatus}
               arsDiscountCurve={discountTermStructure.summary}
               getGlobalForwards={marketTermStructure.getGlobalForwards}
               onOpenAuctions={() => {

@@ -27,6 +27,7 @@ import {
   subscribeStorage,
 } from "@/lib/storage";
 import { formatDateAR, formatNumberAR, formatTimeAR } from "@/lib/format";
+import { moveTab } from "@/lib/tabKeys";
 import { Overlay, OverlayClose } from "./Overlay";
 import type {
   AlertOperator,
@@ -564,7 +565,7 @@ export function AlertsDrawer({
           </div>
 
           <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-2">
-            <div role="tablist" aria-label="Secciones de alertas" className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]">
+            <div role="tablist" aria-label="Secciones de alertas" onKeyDown={(e) => moveTab(e, ["rules", "history"] as const, tab, setTab)} className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-[0.6875rem]">
               {(
                 [
                   { key: "rules", label: `Reglas (${rules.length})` },
@@ -576,6 +577,7 @@ export function AlertsDrawer({
                   type="button"
                   role="tab"
                   aria-selected={tab === t.key}
+                  tabIndex={tab === t.key ? 0 : -1}
                   onClick={() => setTab(t.key)}
                   className={`cursor-pointer rounded-md px-2.5 py-1 font-semibold ${
                     tab === t.key ? "accent-solid" : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
