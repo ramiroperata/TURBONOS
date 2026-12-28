@@ -214,6 +214,9 @@ export function readingAt(readings: readonly UsReading[], symbol: string, closeI
   return { shares: count?.shares, sharesAsOfISO: count?.sharesAsOfISO, preferredEquity: inside.find((r) => r.preferredEquity !== undefined)?.preferredEquity };
 }
 
+/** Alguna tapa trae las acciones multiplicadas por mil. Ninguna empresa de EE.UU. pasa de 100.000 millones. */
+export const isShareCount = (shares: number) => shares > 0 && shares < 1e11;
+
 /** Lo que piden los múltiplos. */
 export const US_HISTORY_KEYS = [
   "operatingIncome",

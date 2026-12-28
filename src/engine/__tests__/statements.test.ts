@@ -263,7 +263,7 @@ describe("los estados de cada empresa", () => {
 
   it("toda acción cubierta y todo CEDEAR con balances los tienen", () => {
     // Cotizan o presentan 10-Q hace poco: tienen menos cierres.
-    const RECENT = new Set(["CRWV", "IREN", "KEEL", "LAC", "SATL", "SNDK"]);
+    const RECENT = new Set(["CLS", "CRWV", "IREN", "KEEL", "LAC", "SATL", "SHOP", "SNDK", "TLN"]);
     for (const { symbol, statements } of COVERED) expect(statements?.periods.ttm.length, symbol).toBeGreaterThanOrEqual(RECENT.has(symbol) ? 4 : 9);
     expect(buildStatements(COMPANIES[0], [], [], {})).toBeNull();
   });

@@ -37,7 +37,9 @@ describe("empresas de EE.UU. con CEDEAR", () => {
 describe("sus balances", () => {
   it("traen un cierre por trimestre, sin saltos, con el enlace a la SEC", () => {
     // Cotizan, se separaron de otra o presentan 10-Q hace menos de tres años: están todos los cierres que hay.
-    const RECENT: Record<string, number> = { ALAB: 11, CRWV: 7, GEV: 11, HUT: 11, IREN: 6, KEEL: 4, LAC: 8, SATL: 8, SNDK: 8 };
+    const RECENT: Record<string, number> = { ALAB: 11, CLS: 8, CRWV: 7, GEV: 11, HUT: 11, IREN: 6, KEEL: 4, LAC: 8, SATL: 8, SHOP: 8, SNDK: 8, TLN: 10 };
+    // El cierre anterior a este no viene en los datos de la SEC, aunque la empresa lo presentó.
+    const MISSING: Record<string, string> = { CAH: "2026-06-30", SPGI: "2025-03-31" };
     for (const { company, points } of each) {
       expect([company.symbol, points.length >= (RECENT[company.symbol] ?? 12)]).toEqual([company.symbol, true]);
       for (const p of points) {
@@ -46,7 +48,8 @@ describe("sus balances", () => {
       }
       points.slice(1).forEach((p, i) => {
         const days = daysBetween(points[i].closeISO, p.closeISO);
-        expect([company.symbol, p.closeISO, days > 75 && days < 125]).toEqual([company.symbol, p.closeISO, true]);
+        const most = MISSING[company.symbol] === p.closeISO ? 200 : 125;
+        expect([company.symbol, p.closeISO, days > 75 && days < most]).toEqual([company.symbol, p.closeISO, true]);
       });
       // Un 10-Q vence a los 40 días del cierre: más de cinco meses es una actualización que no se hizo.
       expect([company.symbol, daysBetween(points.at(-1)!.closeISO, FILE._metadata.updatedISO) < 150]).toEqual([company.symbol, true]);
@@ -57,50 +60,156 @@ describe("sus balances", () => {
     const FINANCIAL = ["cash", "debt", "interestExpense", "operatingIncome", "costOfRevenue", "grossProfit", "interestCost", "currentAssets", "currentLiabilities", "debtLong"];
     // Renglones que solo van a los estados. Si aparece uno nuevo, la empresa cambió de etiqueta: mirarlo en us_concepts.ts.
     const NOT_IN_STATEMENTS: Record<string, string[]> = {
-      AAPL: ["interestCost"], AMD: ["dividendsPaid"], AMZN: ["dividendsPaid", "shareRepurchases"], CVX: ["debtLong"], DIS: ["costOfRevenue", "grossProfit", "interestCost"],
-      IBM: ["shareRepurchases"], INTC: ["dividendsPaid", "shareRepurchases"],
-      LLY: ["interestCost"], MA: ["costOfRevenue", "grossProfit"], MCD: ["costOfRevenue", "grossProfit"], MELI: ["interestCost", "dividendsPaid"], NFLX: ["dividendsPaid"],
-      ORCL: ["costOfRevenue", "grossProfit", "shareRepurchases"], PFE: ["shareRepurchases"], TSLA: ["dividendsPaid", "shareRepurchases", "debtLong"], UBER: ["costOfRevenue", "grossProfit", "dividendsPaid"],
+      AAL: ["costOfRevenue", "grossProfit", "dividendsPaid", "shareRepurchases"],
+      AAP: ["shareRepurchases"],
+      AAPL: ["interestCost"],
+      ABNB: ["depreciation", "interestCost", "dividendsPaid"],
       ADBE: ["dividendsPaid"],
+      AI: ["interestCost", "dividendsPaid", "shareRepurchases"],
       ALAB: ["interestCost", "dividendsPaid", "shareRepurchases"],
+      AMD: ["dividendsPaid"],
+      AMGN: ["shareRepurchases"],
+      AMZN: ["dividendsPaid", "shareRepurchases"],
       ANET: ["interestCost", "dividendsPaid"],
       ANF: ["costOfRevenue", "grossProfit", "interestCost", "dividendsPaid"],
       ASTS: ["costOfRevenue", "grossProfit", "dividendsPaid", "shareRepurchases"],
       BA: ["shareRepurchases"],
+      BB: ["dividendsPaid"],
+      BG: ["shareRepurchases"],
+      BIIB: ["dividendsPaid", "shareRepurchases"],
+      BKNG: ["costOfRevenue", "grossProfit"],
+      BKR: ["costOfRevenue", "grossProfit"],
+      BMNR: ["depreciation", "interestCost"],
+      BMY: ["shareRepurchases"],
       "BRK.B": ["dividendsPaid", "shareRepurchases"],
+      BX: ["costOfRevenue", "grossProfit", "shareRepurchases", "debt", "currentAssets", "currentLiabilities", "debtLong"],
+      CAR: ["depreciation", "costOfRevenue", "grossProfit", "dividendsPaid"],
       CAT: ["interestCost", "debt", "debtLong"],
+      CCL: ["costOfRevenue", "grossProfit", "dividendsPaid", "shareRepurchases"],
+      CDE: ["costOfRevenue", "grossProfit", "interestCost", "dividendsPaid", "shareRepurchases", "debt", "debtLong"],
       CEG: ["costOfRevenue", "grossProfit"],
+      CLS: ["dividendsPaid"],
       COIN: ["costOfRevenue", "grossProfit", "dividendsPaid"],
+      COP: ["costOfRevenue", "grossProfit"],
       CRWD: ["depreciation", "dividendsPaid", "shareRepurchases"],
       CRWV: ["costOfRevenue", "grossProfit", "dividendsPaid", "shareRepurchases", "debtLong"],
       CSCO: ["depreciation"],
+      CVS: ["costOfRevenue", "grossProfit", "shareRepurchases"],
+      CVX: ["debtLong"],
+      DAL: ["costOfRevenue", "grossProfit", "shareRepurchases"],
+      DD: ["shareRepurchases"],
+      DE: ["costOfRevenue", "grossProfit", "debt", "currentAssets", "currentLiabilities", "debtLong"],
+      DECK: ["dividendsPaid"],
+      DIS: ["costOfRevenue", "grossProfit", "interestCost"],
+      DOCU: ["dividendsPaid"],
+      DOW: ["shareRepurchases"],
+      EFX: ["costOfRevenue", "grossProfit"],
+      ETSY: ["dividendsPaid"],
+      F: ["costOfRevenue", "grossProfit", "debt", "debtLong"],
+      FISV: ["depreciation", "costOfRevenue", "grossProfit", "dividendsPaid", "shareRepurchases"],
       FSLR: ["dividendsPaid", "shareRepurchases"],
       GE: ["costOfRevenue", "grossProfit", "interestCost"],
       GEV: ["interestCost"],
+      GLW: ["shareRepurchases"],
+      GM: ["costOfRevenue", "grossProfit", "interestCost", "debt", "debtLong"],
+      GRMN: ["interestCost", "shareRepurchases"],
+      GT: ["dividendsPaid", "shareRepurchases"],
+      HAL: ["costOfRevenue", "grossProfit"],
+      HD: ["shareRepurchases"],
       HIMS: ["interestCost", "dividendsPaid"],
+      HOG: ["costOfRevenue", "grossProfit"],
+      HON: ["interestCost"],
+      HOOD: ["costOfRevenue", "grossProfit", "dividendsPaid", "debt", "debtLong"],
       HUT: ["dividendsPaid", "shareRepurchases", "debtLong"],
+      HWM: ["costOfRevenue", "grossProfit", "interestCost"],
+      IBKR: ["costOfRevenue", "grossProfit", "interestCost", "shareRepurchases", "debt", "currentAssets", "currentLiabilities", "debtLong"],
+      IBM: ["shareRepurchases"],
+      INTC: ["dividendsPaid", "shareRepurchases"],
       IREN: ["costOfRevenue", "grossProfit", "dividendsPaid", "shareRepurchases"],
+      ISRG: ["depreciation", "interestCost", "dividendsPaid"],
       KEEL: ["financingCashFlow", "dividendsPaid", "shareRepurchases"],
       LAC: ["depreciation", "pretaxIncome", "costOfRevenue", "grossProfit", "incomeTax", "interestCost", "dividendsPaid", "shareRepurchases", "debt", "debtLong"],
+      LIN: ["costOfRevenue", "grossProfit"],
+      LLY: ["interestCost"],
+      LVS: ["costOfRevenue", "grossProfit"],
+      MA: ["costOfRevenue", "grossProfit"],
+      MCD: ["costOfRevenue", "grossProfit"],
+      MELI: ["interestCost", "dividendsPaid"],
       MO: ["costOfRevenue", "grossProfit"],
+      MOS: ["interestCost", "shareRepurchases"],
       MP: ["costOfRevenue", "grossProfit", "dividendsPaid", "shareRepurchases"],
       MRNA: ["interestCost", "dividendsPaid", "shareRepurchases"],
+      MRSH: ["costOfRevenue", "grossProfit"],
+      MS: ["shareRepurchases"],
       MSTR: ["interestCost", "dividendsPaid", "shareRepurchases"],
+      MUX: ["interestCost", "dividendsPaid", "shareRepurchases"],
+      NEE: ["costOfRevenue", "grossProfit", "interestCost", "shareRepurchases"],
+      NEM: ["costOfRevenue", "grossProfit"],
+      NFLX: ["dividendsPaid"],
       NKE: ["interestCost"],
       NOW: ["interestCost", "dividendsPaid"],
+      NTRA: ["costOfRevenue", "grossProfit", "dividendsPaid", "shareRepurchases", "debtLong"],
       O: ["costOfRevenue", "grossProfit", "shareRepurchases", "currentAssets", "currentLiabilities", "debtLong"],
+      OKLO: ["costOfRevenue", "grossProfit", "interestCost", "dividendsPaid", "shareRepurchases"],
+      ONDS: ["dividendsPaid", "shareRepurchases", "debtLong"],
+      ORCL: ["costOfRevenue", "grossProfit", "shareRepurchases"],
+      ORLY: ["dividendsPaid"],
+      OXY: ["costOfRevenue", "grossProfit"],
       PANW: ["interestCost", "dividendsPaid", "shareRepurchases"],
+      PATH: ["interestCost", "dividendsPaid"],
+      PBI: ["costOfRevenue", "grossProfit", "shareRepurchases"],
+      PCAR: ["costOfRevenue", "grossProfit", "interestCost", "debt", "currentAssets", "currentLiabilities", "debtLong"],
+      PFE: ["shareRepurchases"],
+      PINS: ["interestCost", "dividendsPaid"],
+      PLD: ["costOfRevenue", "grossProfit", "shareRepurchases", "currentAssets", "currentLiabilities", "debtLong"],
       PLTR: ["interestCost", "dividendsPaid", "shareRepurchases"],
+      PM: ["interestCost", "shareRepurchases"],
+      PSX: ["costOfRevenue", "grossProfit"],
       PYPL: ["costOfRevenue", "grossProfit"],
       RBLX: ["dividendsPaid", "shareRepurchases"],
       RGTI: ["incomeTax", "interestCost", "dividendsPaid", "shareRepurchases"],
       RIOT: ["costOfRevenue", "grossProfit", "interestCost", "dividendsPaid"],
       RKLB: ["dividendsPaid", "shareRepurchases", "debtLong"],
+      ROST: ["interestCost"],
+      RTX: ["costOfRevenue", "grossProfit"],
       SATL: ["costOfRevenue", "grossProfit", "interestCost", "dividendsPaid", "shareRepurchases"],
+      SBUX: ["costOfRevenue", "grossProfit"],
+      SCCO: ["costOfRevenue", "grossProfit", "shareRepurchases"],
+      SHOP: ["interestCost", "dividendsPaid", "shareRepurchases"],
+      SHW: ["shareRepurchases"],
+      SLB: ["costOfRevenue", "grossProfit", "shareRepurchases", "debt", "debtLong"],
+      SNA: ["costOfRevenue", "grossProfit"],
+      SNAP: ["dividendsPaid"],
       SNDK: ["dividendsPaid"],
+      SNOW: ["dividendsPaid"],
+      SPCE: ["dividendsPaid", "shareRepurchases"],
+      SPGI: ["operatingCashFlow", "investingCashFlow", "financingCashFlow"],
+      T: ["costOfRevenue", "grossProfit"],
+      TEAM: ["dividendsPaid"],
+      TJX: ["interestCost"],
+      TLN: ["costOfRevenue", "grossProfit", "interestCost", "dividendsPaid"],
+      TMO: ["costOfRevenue", "grossProfit"],
+      TMUS: ["costOfRevenue", "grossProfit", "debt", "debtLong"],
+      TRIP: ["dividendsPaid"],
+      TSLA: ["dividendsPaid", "shareRepurchases", "debtLong"],
+      TWLO: ["interestCost", "dividendsPaid"],
+      TXN: ["interestCost"],
+      UAL: ["costOfRevenue", "grossProfit", "dividendsPaid"],
+      UBER: ["costOfRevenue", "grossProfit", "dividendsPaid"],
+      UNH: ["costOfRevenue", "grossProfit"],
+      UNP: ["costOfRevenue", "grossProfit"],
+      UPST: ["costOfRevenue", "grossProfit", "dividendsPaid", "shareRepurchases", "currentAssets", "currentLiabilities", "debtLong"],
+      URBN: ["interestCost", "dividendsPaid"],
       V: ["costOfRevenue", "grossProfit"],
+      VRTX: ["dividendsPaid"],
       VST: ["costOfRevenue", "grossProfit"],
+      VZ: ["costOfRevenue", "grossProfit", "shareRepurchases"],
+      WELL: ["costOfRevenue", "grossProfit", "shareRepurchases", "currentAssets", "currentLiabilities", "debtLong"],
       XOM: ["costOfRevenue", "grossProfit"],
+      XRX: ["costOfRevenue", "grossProfit", "shareRepurchases"],
+      XYZ: ["interestCost", "dividendsPaid", "debtLong"],
+      YELP: ["costOfRevenue", "grossProfit", "interestCost", "dividendsPaid"],
+      ZM: ["interestCost", "dividendsPaid"],
     };
     for (const { company, points } of each) {
       const gaps = Object.entries(points.at(-1)!).flatMap(([key, value]) => (value === null ? [key] : []));
@@ -117,8 +226,11 @@ describe("sus balances", () => {
         expect([at, p.assets! > p.equity! + (p.minorityInterest ?? 0)]).toEqual([at, true]);
         expect([at, (p.cash ?? 0) + p.shortInvestments! < p.assets!]).toEqual([at, true]);
         // En General Electric, la resta de dos resultados redondeados da un millón de menos. Strategy paga más por sus preferidas de lo que vende: vive de emitir acciones para comprar bitcoins.
-        expect([at, p.preferredDividends === null || p.preferredDividends >= -1 && (p.preferredDividends === 0 || p.revenue === null || p.preferredDividends! < p.revenue || company.symbol === "MSTR")]).toEqual([at, true]);
-        expect([at, p.shares === null || (p.shares > 10 && p.shares < 30_000)]).toEqual([at, true]);
+        // General Motors recompró en 2024 las preferidas de Cruise por menos de lo que valían en el balance: la diferencia suma a lo de la acción.
+        expect([at, p.preferredDividends === null || (p.preferredDividends >= -1 || company.symbol === "GM") && (p.preferredDividends === 0 || p.revenue === null || p.preferredDividends! < p.revenue || company.symbol === "MSTR")]).toEqual([at, true]);
+        // BitMine tenía cuatro millones de acciones antes de emitir para comprar criptomonedas, a mediados de 2025.
+        const fewest = company.symbol === "BMNR" && p.closeISO < "2025-08-31" ? 1 : 10;
+        expect([at, p.shares === null || (p.shares > fewest && p.shares < 30_000)]).toEqual([at, true]);
       }
     }
   });
@@ -136,6 +248,11 @@ describe("sus balances", () => {
     expect(FILE.companies.COIN.find((p) => p.closeISO === "2025-12-31")).toMatchObject({ netIncome: 1260.3 });
     // El patrimonio del balance: el estado de cambios suma después un ajuste contable por los bitcoins.
     expect(FILE.companies.MSTR.find((p) => p.closeISO === "2024-12-31")).toMatchObject({ equity: 18230, assets: 25843.7 });
+    expect(FILE.companies.COST.find((p) => p.closeISO === "2024-09-01")).toMatchObject({ revenue: 254453, netIncome: 7367 });
+    expect(FILE.companies.HD.find((p) => p.closeISO === "2025-02-02")).toMatchObject({ revenue: 159514, netIncome: 14806 });
+    expect(FILE.companies.MRK.find((p) => p.closeISO === "2024-12-31")).toMatchObject({ revenue: 64168, netIncome: 17117 });
+    expect(FILE.companies.UNH.find((p) => p.closeISO === "2024-12-31")).toMatchObject({ revenue: 400278, netIncome: 14405 });
+    expect(FILE.companies.WFC.find((p) => p.closeISO === "2024-12-31")).toMatchObject({ revenue: 82296, netIncome: 19722 });
   });
 });
 
@@ -170,6 +287,11 @@ describe("lo que se lee a mano de cada presentación", () => {
 });
 
 describe("splits entre el balance y hoy", () => {
+  it("los splits al revés achican la cantidad", () => {
+    expect(sharesFactor("SPCE", "2024-05-01", "2024-06-24")).toBeCloseTo(1 / 20);
+    expect(sharesFactor("KLAC", "2026-04-30", "2026-06-12")).toBeCloseTo(10);
+  });
+
   it("multiplica las acciones por el split de la empresa", () => {
     expect(sharesFactor("NFLX", "2025-10-15", "2025-11-14")).toBe(1);
     expect(sharesFactor("NFLX", "2025-10-15", "2025-11-17")).toBeCloseTo(10);

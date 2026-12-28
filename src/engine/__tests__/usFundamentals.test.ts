@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balanceAt, readUsPoint, trailingYear, type SecFact, type UsConcepts } from "@/engine/equity/usFundamentals";
+import { balanceAt, isShareCount, readUsPoint, trailingYear, type SecFact, type UsConcepts } from "@/engine/equity/usFundamentals";
 
 const fact = (start: string | null, end: string, value: number, filedISO: string, form = "10-Q"): SecFact => ({
   start,
@@ -117,5 +117,15 @@ describe("readUsPoint", () => {
       Patrimonio: [fact(null, "2026-09-30", 400 * M, filed), fact(null, "2026-09-30", 950 * M, "2027-10-30")],
     };
     expect(readUsPoint({ equity: { anyOf: ["Patrimonio"] } }, (concept) => own[concept] ?? [], "2026-09-30").equity).toBe(400);
+  });
+});
+
+describe("isShareCount", () => {
+  it("descarta una tapa con las acciones multiplicadas por mil", () => {
+    // Hecla, junio de 2023: la tapa dice 617.339.547.000 y tenía 617 millones.
+    expect(isShareCount(617_339_547_000)).toBe(false);
+    expect(isShareCount(617_339_547)).toBe(true);
+    // Nvidia, la que más tiene.
+    expect(isShareCount(24_300_000_000)).toBe(true);
   });
 });
