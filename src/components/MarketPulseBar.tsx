@@ -195,10 +195,16 @@ function MarketPulseBarImpl({
         subClass="hidden 2xl:inline"
       />
       {feedMeta && (
-        <>
+        <div
+          className={
+            feedMeta.degraded
+              ? "inline-flex shrink-0 items-center"
+              : "hidden shrink-0 items-center 2xl:inline-flex"
+          }
+        >
           <TickerDivider />
           <FeedStatusBadge meta={feedMeta} />
-        </>
+        </div>
       )}
       {degradedCurves.length > 0 && (
         <>

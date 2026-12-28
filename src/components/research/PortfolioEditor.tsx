@@ -273,7 +273,7 @@ export function PortfolioEditor({ lab, valuations, seriesById, failedById, onSel
                 className={NUMBER_FIELD}
               />
             </Field>
-            <Field label="Costo de rebalancear, en pb">
+            <Field label="Costo de rebalancear (por punta), en pb">
               <NumericInput
                 value={settings.transactionCostBps}
                 onChange={(v) => v !== undefined && onSettings({ transactionCostBps: v })}

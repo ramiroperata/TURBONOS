@@ -133,7 +133,7 @@ export function runBacktest(dataset: AlignedDataset, spec: ResearchPortfolioSpec
     let cost = 0;
     if (isRebalanceDay[t] || isOutOfBand) {
       const moved = weights.reduce((s, w, a) => s + Math.abs(target[a] - w), 0) / 2;
-      cost = (Math.max(0, spec.transactionCostBps) / 10_000) * moved;
+      cost = (Math.max(0, spec.transactionCostBps) / 10_000) * (2 * moved);
       turnover += moved;
       rebalanceCount += 1;
       totalCostsPaid += value * growth * cost;

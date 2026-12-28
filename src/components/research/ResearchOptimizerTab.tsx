@@ -43,7 +43,7 @@ const MODES: ReadonlyArray<{ value: ExpectedReturnMode; label: string }> = [
 
 const MODE_NOTE: Record<ExpectedReturnMode, string> = {
   historical: "La media de los retornos diarios de la muestra, llevada al año. Lo que rindió no es lo que va a rendir.",
-  hybrid_tir: "Para los bonos y ONs argentinos en dólares, la TIR de hoy. Para el resto, la media histórica.",
+  hybrid_tir: "Para los bonos y ONs argentinos en dólares, la TIR de hoy. Para el resto, el retorno compuesto histórico.",
   custom: "Los que cargues en la tabla de abajo. Arranca con la media histórica.",
 };
 

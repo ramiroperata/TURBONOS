@@ -1486,7 +1486,7 @@ export function TurbonosApp({
           +{uncatalogedTickers.length} nuevos
         </button>
       )}
-      <span className="font-mono text-[0.6875rem] tabular-nums text-[var(--ink-muted)]">
+      <span className="hidden font-mono text-[0.6875rem] tabular-nums text-[var(--ink-muted)] sm:inline">
         {updatedAt ? formatTimeAR(updatedAt) : "cargando…"}
       </span>
       <button
@@ -1828,12 +1828,12 @@ export function TurbonosApp({
         {isDeskShown ? null : isRailLayout ? (
           /* Compact Utility Bar (48px, single row on desktop) */
           <header ref={trackHeaderHeight} className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]/95 backdrop-blur-sm">
-            <div className="mx-auto flex h-12 w-full max-w-[90rem] items-center justify-between gap-3 px-4 sm:px-6">
+            <div className="mx-auto flex h-12 w-full max-w-[90rem] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
               <div className="flex min-w-0 items-center gap-2.5">
-                <span className="font-display text-base font-medium tracking-[0.04em] text-[var(--ink-primary)] lg:hidden">
+                <span className="shrink-0 font-display text-sm font-medium tracking-[0.04em] text-[var(--ink-primary)] sm:text-base lg:hidden">
                   TURBONOS
                 </span>
-                <h1 className="font-display truncate text-base font-medium text-[var(--ink-primary)] sm:text-[1.0625rem]">
+                <h1 className="hidden font-display truncate text-base font-medium text-[var(--ink-primary)] sm:block sm:text-[1.0625rem]">
                   {activeSectionTitle}
                 </h1>
                 <span className="hidden whitespace-nowrap font-mono text-[0.6875rem] text-[var(--ink-muted)] 2xl:inline">
@@ -2223,6 +2223,7 @@ export function TurbonosApp({
               marketCurve={marketTermStructure}
               marketMonthly={marketImpliedCurves.monthly}
               surveyRem={effectiveRem}
+              tabsClassName={isRailLayout ? "lg:hidden" : ""}
             />
           ) : activeTab === "ALL" ? (
             <>

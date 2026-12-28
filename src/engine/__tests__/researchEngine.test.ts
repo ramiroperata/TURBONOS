@@ -129,9 +129,9 @@ describe("motor de Investigación: casos R-01 a R-13", () => {
     const moved = 66 / 106 - 0.6;
     expect(free.points[1].twrIndex).toBeCloseTo(1.06, 12);
     expect(free.finalValue).toBeCloseTo(10_000 * 1.06 * 1.06, 8);
-    expect(costly.points[1].twrIndex).toBeCloseTo(1.06 * (1 - 0.01 * moved), 12);
-    expect(costly.totalCostsPaid).toBeCloseTo(10_600 * 0.01 * moved, 10);
-    expect(costly.finalValue).toBeCloseTo(10_600 * (1 - 0.01 * moved) * 1.06, 8);
+    expect(costly.points[1].twrIndex).toBeCloseTo(1.06 * (1 - 0.01 * 2 * moved), 12);
+    expect(costly.totalCostsPaid).toBeCloseTo(10_600 * 0.01 * 2 * moved, 10);
+    expect(costly.finalValue).toBeCloseTo(10_600 * (1 - 0.01 * 2 * moved) * 1.06, 8);
     expect(costly.rebalanceCount).toBe(1);
     expect(costly.turnoverAnnualized).toBeCloseTo(moved / (2 / 365), 10);
     // Sin rebalancear, cada parte crece por su lado.
@@ -463,7 +463,8 @@ describe("motor de Investigación: supuestos y límites", () => {
   });
 
   it("un solo activo y un activo quieto no rompen el optimizador", () => {
-    const one = optimizePortfolios({ dataset: datasetOf([FOUR[0]]), constraints: constraints(), riskFreeAnnual: 0.02 });
+    // FOUR[0] rinde ~1,89% compuesto anual (< 2%): con rf = 1% sí existe máximo Sharpe.
+    const one = optimizePortfolios({ dataset: datasetOf([FOUR[0]]), constraints: constraints(), riskFreeAnnual: 0.01 });
     for (const p of Object.values(one.portfolios)) expect(p!.weights).toEqual([1]);
     expectNoBadNumbers(one);
     const flat = optimizePortfolios({ dataset: datasetOf([FOUR[0], FOUR[1].map(() => 0)]), constraints: constraints(), riskFreeAnnual: 0.02 });
