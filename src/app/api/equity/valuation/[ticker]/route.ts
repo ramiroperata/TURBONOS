@@ -2,15 +2,15 @@ import { NextResponse } from "next/server";
 import { COMPANY_PAPERS } from "@/lib/equity/companyData";
 import { valuationHistoryOf } from "@/lib/equity/valuationHistory";
 
-/** Los balances como se fueron presentando, para las bandas de valuación. Se arma en el build: cambian con el código. */
-export const dynamic = "force-static";
-export const dynamicParams = false;
-export const generateStaticParams = (): Array<{ ticker: string }> =>
-  COMPANY_PAPERS.filter((paper) => valuationHistoryOf(paper) !== null).map(({ symbol }) => ({ ticker: symbol }));
+/** Los balances como se fueron presentando, para las bandas de valuación. Se calcula bajo demanda con caché en CDN. */
+const CACHE_OK = { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" };
+const CACHE_MISSING = { "Cache-Control": "public, s-maxage=3600" };
 
 export async function GET(_req: Request, { params }: RouteContext<"/api/equity/valuation/[ticker]">) {
   const { ticker } = await params;
   const paper = COMPANY_PAPERS.find((p) => p.symbol === ticker);
   const history = paper && valuationHistoryOf(paper);
-  return history ? NextResponse.json(history) : NextResponse.json({ error: "Sin historia de balances de ese papel" }, { status: 404 });
+  return history
+    ? NextResponse.json(history, { headers: CACHE_OK })
+    : NextResponse.json({ error: "Sin historia de balances de ese papel" }, { status: 404, headers: CACHE_MISSING });
 }

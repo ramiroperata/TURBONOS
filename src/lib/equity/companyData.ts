@@ -4,10 +4,9 @@
  */
 import { buildIssuerCredit, pointYearBefore, type CreditIssuer, type IssuerCreditPoint } from "@/engine/issuerCredit";
 import { FOREIGN_COMPANIES } from "@/data/equity/foreign_companies";
-import foreignData from "@/data/equity/foreign_financials.json";
 import { US_COMPANIES } from "@/data/equity/us_companies";
-import dividendsData from "@/data/equity/dividends.json";
-import usData from "@/data/equity/us_financials.json";
+import { dividendsOf, type CompanyDividends } from "./dividends";
+import { readEquityJson } from "./readEquityJson";
 import { hasFreeCashFlow } from "@/engine/equity/freeCashFlow";
 import type { Fundamentals } from "@/engine/equity/fundamentals";
 import { buildUsStatements, type Statements } from "@/engine/equity/statements";
@@ -15,26 +14,18 @@ import { buildUsAccounts, type UsAccounts } from "@/engine/equity/usAccounts";
 import type { ForeignFinancialsFile } from "@/engine/equity/foreignFundamentals";
 import type { UsFinancialsFile } from "@/engine/equity/usFundamentals";
 import type { EquityList } from "@/types/equity";
-import type { DividendGap, DividendNotice, DividendsFile } from "@/types/equityData";
 import { bankIndicatorsOf, type BankIndicators } from "./bankIndicators";
 import { STOCK_LISTINGS } from "./catalog";
 import { foreignCompanyOf, issuerOf, PAPERS_OF_CEDEAR_ISSUERS, usCompanyOf } from "./companies";
 import { COMPANY_IPC, companyFilings, EQUITY_FINANCIALS_METADATA, fundamentalsOf, statementsOf } from "./fundamentals";
+
+export { dividendsOf, type CompanyDividends };
 
 /** Los indicadores de deuda del emisor, los mismos de su ficha de ONs. */
 export interface CompanyCredit {
   issuer: CreditIssuer;
   latest: IssuerCreditPoint | null;
   yearBefore: IssuerCreditPoint | null;
-}
-
-/** Lo que pagó una acción local, según la CNV. */
-export interface CompanyDividends {
-  notices: DividendNotice[];
-  gaps: DividendGap[];
-  /** Desde cuándo se leyeron los avisos y hasta cuándo. */
-  sinceISO: string;
-  updatedISO: string;
 }
 
 /** `GET /api/equity/company/GGAL`. */
@@ -65,18 +56,10 @@ export const COMPANY_PAPERS: readonly CompanyPaper[] = [
   ...[...US_COMPANIES, ...FOREIGN_COMPANIES].map((c): CompanyPaper => ({ list: "cedears", symbol: c.cedear })),
 ];
 
-const US_FINANCIALS = usData as unknown as UsFinancialsFile;
-const FOREIGN_FINANCIALS = foreignData as unknown as ForeignFinancialsFile;
+const usFinancials = () => readEquityJson<UsFinancialsFile>("us_financials.json");
+const foreignFinancials = () => readEquityJson<ForeignFinancialsFile>("foreign_financials.json");
 /** De dónde salen los balances de un CEDEAR. */
-const filedOf = ({ list, symbol }: CompanyPaper): UsFinancialsFile => (foreignCompanyOf(list, symbol) ? FOREIGN_FINANCIALS : US_FINANCIALS);
-const DIVIDENDS = dividendsData as DividendsFile;
-
-export const dividendsOf = (symbol: string): CompanyDividends => ({
-  notices: DIVIDENDS.dividends[symbol] ?? [],
-  gaps: DIVIDENDS.gaps[symbol] ?? [],
-  sinceISO: DIVIDENDS._metadata.sinceISO,
-  updatedISO: DIVIDENDS._metadata.updatedISO,
-});
+const filedOf = ({ list, symbol }: CompanyPaper): UsFinancialsFile => (foreignCompanyOf(list, symbol) ? foreignFinancials() : usFinancials());
 
 /** `GET /api/equity/statements/GGAL`. Va aparte de la ficha porque pesa más que todo el resto. null: sin balances cargados. */
 export interface CompanyStatements {
@@ -87,9 +70,9 @@ export interface CompanyStatements {
 
 export function companyStatementsOf({ list, symbol }: CompanyPaper): CompanyStatements | null {
   const us = usCompanyOf(list, symbol);
-  const filed = filedOf({ list, symbol });
-  const statements = us ? buildUsStatements(filed.companies[us.symbol] ?? [], hasFreeCashFlow(us.model) && !us.noFreeCashFlow) : list === "stocks" ? statementsOf(symbol) : null;
-  return statements && { symbol, statements, source: us ? filed._metadata.source : EQUITY_FINANCIALS_METADATA.source };
+  const filed = us ? filedOf({ list, symbol }) : null;
+  const statements = us && filed ? buildUsStatements(filed.companies[us.symbol] ?? [], hasFreeCashFlow(us.model) && !us.noFreeCashFlow) : list === "stocks" ? statementsOf(symbol) : null;
+  return statements && { symbol, statements, source: us && filed ? filed._metadata.source : EQUITY_FINANCIALS_METADATA.source };
 }
 
 export function companyDataOf({ list, symbol }: CompanyPaper): CompanyData {
@@ -100,7 +83,7 @@ export function companyDataOf({ list, symbol }: CompanyPaper): CompanyData {
   return {
     symbol,
     fundamentals: list === "stocks" ? fundamentalsOf(symbol) : null,
-    us: us && buildUsAccounts(us, filedOf({ list, symbol }), foreignCompanyOf(list, symbol) && FOREIGN_FINANCIALS.checks[us.symbol]),
+    us: us && buildUsAccounts(us, filedOf({ list, symbol }), foreignCompanyOf(list, symbol) && foreignFinancials().checks[us.symbol]),
     credit: credit && { issuer: credit.issuer, latest: credit.latest, yearBefore: pointYearBefore(credit) },
     bank: list === "stocks" ? bankIndicatorsOf(symbol) : null,
     dividends: list === "stocks" ? dividendsOf(symbol) : null,
