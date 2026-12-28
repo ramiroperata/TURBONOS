@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { NumericInput } from "@/components/NumericInput";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
+import { isPositionOf } from "@/engine/portfolio/book";
 import type { AssetClass, AssetPosition, BookHolding, Ccy, PortfolioAssets, PortfolioQuotesResponse } from "@/types/portfolio";
 import type { PortfolioPosition } from "@/types/turbonos";
 import { usePortfolio } from "./PortfolioProvider";
@@ -364,7 +365,7 @@ export function CostEditor({
 }) {
   const { store } = usePortfolio();
   const isBond = holding.species !== null;
-  const bond = isBond ? positions.find((p) => p.id === holding.positionId) : undefined;
+  const bond = positions.find((p) => isPositionOf(holding, p));
   // El libro junta todas las tenencias del papel: con costo en una sola, el resultado compararía cosas distintas.
   const lots = isBond ? [] : assets.positions.filter((p) => p.assetClass === holding.holdingClass && p.symbol === holding.symbol);
   const main = lots.find((p) => p.id === holding.positionId) ?? lots[0];
@@ -379,7 +380,7 @@ export function CostEditor({
 
   const save = (cost: number | undefined) => {
     if (isBond) {
-      void store.updateLegacy((c) => ({ ...c, positions: c.positions.map((p) => (p.id === bond?.id ? { ...p, avgCostPrice: cost } : p)) }));
+      void store.updateLegacy((c) => ({ ...c, positions: c.positions.map((p) => (isPositionOf(holding, p) ? { ...p, avgCostPrice: cost } : p)) }));
     } else {
       const ids = new Set(lots.map((p) => p.id));
       const mep = isPositive(costFxMep) ? costFxMep : liveMep;

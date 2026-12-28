@@ -30,6 +30,7 @@ export function OperationsTab({
   sessionISO,
   todayISO,
   eventKind,
+  caucionId,
   onEventKind,
   focusEvent,
   onImport,
@@ -46,6 +47,7 @@ export function OperationsTab({
   sessionISO: string;
   todayISO: string;
   eventKind: EventKind;
+  caucionId?: string;
   onEventKind: (kind: EventKind) => void;
   /** Se llegó desde el aviso de caja negativa: se abre en el depósito. */
   focusEvent: boolean;
@@ -81,7 +83,7 @@ export function OperationsTab({
         todayISO={todayISO}
       />
       <div ref={formRef}>
-        <EventForm v2={v2} catalog={catalog} liveFx={liveFx} sessionISO={sessionISO} todayISO={todayISO} kind={eventKind} onKind={onEventKind} />
+        <EventForm key={caucionId ?? ""} v2={v2} catalog={catalog} liveFx={liveFx} sessionISO={sessionISO} todayISO={todayISO} kind={eventKind} onKind={onEventKind} initialCaucionId={caucionId} />
       </div>
 
       <EventLog v2={v2} feesUsd={book.feesUsd} />
@@ -102,7 +104,7 @@ export function OperationsTab({
           )}
           {ledger.collectedCashflows.length === 0 ? (
             <p className="text-[0.8125rem] text-[var(--ink-secondary)]">
-              Ningún pago desde tus compras. Las tenencias sin fecha de compra no entran.
+              Ningún pago todavía. Una tenencia sin fecha de compra cobra desde el día en que la cargaste.
             </p>
           ) : (
             <DataTable

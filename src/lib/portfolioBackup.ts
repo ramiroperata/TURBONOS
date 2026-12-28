@@ -322,6 +322,7 @@ function readPositions(raw: unknown, warnings: string[]): PortfolioPosition[] | 
       ticker,
       species: item.species,
       nominalVN: item.nominalVN,
+      ...(isValidIsoDate(item.asOfISO) ? { asOfISO: item.asOfISO } : {}),
       ...(isPositiveNumber(item.avgCostPrice) ? { avgCostPrice: item.avgCostPrice } : {}),
       ...(typeof item.notes === "string" && item.notes.trim() ? { notes: item.notes.trim() } : {}),
     });

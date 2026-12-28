@@ -188,9 +188,9 @@ describe("plantilla TURBONOS", () => {
   });
 });
 
-function newStore() {
+function newStore(repo = new MemoryPortfolioRepository()) {
   let ms = Date.parse("2026-12-23T18:00:00Z");
-  const store = new PortfolioStore({ repo: new MemoryPortfolioRepository(), catalog, storage: null, now: () => new Date((ms += 1000)), requestPersistence: async () => "persisted" });
+  const store = new PortfolioStore({ repo, catalog, storage: null, now: () => new Date((ms += 1000)), requestPersistence: async () => "persisted" });
   return store;
 }
 const accountOf = (store: PortfolioStore) => store.getState().accounts[0]?.id ?? null;
@@ -277,6 +277,26 @@ describe("lotes de importación", () => {
     expect(held()).toEqual([["GGAL", 500], ["YPFD", 10]]);
     expect(await store.revertBatch(first.id)).toBe(true);
     expect(held()).toEqual([]);
+  });
+
+  it("con dos pestañas, deshacer dos veces no duplica lo que vuelve ni saltea una importación posterior", async () => {
+    const repo = new MemoryPortfolioRepository();
+    const [store, other] = [newStore(repo), newStore(repo)];
+    await store.start();
+    await importBroker(store, `${HOLDINGS}\nGGAL;100;7.000;700.000`, "tenencia-1.csv");
+    await other.start();
+    await importBroker(store, `${HOLDINGS}\nGGAL;800;7.000;5.600.000`, "tenencia-2.csv");
+    const batchOf = (name: string) => store.getState().batches.find((b) => b.fileName === name)!.id;
+    const held = (s: PortfolioStore) => projectLegacy(s.getState().events).assets.positions.map((p) => p.quantity);
+
+    // La otra pestaña no vio la segunda importación, y aun así no la saltea.
+    expect(await other.revertBatch(batchOf("tenencia-1.csv"))).toBe(false);
+    expect(other.getState().error?.message).toContain("tenencia-2.csv");
+
+    await other.load();
+    expect(await Promise.all([store, other].map((s) => s.revertBatch(batchOf("tenencia-2.csv"))))).toEqual([true, true]);
+    await store.load();
+    expect([held(store), held(other)]).toEqual([[100], [100]]);
   });
 
   it("lo importado y corregido a mano se va con su importación", async () => {

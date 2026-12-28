@@ -11,18 +11,17 @@ import { getLatestSessionISO } from "@/lib/calendarAR";
 import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
 import { stockListing } from "@/lib/equity/catalog";
 import { newYorkSymbol, yahooSymbol } from "@/lib/equity/cedears";
-import { fetchJson } from "@/lib/poller";
 import { fetchBatchedPortfolioHistory } from "@/lib/portfolio/historyBatcher";
+import { fetchQuotes } from "@/lib/portfolio/marketRequests";
 import { mergeSplits, parseSplits, readRawSplits } from "@/lib/portfolio/splitsStorage";
 import { dollarSessions, labelOf, mapHoldings, type BridgeResult } from "@/lib/research/lab";
-import type { BookHolding, FeedKey, PortfolioQuotesResponse } from "@/types/portfolio";
+import type { BookHolding, FeedKey } from "@/types/portfolio";
 import { YAHOO_SYMBOL_RE, type ResearchAssetId } from "@/types/research";
 import type { BondValuation, LiveFxSnapshot, MarketQuote, RemDefaults } from "@/types/turbonos";
 
 const TIMEOUT_MS = 15_000;
 /** La historia de una cartera grande va en varios pedidos. */
 const HISTORY_TIMEOUT_MS = 45_000;
-const inQuery = (values: readonly string[]) => [...new Set(values)].map(encodeURIComponent).join(",");
 
 export interface BridgeMarket {
   valuations: BondValuation[];
@@ -94,10 +93,7 @@ export function usePortfolioBridge(market: BridgeMarket) {
         const [response, history] = await Promise.all([
           symbols.length + funds.length === 0
             ? null
-            : fetchJson<PortfolioQuotesResponse>(
-                `/api/portfolio/quotes?symbols=${inQuery(symbols)}&funds=${inQuery(funds)}`,
-                AbortSignal.timeout(TIMEOUT_MS)
-              ).catch(() => "failed" as const),
+            : fetchQuotes(symbols, funds, AbortSignal.timeout(TIMEOUT_MS)).catch(() => "failed" as const),
           // Sin `repo` no lee ni guarda la caché de Cartera.
           fetchBatchedPortfolioHistory({
             keys: [...keys],

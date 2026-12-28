@@ -76,6 +76,7 @@ export function EventForm({
   todayISO,
   kind,
   onKind,
+  initialCaucionId = "",
 }: {
   v2: PortfolioV2Reading;
   catalog: BondCatalogItem[];
@@ -84,9 +85,12 @@ export function EventForm({
   todayISO: string;
   kind: EventKind;
   onKind: (kind: EventKind) => void;
+  /** La caución que se quiere registrar como vencida. */
+  initialCaucionId?: string;
 }) {
   const { store, state } = usePortfolio();
-  const [date, setDate] = useState(todayISO);
+  // Una caución que ya venció se registra con su fecha, no con la de hoy.
+  const [date, setDate] = useState(() => v2.unified.cash.openCauciones.find((c) => c.eventId === initialCaucionId && c.maturityDate <= todayISO)?.maturityDate ?? todayISO);
   const [accountChoice, setAccountChoice] = useState<string | null>(null);
   const [currency, setCurrency] = useState<CashCurrency>("ARS");
   const [toCurrency, setToCurrency] = useState<CashCurrency>("USD_MEP");
@@ -95,7 +99,7 @@ export function EventForm({
   const [description, setDescription] = useState("");
   const [toAccountId, setToAccountId] = useState("");
   const [heldId, setHeldId] = useState("");
-  const [caucionId, setCaucionId] = useState("");
+  const [caucionId, setCaucionId] = useState(initialCaucionId);
   const [newClass, setNewClass] = useState<"bond" | InstrumentClass>("bond");
   const [ticker, setTicker] = useState("AL30");
   const [species, setSpecies] = useState<CalculatorSpecies>("mep");
@@ -161,6 +165,7 @@ export function EventForm({
       instrument: kind === "TRANSFER_IN" ? newInstrument() : isPicking ? (lot?.instrument ?? null) : null,
       toAccountId: toAccountId || null,
       lot: isPicking ? lot : null,
+      adjustsAsset: isPicking && kind === "ADJUST",
       caucion,
       taxKind,
       description,
@@ -354,7 +359,7 @@ export function EventForm({
             </>
           )}
           {kind === "SPLIT" && number("ratio", "Unidades nuevas por cada 1", { hint: "Split 3 a 1: 3. Contrasplit 1 a 10: 0,1." })}
-          {kind === "ADJUST" && number("delta", isAdjustingCash ? "Diferencia" : "Diferencia de cantidad", { hint: "Con signo menos si sobra.", min: -1e15 })}
+          {kind === "ADJUST" && number("delta", isAdjustingCash ? "Diferencia" : "Diferencia de cantidad", { hint: isAdjustingCash ? "Con signo menos si sobra." : "Con signo menos si sobra. Mantiene tu costo por unidad.", min: -1e15 })}
           <Field id="pf-ev-note" label={kind === "ADJUST" ? "Motivo" : kind === "FEE" || kind === "TAX" ? "Concepto" : "Nota (opcional)"}>
             <input id="pf-ev-note" value={description} maxLength={140} autoComplete="off" onChange={(e) => setDescription(e.target.value)} className={FIELD_CLASS} />
           </Field>

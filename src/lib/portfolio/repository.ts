@@ -81,6 +81,8 @@ export interface MarketCacheEntry {
   adjustments: PriceAdjustment[];
   lastTrade: LastTrade | null;
   normalTurnover: NormalTurnover | null;
+  /** Si todas las fuentes contestaron. Sin este dato, lo guardó una versión que no lo sabía. */
+  isComplete?: boolean;
 }
 
 export interface MacroSpineCacheEntry {
@@ -91,6 +93,7 @@ export interface MacroSpineCacheEntry {
   fx: PortfolioHistoryResponse["fx"];
   cer: Array<number | null>;
   rates: PortfolioHistoryResponse["rates"];
+  isComplete?: boolean;
 }
 
 export interface OutboxEntry {
@@ -116,6 +119,19 @@ export interface MigrationWriteBundle {
   configEntries: Record<string, unknown>;
 }
 
+/** Lo que hay guardado cuando se escribe, que puede no ser lo que esta pestaña tenía a la vista. */
+export interface SavedLedger {
+  events: readonly PortfolioEvent[];
+  batches: readonly ImportBatch[];
+}
+
+export type RevertExtra = (saved: SavedLedger) => readonly PortfolioEvent[];
+
+export type SnapshotMerge = Pick<PortfolioRepositorySnapshot, "portfolios" | "accounts" | "events" | "importBatches" | "config"> & {
+  /** La cartera que queda abierta. A diferencia del resto, pisa la que había. */
+  active?: { key: string; id: string };
+};
+
 export interface EventFilter {
   portfolioId?: string;
   accountId?: string;
@@ -132,10 +148,13 @@ export interface PortfolioRepository {
     events: readonly PortfolioEvent[],
     batch?: ImportBatch
   ): Promise<{ written: number; skippedDuplicates: number }>;
-  /** `extra` se escribe en la misma transacción: lo que vuelve a contar al deshacer la importación. */
-  revertImportBatch(batchId: string, nowISO: string, reason?: string, extra?: readonly PortfolioEvent[]): Promise<PortfolioEvent[]>;
-  /** Para restaurar un respaldo: guarda el lote como estaba. */
-  saveImportBatch(batch: ImportBatch): Promise<void>;
+  /**
+   * Si otra pestaña ya deshizo el lote, no escribe nada. `extra` arma lo que vuelve a contar con lo que hay
+   * guardado en ese momento, en la misma transacción; si tira un error, tampoco se escribe nada.
+   */
+  revertImportBatch(batchId: string, nowISO: string, reason?: string, extra?: RevertExtra): Promise<PortfolioEvent[]>;
+  /** Suma de un respaldo lo que falta, sin tocar lo que ya está. Entra todo o no entra nada. */
+  mergeSnapshot(snapshot: SnapshotMerge): Promise<void>;
   listImportBatches(portfolioId?: string): Promise<ImportBatch[]>;
   getMeta<T>(key: string): Promise<T | null>;
   setMeta<T>(key: string, value: T): Promise<void>;
@@ -182,6 +201,17 @@ function idbTxDone(tx: IDBTransaction, context: string): Promise<void> {
   });
 }
 
+/** Si algo falla a mitad de camino, la transacción se cancela: sin esto quedaría guardado lo que ya se había escrito. */
+async function orAbort<T>(tx: IDBTransaction, done: Promise<void>, run: () => T): Promise<T> {
+  try {
+    return run();
+  } catch (err) {
+    tx.abort();
+    await done.catch(() => undefined);
+    throw err;
+  }
+}
+
 function ensureStore(
   db: IDBDatabase,
   name: (typeof STORE_NAMES)[number],
@@ -195,6 +225,26 @@ function ensureStore(
   for (const idx of indexes) {
     store.createIndex(idx, idx, { unique: false });
   }
+}
+
+/** De un respaldo, lo que no está guardado. */
+function missingFrom(
+  snapshot: SnapshotMerge,
+  saved: { portfolios: readonly Portfolio[]; accounts: readonly Account[]; events: readonly PortfolioEvent[]; batches: readonly ImportBatch[]; configKeys: readonly string[] }
+) {
+  const without = <T extends { id: string }>(incoming: readonly T[], current: readonly T[]) => {
+    const known = new Set(current.map((row) => row.id));
+    return incoming.filter((row) => !known.has(row.id));
+  };
+  const { active } = snapshot;
+  const config: ConfigRow[] = Object.entries(snapshot.config).flatMap(([key, value]) => (saved.configKeys.includes(key) ? [] : [{ key, value }]));
+  return {
+    portfolios: without(snapshot.portfolios, saved.portfolios),
+    accounts: without(snapshot.accounts, saved.accounts),
+    events: planAppendEvents(saved.events, snapshot.events).toWrite,
+    batches: without(snapshot.importBatches, saved.batches),
+    config: active ? [...config.filter((row) => row.key !== active.key), { key: active.key, value: active.id }] : config,
+  };
 }
 
 export class IndexedDbPortfolioRepository implements PortfolioRepository {
@@ -342,35 +392,60 @@ export class IndexedDbPortfolioRepository implements PortfolioRepository {
     return { written: plan.toWrite.length, skippedDuplicates: plan.skippedDuplicates };
   }
 
-  async revertImportBatch(batchId: string, nowISO: string, reason?: string, extra: readonly PortfolioEvent[] = []): Promise<PortfolioEvent[]> {
+  async revertImportBatch(batchId: string, nowISO: string, reason?: string, extra?: RevertExtra): Promise<PortfolioEvent[]> {
     const db = await this.open();
     const tx = db.transaction(["events", "importBatches"], "readwrite");
     const done = idbTxDone(tx, "revertImportBatch");
     const eventStore = tx.objectStore("events");
     const batchStore = tx.objectStore("importBatches");
-    const [allEvents, batch] = await Promise.all([
+    const [events, batches] = await Promise.all([
       idbRequest(eventStore.getAll() as IDBRequest<PortfolioEvent[]>, "revertImportBatch:events"),
-      idbRequest(batchStore.get(batchId) as IDBRequest<ImportBatch | undefined>, "revertImportBatch:batch"),
+      idbRequest(batchStore.getAll() as IDBRequest<ImportBatch[]>, "revertImportBatch:batches"),
     ]).catch(async (err) => {
       await done.catch(() => undefined);
       throw err;
     });
-    const reversals = buildBatchReversalEvents(allEvents, batchId, nowISO, reason);
-    for (const ev of [...reversals, ...extra]) {
-      eventStore.put(clone(ev));
+    const batch = batches.find((b) => b.id === batchId);
+    if (batch && batch.revertedAt !== null) {
+      await done;
+      return [];
     }
-    if (batch) {
-      batchStore.put({ ...batch, revertedAt: nowISO });
-    }
+    const reversals = buildBatchReversalEvents(events, batchId, nowISO, reason);
+    await orAbort(tx, done, () => {
+      for (const ev of [...reversals, ...(extra?.({ events, batches }) ?? [])]) {
+        eventStore.put(clone(ev));
+      }
+      if (batch) {
+        batchStore.put({ ...batch, revertedAt: nowISO });
+      }
+    });
     await done;
     return reversals;
   }
 
-  async saveImportBatch(batch: ImportBatch): Promise<void> {
+  async mergeSnapshot(snapshot: SnapshotMerge): Promise<void> {
     const db = await this.open();
-    const tx = db.transaction(["importBatches"], "readwrite");
-    const done = idbTxDone(tx, "saveImportBatch");
-    tx.objectStore("importBatches").put(clone(batch));
+    const tx = db.transaction(["portfolios", "accounts", "events", "importBatches", "config"], "readwrite");
+    const done = idbTxDone(tx, "mergeSnapshot");
+    const read = <T,>(name: string) => idbRequest(tx.objectStore(name).getAll() as IDBRequest<T[]>, `mergeSnapshot:${name}`);
+    const [portfolios, accounts, events, batches, config] = await Promise.all([
+      read<Portfolio>("portfolios"),
+      read<Account>("accounts"),
+      read<PortfolioEvent>("events"),
+      read<ImportBatch>("importBatches"),
+      read<ConfigRow>("config"),
+    ]).catch(async (err) => {
+      await done.catch(() => undefined);
+      throw err;
+    });
+    await orAbort(tx, done, () => {
+      const missing = missingFrom(snapshot, { portfolios, accounts, events, batches, configKeys: config.map((c) => c.key) });
+      for (const p of missing.portfolios) tx.objectStore("portfolios").put(clone(p));
+      for (const a of missing.accounts) tx.objectStore("accounts").put(clone(a));
+      for (const ev of missing.events) tx.objectStore("events").put(clone(ev));
+      for (const b of missing.batches) tx.objectStore("importBatches").put(clone(b));
+      for (const row of missing.config) tx.objectStore("config").put(clone(row));
+    });
     await done;
   }
 
@@ -557,20 +632,34 @@ export class MemoryPortfolioRepository implements PortfolioRepository {
     return { written: plan.toWrite.length, skippedDuplicates: plan.skippedDuplicates };
   }
 
-  async revertImportBatch(batchId: string, nowISO: string, reason?: string, extra: readonly PortfolioEvent[] = []): Promise<PortfolioEvent[]> {
-    const reversals = buildBatchReversalEvents(Array.from(this.events.values()), batchId, nowISO, reason);
-    for (const ev of [...reversals, ...extra]) {
+  async revertImportBatch(batchId: string, nowISO: string, reason?: string, extra?: RevertExtra): Promise<PortfolioEvent[]> {
+    const batch = this.batches.get(batchId);
+    if (batch && batch.revertedAt !== null) return [];
+    const events = Array.from(this.events.values(), clone);
+    const reversals = buildBatchReversalEvents(events, batchId, nowISO, reason);
+    const added = extra?.({ events, batches: Array.from(this.batches.values(), clone) }) ?? [];
+    for (const ev of [...reversals, ...added]) {
       this.events.set(ev.id, clone(ev));
     }
-    const batch = this.batches.get(batchId);
     if (batch) {
       this.batches.set(batchId, { ...batch, revertedAt: nowISO });
     }
     return reversals.map(clone);
   }
 
-  async saveImportBatch(batch: ImportBatch): Promise<void> {
-    this.batches.set(batch.id, clone(batch));
+  async mergeSnapshot(snapshot: SnapshotMerge): Promise<void> {
+    const missing = missingFrom(clone(snapshot), {
+      portfolios: [...this.portfolios.values()],
+      accounts: [...this.accounts.values()],
+      events: [...this.events.values()],
+      batches: [...this.batches.values()],
+      configKeys: [...this.config.keys()],
+    });
+    for (const p of missing.portfolios) this.portfolios.set(p.id, p);
+    for (const a of missing.accounts) this.accounts.set(a.id, a);
+    for (const ev of missing.events) this.events.set(ev.id, ev);
+    for (const b of missing.batches) this.batches.set(b.id, b);
+    for (const { key, value } of missing.config) this.config.set(key, value);
   }
 
   async listImportBatches(portfolioId?: string): Promise<ImportBatch[]> {

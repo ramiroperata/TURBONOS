@@ -5,7 +5,7 @@
 import type { NormalTurnover } from "@/types/equity";
 import type { BookHolding } from "@/types/portfolio";
 
-export type AvailabilityId = "today" | "nextDay" | "fund" | "none";
+export type AvailabilityId = "today" | "nextDay" | "dated" | "fund" | "none";
 
 export interface AvailabilityBucket {
   id: AvailabilityId;
@@ -15,25 +15,26 @@ export interface AvailabilityBucket {
   members: BookHolding[];
 }
 
-const AVAILABILITY_ORDER: readonly AvailabilityId[] = ["today", "nextDay", "fund", "none"];
+const AVAILABILITY_ORDER: readonly AvailabilityId[] = ["today", "nextDay", "dated", "fund", "none"];
 
-function availabilityOf(h: BookHolding, moneyMarketFunds: ReadonlySet<string>): AvailabilityId {
-  // Una caución o un cupón por cobrar todavía no se pueden usar.
-  if (h.cashKind === "caucion" || h.cashKind === "receivable") return "nextDay";
+function availabilityOf(h: BookHolding, moneyMarketFunds: ReadonlySet<string>, nextDayISO: string): AvailabilityId {
+  // Una caución o un cupón por cobrar no se venden: se usan cuando entran.
+  if (h.cashKind === "caucion" || h.cashKind === "receivable") return h.availableISO && h.availableISO <= nextDayISO ? "nextDay" : "dated";
   if (h.holdingClass === "cash") return "today";
   if (h.holdingClass === "fci") return moneyMarketFunds.has(h.symbol) ? "today" : "fund";
   return h.priceSource === "live" && h.price !== null ? "nextDay" : "none";
 }
 
 /**
- * Hoy: efectivo y fondos de mercado de dinero. A 24 hs: lo que cotiza en rueda. Fondos: los que no
+ * Hoy: efectivo y fondos de mercado de dinero. A 24 hs: lo que cotiza en rueda y lo que vence hasta
+ * `nextDayISO`. Con fecha: las cauciones y los cobros que entran después. Fondos: los que no
  * informan rescate en el día. Sin mercado: lo que se valúa con un precio guardado o no tiene precio.
  */
-export function availability(holdings: readonly BookHolding[], moneyMarketFunds: ReadonlySet<string> = new Set()): AvailabilityBucket[] {
+export function availability(holdings: readonly BookHolding[], nextDayISO: string, moneyMarketFunds: ReadonlySet<string> = new Set()): AvailabilityBucket[] {
   const valued = holdings.filter((h) => h.valueArs > 0);
   const total = valued.reduce((s, h) => s + h.valueArs, 0);
   return AVAILABILITY_ORDER.flatMap((id) => {
-    const members = valued.filter((h) => availabilityOf(h, moneyMarketFunds) === id);
+    const members = valued.filter((h) => availabilityOf(h, moneyMarketFunds, nextDayISO) === id);
     if (members.length === 0) return [];
     const valueArs = members.reduce((s, h) => s + h.valueArs, 0);
     const hasAllUsd = members.every((h) => h.valueUsd !== null);
