@@ -51,6 +51,9 @@ export const ARS_METRIC_LABEL: Record<ArsYieldMetric, string> = {
 /** Nombre del dólar de cada especie, para usar en una frase: "sin precio en cable". */
 export const DOLLAR_NAME: Record<UsdPriceBasis, string> = { mep: "MEP", ccl: "cable" };
 
+/** Las tres especies de un bono en dólares: "estimado con la especie cable". */
+export const SPECIES_NAME = { ars: "en pesos", ...DOLLAR_NAME } as const;
+
 export function usdYieldLabel(convention: UsdYieldConvention): string {
   return convention === "sa" ? "TIR (semestral)" : "TIR (TEA)";
 }

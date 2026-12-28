@@ -126,7 +126,7 @@ export function ReportButton({ book, v2, catalog, moneyMarketFunds, className }:
       {isOpen && (
         <DialogFrame
           title="Bajar informe"
-          note={`Precios al ${formatDateAR(book.dateISO)}. ${formatPct(v2.snapshot.quality.coveragePct, 0)} del valor tiene precio de mercado${book.withoutPrice.length > 0 ? `, sin contar ${book.withoutPrice.join(", ")}, que no tiene${book.withoutPrice.length === 1 ? "" : "n"} precio` : ""}.`}
+          note={`Precios al ${formatDateAR(book.dateISO)}. ${v2.snapshot.quality.coveragePct === null ? "No se puede medir qué parte tiene precio de mercado" : `${formatPct(v2.snapshot.quality.coveragePct, 0)} del valor tiene precio de mercado`}.${book.withoutPrice.length > 0 ? ` Sin precio: ${book.withoutPrice.join(", ")}.` : ""}`}
           onClose={() => setIsOpen(false)}
           footer={
             <button type="button" onClick={() => setIsOpen(false)} className={PLAIN_BUTTON}>

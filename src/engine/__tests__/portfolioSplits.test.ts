@@ -114,7 +114,7 @@ describe("un split del catálogo", () => {
     expect(holding.pnlArs).toBeCloseTo(100_000, 2);
     // La variación del día es la del papel, no la del split.
     expect(holding.dayPnlArs!).toBeCloseTo(100_000, 0);
-    expect(Math.abs(snapshot.quality.reconciliationDiff)).toBeLessThan(0.01);
+    expect(snapshot.quality.reconciliationDiff).toBeLessThan(0.01);
     expect(panel!.history.prices[KEY]!.at(-1)).toBeCloseTo(4_000, 6);
   });
 
@@ -175,7 +175,7 @@ describe("un split cargado a mano", () => {
   it("con fecha futura no toca nada todavía", () => {
     const r = run(events("2026-10-15"), historyOf(KEY, DATES, real), quote("stock", "GGAL", 1_000), DATES.at(-1)!);
     expect(r.holding.quantity).toBe(100);
-    expect(Math.abs(r.snapshot.quality.reconciliationDiff)).toBeLessThan(0.01);
+    expect(r.snapshot.quality.reconciliationDiff).toBeLessThan(0.01);
   });
 });
 
@@ -189,7 +189,7 @@ describe("una tenencia sin fecha de compra", () => {
     const { holding, snapshot } = run(loaded, null, quote("cedear", "BKNG", 4_000), "2026-12-18");
     expect(holding.quantity).toBeCloseTo(2_500, 6);
     expect(holding.pnlArs).toBeCloseTo(0, 2);
-    expect(Math.abs(snapshot.quality.reconciliationDiff)).toBeLessThan(0.01);
+    expect(snapshot.quality.reconciliationDiff).toBeLessThan(0.01);
     // Cargada después, ya está en unidades nuevas.
     const later = legacyToEvents(listsOf(position), ctx("2026-06-01")).events;
     expect(run(later, null, quote("cedear", "BKNG", 4_000), "2026-12-18").holding.quantity).toBe(100);

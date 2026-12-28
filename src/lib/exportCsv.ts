@@ -1,3 +1,4 @@
+import { isTotalKnown } from "@/engine/portfolio/book";
 import type { PortfolioBook } from "@/types/portfolio";
 import type { BondValuation } from "@/types/turbonos";
 
@@ -107,6 +108,7 @@ export function buildBookCsv(book: Pick<PortfolioBook, "holdings">): string {
     "Tipo_tasa",
   ];
   const source = { live: "cotizacion", file: "cargado", missing: "sin_precio" } as const;
+  const isKnown = isTotalKnown(book);
   const lines = book.holdings.map((h) =>
     [
       h.symbol,
@@ -121,7 +123,7 @@ export function buildBookCsv(book: Pick<PortfolioBook, "holdings">): string {
       h.priceDate,
       toFixedOrEmpty(h.valueArs, 2),
       toFixedOrEmpty(h.valueUsd, 2),
-      toFixedOrEmpty(h.weightPct, 2),
+      toFixedOrEmpty(isKnown ? h.weightPct : null, 2),
       toFixedOrEmpty(h.dayChangePct, 2),
       toFixedOrEmpty(h.avgCost, 4),
       toFixedOrEmpty(h.costArs, 2),
