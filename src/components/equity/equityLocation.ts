@@ -9,7 +9,7 @@ export const EQUITY_SECTIONS = [
   { id: "panel", label: "Panel", desc: "Panel líder y general: precio, retornos, operado y dólar implícito" },
   { id: "cedears", label: "CEDEARs", desc: "Acciones y ETFs de afuera que se operan en pesos" },
   { id: "buscador", label: "Buscador", desc: "Filtrar acciones y CEDEARs por múltiplos, rentabilidad, caja, tamaño o liquidez" },
-  { id: "estrategias", label: "Estrategias", desc: "Arbitraje de especies y paridad, pares estadísticos cointegrados y modelo macro EMBI" },
+  { id: "estrategias", label: "Estrategias", desc: "Arbitraje y canje, pares cointegrados, macro EMBI, acción vs ON, factores y régimen de mercado" },
   { id: "fundamentales", label: "Fundamentales", desc: "Múltiplos, rentabilidad y deuda de las empresas argentinas, una al lado de la otra" },
   { id: "dolar", label: "Dólar implícito", desc: "El CCL que sale de comparar cada acción con su ADR" },
   { id: "insiders", label: "Insiders", desc: "Compras y ventas de directores y ejecutivos de empresas argentinas" },

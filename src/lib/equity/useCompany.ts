@@ -59,6 +59,10 @@ export const useCompanyEvents = (list: EquityList, symbol: string) =>
 export const useCompanyInsiders = (list: EquityList, symbol: string) =>
   useJson<InsidersApiResponse>(insiderCodeOf(list, symbol) ? "/api/insiders-ar" : null, 30 * MINUTE_MS);
 
+/** Todas las operaciones SEC Form 4 de empresas argentinas (comparte caché con `useCompanyInsiders`). */
+export const useInsiders = (enabled = true) =>
+  useJson<InsidersApiResponse>(enabled ? "/api/insiders-ar" : null, 30 * MINUTE_MS);
+
 /** Precio ajustado y dividendos en dólares de un papel de Nueva York. null: no se pide. */
 export const useUsHistory = (symbol: string | null) =>
   useJson<ResearchHistoryResponse>(symbol ? `/api/research/history?ids=yahoo:${encodeURIComponent(symbol)}` : null, 60 * MINUTE_MS);

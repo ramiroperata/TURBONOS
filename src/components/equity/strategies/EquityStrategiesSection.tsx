@@ -4,24 +4,36 @@ import { useMemo, useState } from "react";
 import { withLiveSession } from "@/engine/equity/periodReturns";
 import { priceSeries } from "@/engine/equity/priceSeries";
 import type { LevelPoint } from "@/engine/equity/riskProfile";
+import { buildScreenerRows, type ScreenerDividends } from "@/engine/equity/screener";
 import type { MacroFactorInputItem } from "@/engine/equity/strategiesMacro";
+import type { RegimeInputItem } from "@/engine/equity/strategiesRegime";
+import { yearDividends } from "@/engine/equity/totalReturn";
 import { SPY_SYMBOL } from "@/lib/equity/references";
-import { useCountryRisk, useUsHistory } from "@/lib/equity/useCompany";
+import { perShareFactor } from "@/lib/equity/splits";
+import { useCountryRisk, useInsiders, useScreener, useUsHistory } from "@/lib/equity/useCompany";
 import type { EquityMarket } from "@/lib/equity/useEquityMarket";
 import { moveTab } from "@/lib/tabKeys";
 import type { EquityList, EquityRow } from "@/types/equity";
+import type { EquityModel } from "@/types/equityData";
 import type { FeedKey } from "@/types/portfolio";
+import type { CompanyBonds } from "../company/companyParts";
 import { CARD, type EquitySession } from "../equityParts";
 import { ArbitrageTab } from "./ArbitrageTab";
+import { CapitalStructureTab } from "./CapitalStructureTab";
+import { FactorsTab } from "./FactorsTab";
 import { MacroFactorTab } from "./MacroFactorTab";
 import { PairsTab } from "./PairsTab";
+import { RegimeEventsTab } from "./RegimeEventsTab";
 
-type EquityStrategyTab = "arbitraje" | "pares" | "macro";
+type EquityStrategyTab = "arbitraje" | "pares" | "macro" | "capital" | "factores" | "regimen";
 
 const SUB_TABS: ReadonlyArray<{ key: EquityStrategyTab; label: string }> = [
   { key: "arbitraje", label: "Arbitraje y Canje" },
   { key: "pares", label: "Pares Estadísticos" },
   { key: "macro", label: "Macro EMBI" },
+  { key: "capital", label: "Acción vs ON" },
+  { key: "factores", label: "Factores" },
+  { key: "regimen", label: "Régimen y Eventos" },
 ];
 
 function livePricesOf(list: EquityList, market: EquityMarket): Partial<Record<FeedKey, number | null>> {
@@ -33,7 +45,7 @@ function livePricesOf(list: EquityList, market: EquityMarket): Partial<Record<Fe
   return out;
 }
 
-/** Sección Estrategias dentro de Acciones (Ola 1: microestructura local, pares cointegrados y modelo macro EMBI). */
+/** Sección Estrategias dentro de Acciones (Ola 1 + Ola 2). */
 export function EquityStrategiesSection({
   stocks,
   cedears,
@@ -41,6 +53,7 @@ export function EquityStrategiesSection({
   cedearRows,
   fx,
   session,
+  bonds,
   onOpen,
 }: {
   stocks: EquityMarket;
@@ -49,13 +62,16 @@ export function EquityStrategiesSection({
   cedearRows: readonly EquityRow[];
   fx: { mep: number | null; ccl: number | null };
   session: EquitySession;
+  bonds: CompanyBonds;
   onOpen: (symbol: string) => void;
 }) {
   const [subTab, setSubTab] = useState<EquityStrategyTab>("arbitraje");
 
-  // Solo pedir EMBI y SPY cuando se abre la solapa Macro
+  // Cargar recursos bajo demanda según solapa (comparten caché global)
   const embi = useCountryRisk();
   const spy = useUsHistory(subTab === "macro" ? SPY_SYMBOL : null);
+  const screener = useScreener();
+  const insiders = useInsiders(subTab === "regimen");
 
   const stocksPanel = useMemo(() => {
     if (!stocks.history) return null;
@@ -107,6 +123,35 @@ export function EquityStrategiesSection({
     return { seriesByKey: map, availableSymbols: symbols };
   }, [stocksPanel, cedearsPanel, stockRows, cedearRows]);
 
+  const screenerRows = useMemo(() => {
+    if (!screener.data) return [];
+    const adjustments = stocks.history?.adjustments ?? [];
+    const dividendsOf = (symbol: string, dividends: ScreenerDividends) => {
+      const key: FeedKey = `stocks:${symbol}`;
+      return (
+        stocksPanel &&
+        yearDividends(stocksPanel, dividends, (date) => perShareFactor(key, date, session.iso, adjustments), session.iso)
+      );
+    };
+    return buildScreenerRows({
+      papers: [...stockRows, ...cedearRows],
+      data: screener.data,
+      quotes: stocks.panel?.quotes ?? {},
+      newYork: cedears.panel?.newYork ?? {},
+      ccl: fx.ccl,
+      sessionISO: session.iso,
+      dividendsOf,
+    });
+  }, [screener.data, stocks.history, stocks.panel, stocksPanel, stockRows, cedearRows, cedears.panel, fx.ccl, session.iso]);
+
+  const modelByKey = useMemo(() => {
+    const map = new Map<string, EquityModel>();
+    for (const c of screener.data?.companies ?? []) {
+      map.set(`${c.list}:${c.symbol}`, c.model);
+    }
+    return map;
+  }, [screener.data]);
+
   const macroItems = useMemo<MacroFactorInputItem[]>(() => {
     return stockRows.flatMap((r) => {
       const series = seriesByKey.get(r.key);
@@ -123,6 +168,46 @@ export function EquityStrategiesSection({
       ];
     });
   }, [stockRows, seriesByKey]);
+
+  const mervalRegimeItems = useMemo<RegimeInputItem[]>(() => {
+    return stockRows.flatMap((r) => {
+      if (!r.isLeader) return [];
+      const series = seriesByKey.get(r.key);
+      if (!series) return [];
+      return [
+        {
+          key: r.key,
+          list: r.list,
+          symbol: r.symbol,
+          name: r.name,
+          sector: r.sector,
+          isThin: r.isThin,
+          normalUsd: r.normalUsd,
+          seriesUsd: series,
+        },
+      ];
+    });
+  }, [stockRows, seriesByKey]);
+
+  const cedearRegimeItems = useMemo<RegimeInputItem[]>(() => {
+    return cedearRows.flatMap((r) => {
+      if (r.isThin) return [];
+      const series = seriesByKey.get(r.key);
+      if (!series) return [];
+      return [
+        {
+          key: r.key,
+          list: r.list,
+          symbol: r.symbol,
+          name: r.name,
+          sector: r.sector,
+          isThin: r.isThin,
+          normalUsd: r.normalUsd,
+          seriesUsd: series,
+        },
+      ];
+    });
+  }, [cedearRows, seriesByKey]);
 
   const embiLevels = useMemo<LevelPoint[]>(
     () => (embi.data?.points ?? []).map(([date, value]) => ({ date, value })),
@@ -184,12 +269,37 @@ export function EquityStrategiesSection({
             isLoading={stocks.historyStatus === "loading" || cedears.historyStatus === "loading"}
             onOpen={onOpen}
           />
-        ) : (
+        ) : subTab === "macro" ? (
           <MacroFactorTab
             items={macroItems}
             embi={embiLevels}
             spy={spyLevels}
             isLoading={stocks.historyStatus === "loading" || embi.status === "loading" || spy.status === "loading"}
+            onOpen={onOpen}
+          />
+        ) : subTab === "capital" ? (
+          <CapitalStructureTab
+            bonds={bonds}
+            screenerRows={screenerRows}
+            isLoading={screener.status === "loading" || bonds.status === "loading"}
+            onOpen={onOpen}
+          />
+        ) : subTab === "factores" ? (
+          <FactorsTab
+            screenerRows={screenerRows}
+            modelByKey={modelByKey}
+            seriesByKey={seriesByKey}
+            isLoading={screener.status === "loading" || stocks.historyStatus === "loading"}
+            onOpen={onOpen}
+          />
+        ) : (
+          <RegimeEventsTab
+            mervalItems={mervalRegimeItems}
+            cedearItems={cedearRegimeItems}
+            insiderTrades={insiders.data?.trades ?? []}
+            dividendsBySymbol={screener.data?.dividends ?? {}}
+            sessionISO={session.iso}
+            isLoading={stocks.historyStatus === "loading" || cedears.historyStatus === "loading"}
             onOpen={onOpen}
           />
         )}
