@@ -23,6 +23,10 @@ import { ImpliedFxSection, type ImpliedFxRow } from "./ImpliedFxSection";
 export type { EquitySection };
 
 const EquityDrawer = dynamic(() => import("./EquityDrawer").then((m) => m.EquityDrawer), { ssr: false });
+const EquityStrategiesSection = dynamic(
+  () => import("./strategies/EquityStrategiesSection").then((m) => m.EquityStrategiesSection),
+  { ssr: false, loading: () => <TableSkeleton label="Cargando estrategias cuantitativas de Acciones" /> }
+);
 const InsidersView = dynamic(() => import("../InsidersView").then((m) => m.InsidersView), {
   ssr: false,
   loading: () => <TableSkeleton label="Cargando las compras y ventas de insiders" />,
@@ -62,7 +66,7 @@ function useEquitySession(todayISO: string): EquitySession {
   return useMemo(() => ({ iso, isOpen, elapsed }), [iso, isOpen, elapsed]);
 }
 
-/** Acciones: el panel, los CEDEARs, el buscador, los fundamentales, el dólar implícito y los insiders, con una sola ficha por papel. */
+/** Acciones: el panel, los CEDEARs, el buscador, las estrategias, los fundamentales, el dólar implícito y los insiders, con una sola ficha por papel. */
 export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx, isFxPending, bondCcl, todayISO, bonds, tabsClassName }: EquityViewProps) {
   const session = useEquitySession(todayISO);
   const rawCurrency = useSyncExternalStore(subscribeStorage, readRawEquityCurrency, getServerNull);
@@ -84,6 +88,7 @@ export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx,
   const openList: EquityList = symbol !== null && (sectionOfSymbol(symbol) ?? section) === "cedears" ? "cedears" : "stocks";
   const isListNeeded = (list: EquityList) =>
     section === "buscador" ||
+    section === "estrategias" ||
     (list === "cedears" ? section === "cedears" : section === "panel" || section === "fundamentales" || section === "dolar") || (symbol !== null && openList === list);
   const stocks = useEquityMarket("stocks", isListNeeded("stocks"));
   const cedears = useEquityMarket("cedears", isListNeeded("cedears"));
@@ -145,6 +150,16 @@ export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx,
           />
           {section === "dolar" ? (
             <ImpliedFxSection rows={adrRows} bondCcl={bondCcl} market={stocks} session={session} openSymbol={symbol} onOpen={onOpenSymbol} />
+          ) : section === "estrategias" ? (
+            <EquityStrategiesSection
+              stocks={stocks}
+              cedears={cedears}
+              stockRows={stockRows}
+              cedearRows={cedearRows}
+              fx={fx}
+              session={session}
+              onOpen={onOpenSymbol}
+            />
           ) : section === "buscador" ? (
             <ScreenerSection
               stocks={stocks}
