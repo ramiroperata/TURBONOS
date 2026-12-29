@@ -67,6 +67,13 @@ export const useInsiders = (enabled = true) =>
 export const useEquityOptions = (enabled = true) =>
   useJson<import("./optionsFeed").EquityOptionsResponse>(enabled ? "/api/equity/options" : null, 30_000);
 
+/** Puntas en vivo CI vs 24 hs de acciones y CEDEARs (`/api/equity/settlement-spreads`), solo al abrir la vista Plazos. */
+export const useEquitySettlementSpreads = (enabled = true) =>
+  useJson<import("./settlementFeed").EquitySettlementSpreadsResponse>(
+    enabled ? "/api/equity/settlement-spreads" : null,
+    30_000
+  );
+
 /** Precio ajustado y dividendos en dólares de un papel de Nueva York. null: no se pide. */
 export const useUsHistory = (symbol: string | null) =>
   useJson<ResearchHistoryResponse>(symbol ? `/api/research/history?ids=yahoo:${encodeURIComponent(symbol)}` : null, 60 * MINUTE_MS);
