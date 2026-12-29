@@ -2132,6 +2132,7 @@ export function TurbonosApp({
               bondCcl={bondCcl}
               todayISO={todayISO}
               bonds={companyBonds}
+              caucionTnaPct={caucionQuote?.tna ?? null}
               tabsClassName={isRailLayout ? "lg:hidden" : ""}
             />
           ) : workspaceView === "STRATEGIES" ? (

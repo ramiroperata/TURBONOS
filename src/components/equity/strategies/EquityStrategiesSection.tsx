@@ -6,11 +6,12 @@ import { priceSeries } from "@/engine/equity/priceSeries";
 import type { LevelPoint } from "@/engine/equity/riskProfile";
 import { buildScreenerRows, type ScreenerDividends } from "@/engine/equity/screener";
 import type { MacroFactorInputItem } from "@/engine/equity/strategiesMacro";
+import type { UnderlyingSpot } from "@/engine/equity/strategiesOptions";
 import type { RegimeInputItem } from "@/engine/equity/strategiesRegime";
 import { yearDividends } from "@/engine/equity/totalReturn";
 import { SPY_SYMBOL } from "@/lib/equity/references";
 import { perShareFactor } from "@/lib/equity/splits";
-import { useCountryRisk, useInsiders, useScreener, useUsHistory } from "@/lib/equity/useCompany";
+import { useCountryRisk, useEquityOptions, useInsiders, useScreener, useUsHistory } from "@/lib/equity/useCompany";
 import type { EquityMarket } from "@/lib/equity/useEquityMarket";
 import { moveTab } from "@/lib/tabKeys";
 import type { EquityList, EquityRow } from "@/types/equity";
@@ -22,10 +23,11 @@ import { ArbitrageTab } from "./ArbitrageTab";
 import { CapitalStructureTab } from "./CapitalStructureTab";
 import { FactorsTab } from "./FactorsTab";
 import { MacroFactorTab } from "./MacroFactorTab";
+import { OptionsTab } from "./OptionsTab";
 import { PairsTab } from "./PairsTab";
 import { RegimeEventsTab } from "./RegimeEventsTab";
 
-type EquityStrategyTab = "arbitraje" | "pares" | "macro" | "capital" | "factores" | "regimen";
+type EquityStrategyTab = "arbitraje" | "pares" | "macro" | "capital" | "factores" | "regimen" | "opciones";
 
 const SUB_TABS: ReadonlyArray<{ key: EquityStrategyTab; label: string }> = [
   { key: "arbitraje", label: "Arbitraje y Canje" },
@@ -34,6 +36,7 @@ const SUB_TABS: ReadonlyArray<{ key: EquityStrategyTab; label: string }> = [
   { key: "capital", label: "Acción vs ON" },
   { key: "factores", label: "Factores" },
   { key: "regimen", label: "Régimen y Eventos" },
+  { key: "opciones", label: "Opciones BYMA" },
 ];
 
 function livePricesOf(list: EquityList, market: EquityMarket): Partial<Record<FeedKey, number | null>> {
@@ -45,7 +48,7 @@ function livePricesOf(list: EquityList, market: EquityMarket): Partial<Record<Fe
   return out;
 }
 
-/** Sección Estrategias dentro de Acciones (Ola 1 + Ola 2). */
+/** Sección Estrategias dentro de Acciones (Olas 1, 2 y 3). */
 export function EquityStrategiesSection({
   stocks,
   cedears,
@@ -54,6 +57,7 @@ export function EquityStrategiesSection({
   fx,
   session,
   bonds,
+  caucionTnaPct = null,
   onOpen,
 }: {
   stocks: EquityMarket;
@@ -63,6 +67,7 @@ export function EquityStrategiesSection({
   fx: { mep: number | null; ccl: number | null };
   session: EquitySession;
   bonds: CompanyBonds;
+  caucionTnaPct?: number | null;
   onOpen: (symbol: string) => void;
 }) {
   const [subTab, setSubTab] = useState<EquityStrategyTab>("arbitraje");
@@ -72,6 +77,7 @@ export function EquityStrategiesSection({
   const spy = useUsHistory(subTab === "macro" ? SPY_SYMBOL : null);
   const screener = useScreener();
   const insiders = useInsiders(subTab === "regimen");
+  const optionsFeed = useEquityOptions(subTab === "opciones");
 
   const stocksPanel = useMemo(() => {
     if (!stocks.history) return null;
@@ -209,6 +215,24 @@ export function EquityStrategiesSection({
     });
   }, [cedearRows, seriesByKey]);
 
+  const spotsBySymbol = useMemo(() => {
+    const map = new Map<string, UnderlyingSpot>();
+    for (const r of stockRows) {
+      map.set(r.symbol, { symbol: r.symbol, last: r.last, bid: r.bid, ask: r.ask });
+    }
+    return map;
+  }, [stockRows]);
+
+  const arsSeriesBySymbol = useMemo(() => {
+    const map = new Map<string, LevelPoint[]>();
+    if (!stocksPanel) return map;
+    for (const r of stockRows) {
+      const pts = priceSeries(stocksPanel, r.key, "ARS").map((p) => ({ date: p.date, value: p.price }));
+      if (pts.some((p) => p.value !== null)) map.set(r.symbol, pts);
+    }
+    return map;
+  }, [stocksPanel, stockRows]);
+
   const embiLevels = useMemo<LevelPoint[]>(
     () => (embi.data?.points ?? []).map(([date, value]) => ({ date, value })),
     [embi.data]
@@ -292,7 +316,7 @@ export function EquityStrategiesSection({
             isLoading={screener.status === "loading" || stocks.historyStatus === "loading"}
             onOpen={onOpen}
           />
-        ) : (
+        ) : subTab === "regimen" ? (
           <RegimeEventsTab
             mervalItems={mervalRegimeItems}
             cedearItems={cedearRegimeItems}
@@ -300,6 +324,17 @@ export function EquityStrategiesSection({
             dividendsBySymbol={screener.data?.dividends ?? {}}
             sessionISO={session.iso}
             isLoading={stocks.historyStatus === "loading" || cedears.historyStatus === "loading"}
+            onOpen={onOpen}
+          />
+        ) : (
+          <OptionsTab
+            options={optionsFeed.data?.options ?? []}
+            spotsBySymbol={spotsBySymbol}
+            arsSeriesBySymbol={arsSeriesBySymbol}
+            todayISO={session.iso}
+            caucionTnaPct={caucionTnaPct}
+            issue={optionsFeed.data?.issue ?? null}
+            isLoading={optionsFeed.status === "loading"}
             onOpen={onOpen}
           />
         )}
