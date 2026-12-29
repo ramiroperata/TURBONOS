@@ -158,6 +158,7 @@ export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx,
               cedearRows={cedearRows}
               fx={fx}
               session={session}
+              bonds={bonds}
               onOpen={onOpenSymbol}
             />
           ) : section === "buscador" ? (
