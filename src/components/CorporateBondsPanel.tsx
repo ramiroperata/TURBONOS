@@ -12,16 +12,17 @@ import {
   type CallStatus,
   type CorporateCreditKey,
   type CorporateFilters,
-  type CorporateRowData,
   type CorporateSort,
   type CorporateSortKey,
 } from "@/engine/corporateScreen";
 import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
+import { Grid3x3 } from "lucide-react";
 import { ebitdaGapReason } from "@/engine/issuerCredit";
+import { buildCorporateHeatmapRows } from "@/engine/yieldHeatmap";
 import { DOLLAR_NAME } from "@/engine/yieldDisplay";
 import { formatDateAR, formatMoney, formatMonthLabel, formatNumberAR, formatPct, formatTimeAR } from "@/lib/format";
 import { emptyPricesText, type PriceStatus } from "@/lib/priceStatus";
-import type { CorporateBondRow, CorporatePurchase, UsdPriceBasis, UsdYieldConvention } from "@/types/turbonos";
+import type { BondValuation, CorporateBondRow, CorporatePurchase, UsdPriceBasis, UsdYieldConvention } from "@/types/turbonos";
 import { PurchaseYieldCell } from "./CorporatePurchase";
 import { preloadIssuerCreditCard } from "./credit/LazyIssuerCreditCard";
 import { YieldToWorstCell } from "./YieldToWorst";
@@ -29,6 +30,7 @@ import { DataTableBox, PriceFlash } from "./dataTable";
 import { InfoTip } from "./InfoTip";
 import { SourceIssue } from "./macro/parts";
 import { SEGMENT_ON } from "./segmented";
+import { HEATMAP_SUBTITLE, YieldHeatmap } from "./YieldHeatmap";
 
 const MIN_YIELDS = [4, 5, 6, 7, 8, 9, 10];
 const CALL_LABEL: Record<CallStatus, string> = {
@@ -157,7 +159,7 @@ export function CorporateBondsPanel({
   staleSince?: string | null;
   rows: CorporateBondRow[];
   purchases?: Record<string, CorporatePurchase>;
-  valuations?: CorporateRowData["valuations"];
+  valuations?: Record<string, BondValuation>;
   basis: UsdPriceBasis;
   convention: UsdYieldConvention;
   canjePct: number | null;
@@ -169,6 +171,7 @@ export function CorporateBondsPanel({
 }) {
   const [filters, setFilters] = useState<CorporateFilters>(NO_CORPORATE_FILTERS);
   const [sort, setSort] = useState<CorporateSort>({ key: "volume", desc: true });
+  const [showHeatmap, setShowHeatmap] = useState(false);
   // Los balances pesan: se bajan recién al abrir la vista del emisor.
   const [creditsModule, setCreditsModule] = useState<IssuerCreditsModule | null>(null);
   const [creditsFailed, setCreditsFailed] = useState(false);
@@ -206,6 +209,10 @@ export function CorporateBondsPanel({
   const shown = useMemo(
     () => sortCorporateRows(filterCorporateRows(rows, filters, convention), sort, { purchases, valuations, credits: credits ?? undefined }),
     [rows, filters, convention, sort, purchases, valuations, credits]
+  );
+  const corporateHeatmapRows = useMemo(
+    () => (valuations ? buildCorporateHeatmapRows(shown, valuations) : []),
+    [shown, valuations]
   );
   const issuers = useMemo(() => [...new Set(rows.map((r) => r.item.issuer))].sort((a, b) => a.localeCompare(b, "es")), [rows]);
   const years = useMemo(() => [...new Set(rows.map((r) => Number(r.item.maturityDate.slice(0, 4))))].sort(), [rows]);
@@ -538,17 +545,53 @@ export function CorporateBondsPanel({
               </InfoTip>
             )}
           </div>
-          {isFiltered && (
-            <button
-              type="button"
-              id="corporate-clear-filters"
-              onClick={() => setFilters(NO_CORPORATE_FILTERS)}
-              className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-1 font-semibold text-[var(--brand-accent)] hover:bg-[var(--surface-hover)]"
-            >
-              Limpiar filtros
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {view === "price" && valuations && corporateHeatmapRows.length > 0 && (
+              <button
+                type="button"
+                id="corporate-heatmap-toggle"
+                aria-expanded={showHeatmap}
+                onClick={() => setShowHeatmap((v) => !v)}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 font-semibold transition-colors ${
+                  showHeatmap
+                    ? `border-transparent ${SEGMENT_ON}`
+                    : "border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                <Grid3x3 aria-hidden className="h-3 w-3" />
+                Mapa de calor ({corporateHeatmapRows.length} ONs)
+              </button>
+            )}
+            {isFiltered && (
+              <button
+                type="button"
+                id="corporate-clear-filters"
+                onClick={() => setFilters(NO_CORPORATE_FILTERS)}
+                className="cursor-pointer rounded-md border border-[var(--border-hairline)] px-2 py-1 font-semibold text-[var(--brand-accent)] hover:bg-[var(--surface-hover)]"
+              >
+                Limpiar filtros
+              </button>
+            )}
+          </div>
         </div>
+
+        {view === "price" && showHeatmap && corporateHeatmapRows.length > 0 && (
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4">
+            <div className="mb-3">
+              <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
+                Mapa de calor · ONs en {DOLLAR_NAME[basis]} (TIR TEA)
+              </h3>
+              <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">{HEATMAP_SUBTITLE}</p>
+            </div>
+            <YieldHeatmap
+              family="CORPORATES"
+              rows={corporateHeatmapRows}
+              usdPriceBasis={basis}
+              yieldLabel={`TIR ${basis.toUpperCase()}`}
+              onSelectBond={onSelectBond}
+            />
+          </div>
+        )}
 
         {shown.length > 0 && (
           <DataTableBox>

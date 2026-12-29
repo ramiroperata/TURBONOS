@@ -1464,6 +1464,42 @@ export function FamilyMonitorView({
         />
       )}
 
+      {family !== "SOBERANOS" && familyRows.length > 0 && (
+        <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)]">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-lg font-medium tracking-tight text-[var(--ink-primary)]">
+                Mapa de calor ·{" "}
+                {getCurveFamilyMeta(
+                  family,
+                  isPesoRate ? arsYieldMetric : undefined,
+                  family === "BOPREAL" ? usdPriceBasis : undefined
+                ).yieldLabel}
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">{HEATMAP_SUBTITLE}</p>
+            </div>
+            {family === "BOPREAL" && (
+              <UsdBasisToggle value={usdPriceBasis} onChange={onChangeUsdPriceBasis} idPrefix="bopreal-heatmap-usd" />
+            )}
+          </div>
+          <YieldHeatmap
+            family={family}
+            fixedMetric={isPesoRate ? arsYieldMetric : undefined}
+            rows={buildFamilyCurveRows(valuations, analytics, family, isPesoRate ? arsYieldMetric : undefined)}
+            valuations={valuations}
+            usdPriceBasis={family === "BOPREAL" ? usdPriceBasis : undefined}
+            yieldLabel={
+              getCurveFamilyMeta(
+                family,
+                isPesoRate ? arsYieldMetric : undefined,
+                family === "BOPREAL" ? usdPriceBasis : undefined
+              ).yieldShortLabel
+            }
+            onSelectBond={onSelectBond}
+          />
+        </section>
+      )}
+
       {historyData &&
         familyRows.length > 0 &&
         (family !== "SOBERANOS" || sovSubTab === "history") && (

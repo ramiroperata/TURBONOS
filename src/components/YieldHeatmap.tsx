@@ -2,29 +2,31 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BondValuation, UsdPriceBasis } from "@/types/turbonos";
-import { matchesCurveFamily, type FamilyCurveRow } from "@/engine/curveSimulator";
+import { matchesCurveFamily, type FamilyCurveRow, type FixedYieldMetric } from "@/engine/curveSimulator";
 import {
-  HEATMAP_STEPS_PCT,
   buildYieldHeatmap,
   heatmapCenterPct,
+  heatmapConfigFor,
   heatmapLevels,
-  type HeatmapStepPct,
+  type HeatmapFamilyKey,
   type YieldHeatmapRow,
 } from "@/engine/yieldHeatmap";
 import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { heatBackground } from "@/lib/heatColor";
+import { SEGMENT_ON } from "./segmented";
 
-/** El color llega al máximo en ±40%. Es fijo: un tono dice siempre lo mismo, en MEP, en CCL y con cualquier paso. */
-const FULL_COLOR_PCT = 40;
 /** Con más, el número deja de leerse bien sobre el verde (contraste menor a 4,5). */
 const MAX_STRENGTH = 56;
 
-const GROUPS = [
+const SOVEREIGN_GROUPS = [
   { law: "ARG", label: "Bonares · ley argentina" },
   { law: "NY", label: "Globales · ley Nueva York" },
 ] as const;
 
-const formatLevel = (pct: number) => `${formatNumberAR(pct, Number.isInteger(pct) ? 0 : 1)}%`;
+const formatLevel = (pct: number) => {
+  const decimals = Number.isInteger(pct) ? 0 : Math.abs(Math.round(pct * 10) - pct * 10) < 1e-6 ? 1 : 2;
+  return `${formatNumberAR(pct, decimals)}%`;
+};
 /** En la celda va sin el signo %, que ya está en el título: así entran las trece columnas. */
 const formatCell = (pct: number | null) => formatPct(pct, 1, true).replace("%", "");
 
@@ -33,10 +35,12 @@ const HEAD = "pb-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text
 
 function HeatmapRow({
   item,
+  fullColorPct,
   onSelectBond,
   onSelectLevel,
 }: {
   item: YieldHeatmapRow;
+  fullColorPct: number;
   onSelectBond: (ticker: string) => void;
   onSelectLevel?: (levelPct: number) => void;
 }) {
@@ -70,7 +74,11 @@ function HeatmapRow({
           className={`p-px ${onSelectLevel ? "cursor-pointer" : ""}`}
         >
           <span
-            style={cell.priceChangePct === null ? undefined : heatBackground(cell.priceChangePct, FULL_COLOR_PCT, MAX_STRENGTH)}
+            style={
+              cell.priceChangePct === null
+                ? undefined
+                : heatBackground(cell.priceChangePct, fullColorPct, MAX_STRENGTH)
+            }
             className={`block rounded-[3px] py-2 text-center font-mono text-[0.6875rem] tabular-nums text-[var(--ink-primary)] @lg:py-1 @2xl:text-[0.6875rem] ${
               i === currentIndex ? "font-bold ring-1 ring-inset ring-[var(--ink-primary)]" : ""
             }`}
@@ -84,11 +92,13 @@ function HeatmapRow({
 }
 
 /** Lo que dice el mapa, para el título de donde se muestre. */
-export const HEATMAP_SUBTITLE = "Cuánto cambia el precio, en %, si el bono pasa a rendir la TIR de la columna.";
+export const HEATMAP_SUBTITLE = "Cuánto cambia el precio, en %, si el bono pasa a rendir la tasa de la columna.";
 
-/** Bonares y Globales contra niveles de TIR: todos los escenarios de "Tasa objetivo" a la vez. */
+/** Mapa de calor de sensibilidad de precio contra niveles objetivo de tasa para cualquier familia. */
 export function YieldHeatmap({
   rows,
+  family = "SOBERANOS",
+  fixedMetric,
   valuations,
   usdPriceBasis,
   yieldLabel,
@@ -97,47 +107,68 @@ export function YieldHeatmap({
   onSelectLevel,
 }: {
   rows: FamilyCurveRow[];
-  /** Todas las del catálogo: con ellas se nombra el soberano que quedó afuera por no tener un precio confiable. */
-  valuations: BondValuation[];
-  usdPriceBasis: UsdPriceBasis;
+  family?: HeatmapFamilyKey;
+  fixedMetric?: FixedYieldMetric;
+  /** Todas las del catálogo: con ellas se nombra el bono que quedó afuera por no tener un precio confiable. */
+  valuations?: BondValuation[];
+  usdPriceBasis?: UsdPriceBasis;
   yieldLabel: string;
-  /** TIR objetivo del simulador, si está en uso. */
+  /** Tasa objetivo del simulador, si está en uso. */
   selectedLevelPct?: number | null;
   onSelectBond: (ticker: string) => void;
   /** Lleva una columna al simulador. Donde no hay simulador, las columnas no se tocan. */
   onSelectLevel?: (levelPct: number) => void;
 }) {
-  const [stepPct, setStepPct] = useState<HeatmapStepPct>(1);
-  const [anchor, setAnchor] = useState<{ basis: UsdPriceBasis; centerPct: number | null }>({
-    basis: usdPriceBasis,
+  const config = heatmapConfigFor(family, fixedMetric);
+  const [stepPct, setStepPct] = useState<number>(config.defaultStep);
+  const activeStep = config.steps.includes(stepPct) ? stepPct : config.defaultStep;
+
+  const anchorKey = `${family}:${usdPriceBasis ?? ""}:${fixedMetric ?? ""}`;
+  const [anchor, setAnchor] = useState<{ key: string; centerPct: number | null }>({
+    key: anchorKey,
     centerPct: null,
   });
-  // Al pasar de MEP a CCL las TIR cambian de nivel: el centro se busca de nuevo.
-  const centerPct = heatmapCenterPct(rows, anchor.basis === usdPriceBasis ? anchor.centerPct : null);
-  if (centerPct !== anchor.centerPct || usdPriceBasis !== anchor.basis) {
-    setAnchor({ basis: usdPriceBasis, centerPct });
+  // Al cambiar de familia, MEP/CCL o métrica (TEM/TNA/TEA), el centro se busca de nuevo.
+  const centerPct = heatmapCenterPct(
+    rows,
+    anchor.key === anchorKey ? anchor.centerPct : null,
+    config.centerPrecision
+  );
+  if (centerPct !== anchor.centerPct || anchorKey !== anchor.key) {
+    setAnchor({ key: anchorKey, centerPct });
   }
 
-  const levels = useMemo(() => (centerPct === null ? [] : heatmapLevels(centerPct, stepPct)), [centerPct, stepPct]);
-  const heatmap = useMemo(() => buildYieldHeatmap(rows, "SOBERANOS", levels), [rows, levels]);
+  const levels = useMemo(
+    () => (centerPct === null ? [] : heatmapLevels(centerPct, activeStep, config.minLevelPct)),
+    [centerPct, activeStep, config.minLevelPct]
+  );
+  const heatmap = useMemo(
+    () => buildYieldHeatmap(rows, family, levels, fixedMetric),
+    [rows, family, levels, fixedMetric]
+  );
 
   const missingTickers = useMemo(() => {
+    if (family === "CORPORATES" || !valuations) return [];
     const shown = new Set(rows.map((r) => r.ticker));
     return valuations
-      .filter((v) => matchesCurveFamily(v, "SOBERANOS") && !shown.has(v.bond.ticker))
+      .filter((v) => matchesCurveFamily(v, family) && !shown.has(v.bond.ticker))
       .map((v) => v.bond.ticker);
-  }, [rows, valuations]);
+  }, [family, rows, valuations]);
 
-  // En el celular no entran todas las columnas: arranca en el medio, donde están las TIR de hoy.
+  // En el celular no entran todas las columnas: arranca en el medio, donde están las tasas de hoy.
   const scrollRef = useRef<HTMLDivElement>(null);
   const hasLevels = levels.length > 0;
   useEffect(() => {
     const el = scrollRef.current;
     if (hasLevels && el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-  }, [hasLevels]);
+  }, [hasLevels, anchorKey]);
 
   if (!hasLevels) {
-    return <p className="py-6 text-center text-xs text-[var(--ink-secondary)]">Todavía no hay precios de soberanos para armar el mapa.</p>;
+    return (
+      <p className="py-6 text-center text-xs text-[var(--ink-secondary)]">
+        Todavía no hay precios confiables para armar el mapa.
+      </p>
+    );
   }
 
   return (
@@ -145,7 +176,7 @@ export function YieldHeatmap({
       <div ref={scrollRef} className="overflow-x-auto">
         <table className="w-full border-collapse">
           <caption className="sr-only">
-            Cambio de precio, en %, de cada bono soberano si pasa a rendir la TIR de cada columna
+            Cambio de precio, en %, de cada bono si pasa a rendir la {yieldLabel} de cada columna
           </caption>
           <thead>
             <tr>
@@ -153,18 +184,18 @@ export function YieldHeatmap({
                 Bono
               </th>
               <th scope="col" className={`${HEAD} hidden pr-2 text-right @2xl:table-cell`}>
-                US$
+                {config.currencyLabel}
               </th>
               <th scope="col" className={`${HEAD} hidden pr-2 text-right @lg:table-cell`}>
-                TIR hoy
+                {yieldLabel}
               </th>
               {levels.map((level) => {
                 const isSelected = selectedLevelPct !== null && Math.abs(selectedLevelPct - level) < 0.01;
                 const look = `block w-full rounded-[3px] py-1 text-center font-mono text-[0.6875rem] font-semibold tabular-nums @2xl:text-[0.6875rem] ${
-                  isSelected ? "accent-solid" : "bg-[var(--surface-subtle)] text-[var(--ink-primary)]"
+                  isSelected ? SEGMENT_ON : "bg-[var(--surface-subtle)] text-[var(--ink-primary)]"
                 }`;
                 return (
-                  <th key={level} scope="col" className="min-w-[2.375rem] px-px pb-1.5">
+                  <th key={level} scope="col" className="min-w-[2.5rem] px-px pb-1.5">
                     {onSelectLevel ? (
                       <button
                         type="button"
@@ -183,22 +214,44 @@ export function YieldHeatmap({
               })}
             </tr>
           </thead>
-          {GROUPS.map((group, g) => {
-            const items = heatmap.filter((h) => h.row.group === group.law);
-            if (items.length === 0) return null;
-            return (
-              <tbody key={group.law}>
-                <tr>
-                  <th scope="rowgroup" colSpan={levels.length + 3} className={`pb-1 text-left ${g > 0 ? "pt-2" : ""}`}>
-                    <span className="sticky left-0 text-[0.6875rem] font-semibold text-[var(--ink-secondary)]">{group.label}</span>
-                  </th>
-                </tr>
-                {items.map((item) => (
-                  <HeatmapRow key={item.row.ticker} item={item} onSelectBond={onSelectBond} onSelectLevel={onSelectLevel} />
-                ))}
-              </tbody>
-            );
-          })}
+          {family === "SOBERANOS" ? (
+            SOVEREIGN_GROUPS.map((group, g) => {
+              const items = heatmap.filter((h) => h.row.group === group.law);
+              if (items.length === 0) return null;
+              return (
+                <tbody key={group.law}>
+                  <tr>
+                    <th scope="rowgroup" colSpan={levels.length + 3} className={`pb-1 text-left ${g > 0 ? "pt-2" : ""}`}>
+                      <span className="sticky left-0 text-[0.6875rem] font-semibold text-[var(--ink-secondary)]">
+                        {group.label}
+                      </span>
+                    </th>
+                  </tr>
+                  {items.map((item) => (
+                    <HeatmapRow
+                      key={item.row.ticker}
+                      item={item}
+                      fullColorPct={config.fullColorPct}
+                      onSelectBond={onSelectBond}
+                      onSelectLevel={onSelectLevel}
+                    />
+                  ))}
+                </tbody>
+              );
+            })
+          ) : (
+            <tbody>
+              {heatmap.map((item) => (
+                <HeatmapRow
+                  key={item.row.ticker}
+                  item={item}
+                  fullColorPct={config.fullColorPct}
+                  onSelectBond={onSelectBond}
+                  onSelectLevel={onSelectLevel}
+                />
+              ))}
+            </tbody>
+          )}
         </table>
       </div>
 
@@ -208,6 +261,7 @@ export function YieldHeatmap({
             <span className="h-3 w-5 shrink-0 rounded-[3px] ring-1 ring-inset ring-[var(--ink-primary)]" />
             Columna más cercana a la {yieldLabel} de hoy
           </span>
+          {config.caveat && <span className="text-[var(--ink-muted)]">{config.caveat}</span>}
           {missingTickers.length > 0 && <span>Sin precio confiable: {missingTickers.join(", ")}</span>}
         </div>
         <div className="flex items-center gap-2">
@@ -215,19 +269,21 @@ export function YieldHeatmap({
           <div
             className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5"
             role="group"
-            aria-label="Puntos de TIR entre columnas"
+            aria-label="Puntos porcentuales entre columnas"
           >
-            {HEATMAP_STEPS_PCT.map((step) => (
+            {config.steps.map((step) => (
               <button
                 key={step}
                 type="button"
-                aria-pressed={stepPct === step}
+                aria-pressed={activeStep === step}
                 onClick={() => setStepPct(step)}
                 className={`cursor-pointer rounded-md px-2 py-1 font-mono font-semibold transition-colors ${
-                  stepPct === step ? "accent-solid" : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  activeStep === step
+                    ? SEGMENT_ON
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                 }`}
               >
-                {formatNumberAR(step, Number.isInteger(step) ? 0 : 1)}
+                {formatNumberAR(step, Number.isInteger(step) ? 0 : Math.abs(Math.round(step * 10) - step * 10) < 1e-6 ? 1 : 2)}
               </button>
             ))}
           </div>
