@@ -29,8 +29,12 @@ describe("enlaces de Acciones", () => {
     expect(sectionOfSymbol("SPY")).toBe("cedears");
   });
 
-  it("en el buscador se abre un papel de cualquiera de las dos listas sin salir", () => {
-    for (const symbol of ["GGAL", "AAPL"]) expect(read(`view=equity&sec=buscador&papel=${symbol}`)).toEqual({ section: "buscador", symbol });
+  it("en el buscador y en estrategias se abre un papel de cualquiera de las dos listas sin salir", () => {
+    for (const sec of ["buscador", "estrategias"] as const) {
+      for (const symbol of ["GGAL", "AAPL"]) {
+        expect(read(`view=equity&sec=${sec}&papel=${symbol}`)).toEqual({ section: sec, symbol });
+      }
+    }
   });
 
   it("ignora lo que no existe", () => {

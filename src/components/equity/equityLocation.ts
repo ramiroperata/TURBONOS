@@ -9,6 +9,7 @@ export const EQUITY_SECTIONS = [
   { id: "panel", label: "Panel", desc: "Panel líder y general: precio, retornos, operado y dólar implícito" },
   { id: "cedears", label: "CEDEARs", desc: "Acciones y ETFs de afuera que se operan en pesos" },
   { id: "buscador", label: "Buscador", desc: "Filtrar acciones y CEDEARs por múltiplos, rentabilidad, caja, tamaño o liquidez" },
+  { id: "estrategias", label: "Estrategias", desc: "Arbitraje de especies y paridad, pares estadísticos cointegrados y modelo macro EMBI" },
   { id: "fundamentales", label: "Fundamentales", desc: "Múltiplos, rentabilidad y deuda de las empresas argentinas, una al lado de la otra" },
   { id: "dolar", label: "Dólar implícito", desc: "El CCL que sale de comparar cada acción con su ADR" },
   { id: "insiders", label: "Insiders", desc: "Compras y ventas de directores y ejecutivos de empresas argentinas" },
@@ -27,7 +28,7 @@ const PARAM = { section: "sec", symbol: "papel" } as const;
 const STOCK_ONLY: readonly EquitySection[] = ["fundamentales", "dolar"];
 
 /** Mezcla las dos listas: cualquier ficha se abre encima. */
-const ANY_LIST: readonly EquitySection[] = ["buscador"];
+const ANY_LIST: readonly EquitySection[] = ["buscador", "estrategias"];
 
 const isStock = (symbol: string) => stockListing(symbol) !== null || assetInfo("stock", symbol) !== null;
 const isCedear = (symbol: string) => assetInfo("cedear", symbol) !== null;
