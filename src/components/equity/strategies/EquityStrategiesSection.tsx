@@ -284,6 +284,7 @@ export function EquityStrategiesSection({
             cedearRows={cedearRows}
             fx={fx}
             session={session}
+            caucionTnaPct={caucionTnaPct}
             onOpen={onOpen}
           />
         ) : subTab === "pares" ? (

@@ -8,14 +8,16 @@ import {
 } from "@/engine/equity/strategiesArbitrage";
 import { STOCKS_WITH_ADR } from "@/lib/equity/catalog";
 import { cedearRatio, newYorkSymbol } from "@/lib/equity/cedears";
+import { useEquitySettlementSpreads } from "@/lib/equity/useCompany";
 import type { EquityMarket } from "@/lib/equity/useEquityMarket";
 import { formatCompactVolume, formatNumberAR, formatPct } from "@/lib/format";
 import type { EquityRow } from "@/types/equity";
 import { OPTION_ON, SEGMENT_ON } from "../../segmented";
 import { CARD, Stat, StatStrip, TableSkeleton, ThinTag, type EquitySession } from "../equityParts";
+import { SettlementSpreadsPanel } from "./SettlementSpreadsPanel";
 
-type ArbView = "species" | "parity";
-const FEE_PRESETS = [0, 25, 50, 80] as const;
+type ArbView = "species" | "parity" | "plazos";
+const FEE_PRESETS = [0, 10, 25, 50, 80] as const;
 
 const fxText = (v: number | null) => (v === null ? "—" : `$${formatNumberAR(v, 1)}`);
 
@@ -33,6 +35,7 @@ export function ArbitrageTab({
   cedearRows,
   fx,
   session,
+  caucionTnaPct = null,
   onOpen,
 }: {
   stocks: EquityMarket;
@@ -41,12 +44,14 @@ export function ArbitrageTab({
   cedearRows: readonly EquityRow[];
   fx: { mep: number | null; ccl: number | null };
   session: EquitySession;
+  caucionTnaPct?: number | null;
   onOpen: (symbol: string) => void;
 }) {
   const [view, setView] = useState<ArbView>("species");
   const [feeBps, setFeeBps] = useState<number>(50);
   const [onlyLiquid, setOnlyLiquid] = useState(true);
   const [parityFilter, setParityFilter] = useState<"all" | "stocks" | "cedears">("all");
+  const settlementFeed = useEquitySettlementSpreads(view === "plazos");
 
   const sessionState = session.isOpen ? "OPEN" : "CLOSED";
 
@@ -147,55 +152,25 @@ export function ArbitrageTab({
     return rows.slice(0, 60);
   }, [dashboard.parityRows, onlyLiquid, parityFilter]);
 
-  if (isLoading) {
+  if (isLoading && view !== "plazos") {
     return <TableSkeleton label="Calculando paridades y arbitraje de especies" />;
   }
 
   return (
     <div className="space-y-3.5">
-      <StatStrip label="Referencias de bonos y mejores rutas ejecutables">
-        <Stat label="MEP bonos" value={fxText(dashboard.bondMep)} />
-        <Stat label="CCL bonos" value={fxText(dashboard.bondCcl)} />
-        <Stat
-          label="Canje bonos (C↔D)"
-          value={dashboard.bondCanjePct === null ? "—" : formatPct(dashboard.bondCanjePct, 2, true)}
-          hint="CCL / MEP − 1"
-        />
-        <Stat
-          label="Mejor compra MEP (CEDEAR)"
-          value={
-            dashboard.bestBuyMep && dashboard.bestBuyMep.netBuyMep !== null
-              ? `${dashboard.bestBuyMep.symbol} · ${fxText(dashboard.bestBuyMep.netBuyMep)}`
-              : "—"
-          }
-          hint={
-            dashboard.bestBuyMep?.buyMepEdgePct != null
-              ? `${formatPct(dashboard.bestBuyMep.buyMepEdgePct, 2, true)} vs bonos neto`
-              : "Sin puntas activas en ARS y D"
-          }
-        />
-        <Stat
-          label="Mejor canje MEP→Cable"
-          value={
-            dashboard.bestCanjeMepToCcl && dashboard.bestCanjeMepToCcl.canjeMepToCclPct !== null
-              ? `${dashboard.bestCanjeMepToCcl.symbol} · ${formatPct(dashboard.bestCanjeMepToCcl.canjeMepToCclPct, 2, true)}`
-              : "—"
-          }
-          hint={
-            dashboard.bestCanjeMepToCcl?.canjeMepToCclEdgePp != null
-              ? `${formatNumberAR(dashboard.bestCanjeMepToCcl.canjeMepToCclEdgePp, 2)} pp vs bonos`
-              : "Sin especie D y C con puntas"
-          }
-        />
-      </StatStrip>
-
       {/* Controles */}
       <div className={`${CARD} flex flex-wrap items-center justify-between gap-3 p-3`}>
-        <div className="inline-flex rounded-lg bg-[var(--surface-subtle)] p-0.5" role="group" aria-label="Tipo de arbitraje">
+        <div className="inline-flex flex-wrap rounded-lg bg-[var(--surface-subtle)] p-0.5" role="group" aria-label="Tipo de arbitraje">
           {(
             [
               { id: "species", label: `Especies ARS/D/C y Canje (${visibleSpecies.length})` },
               { id: "parity", label: `Paridad Local vs NY (${visibleParity.length})` },
+              {
+                id: "plazos",
+                label: settlementFeed.data
+                  ? `Plazos CI vs 24h (${settlementFeed.data.pairs.length})`
+                  : "Plazos CI vs 24h",
+              },
             ] as const
           ).map((opt) => (
             <button
@@ -267,8 +242,58 @@ export function ArbitrageTab({
         </div>
       </div>
 
+      {view !== "plazos" && (
+        <StatStrip label="Referencias de bonos y mejores rutas ejecutables">
+          <Stat label="MEP bonos" value={fxText(dashboard.bondMep)} />
+          <Stat label="CCL bonos" value={fxText(dashboard.bondCcl)} />
+          <Stat
+            label="Canje bonos (C↔D)"
+            value={dashboard.bondCanjePct === null ? "—" : formatPct(dashboard.bondCanjePct, 2, true)}
+            hint="CCL / MEP − 1"
+          />
+          <Stat
+            label="Mejor compra MEP (CEDEAR)"
+            value={
+              dashboard.bestBuyMep && dashboard.bestBuyMep.netBuyMep !== null
+                ? `${dashboard.bestBuyMep.symbol} · ${fxText(dashboard.bestBuyMep.netBuyMep)}`
+                : "—"
+            }
+            hint={
+              dashboard.bestBuyMep?.buyMepEdgePct != null
+                ? `${formatPct(dashboard.bestBuyMep.buyMepEdgePct, 2, true)} vs bonos neto`
+                : "Sin puntas activas en ARS y D"
+            }
+          />
+          <Stat
+            label="Mejor canje MEP→Cable"
+            value={
+              dashboard.bestCanjeMepToCcl && dashboard.bestCanjeMepToCcl.canjeMepToCclPct !== null
+                ? `${dashboard.bestCanjeMepToCcl.symbol} · ${formatPct(dashboard.bestCanjeMepToCcl.canjeMepToCclPct, 2, true)}`
+                : "—"
+            }
+            hint={
+              dashboard.bestCanjeMepToCcl?.canjeMepToCclEdgePp != null
+                ? `${formatNumberAR(dashboard.bestCanjeMepToCcl.canjeMepToCclEdgePp, 2)} pp vs bonos`
+                : "Sin especie D y C con puntas"
+            }
+          />
+        </StatStrip>
+      )}
+
       {/* Tabla principal */}
-      {view === "species" ? (
+      {view === "plazos" ? (
+        <SettlementSpreadsPanel
+          feed={settlementFeed.data}
+          isLoading={settlementFeed.status === "loading"}
+          stockRows={stockRows}
+          cedearRows={cedearRows}
+          session={session}
+          caucionTnaPct={caucionTnaPct}
+          feeBps={feeBps}
+          onlyLiquid={onlyLiquid}
+          onOpen={onOpen}
+        />
+      ) : view === "species" ? (
         <section className={`${CARD} overflow-hidden`}>
           <div className="border-b border-[var(--border-hairline)] px-4 py-3">
             <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
