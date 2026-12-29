@@ -63,6 +63,10 @@ export const useCompanyInsiders = (list: EquityList, symbol: string) =>
 export const useInsiders = (enabled = true) =>
   useJson<InsidersApiResponse>(enabled ? "/api/insiders-ar" : null, 30 * MINUTE_MS);
 
+/** Cadena en vivo de opciones BYMA (`/api/equity/options`), solo cuando la solapa Opciones está abierta. */
+export const useEquityOptions = (enabled = true) =>
+  useJson<import("./optionsFeed").EquityOptionsResponse>(enabled ? "/api/equity/options" : null, 30_000);
+
 /** Precio ajustado y dividendos en dólares de un papel de Nueva York. null: no se pide. */
 export const useUsHistory = (symbol: string | null) =>
   useJson<ResearchHistoryResponse>(symbol ? `/api/research/history?ids=yahoo:${encodeURIComponent(symbol)}` : null, 60 * MINUTE_MS);

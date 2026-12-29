@@ -46,6 +46,8 @@ export interface EquityViewProps {
   todayISO: string;
   /** Las ONs con los precios de la app, para mostrar en cada ficha las de esa empresa. */
   bonds: CompanyBonds;
+  /** TNA de caución en vivo para comparar tasa de lanzamiento cubierto y paridad en Opciones. */
+  caucionTnaPct?: number | null;
   /** La ficha de una ON o de un emisor se abre encima de la del papel. */
   /** Para esconder la tira de secciones cuando el menú lateral ya las muestra. */
   tabsClassName?: string;
@@ -67,7 +69,7 @@ function useEquitySession(todayISO: string): EquitySession {
 }
 
 /** Acciones: el panel, los CEDEARs, el buscador, las estrategias, los fundamentales, el dólar implícito y los insiders, con una sola ficha por papel. */
-export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx, isFxPending, bondCcl, todayISO, bonds, tabsClassName }: EquityViewProps) {
+export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx, isFxPending, bondCcl, todayISO, bonds, caucionTnaPct = null, tabsClassName }: EquityViewProps) {
   const session = useEquitySession(todayISO);
   const rawCurrency = useSyncExternalStore(subscribeStorage, readRawEquityCurrency, getServerNull);
   const currency = parseEquityCurrency(rawCurrency);
@@ -159,6 +161,7 @@ export function EquityView({ section, onChangeSection, symbol, onOpenSymbol, fx,
               fx={fx}
               session={session}
               bonds={bonds}
+              caucionTnaPct={caucionTnaPct}
               onOpen={onOpenSymbol}
             />
           ) : section === "buscador" ? (
