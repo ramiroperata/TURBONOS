@@ -156,6 +156,7 @@ import type { MacroPortfolio } from "./macro/BondImpactTopic";
 import { DESK_SECTION, topicOf, type MacroTopicId } from "./macro/sections";
 import { SHOCK_PARAM } from "./macro/shockLocation";
 import { clearCalendarParams } from "./calendar/calendarUrl";
+import { clearXrayParams } from "@/lib/research/xrayUrl";
 import {
   EQUITY_SECTIONS,
   clearEquityParams,
@@ -418,6 +419,7 @@ export function TurbonosApp({
         clearDeskParams(url.searchParams);
         clearCalendarParams(url.searchParams);
         clearEquityParams(url.searchParams);
+        clearXrayParams(url.searchParams);
         if (view === "EQUITY") writeEquityPlace(url.searchParams, nextEquity);
         if (view === "MONITOR") {
           const nextFamily = family ?? activeTab;

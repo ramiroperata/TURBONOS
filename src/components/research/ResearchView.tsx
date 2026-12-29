@@ -7,6 +7,7 @@ import { runBacktest } from "@/engine/research/backtest";
 import { DEFAULT_STRATEGY_CONFIG } from "@/engine/research/strategies";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
 import { exportResearchXlsx } from "@/lib/research/exportResearch";
+import { parseXrayParams } from "@/lib/research/xrayUrl";
 import { moveTab } from "@/lib/tabKeys";
 import {
   assetsOf,
@@ -34,12 +35,14 @@ import { ResearchBacktestTab } from "./ResearchBacktestTab";
 import { DEFAULT_OPTIMIZER, ResearchOptimizerTab, type OptimizerSettings } from "./ResearchOptimizerTab";
 import { ResearchRiskTab } from "./ResearchRiskTab";
 import { ResearchStrategyTab } from "./ResearchStrategyTab";
+import { ResearchXrayTab } from "./ResearchXrayTab";
 import { BUTTON, Notices, pct, SLOT_COLOR, type PortfolioRun, type ResearchTabProps } from "./shared";
 import { usePortfolioBridge, type BridgeMarket } from "./usePortfolioBridge";
 import { useResearchHistory } from "./useResearchHistory";
 
-type Tab = "backtest" | "estrategias" | "optimizacion" | "riesgo";
+type Tab = "radiografia" | "backtest" | "estrategias" | "optimizacion" | "riesgo";
 const TABS: ReadonlyArray<{ key: Tab; label: string }> = [
+  { key: "radiografia", label: "Radiografía" },
   { key: "backtest", label: "Backtest" },
   { key: "estrategias", label: "Estrategias" },
   { key: "optimizacion", label: "Optimización" },
@@ -187,10 +190,27 @@ const held = (portfolio: LabPortfolio) => portfolio.weights.filter((w) => w.pct 
 
 const listProblem = (ids: readonly string[]) => `Falta la historia de ${ids.map(labelOf).join(", ")}. Sin ella la cartera no se simula.`;
 
+function readInitialXray() {
+  if (typeof window === "undefined") return null;
+  try {
+    return parseXrayParams(new URLSearchParams(window.location.search));
+  } catch {
+    return null;
+  }
+}
+
 /** Laboratorio cuantitativo: compara, optimiza y mide el riesgo de carteras en dólares. Solo lee la Cartera. */
 export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket; onOpenPortfolio: () => void }) {
-  const [lab, setLab] = useState(session.lab);
-  const [tab, setTab] = useState(session.tab);
+  const [lab, setLab] = useState<LabState>(() => {
+    const parsed = readInitialXray();
+    if (!parsed || (!parsed.portfolio && Object.keys(parsed.settingsPatch).length === 0)) return session.lab;
+    return {
+      ...session.lab,
+      ...(parsed.portfolio ? { portfolios: [parsed.portfolio], activeSlot: 0 } : {}),
+      settings: { ...session.lab.settings, ...parsed.settingsPatch },
+    };
+  });
+  const [tab, setTab] = useState<Tab>(() => (readInitialXray()?.openXray ? "radiografia" : session.tab));
   const [method, setMethod] = useState(session.method);
   const [optimizer, setOptimizer] = useState(session.optimizer);
   const [strategy, setStrategy] = useState(session.strategy);
@@ -421,7 +441,29 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
       </div>
 
       <div id="inv-panel" role="tabpanel" aria-labelledby={`inv-tab-${tab}`}>
-        {tab === "backtest" ? (
+        {tab === "radiografia" ? (
+          <ResearchXrayTab
+            {...tabProps}
+            method={method}
+            settings={lab.settings}
+            canImportPortfolio={!(bridge.isEmpty && !bridge.isLoading) && bringSlot !== null}
+            onImportPortfolio={() => void bringPortfolio()}
+            onLoadPreset={(name, weights) => {
+              setNotes([]);
+              setLab((prev) => {
+                const current = prev.portfolios.find((p) => p.slot === prev.activeSlot);
+                const next: LabPortfolio = {
+                  slot: prev.activeSlot,
+                  name,
+                  weights: toHundred(weights),
+                  rebalance: current?.rebalance ?? "quarterly",
+                  origin: "manual",
+                };
+                return { ...prev, portfolios: putPortfolio(prev.portfolios, next) };
+              });
+            }}
+          />
+        ) : tab === "backtest" ? (
           <ResearchBacktestTab {...tabProps} />
         ) : tab === "estrategias" ? (
           <ResearchStrategyTab
