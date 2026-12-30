@@ -83,6 +83,8 @@ export const CREDIT_ISSUERS: readonly CreditIssuer[] = [
     historyFrom: "2019-01-01",
   },
   { name: "Pan American Energy", sector: "Energía", cuit: "30695542476", fiscalYearEndMonth: 12, inflationAdjusted: false },
+  // Moneda constante (NIC 29) en el balance consolidado al 30/9/2026. La ON de 2034 la emitió junto con Luz de Tres Picos.
+  { name: "PCR", sector: "Energía", cuit: "30563598111", fiscalYearEndMonth: 12, inflationAdjusted: true },
   { name: "Pecom Servicios Energía", sector: "Energía", cuit: "30654424698", fiscalYearEndMonth: 12, inflationAdjusted: true },
   { name: "Pluspetrol", sector: "Energía", cuit: "30678224010", fiscalYearEndMonth: 12, inflationAdjusted: false },
   { name: "Profertil", sector: "Petroquímica", cuit: "30691576511", fiscalYearEndMonth: 12, inflationAdjusted: false },

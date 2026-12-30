@@ -34,6 +34,8 @@ const SNAPSHOT: Record<string, number> = {
   PN38D: 109.25, PN35D: 104.6, NPCDD: 96.25, PFC3D: 97.15, CP40D: 101,
   // Altas de la revisión semanal, con el último del 23/12/2026.
   VMC1D: 99.45, MGCVD: 100.7, OLC7D: 101.75, MCC3D: 98.59, OTS7D: 98,
+  // Cierres del 30/12/2026.
+  TLCXD: 105, LQC1D: 95.01, CS53D: 101.5, AERDD: 104.95, PLC3D: 105.9,
 };
 
 const quote = (ticker: string, last: number): MarketQuote => ({ ticker, bid: null, ask: null, last, mid: null });
@@ -97,8 +99,8 @@ describe("ONs del catálogo en dcfEngine y cartera", () => {
       usdYieldConvention: "tea",
       valuationDateISO: TODAY,
     });
-    // CS44O no cotiza en el feed y PNDCO está en su último pago (test aparte).
-    const scheduled = corporateBondsWithSchedule(corporates).filter((b) => !["CS44O", "PNDCO"].includes(b.ticker));
+    // PNDCO está en su último pago (test aparte).
+    const scheduled = corporateBondsWithSchedule(corporates).filter((b) => b.ticker !== "PNDCO");
     expect(scheduled.map((b) => b.tickerMEP).sort()).toEqual(Object.keys(SNAPSHOT).sort());
     for (const bond of scheduled) {
       const val = valuate(bond, SNAPSHOT[bond.tickerMEP ?? ""]);
@@ -219,18 +221,18 @@ describe("ONs vencidas, rescatadas y fecha de registro", () => {
     expect(corporates.filter((c) => isCorporateMatured(c, TODAY)).map((c) => c.ticker)).toEqual([]);
     expect(corporates.filter((c) => !c.cashflows).map((c) => c.ticker)).toEqual([]);
     expect(retired.map((r) => r.ticker).sort()).toEqual([
-      "CS38O", "DNC3O", "GNCXO", "LOC3O", "MGC9O", "TLC1O", "YMCHO", "YMCQO",
+      "CS38O", "CS44O", "DNC3O", "GNCXO", "LOC3O", "MGC9O", "TLC1O", "YMCHO", "YMCQO",
     ]);
   });
 
-  it("una ON sale sola de la tabla el día de su último pago (CS44O: 17/01/2027 es domingo)", () => {
-    const listed = (date: string) => rowsAt(date).some((r) => r.item.ticker === "CS44O");
-    expect(listed("2027-01-17")).toBe(true);
-    expect(listed("2027-01-18")).toBe(false);
-    expect(listRetiredCorporates(corporates, retired, "2027-01-18")[0]).toMatchObject({
-      ticker: "CS44O",
+  it("una ON sale sola de la tabla el día de su último pago (PLC3O: 30/04/2028 es domingo y el lunes, feriado)", () => {
+    const listed = (date: string) => rowsAt(date).some((r) => r.item.ticker === "PLC3O");
+    expect(listed("2028-05-01")).toBe(true);
+    expect(listed("2028-05-02")).toBe(false);
+    expect(listRetiredCorporates(corporates, retired, "2028-05-02")[0]).toMatchObject({
+      ticker: "PLC3O",
       status: "MATURED",
-      endedOn: "2027-01-17",
+      endedOn: "2028-04-30",
     });
     expect(listRetiredCorporates(corporates, retired, TODAY)).toHaveLength(retired.length);
   });
@@ -264,8 +266,8 @@ describe("ONs vencidas, rescatadas y fecha de registro", () => {
     expect(resolveRecordDateLag(byTicker("YM34O"))).toEqual({ kind: "calendar", days: 1, isDefault: false });
     const unverified = corporates.filter((c) => resolveRecordDateLag(c).isDefault).map((c) => c.ticker);
     expect(unverified.sort()).toEqual([
-      "CP40O", "DNC7O", "DNCBO", "MGCTO", "MGCVO", "NPCDO", "OLC7O", "PFC3O", "PLC1O", "PLC2O", "PLC6O", "PN35O",
-      "TLCWO", "TTC9O", "TTCBO", "TTCEO", "VMC1O", "YFCJO", "YM38O", "YM42O", "YM43O",
+      "CP40O", "CS53O", "DNC7O", "DNCBO", "MGCTO", "MGCVO", "NPCDO", "OLC7O", "PFC3O", "PLC1O", "PLC2O", "PLC3O", "PLC6O",
+      "PN35O", "TLCWO", "TLCXO", "TTC9O", "TTCBO", "TTCEO", "VMC1O", "YFCJO", "YM38O", "YM42O", "YM43O",
     ]);
     // Edenor: el documento da dos plazos y no se elige uno.
     expect(corporates.filter((c) => c.recordDateSource?.conflict).map((c) => c.ticker).sort()).toEqual(["DNC7O", "DNCBO"]);

@@ -3,5 +3,13 @@
     "description": "Bonos y ONs que ya terminaron de pagar y salieron del catálogo, con todos sus flujos. Cartera los necesita para saber cuánto cobró quien los tuvo. No se borran ni se les sacan flujos."
   },
   "bonds": [],
-  "corporate": []
+  "corporate": [
+    { "ticker": "CS44O", "tickerMEP": "CS44D", "tickerCCL": "CS44C", "issuer": "Cresud", "sector": "Agro", "law": "ARG", "couponTnaPct": 6.0, "maturityDate": "2026-07-17", "paymentsPerYear": 2, "residualPct": 100, "isin": "AR0941280056", "issueDate": "2024-01-17", "dayCount": "ACT/365", "recordDateLagBdays": 1, "recordDateSource": {"label":"suplemento de prospecto de Cresud","url":"https://aif2.cnv.gov.ar/presentations/publicview/481b28e2-da91-42f4-bda9-f20524b80a2d"}, "scheduleSource": "suplemento de prospecto y aviso de rescate de Cresud del 8/7/2026: vencía el 17/1/2027 y se rescató entera el 17/7/2026", "cashflows": [
+        {"date":"2024-07-17","interest":2.991781,"amortization":0,"amount":2.991781,"residualBefore":100},
+        {"date":"2025-01-17","interest":3.024658,"amortization":0,"amount":3.024658,"residualBefore":100},
+        {"date":"2025-07-17","interest":2.975342,"amortization":0,"amount":2.975342,"residualBefore":100},
+        {"date":"2026-01-17","interest":3.024658,"amortization":0,"amount":3.024658,"residualBefore":100},
+        {"date":"2026-07-17","interest":2.975342,"amortization":100,"amount":103.975342,"residualBefore":100,"label":"Rescate total al 101%: 100 de capital, 1 de prima e intereses"}
+    ] }
+  ]
 }
