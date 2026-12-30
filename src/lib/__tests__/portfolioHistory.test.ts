@@ -11,7 +11,7 @@ import {
   parseFeedKey,
   type RawClose,
 } from "@/lib/portfolio/historyPayload";
-import type { PayingBond } from "@/lib/pastBondFlows";
+import { bondFlowsSince, flowAmount, type PayingBond } from "@/lib/pastBondFlows";
 import { bondOfSpecies, loadHistoryBundle, storedBondCloses } from "@/lib/portfolio/priceHistory";
 import type { BondCatalogItem, CorporateBondItem, DailyMarketSnapshot } from "@/types/turbonos";
 
@@ -19,6 +19,20 @@ const catalog = (bondsCatalogData as unknown as { bonds: BondCatalogItem[] }).bo
 const bond = (ticker: string) => catalog.find((b) => b.ticker === ticker)!;
 const day = (date: string, close: number, open?: number, volume = 100): RawClose => ({ date, close, volume, ...(open ? { open } : {}) });
 const closesOf = (points: RawClose[]) => points.map((p) => p.close);
+
+describe("pagos de una ON", () => {
+  it("con primer cupón largo no inventa un pago entre la emisión y ese cupón", () => {
+    // PLC3O: emitida el 30/4/2025, paga por primera vez a los nueve meses.
+    expect(bondFlowsSince(bondOfSpecies("PLC3O")!.bond, "2025-01-01")[0].date).toBe("2026-01-30");
+  });
+
+  it("CS44O, rescatada al 101% el 17/7/2026: lo cobrado incluye la prima", () => {
+    const flows = bondFlowsSince(bondOfSpecies("CS44D")!.bond, "2024-01-01");
+    expect(flows.map((f) => f.date)).toEqual(["2024-07-17", "2025-01-17", "2025-07-17", "2026-01-17", "2026-07-17"]);
+    // 2,975342474% de intereses según el aviso de rescate.
+    expect(flowAmount(flows[4])).toBeCloseTo(103.975342, 5);
+  });
+});
 
 describe("cleanCloses", () => {
   it("el 3/8/2023, con la fuente mal cargada, saca también un salto chico", () => {

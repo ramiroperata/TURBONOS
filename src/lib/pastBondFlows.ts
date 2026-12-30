@@ -58,6 +58,8 @@ function pastFlows(bond: PayingBond, fromISO: string): DatedFlow[] {
   const ratePct = isCorporate(bond) ? bond.couponTnaPct : bond.couponTNA !== undefined ? bond.couponTNA * 100 : null;
   const stepUpSince = STEP_UP_SINCE[bond.ticker];
   if (!first || (flows.length === 1 && ratePct === null)) return [];
+  // Primer cupón largo o corto, cargado desde la emisión: antes no hubo ningún pago.
+  if (first.accrualStart !== undefined && first.accrualStart === bond.issueDate) return [];
   const period = isCorporate(bond) ? 12 / Math.max(1, bond.paymentsPerYear) : flows.length > 1 ? monthsBetween(first.date, flows[1].date) : 6;
   if (!Number.isInteger(period) || period < 1) return [];
   // El catálogo corre alguna fecha al hábil siguiente (TX28): el día contractual es el del vencimiento.
