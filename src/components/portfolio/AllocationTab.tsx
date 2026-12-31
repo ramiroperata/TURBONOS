@@ -97,6 +97,7 @@ function BarRow({
   isOpen,
   onToggle,
   onSelectBond,
+  onSelectEquity,
 }: {
   bar: AllocationBar;
   /** Peso de la barra más larga. */
@@ -105,6 +106,7 @@ function BarRow({
   isOpen: boolean;
   onToggle: () => void;
   onSelectBond: (ticker: string) => void;
+  onSelectEquity?: (paper: { list: "stocks" | "cedears"; symbol: string }) => void;
 }) {
   return (
     <li className="py-1">
@@ -147,6 +149,14 @@ function BarRow({
                     <button
                       type="button"
                       onClick={() => onSelectBond(h.symbol)}
+                      className="cursor-pointer text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4"
+                    >
+                      {memberLabel(h)}
+                    </button>
+                  ) : (h.holdingClass === "stock" || h.holdingClass === "cedear") && onSelectEquity ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectEquity({ list: h.holdingClass === "cedear" ? "cedears" : "stocks", symbol: h.symbol })}
                       className="cursor-pointer text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4"
                     >
                       {memberLabel(h)}
@@ -275,12 +285,21 @@ export function AllocationTab({
   history,
   catalog,
   onSelectBond,
+  onSelectEquity,
+  displayCurrency,
+  onDisplayCurrency,
   moneyMarketFunds,
+  selectedCut,
+  onSelectCut,
 }: PortfolioTabProps & {
   /** Fondos que rescatan en el día: van con el efectivo en el corte por moneda. */
   moneyMarketFunds?: ReadonlySet<string>;
+  selectedCut?: AllocationCut;
+  onSelectCut?: (cut: AllocationCut) => void;
 }) {
-  const [cut, setCut] = useState<AllocationCut>("clase");
+  const [localCut, setLocalCut] = useState<AllocationCut>("clase");
+  const cut = selectedCut ?? localCut;
+  const setCut = onSelectCut ?? setLocalCut;
   const [openLabel, setOpenLabel] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
 
@@ -336,6 +355,7 @@ export function AllocationTab({
                 isOpen={openLabel === bar.label}
                 onToggle={() => setOpenLabel((label) => (label === bar.label ? null : bar.label))}
                 onSelectBond={onSelectBond}
+                onSelectEquity={onSelectEquity}
               />
             ))}
           </ul>
@@ -382,6 +402,9 @@ export function AllocationTab({
         history={history}
         book={book}
         onSelectBond={onSelectBond}
+        onSelectEquity={onSelectEquity}
+        displayCurrency={displayCurrency ? (displayCurrency === "USD" ? "MEP" : "ARS") : undefined}
+        onDisplayCurrency={onDisplayCurrency ? (c) => onDisplayCurrency(c === "MEP" ? "USD" : "ARS") : undefined}
       />
       <TargetsCard
         key={cut}

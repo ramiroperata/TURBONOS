@@ -33,6 +33,7 @@ export function OperationsTab({
   caucionId,
   onEventKind,
   focusEvent,
+  focusTrade,
   onImport,
   onOpenSettings,
 }: {
@@ -51,17 +52,25 @@ export function OperationsTab({
   onEventKind: (kind: EventKind) => void;
   /** Se llegó desde el aviso de caja negativa: se abre en el depósito. */
   focusEvent: boolean;
+  /** Se llegó desde "Cargar operación": enfoca el formulario de compra/venta. */
+  focusTrade?: boolean;
   onImport: () => void;
   onOpenSettings?: () => void;
 }) {
   const { state } = usePortfolio();
   const { ledger } = book;
+  const tradeRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!focusEvent) return;
     formRef.current?.scrollIntoView({ block: "center" });
     formRef.current?.querySelector<HTMLElement>("#pf-ev-amount")?.focus();
   }, [focusEvent]);
+  useEffect(() => {
+    if (!focusTrade) return;
+    tradeRef.current?.scrollIntoView({ block: "center" });
+    tradeRef.current?.querySelector<HTMLElement>("#pf-ticker, #pf-symbol")?.focus();
+  }, [focusTrade]);
   const isMixed = state.accountId === null && state.accounts.length > 1;
 
   return (
@@ -72,16 +81,18 @@ export function OperationsTab({
           elegila arriba.
         </p>
       )}
-      <TradeForm
-        catalog={catalog}
-        valuations={valuations}
-        quotes={quotes}
-        assetQuotes={assetQuotes}
-        universe={universe}
-        liveFx={liveFx}
-        sessionISO={sessionISO}
-        todayISO={todayISO}
-      />
+      <div ref={tradeRef}>
+        <TradeForm
+          catalog={catalog}
+          valuations={valuations}
+          quotes={quotes}
+          assetQuotes={assetQuotes}
+          universe={universe}
+          liveFx={liveFx}
+          sessionISO={sessionISO}
+          todayISO={todayISO}
+        />
+      </div>
       <div ref={formRef}>
         <EventForm key={caucionId ?? ""} v2={v2} catalog={catalog} liveFx={liveFx} sessionISO={sessionISO} todayISO={todayISO} kind={eventKind} onKind={onEventKind} initialCaucionId={caucionId} />
       </div>

@@ -143,7 +143,11 @@ export function EventLog({ v2, feesUsd }: { v2: PortfolioV2Reading; feesUsd: num
         </div>
       )}
       {shown.length > 0 ? (
-        <DataTable caption="Libro de operaciones" columns={columns} rows={shown.slice(0, visible)} rowKey={(r) => r.ev.id} />
+        <div tabIndex={0} role="region" aria-label="Libro de operaciones" className="overflow-x-auto">
+          <div className="min-w-[34rem]">
+            <DataTable caption="Libro de operaciones" columns={columns} rows={shown.slice(0, visible)} rowKey={(r) => r.ev.id} />
+          </div>
+        </div>
       ) : (
         <p className="text-[0.8125rem] text-[var(--ink-secondary)]">{rows.length === 0 ? "Cargá una operación arriba o importá los movimientos de tu broker." : "No hay registros de este tipo."}</p>
       )}

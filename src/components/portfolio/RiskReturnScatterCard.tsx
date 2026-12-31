@@ -41,6 +41,7 @@ export function RiskReturnScatterCard({
   isLoading,
   emptyText,
   onSelectBond,
+  onSelectEquity,
 }: {
   data: RiskScatterData | null;
   currencyText: string;
@@ -48,6 +49,7 @@ export function RiskReturnScatterCard({
   isLoading: boolean;
   emptyText: string;
   onSelectBond: (ticker: string) => void;
+  onSelectEquity?: (paper: { list: "stocks" | "cedears"; symbol: string }) => void;
 }) {
   const [quadrant, setQuadrant] = useState<RiskQuadrant>("all");
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
@@ -368,7 +370,7 @@ export function RiskReturnScatterCard({
               <span>Ret. {formatPct(selectedPoint.annReturnPct, 1, true)}</span>
               <span>Vol. {formatPct(selectedPoint.volPct, 1)}</span>
               {selectedPoint.volSharePct !== null && <span>Aporte {formatPct(selectedPoint.volSharePct, 1)}</span>}
-              {selectedPoint.isBond && (
+              {selectedPoint.isBond ? (
                 <button
                   type="button"
                   onClick={() => onSelectBond(selectedPoint.symbol)}
@@ -376,6 +378,17 @@ export function RiskReturnScatterCard({
                 >
                   Ver ficha
                 </button>
+              ) : (
+                selectedPoint.equityList &&
+                onSelectEquity && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectEquity({ list: selectedPoint.equityList!, symbol: selectedPoint.symbol })}
+                    className="cursor-pointer font-sans font-medium text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4"
+                  >
+                    Ver ficha
+                  </button>
+                )
               )}
             </span>
           </>

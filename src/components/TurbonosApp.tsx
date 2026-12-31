@@ -372,6 +372,7 @@ export function TurbonosApp({
   const [macroPlace, setMacroPlace] = useState<MacroPlace | null>(null);
   /** Pantalla de mesa: al cerrar un tema se vuelve a ella y no al monitoreo general. */
   const [isMacroDesk, setIsMacroDesk] = useState(false);
+  const [bringToResearchNonce, setBringToResearchNonce] = useState(0);
   const [isAlertsOpen, setIsAlertsOpen] = useState(false);
   const [alertPrefill, setAlertPrefill] = useState<{ ticker: string | null; nonce: number }>({
     ticker: null,
@@ -2039,13 +2040,22 @@ export function TurbonosApp({
               ustCurve={ust}
               onOpenSettings={() => setIsSettingsOpen(true)}
               onSelectBond={detail.openBond}
+              onSelectEquity={openPaperOfIssuer}
+              onOpenResearch={() => {
+                setBringToResearchNonce((n) => n + 1);
+                navigateTo("RESEARCH");
+              }}
               onOpenImpact={() => {
                 navigateTo("MACRO");
                 openMacroTopic("bonos", "macro-mi-cartera");
               }}
             />
           ) : workspaceView === "RESEARCH" ? (
-            <ResearchView market={researchMarket} onOpenPortfolio={() => navigateTo("PORTFOLIO")} />
+            <ResearchView
+              market={researchMarket}
+              onOpenPortfolio={() => navigateTo("PORTFOLIO")}
+              autoBringNonce={bringToResearchNonce}
+            />
           ) : workspaceView === "MACRO" ? (
             <MacroView
               todayISO={todayISO}

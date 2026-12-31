@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { FileUp, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { FileUp, FlaskConical, Plus } from "lucide-react";
+import type { AllocationCut } from "@/engine/portfolio/allocation";
 import { BENCHMARK_PRESETS } from "@/engine/portfolio/returnPanel";
 import { evaluatePortfolioHealth } from "@/engine/portfolio/health";
 import { healthInput, valuePortfolio } from "@/engine/portfolio/portfolioState";
@@ -13,8 +14,11 @@ import { useMepHistory } from "@/lib/portfolio/useMepHistory";
 import type { PortfolioStorageErrorKind } from "@/lib/portfolio/repository";
 import { clearStorageWriteError, getLastStorageWriteError, subscribeStorage } from "@/lib/storage";
 import { moveTab } from "@/lib/tabKeys";
+import { goToPlace } from "@/lib/viewLocation";
 import { isPositionOf } from "@/engine/portfolio/book";
-import type { AssetPosition, Benchmark, BookHolding, FeedKey } from "@/types/portfolio";
+import type { EquityList } from "@/types/equity";
+import type { AssetPosition, Benchmark, BookHolding, Ccy, FeedKey } from "@/types/portfolio";
+import type { BaseCurrency } from "@/types/portfolioV2";
 import type {
   BondCatalogItem,
   BondValuation,
@@ -30,18 +34,18 @@ import { PortfolioCashflowPanel } from "./PortfolioCashflowPanel";
 import { AllocationTab } from "./portfolio/AllocationTab";
 import { AssetForm, CostEditor } from "./portfolio/AssetForm";
 import type { PortfolioTab, PortfolioTabProps, PortfolioV2Reading } from "./portfolio/context";
-import { HoldingsTab } from "./portfolio/HoldingsTab";
+import { HoldingsTab, type HoldingsUiState } from "./portfolio/HoldingsTab";
 import { ImportDialog } from "./portfolio/ImportDialog";
 import { MigrationBanner } from "./portfolio/MigrationBanner";
 import { NoticeStack, type PortfolioNotice } from "./portfolio/NoticeStack";
 import { listNames } from "./portfolio/ui";
 import { OperationsTab } from "./portfolio/OperationsTab";
 import { OverviewTab } from "./portfolio/OverviewTab";
-import { PerformanceTab } from "./portfolio/PerformanceTab";
+import { PerformanceTab, type PerformanceUiState } from "./portfolio/PerformanceTab";
 import { PortfolioHeader } from "./portfolio/PortfolioHeader";
 import { usePortfolio } from "./portfolio/PortfolioProvider";
 import { ReportButton } from "./portfolio/ReportButton";
-import { RiskTab } from "./portfolio/RiskTab";
+import { RiskTab, type RiskUiState } from "./portfolio/RiskTab";
 import { usePortfolioBook } from "./portfolio/usePortfolioBook";
 
 interface PortfolioViewProps {
@@ -63,6 +67,8 @@ interface PortfolioViewProps {
   ustCurve: UstCurve;
   onOpenSettings?: () => void;
   onSelectBond: (ticker: string) => void;
+  onSelectEquity?: (paper: { list: EquityList; symbol: string }) => void;
+  onOpenResearch?: () => void;
   /** En Macro: cuánto mueve cada dato a los bonos y a esta cartera. */
   onOpenImpact: () => void;
 }
@@ -85,6 +91,17 @@ const TABS: ReadonlyArray<{ key: PortfolioTab; label: string }> = [
   { key: "cobros", label: "Cobros" },
   { key: "operaciones", label: "Operaciones" },
 ];
+const TAB_KEYS = new Set<string>(TABS.map((t) => t.key));
+
+function readPortfolioTabFromUrl(): PortfolioTab | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = new URLSearchParams(window.location.search).get("tab")?.toLowerCase();
+    return raw && TAB_KEYS.has(raw) ? (raw as PortfolioTab) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Cartera: junta lo guardado en el navegador con los precios y la historia, arma un solo libro y se
@@ -105,16 +122,30 @@ export function PortfolioView({
   ustCurve,
   onOpenSettings,
   onSelectBond,
+  onSelectEquity,
+  onOpenResearch,
   onOpenImpact,
 }: PortfolioViewProps) {
-  const [activeTab, setActiveTab] = useState<PortfolioTab>("resumen");
+  const [activeTab, setActiveTab] = useState<PortfolioTab>(() => readPortfolioTabFromUrl() ?? "resumen");
   const [importOpen, setImportOpen] = useState(false);
   const [assetForm, setAssetForm] = useState<{ initial?: AssetPosition } | null>(null);
   const [costOf, setCostOf] = useState<BookHolding | null>(null);
 
   const [eventKind, setEventKind] = useState<EventKind>("DEPOSIT");
   const [isDepositing, setIsDepositing] = useState(false);
+  const [focusTrade, setFocusTrade] = useState(false);
   const [maturing, setMaturing] = useState<string | undefined>();
+  const [displayCurrencyOverride, setDisplayCurrencyOverride] = useState<{ id: string | null; value: Ccy } | null>(null);
+  const [holdingsUi, setHoldingsUi] = useState<HoldingsUiState>({
+    filter: "todas",
+    query: "",
+    sort: { key: "valor", descending: true },
+  });
+  const [allocationCut, setAllocationCut] = useState<AllocationCut>("clase");
+  const [perfUi, setPerfUi] = useState<Omit<PerformanceUiState, "chosenBase">>({ view: "actual", period: "MAX" });
+  const [perfBaseOverride, setPerfBaseOverride] = useState<{ id: string | null; value: BaseCurrency | null } | null>(null);
+  const [riskUi, setRiskUi] = useState<Omit<RiskUiState, "currency">>({ window: "1a", section: "riesgo" });
+  const [riskCurrencyOverride, setRiskCurrencyOverride] = useState<{ id: string | null; value: RiskUiState["currency"] } | null>(null);
   const { store, state, events: storedEvents } = usePortfolio();
   const rawBenchmarks = useSyncExternalStore(subscribeStorage, readRawBenchmarks, getServerNull);
   const savedBenchmarks = useMemo(() => parseBenchmarks(rawBenchmarks), [rawBenchmarks]);
@@ -176,21 +207,50 @@ export function PortfolioView({
     [cclAt, valuationDateISO, liveFx.ccl]
   );
 
+  const pushTab = useCallback((tab: PortfolioTab) => {
+    setActiveTab(tab);
+    try {
+      const url = new URL(window.location.href);
+      if (tab === "resumen") url.searchParams.delete("tab");
+      else url.searchParams.set("tab", tab);
+      goToPlace(url);
+    } catch {
+      // Ignorar errores de history API.
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setActiveTab(readPortfolioTabFromUrl() ?? "resumen");
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
   const openTab = (tab: PortfolioTab) => {
     setIsDepositing(false);
+    setFocusTrade(false);
     setMaturing(undefined);
-    setActiveTab(tab);
+    pushTab(tab);
+  };
+  const openTrade = () => {
+    setIsDepositing(false);
+    setMaturing(undefined);
+    setFocusTrade(true);
+    pushTab("operaciones");
   };
   const openDeposit = () => {
     setEventKind("DEPOSIT");
+    setFocusTrade(false);
     setIsDepositing(true);
-    setActiveTab("operaciones");
+    pushTab("operaciones");
   };
   const openMaturity = (eventId: string) => {
     setEventKind("CAUCION_MATURE");
     setMaturing(eventId);
+    setFocusTrade(false);
     setIsDepositing(true);
-    setActiveTab("operaciones");
+    pushTab("operaciones");
   };
   const openImport = () => setImportOpen(true);
   const removeHolding = (h: BookHolding) => {
@@ -207,6 +267,40 @@ export function PortfolioView({
     }));
   };
 
+  const defaultDisplayCurrency: Ccy =
+    v2.baseCurrency === "ARS" || v2.baseCurrency === "REAL_CER" || v2.baseCurrency === "REAL_IPC" ? "ARS" : "USD";
+  const displayCurrency: Ccy =
+    displayCurrencyOverride?.id === state.activeId ? displayCurrencyOverride.value : defaultDisplayCurrency;
+  const setDisplayCurrency = (value: Ccy) => setDisplayCurrencyOverride({ id: state.activeId, value });
+
+  const perfState: PerformanceUiState = {
+    ...perfUi,
+    chosenBase: perfBaseOverride?.id === state.activeId ? perfBaseOverride.value : null,
+  };
+  const updatePerfState = (patch: Partial<PerformanceUiState>) => {
+    if ("chosenBase" in patch) setPerfBaseOverride({ id: state.activeId, value: patch.chosenBase ?? null });
+    if ("view" in patch || "period" in patch) {
+      setPerfUi((prev) => ({
+        view: patch.view ?? prev.view,
+        period: patch.period ?? prev.period,
+      }));
+    }
+  };
+
+  const riskState: RiskUiState = {
+    ...riskUi,
+    currency: riskCurrencyOverride?.id === state.activeId ? riskCurrencyOverride.value : null,
+  };
+  const updateRiskState = (patch: Partial<RiskUiState>) => {
+    if ("currency" in patch) setRiskCurrencyOverride({ id: state.activeId, value: patch.currency ?? null });
+    if ("window" in patch || "section" in patch) {
+      setRiskUi((prev) => ({
+        window: patch.window ?? prev.window,
+        section: patch.section ?? prev.section,
+      }));
+    }
+  };
+
   const tabProps: PortfolioTabProps = {
     book,
     v2,
@@ -218,6 +312,9 @@ export function PortfolioView({
     globalScenario,
     rofexData,
     onSelectBond,
+    onSelectEquity,
+    displayCurrency,
+    onDisplayCurrency: setDisplayCurrency,
     onOpenTab: openTab,
   };
   const benchmarkProps = {
@@ -417,6 +514,18 @@ export function PortfolioView({
               <Plus aria-hidden className="h-4 w-4" />
               Agregar
             </button>
+            {book.holdings.length > 0 && onOpenResearch && (
+              <button
+                id="pf-investigar"
+                type="button"
+                onClick={onOpenResearch}
+                title="Llevar esta cartera a Investigación para backtest, optimización y riesgo"
+                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 text-[0.8125rem] font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
+              >
+                <FlaskConical aria-hidden className="h-4 w-4" />
+                Investigar
+              </button>
+            )}
             {book.holdings.length > 0 && (
               <ReportButton
                 book={book}
@@ -480,6 +589,7 @@ export function PortfolioView({
             moneyMarketFunds={moneyMarketFunds}
             onDeposit={openDeposit}
             onImport={openImport}
+            onAddTrade={openTrade}
             onAddAsset={() => setAssetForm({})}
           />
         )}
@@ -491,6 +601,8 @@ export function PortfolioView({
             onMature={openMaturity}
             onImport={openImport}
             onAddAsset={() => setAssetForm({})}
+            uiState={holdingsUi}
+            onUiState={(patch) => setHoldingsUi((prev) => ({ ...prev, ...patch }))}
           />
         )}
         {activeTab === "rendimiento" && (
@@ -500,10 +612,27 @@ export function PortfolioView({
             ustCurve={ustCurve}
             onDeposit={openDeposit}
             onSaveBenchmarks={(custom) => saveBenchmarks({ ...parseBenchmarks(readRawBenchmarks()), custom })}
+            uiState={perfState}
+            onUiState={updatePerfState}
           />
         )}
-        {activeTab === "composicion" && <AllocationTab {...tabProps} moneyMarketFunds={moneyMarketFunds} />}
-        {activeTab === "riesgo" && <RiskTab {...tabProps} {...benchmarkProps} onOpenImpact={onOpenImpact} />}
+        {activeTab === "composicion" && (
+          <AllocationTab
+            {...tabProps}
+            moneyMarketFunds={moneyMarketFunds}
+            selectedCut={allocationCut}
+            onSelectCut={setAllocationCut}
+          />
+        )}
+        {activeTab === "riesgo" && (
+          <RiskTab
+            {...tabProps}
+            {...benchmarkProps}
+            onOpenImpact={onOpenImpact}
+            uiState={riskState}
+            onUiState={updateRiskState}
+          />
+        )}
         {activeTab === "cobros" && (
           <PortfolioCashflowPanel
             trades={trades}
@@ -530,6 +659,7 @@ export function PortfolioView({
             caucionId={maturing}
             onEventKind={setEventKind}
             focusEvent={isDepositing}
+            focusTrade={focusTrade}
             onImport={openImport}
             onOpenSettings={onOpenSettings}
           />
@@ -554,6 +684,7 @@ export function PortfolioView({
         universe={market.universe}
         initial={assetForm?.initial}
         liveMep={liveFx.mep}
+        onGoToTrade={openTrade}
       />
       {costOf && (
         <CostEditor holding={costOf} positions={positions} assets={storedAssets} liveMep={liveFx.mep} onClose={() => setCostOf(null)} />

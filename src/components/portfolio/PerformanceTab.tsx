@@ -88,6 +88,12 @@ const tickerOf = (key: string) => key.split(":")[1];
 const describeOddTrade = ({ key, date, side, ratio }: OddTrade) =>
   `la ${side === "BUY" ? "compra" : "venta"} de ${tickerOf(key)} del ${formatDateAR(date)}, a ${formatNumberAR(ratio, 2)} veces el cierre de ese día`;
 
+export interface PerformanceUiState {
+  view: View;
+  period: PeriodId;
+  chosenBase: BaseCurrency | null;
+}
+
 interface PerformanceTabProps extends PortfolioTabProps {
   /** Los de la app y los propios. */
   benchmarks: Benchmark[];
@@ -98,6 +104,8 @@ interface PerformanceTabProps extends PortfolioTabProps {
   /** Para la tasa sin riesgo en dólares. */
   ustCurve: UstCurve | null;
   onDeposit: () => void;
+  uiState?: PerformanceUiState;
+  onUiState?: (patch: Partial<PerformanceUiState>) => void;
 }
 
 export function PerformanceTab({
@@ -112,11 +120,19 @@ export function PerformanceTab({
   onSelectBenchmark,
   onSaveBenchmarks,
   onOpenTab,
+  uiState,
+  onUiState,
 }: PerformanceTabProps) {
   const hasTrades = book.moves.some((m) => m.kind === "BUY");
-  const [chosenView, setView] = useState<View>("actual");
-  const [chosenPeriod, setPeriod] = useState<PeriodId>("MAX");
-  const [chosenBase, setBase] = useState<BaseCurrency | null>(null);
+  const [localView, setLocalView] = useState<View>("actual");
+  const [localPeriod, setLocalPeriod] = useState<PeriodId>("MAX");
+  const [localBase, setLocalBase] = useState<BaseCurrency | null>(null);
+  const chosenView = uiState?.view ?? localView;
+  const setView = (next: View) => (onUiState ? onUiState({ view: next }) : setLocalView(next));
+  const chosenPeriod = uiState?.period ?? localPeriod;
+  const setPeriod = (next: PeriodId) => (onUiState ? onUiState({ period: next }) : setLocalPeriod(next));
+  const chosenBase = uiState !== undefined ? uiState.chosenBase : localBase;
+  const setBase = (next: BaseCurrency | null) => (onUiState ? onUiState({ chosenBase: next }) : setLocalBase(next));
   const base = chosenBase ?? v2.baseCurrency;
   const currency = CURRENCY_OF[base === "REAL_IPC" ? "REAL_CER" : base];
   const [isEditing, setIsEditing] = useState(false);

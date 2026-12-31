@@ -11,6 +11,7 @@ import {
   type TreemapMetric,
 } from "@/engine/portfolio/treemap";
 import { formatDateAR, formatMoney, formatPct } from "@/lib/format";
+import type { EquityList } from "@/types/equity";
 import type { PortfolioBook } from "@/types/portfolio";
 import type { HistoryState } from "./context";
 import { CardNote } from "../macro/parts";
@@ -134,6 +135,9 @@ export function PortfolioTreemapCard({
   history,
   book,
   onSelectBond,
+  onSelectEquity,
+  displayCurrency,
+  onDisplayCurrency,
 }: {
   rows: readonly TaggedHolding[];
   cut: AllocationCut;
@@ -141,9 +145,14 @@ export function PortfolioTreemapCard({
   history: HistoryState;
   book: PortfolioBook;
   onSelectBond: (ticker: string) => void;
+  onSelectEquity?: (paper: { list: EquityList; symbol: string }) => void;
+  displayCurrency?: TreemapCurrency;
+  onDisplayCurrency?: (currency: TreemapCurrency) => void;
 }) {
   const [metric, setMetric] = useState<TreemapMetric>("day");
-  const [currency, setCurrency] = useState<TreemapCurrency>("ARS");
+  const [localCurrency, setLocalCurrency] = useState<TreemapCurrency>("ARS");
+  const currency = displayCurrency ?? localCurrency;
+  const setCurrency = onDisplayCurrency ?? setLocalCurrency;
   const [focusedGroup, setFocusedGroup] = useState<string | null>(null);
   const [hoveredLeaf, setHoveredLeaf] = useState<TreemapLeaf | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -383,7 +392,7 @@ export function PortfolioTreemapCard({
                   ? `s/d (${activeLeaf.metricMissingReason ?? "sin dato"})`
                   : formatPct(activeLeaf.metricPct, 2, true)}
               </span>
-              {activeLeaf.isBondOrOn && (
+              {activeLeaf.isBondOrOn ? (
                 <button
                   type="button"
                   onClick={() => onSelectBond(activeLeaf.symbol)}
@@ -391,6 +400,19 @@ export function PortfolioTreemapCard({
                 >
                   Ver ficha
                 </button>
+              ) : (
+                (activeLeaf.holdingClass === "stock" || activeLeaf.holdingClass === "cedear") &&
+                onSelectEquity && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelectEquity({ list: activeLeaf.holdingClass === "cedear" ? "cedears" : "stocks", symbol: activeLeaf.symbol })
+                    }
+                    className="cursor-pointer font-sans text-xs font-medium text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4"
+                  >
+                    Ver ficha
+                  </button>
+                )
               )}
             </div>
           </>

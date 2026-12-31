@@ -105,15 +105,25 @@ const isRateOnly = (b: Benchmark) => b.components.every((c) => c.ref.kind === "r
 const pct = (value: number | null, decimals = 1) => (value === null ? "sin dato" : formatPct(value, decimals));
 const number = (value: number | null, decimals = 2) => (value === null ? "—" : formatNumberAR(value, decimals));
 
+export type RiskSection = Section;
+export interface RiskUiState {
+  currency: RiskCurrency | null;
+  window: RiskWindow;
+  section: Section;
+}
+
 export interface RiskTabProps extends PortfolioTabProps {
   benchmarks: Benchmark[];
   selectedBenchmarkId: string;
   onSelectBenchmark: (id: string) => void;
   onOpenImpact: () => void;
+  uiState?: RiskUiState;
+  onUiState?: (patch: Partial<RiskUiState>) => void;
 }
 
 export function RiskTab({
   book,
+  v2,
   history,
   valuations,
   catalog,
@@ -125,11 +135,21 @@ export function RiskTab({
   selectedBenchmarkId,
   onSelectBenchmark,
   onSelectBond,
+  onSelectEquity,
   onOpenImpact,
+  uiState,
+  onUiState,
 }: RiskTabProps) {
-  const [currency, setCurrency] = useState<RiskCurrency>("ARS");
-  const [window, setWindow] = useState<RiskWindow>("1a");
-  const [section, setSection] = useState<Section>("riesgo");
+  const defaultCurrency: RiskCurrency = v2.baseCurrency === "CCL" ? "CCL" : v2.baseCurrency === "MEP" ? "MEP" : "ARS";
+  const [localCurrency, setLocalCurrency] = useState<RiskCurrency | null>(null);
+  const [localWindow, setLocalWindow] = useState<RiskWindow>("1a");
+  const [localSection, setLocalSection] = useState<Section>("riesgo");
+  const currency = (uiState !== undefined ? uiState.currency : localCurrency) ?? defaultCurrency;
+  const setCurrency = (next: RiskCurrency) => (onUiState ? onUiState({ currency: next }) : setLocalCurrency(next));
+  const window = uiState?.window ?? localWindow;
+  const setWindow = (next: RiskWindow) => (onUiState ? onUiState({ window: next }) : setLocalWindow(next));
+  const section = uiState?.section ?? localSection;
+  const setSection = (next: Section) => (onUiState ? onUiState({ section: next }) : setLocalSection(next));
   const { panel } = history;
   const benchmark = benchmarks.find((b) => b.id === selectedBenchmarkId) ?? benchmarks[0];
 
@@ -182,6 +202,7 @@ export function RiskTab({
             key: a.holding.key,
             symbol: a.holding.symbol,
             isBond: a.holding.holdingClass === "bond" || a.holding.holdingClass === "on",
+            equityList: a.holding.holdingClass === "stock" ? "stocks" : a.holding.holdingClass === "cedear" ? "cedears" : null,
             weightPct: c.weightPct,
             vols: volsOf(yearRaw.get(a.holding.key) ?? a.raw),
             beta: betasByKey.get(a.holding.key) ?? null,
@@ -324,7 +345,7 @@ export function RiskTab({
                 className="@5xl:col-span-7"
               >
                 {reading ? (
-                  <AssetRiskTable rows={reading.rows} reading={reading} onSelectBond={onSelectBond} />
+                  <AssetRiskTable rows={reading.rows} reading={reading} onSelectBond={onSelectBond} onSelectEquity={onSelectEquity} />
                 ) : (
                   <EmptyChart text={emptyText} />
                 )}
@@ -353,6 +374,7 @@ export function RiskTab({
               isLoading={isLoading}
               emptyText={emptyText}
               onSelectBond={onSelectBond}
+              onSelectEquity={onSelectEquity}
             />
 
             <div className="grid gap-4 @5xl:grid-cols-12">
@@ -454,6 +476,7 @@ interface AssetRiskRow {
   key: string;
   symbol: string;
   isBond: boolean;
+  equityList: "stocks" | "cedears" | null;
   weightPct: number;
   vols: Record<VolWindow, number | null>;
   beta: number | null;
@@ -467,15 +490,18 @@ function AssetRiskTable({
   rows,
   reading,
   onSelectBond,
+  onSelectEquity,
 }: {
   rows: readonly AssetRiskRow[];
   reading: { vols: Record<VolWindow, number | null>; beta: BetaReading; volPct: number | null; undiversifiedPct: number };
   onSelectBond: (ticker: string) => void;
+  onSelectEquity?: (paper: { list: "stocks" | "cedears"; symbol: string }) => void;
 }) {
   const total: AssetRiskRow = {
     key: TOTAL_KEY,
     symbol: "Cartera",
     isBond: false,
+    equityList: null,
     weightPct: 100,
     vols: reading.vols,
     beta: reading.beta.beta,
@@ -504,6 +530,14 @@ function AssetRiskTable({
             cell: (r) =>
               r.isBond ? (
                 <button type="button" onClick={() => onSelectBond(r.symbol)} className="cursor-pointer underline-offset-4 hover:underline">
+                  {r.symbol}
+                </button>
+              ) : r.equityList && onSelectEquity ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectEquity({ list: r.equityList!, symbol: r.symbol })}
+                  className="cursor-pointer underline-offset-4 hover:underline"
+                >
                   {r.symbol}
                 </button>
               ) : (
@@ -773,21 +807,25 @@ function KeyRateCard({ reading }: { reading: KeyRateReading }) {
           <div className="mb-2">
             <Segmented label="En qué se mide" options={KEY_RATE_UNITS} value={unit} onChange={setUnit} />
           </div>
-          <DataTable
-            caption="Duration por plazo de la curva y convexity"
-            rows={lines}
-            rowKey={(l) => l.key}
-            columns={[
-              { key: "plazo", header: "Plazo", align: "left", cell: (l) => l.label },
-              ...families.map(
-                (f, i): DataColumn<Line> => ({
-                  key: f.factor,
-                  header: f.isMargin ? `${f.factor}, margen` : f.factor,
-                  cell: (l) => l.cell(i),
-                })
-              ),
-            ]}
-          />
+          <div tabIndex={0} role="region" aria-label="Duration por plazo de la curva y convexity" className="overflow-x-auto">
+            <div className="min-w-[30rem]">
+              <DataTable
+                caption="Duration por plazo de la curva y convexity"
+                rows={lines}
+                rowKey={(l) => l.key}
+                columns={[
+                  { key: "plazo", header: "Plazo", align: "left", cell: (l) => l.label },
+                  ...families.map(
+                    (f, i): DataColumn<Line> => ({
+                      key: f.factor,
+                      header: f.isMargin ? `${f.factor}, margen` : f.factor,
+                      cell: (l) => l.cell(i),
+                    })
+                  ),
+                ]}
+              />
+            </div>
+          </div>
         </>
       ) : (
         <EmptyChart text="Ningún bono de la cartera tiene precio para medir su duration." />

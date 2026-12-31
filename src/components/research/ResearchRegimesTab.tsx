@@ -575,13 +575,15 @@ export function ResearchRegimesTab({ runs, active, benchmark, activeDataset }: R
                 </ResponsiveContainer>
               </ChartFrame>
             )}
-            <div className="mt-3">
-              <DataTable
-                caption="Detalle de rendimiento y riesgo de cada cartera por régimen macro"
-                columns={perfColumns}
-                rows={perfTableRows}
-                rowKey={(r) => r.key}
-              />
+            <div tabIndex={0} role="region" aria-label="Detalle de rendimiento y riesgo de cada cartera por régimen macro" className="mt-3 overflow-x-auto">
+              <div className="min-w-[42rem]">
+                <DataTable
+                  caption="Detalle de rendimiento y riesgo de cada cartera por régimen macro"
+                  columns={perfColumns}
+                  rows={perfTableRows}
+                  rowKey={(r) => r.key}
+                />
+              </div>
             </div>
             <CardNote>
               {primarySummary && primarySummary.totalMatchedMonths > 0
@@ -602,12 +604,16 @@ export function ResearchRegimesTab({ runs, active, benchmark, activeDataset }: R
         ) : assetRows.length === 0 ? (
           <EmptyChart text="No hay activos con historia común suficiente en la cartera activa." />
         ) : (
-          <DataTable
-            caption="Retorno de cada activo de la cartera activa según el régimen macro"
-            columns={assetColumns}
-            rows={assetRows}
-            rowKey={(r) => r.id}
-          />
+          <div tabIndex={0} role="region" aria-label="Retorno de cada activo de la cartera activa según el régimen macro" className="overflow-x-auto">
+            <div className="min-w-[34rem]">
+              <DataTable
+                caption="Retorno de cada activo de la cartera activa según el régimen macro"
+                columns={assetColumns}
+                rows={assetRows}
+                rowKey={(r) => r.id}
+              />
+            </div>
+          </div>
         )}
       </Card>
     </div>
