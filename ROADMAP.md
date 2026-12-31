@@ -195,7 +195,8 @@ Para lograr **máximo rigor técnico sin complejidad visual**, toda la app se or
 
 - **10.1. Laboratorio híbrido (hecha):** hasta tres carteras contra un benchmark, con rebalanceo, aportes y costos; medidas de rendimiento y riesgo, caídas, ventanas móviles y retornos por mes; frontera eficiente y cuatro carteras optimizadas con límites; aporte de cada activo al riesgo y correlaciones; y un botón que trae la Cartera sin modificarla.
 - **10.2. Encaje marginal (hecha):** solapa `Qué sumar` con alineación por pares, canastas rápidas, impacto en Sharpe, volatilidad, peor caída, CAGR, correlación contra la cartera y grupos económicos compartidos, y envío directo a Backtest u Optimización.
-- **10.3. Pendiente:** Black-Litterman, componentes principales, regímenes macro argentinos, repetición de crisis y laboratorio de pares.
+- **10.3. Regímenes macro y CML (hecha):** solapa `Regímenes` con *Investment Clock* (EE.UU. vía FRED `INDPRO`/`CPIAUCSL` + curva `10Y–2Y`, y Argentina vía INDEC `EMAE`/`IPC`) y cruce histórico de retornos mensuales contra carteras, benchmark y activos; y en `Optimización`, Línea del Mercado de Capitales (CML), mezcla sin apalancamiento con la tasa sin riesgo y explorador interactivo de pesos con sliders y VaR paramétrico 1d.
+- **10.4. Pendiente:** Black-Litterman, componentes principales, repetición de crisis y laboratorio de pares.
 
 ---
 

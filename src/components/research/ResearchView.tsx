@@ -41,8 +41,9 @@ import {
 import { SourceIssue } from "../portfolio/ui";
 import { PortfolioEditor } from "./PortfolioEditor";
 import { ResearchBacktestTab } from "./ResearchBacktestTab";
-import { DEFAULT_FIT_CANDIDATES, ResearchFitTab } from "./ResearchFitTab";
+import { ResearchFitTab, DEFAULT_FIT_CANDIDATES } from "./ResearchFitTab";
 import { DEFAULT_OPTIMIZER, ResearchOptimizerTab, type OptimizerSettings } from "./ResearchOptimizerTab";
+import { ResearchRegimesTab } from "./ResearchRegimesTab";
 import { ResearchRiskTab } from "./ResearchRiskTab";
 import { ResearchStrategyTab } from "./ResearchStrategyTab";
 import { ResearchXrayTab } from "./ResearchXrayTab";
@@ -50,11 +51,12 @@ import { BUTTON, Notices, pct, SLOT_COLOR, type PortfolioRun, type ResearchTabPr
 import { usePortfolioBridge, type BridgeMarket } from "./usePortfolioBridge";
 import { useResearchHistory } from "./useResearchHistory";
 
-type Tab = "radiografia" | "backtest" | "encaje" | "estrategias" | "optimizacion" | "riesgo";
+type Tab = "radiografia" | "backtest" | "encaje" | "regimenes" | "estrategias" | "optimizacion" | "riesgo";
 const TABS: ReadonlyArray<{ key: Tab; label: string }> = [
   { key: "radiografia", label: "Radiografía" },
   { key: "backtest", label: "Backtest" },
   { key: "encaje", label: "Qué sumar" },
+  { key: "regimenes", label: "Regímenes" },
   { key: "estrategias", label: "Estrategias" },
   { key: "optimizacion", label: "Optimización" },
   { key: "riesgo", label: "Riesgo" },
@@ -535,6 +537,8 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
               setTab("optimizacion");
             }}
           />
+        ) : tab === "regimenes" ? (
+          <ResearchRegimesTab {...tabProps} />
         ) : tab === "estrategias" ? (
           <ResearchStrategyTab
             {...tabProps}

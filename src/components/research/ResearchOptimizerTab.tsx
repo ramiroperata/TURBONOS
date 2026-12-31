@@ -3,6 +3,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { FlaskConical } from "lucide-react";
 import { CartesianGrid, LabelList, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
+import { buildCapitalMarketLine, cmlMixPoint, evaluateManualPortfolio, type CmlResult } from "@/engine/research/cml";
 import { optimizePortfolios } from "@/engine/research/optimizer";
 import { buildLinearAxis } from "@/lib/axisTicks";
 import { formatNumberAR } from "@/lib/format";
@@ -16,9 +17,9 @@ import type {
   OptimizedPortfolio,
   OptimizedPortfolioKind,
 } from "@/types/research";
-import { HowItWorks } from "../macro/TrendBlock";
+import { HowItWorks } from "../macro/parts";
 import { NumericInput } from "../NumericInput";
-import { Card, ChartFrame, DataTable, EmptyChart, GRID_PROPS, Legend, Segmented, TableToggle, TooltipBox, Y_AXIS_PROPS, type DataColumn } from "../portfolio/ui";
+import { Card, ChartFrame, DataTable, EmptyChart, Figures, GRID_PROPS, Legend, Segmented, TableToggle, TooltipBox, Y_AXIS_PROPS, type DataColumn, type Figure } from "../portfolio/ui";
 import { COVARIANCE_OPTIONS } from "./ResearchRiskTab";
 import { BUTTON, Field, Notices, num, NUMBER_FIELD, orNoData, pct, type ResearchTabProps } from "./shared";
 
@@ -73,7 +74,22 @@ interface Dot {
 
 const toPx = (v: number, [lo, hi]: [number, number], size: number) => ((v - lo) / (hi - lo)) * size;
 
-function RiskReturnChart({ result, current }: { result: OptimizationResult; current: { dot: Dot; color: string } | null }) {
+const CML_COLOR = "var(--data-series-2)";
+const SIM_COLOR = "var(--brand-accent)";
+
+function RiskReturnChart({
+  result,
+  current,
+  cml,
+  simulationDot,
+  mixDot,
+}: {
+  result: OptimizationResult;
+  current: { dot: Dot; color: string } | null;
+  cml: CmlResult | null;
+  simulationDot: Dot | null;
+  mixDot: Dot | null;
+}) {
   const [size, setSize] = useState({ width: 640, height: 340 });
   const optimal = KINDS.flatMap(({ kind, short, name }): Dot[] => {
     const p = result.portfolios[kind];
@@ -83,8 +99,28 @@ function RiskReturnChart({ result, current }: { result: OptimizationResult; curr
     (id, i): Dot => ({ key: id, label: labelOf(id), x: (result.covariance?.volatilities[i] ?? 0) * 100, y: result.expectedReturns[i].value * 100 })
   );
   const frontier = result.frontier.map((p, i): Dot => ({ key: `f${i}`, label: "", x: p.volatility * 100, y: p.expectedReturn * 100, detail: "Frontera eficiente" }));
+  const cmlLine = cml
+    ? cml.points.map((p, i): Dot => ({
+        key: `cml${i}`,
+        label: "",
+        x: p.volatility * 100,
+        y: p.expectedReturn * 100,
+        detail: "Línea del Mercado de Capitales (CML)",
+      }))
+    : [];
+  const rfDot: Dot | null = cml
+    ? { key: "rf", label: "Sin\u00a0riesgo", x: 0, y: cml.riskFreeAnnual * 100, detail: "Tasa sin riesgo" }
+    : null;
+
   // Las carteras eligen lugar primero: si una etiqueta no entra, que sea la de un activo.
-  const labelled = [...optimal, ...(current ? [current.dot] : []), ...assets];
+  const labelled = [
+    ...optimal,
+    ...(current ? [current.dot] : []),
+    ...(simulationDot ? [simulationDot] : []),
+    ...(mixDot ? [mixDot] : []),
+    ...(rfDot ? [rfDot] : []),
+    ...assets,
+  ];
   const all = [...labelled, ...frontier];
   const spread = (values: number[]) => (Math.max(...values) - Math.min(...values) || 1) * 0.08;
   const xs = all.map((d) => d.x);
@@ -112,7 +148,7 @@ function RiskReturnChart({ result, current }: { result: OptimizationResult; curr
     ));
 
   return (
-    <ChartFrame label="Riesgo contra retorno esperado de cada activo, cada cartera y la frontera eficiente" className="min-h-80">
+    <ChartFrame label="Riesgo contra retorno esperado de cada activo, cada cartera, la frontera eficiente y la línea del mercado de capitales" className="min-h-80">
       <ResponsiveContainer width="100%" height="100%" onResize={(width, height) => setSize({ width, height })}>
         <ScatterChart margin={{ top: 12, right: 18, bottom: 16, left: 8 }}>
           <CartesianGrid {...GRID_PROPS} />
@@ -152,13 +188,36 @@ function RiskReturnChart({ result, current }: { result: OptimizationResult; curr
               );
             }}
           />
+          {cmlLine.length === 2 && (
+            <Scatter
+              data={cmlLine}
+              line={{ stroke: CML_COLOR, strokeWidth: 1.75, strokeDasharray: "5 4" }}
+              shape={() => <g />}
+              isAnimationActive={false}
+            />
+          )}
           <Scatter data={frontier} line={{ stroke: "var(--data-series-1)", strokeWidth: 2 }} shape={() => <g />} isAnimationActive={false} />
           <Scatter data={assets} fill={ASSET_COLOR} stroke="var(--surface-panel)" strokeWidth={2} isAnimationActive={false}>
             {labelsAt(assets, "var(--ink-secondary)")}
           </Scatter>
+          {rfDot && (
+            <Scatter data={[rfDot]} fill={CML_COLOR} stroke="var(--surface-panel)" strokeWidth={2} isAnimationActive={false}>
+              {labelsAt([rfDot], "var(--ink-secondary)")}
+            </Scatter>
+          )}
           {current && (
             <Scatter data={[current.dot]} fill={current.color} stroke="var(--surface-panel)" strokeWidth={2} shape="square" isAnimationActive={false}>
               {labelsAt([current.dot], "var(--ink-primary)")}
+            </Scatter>
+          )}
+          {mixDot && (
+            <Scatter data={[mixDot]} fill={CML_COLOR} stroke="var(--surface-panel)" strokeWidth={2} shape="triangle" isAnimationActive={false}>
+              {labelsAt([mixDot], "var(--ink-primary)")}
+            </Scatter>
+          )}
+          {simulationDot && (
+            <Scatter data={[simulationDot]} fill={SIM_COLOR} stroke="var(--surface-panel)" strokeWidth={2} shape="circle" isAnimationActive={false}>
+              {labelsAt([simulationDot], "var(--ink-primary)")}
             </Scatter>
           )}
           <Scatter data={optimal} fill={OPTIMAL_COLOR} stroke="var(--surface-panel)" strokeWidth={2} shape="diamond" isAnimationActive={false}>
@@ -270,6 +329,8 @@ export function ResearchOptimizerTab({
   onWalkForward: (kind: OptimizedPortfolioKind) => void;
 }) {
   const [asTable, setAsTable] = useState(false);
+  const [draft, setDraft] = useState<{ key: string; raw: Record<string, number> } | null>(null);
+  const [cmlMixState, setCmlMixState] = useState<{ key: string; riskyPct: number } | null>(null);
   // Optimizar tarda una décima de segundo: que no trabe lo que se escribe.
   const input = useDeferredValue(settings);
   const result = useMemo(() => {
@@ -311,23 +372,131 @@ export function ResearchOptimizerTab({
   }
 
   const { assetIds, covariance, expectedReturns } = result;
+  const assetKey = assetIds.join(",");
   const present = GROUPS.filter((g) => assetIds.some((id) => groupOf(id) === g.id));
   const ungrouped = assetIds.filter((id) => groupOf(id) === null);
   const total = totalPct(active.portfolio.weights);
-  const share = assetIds.map((id) => (active.portfolio.weights.find((w) => w.id === id)?.pct ?? 0) / total);
-  const current =
+  const share = assetIds.map((id) => (active.portfolio.weights.find((w) => w.id === id)?.pct ?? 0) / (total > 0 ? total : 1));
+  const baseRaw = Object.fromEntries(assetIds.map((id, i) => [id, total > 0 ? share[i] * 100 : 100 / assetIds.length]));
+  const hasDraft = draft !== null && draft.key === assetKey;
+  const effectiveRawMap = hasDraft ? draft.raw : baseRaw;
+  const effectiveRaw = assetIds.map((id) => effectiveRawMap[id] ?? 0);
+  const cmlRiskyPct = cmlMixState !== null && cmlMixState.key === assetKey ? cmlMixState.riskyPct : 100;
+
+  const currentMetrics =
     covariance && total > 0 && expectedReturns.length > 0
+      ? evaluateManualPortfolio({
+          assetIds,
+          rawWeights: share,
+          expectedReturns,
+          covariance,
+          riskFreeAnnual: riskFree?.annualRate ?? null,
+        })
+      : null;
+  const current = currentMetrics
+    ? {
+        color: active.color,
+        dot: {
+          key: "actual",
+          label: "Tu\u00a0cartera",
+          detail: active.portfolio.name,
+          x: currentMetrics.volatility * 100,
+          y: currentMetrics.expectedReturn * 100,
+        },
+      }
+    : null;
+
+  const manualMetrics =
+    covariance && expectedReturns.length > 0
+      ? evaluateManualPortfolio({
+          assetIds,
+          rawWeights: effectiveRaw,
+          expectedReturns,
+          covariance,
+          riskFreeAnnual: riskFree?.annualRate ?? null,
+        })
+      : null;
+
+  const hasManualDiff =
+    hasDraft &&
+    manualMetrics !== null &&
+    currentMetrics !== null &&
+    manualMetrics.normalizedWeights.some((w, i) => Math.abs(w - currentMetrics.normalizedWeights[i]) > 0.002);
+
+  const naturalMaxVol = Math.max(
+    ...(covariance?.volatilities ?? [0.2]),
+    ...result.frontier.map((p) => p.volatility),
+    currentMetrics?.volatility ?? 0,
+    manualMetrics?.volatility ?? 0
+  );
+  const cml = result.feasible
+    ? buildCapitalMarketLine({
+        maxSharpe: result.portfolios.max_sharpe,
+        riskFreeAnnual: riskFree?.annualRate ?? null,
+        maxVolatility: naturalMaxVol * 1.05,
+      })
+    : null;
+  const cmlMix = cml ? cmlMixPoint(cml, cmlRiskyPct / 100) : null;
+
+  const simulationDot: Dot | null =
+    hasManualDiff && manualMetrics
       ? {
-          color: active.color,
-          dot: {
-            key: "actual",
-            label: "Tu\u00a0cartera",
-            detail: active.portfolio.name,
-            x: Math.sqrt(share.reduce((s, w, i) => s + w * share.reduce((r, v, j) => r + v * covariance.matrix[i][j], 0), 0)) * 100,
-            y: share.reduce((s, w, i) => s + w * expectedReturns[i].value, 0) * 100,
-          },
+          key: "sim",
+          label: "Simulación",
+          detail: "Simulación manual (sliders)",
+          x: manualMetrics.volatility * 100,
+          y: manualMetrics.expectedReturn * 100,
         }
       : null;
+
+  const mixDot: Dot | null =
+    cmlMix && cmlRiskyPct < 100
+      ? {
+          key: "cml-mix",
+          label: `CML\u00a0${Math.round(cmlRiskyPct)}%`,
+          detail: `${Math.round(cmlRiskyPct)}% Máx. Sharpe + ${Math.round(100 - cmlRiskyPct)}% sin riesgo`,
+          x: cmlMix.volatility * 100,
+          y: cmlMix.expectedReturn * 100,
+        }
+      : null;
+
+  const loadWeights = (weights: readonly number[]) => {
+    setDraft({
+      key: assetKey,
+      raw: Object.fromEntries(assetIds.map((id, i) => [id, Number(((weights[i] ?? 0) * 100).toFixed(1))])),
+    });
+  };
+
+  const simFigures: Figure[] = manualMetrics
+    ? [
+        {
+          label: "Retorno esperado",
+          value: pct(manualMetrics.expectedReturn),
+          hint:
+            hasManualDiff && currentMetrics
+              ? `vs. tu cartera: ${pct(manualMetrics.expectedReturn - currentMetrics.expectedReturn, 1, true)}`
+              : "igual a tu cartera",
+        },
+        {
+          label: "Volatilidad anual",
+          value: pct(manualMetrics.volatility),
+          hint:
+            hasManualDiff && currentMetrics
+              ? `vs. tu cartera: ${pct(manualMetrics.volatility - currentMetrics.volatility, 1, true)}`
+              : undefined,
+        },
+        {
+          label: "Sharpe esperado",
+          value: orNoData(manualMetrics.sharpe, num),
+          hint: riskFree ? `rf ${pct(riskFree.annualRate, 2)}` : "sin tasa sin riesgo",
+        },
+        {
+          label: "VaR 95% param. (1d)",
+          value: pct(manualMetrics.parametricVar95Daily, 2),
+          hint: `Div. ratio: ${orNoData(manualMetrics.diversificationRatio, num)}`,
+        },
+      ]
+    : [];
 
   type AssetRow = { id: (typeof assetIds)[number]; i: number };
   const columns: DataColumn<AssetRow>[] = [
@@ -447,20 +616,178 @@ export function ResearchOptimizerTab({
               <Legend
                 items={[
                   { label: "Frontera eficiente", color: "var(--data-series-1)", mark: "line" },
+                  ...(cml ? [{ label: "Línea del mercado (CML)", color: CML_COLOR, mark: "line" as const }] : []),
                   { label: "Carteras optimizadas", color: OPTIMAL_COLOR, mark: "diamond" },
                   ...(current ? [{ label: active.portfolio.name || "Tu cartera", color: active.color, mark: "bar" as const }] : []),
+                  ...(simulationDot ? [{ label: "Simulación", color: SIM_COLOR, mark: "dot" as const }] : []),
                   { label: "Activos", color: ASSET_COLOR, mark: "dot" },
                 ]}
               />
               {asTable ? (
                 <DataTable caption="Puntos de la frontera eficiente" columns={frontierColumns} rows={result.frontier} rowKey={(p) => `${p.volatility}-${p.expectedReturn}`} minHeight="min-h-80" />
               ) : (
-                <RiskReturnChart result={result} current={current} />
+                <RiskReturnChart result={result} current={current} cml={cml} simulationDot={simulationDot} mixDot={mixDot} />
               )}
               <TableToggle shown={asTable} onToggle={() => setAsTable(!asTable)} />
             </>
           )}
         </Card>
+
+        {result.feasible && manualMetrics && (
+          <Card
+            id="inv-explorador"
+            className="@container @5xl:col-span-12"
+            title="Explorador interactivo de pesos y CML"
+            note="Ajustá los pesos para ver cómo cambian riesgo, retorno y aporte al riesgo en vivo. Los valores se normalizan a 100%."
+          >
+            <HowItWorks>
+              <p>
+                La Línea del Mercado de Capitales (CML) une la tasa sin riesgo con la cartera de Máximo Sharpe (<code>E[R] = rf + Sharpe_máx · σ</code>). El deslizador de mezcla solo cubre combinaciones sin apalancamiento (de 0% a 100% en la cartera tangente).
+              </p>
+              <p>
+                El VaR diario paramétrico al 95% asume retornos normales con la media y la volatilidad de la muestra (negativo indica pérdida). En la solapa Riesgo podés compararlo con el VaR empírico histórico.
+              </p>
+            </HowItWorks>
+
+            <div className="mb-3 flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs text-[var(--ink-secondary)]">Cargar pesos:</span>
+              {currentMetrics && (
+                <button type="button" onClick={() => loadWeights(currentMetrics.normalizedWeights)} className="min-h-8 cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 text-xs text-[var(--ink-primary)] hover:border-[var(--border-strong)]">
+                  Tu cartera
+                </button>
+              )}
+              {KINDS.map(({ kind, short }) => {
+                const p = result.portfolios[kind];
+                if (!p) return null;
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => loadWeights(p.weights)}
+                    className="min-h-8 cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 text-xs text-[var(--ink-primary)] hover:border-[var(--border-strong)]"
+                  >
+                    {short}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => loadWeights(assetIds.map(() => 1 / assetIds.length))}
+                className="min-h-8 cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-2.5 text-xs text-[var(--ink-primary)] hover:border-[var(--border-strong)]"
+              >
+                1/N
+              </button>
+            </div>
+
+            <div className="grid gap-4 @3xl:grid-cols-12">
+              <div className="min-w-0 space-y-2.5 @3xl:col-span-7">
+                {assetIds.map((id, i) => {
+                  const normW = manualMetrics.normalizedWeights[i];
+                  const riskPct = manualMetrics.riskPercent?.[i] ?? null;
+                  return (
+                    <label key={id} className="grid grid-cols-[minmax(4.5rem,7rem)_1fr_auto] items-center gap-x-3 gap-y-1 text-xs">
+                      <span className="truncate font-medium text-[var(--ink-primary)]" title={labelOf(id)}>
+                        {labelOf(id)}
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        value={effectiveRaw[i]}
+                        aria-label={`Peso relativo de ${labelOf(id)}`}
+                        onChange={(e) => {
+                          const nextVal = Number(e.target.value);
+                          setDraft({
+                            key: assetKey,
+                            raw: { ...effectiveRawMap, [id]: nextVal },
+                          });
+                        }}
+                        className="h-2 w-full cursor-pointer accent-[var(--brand-accent)]"
+                      />
+                      <span className="whitespace-nowrap text-right font-mono tabular-nums text-[var(--ink-primary)]">
+                        {pct(normW)}
+                        {riskPct !== null && (
+                          <span className="ml-1.5 text-[0.6875rem] text-[var(--ink-secondary)]">
+                            riesgo {pct(riskPct, 0)}
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                  );
+                })}
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    disabled={!hasDraft}
+                    onClick={() => setDraft(null)}
+                    className="min-h-8 cursor-pointer rounded-lg border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Restablecer
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canTest}
+                    onClick={() =>
+                      onTest(
+                        "Simulación manual",
+                        assetIds.flatMap((id, i) =>
+                          manualMetrics.normalizedWeights[i] >= MIN_SHOWN
+                            ? [{ id, pct: manualMetrics.normalizedWeights[i] * 100 }]
+                            : []
+                        )
+                      )
+                    }
+                    className={BUTTON}
+                  >
+                    <FlaskConical aria-hidden className="h-4 w-4" />
+                    Probar simulación en Backtest
+                  </button>
+                </div>
+              </div>
+
+              <div className="min-w-0 space-y-3 @3xl:col-span-5">
+                <Figures items={simFigures} />
+                {cml && cmlMix && riskFree && (
+                  <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-3">
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[var(--ink-primary)]">Mezcla en la CML (sin apalancamiento)</span>
+                      <span className="shrink-0 whitespace-nowrap font-mono tabular-nums text-[var(--ink-secondary)]">
+                        Sharpe {num(cml.slope)}
+                      </span>
+                    </div>
+                    <label className="mt-2 block">
+                      <span className="mb-1 flex items-baseline justify-between gap-2 text-xs text-[var(--ink-secondary)]">
+                        <span>{Math.round(cmlRiskyPct)}% Máx. Sharpe</span>
+                        <span>{Math.round(100 - cmlRiskyPct)}% {riskFree.label}</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={cmlRiskyPct}
+                        aria-label="Porcentaje asignado a la cartera de Máximo Sharpe en la CML"
+                        onChange={(e) => setCmlMixState({ key: assetKey, riskyPct: Number(e.target.value) })}
+                        className="h-2 w-full cursor-pointer accent-[var(--data-series-2)]"
+                      />
+                    </label>
+                    <dl className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <dt className="text-[var(--ink-secondary)]">Retorno CML</dt>
+                        <dd className="font-mono tabular-nums text-[var(--ink-primary)]">{pct(cmlMix.expectedReturn, 2)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[var(--ink-secondary)]">Volatilidad CML</dt>
+                        <dd className="font-mono tabular-nums text-[var(--ink-primary)]">{pct(cmlMix.volatility, 2)}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                )}
+              </div>
+            </div>
+          </Card>
+        )}
 
         {result.feasible && (
           <Card
