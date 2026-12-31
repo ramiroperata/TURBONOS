@@ -349,6 +349,7 @@ export function PortfolioView({
       isOn: Boolean(seriesIssue),
       title: "historia de precios incompleta",
       body: seriesIssue,
+      coveredByHealth: failedNames.length === 0 && !market.history.isPartial,
     },
     {
       isOn: needsFx,
@@ -372,6 +373,7 @@ export function PortfolioView({
           El resultado en la otra moneda queda sin dato hasta cargar el MEP (o CCL en cable) de esas fechas.
         </>
       ),
+      coveredByHealth: true,
     },
     {
       isOn: Boolean(unsummed),
@@ -401,6 +403,7 @@ export function PortfolioView({
           {book.withoutPrice.length === 1 ? "cuenta" : "cuentan"} en el resultado.
         </>
       ),
+      coveredByHealth: market.quotesStatus !== "loading",
     },
     {
       isOn: overdue.length > 0,
@@ -416,6 +419,7 @@ export function PortfolioView({
           </button>
         </>
       ),
+      urgent: true,
     },
     {
       isOn: outOfCatalog.length > 0,
@@ -495,7 +499,7 @@ export function PortfolioView({
               ))}
             </div>
           </div>
-          <div className="flex shrink-0 gap-2 max-lg:order-first">
+          <div className="flex shrink-0 flex-wrap gap-2 max-lg:order-first">
             <button
               id="pf-import"
               type="button"
@@ -579,7 +583,7 @@ export function PortfolioView({
           Cargando series {formatNumberAR(progress.loadedKeys, 0)}/{formatNumberAR(progress.totalKeys, 0)}...
         </p>
       )}
-      <NoticeStack notices={notices} />
+      {!(activeTab === "resumen" && (book.holdings.length > 0 || book.results.length > 0)) && <NoticeStack notices={notices} />}
 
       <div id="pf-panel" role="tabpanel" aria-labelledby={`pf-tab-${activeTab}`}>
         {activeTab === "resumen" && (
@@ -591,6 +595,7 @@ export function PortfolioView({
             onImport={openImport}
             onAddTrade={openTrade}
             onAddAsset={() => setAssetForm({})}
+            extraNotices={notices.filter((n) => !n.coveredByHealth)}
           />
         )}
         {activeTab === "tenencias" && (

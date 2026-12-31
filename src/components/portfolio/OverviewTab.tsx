@@ -26,6 +26,7 @@ import { NavCard } from "./CashPanel";
 import type { HistoryState, PortfolioTabProps } from "./context";
 import { CorporateRadarCard } from "./CorporateRadarCard";
 import { HealthPanel } from "./HealthPanel";
+import type { PortfolioNotice } from "./NoticeStack";
 import { RadarCard } from "./RadarCard";
 import { Card, DataTable, EmptyChart, Kpi, MAIN_COLOR, Segmented, SourceIssue } from "./ui";
 import { CardNote } from "../macro/parts";
@@ -611,6 +612,7 @@ export function OverviewTab({
   moneyMarketFunds,
   displayCurrency,
   onDisplayCurrency,
+  extraNotices = [],
 }: PortfolioTabProps & {
   /** Hoy en Buenos Aires. El libro lleva la fecha de la última rueda. */
   todayISO: string;
@@ -621,6 +623,8 @@ export function OverviewTab({
   onDeposit: () => void;
   /** Fondos que rescatan en el día. Sin esta lista, ningún fondo cuenta como disponible hoy. */
   moneyMarketFunds?: ReadonlySet<string>;
+  /** Avisos operativos no cubiertos por los 8 controles de HealthPanel. */
+  extraNotices?: readonly PortfolioNotice[];
 }) {
   const usdBonds = useMemo(() => new Set(valuations.filter(isUsdBond).map((v) => v.bond.ticker)), [valuations]);
   const yields = useMemo(() => bondYields(book, valuations), [book, valuations]);
@@ -628,6 +632,18 @@ export function OverviewTab({
   if (book.holdings.length === 0 && book.results.length === 0) return <EmptyPortfolio onImport={onImport} onAddTrade={onAddTrade} onAddAsset={onAddAsset} />;
 
   const { fx, holdings } = book;
+  const splitNotice: PortfolioNotice | null =
+    history.panel === null && withoutKnownSplits(book.holdings, history.splits).length > 0
+      ? {
+          isOn: true,
+          title: history.status === "error" ? "splits sin verificar" : "verificando splits",
+          body:
+            history.status === "error"
+              ? "No llegó la historia de precios, de donde salen los splits. Si una acción o un CEDEAR tuvo uno después de tu compra, su cantidad y su valor están mal."
+              : "Buscando si hubo splits en tus acciones y CEDEARs: las cantidades y el valor pueden cambiar.",
+        }
+      : null;
+  const panelNotices = splitNotice ? [...extraNotices, splitNotice] : extraNotices;
   const today = availability(holdings, addArgBusinessDays(todayISO, 1), moneyMarketFunds).find((b) => b.id === "today");
   const unpriced = holdings.filter((h) => h.price === null && !h.missingLiveFx).map((h) => h.symbol);
   const unmeasured = holdings.filter((h) => h.holdingClass !== "cash" && (h.price === null || missingArsByFx(h))).map((h) => h.symbol);
@@ -652,8 +668,7 @@ export function OverviewTab({
 
   return (
     <div className="space-y-3">
-      <HealthPanel v2={v2} onDeposit={onDeposit} />
-      <SplitNotice book={book} history={history} />
+      <HealthPanel v2={v2} onDeposit={onDeposit} extraNotices={panelNotices} />
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-[1.3fr_1fr_1fr_1fr]">
         <div className="col-span-2 grid xl:col-span-1">
           <Kpi
@@ -754,7 +769,7 @@ export function OverviewTab({
 
       <RadarCard book={book} catalog={catalog} todayISO={todayISO} corporateUpcoming={corporateRadar.data?.upcoming} />
 
-      <CorporateRadarCard book={book} radar={corporateRadar} todayISO={todayISO} />
+      <CorporateRadarCard book={book} radar={corporateRadar} todayISO={todayISO} hideUpcomingInAll />
 
       <LiquidityCard book={book} todayISO={todayISO} history={history} moneyMarketFunds={moneyMarketFunds} />
     </div>

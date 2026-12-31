@@ -103,7 +103,7 @@ export function RadarCard({
     <Card
       id="pf-radar"
       title="Lo que viene"
-      note="Cobros, vencimientos, balances y fechas que tocan a lo que tenés."
+      note="Cobros, vencimientos, balances, dividendos y fechas que tocan a lo que tenés."
       controls={<Segmented<Horizon> label="Hasta cuándo mirar" options={HORIZONS} value={horizon} onChange={setHorizon} />}
     >
       {!calendar && (

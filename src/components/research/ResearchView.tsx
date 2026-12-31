@@ -13,6 +13,7 @@ import { moveTab } from "@/lib/tabKeys";
 import { goToPlace } from "@/lib/viewLocation";
 import {
   addsUp,
+  alignActivePortfolio,
   assetsOf,
   dollarYields,
   freeSlot,
@@ -65,6 +66,7 @@ const TABS: ReadonlyArray<{ key: Tab; label: string }> = [
   { key: "riesgo", label: "Riesgo" },
 ];
 const TAB_KEYS = new Set<string>(TABS.map((t) => t.key));
+const SINGLE_PORTFOLIO_TABS = new Set<Tab>(["radiografia", "encaje", "estrategias", "optimizacion", "riesgo"]);
 const SHARED_XRAY_KEYS = ["c", "n", "cap", "b", "r"] as const;
 
 /** Con menos ruedas los resultados llevan aviso. */
@@ -116,11 +118,15 @@ function Transparency({
   series,
   riskFree,
   isLoading,
+  scopeLabel,
+  longerActiveStart,
 }: {
   dataset: AlignedDataset | null;
   series: readonly ResearchSeries[];
   riskFree: ResearchTabProps["riskFree"];
   isLoading: boolean;
+  scopeLabel: string;
+  longerActiveStart?: string | null;
 }) {
   const [showSources, setShowSources] = useState(false);
   const limiting = dataset?.limitingAssetId ? labelOf(dataset.limitingAssetId) : null;
@@ -130,7 +136,7 @@ function Transparency({
   const badge = (label: string, tone: string) => <span className={`${BADGE} ${tone}`}>{label}</span>;
   const facts: Array<{ label: string; value: string; hint?: string }> = [
     {
-      label: "Período común",
+      label: scopeLabel,
       value: hasRange ? `${formatDateAR(dataset.effectiveStartDate!)} a ${formatDateAR(dataset.effectiveEndDate!)}` : isLoading ? "Bajando…" : "Sin datos",
       hint: hasRange ? `${formatNumberAR(dataset.tradingDays, 0)} ruedas con precio de todos` : undefined,
     },
@@ -181,6 +187,12 @@ function Transparency({
         )}
       </div>
       {hasRange && dataset.tradingDays - 1 < LOW_SAMPLE && <SourceIssue text={`Muestra corta: menos de ${LOW_SAMPLE} ruedas. Los resultados cambian mucho de un día a otro.`} />}
+      {longerActiveStart && (
+        <p className="mt-2.5 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
+          Otra cartera acorta la comparación. En Radiografía, Optimización, Estrategias y Riesgo la cartera activa usa su historia completa desde{" "}
+          <span className="font-medium text-[var(--ink-primary)]">{formatDateAR(longerActiveStart)}</span>.
+        </p>
+      )}
       {priceOnly.length > 0 && (
         <p className="mt-2.5 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
           <span className="font-medium text-[var(--ink-primary)]">{priceOnly.map((s) => labelOf(s.id)).join(", ")}</span>: solo precio, sin dividendos ni
@@ -403,14 +415,47 @@ export function ResearchView({
     [shown.portfolios, settings, dataset, benchmark, seriesById, riskFree]
   );
   const active = runs.find((r) => r.portfolio.slot === shown.activeSlot) ?? runs[0];
-  const activeDataset = useMemo(() => {
+  const activePortfolioShown = shown.portfolios.find((p) => p.slot === shown.activeSlot) ?? shown.portfolios[0];
+  const activeAlignment = useMemo(
+    () => alignActivePortfolio(activePortfolioShown, settings, seriesById),
+    [activePortfolioShown, settings, seriesById]
+  );
+  const activeBenchmark = useMemo(() => {
+    const own = activeAlignment?.benchmarkDataset ?? null;
+    if (!own || !benchmarkId) return null;
+    const spec = specOf({ slot: 0, name: labelOf(benchmarkId), weights: [{ id: benchmarkId, pct: 100 }], rebalance: "none", origin: "manual" }, settings);
+    const result = runBacktest(own, spec, { riskFreeAnnual: riskFree?.annualRate ?? null });
+    return result && { label: labelOf(benchmarkId), result, returns: own.returns[0] };
+  }, [activeAlignment, benchmarkId, settings, riskFree]);
+  const activeOwnRun = useMemo<PortfolioRun>(() => {
+    const base = { portfolio: activePortfolioShown, color: SLOT_COLOR[activePortfolioShown.slot] };
+    const used = held(activePortfolioShown);
+    if (activePortfolioShown.weights.length === 0) return { ...base, result: null, problem: "Agregale activos a esta cartera." };
+    if (used.length === 0) return { ...base, result: null, problem: "Todos los pesos están en 0%." };
+    const missing = used.filter((id) => !seriesById[id]);
+    if (missing.length > 0) return { ...base, result: null, problem: listProblem(missing) };
+    const own = activeAlignment ? pickAssets(activeAlignment.activeDataset, used) : null;
+    const result =
+      own &&
+      runBacktest(own, specOf(activePortfolioShown, settings), {
+        riskFreeAnnual: riskFree?.annualRate ?? null,
+        benchmarkReturns: activeBenchmark?.returns ?? null,
+      });
+    return { ...base, result, problem: result ? null : "Los activos no tienen ruedas en común en el período elegido." };
+  }, [activePortfolioShown, seriesById, activeAlignment, settings, riskFree, activeBenchmark]);
+  const compareActiveDataset = useMemo(() => {
     // Uno en 0% también es candidato para optimizar; si no tiene historia, queda afuera y lo dice su renglón.
     const candidates = active.portfolio.weights.filter((w) => w.pct > 0 || seriesById[w.id]).map((w) => w.id);
     const own = dataset && pickAssets(dataset, candidates);
     return own && own.dates.length > 2 ? own : null;
   }, [dataset, active.portfolio.weights, seriesById]);
   const yieldByAsset = useMemo(() => dollarYields(valuations), [valuations]);
-  const usedSeries = useMemo(() => (dataset?.assetIds ?? []).map((id) => seriesById[id]), [dataset, seriesById]);
+  const isSinglePortfolioTab = SINGLE_PORTFOLIO_TABS.has(tab);
+  const shownDataset = isSinglePortfolioTab ? (activeAlignment?.activeDataset ?? dataset) : dataset;
+  const shownSeries = useMemo(
+    () => (shownDataset?.assetIds ?? []).flatMap((id) => (seriesById[id] ? [seriesById[id]] : [])),
+    [shownDataset, seriesById]
+  );
 
   const place = (origin: LabOrigin, name: string, weights: LabWeight[], keepActive: boolean) => {
     const slot = slotFor(lab.portfolios, origin);
@@ -474,14 +519,40 @@ export function ResearchView({
   const failures = ids.flatMap((id) => (failedById[id] ? [failedById[id]] : []));
   const problems = runs.flatMap((r) => (r.problem && !(isLoading && r.portfolio.weights.length > 0) ? [`${r.portfolio.name || "Sin nombre"}: ${r.problem}`] : []));
   const benchmarkFailure = lab.settings.benchmark ? failedById[lab.settings.benchmark] : undefined;
-  const tabProps: ResearchTabProps = { runs, active, benchmark, dataset, activeDataset, seriesById, riskFree, isLoading };
+  const compareTabProps: ResearchTabProps = {
+    runs,
+    active,
+    benchmark,
+    dataset,
+    activeDataset: compareActiveDataset,
+    seriesById,
+    riskFree,
+    isLoading,
+  };
+  const singleTabProps: ResearchTabProps = {
+    runs,
+    active: activeOwnRun,
+    benchmark: activeBenchmark,
+    dataset: activeAlignment?.activeDataset ?? null,
+    activeDataset: activeAlignment?.activeDataset ?? null,
+    seriesById,
+    riskFree,
+    isLoading,
+  };
 
   const activePortfolio = lab.portfolios.find((p) => p.slot === lab.activeSlot) ?? lab.portfolios[0];
   const isEditorShown = editorOpen || activePortfolio.weights.length === 0;
-  const hasRange = dataset !== null && dataset.effectiveStartDate !== null && dataset.tradingDays > 1;
-  const isLowSample = hasRange && dataset.tradingDays - 1 < LOW_SAMPLE;
-  const priceOnly = usedSeries.filter((s) => s.returnType === "price_return");
+  const hasRange = shownDataset !== null && shownDataset.effectiveStartDate !== null && shownDataset.tradingDays > 1;
+  const isLowSample = hasRange && shownDataset.tradingDays - 1 < LOW_SAMPLE;
+  const priceOnly = shownSeries.filter((s) => s.returnType === "price_return");
   const hasDataWarning = isLowSample || priceOnly.length > 0;
+  const longerActiveStart =
+    !isSinglePortfolioTab &&
+    activeAlignment?.activeDataset.effectiveStartDate &&
+    dataset?.effectiveStartDate &&
+    activeAlignment.activeDataset.effectiveStartDate < dataset.effectiveStartDate
+      ? activeAlignment.activeDataset.effectiveStartDate
+      : null;
   const isChangedFromDefault = !isDefaultLab(lab);
 
   return (
@@ -520,7 +591,7 @@ export function ResearchView({
                 <>
                   {" · "}
                   <span className={isLowSample ? "font-medium text-[var(--signal-warn)]" : undefined}>
-                    {formatDateAR(dataset.effectiveStartDate!)} a {formatDateAR(dataset.effectiveEndDate!)} ({formatNumberAR(dataset.tradingDays, 0)} ruedas)
+                    {formatDateAR(shownDataset.effectiveStartDate!)} a {formatDateAR(shownDataset.effectiveEndDate!)} ({formatNumberAR(shownDataset.tradingDays, 0)} ruedas)
                   </span>
                 </>
               )}
@@ -615,7 +686,7 @@ export function ResearchView({
         </div>
         {!transparencyOpen && hasDataWarning && (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--ink-secondary)]">
-            {isLowSample && <span className="text-[var(--signal-warn)]">Muestra corta ({dataset!.tradingDays - 1} ruedas).</span>}
+            {isLowSample && <span className="text-[var(--signal-warn)]">Muestra corta ({shownDataset!.tradingDays - 1} ruedas).</span>}
             {priceOnly.length > 0 && <span>Solo precio (sin dividendos/cupones): {priceOnly.map((s) => labelOf(s.id)).join(", ")}.</span>}
             <button
               type="button"
@@ -682,7 +753,16 @@ export function ResearchView({
         </div>
       )}
 
-      {transparencyOpen && <Transparency dataset={dataset} series={usedSeries} riskFree={riskFree} isLoading={isLoading} />}
+      {transparencyOpen && (
+        <Transparency
+          dataset={shownDataset}
+          series={shownSeries}
+          riskFree={riskFree}
+          isLoading={isLoading}
+          scopeLabel={isSinglePortfolioTab ? "Período de la cartera activa" : "Período común entre carteras"}
+          longerActiveStart={longerActiveStart}
+        />
+      )}
 
       <div className="no-scrollbar overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2 shadow-[var(--shadow-card)]">
         <div role="tablist" aria-label="Secciones de Investigación" onKeyDown={(e) => moveTab(e, TABS.map((t) => t.key), tab, selectTab)} className="flex w-max gap-1">
@@ -709,11 +789,9 @@ export function ResearchView({
       <div id="inv-panel" role="tabpanel" aria-labelledby={`inv-tab-${tab}`}>
         {tab === "radiografia" ? (
           <ResearchXrayTab
-            {...tabProps}
+            {...singleTabProps}
             method={method}
             settings={lab.settings}
-            canImportPortfolio={!(bridge.isEmpty && !bridge.isLoading) && bringSlot !== null}
-            onImportPortfolio={() => void bringPortfolio()}
             onLoadPreset={(name, weights) => {
               setNotes([]);
               updateLab((prev) => {
@@ -730,10 +808,10 @@ export function ResearchView({
             }}
           />
         ) : tab === "backtest" ? (
-          <ResearchBacktestTab {...tabProps} />
+          <ResearchBacktestTab {...compareTabProps} />
         ) : tab === "encaje" ? (
           <ResearchFitTab
-            active={active}
+            active={activeOwnRun}
             valuations={valuations}
             labAssetIds={labAssetIds}
             seriesById={seriesById}
@@ -781,10 +859,10 @@ export function ResearchView({
             }}
           />
         ) : tab === "regimenes" ? (
-          <ResearchRegimesTab {...tabProps} />
+          <ResearchRegimesTab {...compareTabProps} />
         ) : tab === "estrategias" ? (
           <ResearchStrategyTab
-            {...tabProps}
+            {...singleTabProps}
             settings={lab.settings}
             config={strategy}
             onConfig={(patch) => setStrategy((prev) => ({ ...prev, ...patch }))}
@@ -794,7 +872,7 @@ export function ResearchView({
           />
         ) : tab === "optimizacion" ? (
           <ResearchOptimizerTab
-            {...tabProps}
+            {...singleTabProps}
             method={method}
             onMethod={setMethod}
             settings={optimizer}
@@ -811,7 +889,7 @@ export function ResearchView({
             }}
           />
         ) : (
-          <ResearchRiskTab {...tabProps} settings={lab.settings} method={method} onMethod={setMethod} />
+          <ResearchRiskTab {...singleTabProps} settings={lab.settings} method={method} onMethod={setMethod} />
         )}
       </div>
     </section>

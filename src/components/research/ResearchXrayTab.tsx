@@ -1,19 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, Info, Share2, Wallet } from "lucide-react";
+import { AlertTriangle, Check, Info, Share2 } from "lucide-react";
 import { HISTORICAL_CRISES } from "@/data/research/presets";
 import { analyzeCovariance } from "@/engine/research/covariance";
-import { buildPortfolioXray } from "@/engine/research/xray";
+import { buildPortfolioXray, type XrayRiskRow } from "@/engine/research/xray";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { labelOf, type LabSettings, type LabWeight } from "@/lib/research/lab";
 import { xrayAssetMetadata } from "@/lib/research/xrayMeta";
 import { encodeXrayParams, XRAY_QUICK_PRESETS } from "@/lib/research/xrayUrl";
 import type { CovarianceMethod } from "@/types/research";
+import { CardNote, HowItWorks } from "../macro/parts";
+import { Card, DataTable, EmptyChart, Figures, Kpi, type DataColumn, type Figure } from "../portfolio/ui";
 import { OPTION_ON } from "../segmented";
-import { BUTTON, num, pct, type ResearchTabProps } from "./shared";
+import { num, pct, type ResearchTabProps } from "./shared";
 
-const CARD = "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)]";
 const LABEL = "text-[0.6875rem] font-medium uppercase tracking-wider text-[var(--ink-muted)]";
 
 export function ResearchXrayTab({
@@ -24,14 +25,10 @@ export function ResearchXrayTab({
   isLoading,
   method,
   settings,
-  canImportPortfolio,
-  onImportPortfolio,
   onLoadPreset,
 }: ResearchTabProps & {
   method: CovarianceMethod;
   settings: LabSettings;
-  canImportPortfolio: boolean;
-  onImportPortfolio: () => void;
   onLoadPreset: (name: string, weights: LabWeight[]) => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -78,9 +75,97 @@ export function ResearchXrayTab({
     }
   };
 
+  const concentrationFigures: Figure[] = xray
+    ? [
+        {
+          label: "N efectivo",
+          value: formatNumberAR(xray.concentration.effectiveN, 1),
+          hint: `de ${xray.concentration.assetCount}`,
+          help: "Cantidad de activos equivalentes según los pesos (1 / Σ peso²).",
+        },
+        {
+          label: "Top 1",
+          value: xray.concentration.top1 ? formatPct(xray.concentration.top1.weightPct, 1) : "—",
+          hint: xray.concentration.top1?.label,
+        },
+        {
+          label: "Top 3",
+          value: formatPct(xray.concentration.top3Pct, 1),
+        },
+        {
+          label: "Riesgo AR",
+          value: formatPct(xray.concentration.argentinaWeightPct, 1),
+        },
+      ]
+    : [];
+
+  const riskColumns: DataColumn<XrayRiskRow>[] = [
+    { key: "asset", header: "Activo", align: "left", cell: (r) => <span className="font-sans font-medium text-[var(--ink-primary)]">{r.label}</span> },
+    { key: "weight", header: "Peso", cell: (r) => <span className="text-[var(--ink-secondary)]">{formatPct(r.weightPct, 1)}</span> },
+    { key: "risk", header: "Riesgo", cell: (r) => <span className="font-semibold text-[var(--ink-primary)]">{formatPct(r.riskSharePct, 1)}</span> },
+    {
+      key: "diff",
+      header: "Dif.",
+      cell: (r) => (
+        <span className={r.mismatchPp >= 15 ? "font-semibold text-[var(--signal-warn)]" : "text-[var(--ink-muted)]"}>
+          {r.mismatchPp > 0 ? "+" : ""}
+          {formatNumberAR(r.mismatchPp, 1)} pp
+        </span>
+      ),
+    },
+  ];
+
+  type CrisisRow = NonNullable<typeof xray>["crises"]["covered"][number];
+  const crisisColumns: DataColumn<CrisisRow>[] = [
+    { key: "episode", header: "Episodio", align: "left", cell: ({ portfolio: c }) => <span className="font-sans font-medium text-[var(--ink-primary)]">{c.crisis.label}</span> },
+    {
+      key: "portfolio",
+      header: "Cartera",
+      cell: ({ portfolio: c }) => (
+        <span className={`font-semibold ${(c.totalReturn ?? 0) >= 0 ? "text-[var(--signal-pos)]" : "text-[var(--signal-neg)]"}`}>
+          {pct(c.totalReturn, 1, true)}
+        </span>
+      ),
+    },
+    { key: "drawdown", header: "Peor caída", cell: ({ portfolio: c }) => <span className="text-[var(--ink-secondary)]">{pct(c.maxDrawdown, 1)}</span> },
+    ...(benchmark
+      ? [
+          {
+            key: "benchmark",
+            header: benchmark.label,
+            cell: ({ benchmark: b }: CrisisRow) => <span className="text-[var(--ink-secondary)]">{b ? pct(b.totalReturn, 1, true) : "—"}</span>,
+          },
+        ]
+      : []),
+  ];
+
+  type StressRow = NonNullable<typeof xray>["stress"][number];
+  const stressColumns: DataColumn<StressRow>[] = [
+    {
+      key: "scenario",
+      header: "Escenario",
+      align: "left",
+      cell: ({ scenario }) => (
+        <span title={scenario.note} className="font-sans font-medium text-[var(--ink-primary)]">
+          {scenario.label}
+        </span>
+      ),
+    },
+    {
+      key: "impactPct",
+      header: "Impacto %",
+      cell: ({ result }) => (
+        <span className={`font-semibold ${result.portfolioReturn >= 0 ? "text-[var(--signal-pos)]" : "text-[var(--signal-neg)]"}`}>
+          {pct(result.portfolioReturn, 1, true)}
+        </span>
+      ),
+    },
+    { key: "impactUsd", header: "En US$", cell: ({ result }) => <span className="text-[var(--ink-secondary)]">{formatMoney(result.pnlUsd, "USD", true, 0)}</span> },
+  ];
+
   return (
     <div className="space-y-4">
-      {/* Barra superior: presets rápidos, traer cartera y enlace compartible */}
+      {/* Barra superior: presets rápidos y enlace compartible */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3 shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Carteras de ejemplo">
           <span className="mr-1 text-xs text-[var(--ink-muted)]">Probar:</span>
@@ -102,114 +187,84 @@ export function ResearchXrayTab({
             );
           })}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {canImportPortfolio && (
-            <button type="button" onClick={onImportPortfolio} className={BUTTON}>
-              <Wallet aria-hidden className="h-3.5 w-3.5" />
-              Traer mi cartera
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleCopyLink}
-            disabled={active.portfolio.weights.length === 0}
-            className="accent-solid inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {copied ? <Check aria-hidden className="h-3.5 w-3.5" /> : <Share2 aria-hidden className="h-3.5 w-3.5" />}
-            {copied ? "Enlace copiado" : "Copiar enlace"}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleCopyLink}
+          disabled={active.portfolio.weights.length === 0}
+          className="accent-solid inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {copied ? <Check aria-hidden className="h-3.5 w-3.5" /> : <Share2 aria-hidden className="h-3.5 w-3.5" />}
+          {copied ? "Enlace copiado" : "Copiar enlace"}
+        </button>
       </div>
 
       {!xray ? (
-        <div className={`${CARD} py-10 text-center text-sm text-[var(--ink-secondary)]`}>
-          {isLoading
-            ? "Calculando radiografía sobre las series históricas en dólares…"
-            : (active.problem ?? "Elegí al menos un activo o probá una cartera de ejemplo para ver la radiografía.")}
-        </div>
+        <EmptyChart
+          text={
+            isLoading
+              ? "Calculando radiografía sobre las series históricas en dólares…"
+              : (active.problem ?? "Elegí al menos un activo o probá una cartera de ejemplo para ver la radiografía.")
+          }
+        />
       ) : (
         <>
           {/* En plata real */}
           <section aria-label="Resultado en dólares" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className={CARD}>
-              <p className={LABEL}>Valor final</p>
-              <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--ink-primary)]">
-                {formatMoney(xray.moneySummary.finalValue, "USD", false, 0)}
-              </p>
-              <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
-                {xray.moneySummary.netContributed !== xray.moneySummary.initialCapital
+            <Kpi
+              label="Valor final"
+              value={formatMoney(xray.moneySummary.finalValue, "USD", false, 0)}
+              hint={
+                xray.moneySummary.netContributed !== xray.moneySummary.initialCapital
                   ? `Aportado neto: ${formatMoney(xray.moneySummary.netContributed, "USD", false, 0)}`
-                  : `Capital inicial: ${formatMoney(xray.moneySummary.initialCapital, "USD", false, 0)}`}
-              </p>
-            </div>
-            <div className={CARD}>
-              <p className={LABEL}>Ganancia / pérdida neta</p>
-              <p
-                className={`mt-1 font-mono text-xl font-semibold tabular-nums ${
-                  xray.moneySummary.netGainUsd >= 0 ? "text-[var(--signal-pos)]" : "text-[var(--signal-neg)]"
-                }`}
-              >
-                {formatMoney(xray.moneySummary.netGainUsd, "USD", true, 0)}
-              </p>
-              <p className="mt-0.5 text-xs tabular-nums text-[var(--ink-secondary)]">
-                Total {formatPct(xray.moneySummary.totalReturnPct, 1, true)} · Anual {formatPct(xray.moneySummary.cagrPct, 1, true)}
-              </p>
-            </div>
-            <div className={CARD}>
-              <p className={LABEL}>Peor caída histórica</p>
-              <p
-                className={`mt-1 font-mono text-xl font-semibold tabular-nums ${
-                  xray.moneySummary.worstDrawdownPct !== null && xray.moneySummary.worstDrawdownPct < 0
-                    ? "text-[var(--signal-neg)]"
-                    : "text-[var(--ink-primary)]"
-                }`}
-              >
-                {formatPct(xray.moneySummary.worstDrawdownPct, 1)}
-              </p>
-              <p className="mt-0.5 text-xs tabular-nums text-[var(--ink-secondary)]">
-                {formatMoney(xray.moneySummary.worstDrawdownUsd, "USD", true, 0)} pico a valle
-                {xray.moneySummary.stillUnderwater
+                  : `Capital inicial: ${formatMoney(xray.moneySummary.initialCapital, "USD", false, 0)}`
+              }
+            />
+            <Kpi
+              label="Ganancia / pérdida neta"
+              value={formatMoney(xray.moneySummary.netGainUsd, "USD", true, 0)}
+              tone={xray.moneySummary.netGainUsd}
+              hint={`Total ${formatPct(xray.moneySummary.totalReturnPct, 1, true)} · Anual ${formatPct(xray.moneySummary.cagrPct, 1, true)}`}
+            />
+            <Kpi
+              label="Peor caída histórica"
+              value={formatPct(xray.moneySummary.worstDrawdownPct, 1)}
+              tone={xray.moneySummary.worstDrawdownPct !== null && xray.moneySummary.worstDrawdownPct < 0 ? xray.moneySummary.worstDrawdownPct : null}
+              hint={`${formatMoney(xray.moneySummary.worstDrawdownUsd, "USD", true, 0)} pico a valle${
+                xray.moneySummary.stillUnderwater
                   ? " · aún sin recuperar"
                   : xray.moneySummary.longestRecoveryDays !== null
                     ? ` · recup. máx. ${xray.moneySummary.longestRecoveryDays} d`
-                    : ""}
-              </p>
-            </div>
-            <div className={CARD}>
-              <p className={LABEL}>Contra {benchmark ? benchmark.label : "benchmark"}</p>
-              <p
-                className={`mt-1 font-mono text-xl font-semibold tabular-nums ${
-                  xray.moneySummary.vsBenchmarkReturnPct === null
-                    ? "text-[var(--ink-primary)]"
-                    : xray.moneySummary.vsBenchmarkReturnPct >= 0
-                      ? "text-[var(--signal-pos)]"
-                      : "text-[var(--signal-neg)]"
-                }`}
-              >
-                {xray.moneySummary.vsBenchmarkReturnPct === null
+                    : ""
+              }`}
+            />
+            <Kpi
+              label={`Contra ${benchmark ? benchmark.label : "benchmark"}`}
+              value={
+                xray.moneySummary.vsBenchmarkReturnPct === null
                   ? "s/d"
-                  : `${xray.moneySummary.vsBenchmarkReturnPct >= 0 ? "+" : ""}${formatNumberAR(xray.moneySummary.vsBenchmarkReturnPct, 1)} pp`}
-              </p>
-              <p className="mt-0.5 text-xs tabular-nums text-[var(--ink-secondary)]">
-                {benchmark
+                  : `${xray.moneySummary.vsBenchmarkReturnPct >= 0 ? "+" : ""}${formatNumberAR(xray.moneySummary.vsBenchmarkReturnPct, 1)} pp`
+              }
+              tone={xray.moneySummary.vsBenchmarkReturnPct}
+              hint={
+                benchmark
                   ? `${formatMoney(xray.moneySummary.vsBenchmarkFinalUsd, "USD", true, 0)} vs ${benchmark.label}`
-                  : "Elegí un benchmark arriba"}
-              </p>
-            </div>
+                  : "Sin benchmark configurado"
+              }
+            />
           </section>
 
           {/* Hallazgos objetivos */}
-          <section className={CARD}>
-            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Hallazgos objetivos</h3>
-              <span className="text-[0.6875rem] text-[var(--ink-muted)]">
-                {xray.moneySummary.startDate && xray.moneySummary.endDate
-                  ? `${formatDateAR(xray.moneySummary.startDate)} – ${formatDateAR(xray.moneySummary.endDate)} (${xray.moneySummary.tradingDays} ruedas)`
-                  : `${xray.moneySummary.tradingDays} ruedas`}
-              </span>
-            </div>
+          <Card
+            id="inv-xray-hallazgos"
+            title="Hallazgos objetivos"
+            note={
+              xray.moneySummary.startDate && xray.moneySummary.endDate
+                ? `${formatDateAR(xray.moneySummary.startDate)} – ${formatDateAR(xray.moneySummary.endDate)} (${formatNumberAR(xray.moneySummary.tradingDays, 0)} ruedas)`
+                : `${formatNumberAR(xray.moneySummary.tradingDays, 0)} ruedas`
+            }
+          >
             {xray.findings.length === 0 ? (
-              <p className="text-xs text-[var(--ink-secondary)]">
+              <p className="text-[0.8125rem] text-[var(--ink-secondary)]">
                 No se detectaron alertas de concentración, caída severa ni muestra corta con los umbrales actuales.
               </p>
             ) : (
@@ -234,47 +289,15 @@ export function ResearchXrayTab({
                 ))}
               </ul>
             )}
-            <p className="mt-3 text-[0.6875rem] text-[var(--ink-muted)]">
-              Diagnóstico descriptivo sobre historia real; no es recomendación de inversión.
-            </p>
-          </section>
+            <HowItWorks>Diagnóstico descriptivo sobre historia real; no es recomendación de inversión.</HowItWorks>
+          </Card>
 
           {/* Concentración real y balance de riesgo */}
           <div className="grid gap-4 lg:grid-cols-2">
-            <section className={CARD}>
-              <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Concentración real</h3>
-              <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div>
-                  <dt className={LABEL}>N efectivo</dt>
-                  <dd className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[var(--ink-primary)]">
-                    {formatNumberAR(xray.concentration.effectiveN, 1)}
-                  </dd>
-                  <dd className="text-[0.6875rem] text-[var(--ink-muted)]">de {xray.concentration.assetCount}</dd>
-                </div>
-                <div>
-                  <dt className={LABEL}>Top 1</dt>
-                  <dd className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[var(--ink-primary)]">
-                    {xray.concentration.top1 ? formatPct(xray.concentration.top1.weightPct, 1) : "—"}
-                  </dd>
-                  <dd className="truncate text-[0.6875rem] text-[var(--ink-muted)]">
-                    {xray.concentration.top1?.label ?? ""}
-                  </dd>
-                </div>
-                <div>
-                  <dt className={LABEL}>Top 3</dt>
-                  <dd className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[var(--ink-primary)]">
-                    {formatPct(xray.concentration.top3Pct, 1)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className={LABEL}>Riesgo AR</dt>
-                  <dd className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[var(--ink-primary)]">
-                    {formatPct(xray.concentration.argentinaWeightPct, 1)}
-                  </dd>
-                </div>
-              </dl>
+            <Card id="inv-xray-concentracion" title="Concentración real" note="Pesos efectivos por grupo de activos y emisores compartidos.">
+              <Figures items={concentrationFigures} />
 
-              <div className="mt-4 space-y-2">
+              <div className="space-y-2">
                 {xray.concentration.byGroup.map((g) => (
                   <div key={g.key}>
                     <div className="flex justify-between text-xs">
@@ -313,148 +336,69 @@ export function ResearchXrayTab({
                   </ul>
                 </div>
               )}
-            </section>
+            </Card>
 
-            <section className={CARD}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Peso vs aporte al riesgo</h3>
-                <span className="text-[0.6875rem] tabular-nums text-[var(--ink-muted)]">
-                  Vol. {formatPct(xray.moneySummary.annualizedVolPct, 1)} · Sharpe {num(xray.moneySummary.sharpe, 2)}
-                </span>
-              </div>
+            <Card
+              id="inv-xray-riesgo"
+              title="Peso vs aporte al riesgo"
+              note={`Vol. ${formatPct(xray.moneySummary.annualizedVolPct, 1)} · Sharpe ${num(xray.moneySummary.sharpe, 2)}`}
+            >
               {!xray.riskBalance ? (
-                <p className="mt-4 text-xs text-[var(--ink-secondary)]">
-                  Hace falta más historia en común para calcular la descomposición de volatilidad.
-                </p>
+                <EmptyChart text="Hace falta más historia en común para calcular la descomposición de volatilidad." />
               ) : (
-                <div className="mt-3 overflow-x-auto">
-                  <table className="w-full border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-[var(--border-hairline)] text-[0.625rem] uppercase tracking-wider text-[var(--ink-muted)]">
-                        <th className="py-1.5 pr-2 text-left font-semibold">Activo</th>
-                        <th className="px-2 py-1.5 text-right font-semibold">Peso</th>
-                        <th className="px-2 py-1.5 text-right font-semibold">Riesgo</th>
-                        <th className="py-1.5 pl-2 text-right font-semibold">Dif.</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
-                      {xray.riskBalance.rows.map((r) => (
-                        <tr key={r.id}>
-                          <td className="py-1.5 pr-2 font-sans font-medium text-[var(--ink-primary)]">{r.label}</td>
-                          <td className="px-2 py-1.5 text-right text-[var(--ink-secondary)]">{formatPct(r.weightPct, 1)}</td>
-                          <td className="px-2 py-1.5 text-right font-semibold text-[var(--ink-primary)]">
-                            {formatPct(r.riskSharePct, 1)}
-                          </td>
-                          <td
-                            className={`py-1.5 pl-2 text-right ${
-                              r.mismatchPp >= 15
-                                ? "font-semibold text-[var(--signal-warn)]"
-                                : "text-[var(--ink-muted)]"
-                            }`}
-                          >
-                            {r.mismatchPp > 0 ? "+" : ""}
-                            {formatNumberAR(r.mismatchPp, 1)} pp
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div tabIndex={0} role="region" aria-label="Peso versus aporte al riesgo" className="macro-scroll overflow-x-auto">
+                  <div className="min-w-[20rem]">
+                    <DataTable
+                      caption="Comparación entre el peso en capital y el aporte al riesgo de cada activo"
+                      rows={xray.riskBalance.rows}
+                      rowKey={(r) => r.id}
+                      columns={riskColumns}
+                    />
+                  </div>
                 </div>
               )}
-            </section>
+            </Card>
           </div>
 
           {/* Crisis históricas y pruebas de estrés */}
           <div className="grid gap-4 lg:grid-cols-2">
-            <section className={CARD}>
-              <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Crisis históricas</h3>
+            <Card id="inv-xray-crisis" title="Crisis históricas" note="Desempeño real dentro del período cubierto.">
               {xray.crises.covered.length === 0 ? (
-                <p className="mt-3 text-xs text-[var(--ink-secondary)]">
-                  El período analizado no cubre ninguna de las crisis históricas de referencia.
-                </p>
+                <EmptyChart text="El período analizado no cubre ninguna de las crisis históricas de referencia." />
               ) : (
-                <div className="mt-3 overflow-x-auto">
-                  <table className="w-full border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-[var(--border-hairline)] text-[0.625rem] uppercase tracking-wider text-[var(--ink-muted)]">
-                        <th className="py-1.5 pr-2 text-left font-semibold">Episodio</th>
-                        <th className="px-2 py-1.5 text-right font-semibold">Cartera</th>
-                        <th className="px-2 py-1.5 text-right font-semibold">Peor caída</th>
-                        {benchmark && (
-                          <th className="py-1.5 pl-2 text-right font-semibold">{benchmark.label}</th>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
-                      {xray.crises.covered.map(({ portfolio: c, benchmark: b }) => (
-                        <tr key={c.crisis.id}>
-                          <td className="py-2 pr-2 font-sans text-[var(--ink-primary)]">
-                            <span className="font-medium">{c.crisis.label}</span>
-                          </td>
-                          <td
-                            className={`px-2 py-2 text-right font-semibold ${
-                              (c.totalReturn ?? 0) >= 0 ? "text-[var(--signal-pos)]" : "text-[var(--signal-neg)]"
-                            }`}
-                          >
-                            {pct(c.totalReturn, 1, true)}
-                          </td>
-                          <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">
-                            {pct(c.maxDrawdown, 1)}
-                          </td>
-                          {benchmark && (
-                            <td className="py-2 pl-2 text-right text-[var(--ink-secondary)]">
-                              {b ? pct(b.totalReturn, 1, true) : "—"}
-                            </td>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div tabIndex={0} role="region" aria-label="Crisis históricas" className="macro-scroll overflow-x-auto">
+                  <div className="min-w-[22rem]">
+                    <DataTable
+                      caption="Comportamiento de la cartera en crisis históricas"
+                      rows={xray.crises.covered}
+                      rowKey={({ portfolio: c }) => c.crisis.id}
+                      columns={crisisColumns}
+                    />
+                  </div>
                 </div>
               )}
               {xray.crises.uncoveredCount > 0 && (
-                <p className="mt-2 text-[0.6875rem] text-[var(--ink-muted)]">
+                <CardNote>
                   {xray.crises.uncoveredCount} episodio{xray.crises.uncoveredCount === 1 ? "" : "s"} fuera del período común.
-                </p>
+                </CardNote>
               )}
-            </section>
+            </Card>
 
-            <section className={CARD}>
-              <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Pruebas de estrés (hipotéticas)</h3>
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-[var(--border-hairline)] text-[0.625rem] uppercase tracking-wider text-[var(--ink-muted)]">
-                      <th className="py-1.5 pr-2 text-left font-semibold">Escenario</th>
-                      <th className="px-2 py-1.5 text-right font-semibold">Impacto %</th>
-                      <th className="py-1.5 pl-2 text-right font-semibold">En US$</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
-                    {xray.stress.map(({ scenario, result }) => (
-                      <tr key={scenario.id} title={scenario.note}>
-                        <td className="py-2 pr-2 font-sans font-medium text-[var(--ink-primary)]">
-                          {scenario.label}
-                        </td>
-                        <td
-                          className={`px-2 py-2 text-right font-semibold ${
-                            result.portfolioReturn >= 0 ? "text-[var(--signal-pos)]" : "text-[var(--signal-neg)]"
-                          }`}
-                        >
-                          {pct(result.portfolioReturn, 1, true)}
-                        </td>
-                        <td className="py-2 pl-2 text-right text-[var(--ink-secondary)]">
-                          {formatMoney(result.pnlUsd, "USD", true, 0)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            <Card id="inv-xray-estres" title="Pruebas de estrés (hipotéticas)" note="Escenarios hipotéticos por grupo de activos.">
+              <div tabIndex={0} role="region" aria-label="Pruebas de estrés hipotéticas" className="macro-scroll overflow-x-auto">
+                <div className="min-w-[20rem]">
+                  <DataTable
+                    caption="Impacto hipotético de escenarios de estrés sobre el capital inicial"
+                    rows={xray.stress}
+                    rowKey={({ scenario }) => scenario.id}
+                    columns={stressColumns}
+                  />
+                </div>
               </div>
-              <p className="mt-2 text-[0.6875rem] text-[var(--ink-muted)]">
+              <HowItWorks>
                 Shocks fijos por grupo sobre el capital inicial ({formatMoney(xray.moneySummary.initialCapital, "USD", false, 0)}).
-              </p>
-            </section>
+              </HowItWorks>
+            </Card>
           </div>
         </>
       )}

@@ -78,7 +78,7 @@ export function ReturnsPanel({
   }
   return (
     <div className="space-y-4">
-      {base === "REAL_IPC" ? <IpcReturn returns={returns} status={ipc.status} scope={scope} /> : <FullReturn returns={returns} scope={scope} />}
+      {base === "REAL_IPC" ? <IpcReturn returns={returns} status={ipc.status} scope={scope} /> : <FullReturn returns={returns} scope={scope} hasCash={cashMode === "full"} />}
       {base !== "REAL_IPC" && panel && (
         <div className="grid items-start gap-4 @4xl:grid-cols-3">
           <PeriodTable returns={returns} />
@@ -120,7 +120,7 @@ function IpcReturn({ returns, status, scope }: { returns: PortfolioReturns; stat
   );
 }
 
-function FullReturn({ returns, scope }: { returns: PortfolioReturns; scope: string }) {
+function FullReturn({ returns, scope, hasCash }: { returns: PortfolioReturns; scope: string; hasCash: boolean }) {
   const { twr, xirr, split } = returns;
   const first = twr?.days[0]?.date;
   const last = twr?.days.at(-1)?.date;
@@ -133,7 +133,7 @@ function FullReturn({ returns, scope }: { returns: PortfolioReturns; scope: stri
   return (
     <Card id="pf-retorno" title="Rendimiento de la cartera" note={`${scope}${first && last ? `. Del ${formatDateAR(first)} al ${formatDateAR(last)}` : ""}.`}>
       <div className="grid grid-cols-2 gap-3 @4xl:grid-cols-4">
-        <Kpi label="Acumulado (TWR)" value={signedPct(twr?.cumulativeReturn ?? null)} tone={twr?.cumulativeReturn} hint="No depende de cuándo pusiste la plata" />
+        <Kpi label={hasCash ? "Acumulado con caja (TWR)" : "Acumulado sin caja (TWR)"} value={signedPct(twr?.cumulativeReturn ?? null)} tone={twr?.cumulativeReturn} hint="No depende de cuándo pusiste la plata" />
         <Kpi
           label="Anualizado (TWR)"
           value={twr?.annualizedReturn == null ? "—" : signedPct(twr.annualizedReturn)}

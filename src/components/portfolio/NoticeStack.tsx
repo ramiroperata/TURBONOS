@@ -7,6 +7,10 @@ export interface PortfolioNotice {
   /** Para el renglón que los junta: en minúscula y sin punto. */
   title: string;
   body: ReactNode;
+  /** Ya está reflejado en los 8 controles de HealthPanel: no duplicarlo en Resumen. */
+  coveredByHealth?: boolean;
+  /** Requiere acción inmediata o alerta crítica: visible incluso con HealthPanel colapsado. */
+  urgent?: boolean;
 }
 
 const BOX = "rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] text-[0.8125rem] text-[var(--ink-primary)]";

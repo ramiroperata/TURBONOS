@@ -7,6 +7,7 @@ import { buildResearchWorkbookSheets, buildStrategyWorkbookSheets } from "@/lib/
 import { writeXlsx } from "@/lib/xlsxWriter";
 import {
   addsUp,
+  alignActivePortfolio,
   assetsOf,
   dollarSessions,
   dollarYields,
@@ -306,3 +307,108 @@ describe("datos para las solapas", () => {
     expect([stratZip[0], stratZip[1], stratZip[2], stratZip[3]]).toEqual([0x50, 0x4b, 0x03, 0x04]);
   });
 });
+
+describe("alignActivePortfolio", () => {
+  const makeDates = (startYear: number, count: number) =>
+    Array.from({ length: count }, (_, i) => new Date(Date.UTC(startYear, 0, 1 + i)).toISOString().slice(0, 10));
+  const seriesOf = (id: ResearchAssetId, dates: string[], growth = 1.001) => ({
+    id,
+    dates,
+    values: dates.map((_, i) => 100 * growth ** i),
+  });
+  const portfolio = (weights: LabPortfolio["weights"]): LabPortfolio => ({
+    slot: 0,
+    name: "Activa",
+    weights,
+    rebalance: "quarterly",
+    origin: "manual",
+  });
+
+  it("no se deja recortar por un activo corto de otra cartera", () => {
+    const longDates = makeDates(2020, 400);
+    const shortDates = longDates.slice(-50);
+    const seriesById = {
+      "yahoo:SPY": seriesOf("yahoo:SPY", longDates),
+      "yahoo:IEF": seriesOf("yahoo:IEF", longDates, 1.0002),
+      "yahoo:DBC": seriesOf("yahoo:DBC", shortDates, 1.0003),
+    };
+    const out = alignActivePortfolio(
+      portfolio([w("yahoo:SPY", 60), w("yahoo:IEF", 40)]),
+      { benchmark: "yahoo:SPY", range: "all", customFrom: "", customTo: "" },
+      seriesById
+    )!;
+    expect(out.activeDataset.effectiveStartDate).toBe(longDates[0]);
+    expect(out.activeDataset.tradingDays).toBe(400);
+    expect(out.activeDataset.assetIds).toEqual(["yahoo:SPY", "yahoo:IEF"]);
+  });
+
+  it("aplica range sobre las fechas propias de la cartera activa", () => {
+    const dates = makeDates(2022, 900);
+    const seriesById = {
+      "yahoo:SPY": seriesOf("yahoo:SPY", dates),
+      "yahoo:AGG": seriesOf("yahoo:AGG", dates, 1.0001),
+    };
+    const oneYear = alignActivePortfolio(
+      portfolio([w("yahoo:SPY", 50), w("yahoo:AGG", 50)]),
+      { benchmark: null, range: "1", customFrom: "", customTo: "" },
+      seriesById
+    )!;
+    const custom = alignActivePortfolio(
+      portfolio([w("yahoo:SPY", 50), w("yahoo:AGG", 50)]),
+      { benchmark: null, range: "custom", customFrom: dates[100], customTo: dates[150] },
+      seriesById
+    )!;
+    expect(oneYear.activeDataset.tradingDays).toBeLessThan(dates.length);
+    expect(oneYear.activeDataset.effectiveStartDate! >= dates[dates.length - 367]).toBe(true);
+    expect(custom.activeDataset.effectiveStartDate).toBe(dates[100]);
+    expect(custom.activeDataset.effectiveEndDate).toBe(dates[150]);
+  });
+
+  it("alinea el benchmark en las mismas ruedas o devuelve null si falta", () => {
+    const dates = makeDates(2021, 300);
+    const benchDates = dates.slice(20);
+    const seriesById = {
+      "yahoo:IEF": seriesOf("yahoo:IEF", dates, 1.0002),
+      "yahoo:GLD": seriesOf("yahoo:GLD", dates, 1.0004),
+      "yahoo:SPY": seriesOf("yahoo:SPY", benchDates, 1.0006),
+    };
+    const withBench = alignActivePortfolio(
+      portfolio([w("yahoo:IEF", 50), w("yahoo:GLD", 50)]),
+      { benchmark: "yahoo:SPY", range: "all", customFrom: "", customTo: "" },
+      seriesById
+    )!;
+    expect(withBench.benchmarkDataset).not.toBeNull();
+    expect(withBench.benchmarkDataset!.dates).toEqual(withBench.activeDataset.dates);
+    expect(withBench.activeDataset.effectiveStartDate).toBe(benchDates[0]);
+
+    const withoutBench = alignActivePortfolio(
+      portfolio([w("yahoo:IEF", 50), w("yahoo:GLD", 50)]),
+      { benchmark: null, range: "all", customFrom: "", customTo: "" },
+      seriesById
+    )!;
+    expect(withoutBench.benchmarkDataset).toBeNull();
+    expect(withoutBench.activeDataset.effectiveStartDate).toBe(dates[0]);
+  });
+
+  it("incluye candidatos en 0% con historia y devuelve null si falta un activo con peso", () => {
+    const dates = makeDates(2023, 120);
+    const seriesById = {
+      "yahoo:SPY": seriesOf("yahoo:SPY", dates),
+      "yahoo:GLD": seriesOf("yahoo:GLD", dates, 1.0003),
+    };
+    const withCandidate = alignActivePortfolio(
+      portfolio([w("yahoo:SPY", 100), w("yahoo:GLD", 0)]),
+      { benchmark: null, range: "all", customFrom: "", customTo: "" },
+      seriesById
+    )!;
+    expect(withCandidate.activeDataset.assetIds).toEqual(["yahoo:SPY", "yahoo:GLD"]);
+
+    const missingHeld = alignActivePortfolio(
+      portfolio([w("yahoo:SPY", 60), w("yahoo:MISSING", 40)]),
+      { benchmark: null, range: "all", customFrom: "", customTo: "" },
+      seriesById
+    );
+    expect(missingHeld).toBeNull();
+  });
+});
+
