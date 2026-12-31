@@ -2,7 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { fetchJson, HttpError } from "@/lib/poller";
-import type { ResearchAssetId, ResearchHistoryFailure, ResearchHistoryResponse, ResearchRiskFreeInfo, ResearchSeries } from "@/types/research";
+import {
+  MAX_RESEARCH_ASSETS,
+  type ResearchAssetId,
+  type ResearchHistoryFailure,
+  type ResearchHistoryResponse,
+  type ResearchRiskFreeInfo,
+  type ResearchSeries,
+} from "@/types/research";
 
 /** Se espera a que se termine de elegir antes de pedir. */
 const DEBOUNCE_MS = 300;
@@ -43,6 +50,12 @@ function merge(ids: readonly string[], data: ResearchHistoryResponse) {
   });
 }
 
+function chunkIds(ids: readonly string[], size: number): string[][] {
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) chunks.push(ids.slice(i, i + size));
+  return chunks;
+}
+
 const messageOf = (err: unknown) =>
   err instanceof HttpError && err.status === 429
     ? "Se hicieron demasiadas consultas. Probá en un minuto."
@@ -54,7 +67,7 @@ export interface ResearchHistoryState extends Loaded {
   retry: () => void;
 }
 
-/** La historia de los activos pedidos. Baja solo lo que falta. */
+/** La historia de los activos pedidos. Baja solo lo que falta, en lotes de hasta MAX_RESEARCH_ASSETS. */
 export function useResearchHistory(ids: readonly ResearchAssetId[]): ResearchHistoryState {
   const state = useSyncExternalStore(subscribe, read, read);
   const missing = ids.filter((id) => !state.series[id] && !state.failed[id]);
@@ -69,14 +82,21 @@ export function useResearchHistory(ids: readonly ResearchAssetId[]): ResearchHis
     if (pending.length === 0) return;
     const abort = new AbortController();
     const timer = window.setTimeout(() => {
-      fetchJson<ResearchHistoryResponse>(`/api/research/history?ids=${pending.map(encodeURIComponent).join(",")}`, abort.signal).then(
-        (data) => {
-          if (!abort.signal.aborted) merge(pending, data);
-        },
-        (err: unknown) => {
-          if (!abort.signal.aborted) publish({ ...loaded, error: messageOf(err) });
+      void (async () => {
+        for (const chunk of chunkIds(pending, MAX_RESEARCH_ASSETS)) {
+          if (abort.signal.aborted) return;
+          try {
+            const data = await fetchJson<ResearchHistoryResponse>(
+              `/api/research/history?ids=${chunk.map(encodeURIComponent).join(",")}`,
+              abort.signal
+            );
+            if (!abort.signal.aborted) merge(chunk, data);
+          } catch (err: unknown) {
+            if (!abort.signal.aborted) publish({ ...loaded, error: messageOf(err) });
+            return;
+          }
         }
-      );
+      })();
     }, DEBOUNCE_MS);
     return () => {
       window.clearTimeout(timer);

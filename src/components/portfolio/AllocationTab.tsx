@@ -22,6 +22,7 @@ import { groupMember, linksBetween, OWNERSHIP_AS_OF } from "@/lib/portfolio/owne
 import type { BookHolding } from "@/types/portfolio";
 import type { PortfolioTabProps } from "./context";
 import { SplitNotice } from "./OverviewTab";
+import { PortfolioTreemapCard } from "./PortfolioTreemapCard";
 import { TargetsCard } from "./TargetsCard";
 import { Card, EmptyChart, Figures, MAIN_COLOR, Segmented } from "./ui";
 import { HowItWorks } from "../macro/TrendBlock";
@@ -374,6 +375,14 @@ export function AllocationTab({
         </Card>
         <ConcentrationCard data={concentrated} />
       </div>
+      <PortfolioTreemapCard
+        rows={rows}
+        cut={cut}
+        cutLabel={active.label}
+        history={history}
+        book={book}
+        onSelectBond={onSelectBond}
+      />
       <TargetsCard
         key={cut}
         bars={bars}
