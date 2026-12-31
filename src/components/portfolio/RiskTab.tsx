@@ -33,6 +33,7 @@ import {
   type VolWindow,
 } from "@/engine/portfolio/risk";
 import { buildKeyRates, KEY_RATE_YEARS, type KeyRateReading } from "@/engine/portfolio/keyRates";
+import { buildRiskScatter } from "@/engine/portfolio/riskScatter";
 import { buildStressBetas, dollarSensitivity } from "@/engine/portfolio/stress";
 import { computePortfolioRiskAnalysis, type PortfolioHedgeSuggestion, type PortfolioRiskAnalysis } from "@/engine/portfolioRiskEngine";
 import { buildLinearAxis } from "@/lib/axisTicks";
@@ -43,6 +44,7 @@ import type { Benchmark } from "@/types/portfolio";
 import type { PortfolioTabProps } from "./context";
 import { CorrelationMatrix } from "./CorrelationMatrix";
 import { DollarPanel } from "./DollarPanel";
+import { RiskReturnScatterCard } from "./RiskReturnScatterCard";
 import { CellBar, EpisodesPanel, signedMoney, StressPanel } from "./StressPanel";
 import {
   Card,
@@ -114,6 +116,7 @@ export function RiskTab({
   book,
   history,
   valuations,
+  catalog,
   liveFx,
   rem,
   globalScenario,
@@ -139,6 +142,8 @@ export function RiskTab({
     const yearRaw = new Map(year.assets.map((a) => [a.holding.key, a.raw]));
     const contributions = riskContributions(sample);
     const byKey = new Map(contributions.map((c) => [c.key, c]));
+    const portfolioBeta = readBeta(sample.portfolio, reference);
+    const betasByKey = new Map(sample.assets.map((a) => [a.holding.key, readBeta(a.raw, reference).beta]));
     const volsOf = (returns: ReadonlyArray<number | null>) =>
       Object.fromEntries(VOL_WINDOWS.map((k) => [k, trailingVolPct([...returns], k)])) as Record<VolWindow, number | null>;
     const correlations: CorrelationSeries[] = [
@@ -151,15 +156,25 @@ export function RiskTab({
         ? [{ id: "benchmark", label: `Ref.: ${shortName(benchmark)}`, returns: reference, isReference: true }]
         : []),
     ];
+    const scatter = buildRiskScatter({
+      sample,
+      contributions,
+      betasByKey,
+      portfolioBeta: portfolioBeta.beta,
+      benchmarkReturns: reference.length > 0 ? reference : null,
+      benchmarkLabel: benchmark && reference.length > 0 ? shortName(benchmark) : null,
+      catalog,
+    });
     return {
       sample,
       volPct: annualVolPct(sample.portfolio),
       undiversifiedPct: undiversifiedVolPct(contributions),
       vols: volsOf(year.portfolio),
-      beta: readBeta(sample.portfolio, reference),
+      beta: portfolioBeta,
       drawdown: readDrawdown(sample.baseDate, sample.dates, sample.portfolio),
       tails: ([1, 10] as const).flatMap((h) => ([95, 99] as const).flatMap((c) => tailRisk(sample.portfolio, c, h) ?? [])),
       correlations,
+      scatter,
       rows: sample.assets
         .map((a): AssetRiskRow => {
           const c = byKey.get(a.holding.key)!;
@@ -169,14 +184,14 @@ export function RiskTab({
             isBond: a.holding.holdingClass === "bond" || a.holding.holdingClass === "on",
             weightPct: c.weightPct,
             vols: volsOf(yearRaw.get(a.holding.key) ?? a.raw),
-            beta: readBeta(a.raw, reference).beta,
+            beta: betasByKey.get(a.holding.key) ?? null,
             volSharePct: c.volSharePct,
             tailSharePct: c.tailSharePct,
           };
         })
         .sort((a, b) => (b.volSharePct ?? 0) - (a.volSharePct ?? 0)),
     };
-  }, [panel, book, currency, window, benchmark]);
+  }, [panel, book, currency, window, benchmark, catalog]);
 
   const betas = useMemo(() => buildStressBetas(panel, book.holdings), [panel, book.holdings]);
   const ctx = useMemo<ShockContext | null>(
@@ -330,6 +345,15 @@ export function RiskTab({
                 )}
               </Card>
             </div>
+
+            <RiskReturnScatterCard
+              data={reading?.scatter ?? null}
+              currencyText={CURRENCY_TEXT[currency]}
+              windowLabel={WINDOWS.find((w) => w.value === window)?.label ?? window}
+              isLoading={isLoading}
+              emptyText={emptyText}
+              onSelectBond={onSelectBond}
+            />
 
             <div className="grid gap-4 @5xl:grid-cols-12">
               <Card
