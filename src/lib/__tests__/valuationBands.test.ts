@@ -169,7 +169,16 @@ describe("F-15: bandas, percentil y tramos con brecha", () => {
     expect(percentileText({ currentPercentile: 62.9 }, "de los últimos 5 años")).toBe("Más alto que en el 62% de las ruedas de los últimos 5 años");
     expect(percentileText({ currentPercentile: 99.9 }, "de los últimos 5 años")).not.toContain("100%");
     // Sin comentarios: lo que se muestra.
-    const shown = ["company/ValuationBandsCard.tsx", "company/CompanySummary.tsx", "company/BalanceChangesCard.tsx", "SummaryTab.tsx", "EquityProfile.tsx", "MarketCards.tsx"]
+    const shown = [
+      "company/ValuationBandsCard.tsx",
+      "company/EntryValuationScatterCard.tsx",
+      "company/ReverseResidualIncomeCard.tsx",
+      "company/CompanySummary.tsx",
+      "company/BalanceChangesCard.tsx",
+      "SummaryTab.tsx",
+      "EquityProfile.tsx",
+      "MarketCards.tsx",
+    ]
       .map((file) => readFileSync(`src/components/equity/${file}`, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""))
       .join("\n");
     expect(shown).not.toMatch(/\b(car[oa]s?|barat[oa]s?|comprar ahora|precio objetivo|puntaje)\b/i);

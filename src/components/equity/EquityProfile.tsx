@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import { returnOnEquityPct } from "@/engine/equity/bankMetrics";
 import { buildEquityRows } from "@/engine/equity/equityRows";
+import { newYorkSymbol } from "@/lib/equity/cedears";
 import { hasValuationHistory } from "@/lib/equity/companies";
 import { useCompanyEvents, useCompanyInsiders } from "@/lib/equity/useCompany";
 import { formatDateAR, formatPct } from "@/lib/format";
@@ -18,7 +19,11 @@ import { DebtCard } from "./company/DebtCard";
 import { InsidersCard } from "./company/InsidersCard";
 import { NewsCard } from "./company/NewsCard";
 import { AccountingChecksCard, BankOperationsCard, DuPontCard, SolvencyCard } from "./company/QualityCards";
+import { EntryValuationScatterCard } from "./company/EntryValuationScatterCard";
 import { ReverseDcfCard } from "./company/ReverseDcfCard";
+import { ReverseResidualIncomeCard } from "./company/ReverseResidualIncomeCard";
+import { hasResidualIncome } from "@/engine/equity/reverseResidualIncome";
+import type { ReturnPoint } from "@/engine/equity/entryValuationReturn";
 import { ResultsCard } from "./company/ResultsCard";
 import { StatementsCard } from "./company/StatementsCard";
 import { ValuationBandsCard } from "./company/ValuationBandsCard";
@@ -77,16 +82,52 @@ function BookAndReturnCard({ paper: { view, multiples } }: { paper: Paper }) {
 }
 
 function ValuationTab({ paper, onOpenPaper }: { paper: Paper; onOpenPaper: (symbol: string) => void }) {
-  const { symbol, list, view, fx, session, context, currency, market, multiples, isLoadingPrices } = paper;
+  const { symbol, list, view, fx, session, context, currency, market, multiples, isLoadingPrices, total, pointsCcl, pointsReal, returnsBasis } = paper;
   const { structure, model, company, accounts, isUs } = view;
   const isLocal = list === "stocks";
   const hasBookCard = model === "banco" || model === "aseguradora";
   const isFinancial = hasBookCard || model === "mercado";
+  const nySymbol = list === "cedears" ? newYorkSymbol(symbol) : null;
+  const abroad = nySymbol ? (market.panel?.newYork[nySymbol]?.last ?? null) : null;
+  const liveUsd = structure?.priceCurrency === "USD" ? structure.price : abroad;
   // Los pares salen del mismo panel que la tabla de Fundamentales: el mismo precio da el mismo múltiplo.
   const papers = useMemo(() => (isLocal ? buildEquityRows({ ...context, history: market.history, currency }) : []), [isLocal, context, market.history, currency]);
+  const scatterUsdPrices = useMemo<ReturnPoint[]>(() => {
+    if (list === "cedears") {
+      if (!total.us) return [];
+      const rows: ReturnPoint[] = total.us.dates.map((date, i) => ({ date, value: total.us!.values[i] ?? null }));
+      if (liveUsd !== null && rows.length > 0) {
+        const lastDate = rows.at(-1)!.date;
+        if (session.iso > lastDate) rows.push({ date: session.iso, value: liveUsd });
+      }
+      return rows;
+    }
+    return pointsCcl.map((p) => ({ date: p.date, value: p.price }));
+  }, [list, total.us, liveUsd, session.iso, pointsCcl]);
+  const scatterRealPrices = useMemo<ReturnPoint[] | undefined>(
+    () => (list === "stocks" ? pointsReal.map((p) => ({ date: p.date, value: p.price })) : undefined),
+    [list, pointsReal]
+  );
+  const scatterBasis = list === "cedears" ? (total.us?.returnType === "total_return" ? "total" : "price") : returnsBasis;
   return (
     <>
-      {hasValuationHistory(list, symbol) && <ValuationBandsCard key={symbol} symbol={symbol} history={multiples} model={model} isUs={isUs} isLoadingPrices={isLoadingPrices} className={WIDE} />}
+      {hasValuationHistory(list, symbol) && (
+        <>
+          <ValuationBandsCard key={symbol} symbol={symbol} history={multiples} model={model} isUs={isUs} isLoadingPrices={isLoadingPrices} className={WIDE} />
+          <EntryValuationScatterCard
+            key={`scatter-${symbol}`}
+            symbol={symbol}
+            history={multiples}
+            model={model}
+            isUs={isUs}
+            isLoadingPrices={isLoadingPrices}
+            usdPrices={scatterUsdPrices}
+            realPrices={scatterRealPrices}
+            returnsBasis={scatterBasis}
+            className={WIDE}
+          />
+        </>
+      )}
       {!company.data && <BalancesPending paper={paper} />}
       {structure && (
         <>
@@ -101,6 +142,9 @@ function ValuationTab({ paper, onOpenPaper }: { paper: Paper; onOpenPaper: (symb
             className={model === "mercado" ? WIDE : "@4xl:col-span-2"}
           />
           {accounts && <ReverseDcfCard key={`dcf-${symbol}`} structure={structure} accounts={accounts} model={model} isLocal={isLocal} className={WIDE} />}
+          {accounts && hasResidualIncome(model) && (
+            <ReverseResidualIncomeCard key={`rim-${symbol}`} structure={structure} accounts={accounts} model={model} isLocal={isLocal} className={WIDE} />
+          )}
         </>
       )}
       {isLocal && <PeersCard symbol={symbol} papers={papers} isWaitingPrices={!market.panel && market.panelStatus === "loading"} ccl={fx.ccl} sessionISO={session.iso} onOpen={onOpenPaper} className={WIDE} />}

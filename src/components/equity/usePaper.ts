@@ -91,6 +91,7 @@ export function usePaper({ row, symbol, list, market, fx, currency, session, bon
   const adjusted = useMemo(() => (paidPanel && drawn ? priceSeries(paidPanel, key, currency, turnoverFor(drawn, key, paidPanel.dates, row)) : null), [paidPanel, drawn, key, currency, row]);
   const measured = paidPanel ?? table;
   const pointsCcl = useMemo(() => (measured ? priceSeries(measured, key, "CCL") : []), [measured, key]);
+  const pointsReal = useMemo(() => (measured ? priceSeries(measured, key, "REAL") : []), [measured, key]);
   const references = useMemo(() => referenceOptions(list, symbol, session.iso), [list, symbol, session.iso]);
   const adjustments = useMemo(() => (drawn?.adjustments ?? []).filter((a) => a.key === key), [drawn, key]);
   const events = useMemo<ChartEvent[]>(() => adjustments.map((a) => ({ date: a.date, mark: markOf(a) })), [adjustments]);
@@ -104,7 +105,7 @@ export function usePaper({ row, symbol, list, market, fx, currency, session, bon
   const multiples = useMultipleHistory({ list, symbol, view, row, panel: table, us: total.us, priceUsd, ccl: fx.ccl, sessionISO: session.iso });
 
   return {
-    ...{ row, symbol, list, market, fx, currency, session, key, quote, adr, view, total, base, status, context, dayPct, last, returns, leftOut, drawn, table, points, adjusted, pointsCcl, references, adjustments, events, multiples },
+    ...{ row, symbol, list, market, fx, currency, session, key, quote, adr, view, total, base, status, context, dayPct, last, returns, leftOut, drawn, table, points, adjusted, pointsCcl, pointsReal, references, adjustments, events, multiples },
     hasNoMarket,
     emptyText,
     chosenBasis,
