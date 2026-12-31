@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Undo2 } from "lucide-react";
+import { Pencil, Undo2 } from "lucide-react";
 import { formatDateAR, formatMoney, formatNumberAR } from "@/lib/format";
-import { eventName, viewOf, withLinked, type EventView } from "@/lib/portfolio/eventForms";
+import { catalogMapOf } from "@/lib/portfolio/eventAdapters";
+import { eventName, prefillFromEvent, viewOf, withLinked, type EventView, type ReEditPrefill } from "@/lib/portfolio/eventForms";
 import type { PortfolioEvent } from "@/types/portfolioV2";
+import type { BondCatalogItem } from "@/types/turbonos";
 import { DialogFrame, FIELD_CLASS, PLAIN_BUTTON, PRIMARY_BUTTON } from "./AssetForm";
 import type { PortfolioV2Reading } from "./context";
 import { usePortfolio } from "./PortfolioProvider";
@@ -25,11 +27,23 @@ const STATUS_TEXT: Record<Exclude<Status, "active">, string> = { reversed: "anul
 const quantityText = (q: number) => formatNumberAR(q, Number.isInteger(q) ? 0 : 2);
 
 /** El libro completo: lo vigente, lo anulado y lo que deduce la app. Nada se borra: se anula con un registro inverso. */
-export function EventLog({ v2, feesUsd }: { v2: PortfolioV2Reading; feesUsd: number }) {
+export function EventLog({
+  v2,
+  feesUsd,
+  catalog = [],
+  onReEdit,
+}: {
+  v2: PortfolioV2Reading;
+  feesUsd: number;
+  catalog?: readonly BondCatalogItem[];
+  onReEdit?: (ev: PortfolioEvent, prefill: ReEditPrefill) => void;
+}) {
   const { store, state } = usePortfolio();
   const [filter, setFilter] = useState<Filter>("active");
   const [visible, setVisible] = useState(PAGE);
-  const [target, setTarget] = useState<PortfolioEvent | null>(null);
+  const [target, setTarget] = useState<{ ev: PortfolioEvent; mode: "reverse" | "reedit"; prefill: ReEditPrefill | null } | null>(null);
+
+  const catalogMap = useMemo(() => catalogMapOf(catalog), [catalog]);
 
   const rows = useMemo(() => {
     const { auditLog, reversedIds } = v2.unified;
@@ -97,20 +111,37 @@ export function EventLog({ v2, feesUsd }: { v2: PortfolioV2Reading; feesUsd: num
     },
     { key: "importe", header: "Importe", cell: (r) => (r.view.amount === null ? "" : <span className={muted(r)}>{formatMoney(r.view.amount, r.view.currency, false, 0)}</span>) },
     {
-      key: "anular",
-      header: <span className="sr-only">Anular</span>,
-      cell: (r) =>
-        r.status === "active" && (
-          <button
-            type="button"
-            onClick={() => setTarget(r.ev)}
-            title="Anular"
-            aria-label={`Anular ${eventName(r.ev).toLowerCase()} ${r.view.symbol} del ${formatDateAR(r.ev.tradeDate)}`}
-            className="cursor-pointer rounded p-1 text-[var(--ink-secondary)] hover:text-[var(--signal-neg)]"
-          >
-            <Undo2 aria-hidden className="h-3.5 w-3.5" />
-          </button>
-        ),
+      key: "acciones",
+      header: <span className="sr-only">Acciones</span>,
+      cell: (r) => {
+        if (r.status !== "active") return null;
+        const prefill = onReEdit ? prefillFromEvent(r.ev, catalogMap) : null;
+        const labelBase = `${eventName(r.ev).toLowerCase()}${r.view.symbol ? ` ${r.view.symbol}` : ""} del ${formatDateAR(r.ev.tradeDate)}`;
+        return (
+          <div className="inline-flex items-center gap-0.5">
+            {prefill !== null && (
+              <button
+                type="button"
+                onClick={() => setTarget({ ev: r.ev, mode: "reedit", prefill })}
+                title="Anular y editar"
+                aria-label={`Anular y editar ${labelBase}`}
+                className="inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+              >
+                <Pencil aria-hidden className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setTarget({ ev: r.ev, mode: "reverse", prefill })}
+              title="Anular"
+              aria-label={`Anular ${labelBase}`}
+              className="inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--signal-neg)]"
+            >
+              <Undo2 aria-hidden className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        );
+      },
     },
   ];
 
@@ -143,7 +174,7 @@ export function EventLog({ v2, feesUsd }: { v2: PortfolioV2Reading; feesUsd: num
         </div>
       )}
       {shown.length > 0 ? (
-        <div tabIndex={0} role="region" aria-label="Libro de operaciones" className="overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label="Libro de operaciones" className="macro-scroll relative overflow-x-auto">
           <div className="min-w-[34rem]">
             <DataTable caption="Libro de operaciones" columns={columns} rows={shown.slice(0, visible)} rowKey={(r) => r.ev.id} />
           </div>
@@ -158,10 +189,14 @@ export function EventLog({ v2, feesUsd }: { v2: PortfolioV2Reading; feesUsd: num
       )}
       {target && (
         <ReverseDialog
-          events={withLinked(target, state.events)}
+          events={withLinked(target.ev, state.events)}
+          mode={target.mode}
+          canReEdit={Boolean(onReEdit && target.prefill)}
           onClose={() => setTarget(null)}
-          onConfirm={(reason) => {
-            void store.reverse(withLinked(target, state.events).map((ev) => ev.id), reason);
+          onConfirm={async (reason, shouldReEdit) => {
+            const ids = withLinked(target.ev, state.events).map((ev) => ev.id);
+            const ok = await store.reverse(ids, reason);
+            if (ok && shouldReEdit && target.prefill) onReEdit?.(target.ev, target.prefill);
             setTarget(null);
           }}
         />
@@ -170,20 +205,47 @@ export function EventLog({ v2, feesUsd }: { v2: PortfolioV2Reading; feesUsd: num
   );
 }
 
-function ReverseDialog({ events, onClose, onConfirm }: { events: PortfolioEvent[]; onClose: () => void; onConfirm: (reason: string) => void }) {
+function ReverseDialog({
+  events,
+  mode,
+  canReEdit,
+  onClose,
+  onConfirm,
+}: {
+  events: PortfolioEvent[];
+  mode: "reverse" | "reedit";
+  canReEdit: boolean;
+  onClose: () => void;
+  onConfirm: (reason: string, shouldReEdit: boolean) => Promise<void>;
+}) {
   const [reason, setReason] = useState("");
+  const isReEditMode = mode === "reedit" && canReEdit;
+  const defaultReason = isReEditMode ? "Anulado para corregir" : "Anulado a mano";
   return (
     <DialogFrame
-      title="Anular un registro"
-      note="Se agrega un registro inverso con la fecha de hoy. El original queda en el libro, marcado como anulado."
+      title={isReEditMode ? "Anular y volver a cargar" : "Anular un registro"}
+      note={
+        isReEditMode
+          ? "Se anula el registro original y se precarga el formulario con sus datos para corregirlo y volver a guardarlo."
+          : "Se agrega un registro inverso con la fecha de hoy. El original queda en el libro, marcado como anulado."
+      }
       onClose={onClose}
       footer={
         <>
           <button type="button" onClick={onClose} className={PLAIN_BUTTON}>
             Cancelar
           </button>
+          {!isReEditMode && canReEdit && (
+            <button
+              type="button"
+              onClick={() => void onConfirm(reason.trim() || "Anulado para corregir", true)}
+              className={PLAIN_BUTTON}
+            >
+              Anular y editar
+            </button>
+          )}
           <button type="submit" form="pf-anular" className={PRIMARY_BUTTON}>
-            Anular
+            {isReEditMode ? "Anular y editar" : "Anular"}
           </button>
         </>
       }
@@ -192,7 +254,7 @@ function ReverseDialog({ events, onClose, onConfirm }: { events: PortfolioEvent[
         id="pf-anular"
         onSubmit={(e) => {
           e.preventDefault();
-          onConfirm(reason.trim() || "Anulado a mano");
+          void onConfirm(reason.trim() || defaultReason, isReEditMode);
         }}
       >
         <ul className="space-y-1 text-[0.8125rem]">
@@ -213,7 +275,7 @@ function ReverseDialog({ events, onClose, onConfirm }: { events: PortfolioEvent[
         {events.length > 1 && <p className="mt-2 text-[0.8125rem] text-[var(--ink-secondary)]">Van juntos: anular uno solo dejaría el libro descuadrado.</p>}
         <label className="mt-3 block text-xs text-[var(--ink-secondary)]">
           Motivo (opcional)
-          <input data-autofocus="" value={reason} maxLength={140} onChange={(e) => setReason(e.target.value)} className={`${FIELD_CLASS} mt-1`} />
+          <input data-autofocus="" value={reason} maxLength={140} placeholder={defaultReason} onChange={(e) => setReason(e.target.value)} className={`${FIELD_CLASS} mt-1`} />
         </label>
       </form>
     </DialogFrame>

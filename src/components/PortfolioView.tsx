@@ -39,7 +39,7 @@ import { ImportDialog } from "./portfolio/ImportDialog";
 import { MigrationBanner } from "./portfolio/MigrationBanner";
 import { NoticeStack, type PortfolioNotice } from "./portfolio/NoticeStack";
 import { listNames } from "./portfolio/ui";
-import { OperationsTab } from "./portfolio/OperationsTab";
+import { OperationsTab, type OperationsFormKind } from "./portfolio/OperationsTab";
 import { OverviewTab } from "./portfolio/OverviewTab";
 import { PerformanceTab, type PerformanceUiState } from "./portfolio/PerformanceTab";
 import { PortfolioHeader } from "./portfolio/PortfolioHeader";
@@ -134,6 +134,8 @@ export function PortfolioView({
   const [eventKind, setEventKind] = useState<EventKind>("DEPOSIT");
   const [isDepositing, setIsDepositing] = useState(false);
   const [focusTrade, setFocusTrade] = useState(false);
+  const [operationsForm, setOperationsForm] = useState<OperationsFormKind>("none");
+  const [operationsFormNonce, setOperationsFormNonce] = useState(0);
   const [maturing, setMaturing] = useState<string | undefined>();
   const [displayCurrencyOverride, setDisplayCurrencyOverride] = useState<{ id: string | null; value: Ccy } | null>(null);
   const [holdingsUi, setHoldingsUi] = useState<HoldingsUiState>({
@@ -231,18 +233,23 @@ export function PortfolioView({
     setIsDepositing(false);
     setFocusTrade(false);
     setMaturing(undefined);
+    if (tab === "operaciones") setOperationsForm(v2.unified.auditLog.length === 0 ? "trade" : "none");
     pushTab(tab);
   };
   const openTrade = () => {
     setIsDepositing(false);
     setMaturing(undefined);
     setFocusTrade(true);
+    setOperationsForm("trade");
+    setOperationsFormNonce((n) => n + 1);
     pushTab("operaciones");
   };
   const openDeposit = () => {
     setEventKind("DEPOSIT");
     setFocusTrade(false);
     setIsDepositing(true);
+    setOperationsForm("event");
+    setOperationsFormNonce((n) => n + 1);
     pushTab("operaciones");
   };
   const openMaturity = (eventId: string) => {
@@ -250,9 +257,16 @@ export function PortfolioView({
     setMaturing(eventId);
     setFocusTrade(false);
     setIsDepositing(true);
+    setOperationsForm("event");
+    setOperationsFormNonce((n) => n + 1);
     pushTab("operaciones");
   };
   const openImport = () => setImportOpen(true);
+  const editablePositionIds = useMemo(() => new Set(storedAssets.positions.map((p) => p.id)), [storedAssets.positions]);
+  const editHolding = (h: BookHolding) => {
+    const found = storedAssets.positions.find((p) => p.id === h.positionId);
+    if (found) setAssetForm({ initial: found });
+  };
   const removeHolding = (h: BookHolding) => {
     // Una tenencia que sale de operaciones se corrige en el historial: no hay una sola línea para borrar.
     if (h.fromTrades || !h.positionId) {
@@ -602,6 +616,8 @@ export function PortfolioView({
           <HoldingsTab
             {...tabProps}
             onEditCost={setCostOf}
+            onEditPosition={editHolding}
+            editablePositionIds={editablePositionIds}
             onRemovePosition={removeHolding}
             onMature={openMaturity}
             onImport={openImport}
@@ -665,6 +681,9 @@ export function PortfolioView({
             onEventKind={setEventKind}
             focusEvent={isDepositing}
             focusTrade={focusTrade}
+            openForm={operationsForm}
+            onOpenForm={setOperationsForm}
+            formNonce={operationsFormNonce}
             onImport={openImport}
             onOpenSettings={onOpenSettings}
           />

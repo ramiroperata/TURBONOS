@@ -199,7 +199,7 @@ function AssetFormBody({ onClose, assets: saved, universe, initial, liveMep, onG
       title={initial ? "Editar tenencia" : "Agregar una tenencia"}
       note={
         initial ? (
-          "Para acciones, CEDEARs, fondos y efectivo."
+          "Corregí la cantidad, moneda, precio de referencia o costo promedio. Al guardar se reemplaza la tenencia anterior."
         ) : (
           <>
             Para acciones, CEDEARs, fondos y efectivo sin fecha.
@@ -277,7 +277,7 @@ function AssetFormBody({ onClose, assets: saved, universe, initial, liveMep, onG
             </select>
           </Field>
           <Field id={id("quantity")} label={isCash ? "Importe" : assetClass === "fci" ? "Cuotapartes" : "Cantidad"}>
-            <NumericInput id={id("quantity")} value={quantity} allowEmpty comma thousands min={0} onChange={setQuantity} className={NUMBER_CLASS} />
+            <NumericInput id={id("quantity")} value={quantity} allowEmpty comma thousands min={0} onChange={setQuantity} className={NUMBER_CLASS} dataAutofocus={Boolean(initial)} />
           </Field>
           {needsPrice && (
             <Field

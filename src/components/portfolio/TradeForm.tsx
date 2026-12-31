@@ -7,6 +7,7 @@ import { speciesTicker } from "@/engine/portfolio/book";
 import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
 import { tradeSettlementDate } from "@/engine/tradeSettlement";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
+import type { TradeFormPrefill } from "@/lib/portfolio/eventForms";
 import { useMepHistory } from "@/lib/portfolio/useMepHistory";
 import type { AssetQuote, Ccy, PortfolioQuotesResponse } from "@/types/portfolio";
 import type {
@@ -65,6 +66,10 @@ export function TradeForm({
   liveFx,
   sessionISO,
   todayISO,
+  initialDraft,
+  editNotice,
+  onCancelEdit,
+  onSaved,
 }: {
   catalog: BondCatalogItem[];
   valuations: BondValuation[];
@@ -75,22 +80,26 @@ export function TradeForm({
   /** Rueda de los precios: el dólar en vivo es de esta fecha. */
   sessionISO: string;
   todayISO: string;
+  initialDraft?: TradeFormPrefill;
+  editNotice?: string | null;
+  onCancelEdit?: () => void;
+  onSaved?: () => void;
 }) {
   const { store } = usePortfolio();
-  const [assetClass, setAssetClass] = useState<FormClass>("bond");
-  const [side, setSide] = useState<FormSide>("BUY");
-  const [date, setDate] = useState(sessionISO);
-  const [term, setTerm] = useState<TradeSettlementTerm>("24H");
-  const [ticker, setTicker] = useState("AL30");
-  const [species, setSpecies] = useState<CalculatorSpecies>("mep");
-  const [symbol, setSymbol] = useState("");
-  const [currency, setCurrency] = useState<Ccy>("ARS");
-  const [quantity, setQuantity] = useState<number | undefined>(undefined);
-  const [price, setPrice] = useState<number | undefined>(undefined);
-  const [amount, setAmount] = useState<number | undefined>(undefined);
-  const [feePct, setFeePct] = useState<number | undefined>(undefined);
-  const [fxMep, setFxMep] = useState<number | undefined>(undefined);
-  const [fxCcl, setFxCcl] = useState<number | undefined>(undefined);
+  const [assetClass, setAssetClass] = useState<FormClass>(initialDraft?.assetClass ?? "bond");
+  const [side, setSide] = useState<FormSide>(initialDraft?.side ?? "BUY");
+  const [date, setDate] = useState(initialDraft?.date ?? sessionISO);
+  const [term, setTerm] = useState<TradeSettlementTerm>(initialDraft?.term ?? "24H");
+  const [ticker, setTicker] = useState(initialDraft?.ticker ?? "AL30");
+  const [species, setSpecies] = useState<CalculatorSpecies>(initialDraft?.species ?? "mep");
+  const [symbol, setSymbol] = useState(initialDraft?.symbol ?? "");
+  const [currency, setCurrency] = useState<Ccy>(initialDraft?.currency ?? "ARS");
+  const [quantity, setQuantity] = useState<number | undefined>(initialDraft?.quantity);
+  const [price, setPrice] = useState<number | undefined>(initialDraft?.price);
+  const [amount, setAmount] = useState<number | undefined>(initialDraft?.amount);
+  const [feePct, setFeePct] = useState<number | undefined>(initialDraft?.feePct);
+  const [fxMep, setFxMep] = useState<number | undefined>(initialDraft?.fxMep);
+  const [fxCcl, setFxCcl] = useState<number | undefined>(initialDraft?.fxCcl);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const tickers = useMemo(() => catalog.map((b) => b.ticker).sort((a, b) => a.localeCompare(b)), [catalog]);
@@ -197,6 +206,7 @@ export function TradeForm({
     setPrice(undefined);
     setAmount(undefined);
     setQuantity(undefined);
+    onSaved?.();
   };
 
   const addUndated = async () => {
@@ -226,6 +236,16 @@ export function TradeForm({
       title="Registrar una operación"
       note="Con la fecha y el dólar MEP de cada compra, la cartera separa lo que ganó el activo de lo que se movió el dólar."
     >
+      {editNotice && (
+        <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
+          <span>{editNotice}</span>
+          {onCancelEdit && (
+            <button type="button" onClick={onCancelEdit} className="cursor-pointer font-medium underline decoration-[var(--border-strong)] underline-offset-4 hover:opacity-80">
+              Cancelar edición
+            </button>
+          )}
+        </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();

@@ -3,7 +3,9 @@ import { cashName } from "@/engine/portfolio/portfolioState";
 import { adjustFollowingBusinessDay, isoToDayNum } from "@/lib/calendarAR";
 import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { isValidIsoDate } from "@/lib/isoDate";
+import type { InstrumentClass } from "@/lib/portfolio/eventAdapters";
 import type { EventDraft } from "@/lib/portfolio/portfolioStore";
+import type { Ccy } from "@/types/portfolio";
 import type {
   CashCurrency,
   FeeOrTaxKind,
@@ -13,6 +15,7 @@ import type {
   PortfolioEvent,
   UnifiedPositionLot,
 } from "@/types/portfolioV2";
+import type { BondCatalogItem, CalculatorSpecies, TradeSettlementTerm } from "@/types/turbonos";
 import { addDays, format, parseISO } from "date-fns";
 
 /**
@@ -324,4 +327,208 @@ export function withLinked(target: PortfolioEvent, events: readonly PortfolioEve
   });
   // Dos transferencias iguales el mismo día: con una alcanza.
   return [target, ...(target.type === "CAUCION_OPEN" ? linked : linked.slice(0, 1))];
+}
+
+export interface TradeFormPrefill {
+  assetClass: "bond" | "stock" | "cedear" | "fci" | "other";
+  side: "BUY" | "SELL" | "INCOME";
+  date: string;
+  term: TradeSettlementTerm;
+  ticker: string;
+  species: CalculatorSpecies;
+  symbol: string;
+  currency: Ccy;
+  quantity?: number;
+  price?: number;
+  amount?: number;
+  feePct?: number;
+  fxMep?: number;
+  fxCcl?: number;
+}
+
+export interface EventFormPrefill {
+  kind: EventKind;
+  date: string;
+  accountId: string;
+  currency: CashCurrency;
+  toCurrency: CashCurrency;
+  numbers: Partial<Record<"amount" | "toAmount" | "quantity" | "cost" | "tnaPct" | "termDays" | "ratio" | "delta", number>>;
+  taxKind: FeeOrTaxKind;
+  description: string;
+  toAccountId: string;
+  heldId: string;
+  newClass: "bond" | InstrumentClass;
+  ticker: string;
+  species: CalculatorSpecies;
+  symbol: string;
+  assetCurrency: Ccy;
+  isAdjustingCash: boolean;
+}
+
+export type ReEditPrefill = { target: "trade"; draft: TradeFormPrefill } | { target: "event"; draft: EventFormPrefill };
+
+const speciesOfRef = (ref: InstrumentRef): CalculatorSpecies =>
+  ref.quoteCurrency === "ARS" ? "ars" : ref.quoteCurrency === "USD_CCL" ? "ccl" : "mep";
+
+const nonBondClassOf = (kind: InstrumentRef["assetKind"]): InstrumentClass =>
+  kind === "stock" || kind === "cedear" || kind === "fci" ? kind : "other";
+
+/**
+ * Convierte un evento manual vigente en los valores iniciales del formulario que corresponde para "Anular y editar".
+ * Devuelve `null` para snapshots, flujos automáticos, reversiones, cupones, amortizaciones y vencimientos de caución.
+ */
+export function prefillFromEvent(ev: PortfolioEvent, catalogMap: ReadonlyMap<string, BondCatalogItem>): ReEditPrefill | null {
+  if (
+    ev.snapshot ||
+    ev.source === "system_flow" ||
+    ev.reversesEventId !== null ||
+    ev.type === "COUPON" ||
+    ev.type === "AMORTIZATION" ||
+    ev.type === "CAUCION_MATURE"
+  ) {
+    return null;
+  }
+
+  const baseEventDraft = (override: Partial<EventFormPrefill> & { kind: EventKind }): ReEditPrefill => ({
+    target: "event",
+    draft: {
+      date: ev.tradeDate,
+      accountId: ev.accountId,
+      currency: ev.settlementCurrency,
+      toCurrency: ev.settlementCurrency === "ARS" ? "USD_MEP" : "ARS",
+      numbers: {},
+      taxKind: "iigg",
+      description: ev.note ?? "",
+      toAccountId: "",
+      heldId: "",
+      newClass: "bond",
+      ticker: "AL30",
+      species: "mep",
+      symbol: "",
+      assetCurrency: "ARS",
+      isAdjustingCash: true,
+      ...override,
+    },
+  });
+
+  switch (ev.type) {
+    case "BUY":
+    case "SELL": {
+      const totalFees = [...ev.fees, ...ev.taxes].reduce((s, l) => s + l.amount, 0);
+      const feePct = ev.grossAmount > 0 && totalFees > 0 ? Number(((totalFees / ev.grossAmount) * 100).toFixed(4)) : undefined;
+      const isCatalogBond =
+        (ev.instrument.assetKind === "bond" || ev.instrument.assetKind === "on" || ev.instrument.assetKind === "provincial") &&
+        catalogMap.has(ev.instrument.symbol);
+      if (isCatalogBond) {
+        return {
+          target: "trade",
+          draft: {
+            assetClass: "bond",
+            side: ev.type,
+            date: ev.tradeDate,
+            term: ev.settlementTerm === "CI" ? "CI" : "24H",
+            ticker: ev.instrument.symbol,
+            species: speciesOfRef(ev.instrument),
+            symbol: "",
+            currency: ev.settlementCurrency === "ARS" ? "ARS" : "USD",
+            quantity: ev.quantity,
+            price: ev.unitPrice,
+            feePct,
+            fxMep: ev.fxRefs.mep ?? undefined,
+            fxCcl: ev.fxRefs.ccl ?? undefined,
+          },
+        };
+      }
+      return {
+        target: "trade",
+        draft: {
+          assetClass: nonBondClassOf(ev.instrument.assetKind),
+          side: ev.type,
+          date: ev.tradeDate,
+          term: "24H",
+          ticker: "AL30",
+          species: "mep",
+          symbol: ev.instrument.symbol,
+          currency: ev.settlementCurrency === "ARS" ? "ARS" : "USD",
+          quantity: ev.quantity,
+          price: ev.unitPrice,
+          feePct,
+          fxMep: ev.fxRefs.mep ?? undefined,
+        },
+      };
+    }
+    case "DIVIDEND":
+      return {
+        target: "trade",
+        draft: {
+          assetClass: nonBondClassOf(ev.instrument.assetKind),
+          side: "INCOME",
+          date: ev.tradeDate,
+          term: "24H",
+          ticker: "AL30",
+          species: "mep",
+          symbol: ev.instrument.symbol,
+          currency: ev.settlementCurrency === "ARS" ? "ARS" : "USD",
+          amount: ev.grossAmount,
+          fxMep: ev.fxRefs.mep ?? undefined,
+        },
+      };
+    case "DEPOSIT":
+    case "WITHDRAWAL":
+      return baseEventDraft({ kind: ev.type, currency: ev.cashCurrency, numbers: { amount: ev.amount } });
+    case "FEE":
+      return baseEventDraft({ kind: "FEE", numbers: { amount: ev.amount }, description: ev.description });
+    case "TAX":
+      return baseEventDraft({ kind: "TAX", taxKind: ev.taxKind, numbers: { amount: ev.amount }, description: ev.description });
+    case "FX_CONVERSION":
+      return baseEventDraft({
+        kind: "FX_CONVERSION",
+        currency: ev.fromCurrency,
+        toCurrency: ev.toCurrency,
+        numbers: { amount: ev.fromAmount, toAmount: ev.toAmount },
+      });
+    case "CAUCION_OPEN":
+      return baseEventDraft({
+        kind: "CAUCION_OPEN",
+        numbers: { amount: ev.principal, tnaPct: ev.tnaPct, termDays: ev.termDays },
+      });
+    case "TRANSFER_IN": {
+      const isCatalogBond =
+        (ev.instrument.assetKind === "bond" || ev.instrument.assetKind === "on" || ev.instrument.assetKind === "provincial") &&
+        catalogMap.has(ev.instrument.symbol);
+      const cost = ev.carryCostNative && ev.carryCostNative > 0 ? { cost: ev.carryCostNative } : {};
+      return baseEventDraft({
+        kind: "TRANSFER_IN",
+        newClass: isCatalogBond ? "bond" : nonBondClassOf(ev.instrument.assetKind),
+        ticker: isCatalogBond ? ev.instrument.symbol : "AL30",
+        species: isCatalogBond ? speciesOfRef(ev.instrument) : "mep",
+        symbol: isCatalogBond ? "" : ev.instrument.symbol,
+        assetCurrency: ev.instrument.quoteCurrency === "ARS" ? "ARS" : "USD",
+        numbers: { quantity: ev.quantity, ...cost },
+      });
+    }
+    case "TRANSFER_OUT":
+      return baseEventDraft({
+        kind: "TRANSFER_OUT",
+        heldId: ev.instrument.instrumentId,
+        toAccountId: ev.counterpartyAccountId ?? "",
+        numbers: { quantity: ev.quantity },
+      });
+    case "SPLIT":
+      return baseEventDraft({
+        kind: "SPLIT",
+        heldId: ev.instrument.instrumentId,
+        numbers: { ratio: ev.factor > 0 ? Number((1 / ev.factor).toFixed(6)) : undefined },
+      });
+    case "ADJUST":
+      if (ev.coveredSnapshot || ev.income) return null;
+      return baseEventDraft({
+        kind: "ADJUST",
+        isAdjustingCash: ev.instrument === null,
+        currency: ev.cashCurrency ?? ev.settlementCurrency,
+        heldId: ev.instrument?.instrumentId ?? "",
+        numbers: { delta: (ev.instrument ? ev.quantityDelta : ev.amountDelta) ?? undefined },
+        description: ev.reason,
+      });
+  }
 }
