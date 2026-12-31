@@ -191,10 +191,12 @@ export function CorporateRadarCard({
   book,
   radar,
   todayISO,
+  hideUpcomingInAll = false,
 }: {
   book: PortfolioBook;
   radar: CorporateRadarState;
   todayISO: string;
+  hideUpcomingInAll?: boolean;
 }) {
   const [view, setView] = useState<RadarView>("all");
   const [windowDays, setWindowDays] = useState<WindowDays>("90");
@@ -303,7 +305,11 @@ export function CorporateRadarCard({
     <Card
       id="pf-corporate-radar"
       title="Radar corporativo"
-      note="Balances próximos, hechos relevantes de la CNV, presentaciones SEC e insiders filtrados a tus tenencias."
+      note={
+        hideUpcomingInAll
+          ? "Hechos relevantes de la CNV, presentaciones SEC e insiders de tus tenencias. Los próximos balances y dividendos están arriba y en Balances."
+          : "Balances próximos, hechos relevantes de la CNV, presentaciones SEC e insiders filtrados a tus tenencias."
+      }
       controls={controls}
       issue={issueText}
     >
@@ -317,7 +323,9 @@ export function CorporateRadarCard({
       </HowItWorks>
 
       {!hasHoldings && (
-        <EmptyChart text="Tu cartera no tiene acciones, CEDEARs ni ONs: acá aparecen los balances, hechos relevantes de la CNV, presentaciones ante la SEC e insiders de tus empresas." />
+        <p className="text-[0.8125rem] text-[var(--ink-secondary)]">
+          Sin acciones, CEDEARs ni ONs en esta cartera: cuando sumes alguno, acá aparecen sus balances, hechos de CNV, presentaciones SEC e insiders.
+        </p>
       )}
 
       {hasHoldings && !data && status === "loading" && (
@@ -339,7 +347,7 @@ export function CorporateRadarCard({
         <>
           <Figures items={figures} />
 
-          {(view === "all" || view === "upcoming") && (
+          {(view === "upcoming" || (view === "all" && !hideUpcomingInAll)) && (
             <div className={view === "all" ? "mb-4" : ""}>
               {view === "all" && (
                 <div className="mb-1 flex items-baseline justify-between gap-2">
@@ -366,9 +374,16 @@ export function CorporateRadarCard({
           {view !== "upcoming" && (
             <div>
               {view === "all" && (
-                <h4 className="mb-1 text-[0.8125rem] font-semibold text-[var(--ink-primary)]">
-                  Actividad reciente ({windowDays} días)
-                </h4>
+                <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+                  <h4 className="text-[0.8125rem] font-semibold text-[var(--ink-primary)]">
+                    Actividad reciente ({windowDays} días)
+                  </h4>
+                  {hideUpcomingInAll && model.upcoming.length > 0 && (
+                    <button type="button" onClick={() => setView("upcoming")} className={`cursor-pointer text-xs text-[var(--ink-secondary)] ${LINK}`}>
+                      Ver próximos balances y dividendos ({model.upcoming.length})
+                    </button>
+                  )}
+                </div>
               )}
               {filteredFeed.length > 0 ? (
                 <>

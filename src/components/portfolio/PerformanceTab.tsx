@@ -195,13 +195,42 @@ export function PerformanceTab({
 
   return (
     <div className="@container space-y-4">
-      <Picker label="Medir en" value={base} onChange={(v) => setBase(v as BaseCurrency)} options={BASE_CURRENCIES} />
-      <ReturnsPanel book={book} v2={v2} history={history} catalog={catalog} base={base} ustCurve={ustCurve} emptyText={noCurve} onDeposit={onDeposit} />
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 shadow-[var(--shadow-card)]">
+        <Picker label="Medir en" value={base} onChange={(v) => setBase(v as BaseCurrency)} options={BASE_CURRENCIES} />
+        {hasTrades && base !== "REAL_IPC" && (
+          <a
+            href="#pf-activos-benchmark"
+            className="text-[0.8125rem] text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
+          >
+            Ir a período y benchmark ↓
+          </a>
+        )}
+      </div>
+      {hasTrades ? (
+        <>
+          <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Cartera completa · desde el primer registro</h3>
+          <ReturnsPanel book={book} v2={v2} history={history} catalog={catalog} base={base} ustCurve={ustCurve} emptyText={noCurve} onDeposit={onDeposit} />
+        </>
+      ) : (
+        <p className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3.5 py-2.5 text-[0.8125rem] text-[var(--ink-secondary)] shadow-[var(--shadow-card)]">
+          El rendimiento histórico completo (TWR y XIRR desde el inicio) necesita compras con fecha.{" "}
+          <button
+            type="button"
+            onClick={() => onOpenTab("operaciones")}
+            className="cursor-pointer font-medium text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:opacity-80"
+          >
+            Cargar operaciones
+          </button>
+          .
+        </p>
+      )}
       {base === "REAL_IPC" ? (
         <p className="text-[0.8125rem] text-[var(--ink-secondary)]">El aporte de cada activo y la comparación con un benchmark se miden rueda por rueda: elegí otra moneda para verlos.</p>
       ) : (
         <>
-          <h3 className="pt-2 text-base font-semibold text-[var(--ink-primary)]">Los activos, uno por uno y contra un benchmark</h3>
+          <h3 id="pf-activos-benchmark" className="pt-2 text-base font-semibold text-[var(--ink-primary)]">
+            {hasTrades ? "Por período · solo activos y contra un benchmark" : "La cartera de hoy hacia atrás y contra un benchmark"}
+          </h3>
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-3 shadow-[var(--shadow-card)]">
             <div className="flex flex-wrap items-center gap-2">
               {hasTrades && (
@@ -242,6 +271,11 @@ export function PerformanceTab({
               )}
               {VIEW_NOTE[view]}
             </p>
+            {hasTrades && (
+              <HowItWorks>
+                Arriba se mide la cartera completa (con caja, si está activa) desde el primer registro. Acá se miden solo los activos en el período elegido, sobre la misma ventana del benchmark.
+              </HowItWorks>
+            )}
             {historyNote && <SourceIssue text={historyNote} />}
             {odd.length > 0 && (
               <SourceIssue
@@ -267,16 +301,16 @@ export function PerformanceTab({
 
           <div className="grid grid-cols-2 gap-3 @4xl:grid-cols-4">
             <Kpi
-              label={view === "actual" ? "Resultado" : "Habría sumado"}
+              label={view === "actual" ? (isSinceBuy ? "Resultado desde la compra" : "Resultado del período") : "Habría sumado"}
               value={total ? money(total.amount) : isWaiting ? "…" : "sin dato"}
               tone={total?.amount}
               hint={total ? `${formatPct(total.totalPct, 2, true)} sobre ${capital}` : undefined}
             />
             <Kpi
-              label={view === "actual" ? "Retorno de los activos" : "Retorno"}
+              label={view === "actual" ? "Activos en el período (TWR)" : "Simulado en el período"}
               value={own === null ? (isWaiting ? "…" : "sin dato") : formatPct(own * 100, 2, true)}
               tone={own}
-              hint={own === null ? noCurve : span}
+              hint={own === null ? noCurve : view === "actual" && span ? `${span} · sin caja` : span}
             />
             <Kpi
               label={shortName(benchmark)}
@@ -285,7 +319,7 @@ export function PerformanceTab({
               hint={excess !== null ? <>Diferencia: {pp(excess)}</> : reference ? "En las mismas fechas" : read ? "Sin historia para todo el período" : noCurve}
             />
             <Kpi
-              label="Cartera que entra en la curva"
+              label="Cobertura de la curva"
               value={read ? formatPct(read.coveragePct, 0) : isWaiting ? "…" : "sin dato"}
               hint={read ? (read.leftOut.length > 0 ? `Afuera: ${describeLeftOut(read.leftOut)}` : view === "actual" ? "Todo menos el efectivo" : "Todas las tenencias") : undefined}
             />

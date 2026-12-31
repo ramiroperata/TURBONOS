@@ -1,5 +1,6 @@
 /** El estado de Investigación y sus cuentas chicas: qué carteras hay, qué activos piden y cómo se reparten los pesos. */
 import { DEFAULT_BENCHMARK, RESEARCH_PORTFOLIOS, presetAsset, type ResearchPortfolioPreset } from "@/data/research/presets";
+import { alignSeries } from "@/engine/research/alignSeries";
 import type { BookHolding, FeedKey, PortfolioHistoryResponse } from "@/types/portfolio";
 import {
   MAX_RESEARCH_ASSETS,
@@ -8,6 +9,7 @@ import {
   type ResearchContributionFreq,
   type ResearchPortfolioSpec,
   type ResearchRebalance,
+  type ResearchSeries,
 } from "@/types/research";
 import type { BondValuation } from "@/types/turbonos";
 
@@ -165,6 +167,36 @@ export function pickAssets(dataset: AlignedDataset, ids: readonly ResearchAssetI
   const at = ids.map((id) => dataset.assetIds.indexOf(id));
   if (at.includes(-1)) return null;
   return { ...dataset, assetIds: [...ids], returns: at.map((i) => dataset.returns[i]) };
+}
+
+export interface ActivePortfolioAlignment {
+  activeDataset: AlignedDataset;
+  benchmarkDataset: AlignedDataset | null;
+}
+
+/**
+ * Alinea las series de la cartera activa sin que otras carteras del laboratorio le recorten el período.
+ * Incluye candidatos en 0% que ya tienen historia (para Optimización y Estrategias) y, si está cargado,
+ * el benchmark configurado para mantener exactamente las mismas fechas en Radiografía y Estrategias.
+ */
+export function alignActivePortfolio(
+  portfolio: LabPortfolio,
+  settings: Pick<LabSettings, "benchmark" | "range" | "customFrom" | "customTo">,
+  seriesById: Readonly<Record<string, Pick<ResearchSeries, "id" | "dates" | "values">>>
+): ActivePortfolioAlignment | null {
+  const candidates = portfolio.weights.filter((w) => w.pct > 0 || Boolean(seriesById[w.id])).map((w) => w.id);
+  if (candidates.length === 0 || !candidates.every((id) => Boolean(seriesById[id]))) return null;
+  const benchmarkId = settings.benchmark && seriesById[settings.benchmark] ? settings.benchmark : null;
+  const uniqueIds = benchmarkId && !candidates.includes(benchmarkId) ? [...candidates, benchmarkId] : candidates;
+  const series = uniqueIds.map((id) => seriesById[id]);
+  const whole = alignSeries(series);
+  const bounds = resolveRangeBounds(settings, whole.dates);
+  const aligned = bounds.from === undefined && bounds.to === undefined ? whole : alignSeries(series, bounds);
+  if (aligned.dates.length <= 2) return null;
+  const activeDataset = pickAssets(aligned, candidates);
+  if (!activeDataset) return null;
+  const benchmarkDataset = benchmarkId ? pickAssets(aligned, [benchmarkId]) : null;
+  return { activeDataset, benchmarkDataset };
 }
 
 /** `yahoo:SPY` es SPY; `turbonos:cedears:AAPL`, AAPL. */
