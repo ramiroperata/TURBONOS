@@ -28,10 +28,20 @@ import {
   type LabState,
   type LabWeight,
 } from "@/lib/research/lab";
-import { RETRYABLE_FAILURES, type AlignedDataset, type CovarianceMethod, type ResearchAssetId, type ResearchSeries, type StrategyConfig } from "@/types/research";
+import type { MarginalFunding } from "@/engine/research/marginalFit";
+import {
+  MAX_RESEARCH_ASSETS,
+  RETRYABLE_FAILURES,
+  type AlignedDataset,
+  type CovarianceMethod,
+  type ResearchAssetId,
+  type ResearchSeries,
+  type StrategyConfig,
+} from "@/types/research";
 import { SourceIssue } from "../portfolio/ui";
 import { PortfolioEditor } from "./PortfolioEditor";
 import { ResearchBacktestTab } from "./ResearchBacktestTab";
+import { DEFAULT_FIT_CANDIDATES, ResearchFitTab } from "./ResearchFitTab";
 import { DEFAULT_OPTIMIZER, ResearchOptimizerTab, type OptimizerSettings } from "./ResearchOptimizerTab";
 import { ResearchRiskTab } from "./ResearchRiskTab";
 import { ResearchStrategyTab } from "./ResearchStrategyTab";
@@ -40,10 +50,11 @@ import { BUTTON, Notices, pct, SLOT_COLOR, type PortfolioRun, type ResearchTabPr
 import { usePortfolioBridge, type BridgeMarket } from "./usePortfolioBridge";
 import { useResearchHistory } from "./useResearchHistory";
 
-type Tab = "radiografia" | "backtest" | "estrategias" | "optimizacion" | "riesgo";
+type Tab = "radiografia" | "backtest" | "encaje" | "estrategias" | "optimizacion" | "riesgo";
 const TABS: ReadonlyArray<{ key: Tab; label: string }> = [
   { key: "radiografia", label: "Radiografía" },
   { key: "backtest", label: "Backtest" },
+  { key: "encaje", label: "Qué sumar" },
   { key: "estrategias", label: "Estrategias" },
   { key: "optimizacion", label: "Optimización" },
   { key: "riesgo", label: "Riesgo" },
@@ -59,6 +70,9 @@ interface Session {
   optimizer: OptimizerSettings;
   strategy: StrategyConfig;
   preferForeignUsd: boolean;
+  fitCandidates: ResearchAssetId[];
+  fitWeightPct: number;
+  fitFunding: MarginalFunding;
 }
 
 // Vive mientras la app está abierta. No se guarda en el navegador: la vista no escribe nada.
@@ -69,6 +83,9 @@ let session: Session = {
   optimizer: DEFAULT_OPTIMIZER,
   strategy: DEFAULT_STRATEGY_CONFIG,
   preferForeignUsd: true,
+  fitCandidates: [...DEFAULT_FIT_CANDIDATES],
+  fitWeightPct: 5,
+  fitFunding: { kind: "pro_rata" },
 };
 
 const BADGE = "inline-flex items-center rounded px-1.5 py-0.5 text-[0.6875rem] font-medium leading-tight";
@@ -215,14 +232,18 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
   const [optimizer, setOptimizer] = useState(session.optimizer);
   const [strategy, setStrategy] = useState(session.strategy);
   const [preferForeignUsd, setPreferForeignUsd] = useState(session.preferForeignUsd);
+  const [fitCandidates, setFitCandidates] = useState(session.fitCandidates);
+  const [fitWeightPct, setFitWeightPct] = useState(session.fitWeightPct);
+  const [fitFunding, setFitFunding] = useState(session.fitFunding);
   const [notes, setNotes] = useState<string[]>([]);
   useEffect(() => {
-    session = { lab, tab, method, optimizer, strategy, preferForeignUsd };
-  }, [lab, tab, method, optimizer, strategy, preferForeignUsd]);
+    session = { lab, tab, method, optimizer, strategy, preferForeignUsd, fitCandidates, fitWeightPct, fitFunding };
+  }, [lab, tab, method, optimizer, strategy, preferForeignUsd, fitCandidates, fitWeightPct, fitFunding]);
 
   const { valuations } = market;
   const bridge = usePortfolioBridge(market);
   const ids = useMemo(() => assetsOf(lab), [lab]);
+  const labAssetIds = useMemo(() => new Set<string>(ids), [ids]);
   const history = useResearchHistory(ids);
   const { series: seriesById, failed: failedById, riskFree, isLoading, error } = history;
 
@@ -418,7 +439,7 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
 
       <Transparency dataset={dataset} series={usedSeries} riskFree={riskFree} isLoading={isLoading} />
 
-      <div className="overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2 shadow-[var(--shadow-card)]">
+      <div className="no-scrollbar overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2 shadow-[var(--shadow-card)]">
         <div role="tablist" aria-label="Secciones de Investigación" onKeyDown={(e) => moveTab(e, TABS.map((t) => t.key), tab, setTab)} className="flex w-max gap-1">
           {TABS.map(({ key, label }) => (
             <button
@@ -465,6 +486,55 @@ export function ResearchView({ market, onOpenPortfolio }: { market: BridgeMarket
           />
         ) : tab === "backtest" ? (
           <ResearchBacktestTab {...tabProps} />
+        ) : tab === "encaje" ? (
+          <ResearchFitTab
+            active={active}
+            valuations={valuations}
+            labAssetIds={labAssetIds}
+            seriesById={seriesById}
+            failedById={failedById}
+            riskFree={riskFree}
+            settings={lab.settings}
+            method={method}
+            onMethod={setMethod}
+            candidates={fitCandidates}
+            onCandidates={setFitCandidates}
+            weightPct={fitWeightPct}
+            onWeightPct={setFitWeightPct}
+            funding={fitFunding}
+            onFunding={setFitFunding}
+            canTestMerged={(mergedWeights) => {
+              const testSlot = slotFor(lab.portfolios, "optimizer");
+              if (testSlot === null) return "Las tres carteras están ocupadas: quitá una para probar el resultado.";
+              const others = assetsOf({ ...lab, portfolios: lab.portfolios.filter((p) => p.slot !== testSlot) });
+              return new Set([...others, ...Object.keys(mergedWeights)]).size > MAX_RESEARCH_ASSETS
+                ? `Supera el máximo de ${MAX_RESEARCH_ASSETS} activos simultáneos.`
+                : null;
+            }}
+            canAddToActive={(candidateId) => {
+              const current = lab.portfolios.find((p) => p.slot === lab.activeSlot) ?? lab.portfolios[0];
+              const own = new Set<string>(current.weights.map((w) => w.id));
+              if (own.has(candidateId)) return null;
+              return roomFor(lab, current.slot)(candidateId, own)
+                ? null
+                : `Se llegó al máximo de ${MAX_RESEARCH_ASSETS} activos simultáneos.`;
+            }}
+            onTestMerged={(name, weights) => {
+              place("optimizer", name, weights, true);
+              setTab("backtest");
+            }}
+            onAddToOptimizer={(candidateId) => {
+              setLab((prev) => {
+                const current = prev.portfolios.find((p) => p.slot === prev.activeSlot) ?? prev.portfolios[0];
+                if (current.weights.some((w) => w.id === candidateId)) return prev;
+                const own = new Set<string>(current.weights.map((w) => w.id));
+                if (!roomFor(prev, current.slot)(candidateId, own)) return prev;
+                const next: LabPortfolio = { ...current, weights: [...current.weights, { id: candidateId, pct: 0 }], origin: "manual" };
+                return { ...prev, portfolios: putPortfolio(prev.portfolios, next) };
+              });
+              setTab("optimizacion");
+            }}
+          />
         ) : tab === "estrategias" ? (
           <ResearchStrategyTab
             {...tabProps}
