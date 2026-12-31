@@ -19,10 +19,12 @@ import { addArgBusinessDays } from "@/lib/calendarAR";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { formatDayMonth } from "@/lib/macro/formatMacro";
 import { withoutKnownSplits } from "@/lib/portfolio/splitsStorage";
+import { useCorporateRadar } from "@/lib/portfolio/useCorporateRadar";
 import type { BookHolding, Ccy, PortfolioBook } from "@/types/portfolio";
 import type { BondValuation } from "@/types/turbonos";
 import { NavCard } from "./CashPanel";
 import type { HistoryState, PortfolioTabProps } from "./context";
+import { CorporateRadarCard } from "./CorporateRadarCard";
 import { HealthPanel } from "./HealthPanel";
 import { RadarCard } from "./RadarCard";
 import { Card, DataTable, EmptyChart, Kpi, MAIN_COLOR, Segmented, SourceIssue } from "./ui";
@@ -586,6 +588,7 @@ export function OverviewTab({
 }) {
   const usdBonds = useMemo(() => new Set(valuations.filter(isUsdBond).map((v) => v.bond.ticker)), [valuations]);
   const yields = useMemo(() => bondYields(book, valuations), [book, valuations]);
+  const corporateRadar = useCorporateRadar(book.holdings);
   if (book.holdings.length === 0 && book.results.length === 0) return <EmptyPortfolio onImport={onImport} onAddAsset={onAddAsset} />;
 
   const { fx, holdings } = book;
@@ -713,7 +716,9 @@ export function OverviewTab({
         <CashflowCard book={book} onOpen={() => onOpenTab("cobros")} />
       </div>
 
-      <RadarCard book={book} catalog={catalog} todayISO={todayISO} />
+      <RadarCard book={book} catalog={catalog} todayISO={todayISO} corporateUpcoming={corporateRadar.data?.upcoming} />
+
+      <CorporateRadarCard book={book} radar={corporateRadar} todayISO={todayISO} />
 
       <LiquidityCard book={book} todayISO={todayISO} history={history} moneyMarketFunds={moneyMarketFunds} />
     </div>

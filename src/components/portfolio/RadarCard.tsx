@@ -7,6 +7,7 @@ import { formatMoney, formatPct } from "@/lib/format";
 import { corporateActionsOf } from "@/lib/equity/catalog";
 import { formatDayMonth } from "@/lib/macro/formatMacro";
 import type { CalendarEvent } from "@/types/calendar";
+import type { CorporateUpcomingItem } from "@/types/corporateRadar";
 import type { PortfolioTabProps } from "./context";
 import { useCalendar } from "../calendar/useCalendar";
 import { Card, EmptyChart, Segmented } from "./ui";
@@ -20,6 +21,7 @@ type Horizon = (typeof HORIZONS)[number]["value"];
 const EVENTS_SHOWN = 6;
 const NAMES_SHOWN = 4;
 const NO_EVENTS: readonly CalendarEvent[] = [];
+const NO_UPCOMING: readonly CorporateUpcomingItem[] = [];
 
 const namesOf = (list: readonly string[]) =>
   list.length > NAMES_SHOWN ? `${list.slice(0, NAMES_SHOWN).join(", ")} y ${list.length - NAMES_SHOWN} más` : list.join(", ");
@@ -28,6 +30,7 @@ const LINK = "underline decoration-[var(--border-strong)] underline-offset-4 hov
 
 function EventRow({ event: e, isTotalKnown }: { event: RadarEvent; isTotalKnown: boolean }) {
   const weight = e.weightPct === null ? "sin precio" : isTotalKnown ? `${formatPct(e.weightPct, 1)} de la cartera` : "";
+  const showTouched = e.kind === "calendar" || e.kind === "balance";
   return (
     <li className="flex gap-3 py-2 text-[0.8125rem]">
       <span className="w-14 shrink-0 font-mono tabular-nums text-[var(--ink-secondary)]">
@@ -46,11 +49,11 @@ function EventRow({ event: e, isTotalKnown }: { event: RadarEvent; isTotalKnown:
         </p>
         {e.note && <p className="text-xs leading-snug text-[var(--ink-secondary)]">{e.note}</p>}
         <p className="text-xs leading-snug text-[var(--ink-secondary)]">
-          {e.kind === "calendar" && `Toca a ${namesOf(e.symbols)}${weight ? ": " : ""}`}
+          {showTouched && `Toca a ${namesOf(e.symbols)}${weight ? ": " : ""}`}
           {weight}
           {e.source && (
             <>
-              {(weight || e.kind === "calendar") && " · "}
+              {(weight || showTouched) && " · "}
               {e.source.url ? (
                 <a href={e.source.url} target="_blank" rel="noreferrer" className={LINK}>
                   {e.source.name}
@@ -67,7 +70,15 @@ function EventRow({ event: e, isTotalKnown }: { event: RadarEvent; isTotalKnown:
 }
 
 /** Qué viene para lo que se tiene. */
-export function RadarCard({ book, catalog, todayISO }: Pick<PortfolioTabProps, "book" | "catalog"> & { todayISO: string }) {
+export function RadarCard({
+  book,
+  catalog,
+  todayISO,
+  corporateUpcoming = NO_UPCOMING,
+}: Pick<PortfolioTabProps, "book" | "catalog"> & {
+  todayISO: string;
+  corporateUpcoming?: readonly CorporateUpcomingItem[];
+}) {
   const [horizon, setHorizon] = useState<Horizon>("30");
   const [showAll, setShowAll] = useState(false);
   const { calendar, failed } = useCalendar();
@@ -75,15 +86,24 @@ export function RadarCard({ book, catalog, todayISO }: Pick<PortfolioTabProps, "
   const calendarEvents = calendar?.events ?? NO_EVENTS;
 
   const events = useMemo(
-    () => buildRadarEvents({ book, catalog, events: calendarEvents, actionsOf: corporateActionsOf, todayISO, days: Number(horizon) }),
-    [book, catalog, calendarEvents, todayISO, horizon]
+    () =>
+      buildRadarEvents({
+        book,
+        catalog,
+        events: calendarEvents,
+        actionsOf: corporateActionsOf,
+        corporateUpcoming,
+        todayISO,
+        days: Number(horizon),
+      }),
+    [book, catalog, calendarEvents, corporateUpcoming, todayISO, horizon]
   );
 
   return (
     <Card
       id="pf-radar"
       title="Lo que viene"
-      note="Cobros, vencimientos y fechas que tocan a lo que tenés."
+      note="Cobros, vencimientos, balances y fechas que tocan a lo que tenés."
       controls={<Segmented<Horizon> label="Hasta cuándo mirar" options={HORIZONS} value={horizon} onChange={setHorizon} />}
     >
       {!calendar && (
