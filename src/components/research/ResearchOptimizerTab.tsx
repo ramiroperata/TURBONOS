@@ -597,8 +597,10 @@ export function ResearchOptimizerTab({
             </div>
           </div>
           <HowItWorks>{MODE_NOTE[settings.mode]}</HowItWorks>
-          <div className="mt-3">
-            <DataTable caption="Volatilidad y retorno esperado de cada activo" columns={columns} rows={assetIds.map((id, i) => ({ id, i }))} rowKey={(r) => r.id} />
+          <div tabIndex={0} role="region" aria-label="Volatilidad y retorno esperado de cada activo" className="mt-3 overflow-x-auto">
+            <div className="min-w-[28rem]">
+              <DataTable caption="Volatilidad y retorno esperado de cada activo" columns={columns} rows={assetIds.map((id, i) => ({ id, i }))} rowKey={(r) => r.id} />
+            </div>
           </div>
           <Notices items={result.warnings} />
         </Card>

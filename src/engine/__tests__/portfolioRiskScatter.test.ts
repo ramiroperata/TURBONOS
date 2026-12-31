@@ -124,10 +124,15 @@ describe("riskScatter", () => {
     expect(data.portfolio).not.toBeNull();
     expect(data.benchmark?.symbol).toBe("MERVAL");
     expect(data.points).toHaveLength(4);
+    expect(data.portfolio?.equityList).toBeNull();
+    expect(data.benchmark?.equityList).toBeNull();
     expect(data.points.find((p) => p.symbol === "TZX27")?.quadrant).toBe("efficient");
+    expect(data.points.find((p) => p.symbol === "TZX27")?.equityList).toBeNull();
     expect(data.points.find((p) => p.symbol === "GGAL")?.quadrant).toBe("aggressive");
+    expect(data.points.find((p) => p.symbol === "GGAL")?.equityList).toBe("stocks");
     expect(data.points.find((p) => p.symbol === "S31E7")?.quadrant).toBe("defensive");
     expect(data.points.find((p) => p.symbol === "KO")?.quadrant).toBe("drag");
+    expect(data.points.find((p) => p.symbol === "KO")?.equityList).toBe("cedears");
 
     const sum = summarizeSelection(data.points.filter((p) => p.quadrant === "efficient" || p.quadrant === "defensive"));
     expect(sum.count).toBe(2);

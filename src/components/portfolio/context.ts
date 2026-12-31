@@ -3,7 +3,8 @@ import type { PortfolioHealthReport } from "@/engine/portfolio/health";
 import type { CashMode } from "@/engine/portfolio/returnSeries";
 import type { HistoryLoadProgress } from "@/lib/portfolio/historyBatcher";
 import type { KnownSplits } from "@/lib/portfolio/splitsStorage";
-import type { FeedKey, PortfolioBook } from "@/types/portfolio";
+import type { EquityList } from "@/types/equity";
+import type { Ccy, FeedKey, PortfolioBook } from "@/types/portfolio";
 import type { BaseCurrency, UnifiedBookState, UnifiedValuationSnapshot } from "@/types/portfolioV2";
 import type {
   BondCatalogItem,
@@ -50,6 +51,9 @@ export interface PortfolioTabProps {
   globalScenario?: ScenarioAssumptions;
   rofexData?: RofexApiResponse | null;
   onSelectBond: (ticker: string) => void;
+  onSelectEquity?: (paper: { list: EquityList; symbol: string }) => void;
+  displayCurrency?: Ccy;
+  onDisplayCurrency?: (currency: Ccy) => void;
   /** Abre otra solapa. */
   onOpenTab: (tab: PortfolioTab) => void;
 }

@@ -155,29 +155,55 @@ function DayPnl({ h, currency }: { h: BookHolding; currency: Ccy }) {
 
 const yieldText = (h: BookHolding) => (h.yieldPct === null ? "—" : formatPct(h.yieldPct, 2));
 
+export interface HoldingsUiState {
+  filter: Filter;
+  query: string;
+  sort: { key: SortKey; descending: boolean };
+}
+
 export function HoldingsTab({
   book,
   v2,
   history,
   onSelectBond,
+  onSelectEquity,
+  displayCurrency,
+  onDisplayCurrency,
   onOpenTab,
   onEditCost,
   onRemovePosition,
   onImport,
   onAddAsset,
   onMature,
+  uiState,
+  onUiState,
 }: PortfolioTabProps & {
   onEditCost: (h: BookHolding) => void;
   onRemovePosition: (h: BookHolding) => void;
   onImport: () => void;
   onAddAsset: () => void;
   onMature: (eventId: string) => void;
+  uiState?: HoldingsUiState;
+  onUiState?: (patch: Partial<HoldingsUiState>) => void;
 }) {
-  const [currency, setCurrency] = useState<Ccy>("ARS");
-  const [filter, setFilter] = useState<Filter>("todas");
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({ key: "valor", descending: true });
+  const [localCurrency, setLocalCurrency] = useState<Ccy>("ARS");
+  const [localFilter, setLocalFilter] = useState<Filter>("todas");
+  const [localQuery, setLocalQuery] = useState("");
+  const [localSort, setLocalSort] = useState<{ key: SortKey; descending: boolean }>({ key: "valor", descending: true });
   const [openKey, setOpenKey] = useState<string | null>(null);
+
+  const currency = displayCurrency ?? localCurrency;
+  const setCurrency = onDisplayCurrency ?? setLocalCurrency;
+  const filter = uiState?.filter ?? localFilter;
+  const setFilter = (next: Filter) => (onUiState ? onUiState({ filter: next }) : setLocalFilter(next));
+  const query = uiState?.query ?? localQuery;
+  const setQuery = (next: string) => (onUiState ? onUiState({ query: next }) : setLocalQuery(next));
+  const sort = uiState?.sort ?? localSort;
+  const setSort = (next: HoldingsUiState["sort"] | ((prev: HoldingsUiState["sort"]) => HoldingsUiState["sort"])) => {
+    const resolved = typeof next === "function" ? next(sort) : next;
+    if (onUiState) onUiState({ sort: resolved });
+    else setLocalSort(resolved);
+  };
 
   const { holdings } = book;
   const classes = CLASS_ORDER.filter((c) => holdings.some((h) => h.holdingClass === c));
@@ -320,11 +346,20 @@ export function HoldingsTab({
   };
 
   const nameCell = (h: BookHolding) => {
+    const isEquity = h.holdingClass === "stock" || h.holdingClass === "cedear";
     const title =
       h.holdingClass === "bond" || h.holdingClass === "on" ? (
         <button
           type="button"
           onClick={() => onSelectBond(h.symbol)}
+          className="cursor-pointer font-semibold underline decoration-[var(--border-strong)] underline-offset-4 hover:decoration-[var(--ink-primary)]"
+        >
+          {h.symbol}
+        </button>
+      ) : isEquity && onSelectEquity ? (
+        <button
+          type="button"
+          onClick={() => onSelectEquity({ list: h.holdingClass === "cedear" ? "cedears" : "stocks", symbol: h.symbol })}
           className="cursor-pointer font-semibold underline decoration-[var(--border-strong)] underline-offset-4 hover:decoration-[var(--ink-primary)]"
         >
           {h.symbol}

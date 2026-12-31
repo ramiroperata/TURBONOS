@@ -96,7 +96,7 @@ export function PortfolioEditor({ lab, valuations, seriesById, failedById, onSel
           id="inv-carteras"
           className="@4xl:col-span-7"
           title="Carteras a comparar"
-          note={`Hasta ${MAX_PORTFOLIOS}. La que está elegida es la que usan Optimización y Riesgo.`}
+          note={`Hasta ${MAX_PORTFOLIOS}. La elegida es la que usan Radiografía, Qué sumar, Estrategias, Optimización, Riesgo y el detalle de Backtest y Regímenes.`}
         >
           <div className="mb-3 flex flex-wrap items-center gap-1.5">
             {portfolios.map((p) => (

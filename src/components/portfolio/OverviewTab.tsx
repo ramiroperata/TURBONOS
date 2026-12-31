@@ -43,7 +43,15 @@ const CURRENCY_OPTIONS = [
 const LINK_BUTTON =
   "inline-flex min-h-8 cursor-pointer items-center text-[0.8125rem] text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]";
 
-export function EmptyPortfolio({ onImport, onAddAsset }: { onImport: () => void; onAddAsset: () => void }) {
+export function EmptyPortfolio({
+  onImport,
+  onAddTrade,
+  onAddAsset,
+}: {
+  onImport: () => void;
+  onAddTrade?: () => void;
+  onAddAsset: () => void;
+}) {
   const paths = [
     {
       icon: FileUp,
@@ -53,11 +61,23 @@ export function EmptyPortfolio({ onImport, onAddAsset }: { onImport: () => void;
       onClick: onImport,
       primary: true,
     },
+    ...(onAddTrade
+      ? [
+          {
+            icon: Plus,
+            title: "Registrar una operación",
+            text: "Bonos, ONs, acciones, CEDEARs o efectivo con fecha de compra. Mide el rendimiento real y calcula cupones y amortizaciones.",
+            action: "Cargar operación",
+            onClick: onAddTrade,
+            primary: false,
+          },
+        ]
+      : []),
     {
       icon: Plus,
-      title: "Cargar a mano",
-      text: "Bonos, ONs, acciones, CEDEARs, fondos o efectivo, uno por uno. El precio de compra es opcional: sin él no hay resultado.",
-      action: "Agregar un activo",
+      title: "Tenencia sin fecha",
+      text: "Acciones, CEDEARs, fondos o efectivo, carga rápida uno por uno. Sin historial de compras no se mide el rendimiento desde la compra.",
+      action: "Agregar tenencia",
       onClick: onAddAsset,
       primary: false,
     },
@@ -68,7 +88,7 @@ export function EmptyPortfolio({ onImport, onAddAsset }: { onImport: () => void;
         Todavía no hay nada cargado
       </h3>
       <p className="mt-0.5 text-[0.8125rem] text-[var(--ink-secondary)]">Lo que cargues queda guardado solo en este navegador.</p>
-      <div className="mt-4 grid gap-3 md:grid-cols-2">
+      <div className={`mt-4 grid gap-3 ${onAddTrade ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
         {paths.map(({ icon: Icon, title, text, action, onClick, primary }) => (
           <div key={title} className="flex flex-col rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-4">
             <h4 className="flex items-center gap-2 text-sm font-semibold text-[var(--ink-primary)]">
@@ -332,9 +352,21 @@ function MoverList({ title, rows, scale, currency }: { title: string; rows: Move
   );
 }
 
-function MoversCard({ book, onOpen }: { book: PortfolioBook; onOpen: () => void }) {
+function MoversCard({
+  book,
+  onOpen,
+  displayCurrency,
+  onDisplayCurrency,
+}: {
+  book: PortfolioBook;
+  onOpen: () => void;
+  displayCurrency?: Ccy;
+  onDisplayCurrency?: (currency: Ccy) => void;
+}) {
   const [span, setSpan] = useState<MoverSpan>("dia");
-  const [currency, setCurrency] = useState<Ccy>("ARS");
+  const [localCurrency, setLocalCurrency] = useState<Ccy>("ARS");
+  const currency = displayCurrency ?? localCurrency;
+  const setCurrency = onDisplayCurrency ?? setLocalCurrency;
   const movers = buildMovers(book, span, currency).filter((m) => Math.abs(m.value) >= 0.5);
   const up = movers.filter((m) => m.value > 0).sort((a, b) => b.value - a.value).slice(0, MOVERS_SHOWN);
   const down = movers.filter((m) => m.value < 0).sort((a, b) => a.value - b.value).slice(0, MOVERS_SHOWN);
@@ -574,12 +606,16 @@ export function OverviewTab({
   todayISO,
   onOpenTab,
   onImport,
+  onAddTrade,
   onAddAsset,
   moneyMarketFunds,
+  displayCurrency,
+  onDisplayCurrency,
 }: PortfolioTabProps & {
   /** Hoy en Buenos Aires. El libro lleva la fecha de la última rueda. */
   todayISO: string;
   onImport: () => void;
+  onAddTrade?: () => void;
   onAddAsset: () => void;
   /** Abre el formulario para cargar un depósito. */
   onDeposit: () => void;
@@ -589,7 +625,7 @@ export function OverviewTab({
   const usdBonds = useMemo(() => new Set(valuations.filter(isUsdBond).map((v) => v.bond.ticker)), [valuations]);
   const yields = useMemo(() => bondYields(book, valuations), [book, valuations]);
   const corporateRadar = useCorporateRadar(book.holdings);
-  if (book.holdings.length === 0 && book.results.length === 0) return <EmptyPortfolio onImport={onImport} onAddAsset={onAddAsset} />;
+  if (book.holdings.length === 0 && book.results.length === 0) return <EmptyPortfolio onImport={onImport} onAddTrade={onAddTrade} onAddAsset={onAddAsset} />;
 
   const { fx, holdings } = book;
   const today = availability(holdings, addArgBusinessDays(todayISO, 1), moneyMarketFunds).find((b) => b.id === "today");
@@ -712,7 +748,7 @@ export function OverviewTab({
       <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-4">
         <NavCard v2={v2} book={book} onOpen={() => onOpenTab("tenencias")} />
         <ResultCard book={book} yields={yields} />
-        <MoversCard book={book} onOpen={() => onOpenTab("rendimiento")} />
+        <MoversCard book={book} onOpen={() => onOpenTab("rendimiento")} displayCurrency={displayCurrency} onDisplayCurrency={onDisplayCurrency} />
         <CashflowCard book={book} onOpen={() => onOpenTab("cobros")} />
       </div>
 

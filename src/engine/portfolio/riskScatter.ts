@@ -21,6 +21,7 @@ export interface RiskScatterPoint {
   name: string;
   kind: "asset" | "portfolio" | "benchmark";
   isBond: boolean;
+  equityList: "stocks" | "cedears" | null;
   categoryKey: string;
   categoryLabel: string;
   color: string;
@@ -176,6 +177,7 @@ export function buildRiskScatter(input: {
         name: "Cartera actual",
         kind: "portfolio",
         isBond: false,
+        equityList: null,
         categoryKey: "portfolio",
         categoryLabel: "Cartera",
         color: "var(--brand-accent)",
@@ -197,6 +199,7 @@ export function buildRiskScatter(input: {
           name: `Referencia: ${benchmarkLabel}`,
           kind: "benchmark",
           isBond: false,
+          equityList: null,
           categoryKey: "benchmark",
           categoryLabel: "Benchmark",
           color: "var(--ink-secondary)",
@@ -219,12 +222,19 @@ export function buildRiskScatter(input: {
     }
     const cat = categoryOfHolding(asset.holding, bondByTicker);
     const contrib = contribByKey.get(asset.holding.key);
+    const equityList =
+      asset.holding.holdingClass === "stock"
+        ? "stocks"
+        : asset.holding.holdingClass === "cedear"
+          ? "cedears"
+          : null;
     points.push({
       key: asset.holding.key,
       symbol: asset.holding.symbol,
       name: asset.holding.name,
       kind: "asset",
       isBond: asset.holding.holdingClass === "bond" || asset.holding.holdingClass === "on",
+      equityList,
       categoryKey: cat.key,
       categoryLabel: cat.label,
       color: cat.color,

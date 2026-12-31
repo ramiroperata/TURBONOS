@@ -354,8 +354,6 @@ export function Sparkline({ points, className = "h-7" }: { points: readonly Macr
 
 const TH = "py-2 text-[0.8125rem] font-medium text-[var(--ink-secondary)]";
 const TD = "py-2 align-baseline text-[0.8125rem]";
-/** Columnas que ocupa el detalle de una fila: las que se ven en el celular. */
-const DETAIL_COLUMNS = 3;
 
 export interface DataColumn<Row> {
   key: string;
@@ -419,7 +417,7 @@ export function DataTable<Row>({
               </tr>
               {extra && (
                 <tr>
-                  <td colSpan={DETAIL_COLUMNS} className="pb-3 text-[0.8125rem] text-[var(--ink-secondary)]">
+                  <td colSpan={columns.length} className="pb-3 text-[0.8125rem] text-[var(--ink-secondary)]">
                     {extra}
                   </td>
                 </tr>

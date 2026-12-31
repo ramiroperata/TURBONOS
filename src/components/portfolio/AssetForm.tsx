@@ -110,6 +110,8 @@ interface AssetFormProps {
   /** Con una posición, la edita. */
   initial?: AssetPosition;
   liveMep: number | null;
+  /** Lleva al formulario de operaciones con fecha (incluye bonos y ONs). */
+  onGoToTrade?: () => void;
 }
 
 /** Alta y edición a mano de una tenencia que no es un bono del catálogo. */
@@ -117,7 +119,7 @@ export function AssetForm({ open, ...props }: AssetFormProps) {
   return open ? <AssetFormBody key={props.initial?.id ?? "nueva"} {...props} /> : null;
 }
 
-function AssetFormBody({ onClose, assets: saved, universe, initial, liveMep }: Omit<AssetFormProps, "open">) {
+function AssetFormBody({ onClose, assets: saved, universe, initial, liveMep, onGoToTrade }: Omit<AssetFormProps, "open">) {
   const { store } = usePortfolio();
   const [pickedClass, setPickedClass] = useState<AssetClass>(initial?.assetClass ?? "stock");
   const [symbol, setSymbol] = useState(initial?.symbol ?? "");
@@ -195,7 +197,30 @@ function AssetFormBody({ onClose, assets: saved, universe, initial, liveMep }: O
   return (
     <DialogFrame
       title={initial ? "Editar tenencia" : "Agregar una tenencia"}
-      note="Para acciones, CEDEARs, fondos y efectivo. Si sabés la fecha de compra, cargala como operación: mide mejor el rendimiento."
+      note={
+        initial ? (
+          "Para acciones, CEDEARs, fondos y efectivo."
+        ) : (
+          <>
+            Para acciones, CEDEARs, fondos y efectivo sin fecha.
+            {onGoToTrade && (
+              <>
+                {" "}¿Querés cargar un bono, una ON o una compra con fecha?{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onGoToTrade();
+                  }}
+                  className="cursor-pointer font-medium text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:opacity-80"
+                >
+                  Ir a cargar operación
+                </button>
+              </>
+            )}
+          </>
+        )
+      }
       onClose={onClose}
       footer={
         <>

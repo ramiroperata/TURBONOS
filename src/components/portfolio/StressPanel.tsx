@@ -508,6 +508,8 @@ const ResultLine = ({ ars, usd, pnlArs, pnlUsd }: { ars: number | null; usd: num
 
 type EpisodesState = { status: "loading" | "error"; data: null } | { status: "ready"; data: PortfolioEpisodesResponse };
 
+const episodesCache = new Map<string, PortfolioEpisodesResponse>();
+
 function useEpisodes(book: PortfolioBook): EpisodesState & { retry: () => void } {
   const keys = useMemo(() => [...new Set(book.holdings.flatMap((h) => h.feedKey ?? []))].sort().join(","), [book.holdings]);
   const [attempt, setAttempt] = useState(0);
@@ -515,15 +517,31 @@ function useEpisodes(book: PortfolioBook): EpisodesState & { retry: () => void }
   const [answer, setAnswer] = useState<{ request: string; data: PortfolioEpisodesResponse | null } | null>(null);
   useEffect(() => {
     if (keys === "") return;
+    const cached = episodesCache.get(keys);
+    if (cached) {
+      let active = true;
+      void Promise.resolve(cached).then((data) => {
+        if (active) setAnswer({ request, data });
+      });
+      return () => {
+        active = false;
+      };
+    }
     const controller = new AbortController();
     fetchEpisodes(keys.split(",") as FeedKey[], controller.signal)
-      .then((data) => setAnswer({ request, data }))
+      .then((data) => {
+        episodesCache.set(keys, data);
+        setAnswer({ request, data });
+      })
       .catch(() => {
         if (!controller.signal.aborted) setAnswer({ request, data: null });
       });
     return () => controller.abort();
   }, [keys, request]);
-  const retry = () => setAttempt((n) => n + 1);
+  const retry = () => {
+    episodesCache.delete(keys);
+    setAttempt((n) => n + 1);
+  };
   // Una cartera de solo efectivo no necesita precios.
   if (keys === "") return { status: "ready", data: { updatedAt: "", episodes: {}, missing: [] }, retry };
   if (answer?.request !== request) return { status: "loading", data: null, retry };
