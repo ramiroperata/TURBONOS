@@ -14,6 +14,7 @@ import { EmptyPortfolio, SplitNotice } from "./OverviewTab";
 import { CashPanel } from "./CashPanel";
 import { PurchasesTable } from "./PurchasesTable";
 import { Card, Segmented } from "./ui";
+import { DataTableBox, PINNED_CELL } from "../dataTable";
 import { HowItWorks } from "../macro/TrendBlock";
 
 type Filter = "todas" | HoldingClass;
@@ -130,7 +131,7 @@ function ResultCell({ h, currency, onEditCost }: { h: BookHolding; currency: Ccy
           <button
             type="button"
             onClick={() => onEditCost(h)}
-            className="cursor-pointer text-xs text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
+            className="inline-flex min-h-7 cursor-pointer items-center text-xs text-[var(--ink-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
           >
             cargar<span className="sr-only"> el costo de {h.symbol}</span>
           </button>
@@ -442,6 +443,7 @@ export function HoldingsTab({
         id="pf-tenencias"
         title="Tenencias"
         note={`${holdings.length === 1 ? "1 posición abierta" : `${holdings.length} posiciones abiertas`}, a los precios de la rueda del ${formatDayMonth(book.dateISO)}.`}
+        className="overflow-clip"
         controls={
           <Segmented
             label="Moneda del valor y del resultado"
@@ -485,7 +487,7 @@ export function HoldingsTab({
           </div>
         )}
 
-        <div className="relative overflow-x-auto">
+        <DataTableBox>
           <table className="w-full border-collapse">
             <caption className="sr-only">Tenencias abiertas de la cartera</caption>
             <thead>
@@ -498,7 +500,8 @@ export function HoldingsTab({
                       key={c.key}
                       scope="col"
                       aria-sort={isActive ? (sort.descending ? "descending" : "ascending") : "none"}
-                      className={`${c.key === "activo" ? "text-left" : "pl-2 text-right md:pl-3"} ${c.className}`}
+                      data-corner={c.key === "activo" || undefined}
+                      className={`${c.key === "activo" ? "pl-2 pr-2 text-left max-md:left-0" : "pl-2 text-right md:pl-3"} ${c.className}`}
                     >
                       <button
                         type="button"
@@ -514,7 +517,7 @@ export function HoldingsTab({
                     </th>
                   );
                 })}
-                <th scope="col" className="w-7 md:w-8">
+                <th scope="col" className="w-10">
                   <span className="sr-only">Detalle</span>
                 </th>
               </tr>
@@ -525,8 +528,8 @@ export function HoldingsTab({
                 const isOpen = openKey === h.key;
                 return (
                   <Fragment key={h.key}>
-                    <tr className={isOpen ? "border-b-0" : "hover:bg-[var(--surface-subtle)]"}>
-                      <th scope="row" className="py-2 text-left align-baseline text-[0.8125rem] font-normal text-[var(--ink-primary)]">
+                    <tr className={isOpen ? "group border-b-0" : "group hover:bg-[var(--surface-hover)]"}>
+                      <th scope="row" className={`${PINNED_CELL} py-2 pl-2 pr-2 text-left align-baseline text-[0.8125rem] font-normal text-[var(--ink-primary)]`}>
                         {nameCell(h)}
                       </th>
                       {COLUMNS.map(
@@ -542,7 +545,7 @@ export function HoldingsTab({
                           type="button"
                           aria-expanded={isOpen}
                           onClick={() => setOpenKey(isOpen ? null : h.key)}
-                          className="inline-flex h-8 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+                          className="inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-md text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
                         >
                           <ChevronDown aria-hidden className={`h-4 w-4 transition-transform ${isOpen ? "rotate-180" : ""}`} />
                           <span className="sr-only">
@@ -569,8 +572,8 @@ export function HoldingsTab({
             </tbody>
             {rows.length > 0 && (
               <tfoot>
-                <tr className="border-t border-[var(--border-strong)] font-semibold">
-                  <th scope="row" className="py-2 text-left align-baseline text-[0.8125rem] text-[var(--ink-primary)]">
+                <tr className="group border-t border-[var(--border-strong)] font-semibold">
+                  <th scope="row" className={`${PINNED_CELL} py-2 pl-2 pr-2 text-left align-baseline text-[0.8125rem] text-[var(--ink-primary)]`}>
                     {rows.length === holdings.length ? "Total" : "Subtotal"}
                   </th>
                   {COLUMNS.map(
@@ -586,7 +589,7 @@ export function HoldingsTab({
               </tfoot>
             )}
           </table>
-        </div>
+        </DataTableBox>
 
         <div className="mt-2 space-y-1 text-xs leading-snug text-[var(--ink-secondary)] empty:hidden">
           {outOfTotal.length > 0 && (

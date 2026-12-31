@@ -88,7 +88,7 @@ export function PortfolioHeader() {
         {state.cashMode === "invested_only" && (
           <span className={`${BADGE} gap-2 bg-[var(--signal-warn-soft)] text-[var(--ink-primary)]`}>
             Retorno sobre capital invertido (sin caja)
-            <button type="button" onClick={() => void store.setCashMode("full")} className="cursor-pointer underline underline-offset-4">
+            <button type="button" onClick={() => void store.setCashMode("full")} className="inline-flex min-h-7 cursor-pointer items-center underline underline-offset-4">
               Volver a contar la caja
             </button>
           </span>

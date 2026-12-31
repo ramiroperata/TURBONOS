@@ -456,7 +456,7 @@ function CustomScenarios({ book, valuations, ctx, betas, rem }: StressPanelProps
                         type="button"
                         aria-label={`Borrar ${scenario.name}`}
                         onClick={() => remove(scenario.id)}
-                        className="cursor-pointer p-1 text-[var(--ink-secondary)] hover:text-[var(--signal-neg)]"
+                        className="inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--signal-neg)]"
                       >
                         <Trash2 aria-hidden className="h-3.5 w-3.5" />
                       </button>

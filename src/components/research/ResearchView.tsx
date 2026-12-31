@@ -43,6 +43,7 @@ import {
   type StrategyConfig,
 } from "@/types/research";
 import { SourceIssue } from "../portfolio/ui";
+import { SideStrip } from "../SideStrip";
 import { PortfolioEditor } from "./PortfolioEditor";
 import { ResearchBacktestTab } from "./ResearchBacktestTab";
 import { ResearchFitTab, DEFAULT_FIT_CANDIDATES } from "./ResearchFitTab";
@@ -764,26 +765,28 @@ export function ResearchView({
         />
       )}
 
-      <div className="no-scrollbar overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2 shadow-[var(--shadow-card)]">
-        <div role="tablist" aria-label="Secciones de Investigación" onKeyDown={(e) => moveTab(e, TABS.map((t) => t.key), tab, selectTab)} className="flex w-max gap-1">
-          {TABS.map(({ key, label }) => (
-            <button
-              key={key}
-              id={`inv-tab-${key}`}
-              type="button"
-              role="tab"
-              aria-selected={tab === key}
-              aria-controls="inv-panel"
-              tabIndex={tab === key ? 0 : -1}
-              onClick={() => selectTab(key)}
-              className={`min-h-9 cursor-pointer rounded-lg px-3 text-[0.8125rem] font-medium transition-colors ${
-                tab === key ? "accent-solid" : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2 shadow-[var(--shadow-card)]">
+        <SideStrip as="div" label="Secciones de Investigación" active={tab}>
+          <div role="tablist" aria-label="Secciones de Investigación" onKeyDown={(e) => moveTab(e, TABS.map((t) => t.key), tab, selectTab)} className="flex w-max gap-1">
+            {TABS.map(({ key, label }) => (
+              <button
+                key={key}
+                id={`inv-tab-${key}`}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                aria-controls="inv-panel"
+                tabIndex={tab === key ? 0 : -1}
+                onClick={() => selectTab(key)}
+                className={`min-h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3 text-[0.8125rem] font-medium transition-colors ${
+                  tab === key ? "accent-solid" : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </SideStrip>
       </div>
 
       <div id="inv-panel" role="tabpanel" aria-labelledby={`inv-tab-${tab}`}>

@@ -1,3 +1,4 @@
+import type { UpcomingCaucionCashflow, UpcomingDividendCashflow } from "@/engine/portfolio/upcomingIncome";
 import { formatDateAR, formatMoney, formatNumberAR } from "@/lib/format";
 import type { PortfolioCashflowEvent } from "@/types/turbonos";
 
@@ -13,6 +14,10 @@ const MAX_LINE_OCTETS = 75;
 export interface PortfolioCashflowIcsOptions {
   /** Suma un evento el día de registro ("Corte de cupón …"). */
   includeRecordDateReminders?: boolean;
+  /** Vencimientos de cauciones abiertas (opcional). */
+  cauciones?: readonly UpcomingCaucionCashflow[];
+  /** Dividendos verificados de acciones locales (CNV, opcional). */
+  dividends?: readonly UpcomingDividendCashflow[];
   /** Marca de tiempo DTSTAMP (default: ahora). */
   generatedAt?: Date;
 }
@@ -73,6 +78,14 @@ export function cashflowEventUid(e: Pick<PortfolioCashflowEvent, "ticker" | "pay
   return `turbonos-cf-${e.ticker}-${e.paymentDate}@turbonos`;
 }
 
+export function caucionCashflowUid(c: Pick<UpcomingCaucionCashflow, "caucionId" | "maturityDate">): string {
+  return `turbonos-caucion-${c.caucionId}-${c.maturityDate}@turbonos`;
+}
+
+export function dividendCashflowUid(d: Pick<UpcomingDividendCashflow, "id" | "sortDate">): string {
+  return `turbonos-div-${d.id}-${d.sortDate}@turbonos`;
+}
+
 function recordReminderUid(e: Pick<PortfolioCashflowEvent, "ticker" | "paymentDate">): string {
   return `turbonos-corte-${e.ticker}-${e.paymentDate}@turbonos`;
 }
@@ -105,6 +118,37 @@ function recordDescription(e: PortfolioCashflowEvent): string {
     "Comprando en CI hoy todavía cobrás; en 24 hs ya opera ex-cupón.",
     `Cobro estimado: ${formatMoney(e.totalAmount, e.currency)} sobre ${formatNumberAR(e.eligibleNominals, 0)} VN.`,
   ].join("\n");
+}
+
+function caucionDescription(c: UpcomingCaucionCashflow): string {
+  return [
+    `Vencimiento de caución colocada (${c.termDays} ${c.termDays === 1 ? "día" : "días"}, TNA ${formatNumberAR(c.tnaPct, 2)}%).`,
+    `Capital: ${formatMoney(c.principal, c.currency)}`,
+    `Interés bruto estimado: ${formatMoney(c.expectedInterest, c.currency)}`,
+    `Total al vencimiento: ${formatMoney(c.totalAmount, c.currency)}`,
+    `Colocada el ${formatDateAR(c.openDate)}.`,
+  ].join("\n");
+}
+
+function dividendDescription(d: UpcomingDividendCashflow): string {
+  const lines = [
+    `${d.name} (${d.symbol}) · Fuente: CNV`,
+    `Tenencia actual: ${formatNumberAR(d.shares, Number.isInteger(d.shares) ? 0 : 2)} acciones`,
+  ];
+  if (d.exDate) {
+    lines.push(`Fecha ex dividendo: ${formatDateAR(d.exDate)}${d.exDateVerified ? "" : " (sin verificar)"}`);
+  }
+  if (d.paymentDate) lines.push(`Fecha de pago: ${formatDateAR(d.paymentDate)}`);
+  if (d.kind === "in_kind") {
+    lines.push("Tipo: en especie.");
+  } else if (d.amountPerShare !== null) {
+    lines.push(`Monto por acción: ${formatMoney(d.amountPerShare, d.currency, false, 2)}`);
+  }
+  if (d.estimatedTotal !== null && (d.currency === "ARS" || d.currency === "USD")) {
+    lines.push(`Total estimado (bruto, sin retenciones): ${formatMoney(d.estimatedTotal, d.currency)}`);
+  }
+  lines.push(`Aviso CNV: ${d.url}`);
+  return lines.join("\n");
 }
 
 function vevent(fields: Array<[string, string]>): string[] {
@@ -151,6 +195,38 @@ export function buildPortfolioCashflowIcs(
         ])
       );
     }
+  }
+  for (const c of options.cauciones ?? []) {
+    lines.push(
+      ...vevent([
+        ["UID", caucionCashflowUid(c)],
+        ["DTSTAMP", stamp],
+        ["DTSTART;VALUE=DATE", icsDate(c.maturityDate)],
+        ["DTEND;VALUE=DATE", icsDate(nextIsoDay(c.maturityDate))],
+        ["SUMMARY", escapeIcsText(`Vencimiento caución · ${formatMoney(c.totalAmount, c.currency)}`)],
+        ["DESCRIPTION", escapeIcsText(caucionDescription(c))],
+        ["CATEGORIES", escapeIcsText("TURBONOS,Cauciones")],
+        ["TRANSP", "TRANSPARENT"],
+      ])
+    );
+  }
+  for (const d of options.dividends ?? []) {
+    const suffix =
+      d.estimatedTotal !== null && (d.currency === "ARS" || d.currency === "USD")
+        ? ` · ${formatMoney(d.estimatedTotal, d.currency)}`
+        : "";
+    lines.push(
+      ...vevent([
+        ["UID", dividendCashflowUid(d)],
+        ["DTSTAMP", stamp],
+        ["DTSTART;VALUE=DATE", icsDate(d.sortDate)],
+        ["DTEND;VALUE=DATE", icsDate(nextIsoDay(d.sortDate))],
+        ["SUMMARY", escapeIcsText(`Dividendo ${d.symbol}${suffix}`)],
+        ["DESCRIPTION", escapeIcsText(dividendDescription(d))],
+        ["CATEGORIES", escapeIcsText("TURBONOS,Dividendos")],
+        ["TRANSP", "TRANSPARENT"],
+      ])
+    );
   }
   lines.push("END:VCALENDAR");
   return lines.map(foldIcsLine).join(CRLF) + CRLF;

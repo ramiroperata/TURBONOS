@@ -521,7 +521,7 @@ export function ResearchFitTab({
                 return (
                   <span
                     key={id}
-                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs ${
+                    className={`inline-flex min-h-8 items-center gap-1 rounded-md border pl-2.5 pr-1 text-xs ${
                       hasError
                         ? "border-[var(--signal-warn)]/40 bg-[var(--signal-warn-soft)] text-[var(--ink-primary)]"
                         : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-primary)]"
@@ -535,7 +535,7 @@ export function ResearchFitTab({
                       type="button"
                       aria-label={`Quitar ${labelOf(id)}`}
                       onClick={() => onCandidates(candidates.filter((item) => item !== id))}
-                      className="cursor-pointer rounded p-0.5 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
                     >
                       <X aria-hidden className="h-3 w-3" />
                     </button>

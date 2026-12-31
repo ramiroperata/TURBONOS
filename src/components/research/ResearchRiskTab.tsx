@@ -127,7 +127,10 @@ export function ResearchRiskTab({
   const correlations = useMemo(() => {
     if (!activeDataset) return [];
     const order = [...weights].sort((a, b) => b.pct - a.pct).map((w) => w.id);
-    return order.map((id) => ({ id, label: labelOf(id), returns: activeDataset.returns[activeDataset.assetIds.indexOf(id)] }));
+    return order.flatMap((id) => {
+      const idx = activeDataset.assetIds.indexOf(id);
+      return idx >= 0 ? [{ id, label: labelOf(id), returns: activeDataset.returns[idx] }] : [];
+    });
   }, [activeDataset, weights]);
 
   const mcResult = useMemo(() => {
