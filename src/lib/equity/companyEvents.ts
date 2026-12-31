@@ -100,13 +100,12 @@ export function parseCompanyEvents(html: string): CompanyEvent[] {
 /** Un año, desde el primer día del mes: así la dirección, y con ella la caché, cambia una vez por mes. */
 export const eventsSinceISO = (todayISO: string) => `${Number(todayISO.slice(0, 4)) - 1}${todayISO.slice(4, 7)}-01`;
 
-/** Última lectura buena de esta instancia. La caché de Next cubre las caídas; esto, una página mal armada. */
-const lastGood = new Map<string, CompanyEventsResponse>();
+/** Última lectura buena de esta instancia, por CUIT. La caché de Next cubre las caídas; esto, una página mal armada. */
+const lastGoodByCuit = new Map<string, CompanyEventsResponse>();
 
-/** null si el papel no es de una empresa con CUIT o si la CNV falla y no hubo ninguna lectura buena. */
-export async function loadCompanyEvents(symbol: string): Promise<CompanyEventsResponse | null> {
-  const cuit = stockListing(symbol)?.cuit;
-  if (!cuit) return null;
+/** Hechos relevantes, dividendos y asambleas de cualquier emisora con CUIT (acciones o emisores de ONs). */
+export async function loadCnvEventsByCuit(cuit: string, symbolKey: string): Promise<CompanyEventsResponse | null> {
+  if (!/^\d{11}$/.test(cuit)) return null;
   const sinceISO = eventsSinceISO(getTodayBuenosAiresISO());
   const url = cnvIssuerUrl(cuit, sinceISO);
   try {
@@ -116,12 +115,26 @@ export async function loadCompanyEvents(symbol: string): Promise<CompanyEventsRe
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const read: CompanyEventsResponse = { symbol, sinceISO, readAt: new Date().toISOString(), isStored: false, url, events: parseCompanyEvents(await res.text()) };
-    lastGood.set(symbol, read);
+    const read: CompanyEventsResponse = {
+      symbol: symbolKey,
+      sinceISO,
+      readAt: new Date().toISOString(),
+      isStored: false,
+      url,
+      events: parseCompanyEvents(await res.text()),
+    };
+    lastGoodByCuit.set(cuit, read);
     return read;
   } catch (err) {
-    console.warn(`[equity/events] ${symbol}:`, String(err));
-    const saved = lastGood.get(symbol);
-    return saved ? { ...saved, isStored: true } : null;
+    console.warn(`[equity/events] ${symbolKey} (${cuit}):`, String(err));
+    const saved = lastGoodByCuit.get(cuit);
+    return saved ? { ...saved, symbol: symbolKey, isStored: true } : null;
   }
+}
+
+/** null si el papel no es de una empresa con CUIT o si la CNV falla y no hubo ninguna lectura buena. */
+export async function loadCompanyEvents(symbol: string): Promise<CompanyEventsResponse | null> {
+  const cuit = stockListing(symbol)?.cuit;
+  if (!cuit) return null;
+  return loadCnvEventsByCuit(cuit, symbol);
 }

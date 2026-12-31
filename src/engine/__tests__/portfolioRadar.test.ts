@@ -134,4 +134,58 @@ describe("radar: lo que viene", () => {
     const book = bookOf([holding("bond", "AL30", 0, { price: null })], [cashflow("2027-01-11", "AL30", 5)]);
     expect(radar(book)[0]).toMatchObject({ title: "Paga AL30", weightPct: null });
   });
+
+  it("suma próximos balances y dividendos corporativos dentro del plazo con peso agregado", () => {
+    const book = bookOf([holding("stock", "YPFD", 12), holding("on", "YMCIO", 8), holding("bond", "AL30", 80)]);
+    const events = radar(book, {
+      days: 30,
+      corporateUpcoming: [
+        {
+          id: "bal-ypf",
+          kind: "balance",
+          date: "2027-01-15",
+          closeISO: "2026-12-31",
+          issuerName: "YPF",
+          symbols: ["YPFD", "YMCIO"],
+          source: "CNV",
+          isLate: false,
+          isEstimated: false,
+          detail: "Cierre 31/12/2026",
+          url: "https://www.cnv.gov.ar",
+        },
+        {
+          id: "div-ex-ypfd",
+          kind: "dividend_ex",
+          date: "2027-01-20",
+          closeISO: null,
+          issuerName: "YPF",
+          symbols: ["YPFD"],
+          source: "CNV",
+          isLate: false,
+          isEstimated: false,
+          detail: "$ 10,00 por acción",
+          url: "https://aif2.cnv.gov.ar/presentations/publicview/1",
+        },
+        {
+          id: "bal-far",
+          kind: "balance",
+          date: "2027-05-12",
+          closeISO: "2027-03-31",
+          issuerName: "YPF",
+          symbols: ["YPFD"],
+          source: "CNV",
+          isLate: false,
+          isEstimated: false,
+          detail: "Fuera de rango",
+          url: null,
+        },
+      ],
+    });
+    expect(events.map((e) => [e.id, e.kind, e.weightPct])).toEqual([
+      ["bal-ypf", "balance", 20],
+      ["div-ex-ypfd", "dividend", 12],
+    ]);
+    expect(events[0].title).toBe("Balance de YPF");
+    expect(events[1].title).toBe("Fecha ex dividendo de YPFD");
+  });
 });

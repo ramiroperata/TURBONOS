@@ -7,11 +7,12 @@ import { impactRank } from "@/engine/calendar/impact";
 import { FAMILY_TAG } from "@/engine/calendar/profiles";
 import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import type { CalendarEvent, InstrumentTag } from "@/types/calendar";
+import type { CorporateUpcomingItem } from "@/types/corporateRadar";
 import type { CorporateAction } from "@/types/equityData";
 import type { BookHolding, FeedKey, PortfolioBook } from "@/types/portfolio";
 import type { BondCatalogItem } from "@/types/turbonos";
 
-export type RadarEventKind = "payment" | "maturity" | "put" | "corporateAction" | "calendar";
+export type RadarEventKind = "payment" | "maturity" | "put" | "corporateAction" | "balance" | "dividend" | "calendar";
 
 export interface RadarEvent {
   id: string;
@@ -67,11 +68,13 @@ export interface RadarInput {
   /** Eventos del calendario. Vacío si no llegó. */
   events: readonly CalendarEvent[];
   actionsOf: (key: FeedKey) => readonly CorporateAction[];
+  /** Próximos balances (CNV/SEC) y dividendos locales verificados, opcionales. */
+  corporateUpcoming?: readonly CorporateUpcomingItem[];
   todayISO: string;
   days: number;
 }
 
-export function buildRadarEvents({ book, catalog, events, actionsOf, todayISO, days }: RadarInput): RadarEvent[] {
+export function buildRadarEvents({ book, catalog, events, actionsOf, corporateUpcoming = [], todayISO, days }: RadarInput): RadarEvent[] {
   const untilISO = addDays(todayISO, days);
   const inRange = (iso: string) => iso > todayISO && iso <= untilISO;
   const bonds = new Map(catalog.map((b) => [b.ticker, b]));
@@ -137,6 +140,35 @@ export function buildRadarEvents({ book, catalog, events, actionsOf, todayISO, d
           }))
   );
 
+  const corporate = corporateUpcoming.flatMap((u): RadarEvent[] => {
+    if (!inRange(u.date)) return [];
+    const symbolSet = new Set(u.symbols);
+    const affected = held.filter((h) => symbolSet.has(h.symbol));
+    if (affected.length === 0) return [];
+    const matched = touched(affected);
+    const primarySymbol = matched.symbols[0] ?? u.issuerName;
+    const title =
+      u.kind === "balance"
+        ? `Balance de ${u.issuerName}`
+        : u.kind === "dividend_ex"
+          ? `Fecha ex dividendo de ${primarySymbol}`
+          : `Paga dividendo ${primarySymbol}`;
+    return [
+      {
+        id: u.id,
+        kind: u.kind === "balance" ? "balance" : "dividend",
+        date: u.date,
+        time: null,
+        title,
+        amount: null,
+        note: u.detail,
+        ...matched,
+        isTentative: u.isEstimated,
+        source: { name: u.source, url: u.url },
+      },
+    ];
+  });
+
   const agenda = events.flatMap((e): RadarEvent[] => {
     if (!isWorthShowing(e) || !inRange(e.date)) return [];
     const tickers = new Set(e.tickers ?? []);
@@ -162,6 +194,6 @@ export function buildRadarEvents({ book, catalog, events, actionsOf, todayISO, d
   });
 
   // Dos especies de un mismo papel comparten el aviso.
-  const unique = new Map([...payments, ...puts, ...actions, ...agenda].map((e) => [e.id, e]));
+  const unique = new Map([...payments, ...puts, ...actions, ...corporate, ...agenda].map((e) => [e.id, e]));
   return [...unique.values()].sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99").localeCompare(b.time ?? "99") || (b.weightPct ?? 0) - (a.weightPct ?? 0));
 }
