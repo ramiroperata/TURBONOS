@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { Download, FileUp, Plug } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Download, FileUp, Plug, Plus } from "lucide-react";
 import { PortfolioBackupControls } from "@/components/PortfolioBackupControls";
+import { OPTION_ON } from "@/components/segmented";
 import { buildBookCsv, triggerCsvDownload } from "@/lib/exportCsv";
 import { formatDateAR, formatMoney, formatNumberAR, formatShortDateAR } from "@/lib/format";
-import type { EventKind } from "@/lib/portfolio/eventForms";
+import { eventName, type EventKind, type ReEditPrefill } from "@/lib/portfolio/eventForms";
 import type { AssetQuote, PortfolioBook, PortfolioQuotesResponse } from "@/types/portfolio";
+import type { PortfolioEvent } from "@/types/portfolioV2";
 import type { BondCatalogItem, BondValuation, LiveFxSnapshot, MarketQuote } from "@/types/turbonos";
 import { PLAIN_BUTTON } from "./AssetForm";
 import type { PortfolioV2Reading } from "./context";
@@ -16,6 +18,8 @@ import { ImportHistory } from "./ImportHistory";
 import { usePortfolio } from "./PortfolioProvider";
 import { TradeForm } from "./TradeForm";
 import { Card, DataTable } from "./ui";
+
+export type OperationsFormKind = "none" | "trade" | "event";
 
 /** Operaciones: carga a mano, el libro completo, cobros que calcula la app y copias de la cartera. */
 export function OperationsTab({
@@ -34,6 +38,9 @@ export function OperationsTab({
   onEventKind,
   focusEvent,
   focusTrade,
+  openForm,
+  onOpenForm,
+  formNonce = 0,
   onImport,
   onOpenSettings,
 }: {
@@ -54,50 +61,133 @@ export function OperationsTab({
   focusEvent: boolean;
   /** Se llegó desde "Cargar operación": enfoca el formulario de compra/venta. */
   focusTrade?: boolean;
+  openForm?: OperationsFormKind;
+  onOpenForm?: (next: OperationsFormKind) => void;
+  formNonce?: number;
   onImport: () => void;
   onOpenSettings?: () => void;
 }) {
   const { state } = usePortfolio();
   const { ledger } = book;
+  const [localOpenForm, setLocalOpenForm] = useState<OperationsFormKind>(() => (v2.unified.auditLog.length === 0 ? "trade" : "none"));
+  const [reEdit, setReEdit] = useState<{ nonce: number; notice: string; prefill: ReEditPrefill } | null>(null);
+  const currentForm = openForm ?? localOpenForm;
+  const setOpenForm = onOpenForm ?? setLocalOpenForm;
   const tradeRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    if (!focusEvent) return;
-    formRef.current?.scrollIntoView({ block: "center" });
-    formRef.current?.querySelector<HTMLElement>("#pf-ev-amount")?.focus();
-  }, [focusEvent]);
-  useEffect(() => {
-    if (!focusTrade) return;
-    tradeRef.current?.scrollIntoView({ block: "center" });
-    tradeRef.current?.querySelector<HTMLElement>("#pf-ticker, #pf-symbol")?.focus();
-  }, [focusTrade]);
+    const wantsEvent = reEdit?.prefill.target === "event" || focusEvent;
+    const wantsTrade = reEdit?.prefill.target === "trade" || focusTrade;
+    if (wantsEvent && currentForm === "event") {
+      formRef.current?.scrollIntoView({ block: "center" });
+      formRef.current?.querySelector<HTMLElement>("#pf-ev-amount, #pf-ev-quantity, #pf-ev-delta")?.focus();
+    } else if (wantsTrade && currentForm === "trade") {
+      tradeRef.current?.scrollIntoView({ block: "center" });
+      tradeRef.current?.querySelector<HTMLElement>("#pf-ticker, #pf-symbol")?.focus();
+    }
+  }, [focusEvent, focusTrade, formNonce, reEdit?.nonce, reEdit?.prefill.target, currentForm]);
+
+  const toggleForm = (target: "trade" | "event") => {
+    const next = currentForm === target ? "none" : target;
+    if (next === "none" || reEdit?.prefill.target !== target) setReEdit(null);
+    setOpenForm(next);
+  };
+
+  const handleReEdit = (ev: PortfolioEvent, prefill: ReEditPrefill) => {
+    setReEdit({
+      nonce: Date.now(),
+      notice: `Editando copia del registro anulado (${eventName(ev)} del ${formatDateAR(ev.tradeDate)}): corregí lo que haga falta y guardá.`,
+      prefill,
+    });
+    if (prefill.target === "event") {
+      onEventKind(prefill.draft.kind);
+      setOpenForm("event");
+    } else {
+      setOpenForm("trade");
+    }
+  };
+
   const isMixed = state.accountId === null && state.accounts.length > 1;
+  const tradePrefill = reEdit?.prefill.target === "trade" ? reEdit.prefill.draft : undefined;
+  const eventPrefill = reEdit?.prefill.target === "event" ? reEdit.prefill.draft : undefined;
+  const toggleClass = (isActive: boolean) =>
+    isActive
+      ? `${OPTION_ON} inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-transparent px-3 text-[0.8125rem] font-medium`
+      : PLAIN_BUTTON;
 
   return (
     <div className="space-y-4">
-      {isMixed && (
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-2.5 shadow-[var(--shadow-card)]">
+        <button type="button" aria-expanded={currentForm === "trade"} onClick={() => toggleForm("trade")} className={toggleClass(currentForm === "trade")}>
+          <Plus aria-hidden className="h-4 w-4" />
+          Compra, venta o cobro
+        </button>
+        <button type="button" aria-expanded={currentForm === "event"} onClick={() => toggleForm("event")} className={toggleClass(currentForm === "event")}>
+          <Plus aria-hidden className="h-4 w-4" />
+          Depósito, caución u otro movimiento
+        </button>
+        <button type="button" onClick={onImport} className={PLAIN_BUTTON}>
+          <FileUp aria-hidden className="h-4 w-4" />
+          Importar archivo
+        </button>
+      </div>
+      {isMixed && currentForm !== "none" && (
         <p className="text-[0.8125rem] text-[var(--ink-secondary)]">
           Las operaciones entran en <strong className="font-semibold text-[var(--ink-primary)]">{state.accounts[0].label}</strong>. Para otra cuenta,
           elegila arriba.
         </p>
       )}
-      <div ref={tradeRef}>
-        <TradeForm
-          catalog={catalog}
-          valuations={valuations}
-          quotes={quotes}
-          assetQuotes={assetQuotes}
-          universe={universe}
-          liveFx={liveFx}
-          sessionISO={sessionISO}
-          todayISO={todayISO}
-        />
-      </div>
-      <div ref={formRef}>
-        <EventForm key={caucionId ?? ""} v2={v2} catalog={catalog} liveFx={liveFx} sessionISO={sessionISO} todayISO={todayISO} kind={eventKind} onKind={onEventKind} initialCaucionId={caucionId} />
-      </div>
+      {currentForm === "trade" && (
+        <div ref={tradeRef}>
+          <TradeForm
+            key={tradePrefill ? `reedit-${reEdit?.nonce}` : "new-trade"}
+            catalog={catalog}
+            valuations={valuations}
+            quotes={quotes}
+            assetQuotes={assetQuotes}
+            universe={universe}
+            liveFx={liveFx}
+            sessionISO={sessionISO}
+            todayISO={todayISO}
+            initialDraft={tradePrefill}
+            editNotice={tradePrefill ? reEdit?.notice : null}
+            onCancelEdit={() => {
+              setReEdit(null);
+              setOpenForm("none");
+            }}
+            onSaved={() => {
+              if (tradePrefill) setReEdit(null);
+            }}
+          />
+        </div>
+      )}
+      {currentForm === "event" && (
+        <div ref={formRef}>
+          <EventForm
+            key={eventPrefill ? `reedit-${reEdit?.nonce}` : (caucionId ?? "new-event")}
+            v2={v2}
+            catalog={catalog}
+            liveFx={liveFx}
+            sessionISO={sessionISO}
+            todayISO={todayISO}
+            kind={eventKind}
+            onKind={onEventKind}
+            initialCaucionId={caucionId}
+            initialDraft={eventPrefill}
+            editNotice={eventPrefill ? reEdit?.notice : null}
+            onCancelEdit={() => {
+              setReEdit(null);
+              setOpenForm("none");
+            }}
+            onSaved={() => {
+              if (eventPrefill) setReEdit(null);
+            }}
+          />
+        </div>
+      )}
 
-      <EventLog v2={v2} feesUsd={book.feesUsd} />
+      <EventLog v2={v2} feesUsd={book.feesUsd} catalog={catalog} onReEdit={handleReEdit} />
 
       <ImportHistory />
 

@@ -22,6 +22,8 @@ interface NumericInputProps {
   className?: string;
   ariaLabel?: string;
   title?: string;
+  /** Marca el input para que DialogFrame lo enfoque al abrirse. */
+  dataAutofocus?: boolean;
 }
 
 function formatNumericValue(
@@ -57,6 +59,7 @@ export function NumericInput({
   className = "",
   ariaLabel,
   title,
+  dataAutofocus = false,
 }: NumericInputProps) {
   const [focused, setFocused] = useState(false);
   const [draftText, setDraftText] = useState<string>("");
@@ -136,6 +139,7 @@ export function NumericInput({
         placeholder={placeholder}
         aria-label={ariaLabel}
         title={title}
+        data-autofocus={dataAutofocus ? "" : undefined}
         onFocus={handleFocus}
         onBlur={handleBlur}
         onChange={(e) => handleChange(e.target.value)}

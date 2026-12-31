@@ -171,6 +171,8 @@ export function HoldingsTab({
   onDisplayCurrency,
   onOpenTab,
   onEditCost,
+  onEditPosition,
+  editablePositionIds,
   onRemovePosition,
   onImport,
   onAddAsset,
@@ -179,6 +181,8 @@ export function HoldingsTab({
   onUiState,
 }: PortfolioTabProps & {
   onEditCost: (h: BookHolding) => void;
+  onEditPosition?: (h: BookHolding) => void;
+  editablePositionIds?: ReadonlySet<string>;
   onRemovePosition: (h: BookHolding) => void;
   onImport: () => void;
   onAddAsset: () => void;
@@ -329,13 +333,21 @@ export function HoldingsTab({
         </button>
       );
     }
+    const canEditPosition = Boolean(onEditPosition && editablePositionIds?.has(h.positionId));
     return (
       <>
-        {h.holdingClass !== "cash" && (
-          <button type="button" onClick={() => onEditCost(h)} className={style}>
+        {canEditPosition ? (
+          <button type="button" onClick={() => onEditPosition!(h)} className={style}>
             <Pencil aria-hidden className="h-3.5 w-3.5" />
-            {h.costArs === null ? "Cargar costo" : "Editar costo"}
+            Editar tenencia
           </button>
+        ) : (
+          h.holdingClass !== "cash" && (
+            <button type="button" onClick={() => onEditCost(h)} className={style}>
+              <Pencil aria-hidden className="h-3.5 w-3.5" />
+              {h.costArs === null ? "Cargar costo" : "Editar costo"}
+            </button>
+          )
         )}
         <button type="button" onClick={() => onRemovePosition(h)} className={style}>
           <Trash2 aria-hidden className="h-3.5 w-3.5" />

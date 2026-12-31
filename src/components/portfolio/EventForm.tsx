@@ -6,7 +6,7 @@ import { NumericInput } from "@/components/NumericInput";
 import { CASH_NAME } from "@/engine/portfolio/portfolioState";
 import { formatDateAR, formatMoney, formatNumberAR } from "@/lib/format";
 import { catalogMapOf, makeAssetInstrument, makeBondInstrument, type InstrumentClass } from "@/lib/portfolio/eventAdapters";
-import { caucionInterest, caucionMaturity, draftsFrom, EVENT_LABEL, type EventForm as FormValues, type EventKind } from "@/lib/portfolio/eventForms";
+import { caucionInterest, caucionMaturity, draftsFrom, EVENT_LABEL, type EventForm as FormValues, type EventFormPrefill, type EventKind } from "@/lib/portfolio/eventForms";
 import { isValidIsoDate } from "@/lib/isoDate";
 import { isoToDayNum } from "@/lib/calendarAR";
 import { useMepHistory } from "@/lib/portfolio/useMepHistory";
@@ -77,6 +77,10 @@ export function EventForm({
   kind,
   onKind,
   initialCaucionId = "",
+  initialDraft,
+  editNotice,
+  onCancelEdit,
+  onSaved,
 }: {
   v2: PortfolioV2Reading;
   catalog: BondCatalogItem[];
@@ -87,25 +91,36 @@ export function EventForm({
   onKind: (kind: EventKind) => void;
   /** La caución que se quiere registrar como vencida. */
   initialCaucionId?: string;
+  initialDraft?: EventFormPrefill;
+  editNotice?: string | null;
+  onCancelEdit?: () => void;
+  onSaved?: () => void;
 }) {
   const { store, state } = usePortfolio();
   // Una caución que ya venció se registra con su fecha, no con la de hoy.
-  const [date, setDate] = useState(() => v2.unified.cash.openCauciones.find((c) => c.eventId === initialCaucionId && c.maturityDate <= todayISO)?.maturityDate ?? todayISO);
-  const [accountChoice, setAccountChoice] = useState<string | null>(null);
-  const [currency, setCurrency] = useState<CashCurrency>("ARS");
-  const [toCurrency, setToCurrency] = useState<CashCurrency>("USD_MEP");
-  const [numbers, setNumbers] = useState<Partial<Record<"amount" | "toAmount" | "quantity" | "cost" | "tnaPct" | "termDays" | "ratio" | "delta", number>>>({});
-  const [taxKind, setTaxKind] = useState<FeeOrTaxKind>("iigg");
-  const [description, setDescription] = useState("");
-  const [toAccountId, setToAccountId] = useState("");
-  const [heldId, setHeldId] = useState("");
+  const [date, setDate] = useState(
+    () =>
+      initialDraft?.date ??
+      v2.unified.cash.openCauciones.find((c) => c.eventId === initialCaucionId && c.maturityDate <= todayISO)?.maturityDate ??
+      todayISO
+  );
+  const [accountChoice, setAccountChoice] = useState<string | null>(initialDraft?.accountId ?? null);
+  const [currency, setCurrency] = useState<CashCurrency>(initialDraft?.currency ?? "ARS");
+  const [toCurrency, setToCurrency] = useState<CashCurrency>(initialDraft?.toCurrency ?? "USD_MEP");
+  const [numbers, setNumbers] = useState<Partial<Record<"amount" | "toAmount" | "quantity" | "cost" | "tnaPct" | "termDays" | "ratio" | "delta", number>>>(
+    () => initialDraft?.numbers ?? {}
+  );
+  const [taxKind, setTaxKind] = useState<FeeOrTaxKind>(initialDraft?.taxKind ?? "iigg");
+  const [description, setDescription] = useState(initialDraft?.description ?? "");
+  const [toAccountId, setToAccountId] = useState(initialDraft?.toAccountId ?? "");
+  const [heldId, setHeldId] = useState(initialDraft?.heldId ?? "");
   const [caucionId, setCaucionId] = useState(initialCaucionId);
-  const [newClass, setNewClass] = useState<"bond" | InstrumentClass>("bond");
-  const [ticker, setTicker] = useState("AL30");
-  const [species, setSpecies] = useState<CalculatorSpecies>("mep");
-  const [symbol, setSymbol] = useState("");
-  const [assetCurrency, setAssetCurrency] = useState<Ccy>("ARS");
-  const [isAdjustingCash, setIsAdjustingCash] = useState(true);
+  const [newClass, setNewClass] = useState<"bond" | InstrumentClass>(initialDraft?.newClass ?? "bond");
+  const [ticker, setTicker] = useState(initialDraft?.ticker ?? "AL30");
+  const [species, setSpecies] = useState<CalculatorSpecies>(initialDraft?.species ?? "mep");
+  const [symbol, setSymbol] = useState(initialDraft?.symbol ?? "");
+  const [assetCurrency, setAssetCurrency] = useState<Ccy>(initialDraft?.assetCurrency ?? "ARS");
+  const [isAdjustingCash, setIsAdjustingCash] = useState(initialDraft?.isAdjustingCash ?? true);
   const [message, setMessage] = useState<{ isError: boolean; text: string } | null>(null);
 
   const accountId = [accountChoice, state.accountId, state.accounts[0]?.id].find((id) => id && state.accounts.some((a) => a.id === id)) ?? "";
@@ -179,6 +194,7 @@ export function EventForm({
     setMessage({ isError: false, text: `${EVENT_LABEL[kind]}: registro guardado.` });
     setNumbers({});
     setDescription("");
+    onSaved?.();
   };
 
   const termEnd = kind === "CAUCION_OPEN" && isValidIsoDate(date) && numbers.termDays ? caucionMaturity(date, numbers.termDays) : null;
@@ -186,6 +202,16 @@ export function EventForm({
 
   return (
     <Card id="cartera-otros-movimientos" title="Depósitos, cauciones y otros movimientos" note={HINT[kind]}>
+      {editNotice && (
+        <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--signal-warn)] bg-[var(--signal-warn-soft)] px-3 py-2 text-[0.8125rem] text-[var(--ink-primary)]">
+          <span>{editNotice}</span>
+          {onCancelEdit && (
+            <button type="button" onClick={onCancelEdit} className="cursor-pointer font-medium underline decoration-[var(--border-strong)] underline-offset-4 hover:opacity-80">
+              Cancelar edición
+            </button>
+          )}
+        </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
