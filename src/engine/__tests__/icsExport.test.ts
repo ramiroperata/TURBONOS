@@ -112,4 +112,59 @@ describe("buildPortfolioCashflowIcs", () => {
     expect(desc).toContain("pesos (ARS)");
     expect(unfold(ics).find((l) => l.startsWith("DESCRIPTION:"))).not.toContain("proyectado");
   });
+
+  it("suma vencimientos de cauciones y dividendos verificados solo cuando se pasan", () => {
+    const withExtra = buildPortfolioCashflowIcs([evt()], {
+      generatedAt: GENERATED,
+      cauciones: [
+        {
+          eventId: "ev-1",
+          caucionId: "cau-1",
+          accountId: "acc-1",
+          openDate: "2026-12-28",
+          maturityDate: "2027-01-04",
+          termDays: 7,
+          tnaPct: 35,
+          cashCurrency: "ARS",
+          currency: "ARS",
+          principal: 100_000,
+          expectedInterest: 671.23,
+          totalAmount: 100_671.23,
+          isOverdue: false,
+          isDueToday: false,
+        },
+      ],
+      dividends: [
+        {
+          id: "YPFD-42",
+          symbol: "YPFD",
+          name: "YPF S.A.; Clase D, local",
+          shares: 10,
+          exDate: "2027-01-12",
+          exDateVerified: true,
+          paymentDate: "2027-01-15",
+          sortDate: "2027-01-15",
+          kind: "cash",
+          currency: "ARS",
+          amountPerShare: 120,
+          estimatedTotal: 1_200,
+          source: "CNV",
+          url: "https://www.cnv.gov.ar/aviso/42",
+          updatedISO: "2026-12-30",
+        },
+      ],
+    });
+    const lines = unfold(withExtra);
+    expect(lines.filter((l) => l === "BEGIN:VEVENT")).toHaveLength(3);
+    expect(lines).toContain("UID:turbonos-caucion-cau-1-2027-01-04@turbonos");
+    expect(lines).toContain("UID:turbonos-div-YPFD-42-2027-01-15@turbonos");
+    expect(lines.some((l) => l.startsWith("SUMMARY:Vencimiento caución · "))).toBe(true);
+    expect(lines.some((l) => l.startsWith("SUMMARY:Dividendo YPFD · "))).toBe(true);
+    expect(lines.some((l) => l.includes("YPF S.A.\\; Clase D\\, local"))).toBe(true);
+    for (const physical of withExtra.split("\r\n")) {
+      expect(octets(physical)).toBeLessThanOrEqual(75);
+    }
+    expect(unfold(ics).some((l) => l.includes("turbonos-caucion-"))).toBe(false);
+    expect(unfold(ics).some((l) => l.includes("turbonos-div-"))).toBe(false);
+  });
 });

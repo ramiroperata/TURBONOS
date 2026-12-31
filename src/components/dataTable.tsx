@@ -39,7 +39,7 @@ export function DataTableBox({ className = "", children }: { className?: string;
     };
   }, []);
   return (
-    <div ref={box} className={`data-table ${className}`}>
+    <div ref={box} className={`data-table relative ${className}`}>
       {children}
     </div>
   );

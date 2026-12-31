@@ -211,7 +211,7 @@ export function RiskReturnScatterCard({
               type="button"
               aria-pressed={isOn}
               onClick={() => setCategoryFilter((prev) => (prev === cat.key ? null : cat.key))}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 transition-opacity hover:text-[var(--ink-primary)] ${
+              className={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 transition-opacity hover:text-[var(--ink-primary)] ${
                 isOn ? "bg-[var(--surface-muted)] text-[var(--ink-primary)]" : isDimmed ? "opacity-45" : ""
               }`}
             >

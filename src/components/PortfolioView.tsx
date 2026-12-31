@@ -31,6 +31,7 @@ import type {
   UstCurve,
 } from "@/types/turbonos";
 import { PortfolioCashflowPanel } from "./PortfolioCashflowPanel";
+import { SideStrip } from "./SideStrip";
 import { AllocationTab } from "./portfolio/AllocationTab";
 import { AssetForm, CostEditor } from "./portfolio/AssetForm";
 import type { PortfolioTab, PortfolioTabProps, PortfolioV2Reading } from "./portfolio/context";
@@ -490,7 +491,7 @@ export function PortfolioView({
         <h2 className="sr-only">Cartera</h2>
         <PortfolioHeader />
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0 overflow-x-auto">
+          <SideStrip as="div" label="Secciones de cartera" active={activeTab} className="min-w-0 flex-1">
             <div role="tablist" aria-label="Secciones de cartera" onKeyDown={(e) => moveTab(e, TABS.map((t) => t.key), activeTab, openTab)} className="flex w-max gap-1">
               {TABS.map(({ key, label }) => (
                 <button
@@ -502,7 +503,7 @@ export function PortfolioView({
                   aria-controls="pf-panel"
                   tabIndex={activeTab === key ? 0 : -1}
                   onClick={() => openTab(key)}
-                  className={`min-h-9 cursor-pointer rounded-lg px-3 lg:max-xl:px-2 text-[0.8125rem] font-medium transition-colors ${
+                  className={`min-h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3 lg:max-xl:px-2 text-[0.8125rem] font-medium transition-colors ${
                     activeTab === key
                       ? "accent-solid"
                       : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
@@ -512,7 +513,7 @@ export function PortfolioView({
                 </button>
               ))}
             </div>
-          </div>
+          </SideStrip>
           <div className="flex shrink-0 flex-wrap gap-2 max-lg:order-first">
             <button
               id="pf-import"
@@ -660,8 +661,14 @@ export function PortfolioView({
             positions={positions}
             valuations={valuations}
             valuationDateISO={valuationDateISO}
+            todayISO={todayISO}
             mepRate={liveFx.mep}
+            holdings={book.holdings}
+            openCauciones={v2.unified.cash.openCauciones}
             onSelectBond={onSelectBond}
+            onSelectEquity={onSelectEquity}
+            onMature={openMaturity}
+            onOpenOperations={() => openTab("operaciones")}
           />
         )}
         {activeTab === "operaciones" && (
