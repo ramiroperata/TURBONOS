@@ -65,6 +65,7 @@ import { futuresSpotOf, mergeRofexResponse, ROFEX_POLL_INTERVAL_MS } from "@/lib
 import { createDetailSelection, followHistory } from "@/lib/detailSelection";
 import { emptyPricesText, priceStatus } from "@/lib/priceStatus";
 import { goToPlace } from "@/lib/viewLocation";
+import { trialDraft } from "@/lib/portfolio/trialDraft";
 import { onDemand } from "@/lib/onDemand";
 import { usePolledJson } from "@/lib/usePolledJson";
 import { useScenarioPipeline } from "@/lib/useScenarioPipeline";
@@ -151,6 +152,7 @@ import type { StrategyTab } from "./StrategiesView";
 import type { BondMarket, MacroPlace } from "./macro/MacroView";
 import { countOpenHoldings } from "@/lib/portfolio/assembleBook";
 import { parseSplits, readRawSplits } from "@/lib/portfolio/splitsStorage";
+import type { PortfolioTab } from "./portfolio/context";
 import { usePortfolio } from "./portfolio/PortfolioProvider";
 import type { MacroPortfolio } from "./macro/BondImpactTopic";
 import { DESK_SECTION, topicOf, type MacroTopicId } from "./macro/sections";
@@ -404,7 +406,7 @@ export function TurbonosApp({
   );
 
   const navigateTo = useCallback(
-    (view: WorkspaceView, family?: AppTab, strat?: StrategyTab, equitySection?: EquitySection) => {
+    (view: WorkspaceView, family?: AppTab, strat?: StrategyTab, equitySection?: EquitySection, portfolioTab?: PortfolioTab) => {
       const nextEquity: EquityPlace = { section: equitySection ?? equityPlace.section, symbol: null };
       setWorkspaceView(view);
       setEquityPlace(nextEquity);
@@ -422,6 +424,7 @@ export function TurbonosApp({
         clearEquityParams(url.searchParams);
         clearXrayParams(url.searchParams);
         if (view === "EQUITY") writeEquityPlace(url.searchParams, nextEquity);
+        if (portfolioTab) url.searchParams.set("tab", portfolioTab);
         if (view === "MONITOR") {
           const nextFamily = family ?? activeTab;
           if (nextFamily === "ALL") url.searchParams.delete("family");
@@ -441,6 +444,16 @@ export function TurbonosApp({
       }
     },
     [activeTab, strategySubTab, equityPlace.section]
+  );
+
+  /** Abre Cartera en Probar, con la rotación ya armada. */
+  const tryInPortfolio = useCallback(
+    (rotation: Parameters<typeof trialDraft.startSwitch>[0]) => {
+      trialDraft.startSwitch(rotation);
+      navigateTo("PORTFOLIO", undefined, undefined, undefined, "probar");
+      window.scrollTo(0, 0);
+    },
+    [navigateTo]
   );
 
   const openEquity = useCallback((place: EquityPlace) => {
@@ -2031,6 +2044,7 @@ export function TurbonosApp({
               quotes={portfolioUniverse.quotes}
               liveFx={liveFx}
               officialFx={headerFxValue}
+              priceStatus={pricesStatus}
               valuationDateISO={valuationDateISO}
               todayISO={todayISO}
               rem={effectiveRem}
@@ -2172,6 +2186,7 @@ export function TurbonosApp({
               activeSubTab={strategySubTab}
               onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
               onSelectBond={detail.openBond}
+              onTryInPortfolio={tryInPortfolio}
               curveCalibration={curveCalibration}
               marketCurve={marketTermStructure}
               marketMonthly={marketImpliedCurves.monthly}

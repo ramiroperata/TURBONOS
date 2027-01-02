@@ -10,6 +10,7 @@ import { formatDateAR, formatNumberAR } from "@/lib/format";
 import type { EventKind } from "@/lib/portfolio/eventForms";
 import { parseBenchmarks, readRawBenchmarks, saveBenchmarks } from "@/lib/portfolio/benchmarksStorage";
 import { unsummedPaymentsText } from "@/lib/portfolio/unsummedPayments";
+import type { PriceStatus } from "@/lib/priceStatus";
 import { useMepHistory } from "@/lib/portfolio/useMepHistory";
 import type { PortfolioStorageErrorKind } from "@/lib/portfolio/repository";
 import { clearStorageWriteError, getLastStorageWriteError, subscribeStorage } from "@/lib/storage";
@@ -46,6 +47,7 @@ import { PortfolioHeader } from "./portfolio/PortfolioHeader";
 import { usePortfolio } from "./portfolio/PortfolioProvider";
 import { ReportButton } from "./portfolio/ReportButton";
 import { RiskTab, type RiskUiState } from "./portfolio/RiskTab";
+import { TrialTab } from "./portfolio/TrialTab";
 import { usePortfolioBook } from "./portfolio/usePortfolioBook";
 
 interface PortfolioViewProps {
@@ -55,6 +57,8 @@ interface PortfolioViewProps {
   liveFx: LiveFxSnapshot;
   /** Dólar oficial mayorista (A3500). null si no hay dato. */
   officialFx: number | null;
+  /** Cómo está el pedido de precios de bonos y ONs. */
+  priceStatus: PriceStatus;
   /** Rueda de los precios. */
   valuationDateISO: string;
   todayISO: string;
@@ -89,6 +93,7 @@ const TABS: ReadonlyArray<{ key: PortfolioTab; label: string }> = [
   { key: "riesgo", label: "Riesgo" },
   { key: "cobros", label: "Cobros" },
   { key: "operaciones", label: "Operaciones" },
+  { key: "probar", label: "Probar" },
 ];
 const TAB_KEYS = new Set<string>(TABS.map((t) => t.key));
 
@@ -112,6 +117,7 @@ export function PortfolioView({
   quotes,
   liveFx,
   officialFx,
+  priceStatus,
   valuationDateISO,
   todayISO,
   rem,
@@ -167,6 +173,7 @@ export function PortfolioView({
     bondHistory,
   });
   const { panel, splits, progress, failedKeys } = market.history;
+  const trialBefore = useMemo(() => ({ book, trades, positions }), [book, trades, positions]);
 
   const storageKind: PortfolioStorageErrorKind | null = state.error?.kind ?? (prefsError ? (prefsError.kind === "quota" ? "quota" : "unavailable") : null);
   const missingKeys = (panel?.history.missing ?? NO_KEYS) as readonly FeedKey[];
@@ -500,7 +507,7 @@ export function PortfolioView({
                   aria-controls="pf-panel"
                   tabIndex={activeTab === key ? 0 : -1}
                   onClick={() => openTab(key)}
-                  className={`min-h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3 lg:max-xl:px-2 text-[0.8125rem] font-medium transition-colors ${
+                  className={`min-h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3 lg:max-2xl:px-2 text-[0.8125rem] font-medium transition-colors ${
                     activeTab === key
                       ? "accent-solid"
                       : "text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
@@ -518,7 +525,7 @@ export function PortfolioView({
               onClick={openImport}
               className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-strong)] px-3 text-[0.8125rem] font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
             >
-              <FileUp aria-hidden className="h-4 w-4" />
+              <FileUp aria-hidden className="h-4 w-4 lg:max-2xl:hidden" />
               Importar
             </button>
             <button
@@ -527,7 +534,7 @@ export function PortfolioView({
               onClick={() => setAssetForm({})}
               className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 text-[0.8125rem] font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
             >
-              <Plus aria-hidden className="h-4 w-4" />
+              <Plus aria-hidden className="h-4 w-4 lg:max-2xl:hidden" />
               Agregar
             </button>
             {book.holdings.length > 0 && onOpenResearch && (
@@ -538,7 +545,7 @@ export function PortfolioView({
                 title="Llevar esta cartera a Investigación para backtest, optimización y riesgo"
                 className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] px-3 text-[0.8125rem] font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
               >
-                <FlaskConical aria-hidden className="h-4 w-4" />
+                <FlaskConical aria-hidden className="h-4 w-4 lg:max-2xl:hidden" />
                 Investigar
               </button>
             )}
@@ -689,6 +696,27 @@ export function PortfolioView({
             formNonce={operationsFormNonce}
             onImport={openImport}
             onOpenSettings={onOpenSettings}
+          />
+        )}
+        {activeTab === "probar" && (
+          <TrialTab
+            before={trialBefore}
+            events={storedEvents}
+            cashMode={state.cashMode}
+            portfolioId={state.activeId ?? ""}
+            accountId={state.accountId ?? state.accounts[0]?.id ?? ""}
+            market={market}
+            catalog={catalog}
+            valuations={valuations}
+            quotes={quotes}
+            liveFx={liveFx}
+            officialFx={officialFx}
+            rem={rem}
+            bondHistory={bondHistory}
+            valuationDateISO={valuationDateISO}
+            todayISO={todayISO}
+            moneyMarketFunds={moneyMarketFunds}
+            bondPrices={priceStatus}
           />
         )}
       </div>
