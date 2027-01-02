@@ -6,10 +6,9 @@ import { buildRadarEvents, type RadarEvent } from "@/engine/portfolio/radar";
 import { formatMoney, formatPct } from "@/lib/format";
 import { corporateActionsOf } from "@/lib/equity/catalog";
 import { formatDayMonth } from "@/lib/macro/formatMacro";
-import type { CalendarEvent } from "@/types/calendar";
+import type { CalendarResponse } from "@/types/calendar";
 import type { CorporateUpcomingItem } from "@/types/corporateRadar";
 import type { PortfolioTabProps } from "./context";
-import { useCalendar } from "../calendar/useCalendar";
 import { Card, EmptyChart, Segmented } from "./ui";
 
 const HORIZONS = [
@@ -20,7 +19,6 @@ type Horizon = (typeof HORIZONS)[number]["value"];
 
 const EVENTS_SHOWN = 6;
 const NAMES_SHOWN = 4;
-const NO_EVENTS: readonly CalendarEvent[] = [];
 const NO_UPCOMING: readonly CorporateUpcomingItem[] = [];
 
 const namesOf = (list: readonly string[]) =>
@@ -75,15 +73,22 @@ export function RadarCard({
   catalog,
   todayISO,
   corporateUpcoming = NO_UPCOMING,
+  calendar,
+  failed,
+  hiddenIds,
 }: Pick<PortfolioTabProps, "book" | "catalog"> & {
   todayISO: string;
   corporateUpcoming?: readonly CorporateUpcomingItem[];
+  /** null mientras no llega. */
+  calendar: CalendarResponse | null;
+  failed: boolean;
+  /** Eventos del calendario que ya muestra la tarjeta de arriba. */
+  hiddenIds: ReadonlySet<string>;
 }) {
   const [horizon, setHorizon] = useState<Horizon>("30");
   const [showAll, setShowAll] = useState(false);
-  const { calendar, failed } = useCalendar();
   const isKnown = isTotalKnown(book);
-  const calendarEvents = calendar?.events ?? NO_EVENTS;
+  const calendarEvents = useMemo(() => (calendar?.events ?? []).filter((e) => !hiddenIds.has(e.id)), [calendar, hiddenIds]);
 
   const events = useMemo(
     () =>

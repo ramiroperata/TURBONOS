@@ -62,6 +62,23 @@ const isUnpriced = (h: BookHolding) => h.holdingClass !== "cash" && h.quantity >
 const isWorthShowing = (e: CalendarEvent) =>
   e.confirmation !== "CANCELADO" && e.category !== "PAGOS" && (e.category === "MERCADO" || e.subcategory === "Balances" || impactRank(e.impact.level) >= impactRank("ALTO"));
 
+/** Lo que se tiene y puede verse tocado por algo: todo menos el efectivo, también lo que no tiene precio. */
+export const heldAssets = (holdings: readonly BookHolding[]) => holdings.filter((h) => h.holdingClass !== "cash" && (h.valueArs > 0 || isUnpriced(h)));
+
+/** A qué tenencias toca un evento del calendario, y cuánto pesan. null: a ninguna. */
+export function touchedBy(
+  e: Pick<CalendarEvent, "tickers" | "instruments">,
+  held: readonly BookHolding[],
+  bonds: ReadonlyMap<string, Pick<BondCatalogItem, "type">>
+): { symbols: string[]; weightPct: number | null } | null {
+  const tickers = new Set(e.tickers ?? []);
+  const affected = held.filter((h) => {
+    const tag = instrumentTagOf(h, bonds);
+    return tickers.has(h.symbol) || (tag !== null && e.instruments.includes(tag));
+  });
+  return affected.length > 0 ? touched(affected) : null;
+}
+
 export interface RadarInput {
   book: Pick<PortfolioBook, "holdings" | "ledger">;
   catalog: readonly BondCatalogItem[];
@@ -78,7 +95,7 @@ export function buildRadarEvents({ book, catalog, events, actionsOf, corporateUp
   const untilISO = addDays(todayISO, days);
   const inRange = (iso: string) => iso > todayISO && iso <= untilISO;
   const bonds = new Map(catalog.map((b) => [b.ticker, b]));
-  const held = book.holdings.filter((h) => h.holdingClass !== "cash" && (h.valueArs > 0 || isUnpriced(h)));
+  const held = heldAssets(book.holdings);
   const of = (symbol: string) => touched(held.filter((h) => h.symbol === symbol && h.species !== null));
 
   const payments = book.ledger.upcomingCashflows.flatMap((c): RadarEvent[] => {
@@ -171,12 +188,8 @@ export function buildRadarEvents({ book, catalog, events, actionsOf, corporateUp
 
   const agenda = events.flatMap((e): RadarEvent[] => {
     if (!isWorthShowing(e) || !inRange(e.date)) return [];
-    const tickers = new Set(e.tickers ?? []);
-    const affected = held.filter((h) => {
-      const tag = instrumentTagOf(h, bonds);
-      return tickers.has(h.symbol) || (tag !== null && e.instruments.includes(tag));
-    });
-    if (affected.length === 0) return [];
+    const affected = touchedBy(e, held, bonds);
+    if (!affected) return [];
     return [
       {
         id: e.id,
@@ -186,7 +199,7 @@ export function buildRadarEvents({ book, catalog, events, actionsOf, corporateUp
         title: e.title,
         amount: null,
         note: e.operational ?? e.relevance,
-        ...touched(affected),
+        ...affected,
         isTentative: e.confirmation !== "CONFIRMADO",
         source: e.source,
       },
