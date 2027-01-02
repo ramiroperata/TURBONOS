@@ -22,7 +22,7 @@
     },
     {
       "path": "/api/cron/bonds",
-      "schedule": "30 19 * * 1-5"
+      "schedule": "0 19 * * 1-5"
     },
     {
       "path": "/api/cron/bonds",

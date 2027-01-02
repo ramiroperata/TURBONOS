@@ -8,7 +8,8 @@ export const maxDuration = 60;
 
 /**
  * Guarda último, volumen y puntas con su tamaño de todos los bonos, letras y ONs. Corre tres veces con la
- * rueda abierta, porque al cerrar las puntas se borran, y una entre las 17 y las 18, para el cierre. Las
+ * rueda abierta, porque las puntas que quedan después ya no son operables, y una pasadas las 17, para el
+ * cierre. La última en rueda va a las 16 en punto: Vercel puede demorarla casi una hora. Las
  * tasas y las señales no se guardan: salen de estos precios, con la regla que esté vigente al calcularlas.
  */
 export async function GET(req: Request) {
