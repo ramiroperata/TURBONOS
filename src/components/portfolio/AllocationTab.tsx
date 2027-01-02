@@ -13,7 +13,9 @@ import {
   type AllocationCut,
   type Concentration,
   type CrossTable,
+  type TaggedHolding,
 } from "@/engine/portfolio/allocation";
+import { DOLLAR_LINK, dollarLink } from "@/engine/portfolio/dollarLink";
 import { isTotalKnown } from "@/engine/portfolio/book";
 import { formatDateAR, formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { allocationReference } from "@/lib/portfolio/allocationReference";
@@ -25,6 +27,7 @@ import { SplitNotice } from "./OverviewTab";
 import { PortfolioTreemapCard } from "./PortfolioTreemapCard";
 import { TargetsCard } from "./TargetsCard";
 import { Card, EmptyChart, Figures, MAIN_COLOR, Segmented } from "./ui";
+import { CardNote } from "../macro/parts";
 import { HowItWorks } from "../macro/TrendBlock";
 
 const CUTS: ReadonlyArray<{ value: AllocationCut; label: string; note: string }> = [
@@ -40,6 +43,11 @@ const CUTS: ReadonlyArray<{ value: AllocationCut; label: string; note: string }>
     value: "moneda",
     label: "Moneda",
     note: "De qué depende lo que vale, no en qué moneda cotiza. Los CEDEARs siguen al papel del exterior y al dólar CCL.",
+  },
+  {
+    value: "dolar",
+    label: "Dólar",
+    note: "A qué dólar está atado cada papel por contrato. Los CEDEARs van aparte: los ata su precio, no un contrato.",
   },
   { value: "emisor", label: "Emisor", note: "Bonos, ONs, acciones y CEDEARs de un mismo emisor, juntos." },
   {
@@ -90,11 +98,54 @@ function GroupNotes({ bar }: { bar: AllocationBar }) {
   );
 }
 
+const DOLLAR_SOURCES: ReadonlyArray<{ text: string; label: string; url: string }> = [
+  { text: "Bonares AO27, AO28, AO29 y AN29: pagan por el BCRA", label: "Resolución Conjunta 16/2026", url: "https://www.argentina.gob.ar/normativa/nacional/norma-424419/texto" },
+  { text: "BOPREAL: liquida la CRyL del BCRA", label: "Comunicación B 12730", url: "https://www.bcra.gob.ar/archivos/Pdfs/comytexord/B12730.pdf" },
+  { text: "Globales: pagan por un banco de Nueva York", label: "contrato en la SEC", url: "https://www.sec.gov/Archives/edgar/data/914021/000119312520244916/d84152dex997.htm" },
+  {
+    text: "AL y GD del canje 2020: los AL se acreditaron en MEP y los GD en cable. Lo informa un agente de bolsa, no el contrato",
+    label: "Portfolio Personal",
+    url: "https://www.portfoliopersonal.com/research/prensa/Bonares_Globales_Renta_Estrategias",
+  },
+];
+
+/** Qué ONs y bonos quedaron sin dólar por falta de dato, y de dónde sale el de los demás. */
+function DollarNotes({ rows }: { rows: readonly TaggedHolding[] }) {
+  const missing = [...new Set(rows.filter((r) => r.tags.dolar === DOLLAR_LINK.unknown && r.holding.holdingClass !== "fci").map((r) => r.holding.symbol))];
+  return (
+    <>
+      {missing.length > 0 && (
+        <CardNote>
+          Sin dato de dónde {missing.length === 1 ? "paga" : "pagan"}: {missing.join(", ")}. {missing.length === 1 ? "Es" : "Son"} en dólares, pero no está cargado si en el país (MEP) o en el exterior (CCL).
+        </CardNote>
+      )}
+      <HowItWorks>
+        <p>
+          Cuenta el dólar en que paga el papel, no la especie que compraste: un AL30C sigue pagando en el país. Los dólar linked pagan en pesos al oficial.
+        </p>
+        <p>Un dólar que se cobra en el país se vende al MEP; uno que se cobra en el exterior, al CCL.</p>
+        <p>Los BOPREAL 1A, 1B, 1C y 4A dejan además pedir el rescate anticipado, que se paga en pesos al oficial.</p>
+        <ul className="space-y-1">
+          {DOLLAR_SOURCES.map((s) => (
+            <li key={s.url}>
+              {s.text}.{" "}
+              <a href={s.url} target="_blank" rel="noreferrer" className={SOURCE_LINK}>
+                {s.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </HowItWorks>
+    </>
+  );
+}
+
 function BarRow({
   bar,
   scale,
   cut,
   isOpen,
+  whyOf,
   onToggle,
   onSelectBond,
   onSelectEquity,
@@ -104,6 +155,8 @@ function BarRow({
   scale: number;
   cut: AllocationCut;
   isOpen: boolean;
+  /** Por qué el activo está en este grupo, si hace falta decirlo. */
+  whyOf?: (h: BookHolding) => string | null;
   onToggle: () => void;
   onSelectBond: (ticker: string) => void;
   onSelectEquity?: (paper: { list: "stocks" | "cedears"; symbol: string }) => void;
@@ -165,6 +218,7 @@ function BarRow({
                     <span className="text-[var(--ink-primary)]">{memberLabel(h)}</span>
                   )}
                   {memberName(h) !== h.symbol && <span className="ml-2 text-xs text-[var(--ink-secondary)]">{memberName(h)}</span>}
+                  {whyOf?.(h) && <span className="block text-xs leading-snug text-[var(--ink-secondary)]">{whyOf(h)}</span>}
                 </th>
                 <td className="py-1.5 pl-3 text-right font-mono tabular-nums text-[var(--ink-primary)]">{ars(h.valueArs)}</td>
                 <td className="w-24 py-1.5 pl-3 pr-8 text-right font-mono tabular-nums text-[var(--ink-secondary)]">{formatPct(h.weightPct, 1)}</td>
@@ -304,11 +358,8 @@ export function AllocationTab({
   const [showAll, setShowAll] = useState(false);
 
   const { holdings, dateISO } = book;
-  const rows = useMemo(
-    () =>
-      tagHoldings(holdings, allocationReference(catalog, dateISO, moneyMarketFunds)),
-    [holdings, dateISO, catalog, moneyMarketFunds]
-  );
+  const reference = useMemo(() => allocationReference(catalog, dateISO, moneyMarketFunds), [catalog, dateISO, moneyMarketFunds]);
+  const rows = useMemo(() => tagHoldings(holdings, reference), [holdings, reference]);
   const bars = useMemo(() => allocationBars(rows, cut), [rows, cut]);
   const cross = useMemo(() => crossTable(rows, "sector", "moneda"), [rows]);
   const concentrated = useMemo(() => concentration(rows), [rows]);
@@ -353,6 +404,7 @@ export function AllocationTab({
                 scale={scale}
                 cut={cut}
                 isOpen={openLabel === bar.label}
+                whyOf={cut === "dolar" ? (h) => dollarLink(h, reference)?.why ?? null : undefined}
                 onToggle={() => setOpenLabel((label) => (label === bar.label ? null : bar.label))}
                 onSelectBond={onSelectBond}
                 onSelectEquity={onSelectEquity}
@@ -373,6 +425,7 @@ export function AllocationTab({
               La calificación es la soberana de largo plazo en moneda extranjera. La de los títulos en pesos, BOPREAL, provincias y ONs: sin dato.
             </HowItWorks>
           )}
+          {cut === "dolar" && <DollarNotes rows={rows} />}
           {cut === "grupo" && links.length > 0 && (
             <div className="mt-2 text-xs leading-snug text-[var(--ink-secondary)]">
               <p>También tenés empresas vinculadas que no se suman, porque esa participación sola no da el control:</p>

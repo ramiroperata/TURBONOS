@@ -7,8 +7,9 @@ import { PROVINCIAL_SUBTYPE } from "@/lib/provincialBonds";
 import type { AssetInfo, IssuerInfo, ProvincialInfo } from "@/lib/portfolio/assetInfo";
 import type { AssetClass, BookHolding } from "@/types/portfolio";
 import type { BondCatalogItem } from "@/types/turbonos";
+import { DOLLAR_LINK_MISSING, dollarLink } from "./dollarLink";
 
-export type AllocationCut = "clase" | "sector" | "vencimiento" | "credito" | "moneda" | "emisor" | "grupo";
+export type AllocationCut = "clase" | "sector" | "vencimiento" | "credito" | "moneda" | "dolar" | "emisor" | "grupo";
 
 export const UNCLASSIFIED = "Sin clasificar";
 export const NO_MATURITY = "Sin vencimiento";
@@ -98,10 +99,10 @@ export function maturityBucket(maturityDate: string | null, todayISO: string): s
 export function holdingTags(h: BookHolding, ref: AllocationReference): HoldingTags {
   const tags = ownTags(h, ref);
   const isCompany = h.holdingClass === "on" || h.holdingClass === "stock" || h.holdingClass === "cedear";
-  return { ...tags, grupo: (isCompany && ref.groups?.(tags.emisor)) || tags.emisor };
+  return { ...tags, dolar: dollarLink(h, ref)?.label ?? UNCLASSIFIED, grupo: (isCompany && ref.groups?.(tags.emisor)) || tags.emisor };
 }
 
-function ownTags(h: BookHolding, ref: AllocationReference): Omit<HoldingTags, "grupo"> {
+function ownTags(h: BookHolding, ref: AllocationReference): Omit<HoldingTags, "grupo" | "dolar"> {
   const vencimiento = maturityBucket(h.maturityDate, ref.todayISO);
   switch (h.holdingClass) {
     case "bond": {
@@ -211,7 +212,7 @@ export function allocationBars(rows: readonly TaggedHolding[], cut: AllocationCu
       members: [...members].sort((a, b) => b.valueArs - a.valueArs),
     };
   });
-  const last = (label: string) => (label === UNCLASSIFIED ? 1 : 0);
+  const last = (label: string) => (label === UNCLASSIFIED ? 2 : cut === "dolar" && DOLLAR_LINK_MISSING.has(label) ? 1 : 0);
   const order = (label: string) => (cut === "vencimiento" ? MATURITY_ORDER.indexOf(label) : 0);
   return bars.sort((a, b) => last(a.label) - last(b.label) || order(a.label) - order(b.label) || b.valueArs - a.valueArs);
 }

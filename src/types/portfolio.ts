@@ -1,4 +1,5 @@
 import type { NormalTurnover } from "./equity";
+import type { CashCurrency } from "./portfolioV2";
 import type { CalculatorSpecies, PortfolioLedgerAnalytics } from "./turbonos";
 
 /**
@@ -192,6 +193,8 @@ export interface BookHolding {
   species: CalculatorSpecies | null;
   /** Moneda de `price` y `avgCost`. */
   currency: Ccy;
+  /** Solo el efectivo de la caja: separa los dólares MEP de los cable y los del exterior. */
+  cashCurrency?: CashCurrency;
   /** VN en bonos, unidades en el resto, importe en el efectivo. */
   quantity: number;
   /** Cuántas unidades cubre `price`: 100 en bonos y ONs, 1 en el resto. */
