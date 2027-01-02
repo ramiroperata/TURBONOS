@@ -5,14 +5,16 @@
 import { addDays } from "@/engine/calendar/dates";
 import { impactRank } from "@/engine/calendar/impact";
 import { FAMILY_TAG } from "@/engine/calendar/profiles";
+import { decisionName, paperOf, pendingReviews, type DecisionEvent } from "@/engine/portfolio/rationale";
 import { adjustFollowingBusinessDay } from "@/lib/calendarAR";
 import type { CalendarEvent, InstrumentTag } from "@/types/calendar";
 import type { CorporateUpcomingItem } from "@/types/corporateRadar";
 import type { CorporateAction } from "@/types/equityData";
 import type { BookHolding, FeedKey, PortfolioBook } from "@/types/portfolio";
+import type { PortfolioEvent } from "@/types/portfolioV2";
 import type { BondCatalogItem } from "@/types/turbonos";
 
-export type RadarEventKind = "payment" | "maturity" | "put" | "corporateAction" | "balance" | "dividend" | "calendar";
+export type RadarEventKind = "payment" | "maturity" | "put" | "corporateAction" | "balance" | "dividend" | "calendar" | "review";
 
 export interface RadarEvent {
   id: string;
@@ -30,6 +32,8 @@ export interface RadarEvent {
   weightPct: number | null;
   isTentative: boolean;
   source: { name: string; url: string | null } | null;
+  /** La operación que se dejó para revisar. */
+  decision?: DecisionEvent;
 }
 
 /** Con qué etiqueta del calendario se cruza una tenencia. null: el calendario no la sigue. */
@@ -87,11 +91,13 @@ export interface RadarInput {
   actionsOf: (key: FeedKey) => readonly CorporateAction[];
   /** Próximos balances (CNV/SEC) y dividendos locales verificados, opcionales. */
   corporateUpcoming?: readonly CorporateUpcomingItem[];
+  /** El libro: de ahí salen las operaciones que se dejaron para revisar. */
+  ledgerEvents?: readonly PortfolioEvent[];
   todayISO: string;
   days: number;
 }
 
-export function buildRadarEvents({ book, catalog, events, actionsOf, corporateUpcoming = [], todayISO, days }: RadarInput): RadarEvent[] {
+export function buildRadarEvents({ book, catalog, events, actionsOf, corporateUpcoming = [], ledgerEvents = [], todayISO, days }: RadarInput): RadarEvent[] {
   const untilISO = addDays(todayISO, days);
   const inRange = (iso: string) => iso > todayISO && iso <= untilISO;
   const bonds = new Map(catalog.map((b) => [b.ticker, b]));
@@ -206,7 +212,24 @@ export function buildRadarEvents({ book, catalog, events, actionsOf, corporateUp
     ];
   });
 
+  // Lo que pasó de fecha sigue hasta que se cambia: es lo único de esta lista que puede ser de antes de hoy.
+  const reviews = pendingReviews(ledgerEvents, new Set(held.map((h) => h.symbol)), untilISO).map(
+    ({ event, date }): RadarEvent => ({
+      id: `revision-${event.id}`,
+      kind: "review",
+      date,
+      time: null,
+      title: `Revisar la ${decisionName(event)}`,
+      amount: null,
+      note: null,
+      ...touched(held.filter((h) => h.symbol === paperOf(event))),
+      isTentative: false,
+      source: null,
+      decision: event,
+    })
+  );
+
   // Dos especies de un mismo papel comparten el aviso.
-  const unique = new Map([...payments, ...puts, ...actions, ...corporate, ...agenda].map((e) => [e.id, e]));
+  const unique = new Map([...payments, ...puts, ...actions, ...corporate, ...agenda, ...reviews].map((e) => [e.id, e]));
   return [...unique.values()].sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99").localeCompare(b.time ?? "99") || (b.weightPct ?? 0) - (a.weightPct ?? 0));
 }

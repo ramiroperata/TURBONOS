@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { NumericInput } from "@/components/NumericInput";
 import { speciesTicker } from "@/engine/portfolio/book";
 import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
+import { draftOf, readRationaleDraft } from "@/engine/portfolio/rationale";
 import { tradeSettlementDate } from "@/engine/tradeSettlement";
 import { formatDateAR, formatNumberAR } from "@/lib/format";
 import type { TradeFormPrefill } from "@/lib/portfolio/eventForms";
@@ -21,6 +22,7 @@ import type {
   TradeSettlementTerm,
 } from "@/types/turbonos";
 import { usePortfolio } from "./PortfolioProvider";
+import { RationaleFields } from "./Rationale";
 import { Card, Segmented } from "./ui";
 
 const FIELD =
@@ -100,6 +102,7 @@ export function TradeForm({
   const [feePct, setFeePct] = useState<number | undefined>(initialDraft?.feePct);
   const [fxMep, setFxMep] = useState<number | undefined>(initialDraft?.fxMep);
   const [fxCcl, setFxCcl] = useState<number | undefined>(initialDraft?.fxCcl);
+  const [rationaleDraft, setRationaleDraft] = useState(() => draftOf(initialDraft?.rationale));
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const tickers = useMemo(() => catalog.map((b) => b.ticker).sort((a, b) => a.localeCompare(b)), [catalog]);
@@ -150,6 +153,12 @@ export function TradeForm({
       setMessage({ tone: "error", text: error ?? "Revisá los datos." });
       return;
     }
+    const read = readRationaleDraft(rationaleDraft, todayISO, initialDraft?.rationale);
+    if (!isIncome && !read.ok) {
+      setMessage({ tone: "error", text: read.error });
+      return;
+    }
+    const rationale = read.ok ? read.rationale : null;
     const fee = Math.max(0, feePct ?? 0);
     let saved: boolean;
     if (isBond) {
@@ -166,7 +175,7 @@ export function TradeForm({
         ...(isCclBond && ccl ? { fxCclAtTrade: ccl } : {}),
         settlementTerm: term,
       };
-      saved = await store.updateLegacy((c) => ({ ...c, trades: [...c.trades, trade] }));
+      saved = await store.updateLegacy((c) => ({ ...c, trades: [...c.trades, trade] }), "manual", { id: trade.id, rationale });
     } else {
       const base = { id: newId(cleanSymbol.slice(0, 24)), date: validDate, assetClass, symbol: cleanSymbol, currency };
       saved = await store.updateAssets((current) =>
@@ -189,7 +198,8 @@ export function TradeForm({
                   source: "manual" as const,
                 },
               ],
-            }
+            },
+        isIncome ? undefined : { id: base.id, rationale }
       );
     }
     if (!saved) {
@@ -206,12 +216,18 @@ export function TradeForm({
     setPrice(undefined);
     setAmount(undefined);
     setQuantity(undefined);
+    setRationaleDraft(draftOf(undefined));
     onSaved?.();
   };
 
   const addUndated = async () => {
     if (!(quantity && quantity > 0)) {
       setMessage({ tone: "error", text: "Falta la cantidad." });
+      return;
+    }
+    const read = readRationaleDraft(rationaleDraft, todayISO, initialDraft?.rationale);
+    if (!read.ok) {
+      setMessage({ tone: "error", text: read.error });
       return;
     }
     const position: PortfolioPosition = {
@@ -221,13 +237,14 @@ export function TradeForm({
       nominalVN: Math.round(quantity),
       ...(price && price > 0 ? { avgCostPrice: price } : {}),
     };
-    if (!(await store.updateLegacy((c) => ({ ...c, positions: [...c.positions, position] })))) {
+    if (!(await store.updateLegacy((c) => ({ ...c, positions: [...c.positions, position] }), "manual", { id: position.id, rationale: read.rationale }))) {
       setMessage({ tone: "error", text: SAVE_FAILED });
       return;
     }
     setMessage({ tone: "ok", text: `${ticker} sumado sin fecha de compra.` });
     setPrice(undefined);
     setQuantity(undefined);
+    setRationaleDraft(draftOf(undefined));
   };
 
   return (
@@ -247,6 +264,7 @@ export function TradeForm({
         </div>
       )}
       <form
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
@@ -436,6 +454,12 @@ export function TradeForm({
             </Field>
           )}
         </div>
+
+        {!isIncome && (
+          <div className="mt-3">
+            <RationaleFields idPrefix="pf-trade" draft={rationaleDraft} onChange={setRationaleDraft} todayISO={todayISO} />
+          </div>
+        )}
 
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           <button

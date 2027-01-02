@@ -182,7 +182,7 @@ export function PortfolioBackupControls() {
       if (data.portfolioAliases) saveInstrumentAliases(mergeInstrumentAliases(parseInstrumentAliases(readRawInstrumentAliases()), data.portfolioAliases));
       if (data.portfolioSplits) saveSplits(mergeKnownSplits(parseSplits(readRawSplits()), data.portfolioSplits));
       if (data.portfolioTargets) allSaved = saveTargets(mergeTargets(parseTargets(readRawTargets()), data.portfolioTargets)) && allSaved;
-      summary = added > 0 ? `Se sumaron ${formatNumberAR(added, 0)} registros a esta cartera. Los que ya estaban no se tocaron.` : "Respaldo leído: en esta cartera ya estaba todo.";
+      summary = added > 0 ? `Se sumaron ${formatNumberAR(added, 0)} registros a esta cartera. Los que ya estaban no se tocaron.` : "Respaldo leído: en esta cartera ya estaban todos los registros.";
     } else if (mode === "replace") {
       // Un respaldo de antes puede no traer estas listas: lo que haya cargado se deja como está.
       allSaved = await store.updateLegacy((current) => ({

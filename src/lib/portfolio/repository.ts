@@ -8,7 +8,7 @@ import type {
   PortfolioHistoryResponse,
   PriceAdjustment,
 } from "@/types/portfolio";
-import type { Account, ImportBatch, Portfolio, PortfolioEvent } from "@/types/portfolioV2";
+import type { Account, ImportBatch, Portfolio, PortfolioEvent, TradeRationale } from "@/types/portfolioV2";
 
 /**
  * Contrato `PortfolioRepository` (RFC Fase 1 §5.1–§5.2) con adaptador nativo IndexedDB
@@ -148,6 +148,8 @@ export interface PortfolioRepository {
     events: readonly PortfolioEvent[],
     batch?: ImportBatch
   ): Promise<{ written: number; skippedDuplicates: number }>;
+  /** Cambia el motivo de un evento, sin tocar nada más. null: lo borra. */
+  setRationale(eventId: string, rationale: TradeRationale | null): Promise<void>;
   /**
    * Si otra pestaña ya deshizo el lote, no escribe nada. `extra` arma lo que vuelve a contar con lo que hay
    * guardado en ese momento, en la misma transacción; si tira un error, tampoco se escribe nada.
@@ -227,6 +229,13 @@ function ensureStore(
   }
 }
 
+function withRationale(ev: PortfolioEvent, rationale: TradeRationale | null): PortfolioEvent {
+  const next = { ...ev };
+  if (rationale) next.rationale = rationale;
+  else delete next.rationale;
+  return next;
+}
+
 /** De un respaldo, lo que no está guardado. */
 function missingFrom(
   snapshot: SnapshotMerge,
@@ -237,11 +246,14 @@ function missingFrom(
     return incoming.filter((row) => !known.has(row.id));
   };
   const { active } = snapshot;
+  // El motivo se puede escribir después de la operación: si acá falta y el respaldo lo trae, se suma.
+  const rationaleOf = new Map(snapshot.events.flatMap((ev) => (ev.rationale ? [[ev.id, ev.rationale] as const] : [])));
+  const annotated = saved.events.flatMap((ev) => (!ev.rationale && rationaleOf.has(ev.id) ? [withRationale(ev, rationaleOf.get(ev.id)!)] : []));
   const config: ConfigRow[] = Object.entries(snapshot.config).flatMap(([key, value]) => (saved.configKeys.includes(key) ? [] : [{ key, value }]));
   return {
     portfolios: without(snapshot.portfolios, saved.portfolios),
     accounts: without(snapshot.accounts, saved.accounts),
-    events: planAppendEvents(saved.events, snapshot.events).toWrite,
+    events: [...planAppendEvents(saved.events, snapshot.events).toWrite, ...annotated],
     batches: without(snapshot.importBatches, saved.batches),
     config: active ? [...config.filter((row) => row.key !== active.key), { key: active.key, value: active.id }] : config,
   };
@@ -390,6 +402,22 @@ export class IndexedDbPortfolioRepository implements PortfolioRepository {
     }
     await done;
     return { written: plan.toWrite.length, skippedDuplicates: plan.skippedDuplicates };
+  }
+
+  async setRationale(eventId: string, rationale: TradeRationale | null): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction(["events"], "readwrite");
+    const done = idbTxDone(tx, "setRationale");
+    const store = tx.objectStore("events");
+    const saved = await idbRequest(store.get(eventId) as IDBRequest<PortfolioEvent | undefined>, "setRationale:read").catch(async (err) => {
+      await done.catch(() => undefined);
+      throw err;
+    });
+    await orAbort(tx, done, () => {
+      if (!saved) throw new Error("La operación ya no está en el libro");
+      store.put(clone(withRationale(saved, rationale)));
+    });
+    await done;
   }
 
   async revertImportBatch(batchId: string, nowISO: string, reason?: string, extra?: RevertExtra): Promise<PortfolioEvent[]> {
@@ -630,6 +658,12 @@ export class MemoryPortfolioRepository implements PortfolioRepository {
       this.batches.set(batch.id, { ...clone(batch), eventIds: plan.toWrite.map((e) => e.id) });
     }
     return { written: plan.toWrite.length, skippedDuplicates: plan.skippedDuplicates };
+  }
+
+  async setRationale(eventId: string, rationale: TradeRationale | null): Promise<void> {
+    const saved = this.events.get(eventId);
+    if (!saved) throw new Error("La operación ya no está en el libro");
+    this.events.set(eventId, clone(withRationale(saved, rationale)));
   }
 
   async revertImportBatch(batchId: string, nowISO: string, reason?: string, extra?: RevertExtra): Promise<PortfolioEvent[]> {

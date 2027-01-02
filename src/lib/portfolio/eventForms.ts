@@ -13,6 +13,7 @@ import type {
   InstrumentRef,
   OpenCaucionState,
   PortfolioEvent,
+  TradeRationale,
   UnifiedPositionLot,
 } from "@/types/portfolioV2";
 import type { BondCatalogItem, CalculatorSpecies, TradeSettlementTerm } from "@/types/turbonos";
@@ -344,6 +345,7 @@ export interface TradeFormPrefill {
   feePct?: number;
   fxMep?: number;
   fxCcl?: number;
+  rationale?: TradeRationale;
 }
 
 export interface EventFormPrefill {
@@ -416,6 +418,7 @@ export function prefillFromEvent(ev: PortfolioEvent, catalogMap: ReadonlyMap<str
     case "SELL": {
       const totalFees = [...ev.fees, ...ev.taxes].reduce((s, l) => s + l.amount, 0);
       const feePct = ev.grossAmount > 0 && totalFees > 0 ? Number(((totalFees / ev.grossAmount) * 100).toFixed(4)) : undefined;
+      const rationale = ev.rationale ? { rationale: ev.rationale } : {};
       const isCatalogBond =
         (ev.instrument.assetKind === "bond" || ev.instrument.assetKind === "on" || ev.instrument.assetKind === "provincial") &&
         catalogMap.has(ev.instrument.symbol);
@@ -436,6 +439,7 @@ export function prefillFromEvent(ev: PortfolioEvent, catalogMap: ReadonlyMap<str
             feePct,
             fxMep: ev.fxRefs.mep ?? undefined,
             fxCcl: ev.fxRefs.ccl ?? undefined,
+            ...rationale,
           },
         };
       }
@@ -454,6 +458,7 @@ export function prefillFromEvent(ev: PortfolioEvent, catalogMap: ReadonlyMap<str
           price: ev.unitPrice,
           feePct,
           fxMep: ev.fxRefs.mep ?? undefined,
+          ...rationale,
         },
       };
     }

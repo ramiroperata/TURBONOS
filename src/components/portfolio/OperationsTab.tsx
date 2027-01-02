@@ -187,7 +187,7 @@ export function OperationsTab({
         </div>
       )}
 
-      <EventLog v2={v2} feesUsd={book.feesUsd} catalog={catalog} onReEdit={handleReEdit} />
+      <EventLog todayISO={todayISO} v2={v2} feesUsd={book.feesUsd} catalog={catalog} onReEdit={handleReEdit} />
 
       <ImportHistory />
 

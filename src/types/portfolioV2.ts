@@ -98,6 +98,15 @@ export interface FeeOrTaxLine {
 export type SettlementTerm = "CI" | "24H" | "CUSTOM";
 export type EventSource = "manual" | "import" | "system_flow" | "migration_v1";
 
+/** Por qué se hizo una operación. No entra en ninguna cuenta: es lo único de un evento que se puede cambiar. */
+export interface TradeRationale {
+  reason?: string;
+  /** Qué tendría que pasar para cambiar de idea. */
+  invalidation?: string;
+  /** YYYY-MM-DD. */
+  reviewDate?: string;
+}
+
 export interface EventEnvelope {
   id: string;
   portfolioId: string;
@@ -124,6 +133,8 @@ export interface EventEnvelope {
   legacyId?: string;
   origin?: "cocos" | "manual";
   note?: string;
+  /** Falta en todo lo guardado antes de enero de 2027. */
+  rationale?: TradeRationale;
   /** ISO-8601 UTC. */
   createdAt: string;
 }

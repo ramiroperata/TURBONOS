@@ -130,6 +130,7 @@ export function buildReversalEvents(
   const nowDate = new Date(nowISO);
   return targets.map((target) => ({
     ...target,
+    rationale: undefined,
     id: newUuidV7(nowDate),
     sourceRowHash: null,
     reversesEventId: target.id,

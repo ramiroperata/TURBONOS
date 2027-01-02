@@ -20,7 +20,7 @@ import {
 } from "@/lib/portfolio/repository";
 import { backupConfig, cashModeKey } from "@/lib/portfolio/snapshotValidation";
 import type { TurbonosBackupV3 } from "@/lib/portfolioBackup";
-import { newUuidV7, type Account, type BaseCurrency, type BrokerId, type EventEnvelope, type EventSource, type ImportAdapterId, type ImportBatch, type Portfolio, type PortfolioEvent } from "@/types/portfolioV2";
+import { newUuidV7, type Account, type BaseCurrency, type BrokerId, type EventEnvelope, type EventSource, type ImportAdapterId, type ImportBatch, type Portfolio, type PortfolioEvent, type TradeRationale } from "@/types/portfolioV2";
 import type { PortfolioAssets } from "@/types/portfolio";
 import type { BondCatalogItem } from "@/types/turbonos";
 
@@ -317,8 +317,11 @@ export class PortfolioStore {
 
   // Eventos --------------------------------------------------------------------
 
-  /** Para los formularios y el importador, que trabajan con listas de operaciones y tenencias. */
-  updateLegacy = (change: (current: LegacyPortfolio) => LegacyPortfolio, source: EventSource = "manual") =>
+  /**
+   * Para los formularios y el importador, que trabajan con listas de operaciones y tenencias. `annotated` es el
+   * motivo de una que entra ahora: las listas no lo llevan.
+   */
+  updateLegacy = (change: (current: LegacyPortfolio) => LegacyPortfolio, source: EventSource = "manual", annotated?: { id: string; rationale: TradeRationale | null }) =>
     this.write(async () => {
       const target = await this.target();
       const scope = PortfolioStore.scopeOf(this.state);
@@ -331,11 +334,19 @@ export class PortfolioStore {
           batchId: null,
           todayISO: getTodayBuenosAiresISO(now),
           nextInstant: instantsFrom(now),
-        })
+        }).map((ev) => (annotated?.rationale && ev.legacyId === annotated.id && ev.reversesEventId === null ? { ...ev, rationale: annotated.rationale } : ev))
       );
     });
 
-  updateAssets = (change: (current: PortfolioAssets) => PortfolioAssets) => this.updateLegacy((c) => ({ ...c, assets: change(c.assets) }));
+  updateAssets = (change: (current: PortfolioAssets) => PortfolioAssets, annotated?: { id: string; rationale: TradeRationale | null }) =>
+    this.updateLegacy((c) => ({ ...c, assets: change(c.assets) }), "manual", annotated);
+
+  /** Lo único que se cambia sin anular: no mueve ninguna cuenta. */
+  setRationale = (eventId: string, rationale: TradeRationale | null) =>
+    this.write(async () => {
+      await this.repo.setRationale(eventId, rationale);
+      await this.load();
+    });
 
   addEvents = (drafts: readonly EventDraft[]) =>
     this.write(async () => {
