@@ -7,6 +7,7 @@ import {
   ArrowLeftRight,
   Compass,
   DollarSign,
+  FlaskConical,
   Landmark,
   LineChart,
   ListChecks,
@@ -102,6 +103,8 @@ interface StrategiesViewProps {
   onChangeIncludeAllArs: (val: boolean) => void;
   onChangeCustomTargetFx12m: (val: number | null) => void;
   onSelectBond: (ticker: string) => void;
+  /** Lleva la rotación a Cartera, para verla sobre lo que se tiene. Sin `buyVN`, se compra con lo que entra. */
+  onTryInPortfolio?: (rotation: { sell: string; buy: string; sellVN: number; buyVN?: number }) => void;
   marketExtra?: MarketExtraApiResponse | null;
   /** Riesgo país publicado o, sin él, la estimación en vivo. */
   embiBps?: number | null;
@@ -193,6 +196,7 @@ export function StrategiesView({
   onChangeIncludeAllArs,
   onChangeCustomTargetFx12m,
   onSelectBond,
+  onTryInPortfolio,
   marketExtra = null,
   embiBps = null,
   valuationDateISO = new Date().toISOString().slice(0, 10),
@@ -1338,6 +1342,24 @@ export function StrategiesView({
           {/* Resultado de la simulación */}
           {sim ? (
             <div className="space-y-3">
+              {onTryInPortfolio && (
+                <button
+                  id="switch-try-portfolio"
+                  type="button"
+                  onClick={() =>
+                    onTryInPortfolio({
+                      sell: sim.sellTicker,
+                      buy: sim.buyTicker,
+                      sellVN: sim.nominalSellVN,
+                      ...(sizingMode === "dv01_neutral" ? { buyVN: sim.nominalBuyVN } : {}),
+                    })
+                  }
+                  className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-strong)] px-3 text-[0.8125rem] font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
+                >
+                  <FlaskConical aria-hidden className="h-4 w-4" />
+                  Probar en mi cartera
+                </button>
+              )}
               {sim.exceedsTopOfBook && (
                 <div
                   role="alert"

@@ -158,3 +158,14 @@ export function countOpenHoldings(
   const book = valueBook({ ...ledgers, ...shared, panel: null, assetQuotes: {}, funds: {}, officialFx: null, bondHistory: {} });
   return book.holdings.filter((h) => h.holdingClass !== "cash").length;
 }
+
+/** Una copia del libro con otros eventos, con los mismos pasos y los mismos precios que el de la pantalla. */
+export function assembleCopy({
+  events,
+  ...rest
+}: { events: readonly PortfolioEvent[] } & Omit<Parameters<typeof valueBook>[0], "legacy" | "ledger" | "unified">): { book: PortfolioBook; legacy: LegacyPortfolio } {
+  const past = rest.panel ? pastIndexesOf(rest.panel) : null;
+  const completed = completeEvents(events, past);
+  const ledgers = buildLedgers({ ...completed, past, adjustments: rest.adjustments, cashMode: rest.cashMode, market: rest.market });
+  return { book: valueBook({ ...ledgers, ...rest, legacy: completed.legacy }), legacy: completed.legacy };
+}

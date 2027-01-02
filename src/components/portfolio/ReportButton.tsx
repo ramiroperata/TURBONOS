@@ -120,7 +120,7 @@ export function ReportButton({ book, v2, catalog, moneyMarketFunds, className }:
   return (
     <>
       <button id="pf-report" type="button" onClick={() => setIsOpen(true)} className={className}>
-        <FileText aria-hidden className="h-4 w-4" />
+        <FileText aria-hidden className="h-4 w-4 lg:max-2xl:hidden" />
         Informe
       </button>
       {isOpen && (

@@ -58,6 +58,6 @@ export interface PortfolioTabProps {
   onOpenTab: (tab: PortfolioTab) => void;
 }
 
-export type PortfolioTab = "resumen" | "tenencias" | "rendimiento" | "composicion" | "riesgo" | "cobros" | "operaciones";
+export type PortfolioTab = "resumen" | "tenencias" | "rendimiento" | "composicion" | "riesgo" | "cobros" | "operaciones" | "probar";
 
 export type { FeedKey };
