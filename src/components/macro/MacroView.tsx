@@ -48,9 +48,7 @@ import { TopicPage } from "@/components/macro/TopicPage";
 import { TradeCard, TradeMonthCard } from "@/components/macro/TradeCard";
 import { DiffusionCard, TrimmedInflationCard } from "@/components/macro/TrimmedInflationCard";
 import { WideLiquidityCard } from "@/components/macro/WideLiquidityCard";
-import type { ShockContext } from "@/engine/bondShocks";
 import type { LiveCountryRisk } from "@/engine/curveAnalyticsEngine";
-import { createGlobalFromRem, valuateCatalog, type DiscountCurveResolver } from "@/engine/dcfEngine";
 import { computeFloatingMargins } from "@/engine/floatingMarginEngine";
 import { buildAgenda } from "@/engine/macro/agenda";
 import { buildAgendaRows } from "@/engine/macro/agendaRows";
@@ -59,7 +57,7 @@ import { awaitingExchange, buildPesoMaturities, missingResults, readAuctions } f
 import { buildFuturesBand, buildInflationPath } from "@/engine/macro/bandProjection";
 import { readBandTouch } from "@/engine/macro/bandTouch";
 import { boardPoints, describeSourceIssue, listSeriesStatus } from "@/engine/macro/boardStatus";
-import { buildBondImpact, defaultInputs, toShock, typicalMoves } from "@/engine/macro/bondImpact";
+import { buildBondImpact, defaultInputs, nextIpcMonthOf, toShock, typicalMoves } from "@/engine/macro/bondImpact";
 import type { CaucionQuote } from "@/engine/macro/caucionQuote";
 import { buildDebtCoverage } from "@/engine/macro/debtCoverage";
 import { buildDeskMarket, buildEconomyRows } from "@/engine/macro/desk";
@@ -92,6 +90,7 @@ import { getSessionElapsedAR } from "@/lib/calendarAR";
 import { formatDateTimeAR } from "@/lib/macro/formatMacro";
 import { describeAssumptions } from "@/lib/macro/bandAssumptions";
 import { useMacroBoard } from "@/lib/macro/useMacroBoard";
+import { useMarketValuations, type BondMarket } from "@/lib/macro/useMarketValuations";
 import { listMarketClosures } from "@/lib/marketClosures";
 import type { MacroBoardResponse, MacroPoint } from "@/types/macro";
 import type {
@@ -100,30 +99,14 @@ import type {
   HistoricalPoint,
   MarketHistoryPoint,
   MarketQuote,
-  QuoteQuality,
-  RemDefaults,
   RofexFutureQuote,
   TreasuryAuction,
-  UsdPriceBasis,
   UstCurve,
 } from "@/types/turbonos";
 
 type InflationPath = ReadonlyArray<{ month: string; inflationMonthlyPct: number }>;
 /** El REM cargado para valuar bonos: 12 meses. */
 type RemPath = ReadonlyArray<{ month: string; inflationMonthlyPct: number; devalMonthlyPct: number }>;
-
-/** Lo que hace falta para valuar cada bono con lo que descuenta el mercado. */
-export interface BondMarket {
-  catalog: BondCatalogItem[];
-  quotes: Record<string, MarketQuote>;
-  quality: Record<string, QuoteQuality>;
-  /** Sendero de inflación, TAMAR y dólar que está en los precios. */
-  rem: RemDefaults;
-  curve: DiscountCurveResolver;
-  usdPriceBasis: UsdPriceBasis;
-  /** Cuándo se consultaron los precios. null si todavía no llegaron. */
-  updatedAt: string | null;
-}
 
 /** Qué tema está abierto. Sin tema se ve el monitoreo general. */
 export interface MacroPlace {
@@ -344,33 +327,8 @@ function MacroBoard({
   const fiscalTarget = useMemo(() => readFiscalTarget(series, FISCAL_TARGET.marks), [series]);
   const economy = useMemo(() => buildEconomyRows(series, todayISO, board.calendar.events), [series, todayISO, board.calendar]);
 
-  // Del dato a los bonos: se valúan con lo que descuenta el mercado, no con el escenario que haya editado cada uno.
-  const lastIpcMonth = series["inflacion-mensual"].at(-1)?.[0].slice(0, 7);
-  const nextIpcMonth = shiftMonth(lastIpcMonth ?? todayISO.slice(0, 7), lastIpcMonth ? 1 : -1);
-  const impactContext = useMemo<ShockContext>(
-    () => ({
-      rem: bondMarket.rem,
-      globalScenario: { ...createGlobalFromRem(bondMarket.rem), discountCurveMode: "market_curve" },
-      valuationDateISO: session,
-    }),
-    [bondMarket.rem, session]
-  );
-  const bondValuations = useMemo(
-    () =>
-      valuateCatalog({
-        catalog: bondMarket.catalog,
-        rem: bondMarket.rem,
-        globalScenario: impactContext.globalScenario,
-        overridesByTicker: {},
-        quotes: bondMarket.quotes,
-        priceMode: "mid",
-        valuationDateISO: session,
-        usdPriceBasis: bondMarket.usdPriceBasis,
-        discountCurve: bondMarket.curve,
-        quoteQualityByTicker: bondMarket.quality,
-      }).filter((v) => v.projectedFlows.length > 0),
-    [bondMarket, impactContext, session]
-  );
+  const nextIpcMonth = nextIpcMonthOf(series, todayISO);
+  const { ctx: impactContext, valuations: bondValuations } = useMarketValuations(bondMarket, session);
   const bondRows = useMemo(
     () =>
       buildBondRows({

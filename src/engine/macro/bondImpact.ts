@@ -86,6 +86,18 @@ export function defaultInputs(typical: Record<ImpactFactor, number | null>): Sho
   };
 }
 
+/** Mes del próximo IPC (yyyy-MM): el que sigue al último publicado. Sin la serie, el mes pasado. */
+export function nextIpcMonthOf(series: Pick<MacroSeriesPoints, "inflacion-mensual">, todayISO: string): string {
+  const last = series["inflacion-mensual"].at(-1)?.[0].slice(0, 7);
+  return shiftMonth(last ?? todayISO.slice(0, 7), last ? 1 : -1);
+}
+
+/** Los del catálogo, con lo que descuenta el mercado; las ONs, con su valuación de Cartera. */
+export function withPortfolioBonds(market: readonly BondValuation[], portfolio: readonly BondValuation[]): BondValuation[] {
+  const known = new Set(market.map((v) => v.bond.ticker));
+  return [...market, ...portfolio.filter((v) => !known.has(v.bond.ticker))];
+}
+
 /** Los movimientos elegidos, con los meses de inflación a partir del próximo que se publica. */
 export function toShock(inputs: ShockInputs, nextIpcMonth: string): MacroShock {
   return {

@@ -11,6 +11,7 @@ import type { EventKind } from "@/lib/portfolio/eventForms";
 import { parseBenchmarks, readRawBenchmarks, saveBenchmarks } from "@/lib/portfolio/benchmarksStorage";
 import { unsummedPaymentsText } from "@/lib/portfolio/unsummedPayments";
 import type { PriceStatus } from "@/lib/priceStatus";
+import type { BondMarket } from "@/lib/macro/useMarketValuations";
 import { useMepHistory } from "@/lib/portfolio/useMepHistory";
 import type { PortfolioStorageErrorKind } from "@/lib/portfolio/repository";
 import { clearStorageWriteError, getLastStorageWriteError, subscribeStorage } from "@/lib/storage";
@@ -18,6 +19,7 @@ import { moveTab } from "@/lib/tabKeys";
 import { goToPlace } from "@/lib/viewLocation";
 import { isPositionOf } from "@/engine/portfolio/book";
 import type { EquityList } from "@/types/equity";
+import type { MacroPoint } from "@/types/macro";
 import type { AssetPosition, Benchmark, BookHolding, Ccy, FeedKey } from "@/types/portfolio";
 import type { BaseCurrency } from "@/types/portfolioV2";
 import type {
@@ -67,6 +69,10 @@ interface PortfolioViewProps {
   rofexData?: RofexApiResponse | null;
   /** Ruedas guardadas de cada bono. */
   bondHistory: Readonly<Record<string, readonly HistoricalPoint[]>>;
+  /** Con qué mide Macro cuánto mueve cada dato a los bonos. */
+  bondMarket: BondMarket;
+  /** El último riesgo país publicado. */
+  publishedRisk: MacroPoint | null;
   /** Curva del Tesoro de EE.UU.: de ahí sale la tasa sin riesgo en dólares. */
   onOpenSettings?: () => void;
   onSelectBond: (ticker: string) => void;
@@ -124,6 +130,8 @@ export function PortfolioView({
   globalScenario,
   rofexData,
   bondHistory,
+  bondMarket,
+  publishedRisk,
   onOpenSettings,
   onSelectBond,
   onSelectEquity,
@@ -615,6 +623,7 @@ export function PortfolioView({
             onAddTrade={openTrade}
             onAddAsset={() => setAssetForm({})}
             extraNotices={notices.filter((n) => !n.coveredByHealth)}
+            impact={{ bondMarket, publishedRisk, priceStatus, onOpenImpact }}
           />
         )}
         {activeTab === "tenencias" && (
