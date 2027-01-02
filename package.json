@@ -26,6 +26,8 @@
     "stock:update": "tsx scripts/update-peso-stock.ts",
     "history:backfill": "tsx scripts/backfill-history.ts",
     "history:status": "tsx scripts/backfill-history.ts --status",
+    "history:export": "tsx scripts/history-archive.ts export",
+    "history:restore": "tsx scripts/history-archive.ts restore",
     "futures:backfill": "tsx scripts/backfill-futures.ts"
   },
   "dependencies": {

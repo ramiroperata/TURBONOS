@@ -13,6 +13,22 @@
       "schedule": "30 20 * * 1-5"
     },
     {
+      "path": "/api/cron/bonds",
+      "schedule": "0 14 * * 1-5"
+    },
+    {
+      "path": "/api/cron/bonds",
+      "schedule": "0 17 * * 1-5"
+    },
+    {
+      "path": "/api/cron/bonds",
+      "schedule": "30 19 * * 1-5"
+    },
+    {
+      "path": "/api/cron/bonds",
+      "schedule": "20 20 * * 1-5"
+    },
+    {
       "path": "/api/cron/caucion",
       "schedule": "30 19 * * 1-5"
     },

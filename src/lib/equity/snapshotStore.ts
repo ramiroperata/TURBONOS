@@ -6,17 +6,37 @@ import type { EquityClass } from "@/lib/equity/quotes";
 import type { EquityDay, EquityDayQuote, EquityPaperDay, EquitySample, EquitySampleColumn } from "@/types/equityData";
 import type { MarketQuote } from "@/types/turbonos";
 
+/** Lo que se guarda varias veces por rueda. `bond`: títulos públicos y letras. `corporate`: ONs. */
+export type SampleClass = EquityClass | "bond" | "corporate";
+
 /**
- * Muestras de acciones y CEDEARs, varias por rueda. Cada una es un campo nuevo de un hash de Redis
+ * Muestras de acciones, CEDEARs, bonos y ONs, varias por rueda. Cada una es un campo nuevo de un hash de Redis
  * ("2026-12-28 17:31"), que nunca se reescribe: una corrida que sale mal no puede dañar la anterior, y si
  * mañana cambia cómo se lee una rueda, el dato original sigue ahí.
  */
-const KV_HASH: Record<EquityClass, string> = { stock: "turbonos:equity:stocks:v1", cedear: "turbonos:equity:cedears:v1" };
+export const SAMPLE_KV_HASH: Record<SampleClass, string> = {
+  stock: "turbonos:equity:stocks:v1",
+  cedear: "turbonos:equity:cedears:v1",
+  bond: "turbonos:samples:bonds:v1",
+  corporate: "turbonos:samples:corporate:v1",
+};
 const LOCAL_DIR = path.join(process.cwd(), ".turbonos-cache");
-const localFile = (assetClass: EquityClass) => path.join(LOCAL_DIR, `equity-${assetClass}.json`);
+const LOCAL_NAME: Record<SampleClass, string> = { stock: "equity-stock", cedear: "equity-cedear", bond: "samples-bond", corporate: "samples-corporate" };
+const localFile = (assetClass: SampleClass) => path.join(LOCAL_DIR, `${LOCAL_NAME[assetClass]}.json`);
 
 /** Retención: unos dos años. */
 export const MAX_EQUITY_SESSIONS = 520;
+/**
+ * Bonos y ONs pesan unos 190 KB por rueda entre los dos. Con dos años, sumados a lo demás, pasarían los 250 MB
+ * del plan gratuito de Upstash: en la base queda un año y lo anterior, en la copia (`historyArchive.ts`).
+ */
+export const MAX_BOND_SESSIONS = 260;
+export const MAX_SAMPLE_SESSIONS: Record<SampleClass, number> = {
+  stock: MAX_EQUITY_SESSIONS,
+  cedear: MAX_EQUITY_SESSIONS,
+  bond: MAX_BOND_SESSIONS,
+  corporate: MAX_BOND_SESSIONS,
+};
 /** Una muestra de CEDEARs pesa unos 50 KB. */
 const READ_BATCH_SIZE = 10;
 
@@ -75,7 +95,7 @@ export function readEquityDay(date: string, samples: readonly EquitySample[]): E
 // Guardado
 // ---------------------------------------------------------------------------
 
-async function readLocal(assetClass: EquityClass): Promise<Record<string, EquitySample>> {
+async function readLocal(assetClass: SampleClass): Promise<Record<string, EquitySample>> {
   try {
     return JSON.parse(await readFile(localFile(assetClass), "utf8")) as Record<string, EquitySample>;
   } catch (err) {
@@ -90,21 +110,21 @@ const fieldOf = (sample: EquitySample) =>
 const dateOf = (field: string) => field.slice(0, 10);
 
 /** Los nombres de las muestras guardadas, de la más vieja a la más nueva. Lanza si la base no responde. */
-async function listFields(assetClass: EquityClass): Promise<string[]> {
+async function listFields(assetClass: SampleClass): Promise<string[]> {
   const kv = getKvConfig();
-  const fields = kv ? await kvCommand(kv, ["HKEYS", KV_HASH[assetClass]]) : Object.keys(await readLocal(assetClass));
+  const fields = kv ? await kvCommand(kv, ["HKEYS", SAMPLE_KV_HASH[assetClass]]) : Object.keys(await readLocal(assetClass));
   if (!Array.isArray(fields)) throw new Error("HKEYS devolvió una respuesta inesperada");
   return fields.filter((f): f is string => typeof f === "string").sort();
 }
 
-async function readFields(assetClass: EquityClass, fields: readonly string[]): Promise<EquitySample[]> {
+async function readFields(assetClass: SampleClass, fields: readonly string[]): Promise<EquitySample[]> {
   if (fields.length === 0) return [];
   const kv = getKvConfig();
   if (!kv) {
     const saved = await readLocal(assetClass);
     return fields.flatMap((f) => (saved[f] ? [saved[f]] : []));
   }
-  const values = await kvCommand(kv, ["HMGET", KV_HASH[assetClass], ...fields]);
+  const values = await kvCommand(kv, ["HMGET", SAMPLE_KV_HASH[assetClass], ...fields]);
   if (!Array.isArray(values)) throw new Error("HMGET devolvió una respuesta inesperada");
   return values.flatMap((value) => {
     try {
@@ -116,17 +136,17 @@ async function readFields(assetClass: EquityClass, fields: readonly string[]): P
 }
 
 /** La última muestra guardada, de cualquier rueda. */
-export async function readLastEquitySample(assetClass: EquityClass): Promise<EquitySample | null> {
+export async function readLastEquitySample(assetClass: SampleClass): Promise<EquitySample | null> {
   const last = (await listFields(assetClass)).at(-1);
   return last ? ((await readFields(assetClass, [last]))[0] ?? null) : null;
 }
 
 /** Agrega una muestra y borra las ruedas que pasan la retención. Lanza si no se pudo guardar. */
-export async function writeEquitySample(assetClass: EquityClass, sample: EquitySample): Promise<{ sessions: number | null }> {
+export async function writeEquitySample(assetClass: SampleClass, sample: EquitySample): Promise<{ sessions: number | null }> {
   const kv = getKvConfig();
   const excess = (fields: string[]) => {
     const dates = [...new Set(fields.map(dateOf))].sort();
-    const old = new Set(dates.slice(0, Math.max(0, dates.length - MAX_EQUITY_SESSIONS)));
+    const old = new Set(dates.slice(0, Math.max(0, dates.length - MAX_SAMPLE_SESSIONS[assetClass])));
     return { old: fields.filter((f) => old.has(dateOf(f))), sessions: dates.length - old.size };
   };
   if (!kv) {
@@ -139,13 +159,13 @@ export async function writeEquitySample(assetClass: EquityClass, sample: EquityS
     await rename(tmp, localFile(assetClass)); // escritura atómica
     return { sessions };
   }
-  await kvCommand(kv, ["HSET", KV_HASH[assetClass], fieldOf(sample), JSON.stringify(sample)]);
+  await kvCommand(kv, ["HSET", SAMPLE_KV_HASH[assetClass], fieldOf(sample), JSON.stringify(sample)]);
   try {
     const { old, sessions } = excess(await listFields(assetClass));
-    if (old.length > 0) await kvCommand(kv, ["HDEL", KV_HASH[assetClass], ...old]);
+    if (old.length > 0) await kvCommand(kv, ["HDEL", SAMPLE_KV_HASH[assetClass], ...old]);
     return { sessions };
   } catch (err) {
-    console.warn("[equity] Limpieza de muestras viejas salteada:", String(err));
+    console.warn("[muestras] Limpieza de muestras viejas salteada:", String(err));
     return { sessions: null };
   }
 }

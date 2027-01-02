@@ -12,8 +12,8 @@ import type { MacroCorrection, MacroPoint } from "@/types/macro";
  * Un campo por serie en el hash de series y un campo por fecha en el de versiones: guardar una
  * nunca reescribe las demás.
  */
-const KV_SERIES_KEY = "turbonos:macro:v1:series";
-const KV_VERSIONS_PREFIX = "turbonos:macro:v1:versions:";
+export const KV_SERIES_KEY = "turbonos:macro:v1:series";
+export const KV_VERSIONS_PREFIX = "turbonos:macro:v1:versions:";
 const LOCAL_DIR = path.join(process.cwd(), ".turbonos-cache");
 const LOCAL_FILE = path.join(LOCAL_DIR, "macro.json");
 const MAX_CORRECTIONS = 10;
