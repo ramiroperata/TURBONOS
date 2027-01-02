@@ -144,7 +144,7 @@ function CalendarTable({ result, name }: { result: BacktestResult; name: string 
   );
 }
 
-export function ResearchBacktestTab({ runs, active, benchmark, dataset, riskFree, isLoading }: ResearchTabProps) {
+export function ResearchBacktestTab({ runs, active, benchmark, dataset, riskFreeHistory, isLoading }: ResearchTabProps) {
   const [rolling, setRolling] = useState<RollingKey>("cagr1Y");
   const [growthMode, setGrowthMode] = useState<GrowthMode>("twr");
   const [isLog, setIsLog] = useState(false);
@@ -218,10 +218,10 @@ export function ResearchBacktestTab({ runs, active, benchmark, dataset, riskFree
     const own = pickAssets(dataset, assetIds);
     if (!own) return [];
     return compareRebalanceRules(own, detail.result.spec, {
-      riskFreeAnnual: riskFree?.annualRate ?? null,
+      riskFree: riskFreeHistory,
       benchmarkReturns: benchmark?.result.dailyReturns ?? null,
     });
-  }, [detail, dataset, riskFree, benchmark]);
+  }, [detail, dataset, riskFreeHistory, benchmark]);
 
   const crisisMatrix = useMemo(() => {
     const bySeries = series.map((s) =>

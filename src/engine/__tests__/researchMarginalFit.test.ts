@@ -133,7 +133,7 @@ describe("evaluateMarginalFit", () => {
         "yahoo:GLD": makeSeries("yahoo:GLD", dates, gldR),
       },
       covarianceMethod: "ledoit_wolf",
-      riskFreeAnnual: 0.04,
+      riskFree: 0.04,
       labelOf,
       metaOf,
     });
@@ -167,7 +167,7 @@ describe("evaluateMarginalFit", () => {
         "turbonos:bonds:AL30D": makeSeries("turbonos:bonds:AL30D", shortDates, gldR.slice(0, shortDates.length - 1), "price_return"),
       },
       covarianceMethod: "sample",
-      riskFreeAnnual: 0.03,
+      riskFree: 0.03,
       labelOf,
       metaOf,
     });
@@ -198,7 +198,7 @@ describe("evaluateMarginalFit", () => {
         "yahoo:SHORT": makeSeries("yahoo:SHORT", shortDates, ret.slice(0, shortDates.length - 1)),
       },
       covarianceMethod: "ledoit_wolf",
-      riskFreeAnnual: 0.04,
+      riskFree: 0.04,
       labelOf,
       metaOf,
     });
@@ -227,7 +227,7 @@ describe("evaluateMarginalFit", () => {
         "yahoo:YPF": makeSeries("yahoo:YPF", dates, r1.map((v) => v * 1.2)),
       },
       covarianceMethod: "ledoit_wolf",
-      riskFreeAnnual: 0.04,
+      riskFree: 0.04,
       labelOf,
       metaOf,
     });
@@ -258,14 +258,14 @@ describe("evaluateMarginalFit", () => {
       funding: { kind: "replace", assetId: "yahoo:AGG" },
       seriesById,
       covarianceMethod: "ledoit_wolf",
-      riskFreeAnnual: 0.04,
+      riskFree: 0.04,
       labelOf,
       metaOf,
     });
 
     const row = summary.rows[0];
     const dataset = alignSeries([seriesById["yahoo:SPY"], seriesById["yahoo:AGG"], seriesById["yahoo:GLD"]]);
-    const direct = runBacktest(dataset, { ...BASE_SPEC, weights: row.mergedWeights }, { riskFreeAnnual: 0.04 })!;
+    const direct = runBacktest(dataset, { ...BASE_SPEC, weights: row.mergedWeights }, { riskFree: 0.04 })!;
     expect(row.afterSharpe).toBeCloseTo(direct.metrics.sharpe!, 10);
     expect(row.afterVol).toBeCloseTo(direct.metrics.volatility!, 10);
     expect(row.afterCagr).toBeCloseTo(direct.metrics.cagr!, 10);

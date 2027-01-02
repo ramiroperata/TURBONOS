@@ -227,7 +227,7 @@ describe("datos para las solapas", () => {
     expect(pickAssets(dataset, ["yahoo:B"])).toMatchObject({ assetIds: ["yahoo:B"], returns: [dataset.returns[1]], dates: dataset.dates });
     expect(pickAssets(dataset, ["yahoo:C"])).toBeNull();
     const lab = initialLab();
-    expect(runBacktest(dataset, specOf(lab.portfolios[0], lab.settings), { riskFreeAnnual: 0.04 })).toBeNull();
+    expect(runBacktest(dataset, specOf(lab.portfolios[0], lab.settings), { riskFree: 0.04 })).toBeNull();
   });
 
   it("la TIR en dólares va en fracción y por cada especie; la de un bono en pesos no va", () => {
@@ -271,19 +271,19 @@ describe("datos para las solapas", () => {
     ]);
     const lab = initialLab();
     const spec = specOf(lab.portfolios[0], lab.settings);
-    const bt = runBacktest(dataset, spec, { riskFreeAnnual: 0.04 })!;
+    const bt = runBacktest(dataset, spec, { riskFree: 0.04 })!;
     const resSheets = buildResearchWorkbookSheets({
       runs: [{ name: "60/40", result: bt }],
       activeName: "60/40",
       activeResult: bt,
       benchmark: null,
       settings: lab.settings,
-      riskFree: { annualRate: 0.04, label: "UST 3M", asOfDate: "2026-12-24", source: "US_TREASURY_OFFICIAL" },
+      riskFreeHistory: { dates, rates: dates.map(() => 0.04) },
       dataset,
     });
     expect(resSheets.map((s) => s.name)).toEqual(["Resumen", "Pesos y atribución", "Evolución", "Retornos mensuales", "Crisis"]);
     const rfCell = resSheets[0].rows[8][1];
-    expect(rfCell).toEqual({ value: 4, format: "pct" });
+    expect(rfCell).toMatchObject({ value: expect.closeTo(4, 9), format: "pct" });
     const resZip = writeXlsx(resSheets);
     expect([resZip[0], resZip[1], resZip[2], resZip[3]]).toEqual([0x50, 0x4b, 0x03, 0x04]);
 
@@ -291,7 +291,7 @@ describe("datos para las solapas", () => {
       dataset,
       config: { ...DEFAULT_STRATEGY_CONFIG, kind: "momentum", momentumLookback: 20, momentumTopK: 1, rebalanceFreq: "monthly" },
       capital: { initialCapital: 10_000, periodicContribution: 0, contributionFreq: "none", transactionCostBps: 10, annualFeeBps: 0 },
-      riskFreeAnnual: 0.04,
+      riskFree: 0.04,
       activeSpec: spec,
     })!;
     const stratSheets = buildStrategyWorkbookSheets({
@@ -300,7 +300,7 @@ describe("datos para las solapas", () => {
       activeName: "60/40",
       benchmarkLabel: null,
       settings: lab.settings,
-      riskFree: { annualRate: 0.04, label: "UST 3M", asOfDate: "2026-12-24", source: "US_TREASURY_OFFICIAL" },
+      riskFreeHistory: null,
     });
     expect(stratSheets.map((s) => s.name)).toEqual(["Resumen OOS", "Evolución OOS", "Atribución", "Rebalanceos"]);
     const stratZip = writeXlsx(stratSheets);

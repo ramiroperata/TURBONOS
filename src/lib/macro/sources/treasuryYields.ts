@@ -41,16 +41,21 @@ async function fetchYear(year: number, thisYear: number, breaker: SourceBreaker)
   }
 }
 
-export async function fetchTreasuryYields(breaker: SourceBreaker, firstYear?: number): Promise<{ series: FileSeries; tag: null }> {
-  const today = getTodayBuenosAiresISO();
-  const thisYear = Number(today.slice(0, 4));
-  const from = firstYear ?? Number(shiftMonth(today.slice(0, 7), -BOARD_MONTHS).slice(0, 4));
+/** Las curvas de cada rueda desde el año pedido. Si falla un año falla todo: un hueco no se vería. */
+export async function fetchTreasuryCurves(breaker: SourceBreaker, from: number): Promise<UstCurve[]> {
+  const thisYear = Number(getTodayBuenosAiresISO().slice(0, 4));
   const years = Array.from({ length: thisYear - from + 1 }, (_, i) => from + i);
   const curves: UstCurve[] = [];
   for (let i = 0; i < years.length; i += MAX_PARALLEL) {
     curves.push(...(await Promise.all(years.slice(i, i + MAX_PARALLEL).map((year) => fetchYear(year, thisYear, breaker)))).flat());
   }
   if (curves.length === 0) throw new SourceError(`${TREASURY_NAME} no trajo las tasas`, false);
+  return curves;
+}
+
+export async function fetchTreasuryYields(breaker: SourceBreaker, firstYear?: number): Promise<{ series: FileSeries; tag: null }> {
+  const from = firstYear ?? Number(shiftMonth(getTodayBuenosAiresISO().slice(0, 7), -BOARD_MONTHS).slice(0, 4));
+  const curves = await fetchTreasuryCurves(breaker, from);
   const pointsOf = (tenor: string) =>
     curves.flatMap(({ asOfDate, points }): MacroPoint[] => {
       const point = points.find((p) => p.label === tenor);

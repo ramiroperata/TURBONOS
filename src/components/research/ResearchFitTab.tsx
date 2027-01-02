@@ -1,5 +1,6 @@
 "use client";
 
+import type { RiskFreeHistory } from "@/engine/riskFreeHistory";
 import { useMemo, useState } from "react";
 import { ArrowRight, FlaskConical, RefreshCw, X } from "lucide-react";
 import { CartesianGrid, LabelList, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
@@ -28,7 +29,6 @@ import {
   type CovarianceMethod,
   type ResearchAssetId,
   type ResearchHistoryFailure,
-  type ResearchRiskFreeInfo,
   type ResearchSeries,
 } from "@/types/research";
 import type { BondValuation } from "@/types/turbonos";
@@ -345,7 +345,7 @@ export interface ResearchFitTabProps {
   labAssetIds: ReadonlySet<string>;
   seriesById: Readonly<Record<string, ResearchSeries>>;
   failedById: Readonly<Record<string, ResearchHistoryFailure>>;
-  riskFree: ResearchRiskFreeInfo | null;
+  riskFreeHistory: RiskFreeHistory | null;
   settings: LabSettings;
   method: CovarianceMethod;
   onMethod: (method: CovarianceMethod) => void;
@@ -367,7 +367,7 @@ export function ResearchFitTab({
   labAssetIds,
   seriesById,
   failedById,
-  riskFree,
+  riskFreeHistory,
   settings,
   method,
   onMethod,
@@ -395,7 +395,6 @@ export function ResearchFitTab({
     () => ({ ...failedById, ...candidateHistory.failed }),
     [failedById, candidateHistory.failed]
   );
-  const effectiveRiskFree = riskFree ?? candidateHistory.riskFree;
 
   const positiveHoldings = useMemo(
     () => active.portfolio.weights.filter((w) => w.pct > 0).sort((a, b) => b.pct - a.pct),
@@ -429,11 +428,11 @@ export function ResearchFitTab({
         seriesById: mergedSeries,
         rangeBounds,
         covarianceMethod: method,
-        riskFreeAnnual: effectiveRiskFree?.annualRate ?? null,
+        riskFree: riskFreeHistory,
         labelOf,
         metaOf: xrayAssetMetadata,
       }),
-    [baseSpec, candidates, weightPct, effectiveFunding, mergedSeries, rangeBounds, method, effectiveRiskFree]
+    [baseSpec, candidates, weightPct, effectiveFunding, mergedSeries, rangeBounds, method, riskFreeHistory]
   );
 
   const sortedRows = useMemo(() => {

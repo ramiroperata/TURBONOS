@@ -2037,7 +2037,6 @@ export function TurbonosApp({
               globalScenario={globalScenario}
               rofexData={rofexData}
               bondHistory={historyData?.seriesByTicker ?? NO_BOND_HISTORY}
-              ustCurve={ust}
               onOpenSettings={() => setIsSettingsOpen(true)}
               onSelectBond={detail.openBond}
               onSelectEquity={openPaperOfIssuer}

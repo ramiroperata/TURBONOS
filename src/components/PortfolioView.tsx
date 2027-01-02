@@ -28,7 +28,6 @@ import type {
   RemDefaults,
   RofexApiResponse,
   ScenarioAssumptions,
-  UstCurve,
 } from "@/types/turbonos";
 import { PortfolioCashflowPanel } from "./PortfolioCashflowPanel";
 import { SideStrip } from "./SideStrip";
@@ -65,7 +64,6 @@ interface PortfolioViewProps {
   /** Ruedas guardadas de cada bono. */
   bondHistory: Readonly<Record<string, readonly HistoricalPoint[]>>;
   /** Curva del Tesoro de EE.UU.: de ahí sale la tasa sin riesgo en dólares. */
-  ustCurve: UstCurve;
   onOpenSettings?: () => void;
   onSelectBond: (ticker: string) => void;
   onSelectEquity?: (paper: { list: EquityList; symbol: string }) => void;
@@ -120,7 +118,6 @@ export function PortfolioView({
   globalScenario,
   rofexData,
   bondHistory,
-  ustCurve,
   onOpenSettings,
   onSelectBond,
   onSelectEquity,
@@ -631,7 +628,6 @@ export function PortfolioView({
           <PerformanceTab
             {...tabProps}
             {...benchmarkProps}
-            ustCurve={ustCurve}
             onDeposit={openDeposit}
             onSaveBenchmarks={(custom) => saveBenchmarks({ ...parseBenchmarks(readRawBenchmarks()), custom })}
             uiState={perfState}

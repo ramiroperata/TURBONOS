@@ -6,6 +6,7 @@
 import { tailRisk } from "@/engine/portfolio/risk";
 import { beta, correlation, mean, SESSIONS_PER_YEAR, stdev } from "@/engine/portfolio/stats";
 import { computeRiskAdjustedMetrics } from "@/engine/portfolio/twr";
+import { dailyRiskFree, isCovered, type RiskFree } from "@/engine/riskFreeHistory";
 import { isoToDayNum } from "@/lib/calendarAR";
 import type { BenchmarkMetrics, DrawdownEpisode, PortfolioMetrics } from "@/types/research";
 
@@ -20,9 +21,6 @@ const TOP_DRAWDOWNS = 5;
 
 /** Nunca deja salir NaN ni Infinity. */
 export const finiteOrNull = (v: number | null): number | null => (v !== null && Number.isFinite(v) ? v : null);
-
-/** Tasa anual efectiva llevada a una rueda. */
-export const dailyRate = (annualRate: number): number => (1 + annualRate) ** (1 / SESSIONS_PER_YEAR) - 1;
 
 /** ACT/365. null con menos de 30 días: anualizar tan poco no dice nada. */
 export function cagrOf(growth: number, calendarDays: number): number | null {
@@ -101,14 +99,14 @@ function shape(returns: readonly number[]): { skewness: number | null; excessKur
 }
 
 /** Lo que se ganó por encima de la tasa sin riesgo sobre lo que se perdió por debajo. */
-function omegaRatio(returns: readonly number[], threshold: number): number | null {
+function omegaRatio(returns: readonly number[], thresholds: readonly number[]): number | null {
   if (returns.length < MIN_RATIO_OBS) return null;
   let gains = 0;
   let losses = 0;
-  for (const r of returns) {
-    if (r > threshold) gains += r - threshold;
-    else losses += threshold - r;
-  }
+  returns.forEach((r, i) => {
+    if (r > thresholds[i]) gains += r - thresholds[i];
+    else losses += thresholds[i] - r;
+  });
   return losses < FLAT ? null : finiteOrNull(gains / losses);
 }
 
@@ -129,10 +127,10 @@ const NO_RELATIVE: BenchmarkMetrics = {
   correlation: null,
 };
 
-/** Las dos series tienen que estar en las mismas ruedas. */
-export function benchmarkMetrics(returns: readonly number[], benchmark: readonly number[], riskFreeAnnual: number): BenchmarkMetrics {
+/** Las tres series tienen que estar en las mismas ruedas. `riskFreeDaily`: lo que rindió la tasa en cada una. */
+export function benchmarkMetrics(returns: readonly number[], benchmark: readonly number[], riskFreeDaily: readonly number[]): BenchmarkMetrics {
   if (returns.length !== benchmark.length || returns.length < MIN_RATIO_OBS) return NO_RELATIVE;
-  const rf = dailyRate(riskFreeAnnual);
+  const rf = mean(riskFreeDaily)!;
   const slope = beta(returns, benchmark);
   const diff = returns.map((r, i) => r - benchmark[i]);
   const trackingDaily = stdev(diff);
@@ -155,19 +153,21 @@ export interface MetricsInput {
   /** Una fecha más que retornos: la primera es la base. */
   dates: readonly string[];
   returns: readonly number[];
-  /** null: sin tasa no hay Sharpe, Sortino, Omega ni alfa. */
-  riskFreeAnnual: number | null;
+  /** La de cada fecha, o una sola. Sin la de alguna rueda no hay Sharpe, Sortino, Omega ni alfa. */
+  riskFree: RiskFree;
   benchmark?: readonly number[] | null;
 }
 
-export function computePortfolioMetrics({ dates, returns, riskFreeAnnual, benchmark = null }: MetricsInput): PortfolioMetrics {
+export function computePortfolioMetrics({ dates, returns, riskFree, benchmark = null }: MetricsInput): PortfolioMetrics {
   const n = returns.length;
   const calendarDays = n > 0 ? isoToDayNum(dates[dates.length - 1]) - isoToDayNum(dates[0]) : 0;
   const growth = returns.reduce((g, r) => g * (1 + r), 1);
   const cagr = n > 0 ? cagrOf(growth, calendarDays) : null;
   const curve = drawdownCurve(returns);
   const maxDrawdown = n > 0 ? curve.reduce((min, d) => Math.min(min, d), 0) : null;
-  const ratios = riskFreeAnnual === null ? null : computeRiskAdjustedMetrics(returns, dailyRate(riskFreeAnnual));
+  const rates = dailyRiskFree(riskFree, dates);
+  const rf = isCovered(rates) ? rates : null;
+  const ratios = rf && computeRiskAdjustedMetrics(returns, rf);
   const tail = tailRisk(returns, 95, 1);
 
   const warnings: string[] = [];
@@ -175,7 +175,7 @@ export function computePortfolioMetrics({ dates, returns, riskFreeAnnual, benchm
   else if (n > 0 && calendarDays < YEAR_DAYS) warnings.push("Menos de un año: el retorno anualizado exagera lo que pasó en pocos meses.");
   if (n < MIN_RATIO_OBS) warnings.push(`${n} retornos diarios: hacen falta ${MIN_RATIO_OBS} para Sharpe, Sortino, Omega y VaR.`);
   else if (n < LOW_SAMPLE_OBS) warnings.push(`Muestra corta: ${n} retornos diarios. Los ratios pueden cambiar mucho.`);
-  if (riskFreeAnnual === null) warnings.push("Falta la tasa sin riesgo: no se calculan Sharpe, Sortino ni Omega.");
+  if (rf === null) warnings.push("Falta la tasa sin riesgo de todo el período o de una parte: no se calculan Sharpe, Sortino ni Omega.");
 
   return {
     observations: n,
@@ -187,7 +187,7 @@ export function computePortfolioMetrics({ dates, returns, riskFreeAnnual, benchm
     sortino: finiteOrNull(ratios?.sortino ?? null),
     calmar:
       calendarDays >= YEAR_DAYS && cagr !== null && maxDrawdown !== null && maxDrawdown < -FLAT ? finiteOrNull(cagr / -maxDrawdown) : null,
-    omega: riskFreeAnnual === null ? null : omegaRatio(returns, dailyRate(riskFreeAnnual)),
+    omega: rf && omegaRatio(returns, rf),
     maxDrawdown,
     ulcerIndex: n > 0 ? Math.sqrt(mean(curve.map((d) => d * d))!) : null,
     var95: tail && tail.varPct / 100,
@@ -195,7 +195,7 @@ export function computePortfolioMetrics({ dates, returns, riskFreeAnnual, benchm
     ...shape(returns),
     topDrawdowns: topDrawdowns(dates, returns),
     lowSample: n >= MIN_RATIO_OBS && n < LOW_SAMPLE_OBS,
-    relative: benchmark && riskFreeAnnual !== null ? benchmarkMetrics(returns, benchmark, riskFreeAnnual) : null,
+    relative: benchmark && rf ? benchmarkMetrics(returns, benchmark, rf) : null,
     warnings,
   };
 }

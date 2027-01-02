@@ -1,5 +1,6 @@
 "use client";
 
+import type { RiskFreeHistory } from "@/engine/riskFreeHistory";
 import type { ReactNode } from "react";
 import { formatNumberAR, formatPct } from "@/lib/format";
 import type { AlignedDataset, BacktestResult, ResearchRiskFreeInfo, ResearchSeries } from "@/types/research";
@@ -46,7 +47,10 @@ export interface ResearchTabProps {
   /** Las ruedas comunes, solo con los activos de la cartera elegida. null: falta historia. */
   activeDataset: AlignedDataset | null;
   seriesById: Readonly<Record<string, ResearchSeries>>;
+  /** La tasa de hoy: para la frontera y la CML, que miran hacia adelante. */
   riskFree: ResearchRiskFreeInfo | null;
+  /** La de cada rueda: para medir lo que ya pasó. */
+  riskFreeHistory: RiskFreeHistory | null;
   isLoading: boolean;
 }
 

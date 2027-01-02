@@ -187,7 +187,7 @@ export function ResearchStrategyTab({
   active,
   activeDataset,
   benchmark,
-  riskFree,
+  riskFreeHistory,
   isLoading,
   settings,
   config,
@@ -244,13 +244,13 @@ export function ResearchStrategyTab({
         transactionCostBps: settings.transactionCostBps,
         annualFeeBps: settings.annualFeeBps,
       },
-      riskFreeAnnual: riskFree?.annualRate ?? null,
+      riskFree: riskFreeHistory,
       portfolioWeights,
       constraints,
       benchmarkReturns: benchmark?.returns ?? null,
       activeSpec: specOf(active.portfolio, settings),
     });
-  }, [activeDataset, active.portfolio, settings, deferredConfig, deferredOptimizer, covarianceMethod, riskFree, benchmark]);
+  }, [activeDataset, active.portfolio, settings, deferredConfig, deferredOptimizer, covarianceMethod, riskFreeHistory, benchmark]);
 
   const series = useMemo(() => {
     if (!comparison) return [] as Array<ChartSeries & { result: BacktestResult | StrategyBacktestResult }>;
@@ -597,7 +597,7 @@ export function ResearchStrategyTab({
       help:
         config.kind === "walk_forward"
           ? "La brecha OOS − In-Sample mide cuánto se degrada la optimización fuera de muestra frente a ajustarla una sola vez mirando todo el tramo."
-          : "Exceso anualizado sobre la tasa sin riesgo de hoy dividido la volatilidad anualizada.",
+          : "Exceso anualizado sobre la tasa sin riesgo de cada rueda, dividido la volatilidad anualizada.",
     },
     {
       label: "Caída máxima",
@@ -683,7 +683,7 @@ export function ResearchStrategyTab({
     activeIds,
     start: activeDataset?.dates[0],
     end: activeDataset?.dates.at(-1),
-    rf: riskFree?.annualRate,
+    rf: riskFreeHistory?.dates.at(-1),
     bps: settings.transactionCostBps,
     ter: settings.annualFeeBps,
     min: optimizer.minPct,
@@ -718,7 +718,7 @@ export function ResearchStrategyTab({
         transactionCostBps: settings.transactionCostBps,
         annualFeeBps: settings.annualFeeBps,
       },
-      riskFreeAnnual: riskFree?.annualRate ?? null,
+      riskFree: riskFreeHistory,
       portfolioWeights: Object.fromEntries(active.portfolio.weights.map((w) => [w.id, w.pct / 100])),
       constraints,
       benchmarkReturns: benchmark?.returns ?? null,
@@ -745,7 +745,7 @@ export function ResearchStrategyTab({
                 activeName: active.portfolio.name || "Cartera activa",
                 benchmarkLabel: benchmark?.label ?? null,
                 settings,
-                riskFree,
+                riskFreeHistory,
               })
             }
             className={BUTTON}

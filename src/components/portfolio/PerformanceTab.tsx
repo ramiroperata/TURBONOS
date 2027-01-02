@@ -23,7 +23,6 @@ import { withoutKnownSplits } from "@/lib/portfolio/splitsStorage";
 import { BASE_CURRENCIES } from "@/engine/portfolio/returnSeries";
 import type { Benchmark, ReturnCurrency } from "@/types/portfolio";
 import type { BaseCurrency } from "@/types/portfolioV2";
-import type { UstCurve } from "@/types/turbonos";
 import { BondAttributionCard } from "./BondAttributionCard";
 import { BenchmarkEditor, refLabel } from "./BenchmarkEditor";
 import { ReturnsPanel } from "./ReturnsPanel";
@@ -101,8 +100,6 @@ interface PerformanceTabProps extends PortfolioTabProps {
   onSelectBenchmark: (id: string) => void;
   /** Recibe solo los propios. */
   onSaveBenchmarks: (list: Benchmark[]) => void;
-  /** Para la tasa sin riesgo en dólares. */
-  ustCurve: UstCurve | null;
   onDeposit: () => void;
   uiState?: PerformanceUiState;
   onUiState?: (patch: Partial<PerformanceUiState>) => void;
@@ -111,7 +108,6 @@ interface PerformanceTabProps extends PortfolioTabProps {
 export function PerformanceTab({
   book,
   v2,
-  ustCurve,
   onDeposit,
   history,
   catalog,
@@ -209,7 +205,7 @@ export function PerformanceTab({
       {hasTrades ? (
         <>
           <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Cartera completa · desde el primer registro</h3>
-          <ReturnsPanel book={book} v2={v2} history={history} catalog={catalog} base={base} ustCurve={ustCurve} emptyText={noCurve} onDeposit={onDeposit} />
+          <ReturnsPanel book={book} v2={v2} history={history} catalog={catalog} base={base} emptyText={noCurve} onDeposit={onDeposit} />
         </>
       ) : (
         <p className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3.5 py-2.5 text-[0.8125rem] text-[var(--ink-secondary)] shadow-[var(--shadow-card)]">
