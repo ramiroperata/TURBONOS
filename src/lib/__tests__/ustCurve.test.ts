@@ -58,10 +58,11 @@ describe("fetchUstCurve", () => {
     expect((await fetchUstCurve("2026-12-21")).source).toBe("US_TREASURY_OFFICIAL");
   });
 
-  it("los primeros días de enero toma el archivo del año anterior", async () => {
-    vi.stubGlobal("fetch", async (url: string) =>
-      new Response(url.includes("/2027/") ? TREASURY_CSV.split("\n")[0] : TREASURY_CSV)
-    );
+  it.each([
+    ["sin ruedas", () => new Response(TREASURY_CSV.split("\n")[0])],
+    ["que todavía no existe", () => new Response("", { status: 404 })],
+  ])("los primeros días de enero, con el archivo del año %s, toma el del año anterior", async (_label, newYear) => {
+    vi.stubGlobal("fetch", async (url: string) => (url.includes("/2027/") ? newYear() : new Response(TREASURY_CSV)));
     expect(await fetchUstCurve("2027-01-01")).toMatchObject({
       source: "US_TREASURY_OFFICIAL",
       asOfDate: "2026-12-21",

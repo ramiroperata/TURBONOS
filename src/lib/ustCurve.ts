@@ -82,6 +82,8 @@ async function fetchYear(year: number): Promise<UstCurve | null> {
     next: { revalidate: UST_REVALIDATE_SEC },
     signal: AbortSignal.timeout(6000),
   });
+  // Los primeros días de enero el archivo del año todavía no existe: sirve el del año anterior.
+  if (res.status === 404) return null;
   if (!res.ok) throw new Error(`home.treasury.gov respondió HTTP ${res.status}`);
   return parseTreasuryCurve(await res.text());
 }
@@ -90,7 +92,7 @@ async function fetchYear(year: number): Promise<UstCurve | null> {
 export async function fetchUstCurve(todayISO: string): Promise<UstCurve> {
   const year = Number(todayISO.slice(0, 4));
   try {
-    // Los primeros días de enero el archivo del año todavía no tiene ruedas.
+    // También puede existir y no tener ninguna rueda.
     const official = (await fetchYear(year)) ?? (await fetchYear(year - 1));
     if (official) return official;
     console.warn("[ustCurve] El CSV del Tesoro no trae una curva utilizable: uso el respaldo.");
