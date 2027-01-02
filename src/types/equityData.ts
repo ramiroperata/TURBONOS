@@ -97,7 +97,7 @@ export interface CorporateAction {
 /** Columnas de cada fila de una muestra guardada. */
 export type EquitySampleColumn = "last" | "volume" | "operations" | "bid" | "bidSize" | "ask" | "askSize";
 
-/** Una lista entera (acciones o CEDEARs, con sus especies D y C) tal como estaba en un momento. */
+/** Una lista entera (acciones, CEDEARs, bonos u ONs, con sus especies D y C) tal como estaba en un momento. */
 export interface EquitySample {
   /** Rueda a la que corresponde. */
   date: string;

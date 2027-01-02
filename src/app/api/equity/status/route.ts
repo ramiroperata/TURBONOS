@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
-import type { EquityClass } from "@/lib/equity/quotes";
-import { readLastEquitySample } from "@/lib/equity/snapshotStore";
+import { readLastEquitySample, type SampleClass } from "@/lib/equity/snapshotStore";
 import { withRateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
 /** Cuándo fue la última muestra guardada y qué trajo. Sin precios: sirve para vigilar la captura. */
-async function lastCapture(assetClass: EquityClass) {
+async function lastCapture(assetClass: SampleClass) {
   try {
     const sample = await readLastEquitySample(assetClass);
     if (!sample) return { ok: true, last: null };
@@ -24,10 +23,15 @@ async function lastCapture(assetClass: EquityClass) {
 }
 
 async function handleGet() {
-  const [stocks, cedears] = await Promise.all([lastCapture("stock"), lastCapture("cedear")]);
+  const [stocks, cedears, bonds, corporates] = await Promise.all([
+    lastCapture("stock"),
+    lastCapture("cedear"),
+    lastCapture("bond"),
+    lastCapture("corporate"),
+  ]);
   return NextResponse.json(
-    { stocks, cedears },
-    { status: stocks.ok && cedears.ok ? 200 : 503, headers: { "Cache-Control": "public, s-maxage=60" } }
+    { stocks, cedears, bonds, corporates },
+    { status: [stocks, cedears, bonds, corporates].every((c) => c.ok) ? 200 : 503, headers: { "Cache-Control": "public, s-maxage=60" } }
   );
 }
 

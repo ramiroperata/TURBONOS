@@ -13,14 +13,14 @@ import type { DailyCorporateSnapshot, DailyMarketSnapshot, DailySnapshotBondEntr
  * escribe, así que una lectura fallida o dos crons simultáneos no pueden borrar el
  * histórico, y cada request lleva pocos snapshots (lejos de los límites de Upstash).
  */
-const KV_HASH_KEY = "turbonos:history:v2";
+export const KV_HASH_KEY = "turbonos:history:v2";
 /** Formato anterior: un único string JSON con todo el arreglo. Se sigue leyendo y se fusiona. */
-const KV_LEGACY_KEY = "turbonos:history:v1";
+export const KV_LEGACY_KEY = "turbonos:history:v1";
 /**
  * ONs, un campo por día. Va en su propio hash: cada día trae cientos de especies y sumarlas a
  * `turbonos:history:v2` haría que /api/history, que lo lee entero, pase el tope de Upstash.
  */
-const KV_CORPORATE_HASH_KEY = "turbonos:history:corporate:v1";
+export const KV_CORPORATE_HASH_KEY = "turbonos:history:corporate:v1";
 /** Curvas calibradas compactas (ARS nominal/TAMAR, CER real, USD NY/ARG), un campo por día. */
 export const KV_CURVES_HASH_KEY = "turbonos:curves:v1";
 /** Retención: ~2 años de ruedas hábiles. */

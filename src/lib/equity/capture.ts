@@ -1,41 +1,46 @@
 import { isDeepStrictEqual } from "node:util";
-import { getEquitySessionAR, getLatestSessionISO, isArgTradingDay } from "@/lib/calendarAR";
-import { equityProviders, type EquityClass } from "@/lib/equity/quotes";
-import { buildEquitySample, readLastEquitySample, writeEquitySample } from "@/lib/equity/snapshotStore";
+import { bondProviders, type BondSampleClass } from "@/lib/bondSamples";
+import { getEquitySessionAR, getLatestSessionISO, getMarketSessionAR, isArgTradingDay } from "@/lib/calendarAR";
+import { equityProviders } from "@/lib/equity/quotes";
+import { buildEquitySample, readLastEquitySample, writeEquitySample, type SampleClass } from "@/lib/equity/snapshotStore";
 import { resolvePriceFeed } from "@/lib/priceFeedResilience";
 import type { FeedFetchOptions } from "@/lib/publicPriceFeeds";
 
-/** Lo que no se guarda hoy no se puede volver a pedir mañana: tres intentos antes de ir a IOL. */
+/** Lo que no se guarda hoy no se puede volver a pedir mañana: tres intentos antes de ir al respaldo. */
 const FEED_OPTIONS: FeedFetchOptions = { init: { cache: "no-store" }, retryDelaysMs: [1_500, 3_000], attemptTimeoutMs: 5_000 };
-/** Mayor que los tres intentos juntos (19,5 s). Con IOL detrás y la base, entra en los 60 s de la tarea. */
+/** Mayor que los tres intentos juntos (19,5 s). Con el respaldo detrás y la base, entra en los 60 s de la tarea. */
 const PROVIDER_BUDGET_MS = 20_000;
 
-export type EquityCaptureResult =
-  | { status: "saved"; species: number; withBook: number; withVolume: number; sources: Record<string, number>; bytes: number; sessions: number | null }
+export type SampleCaptureResult =
+  | { status: "saved"; species: number; withBook: number; withVolume: number; sources: Record<string, number>; bytes: number; sessions: number | null; warnings?: string[] }
   | { status: "skipped"; reason: string }
   | { status: "failed"; stage: "feed" | "store"; error: string };
 
 /** Por qué no hay nada que guardar ahora. null si hay una rueda en curso o terminada hoy. */
-export function equityCaptureSkipReason(now: Date): string | null {
+export function captureSkipReason(now: Date): string | null {
   const today = new Date(now.getTime() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
   if (!isArgTradingDay(today)) return "Día sin negociación: no hay rueda que capturar";
   return getLatestSessionISO(now) === today ? null : "La rueda todavía no abrió";
 }
 
-/** Guarda la lista completa de acciones o de CEDEARs como está ahora. Nunca lanza. */
-export async function captureEquityClass(assetClass: EquityClass, now: Date = new Date()): Promise<EquityCaptureResult> {
-  const skip = equityCaptureSkipReason(now);
+const isBondClass = (c: SampleClass): c is BondSampleClass => c === "bond" || c === "corporate";
+
+/** Guarda la lista completa de acciones, CEDEARs, bonos u ONs como está ahora. Nunca lanza. */
+export async function captureSampleClass(assetClass: SampleClass, now: Date = new Date()): Promise<SampleCaptureResult> {
+  const skip = captureSkipReason(now);
   if (skip) return { status: "skipped", reason: skip };
 
   const feed = await resolvePriceFeed({
-    providers: equityProviders(assetClass, "CAPTURE", FEED_OPTIONS, now),
+    providers: isBondClass(assetClass)
+      ? bondProviders(assetClass, FEED_OPTIONS, now)
+      : equityProviders(assetClass, "CAPTURE", FEED_OPTIONS, now),
     breakers: {},
     catalogTickers: [],
     lastKnownGood: null,
     timeoutMs: PROVIDER_BUDGET_MS,
   });
   if (!feed.ok) {
-    console.error(`[cron/equity] ${assetClass} sin guardar:`, feed.errors.join(" · "));
+    console.error(`[muestras] ${assetClass} sin guardar:`, feed.errors.join(" · "));
     return { status: "failed", stage: "feed", error: feed.errors.join(" · ") };
   }
 
@@ -44,7 +49,7 @@ export async function captureEquityClass(assetClass: EquityClass, now: Date = ne
   const sample = buildEquitySample({
     date: getLatestSessionISO(now),
     at: now.toISOString(),
-    session: getEquitySessionAR(now),
+    session: isBondClass(assetClass) ? getMarketSessionAR(now) : getEquitySessionAR(now),
     sources,
     quotes: feed.quotes,
   });
@@ -53,7 +58,7 @@ export async function captureEquityClass(assetClass: EquityClass, now: Date = ne
   // congelada y serviría precios viejos con la hora de ahora.
   const previous = await readLastEquitySample(assetClass).catch((err: unknown) => {
     // Sin poder comparar se guarda igual: cada muestra es un campo nuevo y no pisa nada.
-    console.warn(`[cron/equity] ${assetClass}: sin leer la muestra anterior:`, String(err));
+    console.warn(`[muestras] ${assetClass}: sin leer la muestra anterior:`, String(err));
     return null;
   });
   if (previous && isDeepStrictEqual(previous.rows, sample.rows)) {
@@ -61,7 +66,7 @@ export async function captureEquityClass(assetClass: EquityClass, now: Date = ne
       return { status: "skipped", reason: "Rueda cerrada y sin cambios desde la última muestra" };
     }
     const error = `la fuente repite la muestra del ${previous.date}: precios congelados`;
-    console.error(`[cron/equity] ${assetClass} sin guardar:`, error);
+    console.error(`[muestras] ${assetClass} sin guardar:`, error);
     return { status: "failed", stage: "feed", error };
   }
 
@@ -76,9 +81,11 @@ export async function captureEquityClass(assetClass: EquityClass, now: Date = ne
       sources,
       bytes: Buffer.byteLength(JSON.stringify(sample)),
       sessions,
+      // Una fuente que respondió en parte deja la muestra incompleta: se guarda igual y se dice.
+      ...(feed.errors.length > 0 ? { warnings: feed.errors } : {}),
     };
   } catch (err) {
-    console.error(`[cron/equity] ${assetClass} sin guardar:`, String(err));
+    console.error(`[muestras] ${assetClass} sin guardar:`, String(err));
     return { status: "failed", stage: "store", error: err instanceof Error ? err.message : String(err) };
   }
 }

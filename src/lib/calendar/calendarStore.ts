@@ -4,7 +4,7 @@ import type { CalendarSnapshot } from "@/engine/calendar/tracking";
 import { getKvConfig, kvCommand, type KvConfig } from "@/lib/kvRest";
 
 /** Lo último que se leyó de cada fuente automática: contra eso se detectan los cambios. */
-const KV_KEY = "turbonos:calendar:v1:snapshot";
+export const KV_KEY = "turbonos:calendar:v1:snapshot";
 const LOCAL_FILE = path.join(process.cwd(), ".turbonos-cache", "calendar.json");
 
 export interface CalendarBackend {

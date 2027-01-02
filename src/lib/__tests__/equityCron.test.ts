@@ -10,6 +10,8 @@ import vercel from "../../../vercel.json";
 
 const STOCKS = "turbonos:equity:stocks:v1";
 const CEDEARS = "turbonos:equity:cedears:v1";
+const BONDS = "turbonos:samples:bonds:v1";
+const ONS = "turbonos:samples:corporate:v1";
 type Row = Record<string, string | number | null>;
 const raw = (symbol: string, c: number, v: number, bid: number | null = null, ask: number | null = null): Row => ({
   symbol, c, v, q_op: v > 0 ? 9 : 0, pct_change: 1, px_bid: bid, q_bid: bid === null ? null : 50, px_ask: ask, q_ask: ask === null ? null : 70,
@@ -27,7 +29,7 @@ describe("/api/cron/equity", () => {
   beforeEach(() => {
     __resetIolClient();
     __resetIolPanelWatch();
-    base = { [STOCKS]: {}, [CEDEARS]: {} };
+    base = { [STOCKS]: {}, [CEDEARS]: {}, [BONDS]: {}, [ONS]: {} };
     stocks = [raw("GGAL", 5600, 1000, 5590, 5610), raw("GGALD", 3.4, 20, 3.38, 3.42), raw("LONG", 16.35, 0, 16, 17)];
     cedears = [raw("AAPL", 30_000, 500, 29_900, 30_100), raw("AAPLD", 18.1, 10, 18, 18.2), raw("AAPLC", 17.2, 0)];
     kvDown = () => false;
@@ -231,7 +233,8 @@ describe("/api/cron/equity", () => {
       const res = await getStatus(new Request("https://x/api/equity/status"));
       return { status: res.status, body: await res.json() };
     };
-    expect(await status()).toEqual({ status: 200, body: { stocks: { ok: true, last: null }, cedears: { ok: true, last: null } } });
+    const empty = { ok: true, last: null };
+    expect(await status()).toEqual({ status: 200, body: { stocks: empty, cedears: empty, bonds: empty, corporates: empty } });
     await run(at("12:10"));
     expect((await status()).body.stocks.last).toEqual({
       date: "2026-12-28", at: "2026-12-28T15:10:00.000Z", session: "OPEN", sources: { DATA912: 3 }, species: 3, withBook: 3, withVolume: 2,
