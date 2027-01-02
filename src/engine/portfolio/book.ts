@@ -237,6 +237,7 @@ function cashHolding(line: CashLine, liveFx: LiveFxSnapshot): BookHolding {
     familyLabel: ASSET_CLASS_LABEL.cash,
     species: null,
     currency: isUsd ? "USD" : "ARS",
+    cashCurrency: line.currency,
     quantity: line.amount,
     priceUnit: 1,
     price: 1,

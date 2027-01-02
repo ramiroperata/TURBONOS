@@ -17,7 +17,7 @@ export type PortfolioTargets = Record<string, TargetPlan>;
 export const TOLERANCES_PP = [1, 2, 5, 10] as const;
 export const EMPTY_PLAN: TargetPlan = { tolerancePp: 5, cuts: {} };
 
-const CUTS: readonly AllocationCut[] = ["clase", "sector", "vencimiento", "credito", "moneda", "emisor", "grupo"];
+const CUTS: readonly AllocationCut[] = ["clase", "sector", "vencimiento", "credito", "moneda", "dolar", "emisor", "grupo"];
 const MAX_LABELS = 60;
 const MAX_LABEL_LENGTH = 120;
 

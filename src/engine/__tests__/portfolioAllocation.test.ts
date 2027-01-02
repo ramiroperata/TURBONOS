@@ -91,7 +91,7 @@ const weights = (cut: Parameters<typeof allocationBars>[1]) =>
 
 describe("composición de la cartera", () => {
   it("cada corte suma toda la cartera", () => {
-    for (const cut of ["clase", "sector", "vencimiento", "credito", "moneda", "emisor"] as const) {
+    for (const cut of ["clase", "sector", "vencimiento", "credito", "moneda", "dolar", "emisor"] as const) {
       const bars = allocationBars(ROWS, cut);
       expect(bars.reduce((s, b) => s + b.valueArs, 0)).toBe(1000);
       expect(bars.reduce((s, b) => s + b.weightPct, 0)).toBeCloseTo(100, 9);
@@ -176,6 +176,7 @@ describe("composición de la cartera", () => {
       vencimiento: "Más de 10 años",
       credito: "Provincias",
       moneda: "Dólares",
+      dolar: "En dólares, sin dato de cuál",
       emisor: "Provincia de Buenos Aires",
       grupo: "Provincia de Buenos Aires",
     });
