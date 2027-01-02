@@ -30,7 +30,11 @@
     },
     {
       "path": "/api/cron/caucion",
-      "schedule": "30 19 * * 1-5"
+      "schedule": "0 18 * * 1-5"
+    },
+    {
+      "path": "/api/cron/caucion",
+      "schedule": "0 19 * * 1-5"
     },
     {
       "path": "/api/cron/snapshot",

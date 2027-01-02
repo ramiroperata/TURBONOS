@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/cron/caucion/route";
+import { getMarketSessionAR } from "@/lib/calendarAR";
 import { __resetIolClient } from "@/lib/iolClient";
 import type { DailyMarketSnapshot } from "@/types/turbonos";
 import vercel from "../../../vercel.json";
@@ -125,10 +126,23 @@ describe("/api/cron/caucion", () => {
     expect(await run()).toMatchObject({ status: 503, body: { ok: false } });
   });
 
-  it("corre siempre con la rueda abierta, aunque Vercel la dispare en cualquier minuto de su hora", () => {
-    const hour = (path: string) => Number(vercel.crons.find((c) => c.path === path)!.schedule.split(" ")[1]);
-    // UTC−3: de 16:00 a 16:59, antes del cierre de las 17 y de la foto diaria.
-    expect(hour("/api/cron/caucion") - 3).toBe(16);
-    expect(hour("/api/cron/caucion")).toBeLessThan(hour("/api/cron/snapshot"));
+  it("si la segunda corrida no consigue la tasa, queda la de la primera", async () => {
+    vi.setSystemTime(new Date("2026-12-23T18:10:00Z"));
+    await run();
+    iol = null;
+    argentinaDatos = () => new Response("", { status: 503 });
+    vi.setSystemTime(new Date(NOW));
+    expect((await run()).status).toBe(502);
+    expect(base["2026-12-23"].caucion1dTna).toBe(27.5);
+  });
+
+  it("las dos corridas caen con la rueda abierta aunque Vercel las demore 55 minutos", () => {
+    const crons = vercel.crons.filter((c) => c.path === "/api/cron/caucion");
+    expect(crons).toHaveLength(2);
+    for (const { schedule } of crons) {
+      const [minute, hour] = schedule.split(" ").map(Number);
+      const start = Date.UTC(2026, 11, 23, hour, minute);
+      for (const delay of [0, 55]) expect(getMarketSessionAR(new Date(start + delay * 60_000))).toBe("OPEN");
+    }
   });
 });

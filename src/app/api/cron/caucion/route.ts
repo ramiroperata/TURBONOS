@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Guarda la caución a 1 día de la rueda, un rato antes del cierre (17 hs). Va aparte de la foto de las
+ * Guarda la caución a 1 día de la rueda, a las 15 y a las 16: queda la última que se pudo leer. Son dos porque
+ * Vercel puede demorar una tarea casi una hora, y después del cierre (17 hs) el dato se pierde. Va aparte de la foto de las
  * 18:15 porque a esa hora las fuentes ya no la tienen: pasaron a la rueda siguiente. La foto completa
  * después el resto del día sin pisarla.
  */
@@ -20,6 +21,8 @@ export async function GET(req: Request) {
 
   const date = getTodayBuenosAiresISO();
   if (getMarketSessionAR(new Date()) !== "OPEN" || isTradingOnlyDay(date)) {
+    // Una tarea que llegó tarde perdió la tasa de hoy: tiene que quedar en el registro.
+    console.warn(`[cron/caucion] Salteada a las ${new Date().toISOString()}: sin rueda de cauciones abierta`);
     return NextResponse.json({ ok: true, skipped: true, date, reason: "Sin rueda de cauciones abierta" });
   }
   const caucion1dTna = await fetchCaucion1dTna(date);
