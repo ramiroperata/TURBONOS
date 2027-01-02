@@ -116,7 +116,7 @@ function DollarNotes({ rows }: { rows: readonly TaggedHolding[] }) {
     <>
       {missing.length > 0 && (
         <CardNote>
-          Sin dato de dónde {missing.length === 1 ? "paga" : "pagan"}: {missing.join(", ")}. {missing.length === 1 ? "Es" : "Son"} en dólares, pero falta saber si se cobran en el país (MEP) o en el exterior (CCL).
+          Sin dato de dónde {missing.length === 1 ? "paga" : "pagan"}: {missing.join(", ")}. {missing.length === 1 ? "Es" : "Son"} en dólares, pero falta saber si {missing.length === 1 ? "se cobra" : "se cobran"} en el país (MEP) o en el exterior (CCL).
         </CardNote>
       )}
       <HowItWorks>
