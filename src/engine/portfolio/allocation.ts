@@ -4,7 +4,7 @@
  */
 import { addMonths, format, parseISO } from "date-fns";
 import { PROVINCIAL_SUBTYPE } from "@/lib/provincialBonds";
-import type { AssetInfo, IssuerInfo, ProvincialInfo } from "@/lib/portfolio/assetInfo";
+import type { AssetInfo, CorporateInfo, ProvincialInfo } from "@/lib/portfolio/assetInfo";
 import type { AssetClass, BookHolding } from "@/types/portfolio";
 import type { BondCatalogItem } from "@/types/turbonos";
 import { DOLLAR_LINK_MISSING, dollarLink } from "./dollarLink";
@@ -20,7 +20,7 @@ export interface AllocationReference {
   /** Bonos y ONs por ticker en pesos. */
   bonds: ReadonlyMap<string, Pick<BondCatalogItem, "type" | "law" | "subType">>;
   assets: (assetClass: AssetClass, symbol: string) => AssetInfo | null;
-  corporates: (ticker: string) => IssuerInfo | null;
+  corporates: (ticker: string) => CorporateInfo | null;
   provincials: (symbol: string) => ProvincialInfo | null;
   /** Grupo económico de una empresa, por su nombre. null: no comparte control con otra de la app. */
   groups?: (company: string) => string | null;

@@ -116,7 +116,7 @@ function DollarNotes({ rows }: { rows: readonly TaggedHolding[] }) {
     <>
       {missing.length > 0 && (
         <CardNote>
-          Sin dato de dónde {missing.length === 1 ? "paga" : "pagan"}: {missing.join(", ")}. {missing.length === 1 ? "Es" : "Son"} en dólares, pero no está cargado si en el país (MEP) o en el exterior (CCL).
+          Sin dato de dónde {missing.length === 1 ? "paga" : "pagan"}: {missing.join(", ")}. {missing.length === 1 ? "Es" : "Son"} en dólares, pero falta saber si {missing.length === 1 ? "se cobra" : "se cobran"} en el país (MEP) o en el exterior (CCL).
         </CardNote>
       )}
       <HowItWorks>
@@ -124,6 +124,10 @@ function DollarNotes({ rows }: { rows: readonly TaggedHolding[] }) {
           Cuenta el dólar en que paga el papel, no la especie que compraste: un AL30C sigue pagando en el país. Los dólar linked pagan en pesos al oficial.
         </p>
         <p>Un dólar que se cobra en el país se vende al MEP; uno que se cobra en el exterior, al CCL.</p>
+        <p>
+          Cada ON va según dónde paga, no según su ley: hay ONs de ley argentina que pagan en Nueva York. El documento de la CNV que lo dice está en la ficha de cada una. Algunas de las que pagan
+          en el exterior dejan pedir el cobro en una cuenta local.
+        </p>
         <p>Los BOPREAL 1A, 1B, 1C y 4A dejan además pedir el rescate anticipado, que se paga en pesos al oficial.</p>
         <ul className="space-y-1">
           {DOLLAR_SOURCES.map((s) => (

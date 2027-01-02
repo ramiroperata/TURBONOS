@@ -4,7 +4,7 @@
  * su precio sigue al CCL, y por eso van en un grupo propio.
  */
 import { PROVINCIAL_SUBTYPE } from "@/lib/provincialBonds";
-import type { ProvincialInfo } from "@/lib/portfolio/assetInfo";
+import type { CorporateInfo, ProvincialInfo } from "@/lib/portfolio/assetInfo";
 import type { BookHolding } from "@/types/portfolio";
 import type { BondCatalogItem } from "@/types/turbonos";
 
@@ -32,13 +32,19 @@ export interface DollarLink {
 
 export interface DollarLinkReference {
   bonds: ReadonlyMap<string, Pick<BondCatalogItem, "type" | "law" | "subType">>;
+  corporates: (ticker: string) => CorporateInfo | null;
   provincials: (symbol: string) => ProvincialInfo | null;
   moneyMarketFunds?: ReadonlySet<string>;
 }
 
 const PESOS: DollarLink = { label: DOLLAR_LINK.pesos, why: "Paga en pesos, sin ajuste por dólar" };
 const OFFICIAL: DollarLink = { label: DOLLAR_LINK.official, why: "Paga en pesos al dólar oficial (A3500)" };
-const PLACE_UNKNOWN: DollarLink = { label: DOLLAR_LINK.unknown, why: "Paga en dólares; falta cargar si es en el país o en el exterior" };
+const PLACE_UNKNOWN: DollarLink = { label: DOLLAR_LINK.unknown, why: "Paga en dólares; sin dato de si es en el país o en el exterior" };
+
+const CORPORATE: Record<"AR" | "ABROAD", DollarLink> = {
+  AR: { label: DOLLAR_LINK.mep, why: "Paga dólares en el país, según su prospecto" },
+  ABROAD: { label: DOLLAR_LINK.ccl, why: "Paga dólares en el exterior, según su prospecto" },
+};
 
 const PROVINCIAL: Record<ProvincialInfo["risk"], DollarLink> = { USD: PLACE_UNKNOWN, FLOATING: PESOS, DOLLAR_LINKED: OFFICIAL };
 
@@ -70,8 +76,10 @@ export function dollarLink(h: BookHolding, ref: DollarLinkReference): DollarLink
       const bond = ref.bonds.get(h.symbol);
       return bond ? bondLink(bond) : null;
     }
-    case "on":
-      return PLACE_UNKNOWN;
+    case "on": {
+      const paysIn = ref.corporates(h.symbol)?.paysIn;
+      return paysIn ? CORPORATE[paysIn] : PLACE_UNKNOWN;
+    }
     case "cedear":
       return { label: DOLLAR_LINK.cclByPrice, why: "No lo promete un contrato: su precio sigue al papel del exterior y al CCL" };
     case "stock":

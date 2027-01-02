@@ -10,6 +10,7 @@ import type {
   BondCatalogItem,
   BondValuation,
   CorporateBondRow,
+  CorporatePaymentPlace,
   CorporatePurchase,
   ExecutionCostConfig,
   LiveFxSnapshot,
@@ -59,6 +60,12 @@ const formatBps = (bps: number | null) => (bps === null ? "—" : `${bps > 0 ? "
 function recordLagText({ kind, days }: RecordDateLag): string {
   if (days === 1) return kind === "calendar" ? "el día anterior al pago, sea o no hábil" : "el día hábil anterior al pago";
   return `${days} días ${kind === "calendar" ? "corridos" : "hábiles"} antes del pago`;
+}
+
+function paymentPlaceText(place: CorporatePaymentPlace | undefined): string {
+  if (place?.where === "AR") return "Paga en el país: los dólares que cobrás se venden al MEP.";
+  if (place?.where === "ABROAD") return "Paga en el exterior: los dólares que cobrás se venden al CCL.";
+  return place?.conflict ? `Sin dato de dónde paga: ${place.conflict}.` : "Sin dato de si paga en el país o en el exterior.";
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -233,6 +240,18 @@ export function CorporateBondDrawer({
               <>
                 {" Fuente: "}
                 <SourceLink name={recordSource.label} url={recordSource.url} />.
+              </>
+            )}
+          </p>
+          <p
+            data-testid="corporate-payment-place"
+            className={`mt-1 text-[0.6875rem] ${item.paymentPlace?.where ? "text-[var(--ink-secondary)]" : "text-[var(--signal-warn)]"}`}
+          >
+            {paymentPlaceText(item.paymentPlace)}
+            {item.paymentPlace && (
+              <>
+                {" Fuente: "}
+                <SourceLink name={item.paymentPlace.label} url={item.paymentPlace.url} />.
               </>
             )}
           </p>
