@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import bondsCatalog from "@/data/bonds_catalog.json";
 import remData from "@/data/rem_defaults.json";
 import { createGlobalFromRem, valuateCatalog } from "@/engine/dcfEngine";
-import { buildLedgers, completeEvents, countOpenHoldings, valueBook, wantedFeeds, type PastIndexes } from "@/lib/portfolio/assembleBook";
+import { buildLedgers, completeEvents, openHoldings, valueBook, wantedFeeds, type PastIndexes } from "@/lib/portfolio/assembleBook";
 import { catalogMapOf, instantsFrom, makeAssetInstrument, makeBondInstrument, projectLegacy } from "@/lib/portfolio/eventAdapters";
 import type { PriceAdjustment } from "@/types/portfolio";
 import { newUuidV7, type PortfolioEvent } from "@/types/portfolioV2";
@@ -59,7 +59,7 @@ const marketOn = (dateISO: string) => ({
 });
 
 describe("el número de activos del menú", () => {
-  const count = (events: PortfolioEvent[], dateISO: string, splits: PriceAdjustment[] = []) => countOpenHoldings(events, splits, marketOn(dateISO));
+  const count = (events: PortfolioEvent[], dateISO: string, splits: PriceAdjustment[] = []) => openHoldings(events, splits, marketOn(dateISO)).length;
 
   it("no cuenta una letra que ya venció ni la caja", () => {
     const events = [ev({ type: "DEPOSIT", cashCurrency: "ARS", amount: 5_000_000 }), buy(S29E7, 1_000_000, 108, 100), buy(GGAL, 10, 8000, 1)];

@@ -27,7 +27,7 @@ import type { HistoryState, PortfolioTabProps } from "./context";
 import { CorporateRadarCard } from "./CorporateRadarCard";
 import { HealthPanel } from "./HealthPanel";
 import type { PortfolioNotice } from "./NoticeStack";
-import { RadarCard } from "./RadarCard";
+import { UpcomingSection, type ImpactSources } from "./UpcomingSection";
 import { Card, DataTable, EmptyChart, Kpi, MAIN_COLOR, Segmented, SourceIssue } from "./ui";
 import { CardNote } from "../macro/parts";
 import { HowItWorks } from "../macro/TrendBlock";
@@ -614,6 +614,7 @@ export function OverviewTab({
   displayCurrency,
   onDisplayCurrency,
   extraNotices = [],
+  impact,
 }: PortfolioTabProps & {
   /** Hoy en Buenos Aires. El libro lleva la fecha de la última rueda. */
   todayISO: string;
@@ -626,6 +627,8 @@ export function OverviewTab({
   moneyMarketFunds?: ReadonlySet<string>;
   /** Avisos operativos no cubiertos por los 8 controles de HealthPanel. */
   extraNotices?: readonly PortfolioNotice[];
+  /** Con qué se mide cuánto mueve cada dato a la cartera. */
+  impact: ImpactSources;
 }) {
   const usdBonds = useMemo(() => new Set(valuations.filter(isUsdBond).map((v) => v.bond.ticker)), [valuations]);
   const yields = useMemo(() => bondYields(book, valuations), [book, valuations]);
@@ -768,7 +771,17 @@ export function OverviewTab({
         <CashflowCard book={book} onOpen={() => onOpenTab("cobros")} />
       </div>
 
-      <RadarCard book={book} catalog={catalog} todayISO={todayISO} corporateUpcoming={corporateRadar.data?.upcoming} />
+      <UpcomingSection
+        book={book}
+        catalog={catalog}
+        valuations={valuations}
+        history={history}
+        displayCurrency={displayCurrency}
+        onDisplayCurrency={onDisplayCurrency}
+        todayISO={todayISO}
+        corporateUpcoming={corporateRadar.data?.upcoming}
+        impact={impact}
+      />
 
       <CorporateRadarCard book={book} radar={corporateRadar} todayISO={todayISO} hideUpcomingInAll />
 

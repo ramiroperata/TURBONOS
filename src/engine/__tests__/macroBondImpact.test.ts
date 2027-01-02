@@ -14,6 +14,7 @@ import {
   type BondImpactRow,
   type ShockInputs,
 } from "@/engine/macro/bondImpact";
+import { factorEffect, outsideRatesPct } from "@/engine/portfolio/dataMovers";
 import type { BetaReading } from "@/engine/portfolio/risk";
 import { sovereignBasketMove, type StressBetas } from "@/engine/portfolio/stress";
 import type { BookHolding, HoldingClass, PortfolioBook } from "@/types/portfolio";
@@ -302,5 +303,22 @@ describe("cartera", () => {
     const list = [holding("bond", "T30J7", 1000)];
     expect(measure(list, { currency: "USD" }, null)).toMatchObject({ holdings: [], missingMep: true });
     expect(measure(list, {}, null)).toMatchObject({ value: 1000, missingMep: false });
+  });
+
+  it("dice cuánto hace un solo dato y qué tenencias lo explican", () => {
+    const impact = measure([holding("bond", "T30J7", 1_000_000), holding("bond", "TX31", 500_000), holding("bond", "TZXD8", 1_500_000), holding("stock", "GGAL", 1_000_000)])!;
+    const ipc = factorEffect(impact, "ipc")!;
+    expect(ipc.drivers).toEqual(["TZXD8", "TX31"]);
+    expect(ipc.value).toBeCloseTo((1_500_000 * rows.TZXD8.byFactor.ipc + 500_000 * rows.TX31.byFactor.ipc) / 100, 4);
+    expect(ipc.pct).toBeCloseTo((ipc.value / 4_000_000) * 100, 9);
+    // El riesgo país solo toca a la acción: los bonos en pesos quedan quietos.
+    expect(factorEffect(impact, "riesgo")!.drivers).toEqual(["GGAL"]);
+    expect(outsideRatesPct(impact)).toBeCloseTo(25, 9);
+  });
+
+  it("si un dato no toca nada da cero sin nombrar a nadie, y sin precios no da un cero", () => {
+    expect(factorEffect(measure([holding("bond", "T30J7", 1000)]), "ipc")).toEqual({ value: 0, pct: 0, drivers: [] });
+    expect(factorEffect(measure([holding("bond", "T30J7", 0)]), "ipc")).toBeNull();
+    expect(factorEffect(null, "ipc")).toBeNull();
   });
 });

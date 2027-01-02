@@ -80,6 +80,7 @@ import {
   subscribeStorage,
 } from "@/lib/storage";
 import { InfoTip } from "./InfoTip";
+import { HeldMark, HeldPairMark, useHeldSuffix } from "./HeldMark";
 import { OPTION_ON, SEGMENT_ON } from "./segmented";
 
 const getServerNullThresholds = () => null;
@@ -217,6 +218,7 @@ export function StrategiesView({
     setInternalSubTab(next);
     onChangeSubTab?.(next);
   };
+  const heldSuffix = useHeldSuffix();
   const [sellTicker, setSellTicker] = useState("AL30");
   const [buyTicker, setBuyTicker] = useState("GD30");
   const [nominalSellVN, setNominalSellVN] = useState(100_000);
@@ -621,8 +623,8 @@ export function StrategiesView({
                     onClick={() => onSelectBond(row.ticker)}
                     className="cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
                   >
-                    <td className="px-4 py-2.5 font-bold text-[var(--ink-primary)]">
-                      {row.ticker}
+                    <td className="whitespace-nowrap px-4 py-2.5 font-bold text-[var(--ink-primary)]">
+                      {row.ticker} <HeldMark ticker={row.ticker} />
                     </td>
                     <td className="px-2 py-2.5 text-right text-[var(--ink-secondary)]">
                       {formatDateAR(row.maturityDate)}
@@ -819,8 +821,8 @@ export function StrategiesView({
                     onClick={() => onSelectBond(row.ticker)}
                     className="cursor-pointer transition-colors hover:bg-[var(--surface-hover)]"
                   >
-                    <td className="px-4 py-2.5 font-bold text-[var(--ink-primary)]">
-                      {row.ticker}
+                    <td className="whitespace-nowrap px-4 py-2.5 font-bold text-[var(--ink-primary)]">
+                      {row.ticker} <HeldMark ticker={row.ticker} />
                     </td>
                     <td className="px-2 py-2.5 text-right text-[var(--ink-secondary)]">
                       {formatDateAR(row.maturityDate)}
@@ -1124,7 +1126,8 @@ export function StrategiesView({
                       </span>
                       <span className="ml-1.5 rounded bg-[var(--surface-muted)] px-1 py-0.5 text-[0.625rem] text-[var(--ink-muted)]">
                         {row.bondType === "FIXED" ? "FIJA" : row.bondType.replace("DUAL_", "D.")}
-                      </span>
+                      </span>{" "}
+                      <HeldMark ticker={row.ticker} />
                     </td>
                     <td className="px-2 py-2.5 text-right text-[var(--ink-secondary)]">
                       {formatDateAR(row.maturityDate)}
@@ -1234,7 +1237,7 @@ export function StrategiesView({
                   htmlFor="switch-sell-ticker"
                   className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--signal-neg)]"
                 >
-                  Vender (@ Bid)
+                  Vender (@ Bid) <HeldMark ticker={sellTicker} />
                 </label>
                 <select
                   id="switch-sell-ticker"
@@ -1245,6 +1248,7 @@ export function StrategiesView({
                   {sortedTickers.map((t) => (
                     <option key={t.ticker} value={t.ticker}>
                       {t.label}
+                      {heldSuffix(t.ticker, sellTicker)}
                     </option>
                   ))}
                 </select>
@@ -1255,7 +1259,7 @@ export function StrategiesView({
                   htmlFor="switch-buy-ticker"
                   className="mb-1 block text-[0.625rem] font-semibold uppercase tracking-wider text-[var(--signal-pos)]"
                 >
-                  Comprar (@ Ask)
+                  Comprar (@ Ask) <HeldMark ticker={buyTicker} />
                 </label>
                 <select
                   id="switch-buy-ticker"
@@ -1266,6 +1270,7 @@ export function StrategiesView({
                   {sortedTickers.map((t) => (
                     <option key={t.ticker} value={t.ticker}>
                       {t.label}
+                      {heldSuffix(t.ticker, buyTicker)}
                     </option>
                   ))}
                 </select>
@@ -1567,7 +1572,8 @@ export function StrategiesView({
                       <td className="px-4 py-2.5 font-bold text-[var(--ink-primary)]">
                         <span className="text-[var(--signal-neg)]">{sw.sellTicker}</span>
                         <span className="mx-1.5 text-[var(--ink-muted)]">→</span>
-                        <span className="text-[var(--signal-pos)]">{sw.buyTicker}</span>
+                        <span className="text-[var(--signal-pos)]">{sw.buyTicker}</span>{" "}
+                        <HeldPairMark tickers={[sw.sellTicker, sw.buyTicker]} />
                       </td>
                       <td className="px-2 py-2.5 text-right text-[var(--ink-secondary)]">
                         {formatNumberAR(sw.switchRatio, 4)}x

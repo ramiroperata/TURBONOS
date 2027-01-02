@@ -31,6 +31,7 @@ import { CaucionTakerBreakdown, CaucionTakerMarginField, useCaucionTakerMargin }
 import { EmComparablesPanel } from "./EmComparablesPanel";
 import { NumericInput } from "./NumericInput";
 import { UstCurveNote } from "./UstCurveNote";
+import { HeldMark, useHeldSuffix } from "./HeldMark";
 import { InfoTip } from "./InfoTip";
 
 const cardClass =
@@ -442,6 +443,7 @@ export function LeveragePanel({
         .sort((a, b) => a.daysToMaturity - b.daysToMaturity),
     [valuations]
   );
+  const heldSuffix = useHeldSuffix();
   const [assetTicker, setAssetTicker] = useState<string>("");
   const selected = assets.find((v) => v.bond.ticker === assetTicker) ?? assets[assets.length - 1] ?? null;
   const [manualTea, setManualTea] = useState<number | undefined>(undefined);
@@ -488,7 +490,9 @@ export function LeveragePanel({
 
       <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4 lg:grid-cols-9">
         <label className="col-span-2 space-y-1">
-          <span className="text-[0.625rem] uppercase text-[var(--ink-muted)]">Activo</span>
+          <span className="text-[0.625rem] uppercase text-[var(--ink-muted)]">
+            Activo {selected && <HeldMark ticker={selected.bond.ticker} />}
+          </span>
           <select
             value={selected?.bond.ticker ?? ""}
             onChange={(e) => {
@@ -500,7 +504,7 @@ export function LeveragePanel({
           >
             {assets.map((v) => (
               <option key={v.bond.ticker} value={v.bond.ticker}>
-                {horizonTicker(v)} · {formatPct(v.impliedTEA, 1)} TEA
+                {horizonTicker(v)} · {formatPct(v.impliedTEA, 1)} TEA{heldSuffix(v.bond.ticker, selected?.bond.ticker)}
               </option>
             ))}
           </select>

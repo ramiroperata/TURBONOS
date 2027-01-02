@@ -6,6 +6,7 @@ import type { BondValuation } from "@/types/turbonos";
 import { formatMoney, formatNumberAR, formatPct } from "@/lib/format";
 import { buildStructures, computeRollDown } from "@/engine/curveAnalyticsEngine";
 import { NumericInput } from "./NumericInput";
+import { HeldMark } from "./HeldMark";
 import { InfoTip } from "./InfoTip";
 
 const cardClass =
@@ -142,7 +143,9 @@ export function CurvePortfolioPanel({
               ) : (
                 rollRows.map((r) => (
                   <tr key={r.ticker} className="cursor-pointer hover:bg-[var(--surface-hover)]" onClick={() => onSelectBond(r.ticker)}>
-                    <td className="py-2 pl-3 pr-2 font-bold text-[var(--ink-primary)]">{r.quoteTicker}</td>
+                    <td className="whitespace-nowrap py-2 pl-3 pr-2 font-bold text-[var(--ink-primary)]">
+                      {r.quoteTicker} <HeldMark ticker={r.ticker} />
+                    </td>
                     <td className="px-2 py-2 text-right text-[var(--ink-muted)]">{formatNumberAR(r.yearsToMaturity, 2)}</td>
                     <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">{formatPct(r.yieldPct, 2)}</td>
                     <td className="px-2 py-2 text-right text-[var(--ink-muted)]">{formatPct(r.horizonYieldPct, 2)}</td>
@@ -233,9 +236,12 @@ export function CurvePortfolioPanel({
                 <div className="mt-2 space-y-0.5 font-mono text-[0.6875rem] text-[var(--ink-secondary)]">
                   {st.legs.map((l) => (
                     <div key={l.ticker} className="flex justify-between">
-                      <button type="button" className="cursor-pointer hover:underline" onClick={() => onSelectBond(l.ticker)}>
-                        {l.quoteTicker}
-                      </button>
+                      <span>
+                        <button type="button" className="cursor-pointer hover:underline" onClick={() => onSelectBond(l.ticker)}>
+                          {l.quoteTicker}
+                        </button>{" "}
+                        <HeldMark ticker={l.ticker} />
+                      </span>
                       <span>
                         {formatPct(l.weight * 100, 1)} · MD {formatNumberAR(l.modifiedDuration, 2)}
                       </span>

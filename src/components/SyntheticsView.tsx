@@ -50,6 +50,7 @@ import {
   formatTimeAR,
 } from "@/lib/format";
 import { moveTab } from "@/lib/tabKeys";
+import { HeldMark } from "./HeldMark";
 import { InfoTip } from "./InfoTip";
 import { NumericInput } from "./NumericInput";
 import { DataTableBox, DESKTOP_CELL, PHONE_CELL, PINNED_CELL } from "./dataTable";
@@ -1016,6 +1017,7 @@ export function SyntheticsView({
                       <div className="max-w-[11.25rem] truncate max-md:max-w-28 text-[0.625rem] text-[var(--ink-muted)]">
                         {r.bondName}
                       </div>
+                      <HeldMark ticker={r.bondTicker} />
                     </td>
                     <td className={`px-2 py-3 text-right font-bold text-[var(--ink-primary)] ${PHONE_CELL}`}>{formatPct(r.teaNetPct, 2)}</td>
                     <td className={`px-2 py-3 text-right ${PHONE_CELL}`}>{spread}</td>
