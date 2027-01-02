@@ -566,6 +566,7 @@ function LiquidityCard({
                           {money(r.tradedArs, "ARS")}
                           <span className="block text-xs text-[var(--ink-secondary)]">
                             {r.volumeBasis === "20r" ? `med. ${r.volumeSessions} ruedas` : "1 rueda"}
+                            {r.rarelyTrades && `; operó en ${r.rarelyTrades.traded} de ${r.rarelyTrades.sessions}`}
                           </span>
                         </>
                       ),
@@ -587,7 +588,7 @@ function LiquidityCard({
               </>
             )}
             {withoutVolume.length > 0 && <>Sin dato de lo operado: {withoutVolume.join(", ")}. </>}
-            En acciones y CEDEARs con historia se usa la mediana de hasta 20 ruedas previas (misma medida que la vista Acciones). En bonos, ONs y papeles sin historia, lo operado en la rueda del {formatDayMonth(book.dateISO)}.
+            Lo operado es la mediana de hasta 20 ruedas previas{rows.some((r) => r.volumeBasis === "1r") && <>; donde dice “1 rueda”, lo de la rueda del {formatDayMonth(book.dateISO)}</>}.
           </p>
         </div>
       </div>

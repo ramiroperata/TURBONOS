@@ -162,7 +162,7 @@ export interface PortfolioHistoryResponse {
   adjustments: PriceAdjustment[];
   /** Última rueda con operaciones de cada acción y CEDEAR, y los nominales operados. */
   lastTrades: Record<string, LastTrade>;
-  /** Operado mediano en pesos en las 20 ruedas previas (acciones y CEDEARs). */
+  /** Operado mediano en pesos en las 20 ruedas previas. En un bono suma sus especies. */
   normalTurnover?: Record<string, NormalTurnover>;
   /** Claves pedidas sin historia. */
   missing: string[];

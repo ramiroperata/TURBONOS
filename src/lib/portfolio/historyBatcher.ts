@@ -183,8 +183,9 @@ function mergeHistorySources(params: {
       if (b.currency[key]) currency[key] = b.currency[key];
       payments[key] = b.payments[key] ?? [];
       if (b.lastTrades[key]) lastTrades[key] = b.lastTrades[key];
-      if (b.normalTurnover?.[key]) normalTurnover[key] = b.normalTurnover[key];
     }
+    // Una ON en pesos no tiene historia de precios guardada, pero sí lo que opera.
+    Object.assign(normalTurnover, b.normalTurnover);
   }
 
   return {
