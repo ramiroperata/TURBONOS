@@ -272,4 +272,12 @@ describe("ONs vencidas, rescatadas y fecha de registro", () => {
     // Edenor: el documento da dos plazos y no se elige uno.
     expect(corporates.filter((c) => c.recordDateSource?.conflict).map((c) => c.ticker).sort()).toEqual(["DNC7O", "DNCBO"]);
   });
+
+  it("lugar de pago: todas lo tienen leído; las de ley Nueva York pagan en el exterior y siete de ley argentina también", () => {
+    expect(corporates.filter((c) => !c.paymentPlace).map((c) => c.ticker)).toEqual([]);
+    expect(corporates.filter((c) => c.law === "NY" && c.paymentPlace?.where !== "ABROAD").map((c) => c.ticker)).toEqual([]);
+    expect(corporates.filter((c) => c.law === "ARG" && c.paymentPlace?.where === "ABROAD").map((c) => c.ticker).sort()).toEqual([
+      "DNCBO", "MGCQO", "PN38O", "VSCPO", "VSCRO", "VSCUO", "YM39O",
+    ]);
+  });
 });

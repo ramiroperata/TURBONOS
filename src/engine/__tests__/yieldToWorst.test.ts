@@ -136,4 +136,15 @@ describe("cláusulas del catálogo", () => {
     expect(errors({ recordDateSource: { label: "suplemento", url } })).toMatch(/con plazo o con la contradicción/);
     expect(errors({ recordDateSource: { label: "suplemento", url, conflict: "dos plazos" } })).toBe("");
   });
+
+  it("el lugar de pago lleva su documento, y sin lugar dice por qué", () => {
+    const source = { label: "suplemento", url: "https://aif2.cnv.gov.ar/x" };
+    const errors = (paymentPlace: unknown) => validateCorporateEntry({ ...bond(), paymentPlace } as CorporateBondItem).join(" ");
+    expect(errors({ where: "ABROAD", ...source })).toBe("");
+    expect(errors({ where: null, ...source, conflict: "no lo dice" })).toBe("");
+    expect(errors({ where: null, ...source })).toMatch(/con el motivo/);
+    expect(errors({ where: "AR", ...source, conflict: "dos lugares" })).toMatch(/no con los dos/);
+    expect(errors({ where: "NY", ...source })).toMatch(/lugar de pago inválido/);
+    expect(errors({ where: "AR", label: "", url: "cnv" })).toMatch(/fuente del lugar/);
+  });
 });

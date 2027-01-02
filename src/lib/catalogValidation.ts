@@ -256,6 +256,17 @@ function recordDateErrors(c: CorporateBondItem): string[] {
   return errors;
 }
 
+/** El lugar de pago lleva su documento; si no queda claro, dice por qué. */
+function paymentPlaceErrors(c: CorporateBondItem): string[] {
+  const place = c.paymentPlace;
+  if (!place) return [];
+  const errors: string[] = [];
+  if (!place.label || !isHttpsUrl(place.url)) errors.push(`${c.ticker}: fuente del lugar de pago inválida.`);
+  if (place.where !== null && place.where !== "AR" && place.where !== "ABROAD") errors.push(`${c.ticker}: lugar de pago inválido.`);
+  if ((place.where === null) !== Boolean(place.conflict)) errors.push(`${c.ticker}: el lugar de pago va cargado o con el motivo por el que falta, no con los dos.`);
+  return errors;
+}
+
 export function validateCorporateEntry(c: CorporateBondItem): string[] {
   const errors: string[] = [];
   const t = c.ticker || "(sin ticker)";
@@ -268,7 +279,7 @@ export function validateCorporateEntry(c: CorporateBondItem): string[] {
     errors.push(`${t}: residual fuera de (0, 100].`);
   }
   if (c.law !== "NY" && c.law !== "ARG") errors.push(`${t}: ley inválida.`);
-  if (errors.length === 0) errors.push(...callTermsErrors(c), ...recordDateErrors(c));
+  if (errors.length === 0) errors.push(...callTermsErrors(c), ...recordDateErrors(c), ...paymentPlaceErrors(c));
   if (!c.cashflows || errors.length > 0) return errors;
 
   // Con cronograma: las mismas reglas que un soberano hard dollar, más la renta contra el cupón.

@@ -2,12 +2,18 @@ import assetInfoData from "@/data/portfolio/asset_info.json";
 import corporateData from "@/data/corporate_bonds_catalog.json";
 import provincialData from "@/data/provinciales_catalog.json";
 import type { AssetClass, BookHolding } from "@/types/portfolio";
+import type { CorporateBondItem, CorporatePaymentPlace } from "@/types/turbonos";
 
 /** Quién emite un papel y a qué se dedica. */
 export interface IssuerInfo {
   issuer: string;
   /** null: actividad sin verificar. */
   sector: string | null;
+}
+
+export interface CorporateInfo extends IssuerInfo {
+  /** null: sin dato de dónde paga. */
+  paysIn: CorporatePaymentPlace["where"];
 }
 
 export interface AssetInfo {
@@ -47,12 +53,15 @@ const CORPORATE_SECTOR: Record<string, string> = {
   Bancos: "Bancos y finanzas",
 };
 
-const CORPORATES = new Map<string, IssuerInfo>(
-  corporateData.bonds.map((b) => [b.ticker, { issuer: b.issuer, sector: CORPORATE_SECTOR[b.sector] ?? b.sector }])
+const CORPORATES = new Map<string, CorporateInfo>(
+  (corporateData.bonds as readonly CorporateBondItem[]).map((b) => [
+    b.ticker,
+    { issuer: b.issuer, sector: CORPORATE_SECTOR[b.sector] ?? b.sector, paysIn: b.paymentPlace?.where ?? null },
+  ])
 );
 
-/** Emisor y sector de una ON, por su ticker en pesos. */
-export const corporateInfo = (ticker: string): IssuerInfo | null => CORPORATES.get(ticker) ?? null;
+/** Emisor, sector y lugar de pago de una ON, por su ticker en pesos. */
+export const corporateInfo = (ticker: string): CorporateInfo | null => CORPORATES.get(ticker) ?? null;
 
 /** El nombre con que la app conoce a la empresa detrás de un papel. null si no es de una empresa. */
 export const companyOf = (h: Pick<BookHolding, "holdingClass" | "symbol" | "name">): string | null =>

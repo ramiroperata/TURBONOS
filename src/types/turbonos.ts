@@ -1326,6 +1326,16 @@ export interface CorporateRecordDateSource {
   conflict?: string;
 }
 
+/** Dónde paga una ON: de eso depende si lo cobrado se vende al MEP o al CCL. */
+export interface CorporatePaymentPlace {
+  /** AR: en el país. ABROAD: en el exterior, aunque después se acredite en una cuenta local. null: se leyó y no queda claro. */
+  where: "AR" | "ABROAD" | null;
+  label: string;
+  url: string;
+  /** Solo sin lugar: qué dicen los documentos. */
+  conflict?: string;
+}
+
 /** Rendimiento más bajo entre llegar al vencimiento y cada rescate posible. */
 export interface YieldToWorst {
   kind: "MATURITY" | "CALL";
@@ -1361,6 +1371,8 @@ export interface CorporateBondItem {
   recordDateLagBdays?: number;
   recordDateLagCalendarDays?: number;
   recordDateSource?: CorporateRecordDateSource;
+  /** Si falta, no se leyó en el prospecto. */
+  paymentPlace?: CorporatePaymentPlace;
   /** Rescate a opción del emisor. Si falta, la cláusula no está verificada (no significa que no exista). */
   callTerms?: CorporateCallTerms;
   /** De dónde salió el cronograma. */

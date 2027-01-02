@@ -33,9 +33,16 @@ describe("a qué dólar está atada cada tenencia", () => {
     expect(labelOf("bond", "GD30", { species: "mep" })).toBe(DOLLAR_LINK.ccl);
   });
 
-  it("todos los bonos del catálogo tienen respuesta, y las ONs van sin dato", () => {
+  it("todos los bonos del catálogo tienen respuesta", () => {
     for (const b of CATALOG) expect(labelOf("bond", b.ticker), b.ticker).toBeDefined();
-    for (const b of corporateData.bonds) expect(labelOf("on", b.ticker), b.ticker).toBe(DOLLAR_LINK.unknown);
+  });
+
+  it("las ONs van según dónde pagan, no según su ley", () => {
+    // YM39O y YM43O son las dos de YPF y de ley argentina: una paga en Nueva York y la otra en el país.
+    expect([labelOf("on", "YMCXO"), labelOf("on", "YM39O"), labelOf("on", "YM43O")]).toEqual([DOLLAR_LINK.ccl, DOLLAR_LINK.ccl, DOLLAR_LINK.mep]);
+    const unknown = corporateData.bonds.filter((b) => labelOf("on", b.ticker) === DOLLAR_LINK.unknown).map((b) => b.ticker);
+    expect(unknown).toEqual(["LOC5O"]);
+    expect(labelOf("on", "ZZZ9O")).toBe(DOLLAR_LINK.unknown);
   });
 
   it("un bono provincial en dólares va sin dato aunque sea de ley Nueva York", () => {
@@ -60,7 +67,7 @@ describe("a qué dólar está atada cada tenencia", () => {
   });
 
   it("lo que no tiene dato va al final, pese lo que pese", () => {
-    const rows = tagHoldings([holding("on", "YMCXO", { valueArs: 900 }), holding("other", "ZZZ", { valueArs: 950 }), holding("bond", "AL30")], REF);
+    const rows = tagHoldings([holding("on", "LOC5O", { valueArs: 900 }), holding("other", "ZZZ", { valueArs: 950 }), holding("bond", "AL30")], REF);
     expect(allocationBars(rows, "dolar").map((b) => b.label)).toEqual([DOLLAR_LINK.mep, DOLLAR_LINK.unknown, UNCLASSIFIED]);
   });
 });
