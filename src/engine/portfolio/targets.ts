@@ -4,6 +4,7 @@
  */
 import { BOND_CLASS_LABELS } from "@/engine/portfolioEngine";
 import { ASSET_CLASS_LABEL } from "./book";
+import { DOLLAR_LINK_LABELS } from "./dollarLink";
 import { CREDIT_LABELS, MATURITY_ORDER, RISK_CURRENCY_LABELS, type AllocationBar, type AllocationCut } from "./allocation";
 
 /** Peso buscado de cada grupo, en %. Un grupo que no está no tiene objetivo; 0 es querer salir. */
@@ -77,6 +78,7 @@ const KNOWN_LABELS: Partial<Record<AllocationCut, readonly string[]>> = {
   vencimiento: MATURITY_ORDER,
   credito: CREDIT_LABELS,
   moneda: RISK_CURRENCY_LABELS,
+  dolar: DOLLAR_LINK_LABELS,
 };
 
 /** Grupos que se pueden sumar aunque hoy no se tenga nada ahí. Sector, emisor y grupo solo ofrecen lo que hay. */

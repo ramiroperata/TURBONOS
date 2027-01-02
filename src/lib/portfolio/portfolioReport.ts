@@ -64,6 +64,7 @@ const CUT_NAME: Record<AllocationCut, string> = {
   vencimiento: "Vencimiento",
   credito: "Crédito",
   moneda: "Moneda",
+  dolar: "Dólar",
   emisor: "Emisor",
   grupo: "Grupo económico",
 };
