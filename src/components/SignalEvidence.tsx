@@ -24,7 +24,7 @@ export const VERDICT_STYLE: Record<BacktestVerdict, { label: string; color: stri
   chance: { label: "Puede ser azar", color: "var(--signal-warn)", background: "var(--signal-warn-soft)" },
   costs: { label: "No cubre costos", color: "var(--signal-neg)", background: "var(--signal-neg-soft)" },
   few: { label: "Pocas pruebas", color: "var(--ink-secondary)", background: "var(--surface-subtle)" },
-  nodata: { label: "Sin prueba", color: "var(--ink-secondary)", background: "var(--surface-subtle)" },
+  nodata: { label: "Sin historia", color: "var(--ink-secondary)", background: "var(--surface-subtle)" },
 };
 
 const signed = (v: number | null, decimals = 2, unit = "%") =>
@@ -141,7 +141,7 @@ export function RotationEvidenceTable({
   );
 }
 
-/** Evidencia de la regla fija para la tarjeta de legislación del semáforo. Si falla la carga, no aparece. */
+/** Evidencia de la regla fija para la tarjeta de legislación del semáforo. Si falla la carga, lo dice. */
 export function LegislationRuleEvidence({
   oneWayBps,
   quotes,
@@ -149,20 +149,30 @@ export function LegislationRuleEvidence({
   oneWayBps: number;
   quotes: Record<string, MarketQuote>;
 }) {
+  /** null: todavía carga. Vacío: no llegó la prueba. */
   const [rotation, setRotation] = useState<Record<string, RotationBacktest> | null>(null);
   useEffect(() => {
     const ctrl = new AbortController();
     fetch("/api/relative-value?view=rotation", { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : null))
-      .then((json: { rotation?: Record<string, RotationBacktest> } | null) => setRotation(json?.rotation ?? null))
-      .catch(() => {});
+      .then((json: { rotation?: Record<string, RotationBacktest> } | null) => setRotation(json?.rotation ?? {}))
+      .catch(() => {
+        if (!ctrl.signal.aborted) setRotation({});
+      });
     return () => ctrl.abort();
   }, []);
   const rows = Object.entries(rotation ?? {}).map(([id, r]) => {
     const [, ny, arg] = id.split("-");
     return { ny, arg, rotation: r };
   });
-  if (rows.length === 0) return null;
+  if (rotation === null) return null;
+  if (rows.length === 0) {
+    return (
+      <p id="legislation-rule-evidence" className="mt-2 text-[0.6875rem] text-[var(--ink-secondary)]">
+        No se pudo cargar la prueba histórica de esta regla.
+      </p>
+    );
+  }
   return (
     <div id="legislation-rule-evidence" className="mt-2 rounded-lg bg-[var(--surface-subtle)] px-2.5 py-2">
       <p className="text-[0.6875rem] text-[var(--ink-secondary)]">

@@ -22,6 +22,7 @@ import { SignalEvidenceCard, VERDICT_STYLE, halfSpreadsFromQuotes, summarizeEvid
 import { formatAxisCompact, formatNumberAR, formatShortDateAR } from "@/lib/format";
 import { HeldPairMark } from "./HeldMark";
 import { InfoTip } from "./InfoTip";
+import { UNTESTED_HELP, UntestedMark } from "./UntestedMark";
 
 const CARD =
   "rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)]";
@@ -163,7 +164,7 @@ export function RelativeValuePanel({
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-primary)]">
                 Valor relativo con historia real · Z-scores de spreads
               </h3>
-              <InfoTip label="Valor relativo con historia real">Series históricas reales desde Data912, CER oficial (BCRA) y EMBI (ArgentinaDatos). Z-score causal móvil, bandas ±1σ / ±2σ, vida media de reversión y qué pasó en cinco años siguiendo cada señal.</InfoTip>
+              <InfoTip label="Valor relativo con historia real">Series históricas reales desde Data912, CER oficial (BCRA) y EMBI (ArgentinaDatos). Z-score causal móvil, bandas ±1σ / ±2σ, vida media de reversión y qué pasó en cinco años siguiendo las señales entre bonos en dólares. {UNTESTED_HELP}</InfoTip>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -316,9 +317,13 @@ export function RelativeValuePanel({
                           >
                             {badge.text}
                           </span>
-                          {verdict && (
+                          {verdict ? (
                             <span className="mt-0.5 block text-[0.625rem] font-semibold" style={{ color: verdict.color }}>
                               {verdict.label}
+                            </span>
+                          ) : (
+                            <span className="mt-0.5 block">
+                              <UntestedMark />
                             </span>
                           )}
                         </td>

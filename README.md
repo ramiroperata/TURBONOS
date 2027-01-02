@@ -40,6 +40,7 @@ Ver el plan evolutivo completo en [`ROADMAP.md`](./ROADMAP.md).
   - **Contratos completos (`src/lib/sovereignUsdTerms.ts`):** los Globales y Bonares del canje 2020 incluyen los flujos ya cobrados (Decreto 701/2020). Un test exige que los futuros coincidan con el catálogo.
   - **Sin mirar el futuro:** media con ruedas previas, ejecución al cierre siguiente, ruedas sin operaciones afuera, retorno total con cupones y amortizaciones.
   - **Veredicto:** descuenta los costos del usuario, compara contra 1.000 sorteos de fechas de entrada, corrige por la cantidad de pares y exige que los últimos dos años también hayan ganado.
+  - **Lo que no está probado (`UntestedMark.tsx`):** en el semáforo solo la regla de legislación tiene prueba; las otras nueve llevan «Sin probar», igual que la columna Señal de Inflación y Devaluación implícita y, en Valor relativo, el canje, el par CER y el riesgo país. En el semáforo y en Valor relativo la marca sale de que falte la prueba, no de una lista: al sumar una se va sola. En las dos tablas es fija.
   - **Límites:** las puntas son las de hoy (las históricas eran más anchas) y no se descuenta el alquiler de títulos en las posiciones con venta en corto.
 - **Endpoints livianos cacheados:**
   - `GET /api/market-extra` (caché de 60 s): ONs, cauciones, riesgo país y curva del Tesoro de EE.UU. Las ONs de Data912 guardadas hace más de 90 s se vuelven a pedir en el momento (`src/lib/freshJson.ts`); si Data912 no contesta van las guardadas, con su hora a la vista (`corpStaleSince`).
