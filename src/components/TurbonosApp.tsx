@@ -149,7 +149,8 @@ import { UpsideComparisonChart } from "./Charts";
 import { DailyHeatmapPanel, MarketPulseBar } from "./MarketPulseBar";
 import { FamilyMonitorView, type SovereignSubTab } from "./FamilyMonitorView";
 import type { StrategyTab } from "./StrategiesView";
-import type { BondMarket, MacroPlace } from "./macro/MacroView";
+import type { BondMarket } from "@/lib/macro/useMarketValuations";
+import type { MacroPlace } from "./macro/MacroView";
 import { countOpenHoldings } from "@/lib/portfolio/assembleBook";
 import { parseSplits, readRawSplits } from "@/lib/portfolio/splitsStorage";
 import type { PortfolioTab } from "./portfolio/context";
@@ -2051,6 +2052,8 @@ export function TurbonosApp({
               globalScenario={globalScenario}
               rofexData={rofexData}
               bondHistory={historyData?.seriesByTicker ?? NO_BOND_HISTORY}
+              bondMarket={bondMarket}
+              publishedRisk={publishedRisk}
               onOpenSettings={() => setIsSettingsOpen(true)}
               onSelectBond={detail.openBond}
               onSelectEquity={openPaperOfIssuer}

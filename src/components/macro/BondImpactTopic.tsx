@@ -15,6 +15,7 @@ import {
   IMPACT_FACTORS,
   rankBonds,
   toShock,
+  withPortfolioBonds,
   type BondImpactRow,
   type FamilyImpact,
   type HoldingImpact,
@@ -86,12 +87,10 @@ export function BondImpactTopic(props: BondImpactTopicProps) {
   const universe = props.portfolio.valuations;
   const { panel, status: historyStatus } = market.history;
   const betas = useMemo(() => buildStressBetas(panel, book.holdings), [panel, book.holdings]);
-  const portfolio = useMemo(() => {
-    // Los del catálogo, con lo que descuenta el mercado; las ONs, con su valuación de Cartera.
-    const known = new Set(valuations.map((v) => v.bond.ticker));
-    const all = [...valuations, ...universe.filter((v) => !known.has(v.bond.ticker))];
-    return buildPortfolioImpact({ book, valuations: all, betas, shock, ctx, currency });
-  }, [book, valuations, universe, betas, shock, ctx, currency]);
+  const portfolio = useMemo(
+    () => buildPortfolioImpact({ book, valuations: withPortfolioBonds(valuations, universe), betas, shock, ctx, currency }),
+    [book, valuations, universe, betas, shock, ctx, currency]
+  );
 
   return (
     <>
