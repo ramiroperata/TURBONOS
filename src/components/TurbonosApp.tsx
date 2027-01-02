@@ -151,9 +151,11 @@ import { FamilyMonitorView, type SovereignSubTab } from "./FamilyMonitorView";
 import type { StrategyTab } from "./StrategiesView";
 import type { BondMarket } from "@/lib/macro/useMarketValuations";
 import type { MacroPlace } from "./macro/MacroView";
-import { countOpenHoldings } from "@/lib/portfolio/assembleBook";
+import { openHoldings } from "@/lib/portfolio/assembleBook";
+import { heldBondsOf } from "@/lib/portfolio/heldBonds";
 import { parseSplits, readRawSplits } from "@/lib/portfolio/splitsStorage";
 import type { PortfolioTab } from "./portfolio/context";
+import { HeldBondsContext } from "./HeldMark";
 import { usePortfolio } from "./portfolio/PortfolioProvider";
 import type { MacroPortfolio } from "./macro/BondImpactTopic";
 import { DESK_SECTION, topicOf, type MacroTopicId } from "./macro/sections";
@@ -617,7 +619,7 @@ export function TurbonosApp({
     () => parseExecutionCosts(rawExecutionCosts),
     [rawExecutionCosts]
   );
-  const { events: portfolioEvents, whole: wholePortfolio } = usePortfolio();
+  const { state: portfolioState, events: portfolioEvents, whole: wholePortfolio } = usePortfolio();
   const primaryConfig = useMemo(
     () => parsePrimaryConfig(rawPrimaryConfig),
     [rawPrimaryConfig]
@@ -1295,11 +1297,16 @@ export function TurbonosApp({
     () => ({ catalog, quotes, quality: quoteQualityByTicker, rem: marketBaseRem, curve: marketTermStructure, usdPriceBasis, updatedAt }),
     [catalog, quotes, quoteQualityByTicker, marketBaseRem, marketTermStructure, usdPriceBasis, updatedAt]
   );
-  // El número del menú: los activos abiertos de la cuenta elegida, contados con el libro de Cartera.
-  const openPositionsCount = useMemo(
-    () => countOpenHoldings(portfolioEvents, parseSplits(readRawSplits()).adjustments, { valuations: portfolioUniverse.valuations, liveFx, valuationDateISO, todayISO }),
-    [portfolioEvents, portfolioUniverse.valuations, liveFx, valuationDateISO, todayISO]
-  );
+  // Lo que marca Estrategias es toda la cartera; el número del menú, los activos de la cuenta elegida.
+  const { heldBonds, openPositionsCount } = useMemo(() => {
+    const open = (events: typeof portfolioEvents) =>
+      openHoldings(events, parseSplits(readRawSplits()).adjustments, { valuations: portfolioUniverse.valuations, liveFx, valuationDateISO, todayISO });
+    const whole = open(portfolioState.events);
+    return {
+      heldBonds: heldBondsOf(whole, portfolioUniverse.catalog),
+      openPositionsCount: (portfolioEvents === portfolioState.events ? whole : open(portfolioEvents)).length,
+    };
+  }, [portfolioState.events, portfolioEvents, portfolioUniverse, liveFx, valuationDateISO, todayISO]);
 
   const countryRisk = useMemo(
     () =>
@@ -2162,40 +2169,42 @@ export function TurbonosApp({
               tabsClassName={isRailLayout ? "lg:hidden" : ""}
             />
           ) : workspaceView === "STRATEGIES" ? (
-            <StrategiesView
-              analytics={getStrategiesAnalytics()}
-              valuations={valuations}
-              catalog={catalog}
-              quotes={quotes}
-              rofexData={rofexData}
-              syntheticsOverrides={syntheticsOverrides}
-              onUpdateSyntheticsOverrides={handleUpdateSyntheticsOverrides}
-              onResetSyntheticsOverrides={handleResetSyntheticsOverrides}
-              executionCosts={executionCosts}
-              onChangeExecutionCosts={handleChangeExecutionCosts}
-              liveFx={liveFx}
-              fxBasis={carryFxBasis}
-              includeAllArs={carryIncludeAllArs}
-              customTargetFx12m={carryCustomTargetFx12m}
-              onChangeFxBasis={setCarryFxBasis}
-              onChangeIncludeAllArs={setCarryIncludeAllArs}
-              onChangeCustomTargetFx12m={setCarryCustomTargetFx12m}
-              marketExtra={marketExtra}
-              embiBps={effectiveEmbiBps}
-              valuationDateISO={valuationDateISO}
-              corporateRows={corporateRowsByBasis[usdPriceBasis]}
-              usdPriceBasis={usdPriceBasis}
-              defaultExecutionPricingMode={executionPricingMode}
-              activeSubTab={strategySubTab}
-              onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
-              onSelectBond={detail.openBond}
-              onTryInPortfolio={tryInPortfolio}
-              curveCalibration={curveCalibration}
-              marketCurve={marketTermStructure}
-              marketMonthly={marketImpliedCurves.monthly}
-              surveyRem={effectiveRem}
-              tabsClassName={isRailLayout ? "lg:hidden" : ""}
-            />
+            <HeldBondsContext value={heldBonds}>
+              <StrategiesView
+                analytics={getStrategiesAnalytics()}
+                valuations={valuations}
+                catalog={catalog}
+                quotes={quotes}
+                rofexData={rofexData}
+                syntheticsOverrides={syntheticsOverrides}
+                onUpdateSyntheticsOverrides={handleUpdateSyntheticsOverrides}
+                onResetSyntheticsOverrides={handleResetSyntheticsOverrides}
+                executionCosts={executionCosts}
+                onChangeExecutionCosts={handleChangeExecutionCosts}
+                liveFx={liveFx}
+                fxBasis={carryFxBasis}
+                includeAllArs={carryIncludeAllArs}
+                customTargetFx12m={carryCustomTargetFx12m}
+                onChangeFxBasis={setCarryFxBasis}
+                onChangeIncludeAllArs={setCarryIncludeAllArs}
+                onChangeCustomTargetFx12m={setCarryCustomTargetFx12m}
+                marketExtra={marketExtra}
+                embiBps={effectiveEmbiBps}
+                valuationDateISO={valuationDateISO}
+                corporateRows={corporateRowsByBasis[usdPriceBasis]}
+                usdPriceBasis={usdPriceBasis}
+                defaultExecutionPricingMode={executionPricingMode}
+                activeSubTab={strategySubTab}
+                onChangeSubTab={(tab) => navigateTo("STRATEGIES", undefined, tab)}
+                onSelectBond={detail.openBond}
+                onTryInPortfolio={tryInPortfolio}
+                curveCalibration={curveCalibration}
+                marketCurve={marketTermStructure}
+                marketMonthly={marketImpliedCurves.monthly}
+                surveyRem={effectiveRem}
+                tabsClassName={isRailLayout ? "lg:hidden" : ""}
+              />
+            </HeldBondsContext>
           ) : activeTab === "ALL" ? (
             <>
               <ValuationTable
