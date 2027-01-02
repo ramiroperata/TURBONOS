@@ -20,6 +20,7 @@ import type {
 import type { MarketQuote } from "@/types/turbonos";
 import { SignalEvidenceCard, VERDICT_STYLE, halfSpreadsFromQuotes, summarizeEvidence } from "./SignalEvidence";
 import { formatAxisCompact, formatNumberAR, formatShortDateAR } from "@/lib/format";
+import { HeldPairMark } from "./HeldMark";
 import { InfoTip } from "./InfoTip";
 
 const CARD =
@@ -283,7 +284,7 @@ export function RelativeValuePanel({
                         }`}
                       >
                         <td className="py-2 pl-2.5 pr-1.5 font-sans font-semibold text-[var(--ink-primary)]">
-                          {s.label}
+                          {s.label} <HeldPairMark tickers={s.legs} />
                           {s.category === "cer_relative" && (
                             <span className="block text-[0.625rem] font-normal text-[var(--ink-rail-muted)]">
                               {formatNumberAR(s.totalPoints, 0)} ruedas reales

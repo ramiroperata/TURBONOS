@@ -38,6 +38,7 @@ import { CaucionTakerBreakdown, CaucionTakerMarginField, useCaucionTakerMargin }
 import { NumericInput } from "./NumericInput";
 import { CouponCutoffBadge } from "./CouponCut";
 import { SignalThresholdsEditor } from "./SignalThresholdsEditor";
+import { HeldMark, HeldTextMark, useHeldSuffix } from "./HeldMark";
 import { InfoTip } from "./InfoTip";
 import { OPTION_ON } from "./segmented";
 
@@ -140,6 +141,7 @@ export function StrategySignalsBoard({
                     Personalizado
                   </span>
                 )}
+                <HeldTextMark text={`${s.metric} ${s.action}`} />
               </div>
               {evidence[s.id]}
               <div className="mt-1 text-[0.625rem] uppercase tracking-wider text-[var(--ink-muted)]">{s.family}</div>
@@ -420,6 +422,7 @@ export function CiVs24Calculator({
     };
   }, [selectedTicker]);
 
+  const heldSuffix = useHeldSuffix();
   const handleSelectTicker = (ticker: string) => {
     setSelectedTickerOverride(ticker);
     setPriceCIOverride(undefined);
@@ -704,12 +707,13 @@ export function CiVs24Calculator({
                 const bid = pickLegPrice(quotes[b.ticker], "bid");
                 return (
                   <option key={b.ticker} value={b.ticker}>
-                    {b.ticker} · {b.name.slice(0, 34)} ({formatMoney(bid, "ARS")})
+                    {b.ticker} · {b.name.slice(0, 34)} ({formatMoney(bid, "ARS")}){heldSuffix(b.ticker, selectedTicker)}
                   </option>
                 );
               })
             )}
           </select>
+          <HeldMark ticker={selectedTicker} />
           {hasManualOverride && (
             <button
               id="btn-ci24-reset-market"
