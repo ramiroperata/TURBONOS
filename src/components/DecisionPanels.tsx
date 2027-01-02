@@ -40,6 +40,7 @@ import { CouponCutoffBadge } from "./CouponCut";
 import { SignalThresholdsEditor } from "./SignalThresholdsEditor";
 import { HeldMark, HeldTextMark, useHeldSuffix } from "./HeldMark";
 import { InfoTip } from "./InfoTip";
+import { UNTESTED_HELP, UntestedMark } from "./UntestedMark";
 import { OPTION_ON } from "./segmented";
 
 const cardClass =
@@ -82,12 +83,13 @@ export function StrategySignalsBoard({
 }: {
   signals: StrategySignal[];
   thresholdOverrides?: Partial<SignalThresholds>;
-  /** Prueba histórica de la regla, por id de señal. */
+  /** Prueba histórica de la regla, por id de señal. La que no figura acá se marca «Sin probar». */
   evidence?: Record<string, ReactNode>;
 }) {
   const sorted = [...signals].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
   const active = signals.filter((s) => s.status === "go").length;
   const watch = signals.filter((s) => s.status === "watch").length;
+  const tested = signals.filter((s) => evidence[s.id]).length;
 
   return (
     <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 shadow-[var(--shadow-card)]">
@@ -100,10 +102,11 @@ export function StrategySignalsBoard({
             <InfoTip label="Semáforo de estrategias">
               Cada estrategia con su ratio gatillo calculado en vivo. Es una guía para decidir qué mirar, no una
               recomendación de inversión.
+              <span className="mt-1 block">{UNTESTED_HELP}</span>
             </InfoTip>
           </div>
           <p className="mt-0.5 text-[0.6875rem] text-[var(--ink-secondary)]">
-            {active} activas y {watch} para vigilar.
+            {active} activas y {watch} para vigilar. Con prueba histórica: {tested} de {signals.length}.
           </p>
         </div>
         <SignalThresholdsEditor overrides={thresholdOverrides} />
@@ -141,6 +144,7 @@ export function StrategySignalsBoard({
                     Personalizado
                   </span>
                 )}
+                {!evidence[s.id] && <UntestedMark />}
                 <HeldTextMark text={`${s.metric} ${s.action}`} />
               </div>
               {evidence[s.id]}

@@ -80,6 +80,7 @@ import {
   subscribeStorage,
 } from "@/lib/storage";
 import { InfoTip } from "./InfoTip";
+import { UntestedMark } from "./UntestedMark";
 import { HeldMark, HeldPairMark, useHeldSuffix } from "./HeldMark";
 import { OPTION_ON, SEGMENT_ON } from "./segmented";
 
@@ -613,7 +614,9 @@ export function StrategiesView({
                   <th className="px-2 py-2.5 text-right">BEI (%/m)</th>
                   <th className="px-2 py-2.5 text-right">{benchmark} (%/m)</th>
                   <th className="px-2 py-2.5 text-right">Dif. (%/m)</th>
-                  <th className="px-4 py-2.5 text-center">Señal</th>
+                  <th className="px-4 py-2.5 text-center">
+                    Señal <UntestedMark />
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
@@ -811,7 +814,9 @@ export function StrategiesView({
                   <th className="px-2 py-2.5 text-right">Deval. Impl. (%/m)</th>
                   <th className="px-2 py-2.5 text-right">TC Implícito</th>
                   <th className="px-2 py-2.5 text-right">TC {benchmark}</th>
-                  <th className="px-4 py-2.5 text-center">Señal</th>
+                  <th className="px-4 py-2.5 text-center">
+                    Señal <UntestedMark />
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
