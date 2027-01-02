@@ -276,6 +276,7 @@ export async function fetchCaucion1dTna(dateISO: string, timeoutMs = 5000): Prom
     try {
       const { d1 } = await fetchIolCaucionRates(dateISO);
       if (d1 !== null) return d1;
+      console.warn("[cauciones] IOL respondió sin tasa a 1 día");
     } catch (err) {
       console.warn("[cauciones] IOL no disponible:", String(err));
     }
@@ -283,8 +284,10 @@ export async function fetchCaucion1dTna(dateISO: string, timeoutMs = 5000): Prom
   try {
     const rows = parseRows(await fetchCaucionRows({ cache: "no-store" }, timeoutMs));
     const row = deepest(rows.filter((r) => isOvernight(r) && r.updatedDate === dateISO && r.operationDate === dateISO));
+    if (!row) console.warn(`[cauciones] ArgentinaDatos no trae la de 1 día del ${dateISO}`);
     return row?.tna ?? null;
-  } catch {
+  } catch (err) {
+    console.warn("[cauciones] ArgentinaDatos no disponible:", String(err));
     return null;
   }
 }
