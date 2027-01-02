@@ -9,6 +9,7 @@
  */
 import { correlation } from "@/engine/portfolio/stats";
 import { alignSeries, type AlignRange } from "./alignSeries";
+import type { RiskFree } from "@/engine/riskFreeHistory";
 import { runBacktest } from "./backtest";
 import { analyzeCovariance, riskContribution } from "./covariance";
 import type { XrayAssetMeta } from "./xray";
@@ -103,7 +104,7 @@ export interface MarginalFitInput {
   seriesById: Readonly<Record<string, ResearchSeries | undefined>>;
   rangeBounds?: AlignRange;
   covarianceMethod: CovarianceMethod;
-  riskFreeAnnual: number | null;
+  riskFree: RiskFree;
   labelOf: (id: ResearchAssetId) => string;
   metaOf: (id: ResearchAssetId) => XrayAssetMeta;
 }
@@ -282,7 +283,7 @@ export function evaluateMarginalFit(input: MarginalFitInput): MarginalFitSummary
     seriesById,
     rangeBounds = {},
     covarianceMethod,
-    riskFreeAnnual,
+    riskFree,
     labelOf,
     metaOf,
   } = input;
@@ -319,7 +320,7 @@ export function evaluateMarginalFit(input: MarginalFitInput): MarginalFitSummary
 
   const baseSeries = baseIds.map((id) => seriesById[id]!);
   const baseDataset = alignSeries(baseSeries, rangeBounds);
-  const baseResult = runBacktest(baseDataset, { ...baseSpec, weights: baseWeights }, { riskFreeAnnual });
+  const baseResult = runBacktest(baseDataset, { ...baseSpec, weights: baseWeights }, { riskFree });
   const baseTradingDays = baseDataset.tradingDays;
   const baseMetrics = baseResult?.metrics ?? null;
 
@@ -411,8 +412,8 @@ export function evaluateMarginalFit(input: MarginalFitInput): MarginalFitSummary
       );
     }
 
-    const pairBaseResult = runBacktest(pairDataset, { ...baseSpec, weights: baseWeights }, { riskFreeAnnual });
-    const pairAfterResult = runBacktest(pairDataset, { ...baseSpec, weights: merged.weights }, { riskFreeAnnual });
+    const pairBaseResult = runBacktest(pairDataset, { ...baseSpec, weights: baseWeights }, { riskFree });
+    const pairAfterResult = runBacktest(pairDataset, { ...baseSpec, weights: merged.weights }, { riskFree });
 
     if (!pairBaseResult || !pairAfterResult) {
       return emptyRow(candidateId, label, "insufficient_history", "No se pudo simular el par sobre el período común.");

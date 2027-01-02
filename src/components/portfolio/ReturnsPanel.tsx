@@ -9,7 +9,7 @@ import { formatDateAR, formatNumberAR, formatPct } from "@/lib/format";
 import { fetchJson } from "@/lib/poller";
 import type { MacroPoint } from "@/types/macro";
 import type { BaseCurrency } from "@/types/portfolioV2";
-import type { UstCurve } from "@/types/turbonos";
+import { useRiskFreeHistory } from "../useRiskFreeHistory";
 import type { PortfolioTabProps } from "./context";
 import { CashActions } from "./HealthPanel";
 import { Card, DataTable, EmptyChart, Kpi, SignedNumber, SourceIssue } from "./ui";
@@ -45,10 +45,9 @@ export function ReturnsPanel({
   history,
   catalog,
   base,
-  ustCurve,
   emptyText,
   onDeposit,
-}: Pick<PortfolioTabProps, "book" | "v2" | "history" | "catalog"> & { base: BaseCurrency; ustCurve: UstCurve | null; emptyText: string; onDeposit: () => void }) {
+}: Pick<PortfolioTabProps, "book" | "v2" | "history" | "catalog"> & { base: BaseCurrency; emptyText: string; onDeposit: () => void }) {
   const { panel } = history;
   const ipc = useIpc(base === "REAL_IPC");
   const { unified, cashMode } = v2;
@@ -82,7 +81,7 @@ export function ReturnsPanel({
       {base !== "REAL_IPC" && panel && (
         <div className="grid items-start gap-4 @4xl:grid-cols-3">
           <PeriodTable returns={returns} />
-          <RiskAdjustedCard returns={returns} base={base} panel={panel} ustCurve={ustCurve} />
+          <RiskAdjustedCard returns={returns} base={base} panel={panel} />
         </div>
       )}
     </div>
@@ -198,8 +197,11 @@ function PeriodTable({ returns }: { returns: PortfolioReturns }) {
   );
 }
 
-function RiskAdjustedCard({ returns, base, panel, ustCurve }: { returns: PortfolioReturns; base: BaseCurrency; panel: NonNullable<PortfolioTabProps["history"]["panel"]>; ustCurve: UstCurve | null }) {
-  const { metrics, riskFree } = useMemo(() => riskAdjusted(base, returns.daily, panel, ustCurve), [base, returns.daily, panel, ustCurve]);
+function RiskAdjustedCard({ returns, base, panel }: { returns: PortfolioReturns; base: BaseCurrency; panel: NonNullable<PortfolioTabProps["history"]["panel"]> }) {
+  const isDollar = base === "MEP" || base === "CCL";
+  const firstDay = returns.daily[0];
+  const { history: ust, isLoading } = useRiskFreeHistory(isDollar && firstDay ? panel.dates[Math.max(0, firstDay.index - 1)] : null);
+  const { metrics, riskFree } = useMemo(() => riskAdjusted(base, returns.daily, panel, ust), [base, returns.daily, panel, ust]);
   const status = metrics && SAMPLE_TEXT[metrics.sampleStatus];
   const missing = metrics ? (metrics.sampleStatus === "insufficient" ? "sin muestra suficiente" : "sin dato") : "sin dato";
   const ratio = (v: number | null | undefined) => (v === null || v === undefined ? missing : formatNumberAR(v, 2));
@@ -211,7 +213,7 @@ function RiskAdjustedCard({ returns, base, panel, ustCurve }: { returns: Portfol
     { label: "Caída máxima", hint: "", value: metrics?.maxDrawdown == null ? "sin dato" : formatPct(metrics.maxDrawdown * 100, 1, true) },
   ];
   return (
-    <Card id="pf-ratios" title="Retorno por unidad de riesgo" note={`Tasa sin riesgo: ${riskFree}.`}>
+    <Card id="pf-ratios" title="Retorno por unidad de riesgo" note={`Tasa sin riesgo: ${isLoading ? "bajando la del Tesoro de EE.UU." : riskFree}.`}>
       {status && (
         <p className="mb-1 self-start rounded-md bg-[var(--signal-warn-soft)] px-2 py-1 text-xs text-[var(--ink-primary)]">
           {status[0].toUpperCase() + status.slice(1)}: {formatNumberAR(metrics!.observations, 0)} ruedas

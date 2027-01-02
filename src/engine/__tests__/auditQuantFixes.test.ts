@@ -89,7 +89,7 @@ describe("auditoría quant: regresiones confirmadas", () => {
         transactionCostBps: 100,
         annualFeeBps: 0,
       },
-      { riskFreeAnnual: 0 }
+      { riskFree: 0 }
     )!;
     // Pre-rebalanceo: A=100, B=50 (total 150). Volver a 75/75 vende 25 y compra 25 = 50 operados.
     // A 100 pb por pata el costo real es 0,50 (no 0,25).
@@ -210,7 +210,7 @@ describe("auditoría quant: regresiones confirmadas", () => {
         rebalanceFreq: "monthly",
       },
       capital,
-      riskFreeAnnual: 0,
+      riskFree: 0,
     })!;
     const momSwitch = mom.rebalanceHistory.find((ev) => ev.turnover > 0)!;
     const momPreRebal = mom.points.find((p) => p.date === momSwitch.date)!.value / (1 - 0.02 * momSwitch.turnover);
@@ -234,7 +234,7 @@ describe("auditoría quant: regresiones confirmadas", () => {
         defensiveAssetId: CASH_ASSET_ID,
       },
       capital,
-      riskFreeAnnual: 0,
+      riskFree: 0,
     })!;
     const smaSwitch = sma.rebalanceHistory.find((ev) => ev.turnover > 0)!;
     const smaPreRebal = sma.points.find((p) => p.date === smaSwitch.date)!.value / (1 - 0.01 * smaSwitch.turnover);

@@ -119,7 +119,7 @@ describe("motor de Investigación: casos R-01 a R-13", () => {
       { id: B, dates: ["2024-01-03"], values: [1] },
     ]);
     expect(empty.effectiveStartDate).toBeNull();
-    expect(runBacktest(empty, spec(), { riskFreeAnnual: 0 })).toBeNull();
+    expect(runBacktest(empty, spec(), { riskFree: 0 })).toBeNull();
   });
 
   it("R-02 60/40 con rebalanceo mensual y 100 pb de costo", () => {
@@ -127,8 +127,8 @@ describe("motor de Investigación: casos R-01 a R-13", () => {
       { id: A, dates: ["2024-01-30", "2024-01-31", "2024-02-01"], values: [100, 110, 121] },
       { id: B, dates: ["2024-01-30", "2024-01-31", "2024-02-01"], values: [100, 100, 100] },
     ]);
-    const free = runBacktest(dataset, spec({ rebalance: "monthly" }), { riskFreeAnnual: 0 })!;
-    const costly = runBacktest(dataset, spec({ rebalance: "monthly", transactionCostBps: 100 }), { riskFreeAnnual: 0 })!;
+    const free = runBacktest(dataset, spec({ rebalance: "monthly" }), { riskFree: 0 })!;
+    const costly = runBacktest(dataset, spec({ rebalance: "monthly", transactionCostBps: 100 }), { riskFree: 0 })!;
     // Al 31/1: 60 × 1,1 + 40 = 106; A pesa 66/106 y hay que mover 66/106 − 0,6 = 0,0226415.
     const moved = 66 / 106 - 0.6;
     expect(free.points[1].twrIndex).toBeCloseTo(1.06, 12);
@@ -139,7 +139,7 @@ describe("motor de Investigación: casos R-01 a R-13", () => {
     expect(costly.rebalanceCount).toBe(1);
     expect(costly.turnoverAnnualized).toBeCloseTo(moved / (2 / 365), 10);
     // Sin rebalancear, cada parte crece por su lado.
-    const held = runBacktest(dataset, spec({ transactionCostBps: 100 }), { riskFreeAnnual: 0 })!;
+    const held = runBacktest(dataset, spec({ transactionCostBps: 100 }), { riskFree: 0 })!;
     expect(held.finalValue).toBeCloseTo(6000 * 1.21 + 4000, 8);
     expect(held.totalCostsPaid).toBe(0);
     expect(held.finalWeights[A]).toBeCloseTo(7260 / 11_260, 12);
@@ -147,7 +147,7 @@ describe("motor de Investigación: casos R-01 a R-13", () => {
 
   it.each(["none", "monthly", "quarterly", "band_5pct"] as const)("R-03 con aportes o retiros, el mismo TWR y el mismo Sharpe (%s)", (rebalance) => {
     const dataset = datasetOf(FOUR.slice(0, 2));
-    const options = { riskFreeAnnual: 0.04 };
+    const options = { riskFree: 0.04 };
     const base = runBacktest(dataset, spec({ rebalance, transactionCostBps: 25 }), options)!;
     for (const periodicContribution of [500, -50]) {
       const flows = runBacktest(dataset, spec({ rebalance, transactionCostBps: 25, periodicContribution, contributionFreq: "monthly" }), options)!;
@@ -160,7 +160,7 @@ describe("motor de Investigación: casos R-01 a R-13", () => {
 
   it("R-03 un retiro mayor que el capital lo agota sin dejarlo negativo", () => {
     const dataset = datasetOf(FOUR.slice(0, 2));
-    const out = runBacktest(dataset, spec({ periodicContribution: -6000, contributionFreq: "monthly" }), { riskFreeAnnual: 0.04 })!;
+    const out = runBacktest(dataset, spec({ periodicContribution: -6000, contributionFreq: "monthly" }), { riskFree: 0.04 })!;
     expect(out.depletedDate).toBe("2020-02-28");
     expect(Math.min(...out.points.map((p) => p.value))).toBe(0);
     expect(out.finalValue).toBe(0);
@@ -178,7 +178,7 @@ describe("motor de Investigación: casos R-01 a R-13", () => {
           { id: B, dates, values: flat },
         ]),
         spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "band_5pct" }),
-        { riskFreeAnnual: 0 }
+        { riskFree: 0 }
       )!;
     const inside = run([100, 121, 121, 121]);
     expect(inside.rebalanceCount).toBe(0);
@@ -192,7 +192,7 @@ describe("motor de Investigación: casos R-01 a R-13", () => {
     const n = 504;
     const returns = Array.from({ length: n }, (_, i) => (i % 2 === 0 ? 0.02 : -0.01));
     const dates = weekdays("2020-01-01", n + 1);
-    const m = computePortfolioMetrics({ dates, returns, riskFreeAnnual: 0, benchmark: returns.map((r) => r / 2) });
+    const m = computePortfolioMetrics({ dates, returns, riskFree: 0, benchmark: returns.map((r) => r / 2) });
     const sd = 0.015 * Math.sqrt(n / (n - 1));
     const days = isoToDayNum(dates[n]) - isoToDayNum(dates[0]);
     const growth = (1.02 * 0.99) ** (n / 2);
@@ -242,7 +242,7 @@ describe("motor de Investigación: casos R-01 a R-13", () => {
 
   it("R-06 umbrales de muestra: null con aviso, nunca NaN", () => {
     const at = (n: number, returns = FOUR[0].slice(0, n)) =>
-      computePortfolioMetrics({ dates: weekdays("2020-01-01", n + 1), returns, riskFreeAnnual: 0.04, benchmark: FOUR[1].slice(0, n) });
+      computePortfolioMetrics({ dates: weekdays("2020-01-01", n + 1), returns, riskFree: 0.04, benchmark: FOUR[1].slice(0, n) });
     const short = at(59);
     expect([short.sharpe, short.sortino, short.omega, short.var95, short.calmar, short.relative!.beta]).toEqual([null, null, null, null, null, null]);
     expect(short.volatility).not.toBeNull();
@@ -495,9 +495,9 @@ describe("backtest V2 (Etapa 1): bandas, aportes, TER, XIRR, atribución, cohort
       { id: A, dates, values: [100, 114, 114, 114] },
       { id: B, dates, values: flat },
     ]);
-    const b3 = runBacktest(dataset, spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "band_3pct" }), { riskFreeAnnual: 0 })!;
-    const b5 = runBacktest(dataset, spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "band_5pct" }), { riskFreeAnnual: 0 })!;
-    const b10 = runBacktest(dataset, spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "band_10pct" }), { riskFreeAnnual: 0 })!;
+    const b3 = runBacktest(dataset, spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "band_3pct" }), { riskFree: 0 })!;
+    const b5 = runBacktest(dataset, spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "band_5pct" }), { riskFree: 0 })!;
+    const b10 = runBacktest(dataset, spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "band_10pct" }), { riskFree: 0 })!;
     expect(b3.rebalanceCount).toBe(1);
     expect(b3.finalWeights[A]).toBeCloseTo(0.5, 12);
     expect(b5.rebalanceCount).toBe(0);
@@ -512,7 +512,7 @@ describe("backtest V2 (Etapa 1): bandas, aportes, TER, XIRR, atribución, cohort
     const cf = runBacktest(
       dataset,
       spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "cashflow_only", initialCapital: 1000, periodicContribution: 500, contributionFreq: "monthly", transactionCostBps: 100 }),
-      { riskFreeAnnual: 0 }
+      { riskFree: 0 }
     )!;
     // Al 31/1: A=1000, B=500 (V=1500). Con aporte +500 (V_post=2000), objetivo 1000/1000 -> todo el aporte va a B sin vender A.
     expect(cf.rebalanceCount).toBe(0);
@@ -521,7 +521,7 @@ describe("backtest V2 (Etapa 1): bandas, aportes, TER, XIRR, atribución, cohort
     expect(cf.finalWeights[B]).toBeCloseTo(0.5, 12);
     expect(cf.points[1].twrIndex).toBeCloseTo(1.5, 12);
 
-    const noFlow = runBacktest(dataset, spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "cashflow_only" }), { riskFreeAnnual: 0 })!;
+    const noFlow = runBacktest(dataset, spec({ weights: { [A]: 0.5, [B]: 0.5 }, rebalance: "cashflow_only" }), { riskFree: 0 })!;
     expect(noFlow.warnings.join(" ")).toContain("no hay aportes ni retiros");
   });
 
@@ -531,7 +531,7 @@ describe("backtest V2 (Etapa 1): bandas, aportes, TER, XIRR, atribución, cohort
       { id: A, dates, values: dates.map(() => 100) },
       { id: B, dates, values: dates.map(() => 100) },
     ]);
-    const res = runBacktest(dataset, spec({ initialCapital: 10_000, annualFeeBps: 100 }), { riskFreeAnnual: 0 })!;
+    const res = runBacktest(dataset, spec({ initialCapital: 10_000, annualFeeBps: 100 }), { riskFree: 0 })!;
     expect(res.points.at(-1)!.twrIndex).toBeCloseTo(0.99, 10);
     expect(res.totalAnnualFeesPaid).toBeCloseTo(100, 6);
     expect(res.finalValue).toBeCloseTo(9_900, 6);
@@ -540,7 +540,7 @@ describe("backtest V2 (Etapa 1): bandas, aportes, TER, XIRR, atribución, cohort
   it("atribución Carino suma exactamente el retorno bruto y la peor caída", () => {
     const dataset = datasetOf(FOUR.slice(0, 3), [A, B, C], "2020-01-01");
     const res = runBacktest(dataset, spec({ weights: { [A]: 0.5, [B]: 0.3, [C]: 0.2 }, rebalance: "quarterly", transactionCostBps: 0 }), {
-      riskFreeAnnual: 0.03,
+      riskFree: 0.03,
     })!;
     const sumRet = res.assetAttribution.reduce((s, r) => s + r.returnContribution, 0);
     expect(sumRet).toBeCloseTo(res.metrics.totalReturn!, 9);
@@ -559,12 +559,12 @@ describe("backtest V2 (Etapa 1): bandas, aportes, TER, XIRR, atribución, cohort
     const dataset = datasetOf(FOUR.slice(0, 2), [A, B], "2020-01-01");
     const noFlowSpec = spec({ weights: { [A]: 0.6, [B]: 0.4 }, rebalance: "quarterly", transactionCostBps: 10 });
     const withFlowSpec = { ...noFlowSpec, periodicContribution: 500, contributionFreq: "monthly" as const };
-    const resFlow = runBacktest(dataset, withFlowSpec, { riskFreeAnnual: 0.04 })!;
+    const resFlow = runBacktest(dataset, withFlowSpec, { riskFree: 0.04 })!;
     expect(resFlow.investorXirr).not.toBeNull();
     expect(Number.isFinite(resFlow.investorXirr!)).toBe(true);
 
-    const cmpNoFlow = compareRebalanceRules(dataset, noFlowSpec, { riskFreeAnnual: 0.04 });
-    const cmpWithFlow = compareRebalanceRules(dataset, withFlowSpec, { riskFreeAnnual: 0.04 });
+    const cmpNoFlow = compareRebalanceRules(dataset, noFlowSpec, { riskFree: 0.04 });
+    const cmpWithFlow = compareRebalanceRules(dataset, withFlowSpec, { riskFree: 0.04 });
     expect(cmpNoFlow.map((r) => r.rebalance)).toEqual(["none", "annual", "quarterly", "monthly", "band_5pct"]);
     expect(cmpWithFlow.map((r) => r.rebalance)).toEqual(["none", "annual", "quarterly", "monthly", "band_5pct", "cashflow_only"]);
   });
@@ -639,8 +639,8 @@ describe("estrategias dinámicas y Walk-Forward (Etapa 2)", () => {
         ...base,
         returns: base.returns.map((col, a) => col.map((r, j) => (j >= mutIdx ? (a === 0 ? -0.25 : 0.35) : r))),
       };
-      const r1 = runStrategyBacktest({ dataset: base, config: cfg, capital: baseCapital, riskFreeAnnual: 0.03 })!;
-      const r2 = runStrategyBacktest({ dataset: altered, config: cfg, capital: baseCapital, riskFreeAnnual: 0.03 })!;
+      const r1 = runStrategyBacktest({ dataset: base, config: cfg, capital: baseCapital, riskFree: 0.03 })!;
+      const r2 = runStrategyBacktest({ dataset: altered, config: cfg, capital: baseCapital, riskFree: 0.03 })!;
 
       for (let i = 0; i <= cutOffset; i++) {
         expect(r2.points[i].twrIndex, `${cfg.kind} twr[${i}]`).toBeCloseTo(r1.points[i].twrIndex, 12);
@@ -683,7 +683,7 @@ describe("estrategias dinámicas y Walk-Forward (Etapa 2)", () => {
       },
       config: { ...DEFAULT_STRATEGY_CONFIG, kind: "momentum", momentumLookback: 40, momentumTopK: 1, absoluteFilter: true, rebalanceFreq: "monthly", defensiveAssetId: CASH_ASSET_ID },
       capital: { ...baseCapital, transactionCostBps: 25 },
-      riskFreeAnnual: 0.03,
+      riskFree: 0.03,
     })!;
     expect(cashDual.assetIds).toContain(CASH_ASSET_ID);
     expect(cashDual.totalCostsPaid).toBeGreaterThan(0);
@@ -695,7 +695,7 @@ describe("estrategias dinámicas y Walk-Forward (Etapa 2)", () => {
       dataset,
       config: { ...DEFAULT_STRATEGY_CONFIG, kind: "momentum", momentumLookback: 40, momentumTopK: 1, absoluteFilter: true, rebalanceFreq: "monthly", defensiveAssetId: C },
       capital: baseCapital,
-      riskFreeAnnual: 0.03,
+      riskFree: 0.03,
     })!;
     expect(defDual.assetIds).not.toContain(CASH_ASSET_ID);
     expect(defDual.finalWeights[C]).toBeCloseTo(1, 8);
@@ -720,7 +720,7 @@ describe("estrategias dinámicas y Walk-Forward (Etapa 2)", () => {
       dataset,
       config: { ...DEFAULT_STRATEGY_CONFIG, kind: "trend_sma", smaDays: 30, rebalanceFreq: "monthly", defensiveAssetId: CASH_ASSET_ID },
       capital: baseCapital,
-      riskFreeAnnual: 0.03,
+      riskFree: 0.03,
     })!;
     expect(res.assetIds).toEqual([A, CASH_ASSET_ID]);
     expect(res.avgDefensiveWeight!).toBeGreaterThan(0.2);
@@ -749,7 +749,7 @@ describe("estrategias dinámicas y Walk-Forward (Etapa 2)", () => {
       dataset,
       config: { ...DEFAULT_STRATEGY_CONFIG, kind: "inverse_vol", volWindowDays: 30, maxWeightCap: 0.75, rebalanceFreq: "monthly" },
       capital: baseCapital,
-      riskFreeAnnual: 0.02,
+      riskFree: 0.02,
     })!;
     expect(inv.finalWeights[A]).toBeGreaterThan(inv.finalWeights[B]);
     // En cada rebalanceo el peso objetivo respeta el tope; luego drifta entre cortes.
@@ -761,7 +761,7 @@ describe("estrategias dinámicas y Walk-Forward (Etapa 2)", () => {
       dataset,
       config: { ...DEFAULT_STRATEGY_CONFIG, kind: "vol_target", volWindowDays: 30, targetVolAnnual: 0.08, baseWeightsMode: "equal", rebalanceFreq: "monthly", defensiveAssetId: CASH_ASSET_ID },
       capital: baseCapital,
-      riskFreeAnnual: 0.02,
+      riskFree: 0.02,
     })!;
     expect(vt.avgDefensiveWeight!).toBeGreaterThan(0.3);
     for (let t = 0; t < vt.points.length; t++) {
@@ -778,7 +778,7 @@ describe("estrategias dinámicas y Walk-Forward (Etapa 2)", () => {
       dataset,
       config: { ...DEFAULT_STRATEGY_CONFIG, kind: "walk_forward", optimizerKind: "erc", trainDays: 252, windowType: "rolling", rebalanceFreq: "quarterly" },
       capital: { ...baseCapital, transactionCostBps: 0 },
-      riskFreeAnnual: 0.03,
+      riskFree: 0.03,
       portfolioWeights: activeSpec.weights,
       activeSpec,
       benchmarkReturns: FOUR[3],
@@ -797,7 +797,7 @@ describe("estrategias dinámicas y Walk-Forward (Etapa 2)", () => {
       dataset,
       config: { ...DEFAULT_STRATEGY_CONFIG, kind: "walk_forward", optimizerKind: "max_sharpe", trainDays: 252, windowType: "expanding", rebalanceFreq: "annual" },
       capital: baseCapital,
-      riskFreeAnnual: 5,
+      riskFree: 5,
     })!;
     expect(expanding.fallbackCount).toBe(expanding.totalWindows);
     expect(expanding.warnings.join(" ")).toContain("respaldo");
@@ -805,7 +805,7 @@ describe("estrategias dinámicas y Walk-Forward (Etapa 2)", () => {
 
   it("retorna null si la historia no alcanza calentamiento + 20 ruedas OOS", () => {
     const short = datasetOf(FOUR.slice(0, 2).map((col) => col.slice(0, 80)), [A, B], "2024-01-01");
-    expect(runStrategyBacktest({ dataset: short, config: { ...DEFAULT_STRATEGY_CONFIG, kind: "walk_forward", trainDays: 252 }, capital: baseCapital, riskFreeAnnual: 0.03 })).toBeNull();
+    expect(runStrategyBacktest({ dataset: short, config: { ...DEFAULT_STRATEGY_CONFIG, kind: "walk_forward", trainDays: 252 }, capital: baseCapital, riskFree: 0.03 })).toBeNull();
   });
 });
 
@@ -920,7 +920,7 @@ describe("Monte Carlo, estrés y sensibilidad (Etapa 3)", () => {
         dataset,
         config: { ...DEFAULT_STRATEGY_CONFIG, kind, optimizerKind: "hrp", trainDays: 252, momentumLookback: 126, momentumTopK: 2, smaDays: 100, volWindowDays: 63, targetVolAnnual: 0.12, rebalanceFreq: "quarterly" },
         capital: baseCapital,
-        riskFreeAnnual: 0.03,
+        riskFree: 0.03,
       });
       expect(grid.cells).toHaveLength(grid.rows.length);
       expect(grid.cells[0]).toHaveLength(grid.cols.length);

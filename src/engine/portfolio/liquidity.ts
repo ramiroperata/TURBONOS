@@ -50,6 +50,35 @@ export function availability(holdings: readonly BookHolding[], nextDayISO: strin
   });
 }
 
+/** Barras diarias de una especie. `volume`: valor nominal. `fx`: con qué dólar se pasa a pesos; null si cotiza en pesos. */
+export interface SpeciesBars {
+  bars: ReadonlyArray<{ date: string; close: number; volume: number }>;
+  fx: "mep" | "ccl" | null;
+}
+
+/**
+ * Operado de un bono en cada rueda, en pesos: el nominal de cada especie al precio y al dólar de esa rueda.
+ * null si falta el dólar o el precio de una rueda con volumen: sumar el resto daría de menos.
+ */
+export function turnoverInPesos(
+  species: readonly SpeciesBars[],
+  fx: ReadonlyArray<{ date: string; mep: number | null; ccl: number | null }>
+): Map<string, number> | null {
+  const out = new Map<string, number>();
+  for (const { bars, fx: route } of species) {
+    let price: number | null = null;
+    for (const { date, close, volume } of [...bars].sort((a, b) => a.date.localeCompare(b.date))) {
+      // Un cierre en cero es un dato vacío de BYMA: vale el de la rueda anterior.
+      if (close > 0) price = close;
+      if (!(volume > 0)) continue;
+      const rate = route === null ? 1 : (fx.findLast((p) => p.date <= date && p[route] !== null)?.[route] ?? null);
+      if (price === null || rate === null) return null;
+      out.set(date, (out.get(date) ?? 0) + ((volume * price) / 100) * rate);
+    }
+  }
+  return out;
+}
+
 export const VOLUME_SHARES = [10, 20, 30] as const;
 export type VolumeShare = (typeof VOLUME_SHARES)[number];
 
@@ -65,6 +94,8 @@ export interface ExitRow {
   volumeBasis: "20r" | "1r" | null;
   /** Cantidad de ruedas incluidas en el cálculo del volumen de referencia. */
   volumeSessions: number | null;
+  /** Con historia pero sin operar en la mitad de las ruedas: cuántas operó. La última rueda no es una normal. */
+  rarelyTrades?: { traded: number; sessions: number };
   /** Ruedas para vender todo. null sin volumen. */
   sessions: number | null;
 }
@@ -104,6 +135,7 @@ export function exitRows(
       row.volumeBasis = "1r";
       row.volumeSessions = 1;
     }
+    if (normal?.medianArs === 0) row.rarelyTrades = { traded: normal.traded, sessions: normal.sessions };
     merged.set(key, row);
   }
   return [...merged.values()]

@@ -15,6 +15,7 @@ import { computeAssetAttribution } from "@/engine/research/backtestAnalytics";
 import { defaultConstraints, solveSinglePortfolio } from "@/engine/research/optimizer";
 import { projectWeights } from "@/engine/research/projection";
 import { computePortfolioMetrics, drawdownCurve } from "@/engine/research/stats";
+import { averageRate, type RiskFree } from "@/engine/riskFreeHistory";
 import { isoToDayNum } from "@/lib/calendarAR";
 import {
   CASH_ASSET_ID,
@@ -64,7 +65,7 @@ export interface StrategyRunInput {
   dataset: AlignedDataset;
   config: StrategyConfig;
   capital: StrategyCapitalSpec;
-  riskFreeAnnual: number | null;
+  riskFree: RiskFree;
   /** Pesos de la cartera elegida (para `baseWeightsMode: "portfolio"` y fallback). */
   portfolioWeights?: Readonly<Record<string, number>>;
   /** Límites activos de la pestaña Optimización (para `walk_forward`). */
@@ -158,7 +159,7 @@ function minAssetsRequired(kind: StrategyConfig["kind"]): number {
  * Devuelve null si el universo o la historia no alcanzan para cubrir calentamiento + 20 ruedas OOS.
  */
 export function runStrategyBacktest(input: StrategyRunInput): StrategyBacktestResult | null {
-  const { dataset, config, capital, riskFreeAnnual, portfolioWeights, constraints, benchmarkReturns = null } = input;
+  const { dataset, config, capital, riskFree, portfolioWeights, constraints, benchmarkReturns = null } = input;
   const { dates, returns, assetIds } = dataset;
   const n = dates.length - 1;
   const numAssets = assetIds.length;
@@ -284,8 +285,9 @@ export function runStrategyBacktest(input: StrategyRunInput): StrategyBacktestRe
       effectiveEndDate: dates[t],
       tradingDays: t - winStart + 1,
     };
+    // El retorno esperado es el promedio de la ventana: la tasa también, y no la de hoy, que entonces no se sabía.
     const solved = solveSinglePortfolio(
-      { dataset: winDataset, constraints: wfConstraints, riskFreeAnnual },
+      { dataset: winDataset, constraints: wfConstraints, riskFreeAnnual: averageRate(riskFree, winDataset.dates) },
       config.optimizerKind
     );
     if (!solved) {
@@ -377,7 +379,7 @@ export function runStrategyBacktest(input: StrategyRunInput): StrategyBacktestRe
   const xirr = computeXirr(xirrFlows);
   const drawdowns = drawdownCurve(dailyReturns);
   const calendarDays = isoToDayNum(oosDates[oosN]) - isoToDayNum(oosDates[0]);
-  const metrics = computePortfolioMetrics({ dates: oosDates, returns: dailyReturns, riskFreeAnnual, benchmark: oosBenchmark });
+  const metrics = computePortfolioMetrics({ dates: oosDates, returns: dailyReturns, riskFree, benchmark: oosBenchmark });
 
   const latestRaw = computeSignalAt(n, weights);
   const latestTurnover = weights.reduce((s, w, a) => s + Math.abs(latestRaw.weights[a] - w), 0) / 2;
@@ -400,7 +402,7 @@ export function runStrategyBacktest(input: StrategyRunInput): StrategyBacktestRe
   const avgDefensiveWeight = defIdx >= 0 ? attribution[defIdx].averageWeight : null;
   const warnings: string[] = [];
   if (usesCash) {
-    warnings.push("El efectivo en dólares rinde 0%: no se proyecta la tasa UST 3M de hoy hacia atrás.");
+    warnings.push("El efectivo en dólares rinde 0%: no cobra la tasa sin riesgo, así que le resta al Sharpe.");
   }
   if (config.kind === "walk_forward" && fallbackCount > 0) {
     warnings.push(
@@ -426,7 +428,7 @@ export function runStrategyBacktest(input: StrategyRunInput): StrategyBacktestRe
     points: levelsOut.map((l, i): BacktestPoint => ({ date: oosDates[i], value: l.value, twrIndex: l.index, drawdown: drawdowns[i] })),
     dailyReturns,
     metrics,
-    rolling: rollingSeries(oosDates, dailyReturns, riskFreeAnnual, oosBenchmark),
+    rolling: rollingSeries(oosDates, dailyReturns, riskFree, oosBenchmark),
     calendar: calendarReturns(oosDates, dailyReturns),
     finalValue: value,
     netContributed,
@@ -460,7 +462,7 @@ function runBenchmarkOnOos(
   oosDates: readonly string[],
   oosBenchmarkReturns: readonly number[] | null,
   capital: StrategyCapitalSpec,
-  riskFreeAnnual: number | null
+  riskFree: RiskFree
 ): BacktestResult | null {
   if (!oosBenchmarkReturns || oosBenchmarkReturns.length !== oosDates.length - 1) return null;
   const benchId = "yahoo:BENCH" as const;
@@ -488,7 +490,7 @@ function runBenchmarkOnOos(
       transactionCostBps: 0,
       annualFeeBps: 0,
     },
-    { riskFreeAnnual }
+    { riskFree }
   );
 }
 
@@ -502,10 +504,10 @@ export function buildStrategyComparison(
   const strategy = runStrategyBacktest(input);
   if (!strategy) return null;
 
-  const { dataset, config, capital, riskFreeAnnual, constraints, benchmarkReturns = null, activeSpec } = input;
+  const { dataset, config, capital, riskFree, constraints, benchmarkReturns = null, activeSpec } = input;
   const oosDataset = sliceDatasetFrom(dataset, strategy.warmupDays);
   const oosBench = benchmarkReturns ? benchmarkReturns.slice(strategy.warmupDays) : null;
-  const opts = { riskFreeAnnual, benchmarkReturns: oosBench };
+  const opts = { riskFree, benchmarkReturns: oosBench };
 
   const activeFixed = runBacktest(oosDataset, activeSpec, opts);
 
@@ -522,7 +524,7 @@ export function buildStrategyComparison(
     annualFeeBps: capital.annualFeeBps,
   };
   const equalWeight = runBacktest(oosDataset, equalSpec, opts);
-  const benchmark = runBenchmarkOnOos(oosDataset.dates, oosBench, capital, riskFreeAnnual);
+  const benchmark = runBenchmarkOnOos(oosDataset.dates, oosBench, capital, riskFree);
 
   let inSample: BacktestResult | null = null;
   if (config.kind === "walk_forward") {
@@ -530,7 +532,7 @@ export function buildStrategyComparison(
       ...(constraints ?? defaultConstraints()),
       expectedReturnMode: "historical",
     };
-    const solved = solveSinglePortfolio({ dataset: oosDataset, constraints: wfConstraints, riskFreeAnnual }, config.optimizerKind);
+    const solved = solveSinglePortfolio({ dataset: oosDataset, constraints: wfConstraints, riskFreeAnnual: averageRate(riskFree, oosDataset.dates) }, config.optimizerKind);
     if (solved) {
       const inSampleSpec: ResearchPortfolioSpec = {
         ...activeSpec,

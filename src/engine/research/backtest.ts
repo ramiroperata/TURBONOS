@@ -12,7 +12,8 @@
 import { mean, SESSIONS_PER_YEAR, stdev, correlation } from "@/engine/portfolio/stats";
 import { computeXirr, type XirrCashFlow } from "@/engine/portfolio/xirr";
 import { computeAssetAttribution } from "@/engine/research/backtestAnalytics";
-import { cagrOf, computePortfolioMetrics, dailyRate, drawdownCurve } from "@/engine/research/stats";
+import { cagrOf, computePortfolioMetrics, drawdownCurve } from "@/engine/research/stats";
+import { dailyRiskFree, isCovered, type RiskFree } from "@/engine/riskFreeHistory";
 import { dayNumToIso, isoToDayNum } from "@/lib/calendarAR";
 import type {
   AlignedDataset,
@@ -40,7 +41,7 @@ const ROLLING_1Y = SESSIONS_PER_YEAR;
 const ROLLING_3Y = 3 * SESSIONS_PER_YEAR;
 
 export interface BacktestOptions {
-  riskFreeAnnual: number | null;
+  riskFree: RiskFree;
   /** Retornos diarios del benchmark en las mismas ruedas que `dataset`. */
   benchmarkReturns?: readonly number[] | null;
 }
@@ -166,7 +167,7 @@ export function runBacktest(dataset: AlignedDataset, spec: ResearchPortfolioSpec
   const drawdowns = drawdownCurve(dailyReturns);
   const calendarDays = isoToDayNum(dates[n]) - isoToDayNum(dates[0]);
   const benchmark = options.benchmarkReturns ?? null;
-  const metrics = computePortfolioMetrics({ dates, returns: dailyReturns, riskFreeAnnual: options.riskFreeAnnual, benchmark });
+  const metrics = computePortfolioMetrics({ dates, returns: dailyReturns, riskFree: options.riskFree, benchmark });
   const warnings: string[] = [];
   if (wasRescaled) warnings.push("Los pesos no suman 100%: se llevaron a 100% manteniendo la proporción.");
   if (depletedDate !== null) warnings.push("Los retiros agotaron el capital. El rendimiento sigue midiendo la estrategia, sin plata adentro.");
@@ -179,7 +180,7 @@ export function runBacktest(dataset: AlignedDataset, spec: ResearchPortfolioSpec
     points: levels.map((l, i): BacktestPoint => ({ date: dates[i], value: l.value, twrIndex: l.index, drawdown: drawdowns[i] })),
     dailyReturns,
     metrics,
-    rolling: rollingSeries(dates, dailyReturns, options.riskFreeAnnual, benchmark),
+    rolling: rollingSeries(dates, dailyReturns, options.riskFree, benchmark),
     calendar: calendarReturns(dates, dailyReturns),
     finalValue: value,
     netContributed,
@@ -241,22 +242,25 @@ export function compareRebalanceRules(
 export function rollingSeries(
   dates: readonly string[],
   returns: readonly number[],
-  riskFreeAnnual: number | null,
+  riskFree: RiskFree,
   benchmark: readonly number[] | null
 ): RollingPoint[] {
   const levels = [1];
   for (const r of returns) levels.push(levels[levels.length - 1] * (1 + r));
-  const rf = riskFreeAnnual === null ? null : dailyRate(riskFreeAnnual);
+  const rates = dailyRiskFree(riskFree, dates);
   const cagrSince = (from: number, to: number) => cagrOf(levels[to] / levels[from], isoToDayNum(dates[to]) - isoToDayNum(dates[from]));
   const out: RollingPoint[] = [];
   for (let i = ROLLING_1Y; i < dates.length; i++) {
     const window = returns.slice(i - ROLLING_1Y, i);
     const sd = stdev(window)!;
+    const rf = rates.slice(i - ROLLING_1Y, i);
+    const excess = isCovered(rf) ? window.map((r, k) => r - rf[k]) : null;
+    const excessSd = excess && stdev(excess)!;
     out.push({
       date: dates[i],
       cagr1Y: cagrSince(i - ROLLING_1Y, i),
       vol1Y: sd * Math.sqrt(SESSIONS_PER_YEAR),
-      sharpe1Y: rf === null || sd < FLAT ? null : ((mean(window)! - rf) / sd) * Math.sqrt(SESSIONS_PER_YEAR),
+      sharpe1Y: excess === null || excessSd === null || excessSd < FLAT ? null : (mean(excess)! / excessSd) * Math.sqrt(SESSIONS_PER_YEAR),
       corrBenchmark1Y: benchmark ? correlation(window, benchmark.slice(i - ROLLING_1Y, i)) : null,
       cagr3Y: i >= ROLLING_3Y ? cagrSince(i - ROLLING_3Y, i) : null,
     });

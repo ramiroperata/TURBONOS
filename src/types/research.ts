@@ -54,6 +54,12 @@ export interface ResearchRiskFreeInfo {
   source: "US_TREASURY_OFFICIAL" | "STATIC_FALLBACK";
 }
 
+/** `GET /api/risk-free?from=2000`: una tasa anual por rueda del Tesoro, en fracción. */
+export interface RiskFreeHistoryResponse {
+  dates: string[];
+  rates: number[];
+}
+
 export type ResearchFailureCode =
   | "INVALID_ID"
   | "TOO_MANY_ASSETS"

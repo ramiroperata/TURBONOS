@@ -117,8 +117,8 @@ describe("buildPortfolioXray", () => {
       rebalance: "none",
     };
 
-    const backtest = runBacktest(portfolioDataset, spec, { riskFreeAnnual: 0.04, benchmarkReturns: spy })!;
-    const benchBt = runBacktest(benchDataset, benchSpec, { riskFreeAnnual: 0.04 })!;
+    const backtest = runBacktest(portfolioDataset, spec, { riskFree: 0.04, benchmarkReturns: spy })!;
+    const benchBt = runBacktest(benchDataset, benchSpec, { riskFree: 0.04 })!;
     const cov = analyzeCovariance(portfolioDataset.assetIds, portfolioDataset.returns, "ledoit_wolf");
 
     const xray = buildPortfolioXray({
@@ -208,7 +208,7 @@ describe("buildPortfolioXray", () => {
       annualFeeBps: 0,
     };
 
-    const bt = runBacktest(dataset, spec, { riskFreeAnnual: 0.04 })!;
+    const bt = runBacktest(dataset, spec, { riskFree: 0.04 })!;
     const cov = analyzeCovariance(dataset.assetIds, dataset.returns, "sample");
     const xray = buildPortfolioXray({
       backtest: bt,
@@ -253,7 +253,7 @@ describe("buildPortfolioXray", () => {
       annualFeeBps: 0,
     };
 
-    const bt = runBacktest(dataset, spec, { riskFreeAnnual: 0.04 })!;
+    const bt = runBacktest(dataset, spec, { riskFree: 0.04 })!;
     const xray = buildPortfolioXray({
       backtest: bt,
       covariance: null,

@@ -925,6 +925,11 @@ function HedgeCard({ hedges: h }: { hedges: PortfolioHedgeSuggestion }) {
           </div>
         ))}
       </dl>
+      {(h.recommendedDlrContracts ?? 0) > 0 && (
+        <CardNote>
+          Los contratos DLR siguen al dólar oficial y la cartera se mide al MEP. Si sube el MEP y el oficial no, no compensan esa pérdida.
+        </CardNote>
+      )}
       <p className="mt-3 text-[0.8125rem] leading-snug text-[var(--ink-secondary)]">
         {h.rotationHint ?? "Ningún bono pasa los 3 años de duration: no hace falta acortar."}
       </p>

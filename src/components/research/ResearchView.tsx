@@ -1,5 +1,7 @@
 "use client";
 
+import { useRiskFreeHistory } from "@/components/useRiskFreeHistory";
+import { averageRate } from "@/engine/riskFreeHistory";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Database, FileSpreadsheet, RefreshCw, RotateCcw, SlidersHorizontal, Wallet } from "lucide-react";
 import { alignSeries } from "@/engine/research/alignSeries";
@@ -113,19 +115,26 @@ function SeriesBadges({ series }: { series: ResearchSeries }) {
 
 const SOURCE_NAME: Record<ResearchSeries["source"], string> = { yahoo: "Yahoo Finance", turbonos: "TURBONOS, al MEP" };
 
+/** La tasa de hoy, con su fecha: la que se usa para mirar hacia adelante. */
+const spotRate = (r: NonNullable<ResearchTabProps["riskFree"]>) => `${r.source === "STATIC_FALLBACK" ? "De respaldo, al" : "Al"} ${formatDateAR(r.asOfDate)}: ${pct(r.annualRate, 2)}`;
+
 /** Con qué datos se calculó todo lo de abajo. */
 function Transparency({
   dataset,
   series,
   riskFree,
+  riskFreeHistory,
   isLoading,
+  isRateLoading,
   scopeLabel,
   longerActiveStart,
 }: {
   dataset: AlignedDataset | null;
   series: readonly ResearchSeries[];
   riskFree: ResearchTabProps["riskFree"];
+  riskFreeHistory: ResearchTabProps["riskFreeHistory"];
   isLoading: boolean;
+  isRateLoading: boolean;
   scopeLabel: string;
   longerActiveStart?: string | null;
 }) {
@@ -134,6 +143,8 @@ function Transparency({
   const hasRange = dataset !== null && dataset.effectiveStartDate !== null && dataset.tradingDays > 1;
   const priceOnly = series.filter((s) => s.returnType === "price_return");
   const stored = series.filter((s) => s.isStored);
+  const average = hasRange ? averageRate(riskFreeHistory, dataset.dates) : null;
+  const isRatePending = isLoading || isRateLoading;
   const badge = (label: string, tone: string) => <span className={`${BADGE} ${tone}`}>{label}</span>;
   const facts: Array<{ label: string; value: string; hint?: string }> = [
     {
@@ -144,12 +155,8 @@ function Transparency({
     { label: "Quién lo limita", value: limiting ?? (hasRange ? "Ninguno" : "—"), hint: limiting ? "Es el que empieza más tarde" : undefined },
     {
       label: "Tasa sin riesgo",
-      value: riskFree ? `${riskFree.label}: ${pct(riskFree.annualRate, 2)}` : isLoading ? "Bajando…" : "Sin dato",
-      hint: riskFree
-        ? `${riskFree.source === "STATIC_FALLBACK" ? "De respaldo, del" : "Del"} ${formatDateAR(riskFree.asOfDate)}. La misma para todo el período`
-        : isLoading
-          ? undefined
-          : "Sin ella no hay Sharpe, Sortino ni Omega",
+      value: average !== null ? `UST 3M: ${pct(average, 2)} en promedio` : isRatePending ? "Bajando…" : "Sin dato",
+      hint: average !== null ? `La de cada rueda.${riskFree ? ` ${spotRate(riskFree)}, para Optimización` : ""}` : isRatePending ? undefined : "Sin ella no hay Sharpe, Sortino ni Omega",
     },
   ];
 
@@ -375,6 +382,8 @@ export function ResearchView({
   const labAssetIds = useMemo(() => new Set<string>(ids), [ids]);
   const history = useResearchHistory(ids);
   const { series: seriesById, failed: failedById, riskFree, isLoading, error } = history;
+  const firstDate = useMemo(() => Object.values(seriesById).reduce<string | null>((min, s) => (min === null || s.dates[0] < min ? s.dates[0] : min), null), [seriesById]);
+  const { history: riskFreeHistory, isLoading: isRateLoading } = useRiskFreeHistory(firstDate);
 
   // Escribir un peso no espera a que se rehagan las simulaciones.
   const shown = useDeferredValue(lab);
@@ -396,9 +405,9 @@ export function ResearchView({
     const own = dataset && benchmarkId ? pickAssets(dataset, [benchmarkId]) : null;
     if (!own || !benchmarkId) return null;
     const spec = specOf({ slot: 0, name: labelOf(benchmarkId), weights: [{ id: benchmarkId, pct: 100 }], rebalance: "none", origin: "manual" }, settings);
-    const result = runBacktest(own, spec, { riskFreeAnnual: riskFree?.annualRate ?? null });
+    const result = runBacktest(own, spec, { riskFree: riskFreeHistory });
     return result && { label: labelOf(benchmarkId), result, returns: own.returns[0] };
-  }, [dataset, benchmarkId, settings, riskFree]);
+  }, [dataset, benchmarkId, settings, riskFreeHistory]);
 
   const runs = useMemo(
     () =>
@@ -410,10 +419,10 @@ export function ResearchView({
         const missing = used.filter((id) => !seriesById[id]);
         if (missing.length > 0) return { ...base, result: null, problem: listProblem(missing) };
         const own = dataset && pickAssets(dataset, used);
-        const result = own && runBacktest(own, specOf(portfolio, settings), { riskFreeAnnual: riskFree?.annualRate ?? null, benchmarkReturns: benchmark?.returns ?? null });
+        const result = own && runBacktest(own, specOf(portfolio, settings), { riskFree: riskFreeHistory, benchmarkReturns: benchmark?.returns ?? null });
         return { ...base, result, problem: result ? null : "Los activos no tienen ruedas en común en el período elegido." };
       }),
-    [shown.portfolios, settings, dataset, benchmark, seriesById, riskFree]
+    [shown.portfolios, settings, dataset, benchmark, seriesById, riskFreeHistory]
   );
   const active = runs.find((r) => r.portfolio.slot === shown.activeSlot) ?? runs[0];
   const activePortfolioShown = shown.portfolios.find((p) => p.slot === shown.activeSlot) ?? shown.portfolios[0];
@@ -425,9 +434,9 @@ export function ResearchView({
     const own = activeAlignment?.benchmarkDataset ?? null;
     if (!own || !benchmarkId) return null;
     const spec = specOf({ slot: 0, name: labelOf(benchmarkId), weights: [{ id: benchmarkId, pct: 100 }], rebalance: "none", origin: "manual" }, settings);
-    const result = runBacktest(own, spec, { riskFreeAnnual: riskFree?.annualRate ?? null });
+    const result = runBacktest(own, spec, { riskFree: riskFreeHistory });
     return result && { label: labelOf(benchmarkId), result, returns: own.returns[0] };
-  }, [activeAlignment, benchmarkId, settings, riskFree]);
+  }, [activeAlignment, benchmarkId, settings, riskFreeHistory]);
   const activeOwnRun = useMemo<PortfolioRun>(() => {
     const base = { portfolio: activePortfolioShown, color: SLOT_COLOR[activePortfolioShown.slot] };
     const used = held(activePortfolioShown);
@@ -439,11 +448,11 @@ export function ResearchView({
     const result =
       own &&
       runBacktest(own, specOf(activePortfolioShown, settings), {
-        riskFreeAnnual: riskFree?.annualRate ?? null,
+        riskFree: riskFreeHistory,
         benchmarkReturns: activeBenchmark?.returns ?? null,
       });
     return { ...base, result, problem: result ? null : "Los activos no tienen ruedas en común en el período elegido." };
-  }, [activePortfolioShown, seriesById, activeAlignment, settings, riskFree, activeBenchmark]);
+  }, [activePortfolioShown, seriesById, activeAlignment, settings, riskFreeHistory, activeBenchmark]);
   const compareActiveDataset = useMemo(() => {
     // Uno en 0% también es candidato para optimizar; si no tiene historia, queda afuera y lo dice su renglón.
     const candidates = active.portfolio.weights.filter((w) => w.pct > 0 || seriesById[w.id]).map((w) => w.id);
@@ -528,6 +537,7 @@ export function ResearchView({
     activeDataset: compareActiveDataset,
     seriesById,
     riskFree,
+    riskFreeHistory,
     isLoading,
   };
   const singleTabProps: ResearchTabProps = {
@@ -538,6 +548,7 @@ export function ResearchView({
     activeDataset: activeAlignment?.activeDataset ?? null,
     seriesById,
     riskFree,
+    riskFreeHistory,
     isLoading,
   };
 
@@ -668,7 +679,7 @@ export function ResearchView({
                   activeResult: exportActive.result,
                   benchmark: benchmark ? { label: benchmark.label, result: benchmark.result } : null,
                   settings: lab.settings,
-                  riskFree,
+                  riskFreeHistory,
                   dataset,
                 });
               }}
@@ -759,7 +770,9 @@ export function ResearchView({
           dataset={shownDataset}
           series={shownSeries}
           riskFree={riskFree}
+          riskFreeHistory={riskFreeHistory}
           isLoading={isLoading}
+          isRateLoading={isRateLoading}
           scopeLabel={isSinglePortfolioTab ? "Período de la cartera activa" : "Período común entre carteras"}
           longerActiveStart={longerActiveStart}
         />
@@ -819,7 +832,7 @@ export function ResearchView({
             labAssetIds={labAssetIds}
             seriesById={seriesById}
             failedById={failedById}
-            riskFree={riskFree}
+            riskFreeHistory={riskFreeHistory}
             settings={lab.settings}
             method={method}
             onMethod={setMethod}

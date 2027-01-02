@@ -4,6 +4,7 @@ import { getTodayBuenosAiresISO } from "@/engine/dcfEngine";
 import { getLatestSessionISO } from "@/lib/calendarAR";
 import { isValidIsoDate } from "@/lib/isoDate";
 import { HISTORY_MIN_DATE, MAX_HISTORY_KEYS, buildHistoryPayload, parseFeedKey } from "@/lib/portfolio/historyPayload";
+import { bondNormals, fetchBondBars } from "@/lib/portfolio/bondTurnover";
 import { loadHistoryBundle } from "@/lib/portfolio/priceHistory";
 import { withRateLimit } from "@/lib/rateLimit";
 import type { PortfolioHistoryResponse } from "@/types/portfolio";
@@ -27,13 +28,14 @@ async function handleGet(req: Request) {
   const served = keys.slice(0, MAX_HISTORY_KEYS);
   const from = fromParam ?? defaultFrom();
 
-  const { histories, sessions, isPartial, ...series } = await loadHistoryBundle(served);
+  const latestSessionISO = getLatestSessionISO(new Date());
+  const [{ histories, sessions, isPartial, ...series }, bars] = await Promise.all([loadHistoryBundle(served), fetchBondBars(served)]);
   const payload: PortfolioHistoryResponse = buildHistoryPayload({
     keys: served,
     fromISO: from < HISTORY_MIN_DATE ? HISTORY_MIN_DATE : from,
     histories,
     axis: sessions,
-    latestSessionISO: getLatestSessionISO(new Date()),
+    latestSessionISO,
     ...series,
     updatedAt: new Date().toISOString(),
   });
@@ -43,6 +45,7 @@ async function handleGet(req: Request) {
       { status: 503, headers: { "Cache-Control": "no-store" } }
     );
   }
+  payload.normalTurnover = { ...payload.normalTurnover, ...bondNormals(served, { bars, sessions, fx: series.fx, latestSessionISO }) };
   payload.missing.push(...keys.slice(MAX_HISTORY_KEYS), ...parsed.flatMap(({ raw, key }) => (key === null ? [raw] : [])));
 
   if (isPartial) payload.isPartial = true;

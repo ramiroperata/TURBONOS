@@ -3,6 +3,7 @@
  * Reutiliza `writeXlsx` (sin dependencias extra). Importante: `format: "pct"` en `xlsxWriter.ts`
  * espera puntos porcentuales (12,5 para 12,5%).
  */
+import { averageRate, type RiskFreeHistory } from "@/engine/riskFreeHistory";
 import { HISTORICAL_CRISES } from "@/data/research/presets";
 import { evaluateCrises } from "@/engine/research/backtestAnalytics";
 import type { StrategyComparison } from "@/engine/research/strategies";
@@ -14,7 +15,6 @@ import {
   CASH_ASSET_ID,
   type AlignedDataset,
   type BacktestResult,
-  type ResearchRiskFreeInfo,
   type StrategyBacktestResult,
 } from "@/types/research";
 
@@ -87,12 +87,21 @@ export interface ResearchExportInput {
   activeResult: BacktestResult;
   benchmark: { label: string; result: BacktestResult } | null;
   settings: LabSettings;
-  riskFree: ResearchRiskFreeInfo | null;
+  riskFreeHistory: RiskFreeHistory | null;
   dataset: AlignedDataset | null;
 }
 
+/** Los ratios usan la tasa de cada rueda: en la planilla va el promedio del período. */
+function riskFreeRows(history: RiskFreeHistory | null, dates: readonly string[]): SheetCell[][] {
+  const average = averageRate(history, dates);
+  return [
+    [bold("Tasa sin riesgo, promedio"), average === null ? text("Sin dato") : pctCell(average)],
+    [bold("Fuente tasa sin riesgo"), text(average === null ? "Sin dato" : "Tesoro de EE.UU. a 3 meses, la de cada rueda")],
+  ];
+}
+
 export function buildResearchWorkbookSheets(input: ResearchExportInput): Sheet[] {
-  const { runs, activeName, activeResult, benchmark, settings, riskFree, dataset } = input;
+  const { runs, activeName, activeResult, benchmark, settings, riskFreeHistory, dataset } = input;
   const allSeries = [...runs, ...(benchmark ? [{ name: benchmark.label, result: benchmark.result }] : [])];
 
   const summaryRows: SheetCell[][] = [
@@ -104,8 +113,7 @@ export function buildResearchWorkbookSheets(input: ResearchExportInput): Sheet[]
     [bold("Frecuencia de flujos"), text(settings.contributionFreq)],
     [bold("Costo por rebalanceo (pb)"), decCell(settings.transactionCostBps)],
     [bold("Costo anual TER (pb)"), decCell(settings.annualFeeBps)],
-    [bold("Tasa sin riesgo"), riskFree ? pctCell(riskFree.annualRate) : text("Sin dato")],
-    [bold("Fuente tasa sin riesgo"), text(riskFree ? `${riskFree.label} (${riskFree.asOfDate})` : "Sin dato")],
+    ...riskFreeRows(riskFreeHistory, dataset?.dates ?? []),
     [],
     METRIC_HEADERS,
     ...metricRowsOf(allSeries),
@@ -202,11 +210,11 @@ export interface StrategyExportInput {
   activeName: string;
   benchmarkLabel: string | null;
   settings: LabSettings;
-  riskFree: ResearchRiskFreeInfo | null;
+  riskFreeHistory: RiskFreeHistory | null;
 }
 
 export function buildStrategyWorkbookSheets(input: StrategyExportInput): Sheet[] {
-  const { comparison, strategyLabel, activeName, benchmarkLabel, settings, riskFree } = input;
+  const { comparison, strategyLabel, activeName, benchmarkLabel, settings, riskFreeHistory } = input;
   const { strategy, activeFixed, equalWeight, inSample, benchmark, sharpeGap, cagrGap } = comparison;
   const allSeries: Array<{ name: string; result: BacktestResult | StrategyBacktestResult }> = [
     { name: "Estrategia (OOS)", result: strategy },
@@ -227,7 +235,7 @@ export function buildStrategyWorkbookSheets(input: StrategyExportInput): Sheet[]
     [bold("Capital inicial (US$)"), decCell(settings.initialCapital)],
     [bold("Costo por rebalanceo (pb)"), decCell(settings.transactionCostBps)],
     [bold("Costo anual TER (pb)"), decCell(settings.annualFeeBps)],
-    [bold("Tasa sin riesgo"), riskFree ? pctCell(riskFree.annualRate) : text("Sin dato")],
+    ...riskFreeRows(riskFreeHistory, strategy.points.map((p) => p.date)),
     [],
     METRIC_HEADERS,
     ...metricRowsOf(allSeries),
