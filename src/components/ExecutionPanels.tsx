@@ -23,6 +23,7 @@ import { atPutHorizon } from "@/engine/putHorizon";
 import { DOLLAR_NAME } from "@/engine/yieldDisplay";
 import { NumericInput } from "./NumericInput";
 import { ModelTransparencyStrip } from "./ModelTransparencyStrip";
+import { HeldMark } from "./HeldMark";
 import { InfoTip } from "./InfoTip";
 
 const cardClass =
@@ -130,7 +131,9 @@ export function CanjeArbitragePanel({
             ) : (
               res.rows.map((r) => (
                 <tr key={r.ticker}>
-                  <td className="py-2 pl-3 pr-2 font-bold text-[var(--ink-primary)]">{r.ticker}</td>
+                  <td className="whitespace-nowrap py-2 pl-3 pr-2 font-bold text-[var(--ink-primary)]">
+                    {r.ticker} <HeldMark ticker={r.ticker} />
+                  </td>
                   <td className="px-2 py-2 text-right text-[var(--ink-secondary)]">
                     {formatNumberAR(r.bidC, 2)} / {formatNumberAR(r.askC, 2)}
                   </td>
@@ -365,7 +368,9 @@ export function NetYieldPanel({
             ) : (
               rows.map((r) => (
                 <tr key={`${r.ticker}-${r.category}`}>
-                  <td className="py-2 pl-3 pr-2 font-mono font-bold text-[var(--ink-primary)]">{r.ticker}</td>
+                  <td className="whitespace-nowrap py-2 pl-3 pr-2 font-mono font-bold text-[var(--ink-primary)]">
+                    {r.ticker} <HeldMark ticker={r.ticker} />
+                  </td>
                   <td className="px-2 py-2 text-[var(--ink-secondary)]">
                     {r.label}
                     <span className="ml-1 text-[0.625rem] text-[var(--ink-muted)]">({TAX_CATEGORY_LABEL[r.category]})</span>

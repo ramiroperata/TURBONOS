@@ -10,7 +10,7 @@ import { computePortfolioLedgerAnalytics } from "@/engine/portfolioEngine";
 import { CORPORATE_SUBTYPE } from "@/lib/corporateBonds";
 import { projectLegacy, type LegacyPortfolio } from "@/lib/portfolio/eventAdapters";
 import { cclLookup, mepLookup } from "@/lib/portfolio/useMepHistory";
-import type { AssetQuote, FeedKey, FundQuote, PortfolioBook, PriceAdjustment } from "@/types/portfolio";
+import type { AssetQuote, BookHolding, FeedKey, FundQuote, PortfolioBook, PriceAdjustment } from "@/types/portfolio";
 import type { PortfolioEvent, UnifiedBookState } from "@/types/portfolioV2";
 import type { BondCatalogItem, BondValuation, HistoricalPoint, LiveFxSnapshot, MarketQuote, PortfolioLedgerAnalytics, RemDefaults } from "@/types/turbonos";
 
@@ -145,18 +145,18 @@ export function valueBook({
   });
 }
 
-/** Cuántos activos hay abiertos, sin contar la caja. No hace falta ningún precio. */
-export function countOpenHoldings(
+/** Los activos abiertos, sin la caja. Sale del libro sin pedir ningún precio: sirve la cantidad, no el valor. */
+export function openHoldings(
   events: readonly PortfolioEvent[],
   knownSplits: readonly PriceAdjustment[],
   market: Pick<BookMarket, "valuations" | "liveFx" | "valuationDateISO" | "todayISO">
-): number {
+): BookHolding[] {
   const { adjustments } = resolveSplits({ known: knownSplits, events, panel: null, quotes: {}, dateISO: market.valuationDateISO });
   const completed = completeEvents(events, null);
   const shared = { legacy: completed.legacy, adjustments, cashMode: "invested_only" as const, market: { ...market, quotes: {} } };
   const ledgers = buildLedgers({ ...completed, ...shared, past: null });
   const book = valueBook({ ...ledgers, ...shared, panel: null, assetQuotes: {}, funds: {}, officialFx: null, bondHistory: {} });
-  return book.holdings.filter((h) => h.holdingClass !== "cash").length;
+  return book.holdings.filter((h) => h.holdingClass !== "cash");
 }
 
 /** Una copia del libro con otros eventos, con los mismos pasos y los mismos precios que el de la pantalla. */
