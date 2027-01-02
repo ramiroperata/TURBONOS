@@ -1,3 +1,4 @@
+import { cleanRationale } from "@/engine/portfolio/rationale";
 import type { CashMode } from "@/engine/portfolio/returnSeries";
 import { isValidIsoDate } from "@/lib/isoDate";
 import type { PortfolioRepositorySnapshot } from "@/lib/portfolio/repository";
@@ -87,6 +88,14 @@ function isEvent(v: unknown): v is PortfolioEvent {
   );
 }
 
+/** Un motivo ilegible se descarta solo: la operación vale igual. */
+function withCleanRationale(ev: PortfolioEvent): PortfolioEvent {
+  if (!("rationale" in ev)) return ev;
+  const { rationale: raw, ...rest } = ev;
+  const rationale = cleanRationale(raw);
+  return (rationale ? { ...rest, rationale } : rest) as PortfolioEvent;
+}
+
 const isPortfolio = (v: unknown): v is Portfolio =>
   isRecord(v) && isText(v.id) && isText(v.name) && BASES.includes(v.baseCurrency as string) && isInstant(v.createdAt) && (v.archivedAt === null || isInstant(v.archivedAt));
 const isAccount = (v: unknown): v is Account =>
@@ -108,7 +117,7 @@ export function readSnapshot(raw: unknown, warnings: string[]): PortfolioReposit
     .filter((a) => portfolioIds.has(a.portfolioId))
     .map((a) => ({ ...a, currencyScope: Array.isArray(a.currencyScope) ? a.currencyScope.filter(isCurrency) : [] }));
   const portfolioOf = new Map(accounts.map((a) => [a.id, a.portfolioId]));
-  const events = raw.events.filter(isEvent).filter((e) => portfolioOf.get(e.accountId) === e.portfolioId);
+  const events = raw.events.filter(isEvent).filter((e) => portfolioOf.get(e.accountId) === e.portfolioId).map(withCleanRationale);
   const dropped = raw.portfolios.length - portfolios.length + (raw.accounts.length - accounts.length) + (raw.events.length - events.length);
   if (dropped > 0) warnings.push(`Libro de eventos: ${dropped} registro(s) ilegible(s) descartado(s).`);
   const importBatches = (Array.isArray(raw.importBatches) ? raw.importBatches : [])

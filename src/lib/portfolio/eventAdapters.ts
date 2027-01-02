@@ -626,6 +626,8 @@ export function planLegacyChange(scope: readonly PortfolioEvent[], next: LegacyP
     accountId: accountOf.get(ev.legacyId!) ?? ev.accountId,
     // Lo importado y después corregido a mano sigue siendo de esa importación: deshacerla se lo lleva.
     importBatchId: ev.importBatchId ?? batchOf.get(ev.legacyId!) ?? null,
+    // El motivo no está en las listas: lo que se corrige conserva el que tenía.
+    ...(accountOf.has(ev.legacyId!) && eventOf.get(ev.legacyId!)?.rationale ? { rationale: eventOf.get(ev.legacyId!)!.rationale } : {}),
   }));
   // Si el papel ya tenía operaciones, la tenencia que entra ahora tampoco suma.
   const held = new Set(

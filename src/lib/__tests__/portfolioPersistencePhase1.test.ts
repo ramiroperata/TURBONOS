@@ -286,6 +286,13 @@ async function runRepoContractSuite(repo: PortfolioRepository): Promise<void> {
   const dup = await repo.appendEvents([makeBuyEvent("e-3", "rh-1", "batch-2")]);
   expect(dup).toEqual({ written: 0, skippedDuplicates: 1 });
 
+  const original = (await repo.listEvents()).find((ev) => ev.id === "e-1")!;
+  await repo.setRationale("e-1", { reason: "Comprime contra la curva", reviewDate: "2027-03-01" });
+  expect((await repo.listEvents()).find((ev) => ev.id === "e-1")).toEqual({ ...original, rationale: { reason: "Comprime contra la curva", reviewDate: "2027-03-01" } });
+  await repo.setRationale("e-1", null);
+  expect((await repo.listEvents()).find((ev) => ev.id === "e-1")).toStrictEqual(original);
+  await expect(repo.setRationale("no-existe", { reason: "x" })).rejects.toThrow("ya no está en el libro");
+
   const revs = await repo.revertImportBatch("batch-1", "2026-10-06T12:00:00.000Z");
   expect(revs).toHaveLength(2);
   const batches = await repo.listImportBatches("p-1");

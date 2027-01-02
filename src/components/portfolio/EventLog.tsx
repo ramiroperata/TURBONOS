@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Pencil, Undo2 } from "lucide-react";
+import { MessageSquareText, Pencil, Undo2 } from "lucide-react";
+import { isDecision, rationaleCoverage, type DecisionEvent } from "@/engine/portfolio/rationale";
 import { formatDateAR, formatMoney, formatNumberAR } from "@/lib/format";
 import { catalogMapOf } from "@/lib/portfolio/eventAdapters";
 import { eventName, prefillFromEvent, viewOf, withLinked, type EventView, type ReEditPrefill } from "@/lib/portfolio/eventForms";
@@ -10,6 +11,7 @@ import type { BondCatalogItem } from "@/types/turbonos";
 import { DialogFrame, FIELD_CLASS, PLAIN_BUTTON, PRIMARY_BUTTON } from "./AssetForm";
 import type { PortfolioV2Reading } from "./context";
 import { usePortfolio } from "./PortfolioProvider";
+import { RationaleDialog, RationaleText } from "./Rationale";
 import { Card, DataTable, Segmented, type DataColumn } from "./ui";
 
 /** Un archivo de movimientos puede traer cientos: se muestran de a tandas. */
@@ -29,11 +31,13 @@ const quantityText = (q: number) => formatNumberAR(q, Number.isInteger(q) ? 0 : 
 /** El libro completo: lo vigente, lo anulado y lo que deduce la app. Nada se borra: se anula con un registro inverso. */
 export function EventLog({
   v2,
+  todayISO,
   feesUsd,
   catalog = [],
   onReEdit,
 }: {
   v2: PortfolioV2Reading;
+  todayISO: string;
   feesUsd: number;
   catalog?: readonly BondCatalogItem[];
   onReEdit?: (ev: PortfolioEvent, prefill: ReEditPrefill) => void;
@@ -42,6 +46,8 @@ export function EventLog({
   const [filter, setFilter] = useState<Filter>("active");
   const [visible, setVisible] = useState(PAGE);
   const [target, setTarget] = useState<{ ev: PortfolioEvent; mode: "reverse" | "reedit"; prefill: ReEditPrefill | null } | null>(null);
+
+  const [annotating, setAnnotating] = useState<DecisionEvent | null>(null);
 
   const catalogMap = useMemo(() => catalogMapOf(catalog), [catalog]);
 
@@ -61,6 +67,7 @@ export function EventLog({
     derived: (r) => r.status === "derived",
   };
   const shown = rows.filter(matches[filter]);
+  const reasons = useMemo(() => rationaleCoverage(v2.unified.auditLog), [v2.unified]);
   const own = rows.filter((r) => r.status === "active").length;
   const accountName = (id: string) => state.accounts.find((a) => a.id === id)?.label ?? "";
   const muted = (r: Row) => (r.status === "reversed" ? "line-through decoration-[var(--ink-muted)] text-[var(--ink-secondary)]" : "");
@@ -88,6 +95,12 @@ export function EventLog({
               .filter(Boolean)
               .join(" · ")}
           </span>
+          {isDecision(r.ev) && r.ev.rationale && (
+            // En el celular la tabla es más ancha que la pantalla: el motivo entra sin desplazarla.
+            <span className="block max-sm:max-w-[14rem]">
+              <RationaleText rationale={r.ev.rationale} />
+            </span>
+          )}
         </>
       ),
     },
@@ -119,6 +132,17 @@ export function EventLog({
         const labelBase = `${eventName(r.ev).toLowerCase()}${r.view.symbol ? ` ${r.view.symbol}` : ""} del ${formatDateAR(r.ev.tradeDate)}`;
         return (
           <div className="inline-flex items-center gap-0.5">
+            {isDecision(r.ev) && (
+              <button
+                type="button"
+                onClick={() => setAnnotating(r.ev as DecisionEvent)}
+                title={r.ev.rationale ? "Cambiar el motivo" : "Anotar el motivo"}
+                aria-label={`${r.ev.rationale ? "Cambiar" : "Anotar"} el motivo: ${labelBase}`}
+                className="inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]"
+              >
+                <MessageSquareText aria-hidden className="h-3.5 w-3.5" />
+              </button>
+            )}
             {prefill !== null && (
               <button
                 type="button"
@@ -152,7 +176,7 @@ export function EventLog({
       note={
         own === 0
           ? "Todavía no hay registros."
-          : `${formatNumberAR(own, 0)} ${own === 1 ? "registro vigente" : "registros vigentes"}. Gastos de operaciones: US$ ${formatNumberAR(feesUsd, 2)}. Nada se borra: lo que está mal se anula y queda a la vista.`
+          : `${formatNumberAR(own, 0)} ${own === 1 ? "registro vigente" : "registros vigentes"}. Gastos de operaciones: US$ ${formatNumberAR(feesUsd, 2)}. Nada se borra: lo que está mal se anula y queda a la vista.${reasons.withReason > 0 ? ` Con motivo anotado: ${formatNumberAR(reasons.withReason, 0)} de ${formatNumberAR(reasons.total, 0)} compras y ventas.` : ""}`
       }
     >
       {rows.length > 0 && (
@@ -187,6 +211,7 @@ export function EventLog({
           Ver {formatNumberAR(Math.min(PAGE, shown.length - visible), 0)} más
         </button>
       )}
+      {annotating && <RationaleDialog event={annotating} todayISO={todayISO} onClose={() => setAnnotating(null)} />}
       {target && (
         <ReverseDialog
           events={withLinked(target.ev, state.events)}
